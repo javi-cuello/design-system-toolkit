@@ -3248,20 +3248,49 @@ async function main() {
       // the parts turned a quarter (turnOf): laid out by their wrapper, which the parent lays out, never by a place of their
       // own; their minimum and maximum are the wrapper's, on the swapped axis (to-code writes them so)
       const turnedIds = new Set(await call(L.tab, () => [...document.querySelectorAll('[data-contract-turn]')].map((n) => n.getAttribute('data-contract-turn'))));
+      // a length the code writes for a property on a box: its own (px or rem), or one written as a token, var(), the length it
+      // computes to, which the tokens below name back as that token
+      const authoredLength = async (q, css) => {
+        const w = await authoredWidth(L.tab, q, css, { raw: true, cache: styles }), own = lengthOf(w);
+        return { own, v: own ?? (/^\s*var\(/.test(w || '') ? lengthOf(await call(L.tab, ([q, prop]) => { const n = document.querySelector(q); return n ? getComputedStyle(n).getPropertyValue(prop) : null; }, [q, css])) : null) };
+      };
+      // (a rule's selector that holds only while the box holds no element: to-code's whileEmpty, `:not(:has(*))`)
+      const emptyOnly = (sel) => /:not\(:has\(\*\)\)\s*$/.test(sel || '');
+      // (a size said to hold only while the box is empty, beside any already said, in derive's order: width, then height)
+      const keptWhileEmpty = (e, f) => [...(e.whileEmpty || []), f].sort((x, y) => (x === 'minWidth' ? -1 : y === 'minWidth' ? 1 : 0));
       const SWAP = { minWidth: 'minHeight', minHeight: 'minWidth', maxWidth: 'maxHeight', maxHeight: 'maxWidth' };
       // (a mark's minimum over its content box is its glyph's room, which keeps it hugging: to-code markRoom; no minimum)
       for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = turnedHere ? flowSelector(e.id, turnedIds) : await boxOf(e); const room = mark.has(e.id) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of [['min-height', 'minHeight'], ['min-block-size', 'minHeight'], ['min-width', 'minWidth'], ['min-inline-size', 'minWidth'], ['max-height', 'maxHeight'], ['max-block-size', 'maxHeight'], ['max-width', 'maxWidth'], ['max-inline-size', 'maxWidth']]) {
         if (room && side.startsWith('min')) continue;
         const field = turnedHere ? SWAP[side] : side;
-        const w = await authoredWidth(L.tab, q, css, { raw: true, cache: styles });
-        // (one written as a token, var(): the length it computes to, which the tokens below name back as that token)
-        const own = lengthOf(w), v = own ?? (/^\s*var\(/.test(w || '') ? lengthOf(await call(L.tab, ([q, prop]) => { const n = document.querySelector(q); return n ? getComputedStyle(n).getPropertyValue(prop) : null; }, [q, css])) : null);
+        const { own, v } = await authoredLength(q, css);
         if (v && !(field in e)) {
           e[field] = v; if (own == null) viaVar.add(`${e.id}.${field}`);
           // written to hold only while the box holds no element (to-code's whileEmpty, `:not(:has(*))`): said so
-          if (/:not\(:has\(\*\)\)\s*$/.test(await authoredSelector(L.tab, q, css, styles) || '') && !(e.whileEmpty || []).includes(field)) e.whileEmpty = [...(e.whileEmpty || []), field].sort((x, y) => (x === 'minWidth' ? -1 : y === 'minWidth' ? 1 : 0)); // (derive's order: width, then height)
+          if (emptyOnly(await authoredSelector(L.tab, q, css, styles)) && !(e.whileEmpty || []).includes(field)) e.whileEmpty = keptWhileEmpty(e, field);
         }
       } }
+      // a box holding elements at this combination that the sheet sizes while it holds none (to-code's whileEmpty, `:not(:has(*))`:
+      // a group a boolean empties, which Figma keeps at its size): the rule is the code's at every combination, so it is
+      // read here too, from the box emptied a moment (its children put back at once), under its own selector while empty
+      // (a key of its own in the matched-styles cache); a size its own rule already says, or one no such rule writes, is not
+      if (await call(L.tab, () => [...document.styleSheets].some((s) => { try { return [...s.cssRules].some(function has(r) { return (r.selectorText || '').includes(':not(:has(*))') || [...(r.cssRules || [])].some(has); }); } catch { return false; } }))) {
+        for (const e of raw) if (['container', 'slot'].includes(e.kind) && !mark.has(e.id) && !turnedIds.has(e.id)) {
+          const q = await boxOf(e);
+          if (!await call(L.tab, (s) => { const n = document.querySelector(s); if (!n || !n.firstElementChild) return false; const kept = document.createDocumentFragment(); kept.append(...n.childNodes); (window.__emptied = window.__emptied || new Map()).set(s, kept); return true; }, q)) continue;
+          try {
+            for (const [css, side] of [['min-width', 'minWidth'], ['min-inline-size', 'minWidth'], ['min-height', 'minHeight'], ['min-block-size', 'minHeight']]) {
+              if (side in e) continue;
+              const alone = `${q}:not(:has(*))`;
+              if (!emptyOnly(await authoredSelector(L.tab, alone, css, styles))) continue;
+              const { own, v } = await authoredLength(alone, css);
+              if (!v) continue;
+              e[side] = v; if (own == null) viaVar.add(`${e.id}.${side}`);
+              e.whileEmpty = keptWhileEmpty(e, side);
+            }
+          } finally { await call(L.tab, (s) => { const n = document.querySelector(s), kept = window.__emptied.get(s); window.__emptied.delete(s); n.append(kept); }, q); }
+        }
+      }
       // layout and sizing as the code wrote them, read through the one table (rules.mjs) from the element's and its
       // parent's authored declarations: never a measured box, which keeps no hug or fill (CSSOM gives used pixels).
       // A fixed size keeps the length it renders at, which is the length written; a placed part is phase 5's.

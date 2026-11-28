@@ -118,6 +118,16 @@ function element(n, parent, known, up = null, axes = [], turned = false) {
     // (checked against every variant in anatomies: one a boolean fills elsewhere only holds hidden layers here)
     if (kept.length) e.emptyKept = kept;
   }
+  // an auto layout that hugs what it holds keeps, once a boolean hides all it holds, the size it was drawn at (its
+  // component's: a rail's menu group 56 wide with its menu and its button both hidden), where that differs from its
+  // padding; resolved in anatomies (hugKept), kept only where every layer it holds is a boolean's, else gone
+  // (figma-fact:empty-hug-keeps-size)
+  if (['FRAME', 'COMPONENT'].includes(n.type) && n.layout && n.sizing && (n.children || []).length && Array.isArray(n.pad)) {
+    const [w, h] = String(n.sizing).split('/'), at = {};
+    if (w === 'HUG' && n.minWidth == null && Math.abs(n.w - (n.pad[1] + n.pad[3])) > 0.5) at.minWidth = n.w;
+    if (h === 'HUG' && n.minHeight == null && Math.abs(n.h - (n.pad[0] + n.pad[2])) > 0.5) at.minHeight = n.h;
+    if (Object.keys(at).length) e.hugKept = at;
+  }
   // placed out of the flow, at its point in its parent
   if (n.absolute) { e.position = 'absolute'; if (n.x != null) e.absolute = boxAt(n); }
   // how it follows its parent's size where no auto layout places it (snapshot 0.61.0 on): a ring stretched round its box
@@ -590,6 +600,18 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
   const placed = new Set(flat.flatMap((f) => Object.keys(f.anatomy).filter((k) => within(f.anatomy, k))));
   const anywhere = new Set(flat.flatMap((f) => Object.values(f.anatomy).map((x) => x && x.parent).filter(Boolean)));
   const slotty = (a, x) => x.kind === 'slot' || (a[x.parent] || {}).kind === 'slot';
+  // a hugging auto layout's drawn size (hugKept) stands as the size it keeps while empty where every layer it holds, in
+  // its variant and the booleans' trees flipped from it, is one a boolean shows (a layer a flip adds or takes away): all
+  // of them off, it holds nothing, and Figma keeps it at that size (a frame whose children are all hidden does not
+  // collapse); code draws a boolean's layer only while it is on, so the box is empty there and the size holds under
+  // whileEmpty. Not inside an instance (placed, above); anywhere else the drawn size goes
+  const byBoolean = new Set();
+  trees.forEach((t, i) => { if (t.from == null || t.from < 0) return; const a = flat[i].anatomy, b = flat[t.from].anatomy; for (const k of Object.keys(a)) if (!b[k]) byBoolean.add(k); for (const k of Object.keys(b)) if (!a[k]) byBoolean.add(k); });
+  flat.forEach((f, i) => { for (const [k, x] of Object.entries(f.anatomy)) if (x && x.hugKept) {
+    const held = flat.filter((_, j) => base(j) === base(i)).flatMap((g) => Object.keys(g.anatomy).filter((c) => g.anatomy[c] && g.anatomy[c].parent === k));
+    if (held.length && held.every((c) => byBoolean.has(c)) && !placed.has(k)) { Object.assign(x, x.hugKept); x.whileEmpty = Object.keys(x.hugKept); }
+    delete x.hugKept;
+  } });
   flat.forEach((f, i) => { for (const [k, x] of Object.entries(f.anatomy)) if (x && x.emptyKept) { if (filled.get(base(i)).has(k) || placed.has(k) || (!slotty(f.anatomy, x) && anywhere.has(k))) for (const m of x.emptyKept) delete x[m]; else x.whileEmpty = x.emptyKept; delete x.emptyKept; } });
   // an instance that clears its component's colour style or stroke says so (cleared), before its own styling is held to
   // its component's

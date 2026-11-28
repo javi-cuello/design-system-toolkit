@@ -1116,6 +1116,15 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const inTag = (h) => Object.entries(derive(h, ['Tag'], { mains: (n) => (n === 'Tag' ? { contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, status: { kind: 'container', parent: 'root', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 'hug', height: 'hug', order: 0, name: 'Status' } }, variants: [] } : null) }).anatomy).find(([k]) => k.endsWith('status'));
   const alike = inTag(held()), painted = inTag(held(['C/x']));
   ok('an empty hugging frame inside a placed instance is its component\'s where alike, and kept for a fill keeps no empty size', !alike && !!painted && painted[1].background === 'C/x' && painted[1].minWidth === undefined && !('whileEmpty' in painted[1])); }
+{ // a hugging frame whose every layer a boolean shows (a rail's menu group: its menu and its button, each on its own
+  // boolean) keeps, with all of them off, the size it was drawn at (Figma does not collapse a frame whose children are
+  // all hidden): that size while empty; a frame holding one layer no boolean shows is never empty, and keeps none
+  // (`extra`: a layer no boolean shows, in every variant)
+  const { railSpec } = await import('./fixtures/rail-spec.mjs');
+  const g = derive(railSpec()).anatomy.group, plain = derive(railSpec({ extra: true })).anatomy.group;
+  ok('a hugging frame every layer of which a boolean shows keeps its drawn size while empty; one holding another layer keeps none',
+    g.width === 'hug' && g.minWidth === 56 && g.minHeight === 100 && JSON.stringify(g.whileEmpty) === '["minWidth","minHeight"]' && !('hugKept' in g)
+    && plain.minWidth === undefined && !('whileEmpty' in plain) && !JSON.stringify(derive(railSpec({ extra: true }))).includes('hugKept'), JSON.stringify([g, plain])); }
 { // a placed instance is the component its key says: a name another component carries (an icon named Checkbox beside
   // the Checkbox set) is a fallback only where the key does not contradict it (layers.mjs keyMatches, placedOf)
   const box = { component: 'Checkbox', figma: { key: 'set' } }, chip = { component: 'Chip' };
