@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { rulesOf } from './rules.mjs';
 import { areas } from '../claude-hooks/standards-read.mjs';
 import { sweep, reapChromes, chromeItems } from './leftovers.mjs';
+import { sessions, sessionDir } from '../memory-check/sessions.mjs';
 
 /* Headless Chromes: the reap is said, on stderr in brief mode (the Stop hook reads stdout as open items, and a reap
    is done, not open); one a living parent has held over a day is an item. */
@@ -218,6 +219,14 @@ export function queue(repos, toolkit = TOOLKIT) {
 
 /* Review branches bin/review held (a reviewer's High, a red check, a conflict): nothing landed, and the next
    owed run deletes the branch (unless a person committed on it) and redoes it with the reason (tools/toolkit-check/review.md, *How a review runs*). */
+/* The sessions /checkout --prune would fold and delete in a repo's project folder (tools/memory-check/sessions.mjs). */
+export function sessionsOwed(repo, opts = {}) {
+  let list;
+  try { list = sessions(sessionDir(repo, opts.root), opts); } catch { return []; }
+  const copies = list.filter((s) => s.copy).length, side = list.filter((s) => s.stale && !s.copy).length;
+  return copies + side ? [`sessions /checkout --prune in that project folds and deletes: ${copies} older copies of a name, ${side} stale side`] : [];
+}
+
 export function reviewBranches(repo) {
   return git(repo, ['branch', '--list', 'review/*', '--no-merged', 'main', '--format=%(refname:short)']).split('\n').filter(Boolean)
     .map((b) => ({ branch: b, commits: Number(git(repo, ['rev-list', '--count', `main..${b}`])) || 0 }));
@@ -304,6 +313,8 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
         else say('  no ruling new since the last accepted run');
       } else if (p && p.lessons && p.lessons.error) say(`  (the parity facts could not be read: ${p.lessons.error.split('\n')[0]})`);
     }
+    // older copies of a session name (a /clear keeps the name) and week-old unnamed sessions crowd the picker
+    for (const l of sessionsOwed(repo)) flag(l);
     if (name === 'toolkit') for (const l of cadence(repo)) flag(l);
     // headless Chromes the toolkit left go here too; one a live run has held over 24 hours is said, never silent
     if (name === 'toolkit') {

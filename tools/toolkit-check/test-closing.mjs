@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { facing, repoState, tracedCases, pluginsChanged, stillNamed } from './closing.mjs';
+import { facing, repoState, tracedCases, pluginsChanged, stillNamed, sessionsOwed } from './closing.mjs';
+import { folderName } from '../memory-check/check.mjs';
 
 assert.deepEqual(facing(['site/templates/home.php', 'assets/design-system/base/_layout.sass', 'public/fonts/Inter.woff2', 'src/design-system/button/button.scss',
   'tests/parity/screens.json', 'src/design-system/button/button.stories.tsx', 'content/jobs/1.txt', 'tools/parity/run.mjs', 'kirby/src/x.php', 'README.md']),
@@ -56,4 +57,15 @@ git('add', '-A'); git('commit', '-q', '-m', 'eight');
 assert.deepEqual(tracedCases(repo, ['skills/x/tests/cases.md'], 'up').length, 2, 'a Traced: case and a Not walked case are on paper; a Runs: case is not');
 fs.rmSync(repo, { recursive: true, force: true });
 assert.deepEqual(pluginsChanged(['plugins/design-system-snapshot/code.js', 'plugins/design-system-snapshot/CHANGELOG.md', 'plugins/_shared/ui-base.css', 'tools/x.mjs']), ['design-system-snapshot'], 'a changed plugin is named once; the shared base is not a plugin');
-console.log('test-closing: 11 assertions passed');
+// a project folder whose sessions hold an older copy of a name is said, with what deletes it; a tidy one is not
+{
+  const proj = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'closing-proj-'))), root = fs.mkdtempSync(path.join(os.tmpdir(), 'closing-root-'));
+  const dir = path.join(root, folderName(proj)); fs.mkdirSync(dir);
+  const make = (id, hours) => { const f = path.join(dir, `${id}.jsonl`); fs.writeFileSync(f, `{"type":"custom-title","customTitle":"main","sessionId":"${id}"}\n`); const t = (Date.now() - hours * 36e5) / 1000; fs.utimesSync(f, t, t); };
+  make('new', 2);
+  assert.deepEqual(sessionsOwed(proj, { root, open: [] }), [], 'one session per name is tidy');
+  make('old', 5);
+  assert.deepEqual(sessionsOwed(proj, { root, open: [] }), ['sessions /checkout --prune in that project folds and deletes: 1 older copies of a name, 0 stale side']);
+  fs.rmSync(proj, { recursive: true, force: true }); fs.rmSync(root, { recursive: true, force: true });
+}
+console.log('test-closing: 13 assertions passed');

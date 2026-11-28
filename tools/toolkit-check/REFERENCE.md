@@ -99,7 +99,7 @@ What the fourteen-day independent review checks (§D 11), point by point.
 
 ## `closing.mjs`
 
-The end-of-work pass: uncommitted and unpushed work, changed pages to look at, new rulings, the repo's open security alerts (full pass only, through `gh`), and the questions no script answers (§D 13); `--queue` prints, as JSON, what was left for later since the last periodic review, and a waiting review branch is named. The Claude Code hooks read it ([claude-hooks](../claude-hooks/README.md)).
+The end-of-work pass: uncommitted and unpushed work, changed pages to look at, new rulings, sessions `/checkout --prune` would fold and delete (older copies of a name, week-old unnamed ones), the repo's open security alerts (full pass only, through `gh`), and the questions no script answers (§D 13); `--queue` prints, as JSON, what was left for later since the last periodic review, and a waiting review branch is named. The Claude Code hooks read it ([claude-hooks](../claude-hooks/README.md)).
 
 ## `review-run.mjs`
 
