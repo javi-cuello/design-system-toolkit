@@ -217,16 +217,19 @@ export function queue(repos, toolkit = TOOLKIT) {
   return { since: last ? last.slice(0, 10) : 'never', items: out };
 }
 
-/* Review branches bin/review held (a reviewer's High, a red check, a conflict): nothing landed, and the next
-   owed run deletes the branch (unless a person committed on it) and redoes it with the reason (tools/toolkit-check/review.md, *How a review runs*). */
-/* The sessions /checkout --prune would fold and delete in a repo's project folder (tools/memory-check/sessions.mjs). */
-export function sessionsOwed(repo, opts = {}) {
-  let list;
-  try { list = sessions(sessionDir(repo, opts.root), opts); } catch { return []; }
-  const copies = list.filter((s) => s.copy).length, side = list.filter((s) => s.stale && !s.copy).length;
-  return copies + side ? [`sessions /checkout --prune in that project folds and deletes: ${copies} older copies of a name, ${side} stale side`] : [];
+/* The sessions /checkout --prune would fold and delete in a repo's project folder (tools/memory-check/sessions.mjs),
+   said by kind, never by count, so the Stop hook keeps the line once (stop-items.mjs keys a line whole). A folder
+   two repos share is said once (`seen`); a folder that cannot be read is said as not read, never as tidy. */
+export function sessionsOwed(repo, opts = {}, seen = new Set()) {
+  let dir, list;
+  try { dir = sessionDir(repo, opts.root); if (seen.has(dir)) return { items: [] }; seen.add(dir); list = sessions(dir, opts); }
+  catch (e) { return { items: [], unread: String(e.message || e) }; }
+  const kinds = [list.some((s) => s.copy) && 'older copies of a session name', list.some((s) => s.stale && !s.copy) && 'stale side sessions'].filter(Boolean);
+  return { items: kinds.length ? [`${kinds.join(' and ')}: /checkout --prune in that project folds and deletes them`] : [] };
 }
 
+/* Review branches bin/review held (a reviewer's High, a red check, a conflict): nothing landed, and the next
+   owed run deletes the branch (unless a person committed on it) and redoes it with the reason (tools/toolkit-check/review.md, *How a review runs*). */
 export function reviewBranches(repo) {
   return git(repo, ['branch', '--list', 'review/*', '--no-merged', 'main', '--format=%(refname:short)']).split('\n').filter(Boolean)
     .map((b) => ({ branch: b, commits: Number(git(repo, ['rev-list', '--count', `main..${b}`])) || 0 }));
@@ -272,6 +275,7 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
   const repos = [['toolkit', TOOLKIT]];
   for (const r of contract.repos()) if (fs.existsSync(r.dir)) repos.push([r.name, r.dir]);
   let open = 0;
+  const sessionFolders = new Set();
   const BRIEF = process.argv.includes('--brief');
   let where = '';
   const say = (l) => { if (!BRIEF) console.log(l); else if (/^\n?\S/.test(l) && !/^\nwhat no script/.test(l)) where = l.trim(); };
@@ -314,7 +318,9 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
       } else if (p && p.lessons && p.lessons.error) say(`  (the parity facts could not be read: ${p.lessons.error.split('\n')[0]})`);
     }
     // older copies of a session name (a /clear keeps the name) and week-old unnamed sessions crowd the picker
-    for (const l of sessionsOwed(repo)) flag(l);
+    const so = sessionsOwed(repo, {}, sessionFolders);
+    for (const l of so.items) flag(l);
+    if (so.unread) say(`  (sessions not read: ${so.unread})`);
     if (name === 'toolkit') for (const l of cadence(repo)) flag(l);
     // headless Chromes the toolkit left go here too; one a live run has held over 24 hours is said, never silent
     if (name === 'toolkit') {

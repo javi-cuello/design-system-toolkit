@@ -57,15 +57,22 @@ git('add', '-A'); git('commit', '-q', '-m', 'eight');
 assert.deepEqual(tracedCases(repo, ['skills/x/tests/cases.md'], 'up').length, 2, 'a Traced: case and a Not walked case are on paper; a Runs: case is not');
 fs.rmSync(repo, { recursive: true, force: true });
 assert.deepEqual(pluginsChanged(['plugins/design-system-snapshot/code.js', 'plugins/design-system-snapshot/CHANGELOG.md', 'plugins/_shared/ui-base.css', 'tools/x.mjs']), ['design-system-snapshot'], 'a changed plugin is named once; the shared base is not a plugin');
-// a project folder whose sessions hold an older copy of a name is said, with what deletes it; a tidy one is not
+// a project folder whose sessions hold an older copy of a name, or a week-old unnamed one, is said by kind, with
+// what deletes it; a live copy is not; a folder said once; an unreadable one is said as not read
 {
   const proj = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'closing-proj-'))), root = fs.mkdtempSync(path.join(os.tmpdir(), 'closing-root-'));
-  const dir = path.join(root, folderName(proj)); fs.mkdirSync(dir);
-  const make = (id, hours) => { const f = path.join(dir, `${id}.jsonl`); fs.writeFileSync(f, `{"type":"custom-title","customTitle":"main","sessionId":"${id}"}\n`); const t = (Date.now() - hours * 36e5) / 1000; fs.utimesSync(f, t, t); };
-  make('new', 2);
-  assert.deepEqual(sessionsOwed(proj, { root, open: [] }), [], 'one session per name is tidy');
-  make('old', 5);
-  assert.deepEqual(sessionsOwed(proj, { root, open: [] }), ['sessions /checkout --prune in that project folds and deletes: 1 older copies of a name, 0 stale side']);
-  fs.rmSync(proj, { recursive: true, force: true }); fs.rmSync(root, { recursive: true, force: true });
+  try {
+    const dir = path.join(root, folderName(proj)); fs.mkdirSync(dir);
+    const make = (id, hours, name = 'main') => { const f = path.join(dir, `${id}.jsonl`); fs.writeFileSync(f, name ? `{"type":"custom-title","customTitle":"${name}","sessionId":"${id}"}\n` : '{"type":"user"}\n'); const t = (Date.now() - hours * 36e5) / 1000; fs.utimesSync(f, t, t); };
+    make('new', 2); make('open', 5);
+    assert.deepEqual(sessionsOwed(proj, { root, open: ['open'] }).items, [], 'one session per name is tidy, and a live older copy is not owed');
+    make('old', 9);
+    assert.deepEqual(sessionsOwed(proj, { root, open: ['open'] }).items, ['older copies of a session name: /checkout --prune in that project folds and deletes them']);
+    make('side', 8 * 24, null);
+    assert.deepEqual(sessionsOwed(proj, { root, open: ['open'] }).items, ['older copies of a session name and stale side sessions: /checkout --prune in that project folds and deletes them']);
+    const seen = new Set(); sessionsOwed(proj, { root, open: [] }, seen);
+    assert.deepEqual(sessionsOwed(proj, { root, open: [] }, seen).items, [], 'a folder two repos share is said once');
+    assert.ok(sessionsOwed(path.join(proj, 'gone'), { root }).unread, 'a folder that cannot be read is said as not read');
+  } finally { fs.rmSync(proj, { recursive: true, force: true }); fs.rmSync(root, { recursive: true, force: true }); }
 }
-console.log('test-closing: 13 assertions passed');
+console.log('test-closing: 16 assertions passed');
