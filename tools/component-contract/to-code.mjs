@@ -36,7 +36,7 @@ import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional } from './css.mjs';
 import { negative, heldOpacity, heldGlyph, bareGlyph, siblingOrder, liftsAlone, CLEARED, UNCLIPPED } from './rules.mjs';
-const { atProps, propsAt, asPlaced, placedMatch, placedAs, glyphColour, OWN } = createRequire(import.meta.url)('./derive.cjs');
+const { atProps, propsAt, asPlaced, placedMatch, placedAs, glyphColour, glyphCollections, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
 import { attrWords, propAttr } from '../shared/prop-attr.mjs';
@@ -1053,14 +1053,15 @@ function everOverrides(c, id, mains, ctx) {
 }
 
 /* The colour a placed component draws the glyph of an icon it places in (its part at `rel` inside the instance at
-   `host`): that part's own glyph's, else the icon's component's own at the props it is given; null for none. */
+   `host`): that part's own glyph's, else the icon's component's own at the props it is given, as { token, cols }, the
+   collections the layer that binds it records (what names the token, tokenNames.at); null for none. */
 function placedGlyph(a, host, rel, m, mains) {
   const { M } = placedAs(a, host, m, mains), at = placedOf(a, host, M)[rel], part = at && M[at];
   if (!part || part.kind !== 'instance') return null;
   const g = Object.values(M).find((x) => x && x.parent === at && x.kind === 'graphic');
-  if (g) return typeof g.background === 'string' ? g.background : null;
-  const im = part.component && mains(part.component, part.key);
-  return (im && glyphColour(im, part.with)) || null;
+  if (g) return typeof g.background === 'string' ? { token: g.background, cols: g.collections || null } : null;
+  const im = part.component && mains(part.component, part.key), token = im && glyphColour(im, part.with);
+  return token ? { token, cols: glyphCollections(im, part.with) } : null;
 }
 
 /* The layers recorded inside a placed instance, each matched to the part of its component it is (derive's placedMatch). */
@@ -1133,9 +1134,10 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   // (inside a placed component: its glyph's colour is that component's, or an override there: recolour, below)
   const insideAny = (id) => { for (let p = a[id].parent; p; p = a[p] && a[p].parent) if (a[p] && a[p].kind === 'instance') return true; return false; };
   const recolour = new Map();
-  // (a glyph's colour as the instance's color: a token, or transparent where the glyph is cleared, `none` (rules.mjs
+  // (a glyph's colour as the instance's color: a token, named by the collections the layer binding it records (`cols`,
+  // that layer's, which may be another component's), or transparent where the glyph is cleared, `none` (rules.mjs
   // CLEARED), which names no token)
-  const glyphCss = (v) => (v === CLEARED ? 'transparent' : tokenNames.token(v));
+  const glyphCss = (v, cols = null) => (v === CLEARED ? 'transparent' : tokenNames.at(cols).token(v));
   // an instance whose insides are its component's (derive drops them) draws its glyph in the colour that component
   // gives it at the instance's props: the same colour, said the same way, as an opened instance's recorded glyph
   for (const [id, e] of Object.entries(a)) {
@@ -1143,7 +1145,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const m = e.component && mains(e.component, e.key);
     if (!m) continue;
     const glyph = glyphColour(m, e.with);
-    if (glyph) extra.push([id, [['color', glyphCss(glyph)]]]);
+    if (glyph) extra.push([id, [['color', glyphCss(glyph, glyphCollections(m, e.with))]]]);
   }
   // a gap below 0 is said by pull-backs (rules.mjs): each child's start margin on its own rule (an instance's
   // insides are its own sheet's)
@@ -1168,7 +1170,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       if (a[e.parent] && a[e.parent].kind === 'instance' && e.kind === 'graphic' && typeof e.background === 'string') {
         // (a glyph said as its instance gives it its opacity too, times the instance's own: rules.mjs heldGlyph, heldOpacity)
         const lone = !Object.keys(a).some((k) => k !== id && k.startsWith(`${e.parent}/`)), opacity = heldGlyph(a[e.parent], e, lone) ? heldOpacity(a[e.parent], e) : undefined;
-        if (inside(e.parent)) recolour.set(e.parent, e.background); else extra.push([e.parent, [['color', glyphCss(e.background)], ...(opacity !== undefined ? [['opacity', String(opacity)]] : [])]]);
+        if (inside(e.parent)) recolour.set(e.parent, { token: e.background, cols: e.collections || null }); else extra.push([e.parent, [['color', glyphCss(e.background, e.collections)], ...(opacity !== undefined ? [['opacity', String(opacity)]] : [])]]);
       }
       // (one painted with nothing in an icon the library does not hold, which code draws by name in its colour: none,
       // transparent, or it takes the colour around it; rules.mjs bareGlyph)
@@ -1416,7 +1418,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (now) out[id] = { decls: new Map([...now.theirs].map(([p, v]) => [p, { v, given: true }])), unread: [] };
     // (an icon's colour too: back to the one the placed component draws it in, not unset, which would inherit)
     const own = now && ALL[id].kind === 'instance' && placedGlyph({ ...ALL, [host]: at[host] || ALL[host] }, host, id.slice(host.length + 1), m, mains);
-    if (own) out[id].decls.set('color', { v: glyphCss(own), given: true });
+    if (own) out[id].decls.set('color', { v: glyphCss(own.token, own.cols), given: true });
   }
   // the sample's own children are reached by the rule for any child too: what it says that theirs does not is unset on
   // theirs, so each is drawn as the design draws it
@@ -1437,7 +1439,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const own = placedGlyph(a, host, id.slice(host.length + 1), m, mains), mine = recolour.get(id);
     if (mine == null && own == null) continue;
     out[id] ||= { decls: new Map(), unread: [] };
-    out[id].decls.set('color', mine != null && mine !== own ? { v: glyphCss(mine) } : { v: glyphCss(own), given: true });
+    out[id].decls.set('color', mine != null && mine.token !== (own && own.token) ? { v: glyphCss(mine.token, mine.cols) } : { v: glyphCss(own.token, own.cols), given: true });
   }
   for (const [id, notes] of Object.entries(ringNotes)) if (out[id]) out[id].unread.push(...notes);
   // a text whose words a pointer state changes: the span of words the state drawn here gives shown, the rest hidden

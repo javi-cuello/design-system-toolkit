@@ -181,7 +181,7 @@ test('an alias to a same-named variable points at the other collection, never it
   const s = snapshot();
   // Semantic listed first, so a first-definer lookup would have sent the alias home to itself.
   s.collections = {
-    Brand: { modes: ['Light'], values: { Light: { 'Palette/Grey/12': '#202020' } }, alias: { Light: { 'Palette/Grey/12': 'Palette/Grey/12' } } },
+    Brand: { modes: ['Light'], values: { Light: { 'Palette/Grey/12': '#161616' } }, alias: { Light: { 'Palette/Grey/12': 'Palette/Grey/12' } } },
     ...s.collections,
   };
   const v = toDtcgSnapshot(s).collections.find((c) => c.name === 'Brand').variables[0];
@@ -310,7 +310,7 @@ test('a reference that resolves only in another resolution is refused, nothing w
 test("another library's variable a local one names at the same values is that one: left out, said, and an alias to it lands on the local one", () => {
   const t = { collections: {
     Theme: { modes: ['Value'], values: { Value: { Transparent: '#00000000', Ink: '#000000' } }, alias: {} },
-    Colors: { modes: ['Value'], values: { Value: { Transparent: '#00000000', 'Gray/100': '#111111', Shade: '#ffffff00' } }, alias: { Value: { Shade: 'Transparent' } }, remote: true },
+    Colors: { modes: ['Value'], values: { Value: { Transparent: '#00000000', 'Gray/100': '#111111', Shade: '#00000000' } }, alias: { Value: { Shade: 'Transparent' } }, remote: true },
   } };
   const snap = toDtcgSnapshot(t), cols = Object.fromEntries(snap.collections.map((c) => [c.name, c.variables]));
   assert.deepEqual(cols.Colors.map((v) => v.name), ['Gray/100', 'Shade']);
@@ -471,4 +471,30 @@ test('the declarations under each mode\'s attribute are read from the built shee
   assert.deepEqual(MODES.blocksOf('[data-a="x"] { --p: "}" ; --q: 2 }').a.x.map((d) => d[0]), ['--p', '--q'], 'a brace in a string closes nothing');
   assert.equal(b.tone.no, undefined, 'a rule naming more than the attribute is no mode block');
   assert.deepEqual(MODES.blocksOf(''), {});
+});
+
+test('an alias whose name finds a variable holding another value than Figma resolved is written as that value and said, and the collections it then differs in are written apart', async () => {
+  const { sharedNames, discover } = await import('./build-tokens.mjs');
+  const { tokenProperty, slugsOf } = await import('./names.mjs');
+  // two other libraries' semantic collections alias a primitive of one name; this file's copy of it holds another value
+  // than either resolved (Figma records an alias by name, and resolves it in its own library)
+  const t = { collections: {
+    Base: { remote: true, modes: ['Value'], values: { Value: { 'Palette/N300': 'rgb(11 18 14 / 0.14)', 'Radius/S': 3, 'Space/8': 8 } }, alias: {} },
+    Theme: { remote: true, modes: ['Light'], values: { Light: { 'border/default': 'rgb(11 18 40 / 0.14)', 'radius/small': 4, 'space/one': 8 } }, alias: { Light: { 'border/default': 'Palette/N300', 'radius/small': 'Radius/S', 'space/one': 'Space/8' } } },
+    Legacy: { remote: true, modes: ['Light'], values: { Light: { 'border/default': 'rgb(9 30 66 / 0.14)' } }, alias: { Light: { 'border/default': 'Palette/N300' } } },
+  } };
+  const snap = toDtcgSnapshot(t), vars = Object.fromEntries(snap.collections.map((c) => [c.name, Object.fromEntries(c.variables.map((v) => [v.name, v.values.Light]))]));
+  assert.deepEqual(vars.Theme['border/default'], figmaRgba('rgb(11 18 40 / 0.14)'), 'a colour');
+  assert.equal(vars.Theme['radius/small'], 4, 'a number');
+  assert.deepEqual(vars.Theme['space/one'], { alias: { collection: 'Base', name: 'Space/8' } }, 'one that holds the value stays a reference');
+  assert.deepEqual(snap.unfollowed.map((u) => u.name), ['Theme/border/default', 'Theme/radius/small', 'Legacy/border/default']);
+  assert.match(snap.unfollowed[0].reason, /aliases Palette\/N300, which Base holds at rgb\(11 18 14 \/ 0\.14\), not the rgb\(11 18 40 \/ 0\.14\) Figma resolved in Light/);
+  // written, said among the export's warnings, and the two collections' values now differ: each kept with its collection
+  const dir = mkdtempSync(join(tmpdir(), 'dtcg-unfollowed-'));
+  const built = writeDtcg(t, dir);
+  assert.deepEqual(built.report.warnings.filter((w) => /Figma resolved/.test(w.reason)).map((w) => w.name), snap.unfollowed.map((u) => u.name));
+  const { kept } = sharedNames(discover(dir));
+  assert.deepEqual([...kept].filter((k) => k.endsWith('\0border.default')).sort(), ['legacy\0border.default', 'theme\0border.default']);
+  // and a binding recorded to one of them names its own property, the build's
+  assert.deepEqual(tokenProperty('border/default', 'Theme', kept, slugsOf(t)), { css: '--theme-border-default' });
 });

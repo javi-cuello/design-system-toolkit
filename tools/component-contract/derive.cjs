@@ -708,9 +708,17 @@ const paintOf = (v) => v != null && v !== CLEARED && !(Array.isArray(v) && !v.le
 /* The one colour a placed component draws its glyph in at the instance's props: the background of its root's graphic
    children, where they hold one colour (an icon's vector, a slot placeholder's fill), else null. to-code writes it on
    the instance (its color), so a reading that finds it there reads the component's own colour, no override (from-code). */
+const glyphsOf = (m, withProps) => Object.values(atProps(m, withProps)).filter((x) => x.parent === 'root' && x.kind === 'graphic' && typeof x.background === 'string');
 function glyphColour(m, withProps) {
-  const glyphs = [...new Set(Object.values(atProps(m, withProps)).filter((x) => x.parent === 'root' && x.kind === 'graphic' && typeof x.background === 'string').map((x) => x.background))];
+  const glyphs = [...new Set(glyphsOf(m, withProps).map((x) => x.background))];
   return glyphs.length === 1 ? glyphs[0] : null;
+}
+/* The collection the component's glyphs record that colour from (snapshot 0.96.0, a layer's `collections`), as a layer's
+   record: { <name>: collection }, two as a sorted list, null where none records one (to-code names the token by it). */
+function glyphCollections(m, withProps) {
+  const name = glyphColour(m, withProps);
+  const cols = name ? [...new Set(glyphsOf(m, withProps).map((x) => (x.collections || {})[name]).filter(Boolean))].sort() : [];
+  return cols.length ? { [name]: cols.length === 1 ? cols[0] : cols } : null;
 }
 /* A placed component as one of its instances draws it: at the instance's props, each swap it states applied (the
    target's own drawing where the library holds it), its own nested instances' styling left to theirs, and each part
@@ -1418,4 +1426,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { derive, expand, selfCheck, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows };
+module.exports = { derive, expand, selfCheck, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows };

@@ -151,6 +151,12 @@ export function toDtcgSnapshot(t) {
     return list.find((c) => c !== from) || (alias !== name ? list[0] : undefined);
   };
   const typeOf = (v) => (isColour(v) ? 'COLOR' : typeof v === 'number' ? 'FLOAT' : typeof v === 'boolean' ? 'BOOLEAN' : 'STRING');
+  // the values a collection holds a name at, one per mode (resolved, as the snapshot records every value), and whether
+  // one of them is `raw`, compared as written, as copies are (valuesOf): one Figma value is one string in the snapshot
+  const valuesAt = (cname, n) => { const c = byCollection.get(cname) || {}; return (c.modes || []).map((m) => ((c.values || {})[m] || {})[n]).filter((x) => x !== undefined); };
+  const heldIn = (cname, n, raw) => valuesAt(cname, n).includes(raw);
+  const heldAt = (cname, n) => [...new Set(valuesAt(cname, n).map(String))].join(' | ');
+  const unfollowed = [];
 
   // each collection under the name its slug is built from (dtcg.js collectionSlugs: another library's that slugs like
   // one already taken is numbered), its Figma name kept for the export's extensions
@@ -177,7 +183,11 @@ export function toDtcgSnapshot(t) {
           if (raw === undefined) continue;
           type = type || typeOf(raw);
           const alias = held(((c.alias || {})[own] || {})[name]);
-          const at = alias && homeOf(alias, cname, name);
+          let at = alias && homeOf(alias, cname, name);
+          // (an alias is recorded by name, and the variable of that name found here may be another than the one Figma
+          // resolved: another library's of the same name. Where it holds Figma's resolved value in none of its modes, the
+          // reference would draw another colour than the design's: the value Figma resolved is written, and said)
+          if (at && !heldIn(at, alias, raw)) { unfollowed.push({ name: `${cname}/${name}`, reason: `aliases ${alias}, which ${at} holds at ${heldAt(at, alias)}, not the ${raw} Figma resolved in ${mode}: written as that value` }); at = null; }
           if (at) values[mode] = { alias: { collection: built(at), name: alias } };
           else values[mode] = isColour(raw) ? figmaRgba(raw) : raw;
         }
@@ -311,7 +321,7 @@ export function toDtcgSnapshot(t) {
         : { type: p.type, visible: true })),
   }));
 
-  return { collections: out, textStyles, effectStyles, paintStyles, deduped, clashes };
+  return { collections: out, textStyles, effectStyles, paintStyles, deduped, clashes, unfollowed };
 }
 
 /** Write DTCG files for a snapshot tokens file into `dir`, replacing what is there. */
@@ -326,6 +336,8 @@ export function writeDtcg(tokens, dir, opts = {}) {
   const built = DTCG.buildFiles(snap, { colorFormat: 'object', unit: 'px', rootSize: 16, ...opts });
   // (another library's copies left out, each said: build.mjs lists them whole)
   built.report.deduped = snap.deduped;
+  // (an alias written as Figma's value, the variable its name finds holding another: a warning each, as the build lists them)
+  built.report.warnings = [...(built.report.warnings || []), ...snap.unfollowed];
   /* Paragraph and list spacing belong to a text style and DTCG's typography
      type has no member for them (Format 2025.10 §9.8 lists exactly five). They
      go in the token's $extensions, merged beside any tracking fraction already

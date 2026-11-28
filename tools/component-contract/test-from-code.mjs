@@ -2,7 +2,9 @@
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
 import { MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, usageIn, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes } from './from-code.mjs';
-import { cssName } from '../tokens/names.mjs';
+import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
+import { writeDtcg } from '../tokens/from-snapshot.mjs';
+import { sharedNames, discover } from '../tokens/build-tokens.mjs';
 import { createRequire } from 'node:module';
 const { expand, byComponentName } = createRequire(import.meta.url)('./derive.cjs');
 import { drawn as toCodeDrawn, toCss } from './to-code.mjs';
@@ -123,6 +125,20 @@ ok('the token the code wrote wins over the field\'s guess, where it holds the va
     return designTokenFor('background', '#c00', t, {}, null, null, null, ['--colour-icon-feedback-danger-strong']).token === 'Colour/Icon/Feedback/Danger/strong'
       && designTokenFor('background', '#c00', t, {}, null, null, null, ['--some-other-thing']).token !== undefined
       && designTokenFor('background', '#0c0', t, {}, null, null, null, ['--colour-icon-feedback-danger-strong']).token === undefined; })());
+// 2026-11-28: two libraries' collections holding one name at other values are written with their collection (the token
+// build's sharedNames, from a real build of this snapshot): the property the sheet writes for each names the token, at the
+// value of the collection it was written from, and not at the other's
+{ const t = { collections: {
+    Theme: { remote: true, modes: ['Light'], values: { Light: { 'border/default': 'rgb(11 18 40 / 0.14)' } }, alias: {} },
+    Legacy: { remote: true, modes: ['Light'], values: { Light: { 'border/default': 'rgb(9 30 66 / 0.14)' } }, alias: {} } } };
+  const { mkdtempSync } = await import('node:fs'), { join } = await import('node:path'), { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(join(tmpdir(), 'reader-kept-'));
+  writeDtcg(t, dir);
+  const { kept } = sharedNames(discover(dir)), prop = (c) => tokenProperty('border/default', c, kept, slugsOf(t)).css, tt = tokenTable(t, 'Light');
+  ok('a property the build writes with its collection reads back as its token, at its own collection\'s value',
+    prop('Theme') === '--theme-border-default' && designTokenFor('stroke', 'rgba(11, 18, 40, 0.14)', tt, {}, null, null, null, [prop('Theme')]).token === 'border/default'
+    && designTokenFor('stroke', 'rgba(9, 30, 66, 0.14)', tt, {}, null, null, null, [prop('Legacy')]).token === 'border/default'
+    && designTokenFor('stroke', 'rgba(11, 18, 14, 0.14)', tt, {}, null, null, () => null, [prop('Theme')]).token === undefined); }
 { const raw = [{ id: 'root', kind: 'container' }, { id: 'pin', kind: 'instance', parent: 'root' }, { id: 'mark', kind: 'graphic', parent: 'pin' },
     { id: 'box', kind: 'container', parent: 'pin', layout: { direction: 'row' } }, { id: 'dot', kind: 'graphic', parent: 'box' }, { id: 'free', kind: 'graphic', parent: 'root' }];
   ok('a part inside a placed component, in a box with no auto layout, has no place read (the design writes none); in flow or outside one, it does',

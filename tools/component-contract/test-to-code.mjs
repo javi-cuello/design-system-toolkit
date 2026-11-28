@@ -1415,6 +1415,17 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('…a value written with no layer to hand takes the one collection the component binds the name from, and says two as two',
     withTokenNames(pill(true), settings, () => [tokenNames.token('pill-edge'), tokenNames.token('pill-fill')]).out.join() === 'var(--shades-2-pill-edge),var(--pill-fill)'
     && /Shades 1 and Shades 2/.test(withTokenNames(pill(true), settings, () => tokenNames.token('pill-fill')).missing.get('pill-fill')));
+  { // 2026-11-28: a placed icon's glyph colour is named by the collection its own component's glyph layer records,
+    // which the placing component's layers never do; each variant's own
+    const dot = { contract: 1, component: 'Dot', props: { cool: { type: 'boolean', default: false, axis: true, figma: 'Cool' } },
+      anatomy: { root: { kind: 'container' }, glyph: { kind: 'graphic', parent: 'root', background: 'pill-fill', collections: { 'pill-fill': 'Shades 1' } } },
+      variants: [{ when: { cool: true }, set: { 'glyph.collections': { 'pill-fill': 'Shades 2' } } }] };
+    const tag = { contract: 1, component: 'Tag', folder: 'tag', props: { cool: { type: 'boolean', default: false, axis: true, figma: 'Cool' } },
+      anatomy: { root: { kind: 'container' }, dot: { kind: 'instance', parent: 'root', component: 'Dot', with: { Cool: 'False' } } },
+      variants: [{ when: { cool: true }, set: { 'dot.with': { Cool: 'True' } } }] };
+    const got = sheetAndGaps(tag, 'tag', { settings, naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Dot' ? dot : null) });
+    ok('a placed icon\'s glyph colour takes the collection its component\'s glyph records, at the instance\'s props, and none is missing',
+      /> \.ds-tag__dot \{[^}]*color: var\(--shades-1-pill-fill\)/.test(got.css) && /data-cool[^{]*> \.ds-tag__dot \{[^}]*color: var\(--shades-2-pill-fill\)/.test(got.css) && !got.missing.size, got.css); }
   { // a collection the build numbered, and another library's copy it left out, named as the build writes them: the
     // slugs and prefixed names both from a real build (writeDtcg, then names.mjs slugsOf and prefixedIn)
     const { slugsOf } = await import('../tokens/names.mjs');
