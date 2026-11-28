@@ -1933,7 +1933,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     const lost = selfRead(centredGroupSpec({ wideFlip: true, unconstrained: true, lg: { rootW: 160, flips: ['lead', 'trail'] } }));
     const unplaced = (lost.rows || []).filter((x) => x.at === 'group.placeUnrecorded'), drawnAt = (lost.rows || []).filter((x) => /^group\.absolute/.test(x.at));
     ok('…and a part whose point no tree records there is one row on placeUnrecorded at every such combination, its drawn point not compared, never passed',
-      lost.r.status === 0 && unplaced.length === 1 && unplaced[0].library === true && unplaced[0].in === 2 && !drawnAt.length, JSON.stringify([lost.r.status, lost.rows, lost.r.stderr.slice(-400)]));
+      lost.r.status === 0 && unplaced.length === 1 && unplaced[0].library && unplaced[0].library.placeUnrecorded === true && unplaced[0].in === 2 && !drawnAt.length, JSON.stringify([lost.r.status, lost.rows, lost.r.stderr.slice(-400)]));
     // and code whose own sheet hides every part the group holds (display: none, over the component's own display): the
     // rule sized while empty never applies, so no size is read, the reading says why, and the design's minimum is a row
     const hid = selfRead(centredGroupSpec(), ':root { --x: 0; }\nds-panel [data-part="lead"], ds-panel [data-part="trail"] { display: none !important; }\n');

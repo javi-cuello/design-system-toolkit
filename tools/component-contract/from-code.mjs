@@ -3351,15 +3351,21 @@ async function main() {
       // (a size said to hold only while the box is empty, beside any already said, in derive's order: width, then height)
       const keptWhileEmpty = (e, f) => [...(e.whileEmpty || []), f].sort((x, y) => (x === 'minWidth' ? -1 : y === 'minWidth' ? 1 : 0));
       const SWAP = { minWidth: 'minHeight', minHeight: 'minWidth', maxWidth: 'maxHeight', maxHeight: 'maxWidth' };
+      // (a part inside a placed instance: sized there by its component's rules)
+      const byId = new Map(raw.map((x) => [x.id, x]));
+      const insideInstance = (e) => { for (let p = byId.get(e.parent); p; p = byId.get(p.parent)) if (p.kind === 'instance') return true; return false; };
       // (a mark's minimum over its content box is its glyph's room, which keeps it hugging: to-code markRoom; no minimum)
       for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = turnedHere ? flowSelector(e.id, turnedIds) : await boxOf(e); const room = mark.has(e.id) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of BOUND_CSS) {
         if (room && side.startsWith('min')) continue;
         const field = turnedHere ? SWAP[side] : side;
         const { own, v } = await authoredLength(q, css);
         if (v && !(field in e)) {
+          // written to hold only while the box holds no element (to-code's whileEmpty, EMPTY_FORMS): said so; inside a
+          // placed instance, its component's rule, which derive keeps none of there: not read
+          const whileEmpty = emptyOnly(await authoredSelector(L.tab, q, css, styles));
+          if (whileEmpty && insideInstance(e)) continue;
           e[field] = v; if (own == null) viaVar.add(`${e.id}.${field}`);
-          // written to hold only while the box holds no element (to-code's whileEmpty, `:not(:has(*))`): said so
-          if (emptyOnly(await authoredSelector(L.tab, q, css, styles)) && !(e.whileEmpty || []).includes(field)) e.whileEmpty = keptWhileEmpty(e, field);
+          if (whileEmpty && !(e.whileEmpty || []).includes(field)) e.whileEmpty = keptWhileEmpty(e, field);
         }
       } }
       // a box holding elements at this combination that the sheet sizes while it holds none (to-code's whileEmpty,
@@ -3372,8 +3378,7 @@ async function main() {
       for (const why of sheetEmpty.said) if (!notes.includes(why)) notes.push(why);
       if (sheetEmpty.rules.length) {
         const MIN = Object.fromEntries(['minWidth', 'minHeight'].map((f) => [f, BOUND_CSS.filter(([, side]) => side === f).map(([css]) => css)]));
-        const held = new Set(), byId = new Map(raw.map((x) => [x.id, x]));
-        const insideInstance = (e) => { for (let p = byId.get(e.parent); p; p = byId.get(p.parent)) if (p.kind === 'instance') return true; return false; };
+        const held = new Set();
         // (every part's box asked which rules name it, so one no part's box matches is said; only a container's or a
         // slot's sizes read)
         for (const e of raw) {

@@ -1191,6 +1191,20 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // (32 and 92 from the start, 4 past the end, as each tree draws it; rebased as a copy's they would be 52 and 76)
   ok('a badge in a root that hugs, or in a frame filling a fixed row, keeps the flipped tree\'s point',
     JSON.stringify(a1.absolute) === '{"x":32,"y":-4,"end":-4}' && JSON.stringify(a2.absolute) === '{"x":92,"y":-4,"end":-4}' && !selfCheck(hugged).length && !selfCheck(filled).length, JSON.stringify([a1, a2])); }
+{ // a copy 400 wide reaches a frame only through frames that fill: a fixed box (100) between keeps the content's 92
+  // as the tree draws it (rebased, 76); a content frame filling the root itself, its icon hidden too (120 in the
+  // variant, 400 in the copy), is rebased onto 400 less the copy's 280, so the badge pinned to its end stands at 112
+  const leaf = (name, w, x) => ({ name, type: 'FRAME', w, h: 16, x, y: 4, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' });
+  const badge = (w) => ({ name: 'Badge', type: 'FRAME', w: 12, h: 12, x: w - 8, y: -4, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', absolute: true, constraints: 'MAX/MIN' });
+  const content = (w) => ({ name: 'Content', type: 'FRAME', w, h: 24, x: 0, y: 0, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FILL/FIXED', children: [leaf('Label', 40, 0), badge(w)] });
+  const spec2 = (variants) => ({ name: 'Tag', id: '9:12', props: { 'Show icon': 'BOOLEAN', Size: ['md'] }, links: { 'Show icon': { kind: 'visible', layers: [[...(variants[0].children[0].name === 'Box' ? ['Box'] : []), 'Icon']] } }, variants });
+  const root = (name, w, kids) => ({ name, type: 'COMPONENT', w, h: 24, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/CENTER', sizing: 'FIXED/FIXED', children: kids });
+  const box = (icon) => ({ name: 'Box', type: 'FRAME', w: 100, h: 24, x: 0, y: 0, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [content(icon ? 84 : 100), ...(icon ? [leaf('Icon', 16, 84)] : [])] });
+  const boxed = spec2([root('Size=md', 120, [box(true)]), root('Size=md, Show icon=False', 400, [box(false)])]);
+  const both = spec2([root('Size=md', 120, [content(104), leaf('Icon', 16, 104)]), root('Size=md, Show icon=False', 400, [content(400)])]);
+  const b1 = expand(derive(boxed), { size: 'md', showIcon: false })['box/content/badge'], b2 = expand(derive(both), { size: 'md', showIcon: false })['content/badge'];
+  ok('a copy\'s width reaches a frame only through frames that fill, and is taken off what a hidden sibling left it',
+    JSON.stringify(b1 && b1.absolute) === '{"x":92,"y":-4,"end":-4}' && JSON.stringify(b2 && b2.absolute) === '{"x":112,"y":-4,"end":-4}', JSON.stringify([b1, b2])); }
 { // two groups three booleans empty together (four props named at once, a combination's own entry): each keeps its
   // place, both said in the one entry expand takes there, never the first group's alone
   const sq = (name, w, y) => ({ name, type: 'FRAME', w, h: w, x: 0, y, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' });
@@ -1203,7 +1217,10 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     variants: [tree('Size=md', ['A', 'B', 'C']), tree('Size=md, Show a=False', ['B', 'C']), tree('Size=md, Show b=False', ['A', 'C']), tree('Size=md, Show c=False', ['A', 'B'])] };
   const c3 = derive(three), all = expand(c3, { size: 'md', showA: false, showB: false, showC: false });
   ok('two groups several booleans empty together each keep their place, both in the combination\'s one entry',
-    all.group1.absolute?.x === 48 && all.group2.absolute?.x === 48 && !selfCheck(three, c3).length, JSON.stringify([all.group1.absolute, all.group2.absolute, selfCheck(three, c3)])); }
+    all.group1.absolute?.x === 48 && all.group2.absolute?.x === 48 && !selfCheck(three, c3).length, JSON.stringify([all.group1.absolute, all.group2.absolute, selfCheck(three, c3)]));
+  // (every combination's entry names every prop, as a variant's when does: no other combination's holds where one does)
+  const names = Object.keys(c3.props).sort().join();
+  ok('…every combination\'s entry names every prop', c3.variants.filter((v) => v.combination).every((v) => Object.keys(v.when).sort().join() === names), JSON.stringify(c3.variants.filter((v) => v.combination).map((v) => v.when))); }
 { // a group's child states its point in the frame holding the group (Figma's): its far edge measured there (50 from the
   // root's end, not 40 past the group's), and a flipped tree walked from a copy 400 wide rebased by that frame, not the group
   const leaf = (name, w, h, x, y, cons) => ({ name, type: 'FRAME', w, h, x, y, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', constraints: cons });

@@ -1313,11 +1313,16 @@ delete globalThis.figma;
   const pl = plan(derive(offSpec)), g = pl.variants.find((v) => /Show trail=True/.test(v.name)).anatomy.group;
   ok('a part placed nowhere recorded where it is drawn is said in the plan\'s notes, drawn out of the flow with no point',
     g.placeUnrecorded === true && g.absolute == null && g.position === 'absolute' && pl.unplaced.length === 1 && /^group at .*placeUnrecorded/.test(pl.unplaced[0]), JSON.stringify([g, pl.unplaced]));
-  // held to a reading that places it (a point and the constraints read back from its insets, as from-code gives them):
-  // one row on placeUnrecorded, the point and constraints not compared
+  // held to a reading that places it: a hand-built unit check (the derived contract with the part given a point and the
+  // constraints a reading reads back from its insets; test-from-code.mjs holds a real reading to the same): one row on
+  // placeUnrecorded naming what it leaves unchecked, the point and constraints not compared
   const lib = derive(offSpec), read = JSON.parse(JSON.stringify(lib));
   for (const v of read.variants) if (v.set && v.set['group.placeUnrecorded']) { delete v.set['group.placeUnrecorded']; v.set['group.absolute'] = { x: 28, y: 30 }; v.set['group.constraints'] = { horizontal: 'center', vertical: 'min' }; }
   const held = roundTrip(lib, read).rows;
   ok('…and held to a reading that places it, one row on placeUnrecorded, its point and constraints not compared',
-    held.length === 1 && held[0].at === 'group.placeUnrecorded' && held[0].library === true, JSON.stringify(held)); }
+    held.length === 1 && held[0].at === 'group.placeUnrecorded' && JSON.stringify(held[0].library) === '{"placeUnrecorded":true,"notChecked":["absolute","constraints"]}', JSON.stringify(held));
+  // in a root no auto layout places (layout none): the plan says it there too, as the drawing centres it there
+  const flat = JSON.parse(JSON.stringify(offSpec)); for (const v of flat.variants) { v.layout = 'NONE'; delete v.pad; delete v.gap; delete v.align; }
+  const pn = plan(derive(flat));
+  ok('…and one in a parent no auto layout places is said in the plan\'s notes too', pn.unplaced.length === 1 && /^group at .*placeUnrecorded/.test(pn.unplaced[0]), JSON.stringify(pn.unplaced)); }
 console.log(`${n}/${n} passed`);
