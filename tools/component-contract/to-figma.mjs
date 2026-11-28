@@ -694,7 +694,7 @@ function spread(x) {
    once, as the other reads it back as no pull (0); only against a reading from code (`layoutUnit`), as Figma stores
    such a gap. Tested by test-to-figma.mjs. */
 function lone(a, b) {
-  const flow = (x) => { const n = {}; for (const e of Object.values(x)) if (e && e.parent && !(e.position === 'absolute' || e.absolute)) n[e.parent] = (n[e.parent] || 0) + 1; return n; };
+  const flow = (x) => { const n = {}; for (const e of Object.values(x)) if (e && e.parent && !(e.position === 'absolute' || e.absolute || e.placeUnrecorded)) n[e.parent] = (n[e.parent] || 0) + 1; return n; };
   const fa = flow(a), fb = flow(b);
   for (const [id, e] of Object.entries(a)) {
     // (not a slot, whose callers put more children in at run time, nor a placed component, whose children its component
@@ -851,7 +851,7 @@ export function plan(contract, { axisOrder = [] } = {}) {
     return { name: axes.map((a) => `${a.figma}=${show(a, w[a.key])}`).join(', '), cell: cellOf(w), anatomy: Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, { ...e, name: slotName(e, contract.props || {}) ?? e.name ?? partName(ownId(id, e, offByDefault)) }])) };
   });
   const slots = Object.values(contract.props || {}).filter((p) => p.type === 'slot' && p.figma).map((p) => ({ figma: p.figma, settings: p.settings || null, description: p.description || '', preferred: p.preferred || [] }));
-  return { name: /^[a-z][A-Za-z0-9-]*$/.test(contract.component) ? sentence(contract.component) : contract.component, slots, axes: axes.map((a) => a.figma), booleans: booleans.map((b) => ({ figma: b.figma, default: b.default })), swaps: swaps.map((x) => ({ figma: x.figma })), text: text.map((t) => ({ figma: t.figma, default: t.default })), notDrawn: Object.keys(props).filter((k) => gone(k).length).map((k) => (whole(k) ? `${props[k].figma || k} (it takes the whole component away)` : `${props[k].figma || k}=${gone(k).join(', ')} (takes the whole component away)`)), order: Object.values(props).map((p) => p.figma).filter(Boolean), fromCode: (contract.code || {}).from === 'code', align: ALIGN_DATA.toFigma, size: Object.fromEntries(SIZE_ROWS), cleared: CLEARED, rows: Math.max(rowKeys.length, 1), cols: last ? last.values.length : 1, variants };
+  return { name: /^[a-z][A-Za-z0-9-]*$/.test(contract.component) ? sentence(contract.component) : contract.component, slots, axes: axes.map((a) => a.figma), booleans: booleans.map((b) => ({ figma: b.figma, default: b.default })), swaps: swaps.map((x) => ({ figma: x.figma })), text: text.map((t) => ({ figma: t.figma, default: t.default })), unplaced: variants.flatMap((v) => Object.entries(v.anatomy).filter(([, e]) => e.placeUnrecorded).map(([id]) => `${id} at ${v.name}: no point recorded (placeUnrecorded), drawn centred in its parent`)), notDrawn: Object.keys(props).filter((k) => gone(k).length).map((k) => (whole(k) ? `${props[k].figma || k} (it takes the whole component away)` : `${props[k].figma || k}=${gone(k).join(', ')} (takes the whole component away)`)), order: Object.values(props).map((p) => p.figma).filter(Boolean), fromCode: (contract.code || {}).from === 'code', align: ALIGN_DATA.toFigma, size: Object.fromEntries(SIZE_ROWS), cleared: CLEARED, rows: Math.max(rowKeys.length, 1), cols: last ? last.values.length : 1, variants };
 }
 
 /* What the plugin runs: the plan drawn, every value bound to the variable,
@@ -1504,10 +1504,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // the component's own, left as it shows (a text input's field beside its overridden label)
     const wholeAt = (pid) => !variant.whole || variant.whole.some((w) => pid === w || pid.startsWith(w + '/'));
     for (const [pid, kids] of levels) { if (!wholeAt(pid)) continue; const kept = new Set([...kids].map((k) => live(k).id)); for (const c of live(pid).children) if (!kept.has(c.id)) c.visible = false; }
-    // placed out of the flow with no point given (a focus ring round its box): centred on its parent, above the rest
+    // placed out of the flow with no point given (a focus ring round its box), or none recorded (placeUnrecorded, said in
+    // the plan's notes): centred on its parent, above the rest
     for (const id of ids) {
       const e = variant.anatomy[id], n = nodes[id], up = nodes[e.parent];
-      if (id === 'root' || inner.has(id) || e.absolute || e.position !== 'absolute' || n === up || !up.layoutMode || up.layoutMode === 'NONE') continue;
+      if (id === 'root' || inner.has(id) || e.absolute || (e.position !== 'absolute' && !e.placeUnrecorded) || n === up || !up.layoutMode || up.layoutMode === 'NONE') continue;
       up.appendChild(n); n.layoutPositioning = 'ABSOLUTE'; toCentre.push([n, up]);
     }
     comps.push({ node: nodes.root, anatomy: variant.anatomy, nodes, inner, cell: variant.cell, place: variant.place });
@@ -2547,6 +2548,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   for (const x of notOpen) console.log(`note: ${x}`);
   // a prop or value Figma cannot draw: the library's combinations at it stay a difference, said here
   for (const x of p.notDrawn) console.log(`note: not drawn: ${x}`);
+  for (const x of p.unplaced) console.log(`note: ${x}`);
   if (target) {
     const ch = res.changed;
     console.log(`${p.name} updated in place (${res.set}): ${ch.kept} variant(s) kept, ${ch.added} added, ${ch.removed} removed${res.orphaned ? ` (${res.orphaned} instance(s) in this file used a removed one)` : ''}, ${ch.layers} change(s) to layers; props ${res.props.map((k) => bareProp(k)).join(', ')}; ${res.missing.length ? `not bound or not changed: ${res.missing.join(', ')}` : 'every value bound'}; in ${Math.round((Date.now() - t0) / 1000)}s`);

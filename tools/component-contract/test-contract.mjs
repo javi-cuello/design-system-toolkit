@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { derive, expand, selfCheck, bridge, fold, mainsFrom, ownStyling, normalForm, ownGlyph, byComponentName, ownInsides, placedAs } = require('./derive.cjs');
 let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 
 // A Button the way the plugin stores one: two variant axes, Disabled, the
 // State axis, and two booleans whose icons share a layer name.
@@ -1148,20 +1148,46 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     JSON.stringify(none.absolute) === '{"x":28,"y":30,"end":28}' && !none.placeUnrecorded && held.placeUnrecorded === true && held.absolute == null, JSON.stringify([none, held]));
   ok('…and selfCheck holds the contract to those combinations: a layer dropped from it is said',
     !selfCheck(spec()).length && selfCheck(spec(), (() => { const c = derive(spec()); c.variants = c.variants.filter((v) => Object.keys(v.when).length < 2); return c; })()).some((b) => b.includes('group.absolute')));
-  // in a variant whose boolean shows a layer that is a plain layer of another (each variant's booleans its own): the
-  // other variant's frame is filled there, and keeps no empty size
-  const two = spec(); two.props.Size = ['md', 'lg']; two.variants.push({ ...JSON.parse(JSON.stringify(two.variants[0])), name: 'Size=lg' });
-  delete two.links;
-  two.links = { 'Show lead': { kind: 'visible', layers: [['Group', 'Lead']], variants: ['Size=md'] }, 'Show trail': { kind: 'visible', layers: [['Group', 'Trail']], variants: ['Size=md'] } };
-  const lg = expand(derive(two), { size: 'lg' }).group, md = expand(derive(two), { size: 'md', showLead: false, showTrail: false }).group;
+  // in a variant whose boolean shows a layer that is a plain layer of another (each variant's booleans its own: a
+  // boolean that drives the trail in md only walks no trail tree in lg), the other variant's frame is filled, and keeps
+  // no empty size
+  const one = { lg: { rootW: 120, flips: ['lead'] } };
+  const lg = expand(derive(spec(one)), { size: 'lg' }).group, md = expand(derive(spec(one)), { size: 'md', showLead: false, showTrail: false }).group;
   ok('a layer a boolean shows in one variant and drawn plain in another: the frame keeps its empty size where the booleans empty it only',
-    JSON.stringify(md.whileEmpty) === '["minWidth","minHeight"]' && !(lg.whileEmpty || []).length, JSON.stringify([md, lg]));
+    JSON.stringify(md.whileEmpty) === '["minWidth","minHeight"]' && !(lg.whileEmpty || []).length && !selfCheck(spec(one)).length, JSON.stringify([md, lg]));
+  // each variant's combinations of several booleans its own: the md group emptied stands at md's point (28), the lg one
+  // in a root 160 wide at lg's (48), never md's entry holding in every variant; selfCheck says a contract whose entry
+  // names the booleans alone
+  const two = { lg: { rootW: 160, flips: ['lead', 'trail'] } }, c2 = derive(spec(two));
+  const off2 = (size) => expand(c2, { size, showLead: false, showTrail: false }).group.absolute;
+  const loose = JSON.parse(JSON.stringify(c2)); for (const v of loose.variants) if (v.when.showLead === false && v.when.showTrail === false) delete v.when.size;
+  ok('an entry for several booleans holds in its own variant only; selfCheck says one that holds in every variant',
+    off2('md').x === 28 && off2('lg').x === 48 && !selfCheck(spec(two), c2).length && selfCheck(spec(two), loose).some((b) => /another variant's|group\.absolute/.test(b)), JSON.stringify([off2('md'), off2('lg'), selfCheck(spec(two), loose)]));
   // a text a boolean shows is a layer like any: a frame holding only one keeps its size while empty
-  const words = spec(); for (const v of words.variants) v.children[0].children = v.children[0].children.filter((x) => x.name !== 'Trail').map((x) => ({ ...x, type: 'TEXT', text: 'Go', name: 'Lead' }));
-  // (the trail's tree dropped; both trees' groups hug the 24 words, the lead's tree keeping that size empty)
-  words.variants.splice(2, 1); delete words.props['Show trail']; delete words.links['Show trail'];
-  for (const v of words.variants) v.children[0] = { ...v.children[0], w: 24, h: 24, x: 48 };
-  ok('a hugging frame holding only a text a boolean shows keeps its drawn size while empty', JSON.stringify(derive(words).anatomy.group.whileEmpty) === '["minWidth","minHeight"]', JSON.stringify(derive(words).anatomy.group)); }
+  ok('a hugging frame holding only a text a boolean shows keeps its drawn size while empty', JSON.stringify(derive(spec({ textLead: true })).anatomy.group.whileEmpty) === '["minWidth","minHeight"]', JSON.stringify(derive(spec({ textLead: true })).anatomy.group)); }
+{ // a part placed at a point in a frame that hugs (a badge pinned to the end of a chip, which narrows from 60 to 40 when
+  // its icon hides): the flipped tree's point is its own, a re-hug the boolean made, never rebased as a copy's width
+  const badge = (w) => ({ name: 'Badge', type: 'FRAME', w: 12, h: 12, x: w - 8, y: -4, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', absolute: true, constraints: 'MAX/MIN' });
+  const chip = (kids, w) => ({ name: 'Chip', type: 'FRAME', w, h: 24, x: 10, y: 8, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 4, align: 'MIN/CENTER', sizing: 'HUG/FIXED', children: [...kids, badge(w)] });
+  const label = { name: 'Label', type: 'FRAME', w: 40, h: 24, x: 0, y: 0, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' };
+  const icon = { name: 'Icon', type: 'FRAME', w: 16, h: 16, x: 44, y: 4, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' };
+  const root = (name, kids) => ({ name, type: 'COMPONENT', w: 100, h: 40, layout: 'NONE', sizing: 'FIXED/FIXED', children: kids });
+  const hug = { name: 'Tag', id: '9:8', props: { 'Show icon': 'BOOLEAN', Size: ['md'] }, links: { 'Show icon': { kind: 'visible', layers: [['Chip', 'Icon']] } },
+    variants: [root('Size=md', [chip([label, icon], 60)]), root('Size=md, Show icon=False', [chip([label], 40)])] };
+  // (32 from the start, 4 past the end, as that tree draws it; rebased as a copy's, it would be 52)
+  const badgeAt = expand(derive(hug), { size: 'md', showIcon: false })['chip/badge'];
+  ok('a part in a frame that re-hugs keeps the flipped tree\'s own point, never rebased', JSON.stringify(badgeAt.absolute) === '{"x":32,"y":-4,"end":-4}' && !badgeAt.placeUnrecorded, JSON.stringify(badgeAt)); }
+{ // a group's child states its point in the frame holding the group (Figma's): its far edge measured there (50 from the
+  // root's end, not 40 past the group's), and a flipped tree walked from a copy 400 wide rebased by that frame, not the group
+  const leaf = (name, w, h, x, y, cons) => ({ name, type: 'FRAME', w, h, x, y, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', constraints: cons });
+  const tree = (name, rootW, extra) => { const o = (rootW - 120) / 2; return { name, type: 'COMPONENT', w: rootW, h: 60, layout: 'NONE', sizing: 'FIXED/FIXED', children: [
+    { name: 'Cluster', type: 'GROUP', w: 30, h: 20, x: 40 + o, y: 10, children: [leaf('Dot', 20, 20, 50 + o, 10, 'CENTER/MIN'), leaf('Pip', 10, 10, 40 + o, 10, 'CENTER/MIN')] },
+    ...(extra ? [leaf('Extra', 10, 10, 0, 0, 'MIN/MIN')] : [])] }; };
+  const grouped = { name: 'Mark', id: '9:9', props: { 'Show extra': 'BOOLEAN', Size: ['md'] }, links: { 'Show extra': { kind: 'visible', layers: [['Extra']] } },
+    variants: [tree('Size=md', 120, true), tree('Size=md, Show extra=False', 400, false)] };
+  const gc = derive(grouped), dot = gc.anatomy['cluster/dot'], flipped = expand(gc, { size: 'md', showExtra: false })['cluster/dot'];
+  ok('a group\'s child is placed in the frame holding the group, its flipped point rebased by that frame',
+    JSON.stringify(dot.absolute) === '{"x":50,"y":10,"end":50}' && JSON.stringify(flipped.absolute) === '{"x":50,"y":10,"end":50}' && !selfCheck(grouped, gc).length, JSON.stringify([dot, flipped])); }
 { // a placed instance is the component its key says: a name another component carries (an icon named Checkbox beside
   // the Checkbox set) is a fallback only where the key does not contradict it (layers.mjs keyMatches, placedOf)
   const box = { component: 'Checkbox', figma: { key: 'set' } }, chip = { component: 'Chip' };

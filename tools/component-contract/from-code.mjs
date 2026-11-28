@@ -2471,31 +2471,89 @@ export function unplacedIn(raw, e, layoutOf = (u) => u.layout, mainOf = null) {
 /* The CSS properties a minimum or maximum is written in, each with the contract field it says (rules.mjs's sizes). */
 export const BOUND_CSS = [['min-height', 'minHeight'], ['min-block-size', 'minHeight'], ['min-width', 'minWidth'], ['min-inline-size', 'minWidth'], ['max-height', 'maxHeight'], ['max-block-size', 'maxHeight'], ['max-width', 'maxWidth'], ['max-inline-size', 'maxWidth']];
 
-/* The sizes the page's stylesheets give box `n` only while it holds no element (rules whose selector ends in `sel`,
-   to-code's EMPTY_ONLY, whose part before it matches `n`), read off the sheets, so nothing on the page moves: by field,
-   `min` naming each field's properties, the last rule in sheet order winning (`unset` and the like are no length, and
-   say none); its raw value and, written as a var(), that custom property's value on `n`. `hiddenAll`: every element `n`
-   holds is drawn as none (hidden, display: none), so the rule does not apply though the box draws nothing. Rules inside
-   a media or supports condition count where it holds; inside a container query, never (not evaluated here: a limit).
-   Runs in the page (passed as source); tested by test-from-code.mjs. */
-export function emptyRuleOf(n, sel, min) {
+/* The selector endings that size a box only while it holds no element: to-code's EMPTY_ONLY, its child-only spelling,
+   and :empty (no text either, which a box a boolean empties holds none of). */
+export const EMPTY_FORMS = [EMPTY_ONLY, ':not(:has(> *))', ':empty'];
+
+/* The sizes the page's stylesheets give box `n` only while it holds no element (rules whose selector ends in one of
+   `forms`, EMPTY_FORMS, on this box itself: the part before it matches `n` and ends in no combinator), read off the
+   sheets, so nothing on the page moves. By field (`min` naming each field's properties): its value as written (`raw`)
+   and the length it comes to (`resolved`, px: a var() taken from the empty-only rules' own custom properties, then the
+   box's, then its fallback; a calc() of px and rem summed), null where none. Nested rules are read with `&` resolved;
+   media and supports conditions where they hold; @import's sheets where readable; layers by sheet order. `said`: what
+   it could not weigh, as lines (a rule in a container query, not evaluated here; an unreadable @import; two rules
+   giving one field different values, the last in sheet order taken, specificity and layer order not weighed; a value
+   that comes to no length). `matched`: the selectors that held. `hiddenAll`: every element `n` holds is drawn as none
+   (display: none), so the rule does not apply though the box draws nothing. With `n` null, `rules`: every empty-only
+   selector the sheets hold (`sel`), and whether any element on the page matches the box it names (`present`). Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function emptyRuleOf(n, forms, min) {
   const split = (t) => { const out = []; let depth = 0, at = 0; for (let i = 0; i < t.length; i++) { const ch = t[i]; if (ch === '(') depth++; else if (ch === ')') depth--; else if (ch === ',' && !depth) { out.push(t.slice(at, i).trim()); at = i + 1; } } out.push(t.slice(at).trim()); return out; };
-  const sides = {};
-  const visit = (rules) => { for (const r of rules) {
-    if (!r.selectorText && r.cssRules) {
-      const kind = r.constructor && r.constructor.name;
-      if (kind === 'CSSContainerRule') continue;
-      if (kind === 'CSSMediaRule' && !matchMedia(r.media.mediaText).matches) continue;
-      if (kind === 'CSSSupportsRule' && !CSS.supports(r.conditionText)) continue;
-      visit(r.cssRules); continue;
+  const said = [], hits = [], rules = [];
+  const ending = (s) => forms.find((f) => s.endsWith(f));
+  const holdsEmpty = (r) => (r.selectorText && split(r.selectorText).some(ending)) || [...(r.cssRules || [])].some(holdsEmpty);
+  const visit = (list, parent, layer) => { for (const r of list) {
+    const kind = r.constructor && r.constructor.name;
+    if (kind === 'CSSImportRule') {
+      let inner = null; try { inner = r.styleSheet && r.styleSheet.cssRules; } catch { /* another origin */ }
+      if (!inner) said.push(`@import ${r.href}: its sheet not readable here, its rules not read`);
+      else if (!r.media || !r.media.mediaText || matchMedia(r.media.mediaText).matches) visit(inner, parent, r.layerName ?? layer);
+      continue;
     }
-    if (!r.selectorText || !r.style) continue;
-    if (!split(r.selectorText).some((s) => { if (!s.endsWith(sel)) return false; try { return n.matches(s.slice(0, -sel.length) || '*'); } catch { return false; } })) continue;
-    for (const [side, props] of Object.entries(min)) for (const p of props) { const v = r.style.getPropertyValue(p).trim(); if (v) { const m = /^var\(\s*(--[\w-]+)/.exec(v); sides[side] = { raw: v, resolved: m ? getComputedStyle(n).getPropertyValue(m[1]).trim() : null }; } }
+    if (kind === 'CSSContainerRule') { if (holdsEmpty(r)) said.push(`@container ${r.conditionText}: a rule sized while empty inside it, not evaluated here, not read`); continue; }
+    if (kind === 'CSSMediaRule') { if (matchMedia(r.media.mediaText).matches) visit(r.cssRules, parent, layer); continue; }
+    if (kind === 'CSSSupportsRule') { if (CSS.supports(r.conditionText)) visit(r.cssRules, parent, layer); continue; }
+    if (kind === 'CSSLayerBlockRule') { visit(r.cssRules, parent, r.name || '(anonymous layer)'); continue; }
+    if (!r.selectorText) { if (r.cssRules) visit(r.cssRules, parent, layer); continue; }
+    // (a nested rule: `&` the rule it sits in, else a descendant of it)
+    const own = split(r.selectorText).map((x) => (parent == null ? x : x.includes('&') ? x.replace(/&/g, `:is(${parent})`) : `:is(${parent}) ${x}`));
+    for (const x of own) {
+      const f = ending(x); if (!f) continue;
+      const pre = x.slice(0, -f.length);
+      // (one ending in a combinator or space sizes a box below another, never this one)
+      if (/[\s>+~]$/.test(pre)) continue;
+      if (!n) { let present = false; try { present = !!document.querySelector(pre || '*'); } catch { /* said when matched */ } rules.push({ sel: x, present }); continue; }
+      let hit = false; try { hit = n.matches(pre || '*'); } catch { said.push(`${x}: a selector this browser cannot match, not read`); }
+      if (hit) { hits.push({ style: r.style, sel: x, layer }); break; }
+    }
+    if (r.cssRules && r.cssRules.length) visit(r.cssRules, own.join(', '), layer);
   } };
-  for (const s of document.styleSheets) { try { visit(s.cssRules); } catch { /* a sheet from another origin: none of ours */ } }
+  for (const sheet of document.styleSheets) { let list = null; try { list = sheet.cssRules; } catch { /* another origin: none of ours */ } if (list) visit(list, null, null); }
+  if (!n) return { rules, said };
+  // (custom properties the empty-only rules set: a var() they name resolves there first, as the box empty would)
+  const custom = {};
+  for (const h of hits) for (const p of h.style) if (p.startsWith('--')) custom[p] = h.style.getPropertyValue(p).trim();
+  const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const resolve = (v, depth = 0) => {
+    if (v == null || depth > 8) return null;
+    let out = '', at = 0;
+    for (let i = v.indexOf('var('); i >= 0; i = v.indexOf('var(', at)) {
+      let d = 0, j = i + 3; for (; j < v.length; j++) { if (v[j] === '(') d++; else if (v[j] === ')' && --d === 0) break; }
+      const body = v.slice(i + 4, j), comma = split(body), name = comma[0].trim(), fb = body.includes(',') ? body.slice(body.indexOf(',') + 1).trim() : null;
+      const got = custom[name] ?? (getComputedStyle(n).getPropertyValue(name).trim() || null);
+      const r = got != null ? resolve(got, depth + 1) : fb != null ? resolve(fb, depth + 1) : null;
+      if (r == null) return null;
+      out += v.slice(at, i) + r; at = j + 1;
+    }
+    return out + v.slice(at);
+  };
+  const toPx = (v) => {
+    const t = (v || '').trim(), m = /^(-?[\d.]+)(px|rem)$/.exec(t);
+    if (m) return `${+(+m[1] * (m[2] === 'rem' ? rootPx : 1)).toFixed(2)}px`;
+    if (!/^calc\(/.test(t)) return null;
+    try { return `${+CSSNumericValue.parse(t.replace(/(-?[\d.]+)rem\b/g, (_, x) => `${+x * rootPx}px`)).to('px').value.toFixed(2)}px`; } catch { return null; }
+  };
+  const sides = {};
+  for (const [side, props] of Object.entries(min)) {
+    const given = hits.flatMap((h) => props.map((p) => h.style.getPropertyValue(p).trim()).filter(Boolean).map((raw) => ({ raw, layer: h.layer })));
+    if (!given.length) continue;
+    const last = given[given.length - 1];
+    if (new Set(given.map((g) => g.raw)).size > 1) said.push(`${side}: ${given.length} rules give it while empty (${given.map((g) => g.raw).join(', ')}): the last in sheet order taken, specificity and layer order not weighed`);
+    const resolved = toPx(resolve(last.raw));
+    if (!resolved) said.push(`${side}: written ${last.raw} while empty, which comes to no length here: not read`);
+    sides[side] = { raw: last.raw, resolved };
+  }
   const kids = [...n.children];
-  return { sides, hiddenAll: kids.length > 0 && kids.every((k) => getComputedStyle(k).display === 'none') };
+  return { sides, said, matched: hits.map((h) => h.sel), hiddenAll: kids.length > 0 && kids.every((k) => getComputedStyle(k).display === 'none') };
 }
 
 export function insetsIn(doc, unturnSrc, turnSrc) {
@@ -3284,8 +3342,8 @@ async function main() {
         const w = await authoredWidth(L.tab, q, css, { raw: true, cache: styles }), own = lengthOf(w);
         return { own, v: own ?? (/^\s*var\(/.test(w || '') ? lengthOf(await call(L.tab, ([q, prop]) => { const n = document.querySelector(q); return n ? getComputedStyle(n).getPropertyValue(prop) : null; }, [q, css])) : null) };
       };
-      // (a rule's selector that holds only while the box holds no element: to-code's whileEmpty, EMPTY_ONLY)
-      const emptyOnly = (sel) => String(sel || '').trim().endsWith(EMPTY_ONLY);
+      // (a rule's selector that holds only while the box holds no element: to-code's whileEmpty, EMPTY_FORMS)
+      const emptyOnly = (sel) => EMPTY_FORMS.some((f) => String(sel || '').trim().endsWith(f));
       // (a size said to hold only while the box is empty, beside any already said, in derive's order: width, then height)
       const keptWhileEmpty = (e, f) => [...(e.whileEmpty || []), f].sort((x, y) => (x === 'minWidth' ? -1 : y === 'minWidth' ? 1 : 0));
       const SWAP = { minWidth: 'minHeight', minHeight: 'minWidth', maxWidth: 'maxHeight', maxHeight: 'maxWidth' };
@@ -3300,24 +3358,35 @@ async function main() {
           if (emptyOnly(await authoredSelector(L.tab, q, css, styles)) && !(e.whileEmpty || []).includes(field)) e.whileEmpty = keptWhileEmpty(e, field);
         }
       } }
-      // a box holding elements at this combination that the sheet sizes while it holds none (to-code's whileEmpty, EMPTY_ONLY:
-      // a group a boolean empties, which Figma keeps at its size): the rule is the code's at every combination, so it is read
-      // here too, from the stylesheet (emptyRuleOf: nothing on the page is moved); a size its own rule already says, or one
-      // no such rule writes, is not. Where every element it holds is hidden rather than left out, the rule cannot apply
-      // (the box still holds them), so it is not read: the minimum the design keeps there is missing, a row
-      if (await call(L.tab, (sel) => [...document.styleSheets].some((s) => { try { return [...s.cssRules].some(function has(r) { return (r.selectorText || '').includes(sel) || [...(r.cssRules || [])].some(has); }); } catch { return false; } }), EMPTY_ONLY)) {
+      // a box holding elements at this combination that the sheet sizes while it holds none (to-code's whileEmpty,
+      // EMPTY_FORMS: a group a boolean empties, which Figma keeps at its size): the rule is the code's at every
+      // combination, so it is read here too, from the stylesheet (emptyRuleOf: nothing on the page is moved); a size its
+      // own rule already says, or one no such rule writes, is not. Where every element it holds is drawn as none, the rule
+      // cannot apply (the box still holds them), so it is not read: the minimum the design keeps there is missing, a row.
+      // What it cannot weigh, and an empty-only rule no part's box matches, are notes
+      const sheetEmpty = await call(L.tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}), [emptyRuleOf.toString(), EMPTY_FORMS]);
+      for (const why of sheetEmpty.said) if (!notes.includes(why)) notes.push(why);
+      if (sheetEmpty.rules.length) {
         const MIN = Object.fromEntries(['minWidth', 'minHeight'].map((f) => [f, BOUND_CSS.filter(([, side]) => side === f).map(([css]) => css)]));
+        const held = new Set();
         for (const e of raw) if (['container', 'slot'].includes(e.kind) && !mark.has(e.id) && !turnedIds.has(e.id)) {
-          const got = await call(L.tab, ([src, q, sel, min]) => { const n = document.querySelector(q); return n && n.firstElementChild ? new Function(`return ${src}`)()(n, sel, min) : null; }, [emptyRuleOf.toString(), await boxOf(e), EMPTY_ONLY, MIN]);
-          if (!got || got.hiddenAll) continue;
+          const got = await call(L.tab, ([src, q, forms, min]) => { const n = document.querySelector(q); return n ? { ...new Function(`return ${src}`)()(n, forms, min), empty: !n.firstElementChild } : null; }, [emptyRuleOf.toString(), await boxOf(e), EMPTY_FORMS, MIN]);
+          if (!got) continue;
+          for (const x of got.matched) held.add(x);
+          // (empty here, its rule holds and the reading above took it)
+          if (got.empty) continue;
+          if (got.hiddenAll) { if (got.matched.length) { const why = `${e.id}: every element it holds drawn as none, so its rule sized while empty never applies; its size while empty not read`; if (!notes.includes(why)) notes.push(why); } continue; }
+          for (const why of got.said) if (!notes.includes(`${e.id}: ${why}`)) notes.push(`${e.id}: ${why}`);
           for (const [side, { raw: w, resolved }] of Object.entries(got.sides)) {
-            if (side in e) continue;
-            const own = lengthOf(w), v = own ?? lengthOf(resolved);
+            if (side in e || !resolved) continue;
+            const v = lengthOf(resolved);
             if (!v) continue;
-            e[side] = v; if (own == null) viaVar.add(`${e.id}.${side}`);
+            e[side] = v; if (lengthOf(w) == null) viaVar.add(`${e.id}.${side}`);
             e.whileEmpty = keptWhileEmpty(e, side);
           }
         }
+        // (one naming a box not on the page at this combination is another combination's, read there)
+        for (const { sel, present } of sheetEmpty.rules) if (present && !held.has(sel)) { const why = `${sel}: a rule sized while empty that no part's box matches; not read`; if (!notes.includes(why)) notes.push(why); }
       }
       // layout and sizing as the code wrote them, read through the one table (rules.mjs) from the element's and its
       // parent's authored declarations: never a measured box, which keeps no hug or fill (CSSOM gives used pixels).

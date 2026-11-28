@@ -219,6 +219,13 @@ function element(n, parent, known, up = null, axes = [], turned = false) {
    the same address; that is what makes a delta meaningful. */
 const SEP = '\u001f';
 const keyOf = (segs) => segs.join(SEP);
+/* The frames above a walked layer, nearest first and the root last, from its tree's list keyed by keyOf(segs): a group is
+   none (Figma states a group's child's point in the frame that holds the group). */
+function framesAbove(byKey, segs) {
+  const out = [];
+  for (let x = byKey.get(keyOf(segs)), p = x && x.parent; p; ) { const y = byKey.get(keyOf(p)); if (!y) break; if (y.node.type !== 'GROUP') out.push(y.node); p = y.parent; }
+  return out;
+}
 function paths(tree) {
   const out = [{ node: tree, segs: [], parent: null, order: 0 }];
   const go = (n, segs) => {
@@ -411,7 +418,7 @@ const PLACE_ASIDE = new WeakMap();
 function flatten(list, characters = new Map(), known = [], axes = [], turned = null) {
   const out = {}, aside = new Map();
   PLACE_ASIDE.set(out, aside);
-  const nodeAt = new Map(list.map((x) => [keyOf(x.segs), x.node]));
+  const nodeAt = new Map(list.map((x) => [keyOf(x.segs), x.node])), byKey = new Map(list.map((x) => [keyOf(x.segs), x]));
   for (const { node, segs, parent, order } of list) {
     // in a box no auto layout places (nor an instance, whose own layers it are), a part is at its point in it
     const up = parent == null ? null : nodeAt.get(keyOf(parent));
@@ -428,12 +435,14 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
       // parent's end and bottom, as CSS's right and bottom say it; stretched, its size is its parent's less both
       // offsets, never a number measured at one label's width; centred, both edges say how far its centre stands from
       // the parent's, (x - end) / 2, which no size code gives either box changes (an icon 0.3 off the middle of a box that fills)
-      if (e.absolute && e.constraints && up && up.w != null && node.w != null) {
+      // (in the frame its point is stated in: a group's child's is the frame holding the group, framesAbove)
+      const frame = up && up.type === 'GROUP' ? framesAbove(byKey, segs)[0] : up;
+      if (e.absolute && e.constraints && frame && frame.w != null && node.w != null) {
         const at = (v) => Math.round(v * 100) / 100;
         for (const [axis, far, from, size, own] of [['horizontal', 'end', 'x', 'width', 'w'], ['vertical', 'bottom', 'y', 'height', 'h']]) {
           const c = e.constraints[axis];
           if (c !== 'stretch' && c !== 'max' && c !== 'center') continue;
-          e.absolute[far] = at(up[own] - e.absolute[from] - node[own]);
+          e.absolute[far] = at(frame[own] - e.absolute[from] - node[own]);
           if (c === 'stretch' && typeof e[size] === 'number') delete e[size];
         }
       }
@@ -546,16 +555,21 @@ function read(stored) {
 }
 
 /* A part's point in a boolean's flipped tree, in the variant's frame: the tree is walked from a detached copy, whose
-   frame may be another size than the variant's (a root 420 wide), and its far edges are measured in it. On an axis where
-   the part's parent has the variant's size, the tree's point as it stands; elsewhere rebased onto the variant's parent
-   by what the constraint keeps (the near offset pinned to the start, the far one pinned to the end, the centre's offset
-   centred, both insets stretched, the shares scaled), the part at its own size in that tree; null where it cannot be
-   (no constraint recorded, or a size not walked): placeUnrecorded. `at`: the tree's point; `cons`: the variant's
-   constraints; `upWas`, `upNow`, `node`: the parent's node in the variant and in the tree, and the part's in the tree. */
-function flipPoint(at, cons, upWas, upNow, node) {
-  const out = { ...at }, r = (v) => Math.round(v * 100) / 100;
-  for (const [axis, near, far, size] of [['horizontal', 'x', 'end', 'w'], ['vertical', 'y', 'bottom', 'h']]) {
+   root may be another size than the variant's (a root 420 wide), and its far edges are measured in it. On an axis where
+   the frame its point is stated in (framesAbove) has the variant's size, or differs by what the boolean hid (a frame
+   that hugs, or one inside one, re-hugging: a badge pinned to the end of a chip that narrows when its icon hides), the
+   tree's point as it stands; where the difference is the copy's (the frame is the root, or fixed or filling up to it on
+   that axis), rebased onto the variant's frame by what the constraint keeps (the near offset pinned to the start, the
+   far one pinned to the end, the centre's offset centred, both insets stretched, the shares scaled), the part at its own
+   size in that tree; null where it cannot be (no constraint recorded, or a size not walked): placeUnrecorded. `at`: the
+   tree's point; `cons`: the variant's constraints; `wasUp`, `nowUp`: the frames above the part in the variant and in
+   the tree; `node`: the part's in the tree. */
+function flipPoint(at, cons, wasUp, nowUp, node) {
+  const out = { ...at }, r = (v) => Math.round(v * 100) / 100, upWas = wasUp[0], upNow = nowUp[0];
+  for (const [axis, near, far, size, side] of [['horizontal', 'x', 'end', 'w', 0], ['vertical', 'y', 'bottom', 'h', 1]]) {
     if (!upWas || !upNow || upWas[size] === upNow[size]) continue;
+    // (the copy's: every frame from the part's up to the root, the root aside, fixed or filling on this axis)
+    if (!nowUp.slice(0, -1).every((f) => ['FIXED', 'FILL'].includes(String(f.sizing || '').split('/')[side]))) continue;
     const c = (cons || {})[axis], W0 = upWas[size], W1 = upNow[size], w = node && node[size];
     if (typeof W0 !== 'number' || typeof W1 !== 'number' || typeof w !== 'number' || typeof at[near] !== 'number') return null;
     if (c === 'min') { if (far in at) out[far] = r(W0 - at[near] - w); }
@@ -598,8 +612,8 @@ function untakenPlaces(rows, flat, trees, props) {
         const at = { ...r.when, ...Object.fromEntries(S.map((p) => [p, !props[p].default])) };
         // (emptied: every layer it holds is one a boolean shows and that boolean is off there)
         const hidden = (c) => flags.some((p) => at[p] === false && (props[p].shows || []).includes(c));
-        const emptied = !!x.whileEmpty && held.size > 0 && [...held].every(hidden);
-        out.push({ at, k, absolute: emptied ? x.absolute : null, size: S.length });
+        const emptied = held.size > 0 && [...held].every(hidden);
+        out.push({ at, k, absolute: emptied ? x.absolute : null, size: S.length, i, flags: Object.fromEntries(S.map((p) => [p, at[p]])) });
       }
     }
   });
@@ -619,15 +633,15 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
   trees.forEach((t, i) => {
     if (t.from == null || t.from < 0) return;
     const was = flat[t.from].anatomy, now = flat[i].anatomy;
-    const nodesWas = new Map(trees[t.from].list.map((x) => [idOf(x.segs), x.node])), nodesNow = new Map(t.list.map((x) => [idOf(x.segs), x.node]));
+    const keyed = (list) => ({ byKey: new Map(list.map((x) => [keyOf(x.segs), x])), byId: new Map(list.map((x) => [idOf(x.segs), x])) });
+    const W = keyed(trees[t.from].list), N = keyed(t.list), above = (T, id) => (T.byId.get(id) ? framesAbove(T.byKey, T.byId.get(id).segs) : []);
     // (its place set aside too, PLACE_ASIDE: the variant's, or none where the variant sets none aside)
     const wasAside = PLACE_ASIDE.get(was), nowAside = PLACE_ASIDE.get(now);
     for (const id of Object.keys(now)) if (was[id]) {
       const own = now[id];
       now[id] = { ...was[id], ...(own.order != null ? { order: own.order } : {}) };
       if (was[id].absolute || own.absolute) {
-        const up = was[id].parent || 'root';
-        const at = own.absolute && flipPoint(own.absolute, was[id].constraints, nodesWas.get(up), nodesNow.get(up), nodesNow.get(id));
+        const at = own.absolute && flipPoint(own.absolute, was[id].constraints, above(W, id), above(N, id), (N.byId.get(id) || {}).node);
         if (at) now[id].absolute = at; else { delete now[id].absolute; now[id].placeUnrecorded = true; }
       }
       if (wasAside && wasAside.has(id)) nowAside.set(id, wasAside.get(id)); else nowAside.delete(id);
@@ -1413,9 +1427,11 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
   for (const { at, k, absolute } of untakenPlaces(rows, flat, trees, props)) {
     const now = expand(contract, at)[k] || {};
     if (absolute ? j(now.absolute) === j(absolute) && !now.placeUnrecorded : now.placeUnrecorded && now.absolute == null) continue;
-    const off = Object.keys(at).filter((p) => at[p] !== defaults[p]);
+    // (said at its variant's axis values and the booleans off-default there, never at those booleans alone, which would
+    // hold in every variant)
+    const keys = Object.keys(at).filter((p) => at[p] !== defaults[p] || (props[p] && (props[p].axis || props[p].type !== 'boolean')));
     const set = absolute ? { [`${k}.absolute`]: absolute, ...(now.placeUnrecorded && { [`${k}.placeUnrecorded`]: null }) } : { [`${k}.absolute`]: null, [`${k}.placeUnrecorded`]: true };
-    contract.variants.push(off.length > 3 ? { when: at, set, add: {}, remove: [], combination: true } : { when: Object.fromEntries(off.map((p) => [p, at[p]])), set, add: {}, remove: [] });
+    contract.variants.push(keys.length > 3 ? { when: at, set, add: {}, remove: [], combination: true } : { when: Object.fromEntries(keys.map((p) => [p, at[p]])), set, add: {}, remove: [] });
   }
   for (const v of contract.variants) { if (!Object.keys(v.set).length) delete v.set; if (!Object.keys(v.add).length) delete v.add; if (!v.remove.length) delete v.remove; }
 
@@ -1463,11 +1479,31 @@ function selfCheck(stored, contract, known = [], options = {}) {
     const d = delta(expand(contract, when), flat[i].anatomy);
     if (!empty(d)) bad.push(`${t.tree.name}: ${[...Object.keys(d.set), ...Object.keys(d.add).map((k) => `+${k}`), ...d.remove.map((k) => `-${k}`)].slice(0, 4).join(', ')}`);
   }
-  // (and the combinations no tree draws where a part stands where untakenPlaces says)
-  for (const { at, k, absolute } of untakenPlaces(rows, flat, trees, contract.props || {})) {
+  // (and the combinations no tree draws: where a part stands where untakenPlaces says, and, at each set of booleans it
+  // names, in every other variant where no such entry is its own, a part placed at a point stands as one of that
+  // variant's own trees places it, never as another variant's entry says)
+  const untaken = untakenPlaces(rows, flat, trees, contract.props || {}), place = (e) => j([e.absolute ?? null, !!e.placeUnrecorded]);
+  for (const { at, k, absolute } of untaken) {
     const e = expand(contract, at)[k] || {};
     if (absolute ? j(e.absolute) !== j(absolute) || e.placeUnrecorded : !e.placeUnrecorded || e.absolute != null) bad.push(`${j(at)}: ${k}.${absolute ? 'absolute' : 'placeUnrecorded'}`);
   }
+  const sets = [...new Map(untaken.map((u) => [j(u.flags), u.flags])).values()];
+  rows.forEach((r, i) => {
+    if (trees[i].from != null && trees[i].from >= 0) return;
+    const family = rows.filter((_, g) => g === i || trees[g].from === i);
+    // (only sets of booleans each of which a tree of this variant flips: one it walks no tree for says nothing here)
+    const flipped = new Set(family.flatMap((f) => Object.keys(f.when).filter((p) => f.when[p] !== r.when[p])));
+    for (const S of sets) {
+      if (!Object.keys(S).every((p) => flipped.has(p))) continue;
+      const at = { ...r.when, ...S };
+      if (j(at) === j(r.when)) continue;
+      const got = expand(contract, at);
+      for (const [k, x] of Object.entries(r.anatomy)) {
+        if (!x || !x.absolute || !got[k] || untaken.some((u) => u.i === i && u.k === k && j(u.flags) === j(S))) continue;
+        if (!family.some((f) => f.anatomy[k] && place(f.anatomy[k]) === place(got[k]))) bad.push(`${j(at)}: ${k}.absolute (another variant's)`);
+      }
+    }
+  });
   return bad;
 }
 

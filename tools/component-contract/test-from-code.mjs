@@ -1817,8 +1817,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles, serveSite } = await import('./site.mjs');
-  const { HOUSE, EMPTY_ONLY } = await import('./to-code.mjs');
-  const { emptyRuleOf, BOUND_CSS } = await import('./from-code.mjs');
+  const { HOUSE } = await import('./to-code.mjs');
+  const { emptyRuleOf, BOUND_CSS, EMPTY_FORMS } = await import('./from-code.mjs');
   const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');
   const { derive } = createRequire(import.meta.url)('./derive.cjs');
   const panel = { ...derive(centredGroupSpec()), folder: 'panel' };
@@ -1853,13 +1853,41 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         const got = new Function(`return ${src}`)()(g, sel, min);
         seen.push(...mo.takeRecords()); mo.disconnect();
         return { got, moved: seen.length, same: kids.every((k, i) => g.childNodes[i] === k), focused: document.activeElement === lead, width: g.getBoundingClientRect().width };
-      }, [emptyRuleOf.toString(), EMPTY_ONLY, MIN, hide]);
+      }, [emptyRuleOf.toString(), EMPTY_FORMS, MIN, hide]);
       const shown = await read(false), hidden = await read(true);
       ok('the size a box keeps while empty is read off the stylesheet, nothing on the page moved',
         shown.got.sides.minWidth?.raw === '4rem' && shown.got.sides.minHeight?.raw === '5.75rem' && !shown.got.hiddenAll && shown.moved === 0 && shown.same && shown.focused, JSON.stringify(shown));
       ok('…and a box whose every child is drawn as none, which the rule does not size (it still holds them), is said so',
         hidden.got.hiddenAll === true && hidden.width === 0, JSON.stringify(hidden));
     } finally { await browser.close(); await site.close(); }
+  }
+}
+// the empty-only rules a sheet may write, read as the cascade would give them to the box emptied: nested with `&`, the
+// child-only spelling and :empty taken; one below another box (a space before it) not this box's; a var() from the
+// rule's own custom property, or its fallback, and a calc() summed; what it cannot weigh said (a container query, two
+// rules giving one size different values)
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  const { emptyRuleOf, BOUND_CSS, EMPTY_FORMS } = await import('./from-code.mjs');
+  const MIN = Object.fromEntries(['minWidth', 'minHeight'].map((f) => [f, BOUND_CSS.filter(([, side]) => side === f).map(([css]) => css)]));
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read empty-only rules in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      const css = `.a { & :not(:has(*)) { min-width: 99px; } &:not(:has(> *)) { --w: 2rem; min-width: var(--w); min-height: var(--none, calc(1rem + 4px)); } }
+        .b:empty { min-width: 12px; } .b:not(:has(*)) { min-width: 14px; }
+        @container (min-width: 1px) { .c:not(:has(*)) { min-width: 5px; } }`;
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><div class="a" id="a"><i></i></div><div class="b" id="b"><i></i></div><div class="c" id="c"><i></i></div>` });
+      const read = (id) => call(tab, ([src, id, forms, min]) => new Function(`return ${src}`)()(document.getElementById(id), forms, min), [emptyRuleOf.toString(), id, EMPTY_FORMS, MIN]);
+      const a = await read('a'), b = await read('b'), c = await read('c');
+      const all = await call(tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}), [emptyRuleOf.toString(), EMPTY_FORMS]);
+      ok('a nested empty-only rule is read with & resolved, its var() from its own custom property and a fallback calc() summed; one below another box is not this box\'s',
+        JSON.stringify(a.sides) === '{"minWidth":{"raw":"var(--w)","resolved":"32px"},"minHeight":{"raw":"var(--none, calc(1rem + 4px))","resolved":"20px"}}', JSON.stringify(a));
+      ok('…:empty and the house spelling both taken, two values said with the last in sheet order kept',
+        b.sides.minWidth.resolved === '14px' && b.said.some((x) => /^minWidth: 2 rules/.test(x)), JSON.stringify(b));
+      ok('…and a rule inside a container query is not read, and said', !c.sides.minWidth && all.said.some((x) => /^@container/.test(x)), JSON.stringify([c, all.said]));
+    } finally { await browser.close(); }
   }
 }
 // …and end to end, the self leg's reading (from-code --self) held to the contract by roundTrip: the size the group keeps
@@ -1871,12 +1899,12 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const { roundTrip } = await import('./to-figma.mjs');
   const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');
   const { derive } = createRequire(import.meta.url)('./derive.cjs');
-  const selfRead = (spec) => {
+  const selfRead = (spec, tokens = ':root { --x: 0; }\n') => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'emptied-group-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
     const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
     try {
       put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-      put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+      put(path.join(repo, 'styles', '_tokens.scss'), tokens);
       put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
       put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
       const contract = derive(spec);
@@ -1885,7 +1913,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'panel', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'panel.json');
       const got = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).asFigma : null;
-      return { r, got, rows: got ? roundTrip(contract, got, { layoutUnit: true }).rows : null };
+      const report = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
+      return { r, got, notes: (report && report.notes) || [], rows: got ? roundTrip(contract, got, { layoutUnit: true }).rows : null };
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   };
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read an emptied group in (none found: install Chrome, the toolkit\'s one browser)', false);
@@ -1895,7 +1924,12 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       r.status === 0 && !!rows && !rows.length && got.anatomy.group.minWidth === 64 && JSON.stringify(got.anatomy.group.whileEmpty) === '["minWidth","minHeight"]', JSON.stringify([r.status, rows, got && got.anatomy.group, r.stderr.slice(-400)]));
     const lost = selfRead(centredGroupSpec({ wideFlip: true, unconstrained: true }));
     ok('…and a part whose point no tree records there is a row on placeUnrecorded, never passed',
-      lost.r.status === 0 && !!lost.rows && lost.rows.some((x) => /group\.placeUnrecorded$/.test(x.at || x.field || JSON.stringify(x))), JSON.stringify([lost.r.status, lost.rows, lost.r.stderr.slice(-400)]));
+      lost.r.status === 0 && !!lost.rows && lost.rows.some((x) => x.at === 'group.placeUnrecorded'), JSON.stringify([lost.r.status, lost.rows, lost.r.stderr.slice(-400)]));
+    // and code whose own sheet hides every part the group holds (display: none, over the component's own display): the
+    // rule sized while empty never applies, so no size is read, the reading says why, and the design's minimum is a row
+    const hid = selfRead(centredGroupSpec(), ':root { --x: 0; }\nds-panel [data-part="lead"], ds-panel [data-part="trail"] { display: none !important; }\n');
+    ok('…and a group whose code hides every part it holds reads no size while empty: a row on its minimum, and a note',
+      hid.r.status === 0 && !!hid.rows && hid.rows.some((x) => x.at === 'group.minWidth') && hid.notes.some((x) => /^group: every element it holds drawn as none/.test(x)), JSON.stringify([hid.r.status, hid.rows, hid.notes, hid.r.stderr.slice(-400)]));
   }
 }
 // 2026-11-22: a text with no style goes round as itself: css.mjs writes its values, spacing, case and decoration, and

@@ -8,7 +8,7 @@ import { drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify,
 import { isDeepStrictEqual } from 'node:util';
 
 let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 
 const contract = { contract: 1, component: 'chip',
   props: { label: { type: 'string', figma: 'Label' }, icon: { type: 'boolean', default: true, figma: 'Icon', shows: ['icon'] },
@@ -1300,4 +1300,17 @@ delete globalThis.figma;
   const other = rt(lib, one({ layers: [{ type: 'DROP_SHADOW', x: 0, y: 2.5, blur: 8, spread: 0, color: 'rgba(0, 0, 0, 0.25)' }] }), { layoutUnit: true });
   ok('an effect with no style read back in another colour spelling is the same; another blur is a row at that field',
     same.rows.length === 0 && other.rows.length === 1 && other.rows[0].at === 'root.shadow.layers.0.blur', JSON.stringify([same.rows, other.rows])); }
+{ // a part whose point no tree records where the drawing draws it (a boolean off by default, its tree walked from a copy
+  // 400 wide with no constraint recorded: placeUnrecorded with the boolean on) is drawn centred in its parent, out of
+  // the flow, and the plan says so in a note, never a point guessed
+  const { createRequire } = await import('node:module');
+  const { derive } = createRequire(import.meta.url)('./derive.cjs');
+  const box = (name, w, h, x, y) => ({ name, type: 'FRAME', w, h, x, y, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' });
+  const group = (kids, w, h, rootW) => ({ name: 'Group', type: 'FRAME', w, h, x: (rootW - w) / 2, y: 30, layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 4, align: 'MIN/CENTER', sizing: 'HUG/HUG', absolute: true, children: kids });
+  const tree = (name, kids, w, h, rootW) => ({ name, type: 'COMPONENT', w: rootW, h: 240, layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/CENTER', sizing: 'FIXED/FIXED', children: [group(kids, w, h, rootW)] });
+  const offSpec = { name: 'Panel', id: '9:7', props: { 'Show trail': 'BOOLEAN', Size: ['md'] }, links: { 'Show trail': { kind: 'visible', layers: [['Group', 'Trail']] } },
+    variants: [tree('Size=md', [box('Lead', 24, 24, 0, 0)], 24, 24, 120), tree('Size=md, Show trail=True', [box('Lead', 24, 24, 20, 0), box('Trail', 64, 64, 0, 28)], 64, 92, 400)] };
+  const pl = plan(derive(offSpec)), g = pl.variants.find((v) => /Show trail=True/.test(v.name)).anatomy.group;
+  ok('a part placed nowhere recorded where it is drawn is said in the plan\'s notes, drawn out of the flow with no point',
+    g.placeUnrecorded === true && g.absolute == null && g.position === 'absolute' && pl.unplaced.length === 1 && /^group at .*placeUnrecorded/.test(pl.unplaced[0]), JSON.stringify([g, pl.unplaced])); }
 console.log(`${n}/${n} passed`);
