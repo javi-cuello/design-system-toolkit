@@ -1759,7 +1759,9 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
 // (`words=<value>`, a text's span of words that pointer value draws, `rest` the one drawn otherwise: pointerWordsOf)
 // (`pointer=<value>`, a placed component's copy that pointer value gives its props, `rest` the one drawn otherwise:
 // pointerWithOf)
-const pseudoSel = (p) => (!p || p === 'turn' ? '' : p === 'empty' ? ':not(:has(*))' : p.startsWith('words=') ? ` > [data-words="${p.slice(6)}"]` : p.startsWith('pointer=') ? `[data-pointer="${p.slice(8)}"]` : `::${p}`);
+// (the condition a size kept only while empty is written under: the box holding no element; from-code reads it back)
+export const EMPTY_ONLY = ':not(:has(*))';
+const pseudoSel = (p) => (!p || p === 'turn' ? '' : p === 'empty' ? EMPTY_ONLY : p.startsWith('words=') ? ` > [data-words="${p.slice(6)}"]` : p.startsWith('pointer=') ? `[data-pointer="${p.slice(8)}"]` : `::${p}`);
 /* A part's selector: the root, then each part on its way down, by child combinators (code-standard rule 5). */
 // (copyOf once per placed component and part: chain names every nested part through it, and a contract does not change)
 const COPIES = new WeakMap();

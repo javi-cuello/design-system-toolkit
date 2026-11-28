@@ -1524,4 +1524,14 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   // menu button filled its own way)
   const own = { ...card, variants: [{ when: { shown: true }, set: { 'link.with': { State: 'Hover' }, 'link.background': 'C/mine' } }] }, ownCss = toCss(own, 'card', { naming: { kind: 'element', prefix: 'ds-' }, library: { Card: own, Link: link } });
   ok('…an override the design sets on the instance there stands over that look', /--c-mine/.test(ownCss) && !/--c-hi/.test(ownCss) && /--c-ink-hi/.test(ownCss), ownCss); }
+{ // a part placed at a point here no tree records in its variant's frame (derive's placeUnrecorded: a boolean's tree walked
+  // from a copy of another width, with no constraint to rebase it by) is drawn out of the flow at no inset, and said by
+  // name, never a guessed point
+  const { createRequire } = await import('node:module');
+  const { derive } = createRequire(import.meta.url)('./derive.cjs');
+  const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');
+  const css = toCss(derive(centredGroupSpec({ wideFlip: true, unconstrained: true })), 'panel');
+  const at = /\[data-show-trail="false"\]\) > \.panel__group \{([^}]*)\}/.exec(css);
+  ok('a part placed nowhere recorded is drawn at no inset there, and said by name',
+    !!at && /inset-inline-start: unset/.test(at[1]) && /inset-block-start: unset/.test(at[1]) && /absolute \(placeUnrecorded[^)]*\) on group/.test(css), css); }
 console.log(`${n} passed`);

@@ -271,8 +271,11 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
   else if (smoothing !== undefined && smoothing !== 0) unread.push(`smoothing (${smoothing}: no corner-shape says it)`);
 
   // a part out of its parent's flow, pinned as its constraints say (an edge, both edges, or the centre)
-  const position = take('position'), at = take('absolute'), cons = take('constraints');
-  if (position === 'absolute' || at) {
+  const position = take('position'), at = take('absolute'), cons = take('constraints'), unplaced = take('placeUnrecorded');
+  // (a part placed at a point here no tree records in its variant's frame, derive's placeUnrecorded: out of the flow, at
+  // no inset, and said, never a point guessed)
+  if (unplaced) { put('position', 'absolute'); unread.push('absolute (placeUnrecorded: no tree records its point here, so no inset is written)'); }
+  else if (position === 'absolute' || at) {
     put('position', 'absolute');
     // with no constraints recorded (a snapshot before 0.61.0), pinned at its point where it has one; with neither,
     // centred, as a spinner over a button's words is, and said

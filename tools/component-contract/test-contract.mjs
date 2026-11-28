@@ -1121,27 +1121,47 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const inTag = (h) => Object.entries(derive(h, ['Tag'], { mains: (n) => (n === 'Tag' ? { contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, status: { kind: 'container', parent: 'root', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 'hug', height: 'hug', order: 0, name: 'Status' } }, variants: [] } : null) }).anatomy).find(([k]) => k.endsWith('status'));
   const alike = inTag(held()), painted = inTag(held(['C/x']));
   ok('an empty hugging frame inside a placed instance is its component\'s where alike, and kept for a fill keeps no empty size', !alike && !!painted && painted[1].background === 'C/x' && painted[1].minWidth === undefined && !('whileEmpty' in painted[1])); }
-{ // a hugging frame whose every layer a boolean shows (a rail's menu group: its menu and its button, each on its own
-  // boolean) keeps, with all of them off, the size it was drawn at (Figma does not collapse a frame whose children are
-  // all hidden): that size while empty; a frame holding one layer no boolean shows is never empty, and keeps none
-  // (`extra`: a layer no boolean shows, in every variant)
-  const { railSpec } = await import('./fixtures/rail-spec.mjs');
-  const g = derive(railSpec()).anatomy.group, plain = derive(railSpec({ extra: true })).anatomy.group;
+{ // a hugging frame whose every layer a boolean shows (a group holding a lead and a trail, each on its own boolean)
+  // keeps, with all of them off, the size it was drawn at (figma-fact:hidden-children-keep-size): that size while empty;
+  // a frame holding one layer no boolean shows is never empty, and keeps none (`extra`: a layer no boolean shows)
+  const { centredGroupSpec: spec } = await import('./fixtures/centred-group-spec.mjs');
+  const g = derive(spec()).anatomy.group, plain = derive(spec({ extra: true })).anatomy.group;
   ok('a hugging frame every layer of which a boolean shows keeps its drawn size while empty; one holding another layer keeps none',
-    g.width === 'hug' && g.minWidth === 56 && g.minHeight === 100 && JSON.stringify(g.whileEmpty) === '["minWidth","minHeight"]' && !('hugKept' in g)
-    && plain.minWidth === undefined && !('whileEmpty' in plain) && !JSON.stringify(derive(railSpec({ extra: true }))).includes('hugKept'), JSON.stringify([g, plain]));
-  // a boolean's tree places a part at its own point: the group, with only the 40 menu left, re-hugs and stands 28 from
-  // each side (20 with both); a tree that records the part at no point says so, never the variant's point carried over
+    g.width === 'hug' && g.minWidth === 64 && g.minHeight === 92 && JSON.stringify(g.whileEmpty) === '["minWidth","minHeight"]' && !('hugKept' in g)
+    && plain.minWidth === undefined && !('whileEmpty' in plain) && !JSON.stringify(derive(spec({ extra: true }))).includes('hugKept'), JSON.stringify([g, plain]));
+  // a boolean's tree places a part at its own point: the group, with only the 24 lead left, re-hugs and stands 48 from
+  // each side (28 with both)
   const at = (c, when) => ((c.variants.find((v) => JSON.stringify(v.when) === JSON.stringify(when)) || {}).set || {});
-  const moved = at(derive(railSpec()), { showButton: false })['group.absolute'];
-  const lost = railSpec(); delete lost.variants[2].children[0].x;
-  const said = at(derive(lost), { showButton: false });
-  ok('a part a boolean\'s tree moves stands at that tree\'s own point; one it records at no point says so',
-    JSON.stringify(moved) === '{"x":28,"y":44,"end":28}' && said['group.placeUnrecorded'] === true && said['group.absolute'] === null, JSON.stringify([moved, said]));
+  ok('a part a boolean\'s tree moves stands at that tree\'s own point', JSON.stringify(at(derive(spec()), { showTrail: false })['group.absolute']) === '{"x":48,"y":30,"end":48}');
+  // a tree walked from a detached copy 400 wide measures the group's far edge in that frame (188 each side): rebased onto
+  // the variant's 120 by its centre constraint, 48 each side, never 188; with no constraint recorded (a snapshot before
+  // 0.61.0) it cannot be rebased, and says so, never the variant's point carried over nor the copy's
+  const wide = at(derive(spec({ wideFlip: true })), { showTrail: false }), lost = at(derive(spec({ wideFlip: true, unconstrained: true })), { showTrail: false });
+  ok('a flipped tree measured in a wider frame is rebased onto the variant\'s by its constraint; with none recorded, placeUnrecorded',
+    JSON.stringify(wide['group.absolute']) === '{"x":48,"y":30,"end":48}' && lost['group.placeUnrecorded'] === true && lost['group.absolute'] === null, JSON.stringify([wide, lost]));
   // and with both off, a combination no tree draws, the group is empty and keeps its component's size, so its point is
-  // the variant's own (20 from each side), not the one the button's tree moved it to
-  const none = expand(derive(railSpec()), { showMenu: false, showButton: false, size: 'md' }).group.absolute;
-  ok('a group every boolean empties together stands at the variant\'s own point, as Figma keeps it at its size', JSON.stringify(none) === '{"x":20,"y":44,"end":20}', JSON.stringify(none)); }
+  // the variant's own (28 from each side), not the one the trail's tree moved it to; holding a layer no boolean shows, it
+  // is not empty there, and no tree says where it stands: placeUnrecorded, not a point composed from the trees
+  const both = { showLead: false, showTrail: false, size: 'md' };
+  const none = expand(derive(spec()), both).group, held = expand(derive(spec({ extra: true })), both).group;
+  ok('a group every boolean empties together stands at the variant\'s own point; one they leave filled says placeUnrecorded',
+    JSON.stringify(none.absolute) === '{"x":28,"y":30,"end":28}' && !none.placeUnrecorded && held.placeUnrecorded === true && held.absolute == null, JSON.stringify([none, held]));
+  ok('…and selfCheck holds the contract to those combinations: a layer dropped from it is said',
+    !selfCheck(spec()).length && selfCheck(spec(), (() => { const c = derive(spec()); c.variants = c.variants.filter((v) => Object.keys(v.when).length < 2); return c; })()).some((b) => b.includes('group.absolute')));
+  // in a variant whose boolean shows a layer that is a plain layer of another (each variant's booleans its own): the
+  // other variant's frame is filled there, and keeps no empty size
+  const two = spec(); two.props.Size = ['md', 'lg']; two.variants.push({ ...JSON.parse(JSON.stringify(two.variants[0])), name: 'Size=lg' });
+  delete two.links;
+  two.links = { 'Show lead': { kind: 'visible', layers: [['Group', 'Lead']], variants: ['Size=md'] }, 'Show trail': { kind: 'visible', layers: [['Group', 'Trail']], variants: ['Size=md'] } };
+  const lg = expand(derive(two), { size: 'lg' }).group, md = expand(derive(two), { size: 'md', showLead: false, showTrail: false }).group;
+  ok('a layer a boolean shows in one variant and drawn plain in another: the frame keeps its empty size where the booleans empty it only',
+    JSON.stringify(md.whileEmpty) === '["minWidth","minHeight"]' && !(lg.whileEmpty || []).length, JSON.stringify([md, lg]));
+  // a text a boolean shows is a layer like any: a frame holding only one keeps its size while empty
+  const words = spec(); for (const v of words.variants) v.children[0].children = v.children[0].children.filter((x) => x.name !== 'Trail').map((x) => ({ ...x, type: 'TEXT', text: 'Go', name: 'Lead' }));
+  // (the trail's tree dropped; both trees' groups hug the 24 words, the lead's tree keeping that size empty)
+  words.variants.splice(2, 1); delete words.props['Show trail']; delete words.links['Show trail'];
+  for (const v of words.variants) v.children[0] = { ...v.children[0], w: 24, h: 24, x: 48 };
+  ok('a hugging frame holding only a text a boolean shows keeps its drawn size while empty', JSON.stringify(derive(words).anatomy.group.whileEmpty) === '["minWidth","minHeight"]', JSON.stringify(derive(words).anatomy.group)); }
 { // a placed instance is the component its key says: a name another component carries (an icon named Checkbox beside
   // the Checkbox set) is a fallback only where the key does not contradict it (layers.mjs keyMatches, placedOf)
   const box = { component: 'Checkbox', figma: { key: 'set' } }, chip = { component: 'Chip' };

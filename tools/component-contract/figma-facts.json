@@ -38,6 +38,20 @@
       "settles": "empty a hugging frame through the bridge and read its size"
     },
     {
+      "id": "hidden-children-keep-size",
+      "fact": "An auto-layout frame that hugs its contents keeps its size when every child it holds is hidden.",
+      "status": "believed",
+      "source": "forum.figma.com 'Empty auto layout frame keeps the size of last hidden child' (t/22129): Figma staff say a hug frame whose children are all hidden keeps the size it had",
+      "settles": "hide every child of a hugging auto-layout frame through the bridge and read its size"
+    },
+    {
+      "id": "emptied-instance-takes-main-size",
+      "fact": "In an instance, a hugging frame whose children are all hidden takes the size the main component draws it at.",
+      "status": "believed",
+      "source": "forum.figma.com 'Empty auto layout frame keeps the size of last hidden child' (t/22129): Figma staff say an instance's emptied frame reverts to its main component's size",
+      "settles": "in an instance, hide every child of a hugging auto-layout frame through the bridge and read its size against the main's"
+    },
+    {
       "id": "override-back-kept",
       "fact": "An override set to a different value and back to the main's value is kept as an override.",
       "status": "checked",

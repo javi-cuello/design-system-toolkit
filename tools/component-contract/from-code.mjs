@@ -45,7 +45,7 @@ import { forField, usedGroups } from '../contract-editor/anatomy.mjs';
 import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, insetStrokeVars, splitTop, shorthandOf, sidePiece } from '../parity/values.mjs';
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
 import { camel, sentence, partName, kebab, swapsOf, swapIn } from './layers.mjs';
-import { ringOf, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo } from './to-code.mjs';
+import { ringOf, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY } from './to-code.mjs';
 import { swapKeysOf } from './to-markup.mjs';
 import { inWordsOf } from './to-figma.mjs';
 import { sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, autoResizeOf, growsDown, writtenNowrap, styleFromCss, linesFromCss, LINES_CSS, fillsFromCss, smoothingFromCss, pathsOfBox, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED } from './rules.mjs';
@@ -2468,6 +2468,36 @@ export function unplacedIn(raw, e, layoutOf = (u) => u.layout, mainOf = null) {
    and mirror set aside (unturn): by part id. A host that draws no box (display: contents, a placed button's custom
    element around its <button>) is measured by the box it shows, its first child, as the parent is. Runs in the page
    (passed as source, `unturnSrc` and `turnSrc` unturn's and turnOf's); tested by test-from-code.mjs. */
+/* The CSS properties a minimum or maximum is written in, each with the contract field it says (rules.mjs's sizes). */
+export const BOUND_CSS = [['min-height', 'minHeight'], ['min-block-size', 'minHeight'], ['min-width', 'minWidth'], ['min-inline-size', 'minWidth'], ['max-height', 'maxHeight'], ['max-block-size', 'maxHeight'], ['max-width', 'maxWidth'], ['max-inline-size', 'maxWidth']];
+
+/* The sizes the page's stylesheets give box `n` only while it holds no element (rules whose selector ends in `sel`,
+   to-code's EMPTY_ONLY, whose part before it matches `n`), read off the sheets, so nothing on the page moves: by field,
+   `min` naming each field's properties, the last rule in sheet order winning (`unset` and the like are no length, and
+   say none); its raw value and, written as a var(), that custom property's value on `n`. `hiddenAll`: every element `n`
+   holds is drawn as none (hidden, display: none), so the rule does not apply though the box draws nothing. Rules inside
+   a media or supports condition count where it holds; inside a container query, never (not evaluated here: a limit).
+   Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function emptyRuleOf(n, sel, min) {
+  const split = (t) => { const out = []; let depth = 0, at = 0; for (let i = 0; i < t.length; i++) { const ch = t[i]; if (ch === '(') depth++; else if (ch === ')') depth--; else if (ch === ',' && !depth) { out.push(t.slice(at, i).trim()); at = i + 1; } } out.push(t.slice(at).trim()); return out; };
+  const sides = {};
+  const visit = (rules) => { for (const r of rules) {
+    if (!r.selectorText && r.cssRules) {
+      const kind = r.constructor && r.constructor.name;
+      if (kind === 'CSSContainerRule') continue;
+      if (kind === 'CSSMediaRule' && !matchMedia(r.media.mediaText).matches) continue;
+      if (kind === 'CSSSupportsRule' && !CSS.supports(r.conditionText)) continue;
+      visit(r.cssRules); continue;
+    }
+    if (!r.selectorText || !r.style) continue;
+    if (!split(r.selectorText).some((s) => { if (!s.endsWith(sel)) return false; try { return n.matches(s.slice(0, -sel.length) || '*'); } catch { return false; } })) continue;
+    for (const [side, props] of Object.entries(min)) for (const p of props) { const v = r.style.getPropertyValue(p).trim(); if (v) { const m = /^var\(\s*(--[\w-]+)/.exec(v); sides[side] = { raw: v, resolved: m ? getComputedStyle(n).getPropertyValue(m[1]).trim() : null }; } }
+  } };
+  for (const s of document.styleSheets) { try { visit(s.cssRules); } catch { /* a sheet from another origin: none of ours */ } }
+  const kids = [...n.children];
+  return { sides, hiddenAll: kids.length > 0 && kids.every((k) => getComputedStyle(k).display === 'none') };
+}
+
 export function insetsIn(doc, unturnSrc, turnSrc) {
   const { restore } = new Function(`return ${unturnSrc}`)()(doc.documentElement), turnOf = new Function(`return ${turnSrc}`)();
   const boxOf = (n) => (getComputedStyle(n).display === 'contents' && n.firstElementChild ? n.firstElementChild : n);
@@ -3254,13 +3284,13 @@ async function main() {
         const w = await authoredWidth(L.tab, q, css, { raw: true, cache: styles }), own = lengthOf(w);
         return { own, v: own ?? (/^\s*var\(/.test(w || '') ? lengthOf(await call(L.tab, ([q, prop]) => { const n = document.querySelector(q); return n ? getComputedStyle(n).getPropertyValue(prop) : null; }, [q, css])) : null) };
       };
-      // (a rule's selector that holds only while the box holds no element: to-code's whileEmpty, `:not(:has(*))`)
-      const emptyOnly = (sel) => /:not\(:has\(\*\)\)\s*$/.test(sel || '');
+      // (a rule's selector that holds only while the box holds no element: to-code's whileEmpty, EMPTY_ONLY)
+      const emptyOnly = (sel) => String(sel || '').trim().endsWith(EMPTY_ONLY);
       // (a size said to hold only while the box is empty, beside any already said, in derive's order: width, then height)
       const keptWhileEmpty = (e, f) => [...(e.whileEmpty || []), f].sort((x, y) => (x === 'minWidth' ? -1 : y === 'minWidth' ? 1 : 0));
       const SWAP = { minWidth: 'minHeight', minHeight: 'minWidth', maxWidth: 'maxHeight', maxHeight: 'maxWidth' };
       // (a mark's minimum over its content box is its glyph's room, which keeps it hugging: to-code markRoom; no minimum)
-      for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = turnedHere ? flowSelector(e.id, turnedIds) : await boxOf(e); const room = mark.has(e.id) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of [['min-height', 'minHeight'], ['min-block-size', 'minHeight'], ['min-width', 'minWidth'], ['min-inline-size', 'minWidth'], ['max-height', 'maxHeight'], ['max-block-size', 'maxHeight'], ['max-width', 'maxWidth'], ['max-inline-size', 'maxWidth']]) {
+      for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = turnedHere ? flowSelector(e.id, turnedIds) : await boxOf(e); const room = mark.has(e.id) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of BOUND_CSS) {
         if (room && side.startsWith('min')) continue;
         const field = turnedHere ? SWAP[side] : side;
         const { own, v } = await authoredLength(q, css);
@@ -3270,25 +3300,23 @@ async function main() {
           if (emptyOnly(await authoredSelector(L.tab, q, css, styles)) && !(e.whileEmpty || []).includes(field)) e.whileEmpty = keptWhileEmpty(e, field);
         }
       } }
-      // a box holding elements at this combination that the sheet sizes while it holds none (to-code's whileEmpty, `:not(:has(*))`:
-      // a group a boolean empties, which Figma keeps at its size): the rule is the code's at every combination, so it is
-      // read here too, from the box emptied a moment (its children put back at once), under its own selector while empty
-      // (a key of its own in the matched-styles cache); a size its own rule already says, or one no such rule writes, is not
-      if (await call(L.tab, () => [...document.styleSheets].some((s) => { try { return [...s.cssRules].some(function has(r) { return (r.selectorText || '').includes(':not(:has(*))') || [...(r.cssRules || [])].some(has); }); } catch { return false; } }))) {
+      // a box holding elements at this combination that the sheet sizes while it holds none (to-code's whileEmpty, EMPTY_ONLY:
+      // a group a boolean empties, which Figma keeps at its size): the rule is the code's at every combination, so it is read
+      // here too, from the stylesheet (emptyRuleOf: nothing on the page is moved); a size its own rule already says, or one
+      // no such rule writes, is not. Where every element it holds is hidden rather than left out, the rule cannot apply
+      // (the box still holds them), so it is not read: the minimum the design keeps there is missing, a row
+      if (await call(L.tab, (sel) => [...document.styleSheets].some((s) => { try { return [...s.cssRules].some(function has(r) { return (r.selectorText || '').includes(sel) || [...(r.cssRules || [])].some(has); }); } catch { return false; } }), EMPTY_ONLY)) {
+        const MIN = Object.fromEntries(['minWidth', 'minHeight'].map((f) => [f, BOUND_CSS.filter(([, side]) => side === f).map(([css]) => css)]));
         for (const e of raw) if (['container', 'slot'].includes(e.kind) && !mark.has(e.id) && !turnedIds.has(e.id)) {
-          const q = await boxOf(e);
-          if (!await call(L.tab, (s) => { const n = document.querySelector(s); if (!n || !n.firstElementChild) return false; const kept = document.createDocumentFragment(); kept.append(...n.childNodes); (window.__emptied = window.__emptied || new Map()).set(s, kept); return true; }, q)) continue;
-          try {
-            for (const [css, side] of [['min-width', 'minWidth'], ['min-inline-size', 'minWidth'], ['min-height', 'minHeight'], ['min-block-size', 'minHeight']]) {
-              if (side in e) continue;
-              const alone = `${q}:not(:has(*))`;
-              if (!emptyOnly(await authoredSelector(L.tab, alone, css, styles))) continue;
-              const { own, v } = await authoredLength(alone, css);
-              if (!v) continue;
-              e[side] = v; if (own == null) viaVar.add(`${e.id}.${side}`);
-              e.whileEmpty = keptWhileEmpty(e, side);
-            }
-          } finally { await call(L.tab, (s) => { const n = document.querySelector(s), kept = window.__emptied.get(s); window.__emptied.delete(s); n.append(kept); }, q); }
+          const got = await call(L.tab, ([src, q, sel, min]) => { const n = document.querySelector(q); return n && n.firstElementChild ? new Function(`return ${src}`)()(n, sel, min) : null; }, [emptyRuleOf.toString(), await boxOf(e), EMPTY_ONLY, MIN]);
+          if (!got || got.hiddenAll) continue;
+          for (const [side, { raw: w, resolved }] of Object.entries(got.sides)) {
+            if (side in e) continue;
+            const own = lengthOf(w), v = own ?? lengthOf(resolved);
+            if (!v) continue;
+            e[side] = v; if (own == null) viaVar.add(`${e.id}.${side}`);
+            e.whileEmpty = keptWhileEmpty(e, side);
+          }
         }
       }
       // layout and sizing as the code wrote them, read through the one table (rules.mjs) from the element's and its

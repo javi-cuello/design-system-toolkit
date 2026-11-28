@@ -119,9 +119,9 @@ function element(n, parent, known, up = null, axes = [], turned = false) {
     if (kept.length) e.emptyKept = kept;
   }
   // an auto layout that hugs what it holds keeps, once a boolean hides all it holds, the size it was drawn at (its
-  // component's: a rail's menu group 56 wide with its menu and its button both hidden), where that differs from its
-  // padding; resolved in anatomies (hugKept), kept only where every layer it holds is a boolean's, else gone
-  // (figma-fact:empty-hug-keeps-size)
+  // component's: a group 64 wide with its lead and its trail both hidden), where that differs from its padding;
+  // resolved in anatomies (hugKept), kept only where every layer it holds is a boolean's, else gone
+  // (figma-fact:hidden-children-keep-size)
   if (['FRAME', 'COMPONENT'].includes(n.type) && n.layout && n.sizing && (n.children || []).length && Array.isArray(n.pad)) {
     const [w, h] = String(n.sizing).split('/'), at = {};
     if (w === 'HUG' && n.minWidth == null && Math.abs(n.w - (n.pad[1] + n.pad[3])) > 0.5) at.minWidth = n.w;
@@ -545,25 +545,91 @@ function read(stored) {
   return { spec, trees, hides, characters };
 }
 
+/* A part's point in a boolean's flipped tree, in the variant's frame: the tree is walked from a detached copy, whose
+   frame may be another size than the variant's (a root 420 wide), and its far edges are measured in it. On an axis where
+   the part's parent has the variant's size, the tree's point as it stands; elsewhere rebased onto the variant's parent
+   by what the constraint keeps (the near offset pinned to the start, the far one pinned to the end, the centre's offset
+   centred, both insets stretched, the shares scaled), the part at its own size in that tree; null where it cannot be
+   (no constraint recorded, or a size not walked): placeUnrecorded. `at`: the tree's point; `cons`: the variant's
+   constraints; `upWas`, `upNow`, `node`: the parent's node in the variant and in the tree, and the part's in the tree. */
+function flipPoint(at, cons, upWas, upNow, node) {
+  const out = { ...at }, r = (v) => Math.round(v * 100) / 100;
+  for (const [axis, near, far, size] of [['horizontal', 'x', 'end', 'w'], ['vertical', 'y', 'bottom', 'h']]) {
+    if (!upWas || !upNow || upWas[size] === upNow[size]) continue;
+    const c = (cons || {})[axis], W0 = upWas[size], W1 = upNow[size], w = node && node[size];
+    if (typeof W0 !== 'number' || typeof W1 !== 'number' || typeof w !== 'number' || typeof at[near] !== 'number') return null;
+    if (c === 'min') { if (far in at) out[far] = r(W0 - at[near] - w); }
+    else if (c === 'max' && typeof at[far] === 'number') out[near] = r(W0 - at[far] - w);
+    else if (c === 'center' && typeof at[far] === 'number') { const d = (at[near] - at[far]) / 2, mid = (W0 - w) / 2; out[near] = r(mid + d); out[far] = r(mid - d); }
+    else if (c === 'stretch') continue;
+    else if (c === 'scale' && W1) { out[near] = r(at[near] * W0 / W1); if (typeof at[far] === 'number') out[far] = r(at[far] * W0 / W1); }
+    else return null;
+  }
+  return out;
+}
+
+/* The layers part `k` holds in variant `i`'s tree and the booleans' trees flipped from it. */
+const heldIn = (flat, trees, i, k) => new Set(flat.filter((_, g) => (trees[g].from != null && trees[g].from >= 0 ? trees[g].from : g) === i).flatMap((g) => Object.keys(g.anatomy).filter((c) => g.anatomy[c] && g.anatomy[c].parent === k)));
+
+/* The combinations of several booleans no walked tree draws (a boolean's tree flips one) at which a part placed at a
+   point stands somewhere no tree says, and what the contract says there: in each variant (`rows`, their trees `flat`,
+   `trees`), for a part one of whose booleans' trees moves it, every set of two or more of the booleans that move it or
+   show a layer it holds, one mover among them. Where they hide every layer the part holds, the part is a hugging frame
+   left empty, which Figma keeps at its component's size (figma-fact:hidden-children-keep-size,
+   figma-fact:emptied-instance-takes-main-size): the variant's own point (`absolute`); anywhere else no point is
+   recorded (`absolute` null: placeUnrecorded). Each `{ at, k, absolute }`, `at` the whole combination; derive writes
+   them, selfCheck holds the contract to them. */
+function untakenPlaces(rows, flat, trees, props) {
+  const out = [], own = (i) => trees[i].from == null || trees[i].from < 0;
+  const flags = Object.keys(props).filter((p) => props[p].type === 'boolean' && !props[p].axis);
+  rows.forEach((r, i) => {
+    if (!own(i)) return;
+    const family = trees.map((t, g) => g).filter((g) => trees[g].from === i);
+    for (const [k, x] of Object.entries(r.anatomy)) {
+      if (!x || !x.absolute) continue;
+      const moves = (g) => { const y = flat[g].anatomy[k]; return !!y && (!!y.placeUnrecorded || j(y.absolute) !== j(x.absolute)); };
+      const movers = new Set(family.filter(moves).map((g) => flags.find((p) => rows[g].when[p] !== r.when[p])).filter(Boolean));
+      if (!movers.size) continue;
+      const held = heldIn(flat, trees, i, k);
+      const near = flags.filter((p) => movers.has(p) || (props[p].shows || []).some((id) => held.has(id)));
+      for (let m = 1; m < 1 << near.length; m++) {
+        const S = near.filter((_, b) => m & (1 << b));
+        if (S.length < 2 || !S.some((p) => movers.has(p))) continue;
+        const at = { ...r.when, ...Object.fromEntries(S.map((p) => [p, !props[p].default])) };
+        // (emptied: every layer it holds is one a boolean shows and that boolean is off there)
+        const hidden = (c) => flags.some((p) => at[p] === false && (props[p].shows || []).includes(c));
+        const emptied = !!x.whileEmpty && held.size > 0 && [...held].every(hidden);
+        out.push({ at, k, absolute: emptied ? x.absolute : null, size: S.length });
+      }
+    }
+  });
+  // (fewer booleans first, as the contract's layers are applied in order: a larger set's entry comes after a smaller's)
+  return out.sort((a, b) => a.size - b.size);
+}
+
 /* Each walked tree's flat anatomy, as derive() layers them and selfCheck() holds the contract to them. */
 function anatomies(trees, characters, known, L, mains = null, found = null, axes = [], figmaProps = {}, turned = null) {
   const flat = trees.map((t) => ({ when: t.when, anatomy: flatten(t.list, characters, known, axes, turned) }));
   // a boolean only shows and hides: a layer its flipped tree shares with the variant it was flipped from is that
   // variant's, but for its place (a flip is walked from a detached instance, whose sizes are its own: a root 420 wide)
-  // (its place among its siblings, and a part placed at a point its own point in that tree: what a boolean hides moves
-  // what is left, a group centred in its parent re-hugging narrower stands further in, 28 from each side where it was 20
-  // with both its layers; a part the variant places that the tree records at no point says so, placeUnrecorded, never
-  // the variant's point carried over)
+  // (its place among its siblings, and a part placed at a point its own point in that tree, flipPoint: what a boolean
+  // hides moves what is left, a group centred in its parent re-hugging narrower stands further in; a part the variant
+  // places whose point the tree does not give in the variant's frame says so, placeUnrecorded, never the variant's point
+  // carried over)
   trees.forEach((t, i) => {
     if (t.from == null || t.from < 0) return;
     const was = flat[t.from].anatomy, now = flat[i].anatomy;
+    const nodesWas = new Map(trees[t.from].list.map((x) => [idOf(x.segs), x.node])), nodesNow = new Map(t.list.map((x) => [idOf(x.segs), x.node]));
     // (its place set aside too, PLACE_ASIDE: the variant's, or none where the variant sets none aside)
     const wasAside = PLACE_ASIDE.get(was), nowAside = PLACE_ASIDE.get(now);
     for (const id of Object.keys(now)) if (was[id]) {
       const own = now[id];
       now[id] = { ...was[id], ...(own.order != null ? { order: own.order } : {}) };
-      if (own.absolute) now[id].absolute = own.absolute;
-      else if (was[id].absolute) { delete now[id].absolute; now[id].placeUnrecorded = true; }
+      if (was[id].absolute || own.absolute) {
+        const up = was[id].parent || 'root';
+        const at = own.absolute && flipPoint(own.absolute, was[id].constraints, nodesWas.get(up), nodesNow.get(up), nodesNow.get(id));
+        if (at) now[id].absolute = at; else { delete now[id].absolute; now[id].placeUnrecorded = true; }
+      }
       if (wasAside && wasAside.has(id)) nowAside.set(id, wasAside.get(id)); else nowAside.delete(id);
     }
   });
@@ -590,19 +656,19 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
   }
   // the one spelling first, so an instance and its component are compared alike
   for (const f of flat) normalForm(f.anatomy);
-  // the layers a boolean shows: those a flipped tree adds or takes away from the variant it was flipped from (and what
-  // they hold); code draws one only while its boolean is on
-  const byBoolean = new Set();
-  trees.forEach((t, i) => { if (t.from == null || t.from < 0) return; const a = flat[i].anatomy, b = flat[t.from].anatomy; for (const k of Object.keys(a)) if (!b[k]) byBoolean.add(k); for (const k of Object.keys(b)) if (!a[k]) byBoolean.add(k); });
+  // the layers a boolean shows in each variant: those a tree flipped from it adds or takes away (and what they hold);
+  // code draws one only while its boolean is on. Per variant: a layer a boolean shows in one may be a plain layer of another
+  const shownBy = new Map(), byBoolean = (i) => shownBy.get(i) || new Set();
+  trees.forEach((t, i) => { if (t.from == null || t.from < 0) return; const a = flat[i].anatomy, b = flat[t.from].anatomy, s = shownBy.get(t.from) || new Set(); for (const k of Object.keys(a)) if (!b[k]) s.add(k); for (const k of Object.keys(b)) if (!a[k]) s.add(k); shownBy.set(t.from, s); });
   // an empty auto layout's kept size stands only where no variant draws anything in it but layers a boolean shows: a
   // layer a boolean shows elsewhere is hidden here, and Figma keeps a frame whose layers are all hidden at the size it
-  // has (figma-fact:empty-hug-keeps-size), as code keeps it while the boolean is off; one any other layer fills is not
+  // has (figma-fact:hidden-children-keep-size), as code keeps it while the boolean is off; one any other layer fills is not
   // empty in code (a variant and its booleans' trees, each flipped from it: another variant filling a part of the same
   // name says nothing of this one's, a dialog's immersive content beside its default's empty one)
   const base = (i) => (trees[i].from != null && trees[i].from >= 0 ? trees[i].from : i);
   const filled = new Map();
-  flat.forEach((f, i) => { const s = filled.get(base(i)) || new Set(); for (const [k, x] of Object.entries(f.anatomy)) if (x && x.parent && !byBoolean.has(k)) s.add(x.parent); filled.set(base(i), s); });
-  // (kept, the sizes say they hold only while the part is empty, `whileEmpty`: Figma's empty frame keeps the size it (figma-fact:empty-hug-keeps-size, believed)
+  flat.forEach((f, i) => { const s = filled.get(base(i)) || new Set(); for (const [k, x] of Object.entries(f.anatomy)) if (x && x.parent && !byBoolean(base(i)).has(k)) s.add(x.parent); filled.set(base(i), s); });
+  // (kept, the sizes say they hold only while the part is empty, `whileEmpty`: Figma's empty frame keeps the size it (figma-fact:empty-hug-keeps-size)
   // last had, and the same frame filled hugs what it holds, which a minimum would not: a dialog's content 172 empty, 146
   // filled on a screen)
   // (nor where any variant places it inside an instance, whose component's own layers code draws there, hidden ones
@@ -610,16 +676,16 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
   // where another shows them, so it is never empty there. A caller fills a slot, so a slot's stands)
   const within = (a, k) => { for (let p = a[k] && a[k].parent; p; p = a[p] && a[p].parent) if (a[p] && a[p].kind === 'instance') return true; return false; };
   const placed = new Set(flat.flatMap((f) => Object.keys(f.anatomy).filter((k) => within(f.anatomy, k))));
-  const anywhere = new Set(flat.flatMap((f) => Object.entries(f.anatomy).filter(([k]) => !byBoolean.has(k)).map(([, x]) => x && x.parent).filter(Boolean)));
+  const anywhere = new Set(flat.flatMap((f, i) => Object.entries(f.anatomy).filter(([k]) => !byBoolean(base(i)).has(k)).map(([, x]) => x && x.parent).filter(Boolean)));
   const slotty = (a, x) => x.kind === 'slot' || (a[x.parent] || {}).kind === 'slot';
   // a hugging auto layout's drawn size (hugKept) stands as the size it keeps while empty where every layer it holds, in
   // its variant and the booleans' trees flipped from it, is one a boolean shows (a layer a flip adds or takes away): all
-  // of them off, it holds nothing, and Figma keeps it at that size (a frame whose children are all hidden does not
-  // collapse); code draws a boolean's layer only while it is on, so the box is empty there and the size holds under
+  // of them off, it holds nothing, and Figma keeps it at that size (figma-fact:hidden-children-keep-size: a frame whose
+  // children are all hidden does not collapse); code draws a boolean's layer only while it is on, so the box is empty there and the size holds under
   // whileEmpty. Not inside an instance (placed, above); anywhere else the drawn size goes
   flat.forEach((f, i) => { for (const [k, x] of Object.entries(f.anatomy)) if (x && x.hugKept) {
-    const held = flat.filter((_, j) => base(j) === base(i)).flatMap((g) => Object.keys(g.anatomy).filter((c) => g.anatomy[c] && g.anatomy[c].parent === k));
-    if (held.length && held.every((c) => byBoolean.has(c)) && !placed.has(k)) { Object.assign(x, x.hugKept); x.whileEmpty = Object.keys(x.hugKept); }
+    const held = [...heldIn(flat, trees, base(i), k)];
+    if (held.length && held.every((c) => byBoolean(base(i)).has(c)) && !placed.has(k)) { Object.assign(x, x.hugKept); x.whileEmpty = Object.keys(x.hugKept); }
     delete x.hugKept;
   } });
   flat.forEach((f, i) => { for (const [k, x] of Object.entries(f.anatomy)) if (x && x.emptyKept) { if (filled.get(base(i)).has(k) || placed.has(k) || (!slotty(f.anatomy, x) && anywhere.has(k))) for (const m of x.emptyKept) delete x[m]; else x.whileEmpty = x.emptyKept; delete x.emptyKept; } });
@@ -1341,24 +1407,16 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
     const rest = delta(expand(contract, r.when), r.anatomy);
     if (!empty(rest)) contract.variants.push({ when: r.when, ...rest, combination: true });
   }
-  // a hugging frame several booleans empty together, which no walked tree draws (each flips one): emptied, Figma keeps
-  // it at the size its component draws it (figma-fact:empty-hug-keeps-size; an instance's emptied frame takes its main's
-  // size), so it stands at the variant's own point there, not where one boolean's tree moved it as it re-hugged what that
-  // boolean left (a rail's group, 20 from each side with its menu and button, 28 with the menu alone, 20 with neither)
-  const ownTree = (i) => trees[i].from == null || trees[i].from < 0;
-  rows.forEach((r, i) => {
-    if (!ownTree(i)) return;
-    for (const [k, x] of Object.entries(r.anatomy)) {
-      if (!x || !x.whileEmpty || !x.absolute) continue;
-      const held = new Set(flat.filter((_, g) => (ownTree(g) ? g : trees[g].from) === i).flatMap((g) => Object.keys(g.anatomy).filter((c) => g.anatomy[c] && g.anatomy[c].parent === k)));
-      const flags = Object.keys(props).filter((p) => props[p].type === 'boolean' && !props[p].axis && (props[p].shows || []).some((id) => held.has(id)));
-      if (flags.length < 2) continue;
-      const at = { ...r.when, ...Object.fromEntries(flags.map((p) => [p, !props[p].default])) };
-      if (j((expand(contract, at)[k] || {}).absolute) === j(x.absolute)) continue;
-      const when = Object.fromEntries(Object.keys(at).filter((p) => at[p] !== defaults[p]).map((p) => [p, at[p]]));
-      contract.variants.push({ when, set: { [`${k}.absolute`]: x.absolute }, add: {}, remove: [], ...(Object.keys(when).length > 3 && { combination: true }) });
-    }
-  });
+  // a part placed at a point, at the combinations of several booleans no walked tree draws (each flips one), where a
+  // boolean among them moves it (untakenPlaces): the variant's own point where they empty the hugging frame it is (Figma
+  // keeps that frame at its component's size), else placeUnrecorded, never a point composed from the trees
+  for (const { at, k, absolute } of untakenPlaces(rows, flat, trees, props)) {
+    const now = expand(contract, at)[k] || {};
+    if (absolute ? j(now.absolute) === j(absolute) && !now.placeUnrecorded : now.placeUnrecorded && now.absolute == null) continue;
+    const off = Object.keys(at).filter((p) => at[p] !== defaults[p]);
+    const set = absolute ? { [`${k}.absolute`]: absolute, ...(now.placeUnrecorded && { [`${k}.placeUnrecorded`]: null }) } : { [`${k}.absolute`]: null, [`${k}.placeUnrecorded`]: true };
+    contract.variants.push(off.length > 3 ? { when: at, set, add: {}, remove: [], combination: true } : { when: Object.fromEntries(off.map((p) => [p, at[p]])), set, add: {}, remove: [] });
+  }
   for (const v of contract.variants) { if (!Object.keys(v.set).length) delete v.set; if (!Object.keys(v.add).length) delete v.add; if (!v.remove.length) delete v.remove; }
 
   // the variant-axis combinations the grid leaves out, where there are few enough to list
@@ -1398,11 +1456,17 @@ function selfCheck(stored, contract, known = [], options = {}) {
   const { spec, trees, characters } = read(stored);
   const figmaProps = spec.props || {};
   const flat = anatomies(trees, characters, known, spec.links || {}, options.mains || null, null, options.modeAxes || [], figmaProps, turnedOf(contract));
-  const bad = [];
+  const bad = [], rows = [];
   for (const [i, t] of trees.entries()) {
     const when = Object.fromEntries(Object.entries(t.when).filter(([p]) => p in figmaProps).map(([p, v]) => [propId(figmaProps, p), valueFor(figmaProps, p, v)]));
+    rows.push({ when: { ...variantDefaults(contract), ...when }, anatomy: flat[i].anatomy });
     const d = delta(expand(contract, when), flat[i].anatomy);
     if (!empty(d)) bad.push(`${t.tree.name}: ${[...Object.keys(d.set), ...Object.keys(d.add).map((k) => `+${k}`), ...d.remove.map((k) => `-${k}`)].slice(0, 4).join(', ')}`);
+  }
+  // (and the combinations no tree draws where a part stands where untakenPlaces says)
+  for (const { at, k, absolute } of untakenPlaces(rows, flat, trees, contract.props || {})) {
+    const e = expand(contract, at)[k] || {};
+    if (absolute ? j(e.absolute) !== j(absolute) || e.placeUnrecorded : !e.placeUnrecorded || e.absolute != null) bad.push(`${j(at)}: ${k}.${absolute ? 'absolute' : 'placeUnrecorded'}`);
   }
   return bad;
 }

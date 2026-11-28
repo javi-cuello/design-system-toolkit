@@ -11,7 +11,7 @@ import { drawn as toCodeDrawn, toCss } from './to-code.mjs';
 import { judge, shadowKey } from '../parity/external.mjs';
 
 let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 
 // a centred stroke read back as css.mjs draws one of a width not whole: an inset and an outer ring of one colour and one
 // spread, the stroke twice that spread (a spinner's 1.4933 arc read 1 off a snapped outline, 2026-11-28)
@@ -1810,67 +1810,93 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     } finally { await browser.close(); }
   }
 }
-// 2026-11-28: a hugging group every layer of which a boolean shows, centred in a root of fixed size (a rail's menu group),
-// derived from its spec, drawn on the self page and read by the reader: with every boolean off it holds nothing and
-// keeps the size it was drawn at, as Figma keeps it (derive's whileEmpty, to-code's `:not(:has(*))`), so its room is
-// the design's 40; with a layer shown it hugs that layer
+// 2026-11-28: a hugging group every layer of which a boolean shows, centred in a root of fixed size, derived from its
+// spec, drawn on the self page and read by the reader: with every boolean off it holds nothing and keeps the size it was
+// drawn at, as Figma keeps it (derive's whileEmpty, to-code's EMPTY_ONLY), so its room is the design's 56; with a layer
+// shown it hugs that layer
 { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles, serveSite } = await import('./site.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  const { insetsIn, unturn, turnOf } = await import('./from-code.mjs');
-  const { railSpec } = await import('./fixtures/rail-spec.mjs');
+  const { HOUSE, EMPTY_ONLY } = await import('./to-code.mjs');
+  const { emptyRuleOf, BOUND_CSS } = await import('./from-code.mjs');
+  const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');
   const { derive } = createRequire(import.meta.url)('./derive.cjs');
-  const rail = { ...derive(railSpec()), folder: 'rail' };
-  const files = selfSiteFiles({ Rail: rail }, 'rail', { tokensCss: ':root {}\n', settingsOf: () => HOUSE });
+  const panel = { ...derive(centredGroupSpec()), folder: 'panel' };
+  const files = selfSiteFiles({ Panel: panel }, 'panel', { tokensCss: ':root {}\n', settingsOf: () => HOUSE });
   if (!fs.existsSync(findChrome())) ok('Chrome is here to draw an emptied group in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const browser = await launch({}), site = await serveSite(files);
     try {
       const tab = await attach(await newPage(browser.endpoint));
       await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      const at = async (args) => {
-        // (in a room as wide as the design draws the root, as from-code reads it: a fixed root fills its room)
-        await call(tab, (a) => { const s = document.createElement('section'); s.style.cssText = 'display: block; width: 96px'; s.append(window.R.rail(a)); document.getElementById('stage').replaceChildren(s); document.querySelector('#stage [data-part="group"]').setAttribute('data-contract-id', 'group'); }, args);
-        const box = await call(tab, ([src, usrc, tsrc]) => new Function(`return ${src}`)()(document, usrc, tsrc).group, [insetsIn.toString(), unturn.toString(), turnOf.toString()]);
-        return { ...box, room: +(box.x + box.end).toFixed(2) };
-      };
-      const none = await at({ showMenu: false, showButton: false }), menu = await at({ showMenu: true, showButton: false }), both = await at({});
-      ok('a group every layer of which a boolean shows, all off, keeps the size it was drawn at: its room the design\'s 40', none.x === 20 && none.end === 20 && none.room === 40, JSON.stringify(none));
-      ok('…with a layer shown it hugs that layer (the 40 menu, room 56), and with both, the wider (room 40)', menu.room === 56 && both.room === 40, JSON.stringify([menu, both]));
+      // (in a room as wide as the design draws the root, as from-code reads it: a fixed root fills its room; the group
+      // found by the page's own attribute, data-part, and its insets measured off the room)
+      const at = async (args) => call(tab, (a) => {
+        const s = document.createElement('section'); s.style.cssText = 'display: block; width: 120px'; s.append(window.R.panel(a)); document.getElementById('stage').replaceChildren(s);
+        const g = s.querySelector('[data-part="group"]').getBoundingClientRect(), r = s.firstElementChild.getBoundingClientRect();
+        return { x: +(g.left - r.left).toFixed(2), end: +(r.right - g.right).toFixed(2), room: +(r.width - g.width).toFixed(2) };
+      }, args);
+      const none = await at({ showLead: false, showTrail: false }), lead = await at({ showLead: true, showTrail: false }), both = await at({});
+      ok('a group every layer of which a boolean shows, all off, keeps the size it was drawn at: its room the design\'s 56', none.x === 28 && none.end === 28 && none.room === 56, JSON.stringify(none));
+      ok('…with a layer shown it hugs that layer (the 24 lead, room 96), and with both, the wider (room 56)', lead.room === 96 && both.room === 56, JSON.stringify([lead, both]));
+      // the size a box keeps while empty is read off the stylesheet, nothing on the page moved (no child taken out, so no
+      // observer fires and focus stays); where every child the box holds is drawn as none, the rule cannot apply, and the
+      // reader is told so rather than read a size the box does not keep
+      const MIN = Object.fromEntries(['minWidth', 'minHeight'].map((f) => [f, BOUND_CSS.filter(([, side]) => side === f).map(([css]) => css)]));
+      const read = (hide) => call(tab, ([src, sel, min, hide]) => {
+        const s = document.createElement('section'); s.style.cssText = 'display: block; width: 120px'; s.append(window.R.panel({})); document.getElementById('stage').replaceChildren(s);
+        const g = s.querySelector('[data-part="group"]'), lead = g.querySelector('[data-part="lead"]');
+        // (hidden as code hides a part: display none; the hidden attribute alone loses to the sheet's own display)
+        if (hide) for (const k of g.children) k.style.display = 'none';
+        lead.tabIndex = 0; lead.focus();
+        const kids = [...g.childNodes], seen = []; const mo = new MutationObserver((m) => seen.push(...m)); mo.observe(s, { childList: true, subtree: true, attributes: true });
+        const got = new Function(`return ${src}`)()(g, sel, min);
+        seen.push(...mo.takeRecords()); mo.disconnect();
+        return { got, moved: seen.length, same: kids.every((k, i) => g.childNodes[i] === k), focused: document.activeElement === lead, width: g.getBoundingClientRect().width };
+      }, [emptyRuleOf.toString(), EMPTY_ONLY, MIN, hide]);
+      const shown = await read(false), hidden = await read(true);
+      ok('the size a box keeps while empty is read off the stylesheet, nothing on the page moved',
+        shown.got.sides.minWidth?.raw === '4rem' && shown.got.sides.minHeight?.raw === '5.75rem' && !shown.got.hiddenAll && shown.moved === 0 && shown.same && shown.focused, JSON.stringify(shown));
+      ok('…and a box whose every child is drawn as none, which the rule does not size (it still holds them), is said so',
+        hidden.got.hiddenAll === true && hidden.width === 0, JSON.stringify(hidden));
     } finally { await browser.close(); await site.close(); }
   }
 }
 // …and end to end, the self leg's reading (from-code --self) held to the contract by roundTrip: the size the group keeps
 // while empty is read at every combination, those where a layer fills it too (the sheet's rule is the code's whatever
-// the box holds), and its room is the design's at each, emptied or hugging (narrower with the button off, placed where that tree puts it)
+// the box holds), and its room is the design's at each, emptied or hugging; a part whose point no tree records in its
+// variant's frame (placeUnrecorded) is a row, the code's place there unchecked rather than a guess passed
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const { roundTrip } = await import('./to-figma.mjs');
-  const { railSpec } = await import('./fixtures/rail-spec.mjs');
+  const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');
   const { derive } = createRequire(import.meta.url)('./derive.cjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'emptied-group-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    // (with the button off the group re-hugs the 40 menu: the contract places it at that tree's own point, 28 from each
-    // side, as code centres it)
-    const contract = derive(railSpec());
-    put(path.join(comps, 'rail', 'contract.json'), contract);
-    put(path.join(comps, 'rail', 'figma.json'), railSpec());
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read an emptied group in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'rail', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'rail.json');
+  const selfRead = (spec) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'emptied-group-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+    const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+    try {
+      put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+      put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+      put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+      put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+      const contract = derive(spec);
+      put(path.join(comps, 'panel', 'contract.json'), contract);
+      put(path.join(comps, 'panel', 'figma.json'), spec);
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'panel', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'panel.json');
       const got = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).asFigma : null;
-      const rows = got ? roundTrip(contract, got, { layoutUnit: true }).rows : null;
-      ok('the self leg reads a group every layer of which a boolean shows as the design keeps it: its empty size at every combination, its room the design\'s, no row',
-        r.status === 0 && !!rows && !rows.length && got.anatomy.group.minWidth === 56 && JSON.stringify(got.anatomy.group.whileEmpty) === '["minWidth","minHeight"]', JSON.stringify([r.status, rows, got && got.anatomy.group, r.stderr.slice(-400)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+      return { r, got, rows: got ? roundTrip(contract, got, { layoutUnit: true }).rows : null };
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  };
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read an emptied group in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const { r, got, rows } = selfRead(centredGroupSpec());
+    ok('the self leg reads a group every layer of which a boolean shows as the design keeps it: its empty size at every combination, its room the design\'s, no row',
+      r.status === 0 && !!rows && !rows.length && got.anatomy.group.minWidth === 64 && JSON.stringify(got.anatomy.group.whileEmpty) === '["minWidth","minHeight"]', JSON.stringify([r.status, rows, got && got.anatomy.group, r.stderr.slice(-400)]));
+    const lost = selfRead(centredGroupSpec({ wideFlip: true, unconstrained: true }));
+    ok('…and a part whose point no tree records there is a row on placeUnrecorded, never passed',
+      lost.r.status === 0 && !!lost.rows && lost.rows.some((x) => /group\.placeUnrecorded$/.test(x.at || x.field || JSON.stringify(x))), JSON.stringify([lost.r.status, lost.rows, lost.r.stderr.slice(-400)]));
+  }
 }
 // 2026-11-22: a text with no style goes round as itself: css.mjs writes its values, spacing, case and decoration, and
 // the reader's own two halves (textTypeOf in the page, typedText after it) read them back as the contract said them
