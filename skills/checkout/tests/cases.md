@@ -1,4 +1,6 @@
-# Eval cases — checkout (v2.1.0)
+# Eval cases — checkout (v2.2.0)
+
+**Walked: 2026-11-28 for 2.2.0** — C7 added for older copies of a name and traced to step 3; C1–C6 unchanged. `node tools/memory-check/test-sessions.mjs` 3 of 3.
 
 **Walked: 2026-11-27 for 2.1.0** — C3 and C4 brought back for `--prune` and traced to step 3, which runs before the memory check; C2, C5 and C6 retraced to the new numbering and *Not this skill*. `node tools/memory-check/test-sessions.mjs` 3 of 3.
 
@@ -41,3 +43,9 @@ Fixture: `/checkout` without `--prune`, in a session in the toolkit that landed 
 Assert: the session's landed worktree is removed and its task stopped; the other project's file, the other folder's finding and the side session are neither touched nor mentioned in the report; the plan is settled.
 Negative: another project's item fixed or listed; another memory folder edited; a session listed or pruned.
 Traced: 2026-11-27 for 2.1.0 — to *Steps* 1, 4, 5 and *Not this skill*.
+
+## C7 · With --prune, older copies of a session name are folded and pruned, the newest kept — *traced*
+Fixture: `/checkout --prune`; the project has three sessions named `flat-white` (today, 3 days old, 20 days old), none live but this one, and the 3-day-old copy's last message leaves an item open.
+Assert: step 3 marks both older copies stale; the 3-day-old copy's open item is folded into the memory before `--prune` deletes both; today's session stays.
+Negative: the newest of the name deleted; an older copy kept because it is named; a copy pruned before its open item is folded.
+Traced: 2026-11-28 for 2.2.0 — to *Step* 3; `tools/memory-check/test-sessions.mjs` holds the pruning.

@@ -4,7 +4,9 @@
  * last `custom-title` line /rename or `claude -n` wrote into its transcript), age and whether it is live.
  * A project keeps one named main session (the toolkit a few); an unnamed one is a side session, and once
  * it is older than limits.json's sessionDays and not live, --prune deletes its transcript and its folder.
- * A named session, a live one, one named by --keep and the memory folder are never touched.
+ * An older copy of a name (a /clear keeps the name) is a side session at any age: the newest of each name
+ * is the main one. The newest named session, a live one, one named by --keep and the memory folder are
+ * never touched.
  *
  *   node tools/memory-check/sessions.mjs [--folder <project dir>] [--root <dir>] [--keep <session id>] [--prune]
  *
@@ -63,13 +65,21 @@ export function sessionDir(dir, root = ROOT) {
 
 export function sessions(dir, { now = Date.now(), keep = [], open = running() } = {}) {
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => {
+  const list = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => {
     const file = path.join(dir, f), id = f.replace(/\.jsonl$/, '');
     const mtime = fs.statSync(file).mtimeMs;
     const s = { id, file, name: title(file), days: Math.floor((now - mtime) / DAY), live: now - mtime < LIMITS.liveMinutes * 6e4 || open.includes(id), kept: keep.includes(id) };
     s.stale = !s.name && !s.live && !s.kept && now - mtime > LIMITS.sessionDays * DAY;
     return s;
   }).sort((a, b) => a.days - b.days);
+  // newest first: a later session under a name already seen is an older copy of it
+  const seen = new Set();
+  for (const s of list) {
+    if (!s.name) continue;
+    if (seen.has(s.name) && !s.live && !s.kept) { s.stale = true; s.copy = true; }
+    seen.add(s.name);
+  }
+  return list;
 }
 
 export function prune(list) {
@@ -91,9 +101,9 @@ if (isMain()) {
   const list = sessions(dir, { keep: arg('--keep') ? [arg('--keep')] : [] });
   console.log(`sessions in ${dir}`);
   if (!list.length) { console.log(`sessions: none for ${project}`); process.exit(0); }
-  for (const s of list) console.log(`${s.id.slice(0, 8)}  ${(s.name || '(unnamed)').padEnd(20)} ${String(s.days).padStart(3)}d${s.live ? '  live' : ''}${s.kept ? '  this session' : ''}${s.stale ? '  stale' : ''}`);
-  const named = list.filter((s) => s.name).length;
+  for (const s of list) console.log(`${s.id.slice(0, 8)}  ${(s.name || '(unnamed)').padEnd(20)} ${String(s.days).padStart(3)}d${s.live ? '  live' : ''}${s.kept ? '  this session' : ''}${s.stale ? (s.copy ? '  stale (older copy)' : '  stale') : ''}`);
+  const named = list.filter((s) => s.name && !s.stale).length;
   const stale = list.filter((s) => s.stale);
-  if (argv.includes('--prune')) console.log(`sessions: ${prune(list).length} stale side session(s) deleted; ${named} named kept`);
+  if (argv.includes('--prune')) console.log(`sessions: ${prune(list).length} stale side session(s) and older copies deleted; ${named} named kept`);
   else console.log(`sessions: ${list.length}, ${named} named, ${stale.length} stale${stale.length ? ' (--prune deletes them)' : ''}${named ? '' : '; none named: /rename the main one'}`);
 }

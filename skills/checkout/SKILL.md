@@ -5,7 +5,7 @@ description: The housekeeping to run when the user is done in a session, over th
 
 # Checkout — close this session and what it leaves behind
 
-**Version 2.1.0** — history in CHANGELOG.md.
+**Version 2.2.0** — history in CHANGELOG.md.
 
 This skill is the housekeeping for the end of a session, and covers that session only. It closes the work the session started and settles its plan. It folds what it learned into its project's memory, in the shape toolkit-standard §D 25 sets. The project is the folder the session runs in. Run it when the user types `/checkout`; `/checkout --prune` also folds and prunes the project's stale side sessions.
 
@@ -27,7 +27,7 @@ This skill is the housekeeping for the end of a session, and covers that session
 3. **With `--prune` only: fold, then prune, the stale side sessions.**
    - Run `cd "$TOOLKIT" && node tools/memory-check/sessions.mjs --folder <the project's folder> --keep <this session's id>`. `--folder` is the project's main checkout, never a worktree or a subfolder; the id is the folder that holds your scratchpad.
    - For each session marked stale, read its own messages with `jq`, never the whole transcript. Fold anything still open that the memory and the repo do not hold into the memory file.
-   - Then run the same command with `--prune`. Named, live and recent sessions stay.
+   - Then run the same command with `--prune`. The newest of each name, live and recent sessions stay; older copies of a name go.
    - If no session is named, ask the user to name the main one: `/rename <project>`.
 4. **Check this project's memory folder.** Run `cd "$TOOLKIT" && node tools/memory-check/check.mjs`, and read only the lines for this project's folder. Fix every finding there, step 3's writes included. Re-check each stale section it warns about against the repo, then update its date or delete it.
 5. **Settle the plan.** If this session has a plan in `~/.claude/toolkit-state/`, mark it `Status: done` or say in it what stays open and why.

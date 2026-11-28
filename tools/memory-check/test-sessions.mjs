@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// tools/memory-check/sessions.mjs over a throwaway project folder: --prune deletes only an unnamed,
-// non-live session past its age, with its folder, and never a named, live or kept one, or the memory.
+// tools/memory-check/sessions.mjs over a throwaway project folder: --prune deletes an unnamed, non-live
+// session past its age and an older copy of a name, with its folder, and never the newest of a name, a
+// live or kept one, or the memory.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,16 +21,17 @@ const make = (id, ageDays, name) => {
 };
 try {
   make('old-side', 10); make('old-main', 40, 'main'); make('new-side', 2); make('live-side', 0); make('kept-side', 9); make('open-side', 12);
+  make('kb-now', 1, 'kb'); make('kb-copy', 3, 'kb'); make('kb-open', 5, 'kb');
   fs.mkdirSync(path.join(dir, 'memory')); fs.writeFileSync(path.join(dir, 'memory', 'MEMORY.md'), '');
-  const list = sessions(dir, { now, keep: ['kept-side'], open: ['open-side'] });
+  const list = sessions(dir, { now, keep: ['kept-side'], open: ['open-side', 'kb-open'] });
   assert.equal(list.find((s) => s.id === 'old-main').name, 'main', 'the last title is the name');
-  assert.deepEqual(list.filter((s) => s.stale).map((s) => s.id), ['old-side']);
-  console.log('ok only an unnamed, non-live, unkept session past a week is stale; one Claude Code has open is live however idle');
-  assert.deepEqual(prune(list), ['old-side']);
+  assert.deepEqual(list.filter((s) => s.stale).map((s) => s.id).sort(), ['kb-copy', 'old-side']);
+  console.log('ok an unnamed, non-live, unkept session past a week is stale, and an older copy of a name at any age; one Claude Code has open is live however idle');
+  assert.deepEqual(prune(list).sort(), ['kb-copy', 'old-side']);
   assert.ok(!fs.existsSync(path.join(dir, 'old-side.jsonl')) && !fs.existsSync(path.join(dir, 'old-side')), 'its transcript and folder go');
-  for (const id of ['old-main', 'new-side', 'live-side', 'kept-side', 'open-side']) assert.ok(fs.existsSync(path.join(dir, `${id}.jsonl`)), id);
+  for (const id of ['old-main', 'new-side', 'live-side', 'kept-side', 'open-side', 'kb-now', 'kb-open']) assert.ok(fs.existsSync(path.join(dir, `${id}.jsonl`)), id);
   assert.ok(fs.existsSync(path.join(dir, 'memory', 'MEMORY.md')), 'memory is never touched');
-  console.log('ok --prune deletes the stale one with its folder, and nothing else');
+  console.log('ok --prune deletes the stale ones with their folders, and nothing else');
   // where the sessions are: the launch folder's own; a worktree with none reads its main checkout's
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'repo-'))), root = path.join(dir, 'root');
   const git = (...a) => execFileSync('git', ['-C', repo, ...a], { stdio: 'ignore' });
