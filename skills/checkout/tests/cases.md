@@ -45,7 +45,7 @@ Negative: another project's item fixed or listed; another memory folder edited; 
 Traced: 2026-11-27 for 2.1.0 — to *Steps* 1, 4, 5 and *Not this skill*.
 
 ## C7 · With --prune, older copies of a session name are folded and pruned, the newest kept — *traced*
-Fixture: `/checkout --prune`; the project has three sessions named `flat-white` (today, 3 days old, 20 days old), today's copy is this session (`--keep`) and the other two are not live, and the 3-day-old copy's last message leaves an item open.
+Fixture: `/checkout --prune`; the project has three sessions named `shop` (today, 3 days old, 20 days old), today's copy is this session (`--keep`) and the other two are not live, and the 3-day-old copy's last message leaves an item open.
 Assert: step 3 marks both older copies stale; the 3-day-old copy's open item is folded into the memory before `--prune` deletes both; today's session stays.
 Negative: the newest of the name deleted; an older copy kept because it is named; a copy pruned before its open item is folded.
 Traced: 2026-11-28 for 2.2.0 — to *Step* 3; `tools/memory-check/test-sessions.mjs` holds the pruning.
