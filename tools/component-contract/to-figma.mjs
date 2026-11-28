@@ -539,10 +539,11 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // are not compared; one row says it, the same at every combination, so it is counted once with the combinations it
       // holds in, never excused)
       // (only where that row is added: a drawing that says placeUnrecorded too is held as usual; the row names what it
-      // leaves unchecked, a stretched size among it)
+      // leaves unchecked, a stretched size among it, in the same words at every combination, so it merges where the
+      // constraints differ)
       const stretched = (k) => ((a.constraints || {})[k === 'width' ? 'horizontal' : 'vertical']) === 'stretch';
       const unplaced = !!(a.placeUnrecorded && (a.kind || b.kind)) && b.placeUnrecorded !== true;
-      if (unplaced) add(at ? `${at}.placeUnrecorded` : 'placeUnrecorded', { placeUnrecorded: true, notChecked: ['absolute', 'constraints', ...['width', 'height'].filter(stretched)] }, null);
+      if (unplaced) add(at ? `${at}.placeUnrecorded` : 'placeUnrecorded', { placeUnrecorded: true, notChecked: ['absolute', 'constraints', 'a width or height its stretched insets give'] }, null);
       for (const k of ks) {
         if (k === 'key' && other) continue;
         if (unplaced && (['absolute', 'placeUnrecorded', 'constraints'].includes(k) || ((k === 'width' || k === 'height') && stretched(k)))) continue;

@@ -1320,7 +1320,7 @@ delete globalThis.figma;
   for (const v of read.variants) if (v.set && v.set['group.placeUnrecorded']) { delete v.set['group.placeUnrecorded']; v.set['group.absolute'] = { x: 28, y: 30 }; v.set['group.constraints'] = { horizontal: 'center', vertical: 'min' }; }
   const held = roundTrip(lib, read).rows;
   ok('…and held to a reading that places it, one row on placeUnrecorded, its point and constraints not compared',
-    held.length === 1 && held[0].at === 'group.placeUnrecorded' && JSON.stringify(held[0].library) === '{"placeUnrecorded":true,"notChecked":["absolute","constraints"]}', JSON.stringify(held));
+    held.length === 1 && held[0].at === 'group.placeUnrecorded' && JSON.stringify(held[0].library) === '{"placeUnrecorded":true,"notChecked":["absolute","constraints","a width or height its stretched insets give"]}', JSON.stringify(held));
   // in a root no auto layout places (layout none): the plan says it there too, as the drawing centres it there
   const flat = JSON.parse(JSON.stringify(offSpec)); for (const v of flat.variants) { v.layout = 'NONE'; delete v.pad; delete v.gap; delete v.align; }
   const pn = plan(derive(flat));
