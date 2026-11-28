@@ -1843,7 +1843,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 }
 // …and end to end, the self leg's reading (from-code --self) held to the contract by roundTrip: the size the group keeps
 // while empty is read at every combination, those where a layer fills it too (the sheet's rule is the code's whatever
-// the box holds), and its room is the design's at each, emptied or hugging
+// the box holds), and its room is the design's at each, emptied or hugging (narrower with the button off, placed where that tree puts it)
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const { roundTrip } = await import('./to-figma.mjs');
@@ -1856,11 +1856,11 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
     put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
     put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    // (the menu as wide as the button, so either alone is the group's width: a flipped tree's own place for a group that
-    // re-hugs narrower is not carried into the contract, derive's flip, a loss of its own)
-    const contract = derive(railSpec({ menuW: 56 }));
+    // (with the button off the group re-hugs the 40 menu: the contract places it at that tree's own point, 28 from each
+    // side, as code centres it)
+    const contract = derive(railSpec());
     put(path.join(comps, 'rail', 'contract.json'), contract);
-    put(path.join(comps, 'rail', 'figma.json'), railSpec({ menuW: 56 }));
+    put(path.join(comps, 'rail', 'figma.json'), railSpec());
     if (!fs.existsSync(findChrome())) ok('Chrome is here to read an emptied group in (none found: install Chrome, the toolkit\'s one browser)', false);
     else {
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'rail', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });

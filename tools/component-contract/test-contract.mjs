@@ -1079,15 +1079,20 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const s = derive(spec(slot)).anatomy.icon;
   ok('…unless its minimum holds that size: it hugs, its minimum said', s.width === 'hug' && s.minWidth === 300, JSON.stringify([s.width, s.minWidth])); }
 { // an empty auto layout that hugs keeps its last size (a dialog's empty content): that is its least; one a boolean
-  // fills in another variant only holds a hidden layer, and keeps nothing
+  // fills in its flipped tree holds that layer hidden here, and keeps its size while empty too, as Figma keeps a frame
+  // whose layers are all hidden (code draws the layer only while the boolean is on)
   const frame = (kids, type = 'SLOT') => ({ name: 'Content', type, w: 400, h: 200, layout: 'VERTICAL', pad: [20, 20, 20, 20], gap: 0, align: 'MIN/MIN', sizing: 'FILL/HUG', children: kids });
   const spec = (second) => ({ name: 'D', id: '9:2', props: { Show: 'BOOLEAN', Size: ['md'] }, links: { Show: { kind: 'visible', layers: [['Content', 'Body']] } },
     variants: [{ name: 'Size=md', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([])] }, ...second] });
   const empty = derive(spec([])).anatomy.content;
   const shown = derive(spec([{ name: 'Size=md, Show=True', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([{ name: 'Body', type: 'TEXT', w: 360, h: 160 }])] }])).anatomy.content;
-  ok('an empty hugging frame keeps its size while it is empty (whileEmpty); one a variant fills does not', empty.minHeight === 200 && JSON.stringify(empty.whileEmpty) === '["minHeight"]' && !('emptyKept' in empty) && shown.minHeight === undefined && !('whileEmpty' in shown) && !('emptyKept' in shown));
+  ok('an empty hugging frame keeps its size while it is empty (whileEmpty), one only a boolean fills elsewhere too', empty.minHeight === 200 && JSON.stringify(empty.whileEmpty) === '["minHeight"]' && !('emptyKept' in empty) && shown.minHeight === 200 && JSON.stringify(shown.whileEmpty) === '["minHeight"]' && !('emptyKept' in shown), JSON.stringify(shown));
   const two = spec([]); two.props.Size = ['md', 'lg']; two.variants.push({ name: 'Size=lg', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([{ name: 'Body', type: 'TEXT', w: 360, h: 160 }])] });
   ok('another variant filling a part of that name leaves this one\'s kept size', derive(two).anatomy.content.minHeight === 200);
+  // (a plain frame too, which no slot holds: only a boolean's layer fills it)
+  const byFlag = spec([{ name: 'Size=md, Show=True', type: 'COMPONENT', w: 400, h: 200, layout: 'VERTICAL', pad: [0, 0, 0, 0], sizing: 'FIXED/HUG', children: [frame([{ name: 'Body', type: 'TEXT', w: 360, h: 160 }], 'FRAME')] }]);
+  byFlag.variants[0].children = [frame([], 'FRAME')];
+  ok('a plain frame only a boolean fills elsewhere keeps its size while empty', derive(byFlag).anatomy.content.minHeight === 200 && JSON.stringify(derive(byFlag).anatomy.content.whileEmpty) === '["minHeight"]');
   // any frame the walk records empty keeps the size Figma left it at, its hidden layers' room among them (a tile's icon
   // frame 40 by 40 round a hidden icon): drawn without it, it is Figma's 100 by 100; only while empty, so a frame code
   // fills hugs what it holds
@@ -1124,7 +1129,19 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const g = derive(railSpec()).anatomy.group, plain = derive(railSpec({ extra: true })).anatomy.group;
   ok('a hugging frame every layer of which a boolean shows keeps its drawn size while empty; one holding another layer keeps none',
     g.width === 'hug' && g.minWidth === 56 && g.minHeight === 100 && JSON.stringify(g.whileEmpty) === '["minWidth","minHeight"]' && !('hugKept' in g)
-    && plain.minWidth === undefined && !('whileEmpty' in plain) && !JSON.stringify(derive(railSpec({ extra: true }))).includes('hugKept'), JSON.stringify([g, plain])); }
+    && plain.minWidth === undefined && !('whileEmpty' in plain) && !JSON.stringify(derive(railSpec({ extra: true }))).includes('hugKept'), JSON.stringify([g, plain]));
+  // a boolean's tree places a part at its own point: the group, with only the 40 menu left, re-hugs and stands 28 from
+  // each side (20 with both); a tree that records the part at no point says so, never the variant's point carried over
+  const at = (c, when) => ((c.variants.find((v) => JSON.stringify(v.when) === JSON.stringify(when)) || {}).set || {});
+  const moved = at(derive(railSpec()), { showButton: false })['group.absolute'];
+  const lost = railSpec(); delete lost.variants[2].children[0].x;
+  const said = at(derive(lost), { showButton: false });
+  ok('a part a boolean\'s tree moves stands at that tree\'s own point; one it records at no point says so',
+    JSON.stringify(moved) === '{"x":28,"y":44,"end":28}' && said['group.placeUnrecorded'] === true && said['group.absolute'] === null, JSON.stringify([moved, said]));
+  // and with both off, a combination no tree draws, the group is empty and keeps its component's size, so its point is
+  // the variant's own (20 from each side), not the one the button's tree moved it to
+  const none = expand(derive(railSpec()), { showMenu: false, showButton: false, size: 'md' }).group.absolute;
+  ok('a group every boolean empties together stands at the variant\'s own point, as Figma keeps it at its size', JSON.stringify(none) === '{"x":20,"y":44,"end":20}', JSON.stringify(none)); }
 { // a placed instance is the component its key says: a name another component carries (an icon named Checkbox beside
   // the Checkbox set) is a fallback only where the key does not contradict it (layers.mjs keyMatches, placedOf)
   const box = { component: 'Checkbox', figma: { key: 'set' } }, chip = { component: 'Chip' };
