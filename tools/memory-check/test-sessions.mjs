@@ -21,7 +21,7 @@ const make = (id, ageDays, name) => {
 };
 try {
   make('old-side', 10); make('old-main', 40, 'main'); make('new-side', 2); make('live-side', 0); make('kept-side', 9); make('open-side', 12);
-  make('kb-now', 1, 'kb'); make('kb-copy', 3, 'kb'); make('kb-open', 5, 'kb');
+  make('kb-now', 1.1, 'kb'); make('kb-copy', 1.5, 'kb'); make('kb-open', 5, 'kb');
   fs.mkdirSync(path.join(dir, 'memory')); fs.writeFileSync(path.join(dir, 'memory', 'MEMORY.md'), '');
   const list = sessions(dir, { now, keep: ['kept-side'], open: ['open-side', 'kb-open'] });
   assert.equal(list.find((s) => s.id === 'old-main').name, 'main', 'the last title is the name');

@@ -68,10 +68,10 @@ export function sessions(dir, { now = Date.now(), keep = [], open = running() } 
   const list = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => {
     const file = path.join(dir, f), id = f.replace(/\.jsonl$/, '');
     const mtime = fs.statSync(file).mtimeMs;
-    const s = { id, file, name: title(file), days: Math.floor((now - mtime) / DAY), live: now - mtime < LIMITS.liveMinutes * 6e4 || open.includes(id), kept: keep.includes(id) };
+    const s = { id, file, mtime, name: title(file), days: Math.floor((now - mtime) / DAY), live: now - mtime < LIMITS.liveMinutes * 6e4 || open.includes(id), kept: keep.includes(id) };
     s.stale = !s.name && !s.live && !s.kept && now - mtime > LIMITS.sessionDays * DAY;
     return s;
-  }).sort((a, b) => a.days - b.days);
+  }).sort((a, b) => b.mtime - a.mtime); // newest first, by the moment, not the day
   // newest first: a later session under a name already seen is an older copy of it
   const seen = new Set();
   for (const s of list) {
