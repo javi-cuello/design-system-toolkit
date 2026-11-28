@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), "utf8");
 const figma = { variables: { getVariableByIdAsync: async () => null, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: async () => null }, getStyleByIdAsync: async () => null };
 const ctx = vm.createContext({ figma, console, setTimeout, clearTimeout });
-const { walk, unrecorded, slotPaths, markSlots, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf } = vm.runInContext(src + "\n;({ nameKey, sharedOf, freshLookups, walk, unrecorded, slotPaths, markSlots, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
+const { walk, unrecorded, slotPaths, markSlots, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike } = vm.runInContext(src + "\n;({ sizedLike, nameKey, sharedOf, freshLookups, walk, unrecorded, slotPaths, markSlots, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? name + "\n" + why : name); console.log("ok", name); };
@@ -679,4 +679,20 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a collection lookup Figma never answers is given up and counted, the layer recorded without it", got !== "hung" && !("collections" in got) && vm.runInContext("unanswered", c) === 1 && vm.runInContext('missed.has("c:hang")', c), JSON.stringify(got));
 }
 
+// 2026-11-29: a flipped copy of a hugging component was resized to the
+// variant's size, and resize() pins both axes to FIXED, so it never re-hugged
+// what the boolean left. sizedLike resizes only an instance off the variant's
+// size and sets each hugging axis back (a stand-in whose resize pins FIXED, as
+// figma-fact:resize-pins-fixed-sizing says Figma does).
+{
+  const standIn = (w, h) => ({ width: w, height: h, primaryAxisSizingMode: "AUTO", counterAxisSizingMode: "AUTO", resized: 0,
+    resize(a, b) { this.width = a; this.height = b; this.primaryAxisSizingMode = "FIXED"; this.counterAxisSizingMode = "FIXED"; this.resized++; } });
+  const hugging = { width: 96, height: 40, layoutMode: "HORIZONTAL", primaryAxisSizingMode: "AUTO", counterAxisSizingMode: "FIXED" };
+  const same = standIn(96, 40); sizedLike(same, hugging);
+  ok("an instance already at its component's size is not resized, and keeps its hugging", same.resized === 0 && same.primaryAxisSizingMode === "AUTO");
+  const filled = standIn(300, 40); sizedLike(filled, hugging);
+  ok("one a fill-width parent widened is resized to the component's size, each axis set back to the component's sizing", filled.width === 96 && filled.primaryAxisSizingMode === "AUTO" && filled.counterAxisSizingMode === "FIXED");
+  const plain = standIn(300, 40); sizedLike(plain, { width: 96, height: 40, layoutMode: "NONE" });
+  ok("one with no auto layout is resized and left fixed", plain.width === 96 && plain.primaryAxisSizingMode === "FIXED");
+}
 console.log(n + "/" + n + " passed");

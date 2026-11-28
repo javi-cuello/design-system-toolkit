@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { derive, expand, selfCheck, bridge, fold, mainsFrom, ownStyling, normalForm, ownGlyph, byComponentName, ownInsides, placedAs } = require('./derive.cjs');
+const { derive, expand, selfCheck, flipPoint, bridge, fold, mainsFrom, ownStyling, normalForm, ownGlyph, byComponentName, ownInsides, placedAs } = require('./derive.cjs');
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 
@@ -1166,8 +1166,8 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // a text a boolean shows is a layer like any: a frame holding only one keeps its size while empty
   ok('a hugging frame holding only a text a boolean shows keeps its drawn size while empty', JSON.stringify(derive(spec({ textLead: true })).anatomy.group.whileEmpty) === '["minWidth","minHeight"]', JSON.stringify(derive(spec({ textLead: true })).anatomy.group)); }
 { // a part placed at a point in a frame that hugs inside a fixed root (a badge pinned to the end of a chip, which narrows
-  // from 60 to 40 when its icon hides): the frame changed and the root did not, which no arithmetic proves is the
-  // boolean's alone, so no point is recorded: placeUnrecorded, a row, never a guess
+  // from 60 to 40 when its icon hides): the root kept its size, so the copy is the variant there and the frame's change
+  // is the boolean's: the tree's point stands
   const badge = (w) => ({ name: 'Badge', type: 'FRAME', w: 12, h: 12, x: w - 8, y: -4, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', absolute: true, constraints: 'MAX/MIN' });
   const chip = (kids, w) => ({ name: 'Chip', type: 'FRAME', w, h: 24, x: 10, y: 8, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 4, align: 'MIN/CENTER', sizing: 'HUG/FIXED', children: [...kids, badge(w)] });
   const label = { name: 'Label', type: 'FRAME', w: 40, h: 24, x: 0, y: 0, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' };
@@ -1176,10 +1176,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const hug = { name: 'Tag', id: '9:8', props: { 'Show icon': 'BOOLEAN', Size: ['md'] }, links: { 'Show icon': { kind: 'visible', layers: [['Chip', 'Icon']] } },
     variants: [root('Size=md', [chip([label, icon], 60)]), root('Size=md, Show icon=False', [chip([label], 40)])] };
   const badgeAt = expand(derive(hug), { size: 'md', showIcon: false })['chip/badge'];
-  ok('a part in a frame that re-hugs inside a fixed root says placeUnrecorded', badgeAt.placeUnrecorded === true && badgeAt.absolute == null, JSON.stringify(badgeAt)); }
-{ // the root that hugs (60 wide with its icon, 40 without), which no copy resizes and holds no text that wraps: a badge
-  // pinned to its end keeps the tree's point; a frame filling a fixed row (84 beside the icon, 100 without), changed
-  // where the root did not: placeUnrecorded
+  // (32 from the start, 4 past the end, as that tree draws it; rebased as a copy's it would be 52)
+  ok('a part in a frame that re-hugs inside a fixed root keeps the tree\'s point', JSON.stringify(badgeAt.absolute) === '{"x":32,"y":-4,"end":-4}' && !badgeAt.placeUnrecorded, JSON.stringify(badgeAt)); }
+{ // the root that hugs (60 wide with its icon, 40 without), which no copy resizes and holds no text that wraps, and a
+  // frame filling a fixed row (84 beside the icon, 100 without) where the root kept its size: a badge pinned to the end
+  // of either keeps the tree's point
   const leaf = (name, w, x) => ({ name, type: 'FRAME', w, h: 16, x, y: 4, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' });
   const badge = (w) => ({ name: 'Badge', type: 'FRAME', w: 12, h: 12, x: w - 8, y: -4, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', absolute: true, constraints: 'MAX/MIN' });
   const spec2 = (variants) => ({ name: 'Tag', id: '9:11', props: { 'Show icon': 'BOOLEAN', Size: ['md'] }, links: { 'Show icon': { kind: 'visible', layers: [['Icon']] } }, variants });
@@ -1189,9 +1190,14 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const row = (name, icon) => ({ name, type: 'COMPONENT', w: 100, h: 24, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/CENTER', sizing: 'FIXED/FIXED', children: [content(icon ? 84 : 100), ...(icon ? [leaf('Icon', 16, 84)] : [])] });
   const filled = spec2([row('Size=md', true), row('Size=md, Show icon=False', false)]);
   const a1 = expand(derive(hugged), { size: 'md', showIcon: false }).badge, a2 = expand(derive(filled), { size: 'md', showIcon: false })['content/badge'];
-  // (32 from the start, 4 past the end, as that tree draws it; rebased as a copy's it would be 52)
-  ok('a badge in a root that hugs keeps the flipped tree\'s point; one in a frame filling a fixed row says placeUnrecorded',
-    JSON.stringify(a1.absolute) === '{"x":32,"y":-4,"end":-4}' && a2.placeUnrecorded === true && a2.absolute == null && !selfCheck(hugged).length && !selfCheck(filled).length, JSON.stringify([a1, a2])); }
+  // (32 and 92 from the start, 4 past the end, as each tree draws it; rebased as a copy's they would be 52 and 76)
+  ok('a badge in a root that hugs, or in a frame filling a fixed row, keeps the flipped tree\'s point',
+    JSON.stringify(a1.absolute) === '{"x":32,"y":-4,"end":-4}' && JSON.stringify(a2.absolute) === '{"x":92,"y":-4,"end":-4}' && !selfCheck(hugged).length && !selfCheck(filled).length, JSON.stringify([a1, a2]));
+  // and the root a fixed width but one that changes height (a copy taller), a text in the tree wrapping: a reflow may have
+  // moved the badge, so the filling frame's says placeUnrecorded; with no text wrapping, the tree's point stands
+  const tall = (wrap) => { const f = JSON.parse(JSON.stringify(filled)); const v = f.variants[1]; v.h = 40; if (wrap) v.children[0].children.push({ name: 'Note', type: 'TEXT', w: 40, h: 16, x: 0, y: 20, text: 'Words', textAutoResize: 'HEIGHT' }); if (wrap) f.variants[0].children[0].children.push({ name: 'Note', type: 'TEXT', w: 40, h: 16, x: 0, y: 20, text: 'Words', textAutoResize: 'HEIGHT' }); return f; };
+  const w1 = expand(derive(tall(true)), { size: 'md', showIcon: false })['content/badge'], w0 = expand(derive(tall(false)), { size: 'md', showIcon: false })['content/badge'];
+  ok('…unless the root changed on its other axis and a text wraps: placeUnrecorded', w1.placeUnrecorded === true && w1.absolute == null && JSON.stringify(w0.absolute) === '{"x":92,"y":-4,"end":-4}', JSON.stringify([w1, w0])); }
 { // a copy 400 wide (the root 280 wider) with a frame whose change is not that 280: a fixed box (100) between, the
   // content 16 wider where its icon hid; a content frame filling the root itself, its icon hidden too, 296 wider. Neither
   // is proved the copy's alone: placeUnrecorded
@@ -1223,7 +1229,23 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const scaled = (name, w, dot) => ({ name, type: 'COMPONENT', w, h: 40, sizing: 'FIXED/FIXED', children: [{ ...leaf('Bar', w / 2, w / 4), constraints: 'SCALE/MIN' }, ...(dot ? [{ ...leaf('Dot', 8, 0), y: 30 }] : [])] });
   const sc = { name: 'Meter', id: '9:15', props: { 'Show dot': 'BOOLEAN', Size: ['md'] }, links: { 'Show dot': { kind: 'visible', layers: [['Dot']] } }, variants: [scaled('Size=md', 120, true), scaled('Size=md, Show dot=False', 400, false)] };
   const bar = expand(derive(sc), { size: 'md', showDot: false }).bar;
-  ok('a part scaled with its parent is rebased by the copy\'s share, its size with its point', bar.absolute.x === 30 && bar.width === 60 && !bar.placeUnrecorded, JSON.stringify(bar)); }
+  ok('a part scaled with its parent is rebased by the copy\'s share, its size with its point', bar.absolute.x === 30 && bar.width === 60 && !bar.placeUnrecorded, JSON.stringify(bar));
+  // pinned to the start (MIN), the copy resized keeps its near offset (108 in the 400 as in the 120; no far edge is
+  // recorded for it, so none is rebased); its size in the tree another (20 where the variant draws 12): written, and the point worked out with it (MAX:
+  // 120 + 4 - 20 = 104)
+  const minned = (name, w, dot, bw = 12, cons = 'MIN/MIN') => { const t = stretchedIn(name, w, false); const b = t.children[0].children[1]; b.constraints = cons; b.w = bw; b.x = cons.startsWith('MIN') ? 108 : w + 4 - bw; if (!dot) t.children = t.children.filter((x) => x.name !== 'Dot'); return t; };
+  const mk = (bw, cons) => ({ name: 'Tag', id: '9:16', props: { 'Show dot': 'BOOLEAN', Size: ['md'] }, links: { 'Show dot': { kind: 'visible', layers: [['Dot']] } }, variants: [minned('Size=md', 120, true, 12, cons), minned('Size=md, Show dot=False', 400, false, bw, cons)] });
+  const m1 = expand(derive(mk(12, 'MIN/MIN')), { size: 'md', showDot: false })['content/badge'], m2 = expand(derive(mk(20, 'MAX/MIN')), { size: 'md', showDot: false })['content/badge'];
+  ok('a part pinned to the start keeps its near offset; one of another size in the tree is written at that size, its point worked out with it',
+    m1.absolute.x === 108 && !('end' in m1.absolute) && !m1.placeUnrecorded && m2.absolute.x === 104 && m2.width === 20, JSON.stringify([m1, m2]));
+  // the frame the part's point is stated in kept its size where the root changed (a fixed box beside what the boolean
+  // hides, the copy 280 wider): the tree's point stands
+  const kept = (name, w, dot) => ({ name, type: 'COMPONENT', w, h: 40, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED',
+    children: [{ name: 'Box', type: 'FRAME', w: 100, h: 24, x: 0, y: 0, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [leaf('Label', 40, 0), badge(100)] }, ...(dot ? [leaf('Dot', 8, 100)] : [])] });
+  const k1 = expand(derive({ name: 'Tag', id: '9:17', props: { 'Show dot': 'BOOLEAN', Size: ['md'] }, links: { 'Show dot': { kind: 'visible', layers: [['Dot']] } }, variants: [kept('Size=md', 120, true), kept('Size=md, Show dot=False', 400, false)] }), { size: 'md', showDot: false })['box/badge'];
+  ok('…a frame that kept its size where the copy\'s root changed keeps the tree\'s point', JSON.stringify(k1.absolute) === '{"x":92,"y":-4,"end":-4}' && !k1.placeUnrecorded, JSON.stringify(k1));
+  // and a part with no frame found above it in either tree: no point can be proved
+  ok('…and one with no frame found above it says no point (placeUnrecorded)', flipPoint({ x: 1, y: 1 }, { horizontal: 'min', vertical: 'min' }, [], [], { w: 4, h: 4 }) === null); }
 { // two groups three booleans empty together (four props named at once, a combination's own entry): each keeps its
   // place, both said in the one entry expand takes there, never the first group's alone
   const sq = (name, w, y) => ({ name, type: 'FRAME', w, h: w, x: 0, y, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' });

@@ -1,4 +1,4 @@
-// Design system snapshot — v0.96.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.97.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -958,7 +958,24 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.96.0';
+const VERSION = '0.97.0';
+
+/**
+ * An instance sized as its component `v` is drawn: only where it is off the
+ * component's size (a fill-width variant's instance takes its new parent's
+ * width), resized; resize() pins both axes' sizing to FIXED
+ * (figma-fact:resize-pins-fixed-sizing), so each axis the component's auto
+ * layout hugs is set back to hug, and a boolean flipped after re-hugs what it
+ * leaves, as the component would. Tested by tests/test-walk.mjs.
+ * @param {InstanceNode} inst
+ * @param {ComponentNode} v
+ */
+function sizedLike(inst, v) {
+  if (inst.width === v.width && inst.height === v.height) return;
+  const modes = v.layoutMode && v.layoutMode !== 'NONE' ? [v.primaryAxisSizingMode, v.counterAxisSizingMode] : null;
+  inst.resize(v.width, v.height);
+  if (modes) { inst.primaryAxisSizingMode = modes[0]; inst.counterAxisSizingMode = modes[1]; }
+}
 
 /** @type {string[]} */
 const unrecordedSeen = [];
@@ -1886,8 +1903,9 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
           try {
             place(scratch(), inst);
             // an instance of a fill-width variant takes its new parent's width;
-            // the tree must measure the component as drawn
-            inst.resize(v.width, v.height);
+            // the tree must measure the component as drawn, and re-hug what
+            // the boolean leaves where the component hugs (sizedLike)
+            sizedLike(inst, v);
             inst.setProperties({ [k]: flipped });
             // noted before detaching: a detached instance has no slots (below)
             const slots = slotPaths(inst);

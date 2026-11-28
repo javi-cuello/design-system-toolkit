@@ -52,6 +52,13 @@
       "settles": "in an instance, hide every child of a hugging auto-layout frame through the bridge and read its size against the main's"
     },
     {
+      "id": "resize-pins-fixed-sizing",
+      "fact": "resize() on an auto-layout frame or instance sets both its primaryAxisSizingMode and its counterAxisSizingMode to FIXED.",
+      "status": "believed",
+      "source": "the figma-use skill's gotchas: \"resize() resets primaryAxisSizingMode and counterAxisSizingMode to FIXED\"",
+      "settles": "resize a hugging auto-layout instance through the bridge and read both sizing modes back"
+    },
+    {
       "id": "override-back-kept",
       "fact": "An override set to a different value and back to the main's value is kept as an override.",
       "status": "checked",

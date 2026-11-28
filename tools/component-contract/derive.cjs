@@ -555,35 +555,41 @@ function read(stored) {
 }
 
 /* A part's point in a boolean's flipped tree, in the variant's frame, rebased only where the arithmetic proves it: the
-   tree is walked from a detached copy, whose root may be another size than the variant's (a root 400 wide), and its
-   far edges are measured there. On each axis, D the root's size in the tree less the variant's, dW the same of the
-   frame the part's point is stated in (framesAbove: a group's holding frame): dW 0, the tree's point stands; a root
-   that hugs there, which no copy resizes, the tree's point stands too, unless its other axis changed and a text in it
-   wraps (auto-resized in height: a reflow may have moved it); dW equal to D, not 0, the whole difference is the copy's,
+   tree is walked from a detached copy, and its far edges are measured there. On each axis, D the root's size in the
+   tree less the variant's, dW the same of the frame the part's point is stated in (framesAbove: a group's holding
+   frame), each within 0.05: dW 0, the tree's point stands; D 0, the copy is the variant there, so it stands too,
+   unless the other axis's D is not 0 and a text in the tree wraps (auto-resized in height: a reflow may have moved it);
+   a root that hugs there, which no copy resizes, likewise; dW equal to D, not 0, the whole difference is the copy's,
    and the point is rebased onto the variant's frame by what the constraint keeps (the near offset pinned to the start,
-   the far one pinned to the end, the centre's offset centred, both insets stretched, the shares scaled, its size with
-   them); anything else (a hidden sibling's room beside the copy's, a difference shared among filling siblings, a frame
-   re-hugging inside a fixed root, a size not walked, no constraint recorded) is null: placeUnrecorded, a row, never a
-   guess. `at`: the tree's point; `cons`: the variant's constraints; `wasUp`, `nowUp`: the frames above the part in the
-   variant and in the tree (the root last); `node`: the part's in the tree; `wraps`: whether a text in the tree wraps.
-   Returns { at, size } (size: a scaled part's width and height), or null. */
-function flipPoint(at, cons, wasUp, nowUp, node, wraps = false) {
-  const out = { ...at }, size = {}, r = (v) => Math.round(v * 100) / 100, upWas = wasUp[0], upNow = nowUp[0];
+   the far one pinned to the end, the centre's offset centred, both insets stretched, the shares scaled). With a
+   snapshot from plugin 0.97.0 on the copy keeps the variant's sizing (figma-fact:resize-pins-fixed-sizing), so D is 0
+   but where the root's size changes otherwise; the rebase is for older snapshots and those roots. Anything else (a
+   hidden sibling's room beside the copy's, a difference shared among filling siblings, a size not walked, no constraint
+   recorded, no frame found above it) is null: placeUnrecorded, a row, never a guess. The part's size is the tree's,
+   written where it differs from the variant's (`was`) by more than 0.05 (a scaled part's scaled), and the point is
+   worked out with it. `at`: the tree's point; `cons`: the variant's constraints; `wasUp`, `nowUp`: the frames above
+   the part in the variant and in the tree (the root last); `node`: the part's in the tree; `was`: its element in the
+   variant; `wraps`: whether a text in the tree wraps. Returns { at, size }, or null. */
+function flipPoint(at, cons, wasUp, nowUp, node, was = {}, wraps = false) {
+  const out = { ...at }, size = {}, r = (v) => Math.round(v * 100) / 100, eq = (a, b) => Math.abs(a - b) <= 0.05, upWas = wasUp[0], upNow = nowUp[0];
   if (!upWas || !upNow) return null;
   const rootWas = wasUp[wasUp.length - 1], rootNow = nowUp[nowUp.length - 1];
-  for (const [axis, near, far, dim, side, other] of [['horizontal', 'x', 'end', 'w', 0, 'h'], ['vertical', 'y', 'bottom', 'h', 1, 'w']]) {
-    const W0 = upWas[dim], W1 = upNow[dim], w = node && node[dim];
-    if (typeof W0 !== 'number' || typeof W1 !== 'number' || typeof rootWas[dim] !== 'number' || typeof rootNow[dim] !== 'number') return null;
-    const dW = r(W1 - W0), D = r(rootNow[dim] - rootWas[dim]);
-    if (dW === 0) continue;
-    if (String(rootNow.sizing || '').split('/')[side] === 'HUG') { if (rootNow[other] === rootWas[other] || !wraps) continue; return null; }
-    if (D === 0 || dW !== D || typeof w !== 'number' || typeof at[near] !== 'number') return null;
+  const D = (dim) => (typeof rootWas[dim] === 'number' && typeof rootNow[dim] === 'number' ? rootNow[dim] - rootWas[dim] : null);
+  for (const [axis, near, far, dim, side, other, field] of [['horizontal', 'x', 'end', 'w', 0, 'h', 'width'], ['vertical', 'y', 'bottom', 'h', 1, 'w', 'height']]) {
+    const W0 = upWas[dim], W1 = upNow[dim], w = node && node[dim], d = D(dim), dOther = D(other);
+    if (typeof W0 !== 'number' || typeof W1 !== 'number' || d == null) return null;
+    const settled = dOther != null && eq(dOther, 0);
+    // (the part's own size there: the tree's, written where it differs from the variant's)
+    if (typeof w === 'number' && typeof was[field] === 'number' && !eq(w, was[field])) size[field] = w;
+    if (eq(W1 - W0, 0)) continue;
+    if (eq(d, 0) || String(rootNow.sizing || '').split('/')[side] === 'HUG') { if (settled || !wraps) continue; return null; }
+    if (!eq(W1 - W0, d) || typeof w !== 'number' || typeof at[near] !== 'number') return null;
     const c = (cons || {})[axis];
     if (c === 'min') { if (far in at) out[far] = r(W0 - at[near] - w); }
     else if (c === 'max' && typeof at[far] === 'number') out[near] = r(W0 - at[far] - w);
-    else if (c === 'center' && typeof at[far] === 'number') { const d = (at[near] - at[far]) / 2, mid = (W0 - w) / 2; out[near] = r(mid + d); out[far] = r(mid - d); }
-    else if (c === 'stretch') continue;
-    else if (c === 'scale' && W1) { out[near] = r(at[near] * W0 / W1); if (typeof at[far] === 'number') out[far] = r(at[far] * W0 / W1); size[dim === 'w' ? 'width' : 'height'] = r(w * W0 / W1); }
+    else if (c === 'center' && typeof at[far] === 'number') { const x = (at[near] - at[far]) / 2, mid = (W0 - w) / 2; out[near] = r(mid + x); out[far] = r(mid - x); }
+    else if (c === 'stretch') { delete size[field]; continue; }
+    else if (c === 'scale' && W1) { out[near] = r(at[near] * W0 / W1); if (typeof at[far] === 'number') out[far] = r(at[far] * W0 / W1); const sw = r(w * W0 / W1); if (typeof was[field] === 'number' && !eq(sw, was[field])) size[field] = sw; else delete size[field]; }
     else return null;
   }
   return { at: out, size };
@@ -650,7 +656,7 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
       const own = now[id];
       now[id] = { ...was[id], ...(own.order != null ? { order: own.order } : {}) };
       if (was[id].absolute || own.absolute) {
-        const got = own.absolute && flipPoint(own.absolute, was[id].constraints, above(W, id), above(N, id), (N.byId.get(id) || {}).node, wraps);
+        const got = own.absolute && flipPoint(own.absolute, was[id].constraints, above(W, id), above(N, id), (N.byId.get(id) || {}).node, was[id], wraps);
         if (got) { now[id].absolute = got.at; for (const [f, v] of Object.entries(got.size)) if (typeof now[id][f] === 'number') now[id][f] = v; }
         else { delete now[id].absolute; now[id].placeUnrecorded = true; }
       }
@@ -1590,4 +1596,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { derive, expand, selfCheck, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows };
+module.exports = { derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows };

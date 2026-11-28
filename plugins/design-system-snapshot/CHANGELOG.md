@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.97.0] - 2026-11-29
+### Fixed
+- **A boolean's flipped tree of a component that hugs re-hugs what the boolean leaves.** The instance flipped was resized to the variant's size first, and resize() pins both axes' sizing to FIXED, so the copy kept the variant's size whatever the boolean hid, and a part placed in it stood where the variant put it. It is now resized only where it is off the variant's size, and each axis the variant hugs is set back to hug. Takes effect with the next snapshot.
+
 ## [0.96.0] - 2026-11-28
 ### Added
 - **A binding to a variable name another of the file's collections also holds records its collection** under the layer's `collections` (`{ "pill-edge": "Shades 1" }`). A binding was recorded by name alone, and the token build names such a variable by its collection where the collections disagree, so the code could not tell which one a layer meant. A name is shared as the build keys it (a case or punctuation split too), across every collection the tokens hold, another library's included; a bridge snapshot's tokens call hands the names to its parts.
