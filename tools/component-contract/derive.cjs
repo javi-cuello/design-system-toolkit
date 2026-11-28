@@ -1431,7 +1431,12 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
     // hold in every variant)
     const keys = Object.keys(at).filter((p) => at[p] !== defaults[p] || (props[p] && (props[p].axis || props[p].type !== 'boolean')));
     const set = absolute ? { [`${k}.absolute`]: absolute, ...(now.placeUnrecorded && { [`${k}.placeUnrecorded`]: null }) } : { [`${k}.absolute`]: null, [`${k}.placeUnrecorded`]: true };
-    contract.variants.push(keys.length > 3 ? { when: at, set, add: {}, remove: [], combination: true } : { when: Object.fromEntries(keys.map((p) => [p, at[p]])), set, add: {}, remove: [] });
+    if (keys.length <= 3) { contract.variants.push({ when: Object.fromEntries(keys.map((p) => [p, at[p]])), set, add: {}, remove: [] }); continue; }
+    // (a combination's own entry: expand takes the first that holds, so one at this very combination takes the part's
+    // place beside what it says, and one put before a wider one that holds here carries that one's too)
+    const hit = contract.variants.find((v) => v.combination && Object.entries(v.when).every(([p, x]) => at[p] === x));
+    if (hit && j(hit.when) === j(at)) hit.set = { ...hit.set, ...set };
+    else contract.variants.splice(hit ? contract.variants.indexOf(hit) : contract.variants.length, 0, { when: at, set: { ...(hit && hit.set), ...set }, add: { ...(hit && hit.add) }, remove: [...((hit && hit.remove) || [])], combination: true });
   }
   for (const v of contract.variants) { if (!Object.keys(v.set).length) delete v.set; if (!Object.keys(v.add).length) delete v.add; if (!v.remove.length) delete v.remove; }
 

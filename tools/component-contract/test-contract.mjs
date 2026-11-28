@@ -1177,6 +1177,19 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // (32 from the start, 4 past the end, as that tree draws it; rebased as a copy's, it would be 52)
   const badgeAt = expand(derive(hug), { size: 'md', showIcon: false })['chip/badge'];
   ok('a part in a frame that re-hugs keeps the flipped tree\'s own point, never rebased', JSON.stringify(badgeAt.absolute) === '{"x":32,"y":-4,"end":-4}' && !badgeAt.placeUnrecorded, JSON.stringify(badgeAt)); }
+{ // two groups three booleans empty together (four props named at once, a combination's own entry): each keeps its
+  // place, both said in the one entry expand takes there, never the first group's alone
+  const sq = (name, w, y) => ({ name, type: 'FRAME', w, h: w, x: 0, y, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' });
+  const WS = { A: 24, B: 40, C: 64 };
+  const grp = (name, on, y) => { const kids = []; let h = 0; for (const k of on) { kids.push(sq(k + name.slice(-1), WS[k], h)); h += WS[k] + 4; } const w = on.length ? Math.max(...on.map((k) => WS[k])) : 64; h = on.length ? h - 4 : 136;
+    return { name, type: 'FRAME', w, h, x: (160 - w) / 2, y, layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 4, align: 'MIN/CENTER', sizing: 'HUG/HUG', absolute: true, constraints: 'CENTER/MIN', children: kids }; };
+  const tree = (name, on) => ({ name, type: 'COMPONENT', w: 160, h: 320, layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/CENTER', sizing: 'FIXED/FIXED', children: [grp('Group1', on, 0), grp('Group2', on, 160)] });
+  const three = { name: 'Board', id: '9:10', props: { 'Show a': 'BOOLEAN', 'Show b': 'BOOLEAN', 'Show c': 'BOOLEAN', Size: ['md'] },
+    links: Object.fromEntries(['A', 'B', 'C'].map((k) => [`Show ${k.toLowerCase()}`, { kind: 'visible', layers: [['Group1', `${k}1`], ['Group2', `${k}2`]] }])),
+    variants: [tree('Size=md', ['A', 'B', 'C']), tree('Size=md, Show a=False', ['B', 'C']), tree('Size=md, Show b=False', ['A', 'C']), tree('Size=md, Show c=False', ['A', 'B'])] };
+  const c3 = derive(three), all = expand(c3, { size: 'md', showA: false, showB: false, showC: false });
+  ok('two groups several booleans empty together each keep their place, both in the combination\'s one entry',
+    all.group1.absolute?.x === 48 && all.group2.absolute?.x === 48 && !selfCheck(three, c3).length, JSON.stringify([all.group1.absolute, all.group2.absolute, selfCheck(three, c3)])); }
 { // a group's child states its point in the frame holding the group (Figma's): its far edge measured there (50 from the
   // root's end, not 40 past the group's), and a flipped tree walked from a copy 400 wide rebased by that frame, not the group
   const leaf = (name, w, h, x, y, cons) => ({ name, type: 'FRAME', w, h, x, y, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', constraints: cons });
