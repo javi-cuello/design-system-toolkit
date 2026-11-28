@@ -1435,8 +1435,18 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   const parts = partsOf(c, settings);
   const root = selectorOf(c, n, 'root');
   // a layer as the store spells its path (tools/parity layers.mjs): a repeat by its number, Item#2
-  const nameOf = (id) => { const e = (parts.get(id) || {}).e || {}; const m = /_(\d+)$/.exec(id); return (e.name || partName(id)) + (m ? `#${m[1]}` : ''); };
-  const pathOf = (id) => { const names = []; for (let up = id; up && up !== 'root'; up = (parts.get(up) || {}).e?.parent) names.unshift(nameOf(up)); return names.join(' > '); };
+  // (one a variant adds, under the names its holders take in the first variant that adds it, as the store spells it
+  // there: an icon wrapper renamed at that value, `❖ Icon` for `<Icon>`, holds the glyph that value adds under its own
+  // name, and a path of the base's names is no layer of the design)
+  const D = variantDefaults(c), drawnAt = new Map();
+  const drawnIn = (id) => {
+    if ((c.anatomy || {})[id]) return null;
+    const v = (c.variants || []).find((x) => (x.add || {})[id]);
+    if (v && !drawnAt.has(v)) drawnAt.set(v, expand(c, { ...D, ...(v.when || {}) }));
+    return v ? drawnAt.get(v) : null;
+  };
+  const nameOf = (id, a = null) => { const e = (a && a[id]) || (parts.get(id) || {}).e || {}; const m = /_(\d+)$/.exec(id); return (e.name || partName(id)) + (m ? `#${m[1]}` : ''); };
+  const pathOf = (id) => { const a = drawnIn(id), names = []; for (let up = id; up && up !== 'root'; up = (parts.get(up) || {}).e?.parent) names.unshift(nameOf(up, a)); return names.join(' > '); };
   const layers = {}, byId = {};
   // (the library kept on it, as to-code's heldOf keeps it, for what a placed component draws open)
   const mains = Object.assign((name, key = null) => placedOf(library, { component: name, key }), { library });
@@ -1476,7 +1486,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   // a layer the markup adds inside a placed instance, where that component has no part for it (insideOf's `add`): read
   // under the part it is added to, by the name it is drawn with (a web component's alone: React and a snippet keep the gap)
   if (framework === 'web-components') {
-    const added = new Set(), redrawn = new Set(), mainOf = (name, key) => placedOf(library, { component: name, key }), D = variantDefaults(c);
+    const added = new Set(), redrawn = new Set(), mainOf = (name, key) => placedOf(library, { component: name, key });
     for (const when of [D, ...(c.variants || []).filter((v) => !pointerWords(c, v.when)).map((v) => ({ ...D, ...(v.when || {}) }))]) {
       const a = expand(c, when);
       for (const id of Object.keys(a)) { if (a[id].kind !== 'instance') continue; let up = a[id].parent; while (up && a[up] && a[up].kind !== 'instance') up = a[up].parent; if (!up || !a[up]) insideOf(a, id, mainOf, { whole: wholeIn(a, mainOf), added, redrawn, library, settings, opened: foreignOpened(c, library) }); }

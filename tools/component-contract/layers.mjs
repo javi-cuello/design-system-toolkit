@@ -160,13 +160,26 @@ function opening(c, library) {
   const opened = new Set(), inHeld = new Set();
   // (the nearest instance above a layer, if any)
   const nearOf = (id) => { for (let up = (all[id] || {}).parent; up && up !== 'root'; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance') return up; return null; };
+  // the variants a held instance of the base is opened in (below, `swappedIn`): each that swaps it for another library's
+  // and records layers under it there; null where none does, or it is driven, or inside an instance left closed
+  const swapOpened = (id) => {
+    const e = anatomy[id];
+    if (!e || e.kind !== 'instance' || !held(e) || driven.has(id)) return null;
+    for (let up = e.parent; up && up !== 'root'; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance' && !opened.has(up)) return null;
+    const at = vs.filter((v) => { const s = v.set || {}, sw = swapIn(v, id); return !!sw && !(`${id}.kind` in s) && !held(sw) && Object.values(v.add || {}).some((x) => x && x.parent === id); });
+    return at.length ? new Set(at) : null;
+  };
   for (const id of Object.keys(all).sort((a, b) => a.split('/').length - b.split('/').length)) {
     const es = [anatomy[id], ...vs.map((v) => (v.add || {})[id])].filter(Boolean);
     if (!es.length || es.some((e) => e.kind !== 'instance' || held(e)) || driven.has(id)) continue;
     if (!Object.values(all).some((e) => e && e.parent === id)) continue;
     if (vs.some((v) => { const sw = swapIn(v, id); return `${id}.kind` in (v.set || {}) || (!!sw && held(sw)); })) continue;
     const near = nearOf(id);
-    if (!near || opened.has(near)) { opened.add(id); if (near && inHeld.has(near)) inHeld.add(id); continue; }
+    // (one only variants add, under a held instance each of them swaps for another library's, is inside that opened
+    // frame wherever it is drawn (a status icon's error glyph, added where the error state swaps the status icon): opened
+    // as inside any opened one, never taken for the held component's part, which is not drawn there)
+    const swapped = !anatomy[id] && near && swapOpened(near);
+    if (!near || opened.has(near) || (swapped && vs.every((v) => !(v.add || {})[id] || swapped.has(v)))) { opened.add(id); if (near && inHeld.has(near)) inHeld.add(id); continue; }
     // (inside a held instance with no instance above it, one that is not what that component draws there (a cell's icon
     // tile swapped for another library's, where the cell has no prop for it): opened in that part's place, to-markup's
     // insideOf, its kind kept, as the held component's part it stands in)
@@ -190,13 +203,8 @@ function opening(c, library) {
   // instance draws a frame there (to-markup's detach); the held one elsewhere
   const swappedIn = new Map();
   for (const id of Object.keys(anatomy)) {
-    const e = anatomy[id];
-    if (!e || e.kind !== 'instance' || !held(e) || driven.has(id)) continue;
-    let closed = false;
-    for (let up = e.parent; up && up !== 'root' && !closed; up = (all[up] || {}).parent) closed = (all[up] || {}).kind === 'instance' && !opened.has(up);
-    if (closed) continue;
-    const at = vs.filter((v) => { const s = v.set || {}, sw = swapIn(v, id); return !!sw && !(`${id}.kind` in s) && !held(sw) && Object.values(v.add || {}).some((x) => x && x.parent === id); });
-    if (at.length) { swappedIn.set(id, new Set(at)); opened.add(id); }
+    const at = swapOpened(id);
+    if (at) { swappedIn.set(id, at); opened.add(id); }
   }
   // (one in the base listed inside a held instance, where a variant detaches that instance: opened in that variant, as
   // one of this component's own there, held at the rest; one a variant adds, `freed` below)

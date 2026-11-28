@@ -1524,6 +1524,55 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
+// 2026-11-28: a glyph inside a placed icon that a variant adds, read back by the self leg end to end (to-markup's page
+// in Chrome, from-code's reading): where the variant swaps the held icon holder for another library's, the icon it adds
+// there is drawn open, its glyph a layer of its own (it was drawn as a mark, no glyph in it); and where the variant
+// renames the icon's wrapper (`❖ Icon` for `<Icon>`), the glyph is mapped by the path the store spells it at (it was
+// mapped under the base's name, no layer of the design, and so not read)
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'placed-glyph-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  const glyph = { kind: 'graphic', width: 14, height: 14, background: '#ff0000', order: 0 };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    // the held holder: a status mark of this library's
+    put(path.join(comps, 'status', 'contract.json'), { contract: 1, component: 'Status', figma: { key: 'ks' }, props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 }, dot: { ...glyph, parent: 'root', background: '#000000' } }, variants: [] });
+    put(path.join(comps, 'status', 'figma.json'), { name: 'Status', id: '1:1', key: 'ks', props: { Size: ['16'] }, variants: [{ name: 'Size=16', type: 'COMPONENT', w: 16, h: 16, children: [{ name: 'Dot', type: 'VECTOR', w: 14, h: 14 }] }] });
+    // a note whose error state swaps the held status for another library's, and adds that one's icon with its glyph
+    put(path.join(comps, 'note', 'contract.json'), { contract: 1, component: 'Note', figma: { key: 'kn' }, props: { tone: { type: 'enum', values: ['info', 'error'], figmaValues: ['Info', 'Error'], default: 'info', axis: true, figma: 'Tone' } },
+      anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, st: { kind: 'instance', parent: 'root', component: 'Status', key: 'ks', width: 16, height: 16, order: 0 } },
+      variants: [{ when: { tone: 'error' }, set: { 'st.component': 'Err', 'st.key': 'ke' }, add: { 'st/glyph': { kind: 'instance', parent: 'st', component: 'Glyph', key: 'kg', width: 16, height: 16, order: 0 }, 'st/glyph/vector': { ...glyph, parent: 'st/glyph' } } }] });
+    put(path.join(comps, 'note', 'figma.json'), { name: 'Note', id: '2:1', key: 'kn', props: { Tone: ['Info', 'Error'] }, variants: [
+      { name: 'Tone=Info', type: 'COMPONENT', children: [{ name: 'St', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Status', instanceOfKey: 'ks' }] },
+      { name: 'Tone=Error', type: 'COMPONENT', children: [{ name: 'St', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Err', instanceOfKey: 'ke', children: [{ name: 'Glyph', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Glyph', instanceOfKey: 'kg', children: [{ name: 'Vector', type: 'VECTOR', w: 14, h: 14 }] }] }] }] });
+    // a badge whose info state renames another library's icon wrapper and draws another glyph in it
+    put(path.join(comps, 'badge', 'contract.json'), { contract: 1, component: 'Badge', figma: { key: 'kb' }, props: { kind: { type: 'enum', values: ['plain', 'info'], figmaValues: ['Plain', 'Info'], default: 'plain', axis: true, figma: 'Kind' } },
+      anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, icon: { kind: 'instance', parent: 'root', component: 'Wrap', key: 'kw', name: '<Icon>', width: 16, height: 16, order: 0 }, 'icon/warn': { ...glyph, parent: 'icon' } },
+      variants: [{ when: { kind: 'info' }, set: { 'icon.name': '❖ Icon' }, add: { 'icon/glyph': { ...glyph, parent: 'icon', background: '#0000ff' } }, remove: ['icon/warn'] }] });
+    put(path.join(comps, 'badge', 'figma.json'), { name: 'Badge', id: '3:1', key: 'kb', props: { Kind: ['Plain', 'Info'] }, variants: [
+      { name: 'Kind=Plain', type: 'COMPONENT', children: [{ name: '<Icon>', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Wrap', instanceOfKey: 'kw', children: [{ name: 'Warn', type: 'VECTOR', w: 14, h: 14 }] }] },
+      { name: 'Kind=Info', type: 'COMPONENT', children: [{ name: '❖ Icon', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Wrap', instanceOfKey: 'kw', children: [{ name: 'Glyph', type: 'VECTOR', w: 14, h: 14 }] }] }] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a placed icon\'s glyph in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const read = (folder) => {
+        const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', folder, '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+        const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', `${folder}.json`);
+        return { r, got: fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).asFigma : null };
+      };
+      const addAt = (got, k, v) => (((got && got.variants) || []).find((x) => (x.when || {})[k] === v) || {}).add || {};
+      const note = read('note'), na = addAt(note.got, 'tone', 'error');
+      ok('the self leg reads the glyph of an icon a variant adds where it swaps the held holder for another library\'s: the icon an instance, its glyph a graphic inside it',
+        note.r.status === 0 && (na['st/glyph'] || {}).kind === 'instance' && (na['st/glyph/vector'] || {}).kind === 'graphic' && na['st/glyph/vector'].parent === 'st/glyph', JSON.stringify([note.r.status, na, note.r.stderr.slice(-400)]));
+      const badge = read('badge'), ba = addAt(badge.got, 'kind', 'info');
+      ok('…and the glyph a variant adds in an icon wrapper it renames, by the path the store spells it at, its colour read',
+        badge.r.status === 0 && (ba['icon/glyph'] || {}).kind === 'graphic' && ba['icon/glyph'].background === 'rgba(0, 0, 255, 1)' && !/inside another component's instance/.test(badge.r.stdout), JSON.stringify([badge.r.status, ba, badge.r.stdout.slice(-400), badge.r.stderr.slice(-400)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
 // 2026-11-28: a placed component the design gives a pointer value of its own where nothing forwards one (a definition
 // tooltip's item at Hover while shown): with nothing forced, the holder's sheet draws it at that value's look under the
 // holder's attribute, its rest's elsewhere (to-code's drawnAsOf), and the reading takes it at that value
