@@ -2485,10 +2485,10 @@ export const EMPTY_FORMS = [EMPTY_ONLY, ':not(:has(> *))', ':empty'];
    giving one field different values, the last in sheet order taken, specificity and layer order not weighed; a value
    that comes to no length). `matched`: the selectors that held. `hiddenAll`: every element `n` holds is drawn as none
    (display: none), so the rule does not apply though the box draws nothing. With `n` null, `rules`: every empty-only
-   selector the sheets hold (`sel`), and whether any element on the page matches the box it names (`present`). Runs in the page (passed as source); tested by test-from-code.mjs. */
-export function emptyRuleOf(n, forms, min) {
+   selector the sheets hold (`sel`), and whether the component (the element `within` selects) or an element in it is the box it names (`present`). `seen`: the selectors whose box is `n`, taken or not (an :empty on a box holding text beside its elements is not: said). Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function emptyRuleOf(n, forms, min, within = null) {
   const split = (t) => { const out = []; let depth = 0, at = 0; for (let i = 0; i < t.length; i++) { const ch = t[i]; if (ch === '(') depth++; else if (ch === ')') depth--; else if (ch === ',' && !depth) { out.push(t.slice(at, i).trim()); at = i + 1; } } out.push(t.slice(at).trim()); return out; };
-  const said = [], hits = [], rules = [];
+  const said = [], hits = [], rules = [], seen = [], scope = within && document.querySelector(within);
   const ending = (s) => forms.find((f) => s.endsWith(f));
   const holdsEmpty = (r) => (r.selectorText && split(r.selectorText).some(ending)) || [...(r.cssRules || [])].some(holdsEmpty);
   const visit = (list, parent, layer) => { for (const r of list) {
@@ -2511,9 +2511,13 @@ export function emptyRuleOf(n, forms, min) {
       const pre = x.slice(0, -f.length);
       // (one ending in a combinator or space sizes a box below another, never this one)
       if (/[\s>+~]$/.test(pre)) continue;
-      if (!n) { let present = false; try { present = !!document.querySelector(pre || '*'); } catch { /* said when matched */ } rules.push({ sel: x, present }); continue; }
+      if (!n) { let present = false; try { present = !!scope && (scope.matches(pre || '*') || !!scope.querySelector(pre || '*')); } catch { /* said when matched */ } rules.push({ sel: x, present }); continue; }
       let hit = false; try { hit = n.matches(pre || '*'); } catch { said.push(`${x}: a selector this browser cannot match, not read`); }
-      if (hit) { hits.push({ style: r.style, sel: x, layer }); break; }
+      if (!hit) continue;
+      seen.push(x);
+      // (:empty holds on no text either: where the box holds text beside its elements, emptied of them it is still not empty)
+      if (f === ':empty' && [...n.childNodes].some((c) => c.nodeType !== 1 && c.nodeType !== 8)) { said.push(`${x}: :empty never holds on this box, which holds text beside its elements; not read`); continue; }
+      hits.push({ style: r.style, sel: x, layer }); break;
     }
     if (r.cssRules && r.cssRules.length) visit(r.cssRules, own.join(', '), layer);
   } };
@@ -2553,7 +2557,7 @@ export function emptyRuleOf(n, forms, min) {
     sides[side] = { raw: last.raw, resolved };
   }
   const kids = [...n.children];
-  return { sides, said, matched: hits.map((h) => h.sel), hiddenAll: kids.length > 0 && kids.every((k) => getComputedStyle(k).display === 'none') };
+  return { sides, said, matched: hits.map((h) => h.sel), seen, hiddenAll: kids.length > 0 && kids.every((k) => getComputedStyle(k).display === 'none') };
 }
 
 export function insetsIn(doc, unturnSrc, turnSrc) {
@@ -3364,15 +3368,20 @@ async function main() {
       // own rule already says, or one no such rule writes, is not. Where every element it holds is drawn as none, the rule
       // cannot apply (the box still holds them), so it is not read: the minimum the design keeps there is missing, a row.
       // What it cannot weigh, and an empty-only rule no part's box matches, are notes
-      const sheetEmpty = await call(L.tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}), [emptyRuleOf.toString(), EMPTY_FORMS]);
+      const sheetEmpty = await call(L.tab, ([src, forms, within]) => new Function(`return ${src}`)()(null, forms, {}, within), [emptyRuleOf.toString(), EMPTY_FORMS, await boxOf(raw.find((e) => e.id === 'root') || { id: 'root' })]);
       for (const why of sheetEmpty.said) if (!notes.includes(why)) notes.push(why);
       if (sheetEmpty.rules.length) {
         const MIN = Object.fromEntries(['minWidth', 'minHeight'].map((f) => [f, BOUND_CSS.filter(([, side]) => side === f).map(([css]) => css)]));
-        const held = new Set();
-        for (const e of raw) if (['container', 'slot'].includes(e.kind) && !mark.has(e.id) && !turnedIds.has(e.id)) {
+        const held = new Set(), byId = new Map(raw.map((x) => [x.id, x]));
+        const insideInstance = (e) => { for (let p = byId.get(e.parent); p; p = byId.get(p.parent)) if (p.kind === 'instance') return true; return false; };
+        // (every part's box asked which rules name it, so one no part's box matches is said; only a container's or a
+        // slot's sizes read)
+        for (const e of raw) {
           const got = await call(L.tab, ([src, q, forms, min]) => { const n = document.querySelector(q); return n ? { ...new Function(`return ${src}`)()(n, forms, min), empty: !n.firstElementChild } : null; }, [emptyRuleOf.toString(), await boxOf(e), EMPTY_FORMS, MIN]);
           if (!got) continue;
-          for (const x of got.matched) held.add(x);
+          for (const x of got.seen) held.add(x);
+          // (nor a part inside a placed instance: its component's rules size it there, as derive keeps none for it)
+          if (!['container', 'slot'].includes(e.kind) || mark.has(e.id) || turnedIds.has(e.id) || insideInstance(e)) continue;
           // (empty here, its rule holds and the reading above took it)
           if (got.empty) continue;
           if (got.hiddenAll) { if (got.matched.length) { const why = `${e.id}: every element it holds drawn as none, so its rule sized while empty never applies; its size while empty not read`; if (!notes.includes(why)) notes.push(why); } continue; }
@@ -3385,7 +3394,8 @@ async function main() {
             e.whileEmpty = keptWhileEmpty(e, side);
           }
         }
-        // (one naming a box not on the page at this combination is another combination's, read there)
+        // (one naming a box not in the component at this combination is another combination's, read there, or another
+        // component's)
         for (const { sel, present } of sheetEmpty.rules) if (present && !held.has(sel)) { const why = `${sel}: a rule sized while empty that no part's box matches; not read`; if (!notes.includes(why)) notes.push(why); }
       }
       // layout and sizing as the code wrote them, read through the one table (rules.mjs) from the element's and its

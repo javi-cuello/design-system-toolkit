@@ -1877,8 +1877,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const tab = await attach(await newPage(browser.endpoint));
       const css = `.a { & :not(:has(*)) { min-width: 99px; } &:not(:has(> *)) { --w: 2rem; min-width: var(--w); min-height: var(--none, calc(1rem + 4px)); } }
         .b:empty { min-width: 12px; } .b:not(:has(*)) { min-width: 14px; }
-        @container (min-width: 1px) { .c:not(:has(*)) { min-width: 5px; } }`;
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><div class="a" id="a"><i></i></div><div class="b" id="b"><i></i></div><div class="c" id="c"><i></i></div>` });
+        @container (min-width: 1px) { .c:not(:has(*)) { min-width: 5px; } } .d:empty { min-width: 7px; }`;
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><div class="a" id="a"><i></i></div><div class="b" id="b"><i></i></div><div class="c" id="c"><i></i></div><div class="d" id="d">words<i></i></div>` });
       const read = (id) => call(tab, ([src, id, forms, min]) => new Function(`return ${src}`)()(document.getElementById(id), forms, min), [emptyRuleOf.toString(), id, EMPTY_FORMS, MIN]);
       const a = await read('a'), b = await read('b'), c = await read('c');
       const all = await call(tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}), [emptyRuleOf.toString(), EMPTY_FORMS]);
@@ -1887,6 +1887,12 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       ok('…:empty and the house spelling both taken, two values said with the last in sheet order kept',
         b.sides.minWidth.resolved === '14px' && b.said.some((x) => /^minWidth: 2 rules/.test(x)), JSON.stringify(b));
       ok('…and a rule inside a container query is not read, and said', !c.sides.minWidth && all.said.some((x) => /^@container/.test(x)), JSON.stringify([c, all.said]));
+      // :empty on a box holding text beside its elements never holds once they go: seen, said, not read
+      const d = await read('d');
+      ok('…an :empty on a box holding text beside its elements is not read, and said', !d.sides.minWidth && d.seen.includes('.d:empty') && d.said.some((x) => /^\.d:empty: :empty never holds/.test(x)), JSON.stringify(d));
+      // and asked within the component, a rule naming a box outside it is not its own (present only inside)
+      const inA = await call(tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}, '#a'), [emptyRuleOf.toString(), EMPTY_FORMS]);
+      ok('…a rule is the component\'s only where its box is the component or inside it', inA.rules.filter((x) => x.present).every((x) => x.sel.startsWith(':is(.a)')) && inA.rules.some((x) => x.sel === '.b:empty' && !x.present), JSON.stringify(inA.rules));
     } finally { await browser.close(); }
   }
 }
@@ -1922,9 +1928,12 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     const { r, got, rows } = selfRead(centredGroupSpec());
     ok('the self leg reads a group every layer of which a boolean shows as the design keeps it: its empty size at every combination, its room the design\'s, no row',
       r.status === 0 && !!rows && !rows.length && got.anatomy.group.minWidth === 64 && JSON.stringify(got.anatomy.group.whileEmpty) === '["minWidth","minHeight"]', JSON.stringify([r.status, rows, got && got.anatomy.group, r.stderr.slice(-400)]));
-    const lost = selfRead(centredGroupSpec({ wideFlip: true, unconstrained: true }));
-    ok('…and a part whose point no tree records there is a row on placeUnrecorded, never passed',
-      lost.r.status === 0 && !!lost.rows && lost.rows.some((x) => x.at === 'group.placeUnrecorded'), JSON.stringify([lost.r.status, lost.rows, lost.r.stderr.slice(-400)]));
+    // (at two sizes, md 120 wide and lg 160, so the code's point there differs: one row, merged over both, never a row
+    // per point drawn)
+    const lost = selfRead(centredGroupSpec({ wideFlip: true, unconstrained: true, lg: { rootW: 160, flips: ['lead', 'trail'] } }));
+    const unplaced = (lost.rows || []).filter((x) => x.at === 'group.placeUnrecorded'), drawnAt = (lost.rows || []).filter((x) => /^group\.absolute/.test(x.at));
+    ok('…and a part whose point no tree records there is one row on placeUnrecorded at every such combination, its drawn point not compared, never passed',
+      lost.r.status === 0 && unplaced.length === 1 && unplaced[0].library === true && unplaced[0].in === 2 && !drawnAt.length, JSON.stringify([lost.r.status, lost.rows, lost.r.stderr.slice(-400)]));
     // and code whose own sheet hides every part the group holds (display: none, over the component's own display): the
     // rule sized while empty never applies, so no size is read, the reading says why, and the design's minimum is a row
     const hid = selfRead(centredGroupSpec(), ':root { --x: 0; }\nds-panel [data-part="lead"], ds-panel [data-part="trail"] { display: none !important; }\n');

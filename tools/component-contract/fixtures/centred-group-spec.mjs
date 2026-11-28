@@ -1,7 +1,7 @@
 /* A stored spec as the snapshot walk records one: a root of fixed size (120 by 240), an auto layout, holding a group
    placed absolutely, centred across it and pinned to its top, that hugs a lead (24 square) and a trail (64 square), each
    shown by its own boolean, on by default; each boolean's tree walked flipped off, the group hugging what is left.
-   `extra`: a label no boolean shows, in every tree. `wideFlip`: the lead-only tree walked from a detached copy 400 wide,
+   `extra`: a label no boolean shows, in every tree. `wideFlip`: each size's lead-only tree walked from a detached copy 400 wide,
    its far edges measured in that frame. `unconstrained`: the group with no constraints recorded (a snapshot before
    0.61.0). `lg`: a second size, its root `lg.rootW` wide, with a tree flipped for each boolean in `lg.flips` (a boolean
    that drives its layer in md only walks no tree in lg). `textLead`: the lead a text, and no trail. Used by
@@ -18,7 +18,7 @@ export function centredGroupSpec({ extra = false, wideFlip = false, unconstraine
     : [
       tree(`Size=${s}`, [lead(20), trail(28)], 64, 92, rootW),
       ...(flips.includes('lead') ? [tree(`Size=${s}, Show lead=False`, [trail(0)], 64, 64, rootW)] : []),
-      ...(flips.includes('trail') ? [tree(`Size=${s}, Show trail=False`, [lead(0)], 24, 24, wideFlip && s === 'md' ? 400 : rootW)] : []),
+      ...(flips.includes('trail') ? [tree(`Size=${s}, Show trail=False`, [lead(0)], 24, 24, wideFlip ? 400 : rootW)] : []),
     ];
   const flags = textLead ? ['lead'] : ['lead', 'trail'];
   return {

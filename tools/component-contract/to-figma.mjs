@@ -534,8 +534,16 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // same difference, counted once)
       const ks = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort((x, y) => (y === 'component') - (x === 'component'));
       let other = false;
+      // (a part the library places nowhere recorded here, placeUnrecorded: its place is no check, so the drawing's point,
+      // which moves with each combination, the constraints it is read back from and a size its stretched insets give
+      // are not compared; one row says it, the same at every combination, so it is counted once with the combinations it
+      // holds in, never excused)
+      const unplaced = !!(a.placeUnrecorded && (a.kind || b.kind));
+      if (unplaced && b.placeUnrecorded !== true) add(at ? `${at}.placeUnrecorded` : 'placeUnrecorded', true, null);
+      const stretched = (k) => ((a.constraints || {})[k === 'width' ? 'horizontal' : 'vertical']) === 'stretch';
       for (const k of ks) {
         if (k === 'key' && other) continue;
+        if (unplaced && (['absolute', 'placeUnrecorded', 'constraints'].includes(k) || ((k === 'width' || k === 'height') && stretched(k)))) continue;
         const before = adds;
         diff(a[k], b[k], at ? `${at}.${k}` : k);
         // (an element's own fields only, one with a kind: never a map of parts that names one `component`)
@@ -1508,7 +1516,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // the plan's notes): centred on its parent, above the rest
     for (const id of ids) {
       const e = variant.anatomy[id], n = nodes[id], up = nodes[e.parent];
-      if (id === 'root' || inner.has(id) || e.absolute || (e.position !== 'absolute' && !e.placeUnrecorded) || n === up || !up.layoutMode || up.layoutMode === 'NONE') continue;
+      if (id === 'root' || inner.has(id) || e.absolute || (e.position !== 'absolute' && !e.placeUnrecorded) || n === up || !up) continue;
+      // (in a frame no auto layout places, already where its point puts it: centred there too where none is recorded)
+      if (!up.layoutMode || up.layoutMode === 'NONE') { if (e.placeUnrecorded) toCentre.push([n, up]); continue; }
       up.appendChild(n); n.layoutPositioning = 'ABSOLUTE'; toCentre.push([n, up]);
     }
     comps.push({ node: nodes.root, anatomy: variant.anatomy, nodes, inner, cell: variant.cell, place: variant.place });

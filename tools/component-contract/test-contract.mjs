@@ -1177,6 +1177,20 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // (32 from the start, 4 past the end, as that tree draws it; rebased as a copy's, it would be 52)
   const badgeAt = expand(derive(hug), { size: 'md', showIcon: false })['chip/badge'];
   ok('a part in a frame that re-hugs keeps the flipped tree\'s own point, never rebased', JSON.stringify(badgeAt.absolute) === '{"x":32,"y":-4,"end":-4}' && !badgeAt.placeUnrecorded, JSON.stringify(badgeAt)); }
+{ // the root that hugs (60 wide with its icon, 40 without) and a frame filling a fixed row (84 beside the icon, 100 without):
+  // each resizes by what the boolean hid, not by a copy's width, so a badge pinned to its end keeps the tree's point
+  const leaf = (name, w, x) => ({ name, type: 'FRAME', w, h: 16, x, y: 4, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' });
+  const badge = (w) => ({ name: 'Badge', type: 'FRAME', w: 12, h: 12, x: w - 8, y: -4, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', absolute: true, constraints: 'MAX/MIN' });
+  const spec2 = (variants) => ({ name: 'Tag', id: '9:11', props: { 'Show icon': 'BOOLEAN', Size: ['md'] }, links: { 'Show icon': { kind: 'visible', layers: [['Icon']] } }, variants });
+  const hugRoot = (name, w, icon) => ({ name, type: 'COMPONENT', w, h: 24, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 4, align: 'MIN/CENTER', sizing: 'HUG/FIXED', children: [leaf('Label', 40, 0), ...(icon ? [leaf('Icon', 16, 44)] : []), badge(w)] });
+  const hugged = spec2([hugRoot('Size=md', 60, true), hugRoot('Size=md, Show icon=False', 40, false)]);
+  const content = (w) => ({ name: 'Content', type: 'FRAME', w, h: 24, x: 0, y: 0, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FILL/FIXED', children: [leaf('Label', 40, 0), badge(w)] });
+  const row = (name, icon) => ({ name, type: 'COMPONENT', w: 100, h: 24, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/CENTER', sizing: 'FIXED/FIXED', children: [content(icon ? 84 : 100), ...(icon ? [leaf('Icon', 16, 84)] : [])] });
+  const filled = spec2([row('Size=md', true), row('Size=md, Show icon=False', false)]);
+  const a1 = expand(derive(hugged), { size: 'md', showIcon: false }).badge, a2 = expand(derive(filled), { size: 'md', showIcon: false })['content/badge'];
+  // (32 and 92 from the start, 4 past the end, as each tree draws it; rebased as a copy's they would be 52 and 76)
+  ok('a badge in a root that hugs, or in a frame filling a fixed row, keeps the flipped tree\'s point',
+    JSON.stringify(a1.absolute) === '{"x":32,"y":-4,"end":-4}' && JSON.stringify(a2.absolute) === '{"x":92,"y":-4,"end":-4}' && !selfCheck(hugged).length && !selfCheck(filled).length, JSON.stringify([a1, a2])); }
 { // two groups three booleans empty together (four props named at once, a combination's own entry): each keeps its
   // place, both said in the one entry expand takes there, never the first group's alone
   const sq = (name, w, y) => ({ name, type: 'FRAME', w, h: w, x: 0, y, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' });

@@ -558,8 +558,8 @@ function read(stored) {
    root may be another size than the variant's (a root 420 wide), and its far edges are measured in it. On an axis where
    the frame its point is stated in (framesAbove) has the variant's size, or differs by what the boolean hid (a frame
    that hugs, or one inside one, re-hugging: a badge pinned to the end of a chip that narrows when its icon hides), the
-   tree's point as it stands; where the difference is the copy's (the frame is the root, or fixed or filling up to it on
-   that axis), rebased onto the variant's frame by what the constraint keeps (the near offset pinned to the start, the
+   tree's point as it stands; where the difference is the copy's (the root another size than the variant's, not hugging,
+   and the frame the root or fixed or filling up to it on that axis), rebased onto the variant's frame by what the constraint keeps (the near offset pinned to the start, the
    far one pinned to the end, the centre's offset centred, both insets stretched, the shares scaled), the part at its own
    size in that tree; null where it cannot be (no constraint recorded, or a size not walked): placeUnrecorded. `at`: the
    tree's point; `cons`: the variant's constraints; `wasUp`, `nowUp`: the frames above the part in the variant and in
@@ -568,8 +568,12 @@ function flipPoint(at, cons, wasUp, nowUp, node) {
   const out = { ...at }, r = (v) => Math.round(v * 100) / 100, upWas = wasUp[0], upNow = nowUp[0];
   for (const [axis, near, far, size, side] of [['horizontal', 'x', 'end', 'w', 0], ['vertical', 'y', 'bottom', 'h', 1]]) {
     if (!upWas || !upNow || upWas[size] === upNow[size]) continue;
-    // (the copy's: every frame from the part's up to the root, the root aside, fixed or filling on this axis)
-    if (!nowUp.slice(0, -1).every((f) => ['FIXED', 'FILL'].includes(String(f.sizing || '').split('/')[side]))) continue;
+    // (the copy's: the root another size in the tree than in the variant and not hugging on this axis, and every frame
+    // from the part's up to it fixed or filling there; else what the boolean hid resized it, a re-hug or a fill taking
+    // a hidden sibling's room, and the tree's point stands)
+    const rootWas = wasUp[wasUp.length - 1], rootNow = nowUp[nowUp.length - 1], along = (f) => String(f.sizing || '').split('/')[side];
+    if (rootWas[size] === rootNow[size] || along(rootNow) === 'HUG') continue;
+    if (!nowUp.slice(0, -1).every((f) => ['FIXED', 'FILL'].includes(along(f)))) continue;
     const c = (cons || {})[axis], W0 = upWas[size], W1 = upNow[size], w = node && node[size];
     if (typeof W0 !== 'number' || typeof W1 !== 'number' || typeof w !== 'number' || typeof at[near] !== 'number') return null;
     if (c === 'min') { if (far in at) out[far] = r(W0 - at[near] - w); }
@@ -1433,7 +1437,8 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
     const set = absolute ? { [`${k}.absolute`]: absolute, ...(now.placeUnrecorded && { [`${k}.placeUnrecorded`]: null }) } : { [`${k}.absolute`]: null, [`${k}.placeUnrecorded`]: true };
     if (keys.length <= 3) { contract.variants.push({ when: Object.fromEntries(keys.map((p) => [p, at[p]])), set, add: {}, remove: [] }); continue; }
     // (a combination's own entry: expand takes the first that holds, so one at this very combination takes the part's
-    // place beside what it says, and one put before a wider one that holds here carries that one's too)
+    // place beside what it says, and one put before a wider one that holds here carries that one's too: a drawn
+    // variant's own, which names only the props its tree's name does)
     const hit = contract.variants.find((v) => v.combination && Object.entries(v.when).every(([p, x]) => at[p] === x));
     if (hit && j(hit.when) === j(at)) hit.set = { ...hit.set, ...set };
     else contract.variants.splice(hit ? contract.variants.indexOf(hit) : contract.variants.length, 0, { when: at, set: { ...(hit && hit.set), ...set }, add: { ...(hit && hit.add) }, remove: [...((hit && hit.remove) || [])], combination: true });

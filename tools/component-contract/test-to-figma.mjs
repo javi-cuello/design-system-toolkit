@@ -1312,5 +1312,12 @@ delete globalThis.figma;
     variants: [tree('Size=md', [box('Lead', 24, 24, 0, 0)], 24, 24, 120), tree('Size=md, Show trail=True', [box('Lead', 24, 24, 20, 0), box('Trail', 64, 64, 0, 28)], 64, 92, 400)] };
   const pl = plan(derive(offSpec)), g = pl.variants.find((v) => /Show trail=True/.test(v.name)).anatomy.group;
   ok('a part placed nowhere recorded where it is drawn is said in the plan\'s notes, drawn out of the flow with no point',
-    g.placeUnrecorded === true && g.absolute == null && g.position === 'absolute' && pl.unplaced.length === 1 && /^group at .*placeUnrecorded/.test(pl.unplaced[0]), JSON.stringify([g, pl.unplaced])); }
+    g.placeUnrecorded === true && g.absolute == null && g.position === 'absolute' && pl.unplaced.length === 1 && /^group at .*placeUnrecorded/.test(pl.unplaced[0]), JSON.stringify([g, pl.unplaced]));
+  // held to a reading that places it (a point and the constraints read back from its insets, as from-code gives them):
+  // one row on placeUnrecorded, the point and constraints not compared
+  const lib = derive(offSpec), read = JSON.parse(JSON.stringify(lib));
+  for (const v of read.variants) if (v.set && v.set['group.placeUnrecorded']) { delete v.set['group.placeUnrecorded']; v.set['group.absolute'] = { x: 28, y: 30 }; v.set['group.constraints'] = { horizontal: 'center', vertical: 'min' }; }
+  const held = roundTrip(lib, read).rows;
+  ok('…and held to a reading that places it, one row on placeUnrecorded, its point and constraints not compared',
+    held.length === 1 && held[0].at === 'group.placeUnrecorded' && held[0].library === true, JSON.stringify(held)); }
 console.log(`${n}/${n} passed`);
