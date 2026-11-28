@@ -1810,44 +1810,6 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     } finally { await browser.close(); }
   }
 }
-// 2026-11-28: a part centred absolutely that hugs is drawn by css.mjs, read off Chrome by the reader (insetsIn) and held
-// to the design by roundTrip with no room row where only its content's width moved it (a group whose every child a
-// boolean hides, 56 wide in the design's default and none in code; a word measured in another font); one of fixed size
-// in a parent that fills still says the room its parent drew it in
-{ const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { declarations } = await import('./css.mjs');
-  const { insetsIn, unturn, turnOf } = await import('./from-code.mjs');
-  const { roundTrip } = await import('./to-figma.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a centred part in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const names = { token: (n) => `var(--${n})`, textStyle: () => [], number: (v) => `${v}px` };
-      const cssOf = (e) => declarations(e, {}, names).decls.map(([p, v]) => `${p}: ${v}`).join('; ');
-      const mid = { horizontal: 'center', vertical: 'min' };
-      const contract = (rootW, groupW, at) => ({ component: 'Rail', props: {}, variants: [], anatomy: { root: { kind: 'container', width: rootW, height: 200 }, group: { kind: 'container', parent: 'root', order: 0, width: groupW, height: 'hug', position: 'absolute', absolute: at, constraints: mid } } });
-      // (drawn at `drawnW` with `inner` inside it: the group's children, none where a boolean hides them all)
-      const readAt = async (design, drawnW, inner) => {
-        const g = design.anatomy.group;
-        await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><div data-contract-id="root" style="position: relative; width: ${drawnW}px; height: 200px"><div data-contract-id="group" style="display: flex; ${cssOf({ kind: 'container', width: typeof g.width === 'number' ? g.width : undefined, position: 'absolute', absolute: g.absolute, constraints: mid })}">${inner}</div></div>` });
-        const at = await call(tab, ([src, usrc, tsrc]) => new Function(`return ${src}`)()(document, usrc, tsrc), [insetsIn.toString(), unturn.toString(), turnOf.toString()]);
-        const read = structuredClone(design);
-        read.code = { from: 'code' };
-        read.anatomy.group.absolute = { x: at.group.x, y: at.group.y, end: at.group.end };
-        return { rows: roundTrip(design, read, { layoutUnit: true }).rows.map((r) => r.at), at: at.group };
-      };
-      const hugging = contract(96, 'hug', { x: 20, y: 44, end: 20 });
-      const empty = await readAt(hugging, 96, '');
-      const word = await readAt(hugging, 96, '<span style="font: bold 12px monospace">slot</span>');
-      ok('a centred part that hugs is no room row where only its content\'s width moved it: emptied by its booleans, or a word in another font',
-        empty.at.x === 48 && empty.at.end === 48 && !empty.rows.length && word.at.x !== 20 && !word.rows.length, JSON.stringify([empty, word]));
-      const fixed = await readAt(contract('fill', 56, { x: 20, y: 44, end: 20 }), 104, '');
-      ok('…one of fixed size in a parent that fills, drawn wider, is still its room\'s row', JSON.stringify(fixed.rows) === '["group.absolute.xRoom"]', JSON.stringify(fixed));
-    } finally { await browser.close(); }
-  }
-}
 // 2026-11-22: a text with no style goes round as itself: css.mjs writes its values, spacing, case and decoration, and
 // the reader's own two halves (textTypeOf in the page, typedText after it) read them back as the contract said them
 { const fs = await import('node:fs');

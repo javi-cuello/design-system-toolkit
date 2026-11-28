@@ -100,12 +100,7 @@ function pinned(x, other, design) {
           const said = (a, b) => a !== undefined && b !== undefined && JSON.stringify(a) !== JSON.stringify(b);
           // (where both sizes are numbers on both sides and the same, they fix the room: nothing it could add)
           const fixed = [e, up, other[id], other[e.parent]].every((x) => typeof (x || {})[size] === 'number');
-          // (nor where it hugs: its size is then what its content draws at that combination, and the design's near and
-          // far are its default's, so the room would hold its content's width, a guess at any other combination (a group
-          // whose every child a boolean hides, 56 wide in the design's default, none in code) and the font's measure
-          // at its own (a word in a family not installed): its content is its content's rows)
-          const hugs = [e, other[id]].some((x) => (x || {})[size] === 'hug');
-          if (!fixed && !hugs && !said(e[size], (other[id] || {})[size]) && !said(up[size], (other[e.parent] || {})[size])) at[`${near}Room`] = +(at[near] + at[far]).toFixed(2);
+          if (!fixed && !said(e[size], (other[id] || {})[size]) && !said(up[size], (other[e.parent] || {})[size])) at[`${near}Room`] = +(at[near] + at[far]).toFixed(2);
           delete at[near];
         }
         delete at[far];
