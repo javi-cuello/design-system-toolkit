@@ -21,15 +21,15 @@ const make = (id, ageDays, name) => {
 };
 try {
   make('old-side', 10); make('old-main', 40, 'main'); make('new-side', 2); make('live-side', 0); make('kept-side', 9); make('open-side', 12);
-  make('kb-now', 1.1, 'kb'); make('kb-copy', 1.5, 'kb'); make('kb-open', 5, 'kb');
+  make('kb-now', 1.1, 'kb'); make('kb-copy', 1.5, 'kb'); make('kb-open', 5, 'kb'); make('kb-kept', 2, 'kb');
   fs.mkdirSync(path.join(dir, 'memory')); fs.writeFileSync(path.join(dir, 'memory', 'MEMORY.md'), '');
-  const list = sessions(dir, { now, keep: ['kept-side'], open: ['open-side', 'kb-open'] });
+  const list = sessions(dir, { now, keep: ['kept-side', 'kb-kept'], open: ['open-side', 'kb-open'] });
   assert.equal(list.find((s) => s.id === 'old-main').name, 'main', 'the last title is the name');
   assert.deepEqual(list.filter((s) => s.stale).map((s) => s.id).sort(), ['kb-copy', 'old-side']);
   console.log('ok an unnamed, non-live, unkept session past a week is stale, and an older copy of a name at any age; one Claude Code has open is live however idle');
   assert.deepEqual(prune(list).sort(), ['kb-copy', 'old-side']);
   assert.ok(!fs.existsSync(path.join(dir, 'old-side.jsonl')) && !fs.existsSync(path.join(dir, 'old-side')), 'its transcript and folder go');
-  for (const id of ['old-main', 'new-side', 'live-side', 'kept-side', 'open-side', 'kb-now', 'kb-open']) assert.ok(fs.existsSync(path.join(dir, `${id}.jsonl`)), id);
+  for (const id of ['old-main', 'new-side', 'live-side', 'kept-side', 'open-side', 'kb-now', 'kb-open', 'kb-kept']) assert.ok(fs.existsSync(path.join(dir, `${id}.jsonl`)), id);
   assert.ok(fs.existsSync(path.join(dir, 'memory', 'MEMORY.md')), 'memory is never touched');
   console.log('ok --prune deletes the stale ones with their folders, and nothing else');
   // where the sessions are: the launch folder's own; a worktree with none reads its main checkout's

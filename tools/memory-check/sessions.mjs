@@ -5,7 +5,7 @@
  * A project keeps one named main session (the toolkit a few); an unnamed one is a side session, and once
  * it is older than limits.json's sessionDays and not live, --prune deletes its transcript and its folder.
  * An older copy of a name (a /clear keeps the name) is a side session at any age: the newest of each name
- * is the main one. The newest named session, a live one, one named by --keep and the memory folder are
+ * is the main one, so each main session needs a name of its own. The newest named session, a live one, one named by --keep and the memory folder are
  * never touched.
  *
  *   node tools/memory-check/sessions.mjs [--folder <project dir>] [--root <dir>] [--keep <session id>] [--prune]
@@ -103,7 +103,7 @@ if (isMain()) {
   if (!list.length) { console.log(`sessions: none for ${project}`); process.exit(0); }
   for (const s of list) console.log(`${s.id.slice(0, 8)}  ${(s.name || '(unnamed)').padEnd(20)} ${String(s.days).padStart(3)}d${s.live ? '  live' : ''}${s.kept ? '  this session' : ''}${s.stale ? (s.copy ? '  stale (older copy)' : '  stale') : ''}`);
   const named = list.filter((s) => s.name && !s.stale).length;
-  const stale = list.filter((s) => s.stale);
-  if (argv.includes('--prune')) console.log(`sessions: ${prune(list).length} stale side session(s) and older copies deleted; ${named} named kept`);
-  else console.log(`sessions: ${list.length}, ${named} named, ${stale.length} stale${stale.length ? ' (--prune deletes them)' : ''}${named ? '' : '; none named: /rename the main one'}`);
+  const copies = list.filter((s) => s.copy).length, side = list.filter((s) => s.stale && !s.copy).length;
+  if (argv.includes('--prune')) { prune(list); console.log(`sessions: ${side} stale side session(s) and ${copies} older copies deleted; ${named} named kept`); }
+  else console.log(`sessions: ${list.length}, ${named} named kept, ${side} stale, ${copies} older copies${side + copies ? ' (--prune deletes them)' : ''}${named ? '' : '; none named: /rename the main one'}`);
 }
