@@ -1927,7 +1927,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   const mains = library ? heldOf(library, settingsOf) : given;
   library ||= {};
   // (another library's instance whose insides the contract records is drawn open, as the markup draws it: openForeign)
-  if (Object.keys(library).length) c = PROJECTS.recordedAs(openForeign(c, library), c);
+  if (Object.keys(library).length) c = openForeign(c, library);
   const { rules, unread } = rulesOf(c, mains, settings);
   const lines = [`/* ${BANNER} */`];
   const keys = [...new Set(rules.flatMap((r) => Object.keys(r.when)))];
@@ -2021,7 +2021,7 @@ if (isMain) {
   const mains = heldOf(library, settingsOf);
   for (const f of folders) {
     // (a draft, read by no loader, under the settings of the folder the store would give it)
-    const c = draft ? PROJECTS.recordSettings(draft, settingsOf(f), f) : of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f);
+    const c = draft ? PROJECTS.recordSettings(draft, settingsOf(f)) : of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f);
     const { rules } = rulesOf(c, mains, settingsOf(f));
     const off = selfCheck(c, rules, mains, settingsOf(f));
     if (off.length) { broken++; console.error(`to-code: ${f}: ${off.length} declaration(s) the stylesheet does not rebuild, first ${JSON.stringify(off[0])}`); }

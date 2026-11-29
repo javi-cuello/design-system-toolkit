@@ -1,6 +1,11 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.100.2] - 2026-11-29
+### Fixed
+- **A headless run's settings survive an apostrophe** (tools/snapshot mcp.mjs): sent in a double-quoted literal; a screens file's sections are sent where the project's block names them, read from the block, not by comparing values.
+- **The router's refusal is named as its cause** in the message a stopped snapshot gives.
+
 ## [0.100.1] - 2026-11-29
 ### Fixed
 - **A divider page is any name of dashes and spaces again**, as before 0.100.0: the plugin keeps its own rule for a screens file's sections, and the router sends `dividerPage` and `screenSectionMember` only where the project sets them (on its tokens library, a screens file's project settings).

@@ -72,7 +72,7 @@ export function officials(where) {
   // to-code's entryOf, controlOf and controlsOf read back; once, here, for every loader)
   const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
   const settingsOf = where && where.paths && where.paths.components ? P.librarySettingsFor(where.paths.components) : null;
-  const recorded = (o, folder) => (o && folder && settingsOf ? P.recordSettings(o, settingsOf(folder), folder) : o);
+  const recorded = (o, folder) => (o && folder && settingsOf ? P.recordSettings(o, settingsOf(folder)) : o);
   return { source, dir, fileOf, of: (c, folder = null) => { const o = spelt(of(c)); return recorded(o && c && o !== c ? { ...o, figma: c.figma } : o, folder); }, all };
 }
 

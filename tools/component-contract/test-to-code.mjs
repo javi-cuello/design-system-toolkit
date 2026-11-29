@@ -564,7 +564,7 @@ for (const { name: label } of projects.projects().list) {
   const all = fs.readdirSync(dir).map((f) => [f, path.join(dir, f, 'contract.json')]).filter(([, file]) => fs.existsSync(file)).map(([f, file]) => [f, JSON.parse(fs.readFileSync(file, 'utf8'))]);
   // (each under its library's settings, recorded as officials(where).of records it)
   const settingsOf = projects.librarySettingsFor(dir);
-  for (const [f, c] of all) projects.recordSettings(c, settingsOf(f), f);
+  for (const [f, c] of all) projects.recordSettings(c, settingsOf(f));
   const mains = require('./derive.cjs').byComponentName(all.map(([, c]) => c));
   // and on a fixed sample, the check that checks each case once against every combination checked on its own, each
   // given the contract's rules less one (so both have something to find): the twenty with the most variants whose

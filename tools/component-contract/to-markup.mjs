@@ -34,8 +34,7 @@ import { partName, figmaWord, camel, placedOf, expand, variantDefaults, bareProp
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
 const require = createRequire(import.meta.url);
-// (the copy read under the settings its contract was: projects.cjs recordedAs)
-const opened = (c, library) => (library && Object.keys(library).length ? require('../snapshot/projects.cjs').recordedAs(openForeign(c, library), c) : c);
+const opened = (c, library) => (library && Object.keys(library).length ? openForeign(c, library) : c);
 const MODES = require('../tokens/modes.cjs');
 const { atProps, asPlaced, placedAs, placedMatch, wholeIn } = require('./derive.cjs');
 export const BANNER = "Generated from the component's contract by the toolkit's to-markup. A gap marked frontend-build: is that skill's to fill; once filled, take this line out and the file is the project's.";
@@ -1604,7 +1603,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const draft = contractFlag && JSON.parse(fs.readFileSync(path.resolve(contractFlag), 'utf8'));
   const only = args.filter((a) => !a.startsWith('--'));
   // (a draft, read by no loader, under the settings of the folder the store would give it)
-  const jobs = draft ? [((f) => [f, require('../snapshot/projects.cjs').recordSettings(draft, settingsOf(f), f)])(require('../snapshot/store.cjs').folderOf(draft.component, platform))] : stored.filter((f) => !only.length || only.includes(f)).map((f) => [f, folderOf[f]]);
+  const jobs = draft ? [((f) => [f, require('../snapshot/projects.cjs').recordSettings(draft, settingsOf(f))])(require('../snapshot/store.cjs').folderOf(draft.component, platform))] : stored.filter((f) => !only.length || only.includes(f)).map((f) => [f, folderOf[f]]);
   let wrote = 0, kept = 0;
   const write = (file, body) => {
     // the project's own file (one never generated, or one whose banner was taken out) is never written over

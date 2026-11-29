@@ -1830,6 +1830,32 @@ test("a components folder whose library's settings no context document gives tak
   } finally { console.warn = was; fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test("each contract the loader reads carries its own library's settings: a copy spread from it keeps them, two projects' folders of one name each their own, and JSON shows none", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'carried-')), was = process.env.TOOLKIT_PROJECTS_ROOT;
+  const home = (label, key, stateAxis) => {
+    const h = path.join(root, label, 'figma-design-system');
+    fs.mkdirSync(path.join(h, 'snapshot', 'components', 'chip'), { recursive: true });
+    fs.writeFileSync(path.join(h, 'design-system-context.md'), '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key, roles: ['components'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { [key]: { variants: { stateAxis } } } }) + '\n```\n');
+    fs.writeFileSync(path.join(h, 'snapshot', 'index.json'), JSON.stringify({ components: { chip: { file: key } } }));
+    fs.writeFileSync(path.join(h, 'snapshot', 'components', 'chip', 'contract.json'), JSON.stringify({ contract: 1, component: 'Chip', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }));
+  };
+  home('p', 'A', 'Mode'); home('q', 'B', 'Look');
+  process.env.TOOLKIT_PROJECTS_ROOT = root;
+  try {
+    const { contracts } = await import('../component-contract/official.mjs');
+    const chip = (label) => contracts(contract.layout(null, label))[0].contract;
+    const p = chip('p'), q = chip('q'), copy = { ...p, folder: 'chip' };
+    assert.equal(contract.contractSettings(p).stateAxis, 'Mode');
+    assert.equal(contract.contractSettings(q).stateAxis, 'Look', "another project's folder of the same name keeps its own");
+    assert.equal(contract.contractSettings(copy).stateAxis, 'Mode', "a loader's copy keeps its library's");
+    assert.equal(contract.contractSettings(p).stateAxis, 'Mode', '…read after the other project, still its own');
+    assert.ok(!JSON.stringify(copy).includes('Mode'), 'no JSON of a contract shows them');
+  } finally {
+    if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("the plugin is sent a routed file's own settings: its icon pages, its dark modes, its screens' sections; nothing for a file no project routes", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'file-settings-')), home = path.join(root, 'p');
   fs.mkdirSync(home, { recursive: true });

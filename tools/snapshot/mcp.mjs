@@ -102,10 +102,11 @@ const between = (l) => {
 };
 export const tightened = (code) => code.split('\n').map((l) => (/[`/]/.test(l) || /[+-]\s+[+-]|<\s*!|^\s*--|--\s*>/.test(l) ? l : /['"]/.test(l) ? between(l) : l.replace(OP, '$1'))).join('\n');
 /* The file's own settings, as the router sends the plugin them (projects.cjs fileSettings), put where the plugin
-   declares them: percent-encoded, as the code may carry no backslash escape. {} leaves the plugin's own empty object,
+   declares them: percent-encoded in a double-quoted literal, as the code may carry no backslash escape (the encoding
+   leaves no double quote, and an apostrophe is safe inside one). {} leaves the plugin's own empty object,
    and it reads names, saying so. */
 export const withSettings = (source, settings = {}) => (!Object.keys(settings).length ? source
-  : source.replace(/^let fileSettings ?= ?\{\};$/m, `let fileSettings = JSON.parse(decodeURIComponent('${encodeURIComponent(JSON.stringify(settings))}'));`));
+  : source.replace(/^let fileSettings ?= ?\{\};$/m, `let fileSettings = JSON.parse(decodeURIComponent(${JSON.stringify(encodeURIComponent(JSON.stringify(settings)))}));`));
 const headless = (source, settings = {}) => withSettings(tightened(stripped(source)), settings).replace(/^const HEADLESS ?= ?.*$/m, 'const HEADLESS = true;');
 const capped = (code, what) => {
   if (code.length > CAP) throw new Error(`the ${what} is ${code.length} characters, over use_figma's ${CAP}`);
@@ -398,11 +399,11 @@ async function main(argv) {
   // (the file's settings, as the router answers the plugin: --project, and --file where it routes several)
   const settingsOf = () => {
     if (!flag('--project')) { console.error('mcp.mjs: no --project, so the run is sent no settings of the file: it reads its conventions from names and says so'); return {}; }
-    const P = require('./projects.cjs'), { list } = P.projects(), p = list.find((x) => x.name === flag('--project'));
+    const P = require('./projects.cjs'), p = P.projects().list.find((x) => x.name === flag('--project'));
     if (!p) { console.error(`no project called ${flag('--project')}`); process.exit(2); }
     const { key, error } = libraryKey(P.entries(p.files.library), flag('--file'));
     if (error) { console.error(`${p.name}: ${error}`); process.exit(2); }
-    return P.fileSettings(list, [key]);
+    return P.fileSettings([p], [key]);
   };
   if (cmd === 'script') return process.stdout.write(JSON.stringify(scriptCalls(settingsOf()), null, 1) + '\n');
   if (cmd === 'cleanup') return process.stdout.write(CLEANUP + '\n');

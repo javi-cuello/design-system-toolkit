@@ -444,11 +444,11 @@ function fileSettings(list, ids) {
   const darkModes = {};
   for (const t of [ctx.tokenLibrary, own]) for (const [c, m] of Object.entries((t && t.modes) || {})) if (m && m.colorScheme && m.colorScheme.dark) darkModes[c] = m.colorScheme.dark;
   // (each a pattern the plugin compiles: one that is no regular expression is refused here, by its setting's name)
-  // (a screens file's sections only where the project says them: unsaid, the plugin keeps its own rule, which the
-  // house's audit pattern for a divider does not match alike)
-  const house = flatSettings(readHouse(), {});
+  // (a screens file's sections only where the project's block says them, its library's or, for a screens file, its
+  // tokens library's: unsaid, the plugin keeps its own rule, which the house's audit pattern for a divider differs from)
+  const said = ((ctx.ownSettings[key || ctx.tokensKey] || {}).pages) || {};
   const pick = (k, saidOnly = false) => {
-    if (!own[k] || (saidOnly && own[k] === house[k])) return {};
+    if (!own[k] || (saidOnly && !(k in said))) return {};
     try { new RegExp(own[k], 'u'); } catch (e) { throw new Error(`audit-settings pages.${k} in ${ctx.file} is no regular expression the plugin can read (${e.message}): correct it, then snapshot again`); }
     return { [k]: own[k] };
   };
@@ -965,7 +965,8 @@ function auditContext(contextDoc, settingsPath = SETTINGS) {
   // (and the tokens library's own settings over the house's, routed with that role whether or not it holds components:
   // what the token build reads, tokenSettings)
   const tokenLibrary = routed.tokens ? flatSettings(house, own[routed.tokens] || {}, naming) : null;
-  return { ok: errors.length === 0, file: contextDoc, errors, libraries, files, icons, rulings: rulingsOf(md), language, tokenLibrary };
+  // (and the block as the project wrote it, `ownSettings` by library key, for what is sent only where the project says it)
+  return { ok: errors.length === 0, file: contextDoc, errors, libraries, files, icons, rulings: rulingsOf(md), language, tokenLibrary, tokensKey: routed.tokens || null, ownSettings: own };
 }
 
 /*
@@ -1101,20 +1102,16 @@ function storeLibraries(componentsDir, projectsDir) {
  * Each contract's library settings, recorded once where it is read (official.mjs officials(where).of, the one reader
  * every loader uses, under its folder's librarySettingsFor; derive, under deriveOptions' settings), and read by what
  * decides a convention from a contract alone (to-code's entryOf, controlOf, controlsOf): a placed component's are its
- * own library's, since it was recorded under its own folder. One with nothing recorded (a fixture, a hand-fed
- * contract) takes the house's, said.
+ * own library's. Carried on the contract under a symbol, so every copy spread from it (a loader's
+ * `{ ...contract, folder }`, layers.mjs openForeign's) keeps them, and no JSON of it shows them. One with nothing
+ * recorded (a fixture, a hand-fed contract) takes the house's, said.
  */
-const RECORDED = new WeakMap(), BY_FOLDER = new Map();
-// (by its folder too, so a copy the loader makes of it, `{ ...contract, folder }`, is read under the same settings)
-function recordSettings(c, settings, folder = c && c.folder) {
-  if (c && typeof c === 'object' && settings) { RECORDED.set(c, settings); if (folder) BY_FOLDER.set(folder, settings); }
-  return c;
-}
-// (a copy made of a recorded contract, layers.mjs openForeign's, is read under the settings its original was)
-function recordedAs(copy, from) { const t = from && RECORDED.get(from); if (t && copy !== from) RECORDED.set(copy, t); return copy; }
+// (one symbol for every copy of this module: the router reloads it, and a contract read by one is read by the next)
+const CARRIED = Symbol.for('toolkit.librarySettings');
+function recordSettings(c, settings) { if (c && typeof c === 'object' && settings) c[CARRIED] = settings; return c; }
 let HOUSE_FLAT = null;
 function contractSettings(c) {
-  const t = c && (RECORDED.get(c) || (c.folder && BY_FOLDER.get(c.folder)));
+  const t = c && c[CARRIED];
   if (t) return t;
   houseSaid(`${(c && c.component) || 'a contract'} was handed in with no library's settings recorded`);
   return (HOUSE_FLAT = HOUSE_FLAT || flatSettings(readHouse(), {}));
@@ -1264,7 +1261,7 @@ function auditRecords(where) {
   return list.map((l, i) => ({ ...l, path: single && i === 0 ? legacy : path.join(where.audit, `${l.key}.json`) }));
 }
 
-module.exports = { saidOnce, fileSettings, recordSettings, recordedAs, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under };
+module.exports = { saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes    → <label><TAB><home>

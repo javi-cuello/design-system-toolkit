@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.10] - 2026-11-29
+### Changed
+- Carries snapshot 0.100.2: the router's refusal named as its cause.
+
 ## [0.17.9] - 2026-11-29
 ### Changed
 - Carries snapshot 0.100.1: a divider page is any name of dashes and spaces again; a dark mode the settings name that a collection lacks is said.

@@ -58,10 +58,10 @@ ok(`parts default to ${LIMIT} walks, and a set over that, which no part size spl
 const every = [planCode(), ...made.map((c) => c.code)];
 ok(`every call fits use_figma's ${CAP} characters, and holds no \\u or \\\\ escape`, every.every((c) => c.length <= CAP && !/\\u|\\\\/.test(c)));
 // the file's settings, as the router sends the plugin them, are put in every call where the plugin declares them
-{ const own = { dividerPage: '^=+$', screenSectionMember: '^\\s*-', darkModes: { Colour: 'Ink' } };
+{ const own = { dividerPage: '^=+$', screenSectionMember: '^\\s*-', iconPages: "^Kit's icons$", darkModes: { Colour: 'Ink', "Brand's colour": 'Night "blue"' } };
   const sent = [planCode(own), ...scriptCalls(own).map((c) => c.code), ...calls(plan, own).slice(0, 2).map((c) => c.code)];
   const decl = (c) => c.split('\n').find((l) => /^let fileSettings ?=/.test(l));
-  ok("every call is sent the file's settings, as the router sends the plugin them, with no escape in the code", sent.every((c) => !/\\u|\\\\/.test(decl(c)) && c.length <= CAP
+  ok("every call is sent the file's settings, as the router sends the plugin them, an apostrophe and a quote among them, with no escape in the code", sent.every((c) => !/\\u|\\\\/.test(decl(c)) && c.length <= CAP
     && JSON.stringify(new Function(`${decl(c)}; return fileSettings;`)()) === JSON.stringify(own)));
 }
 let allParse = true; for (const c of every) { try { new vm.Script(`(async () => {\n${c}\n})`); } catch { allParse = false; } }

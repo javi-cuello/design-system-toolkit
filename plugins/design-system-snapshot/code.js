@@ -1,4 +1,4 @@
-// Design system snapshot — v0.100.1 · plugin-standard v1.1.0
+// Design system snapshot — v0.100.2 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -965,7 +965,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.100.1';
+const VERSION = '0.100.2';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2174,7 +2174,7 @@ if (!HEADLESS) {
         cancelled = false;
         figma.skipInvisibleInstanceChildren = true;
         const mode = await kind();
-        if (refusedKind) throw new Error(`the router could not say what this file is, so nothing was read: ${refusedKind}`);
+        if (refusedKind) throw new Error(`the router refused to answer for this file, so nothing was read. Its cause: ${refusedKind}`);
         /** @type {any} */ let payload;
         try {
           payload = mode === 'library' ? await collectLibrary(msg.icons !== false) : await collectScreens();
