@@ -66,6 +66,8 @@ import { closureOf } from './site.mjs';
 import { fontsInstalled } from './read-cache.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { lockDir } from '../shared/lock.mjs';
+import { atLeast } from './oracle-figma.mjs';
+import { toDtcgSnapshot } from '../tokens/from-snapshot.mjs';
 export { importClosure, closureOf };
 
 const req = createRequire(import.meta.url);
@@ -163,9 +165,9 @@ export const GAPS = {
   'pointer-modes-no-css': 'variable modes only a pointer state sets, of collections the token build declares no custom property under (one holding booleans alone, which no CSS value carries): the mode changes nothing code draws, so there is nothing to re-declare at that state',
   'unwritten-scale': 'a scale constraint the sheet never writes (to-code sharesNeverWritten)',
   'path-radius': 'a radius the design holds only as mixed on a path, which no box\'s corners say',
-  'unrecorded-effect': 'an effect with no style, whose values the snapshot does not record: no sheet can draw it',
-  'unwritten-visibility': 'a layer a boolean variable shows or hides per mode (contract `visible`): no token build writes a boolean, so no sheet draws it',
-  'one-css-name': 'a token the design names that code spells as the same custom property as another (a name marked with an emoji beside the plain one): no sheet can tell the two apart',
+  'unrecorded-effect': 'an effect with no style, taken by a snapshot release before 0.94.0, which records no values for it (effectLayers): no sheet can draw it',
+  'unwritten-visibility': 'a layer a variable the snapshot holds as a boolean shows or hides per mode (contract `visible`): no token build writes a boolean, so no sheet draws it',
+  'one-css-name': 'a token the design names that code spells as the same custom property as another (a name marked with an emoji beside the plain one), the two the same in every mode, so the token build writes them as one (from-snapshot `deduped`): no sheet can tell the two apart',
   'icon-own-colour': 'a placed icon\'s colour where the design leaves it the icon set\'s own',
   'placed-own-look': 'a placed component\'s own look the design overrides on the instance',
   'inside-foreign': 'the insides of a component the library does not hold, where the markup leaves it closed (a prop swaps it, or it sits in a held component): one it draws open is compared',
@@ -196,7 +198,33 @@ export function openedIn(reading, library = {}) {
   for (const A of parts) for (const [id, e] of Object.entries(A)) if (e && e.kind === 'instance' && !placedOf(library, e) && Object.values(all).some((x) => x && x.parent === id)) out.add(id);
   return out;
 }
-export function gapOf(contract, mainOf = null, settings = undefined, { ownSheet = true, read = null, library = null, specOf = null, settingsOf = null } = {}) {
+/* What the snapshot's tokens (its tokens.json) say of a variable name, as the token build reads them (from-snapshot
+   toDtcgSnapshot over its variables alone, its styles being no variable's, once per tokens read): `kept`, the token each holding of the name is written as, a collection and a
+   name (a copy or a same-named sibling the same in every mode is its holder's, `deduped`); `types`, its Figma types. */
+const tokenFacts = (() => { const seen = new WeakMap(); return (tokens) => {
+  if (!seen.has(tokens)) {
+    const t = toDtcgSnapshot({ collections: tokens.collections || {} }), kept = new Map(), types = new Map(), add = (m, k, v) => m.set(k, new Set([...(m.get(k) || []), v]));
+    const typeOf = new Map();
+    for (const c of t.collections) for (const v of c.variables) { add(kept, v.name, `${c.figmaName || c.name}\0${v.name}`); add(types, v.name, v.type); typeOf.set(`${c.figmaName || c.name}\0${v.name}`, v.type); }
+    for (const d of t.deduped) { const h = `${d.holder}\0${d.holderName}`; add(kept, d.variable, h); if (typeOf.has(h)) add(types, d.variable, typeOf.get(h)); }
+    seen.set(tokens, { kept, types });
+  }
+  return seen.get(tokens);
+}; })();
+/* The release of the snapshot plugin that took a component's spec: its file's (`_meta.sources`, by the index's file), else
+   the one every file was taken by; null where none is stamped (a release before 0.49.3) or the files' releases differ. */
+export const releaseOf = (tokens, file) => {
+  const m = (tokens && tokens._meta) || {}, own = file && (m.sources || {})[file];
+  if (own) return own.plugin || null;
+  const stamps = [...new Set(Object.values(m.sources || {}).map((x) => x && x.plugin).filter(Boolean))];
+  return stamps.length === 1 ? stamps[0] : stamps.length ? null : m.plugin || null;
+};
+export function gapOf(contract, mainOf = null, settings = undefined, { ownSheet = true, read = null, library = null, specOf = null, settingsOf = null, tokens = null, release = null } = {}) {
+  // (`tokens`: the snapshot's tokens.json, for what a variable is (tokenFacts): with none, no gap that hangs on one;
+  // `release`: the snapshot release that took this component's spec (releaseOf), null where unknown)
+  const facts = () => (tokens ? tokenFacts(tokens) : null);
+  const oneToken = (a, b) => { const f = facts(), ka = f && f.kept.get(a), kb = f && f.kept.get(b); return !!ka && !!kb && new Set([...ka, ...kb]).size === 1; };
+  const isBoolean = (n) => { const f = facts(), t = f && f.types.get(n); return !!t && t.size === 1 && t.has('BOOLEAN'); };
   // (`library`: the one the markup was drawn with, { component: contract }; another library's instance it draws open,
   // its insides, props and layout this component's own, is held to the design as any part: layers.mjs openForeign)
   const opened = library && Object.keys(library).length ? foreignOpened(contract, library) : new Set();
@@ -293,7 +321,7 @@ export function gapOf(contract, mainOf = null, settings = undefined, { ownSheet 
     const m = e.kind === 'instance' && mainOf(e.component, e.key);
     if (m) { const r = atProps(m, e.with).root || {}, g = glyphColour(m, e.with); out.root = r.background == null && g != null ? { ...r, background: g } : r; }
     const host = hosts.find((h) => mainOf(A[h].component, A[h].key));
-    if (host) { try { const hm = mainOf(A[host].component, A[host].key), { M } = placedAs(A, host, hm, mainOf), rel = el.slice(host.length + 1); out.push(rel in M ? M[rel] : swappedAt(M, rel, (A[el] || all[el] || {}).component) || down(hm, A[host].with, rel)); } catch { /* a main placedAs cannot read: no candidate */ } }
+    if (host) { try { const hm = mainOf(A[host].component, A[host].key), { M } = placedAs(A, host, hm, mainOf), rel = el.slice(host.length + 1); out.push(rel in M ? M[rel] : swappedAt(M, rel, A[el] || all[el] || {}) || down(hm, A[host].with, rel)); } catch { /* a main placedAs cannot read: no candidate */ } }
     const near = hosts[hosts.length - 1], nm = near && mainOf(A[near].component, A[near].key);
     if (nm && near !== host) out.push(down(nm, A[near].with, el.slice(near.length + 1)));
     const known = out.filter((x) => x !== UNKNOWN);
@@ -302,11 +330,13 @@ export function gapOf(contract, mainOf = null, settings = undefined, { ownSheet 
     return known;
   };
   // (a part a swap the instance's prop passes put there, kept under the swapped-out part's name where the library holds
-  // no main for the target (placedAs): the one beside it naming the same component)
-  const swappedAt = (M, rel, comp) => {
+  // no main for the target (placedAs): the one beside it that is the same component, by key where both carry one, else
+  // by its whole name (never by its last segment: `Filled/Check` is not `Outlined/Check`)
+  const swappedAt = (M, rel, { component: comp, key } = {}) => {
     if (typeof comp !== 'string') return undefined;
-    const up = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', last = (v) => String(v).split('/').pop().toLowerCase();
-    const k = Object.keys(M).find((x) => (x.includes('/') ? x.slice(0, x.lastIndexOf('/')) : '') === up && M[x] && typeof M[x].component === 'string' && last(M[x].component) === last(comp));
+    const up = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+    const same = (x) => (key && x.key ? x.key === key : x.component === comp);
+    const k = Object.keys(M).find((x) => (x.includes('/') ? x.slice(0, x.lastIndexOf('/')) : '') === up && M[x] && typeof M[x].component === 'string' && same(M[x]));
     return k ? M[k] : undefined;
   };
   // (a placed instance's prop at its component's default is unstated: a reading leaves it out)
@@ -431,14 +461,18 @@ export function gapOf(contract, mainOf = null, settings = undefined, { ownSheet 
   // unread). A box's mixed (an older snapshot's), or a part some layer makes or keeps a box, stays a difference
   const vs = contract.variants || [];
   const onPath = (el) => { const rs = [contract.anatomy?.[el], ...vs.map((v) => (v.add || {})[el])].filter(Boolean); return rs.length > 0 && rs.every((e) => e.kind === 'graphic' && !e.shape) && !vs.some((v) => [`${el}.kind`, `${el}.shape`].some((k) => k in (v.set || {}))); };
-  // and an effect with no style (the snapshot records only that there is one, `literal`, never its values: css.mjs says
-  // it unread), which no sheet draws, so the reading finds none: where the reading draws one, it stays a difference
+  // and an effect with no style (a snapshot release before 0.94.0 records only that there is one, `literal`, never its
+  // values: css.mjs says it unread), which no sheet draws, so the reading finds none: where the reading draws one, it
+  // stays a difference. A release from 0.94.0 on records its layers (effectLayers), which the contract holds and the rows
+  // compare, so a `literal` it took is no gap. A visibility only where the snapshot holds the variable as a boolean (a
+  // string or number one the token build does write), and one token name for another only where the two are one token,
+  // the same in every mode (tokenFacts): at other values they differ, whatever CSS name they share
   // (each only where the reading drew what the sheet writes instead: the part pinned at its size from the start, read
   // `min`, or no constraints at all, as from-code drops them where both axes are min; a path's corners as none, null or 0; anything else drawn there is code's, a difference)
   const unwritten = (at, row) => (!row ? null : row.library === 'scale' && unscaled.has(at) && (row.drawn == null || row.drawn === 'min') ? 'unwritten-scale' : row.library === 'mixed' && /\.radius$/.test(at) && onPath(at.slice(0, -'.radius'.length)) && (row.drawn == null || row.drawn === 0) ? 'path-radius'
-    : row.library === 'literal' && row.drawn == null && /\.shadow$/.test(at) ? 'unrecorded-effect'
-    : typeof row.library === 'string' && row.drawn == null && /\.visible$/.test(at) ? 'unwritten-visibility'
-    : typeof row.library === 'string' && typeof row.drawn === 'string' && row.library !== row.drawn && /\.(background|color|radius|border|shadow|type|typography|width|height|min\w*|max\w*|opacity|layout)(\.|$)/.test(at) && !/^(#|rgba?\(|literal$|mixed$|scale$)/.test(row.library) && tokenNames.token(row.library) === tokenNames.token(row.drawn) ? 'one-css-name' : null);
+    : row.library === 'literal' && row.drawn == null && /\.shadow$/.test(at) && !(release && atLeast(release, '0.94.0')) ? 'unrecorded-effect'
+    : typeof row.library === 'string' && row.drawn == null && /\.visible$/.test(at) && isBoolean(row.library) ? 'unwritten-visibility'
+    : typeof row.library === 'string' && typeof row.drawn === 'string' && row.library !== row.drawn && /\.(background|color|radius|border|shadow|type|typography|width|height|min\w*|max\w*|opacity|layout)(\.|$)/.test(at) && !/^(#|rgba?\(|literal$|mixed$|scale$)/.test(row.library) && tokenNames.token(row.library) === tokenNames.token(row.drawn) && oneToken(row.library, row.drawn) ? 'one-css-name' : null);
   // a placed instance's props only a pointer state gives: one of its own (a definition drawn hovered, its State Hover), or
   // the props this component's pointer state alone sets on it (a slider's item Active at hover): no markup holds either,
   // to-markup's gap. Only where every prop the design's side names there is such a one
@@ -620,6 +654,13 @@ export function measure(where, only = [], now = {}) {
   // (and a placed component's stored spec, for the props it declares that drive no layer, the library's own defect:
   // unboundProps; by the folder the library holds it under)
   const specs = new Map(), specOfMain = (m) => { const f = m && (library[m.component] || {}).folder; if (!f) return null; if (!specs.has(f)) specs.set(f, read(path.join(where.paths.components, f, 'figma.json'))); return specs.get(f); };
+  // (the snapshot's tokens, for what a bound variable is, and the release that took each component's spec, by its file)
+  const tokens = where.paths.tokens ? read(where.paths.tokens) : null, index = ((where.paths.index && read(where.paths.index)) || {}).components || {};
+  const gapsOf = (folder) => ({ library, specOf: specOfMain, settingsOf, tokens, release: releaseOf(tokens, (index[folder] || {}).file) });
+  // (the instances of components the library does not hold: drawn open, compared; left closed, their insides left to code)
+  const foreignOf = (contract) => { const all = [contract.anatomy || {}, ...(contract.variants || []).map((v) => v.add || {})].flatMap((A) => Object.entries(A)), opened = foreignOpened(contract, library);
+    const ids = new Set(all.filter(([, e]) => e && e.kind === 'instance' && !placedOf(library, e)).map(([id]) => id));
+    return { open: [...ids].filter((id) => opened.has(id)).length, closed: [...ids].filter((id) => !opened.has(id)).length }; };
   for (const { folder, contract } of contracts(where)) {
     if (only.length && !only.includes(folder)) continue;
     const code = read(path.join(readings, `${folder}.json`));
@@ -630,7 +671,7 @@ export function measure(where, only = [], now = {}) {
     else { const r = roundTrip(contract, code.asFigma, { mains, layoutUnit: true, opened: openedIn(code.asFigma, library) }), st = !code.of ? 'taken before readings were fingerprinted' : code.of !== hashOf(contract) ? 'its contract changed since' : browserMoved(code.chrome); legs.browser[folder] = { rows: r.rows, ...tagsOf(code), combinations: r.combinations, ...predicted(code), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) }; }
     const own = read(path.join(selfDir, `${folder}.json`));
     if (!own || !own.asFigma) legs.self[folder] = { skipped: 'not read from the toolkit\'s own rendering (eval.mjs --self)' };
-    else { const r = roundTrip(contract, own.asFigma, { mains, layoutUnit: true, whens: true, opened: foreignOpened(contract, library) }), st = stale('self', folder, contract); legs.self[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: own.asFigma, library, specOf: specOfMain, settingsOf })), ...tagsOf(own), combinations: r.combinations, ...predicted(own), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) }; }
+    else { const r = roundTrip(contract, own.asFigma, { mains, layoutUnit: true, whens: true, opened: foreignOpened(contract, library) }), st = stale('self', folder, contract); legs.self[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: own.asFigma, ...gapsOf(folder) })), foreign: foreignOf(contract), ...tagsOf(own), combinations: r.combinations, ...predicted(own), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) }; }
     // the second trip, held to the first: what it changes is the translation not settling (idempotence)
     const again = read(path.join(drawn, 'self2', 'from-code', `${folder}.json`));
     if (!again || !again.asFigma || !own || !own.asFigma) legs.second[folder] = { skipped: 'not read a second time (eval.mjs --second)' };
@@ -640,7 +681,7 @@ export function measure(where, only = [], now = {}) {
       const r = roundTrip({ ...own.asFigma, invalid: contract.invalid }, again.asFigma, { mains, layoutUnit: true, pointerFrom: contract, whens: true, opened: foreignOpened(contract, library) }), t = (taken.second || {})[folder];
       const key = now.inputs && now.inputs[folder] && secondKey(now.inputs[folder], fs.readFileSync(path.join(selfDir, `${folder}.json`), 'utf8'));
       const st = !t ? 'taken before readings were fingerprinted' : t.hash !== hashOf(own.asFigma) ? 'its first reading was taken again since' : legs.self[folder].stale ? `its first reading is stale (${legs.self[folder].stale})` : moved(t, key);
-      legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { ownSheet: false, read: again.asFigma, library, specOf: specOfMain, settingsOf })), ...tagsOf(again), combinations: r.combinations, ...predicted(again), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) };
+      legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { ownSheet: false, read: again.asFigma, ...gapsOf(folder) })), foreign: foreignOf(contract), ...tagsOf(again), combinations: r.combinations, ...predicted(again), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) };
     }
     const back = read(path.join(drawn, `${folder}.roundtrip.json`));
     // a reading whose geometry was not compared (taken before it was kept, or with no stored figma.json) is stale, as one
@@ -788,7 +829,10 @@ export function report(label, { legs }, fields, byCause) {
     const gaps = {};
     for (const [, x] of m) for (const r of x.left || []) gaps[r.gap] = (gaps[r.gap] || 0) + 1;
     const byGap = Object.entries(gaps).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([g, k]) => `${g} ${k}`).join(', ');
-    console.log(`${label} ${leg}: ${m.filter(([, x]) => isSame(x)).length} of ${all} the same; strictly ${m.length && untagged === m.length ? 'not known' : m.filter(([, x]) => isStrict(x)).length}${byRule.length ? ` (${byRule.join(', ')})` : ''}${identifiedNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length} of ${all}; ${nc} causes, ${rows.length} differing rows${m.some(([, x]) => x.left && x.left.length) ? `; ${m.reduce((a, [, x]) => a + (x.left || []).length, 0)} rows left to code (${byGap})` : ''}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; ${old.length} stale (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
+    // (and the instances of components the library does not hold: those drawn open are compared, those left closed are
+    // what inside-foreign and foreign-own excuse, so a library's skew towards one shows)
+    const fo = m.filter(([, x]) => x.foreign), foreign = fo.length ? `; another library's instances ${fo.reduce((a, [, x]) => a + x.foreign.open, 0)} drawn open, ${fo.reduce((a, [, x]) => a + x.foreign.closed, 0)} left closed` : '';
+    console.log(`${label} ${leg}: ${m.filter(([, x]) => isSame(x)).length} of ${all} the same; strictly ${m.length && untagged === m.length ? 'not known' : m.filter(([, x]) => isStrict(x)).length}${byRule.length ? ` (${byRule.join(', ')})` : ''}${identifiedNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length} of ${all}; ${nc} causes, ${rows.length} differing rows${m.some(([, x]) => x.left && x.left.length) ? `; ${m.reduce((a, [, x]) => a + (x.left || []).length, 0)} rows left to code (${byGap})` : ''}${foreign}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; ${old.length} stale (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
     for (const [c, x] of m) if (x.cut) console.log(`  ${c}: ${x.cut} combination(s) past the first ${x.combinations} not compared`);
     if (byCause) for (const [c, k, n] of m.flatMap(([c, x]) => Object.entries(causes(x.rows, x.combinations)).map(([k, n]) => [c, k, n])).sort((a, b) => b[2] - a[2])) console.log(`  ${String(n).padStart(4)}  ${c}: ${k}`);
     if (!fields) continue;

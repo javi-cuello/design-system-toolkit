@@ -544,7 +544,8 @@ function diffTree(walked, stored, restRoot, t) {
 }
 const parentPath = (p) => (p.includes(' > ') ? p.slice(0, p.lastIndexOf(' > ')) : '$root');
 
-const atLeast = (v, w) => { const a = String(v).split('.').map(Number), b = w.split('.').map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; return true; };
+/* Whether release v is w or later (each a dotted version). Also eval.mjs gapOf's, for what a snapshot's release records. */
+export const atLeast = (v, w) => { const a = String(v).split('.').map(Number), b = w.split('.').map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; return true; };
 
 /* The plugin's propLinks, read off REST: which layers each property drives, hidden ones counted. From walk 0.90.0 on
    (`keys`, the set's own property keys) it also reads inside placed instances, a reference there being the set's only by
