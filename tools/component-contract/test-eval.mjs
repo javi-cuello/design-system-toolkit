@@ -131,8 +131,11 @@ ok('a component measured since the accept is held until accepted; one that came 
   // a reading read from other inputs than today's, or under another Chrome major, is stale; one from today's is not
   fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c), inputs: 'i1', reader: 'r1', chrome: 158 } } }));
   ok('a reading from today\'s inputs under the installed Chrome is current', !measure(where, [], { inputs: { tag: 'i1' }, reader: 'r1', chrome: 158 }).legs.self.tag.stale);
-  ok('a reading whose inputs moved is stale, the reader\'s code named where it moved', /inputs changed since, the reader's code among them/.test(measure(where, [], { inputs: { tag: 'i2' }, reader: 'r2', chrome: 158 }).legs.self.tag.stale)
-    && measure(where, [], { inputs: { tag: 'i2' }, reader: 'r1', chrome: 158 }).legs.self.tag.stale === 'its inputs changed since');
+  ok('a reading whose inputs moved is stale', measure(where, [], { inputs: { tag: 'i2' }, reader: 'r1', chrome: 158 }).legs.self.tag.stale === 'its inputs changed since');
+  // a reading taken by older reader code (a face check added since would refuse it) is never counted, nor one recorded
+  // before the reader's code was
+  ok('a reading stored under other reader code than today\'s is not counted, said why', measure(where, [], { inputs: { tag: 'i1' }, reader: 'r2', chrome: 158 }).legs.self.tag.skipped === 'read by other reader code than today\'s'
+    && !measure(where, [], { inputs: { tag: 'i1' }, reader: 'r2', chrome: 158 }).legs.self.tag.rows);
   ok('a reading taken under another Chrome major is stale', /taken under Chrome 158, 159 installed now/.test(measure(where, [], { inputs: { tag: 'i1' }, reader: 'r1', chrome: 159 }).legs.self.tag.stale));
   fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c) } } }));
   ok('a reading with no inputs recorded is stale once today\'s are known', /before its inputs were recorded/.test(measure(where, [], { inputs: { tag: 'i1' } }).legs.self.tag.stale));
@@ -143,7 +146,7 @@ ok('a component measured since the accept is held until accepted; one that came 
   { const legs = second('i1'), un = measure(where, [], { inputs: undefined, selfUnchecked: 'a.css: an @font-face with a local() source' }).legs;
     ok('when today\'s self inputs cannot be computed, every self and second reading is stale with the reason', !legs.second.tag.stale && /could not be checked today \(a\.css: an @font-face with a local\(\) source\)/.test(un.self.tag.stale) && /could not be checked today/.test(un.second.tag.stale)); }
   fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c), failed: 'tag: text the project\'s faces do not draw' } } }));
-  ok('a reading whose last read failed is stale, the failure said', /its last read failed \(tag: text the project's faces do not draw\): this one is older/.test(measure(where, [], { inputs: { tag: 'i1' } }).legs.self.tag.stale));
+  ok('a reading whose last read failed is not counted, the failure said', /its last read failed \(tag: text the project's faces do not draw\): the stored reading is an older one/.test(measure(where, [], { inputs: { tag: 'i1' } }).legs.self.tag.skipped));
   ok('a second trip read from other inputs is stale; from today\'s, current', /inputs changed since/.test(second('i0').second.tag.stale) && !second('i0').self.tag.stale && !second('i1').second.tag.stale);
   fs.rmSync(home, { recursive: true, force: true });
 }
