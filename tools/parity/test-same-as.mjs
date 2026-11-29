@@ -39,6 +39,9 @@ try {
   sameAs('acme', 'chip', 'Size', 'scale', 'the code calls the size its scale');
   ok('a prop ruled missing from the code is no longer, once paired', JSON.stringify(read().props.Size) === JSON.stringify({ code: 'scale' }));
   ok('a design prop the contract does not have is refused, naming those it has', /has no prop Shape; it has Size, Tone/.test(sameAs('acme', 'chip', 'Shape', 'x', 'y').refused));
+  { const all = JSON.parse(fs.readFileSync(mappings, 'utf8')); all.chip.props.Size = { arg: 'scale', values: { md: 'medium' } }; fs.writeFileSync(mappings, JSON.stringify(all)); }
+  ok('a pair over an arg the mapping already drives is refused, naming that arg, and nothing is written',
+    /Size already drives scale/.test(sameAs('acme', 'chip', 'Size', 'dimension', 'y').refused || '') && JSON.stringify(read().props.Size) === '{"arg":"scale","values":{"md":"medium"}}');
   ok('a component with no mapping is refused', /not one of/.test(sameAs('acme', 'badge', 'Size', 'x', 'y').refused));
 } finally {
   if (before === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = before;

@@ -1107,11 +1107,6 @@ export function closureHashes(library, own, shared, only = []) {
    time (each its own browser), stopping after three failures in a row. Each reading is noted with the hash of what it
    was read from (selfInputs); `changed` reads only the components whose hash moved since their last reading (the second
    trip: since the first reading it goes round from, too). */
-/* The one reason every component read so far refused for, three or more of them, else null: the run's setup refused, not
-   each component (eval readSelf stops on it). A component read, or one that broke the run (null), or two reasons, is no
-   such run. Tested by test-eval.mjs. */
-export const sameRefusal = (outcomes) => (outcomes.length >= 3 && outcomes[0] && outcomes.every((k) => k === outcomes[0]) ? outcomes[0] : null);
-
 export async function readSelf(where, label, only, second = false, { changed = false, jobs = 1, browser = false } = {}) {
   // the browser leg: the project's own code as its host renders it (from-code with no flag, written to parity/from-code),
   // with no inputs of the toolkit's own to key it by: fingerprinted by its contract and Chrome in the reading itself
@@ -1139,7 +1134,8 @@ export async function readSelf(where, label, only, second = false, { changed = f
       // its own summary line, else the last line that is not a stack frame (what went wrong)
       const lines = out.trim().split('\n').reverse(), last = lines.find((l) => l.startsWith(`${folder}:`)) || lines.find((l) => !/^\s+at /.test(l) && /\w{3}/.test(l)) || '';
       console.log(`${folder}: ${ok ? last.split(' — ')[0] : `not read — ${last}`}`);
-      const kind = !ok && e.code === 3 ? (last.match(/\[refused: ([^\]]+)\]$/) || [])[1] || 'no kind said' : null;
+      // (its kind from whichever line says it, the last first: a refusal's line need not be the output's last)
+      const kind = !ok && e.code === 3 ? (lines.map((l) => l.match(/\[refused: ([^\]]+)\]\s*$/)).find(Boolean) || [])[1] || 'no kind said' : null;
       outcomes.push(kind);
       if (ok) {
         fails = 0;
@@ -1156,9 +1152,9 @@ export async function readSelf(where, label, only, second = false, { changed = f
         // (on any leg: the self leg's text in faces the project does not serve is one too)
         if (!kind && ++fails >= 3 && !stopped) { stopped = true; console.log('three failures in a row: stopped'); }
         // (one that cannot open the project, its host or its build, exit 2, counts: that is the run broken)
-        // (but every component so far refused for the same reason is the run's setup, not each one's: a build with no
-        // titles, fonts this machine does not serve. Stopped after three, whatever order the components ran in)
-        if (!stopped && sameRefusal(outcomes)) { stopped = true; console.log(`every component so far (${outcomes.length}) refused for the same reason (${kind}): stopped`); }
+        // (refusals never stop the run, however many share a reason: each is a finding about its component, fonts
+        // included, which are per component; a build that is not the library's is said by from-code as exit 2)
+
       }
       done();
     });

@@ -2550,7 +2550,7 @@ async function selfSource(project, name, { second = false } = {}) {
       const { missed } = await forceAt(tab, src.pseudoOf[__state], also);
       // (asked with the state held: a pointer state's rules can set another family)
       const unserved = await facesMissing(tab, container, faces);
-      // (a finding about the project's faces, exit 3, not a broken run: its unserved fonts never trip the stop on their own)
+      // (a finding about the project's faces, exit 3, not a broken run: fonts are per component, and no number of them stops a run)
       if (unserved.length) throw Object.assign(new Error(`${name}: text the project's faces do not draw (an @font-face with a url() in a stylesheet snapshot.config.json's paths.stylesheets names), so not measured in this machine's: ${unserved.join('; ')}`), { refusal: true, kind: 'faces-unserved' });
       for (const { selector } of also) { const t = forwardTried.get(selector) || { tried: 0, hit: 0 }; t.tried++; if (!missed.includes(selector)) t.hit++; forwardTried.set(selector, t); }
     },

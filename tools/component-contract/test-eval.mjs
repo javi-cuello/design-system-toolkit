@@ -6,7 +6,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, sameRefusal } from './eval.mjs';
+import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows } from './eval.mjs';
 import { drawSettings } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
@@ -1091,17 +1091,24 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
     console.log = (l) => said.push(l); await readSelf(at, 'acme', ['badge', 'panel', 'note', 'card'], false, { browser: true }); console.log = log;
     ok('--browser runs from-code on the project\'s code; a project that cannot be opened is a failure, three in a row stop the run, and measure says the leg was not read, with why',
       said.some((l) => /^badge: not read — /.test(l)) && said.some((l) => /three failures in a row: stopped/.test(l)) && /its read failed \(/.test(measure(at).legs.browser.badge.skipped || ''), said.join('\n'));
-    // a pinned build whose index names none of these components: each refused as a finding, the run goes on
-    const sb = path.join(root, 'sb'); fs.mkdirSync(sb); fs.writeFileSync(path.join(sb, 'index.json'), JSON.stringify({ v: 5, entries: { 'kit-other--default': { type: 'story', id: 'kit-other--default', title: 'Kit/Other' } } })); fs.writeFileSync(path.join(sb, '.parity-tag'), 'v1\n');
+    // a pinned build that is not the library's is the run broken (exit 2, three in a row stop it): an index with no
+    // stories, or titles that meet no component's name
+    const sb = path.join(root, 'sb'); fs.mkdirSync(sb); fs.writeFileSync(path.join(sb, '.parity-tag'), 'v1\n');
+    const index = (entries) => fs.writeFileSync(path.join(sb, 'index.json'), JSON.stringify({ v: 5, entries: Object.fromEntries(entries.map(([id, title]) => [id, { type: 'story', id, title }])) }));
     fs.mkdirSync(path.join(ph, 'parity'), { recursive: true }); fs.writeFileSync(path.join(ph, 'parity', 'mappings.json'), '{}');
     doc({ libraries: { KEYA: { code: { repo: root, components: 'src', parity: { host: { kind: 'storybook', dir: '../../sb', tag: 'v1' }, tiers: ['Light'], mappings: { components: { json: 'parity/mappings.json' } } } } } } });
-    said.length = 0; console.log = (l) => said.push(l); await readSelf(at, 'acme', ['badge', 'panel', 'note', 'card'], false, { browser: true }); console.log = log;
-    ok('a component refused as a finding (no story named for it: from-code exit 3) is said with why and its kind, never one of three failures that stop the run; every one so far refused for the same reason stops it after three, the refusals counted on their own line',
-      said.filter((l) => /not read — .*no story title is named for.*\[refused: story-not-found\]/.test(l)).length === 3 && said.some((l) => /^every component so far \(3\) refused for the same reason \(story-not-found\): stopped$/.test(l))
-      && !said.some((l) => /three failures in a row/.test(l)) && said.at(-1) === '3 of 3 refused as findings (exit 3): story-not-found 3', said.join('\n'));
-    ok('sameRefusal: three or more refused for one reason stop the run; two reasons, a component read, or fewer than three never do',
-      sameRefusal(['story-not-found', 'story-not-found', 'story-not-found']) === 'story-not-found' && sameRefusal(['story-not-found', 'unsaid-why', 'story-not-found', 'story-not-found']) === null
-      && sameRefusal(['faces-unserved', null, 'faces-unserved']) === null && sameRefusal(['faces-unserved', 'faces-unserved']) === null && sameRefusal([null, null, null]) === null);
+    const run = async () => { said.length = 0; console.log = (l) => said.push(l); await readSelf(at, 'acme', ['badge', 'panel', 'note', 'card'], false, { browser: true }); console.log = log; return said; };
+    index([]);
+    ok('an index with no stories is the run broken: exit 2, three in a row stop it, no refusal counted',
+      (await run()).filter((l) => /not read — .*holds no stories/.test(l)).length === 3 && said.some((l) => /three failures in a row: stopped/.test(l)) && !said.some((l) => /refused as findings/.test(l)), said.join('\n'));
+    index([['kit-other--default', 'Kit/Other']]);
+    ok('an index whose titles meet no component\'s name is the run broken, never four findings',
+      (await run()).filter((l) => /not read — .*no component's name meets any story title/.test(l)).length === 3 && said.some((l) => /three failures in a row: stopped/.test(l)), said.join('\n'));
+    // one title met (Panel, under two titles), the rest not: each a finding, refused with its kind; every one read, none stops
+    index([['kit-other--default', 'Kit/Other'], ['kit-panel--default', 'Kit/Panel'], ['kit-old-panel--default', 'Kit/Old/Panel']]);
+    ok('components refused as findings (from-code exit 3) are said with why and kind and never stop the run, however many share a kind; the refusals counted on their own line',
+      (await run()).filter((l) => /not read — .*\[refused: story-not-found\]/.test(l)).length === 4 && said.filter((l) => /no story title is named for/.test(l)).length === 3
+      && said.some((l) => /^panel: not read — .*more than one title/.test(l)) && !said.some((l) => /stopped/.test(l)) && said.at(-1) === '4 of 4 refused as findings (exit 3): story-not-found 4', said.join('\n'));
   } finally { console.log = log; process.exitCode = 0; for (const [k, v] of [['TOOLKIT_PROJECTS_ROOT', was.root], ['TOOLKIT_LOCK_DIR', was.lock]]) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 }
 console.log(`${n} passed`);

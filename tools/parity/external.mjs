@@ -654,7 +654,9 @@ export function effectiveProps(contract, overrides, api, story, fw = {}) {
     // a person's entry wins whole, save an enum's arg, values or skips: those are the exceptions, and every other
     // value is joined by its words (valueJoin), as a prop no person mapped is
     const hand = overrides && overrides[k];
-    if (hand !== undefined && !(p.type === 'enum' && p.role !== 'interaction' && hand && typeof hand === 'object' && !('fixed' in hand) && !hand.pseudo && !hand.missing)) { out[k] = hand; continue; }
+    // (and a pair same-as.mjs wrote, `{ code }` alone, of any kind: its code prop is driven as a join by rule would be)
+    const paired = hand && typeof hand === 'object' && p.role !== 'interaction' && Object.keys(hand).join() === 'code';
+    if (hand !== undefined && !paired && !(p.type === 'enum' && p.role !== 'interaction' && hand && typeof hand === 'object' && !('fixed' in hand) && !hand.pseudo && !hand.missing)) { out[k] = hand; continue; }
     const at = 'default' in p && p.type !== 'string' ? p.default : undefined;
     if (p.role === 'interaction') { out[k] = { pseudo: Object.fromEntries((p.pointer || []).filter((v) => PS[v] && PS[v] !== ':focus-visible').map((v) => [v, PS[v].slice(1)])), skip: p.values.filter((v) => v !== p.default && (v === 'focus' || !(p.pointer || []).includes(v))) }; continue; }
     // (else the one enum the story offers whose options say every design value: by the values, as the name failed)
@@ -670,7 +672,7 @@ export function effectiveProps(contract, overrides, api, story, fw = {}) {
     if (!arg) { out[k] = { fixed: at, missing: true }; continue; }
     const s = story && story[arg];
     // (a person's arg the story offers no options for, a flag that draws an enum's two values: theirs as written)
-    if (handArg && !(s && Array.isArray(s.options))) { out[k] = hand; continue; }
+    if (p.type === 'enum' && handArg && !(s && Array.isArray(s.options))) { out[k] = hand; continue; }
     if (p.type === 'enum' && s && Array.isArray(s.options)) {
       const j = valueJoin(p.values, s.options), values = { ...j.values, ...((hand && hand.values) || {}) };
       const skip = [...new Set([...((hand && hand.skip) || []), ...j.unmatched.filter((v) => !(v in values))])];
@@ -1189,16 +1191,33 @@ export async function openLibrary(label, { rebuild = false } = {}) {
   // story's argTypes are read, effectiveProps), so only the exceptions are written by hand, each with why
   // each exception owes its why, and a component whose story is not found by its name alone is refused: both are
   // findings about that component (`refusal`, from-code's exit 3), never a broken run
-  // (each with its kind, so a run can tell every component refused for one reason from findings that differ: eval readSelf)
+  // (each with its kind, which eval readSelf counts by)
   const refuse = (m, kind) => { throw Object.assign(new Error(m), { refusal: true, kind }); };
+  // a build that is not this library's is the run broken, never one finding per component (a usage error, exit 2): an
+  // index with no stories, or one whose titles meet no component's name at all (a mapping's own storyId counts as met)
+  let stories = null;
+  const storiesOf = () => {
+    if (stories) return stories;
+    const entries = JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf8')).entries || {};
+    if (!Object.values(entries).some((e) => e && e.type === 'story')) fail(`${label}: the build's index.json holds no stories (${out}): build it again`);
+    let names = {};
+    try { names = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* the folders' own names */ }
+    // (every component the snapshot holds: its index's, its mappings', and each folder with a contract)
+    const held = (() => { try { return fs.readdirSync(where.paths.components).filter((f) => fs.existsSync(path.join(where.paths.components, f, 'contract.json'))); } catch { return []; } })();
+    const folders = [...new Set([...Object.keys(names), ...project.targets.map((t) => t.folder), ...held])];
+    const met = (f) => (components[f] && components[f].story) || !/^no story title/.test(findStory((names[f] || {}).name || f, entries).refused || '');
+    if (folders.length && !folders.some(met)) fail(`${label}: no component's name meets any story title in ${out}: the build is not this library's, or the mapping must name each storyId`);
+    return (stories = entries);
+  };
   const entryOf = (folder) => {
     const said = project.targets.find((t) => t.folder === folder);
     if (said) { const unsaid = exceptionsUnsaid(said.mapping); if (unsaid.length) refuse(`${folder}: the mapping's exception(s) ${unsaid.join(', ')} say no why: write one for each in its \`why\``, 'unsaid-why'); }
     const entry = said ? { ...components[folder] } : { derived: true };
+    const entries = storiesOf();
     if (entry.story) return { ...entry, found: 'named in the mapping' };
     let name = folder;
     try { name = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components[folder].name || folder; } catch { /* the folder's own name */ }
-    const found = findStory(name, JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf8')).entries);
+    const found = findStory(name, entries);
     if (found.refused) refuse(`${folder}: ${found.refused}: name its storyId in the mapping, with why`, 'story-not-found');
     return { ...entry, story: found.id, found: found.how };
   };

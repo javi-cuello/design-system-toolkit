@@ -35,6 +35,9 @@ export function sameAs(label, folder, designProp, codeProp, why) {
   const all = JSON.parse(fs.readFileSync(pm.mappings, 'utf8'));
   if (!all[folder]) return { refused: `${folder} has no mapping in ${pm.mappings}: map its story first` };
   const had = (all[folder].props || {})[designProp];
+  // a pair over an arg the mapping already drives would leave two code props for one design prop: the person changes it
+  const drives = typeof had === 'string' ? had : had && typeof had === 'object' ? had.arg : null;
+  if (drives) return { refused: `${designProp} already drives ${drives} in ${folder}'s mapping (its arg): change that entry by hand rather than pair it again` };
   // a pair already holding values keeps them, under the new code prop; one ruled missing from the code is not now
   const { missing, ...kept } = had && typeof had === 'object' ? had : {};
   all[folder].props = { ...all[folder].props, [designProp]: { ...kept, code: codeProp } };
