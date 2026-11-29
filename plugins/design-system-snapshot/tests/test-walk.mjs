@@ -679,12 +679,12 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a collection lookup Figma never answers is given up and counted, the layer recorded without it", got !== "hung" && !("collections" in got) && vm.runInContext("unanswered", c) === 1 && vm.runInContext('missed.has("c:hang")', c), JSON.stringify(got));
 }
 
-// 2026-11-29: a flipped copy of a fill-width component that hugs on its other
-// axis was resized back to the variant's size, and a resize that changes the
-// size pins both axes to FIXED, so it never re-hugged what the boolean left.
-// The stand-in behaves as figma-fact:resize-pins-fixed-sizing says Figma does:
-// it pins only on an actual size change, and setting an axis back to AUTO
-// takes the content's size on it; a flip then hides content.
+// 2026-11-29: a flipped copy off the variant's size, or with sizing modes the
+// variant does not have, could not re-hug what the boolean left. The stand-in
+// models one reading of figma-fact:resize-pins-fixed-sizing, which is
+// unchecked: it pins only on an actual size change, and setting an axis back
+// to AUTO takes the content's size on it; a flip then hides content.
+// sizedLike sets the modes back either way, so the plugin rests on neither.
 {
   const standIn = (layoutMode, w, h, content) => ({ layoutMode, width: w, height: h, content: { ...content }, modes: { primary: "FIXED", counter: "AUTO" }, resized: 0,
     get main() { return this.layoutMode === "HORIZONTAL" ? "width" : "height"; }, get cross() { return this.layoutMode === "HORIZONTAL" ? "height" : "width"; },
