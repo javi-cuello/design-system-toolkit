@@ -1095,7 +1095,7 @@ async function readSelf(where, label, only, second = false, { changed = false, j
       } else {
         process.exitCode = 1;
         // (said in taken, so measure reports it rather than an older reading's file as current)
-        noteTaken(where.projectDir, second ? 'second' : 'self', folder, second ? (JSON.parse(firstOf(folder) || '{}').asFigma || contract) : contract, false, { failed: last.slice(0, 300) || 'no output' });
+        noteTaken(where.projectDir, second ? 'second' : 'self', folder, second ? ((() => { try { return JSON.parse(firstOf(folder)).asFigma; } catch { return null; } })() || contract) : contract, false, { failed: last.slice(0, 300) || 'no output' });
         if (++fails >= 3 && !stopped) { stopped = true; console.log('three failures in a row: stopped'); }
       }
       done();

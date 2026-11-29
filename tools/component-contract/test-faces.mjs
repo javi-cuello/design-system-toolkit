@@ -19,6 +19,8 @@ fs.mkdirSync(path.join(dir, 'type'), { recursive: true }); fs.mkdirSync(path.joi
 const sheet = (name, css) => { const f = path.join(dir, name); fs.writeFileSync(f, css); return f; };
 fs.writeFileSync(path.join(dir, 'type', 'wide.ttf'), face('Synthetic Wide', { advance: 1000 }));
 fs.writeFileSync(path.join(dir, 'type', 'subset.ttf'), face('Synthetic Subset', { advance: 1000, cover: [[0x61, 0x7a]] }));
+fs.writeFileSync(path.join(dir, 'type', 'euro.ttf'), face('Synthetic Euro', { advance: 700, cover: [[0x20ac, 0x20ac]] }));
+fs.writeFileSync(path.join(dir, 'type', 'all.ttf'), face('Synthetic All', { advance: 800, cover: [[0x20, 0xffff]] }));
 fs.writeFileSync(path.join(dir, 'type', 'broken.woff2'), 'not a font');
 fs.writeFileSync(path.join(dir, 'public', 'f', 'wide.ttf'), face('Synthetic Wide', { advance: 1000 }));
 fs.writeFileSync(path.join(base, 'outside.ttf'), face('Synthetic Wide'));
@@ -31,6 +33,7 @@ const F = projectFaces([good], at);
 const [served] = Object.keys(F.files);
 ok('each @font-face is served from beside its sheet, under fonts/ by its content, and nothing else of the sheet is taken (a Sass line comment neither)',
   Object.keys(F.files).length === 1 && /^fonts\/[0-9a-f]{16}\.ttf$/.test(served) && F.css.includes(`url("${served}")`) && !/background|local/.test(F.css) && F.files[served].equals(fs.readFileSync(path.join(dir, 'type', 'wide.ttf'))), F.css);
+ok('a Sass line comment is stripped only outside a string and a url()', /font-family: "Synthetic \/\/Name"; src: url\("fonts\//.test(projectFaces([sheet('slashes.scss', '@font-face { font-family: "Synthetic //Name"; src: url(type//wide.ttf); } // @font-face { src: local(x) }')], at).css));
 const refused = (css, name = 'r.css', opts = at) => throws(() => projectFaces([sheet(name, css)], opts));
 ok('a local() source is refused: it is a face of this machine\'s', /local\(\) source/.test(refused('@font-face { font-family: A; src: local("A"), url(type/wide.ttf); }')));
 ok('a rule with no url() source is refused', /no url\(\) source/.test(refused('@font-face { font-family: A; font-weight: 400; }')));
@@ -48,6 +51,10 @@ else {
   const more = projectFaces([sheet('more.css', [
     '@font-face { font-family: "Synthetic Broken"; src: url(type/broken.woff2) format("woff2"); }',
     '@font-face { font-family: "Synthetic Subset"; src: url(type/subset.ttf); }',
+    '@font-face { font-family: "Synthetic Euro"; src: url(type/euro.ttf); }',
+    '@font-face { font-family: "Synthetic Slant"; font-style: oblique 0deg 20deg; src: url(type/wide.ttf); }',
+    '@font-face { font-family: "Synthetic Wide Range"; font-stretch: 50% 200%; src: url(type/wide.ttf); }',
+    '@font-face { font-family: "Synthetic All"; src: url(type/all.ttf); }',
     '@font-face { font-family: "monospace"; src: url(type/wide.ttf); }'].join('\n'))], at);
   const files = { ...F.files, ...more.files, 'all.css': F.css + more.css, 'index.html': '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="all.css"></head><body><main id="stage"></main><script>window.ready = true</script></body></html>' };
   const site = await serveSite(files), browser = await launch({});
@@ -71,9 +78,23 @@ else {
       said(m, /^monospace 400 normal 100%: a generic family/, /^"Synthetic Broken" 400 normal 100%: its face did not load$/), JSON.stringify(m));
     m = await draw('<span style="font-family: \'Synthetic Subset\', sans-serif">abc€é</span><u style="text-transform: uppercase; font-family: \'Synthetic Subset\'">ab</u>');
     ok('a character the family\'s faces lack is named, as the text shows it (text-transform): it would fall through to the next face',
-      said(m, /^"Synthetic Subset" 400 normal 100%: U\+20AC "€", U\+00E9 "é", U\+0041 "A", U\+0042 "B" not in its faces, drawn by the next one$/), JSON.stringify(m));
+      said(m, /^"Synthetic Subset" 400 normal 100%: U\+20AC "€", U\+00E9 "é" not in its faces, drawn by the next one$/, /^"Synthetic Subset" 400 normal 100%: U\+0041 "A", U\+0042 "B" not in its faces/), JSON.stringify(m));
+    m = await draw('<span style="font-family: \'Synthetic Subset\'">ae\u0301</span>');
+    ok('a character and its combining mark are one cluster, measured whole: Chrome picks one face for the cluster', said(m, /U\+0065 U\+0301 "e\u0301" not in its faces/), JSON.stringify(m));
+    m = await draw('<span style="font-family: \'Synthetic Wide\'">a\u2764\ufe0f</span>');
+    ok('an emoji presentation, which the system\'s emoji font draws past every face named, the sentinels too, is named', said(m, /U\+2764 U\+FE0F "\u2764\ufe0f" drawn by the system's own face for it/), JSON.stringify(m));
+    m = await draw('<span style="font-family: \'Synthetic Subset\', \'Synthetic Euro\', sans-serif">ab€</span><b style="font-weight:400;font-family: \'Synthetic Subset\', \'Synthetic Gone\'">ab</b>');
+    ok('the stack is walked to its first generic: a character a later project face draws is the project\'s; a later family no face is served for is named', said(m, /^"Synthetic Subset" 400 normal 100%: "Synthetic Gone": no face the project serves$/), JSON.stringify(m));
+    m = await draw('<span style="font-family: \'Synthetic Slant\'; font-style: oblique 10deg">ab</span><i style="font-family: \'Synthetic Wide Range\'; font-style: normal; font-stretch: 80%">ab</i>');
+    ok('an oblique style and a stretch with no canvas keyword are refused, not measured as another (a canvas reads oblique as italic, an angle not at all)',
+      said(m, /^"Synthetic Slant" 400 oblique 10deg 100%: an oblique style, which a canvas reads as italic or drops$/, /^"Synthetic Wide Range" 400 normal 80%: a stretch canvas cannot measure$/), JSON.stringify(m));
     m = await draw('<span style="font-family:\'Synthetic Wide\'"><b style="display:contents;font-family:\'Synthetic Contents\'">x</b></span><input type="checkbox" value="on" style="font-family:\'Synthetic Box\'">');
     ok('text under display: contents is checked; a checkbox\'s value is no text', said(m, /^"Synthetic Contents" 700 normal 100%: no face/), JSON.stringify(m));
+    m = await draw('<input type="submit" style="font-family:\'Synthetic Button\'"><input type="password" value="ab" style="font-family:\'Synthetic Subset\'"><ol style="font-family:\'Synthetic All\'"><li style="font-family:\'Synthetic All\'"><span>x</span></li></ol><ul><li style="list-style-type: cjk-ideographic;font-family:\'Synthetic All\'">y</li></ul><span style="font-family:\'Synthetic All\';text-transform: full-width">z</span>');
+    // (full-width only where this Chrome applies it: one that does not draws the text as written)
+    const wide = await call(tab, () => CSS.supports('text-transform', 'full-width'));
+    ok(`a submit input's own label, a password's mask, a list marker's digits are checked; an unknown marker style is refused, and a full-width transform${wide ? '' : ' (not applied by this Chrome, so not asked)'}`,
+      said(m, /^"Synthetic All" 400 normal 100%: a cjk-ideographic list marker/, ...(wide ? [/^"Synthetic All" 400 normal 100%: text-transform full-width/] : []), /^"Synthetic Button" 400 normal 100%: no face/, /^"Synthetic Subset" 400 normal 100%: U\+2022 "•" not in its faces/), JSON.stringify(m));
     m = await draw('<style>#ph::placeholder { font-family: "Synthetic Hint" } #q::before { content: "Q"; font-family: "Synthetic Before" }</style><input id="ph" placeholder="x" style="font-family:\'Synthetic Wide\'"><span id="q" style="font-family:\'Synthetic Wide\'"></span><select style="font-family:\'Synthetic Pick\'"><option>Pick</option></select>');
     ok('a placeholder in its own ::placeholder font, a ::before string and a closed select\'s chosen option are each checked',
       said(m, /^"Synthetic Hint" 400 normal 100%: no face/, /^"Synthetic Before" 400 normal 100%: no face/, /^"Synthetic Pick" 400 normal 100%: no face/), JSON.stringify(m));
