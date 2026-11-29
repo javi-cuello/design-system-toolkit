@@ -2302,6 +2302,8 @@ ok('rootSaysWidth: a length the root declares is its own; none, a percentage, a 
   rootSaysWidth({ 'inline-size': '360px' }) && rootSaysWidth({ width: '3rem' }) && !rootSaysWidth({}) && !rootSaysWidth({ width: '100%' }) && !rootSaysWidth({ width: 'calc(100% - 8px)' }) && !rootSaysWidth({ 'inline-size': 'fit-content' }) && !rootSaysWidth({ width: 'auto' }));
 ok('rootSaysWidth: …a custom property is its own only where it resolves to a length that is no percentage; one resolving to 100%, or unresolved, is the room\'s',
   rootSaysWidth({ width: 'var(--size-card)' }, '360px') && !rootSaysWidth({ width: 'var(--size-card)' }, '100%') && !rootSaysWidth({ width: 'var(--size-card)' }, null) && !rootSaysWidth({ width: 'var(--size-card)' }));
+ok('rootSaysWidth: …a var() inside a calc() is resolved by no one, so the width is the room\'s, whatever is handed in',
+  !rootSaysWidth({ width: 'calc(var(--pct))' }) && !rootSaysWidth({ width: 'calc(var(--pct))' }, '360px') && !rootSaysWidth({ width: 'calc(var(--a) + 8px)' }) && rootSaysWidth({ width: 'calc(2rem + 8px)' }));
 ok('nameBorrowed: a name only the design gives, or a markup name the design drops, is borrowed; the markup\'s own kept is not',
   nameBorrowed('chip', 'chip/label', null, { 'chip/label': 'Label' }) && nameBorrowed('chip', 'chip/label', 'Own', { 'chip/label': null })
   && !nameBorrowed(null, 'label', 'Own', { label: 'Label' }) && !nameBorrowed('chip', 'chip/label', null, { 'chip/label': null }));

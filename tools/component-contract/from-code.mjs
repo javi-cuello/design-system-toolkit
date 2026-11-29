@@ -399,15 +399,19 @@ export function roomTaken(e, room, own = false) {
    inline-size, as css.mjs writes one; none, a percentage, a calc() with one or a keyword leaves it to the box it is
    placed in (rules.mjs sizeFromCss, read with no parent). A custom property is the root's own only where it resolves on
    the element (`resolved`, its computed value, varWidthOn) to a length that is no percentage: a token of 100% fills the
-   room like none. Tested by test-from-code.mjs. */
+   room like none. A var() inside anything else (calc(var(--pct))) is resolved by no one here, so it is the room's.
+   Tested by test-from-code.mjs. */
 export function rootSaysWidth(own, resolved = null) {
   const v = sizeFromCss('width', own, {}, { root: true }).value;
   if (v === 'fill' || v === 'hug') return false;
-  if (/^var\(/.test(v)) return typeof resolved === 'string' && /^(-?[\d.]+(px|rem|em)|0)$/.test(resolved.trim());
+  if (/var\(/.test(v)) return /^var\(/.test(v) && typeof resolved === 'string' && /^(-?[\d.]+(px|rem|em)|0)$/.test(resolved.trim());
+  // (a guard, not a reading: sizeFromCss already turns a bare percentage away, so only a calc() holding one gets here)
   return !/%/.test(v);
 }
 /* A width written as var(--name[, fallback]) resolved on the element `q` (the custom property's computed value, its own
-   var()s substituted; else the fallback); null where the page says none. Runs in the page (call's source). */
+   var()s substituted; else the fallback); null where the page says none. The fallback only matters should sizeFromCss
+   come to accept var(--x, fallback) as a length: its LENGTH takes a bare var(--x) alone today. Runs in the page (call's
+   source). */
 export function varWidthOn([q, v]) {
   const n = document.querySelector(q), m = /^var\(\s*(--[\w-]+)\s*(?:,(.*))?\)$/.exec(String(v).trim());
   if (!n || !m) return null;
