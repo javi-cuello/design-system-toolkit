@@ -28,7 +28,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { roundTrip, inWordsOf, figmaSide, heldToLibrary } from './to-figma.mjs';
-import { leftToCode, releaseOf } from './eval.mjs';
+import { leftToCode } from './eval.mjs';
 import { expand } from './layers.mjs';
 import { contracts } from './official.mjs';
 import { knownOf, seg } from './geometry.mjs';
@@ -430,12 +430,12 @@ export function mutateSpec(stored, kind, { rng: r, catalogue: cat }) {
 
 /* The browser, self and second legs: roundTrip, then what is left to code apart (`split`, the self and second legs).
    `held`: the side the reading is held to (the contract; for the second leg the first reading, with the contract's
-   invalid combinations), `contract`: the official one, for what is left to code; `tokens` and `release`, the snapshot's
-   tokens and the release that took the spec, as measure() gives gapOf them. */
-export function compareContract(held, reading, { mains = null, settings, split = false, ownSheet = true, contract = held, pointerFrom = null, tokens = null, release = null } = {}) {
+   invalid combinations), `contract`: the official one, for what is left to code; `tokens` and `spec`, the snapshot's
+   tokens and the component's stored spec, as measure() gives gapOf them. */
+export function compareContract(held, reading, { mains = null, settings, split = false, ownSheet = true, contract = held, pointerFrom = null, tokens = null, spec = null } = {}) {
   const r = roundTrip(held, reading, { mains, layoutUnit: true, whens: split, ...(pointerFrom && { pointerFrom }) });
   if (!split) return { rows: r.rows, left: [] };
-  const isLeft = leftToCode(contract, mains, settings, { ownSheet, tokens, release });
+  const isLeft = leftToCode(contract, mains, settings, { ownSheet, tokens, spec });
   return { rows: r.rows.filter((x) => !isLeft(x.at, x)), left: r.rows.filter((x) => isLeft(x.at, x)) };
 }
 /* The Figma leg: to-figma --verify's own compare (heldToLibrary), its contract rows and its geometry rows, these marked
@@ -522,7 +522,7 @@ export function runMutations(where, { sample = 10, seed = 1, legs = LEGS, kinds 
         compare = (drawn) => compareFigma(input.held, input.stored, drawn, ctx);
         apply = (kind, rr) => { const m = mutateSpec(side, kind, { rng: rr, catalogue: cat }); return m && { side: m.spec, at: m.at, places: figmaPlaces(input.stored, m.places) }; };
       } else {
-        const opts = { mains, settings: settingsOf(folder), split: leg !== 'browser', contract, tokens, release: releaseOf(tokens, (index[folder] || {}).file), ...(leg === 'second' && { ownSheet: false, pointerFrom: contract }) };
+        const opts = { mains, settings: settingsOf(folder), split: leg !== 'browser', contract, tokens, spec: read(path.join(where.paths.components, folder, 'figma.json')), ...(leg === 'second' && { ownSheet: false, pointerFrom: contract }) };
         const held = leg === 'second' ? { ...input.first, invalid: contract.invalid } : contract;
         compare = (reading) => compareContract(held, reading, opts);
         const reaches = reachesOf(held, input.reading);

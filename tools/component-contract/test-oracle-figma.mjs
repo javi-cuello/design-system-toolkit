@@ -94,6 +94,12 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
   const shown = { ...frame, boundVariables: { visible: { id: 'vb' } } };
   assert.deepEqual(restWalk(shown, ctx, 1, parent, 0).bindings, { visible: BOUND }, 'the walk side: a visibility binding is bound');
   assert.equal(restPart(shown, parent, ctx, {}).visible, BOUND, 'the contract side: visible is bound');
+  // effects all hidden: no effect from walk 0.99.1 on (or no walk stamped), the word for an earlier walk's store; one shown, the word
+  const fx = (visible) => ({ ...frame, effects: [{ type: 'DROP_SHADOW', visible, radius: 2, offset: { x: 0, y: 1 }, color: { r: 0, g: 0, b: 0, a: 0.2 } }] });
+  assert.equal(restWalk(fx(false), ctx, 1, parent, 0).effect, undefined, 'all hidden, no walk stamped: no effect');
+  assert.equal(restWalk(fx(false), { ...ctx, walk: '0.99.1' }, 1, parent, 0).effect, undefined, 'all hidden, walk 0.99.1: no effect');
+  assert.equal(restWalk(fx(false), { ...ctx, walk: '0.99.0' }, 1, parent, 0).effect, 'literal', 'all hidden, walk 0.99.0: the word, as it stored it');
+  assert.equal(restWalk(fx(true), { ...ctx, walk: '0.99.1' }, 1, parent, 0).effect, 'literal', 'one shown: the word');
   assert.equal(partOurs({ kind: 'container', visible: 'Show/Badge' }).visible, BOUND, 'the contract\'s variable name reads as bound');
   assert.equal(restPart(frame, parent, ctx, {}).visible, undefined, 'none bound, none said');
 }

@@ -355,7 +355,10 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
     if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout;
   }
   const es = styleName(ctx, n, 'effect');
-  if (es) o.effect = es; else if ((n.effects || []).length) o.effect = 'literal';
+  // (an effect with no style only where one draws, as the walk records it from 0.99.1 on; an earlier walk wrote the word
+  // for hidden ones too, so a store it took is read so; no walk stamped is the newest)
+  const shownFx = (n.effects || []).some((e) => e.visible !== false), oldFx = !!ctx.walk && !atLeast(ctx.walk, '0.99.1');
+  if (es) o.effect = es; else if (shownFx || (oldFx && (n.effects || []).length)) o.effect = 'literal';
   if ((n.effects || []).length) {
     const kinds = n.effects.filter((e) => e.visible !== false).map((e) => e.type + (e.blurType === 'PROGRESSIVE' ? '_PROGRESSIVE' : '') + ((e.type === 'INNER_SHADOW' || e.type === 'DROP_SHADOW') && e.spread ? ':spread' : ''));
     if (kinds.length) o.effects = kinds;
@@ -544,8 +547,7 @@ function diffTree(walked, stored, restRoot, t) {
 }
 const parentPath = (p) => (p.includes(' > ') ? p.slice(0, p.lastIndexOf(' > ')) : '$root');
 
-/* Whether release v is w or later (each a dotted version). Also eval.mjs gapOf's, for what a snapshot's release records. */
-export const atLeast = (v, w) => { const a = String(v).split('.').map(Number), b = w.split('.').map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; return true; };
+const atLeast = (v, w) => { const a = String(v).split('.').map(Number), b = w.split('.').map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; return true; };
 
 /* The plugin's propLinks, read off REST: which layers each property drives, hidden ones counted. From walk 0.90.0 on
    (`keys`, the set's own property keys) it also reads inside placed instances, a reference there being the set's only by

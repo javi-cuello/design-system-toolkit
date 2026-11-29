@@ -56,7 +56,7 @@ const TEXT_ALIGN = { LEFT: 'start', CENTER: 'center', RIGHT: 'end', JUSTIFIED: '
    an unbound one is the number Figma drew. Position (x, y) and the size a
    hug or fill resolves to are drawing, not intent, and are left to the
    snapshot. */
-function element(n, parent, known, up = null, axes = [], turned = false) {
+function element(n, parent, known, up = null, axes = [], turned = false, kinds = false) {
   const b = n.bindings || {};
   const e = { kind: KIND[n.type] || 'graphic' };
   if (parent) e.parent = parent;
@@ -154,10 +154,11 @@ function element(n, parent, known, up = null, axes = [], turned = false) {
   // an effect with no style, its values recorded (snapshot 0.94.0, effectLayers): its layers, each a shadow's type, offset,
   // blur, spread and colour (the colour's variable where one binds it) as an effect style's are, or a blur's radius; only
   // an older snapshot's, which recorded the word alone, stays `literal`. One with no visible effect's kind beside it
-  // (`effects`, each visible one's, recorded beside the word since 0.67.1 at the latest) has every effect hidden, which
-  // draws none: no shadow, as the reading shows (the walk records no effect there from 0.99.1)
+  // (`effects`, each visible one's, recorded beside the word since 0.33.0) in a spec a walk from 0.33.0 on took (`kinds`,
+  // recordsKinds) has every effect hidden, which draws none: no shadow, as the reading shows (the walk records no effect
+  // there from 0.99.1). One a walk before 0.33.0 took, which recorded no kinds, stays `literal`: its shadow may be real
   if (n.effect === 'literal' && Array.isArray(n.effectLayers) && n.effectLayers.length) e.shadow = { layers: n.effectLayers.map(effectOf) };
-  else if (n.effect === 'literal' && !(Array.isArray(n.effects) && n.effects.length)) { /* every effect hidden: none drawn */ }
+  else if (n.effect === 'literal' && kinds && !(Array.isArray(n.effects) && n.effects.length)) { /* every effect hidden: none drawn */ }
   else if (n.effect) e.shadow = n.effect;
   else if (n.effects && n.effects.length) e.shadow = n.effects;
   if (n.opacity != null && n.opacity !== 1) e.opacity = b.opacity ?? n.opacity;
@@ -418,14 +419,22 @@ function partConditions(rows, props) {
    the instance; one the instance fills a slot with), when ownInsides gives it back, as nothing else says where it sits. */
 const PLACE_ASIDE = new WeakMap();
 
-function flatten(list, characters = new Map(), known = [], axes = [], turned = null) {
+/* Whether a walk from 0.33.0 on took a spec: some layer of it carries a field that release or a later one records (the
+   visible effects' kinds, `effects`; corner smoothing, a mask, a text's auto resize, its place among its siblings, an
+   effect's layers). One that carries none may be older, or hold nothing those fields describe: never taken for newer. */
+const SINCE_033 = ['effects', 'smoothing', 'mask', 'textAutoResize', 'index', 'effectLayers'];
+const recordsKinds = (trees) => trees.some((t) => t.list.some(({ node }) => node && SINCE_033.some((k) => node[k] != null)));
+/* The same of a stored spec (figma.json), for eval's gapOf: a `literal` the contract keeps from one is an effect whose
+   kinds the walk recorded and whose values it did not (a walk before 0.94.0), never one it could not tell from none. */
+const kindsRecorded = (stored) => !!stored && recordsKinds(read(stored).trees);
+function flatten(list, characters = new Map(), known = [], axes = [], turned = null, kinds = false) {
   const out = {}, aside = new Map();
   PLACE_ASIDE.set(out, aside);
   const nodeAt = new Map(list.map((x) => [keyOf(x.segs), x.node])), byKey = new Map(list.map((x) => [keyOf(x.segs), x]));
   for (const { node, segs, parent, order } of list) {
     // in a box no auto layout places (nor an instance, whose own layers it are), a part is at its point in it
     const up = parent == null ? null : nodeAt.get(keyOf(parent));
-    const e = element(node, parent == null ? null : idOf(parent), known, up, axes, !!turned && turned.has(idOf(segs)));
+    const e = element(node, parent == null ? null : idOf(parent), known, up, axes, !!turned && turned.has(idOf(segs)), kinds);
     const inInstance = segs.slice(0, -1).some((_, i) => (nodeAt.get(keyOf(segs.slice(0, i + 1))) || {}).type === 'INSTANCE');
     const place = (e, inInstance) => {
       if (up && !up.layout && !inInstance && !e.absolute && node.x != null) e.absolute = boxAt(node);
@@ -645,7 +654,7 @@ function untakenPlaces(rows, flat, trees, props) {
 
 /* Each walked tree's flat anatomy, as derive() layers them and selfCheck() holds the contract to them. */
 function anatomies(trees, characters, known, L, mains = null, found = null, axes = [], figmaProps = {}, turned = null) {
-  const flat = trees.map((t) => ({ when: t.when, anatomy: flatten(t.list, characters, known, axes, turned) }));
+  const kinds = recordsKinds(trees), flat = trees.map((t) => ({ when: t.when, anatomy: flatten(t.list, characters, known, axes, turned, kinds) }));
   // a boolean only shows and hides: a layer its flipped tree shares with the variant it was flipped from is that
   // variant's, but for its place (a flip is walked from a detached instance, whose sizes are its own: a root 420 wide)
   // (its place among its siblings, and a part placed at a point its own point in that tree, flipPoint: what a boolean
@@ -1605,4 +1614,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows };
+module.exports = { kindsRecorded, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows };

@@ -468,11 +468,14 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     ok('an effect with no style, its values recorded, is its layers: a bound colour by its variable, the other bindings dropped, a blur its radius',
       JSON.stringify(s) === JSON.stringify({ layers: [{ type: 'INNER_SHADOW', x: 0, y: 1, blur: 3, spread: 2, color: 'Shadow/inner' }, { type: 'LAYER_BLUR', blur: 4 }] }), JSON.stringify(s));
     const old = { ...lit, variants: [{ ...lit.variants[0], effectLayers: undefined }] };
-    ok('…and an older snapshot\'s, the word alone, stays literal', derive(old).anatomy.root.shadow === 'literal');
-    // (a layer whose effects are all hidden, as a 0.94.0–0.99.0 walk stored it: the word, no layers and no visible kind;
-    // it draws none, so the contract says none, as a reading with none does)
-    const hidden = { ...lit, variants: [{ ...lit.variants[0], effects: undefined, effectLayers: undefined }] };
-    ok('…and one whose effects are all hidden draws no shadow', !('shadow' in derive(hidden).anatomy.root), JSON.stringify(derive(hidden).anatomy.root)); }
+    ok('…and a snapshot\'s from before 0.94.0, the word and its visible kinds with no layers, stays literal', derive(old).anatomy.root.shadow === 'literal');
+    // (a layer whose effects are all hidden, as a walk from 0.33.0 to 0.99.0 stored it: the word, no layers and no visible
+    // kind, in a spec carrying a field 0.33.0 or later records (a layer's `index`); it draws none, so the contract says
+    // none, as a reading with none does. One a walk before 0.33.0 took, no such field anywhere, keeps the word)
+    const dot = { name: 'Dot', type: 'RECTANGLE', sizing: 'FIXED/FIXED', w: 4, h: 4, x: 0, y: 0 };
+    const hidden = (child) => ({ ...lit, variants: [{ ...lit.variants[0], effects: undefined, effectLayers: undefined, children: [child] }] });
+    ok('…and one whose effects are all hidden, in a spec a walk from 0.33.0 on took, draws no shadow', !('shadow' in derive(hidden({ ...dot, index: 0 })).anatomy.root), JSON.stringify(derive(hidden({ ...dot, index: 0 })).anatomy.root));
+    ok('…and in a spec with no field from 0.33.0 on, the word stays: a walk that old recorded no kinds', derive(hidden(dot)).anatomy.root.shadow === 'literal'); }
   // corners likewise: the walk records a radius wherever it is not 0, so an instance with none where its component rounds is 0
   const round = { ...box, variants: [{ ...box.variants[0], radius: [16, 2, 2, 16] }] }, rm = mainsFrom({ Box: round });
   const shaded = { ...box, variants: [{ ...box.variants[0], effect: 'Shadows/Menu', effects: ['DROP_SHADOW'] }] }, sm = mainsFrom({ Box: shaded });

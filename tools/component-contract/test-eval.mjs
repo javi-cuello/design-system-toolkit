@@ -6,7 +6,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, releaseOf, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote } from './eval.mjs';
+import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote } from './eval.mjs';
 import { drawSettings } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
@@ -150,19 +150,22 @@ ok('a component measured since the accept is held until accepted; one that came 
   fs.writeFileSync(path.join(home, 'components', 'tip', 'contract.json'), JSON.stringify(c));
   const { visible: _v, shadow: _s, ...bare } = c.anatomy.mark;
   fs.writeFileSync(path.join(home, 'round-trip', 'self', 'from-code', 'tip.json'), JSON.stringify({ asFigma: { ...c, anatomy: { ...c.anatomy, mark: bare } } }));
-  const at = (value, plugin) => {
-    fs.writeFileSync(path.join(home, 'tokens.json'), JSON.stringify({ _meta: { sources: { f1: { plugin } } }, collections: { Flags: { modes: ['On', 'Off'], values: { On: { 'Show/Mark': value }, Off: { 'Show/Mark': value } } } } }));
-    fs.writeFileSync(path.join(home, 'index.json'), JSON.stringify({ components: { tip: { file: 'f1' } } }));
+  // (the stored spec as a walk took it: with the effect's visible kinds, a walk from 0.33.0 before 0.94.0; with none and
+  // no other field from 0.33.0 on, a walk before it, which could not tell a real effect from hidden ones)
+  const mark = (kinds) => ({ name: 'Tip', id: '1:1', props: {}, variants: [{ name: 'Tip', type: 'COMPONENT', sizing: 'FIXED/FIXED', w: 20, h: 20, children: [{ name: 'Mark', type: 'FRAME', sizing: 'FIXED/FIXED', w: 4, h: 4, x: 0, y: 0, effect: 'literal', ...(kinds && { effects: ['DROP_SHADOW'] }) }] }] });
+  const at = (value, kinds) => {
+    fs.writeFileSync(path.join(home, 'tokens.json'), JSON.stringify({ collections: { Flags: { modes: ['On', 'Off'], values: { On: { 'Show/Mark': value }, Off: { 'Show/Mark': value } } } } }));
+    fs.writeFileSync(path.join(home, 'components', 'tip', 'figma.json'), JSON.stringify(mark(kinds)));
     const x = measure({ projectDir: home, paths: { components: path.join(home, 'components'), tokens: path.join(home, 'tokens.json'), index: path.join(home, 'index.json') } }).legs.self.tip;
     return { left: x.left.map((r) => `${r.at} ${r.gap}`).sort().join(', '), rows: x.rows.map((r) => r.at).sort().join(', '), foreign: x.foreign };
   };
-  const old = at(true, '0.93.0'), now = at('yes', '0.96.0');
-  ok('measure: a boolean visibility and an unrecorded effect a release before 0.94.0 took are left to code; a string visibility and a 0.96.0 literal are rows',
+  const old = at(true, true), now = at('yes', false);
+  ok('measure: a boolean visibility and an effect whose kinds the walk recorded and not its values are left to code; a string visibility and a literal from a walk that recorded no kinds are rows',
     old.left === 'mark.shadow unrecorded-effect, mark.visible unwritten-visibility' && old.rows === '' && now.left === '' && now.rows === 'mark.shadow, mark.visible', [old, now]);
   ok('measure: another library\'s instance the markup leaves closed is counted closed', JSON.stringify(old.foreign) === '{"open":0,"closed":1}', old.foreign);
   // (a layer whose effects are all hidden, as a 0.94.0 or later walk stored it, derived and held to a reading that draws
   // no shadow: the same, no row and nothing left to code)
-  const glow = createRequire(import.meta.url)('./derive.cjs').derive({ name: 'Glow', id: '9:1', props: {}, variants: [{ name: 'Glow', type: 'COMPONENT', sizing: 'FIXED/FIXED', w: 20, h: 20, effect: 'literal' }] });
+  const glow = createRequire(import.meta.url)('./derive.cjs').derive({ name: 'Glow', id: '9:1', props: {}, variants: [{ name: 'Glow', type: 'COMPONENT', sizing: 'FIXED/FIXED', w: 20, h: 20, effect: 'literal', children: [{ name: 'Dot', type: 'RECTANGLE', sizing: 'FIXED/FIXED', w: 4, h: 4, x: 0, y: 0, index: 0 }] }] });
   fs.mkdirSync(path.join(home, 'components', 'glow'), { recursive: true });
   fs.writeFileSync(path.join(home, 'components', 'glow', 'contract.json'), JSON.stringify(glow));
   const { shadow: _drawn, ...unshaded } = glow.anatomy.root;
@@ -797,6 +800,9 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const said = []; const log = console.log; console.log = (l) => said.push(l);
   try { (await import('./eval.mjs')).report('lib', { legs: { self: { a: { rows: [], left: [f('inside-foreign')], assisted: {}, foreign: { open: 1, closed: 2 } }, b: { rows: [], assisted: {}, foreign: { open: 0, closed: 1 } }, c: { rows: [], left: [f('pointer-only-part')], assisted: {} } } } }); } finally { console.log = log; }
   ok('the headline says the weaker tier beside the same and the strict', said.some((l) => /^lib self: 1 of 3 the same; strictly 1; 2 the same apart from another library's insides; 2 the same apart from what the library holds back; measured/.test(l)), said);
+  const said2 = []; console.log = (l) => said2.push(l);
+  try { (await import('./eval.mjs')).report('bare', { legs: { self: { a: { rows: [], assisted: {}, foreign: { none: 'no library' } } } } }); } finally { console.log = log; }
+  ok('with no library, another library\'s instances are said not counted, never counted', /another library's instances not counted \(no library\)/.test(said2[0]) && !/drawn open/.test(said2[0]), said2);
   ok('the headline says each gap\'s rows and another library\'s instances drawn open and left closed, on its one line', said.length === 1 && /2 rows left to code \(inside-foreign 1, pointer-only-part 1\); another library's instances 1 drawn open, 3 left closed/.test(said[0]), said); }
 // each excuse of leftToCode is a named gap with an id
 { const c = { contract: 1, component: 'Pick', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' } },
@@ -805,19 +811,19 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   c.anatomy.picker = { kind: 'instance', parent: 'root', component: 'Menu' };
   const g = gapOf(c);
   ok('gapOf names the branch that excuses a row, and none for a difference (a slot\'s sample among them: the markup draws it)', g('picker/hint') === 'pointer-only-part' && g('menu') === null && g('slot/sample.content') === null && g('tip.radius', { library: 'mixed', drawn: null }) === 'path-radius' && g('tip.radius', { library: 'mixed', drawn: 0 }) === 'path-radius' && g('tip.radius', { library: 'mixed', drawn: 4 }) === null && g('root.width') === null
-    // (an effect with no style, its values never recorded: none drawn is the gap, one drawn stays a difference)
-    && g('tip.shadow', { library: 'literal', drawn: null }) === 'unrecorded-effect' && leftToCode(c)('tip.shadow', { library: 'literal', drawn: null }) && g('tip.shadow', { library: 'literal', drawn: 'Shadow/1' }) === null
-    // (a visibility or a token name hangs on the snapshot's tokens: with none given, no gap)
+    // (an effect with no style hangs on the stored spec, a visibility or a token name on the snapshot's tokens: with none given, no gap)
+    && g('tip.shadow', { library: 'literal', drawn: null }) === null
     && g('tip.visible', { library: 'Show/Tip', drawn: null }) === null && g('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === null
     && g('slot/sample.content', { library: 'Label', drawn: 'label' }) === null && g('tip.content', { library: 'Label', drawn: 'label' }) === null);
   // the gaps that hang on what the snapshot recorded, held to it: tokens as the snapshot's tokens.json holds them
   const tokens = (second) => ({ collections: {
     Space: { modes: ['Compact', 'Roomy'], values: { Compact: { Space025: 2, '⚠️ Space025': 2, Space050: 4 }, Roomy: { Space025: 4, '⚠️ Space025': second, Space050: 8 } } },
     Flags: { modes: ['On', 'Off'], values: { On: { 'Show/Tip': true, 'Show/Word': 'yes', 'Show/Count': 1 }, Off: { 'Show/Tip': false, 'Show/Word': 'no', 'Show/Count': 0 } } } } });
-  const same = tokens(4), apart = tokens(6), gt = (t, release = null) => gapOf(c, null, undefined, { tokens: t, release });
-  ok('an effect with no style is the gap only where the release that took the snapshot predates effectLayers (0.94.0), or is not known',
-    gt(same, '0.93.1')('tip.shadow', { library: 'literal', drawn: null }) === 'unrecorded-effect' && gt(same, null)('tip.shadow', { library: 'literal', drawn: null }) === 'unrecorded-effect'
-    && gt(same, '0.94.0')('tip.shadow', { library: 'literal', drawn: null }) === null && gt(same, '0.96.0')('tip.shadow', { library: 'literal', drawn: null }) === null && gt(same, '0.100.0')('tip.shadow', { library: 'literal', drawn: null }) === null);
+  const same = tokens(4), apart = tokens(6), gt = (t, spec = null) => gapOf(c, null, undefined, { tokens: t, spec });
+  const pick = (tip) => ({ name: 'Pick', id: '1:1', props: {}, variants: [{ name: 'Pick', type: 'COMPONENT', sizing: 'FIXED/FIXED', w: 20, h: 20, children: [{ name: 'Tip', type: 'VECTOR', w: 15, h: 9, x: 0, y: 0, effect: 'literal', ...tip }] }] });
+  ok('an effect with no style is the gap only where the spec records its visible kinds and not its values (a walk from 0.33.0 before 0.94.0); one from a walk that recorded no kinds, or none drawn otherwise, stays a difference',
+    gt(same, pick({ effects: ['DROP_SHADOW'] }))('tip.shadow', { library: 'literal', drawn: null }) === 'unrecorded-effect' && leftToCode(c, null, undefined, { spec: pick({ effects: ['DROP_SHADOW'] }) })('tip.shadow', { library: 'literal', drawn: null })
+    && gt(same, pick({ effects: ['DROP_SHADOW'] }))('tip.shadow', { library: 'literal', drawn: 'Shadow/1' }) === null && gt(same, pick({}))('tip.shadow', { library: 'literal', drawn: null }) === null);
   ok('a visibility none read back is the gap only where the snapshot holds its variable as a boolean; a string, a number or a name it lacks stays a difference',
     gt(same)('tip.visible', { library: 'Show/Tip', drawn: null }) === 'unwritten-visibility' && leftToCode(c, null, undefined, { tokens: same })('tip.visible', { library: 'Show/Tip', drawn: null })
     && gt(same)('tip.visible', { library: 'Show/Tip', drawn: 'Show/Other' }) === null && gt(same)('tip.visible', { library: 'Show/Word', drawn: null }) === null
@@ -825,9 +831,12 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('two names of one custom property are the gap only where they are one token, the same in every mode (the token build\'s dedupe); at other values, a difference',
     gt(same)('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === 'one-css-name' && leftToCode(c, null, undefined, { tokens: same })('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' })
     && gt(apart)('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === null && gt(same)('tip.layout.padding.start', { library: 'Space050', drawn: 'Space025' }) === null);
-  ok('releaseOf: the release that took a component\'s file, else the one every file was taken by, else none',
-    releaseOf({ _meta: { sources: { a: { plugin: '0.93.0' }, b: { plugin: '0.96.0' } } } }, 'a') === '0.93.0' && releaseOf({ _meta: { sources: { a: { plugin: '0.96.0' } } } }, null) === '0.96.0'
-    && releaseOf({ _meta: { sources: { a: { plugin: '0.93.0' }, b: { plugin: '0.96.0' } } } }, null) === null && releaseOf({ _meta: { sources: { a: {} } } }, 'a') === null && releaseOf({ _meta: { plugin: '0.90.0' } }, null) === '0.90.0' && releaseOf(null, null) === null);
+  // (a layer that says which collection it bound a name from is held to that holding: another library's copy the same in
+  // every mode is one token with the local one; a name the layer says it took from a collection that does not hold it, none)
+  const two = { collections: { Local: { modes: ['M'], values: { M: { Space025: 2 } } }, Remote: { remote: true, modes: ['M'], values: { M: { '⚠️ Space025': 2, Space025: 2 } } } } };
+  const sayAt = (col) => gapOf({ ...c, anatomy: { ...c.anatomy, tip: { ...c.anatomy.tip, collections: { '⚠️ Space025': col } } } }, null, undefined, { tokens: two });
+  ok('two names of one custom property, the layer saying the collection: held to that collection\'s holding',
+    sayAt('Remote')('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === 'one-css-name' && sayAt('Elsewhere')('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === null);
   // (modes only pointer states set where the row was found, roundTrip's `pointer`: the gap; modes found apart from them stay a difference)
   const cm = { ...c, variants: [...c.variants, { when: { state: 'focus' }, set: { 'root.modes': { theme: 'a' } } }] }, gm = gapOf(cm);
   ok('variable modes only a pointer state sets are left to code; any other mode row is a difference', gm('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
@@ -988,7 +997,9 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const plus = (key) => ({ ...note, anatomy: { ...rest, b: { kind: 'instance', parent: 'root', component: 'Button' }, 'b/icon/more': { kind: 'instance', parent: 'b/icon', component: 'Plus', key } } });
   ok('a part a passed swap put there is matched by its whole name, and by key where both carry one',
     G(placedWith('Filled/Check'), filled)('b/icon/check', row) === 'unexposed-override' && G(placedWith('Outlined/Check'), filled)('b/icon/check', row) === null
-    && G(plus('k1'), keyed)('b/icon/more', { library: null, drawn: { kind: 'instance', component: 'Plus' } }) === 'unexposed-override' && G(plus('k2'), keyed)('b/icon/more', { library: null, drawn: { kind: 'instance', component: 'Plus' } }) === null); }
+    && G(plus('k1'), keyed)('b/icon/more', { library: null, drawn: { kind: 'instance', component: 'Plus' } }) === 'unexposed-override' && G(plus('k2'), keyed)('b/icon/more', { library: null, drawn: { kind: 'instance', component: 'Plus' } }) === null
+    // (one-sided: the main's part carries a key, the instance none; a name is no proof: no match)
+    && G(plus(undefined), keyed)('b/icon/more', { library: null, drawn: { kind: 'instance', component: 'Plus' } }) === null); }
 ok('every gap id is met by a fixture', Object.keys(GAPS).every((g) => seenGaps.has(g)), [...Object.keys(GAPS)].filter((g) => !seenGaps.has(g)));
 
 ok('--check: only a strict count absent from accepted.json is spared; a `left` or `predicted` count absent still fails',
