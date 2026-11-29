@@ -21,6 +21,7 @@
  *   node tools/component-contract/eval.mjs --project <label> [--fields] [--check | --accept]
  *   node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [components…]
  *   node tools/component-contract/eval.mjs --project <label> --self [--twice] [components…]
+ *   node tools/component-contract/eval.mjs --project <label> --browser [--jobs N] [components…]   the browser leg read from the project's code (from-code)
  *   node tools/component-contract/eval.mjs --project <label> --causes
  *   node tools/component-contract/eval.mjs --project <label> --diff [--accept]
  *   node tools/component-contract/eval.mjs --project <label> --make-panel 30, then --panel with any of the above
@@ -621,6 +622,12 @@ const drawnMoved = (was, today) => {
   return said.length ? said.join('; ') : null;
 };
 
+/* A contract with the values a reading from code did not render (`skipped`, { prop: [values] }: from-code joinsOf) added to
+   the combinations it does not draw, so the round trip leaves them out as it leaves out the library's own invalid ones.
+   Tested by test-eval.mjs. */
+export const skippedAsInvalid = (contract, skipped) => (!skipped || !Object.keys(skipped).length ? contract
+  : { ...contract, invalid: [...(contract.invalid || []), ...Object.entries(skipped).flatMap(([k, vs]) => vs.map((v) => ({ [k]: v })))] });
+
 export function measure(where, only = [], now = {}) {
   const home = where.projectDir;
   const readings = path.join(home, 'parity', 'from-code');
@@ -665,11 +672,18 @@ export function measure(where, only = [], now = {}) {
   for (const { folder, contract } of contracts(where)) {
     if (only.length && !only.includes(folder)) continue;
     const code = read(path.join(readings, `${folder}.json`));
-    if (!code || !code.asFigma) legs.browser[folder] = { skipped: 'no reading from code (from-code.mjs has not read it)' };
+    const failedCode = ((taken.browser || {})[folder] || {}).failed;
+    if (!code || !code.asFigma) legs.browser[folder] = { skipped: failedCode ? `its read failed (${failedCode})` : 'no reading from code (eval.mjs --browser, or from-code.mjs, has not read it)' };
     // from-code fingerprints a reading from code with the contract it read against (`of`)
     // (the icons a project's code draws open, read from its reading (openedIn): there a glyph's box stays, elsewhere it
     // goes whole, to-figma's glyph; the self legs' markup draws open what foreignOpened lists)
-    else { const r = roundTrip(contract, code.asFigma, { mains, layoutUnit: true, opened: openedIn(code.asFigma, library) }), st = !code.of ? 'taken before readings were fingerprinted' : code.of !== hashOf(contract) ? 'its contract changed since' : browserMoved(code.chrome); legs.browser[folder] = { rows: r.rows, ...tagsOf(code), combinations: r.combinations, ...predicted(code), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) }; }
+    // the values the reading did not render (its mapping's skips, an axis no join reached: from-code joinsOf) are
+    // combinations not drawn, as the library's own invalid ones are: never counted as rows, and said
+    else { const lib = skippedAsInvalid(contract, code.skipped), r = roundTrip(lib, code.asFigma, { mains, layoutUnit: true, opened: openedIn(code.asFigma, library) });
+      const st = failedCode ? `its last read failed (${failedCode}): this one is older` : !code.of ? 'taken before readings were fingerprinted' : code.of !== hashOf(contract) ? 'its contract changed since' : browserMoved(code.chrome);
+      legs.browser[folder] = { rows: r.rows, ...tagsOf(code), combinations: r.combinations, ...predicted(code), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }),
+        ...(lib !== contract && { skippedCombinations: (r.invalid || 0) - (roundTrip(contract, code.asFigma, { limit: 0 }).invalid || 0) }),
+        ...((code.unmatched || []).length && { unmatched: code.unmatched }) }; }
     const own = read(path.join(selfDir, `${folder}.json`));
     const failedSelf = ((taken.self || {})[folder] || {}).failed, olderSelf = own && own.asFigma && olderCode('self', folder);
     if (!own || !own.asFigma || olderSelf) legs.self[folder] = { skipped: olderSelf || (failedSelf ? `its read failed (${failedSelf})` : 'not read from the toolkit\'s own rendering (eval.mjs --self)') };
@@ -838,6 +852,10 @@ export function report(label, { legs }, fields, byCause) {
     const fo = m.filter(([, x]) => x.foreign), foreign = fo.some(([, x]) => x.foreign.none) ? '; another library\'s instances not counted (no library)' : fo.length ? `; another library's instances ${fo.reduce((a, [, x]) => a + x.foreign.open, 0)} drawn open, ${fo.reduce((a, [, x]) => a + x.foreign.closed, 0)} left closed` : '';
     console.log(`${label} ${leg}: ${m.filter(([, x]) => isSame(x)).length} of ${all} the same; strictly ${m.length && untagged === m.length ? 'not known' : m.filter(([, x]) => isStrict(x)).length}${byRule.length ? ` (${byRule.join(', ')})` : ''}${identifiedNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length} of ${all}; ${nc} causes, ${rows.length} differing rows${m.some(([, x]) => x.left && x.left.length) ? `; ${m.reduce((a, [, x]) => a + (x.left || []).length, 0)} rows left to code (${byGap})` : ''}${foreign}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; ${old.length} stale (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
     for (const [c, x] of m) if (x.cut) console.log(`  ${c}: ${x.cut} combination(s) past the first ${x.combinations} not compared`);
+    // (the code leg's combinations its mapping did not render, never rows; the design axes no code prop was joined to)
+    const sk = m.filter(([, x]) => x.skippedCombinations), un = m.filter(([, x]) => x.unmatched);
+    if (sk.length) console.log(`  ${sk.reduce((a, [, x]) => a + x.skippedCombinations, 0)} combination(s) not rendered by the mapping, not counted (${sk.length} component(s))`);
+    for (const [c, x] of un) console.log(`  ${c}: no code prop joined to ${x.unmatched.join(', ')}`);
     if (byCause) for (const [c, k, n] of m.flatMap(([c, x]) => Object.entries(causes(x.rows, x.combinations)).map(([k, n]) => [c, k, n])).sort((a, b) => b[2] - a[2])) console.log(`  ${String(n).padStart(4)}  ${c}: ${k}`);
     if (!fields) continue;
     const by = {};
@@ -1068,37 +1086,41 @@ export function closureHashes(library, own, shared, only = []) {
    time (each its own browser), stopping after three failures in a row. Each reading is noted with the hash of what it
    was read from (selfInputs); `changed` reads only the components whose hash moved since their last reading (the second
    trip: since the first reading it goes round from, too). */
-async function readSelf(where, label, only, second = false, { changed = false, jobs = 1 } = {}) {
-  const inputs = await selfInputs(label, where, only);
+export async function readSelf(where, label, only, second = false, { changed = false, jobs = 1, browser = false } = {}) {
+  // the browser leg: the project's own code as its host renders it (from-code with no flag, written to parity/from-code),
+  // with no inputs of the toolkit's own to key it by: fingerprinted by its contract and Chrome in the reading itself
+  const inputs = browser ? {} : await selfInputs(label, where, only);
   const firstOf = (folder) => read1(path.join(where.projectDir, 'round-trip', 'self', 'from-code', `${folder}.json`));
   const read1 = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
   const keyOf = (folder) => (second ? secondKey(inputs[folder], firstOf(folder)) : inputs[folder]);
   const reader = readerCode(), chrome = chromeMajor();
   const seen = (folder) => ({ inputs: keyOf(folder), reader, chrome });
-  const taken = readTaken(where.projectDir)[second ? 'second' : 'self'] || {};
+  const leg = browser ? 'browser' : second ? 'second' : 'self';
+  const taken = readTaken(where.projectDir)[leg] || {};
   const todo = [];
   for (const { folder, contract } of contracts(where)) {
     if (only.length && !only.includes(folder)) continue;
-    const file = path.join(where.projectDir, 'round-trip', second ? 'self2' : 'self', 'from-code', `${folder}.json`);
-    if (changed && taken[folder] && taken[folder].inputs === keyOf(folder) && fs.existsSync(file)) { console.log(`${folder}: unchanged since its last reading`); continue; }
+    const file = browser ? path.join(where.projectDir, 'parity', 'from-code', `${folder}.json`) : path.join(where.projectDir, 'round-trip', second ? 'self2' : 'self', 'from-code', `${folder}.json`);
+    if (changed && !browser && taken[folder] && taken[folder].inputs === keyOf(folder) && fs.existsSync(file)) { console.log(`${folder}: unchanged since its last reading`); continue; }
     todo.push({ folder, contract });
   }
   let fails = 0, stopped = false;
   const one = ({ folder, contract }) => new Promise((done) => {
-    execFile('node', [path.join(HERE, 'from-code.mjs'), '--project', label, folder, second ? '--second' : '--self'], { encoding: 'utf8', maxBuffer: 64 << 20 }, (e, stdout, stderr) => {
+    execFile('node', [path.join(HERE, 'from-code.mjs'), '--project', label, folder, ...(browser ? [] : [second ? '--second' : '--self'])], { encoding: 'utf8', maxBuffer: 64 << 20 }, (e, stdout, stderr) => {
       const ok = !e, out = ok ? stdout : `${stdout || ''}${stderr || ''}`;
       // its own summary line, else the last line that is not a stack frame (what went wrong)
       const lines = out.trim().split('\n').reverse(), last = lines.find((l) => l.startsWith(`${folder}:`)) || lines.find((l) => !/^\s+at /.test(l) && /\w{3}/.test(l)) || '';
       console.log(`${folder}: ${ok ? last.split(' — ')[0] : `not read — ${last}`}`);
       if (ok) {
         fails = 0;
-        if (!second) noteTaken(where.projectDir, 'self', folder, contract, false, seen(folder));
+        if (browser) noteTaken(where.projectDir, 'browser', folder, contract, false, { chrome });
+        else if (!second) noteTaken(where.projectDir, 'self', folder, contract, false, seen(folder));
         // the second trip is fingerprinted with the first reading it went round from
         else { const f = firstOf(folder); if (f) noteTaken(where.projectDir, 'second', folder, JSON.parse(f).asFigma, false, seen(folder)); }
       } else {
         process.exitCode = 1;
         // (said in taken, so measure reports it rather than an older reading's file as current)
-        noteTaken(where.projectDir, second ? 'second' : 'self', folder, second ? ((() => { try { return JSON.parse(firstOf(folder)).asFigma; } catch { return null; } })() || contract) : contract, false, { failed: last.slice(0, 300) || 'no output' });
+        noteTaken(where.projectDir, leg, folder, second ? ((() => { try { return JSON.parse(firstOf(folder)).asFigma; } catch { return null; } })() || contract) : contract, false, { failed: last.slice(0, 300) || 'no output' });
         if (++fails >= 3 && !stopped) { stopped = true; console.log('three failures in a row: stopped'); }
       }
       done();
@@ -1234,6 +1256,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(await runAll(o.projects, legs, { run: stepRunner(fd), say, jobs }));
   }
   const label = opt('--project'), into = opt('--draw'), self = flag('--self'), keepUnchanged = flag('--keep-unchanged');
+  const browser = flag('--browser');
   const fields = flag('--fields'), check = flag('--check'), accept = flag('--accept'), showDiff = flag('--diff'), panel = flag('--panel'), byCause = flag('--causes'), twice = flag('--twice'), second = flag('--second');
   const makeAt = argv.indexOf('--make-panel'), makePanel = makeAt >= 0 ? argv.splice(makeAt, 2)[1] : null;
   if (makeAt >= 0 && !/^[1-9]\d*$/.test(makePanel || '')) { console.error('--make-panel takes the panel\'s size, a whole number (30)'); process.exit(2); }
@@ -1241,7 +1264,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // the comparer proven beside the headline (mutate.mjs): a sample's known changes, each leg's share caught
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
-  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff] [--check | --accept] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]'); process.exit(2); }
+  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff] [--check | --accept] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
   if (makePanel) {
@@ -1272,12 +1295,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // refuse, and the short ones say so
   { const old = staleContracts(where.paths.components, argv.length ? argv : null);
     if (old.length) { const say = `${old.length} official contract(s) are not what their specs derive now (${old.slice(0, 3).join(', ')}${old.length > 3 ? ', …' : ''}): derive.cjs changed since the store was written; run ${rewriteHint(where.paths.components)}`;
-      if (into || self || second) { console.error(say); process.exit(2); } console.log(`warning: ${say}`); } }
+      if (into || self || second || browser) { console.error(say); process.exit(2); } console.log(`warning: ${say}`); } }
   // the tokens the code is read with, as the snapshot builds them today: refused as a stale store is, for the same reason
   { const t = await staleTokens(where.repo);
-    if (t) { if (t.refuse && (into || self || second)) { console.error(t.said); process.exit(2); } console.log(`warning: ${t.said}`); } }
+    if (t) { if (t.refuse && (into || self || second || browser)) { console.error(t.said); process.exit(2); } console.log(`warning: ${t.said}`); } }
   // the long legs hold the one measuring lock, niced (tools/shared/lock.mjs); from-code, run under it, does not wait
-  if (into || self || second) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`);
+  if (into || self || second || browser) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`);
   if (into) {
     // the bridge proved fit once the lock is held (figma-audit/probe.mjs), so no other draw is using it and a draw that
     // would fail an hour in is refused in seconds; what it could not check is said
@@ -1290,7 +1313,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     for (const h of health.filter((x) => x.skipped)) console.log(`the bridge's ${h.check} check had nothing to check: ${h.said}`);
   }
   if (into) { draw(where, label, into, argv, { keepUnchanged }); process.exit(); }
-  if (self && second) { console.error('--self and --second are two runs: the first, then the second'); process.exit(2); }
+  if ([self, second, browser].filter(Boolean).length > 1) { console.error('--self, --second and --browser are each a run of their own'); process.exit(2); }
+  if (browser && (twice || opts.changed)) { console.error('--browser reads the project\'s code each time: --twice and --changed are the self leg\'s'); process.exit(2); }
+  if (browser) { await readSelf(where, label, argv, false, { ...opts, browser: true }); process.exit(); }
   if (self && twice) { process.exit(await readTwice(where, label, argv, { jobs: opts.jobs })); }
   if (self) { await readSelf(where, label, argv, false, opts); process.exit(); }
   if (second) { await readSelf(where, label, argv, true, opts); process.exit(); }

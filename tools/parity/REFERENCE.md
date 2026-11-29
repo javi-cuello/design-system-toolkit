@@ -20,7 +20,7 @@ One format for every project, keyed by Figma's own names, wherever it lives (a g
 | `page` | what puts the page in the state measured (`click`, `hover`, `press`, `fill`, `scroll`) |
 | `variants`, `waivers`, `unmeasured`, `controls`, `sample` | the governed run's own (gates) |
 
-A governed run reads what is left out as unrendered (gate 3); a comparison joins it by rule (`joinProp`, `pair.mjs`). A comparison works in the contract's ids, read through `contractEntry` and the component's bridge (`tools/component-contract/derive.cjs` `bridge`), which never inverts an id.
+A governed run reads what is left out as unrendered (gate 3); a comparison joins it by rule (`joinProp`, `pair.mjs`). A compared component needs no entry at all: its story is found by its name (`findStory`), and each design prop is joined to the story's argTypes by name, or by values alone, its values by their words or a size word's short form (`effectiveProps`, `valueJoin`). An entry holds only the exceptions (an enum's arg, a value no word joins, a skip), and each says why in its `why`, keyed by the Figma prop, `storyId`, `layers`, `state` or `page` (`exceptionsUnsaid`; a skip's own reason counts). A design axis no join reaches is listed in the reading (`unmatched`) and its other values are never rendered or counted (`skipped`). A comparison works in the contract's ids, read through `contractEntry` and the component's bridge (`tools/component-contract/derive.cjs` `bridge`), which never inverts an id.
 
 ## Modules
 

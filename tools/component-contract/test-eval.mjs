@@ -6,7 +6,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote } from './eval.mjs';
+import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf } from './eval.mjs';
 import { drawSettings } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
@@ -1055,5 +1055,32 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
     variants: [{ when: { tone: 'error' }, set: { 'st.component': 'Err' }, add: { 'st/err': { kind: 'instance', parent: 'st', component: 'Err' }, 'st/err/v': { kind: 'graphic', parent: 'st/err', background: 'C' } } }] };
   const ng = gapOf(note, (nm) => ({ Status: status })[nm] || null, undefined, { library: { Status: status, Note: note } });
   ok('…and an override inside a held one opened in one variant alone keeps its excuse at the others', ng('st/mark.with.Size', { library: 'l', drawn: 's' }) === 'unexposed-override');
+}
+// the browser leg: a value the mapping did not render is a combination not drawn, never a row; a read that failed is said
+{ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-skip-'));
+  fs.mkdirSync(path.join(home, 'components', 'tag'), { recursive: true }); fs.mkdirSync(path.join(home, 'parity', 'from-code'), { recursive: true });
+  const c = { contract: 1, component: 'Tag', props: { size: { type: 'enum', figma: 'Size', values: ['lg', 'sm'], default: 'lg' } }, anatomy: { root: { kind: 'container', background: 'C/a' } }, variants: [{ when: { size: 'sm' }, set: { 'root.background': 'C/b' } }] };
+  fs.writeFileSync(path.join(home, 'components', 'tag', 'contract.json'), JSON.stringify(c));
+  const where = { projectDir: home, paths: { components: path.join(home, 'components') } };
+  const lgOnly = { ...c, variants: [] };
+  fs.writeFileSync(path.join(home, 'parity', 'from-code', 'tag.json'), JSON.stringify({ of: hashOf(c), asFigma: lgOnly }));
+  const counted = measure(where).legs.browser.tag;
+  fs.writeFileSync(path.join(home, 'parity', 'from-code', 'tag.json'), JSON.stringify({ of: hashOf(c), asFigma: lgOnly, skipped: { size: ['sm'] }, unmatched: ['Tone'] }));
+  const left = measure(where).legs.browser.tag;
+  ok('a value the reading did not render is left out as a combination not drawn: no row, its count said, the axes no join reached kept',
+    counted.rows.length === 1 && left.rows.length === 0 && left.skippedCombinations === 1 && JSON.stringify(left.unmatched) === '["Tone"]' && skippedAsInvalid(c, {}) === c);
+  // --browser reads through from-code itself: one that cannot read the project is said failed, never an older reading as current
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-browser-')), ph = path.join(root, 'acme', 'figma-design-system');
+  fs.mkdirSync(path.join(ph, 'snapshot', 'components', 'tag'), { recursive: true });
+  fs.writeFileSync(path.join(ph, 'snapshot', 'components', 'tag', 'contract.json'), JSON.stringify(c));
+  fs.writeFileSync(path.join(ph, 'design-system-context.md'), '# acme\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n{ "libraries": {} }\n```\n');
+  const was = { root: process.env.TOOLKIT_PROJECTS_ROOT, lock: process.env.TOOLKIT_LOCK_DIR }, log = console.log, said = [];
+  process.env.TOOLKIT_PROJECTS_ROOT = root; process.env.TOOLKIT_LOCK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-browser-lock-'));
+  try {
+    const at = createRequire(import.meta.url)('../snapshot/projects.cjs').layout(null, 'acme');
+    console.log = (l) => said.push(l); await readSelf(at, 'acme', ['tag'], false, { browser: true }); console.log = log;
+    ok('--browser runs from-code on the project\'s code; a read that fails is said, and measure says the leg was not read, with why',
+      /^tag: not read — /.test(said[0] || '') && /its read failed \(/.test(measure(at).legs.browser.tag.skipped || ''), said.join('\n'));
+  } finally { console.log = log; process.exitCode = 0; for (const [k, v] of [['TOOLKIT_PROJECTS_ROOT', was.root], ['TOOLKIT_LOCK_DIR', was.lock]]) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 }
 console.log(`${n} passed`);

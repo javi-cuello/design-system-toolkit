@@ -279,6 +279,15 @@ export function contractEntry(entry, b) {
   };
 }
 
+/* What a hand-written entry overrides with no reason given: its story, each prop it joins (`axes`, `props`), its layers,
+   state and page, each owed a line in its `why` (keyed so, a prop by its Figma name). An axis whose every option is a
+   skip already says why. Tested by test-external.mjs. */
+export function exceptionsUnsaid(entry) {
+  const why = entry.why || {}, said = (k) => typeof why[k] === 'string' && why[k].trim();
+  const skipsOnly = (o) => Object.values(o || {}).every((r) => r && typeof r.skip === 'string' && r.skip.trim());
+  return [...(entry.storyId ? ['storyId'] : []), ...Object.entries(entry.axes || {}).filter(([, o]) => !skipsOnly(o)).map(([k]) => k), ...Object.keys(entry.props || {}), ...['layers', 'state', 'page'].filter((k) => k in entry)].filter((k) => !said(k));
+}
+
 /* A combination as the story's args and the pointer state to force. */
 export function argsFor(when, map) {
   const args = { ...(map.fixed || {}) };
@@ -452,6 +461,9 @@ export function joinProp(name, p, api, fw = {}) {
   const has = (k) => k && Object.prototype.hasOwnProperty.call(api, k) && fits(k);
   const byNorm = Object.keys(api).find((k) => norm(k) === norm(name) && fits(k));
   if (byNorm) return byNorm;
+  // a flag the code names as a question (isFlush for Flush, hasIcon for Icon)
+  const asked = p.type === 'boolean' && Object.keys(api).find((k) => /^(is|has)[A-Z]/.test(k) && norm(k.replace(/^(is|has)/, '')) === norm(name));
+  if (asked) return asked;
   const less = words.replace(/ text$/, '');
   const lessHit = Object.keys(api).find((k) => norm(k) === less.replace(/ /g, '') && fits(k));
   if (lessHit && lessHit !== name) return lessHit;
@@ -567,6 +579,42 @@ export function draftEntry(contract, argTypes, story) {
   return { draft: true, story, props };
 }
 
+/* A design enum's values joined to the options a story offers, by their words alone: the same words in any case and
+   any punctuation (Danger tertiary: danger--tertiary), or a size said in words against its short form (Extra large:
+   xl), the house's size scale (audit-defaults optionOrder.Size). `{ values: { design value: option }, unmatched }`:
+   a value no option says is listed, never guessed. Tested by test-external.mjs. */
+const SIZE_WORDS = { '2x small': '2xs', 'extra small': 'xs', small: 'sm', medium: 'md', large: 'lg', 'extra large': 'xl', '2x large': '2xl' };
+export function valueJoin(designValues, options) {
+  const word = (v) => String(v).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const words = (v) => String(v).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join(' ');
+  const values = {}, unmatched = [];
+  for (const v of designValues) {
+    const o = options.find((x) => word(x) === word(v)) ?? options.find((x) => word(x) === SIZE_WORDS[words(v)]);
+    if (o === undefined) unmatched.push(v); else values[v] = o;
+  }
+  return { values, unmatched };
+}
+
+/* A design component's story in a built Storybook's index (its `entries`), found by the words of its name: the name's
+   parts (`Text area - Fluid`, a folder left out: displayName) against a title's last segment, two parts run together
+   first (FluidTextArea), then one part from the last (MultiSelect before Dropdown), else the whole name; the parts
+   left over name the story within that title (`Tag - Read-only`: read-only), else its default, else its first. A
+   name that meets no title is none, never the nearest. Tested by test-external.mjs. */
+export function findStory(figmaName, entries) {
+  const titles = new Map();
+  for (const e of Object.values(entries || {})) if (e.type === 'story') { const t = storyKey(e.title.split('/').pop()); (titles.get(t) || titles.set(t, []).get(t)).push(e.id); }
+  const parts = displayName(figmaName).split(/\s+-\s+/).map(storyKey).filter(Boolean);
+  const pairs = parts.flatMap((a, i) => parts.filter((_, j) => j !== i).map((b) => [b + a, [a, b]]));
+  const singles = [...parts].reverse().map((a) => [a, [a]]);
+  for (const [key, used] of [...pairs, ...singles, [parts.join(''), parts]]) {
+    const ids = titles.get(key);
+    if (!ids) continue;
+    const rest = parts.filter((x) => !used.includes(x)).join('');
+    return ids.find((id) => rest && storyKey(id.split('--').pop()) === rest) || ids.find((id) => id.endsWith('--default')) || ids[0];
+  }
+  return null;
+}
+
 /* How each design prop is joined, compared and driven, for every component
    alike: a person's entry in the map wins (a value the code spells
    differently, a prop the rule cannot find); otherwise the rule (joinProp)
@@ -579,14 +627,28 @@ export function effectiveProps(contract, overrides, api, story, fw = {}) {
   const PS = pseudoClasses();
   const out = {};
   for (const [k, p] of Object.entries(contract.props)) {
-    if (overrides && k in overrides) { out[k] = overrides[k]; continue; }
+    // a person's entry wins whole, save an enum's arg, values or skips: those are the exceptions, and every other
+    // value is joined by its words (valueJoin), as a prop no person mapped is
+    const hand = overrides && overrides[k];
+    if (hand !== undefined && !(p.type === 'enum' && p.role !== 'interaction' && hand && typeof hand === 'object' && !('fixed' in hand) && !hand.pseudo && !hand.missing)) { out[k] = hand; continue; }
     const at = 'default' in p && p.type !== 'string' ? p.default : undefined;
     if (p.role === 'interaction') { out[k] = { pseudo: Object.fromEntries((p.pointer || []).filter((v) => PS[v] && PS[v] !== ':focus-visible').map((v) => [v, PS[v].slice(1)])), skip: p.values.filter((v) => v !== p.default && (v === 'focus' || !(p.pointer || []).includes(v))) }; continue; }
-    const arg = joinProp(p.figma || k, p, api, fw);
+    // (else the one enum the story offers whose options say every design value: by the values, as the name failed)
+    const byValues = p.type === 'enum' && Object.keys(story || {}).filter((a) => Array.isArray(story[a].options) && !valueJoin(p.values, story[a].options).unmatched.length);
+    const arg = (hand && hand.arg) || joinProp(p.figma || k, p, api, fw) || (byValues && byValues.length === 1 ? byValues[0] : null);
     if (!arg) { out[k] = { fixed: at, missing: true }; continue; }
     const s = story && story[arg];
-    const drivable = s && (p.type === 'boolean' || (p.type === 'enum' && Array.isArray(s.options) && p.values.every((v) => s.options.map(String).includes(String(v)))));
-    out[k] = drivable ? arg : { code: arg, fixed: at };
+    // (a person's arg the story offers no options for, a flag that draws an enum's two values: theirs as written)
+    if (hand && hand.arg && !(s && Array.isArray(s.options))) { out[k] = hand; continue; }
+    if (p.type === 'enum' && s && Array.isArray(s.options)) {
+      const j = valueJoin(p.values, s.options), values = { ...j.values, ...((hand && hand.values) || {}) };
+      const skip = [...new Set([...((hand && hand.skip) || []), ...j.unmatched.filter((v) => !(v in values))])];
+      // (its default said by no option: not driven, held at the story's own, as before)
+      if (skip.includes(p.default)) { out[k] = { code: arg, fixed: at }; continue; }
+      out[k] = !skip.length && p.values.every((v) => String(values[v]) === String(v)) ? arg : { arg, values, ...(skip.length && { skip }) };
+      continue;
+    }
+    out[k] = s && p.type === 'boolean' ? arg : { code: arg, fixed: at };
   }
   return out;
 }
@@ -815,7 +877,8 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
   // an element the defaults do not draw (a value text, an error message) is paired where one prop moved from
   // its default draws it: each prop the map varies, each value, once, for what is still unpaired
   const varied = Object.entries(map.props || {}).filter(([k, x]) => contract.props[k] && contract.props[k].role !== 'interaction' && !(x && typeof x === 'object' && ('fixed' in x || x.pseudo)));
-  const tries = varied.flatMap(([k]) => { const p = contract.props[k]; return (p.type === 'enum' ? p.values : p.type === 'boolean' ? [true, false] : []).filter((v) => v !== defaults[k]).map((v) => ({ ...defaults, [k]: v })); });
+  // (never a value the map skips: the story cannot draw it)
+  const tries = varied.flatMap(([k]) => { const p = contract.props[k]; return (p.type === 'enum' ? p.values : p.type === 'boolean' ? [true, false] : []).filter((v) => v !== defaults[k] && !((map.props[k] || {}).skip || []).includes(v)).map((v) => ({ ...defaults, [k]: v })); });
   // then where each variant that adds an element draws it, its props together (a logo, drawn only from size 32);
   // a value of a prop the map holds fixed is no arg, so it is looked for where the story already draws it
   // beside the default (the initials avatar next to the photo one)
@@ -1082,13 +1145,25 @@ export async function openLibrary(label, { rebuild = false } = {}) {
   const textStyle = (name) => (tokens.textStyles || []).find((s) => s.name === name);
   const effectOf = (name) => (tokens.effects || []).find((e) => e.name === name);
   const out = project.storybookOut;
-  if (rebuild) fs.rmSync(path.join(out, '.parity-hash'), { force: true });
+  if (rebuild && !P.host.dir) fs.rmSync(path.join(out, '.parity-hash'), { force: true });
   let S;
   try { S = await session(project, { app: false }); } catch (e) { fail(`${label}: ${e.message.split('\n')[0]}, so the audit and the docs site keep the last good run`); }
   const tab = await S.acquire();
   // the project's parity folder, beside its audit and site: parity's own, not the design audit's
   const show = (story, args, m) => showStory(S.PAGE, tab, story, args, m, map.mode);
-  return { where, ctx, lib, libKey: project.libKey, repo, dir: where.parity, map, tokens, value, textStyle, effectOf, out, page: S.PAGE, show, tab, valueOf, close: () => S.close() };
+  // a component's entry: the person's, else derived (its story found by its name, findStory; its props joined when its
+  // story's argTypes are read, effectiveProps), so only the exceptions are written by hand, each with why
+  const entryOf = (folder) => {
+    const said = project.targets.find((t) => t.folder === folder);
+    const entry = said ? { ...components[folder], unsaid: exceptionsUnsaid(said.mapping) } : { derived: true };
+    if (entry.story) return entry;
+    let name = folder;
+    try { name = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components[folder].name || folder; } catch { /* the folder's own name */ }
+    entry.story = findStory(name, JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf8')).entries);
+    if (!entry.story) fail(`${folder}: no story in ${label}'s Storybook is named for ${name}: name its storyId in the mapping, with why`);
+    return entry;
+  };
+  return { where, ctx, lib, libKey: project.libKey, repo, dir: where.parity, map, tokens, value, textStyle, effectOf, out, page: S.PAGE, show, tab, valueOf, entryOf, close: () => S.close() };
 }
 
 async function main() {

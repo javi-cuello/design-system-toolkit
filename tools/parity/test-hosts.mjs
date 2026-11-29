@@ -33,8 +33,12 @@ const STORY = `<!doctype html><html><body><div id="storybook-root"></div><script
   const p = new URLSearchParams(location.search);
   const globals = Object.fromEntries((p.get('globals') || '').split(';').filter(Boolean).map((g) => g.split(':')));
   if (globals.theme !== 'none') document.documentElement.setAttribute('data-theme', globals.theme);
-  const args = Object.fromEntries((p.get('args') || '').split(';').filter(Boolean).map((a) => a.split(':')).filter(([k]) => k !== 'undeclared'));
+  const args = Object.fromEntries((p.get('args') || '').split(';').filter(Boolean).map((a) => a.split(':')).filter(([k]) => k !== 'undeclared' && k !== 'dropped'));
   window.__STORYBOOK_STORY_STORE__ = { args: { argsByStoryId: { [p.get('id')]: args } } };
+  // an arg the address drops though the story declares it (a union a docgen left untyped), which its channel takes
+  const heard = {};
+  window.__STORYBOOK_PREVIEW__ = { currentRender: { id: p.get('id'), story: { argTypes: { dropped: { options: ['a', 'b'] } } } }, storyStoreValue: { args: { get: () => args } },
+    channel: { on: (e, f) => { heard[e] = f; }, off: () => {}, emit: (e, x) => { Object.assign(args, x.updatedArgs); setTimeout(() => heard.storyRendered && heard.storyRendered(), 10); } } };
   setTimeout(() => { document.getElementById('storybook-root').innerHTML = '<button class="b">' + (args.label || 'x') + '</button>'; document.body.classList.add('sb-show-main'); }, 50);
 </script></body></html>`;
 const APP = (body) => `<!doctype html><html><head><style>@media (prefers-color-scheme: dark) { main { color: rgb(1, 2, 3) } }</style></head><body><main class="shell">${body}</main></body></html>`;
@@ -142,6 +146,8 @@ try {
   await S.open(tab, { storyId: 's--rest', args: { label: 'Again' }, tier: 'Light' });
   ok('the next variant of the same story is THIS page, not the last one', (await tab.evaluate(`document.querySelector('.b').textContent`)) === 'Again');
   ok('an arg the story dropped is refused by name', await refused(S.open(tab, { storyId: 's--rest', args: { undeclared: 'x' }, tier: 'Dark' }), /undeclared asked "x", got undefined/));
+  await S.open(tab, { storyId: 's--rest', args: { dropped: 'b' }, tier: 'Dark' });
+  ok('an arg the address drops but the story declares is given through its channel, as its own control gives it, and read back', (await tab.evaluate(`JSON.stringify(window.__STORYBOOK_PREVIEW__.storyStoreValue.args.get())`)) === '{"dropped":"b"}');
   ok('a page that did not take the tier is refused', await refused(S.open(tab, { storyId: 's--rest', tier: 'None' }), /tier not applied/));
   {
     const tag = (p) => p.then(() => null, (e) => !!e.refused);

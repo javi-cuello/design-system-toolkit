@@ -1291,6 +1291,47 @@ export function dropOwnGlyph(id, e, variants, mains) {
   }
 }
 
+/* An enum the mapping joins to a design enum (`joins`, design key to its arg, or `{ arg, values }` where the code spells
+   a value otherwise: external.mjs effectiveProps) under the design's name and values: each code value the design value
+   joined to it, in the prop and every variant's `when`, a code value no design value is joined to kept as the code's.
+   The round trip pairs props by their design names and values by their words, so a library that says lg for Large
+   compared as a prop the design lacks. A prop already named, or the pointer state, is left. Changes `reading` in place.
+   Tested by test-from-code.mjs. */
+export function joinedValues(reading, design, joins = {}) {
+  for (const [dk, j] of Object.entries(joins || {})) {
+    const q = design[dk], arg = typeof j === 'string' ? j : j && j.arg;
+    if (!q || q.type !== 'enum' || q.role === 'interaction' || !arg) continue;
+    const [ck, p] = Object.entries(reading.props).find(([, x]) => x.type === 'enum' && x.code === arg && !x.figma && x.role !== 'interaction') || [];
+    if (!p) continue;
+    const back = {};
+    for (const v of q.values) { const cv = typeof j === 'string' || !j.values || !(v in j.values) ? v : j.values[v]; if (cv !== undefined && !(String(cv) in back)) back[String(cv)] = v; }
+    const to = (x) => back[String(x)] ?? x;
+    p.values = p.values.map(to); p.default = to(p.default); p.figma = q.figma || dk;
+    for (const v of reading.variants || []) if (v.when && ck in v.when) v.when[ck] = to(v.when[ck]);
+  }
+  return reading;
+}
+
+/* What a compared library's reading says of its joins: `joins` (design key to arg, or `{ arg, values, skip }`), `unmatched`
+   (each design axis no code prop was joined to, by its Figma name: listed, never guessed), `skipped` ({ design key:
+   [values] }, the values no combination renders: a skip the mapping or the join made, every value but the default of an
+   axis unmatched or not driven, and the states the reading did not force), `derived` where no person wrote the entry, and
+   the exceptions that say no why (`unsaid`). Tested by test-from-code.mjs. */
+export function joinsOf(design, joins = {}, reading = { props: {} }, entry = {}) {
+  const unmatched = [], skipped = {}, word = (v) => String(v).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const forced = new Set(Object.values(reading.props || {}).filter((x) => x.role === 'interaction').flatMap((x) => x.values.map(word)));
+  for (const [k, p] of Object.entries(design.props || {})) {
+    if (p.type !== 'enum' && p.type !== 'boolean') continue;
+    const j = joins[k], off = (p.type === 'boolean' ? [true, false] : p.values).filter((v) => v !== p.default);
+    const none = !j || (typeof j === 'object' && j.missing);
+    if (none) unmatched.push(p.figma || k);
+    const left = p.role === 'interaction' ? off.filter((v) => !forced.has(word(v)))
+      : none || (typeof j === 'object' && !j.arg && !j.pseudo) ? off : (typeof j === 'object' && j.skip) || [];
+    if (left.length) skipped[k] = left;
+  }
+  return { joins, unmatched, skipped, ...(entry.derived && { derived: true }), ...((entry.unsaid || []).length && { unsaid: entry.unsaid }) };
+}
+
 /* An enum's design name from the code's mapping (tools/parity/REFERENCE.md, The mapping format: `axes`, keyed by the
    design's prop name; to-markup's toParity writes it): the one axis whose options move that prop's arg alone, a
    pointer state's pseudo-class beside it; a prop already named, or one two axes move, keeps its own. Tested by
@@ -1985,8 +2026,10 @@ async function codeOnlySource(label, name, rebuild) {
 async function comparedSource(label, name, rebuild) {
   const X = await import('../parity/external.mjs');
   const L = await X.openLibrary(label, { rebuild });
-  const m0 = L.map.components[name];
-  if (!m0) { L.close(); throw Object.assign(new Error(`${name}: not in ${label}'s parity mappings`), { usage: true }); }
+  // the person's entry, else one derived from the story found by the component's name (external.mjs entryOf)
+  let m0;
+  try { m0 = L.entryOf(name); } catch (e) { L.close(); throw e; }
+  for (const k of m0.unsaid || []) console.log(`${name}: the mapping's exception ${k} says no why (its \`why\`)`);
   const src = {
     label, tab: L.tab, lib: L.lib, repo: L.repo, out: L.dir, mode: L.map.mode, tokens: L.tokens, value: L.value, textStyle: L.textStyle,
     components: L.where.paths.components, story: m0.story, container: '#storybook-root', m: m0, pseudoOf: {}, root: null,
@@ -1999,7 +2042,12 @@ async function comparedSource(label, name, rebuild) {
       await forceAt(L.tab, src.pseudoOf[__state]);
     },
     api: () => L.page.api(L.tab),
-    async elements(figma) { return (await X.pairedElements(L.tab, L.show, figma, src.m, L.value, L.textStyle, false, undefined, undefined, L.lib.frameworkProfile.instance || null)).elements; },
+    // (paired under the joins as the story declares them, effectiveProps: a derived entry names no prop of its own)
+    async elements(figma) {
+      await L.show(src.story, {}, src.m);
+      const m = { ...src.m, props: X.propsSide(L.repo, L.lib, figma, src.m, (await L.page.api(L.tab)).argTypes).map.props };
+      return (await X.pairedElements(L.tab, L.show, figma, m, L.value, L.textStyle, false, undefined, undefined, L.lib.frameworkProfile.instance || null)).elements;
+    },
     joins(figma, argTypes) { const side = X.propsSide(L.repo, L.lib, figma, src.m, argTypes); return side; },
     argsOf(all, m) { return X.argsFor(all, m).args; },
     close: () => L.close(),
@@ -2976,7 +3024,10 @@ async function main() {
     // of it, a switch's track beside its thumb); none, the first paired element
     const own = !L.root && L.instanceOf(ownName);
     const ownRoot = L.root ? `${L.container} ${L.root}` : own && await call(L.tab, (sel) => !!document.querySelector(sel), `${L.container} .${own}`) ? `${L.container} .${own}` : null;
-    const rootSel = ownRoot || Object.values(m.elements)[0].selector;
+    const firstPaired = Object.values(m.elements || {})[0];
+    if (!ownRoot && !firstPaired) throw Object.assign(new Error(`${name}: no element of the story was paired with the design's, and the mapping names none: name its root layer's element in the mapping's \`layers\``), { usage: true });
+    // (a mapped layer given as a bare selector, as the mapping format allows, is that element)
+    const rootSel = ownRoot || (typeof firstPaired === 'string' ? firstPaired : firstPaired.selector);
     // pointer states are forced on the component itself, where the mapping names no element that takes them
     for (const at of Object.values(L.pseudoOf)) if (!at.on) at.on = rootSel;
     // a governed mapping states which element is which Figma layer: those take Figma's ids; a compared
@@ -4077,7 +4128,7 @@ async function main() {
       const fDefaults = variantDefaults(figma);
       for (const [k, p] of Object.entries(figma.props)) {
         if (p.role === 'interaction' || !(k in (m.props || {}))) continue;
-        for (const v of p.type === 'enum' ? p.values : p.type === 'boolean' ? [true, false] : []) if (v !== p.default) whens.push({ [k]: v });
+        for (const v of p.type === 'enum' ? p.values : p.type === 'boolean' ? [true, false] : []) if (v !== p.default && !(((m.props[k] || {}).skip) || []).includes(v)) whens.push({ [k]: v });
       }
       const value = (t) => (typeof t === 'string' ? L.value(t) : t);
       for (const when of whens) {
@@ -4531,6 +4582,13 @@ async function main() {
     for (const v of fromCode.variants) for (const k of Object.keys(v.set || {})) if (k.endsWith('.overlap')) delete v.set[k];
     // in the house's Figma conventions; its props against Figma's as the code audit judges them (one comparison, compareProps)
     // (the layers a placed component does not have, the design's own: their place kept, statedIn)
+    // a compared library's enums under the design's names and values, as its joins say them (governed or compared: the
+    // round trip pairs props by design name and value words)
+    if (figmaContract) {
+      A.take('joined-values', fromCode, () => {
+      joinedValues(fromCode, figmaContract.props, (side.map || {}).props);
+      });
+    }
     const shaped = asFigma(fromCode, { axisOrder: (L.lib.tokens && L.lib.tokens.axisOrder) || [], foreign: foreignIds, added: addedIn(fromCode, mainOf) });
     // a prop the design has under no key or name is the code's alone (the contract editor's "Exists in: Code only"):
     // the drawing leaves it out, as Figma has no such property
@@ -4564,7 +4622,10 @@ async function main() {
       unread: 0, selfCheck: bad.length ? { notRebuilt: bad } : heldOut ? `every render rebuilt, ${heldOut} combination(s) of four props or more among them, each read: ${heldOut - fourLayers} rebuilt by the layers, ${fourLayers} kept as layers of their own, each from one read` : 'every render rebuilt, but fewer than four props vary: nothing was left unread to check the layers against',
       ...(notes.length && { notes }), ties, compare, propsCompare, structure, renamed: shaped.renamed,
       // (every field taken from the design, by rule: eval.mjs counts a component holding one the same only as assisted)
-      assisted: A.out(), declared: [...declared].sort(), contract: fromCode, asFigma: shaped.contract };
+      assisted: A.out(), declared: [...declared].sort(), contract: fromCode, asFigma: shaped.contract,
+      // (a compared library's joins as read, the person's exceptions among them; each design prop no join reached, listed and
+      // never guessed; and every design value not rendered, by prop: eval.mjs leaves those combinations uncounted)
+      ...(figmaContract && !L.governed && joinsOf(figmaContract, (side.map || {}).props, fromCode, L.m || {})) };
     const out = path.join(L.out, 'from-code', `${name}.json`);
     fs.mkdirSync(path.dirname(out), { recursive: true });
     // the same code reads back to the same file: a run that found nothing new leaves it as it was

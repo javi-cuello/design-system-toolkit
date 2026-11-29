@@ -2,7 +2,7 @@
 // tools/parity/external.mjs: the code audit's pure parts.
 import assert from 'node:assert/strict';
 import { parseColour as rgba } from './values.mjs';
-import { gotTokenOf, wholeVars, judge, expected, combinations, argsFor, group, where, compareProps, frameworkProps, draftEntry, joinProp, suspectMappings, tokenWords, cssShadows, shadowKey, compareTokens, readApi, elementIn, winning, invisibleBorder, storyKey, componentKey, insideAudited, contractEntry, varChain } from './external.mjs';
+import { gotTokenOf, wholeVars, judge, expected, combinations, argsFor, group, where, compareProps, frameworkProps, draftEntry, joinProp, suspectMappings, tokenWords, cssShadows, shadowKey, compareTokens, readApi, elementIn, winning, invisibleBorder, storyKey, componentKey, insideAudited, contractEntry, varChain, valueJoin, findStory, effectiveProps, exceptionsUnsaid } from './external.mjs';
 
 import { readFileSync } from 'node:fs';
 import { fieldsFor } from './pair.mjs';
@@ -334,4 +334,31 @@ ok('a box-shadow that adds a ring to an effect style lists that style as a whole
   const kc = shownFailed(new Error('waited 15s for the first element'), anatomy, elements, c);
   ok('…any other is every element the design draws there missing', kc === 'missing' && c.seen.root.missing === 1 && c.seen.label.missing === 1 && !c.stopped.length); }
 ok('a code value one token holds is that token; several, the tie listed whole, never the first taken', JSON.stringify(gotTokenOf(['A'])) === '{"gotToken":"A"}' && JSON.stringify(gotTokenOf(['A', 'B'])) === '{"gotTie":["A","B"]}' && JSON.stringify(gotTokenOf([])) === '{}');
+// a derived mapping: a design enum's values joined to a story's options by their words, a size by its short form; what
+// no option says is listed, never guessed
+{ const j = valueJoin(['primary', 'danger-tertiary', 'danger-primary', 'extra-large', 'medium'], ['primary', 'danger--tertiary', 'danger', 'xl', 'md']);
+  ok('valueJoin: the same words in any punctuation, a size word to its short form, the rest unmatched',
+    JSON.stringify(j.values) === '{"primary":"primary","danger-tertiary":"danger--tertiary","extra-large":"xl","medium":"md"}' && JSON.stringify(j.unmatched) === '["danger-primary"]'); }
+{ const entries = Object.fromEntries(['components-tag--read-only', 'components-tag--dismissible', 'components-textarea--default', 'components-fluid-components-fluidtextarea--default', 'components-dropdown--default', 'components-multiselect--default', 'components-notifications-inline--default']
+    .map((id) => [id, { type: 'story', id, title: { tag: 'Components/Tag', textarea: 'Components/TextArea', 'fluid-components-fluidtextarea': 'Components/Fluid Components/FluidTextArea', dropdown: 'Components/Dropdown', multiselect: 'Components/MultiSelect', 'notifications-inline': 'Components/Notifications/Inline' }[id.slice(11).split('--')[0]] }]));
+  ok('findStory: the parts left over name the story; two parts run together first; the last part before the first; a folder left out; none, never the nearest',
+    findStory('Tag - Read-only', entries) === 'components-tag--read-only' && findStory('Text area - Fluid', entries) === 'components-fluid-components-fluidtextarea--default'
+    && findStory('Text area', entries) === 'components-textarea--default' && findStory('Dropdown - Multi-select - Default', entries) === 'components-multiselect--default'
+    && findStory('Forms/Notification - Inline', entries) === 'components-notifications-inline--default' && findStory('Accordion item', entries) === null); }
+{ const contract = { props: { style: { type: 'enum', figma: 'Style', values: ['primary', 'ghost', 'danger-primary'], default: 'primary' }, size: { type: 'enum', figma: 'Size', values: ['large', 'medium', 'expressive'], default: 'large' },
+    flush: { type: 'boolean', figma: 'Flush', default: false }, showLabel: { type: 'boolean', figma: 'Show label', default: true }, tone: { type: 'enum', figma: 'Tone', values: ['a', 'b'], default: 'a' } } };
+  const story = { kind: { options: ['primary', 'ghost', 'danger'] }, size: { options: ['md', 'lg'] }, isFlush: { control: 'boolean' }, hue: { options: ['a', 'b', 'c'] } };
+  const api = Object.fromEntries(Object.keys(story).map((k) => [k, {}]));
+  const derived = effectiveProps(contract, {}, api, story);
+  ok('effectiveProps derives a join by name with its values by words, a flag asked as a question, an enum by its values alone; the unmatched listed as missing and skipped',
+    JSON.stringify(derived.size) === '{"arg":"size","values":{"large":"lg","medium":"md"},"skip":["expressive"]}' && derived.flush === 'isFlush' && derived.tone === 'hue'
+    && derived.showLabel.missing === true && derived.style.missing === true);
+  const excepted = effectiveProps(contract, { style: { arg: 'kind', values: { 'danger-primary': 'danger' } } }, api, story);
+  ok('a hand exception names only what differs (an arg, a value no word joins, a skip); every other value is still joined by its words; a flag drawing an enum is theirs as written',
+    JSON.stringify(excepted.style) === '{"arg":"kind","values":{"primary":"primary","ghost":"ghost","danger-primary":"danger"}}'
+    && JSON.stringify(effectiveProps(contract, { size: { skip: ['medium'] } }, api, story).size) === '{"arg":"size","values":{"large":"lg","medium":"md"},"skip":["medium","expressive"]}'
+    && JSON.stringify(effectiveProps(contract, { tone: { arg: 'flag', values: { a: false, b: true } } }, { ...api, flag: {} }, { ...story, flag: { control: 'boolean' } }).tone) === '{"arg":"flag","values":{"a":false,"b":true}}'); }
+ok('an exception owes its why: each override with none is named; an axis of skips already says why',
+  JSON.stringify(exceptionsUnsaid({ storyId: 's', axes: { Style: { 'Danger primary': { kind: 'danger' } }, Type: { 'Icon only': { skip: 'another story' } } }, layers: {}, why: { storyId: 'its name meets no title' } })) === '["Style","layers"]'
+  && exceptionsUnsaid({ axes: { Style: { A: { kind: 'a' } } }, why: { Style: 'the code says danger for Danger primary' } }).length === 0);
 console.log(`${n}/${n} passed`);

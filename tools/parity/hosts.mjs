@@ -216,7 +216,30 @@ export function storybook({ base, themeGlobal, frameGlobal }) {
         const applied = await tab.evaluate(`JSON.stringify((window.__STORYBOOK_STORY_STORE__.args.argsByStoryId || {})[${JSON.stringify(storyId)}] || null)`);
         const got = applied ? JSON.parse(applied) : null;
         if (!got) throw new Error('could not read back the args Storybook applied');
-        const missed = Object.entries(args).filter(([k, v]) => String(got[k]) !== String(v) && !(v == null && got[k] == null));
+        let missed = Object.entries(args).filter(([k, v]) => String(got[k]) !== String(v) && !(v == null && got[k] == null));
+        /* Storybook also drops a URL arg whose declared type it cannot check a word against (a union whose
+           values a docgen left as `custom`), though the story declares it and its control offers the value: such
+           an arg is given through Storybook's channel, as its own controls give it, each to the option its
+           control offers by that word, and read back the same way. */
+        if (missed.length) {
+          const retried = await tab.evaluate(`(async () => {
+            const p = window.__STORYBOOK_PREVIEW__, r = p && p.currentRender;
+            if (!r || !r.story || !p.channel) return null;
+            const want = {};
+            for (const [k, v] of ${JSON.stringify(missed)}) {
+              const t = r.story.argTypes[k];
+              if (!t) return null;
+              want[k] = t.options && t.options.length ? t.options.find((o) => String(o) === String(v)) : v;
+              if (want[k] === undefined && v != null) return null;
+            }
+            const drew = new Promise((res) => { const f = () => { p.channel.off('storyRendered', f); res(true); }; p.channel.on('storyRendered', f); setTimeout(() => res(false), 5000); });
+            p.channel.emit('updateStoryArgs', { storyId: r.id, updatedArgs: want });
+            if (!await drew || !document.body.classList.contains('sb-show-main')) return null;
+            return JSON.stringify(p.storyStoreValue.args.get(r.id) || null);
+          })()`);
+          if (retried) { const now = JSON.parse(retried) || {}; missed = missed.filter(([k, v]) => String(now[k]) !== String(v) && !(v == null && now[k] == null)); }
+          if (!missed.length) await settle(tab, { root: '#storybook-root', keepFocus });
+        }
         // a refusal, not a failure to draw: the story did not take what it was given, which the caller reports as such
         if (missed.length) throw Object.assign(new Error(`arg(s) did not reach the story — declare them in the story's argTypes: ${missed.map(([k, v]) => `${k} asked ${JSON.stringify(v)}, got ${JSON.stringify(got[k])}`).join('; ')}`), { refused: true });
       }
