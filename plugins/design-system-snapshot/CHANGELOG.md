@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.99.0] - 2026-11-29
+### Changed
+- **A font measure the timeout cuts is counted** in `tokens._meta.lineHeightsTimedOut`, beside each style's `lineHeightTimedOut`, and tools/snapshot's store refuses a library snapshot holding any, nothing written, as it refuses one with a lookup unanswered: the fallback's value is not one a run that measures in time would give.
+
 ## [0.98.0] - 2026-11-29
 ### Changed
 - **A component import Figma leaves unanswered is a lookup given up on** (`answered`, 5 s): counted in `tokens._meta.variablesUnanswered` with the variables and collections, so the store refuses the snapshot rather than keep a slot's preferred name as a null it cannot tell from a key that names nothing. tools/snapshot's store now refuses any library snapshot whose count is not zero, nothing written.

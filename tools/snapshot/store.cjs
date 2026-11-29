@@ -1064,6 +1064,10 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   // snapshot that is answered would read as the library changing. Refused, nothing written.
   const unanswered = p.tokens._meta.variablesUnanswered;
   if (unanswered) return { lines: [], refused: `${unanswered} lookup(s) of a library variable, collection or component went unanswered in Figma, so nothing was written: the snapshot would store their bindings unbound. Snapshot again once Figma has loaded the libraries the file uses.` };
+  // and an Auto line height whose font measure was cut (the plugin's lineHeightsTimedOut): its value is a fallback another
+  // run that measures in time would not give
+  const cut = p.tokens._meta.lineHeightsTimedOut;
+  if (cut) return { lines: [], refused: `${cut} text style(s) had their Auto line height cut short while Figma loaded the font, so nothing was written: the value would be a fallback, not the font's. Snapshot again once Figma has the fonts loaded.` };
   /*
    * A file has two ids and either one identifies it (snapshot-standard 2): a
    * plugin before 0.67.0 run from the UI had no `fileKey` and sent the document id; one run

@@ -551,11 +551,13 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
       getLocalTextStylesAsync: async () => [styleOf(id)], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
     // (cutNow: the font's 4 s wait elapses at once; every other wait is real)
     const t = await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout: (f, ms) => (cutNow && ms === 4000 ? (f(), 0) : setTimeout(f, ms)), clearTimeout }));
-    return t.textStyles[0];
+    return t;
   };
-  const cut = await run(() => new Promise(() => {}), "S:c", true);
+  const cutT = await run(() => new Promise(() => {}), "S:c", true), cut = cutT.textStyles[0];
   ok("a font measure the timeout cuts falls back and says it was cut", cut.lineHeightTimedOut === true && cut.lineHeightSource !== "measured", JSON.stringify(cut));
-  const off = await run(async () => { throw new Error("no font"); }, "S:d");
+  ok("…and the tokens count it, for the store to refuse", cutT._meta.lineHeightsTimedOut === 1);
+  const offT = await run(async () => { throw new Error("no font"); }, "S:d"), off = offT.textStyles[0];
+  ok("…none cut, none counted", !("lineHeightsTimedOut" in offT._meta));
   ok("…a font that will not load takes the text drawn in the style, said drawn, and nothing was cut", off.lineHeightSource === "drawn" && off.lineHeight === +(22 / 16).toFixed(4) && !off.lineHeightTimedOut, JSON.stringify(off));
 }
 

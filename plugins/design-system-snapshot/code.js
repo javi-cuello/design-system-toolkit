@@ -1,4 +1,4 @@
-// Design system snapshot — v0.98.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.99.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -932,6 +932,9 @@ async function collectTokens() {
       // file's — so sending one from here would be a second answer.
       collectionCounts: collectionCounts,
       lineHeightNote: 'AUTO line heights replaced with ratios measured from rendered single-line text nodes; CSS normal does not match Figma AUTO.',
+      // the Auto line heights whose font measure the 4 s timeout cut (each says `lineHeightTimedOut`): the store refuses a
+      // snapshot holding any, as it refuses one with a lookup unanswered
+      ...(textStyles.some((x) => x.lineHeightTimedOut) && { lineHeightsTimedOut: textStyles.filter((x) => x.lineHeightTimedOut).length }),
       // The page list in the file's order: category headers (`🔷 INPUTS`),
       // dividers (`---`) and component pages, so a reader can group
       // components the way the file does (figma-standard rule 11).
@@ -962,7 +965,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.98.0';
+const VERSION = '0.99.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

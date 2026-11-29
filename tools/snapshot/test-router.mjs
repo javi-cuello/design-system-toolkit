@@ -809,6 +809,22 @@ test('a snapshot with a lookup Figma left unanswered is refused, and nothing is 
   assert.equal(fs.existsSync(path.join(made[0].repo, 'tokens.json')), false, 'and nothing was written');
 });
 
+test('a snapshot with a font measure cut short is refused; a refused snapshot leaves what is stored as it was, byte for byte', async () => {
+  const { projectsDir, made } = two();
+  const files = (dir) => fs.readdirSync(dir, { recursive: true }).filter((f) => !/log/i.test(f) && fs.statSync(path.join(dir, f)).isFile()).sort().map((f) => [f, fs.readFileSync(path.join(dir, f), 'base64')]);
+  await serving(projectsDir, async ({ post }) => {
+    assert.equal((await post('/library', lib('IDA'))).status, 200);
+    const before = JSON.stringify(files(made[0].repo));
+    assert.ok(before.includes('tokens.json'), 'a first snapshot is stored');
+    const meta = (extra) => ({ tokens: { _meta: { file: 'UI library', fileId: 'IDA', snapshot: '2026-09-19', ...extra } } });
+    const cut = await post('/library', lib('IDA', meta({ lineHeightsTimedOut: 1 })));
+    assert.equal(cut.status, 409);
+    assert.match(await cut.text(), /1 text style\(s\) had their Auto line height cut short.*nothing was written/);
+    assert.equal((await post('/library', lib('IDA', meta({ variablesUnanswered: 1 })))).status, 409);
+    assert.equal(JSON.stringify(files(made[0].repo)), before, 'neither refusal changed a stored byte');
+  });
+});
+
 test('DESIGN-ONLY: a project with no repo is stored in its own toolkit folder, and a second file merges', async () => {
   const { projectsDir } = world([]);
   const docDir = path.join(projectsDir, 'studio');

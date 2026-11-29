@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.6] - 2026-11-29
+### Changed
+- Carries snapshot 0.99.0: a font measure the timeout cuts is counted in `tokens._meta.lineHeightsTimedOut`.
+
 ## [0.17.5] - 2026-11-29
 ### Changed
 - Carries snapshot 0.98.0: an Auto line height says where it came from (`drawn` where the font will not load, `lineHeightTimedOut` where the measure was cut), and a component import Figma leaves unanswered is counted with the lookups given up on.
