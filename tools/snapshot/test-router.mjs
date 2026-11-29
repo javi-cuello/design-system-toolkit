@@ -1495,9 +1495,13 @@ test('a change is graded per audience: what loses a consumer\'s work is major fo
   assert.equal(only(T(tokens({ textStyles: [] }))), 'style-removed');
   assert.equal(only(T(tokens({ textStyles: [{ name: 'Body/md', fontSize: 16, lineHeight: 24 }] }))), 'style-renamed');
   g = T(tokens({ textStyles: [{ name: 'Body', fontSize: 16, lineHeight: 20 }] })); assert.equal(only(g), 'style-changed'); assert.match(g.minor[0], /lineHeight 24 → 20/);
-  // a style's case and decoration recorded for the first time, at their defaults, change nothing; another case does
+  // a style's case and decoration recorded for the first time are unknown before, whatever they are: no change, and a
+  // rename with one side unrecorded is still a rename; recorded on both sides, a change is one
   assert.equal(T(tokens({ textStyles: [{ name: 'Body', fontSize: 16, lineHeight: 24, textCase: 'ORIGINAL', textDecoration: 'NONE' }] })).level, null);
-  assert.match(T(tokens({ textStyles: [{ name: 'Body', fontSize: 16, lineHeight: 24, textCase: 'UPPER', textDecoration: 'NONE' }] })).minor[0], /textCase ORIGINAL → UPPER/);
+  assert.equal(T(tokens({ textStyles: [{ name: 'Body', fontSize: 16, lineHeight: 24, textCase: 'UPPER' }] })).level, null);
+  assert.equal(only(T(tokens({ textStyles: [{ name: 'Body/md', fontSize: 16, lineHeight: 24, textCase: 'UPPER' }] }))), 'style-renamed');
+  { const was = tokens({ textStyles: [{ name: 'Body', fontSize: 16, lineHeight: 24, textCase: 'ORIGINAL' }] }), now = tokens({ textStyles: [{ name: 'Body', fontSize: 16, lineHeight: 24, textCase: 'UPPER' }] });
+    assert.match(store.grade({ ...base, tokens: was }, { ...base, tokens: now }).minor[0], /textCase ORIGINAL → UPPER/); }
 
   // components, each change the Figma test of 2026-10-01 settled
   g = C(button([v('Size=sm', ['Label'])], { Size: ['sm'], Label: 'TEXT' }));

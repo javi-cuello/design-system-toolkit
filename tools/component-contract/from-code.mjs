@@ -871,7 +871,8 @@ export function writtenAs(custom, token, collection = '') {
 
 /* The text style a text's type is: the one of its family, size, line height and weight (a family either side does not
    record, a remote style's, narrows nothing). Several such are narrowed by what else code shows and the style records:
-   letter spacing (em, against the reading's px), italic (the style's face word), case and decoration. A field the style
+   letter spacing (em, against the reading's px), italic (the style's face word), case and decoration; one such alone is
+   the style unless a field it records rules it out, then the values with their own spacing and case. A field the style
    does not record is unknown: it rules the style out of nothing and confirms it as nothing. One left, every field
    known, is the style; several, the one the design names at this spot (`designed`), every field of it known, as they
    then differ by nothing code can show. Else a tie, reported with each left and the values kept, never one picked by
@@ -882,7 +883,7 @@ export function styleFor(t, styles, designed = null) {
   const face = (w) => String(w).replace(slant, '').replace(/\s/g, '').toLowerCase();
   const hits = styles.filter((s) => s.size === t.size && Math.abs(s.size * s.lineHeight - t.lineHeight) < 0.6 && face(s.weight) === t.weight && (!fam(s.family) || !fam(t.family) || fam(s.family) === fam(t.family)));
   const tie = (list) => ({ value: typeValue(t), ...(list.length && { tie: list.map((s) => s.name).sort(compareNames) }) });
-  if (hits.length < 2) return hits.length ? { token: hits[0].name } : tie(hits);
+  if (!hits.length) return tie(hits);
   const ls = spacingFromCss(own['letter-spacing']) || 0, tc = textFromCss(CASE_ROWS, own) || 'original', td = textFromCss(DECORATION_ROWS, own) || 'none';
   // each field: true where the style records it and it matches, false where it records another, null where unrecorded
   const checks = (s) => [slant.test(String(s.weight)) === !!t.italic,
@@ -890,6 +891,8 @@ export function styleFor(t, styles, designed = null) {
     s.textCase == null ? null : String(s.textCase).toLowerCase() === tc,
     s.textDecoration == null ? null : String(s.textDecoration).toLowerCase() === td];
   const left = hits.filter((s) => !checks(s).includes(false)), known = (s) => !checks(s).includes(null);
+  // (one hit is the style unless a field it records rules it out: then the values, its case or spacing kept)
+  if (hits.length === 1) return left.length ? { token: hits[0].name } : { value: typeValue(t) };
   if (!left.length) return tie(hits);
   if (left.length === 1 && known(left[0])) return { token: left[0].name };
   const named = designed && left.find((s) => s.name === designed);
@@ -1046,7 +1049,7 @@ export function stateHidden(err, asked, props, pseudoOf = {}, rest = 'rest') {
 /* Whether a render's state is drawn focused: the pseudo-class it is forced with is a focus one (`pseudoOf`, the mapping's
    or the settings', written with its colon or without), focus or focus-visible, never focus-within, and nothing else, not the state's name, an arg's value or the element it is forced on. Tested by
    test-from-code.mjs. */
-export const forcedFocus = (pseudoOf, state) => /^:?focus(?:-visible)?$/.test(String(((pseudoOf || {})[state] || {}).pseudo || ''));
+export const forcedFocus = (pseudoOf, state) => /^:?focus(?:-visible)?$/.test(String(((pseudoOf || {})[state] || {}).pseudo || '').trim());
 /* The element a state selector names, its last compound. Tested by test-from-code.mjs. */
 export function subjectOf(selector) {
   const s = String(selector).trim();

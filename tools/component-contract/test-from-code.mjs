@@ -217,6 +217,9 @@ const styles = [{ name: 'Web app/Label/Default/sm', family: 'Inter', size: 14, l
   ok('tied styles narrowed by what code shows first: letter spacing, italic and case; a design style the reading rules out is never taken',
     styleFor(read('-0.28px'), spaced).token === 'Label/Tight' && styleFor(read('normal'), spaced, 'Label/Tight').token === 'Label/Open'
     && styleFor(read('normal', true), spaced).token === 'Label/Slanted' && styleFor(read('normal', false, { 'text-transform': 'uppercase' }), spaced).token === 'Label/Caps');
+  { const one = typedText(read('normal', false, { 'text-transform': 'uppercase' }), { styles: [spaced[1]] }), plain = typedText(read('normal'), { styles: [{ ...spaced[1], textCase: undefined }] });
+    ok('one style alone that a field it records rules out is not taken: the values, the case kept; one field unrecorded rules out nothing',
+      !one.pick.token && one.fields.textCase === 'upper' && plain.pick.token === 'Label/Open'); }
   const out = styleFor(read('1px'), spaced, 'Label/Open');
   ok('every tied style ruled out: the values kept with the tie of all, never the design\'s style', !out.token && out.value && JSON.stringify(out.tie) === '["Label/Caps","Label/Open","Label/Slanted","Label/Tight"]'); }
 ok('a text style by family, size, line height and weight; two that match are a tie, both reported and the values kept, never one picked',

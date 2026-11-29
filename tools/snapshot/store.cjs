@@ -387,22 +387,24 @@ function tokenFacts(bt, at) {
     if (movedNames.length) fact('token-value', `${c}: ${movedNames.length}`, { names: movedNames, values: movedRows.slice(0, VALUE_ROWS) });
   }
   for (const [k, label] of [['textStyles', 'text style'], ['paintStyles', 'colour style'], ['effects', 'effect']]) {
-    // (a text style's case and decoration, recorded since snapshot 0.100.5: one taken before reads as their defaults, so
-    // the first snapshot that records them changes no style)
-    const since = k === 'textStyles' ? { textCase: 'ORIGINAL', textDecoration: 'NONE' } : {};
-    const byNameOf = (list) => new Map([...byName(list)].map(([n, x]) => [n, { ...since, ...x }]));
-    const b = byNameOf(bt && bt[k]), a = byNameOf(at && at[k]);
+    // (a text style's case and decoration, recorded since snapshot 0.100.5: one side without them is unknown there, so
+    // both sides are compared without them, and the first snapshot that records them changes and renames nothing)
+    const late = k === 'textStyles' ? ['textCase', 'textDecoration'] : [];
+    const paired = (o, x) => { const drop = late.filter((f) => !(f in o) || !(f in x)); const strip = (y) => Object.fromEntries(Object.entries(y).filter(([f]) => !drop.includes(f))); return [strip(o), strip(x)]; };
+    const b = byName(bt && bt[k]), a = byName(at && at[k]);
     const gone = [...b.keys()].filter((n) => !a.has(n)), fresh = [...a.keys()].filter((n) => !b.has(n));
     const body = (x) => { const { name, ...rest } = x; return jsonOf(rest); };
+    const alike = (p, q) => { const [u, v] = paired(p, q); return body(u) === body(v); };
     for (const n of gone) {
-      const twin = fresh.filter((f) => body(a.get(f)) === body(b.get(n)));
-      if (twin.length === 1 && gone.filter((x) => body(b.get(x)) === body(b.get(n))).length === 1) { fact('style-renamed', `${label} ${n} → ${twin[0]}`, { pairs: [[`${label} ${n}`, `${label} ${twin[0]}`]] }); fresh.splice(fresh.indexOf(twin[0]), 1); }
+      const twin = fresh.filter((f) => alike(a.get(f), b.get(n)));
+      if (twin.length === 1 && gone.filter((x) => alike(b.get(x), b.get(n))).length === 1) { fact('style-renamed', `${label} ${n} → ${twin[0]}`, { pairs: [[`${label} ${n}`, `${label} ${twin[0]}`]] }); fresh.splice(fresh.indexOf(twin[0]), 1); }
       else fact('style-removed', `${label} ${n}`, { names: [`${label} ${n}`] });
     }
     for (const n of fresh) fact('style-added', `${label} ${n}`, { names: [`${label} ${n}`] });
-    for (const [n, x] of a) {
-      const o = b.get(n);
-      if (!o || jsonOf(o) === jsonOf(x)) continue;
+    for (const n of a.keys()) {
+      if (!b.get(n)) continue;
+      const [o, x] = paired(b.get(n), a.get(n));
+      if (jsonOf(o) === jsonOf(x)) continue;
       const fields = Object.keys({ ...o, ...x }).filter((f) => jsonOf(o[f]) !== jsonOf(x[f]));
       fact('style-changed', `${label} ${n}: ${fields.map((f) => (typeof x[f] === 'object' || typeof o[f] === 'object' ? f : `${f} ${o[f] ?? '—'} → ${x[f] ?? '—'}`)).join(', ')}`, { names: [`${label} ${n}`] });
     }
