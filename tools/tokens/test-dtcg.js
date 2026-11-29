@@ -56,7 +56,13 @@ eq('font family strings are fontFamily', DTCG.classify({ name: 'Font/Family/Text
 eq('font weight strings are fontWeight', DTCG.classify({ name: 'Font/Weight/Medium', type: 'STRING' }), 'fontWeight');
 eq('other strings have no DTCG type', DTCG.classify({ name: 'Symbols/euro', type: 'STRING' }), 'unsupported');
 eq('booleans have no DTCG type', DTCG.classify({ name: 'Flags/beta', type: 'BOOLEAN' }), 'unsupported');
-eq('a group hint overrides the heuristic', DTCG.classify({ name: 'Blur/32', type: 'FLOAT' }, { groups: { Blur: 'number' } }), 'number');
+// the variable's scopes say its kind before its name; the name only where they name none, and that is a guess
+eq('a number scoped to opacity alone is a number, whatever its name', DTCG.classify({ name: 'State/Disabled', type: 'FLOAT', scopes: ['OPACITY'] }), 'number');
+eq('…and one named opacity, scoped to a length, is a length', DTCG.classify({ name: 'Opacity/Ring', type: 'FLOAT', scopes: ['STROKE_FLOAT'] }), 'dimension');
+eq('a string named a family, scoped to text, is no family; one scoped to a family is, whatever its name', [DTCG.classify({ name: 'Label/family', type: 'STRING', scopes: ['TEXT_CONTENT'] }), DTCG.classify({ name: 'Brand/Face', type: 'STRING', scopes: ['FONT_FAMILY'] })].join(), 'unsupported,fontFamily');
+eq('with no scopes, or every scope, the name decides, said as a guess; scopes that name the kind are no guess',
+  [{ name: 'Opacity/50', type: 'FLOAT' }, { name: 'Font/Family/Text', type: 'STRING', scopes: ['ALL_SCOPES'] }, { name: 'Spacing/8', type: 'FLOAT' }, { name: 'Opacity/50', type: 'FLOAT', scopes: ['OPACITY'] }].map(DTCG.typedByName).join(), 'true,true,false,false');
+eq('a group hint overrides the heuristic',DTCG.classify({ name: 'Blur/32', type: 'FLOAT' }, { groups: { Blur: 'number' } }), 'number');
 
 /* ---- A6 opacity scale ---- */
 eq('a 0-100 group is detected as percent', DTCG.opacityScale([0, 4, 50]), 100);

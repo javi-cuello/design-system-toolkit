@@ -165,16 +165,40 @@
   // "State/Disabled/opacity", "Font/Family/text", "Label/md/family" are all
   // real shapes, and reading only the head skipped the second of each pair.
   function isOpacity(name) { return String(name).split('/').some(function (seg) { return /^opacit/i.test(seg); }); }
+  // The kind a variable's scopes name, as from-snapshot.mjs carries them (`scopes`): opacity alone a number, a font
+  // family's a family, a weight's or style's a weight, any other a scope that is neither ('other'); null where they name
+  // none (none recorded, or every scope), and the name is read instead.
+  function scopedKind(variable) {
+    var s = (variable.scopes || []).filter(function (x) { return x !== 'ALL_SCOPES'; });
+    if (!s.length) return null;
+    if (s.every(function (x) { return x === 'OPACITY'; })) return 'number';
+    if (s.indexOf('FONT_FAMILY') >= 0) return 'fontFamily';
+    if (s.indexOf('FONT_WEIGHT') >= 0 || s.indexOf('FONT_STYLE') >= 0) return 'fontWeight';
+    return 'other';
+  }
+  // Whether a variable's type was read from its name (its scopes naming no kind) and its name said one: a guess.
+  function typedByName(variable) {
+    var k = scopedKind(variable);
+    if ((k && !(k === 'fontWeight' && variable.type === 'STRING')) || (variable.type !== 'FLOAT' && variable.type !== 'STRING')) return false;
+    return variable.type === 'FLOAT' ? isOpacity(variable.name) : String(variable.name).split('/').some(function (seg) { return /^(famil|weight)/i.test(seg); });
+  }
   function classify(variable, opts) {
     var groups = (opts && opts.groups) || {};
     var segments = String(variable.name).split('/');
     var hinted = groups[segments[0]];
     if (hinted) return hinted;
     if (variable.type === 'COLOR') return 'color';
+    // Figma's scopes say the kind where they name one (scopedKind); the name says it only where they name none, a guess
+    // the build says (typedByName)
+    var scoped = scopedKind(variable);
     // (a number is a weight only where from-snapshot.mjs found it one: an alias and its target are one type)
-    if (variable.type === 'FLOAT') return isOpacity(variable.name) ? 'number' : variable.font === 'fontWeight' ? 'fontWeight' : 'dimension';
+    if (variable.type === 'FLOAT') return (scoped ? scoped === 'number' : isOpacity(variable.name)) ? 'number' : variable.font === 'fontWeight' ? 'fontWeight' : 'dimension';
     if (variable.type === 'STRING') {
       var kind = function (re) { return segments.some(function (seg) { return re.test(seg); }); };
+      // (a string scoped to a weight is still one only by its name: a string weight may be none the build maps, and a
+      // reference to one it skips would refuse the build; from-snapshot.mjs's rule)
+      if (scoped === 'fontFamily') return 'fontFamily';
+      if (scoped && scoped !== 'fontWeight') return variable.font === 'fontFamily' ? 'fontFamily' : 'unsupported';
       if (kind(/^famil/i)) return 'fontFamily';
       if (kind(/^weight/i)) return 'fontWeight';
       // where the name says no kind, Figma's scope as the snapshot read it (FONT_FAMILY, and a family's alias)
@@ -274,7 +298,7 @@
     var opacityValues = [];
     for (var a = 0; a < collection.variables.length; a++) {
       var ov = collection.variables[a];
-      if (ov.type === 'FLOAT' && isOpacity(ov.name)) {
+      if (ov.type === 'FLOAT' && classify(ov, o) === 'number') {
         var raw = ov.values[mode];
         if (typeof raw === 'number') opacityValues.push(raw);
       }
@@ -848,7 +872,7 @@
     fontWeight: fontWeight, WEIGHTS: WEIGHTS, classify: classify, opacityScale: opacityScale,
     buildCollection: buildCollection, typographyToken: typographyToken,
     shadowLayer: shadowLayer, shadowToken: shadowToken, buildEffectStyles: buildEffectStyles,
-    paintToken: paintToken, buildPaintStyles: buildPaintStyles, isOpacity: isOpacity,
+    paintToken: paintToken, buildPaintStyles: buildPaintStyles, isOpacity: isOpacity, typedByName: typedByName,
     isLossy: isLossy, renamedSegments: renamedSegments,
     buildTextStyles: buildTextStyles, fileName: fileName,
     buildFiles: buildFiles, resolutions: resolutions, buildResolver: buildResolver, VENDOR: VENDOR, WRITTEN_BY: WRITTEN_BY, OURS: OURS,

@@ -196,7 +196,7 @@ export function toDtcgSnapshot(t) {
         // value the build may not map, and a reference to one it skips would refuse the build
         const scopes = (c.scopes || {})[name] || [];
         const font = type === 'STRING' && scopes.includes('FONT_FAMILY') ? 'fontFamily' : undefined;
-        return { name, type, hidden: (c.hidden || []).includes(name), description: (c.descriptions || {})[name] || '', values, ...(font && { font }) };
+        return { name, type, hidden: (c.hidden || []).includes(name), description: (c.descriptions || {})[name] || '', values, ...(font && { font }), ...(scopes.length && { scopes }) };
       }),
     };
   });
@@ -321,6 +321,11 @@ export function toDtcgSnapshot(t) {
         : { type: p.type, visible: true })),
   }));
 
+  // a type its name gave, Figma's scopes naming none: a guess, said once a collection (dtcg.js typedByName)
+  for (const c of out) {
+    const guessed = c.variables.filter(DTCG.typedByName);
+    if (guessed.length) require('../snapshot/projects.cjs').saidOnce(`guess: ${guessed.length} of ${c.figmaName || c.name}'s variables typed by their names, e.g. ${guessed[0].name}; Figma records no scope that names their kind`);
+  }
   return { collections: out, textStyles, effectStyles, paintStyles, deduped, clashes, unfollowed };
 }
 
