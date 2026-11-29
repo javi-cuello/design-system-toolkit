@@ -1,4 +1,4 @@
-// Design system snapshot — v0.100.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.100.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -965,7 +965,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.100.0';
+const VERSION = '0.100.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1419,16 +1419,20 @@ const isIconPage = pageTest('iconPages', ICON_PAGE_NAME);
 /** @param {{ name: string, modes: { name: string, modeId: string }[] }} c */
 const darkModeOf = (c) => {
   const own = (fileSettings.darkModes || {})[c.name];
-  if (own) return c.modes.find((x) => x.name === own) || null;
+  if (own) {
+    const named = c.modes.find((x) => x.name === own) || null;
+    if (!named) guessed.add(`darkModes: ${c.name} has no mode ${own}, which audit-settings tokens.modes colorScheme.dark names, so no dark previews`);
+    return named;
+  }
   const m = c.modes.find((x) => x.name.trim().toLowerCase() === 'dark') || null;
   if (m) guessed.add(`darkModes: ${c.name}'s ${m.name} taken by its name; audit-settings tokens.modes colorScheme.dark says`);
   else if (c.modes.some((x) => /dark/i.test(x.name))) guessed.add(`darkModes: ${c.name} has no mode named Dark, so no dark previews; say which in audit-settings tokens.modes colorScheme.dark`);
   return m;
 };
 /* How a screens file's pages make sections (snapshot-standard rule 24): a divider page ends one, a member page sits in
-   the one above, any other page heads one. The house's rule (audit-settings pages dividerPage, screenSectionMember)
-   unless the router sends the project's. */
-const SECTIONS = { dividerPage: /^\s*-+\s*$/.source, screenSectionMember: /^\s*-/.source };
+   the one above, any other page heads one. The plugin's own rule (a page of dashes and spaces alone, a leading dash)
+   unless the router sends the project's (audit-settings pages dividerPage, screenSectionMember). */
+const SECTIONS = { dividerPage: /^[-\s]+$/.source, screenSectionMember: /^\s*-/.source };
 /** @param {string} name @returns {'divider' | 'member' | 'header'} */
 const sectionRole = (name) => new RegExp(fileSettings.dividerPage || SECTIONS.dividerPage, 'u').test(name) ? 'divider'
   : new RegExp(fileSettings.screenSectionMember || SECTIONS.screenSectionMember, 'u').test(name) ? 'member' : 'header';
@@ -1693,15 +1697,20 @@ async function detect() {
 // Whether the project lists this file as an asset library (the router's word, asked by kind): only then is each
 // variant of a set rendered as an asset of its own. Unrouted, it is not.
 let assetFile = false;
+// (and what the router refused in its answer, a setting of the file that is no pattern among them: a snapshot stops on
+// it, said, rather than read names in its place)
+let refusedKind = '';
 async function kind() {
   assetFile = false;
   fileSettings = {};
+  refusedKind = '';
   try {
     const q = [figma.fileKey, fileId()].filter(Boolean).map((id) => `file=${encodeURIComponent(String(id))}`).join('&');
     const res = await fetch(routed(`/?${q}`), { method: 'GET' });
     const said = await res.json();
     unpaired = res.status === 401 ? String(said.error || 'The router does not know this plugin: paste its pairing code.') : '';
     assetFile = said.asset === true;
+    if (res.status >= 500 && said.error) refusedKind = String(said.error);
     fileSettings = said.settings && typeof said.settings === 'object' ? said.settings : {};
     const known = said.kind;
     if (known === 'library' || known === 'screens') return known;
@@ -2165,6 +2174,7 @@ if (!HEADLESS) {
         cancelled = false;
         figma.skipInvisibleInstanceChildren = true;
         const mode = await kind();
+        if (refusedKind) throw new Error(`the router could not say what this file is, so nothing was read: ${refusedKind}`);
         /** @type {any} */ let payload;
         try {
           payload = mode === 'library' ? await collectLibrary(msg.icons !== false) : await collectScreens();

@@ -68,7 +68,12 @@ export function officials(where) {
   const all = () => (source === 'contract' && dir && fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => readJson(path.join(dir, f))) : []);
   // an official contract stored by hand (source: contract) is read in the one spelling every reader writes (derive's normalForm)
   const spelt = (o) => (o && source === 'contract' ? inOneSpelling(o) : o);
-  return { source, dir, fileOf, of: (c) => { const o = spelt(of(c)); return o && c && o !== c ? { ...o, figma: c.figma } : o; }, all };
+  // (and read under its library's settings, by the folder the store holds it in: projects.cjs recordSettings, which
+  // to-code's entryOf, controlOf and controlsOf read back; once, here, for every loader)
+  const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
+  const settingsOf = where && where.paths && where.paths.components ? P.librarySettingsFor(where.paths.components) : null;
+  const recorded = (o, folder) => (o && folder && settingsOf ? P.recordSettings(o, settingsOf(folder), folder) : o);
+  return { source, dir, fileOf, of: (c, folder = null) => { const o = spelt(of(c)); return recorded(o && c && o !== c ? { ...o, figma: c.figma } : o, folder); }, all };
 }
 
 /* Figma's readings, one per component folder that has one. */
@@ -93,7 +98,7 @@ export function inOneSpelling(c) {
 
 export function contracts(where) {
   const { of, source } = officials(where);
-  const out = readings(where).map((r) => ({ folder: r.folder, contract: of(r.contract) }));
+  const out = readings(where).map((r) => ({ folder: r.folder, contract: of(r.contract, r.folder) }));
   // a contract stored by hand is held to the rest as derive holds a reading: a placed instance's own styling is its component's
   if (source === 'contract') {
     const { ownStyling, byComponentName } = createRequire(import.meta.url)('./derive.cjs');

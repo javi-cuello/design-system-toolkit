@@ -57,6 +57,13 @@ ok('the calls are the tokens call, the store call with the first part, then one 
 ok(`parts default to ${LIMIT} walks, and a set over that, which no part size splits, is named in its call as one that may run Figma out of memory`, LIMIT === 500 && made.filter((c) => /cannot be split/.test(c.call)).map((c) => c.call.split(':')[0]).join() === 'part 3 of 6,part 5 of 6');
 const every = [planCode(), ...made.map((c) => c.code)];
 ok(`every call fits use_figma's ${CAP} characters, and holds no \\u or \\\\ escape`, every.every((c) => c.length <= CAP && !/\\u|\\\\/.test(c)));
+// the file's settings, as the router sends the plugin them, are put in every call where the plugin declares them
+{ const own = { dividerPage: '^=+$', screenSectionMember: '^\\s*-', darkModes: { Colour: 'Ink' } };
+  const sent = [planCode(own), ...scriptCalls(own).map((c) => c.code), ...calls(plan, own).slice(0, 2).map((c) => c.code)];
+  const decl = (c) => c.split('\n').find((l) => /^let fileSettings ?=/.test(l));
+  ok("every call is sent the file's settings, as the router sends the plugin them, with no escape in the code", sent.every((c) => !/\\u|\\\\/.test(decl(c)) && c.length <= CAP
+    && JSON.stringify(new Function(`${decl(c)}; return fileSettings;`)()) === JSON.stringify(own)));
+}
 let allParse = true; for (const c of every) { try { new vm.Script(`(async () => {\n${c}\n})`); } catch { allParse = false; } }
 ok('…and each parses as the body use_figma runs', allParse);
 const store = made[1].code;

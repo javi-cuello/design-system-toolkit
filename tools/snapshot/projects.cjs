@@ -429,19 +429,30 @@ function assetOf(list, ids) {
  * What the snapshot plugin reads of a routed file's settings, sent with the router's answer to its kind question: the
  * page-name patterns its icons and graphics sit on (pages.iconPages, graphicPages), each collection's dark mode
  * (tokens.modes colorScheme.dark, as the token build reads it), and how a screens file's pages make sections
- * (pages.dividerPage, screenSectionMember: the house's, under the library's own). Only what the document or the house
- * says; the plugin reads the rest from names, and says so. {} for a file no project routes.
+ * (pages.dividerPage, screenSectionMember: only where the project says them, the plugin's own rule otherwise). A
+ * screens file's are its project's, the tokens library's. Only what the document or the house says; the plugin reads
+ * the rest from names, and says so. {} for a file no project routes; a pattern that is no regular expression refused.
  */
 function fileSettings(list, ids) {
   const p = list.find((x) => KINDS.some((k) => namesOf(x.files[k]).some((n) => ids.includes(n))));
   if (!p) return {};
   const ctx = auditContext(p.doc);
-  const e = entries(p.files.library).find((x) => names(x).some((n) => ids.includes(n))), key = e && (e.key || e.id);
-  const own = (key && ((ctx.libraries[key] || ctx.files[key] || {}).tokens)) || flatSettings(readHouse(), {});
+  const at = (kind) => { const e = entries(p.files[kind]).find((x) => names(x).some((n) => ids.includes(n))); return e && (e.key || e.id); };
+  const key = at('library'), screens = !key && at('screens');
+  // (a screens file holds no components library: its project's settings are the tokens library's, the naming with them)
+  const own = (key && ((ctx.libraries[key] || ctx.files[key] || {}).tokens)) || (screens && (ctx.tokenLibrary || (ctx.files[screens] || {}).tokens)) || flatSettings(readHouse(), {});
   const darkModes = {};
   for (const t of [ctx.tokenLibrary, own]) for (const [c, m] of Object.entries((t && t.modes) || {})) if (m && m.colorScheme && m.colorScheme.dark) darkModes[c] = m.colorScheme.dark;
-  const pick = (k) => (own[k] ? { [k]: own[k] } : {});
-  return { ...pick('iconPages'), ...pick('graphicPages'), ...pick('dividerPage'), ...pick('screenSectionMember'), ...(Object.keys(darkModes).length && { darkModes }) };
+  // (each a pattern the plugin compiles: one that is no regular expression is refused here, by its setting's name)
+  // (a screens file's sections only where the project says them: unsaid, the plugin keeps its own rule, which the
+  // house's audit pattern for a divider does not match alike)
+  const house = flatSettings(readHouse(), {});
+  const pick = (k, saidOnly = false) => {
+    if (!own[k] || (saidOnly && own[k] === house[k])) return {};
+    try { new RegExp(own[k], 'u'); } catch (e) { throw new Error(`audit-settings pages.${k} in ${ctx.file} is no regular expression the plugin can read (${e.message}): correct it, then snapshot again`); }
+    return { [k]: own[k] };
+  };
+  return { ...pick('iconPages'), ...pick('graphicPages'), ...pick('dividerPage', true), ...pick('screenSectionMember', true), ...(Object.keys(darkModes).length && { darkModes }) };
 }
 const readHouse = () => { try { return JSON.parse(fs.readFileSync(SETTINGS, 'utf8'))['audit-defaults'] || {}; } catch { return {}; } };
 
@@ -1087,22 +1098,23 @@ function storeLibraries(componentsDir, projectsDir) {
  * writes code from its contracts (to-code, to-markup): its library's, else the house's.
  */
 /*
- * Each contract's library settings, recorded once by the loader that holds both (a library of contracts and its
- * librarySettingsFor), and read by what decides a convention from a contract alone (to-code's entryOf, controlOf,
- * controlsOf): a placed component's are its own library's, since it was recorded under its own folder. One with nothing
- * recorded (a fixture, a hand-fed contract) takes the house's, said.
+ * Each contract's library settings, recorded once where it is read (official.mjs officials(where).of, the one reader
+ * every loader uses, under its folder's librarySettingsFor; derive, under deriveOptions' settings), and read by what
+ * decides a convention from a contract alone (to-code's entryOf, controlOf, controlsOf): a placed component's are its
+ * own library's, since it was recorded under its own folder. One with nothing recorded (a fixture, a hand-fed
+ * contract) takes the house's, said.
  */
-const RECORDED = new WeakMap();
-function recordSettings(c, settings) { if (c && typeof c === 'object' && settings) RECORDED.set(c, settings); return c; }
-// (a copy made of a recorded contract, layers.mjs openForeign's, is read under the settings its original was)
-function recordedAs(copy, from) { const t = from && RECORDED.get(from); if (t && copy !== from) recordSettings(copy, t); return copy; }
-function recordLibrary(library, settingsOf) {
-  if (typeof settingsOf === 'function') for (const c of Object.values(library || {})) if (c && c.folder) recordSettings(c, settingsOf(c.folder));
-  return library;
+const RECORDED = new WeakMap(), BY_FOLDER = new Map();
+// (by its folder too, so a copy the loader makes of it, `{ ...contract, folder }`, is read under the same settings)
+function recordSettings(c, settings, folder = c && c.folder) {
+  if (c && typeof c === 'object' && settings) { RECORDED.set(c, settings); if (folder) BY_FOLDER.set(folder, settings); }
+  return c;
 }
+// (a copy made of a recorded contract, layers.mjs openForeign's, is read under the settings its original was)
+function recordedAs(copy, from) { const t = from && RECORDED.get(from); if (t && copy !== from) RECORDED.set(copy, t); return copy; }
 let HOUSE_FLAT = null;
 function contractSettings(c) {
-  const t = c && RECORDED.get(c);
+  const t = c && (RECORDED.get(c) || (c.folder && BY_FOLDER.get(c.folder)));
   if (t) return t;
   houseSaid(`${(c && c.component) || 'a contract'} was handed in with no library's settings recorded`);
   return (HOUSE_FLAT = HOUSE_FLAT || flatSettings(readHouse(), {}));
@@ -1252,7 +1264,7 @@ function auditRecords(where) {
   return list.map((l, i) => ({ ...l, path: single && i === 0 ? legacy : path.join(where.audit, `${l.key}.json`) }));
 }
 
-module.exports = { saidOnce, fileSettings, recordSettings, recordedAs, recordLibrary, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under };
+module.exports = { saidOnce, fileSettings, recordSettings, recordedAs, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes    → <label><TAB><home>

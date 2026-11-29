@@ -13,7 +13,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf } from './to-markup.mjs';
 import { siteFiles, serveSite } from './site.mjs';
-import { combinations, toCss, namer, drawn, entryOf, sampleSelector } from './to-code.mjs';
+import { combinations, toCss, namer, drawn, entryOf, sampleSelector, HOUSE } from './to-code.mjs';
+import { createRequire } from 'node:module';
 import { expand, variantDefaults, foreignOpened, openForeign } from './layers.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { findChrome, launch, newPage, attach, navigate, forceState } from '../shared/cdp.mjs';
@@ -24,7 +25,9 @@ const throws = (fn) => { try { fn(); return ''; } catch (e) { return e.message; 
 const SAMPLE = fileURLToPath(new URL('../contract-editor/sample', import.meta.url));
 const DIR = path.join(SAMPLE, 'components');
 const folders = fs.readdirSync(DIR).filter((f) => fs.existsSync(path.join(DIR, f, 'contract.json'))).sort();
-const library = Object.fromEntries(folders.map((f) => { const c = JSON.parse(fs.readFileSync(path.join(DIR, f, 'contract.json'), 'utf8')); return [c.component, { ...c, folder: f }]; }));
+// (each under the house's settings, recorded as officials(where).of records a library it reads)
+const PROJECTS = createRequire(import.meta.url)('../snapshot/projects.cjs');
+const library = Object.fromEntries(folders.map((f) => { const c = JSON.parse(fs.readFileSync(path.join(DIR, f, 'contract.json'), 'utf8')); return [c.component, PROJECTS.recordSettings({ ...c, folder: f }, HOUSE)]; }));
 const CLASS = { kind: 'class', prefix: 'ds-', part: '__' }, ELEMENT = { kind: 'element', prefix: 'ds-' }, KIRBY = ELEMENT;
 
 // a tiny document, enough for dom.js: the generated modules run here as they run in Chrome
@@ -841,6 +844,7 @@ const files = filesFor(library.Button, 'button', { framework: 'react', naming: C
 ok('a folder gets the component, its mapping and its stories, each with the banner; the stories export no mapping', Object.keys(files).join() === 'button.tsx,parity.mjs,button.stories.tsx' && Object.values(files).every((b) => b.includes(BANNER)) && !/parity/.test(files['button.stories.tsx']));
 
 /* ── the CLI: a repo's components folder, its framework and naming from its config ── */
+const require = createRequire(import.meta.url);
 const cli = (repo) => execFileSync(process.execPath, [fileURLToPath(new URL('./to-markup.mjs', import.meta.url)), '--repo', repo], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const repoWith = (config) => { const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'to-markup-')); fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify(config)); fs.cpSync(DIR, path.join(repo, 'components'), { recursive: true }); return repo; };
 {
@@ -851,6 +855,17 @@ const repoWith = (config) => { const repo = fs.mkdtempSync(path.join(os.tmpdir()
     ok('the CLI writes every component\'s folder, and keeps a file the project took over', new RegExp(`${folders.length * 3 - 1} file\\(s\\) written, 1 kept, react`).test(out) && fs.readFileSync(path.join(repo, 'components', 'badge', 'badge.tsx'), 'utf8') === '// by hand\n', out);
     ok('a component imports the sheet to-code writes, by its path from the folder', fs.readFileSync(path.join(repo, 'components', 'button', 'button.tsx'), 'utf8').includes('import "../../styles/button.css";'));
   } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+  // the loaders record every contract they read: none is read under the house's settings unsaid-for (a separate
+  // process each, since a line is said once a process)
+  const unrecorded = (args) => { const { spawnSync } = require('node:child_process'); const r = spawnSync(process.execPath, args, { encoding: 'utf8' }); return (r.stderr.match(/handed in with no library.s settings recorded/g) || []).length + (r.status ? 1000 : 0); };
+  const toMarkup = fileURLToPath(new URL('./to-markup.mjs', import.meta.url)), site = fileURLToPath(new URL('./site.mjs', import.meta.url)), official = fileURLToPath(new URL('./official.mjs', import.meta.url));
+  const fresh = repoWith({ framework: 'react', paths: { components: 'components', componentStyles: 'styles' }, styles: { naming: CLASS } });
+  try {
+    { const u = unrecorded([toMarkup, '--repo', fresh]); ok('the to-markup CLI (filesFor) reads every contract under its library\'s settings', u === 0, String(u)); }
+    ok('…and drawnAll, given the library the loader reads', unrecorded(['--input-type=module', '-e', `import { contracts } from ${JSON.stringify(official)}; import { drawnAll } from ${JSON.stringify(site)};
+      const where = { paths: { components: ${JSON.stringify(path.join(fresh, 'components'))} } };
+      drawnAll(Object.fromEntries(contracts(where).map(({ folder, contract }) => [contract.component, { ...contract, folder }])), { dir: null });`]) === 0);
+  } finally { fs.rmSync(fresh, { recursive: true, force: true }); }
   const wc = repoWith({ framework: 'web-components', paths: { components: 'components' }, styles: { naming: ELEMENT } });
   try {
     ok('for web components it writes the one helper every component builds with, beside them', /written, 0 kept, web-components/.test(cli(wc)) && fs.readFileSync(path.join(wc, 'components', 'dom.js'), 'utf8') === DOM);

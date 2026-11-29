@@ -546,12 +546,7 @@ function conditionOf(c, part, props, known = { yes: new Set(), no: new Set() }, 
 /* The tree, built once for both frameworks: each element as a tag, its attributes (a literal, or code) and its
    children, printed as JSX or as `h()` calls. */
 function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOUSE, settingsOf = null }) {
-  // (the settings each contract is read under where a convention is read from the contract alone: recordLibrary)
-  const P = require('../snapshot/projects.cjs');
-  P.recordLibrary(library, settingsOf);
-  if (settings !== HOUSE) P.recordSettings(c, settings);
   c = opened(c, library);
-  if (settings !== HOUSE) P.recordSettings(c, settings);
   const n = namer(folder, naming);
   const props = propsOf(c, library, lang, settings), ref = lang.ref;
   const parts = partsOf(c, settings), spoken = pointerWordsOf(c, settings), copied = pointerWithOf(c, settings, heldOf(library || {}));
@@ -1605,10 +1600,11 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const settingsOf = require('../snapshot/projects.cjs').librarySettingsFor(dir);
   const stored = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => fs.existsSync(path.join(dir, f, 'contract.json'))).sort() : [];
   const library = {}, folderOf = {};
-  for (const f of stored) { const x = of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8'))); x.folder ||= f; library[x.component] = x; folderOf[f] = x; }
+  for (const f of stored) { const x = of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f); x.folder ||= f; library[x.component] = x; folderOf[f] = x; }
   const draft = contractFlag && JSON.parse(fs.readFileSync(path.resolve(contractFlag), 'utf8'));
   const only = args.filter((a) => !a.startsWith('--'));
-  const jobs = draft ? [[require('../snapshot/store.cjs').folderOf(draft.component, platform), draft]] : stored.filter((f) => !only.length || only.includes(f)).map((f) => [f, folderOf[f]]);
+  // (a draft, read by no loader, under the settings of the folder the store would give it)
+  const jobs = draft ? [((f) => [f, require('../snapshot/projects.cjs').recordSettings(draft, settingsOf(f), f)])(require('../snapshot/store.cjs').folderOf(draft.component, platform))] : stored.filter((f) => !only.length || only.includes(f)).map((f) => [f, folderOf[f]]);
   let wrote = 0, kept = 0;
   const write = (file, body) => {
     // the project's own file (one never generated, or one whose banner was taken out) is never written over

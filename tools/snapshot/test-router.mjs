@@ -1842,8 +1842,16 @@ test("the plugin is sent a routed file's own settings: its icon pages, its dark 
     assert.deepEqual(c.darkModes, { Colour: 'Ink' }, "the tokens library's dark mode, as the token build reads it");
     assert.ok(!('graphicPages' in c), 'unsaid, not sent: the plugin reads the name and says it guessed');
     const s = contract.fileSettings(list, ['S']);
-    assert.equal(s.screenSectionMember, '^\\s*-', "a screens file's sections by the house's rule");
+    assert.ok(!('dividerPage' in s) && !('screenSectionMember' in s), "unsaid, a screens file's sections are left to the plugin's own rule");
     assert.deepEqual(contract.fileSettings(list, ['Q']), {});
+    // a project's own divider, set on its tokens library: a screens file takes it, its project's settings
+    const at = (doc) => { fs.writeFileSync(path.join(home, 'design-system-context.md'), doc); return contract.projects(root).list; };
+    const doc = fs.readFileSync(path.join(home, 'design-system-context.md'), 'utf8');
+    const own = JSON.parse(JSON.stringify(settings)); own.libraries.T.pages = { dividerPage: '^=+$' };
+    const withOwn = (x) => doc.replace(/```json audit-settings\n[\s\S]*?\n```/, '```json audit-settings\n' + JSON.stringify(x) + '\n```');
+    assert.equal(contract.fileSettings(at(withOwn(own)), ['S']).dividerPage, '^=+$', "a screens file's divider is its project's, set on the tokens library");
+    own.libraries.T.pages = { dividerPage: '^(=+$' };
+    assert.throws(() => contract.fileSettings(at(withOwn(own)), ['S']), /pages\.dividerPage .* is no regular expression/, 'a pattern that is none is refused by its name');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

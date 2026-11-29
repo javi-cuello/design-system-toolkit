@@ -18,8 +18,10 @@ const buttons = ['Button', 'Icon button', 'IconButton', 'Button_Primary', 'Close
 const boxes = ['Radio Button/Item', 'Radio button', 'Button Groups', 'Button group', 'Button bar', 'Button Toolbar', 'Segmented button', 'Split button', 'Nav item'];
 ok('a button is read from its name in any spelling, and a radio, a group or a bar of buttons is not one', buttons.every((x) => controlOf(x) === 'button') && boxes.every((x) => controlOf(x) === null) && controlOf('Card button', ['Button']) === null);
 { // the conventions a contract is read under are its library's (components.elements, variants.textEntry,
-  // variants.checkedAxis), recorded by its loader; unsaid, today's rule by name, a guess said; unrecorded, the house's, said
+  // variants.checkedAxis), recorded where it is read; unsaid, today's rule by name, a guess said; unrecorded, the house's, said
   const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
+  // (as officials(where).of records a library it reads: each contract under its folder's settings)
+  const record = (lib, at) => { for (const c of Object.values(lib)) P.recordSettings(c, at(c.folder)); };
   const said = [], was = console.warn; console.warn = (...a) => said.push(a.join(' '));
   const field = (component) => ({ component, props: { hintText: { type: 'string', figma: 'Hint text', sets: ['hint'] }, inputText: { type: 'string', figma: 'Input text', sets: ['val'] }, filled: { type: 'boolean', default: false } },
     anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root' }, hint: { kind: 'text', parent: 'box' } }, variants: [{ when: { filled: true }, add: { val: { kind: 'text', parent: 'box' } }, remove: ['hint'] }] });
@@ -28,19 +30,19 @@ ok('a button is read from its name in any spelling, and a radio, a group or a ba
   const n = namer('x', { kind: 'class', prefix: 'ds-', part: '__' });
   try {
     const lib = { a: { ...field('Hint field'), folder: 'a' }, b: { ...tick('Tick'), folder: 'b' }, c: { ...tick('Press me'), folder: 'c' }, d: { ...tick('Big button'), folder: 'd' } };
-    P.recordLibrary(lib, () => own);
+    record(lib, () => own);
     ok("a library's text entry, checked state and element are read from its settings, whatever their names",
       entryOf(lib.a) && entryOf(lib.a).placeholder === 'hint' && /:checked/.test(condition(lib.b, n, 'isSelected', true, own)) && controlOf(lib.c) === 'button' && controlOf(lib.d) === null);
     ok('…and nothing is guessed there', !said.some((x) => /guess/.test(x)), said);
     // the same names under the house's rule, recorded so: no text entry, no checked state, no element; a Button by name, said
     const house = { e: { ...field('Hint field'), folder: 'e' }, f: { ...tick('Tick'), folder: 'f' } };
-    P.recordLibrary(house, () => HOUSE);
+    record(house, () => HOUSE);
     ok("unsaid, today's rule by name: these names miss it", entryOf(house.e) === null && !/:checked/.test(condition(house.f, n, 'isSelected', true)) && controlOf({ ...tick('Press me'), folder: 'g' }) === null);
     controlOf('Odd button'); controlOf('Odd button');
     ok('…and a name it does take is said as a guess, once', said.filter((x) => /guess: Odd button is drawn in a <button>, by its name; audit-settings components.elements/.test(x)).length === 1, said);
     // a placed component is read under its own library's settings, not its holder's
     const main = { ...tick('Big button'), folder: 'main' }, holder = { component: 'Bar', props: {}, anatomy: { root: { kind: 'container' }, go: { kind: 'instance', component: 'Big button', parent: 'root' } }, variants: [], folder: 'holder' };
-    P.recordLibrary({ main, holder }, (f) => (f === 'main' ? HOUSE : own));
+    record({ main, holder }, (f) => (f === 'main' ? HOUSE : own));
     ok("a placed component takes its own library's settings: a Big button its own library leaves to the name is a <button> there, though its holder's says none",
       controlOf(main) === 'button' && P.contractSettings(holder) === own && / > button/.test(selectorOf(main, namer('big-button', { kind: 'element', prefix: 'ds-' }), 'root')));
     entryOf({ ...field('Loose field') });
@@ -560,6 +562,9 @@ for (const { name: label } of projects.projects().list) {
   if (!dir || !fs.existsSync(dir)) continue;
   // (with the project's own components as the mains it places: an override inside one is checked as the sheet writes it)
   const all = fs.readdirSync(dir).map((f) => [f, path.join(dir, f, 'contract.json')]).filter(([, file]) => fs.existsSync(file)).map(([f, file]) => [f, JSON.parse(fs.readFileSync(file, 'utf8'))]);
+  // (each under its library's settings, recorded as officials(where).of records it)
+  const settingsOf = projects.librarySettingsFor(dir);
+  for (const [f, c] of all) projects.recordSettings(c, settingsOf(f), f);
   const mains = require('./derive.cjs').byComponentName(all.map(([, c]) => c));
   // and on a fixed sample, the check that checks each case once against every combination checked on its own, each
   // given the contract's rules less one (so both have something to find): the twenty with the most variants whose
@@ -568,8 +573,8 @@ for (const { name: label } of projects.projects().list) {
   const sample = new Set([...few.slice(0, 20), ...few.slice(20).sort((x, y) => (x[0] < y[0] ? -1 : 1)).filter((_, i) => i % 20 === 0)].map(([f]) => f));
   for (const [f, c] of all) {
     stored++;
-    const { rules } = rulesOf(c, mains);
-    if (selfCheck(c, rules, mains).length) { off++; console.log('  not rebuilt:', label, f); }
+    const { rules } = rulesOf(c, mains, settingsOf(f));
+    if (selfCheck(c, rules, mains, settingsOf(f)).length) { off++; console.log('  not rebuilt:', label, f); }
     if (!sample.has(f)) continue;
     sampled++;
     const less = rules.filter((_, i) => i !== Math.floor(rules.length / 2));
@@ -613,6 +618,13 @@ else console.log('skip: no stored contracts on this machine');
     ok('a library routed with a platform names it as the store does', fs.existsSync(path.join(repo, 'styles', 'web-fresh-tag.css')));
     fs.writeFileSync(path.join(repo, 'styles', 'kept.css'), '/* by hand */\n');
     fs.writeFileSync(path.join(repo, 'draft.json'), JSON.stringify({ ...draft, component: 'Kept' }));
+    // the CLI on a stored library reads every contract under its library's settings, the draft's too
+    fs.mkdirSync(path.join(repo, 'components', 'fresh-tag'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'components', 'fresh-tag', 'contract.json'), JSON.stringify(draft));
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ paths: { components: 'components', componentStyles: 'styles' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } }));
+    const { spawnSync } = await import('node:child_process');
+    const said = (...a) => spawnSync(process.execPath, [new URL('./to-code.mjs', import.meta.url).pathname, '--repo', repo, ...a], { encoding: 'utf8' }).stderr;
+    ok('the to-code CLI reads each stored contract, and a draft, under its library\'s settings', ![said(), said('--contract', path.join(repo, 'draft.json'))].some((x) => /handed in with no library's settings/.test(x)));
     ok('a draft never replaces a sheet it did not write', run('--contract', path.join(repo, 'draft.json')) === 1 && fs.readFileSync(path.join(repo, 'styles', 'kept.css'), 'utf8') === '/* by hand */\n');
   } finally { fs.rmSync(repo, { recursive: true, force: true }); }
 }

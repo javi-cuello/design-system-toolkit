@@ -142,6 +142,8 @@ A project whose doc has no block **claims nothing** and is skipped rather than
 treated as a catch-all — a project part-way through setup must never become the
 place every unrecognised snapshot lands.
 
+The answer to the plugin's kind question also carries the file's own settings (`settings`, `projects.cjs` `fileSettings`), read from the project's audit-settings block: `iconPages` and `graphicPages`, the page-name patterns its icons and graphics sit on; `darkModes`, each collection's dark mode from `tokens.modes`; and, for a screens file, `dividerPage` and `screenSectionMember`, how its pages make sections (snapshot-standard rule 24), sent only where the project sets them, on the tokens library, since a screens file holds none of its own. Unsent, the plugin keeps its own rule for sections (a page of dashes and spaces alone ends one, a page with a leading dash sits in the one above) and reads the rest from names, listing each guess in the payload's `_meta.guessed`. A pattern that is no regular expression is refused by its setting's name, and the snapshot stops on it. A headless run (`mcp.mjs script` or `parts`) is sent the same settings with `--project <name>`.
+
 ## What a payload contains, and where it lands
 
 A library payload may carry `unreadable`: the component sets the plugin could not read because Figma holds them in error (conflicting variant names), each with Figma's reason. The store prints them as a warning, so a missing component never reads as the library's choice. A stored set it lists is kept as the last snapshot left it, matched by its index entry or, where the index lists none, by the Figma name and page its stored spec records.

@@ -1921,9 +1921,6 @@ export function sheetAndGaps(c, folder, opts = {}) {
   return { css: out.replace('\n', `\n/* Not named: ${said.join('; ').replace(/\*\//g, '* /')}. */\n`), missing };
 }
 function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, mains: given, library, settingsOf = null } = {}) {
-  // (the settings each contract is read under where a convention is read from the contract alone: recordLibrary)
-  PROJECTS.recordLibrary(library, settingsOf);
-  if (settings !== HOUSE) PROJECTS.recordSettings(c, settings);
   const n = namer(folder, naming);
   // every question of a placed instance (held or a mark, what it draws inside, its own parts' names) is asked of the one
   // library the markup is given, as the markup asks it (layers.mjs placedOf); `mains` only where no library is given
@@ -2019,11 +2016,12 @@ if (isMain) {
   // instance the sheet asks is the markup's own, of the same library (toCss)
   const library = {};
   for (const d of fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []) {
-    try { const x = of(JSON.parse(fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8'))); x.folder ||= d; library[x.component] = x; } catch { /* not a component */ }
+    try { const x = of(JSON.parse(fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8')), d); x.folder ||= d; library[x.component] = x; } catch { /* not a component */ }
   }
   const mains = heldOf(library, settingsOf);
   for (const f of folders) {
-    const c = draft || of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')));
+    // (a draft, read by no loader, under the settings of the folder the store would give it)
+    const c = draft ? PROJECTS.recordSettings(draft, settingsOf(f), f) : of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f);
     const { rules } = rulesOf(c, mains, settingsOf(f));
     const off = selfCheck(c, rules, mains, settingsOf(f));
     if (off.length) { broken++; console.error(`to-code: ${f}: ${off.length} declaration(s) the stylesheet does not rebuild, first ${JSON.stringify(off[0])}`); }

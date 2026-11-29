@@ -1,11 +1,17 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.100.1] - 2026-11-29
+### Fixed
+- **A divider page is any name of dashes and spaces again**, as before 0.100.0: the plugin keeps its own rule for a screens file's sections, and the router sends `dividerPage` and `screenSectionMember` only where the project sets them (on its tokens library, a screens file's project settings).
+- **A dark mode the settings name that the collection lacks is said**: no dark previews, and a line in `_meta.guessed` naming it.
+- **A file setting the router refuses stops the snapshot, by name** (a page pattern that is no regular expression), rather than reading names in its place.
+
 ## [0.100.0] - 2026-11-29
 ### Changed
 - **The file's own settings come with the router's answer** (`settings`, tools/snapshot projects.cjs `fileSettings`): the icon and graphic pages (audit-settings `pages.iconPages`, `graphicPages`), each collection's dark mode for the previews (`tokens.modes` `colorScheme.dark`, as the token build reads it) and how a screens file's pages make sections (`pages.dividerPage`, `screenSectionMember`, the house's rule unless the project's). Unsaid, a page or mode is read by its name and listed in `_meta.guessed`, which the router says.
 - **A dark preview takes the mode named Dark**, as the token build reads a Light/Dark axis, no longer the first whose name holds "dark"; a collection with none so named gets no dark previews, and the snapshot says so.
-- **A divider page is the house's `dividerPage`** (dashes, spaces around them only), no longer any name of dashes and spaces.
+- **A divider page is the house's `dividerPage`** (dashes, spaces around them only), no longer any name of dashes and spaces (undone in 0.100.1).
 
 ## [0.99.1] - 2026-11-29
 ### Fixed

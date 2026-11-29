@@ -5,6 +5,7 @@
  *   node mcp.mjs script                          # a whole run's two calls (tokens, then components), as JSON
  *   node mcp.mjs parts                           # a large library: the read-only code that plans its parts
  *   node mcp.mjs parts <plan.json>               #   the calls to make, given what the plan returned, as JSON
+ *       [--project <name> [--file <key>]]        #   each sent the file's settings, as the router sends the plugin
  *   node mcp.mjs collect <project> <holder id>…  # read what the run (or every call of the parts) left, and deliver it
  *       [--file <key>]                           #   the library file it ran in, when the project routes several
  *       [--repo <dir>]                           #   into a copy of the project's repo instead: the equality proof
@@ -100,7 +101,12 @@ const between = (l) => {
   return parts.map((x, i) => (i % 2 ? x : x.replace(OP, '$1'))).join('');
 };
 export const tightened = (code) => code.split('\n').map((l) => (/[`/]/.test(l) || /[+-]\s+[+-]|<\s*!|^\s*--|--\s*>/.test(l) ? l : /['"]/.test(l) ? between(l) : l.replace(OP, '$1'))).join('\n');
-const headless = (source) => tightened(stripped(source)).replace(/^const HEADLESS ?= ?.*$/m, 'const HEADLESS = true;');
+/* The file's own settings, as the router sends the plugin them (projects.cjs fileSettings), put where the plugin
+   declares them: percent-encoded, as the code may carry no backslash escape. {} leaves the plugin's own empty object,
+   and it reads names, saying so. */
+export const withSettings = (source, settings = {}) => (!Object.keys(settings).length ? source
+  : source.replace(/^let fileSettings ?= ?\{\};$/m, `let fileSettings = JSON.parse(decodeURIComponent('${encodeURIComponent(JSON.stringify(settings))}'));`));
+const headless = (source, settings = {}) => withSettings(tightened(stripped(source)), settings).replace(/^const HEADLESS ?= ?.*$/m, 'const HEADLESS = true;');
 const capped = (code, what) => {
   if (code.length > CAP) throw new Error(`the ${what} is ${code.length} characters, over use_figma's ${CAP}`);
   return code;
@@ -177,8 +183,8 @@ export const DEAD = {
 const PLANNED = `figma.root.children.map((p, index) => ({ p, index })).filter(({ p }) => !isIconPage(p) && !isScratchPage(p)).map(({ p, index }) => ({ index, name: p.name, sets: componentSets(p) }))`;
 
 /* The plan: read-only, per page each set's id and its walks, variants × (1 + booleans), which is what a part costs. */
-export function planCode() {
-  return capped(`${stripped(picked(plugin(), [...PAGE_TEST, 'isScratchPage', 'componentSets']))}
+export function planCode(settings = {}) {
+  return capped(`${withSettings(stripped(picked(plugin(), [...PAGE_TEST, 'isScratchPage', 'componentSets'])), settings)}
 for (const p of figma.root.children) await p.loadAsync();
 const walks = (s) => { let b = 0; try { b = Object.values(s.componentPropertyDefinitions).filter((d) => d.type === 'BOOLEAN').length; } catch (e) { b = 0; } return (s.type === 'COMPONENT_SET' ? s.children.length : 1) * (1 + b); };
 return ${PLANNED}.filter((pg) => pg.sets.length).map((pg) => ({ index: pg.index, name: pg.name, sets: pg.sets.map((s) => ({ id: s.id, walks: walks(s) })) }));`, 'plan code');
@@ -240,7 +246,7 @@ ${written('{ components: __components, sets: __sets, unrecorded: __groups, unrea
 
 /* The tokens call: the plugin's collectTokens, the icon names by collectLibrary's own expressions, and the sets the
    parts must cover. */
-export function tokensCode() {
+export function tokensCode(settings = {}) {
   const source = plugin();
   const lines = source.split('\n');
   const [a, b] = span(lines, 'collectLibrary');
@@ -250,7 +256,7 @@ export function tokensCode() {
     if (!line) throw new Error(`collectLibrary no longer reads ${n} on one line`);
     return line.trim();
   });
-  return capped(headless(cut(source, DEAD.tokens())) + '\n' + TOKENS.replace('%ICONS%', icons.join('\n')), 'tokens call');
+  return capped(headless(cut(source, DEAD.tokens()), settings) + '\n' + TOKENS.replace('%ICONS%', icons.join('\n')), 'tokens call');
 }
 
 /* The second call of a whole run: the plugin's collectLibrary, icons, graphics and previews included, on the tokens the
@@ -266,18 +272,18 @@ const __groups = [];
 unrecordedSeen.push = function (...xs) { if (xs.length) __groups.push(xs); return Array.prototype.push.apply(this, xs); };
 const __r = await collectLibrary(true, { _meta: {} });
 ${written(`{ components: __r.components, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), unrecorded: __groups, unreadable, unanswered: unanswered - __from, icons: __r.icons, graphics: __r.graphics, previews: __r.previews }`, ', components: __payload.components.length')}`;
-export function componentsCode() { return capped(headless(cut(plugin(), DEAD.components(), true)) + '\n' + COMPONENTS, 'components call'); }
+export function componentsCode(settings = {}) { return capped(headless(cut(plugin(), DEAD.components(), true), settings) + '\n' + COMPONENTS, 'components call'); }
 
 /* A whole run, as two calls (one held the plugin and its run in 49 507 of use_figma's 50 000 characters, 2026-11-28,
    so the next change would not have fitted): the tokens call, then the components call; collect both holders. */
-export function scriptCalls() {
-  return [{ call: 'tokens', code: tokensCode() }, { call: 'components, icons, graphics and previews', code: componentsCode() }];
+export function scriptCalls(settings = {}) {
+  return [{ call: 'tokens', code: tokensCode(settings) }, { call: 'components, icons, graphics and previews', code: componentsCode(settings) }];
 }
 
 const args = (part) => `${JSON.stringify(part.pages)}, ${JSON.stringify(part.scope)}`;
 /* The store call: the walk as one function, kept as shared plugin data on the temporary page, and its first part. */
-export function storeCode(first) {
-  const fn = `async function __snap(__PAGES, __SCOPE) {\n${headless(cut(plugin(), DEAD.parts()))}\n${PART}}`;
+export function storeCode(first, settings = {}) {
+  const fn = `async function __snap(__PAGES, __SCOPE) {\n${headless(cut(plugin(), DEAD.parts()), settings)}\n${PART}}`;
   return capped(`${fn}
 const __page = figma.root.children.find((p) => p.name === ${JSON.stringify(SCRATCH)}) || Object.assign(figma.createPage(), { name: ${JSON.stringify(SCRATCH)} });
 __page.setSharedPluginData('${NS}', 'code', __snap.toString());
@@ -289,13 +295,13 @@ if (!__src) throw new Error('no stored walk on the temporary page: make the stor
 return await (new Function('return ' + __src)())(${args(part)});`, 'part call');
 
 /* Every call to make, in order, given what the plan returned. */
-export function calls(plan) {
+export function calls(plan, settings = {}) {
   const parts = sized(plan);
   if (!parts.length) throw new Error('the plan holds no component set');
   const say = (p, i) => `part ${i + 1} of ${parts.length}: ${p.walks} walks on page${p.pages.length > 1 ? 's' : ''} ${p.pages.join(', ')}${p.walks > LIMIT ? `, one set over ${LIMIT} walks that cannot be split: it may run Figma out of memory` : ''}`;
   return [
-    { call: 'tokens', code: tokensCode() },
-    { call: `${say(parts[0], 0)}, storing the walk`, code: storeCode(parts[0]) },
+    { call: 'tokens', code: tokensCode(settings) },
+    { call: `${say(parts[0], 0)}, storing the walk`, code: storeCode(parts[0], settings) },
     ...parts.slice(1).map((p, i) => ({ call: say(p, i + 1), code: partCode(p) })),
   ];
 }
@@ -389,10 +395,19 @@ export async function read(fileKey, ids, token) {
 async function main(argv) {
   const flag = (f) => { const i = argv.indexOf(f); return i > 0 ? argv[i + 1] : null; };
   const [cmd, name, ...ids] = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && argv[i - 1].startsWith('--')));
-  if (cmd === 'script') return process.stdout.write(JSON.stringify(scriptCalls(), null, 1) + '\n');
+  // (the file's settings, as the router answers the plugin: --project, and --file where it routes several)
+  const settingsOf = () => {
+    if (!flag('--project')) { console.error('mcp.mjs: no --project, so the run is sent no settings of the file: it reads its conventions from names and says so'); return {}; }
+    const P = require('./projects.cjs'), { list } = P.projects(), p = list.find((x) => x.name === flag('--project'));
+    if (!p) { console.error(`no project called ${flag('--project')}`); process.exit(2); }
+    const { key, error } = libraryKey(P.entries(p.files.library), flag('--file'));
+    if (error) { console.error(`${p.name}: ${error}`); process.exit(2); }
+    return P.fileSettings(list, [key]);
+  };
+  if (cmd === 'script') return process.stdout.write(JSON.stringify(scriptCalls(settingsOf()), null, 1) + '\n');
   if (cmd === 'cleanup') return process.stdout.write(CLEANUP + '\n');
-  if (cmd === 'parts') return process.stdout.write(name ? JSON.stringify(calls(JSON.parse(fs.readFileSync(name, 'utf8'))), null, 1) + '\n' : planCode() + '\n');
-  if (cmd !== 'collect' || !name || !ids.length) { console.error('usage: mcp.mjs script (two calls, as JSON) | parts [<plan.json>] | collect <project> <holder id>… [--file <key>] [--repo <dir>] [--save <file>] | cleanup'); process.exit(2); }
+  if (cmd === 'parts') return process.stdout.write(name ? JSON.stringify(calls(JSON.parse(fs.readFileSync(name, 'utf8')), settingsOf()), null, 1) + '\n' : planCode(settingsOf()) + '\n');
+  if (cmd !== 'collect' || !name || !ids.length) { console.error('usage: mcp.mjs script (two calls, as JSON) | parts [<plan.json>] [--project <name> [--file <key>]] | collect <project> <holder id>… [--file <key>] [--repo <dir>] [--save <file>] | cleanup'); process.exit(2); }
   const contract = require('./projects.cjs');
   const { deliver } = require('./deliver.cjs');
   const { tokenFor } = require('./version.cjs');

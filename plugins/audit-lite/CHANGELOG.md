@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.9] - 2026-11-29
+### Changed
+- Carries snapshot 0.100.1: a divider page is any name of dashes and spaces again; a dark mode the settings name that a collection lacks is said.
+
 ## [0.17.8] - 2026-11-29
 ### Changed
 - Carries snapshot 0.100.0: the icon and graphic pages, the dark previews' mode and a screens file's sections read from the file's settings where the router sends them; read by name otherwise, and said as guesses.

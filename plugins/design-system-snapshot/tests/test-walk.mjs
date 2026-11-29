@@ -345,6 +345,10 @@ ok("the manifest asks for the file key, and both payloads send it", manifest.ena
   ok("a file the router names an asset library renders each variant", (await asked(reply({ ok: true, kind: "library", asset: true }))) === true);
   ok("…one it does not, icon page or not, renders the default alone", (await asked(reply({ ok: true, kind: "library", asset: false }))) === false && (await asked(reply({ ok: true, kind: "library" }))) === false);
   ok("…and with no router, none is one", (await asked(async () => { throw new TypeError("Failed to fetch"); })) === false);
+  // a setting the router refuses (projects.cjs fileSettings: a pattern that is none) is kept, and a snapshot stops on it
+  const refused = await vm.runInContext(src + "\n;kind().then(() => refusedKind)", vm.createContext({ figma: { ...figma, fileKey: "K", root: { ...figma.root, getPluginData: () => "F" }, variables: { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [{}] } }, console,
+    fetch: async () => ({ status: 500, json: async () => ({ ok: false, error: "audit-settings pages.dividerPage in x.md is no regular expression the plugin can read" }) }) }));
+  ok("a file setting the router refuses is kept by name, for the snapshot to stop on", /pages\.dividerPage/.test(refused));
   ok("…the walk reads the router's word, not the icon page", /const assetLibrary = assetFile;/.test(src) && !/assetLibrary = figma\.root\.children\.some\(isIconPage\)/.test(src));
 }
 // 2026-11-05: a mirrored illustration was recorded as rotation -180, the
@@ -747,8 +751,8 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 { // the file's settings, as the router sends them (projects.cjs fileSettings); unsent, a name read is a guess, said
   const S = vm.runInContext(src + "\n;({ isIconPage, isGraphicPage, darkModeOf, sectionRole, guessed, SECTIONS, set: (x) => { fileSettings = x; } })", vm.createContext({ figma, console, setTimeout, clearTimeout }));
   const house = JSON.parse(readFileSync(fileURLToPath(new URL("../../../standards/audit-settings.json", import.meta.url)), "utf8"))["audit-defaults"].pages;
-  ok("unsent, a screens file's sections follow the house's rule, which the plugin states as audit-settings does", S.SECTIONS.dividerPage === house.dividerPage && S.SECTIONS.screenSectionMember === house.screenSectionMember
-    && S.sectionRole("---") === "divider" && S.sectionRole("-- Main screens") === "member" && S.sectionRole("Onboarding") === "header");
+  ok("unsent, a screens file's sections follow the plugin's own rule, a divider any page of dashes and spaces as before", S.SECTIONS.dividerPage === "^[-\\s]+$" && S.SECTIONS.screenSectionMember === house.screenSectionMember
+    && S.sectionRole("---") === "divider" && S.sectionRole("- -") === "divider" && S.sectionRole("-- Main screens") === "member" && S.sectionRole("Onboarding") === "header");
   const page = (name) => ({ name });
   const theme = { name: "Colour", modes: [{ name: "Light", modeId: "1" }, { name: "Dark", modeId: "2" }, { name: "Dark contrast", modeId: "3" }] };
   ok("unsent, an Icons page and a mode named Dark are taken by name, each said as a guess", S.isIconPage(page("❖ Icons")) && !S.isGraphicPage(page("Icons")) && S.darkModeOf(theme).modeId === "2"
@@ -759,5 +763,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   S.guessed.clear();
   ok("sent, the project's own are used and nothing is guessed", S.isIconPage(page("Glyphs")) && !S.isIconPage(page("Icons")) && S.darkModeOf(theme).modeId === "3"
     && S.sectionRole("===") === "divider" && S.sectionRole("> Main") === "member" && S.sectionRole("---") === "header" && S.guessed.size === 0);
+  S.set({ darkModes: { Colour: "Midnight" } });
+  ok("a dark mode the settings name that the collection lacks gives no dark previews, said", S.darkModeOf(theme) === null && [...S.guessed].some((x) => /Colour has no mode Midnight/.test(x)));
 }
 console.log(n + "/" + n + " passed");
