@@ -1190,6 +1190,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const row = (name, icon) => ({ name, type: 'COMPONENT', w: 100, h: 24, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/CENTER', sizing: 'FIXED/FIXED', children: [content(icon ? 84 : 100), ...(icon ? [leaf('Icon', 16, 84)] : [])] });
   const filled = spec2([row('Size=md', true), row('Size=md, Show icon=False', false)]);
   const a1 = expand(derive(hugged), { size: 'md', showIcon: false }).badge, a2 = expand(derive(filled), { size: 'md', showIcon: false })['content/badge'];
+  // an older snapshot's copy of the hugging root, pinned at the variant's 60 (fixed, the icon's room kept): the badge's
+  // 52 is in a root the component would draw 40 wide, and nothing proves its place: placeUnrecorded
+  const pinned = hugRoot('Size=md, Show icon=False', 60, false); pinned.sizing = 'FIXED/FIXED';
+  const a0 = expand(derive(spec2([hugRoot('Size=md', 60, true), pinned])), { size: 'md', showIcon: false }).badge;
+  ok('a copy pinned where its variant hugs says placeUnrecorded', a0.placeUnrecorded === true && a0.absolute == null, JSON.stringify(a0));
   // (32 and 92 from the start, 4 past the end, as each tree draws it; rebased as a copy's they would be 52 and 76)
   ok('a badge in a root that hugs, or in a frame filling a fixed row, keeps the flipped tree\'s point',
     JSON.stringify(a1.absolute) === '{"x":32,"y":-4,"end":-4}' && JSON.stringify(a2.absolute) === '{"x":92,"y":-4,"end":-4}' && !selfCheck(hugged).length && !selfCheck(filled).length, JSON.stringify([a1, a2]));
@@ -1229,7 +1234,14 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const scaled = (name, w, dot) => ({ name, type: 'COMPONENT', w, h: 40, sizing: 'FIXED/FIXED', children: [{ ...leaf('Bar', w / 2, w / 4), constraints: 'SCALE/MIN' }, ...(dot ? [{ ...leaf('Dot', 8, 0), y: 30 }] : [])] });
   const sc = { name: 'Meter', id: '9:15', props: { 'Show dot': 'BOOLEAN', Size: ['md'] }, links: { 'Show dot': { kind: 'visible', layers: [['Dot']] } }, variants: [scaled('Size=md', 120, true), scaled('Size=md, Show dot=False', 400, false)] };
   const bar = expand(derive(sc), { size: 'md', showDot: false }).bar;
-  ok('a part scaled with its parent is rebased by the copy\'s share, its size with its point', bar.absolute.x === 30 && bar.width === 60 && !bar.placeUnrecorded, JSON.stringify(bar));
+  ok('a part scaled with its parent is rebased by the copy\'s share, its size the variant\'s', bar.absolute.x === 30 && bar.width === 60 && !bar.placeUnrecorded, JSON.stringify(bar));
+  // a part scaled with its parent's height (an overlay), the root re-hugging 20 taller where the boolean shows a line:
+  // its point stands and no size is written for it (the variant's 40, not the tree's 60), the root's own entry carrying
+  // the change
+  const over = (name, h, line) => ({ name, type: 'COMPONENT', w: 120, h, layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/HUG',
+    children: [{ ...leaf('Body', 120, 0), h: 40 }, ...(line ? [{ ...leaf('Line', 120, 0), y: 40, h: 20 }] : []), { ...leaf('Overlay', 120, 0), h, absolute: true, constraints: 'MIN/SCALE' }] });
+  const ov = expand(derive({ name: 'Row', id: '9:18', props: { 'Show line': 'BOOLEAN', Size: ['md'] }, links: { 'Show line': { kind: 'visible', layers: [['Line']] } }, variants: [over('Size=md', 40, false), over('Size=md, Show line=True', 60, true)] }), { size: 'md', showLine: true }).overlay;
+  ok('…and a scaled part takes no size of its own from a flipped tree', ov && ov.height === 40 && ov.absolute && !ov.placeUnrecorded, JSON.stringify(ov));
   // pinned to the start (MIN), the copy resized keeps its near offset (108 in the 400 as in the 120; no far edge is
   // recorded for it, so none is rebased); its size in the tree another (20 where the variant draws 12): written, and the point worked out with it (MAX:
   // 120 + 4 - 20 = 104)

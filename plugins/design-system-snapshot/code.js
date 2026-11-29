@@ -963,10 +963,11 @@ const VERSION = '0.97.0';
 /**
  * An instance sized as its component `v` is drawn: only where it is off the
  * component's size (a fill-width variant's instance takes its new parent's
- * width), resized; resize() pins both axes' sizing to FIXED
- * (figma-fact:resize-pins-fixed-sizing), so each axis the component's auto
- * layout hugs is set back to hug, and a boolean flipped after re-hugs what it
- * leaves, as the component would. Tested by tests/test-walk.mjs.
+ * width), resized; a resize that changes the size pins both axes' sizing to
+ * FIXED (figma-fact:resize-pins-fixed-sizing), so each axis the component's
+ * auto layout hugs is set back to hug, and a boolean flipped after re-hugs
+ * what it leaves, as the component would. Used by the flipped trees and the
+ * dark previews. Tested by tests/test-walk.mjs.
  * @param {InstanceNode} inst
  * @param {ComponentNode} v
  */
@@ -1948,7 +1949,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
                 const inst = made = node.createInstance();
                 // the mode goes on the frame that holds it, or on the instance itself where it cannot be held
                 const held = place(frame, inst);
-                inst.resize(node.width, node.height);
+                sizedLike(inst, node);
                 // Every collection the render binds, nested instances included:
                 // the walk stops at an instance, so an icon's colour, bound
                 // inside the icon, came from a collection it never met and

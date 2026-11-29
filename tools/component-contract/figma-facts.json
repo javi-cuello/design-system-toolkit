@@ -53,10 +53,10 @@
     },
     {
       "id": "resize-pins-fixed-sizing",
-      "fact": "resize() on an auto-layout frame or instance sets both its primaryAxisSizingMode and its counterAxisSizingMode to FIXED.",
+      "fact": "resize() on an auto-layout frame or instance sets its primaryAxisSizingMode and counterAxisSizingMode to FIXED when it changes the size; a resize to the size the node already has leaves a hugging axis hugging.",
       "status": "believed",
-      "source": "the figma-use skill's gotchas: \"resize() resets primaryAxisSizingMode and counterAxisSizingMode to FIXED\"",
-      "settles": "resize a hugging auto-layout instance through the bridge and read both sizing modes back"
+      "source": "the figma-use skill's gotchas: \"resize() resets primaryAxisSizingMode and counterAxisSizingMode to FIXED\"; counter-evidence for a same-size resize: a library snapshot by plugin 0.90.2, whose flipped copies were all resized to their variant's size first, holds a list item's vertical FIXED/HUG roots that re-hugged after the flip (104 to 124 high, still HUG)",
+      "settles": "through the bridge, resize a hugging auto-layout instance once to its own size and once to another, reading both sizing modes back after each"
     },
     {
       "id": "override-back-kept",

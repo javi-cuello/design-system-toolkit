@@ -679,20 +679,35 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a collection lookup Figma never answers is given up and counted, the layer recorded without it", got !== "hung" && !("collections" in got) && vm.runInContext("unanswered", c) === 1 && vm.runInContext('missed.has("c:hang")', c), JSON.stringify(got));
 }
 
-// 2026-11-29: a flipped copy of a hugging component was resized to the
-// variant's size, and resize() pins both axes to FIXED, so it never re-hugged
-// what the boolean left. sizedLike resizes only an instance off the variant's
-// size and sets each hugging axis back (a stand-in whose resize pins FIXED, as
-// figma-fact:resize-pins-fixed-sizing says Figma does).
+// 2026-11-29: a flipped copy of a fill-width component that hugs on its other
+// axis was resized back to the variant's size, and a resize that changes the
+// size pins both axes to FIXED, so it never re-hugged what the boolean left.
+// The stand-in behaves as figma-fact:resize-pins-fixed-sizing says Figma does:
+// it pins only on an actual size change, and setting an axis back to AUTO
+// takes the content's size on it; a flip then hides content.
 {
-  const standIn = (w, h) => ({ width: w, height: h, primaryAxisSizingMode: "AUTO", counterAxisSizingMode: "AUTO", resized: 0,
-    resize(a, b) { this.width = a; this.height = b; this.primaryAxisSizingMode = "FIXED"; this.counterAxisSizingMode = "FIXED"; this.resized++; } });
-  const hugging = { width: 96, height: 40, layoutMode: "HORIZONTAL", primaryAxisSizingMode: "AUTO", counterAxisSizingMode: "FIXED" };
-  const same = standIn(96, 40); sizedLike(same, hugging);
-  ok("an instance already at its component's size is not resized, and keeps its hugging", same.resized === 0 && same.primaryAxisSizingMode === "AUTO");
-  const filled = standIn(300, 40); sizedLike(filled, hugging);
-  ok("one a fill-width parent widened is resized to the component's size, each axis set back to the component's sizing", filled.width === 96 && filled.primaryAxisSizingMode === "AUTO" && filled.counterAxisSizingMode === "FIXED");
-  const plain = standIn(300, 40); sizedLike(plain, { width: 96, height: 40, layoutMode: "NONE" });
-  ok("one with no auto layout is resized and left fixed", plain.width === 96 && plain.primaryAxisSizingMode === "FIXED");
+  const standIn = (layoutMode, w, h, content) => ({ layoutMode, width: w, height: h, content: { ...content }, modes: { primary: "FIXED", counter: "AUTO" }, resized: 0,
+    get main() { return this.layoutMode === "HORIZONTAL" ? "width" : "height"; }, get cross() { return this.layoutMode === "HORIZONTAL" ? "height" : "width"; },
+    hug(axis) { this[axis] = this.content[axis]; },
+    get primaryAxisSizingMode() { return this.modes.primary; }, set primaryAxisSizingMode(m) { this.modes.primary = m; if (m === "AUTO") this.hug(this.main); },
+    get counterAxisSizingMode() { return this.modes.counter; }, set counterAxisSizingMode(m) { this.modes.counter = m; if (m === "AUTO") this.hug(this.cross); },
+    resize(a, b) { this.resized++; if (a === this.width && b === this.height) return; this.width = a; this.height = b; this.modes.primary = "FIXED"; this.modes.counter = "FIXED"; },
+    flip(axis, less) { this.content[axis] -= less; for (const [m, ax] of [["primary", this.main], ["counter", this.cross]]) if (this.modes[m] === "AUTO") this.hug(ax); } });
+  // a row 96 wide by its own width (fixed), 40 high by its content (hugging), its instance widened to 300 by a fill-width parent
+  const row = { width: 96, height: 40, layoutMode: "HORIZONTAL", primaryAxisSizingMode: "FIXED", counterAxisSizingMode: "AUTO" };
+  const wide = standIn("HORIZONTAL", 300, 40, { width: 96, height: 40 }); sizedLike(wide, row); wide.flip("height", 16);
+  ok("a widened row is resized to its component's width, and still hugs its height after a flip hides content", wide.width === 96 && wide.height === 24 && wide.counterAxisSizingMode === "AUTO", JSON.stringify(wide));
+  // a column 360 wide by its own width (fixed, its counter axis), 104 high by its content (hugging, its primary), widened to 1440
+  const col = { width: 360, height: 104, layoutMode: "VERTICAL", primaryAxisSizingMode: "AUTO", counterAxisSizingMode: "FIXED" };
+  const tall = standIn("VERTICAL", 1440, 104, { width: 360, height: 104 }); tall.modes = { primary: "AUTO", counter: "FIXED" }; sizedLike(tall, col); tall.flip("height", -20);
+  ok("a widened column is resized to its component's width, and re-hugs 20 taller after a flip shows content", tall.width === 360 && tall.height === 124 && tall.primaryAxisSizingMode === "AUTO", JSON.stringify(tall));
+  // without sizedLike, the same resize pins the column at 104 whatever the flip shows
+  const pinned = standIn("VERTICAL", 1440, 104, { width: 360, height: 104 }); pinned.modes = { primary: "AUTO", counter: "FIXED" }; pinned.resize(360, 104); pinned.flip("height", -20);
+  ok("…where a plain resize would have pinned it at 104", pinned.height === 104);
+  // at its component's size already: not resized, hugging as it was
+  const same = standIn("VERTICAL", 360, 104, { width: 360, height: 104 }); same.modes = { primary: "AUTO", counter: "FIXED" }; sizedLike(same, col); same.flip("height", -20);
+  ok("an instance already at its component's size is not resized, and re-hugs after a flip", same.resized === 0 && same.height === 124);
+  const plain = standIn("NONE", 300, 40, { width: 96, height: 40 }); sizedLike(plain, { width: 96, height: 40, layoutMode: "NONE" });
+  ok("one with no auto layout is resized to its component's size", plain.width === 96 && plain.height === 40);
 }
 console.log(n + "/" + n + " passed");
