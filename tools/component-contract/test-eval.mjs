@@ -730,7 +730,9 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     said = go({ run: silent });
     ok('draw: a drawing refused for an unanswered import keeps its last reading, marked kept, and is drawn again after the rest',
       said.some((l) => /^tag: an import went unanswered, its last reading kept; drawn again/.test(l)) && runs().filter((f) => f === 'tag').length === 2 && !said.some((l) => /not drawn/.test(l))
-      && fs.readFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), 'utf8') === before && taken().figma.tag.kept === true, said); }
+      && fs.readFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), 'utf8') === before && taken().figma.tag.kept === true, said);
+    // (unanswered again when drawn again, the run fails: its exit code said, then put back for this file's own)
+    ok('…and unanswered the second time too, the run exits failed', process.exitCode === 1); process.exitCode = 0; }
   fs.rmSync(home, { recursive: true, force: true });
 }
 // strict beside assisted: a field from-code took from the design (the reading's `assisted`, rule → fields) was not
