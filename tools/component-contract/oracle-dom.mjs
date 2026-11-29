@@ -492,14 +492,14 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
         return true;
       }, [folder, args, stageOf(c, combo)]);
       if (ok !== true) { rows.push({ at: `${at}/root`, contract: 'drawn', drawn: `render threw: ${ok}`, kind: 'render failed' }); continue; }
-      // text in a face the project does not serve is a row, and the combination is not measured in the fallback
-      const unserved = await facesMissing(tab, '#stage');
-      if (unserved.length) { rows.push({ at: `${at}/root`, contract: 'a face the project serves', drawn: unserved.join('; '), kind: 'face not served' }); continue; }
       if (pseudo.length) {
         const sel = `#stage ${tag}`;
         const box = await call(tab, (s) => { const h = document.querySelector(s); return h && getComputedStyle(h).display === 'contents'; }, sel);
         await forceState(tab, pseudo.map((p) => ({ selector: box ? `${sel} > *:first-child` : sel, pseudo: p })));
       }
+      // text in a face the project does not serve is a row (asked with a forced state held), and the combination is not measured in the fallback
+      const unserved = await facesMissing(tab, '#stage');
+      if (unserved.length) { rows.push({ at: `${at}/root`, contract: 'a face the project serves', drawn: unserved.join('; '), kind: 'face not served' }); continue; }
       const colours = [...new Set(Object.values(parts).flatMap((x) => [x.background, x.strokeColour, x.color, ...['background', 'strokeColour', 'color'].flatMap((f) => (x.tokens[f] ? Object.values(value.modes(x.tokens[f])) : []))]).filter((v) => typeof v === 'string'))];
       const page = await call(tab, readPage, tag, colours);
       if (page.error) { rows.push({ at: `${at}/root`, contract: 'drawn', drawn: page.error, kind: 'render failed' }); continue; }

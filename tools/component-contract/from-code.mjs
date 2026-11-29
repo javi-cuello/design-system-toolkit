@@ -2447,9 +2447,10 @@ async function selfSource(project, name, { second = false } = {}) {
       { const H = await import('../parity/hosts.mjs'), what = `${name} at ${JSON.stringify(args).slice(0, 120)}`; await H.fontsAnswered(tab, what); await H.imagesAnswered(tab, what);
         if (!(await H.quietUnder(tab, ['#stage']))) throw new H.ReadStopped(what, 'the stage was still changing after 3 s');
         await H.settled(tab, what); }
+      const { missed } = await forceAt(tab, src.pseudoOf[__state], also);
+      // (asked with the state held: a pointer state's rules can set another family)
       const unserved = await facesMissing(tab, container);
       if (unserved.length) throw new Error(`${name}: text the project's faces do not draw (an @font-face with a url() in a stylesheet snapshot.config.json's paths.stylesheets names), so not measured in this machine's: ${unserved.join('; ')}`);
-      const { missed } = await forceAt(tab, src.pseudoOf[__state], also);
       for (const { selector } of also) { const t = forwardTried.get(selector) || { tried: 0, hit: 0 }; t.tried++; if (!missed.includes(selector)) t.hit++; forwardTried.set(selector, t); }
     },
     api: async () => api,

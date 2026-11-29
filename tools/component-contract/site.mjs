@@ -209,57 +209,77 @@ export const facesOf = (where) => projectFaces(where.paths.stylesheets || [], { 
 
 /* What of the text inside `sel` a face the project does not serve drew, or a served face drew at a weight, style or
    stretch it does not have, each as `<family>: why, in <node>`. Chrome is asked what drew the text: CSS.getPlatformFontsForNode
-   gives, for a node's child text nodes, each platform font used, whether it is a web font (isCustomFont) and how many
-   glyphs it drew (https://chromedevtools.github.io/devtools-protocol/tot/CSS/#method-getPlatformFontsForNode). It is
-   asked of every element and pseudo-element under `sel`, shadow roots and form controls' insides included
-   (DOM.getDocument with pierce), so whatever the browser draws there (a marker, an ellipsis, a hyphen, alt text) is
-   seen without listing it. A font not the page's that drew a glyph is named. What platform fonts cannot show, a bold or
-   italic the browser made up from a served face, is held to the faces served (FontFace descriptors): where a node's
-   text is drawn by a web font, a project family in its computed stack with no face at its weight, style and stretch is
-   named, as is a stack that starts with a generic family. Takes the tab (cdp.mjs attach). Tested by test-faces.mjs. */
+   gives each platform font used, whether it is a web font (isCustomFont) and how many glyphs it drew
+   (https://chromedevtools.github.io/devtools-protocol/tot/CSS/#method-getPlatformFontsForNode). Asked of a text node,
+   it is that text exactly, an ellipsis, a hyphen at a break and a ::first-line in it included; asked of an element, it
+   is the element's own text and that of its layout children, a level down (seen in Chrome 2026-11-29), so what an
+   element draws with no text node of its own (a marker, alt text) is its count less its text nodes' and its children's
+   own. Every node under `sel` is asked, shadow roots, form controls' insides and frames included (DOM.describeNode
+   with pierce). A font not the page's that drew a glyph is named. What platform fonts cannot show, a bold or italic the
+   browser made up from a served face, is held to the faces served (FontFace descriptors): where a web font drew, the
+   served families in the computed stack with none at its weight, style and stretch are named, by the first (the one the
+   browser picks), and a stack that starts with a generic family is named. Not seen: a served face drawing its .notdef
+   (tofu) for a character it lacks. Runs on the page as it stands, a forced state held. Takes the tab (cdp.mjs attach).
+   Tested by test-faces.mjs. */
 export async function facesMissing(tab, sel) {
-  await tab.evaluate('document.fonts.ready.then(() => 1)'); // (a face still loading draws the fallback meanwhile)
-  const { root } = await tab.send('DOM.getDocument', { depth: -1, pierce: true });
-  const { nodeId: top } = await tab.send('DOM.querySelector', { nodeId: root.nodeId, selector: sel });
-  // (each element with the elements under it: a node's answer counts its descendants' glyphs too, its marker's, so a
-  // font is said only where it drew more than under it: its own text, an ellipsis, a pseudo-element's)
-  const nodes = [];
-  (function walk(n, inside) {
-    inside = inside || n.nodeId === top;
-    const under = [];
-    for (const k of [...(n.pseudoElements || []), ...(n.shadowRoots || []), ...(n.children || [])]) under.push(...walk(k, inside));
-    if (!inside || n.nodeType !== 1) return under;
-    nodes.push(Object.assign(n, { under }));
-    return [n, ...under];
-  })(root, false);
+  // (layout brought up to date, a forced state's included, and the faces it asks for loaded: one still loading draws
+  // the fallback meanwhile)
+  const loading = await tab.evaluate(`(() => { void document.documentElement.offsetHeight; return Promise.race([document.fonts.ready.then(() => null), new Promise((r) => setTimeout(r, 5000))]).then((done) => { void document.documentElement.offsetHeight; return done === null ? null : [...document.fonts].filter((f) => f.status === 'loading').map((f) => f.family); }); })()`);
+  if (loading) throw new Error(`faces still loading after 5 s, so what draws the text is not known: ${loading.join(', ') || 'none named by document.fonts'}`);
+  const { result } = await tab.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(sel)})` });
+  if (result.subtype === 'null') throw new Error(`facesMissing: nothing on the page matches ${sel}`);
+  // (a node id without fetching the document again where it was fetched, which would let go of a forced state)
+  const request = async () => (await tab.send('DOM.requestNode', { objectId: result.objectId })).nodeId;
+  const top = (await request()) || (await tab.send('DOM.getDocument', { depth: 0 }), await request());
+  const { node } = await tab.send('DOM.describeNode', { nodeId: top, depth: -1, pierce: true });
+  const all = [];
+  (function walk(n, owner) {
+    all.push(Object.assign(n, { owner }));
+    n.kids = [...(n.pseudoElements || []), ...(n.shadowRoots || []), ...(n.contentDocument ? [n.contentDocument] : []), ...(n.children || [])];
+    for (const k of n.kids) walk(k, n.nodeType === 1 ? n : owner);
+  })(node, null);
+  const { nodeIds } = await tab.send('DOM.pushNodesByBackendIdsToFrontend', { backendNodeIds: all.map((n) => n.backendNodeId) });
+  const asked = all.filter((n, i) => (n.nodeId = nodeIds[i]) && (n.nodeType === 1 || n.nodeType === 3));
+  await Promise.all(asked.map(async (n) => { n.fonts = (await tab.send('CSS.getPlatformFontsForNode', { nodeId: n.nodeId })).fonts.filter((f) => f.glyphCount > 0); }));
+  // (glyphs by font; an element's own is its text nodes' and its leftover, what it drew beyond them and its children's own)
+  const key = (f) => `${f.isCustomFont}\0${f.familyName}`, add = (m, k, c) => m.set(k, (m.get(k) || 0) + c);
+  const own = (n) => {
+    if (n.own) return n.own;
+    const kids = n.kids.flatMap((k) => (k.nodeType === 11 || k.nodeType === 9 ? k.kids : [k])), tally = new Map();
+    for (const t of kids.filter((k) => k.nodeType === 3)) for (const f of t.fonts) add(tally, key(f), f.glyphCount);
+    const below = new Map(tally);
+    for (const b of kids.filter((k) => k.nodeType === 1)) for (const [k, c] of own(b)) add(below, k, c);
+    n.leftover = n.fonts.map((f) => ({ ...f, glyphCount: f.glyphCount - (below.get(key(f)) || 0) })).filter((f) => f.glyphCount > 0);
+    for (const f of n.leftover) add(tally, key(f), f.glyphCount);
+    return (n.own = tally);
+  };
+  for (const n of asked) if (n.nodeType === 1) own(n);
+  const drawn = asked.map((n) => (n.nodeType === 3 ? { at: n.owner, text: n.nodeValue, fonts: n.fonts } : { at: n, text: '', fonts: n.leftover })).filter((d) => d.at && d.fonts.length);
+  const styles = new Map(await Promise.all([...new Set(drawn.map((d) => d.at))].map(async (n) => [n, Object.fromEntries((await tab.send('CSS.getComputedStyleForNode', { nodeId: n.nodeId })).computedStyle.map((p) => [p.name, p.value]))])));
   const served = await tab.evaluate('[...document.fonts].map((f) => ({ family: f.family.replace(/^(["\'])(.*)\\1$/, "$2").toLowerCase(), weight: f.weight, style: f.style, stretch: f.stretch }))');
   const STRETCH = { 'ultra-condensed': 50, 'extra-condensed': 62.5, condensed: 75, 'semi-condensed': 87.5, normal: 100, 'semi-expanded': 112.5, expanded: 125, 'extra-expanded': 150, 'ultra-expanded': 200 };
   const span = (v, num) => { const [a, b = a] = String(v).trim().split(/\s+/).map(num); return [a, b]; };
-  const pct = (v) => STRETCH[v] ?? parseFloat(v), deg = (v) => (/^oblique\s/.test(v) ? span(v.slice(8), parseFloat) : null);
-  const fits = (f, w, s, st) => {
-    const [lo, hi] = span(f.weight, (x) => (x === 'normal' ? 400 : x === 'bold' ? 700 : +x)), [a, b] = span(f.stretch, pct), d = deg(f.style);
-    const style = f.style.split(' ')[0] === s.split(' ')[0] || (s === 'normal' && d && d[0] <= 0 && d[1] >= 0);
-    return +w >= lo && +w <= hi && style && pct(st) >= a && pct(st) <= b;
+  const pct = (v) => STRETCH[v] ?? parseFloat(v);
+  // (a style as normal, italic or an oblique's angles, a bare oblique 14deg: an oblique face that takes in 0deg serves
+  // upright text, any oblique face italic text (CSS Fonts 4 §5.2, italic falls back to oblique), an italic one an oblique
+  // past 0deg, an oblique face an oblique in its range)
+  const slant = (s) => { const [k, ...a] = String(s).trim().split(/\s+/); return k !== 'oblique' ? k : a.length ? span(a.join(' '), parseFloat) : [14, 14]; };
+  const slants = (face, want) => {
+    const f = slant(face), w = slant(want), in_ = (x) => Array.isArray(f) && f[0] <= x && x <= f[1];
+    return w === 'normal' ? f === 'normal' || in_(0) : w === 'italic' ? f === 'italic' || Array.isArray(f) : Array.isArray(w) ? in_(w[0]) || (f === 'italic' && w[0] > 0) || (f === 'normal' && w[0] === 0) : f === w;
   };
-  const missing = [];
-  for (const n of nodes) n.fonts = (await tab.send('CSS.getPlatformFontsForNode', { nodeId: n.nodeId }).catch(() => ({ fonts: [] }))).fonts.filter((f) => f.glyphCount > 0);
-  for (const n of nodes) {
-    const text = (n.children || []).filter((k) => k.nodeType === 3).map((k) => k.nodeValue).join('').trim();
-    const below = (f) => n.under.reduce((t, u) => t + u.fonts.filter((x) => x.familyName === f.familyName && x.isCustomFont === f.isCustomFont).reduce((a, x) => a + x.glyphCount, 0), 0);
-    const drawn = n.fonts.filter((f) => f.glyphCount > below(f));
-    if (!drawn.length) continue;
-    const where = `${n.pseudoType ? `::${n.pseudoType}` : n.localName}${text ? ` "${text.slice(0, 24)}"` : ''}`;
-    const cs = Object.fromEntries((await tab.send('CSS.getComputedStyleForNode', { nodeId: n.nodeId })).computedStyle.map((p) => [p.name, p.value]));
-    for (const f of drawn.filter((x) => !x.isCustomFont)) missing.push(`${f.familyName}: not a face the project serves, drew ${f.glyphCount} glyph${f.glyphCount === 1 ? '' : 's'} in ${where}, asked for ${cs['font-family']}`);
-    if (!drawn.some((f) => f.isCustomFont)) continue;
+  const fits = (f, cs) => { const [lo, hi] = span(f.weight, (x) => (x === 'normal' ? 400 : x === 'bold' ? 700 : +x)), [a, b] = span(f.stretch, pct), w = +cs['font-weight'], st = pct(cs['font-stretch']); return w >= lo && w <= hi && slants(f.style, cs['font-style']) && st >= a && st <= b; };
+  const missing = new Set();
+  for (const { at, text, fonts } of drawn) {
+    const cs = styles.get(at), where = `${at.pseudoType ? `::${at.pseudoType}` : at.localName}${text.trim() ? ` "${text.trim().slice(0, 24)}"` : ''}`;
+    for (const f of fonts.filter((x) => !x.isCustomFont)) missing.add(`${f.familyName}: not a face the project serves, drew ${f.glyphCount} glyph${f.glyphCount === 1 ? '' : 's'} in ${where}, asked for ${cs['font-family']}`);
+    if (!fonts.some((f) => f.isCustomFont)) continue;
     const entries = [...cs['font-family'].matchAll(/\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^,]+)\s*(,|$)/g)].map((m) => m[1].trim()).filter(Boolean);
-    if (entries.length && !/^["']/.test(entries[0]) && /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[\w-]+|emoji|math|fangsong|-webkit-[\w-]+)$/i.test(entries[0])) { missing.push(`${entries[0]}: a generic family, the machine's own, in ${where}`); continue; }
-    for (const e of entries.map((x) => (/^["']/.test(x) ? x.slice(1, -1).replace(/\\(.)/g, '$1') : x))) {
-      const ours = served.filter((f) => f.family === e.toLowerCase());
-      if (ours.length && !ours.some((f) => fits(f, cs['font-weight'], cs['font-style'], cs['font-stretch']))) missing.push(`"${e}": no face at ${cs['font-weight']} ${cs['font-style']} ${cs['font-stretch']} (the browser would make it up from another), in ${where}`);
-    }
+    if (entries.length && !/^["']/.test(entries[0]) && /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[\w-]+|emoji|math|fangsong|-webkit-[\w-]+)$/i.test(entries[0])) { missing.add(`${entries[0]}: a generic family, the machine's own, in ${where}`); continue; }
+    const ours = entries.map((x) => (/^["']/.test(x) ? x.slice(1, -1).replace(/\\(.)/g, '$1') : x)).filter((e) => served.some((f) => f.family === e.toLowerCase()));
+    if (ours.length && !ours.some((e) => served.some((f) => f.family === e.toLowerCase() && fits(f, cs)))) missing.add(`"${ours[0]}": no face at ${cs['font-weight']} ${cs['font-style']} ${cs['font-stretch']} (the browser would make it up from another), in ${where}`);
   }
-  return missing;
+  return [...missing];
 }
 
 /* Served from memory on a free local port. */

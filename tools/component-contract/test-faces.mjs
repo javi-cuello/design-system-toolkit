@@ -5,6 +5,7 @@
 // page, with faces made here (fixtures/face.mjs) under made-up names.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { projectFaces, facesMissing, serveSite } from './site.mjs';
@@ -20,6 +21,8 @@ const sheet = (name, css) => { const f = path.join(dir, name); fs.writeFileSync(
 fs.writeFileSync(path.join(dir, 'type', 'wide.ttf'), face('Synthetic Wide', { advance: 1000 }));
 fs.writeFileSync(path.join(dir, 'type', 'subset.ttf'), face('Synthetic Subset', { advance: 1000, cover: [[0x61, 0x7a]] }));
 fs.writeFileSync(path.join(dir, 'type', 'euro.ttf'), face('Synthetic Euro', { advance: 700, cover: [[0x20ac, 0x20ac]] }));
+fs.writeFileSync(path.join(dir, 'type', 'sub700.ttf'), face('Synthetic Sub', { weight: 700, cover: [[0x61, 0x7a]] }));
+fs.writeFileSync(path.join(dir, 'type', 'late.ttf'), face('Synthetic Late'));
 fs.writeFileSync(path.join(dir, 'type', 'broken.woff2'), 'not a font');
 fs.writeFileSync(path.join(dir, 'public', 'f', 'wide.ttf'), face('Synthetic Wide', { advance: 1000 }));
 fs.writeFileSync(path.join(base, 'outside.ttf'), face('Synthetic Wide'));
@@ -53,7 +56,9 @@ else {
     '@font-face { font-family: "Synthetic Broken"; src: url(type/broken.woff2) format("woff2"); }',
     '@font-face { font-family: "Synthetic Subset"; src: url(type/subset.ttf); }',
     '@font-face { font-family: "Synthetic Euro"; src: url(type/euro.ttf); }',
-    '@font-face { font-family: "Synthetic Slant"; font-style: oblique 0deg 20deg; src: url(type/wide.ttf); }'].join('\n'))], at);
+    '@font-face { font-family: "Synthetic Slant"; font-style: oblique 0deg 20deg; src: url(type/wide.ttf); }',
+    '@font-face { font-family: "Synthetic Sub"; font-weight: 700; src: url(type/sub700.ttf); }',
+    '@font-face { font-family: "Synthetic Late"; src: url(type/late.ttf); }'].join('\n'))], at);
   const files = { ...F.files, ...more.files, 'all.css': F.css + more.css, 'index.html': '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="all.css"></head><body><main id="stage"></main><script>window.ready = true</script></body></html>' };
   const site = await serveSite(files), browser = await launch({});
   try {
@@ -66,6 +71,7 @@ else {
         const stage = document.getElementById('stage'); stage.innerHTML = h;
         if (sh) stage.firstElementChild.attachShadow({ mode: 'open' }).innerHTML = sh;
         await Promise.all([...stage.querySelectorAll('img')].map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; }))));
+        await Promise.all([...stage.querySelectorAll('iframe')].map((f) => new Promise((r) => { f.onload = r; })));
         await document.fonts.ready;
       }, html, shadow);
       return facesMissing(tab, '#stage');
@@ -77,8 +83,9 @@ else {
     const { root } = await tab.send('DOM.getDocument', { depth: -1 }), fontsOf = async (s) => (await tab.send('CSS.getPlatformFontsForNode', { nodeId: (await tab.send('DOM.querySelector', { nodeId: root.nodeId, selector: s })).nodeId })).fonts;
     const [mine, theirs] = [await fontsOf('#stage span'), await fontsOf('#stage b')];
     ok('Chrome says a served face is a custom font and the machine\'s fallback is not', mine.length === 1 && mine[0].isCustomFont === true && mine[0].glyphCount === 2 && theirs.length > 0 && theirs.every((f) => f.isCustomFont === false), JSON.stringify([mine, theirs]));
-    let m = await draw('<span style="font: 10px \'Synthetic Wide\', sans-serif">abcd</span><span style="font-family: \'Synthetic Subset\', \'Synthetic Euro\'">ab€</span><b style="font-weight:400;font-family:\'synthetic wide\'">a­b​c</b><i style="font-style:normal;font-family:\'Synthetic Slant\'">ab</i>');
-    ok('text a served face draws is nothing to say: a later project face drawing a character, a family in another case, an oblique face taking in 0deg for upright text', m.length === 0, JSON.stringify(m));
+    let m = await draw('<span style="font: 10px \'Synthetic Wide\', sans-serif">abcd</span><span style="font-family: \'Synthetic Subset\', \'Synthetic Euro\'">ab€</span><b style="font-weight:400;font-family:\'synthetic wide\'">a­b​c</b><i style="font-style:normal;font-family:\'Synthetic Slant\'">ab</i><i style="font-style:oblique 10deg;font-family:\'Synthetic Slant\'">ab</i><i style="font-family:\'Synthetic Slant\'">ab</i><span style="font-family:\'Synthetic Sub\', \'Synthetic Late\'">12</span>');
+    ok('text a served face draws is nothing to say: a later project face drawing a character, a family in another case, an oblique face taking in 0deg for upright text, an oblique in its range, and italic; a backup family drawing at a weight it has where the first has another',
+      m.length === 0, JSON.stringify(m));
     m = await draw('<span style="font-family:\'Synthetic Subset\'">é</span>');
     ok('an accented letter a subset face cannot draw is named with the machine\'s face that drew it', said(m, /^.+: not a face the project serves, drew \d+ glyphs? in span "e\u0301", asked for /), JSON.stringify(m));
     m = await draw('<span style="font-family:\'Synthetic Wide\'">a❤️</span>');
@@ -97,9 +104,25 @@ else {
     ok('a broken picture\'s alt text, which the browser draws, is named', m.length >= 1 && m.every((x) => /: not a face the project serves, drew \d+ glyphs?/.test(x)) && m.some((x) => /pic/.test(x)), JSON.stringify(m));
     m = await draw('<input value="ab" style="font-family:\'Synthetic Absent\'">');
     ok('a text input\'s value, drawn inside the control, is seen', m.length >= 1 && m.every((x) => /: not a face the project serves/.test(x)), JSON.stringify(m));
+    m = await draw('<b style="font-weight:700;font-family:\'Synthetic Wide\'">a<span><i style="font-weight:400;font-style:normal">bc</i></span></b>');
+    ok('a made-up bold in an element\'s own text is named though a child two levels down is drawn in a face served', said(m, /^"Synthetic Wide": no face at 700 normal 100% .* in b "a"$/), JSON.stringify(m));
+    m = await draw('<i style="font-style:oblique 30deg;font-family:\'Synthetic Slant\'">ab</i>');
+    ok('an oblique past the face\'s range is named', said(m, /^"Synthetic Slant": no face at 400 oblique 30deg 100% .* in i "ab"$/), JSON.stringify(m));
+    m = await draw('<iframe srcdoc="<p style=\'font-family:serif\'>xy</p>"></iframe>');
+    ok('text in a frame is seen', said(m, /: not a face the project serves, drew 2 glyphs in p "xy", asked for serif$/), JSON.stringify(m));
+    m = await draw('<x-host style="font-family:\'Synthetic Wide\'"><span>ij</span></x-host><div style="font-family:\'Synthetic Wide\'"><span style="display:contents">a<u>bc</u></span><p>de<span>f</span></p>gh</div>', '<p>k<slot></slot></p>');
+    ok('nesting, a box-less element, a block among inlines and a slot leave nothing over in a served face', m.length === 0, JSON.stringify(m));
     m = await draw('<span style="font: 700 10px \'Synthetic Wide\'">abcd</span><i style="font: italic 10px \'Synthetic Wide\'">ab</i><u style="font-family: monospace">ab</u>');
     ok('a weight or a style the project serves no face for is named (the browser would make it up); a generic family is the machine\'s',
       said(m, /^"Synthetic Wide": no face at 700 normal 100% .* in span "abcd"$/, /^"Synthetic Wide": no face at 400 italic 100% .* in i "ab"$/, /: not a face the project serves, drew 2 glyphs in u "ab", asked for /), JSON.stringify(m));
+    const fails = (p) => p.then(() => '', (e) => e.message);
+    ok('a selector that matches nothing is refused', /nothing on the page matches #nowhere/.test(await fails(facesMissing(tab, '#nowhere'))));
+    ok('a question Chrome refuses stops the check', /probe refused/.test(await fails(facesMissing(Object.assign(Object.create(tab), { send: (m, x) => (m === 'CSS.getPlatformFontsForNode' ? Promise.reject(new Error('probe refused')) : tab.send(m, x)) }), '#stage'))));
+    // (a face whose file never arrives: its server answers nothing)
+    const slow = http.createServer(() => {}); await new Promise((r) => slow.listen(0, '127.0.0.1', r));
+    await call(tab, (u) => { const f = new FontFace('Synthetic Slow', `url(${u})`); document.fonts.add(f); f.load().catch(() => {}); }, `http://127.0.0.1:${slow.address().port}/slow.ttf`);
+    ok('a face still loading after 5 s is refused, named', /still loading after 5 s.*Synthetic Slow/.test(await fails(facesMissing(tab, '#stage'))));
+    slow.closeAllConnections(); slow.close();
   } finally { await browser.close(); await site.close(); }
 }
 fs.rmSync(base, { recursive: true, force: true });
