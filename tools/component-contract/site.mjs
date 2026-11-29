@@ -232,7 +232,7 @@ export function fontNames(buf) {
       const orig = base128(), v = flags >> 6, transformed = t === 'glyf' || t === 'loca' ? v !== 3 : v !== 0;
       return { t, len: transformed ? base128() : orig };
     });
-    const total = list.reduce((n, x) => n + x.len, 0), data = zlib.brotliDecompressSync(cut(buf, o, buf.readUInt32BE(20)), { maxOutputLength: total });
+    const total = list.reduce((n, x) => n + x.len, 0), data = zlib.brotliDecompressSync(cut(buf, o, buf.readUInt32BE(20)), { maxOutputLength: Math.min(total, buf.readUInt32BE(16)) });
     let at = 0;
     for (const x of list) { if (x.t === 'name' || x.t === 'fvar') tables[x.t] = cut(data, at, x.len); at += x.len; }
   } else if (tag === '\0\x01\0\0' || tag === 'OTTO' || tag === 'true') {
@@ -249,10 +249,11 @@ export function fontNames(buf) {
     byId.get(id).add(wide ? Buffer.from(raw).swap16().toString('utf16le') : raw.toString('latin1'));
   }
   const of = (...ids) => new Set(ids.flatMap((id) => [...(byId.get(id) || [])]));
-  const names = { family: of(1, 16), ps: of(6), variable: !!tables.fvar };
+  const names = { family: of(1, 16), ps: of(6), variable: !!tables.fvar, axes: [] };
   if (tables.fvar) {
     // (fvar: its axes, then its instances, each a PostScript name ID after its coordinates where the record has room)
     const f = tables.fvar, axesAt = f.readUInt16BE(4), axes = f.readUInt16BE(8), axisSize = f.readUInt16BE(10), count = f.readUInt16BE(12), size = f.readUInt16BE(14);
+    for (let i = 0; i < axes; i++) names.axes.push(cut(f, axesAt + i * axisSize, 4).toString('latin1'));
     for (let i = 0, o = axesAt + axes * axisSize; i < count; i++, o += size) { const rec = cut(f, o, size); if (size >= 6 + 4 * axes) for (const x of of(rec.readUInt16BE(4 + 4 * axes))) names.ps.add(x); }
     for (const x of of(25)) names.ps.add(x);
   }
@@ -311,29 +312,34 @@ export async function facesMissing(tab, sel, faces) {
   (function below(n) { n.below = new Set(); for (const k of n.kids) { below(k); for (const x of [...(k.fonts || []).map(key), ...k.below]) n.below.add(x); } })(node);
   const drawn = asked.flatMap((n) => n.fonts.filter((f) => n.nodeType === 3 || !n.below.has(key(f))).map((f) => ({ at: at(n), text: n.nodeType === 3 ? n.nodeValue : '', f })));
   // (the styles its text is drawn in: its element's, and each a ::first-line or ::first-letter of it or an ancestor
-  // sets otherwise, in the element's own values elsewhere)
+  // sets otherwise, in the element's own values elsewhere, with how many steps up that ancestor is)
   const lines = new Map(await Promise.all([...new Set(drawn.map((d) => d.at))].map(async (n) => {
-    if (n.pseudoType) return [n, [n.cs]];
+    if (n.pseudoType) return [n, [{ cs: n.cs }]];
     const { object } = await tab.send('DOM.resolveNode', { nodeId: n.nodeId });
     const { result: r } = await tab.send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true, functionDeclaration: `function () {
       const F = ${JSON.stringify(F)}, own = getComputedStyle(this), out = [];
-      for (let a = this; a; a = a.parentElement || (a.getRootNode() instanceof ShadowRoot ? a.getRootNode().host : null)) for (const p of ['::first-line', '::first-letter']) {
-        const s = getComputedStyle(a, p), base = getComputedStyle(a), changed = F.filter((k) => s.getPropertyValue(k) !== base.getPropertyValue(k));
-        if (changed.length) out.push(Object.fromEntries(F.map((k) => [k, (changed.includes(k) ? s : own).getPropertyValue(k)])));
+      for (let a = this, up = 0; a; a = a.parentElement || (a.getRootNode() instanceof ShadowRoot ? a.getRootNode().host : null), up++) for (const pseudo of ['::first-line', '::first-letter']) {
+        const s = getComputedStyle(a, pseudo), base = getComputedStyle(a), changed = F.filter((k) => s.getPropertyValue(k) !== base.getPropertyValue(k));
+        if (changed.length) out.push({ up, pseudo, cs: Object.fromEntries(F.map((k) => [k, (changed.includes(k) ? s : own).getPropertyValue(k)])) });
       }
       return out;
     }` });
-    return [n, [n.cs, ...r.value]];
+    return [n, [{ cs: n.cs }, ...r.value]];
   })));
+  // (an option's ::checkmark, which Chrome lists as no node while its picker is shut, set in a font other than its
+  // option's: what would draw it is not known; ::picker-icon, ::scroll-marker and ::scroll-button() are nodes, seen in
+  // Chrome 2026-11-29)
+  for (const o of await tab.evaluate(`[...document.querySelector(${JSON.stringify(sel)}).querySelectorAll('option')].filter((o) => { const c = getComputedStyle(o, '::checkmark'), s = getComputedStyle(o); return !/^(none|normal)$/.test(c.content) && ${JSON.stringify(F)}.some((k) => c.getPropertyValue(k) !== s.getPropertyValue(k)); }).map((o) => o.textContent.trim().slice(0, 24))`)) missing.add(`::checkmark of option "${o}": set in another font than its option, and Chrome shows it as no node, so what would draw it is not known`);
   // (the page's @font-face rules, each with the names its files give themselves; a file `faces` does not serve unknown)
   const unquote = (x) => (/^["']/.test(x) ? x.slice(1, -1).replace(/\\(.)/g, '$1') : x).toLowerCase();
   const rules = (await tab.evaluate(String.raw`(() => {
-    const walk = (list, base) => [...list].flatMap((r) => r instanceof CSSFontFaceRule ? [{ family: r.style.getPropertyValue('font-family'), weight: r.style.getPropertyValue('font-weight') || 'normal', style: r.style.getPropertyValue('font-style') || 'normal', stretch: r.style.getPropertyValue('font-stretch') || 'normal', files: [...r.style.getPropertyValue('src').matchAll(/url\(\s*(?:"([^"]+)"|'([^']+)'|([^)\s]+))/g)].map((m) => m[1] || m[2] || m[3]).map((u) => (/^data:/.test(u) ? u : new URL(u, base).pathname.slice(1))) }]
-      : r instanceof CSSImportRule ? (r.styleSheet ? walk(r.styleSheet.cssRules, r.styleSheet.href || base) : []) : r.cssRules ? walk(r.cssRules, base) : []);
-    return [...document.styleSheets].flatMap((s) => walk(s.cssRules, s.href || location.href));
+    const seen = new Set(), walk = (list, base) => [...list].flatMap((r) => r instanceof CSSFontFaceRule ? [{ family: r.style.getPropertyValue('font-family'), weight: r.style.getPropertyValue('font-weight') || 'normal', style: r.style.getPropertyValue('font-style') || 'normal', stretch: r.style.getPropertyValue('font-stretch') || 'normal', files: [...r.style.getPropertyValue('src').matchAll(/url\(\s*(?:"([^"]+)"|'([^']+)'|([^)\s]+))/g)].map((m) => m[1] || m[2] || m[3]).map((u) => (/^data:/.test(u) ? u : new URL(u, base).pathname.slice(1))) }]
+      : r instanceof CSSImportRule ? (r.styleSheet && !seen.has(r.styleSheet) && seen.add(r.styleSheet) ? walk(r.styleSheet.cssRules, r.styleSheet.href || base) : []) : r.cssRules ? walk(r.cssRules, base) : []);
+    return [...document.styleSheets].filter((s) => !seen.has(s) && seen.add(s)).flatMap((s) => walk(s.cssRules, s.href || location.href));
   })()`)).map((r) => ({ ...r, names: r.files.map((x) => {
-    const m = /^data:[^,]*?(;base64)?,(.*)$/s.exec(x), bytes = m ? Buffer.from(m[1] ? m[2] : decodeURIComponent(m[2]), m[1] ? 'base64' : 'latin1') : faces.files[x];
-    try { return bytes ? fontNames(bytes) : null; } catch (e) { throw new Error(`${m ? 'a data: source' : x} of @font-face ${r.family}: ${e.message}`); }
+    const m = /^data:[^,]*?(;base64)?,(.*)$/s.exec(x);
+    // (a data: source's bytes: base64, or each percent escape a byte and every other character its own)
+    try { const bytes = !m ? faces.files[x] : m[1] ? Buffer.from(m[2], 'base64') : Buffer.from([...m[2].matchAll(/%([0-9a-f]{2})|[^]/gi)].map((c) => (c[1] ? parseInt(c[1], 16) : c[0].charCodeAt(0) & 255))); return bytes ? fontNames(bytes) : null; } catch (e) { throw new Error(`${m ? 'a data: source' : x} of @font-face ${r.family}: ${e.message}`); }
   }) }));
   const STRETCH = { 'ultra-condensed': 50, 'extra-condensed': 62.5, condensed: 75, 'semi-condensed': 87.5, normal: 100, 'semi-expanded': 112.5, expanded: 125, 'extra-expanded': 150, 'ultra-expanded': 200 };
   const span = (v, num) => { const [a, b = a] = String(v).trim().split(/\s+/).map(num); return [a, b]; };
@@ -348,25 +354,36 @@ export async function facesMissing(tab, sel, faces) {
   };
   const fits = (r, cs) => { const [lo, hi] = span(r.weight, (x) => (x === 'normal' ? 400 : x === 'bold' ? 700 : +x)), [a, b] = span(r.stretch, pct), w = +cs['font-weight'], st = pct(cs['font-stretch']); return w >= lo && w <= hi && slants(r.style, cs['font-style']) && st >= a && st <= b; };
   // (a file's PostScript name as Chrome gives it, a variable one's with the axis values it was drawn at after a `_`)
-  const is = (f, n) => (f.postScriptName ? [...n.ps].some((p) => f.postScriptName === p || (n.variable && f.postScriptName.startsWith(`${p}_`))) : n.family.has(f.familyName));
+  const is = (f, n) => (f.postScriptName ? [...n.ps].some((p) => f.postScriptName === p || (f.postScriptName.startsWith(`${p}_`) && n.axes.some((t) => f.postScriptName.startsWith(`${p}_${t}`)))) : n.family.has(f.familyName));
+  // (a font in a style: null where no served face of the stack is that font, else whether one fits and why not)
+  const judge = (f, cs) => {
+    const entries = [...cs['font-family'].matchAll(/\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^,]+)\s*(,|$)/g)].map((m) => m[1].trim()).filter(Boolean);
+    if (entries.length && !/^["']/.test(entries[0]) && /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[\w-]+|emoji|math|fangsong|-webkit-[\w-]+)$/i.test(entries[0])) return { why: `${entries[0]}: a generic family, the machine's own` };
+    // (the served rules of this stack whose file is the font that drew; a file of no known names could be it)
+    const stack = entries.map(unquote), want = `${cs['font-weight']} ${cs['font-style']} ${cs['font-stretch']}`, font = `${f.familyName} (${f.postScriptName})`;
+    const traced = rules.filter((r) => stack.includes(unquote(r.family)) && r.names.some((n) => !n || is(f, n))), fit = traced.map((r) => fits(r, cs));
+    if (!traced.length) return null;
+    if (traced.length > 1 && traced.some((r) => r.names.some((n) => !n))) return { why: `${font}: a served face of ${cs['font-family']} whose file gives no names could be it, so which face drew is not known` };
+    if (!fit.some(Boolean)) return { why: `${traced[0].family} (${f.postScriptName}): no face at ${want} (the browser made it up from another)` };
+    if (!fit.every(Boolean)) return { why: `${font}: of the served faces that could be it some are at ${want} and some not, so whether the browser made it up is not known` };
+    return { ok: true };
+  };
+  // (each font fits a style it is drawn in: one of its rows; and each ::first-line or ::first-letter style is drawn by
+  // a font that fits it somewhere under the element it is of, or outside `sel` anywhere in it)
+  const under = (e, o) => { for (let x = e; x; x = x.owner) if (x === o) return true; return !o; };
+  const pseudos = new Map();
   for (const { at: el, text, f } of drawn) {
-    const where = label(el, text), glyphs = `${f.glyphCount} glyph${f.glyphCount === 1 ? '' : 's'}`, font = `${f.familyName} (${f.postScriptName})`;
+    const where = label(el, text), glyphs = `${f.glyphCount} glyph${f.glyphCount === 1 ? '' : 's'}`;
     if (!f.isCustomFont) { missing.add(`${f.familyName}: not a face the project serves, drew ${glyphs} in ${where}, asked for ${el.cs['font-family']}`); continue; }
-    let traces = 0;
-    for (const cs of lines.get(el)) {
-      const entries = [...cs['font-family'].matchAll(/\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^,]+)\s*(,|$)/g)].map((m) => m[1].trim()).filter(Boolean);
-      if (entries.length && !/^["']/.test(entries[0]) && /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[\w-]+|emoji|math|fangsong|-webkit-[\w-]+)$/i.test(entries[0])) { missing.add(`${entries[0]}: a generic family, the machine's own, in ${where}`); traces++; continue; }
-      // (the served rules of this stack whose file is the font that drew; a file of no known names could be it)
-      const stack = entries.map(unquote), want = `${cs['font-weight']} ${cs['font-style']} ${cs['font-stretch']}`;
-      const traced = rules.filter((r) => stack.includes(unquote(r.family)) && r.names.some((n) => !n || is(f, n)));
-      if (!traced.length) continue;
-      traces++;
-      const fit = traced.map((r) => fits(r, cs));
-      if (traced.length > 1 && traced.some((r) => r.names.some((n) => !n))) missing.add(`${font}: drew in ${where}, and a served face of ${cs['font-family']} whose file gives no names could be it, so which face drew is not known`);
-      else if (!fit.some(Boolean)) missing.add(`${traced[0].family} (${f.postScriptName}): no face at ${want} (the browser made it up from another), in ${where}`);
-      else if (!fit.every(Boolean)) missing.add(`${font}: drew in ${where}, and of the served faces that could be it some are at ${want} and some not, so whether the browser made it up is not known`);
-    }
-    if (!traces) missing.add(`${font}: drew ${glyphs} in ${where}, but no served face of ${el.cs['font-family']} is that font, so which face drew is not known`);
+    const rows = lines.get(el), said = rows.map((r) => judge(f, r.cs));
+    for (const r of rows.filter((x) => x.pseudo)) { let o = el; for (let i = 0; i < r.up && o; i++) o = o.owner; const k = `${r.pseudo}\0${JSON.stringify(r.cs)}`; if (!pseudos.has(o)) pseudos.set(o, new Map()); pseudos.get(o).set(k, r); }
+    if (said.some((v) => v && v.ok)) continue;
+    if (!said.some(Boolean)) missing.add(`${f.familyName} (${f.postScriptName}): drew ${glyphs} in ${where}, but no served face of ${el.cs['font-family']} is that font, so which face drew is not known`);
+    for (const v of new Set(said.filter(Boolean).map((x) => x.why))) missing.add(`${v}, in ${where}`);
+  }
+  for (const [o, rows] of pseudos) for (const r of rows.values()) {
+    const said = drawn.filter((d) => d.f.isCustomFont && under(d.at, o)).map((d) => judge(d.f, r.cs)).filter(Boolean);
+    if (said.length && !said.some((v) => v.ok)) for (const v of new Set(said.map((x) => x.why))) missing.add(`${v}, in the ${r.pseudo} of ${o ? label(o) : `what holds ${sel}`}`);
   }
   return [...missing];
 }
