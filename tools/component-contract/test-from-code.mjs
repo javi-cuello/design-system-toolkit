@@ -347,8 +347,12 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
 }
 
 // content a caller passes is a slot: a docgen's node type, an element the story starts it with, or a host's stated slot
-ok('a prop that takes content is a slot, by its type, its starting element or a stated slot', isSlot({ summary: 'ReactNode' }) && isSlot({ summary: 'Snippet' }) && isSlot({ element: true, control: 'object' }) && isSlot({ control: 'slot' })
-  && !isSlot({ control: 'object', summary: null }) && !isSlot({ control: 'text', summary: 'string' }));
+{ const P = createRequire(import.meta.url)('../snapshot/projects.cjs'), H = createRequire(import.meta.url)('../../standards/audit-settings.json')['audit-defaults'];
+  const house = P.codeProfile(H, {}).slotTypes, react = P.codeProfile(H, H.frameworks.mui).slotTypes;
+  ok('a prop that takes content is a slot, by a type its framework\'s profile names (the house\'s every framework\'s), its starting element or a stated slot',
+    isSlot({ summary: 'ReactNode' }, house) && isSlot({ summary: 'Snippet' }, house) && isSlot({ summary: 'ReactNode' }, react) && !isSlot({ summary: 'Snippet' }, react)
+    && isSlot({ element: true, control: 'object' }) && isSlot({ control: 'slot' }) && !isSlot({ summary: 'ReactNode' })
+    && !isSlot({ control: 'object', summary: null }, house) && !isSlot({ control: 'text', summary: 'string' }, house)); }
 ok('a slot\'s stand-in is one word per prop, which no component draws', slotMark('children') !== slotMark('footer') && !/\s/.test(slotMark('children')));
 
 // another component's instance: its words are the props that put words in its texts, a word one for one

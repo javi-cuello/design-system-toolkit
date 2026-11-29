@@ -199,7 +199,8 @@
           "open"
         ]
       },
-      "notDesign": "^on[A-Z]|^(className|style|ref|key|children)$|TestId$"
+      "notDesign": "^on[A-Z]|^(className|style|ref|key|children)$|TestId$",
+      "slotTypes": "\\b(ReactNode|ReactElement|JSX\\.Element|Snippet|VNode|TemplateRef|slot)\\b"
     },
     "frameworks": {
       "mui": {
@@ -248,7 +249,8 @@
             "endAdornment"
           ]
         },
-        "notDesign": "^(sx|component|slots|slotProps|classes)$|Props$"
+        "notDesign": "^(sx|component|slots|slotProps|classes)$|Props$",
+        "slotTypes": "\\b(ReactNode|ReactElement|JSX\\.Element)\\b"
       }
     }
   },
@@ -367,7 +369,8 @@
     "codeProps": {
       "inherited": "the props every component takes from the platform (children, the global attributes), which no library's own types declare",
       "sameJob": "the code props that do a design prop's job in the words code libraries share, keyed by the design prop's words: a join the rule cannot make by name. A framework's profile adds its own words after these",
-      "notDesign": "a regular expression for code props no design draws (handlers, styling escapes, test hooks), left out of the code's own API. A framework's profile adds its own"
+      "notDesign": "a regular expression for code props no design draws (handlers, styling escapes, test hooks), left out of the code's own API. A framework's profile adds its own",
+      "slotTypes": "a regular expression for the docgen types of a prop that takes content a caller passes (a slot); the house names every framework's, and a framework's profile names its own in their place"
     },
     "frameworks": {
       "instance": "the class a component framework gives a component's root element, {Name} its own name for the component (tools/component-contract/from-code.mjs, where a library's `framework` names the profile)",
@@ -379,7 +382,8 @@
       "wrappers": "the framework's type wrappers that take keys away like Omit and add members of their own",
       "unionWrapper": "the framework's wrapper around a union of strings that a library may extend (its values are the union's)",
       "sameJob": "the framework's own words for a design prop's job, added after codeProps.sameJob's",
-      "notDesign": "a regular expression for the framework's own props no design draws (slot plumbing, its styling escapes), added to codeProps.notDesign"
+      "notDesign": "a regular expression for the framework's own props no design draws (slot plumbing, its styling escapes), added to codeProps.notDesign",
+      "slotTypes": "the framework's own docgen types of a slot prop, in place of codeProps.slotTypes"
     }
   }
 }

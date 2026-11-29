@@ -837,6 +837,8 @@ function codeProfile(house, fw) {
     inherited: [...new Set([...(own.inherited || []), ...(fw.inherited || [])])],
     sameJob,
     notDesign: [own.notDesign, fw.notDesign].filter(Boolean).join('|') || null,
+    // a slot prop's docgen types: the framework's, else the house's every framework's
+    slotTypes: fw.slotTypes || own.slotTypes || null,
   };
 }
 

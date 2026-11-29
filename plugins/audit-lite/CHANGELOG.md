@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.12] - 2026-11-29
+### Changed
+- Carries the house settings' `codeProps.slotTypes`: the docgen types of a slot prop, per framework.
+
 ## [0.17.11] - 2026-11-29
 ### Changed
 - Carries snapshot 0.100.3: a variable name in another script keys as the token build keys it.

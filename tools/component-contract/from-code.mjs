@@ -67,11 +67,11 @@ import { recorder, pageKey, pageCode, cacheOff } from './read-cache.mjs';
 
 /* ---- pure parts ---- */
 
-/* A prop that takes content a caller passes: a ReactNode or element, a Svelte snippet, a Vue or Angular template,
-   as the docgen says its type, or an element the story starts it with; a host with no docgen states it (controls
-   `type: 'slot'`). Its stand-in is a word no
-   component draws, so the element it lands in is found by it. */
-export const isSlot = (a) => a.control === 'slot' || a.element || /\b(ReactNode|ReactElement|JSX\.Element|Snippet|VNode|TemplateRef|slot)\b/.test(String(a.summary || ''));
+/* A prop that takes content a caller passes: a docgen type the library's framework names a slot's (`types`, its code
+   profile's slotTypes: a ReactNode, a Svelte snippet, a Vue or Angular template), or an element the story starts it
+   with; a host with no docgen states it (controls `type: 'slot'`). Its stand-in is a word no component draws, so the
+   element it lands in is found by it. */
+export const isSlot = (a, types = null) => a.control === 'slot' || !!a.element || (!!types && new RegExp(types).test(String(a.summary || '')));
 // a value that shows nothing: none, empty, or an option the story lists as undefined or null (button's icon)
 const NONE = /^(none|undefined|null|)$/i;
 export const slotMark = (code) => `slot·${code}·here`;
@@ -2881,7 +2881,7 @@ async function main() {
       else if ((a.control === 'text' || a.type === 'string') && typeof start === 'string') props[camel(k)] = { type: 'string', code: k, sample: start || (typeof a.default === 'string' ? a.default : start), ...must };
       else if (a.control === 'number' || a.type === 'number') props[camel(k)] = { type: 'number', code: k, ...((a.default ?? start) != null && { default: a.default ?? start }), ...must };
       // content a caller passes (a ReactNode, a snippet, a template): a slot, found where a stand-in for it lands
-      else if (isSlot(a)) props[camel(k)] = slotProp(k, a, must);
+      else if (isSlot(a, (L.lib.codeProfile || {}).slotTypes)) props[camel(k)] = slotProp(k, a, must);
     }
     if (story.declared) notes.push('the props are the ones the mapping declares (`controls`): the host does not say them, so they are taken as stated, not read');
     // the pointer states the mapping says how to force: a State prop of the contract's own kind (role
