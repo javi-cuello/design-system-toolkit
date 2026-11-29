@@ -1146,7 +1146,8 @@ delete globalThis.figma;
   { const W = (await import('node:module')).createRequire(import.meta.url)('../tokens/dtcg.js').WEIGHTS, L = [['G', 'Regular'], ['G', 'Semi Bold'], ['G', 'Semi Bold Italic'], ['G', 'Italic'], ['O', 'DemiBold']].map(([family, style]) => ({ fontName: { family, style } }));
     ok('a text no style names takes the face of its weight and slant that Figma lists for the family, however the font spells it; none listed, none',
       JSON.stringify([faceFor(L, 'G', 'semibold', false, W), faceFor(L, 'G', 'semibold', true, W), faceFor(L, 'G', 'regular', true, W), faceFor(L, 'O', 'semibold', false, W)].map((x) => x.style)) === '["Semi Bold","Semi Bold Italic","Italic","DemiBold"]'
-      && faceFor(L, 'G', 'bold', false, W) === null && faceFor(L, 'Absent', 'regular', false, W) === null); }
+      && faceFor(L, 'G', 'bold', false, W) === null && faceFor(L, 'Absent', 'regular', false, W) === null
+      && faceFor([{ fontName: { family: 'U', style: 'Ultra Bold' } }, { fontName: { family: 'U', style: 'Extra Bold' } }], 'U', 'extrabold', false, W).style === 'Extra Bold'); }
   ok('a text no style names is drawn in its values\' face, size and line height; a placed text keeps its resizing',
     src.includes("n.fontName = lit.fontName; n.fontSize = lit.size;") && src.includes("n.resize(px(w), px(h)); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize"));
   ok('a Figma contract\'s graphic with no shape, parts, icon or corners is a vector, never a frame (one read from code stays a frame); no vector keeps Figma\'s own stroke; a line a stretch sizes is drawn that long',

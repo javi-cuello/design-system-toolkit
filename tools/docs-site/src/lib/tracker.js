@@ -10,6 +10,7 @@ import { componentPages, fileName } from './snapshot.js';
 import { isOpen } from '../dashboard/labels.js';
 import { displayName } from '../../../shared/names.js';
 import { compareNames } from '../../../shared/output.mjs';
+import { slug } from '../../../shared/slug.mjs';
 
 // One record per library, merged for everything the overview and the tracker
 // say about the project as a whole: a project's open findings are its open
@@ -42,7 +43,7 @@ export const audit = hasAudit ? { rows: merge('rows'), scores: merge('scores'), 
 // tail of the other when the audit's name is specific enough to trust a tail
 // (two segments, or a private part) — and only where one page answers.
 const segments = (s) => String(s).split(/\s[—›]\s/)[0].split(/\s*\/\s*|\s+-\s+/)
-  .map((t) => t.toLowerCase().replace(/^_+/, '').replace(/[^a-z0-9]+/g, ' ').trim()).filter(Boolean);
+  .map((t) => slug(t.replace(/^_+/, '')).replace(/-/g, ' ')).filter(Boolean);
 const tail = (a, b) => a.length < b.length && a.every((t, i) => t === b[b.length - a.length + i]);
 const byId = new Map(componentPages.flatMap((p) => p.components.map((c) => [c.id, p])));
 /*

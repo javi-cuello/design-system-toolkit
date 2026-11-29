@@ -1771,11 +1771,13 @@ export const varNamer = (names = []) => { const known = new Set(names); return (
    ones said cleared, so nothing else draws them. Written into the plugin code. */
 /* A family's face for a weight and slant, from the fonts Figma lists (listAvailableFontsAsync's { fontName }): the one whose
    style names that weight as the token build reads one (`weights`, dtcg.js WEIGHTS: `Semi Bold`, `SemiBold` and `DemiBold`
-   alike, a bare `Italic` regular) and is italic or oblique exactly when asked; null where the family lists none. Runs in
+   alike, a bare `Italic` regular; of several, the one the weight's own word names) and is italic or oblique exactly when asked; null where the family lists none. Runs in
    Figma too (pluginCode), so it names nothing outside itself. Tested by test-to-figma.mjs. */
 export function faceFor(listed, family, weight, italic, weights) {
   const slanted = (s) => /italic|oblique/i.test(s), word = (s) => s.replace(/italic|oblique/ig, '').replace(/[\s_-]+/g, '').toLowerCase() || 'regular';
-  const hit = listed.map((f) => f.fontName).find((f) => f.family === family && slanted(f.style) === italic && weights[word(f.style)] != null && weights[word(f.style)] === weights[weight]);
+  // (the face whose style is the weight's own word first, Extra Bold for extrabold where Ultra Bold weighs the same)
+  const same = listed.map((f) => f.fontName).filter((f) => f.family === family && slanted(f.style) === italic && weights[word(f.style)] != null && weights[word(f.style)] === weights[weight]);
+  const hit = same.find((f) => word(f.style) === word(weight)) || same[0];
   return hit ? { family: hit.family, style: hit.style } : null;
 }
 export const clearedLook = (n, e, cleared) => {

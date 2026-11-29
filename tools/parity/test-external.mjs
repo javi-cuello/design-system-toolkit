@@ -2,7 +2,7 @@
 // tools/parity/external.mjs: the code audit's pure parts.
 import assert from 'node:assert/strict';
 import { parseColour as rgba } from './values.mjs';
-import { wholeVars, judge, expected, combinations, argsFor, group, where, compareProps, frameworkProps, draftEntry, joinProp, suspectMappings, tokenWords, cssShadows, shadowKey, compareTokens, readApi, elementIn, winning, invisibleBorder, storyKey, componentKey, insideAudited, contractEntry, varChain } from './external.mjs';
+import { gotTokenOf, wholeVars, judge, expected, combinations, argsFor, group, where, compareProps, frameworkProps, draftEntry, joinProp, suspectMappings, tokenWords, cssShadows, shadowKey, compareTokens, readApi, elementIn, winning, invisibleBorder, storyKey, componentKey, insideAudited, contractEntry, varChain } from './external.mjs';
 
 import { readFileSync } from 'node:fs';
 import { fieldsFor } from './pair.mjs';
@@ -333,4 +333,5 @@ ok('a box-shadow that adds a ring to an effect style lists that style as a whole
   ok('…a refusal is counted by its first line', kb === 'refused' && b.refused['arg size: no option lg'] === 1 && !b.stopped.length);
   const kc = shownFailed(new Error('waited 15s for the first element'), anatomy, elements, c);
   ok('…any other is every element the design draws there missing', kc === 'missing' && c.seen.root.missing === 1 && c.seen.label.missing === 1 && !c.stopped.length); }
+ok('a code value one token holds is that token; several, the tie listed whole, never the first taken', JSON.stringify(gotTokenOf(['A'])) === '{"gotToken":"A"}' && JSON.stringify(gotTokenOf(['A', 'B'])) === '{"gotTie":["A","B"]}' && JSON.stringify(gotTokenOf([])) === '{}');
 console.log(`${n}/${n} passed`);

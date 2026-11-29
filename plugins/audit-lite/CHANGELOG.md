@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.14] - 2026-11-29
+### Changed
+- Carries the snapshot plugin 0.100.4: a name keys composed, its zero-width joiners dropped. **Breaking for accented Latin names** (since 0.100.3, carried in 0.17.11): Größe keys as größe, where it keyed as gr-e; every real project's token names were keyed both ways on 2026-11-29 and none moved.
+
 ## [0.17.13] - 2026-11-29
 ### Changed
 - Carries the house settings without a slot-type list on a component library's profile: `codeProps.slotTypes` is the house's alone until a framework names its own.

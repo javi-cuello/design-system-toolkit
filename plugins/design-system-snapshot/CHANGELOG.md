@@ -1,6 +1,11 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.100.4] - 2026-11-29
+### Changed
+- **A name keys composed, its zero-width joiners dropped** (tools/shared slug.mjs's rule): a letter typed as base and mark keys as the composed one, and a joiner shaping a word no longer splits it.
+- **Breaking for accented Latin names:** since 0.100.3 a letter with a diacritic is kept (Größe keys as größe, where it keyed as gr-e). Every real project's token names were keyed both ways on 2026-11-29 and none moved; a library named in accented Latin re-keys its names once.
+
 ## [0.100.3] - 2026-11-29
 ### Fixed
 - **A variable name in another script keys as the token build keys it** (tools/shared slug.mjs, through dtcg.js): letters, marks and digits of any script are kept, where they once collapsed to nothing or onto a sibling's key; an ASCII name, and an emoji with its variation selector, keys as before.

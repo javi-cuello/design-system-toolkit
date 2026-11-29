@@ -206,6 +206,12 @@ ok('a tie the design settles: the style it names at that spot, where it is one o
   styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, styles, 'Web app/Label/Quiet/sm').token === 'Web app/Label/Quiet/sm'
   && JSON.stringify(styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, styles, 'Mobile app/Label/sm').tie) === '["Web app/Label/Default/sm","Web app/Label/Quiet/sm"]'
   && styleFor({ size: 14, lineHeight: 21, weight: 'regular', family: 'Inter' }, styles, 'Mobile app/Label/sm').token === 'Web app/Body/sm');
+{ const spaced = [{ name: 'Label/Tight', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium', letterSpacing: -0.02 }, { name: 'Label/Open', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium', letterSpacing: 0 }, { name: 'Label/Slanted', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium Italic', letterSpacing: 0 }];
+  const read = (ls, italic = false) => ({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter', italic, own: { 'letter-spacing': ls } });
+  ok('tied styles narrowed by what code shows first: letter spacing and italic; a design style the reading rules out is never taken',
+    styleFor(read('-0.28px'), spaced).token === 'Label/Tight' && styleFor(read('normal'), spaced, 'Label/Tight').token === 'Label/Open'
+    && styleFor(read('normal', true), spaced).token === 'Label/Slanted'
+    && JSON.stringify(styleFor(read('normal'), spaced.map((x) => ({ ...x, letterSpacing: 0, weight: 'Medium' })), 'Label/Tight')) === '{"token":"Label/Tight"}'); }
 ok('a text style by family, size, line height and weight; two that match are a tie, both reported and the values kept, never one picked',
   JSON.stringify(styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, styles).tie) === '["Web app/Label/Default/sm","Web app/Label/Quiet/sm"]'
   && styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, styles).token === undefined
@@ -241,10 +247,18 @@ ok("in the house's conventions: an enum named and valued by its tokens' words, a
   && shaped.contract.props.showAvatar.figma === 'Show avatar' && Object.keys(shaped.contract.props).at(-1) === 'feedback'
   && shaped.renamed.includes('variant positive → Feedback success'));
 { const read = (empty, def) => asFigma({ ...code, props: { ...code.props, iconName: { ...code.props.iconName, default: def, empty } }, variants: [{ when: { iconName: 'blank' }, remove: ['icon'] }, { when: { iconName: 'none' }, set: { 'label.order': 0 } }] }, ORDER).contract;
+  const warn = console.warn, heard = []; console.warn = (l) => heard.push(String(l));
   const r = read(['blank'], 'none');
   ok('a swap\'s boolean shows where the reading found the value shows something, whatever it is called: a none it draws in full shows, a blank it empties hides',
     r.props.icon.default === true && r.variants.find((v) => v.remove).when.icon === false && r.variants.find((v) => v.set && v.set['label.order'] === 0).when.icon === true
-    && read(['none'], 'none').props.icon.default === false && read(undefined, 'none').props.icon.default === false); }
+    && read(['none'], 'none').props.icon.default === false && read(undefined, 'none').props.icon.default === false);
+  // a design read that draws its None in full: the reading's empty list is there, empty, and None shows; with no design
+  // read the name decides, said as a guess
+  const drawn = read([], 'None'), guessed = read(undefined, 'None');
+  console.warn = warn;
+  ok('a design that draws its None value shows it; with no design read, the name decides and the guess is said',
+    drawn.props.icon.default === true && guessed.props.icon.default === false
+    && heard.filter((l) => /^guess: chip's iconName shows nothing at a value by its name/.test(l)).length === 1); }
 ok('a swap the design does not name stays a swap prop, not an instance one', shaped.contract.props.iconSwap.type === 'swap');
 const both = asFigma({ ...code, props: { ...code.props, iconName: { ...code.props.iconName, showName: 'Icon', swapName: 'Icon' } } }, ORDER);
 ok('a design swap name that equals the boolean\'s key is not taken: the two props stay apart', both.contract.props.icon.type === 'boolean' && both.contract.props.iconSwap && both.contract.props.iconSwap.type === 'swap');
@@ -2113,7 +2127,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('only focus has nothing to take it: a card with its button hidden is still hovered',
     !stateHidden(gone, { status: false, __state: 'hover' }, p, { hover: { pseudo: ':hover' } }) && stateHidden(gone, { status: false, __state: 'ring' }, p, { ring: { pseudo: ':focus-visible' } }));
   ok('a render is focused by the pseudo-class its state is forced with, and only that: not the state\'s name, an arg\'s value or the element it is forced on',
-    forcedFocus({ ring: { pseudo: ':focus-visible' } }, 'ring') && forcedFocus({ f: { pseudo: 'focus' } }, 'f') && !forcedFocus({}, 'focus') && !forcedFocus({ hover: { pseudo: ':hover', on: '.focus-ring' } }, 'hover')
+    forcedFocus({ ring: { pseudo: ':focus-visible' } }, 'ring') && forcedFocus({ f: { pseudo: 'focus' } }, 'f') && !forcedFocus({}, 'focus') && !forcedFocus({ hover: { pseudo: ':hover', on: '.focus-ring' } }, 'hover') && !forcedFocus({ w: { pseudo: ':focus-within' } }, 'w') && !forcedFocus({ w: { pseudo: 'focus-within' } }, 'w') && forcedFocus({ v: { pseudo: 'focus-visible' } }, 'v')
     && !stateHidden(gone, { status: false, __state: 'focus' }, p, {}));
   const F = { focus: { pseudo: ':focus-visible' } };
   ok('a state whose target that boolean hid reads at rest; any other missing target still fails',

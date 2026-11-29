@@ -23,8 +23,10 @@
  *             partClass) or by tag, numbered when repeated
  *   values    each computed style matched to the token holding that value,
  *             among the tokens of its kind (a background among Background
- *             colours); where several hold it, the one the library's
- *             contracts use most, and the tie is reported; no token, the value
+ *             colours), the one the code wrote it with first; where several
+ *             hold it, a tie, reported with each and the value kept, never
+ *             one picked by use (a text style tied, the one the design names
+ *             there if it is among them: styleFor); no token, the value
  *   variants  each prop value rendered with the rest at their defaults, and
  *             what it changes against the default render
  *
@@ -865,15 +867,24 @@ export function writtenAs(custom, token, collection = '') {
 }
 
 /* The text style a text's type is: the one of its family, size, line height and weight (a family either side does not
-   record, a remote style's, narrows nothing); several such, the one the design names at this spot (`designed`), as they
-   differ by nothing code can show; else a tie, reported with each and the values kept, never one picked by how often
-   the library uses it. */
+   record, a remote style's, narrows nothing). Several such are narrowed by what else code shows and the style records:
+   letter spacing (em, against the reading's px), italic (the style's face word), case and decoration where the style
+   holds them; one left is the style. Several still, the one the design names at this spot (`designed`), as they differ
+   by nothing code can show; else a tie, reported with each and the values kept, never one picked by how often the
+   library uses it. */
 export function styleFor(t, styles, designed = null) {
   const fam = (f) => String(f || '').replace(/["']/g, '').trim().toLowerCase();
-  const hits = styles.filter((s) => s.size === t.size && Math.abs(s.size * s.lineHeight - t.lineHeight) < 0.6 && String(s.weight).replace(/\s/g, '').toLowerCase() === t.weight && (!fam(s.family) || !fam(t.family) || fam(s.family) === fam(t.family)));
-  if (hits.length > 1 && designed && hits.some((s) => s.name === designed)) return { token: designed };
-  if (hits.length !== 1) return { value: typeValue(t), ...(hits.length && { tie: hits.map((s) => s.name).sort(compareNames) }) };
-  return { token: hits[0].name };
+  const slant = /\s*(italic|oblique)\b/i, own = t.own || {};
+  const face = (w) => String(w).replace(slant, '').replace(/\s/g, '').toLowerCase();
+  const hits = styles.filter((s) => s.size === t.size && Math.abs(s.size * s.lineHeight - t.lineHeight) < 0.6 && face(s.weight) === t.weight && (!fam(s.family) || !fam(t.family) || fam(s.family) === fam(t.family)));
+  const ls = spacingFromCss(own['letter-spacing']) || 0, tc = textFromCss(CASE_ROWS, own) || 'original', td = textFromCss(DECORATION_ROWS, own) || 'none';
+  const shown = hits.length < 2 ? hits : hits.filter((s) => slant.test(String(s.weight)) === !!t.italic
+    && (typeof s.letterSpacing !== 'number' || Math.abs(s.letterSpacing * s.size - ls) < 0.05)
+    && (s.textCase == null || String(s.textCase).toLowerCase() === tc) && (s.textDecoration == null || String(s.textDecoration).toLowerCase() === td));
+  const left = shown.length ? shown : hits;
+  if (left.length > 1 && designed && left.some((s) => s.name === designed)) return { token: designed };
+  if (left.length !== 1) return { value: typeValue(t), ...(left.length && { tie: left.map((s) => s.name).sort(compareNames) }) };
+  return { token: left[0].name };
 }
 
 /* What the page reads of a text's type: its computed values, and what a text with no style says beside them (spacing,
@@ -1023,9 +1034,9 @@ export function stateHidden(err, asked, props, pseudoOf = {}, rest = 'rest') {
     && Object.values(props).some((p) => p.emptied !== undefined && asked[p.code] === false);
 }
 /* Whether a render's state is drawn focused: the pseudo-class it is forced with is a focus one (`pseudoOf`, the mapping's
-   or the settings'), and nothing else, not the state's name, an arg's value or the element it is forced on. Tested by
+   or the settings', written with its colon or without), focus or focus-visible, never focus-within, and nothing else, not the state's name, an arg's value or the element it is forced on. Tested by
    test-from-code.mjs. */
-export const forcedFocus = (pseudoOf, state) => /focus/.test(String(((pseudoOf || {})[state] || {}).pseudo || ''));
+export const forcedFocus = (pseudoOf, state) => /(?:^|:)focus(?:-visible)?(?![\w-])/.test(String(((pseudoOf || {})[state] || {}).pseudo || ''));
 /* The element a state selector names, its last compound. Tested by test-from-code.mjs. */
 export function subjectOf(selector) {
   const s = String(selector).trim();
@@ -1755,6 +1766,7 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
       const skey = named ? adopted : `${bkey}Swap`;
       // (shown at a value the reading found shows something: `empty`, the values it found show nothing (showsNothing);
       // a swap read with no such evidence, by the value's name)
+      if (!p.empty && [p.default, ...(p.values || [])].some((v) => NONE.test(String(v)))) req('../snapshot/projects.cjs').saidOnce(`guess: ${contract.component}'s ${p.code || k} shows nothing at a value by its name; no design was read for what it removes`);
       const shows = (v) => (p.empty ? !p.empty.includes(String(v)) : !NONE.test(v));
       props[bkey] = { type: 'boolean', default: shows(p.default), figma: shown, shows: p.shows, code: p.code };
       // under the design's swap name, as the design states it: an instance property naming the layers it swaps
@@ -3936,7 +3948,7 @@ async function main() {
         if (!absent.includes(v)) prev = got;
         // two in a row, as said: a value between them that draws more (a password field's reveal) keeps it an enum
         alike = same ? alike + 1 : 0;
-        if (same && alike === 2) { props[k] = { type: 'swap', default: p.default, code: p.code, ...(p.required && { required: true }), ...(props[k].shows && { shows: props[k].shows }), ...(shownBy && { glyph: shownBy }), ...((absent.length || defaultEmpty) && { empty: [...absent, ...(defaultEmpty ? [p.default] : [])].map(String) }) }; break; }
+        if (same && alike === 2) { props[k] = { type: 'swap', default: p.default, code: p.code, ...(p.required && { required: true }), ...(props[k].shows && { shows: props[k].shows }), ...(shownBy && { glyph: shownBy }), ...(at && { empty: [...absent, ...(defaultEmpty ? [p.default] : [])].map(String) }) }; break; }
         renders.push([{ [k]: p.type === 'boolean' ? v : String(v) }, got]);
         if (absent.includes(v) && d.remove && !d.add) props[k].shows = d.remove;
         if (Object.keys(d).length) variants.push({ when: { [k]: p.type === 'boolean' ? v : String(v) }, ...d });

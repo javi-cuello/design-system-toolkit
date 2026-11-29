@@ -1193,6 +1193,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (all && flag('--mechanisms')) {
     // read only: each project's panel, its stored readings measured as the report measures them, grouped across all
     const legs = (opt('--legs') || 'self').split(','), by = {}, stale = [], same = [], apart = [], held = [];
+    let asked = 0;
     for (const p of all.split(',')) {
       const w = req('../snapshot/projects.cjs').layout(null, p);
       if (w.error) { console.error(w.error); process.exit(2); }
@@ -1203,12 +1204,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const old = staleContracts(w.paths.components, panel);
       if (old.length) console.log(`warning: ${p}: ${old.length} official contract(s) are not what their specs derive now: run ${rewriteHint(w.paths.components)}`);
       const m = measure(w, panel);
+      // (every component asked, a reading skipped among them: one whose last read failed is not measured, and said so)
+      for (const l of legs) asked += Object.keys(m.legs[l] || {}).length;
       for (const l of legs) for (const [c, x] of Object.entries(m.legs[l] || {})) if (x.rows) { by[`${p}:${c}${legs.length > 1 ? ` (${l})` : ''}`] = x.rows; if (x.stale) stale.push(`${p}:${c}`); if (isSame(x)) same.push(`${p}:${c}`); if (isSameApartFromForeign(x)) apart.push(`${p}:${c}`); if (isSameApartFromLibrary(x)) held.push(`${p}:${c}`); }
     }
     console.log('(readings ranked as stored: a reading whose inputs moved since is not marked here; the report says which)');
     if (stale.length) console.log(`warning: ${stale.length} stale reading(s) ranked with the rest (${stale.slice(0, 3).join(', ')}${stale.length > 3 ? ', …' : ''}): read them again for a true ranking`);
     const all2 = Object.values(by);
-    console.log(`${all2.length} measured, ${same.length} the same, ${apart.length} the same apart from another library's insides, ${held.length} the same apart from what the library holds back, ${all2.reduce((a, r) => a + r.length, 0)} rows`);
+    console.log(`${all2.length} of ${asked} measured, ${same.length} the same, ${apart.length} the same apart from another library's insides, ${held.length} the same apart from what the library holds back, ${all2.reduce((a, r) => a + r.length, 0)} rows`);
     console.log('finishes components  rows  mechanism (finishes: components whose every row is this one)');
     for (const g of mechanisms(by).slice(0, +(opt('--top') || 25))) console.log(`${String(g.finishes).padStart(8)} ${String(g.components).padStart(10)} ${String(g.rows).padStart(5)}  ${g.key}\n            ${g.examples.join('\n            ')}`);
     // most components carry several mechanisms, so a single one finishes few: the components nearest the same, by how

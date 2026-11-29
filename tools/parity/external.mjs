@@ -315,6 +315,10 @@ export function where(whens, all, defaults = {}) {
 
 /* The rows, grouped by what differs: each group with every combination it
    shows in (its value in design and code there), and where that is. */
+/* What a combination's code value is named by, from the library tokens holding it (`names`): one is its token (`gotToken`);
+   several, a tie listed whole (`gotTie`), never its first taken for the token; none, nothing. */
+export const gotTokenOf = (names) => (names.length === 1 ? { gotToken: names[0] } : names.length ? { gotTie: names } : {});
+
 export function group(rows, defaults = {}) {
   const all = [...new Map(rows.map((r) => [JSON.stringify(r.when), r.when])).values()];
   const out = {};
@@ -1268,7 +1272,8 @@ async function main() {
         const named = (got) => { for (const kind of kinds) { const t = designTokenFor(kind, got, tokenTable, null, null, offered); if (t.token || t.tie) return t.token ? [t.token] : t.tie; } return []; };
         // a width of 0 is no border at all: nothing to name
         g.gotTokens = g.field === 'border-width' && g.seen[0].got === 0 ? undefined : kinds.length ? named(g.seen[0].got) : null;
-        if (kinds.length) for (const x of g.seen) { const t = named(x.got); if (t.length) x.gotToken = t[0]; }
+        // (one token is the one; several, a tie listed whole, never its first taken for the token)
+        if (kinds.length) for (const x of g.seen) Object.assign(x, gotTokenOf(named(x.got)));
         // a text style is several values: where the element's others all match the design's style wherever
         // this one differs, code draws that style with this one value of its own
         if (TYPE_FIELDS.includes(g.field) && g.token) {
