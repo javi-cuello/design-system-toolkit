@@ -202,6 +202,10 @@ ok('a translucent token is found by what it draws over the element\'s backdrop, 
   designTokenFor('background', 'rgb(238, 238, 238)', table.slice(1), 'rgb(255, 255, 255)', judge, offered).token === 'Color/Background/Neutral/secondary-translucent'
   && designTokenFor('background', 'rgb(238, 238, 238)', table.slice(1), null, null, offered).value === 'rgb(238, 238, 238)');
 const styles = [{ name: 'Web app/Label/Default/sm', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Web app/Label/Quiet/sm', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Mobile app/Label/sm', family: 'Plex Sans', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Web app/Body/sm', family: 'Inter', size: 14, lineHeight: 1.5, weight: 'Regular' }];
+ok('a tie the design settles: the style it names at that spot, where it is one of the tied; one it does not hold, a tie as before',
+  styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, styles, 'Web app/Label/Quiet/sm').token === 'Web app/Label/Quiet/sm'
+  && JSON.stringify(styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, styles, 'Mobile app/Label/sm').tie) === '["Web app/Label/Default/sm","Web app/Label/Quiet/sm"]'
+  && styleFor({ size: 14, lineHeight: 21, weight: 'regular', family: 'Inter' }, styles, 'Mobile app/Label/sm').token === 'Web app/Body/sm');
 ok('a text style by family, size, line height and weight; two that match are a tie, both reported and the values kept, never one picked',
   JSON.stringify(styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, styles).tie) === '["Web app/Label/Default/sm","Web app/Label/Quiet/sm"]'
   && styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, styles).token === undefined
@@ -236,6 +240,11 @@ ok("in the house's conventions: an enum named and valued by its tokens' words, a
   && shaped.contract.props.icon.type === 'boolean' && shaped.contract.props.icon.default === true && shaped.contract.props.iconSwap.figma === 'Icon swap'
   && shaped.contract.props.showAvatar.figma === 'Show avatar' && Object.keys(shaped.contract.props).at(-1) === 'feedback'
   && shaped.renamed.includes('variant positive → Feedback success'));
+{ const read = (empty, def) => asFigma({ ...code, props: { ...code.props, iconName: { ...code.props.iconName, default: def, empty } }, variants: [{ when: { iconName: 'blank' }, remove: ['icon'] }, { when: { iconName: 'none' }, set: { 'label.order': 0 } }] }, ORDER).contract;
+  const r = read(['blank'], 'none');
+  ok('a swap\'s boolean shows where the reading found the value shows something, whatever it is called: a none it draws in full shows, a blank it empties hides',
+    r.props.icon.default === true && r.variants.find((v) => v.remove).when.icon === false && r.variants.find((v) => v.set && v.set['label.order'] === 0).when.icon === true
+    && read(['none'], 'none').props.icon.default === false && read(undefined, 'none').props.icon.default === false); }
 ok('a swap the design does not name stays a swap prop, not an instance one', shaped.contract.props.iconSwap.type === 'swap');
 const both = asFigma({ ...code, props: { ...code.props, iconName: { ...code.props.iconName, showName: 'Icon', swapName: 'Icon' } } }, ORDER);
 ok('a design swap name that equals the boolean\'s key is not taken: the two props stay apart', both.contract.props.icon.type === 'boolean' && both.contract.props.iconSwap && both.contract.props.iconSwap.type === 'swap');

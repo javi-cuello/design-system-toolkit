@@ -865,11 +865,13 @@ export function writtenAs(custom, token, collection = '') {
 }
 
 /* The text style a text's type is: the one of its family, size, line height and weight (a family either side does not
-   record, a remote style's, narrows nothing); several such, a tie, reported with each and the values kept, never one
-   picked by how often the library uses it. */
-export function styleFor(t, styles) {
+   record, a remote style's, narrows nothing); several such, the one the design names at this spot (`designed`), as they
+   differ by nothing code can show; else a tie, reported with each and the values kept, never one picked by how often
+   the library uses it. */
+export function styleFor(t, styles, designed = null) {
   const fam = (f) => String(f || '').replace(/["']/g, '').trim().toLowerCase();
   const hits = styles.filter((s) => s.size === t.size && Math.abs(s.size * s.lineHeight - t.lineHeight) < 0.6 && String(s.weight).replace(/\s/g, '').toLowerCase() === t.weight && (!fam(s.family) || !fam(t.family) || fam(s.family) === fam(t.family)));
+  if (hits.length > 1 && designed && hits.some((s) => s.name === designed)) return { token: designed };
   if (hits.length !== 1) return { value: typeValue(t), ...(hits.length && { tie: hits.map((s) => s.name).sort(compareNames) }) };
   return { token: hits[0].name };
 }
@@ -896,9 +898,9 @@ export function textTypeOf(n, s, WEIGHT) {
    toolkit's own rendering wrote them so) with the spacing, case and decoration beside them (rules.mjs, as css.mjs
    writes them). A text matched to a style by size, line height and weight reads as that style alone; what the design
    says of the layer takes nothing out. `fields` is the element's; `pick` how a style was chosen. */
-export function typedText(t, { styles = [], raw = false } = {}) {
+export function typedText(t, { styles = [], raw = false, designed = null } = {}) {
   const type = { ...t, family: firstFamily(t.family) }, own = t.own || {};
-  const pick = raw ? { value: typeValue(type) } : styleFor(type, styles);
+  const pick = raw ? { value: typeValue(type) } : styleFor(type, styles, designed);
   const fields = { typography: pick.token ?? pick.value };
   if (!pick.token) {
     const ls = spacingFromCss(own['letter-spacing']), tc = textFromCss(CASE_ROWS, own), td = textFromCss(DECORATION_ROWS, own);
@@ -1751,11 +1753,14 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
       const named = adopted && adopted !== bkey && free(adopted);
       const swapName = named ? p.swapName : `${shown} swap`;
       const skey = named ? adopted : `${bkey}Swap`;
-      props[bkey] = { type: 'boolean', default: !NONE.test(p.default), figma: shown, shows: p.shows, code: p.code };
+      // (shown at a value the reading found shows something: `empty`, the values it found show nothing (showsNothing);
+      // a swap read with no such evidence, by the value's name)
+      const shows = (v) => (p.empty ? !p.empty.includes(String(v)) : !NONE.test(v));
+      props[bkey] = { type: 'boolean', default: shows(p.default), figma: shown, shows: p.shows, code: p.code };
       // under the design's swap name, as the design states it: an instance property naming the layers it swaps
       props[skey] = named ? { type: 'instance', default: p.glyph || p.default, figma: swapName, swaps: p.shows, code: p.code } : { type: 'swap', default: p.glyph || p.default, figma: swapName, code: p.code };
       renamed.push(`${k} → ${shown} (boolean) + ${swapName}`);
-      valueMap[k] = { __key: bkey, __swap: true };
+      valueMap[k] = { __key: bkey, __swap: true, __shows: shows };
       continue;
     }
     // an enum under the design's name (variant is the design's Hierarchy): keyed by it, its values as they are
@@ -1783,7 +1788,7 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
     const when = {};
     for (const [k, v] of Object.entries(x.when)) {
       const m = valueMap[k];
-      if (m && m.__swap) when[m.__key] = !NONE.test(v);
+      if (m && m.__swap) when[m.__key] = m.__shows(v);
       else if (m) when[m.__key] = m[v];
       else when[k] = v;
     }
@@ -3844,7 +3849,7 @@ async function main() {
           // (the toolkit's own rendering writes a style's fields var() for var(): a size it wrote raw is the design's own
           // values, never a style that happens to share them, as a raw colour is never a token guessed by value)
           const raw = self && /^\s*-?[\d.]+(px|rem)\s*$/.test(String(await authoredWidth(L.tab, sel, 'font-size', { raw: true, cache: styles }) || ''));
-          const { pick, fields } = typedText(x.type, { styles: L.tokens.textStyles || [], raw });
+          const { pick, fields } = typedText(x.type, { styles: L.tokens.textStyles || [], raw, designed: (drawnHere()[id] || {}).typography || null });
           if (pick.tie) ties.push({ at: `${id}.typography`, token: pick.token, tie: pick.tie });
           Object.assign(x, fields); delete x.type;
         }
@@ -3931,7 +3936,7 @@ async function main() {
         if (!absent.includes(v)) prev = got;
         // two in a row, as said: a value between them that draws more (a password field's reveal) keeps it an enum
         alike = same ? alike + 1 : 0;
-        if (same && alike === 2) { props[k] = { type: 'swap', default: p.default, code: p.code, ...(p.required && { required: true }), ...(props[k].shows && { shows: props[k].shows }), ...(shownBy && { glyph: shownBy }) }; break; }
+        if (same && alike === 2) { props[k] = { type: 'swap', default: p.default, code: p.code, ...(p.required && { required: true }), ...(props[k].shows && { shows: props[k].shows }), ...(shownBy && { glyph: shownBy }), ...((absent.length || defaultEmpty) && { empty: [...absent, ...(defaultEmpty ? [p.default] : [])].map(String) }) }; break; }
         renders.push([{ [k]: p.type === 'boolean' ? v : String(v) }, got]);
         if (absent.includes(v) && d.remove && !d.add) props[k].shows = d.remove;
         if (Object.keys(d).length) variants.push({ when: { [k]: p.type === 'boolean' ? v : String(v) }, ...d });
