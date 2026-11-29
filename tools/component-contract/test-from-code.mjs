@@ -1006,6 +1006,10 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   stackLikeDesign(bare, design, (t) => t);
   ok('…so its stacking follows the design\'s at the combinations its variants hold (the inline row first on top)',
     !!(expand(bare, { style: 'inline' }).root.layout || {}).firstOnTop && !!(expand(bare, { style: 'default' }).root.layout || {}).firstOnTop, JSON.stringify(bare));
+  const three = { style: { type: 'enum', values: ['default', 'inline', 'compact'], default: 'default', figma: 'Style' } };
+  const cased = joinedPropKeys({ props: { styleOption: { type: 'enum', values: ['default', 'inline', 'Compact'], default: 'default', code: 'styleOption' } }, anatomy: {}, variants: [{ when: { styleOption: 'Compact' }, set: {} }] }, three, { style: 'styleOption' });
+  ok('…and one where a code value differs from the design\'s in case (Compact for compact) is left as it was, its variant kept: a bare arg says the same spelling',
+    Object.keys(cased.props).join() === 'styleOption' && cased.variants.length === 1 && cased.variants[0].when.styleOption === 'Compact', JSON.stringify(cased));
   const bool = joinedPropKeys({ props: { open: { type: 'boolean', default: false, code: 'open' } }, anatomy: {}, variants: [] }, { expanded: { type: 'boolean', default: false, figma: 'Expanded' } }, { expanded: 'open' });
   ok('…while a boolean joined by its arg alone is left as it was (only an enum\'s bare arg says its values)', Object.keys(bool.props).join() === 'open', JSON.stringify(bool)); }
 { // 2026-11-28: a placed instance the design stacks first on top where its component, at its props, stacks none (a

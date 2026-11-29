@@ -1300,13 +1300,15 @@ export function dropOwnGlyph(id, e, variants, mains) {
 export function joinedPropKeys(reading, design, joins = {}, { notes = [], add = () => {} } = {}) {
   for (const [fk, fp] of Object.entries(design)) {
     // (a join the rule found with the design's values as they are is said by its arg alone, external.mjs effectiveProps:
-    // an enum's values the same words on both sides)
+    // an enum's values the same words on both sides; read as those values only where each is spelled exactly as one of
+    // the code prop's, else left as before)
     const j0 = (joins || {})[fk], j = typeof j0 === 'string' && fp.type === 'enum' ? { arg: j0, values: Object.fromEntries(fp.values.map((v) => [v, v])) } : j0;
     if (fp.role === 'interaction' || !j || typeof j !== 'object' || !j.arg || reading.props[fk]) continue;
     const ck = Object.keys(reading.props).filter((k) => reading.props[k].code === j.arg && !(k in design));
     if (ck.length !== 1) continue;
     const [k] = ck, cp = reading.props[k];
     if (cp.type !== fp.type || (fp.type !== 'boolean' && fp.type !== 'enum')) continue;
+    if (typeof j0 === 'string' && !fp.values.every((v) => (cp.values || []).some((w) => String(w) === String(v)))) continue;
     // the code's value each design value draws, turned round: a code value two design values share is no join
     const back = {};
     // the design's default the join leaves unsaid draws at the code's own default (an avatar's Icon, graphic unset)
