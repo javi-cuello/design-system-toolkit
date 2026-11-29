@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, FAILED, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf } from './to-figma.mjs';
+import { drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 let n = 0;
@@ -381,6 +381,16 @@ root = file(['Alpha']);
 root = file(['Alpha']);
 const given = await run(BEFORE('Chip', 123) + 'return String(__token);');
 ok('the runner chooses the run\'s token, so it can take back its own and leave a newer run\'s alone', given === '123' && root.getPluginData('to-figma-running') === '123');
+{ // an import Figma left unanswered fails the drawing: the set is removed, never kept with values unbound, and the token freed
+  const gone = []; figma.getNodeByIdAsync = async (id) => ({ id, removed: false, remove() { gone.push(id); } });
+  const after = (missing) => { root = file(['Alpha']); gone.length = 0; figma.getNodeByIdAsync = async (id) => ({ id, removed: false, remove() { gone.push(id); } });
+    return run(BEFORE('Chip') + `const __res = { set: '9:9', parts: ['9:10'], missing: ${JSON.stringify(missing)} }; ${AFTER('Chip')} return { kept: JSON.parse(__page.getPluginData('drawings')).by.Chip || null };`); };
+  const silent = await after(['Space/150 (no answer)', 'a fill (not bound)']);
+  ok('a drawing an import went unanswered in is removed and refused, naming the import; the page records no drawing of it',
+    /went unanswered.*Space\/150 \(no answer\)/.test(silent.refused || '') && !/not bound/.test(silent.refused) && gone.includes('9:9') && root.getPluginData('to-figma-running') === '' && !JSON.parse(root.children[1].getPluginData('drawings')).by.Chip, silent);
+  const font = await after(['font of Label (no answer)']);
+  ok('…a font that never loads is the machine\'s, a row of the reading: the drawing is kept', !font.refused && font.kept === '9:9' && !gone.includes('9:9'), font);
+  ok('…the predicate is the one eval.mjs reads a drawing\'s output with', JSON.stringify(unansweredOf(['x (no answer)', ' font of y (no answer)', 'z (failed)'])) === '["x (no answer)"]'); }
 { // a drawing in the library's own file: its component binds a variable of another library, hidden from publishing, whose
   // name the snapshot keys to another variable of the same name (two remote collections of one name); the one bound is
   // taken from the file by name, never the snapshot's key imported (which fails, and left the padding a raw number)

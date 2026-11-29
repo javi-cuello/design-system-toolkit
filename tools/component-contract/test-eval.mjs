@@ -721,6 +721,13 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   retake((t) => { t.figma.zebra.kept = true; });
   go({ keepUnchanged: true });
   ok('draw: one placing a component drawn again is drawn again though it comes first', JSON.stringify(runs().sort()) === '["apple","zebra"]', calls);
+  { // a drawing to-figma refused for an import left unanswered (it exits 1): its last reading kept, drawn once more, never a failure counted
+    const before = fs.readFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), 'utf8');
+    const silent = (args) => (args.includes('--run') && args[args.indexOf('--folder') + 1] === 'tag' ? (calls.push(args), { ok: false, out: 'refused: an import went unanswered, so the drawing was removed rather than kept with it unbound: Space/150 (no answer)\n' }) : fake(args));
+    said = go({ run: silent });
+    ok('draw: a drawing refused for an unanswered import keeps its last reading, marked kept, and is drawn again after the rest',
+      said.some((l) => /^tag: an import went unanswered, its last reading kept; drawn again/.test(l)) && runs().filter((f) => f === 'tag').length === 2 && !said.some((l) => /not drawn/.test(l))
+      && fs.readFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), 'utf8') === before && taken().figma.tag.kept === true, said); }
   fs.rmSync(home, { recursive: true, force: true });
 }
 // strict beside assisted: a field from-code took from the design (the reading's `assisted`, rule → fields) was not

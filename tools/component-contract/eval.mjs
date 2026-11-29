@@ -54,7 +54,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
-import { roundTrip, drawSettings, restKey } from './to-figma.mjs';
+import { roundTrip, drawSettings, restKey, unansweredOf } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { libraryOf } from '../parity/project.mjs';
 import { partsOf, unexposed, pointerWords, swapKeysOf } from './to-markup.mjs';
@@ -847,10 +847,9 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       // a scratch file another project claims refuses every drawing alike: a setup error, not a reading, so the last
       // reading goes back and the run stops at once
       if (!d.ok && /refused: \S+ is \S+'s scratch file/.test(d.out)) { fs.unlinkSync(file); if (last) fs.writeFileSync(reading(folder), last); console.log(`${folder}: ${d.out.trim().split('\n').pop()}`); process.exitCode = 1; return; }
-      if (!d.ok) { fs.unlinkSync(file); if (failed(folder, 'not drawn', d.out)) return; continue; }
-      // a library import (a component, icon, style or variable) unanswered; a font that never loads (to-figma's `font of …`,
-      // whichever font) is the machine's, and stays a row of the reading
-      if (d.out.split(/, |: |\n/).some((x) => /\(no answer/.test(x) && !/^font of /.test(x.trim()))) {
+      // a library import (a component, icon, style, variable or image) unanswered, which fails the drawing (to-figma's
+      // unansweredOf; a font that never loads is the machine's, and stays a row of the reading)
+      if (unansweredOf(d.out.split(/, |: |\n/)).length) {
         fs.unlinkSync(file);
         if (last) { fs.writeFileSync(reading(folder), last); noteTaken(where.projectDir, 'figma', folder, contract, true); }
         unanswered.push(folder);
@@ -858,6 +857,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
         if (!retry) process.exitCode = 1;
         continue;
       }
+      if (!d.ok) { fs.unlinkSync(file); if (failed(folder, 'not drawn', d.out)) return; continue; }
       // to-figma's own line, with its lookup and drawing times
       const drew = d.out.split('\n').find((l) => /keys looked up: /.test(l));
       if (drew) console.log(drew);

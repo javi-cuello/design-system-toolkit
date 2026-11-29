@@ -1037,7 +1037,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       images = {};
       // (asked apart from the library's imports: a picture the library does not give is that image's row, never a
       // drawing put back for an unanswered import, which would hide every other row of it)
-      const m = await Promise.race([either(K.image).catch(() => null), new Promise((res) => setTimeout(() => res(null), 15000))]);
+      // (one Figma leaves unanswered is an import's silence, said as one: the drawing is then not kept, never measured
+      // with its pictures missing by machine speed)
+      const SILENT = {}, m = await Promise.race([either(K.image).catch(() => null), new Promise((res) => setTimeout(() => res(SILENT), 15000))]);
+      if (m === SILENT) { missing.add(`the library's images (no answer)`); return null; }
       // every variant, the default first: an image layer one variant alone draws takes its picture too
       const mains = !m ? [] : m.type === 'COMPONENT_SET' ? [m.defaultVariant, ...m.children].filter(Boolean) : [m];
       const take = (n, name) => { const f = 'fills' in n && Array.isArray(n.fills) && n.fills.find((x) => x.type === 'IMAGE'); if (f && !images[name]) images[name] = f; };
@@ -1948,8 +1951,15 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
 /* A run that throws: what it made and never placed is cleared, its record kept, the token given back; a run a newer
    one took over from touches nothing, the page and the record being that run's now. */
 export const FAILED = "if (figma.root.getPluginData('to-figma-running') === String(__token)) { __page.setPluginData('drawings', JSON.stringify(__rec)); for (const n of [...__page.children]) if (!__pre.has(n.id) && !__rec.all.includes(n.id)) n.remove(); __release(); } else for (const id of __given) { const n = await figma.getNodeByIdAsync(id); if (n && !n.removed) n.remove(); }";
+/* What of a drawing's `missing` is an import Figma left unanswered (tried's `(no answer)`), a font's aside: a font that
+   never loads is the machine's, and stays a row of the reading. One such import fails the drawing (AFTER), and eval.mjs
+   keeps the last reading and draws it again. */
+export const unansweredOf = (missing) => missing.filter((m) => /\(no answer/.test(m) && !/^font of /.test(m.trim()));
 export const AFTER = (name) => `{
   if (figma.root.getPluginData('to-figma-running') !== String(__token)) { const mine = await figma.getNodeByIdAsync(__res.set); if (mine) mine.remove(); return { refused: 'a newer drawing began while this one was stalled; this one was discarded' }; }
+  // an import left unanswered drew its values unbound: the drawing is removed, never kept partial (the last one stays)
+  const __silent = (${unansweredOf})(__res.missing || []);
+  if (__silent.length) { const mine = await figma.getNodeByIdAsync(__res.set); if (mine) mine.remove(); __rec.all = __rec.all.filter((x) => x !== __res.set && !__res.parts.includes(x)); __page.setPluginData('drawings', JSON.stringify(__rec)); __release(); return { refused: 'an import went unanswered, so the drawing was removed rather than kept with it unbound: ' + __silent.join(', ') }; }
   const old = __rec.by[${JSON.stringify(name)}] && await figma.getNodeByIdAsync(__rec.by[${JSON.stringify(name)}]);
   if (old) {
     let used = false; for (const c of old.type === 'COMPONENT' ? [old] : old.findAll((x) => x.type === 'COMPONENT')) if ((await c.getInstancesAsync()).length) { used = true; break; }
