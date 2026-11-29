@@ -12,7 +12,7 @@ import { combosOf, resolver, textStyleOf, expected, compareOne, comboOfVariant, 
 import { namer, partSeg } from './to-code.mjs';
 import { expand, variantDefaults } from './layers.mjs';
 import { ELEMENT, projectFaces } from './site.mjs';
-import { face } from './face.mjs';
+import { face } from './fixtures/face.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { findChrome, launch } from '../shared/cdp.mjs';
 

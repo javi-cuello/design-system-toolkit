@@ -26,7 +26,6 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { expand, variantDefaults, camel } from './layers.mjs';
 import { selfSiteFiles, serveSite, facesOf, facesMissing } from './site.mjs';
-import { SENTINELS } from './face.mjs';
 import { partSeg, entryOf } from './to-code.mjs';
 import { propsOf } from './to-markup.mjs';
 import { TOLERANCE } from './geometry.mjs';
@@ -494,7 +493,7 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
       }, [folder, args, stageOf(c, combo)]);
       if (ok !== true) { rows.push({ at: `${at}/root`, contract: 'drawn', drawn: `render threw: ${ok}`, kind: 'render failed' }); continue; }
       // text in a face the project does not serve is a row, and the combination is not measured in the fallback
-      const unserved = await call(tab, facesMissing, '#stage', SENTINELS);
+      const unserved = await facesMissing(tab, '#stage');
       if (unserved.length) { rows.push({ at: `${at}/root`, contract: 'a face the project serves', drawn: unserved.join('; '), kind: 'face not served' }); continue; }
       if (pseudo.length) {
         const sel = `#stage ${tag}`;

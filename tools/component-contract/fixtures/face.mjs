@@ -1,10 +1,7 @@
 /*
- * A TrueType face made here: every character in `cover` (code point ranges, printable ASCII by default) drawn by one
- * blank glyph `advance` units wide on a 1000-unit em, so text set in it is exactly characters × size × advance / 1000
- * wide, a width no installed face gives by chance. Enough for Chrome's font sanitiser and for layout. The readers' two
- * sentinels (SENTINELS) cover every code point at two advances: text measured once after each tells a character its
- * own family draws (the same width both times) from one that fell through to the next face (site.mjs facesMissing).
- * Tests make their faces with it too.
+ * A TrueType face made here for tests: every character in `cover` (code point ranges, printable ASCII by default) drawn
+ * by one blank glyph `advance` units wide on a 1000-unit em, so text set in it is exactly characters × size × advance /
+ * 1000 wide, a width no installed face gives by chance. Enough for Chrome's font sanitiser and for layout.
  *
  *   fs.writeFileSync(f, face('Synthetic Test Face', { advance: 1000, weight: 400, cover: [[0x61, 0x7a]] }))
  */
@@ -41,6 +38,3 @@ export function face(family, { advance = 1000, weight = 400, cover = [[0x20, 0x7
   font.writeUInt32BE((0xb1b0afba - sum(font)) >>> 0, dir + tables.slice(0, tables.findIndex(([t]) => t === 'head')).reduce((n, [, d]) => n + d.length + ((4 - (d.length % 4)) % 4), 0) + 8);
   return font;
 }
-
-/* The readers' two sentinels, by the family name the page registers each under: every code point, at two advances. */
-export const SENTINELS = Object.fromEntries([['toolkit-sentinel-a', 500], ['toolkit-sentinel-b', 1500]].map(([name, advance]) => [name, face(name, { advance, cover: [[0, 0x10ffff]] }).toString('base64')]));
