@@ -639,7 +639,9 @@ export function measure(where, only = [], now = {}) {
   const moved = (t, key) => ((t.chrome && browserMoved(t.chrome)) || (!key ? null : !t.inputs ? 'taken before its inputs were recorded' : t.inputs === key ? null
       : now.reader && t.reader && t.reader !== now.reader ? 'its inputs changed since, the reader\'s code among them' : 'its inputs changed since'));
   // each component by its name, as the pipeline resolves it, for what an instance of it draws at its defaults
-  const mains = req('./derive.cjs').byComponentName(contracts(where).map(({ contract }) => contract));
+  // (the library's settings, each contract's recorded under its folder's, for what reads a convention from it alone)
+  const settingsOf = req('../snapshot/projects.cjs').librarySettingsFor(where.paths.components);
+  const mains = req('./derive.cjs').byComponentName(contracts(where).map(({ folder, contract }) => req('../snapshot/projects.cjs').recordSettings(contract, settingsOf(folder))));
   // and the library the self leg's markup is drawn with (from-code selfSource), for what it draws open (gapOf)
   const library = Object.fromEntries(contracts(where).map(({ folder, contract }) => [contract.component, { ...contract, folder }]));
   // the combinations a reading left unread and predicted from its layers (from-code's `unread`; one read before it was
@@ -649,7 +651,6 @@ export function measure(where, only = [], now = {}) {
   const predicted = (r) => ({ predicted: unreadOf(r) ?? 'unknown' });
   const selfDir = path.join(drawn, 'self', 'from-code');
   // (what the markup leaves to the code, under the library's settings, the ones the self leg writes under)
-  const settingsOf = req('../snapshot/projects.cjs').librarySettingsFor(where.paths.components);
   req('../snapshot/projects.cjs').recordLibrary(library, settingsOf);
   // (and a placed component's stored spec, for the props it declares that drive no layer, the library's own defect:
   // unboundProps; by the folder the library holds it under)
@@ -663,6 +664,8 @@ export function measure(where, only = [], now = {}) {
     return { open: [...ids].filter((id) => opened.has(id)).length, closed: [...ids].filter((id) => !opened.has(id)).length }; };
   for (const { folder, contract } of contracts(where)) {
     if (only.length && !only.includes(folder)) continue;
+    // (read under its library's own settings, as the library above is: recordLibrary)
+    req('../snapshot/projects.cjs').recordSettings(contract, settingsOf(folder));
     const code = read(path.join(readings, `${folder}.json`));
     if (!code || !code.asFigma) legs.browser[folder] = { skipped: 'no reading from code (from-code.mjs has not read it)' };
     // from-code fingerprints a reading from code with the contract it read against (`of`)
