@@ -1439,12 +1439,13 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   for (const id of Object.keys(ALL)) {
     if (id in a || out[id]) continue;
     // (each level up the combination dropped, to the nearest placed component it keeps)
-    const near = hostThrough(ALL, id, mains), miss = [];
+    // (through a slot's sample too, as an override there is written: one a variant drops goes back to the component's own)
+    const near = hostThrough(ALL, id, mains, true), miss = [];
     let up = near;
-    while (up && !a[up] && ALL[up]) { miss.push(up); up = hostOf(ALL, up); }
+    while (up && !a[up] && ALL[up]) { miss.push(up); up = hostOf(ALL, up, true); }
     const at = miss.length && up && a[up] && mains(a[up].component, a[up].key) ? { ...a, ...Object.fromEntries(miss.map((k) => [k, ALL[k]])) } : a;
     const host = near, m = host && at[host] && mains(at[host].component, at[host].key);
-    if (!m || (hostOf(ALL, host) && !hostIn(c, host, mains)) || copyOf(c, host) || Object.keys(ALL).some((k) => k !== host && copyOf(c, k) === host)) continue;
+    if (!m || (hostOf(ALL, host, true) && !hostIn(c, host, mains, false, true)) || copyOf(c, host) || Object.keys(ALL).some((k) => k !== host && copyOf(c, k) === host)) continue;
     // (where a variant places another component there, the part is that one's own drawing: nothing of the base's
     // override holds, as a part it records there says nothing either, above)
     if (ALL[host].component !== at[host].component) { out[id] = { decls: new Map(), unread: [] }; continue; }
@@ -1467,8 +1468,9 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   // the one this component recolours it to there: the recolour is written (a rule of its own where nothing else differs),
   // the component's own colour only where a rule set another (`given`), so it never falls back to inherit
   for (const [id, e] of Object.entries(a)) {
-    if (e.kind !== 'instance' || !inside(id) || !hostIn(c, id, mains)) continue;
-    const host = hostThrough(a, id, mains), m = mains(a[host].component, a[host].key);
+    // (one in a held component of a slot's sample too, as its overrides are written)
+    if (e.kind !== 'instance' || !inside(id) || !(hostIn(c, id, mains) || hostIn(c, id, mains, false, true))) continue;
+    const host = hostThrough(a, id, mains, true), m = mains(a[host].component, a[host].key);
     if ((ALL[host] || {}).component !== a[host].component) continue;
     const own = placedGlyph(a, host, id.slice(host.length + 1), m, mains), mine = recolour.get(id);
     if (mine == null && own == null) continue;
@@ -1943,7 +1945,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (hooks.length) lines.push(`/* Chosen by: ${said(hooks.join('; '))}. */`);
   const parts = [...new Set(rules.flatMap((r) => Object.keys(r.parts)))].filter((id) => id.split('::')[0] !== 'root');
   const nested = (id) => chain(c, n, id, '', mains, library).split(' > ').pop();
-  const named = (id) => (hostIn(c, id, mains) ? `${nested(id)} (the placed component's own part)` : id.endsWith('/*') ? `${n.part(partSeg(c, id.slice(0, -2)))} > * (any child)` : entryOf(c) && id.startsWith(entryOf(c).input) ? `${n.part('input')} (an <input>; ${entryOf(c).placeholder} is its ::placeholder)` : n.part(partSeg(c, id)));
+  const named = (id) => (hostIn(c, id, mains) || hostIn(c, id, mains, false, true) ? `${nested(id)} (the placed component's own part)` : id.endsWith('/*') ? `${n.part(partSeg(c, id.slice(0, -2)))} > * (any child)` : entryOf(c) && id.startsWith(entryOf(c).input) ? `${n.part('input')} (an <input>; ${entryOf(c).placeholder} is its ::placeholder)` : n.part(partSeg(c, id)));
   if (parts.length) lines.push(`/* Parts: ${said([...new Set(parts.map((id) => id.split('::')[0]))].map((id) => `${id} ${named(id)}`).join(', '))}. */`);
   if (unread.size) lines.push(`/* Not written, as CSS cannot say it: ${said([...unread].map(([f, ids]) => `${f} on ${[...ids].join(', ')}`).join('; '))}. */`);
   lines.push('', `@layer ${layer} {`);

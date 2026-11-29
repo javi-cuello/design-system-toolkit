@@ -3607,8 +3607,9 @@ async function main() {
       const viaVar = new Set();
       // the icon marks (the walk's `mark`), kept here and off the reading
       const mark = new Set(raw.filter((e) => e.mark).map((e) => e.id)); for (const e of raw) delete e.mark;
-      // (a placed instance's too, on the box in its parent's flow: a host that draws none, display: contents, through its control)
-      const boxOf = async (e) => { const q = `[data-contract-id="${e.id}"]`; return e.kind === 'instance' && await call(L.tab, (s) => { const n = document.querySelector(s); return !!n && getComputedStyle(n).display === 'contents' && !!n.firstElementChild; }, q) ? `${q} > :first-child` : q; };
+      // (a placed instance's too, on the box in its parent's flow: a host that draws none, display: contents, through its
+      // control, by the one rule, ownBoxOf, as viaControl holds it)
+      const boxOf = async (e) => boxSelector(e.id, e.kind === 'instance' && viaControl.has(e.id) ? 'contents' : null);
       // the parts turned a quarter (turnOf): laid out by their wrapper, which the parent lays out, never by a place of their
       // own; their minimum and maximum are the wrapper's, on the swapped axis (to-code writes them so)
       const turnedIds = new Set(await call(L.tab, () => [...document.querySelectorAll('[data-contract-turn]')].map((n) => n.getAttribute('data-contract-turn'))));
