@@ -131,14 +131,18 @@ export function scrollFor(t, s) {
   return Math.round(-node.y);
 }
 
-/* A page driven into the state its mapping names, focus included. */
-export async function drivePage(tab, t, { pseudo, on } = {}) {
+/* What a target's page measures: its mapping's layer selectors, which a live page (an app's route) must hold still
+   while a clock elsewhere on it may not (hosts.mjs settle). */
+export const measuredOf = (t) => Object.values((t.mapping && t.mapping.layers) || {}).filter((x) => typeof x === 'string');
+
+/* A page driven into the state its mapping names, focus included; `live` where its host is (an app's route). */
+export async function drivePage(tab, t, { pseudo, on, live = false } = {}) {
   const m = t.mapping;
   // scrolled to a layer: the page scrolls that layer's element, or the box that holds it;
   // a mapping may name the box itself (`scroller`), which is how a page whose content
   // scrolls in a panel is scrolled to its 'end' or by a number
   const scroller = (m.page && m.page.scroller) || (typeof (m.page && m.page.scroll) === 'string' && m.page.scroll !== 'end' ? (m.layers || {})[m.page.scroll] : null);
-  if (m.page) await hosts.drive(tab, { ...m.page, scroll: scrollFor(t, m.page.scroll), scroller });
+  if (m.page) await hosts.drive(tab, { ...m.page, scroll: scrollFor(t, m.page.scroll), scroller }, { live, targets: measuredOf(t) });
   const held = [];
   if (pseudo) {
     if (!on) throw new Error(`the :${pseudo} state needs the element that takes it — the mapping declares no \`state\` selector`);
@@ -246,8 +250,8 @@ export async function session(project, { page = true, app = true, browser = true
     if (!ROUTES || !t.mapping.route) throw new Error(`${t.name}: no route to open`);
     const tab = await acquire();
     try {
-      await ROUTES.open(tab, { route: t.mapping.route, tier, viewport: screenWindow(t, t.spec.variants[0]), keepFocus: Boolean(t.mapping.page && t.mapping.page.focus) });
-      await drivePage(tab, t);
+      await ROUTES.open(tab, { route: t.mapping.route, tier, viewport: screenWindow(t, t.spec.variants[0]), keepFocus: Boolean(t.mapping.page && t.mapping.page.focus), targets: measuredOf(t) });
+      await drivePage(tab, t, { live: true });
       return tab;
     } catch (e) { await tabs.discard(tab); throw e; }
   }

@@ -2513,9 +2513,10 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
     window.__STORYBOOK_PREVIEW__ = { currentRender: { id: 's', story: { initialArgs: {}, argTypes: {} } }, storyStoreValue: { args: { get: () => window.__args } },
       channel: { on: (e, f) => { on[e] = (on[e] || []).concat(f); }, off: (e, f) => { on[e] = (on[e] || []).filter((x) => x !== f); },
         emit: (e, d) => { if (e !== 'updateStoryArgs') return; window.__args = { ...window.__args, ...d.updatedArgs }; const mode = window.__mode; if (mode === 'silent') return;
-          setTimeout(() => { document.getElementById('root').textContent = Object.entries(window.__args).filter(([k]) => mode !== 'drop' && mode !== 'busy' || k !== 'slot').map(([, v]) => v).join(' ');
+          setTimeout(() => { document.getElementById('root').textContent = Object.entries(window.__args).filter(([k]) => !['drop', 'busy', 'fetching'].includes(mode) || k !== 'slot').map(([, v]) => v).join(' ');
             if (mode === 'picture') document.body.append(Object.assign(new Image(10, 10), { src: '/never.png' }));
             if (mode === 'busy') setInterval(() => document.body.dataset.tick = String(Date.now()), 50);
+            if (mode === 'fetching') fetch('/never-data');
             (on.storyRendered || []).forEach((f) => f()); }, 20); } } };
   </script></body>`;
   if (!fs.existsSync(findChrome())) ok('Chrome is here to change a story\'s args in (none found: install Chrome, the one browser these tests use)', false);
@@ -2538,7 +2539,11 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
       await fresh('drop');
       ok('…a slot missing on a page that holds still is one the story does not draw there', JSON.stringify(await slotsDrawn(tab, { slot: 'tolS' }, ['slot'])) === '["slot"]');
       await fresh('busy');
-      ok('…and one missing while the page still changes fails the read, naming it', /a slot \(slot\) had not drawn 5 s after the story drew, and the page was still changing/.test(await failed(slotsDrawn(tab, { slot: 'tolS' }, ['slot'])) || ''));
+      ok('…and one missing while the page still changes fails the read, naming it', /a slot \(slot\): it had not drawn 5 s after the story drew, and the page was still changing/.test(await failed(slotsDrawn(tab, { slot: 'tolS' }, ['slot'])) || ''));
+      await fresh('fetching');
+      const { ReadStopped } = await import('../parity/hosts.mjs');
+      const loading = await slotsDrawn(tab, { slot: 'tolS' }, ['slot']).then(() => null, (e) => e);
+      ok('…and one missing while a request is still in flight, the page still, fails the read as a ReadStopped', loading instanceof ReadStopped && /a slot \(slot\): it had not drawn 5 s after the story drew, and the page was still loading/.test(loading.message), loading && loading.message);
     } finally { await browser.close(); server.closeAllConnections(); server.close(); }
   }
 }

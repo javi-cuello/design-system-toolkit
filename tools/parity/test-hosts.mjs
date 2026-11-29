@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { launch, newPage, attach, navigate, viewport as setViewport, findChrome } from '../shared/cdp.mjs';
-import { host, settle, settled, declaredValue, schemeOf } from './hosts.mjs';
+import { host, settle, settled, fontsAnswered, ReadStopped, declaredValue, schemeOf } from './hosts.mjs';
 
 // no browser needed: a story's declared default, read back from Storybook's summary
 assert.ok(declaredValue("'medium'") === 'medium' && declaredValue('true') === true && declaredValue('12') === 12, 'a summary written as code is its value');
@@ -61,6 +61,10 @@ const server = createServer((req, res) => {
   // (placed once the page has loaded, as a change of args places one: a picture in the document holds its load, and
   // document.fonts.ready with it)
   if (url.pathname === '/hang') return send('text/html', '<!doctype html><body><p>top</p><script>addEventListener("load", () => document.body.append(Object.assign(new Image(10, 10), { src: "/never.png" })))</script></body>');
+  if (url.pathname === '/held') return send('text/html', '<!doctype html><body><p>top</p><img src="/never.png" width="10" height="10"></body>');
+  if (url.pathname === '/font') return send('text/html', '<!doctype html><style>@font-face { font-family: Held; src: url(/never.woff2) }</style><body><p style="font-family: Held">text</p></body>');
+  if (url.pathname === '/never.woff2') return;
+  if (url.pathname === '/clock') return send('text/html', '<!doctype html><body><div id="card"><p>still</p></div><p id="clock">0</p><script>setInterval(() => { const t = document.getElementById("clock"); t.textContent = String(+t.textContent + 1); }, 50)</script></body>');
   if (url.pathname === '/busy') return send('text/html', '<!doctype html><body><p id="t">0</p><script>setInterval(() => { const t = document.getElementById("t"); t.textContent = String(+t.textContent + 1); }, 50)</script></body>');
   if (url.pathname === '/dialog') return send('text/html', '<!doctype html><body><p>top</p><dialog><img loading="lazy" src="/slow.png?dialog" width="10" height="10"></dialog></body>');
   if (url.pathname === '/lazy') return send('text/html', '<!doctype html><body><p>top</p><img loading="lazy" src="/slow.png?lazy" style="display:block;margin-top:6000px;width:10px;height:10px"></body>');
@@ -93,7 +97,6 @@ try {
   ok('a picture still loading at the 5 s cap fails the settle', await refused(settle(tab), /a picture was still loading after 5 s/));
   await navigate(tab, `${BASE}/busy`);
   ok('a page still changing at the 3 s cap fails the settle', await refused(settle(tab), /still changing after 3 s/));
-  ok('…unless it is live (a running product\'s page, which the probe\'s two readings hold)', await settle(tab, { live: true }).then(() => true, () => false));
   // a finite animation still running 3 s on fails the read, naming what was shown; an endless one is no wait; a page that
   // cannot be asked is said as that, never as a timeout
   const spin = (n) => tab.evaluate(`document.getAnimations().forEach((a) => a.cancel()); document.body.animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 10000, iterations: ${n} }); true`);
@@ -101,7 +104,21 @@ try {
   ok('an animation still running 3 s on fails the read, naming what was shown', await refused(settled(tab, 'Chip at hover'), /^Chip at hover: an animation still ran after 3 s/));
   await spin('Infinity');
   ok('…an endless one does not', await settled(tab, 'Spinner').then(() => true, () => false));
-  ok('…and a page that cannot be asked says so, not a timeout', await refused(settled({ evaluate: async () => { throw new Error('Target closed'); } }, 'Chip'), /^Chip: the page could not be asked for its animations \(Target closed\)/));
+  ok('…and a page that cannot be asked throws its own error, never a ReadStopped', await settled({ evaluate: async () => { throw new Error('Target closed'); } }, 'Chip').then(() => false, (e) => e.message === 'Target closed' && !(e instanceof ReadStopped)));
+  ok('…while a wait that runs out is a ReadStopped', await settled(tab, 'x').then(() => true) && await spin(1).then(() => settled(tab, 'Chip')).then(() => false, (e) => e instanceof ReadStopped));
+  await tab.evaluate('document.getAnimations().forEach((a) => a.cancel()); true');
+  // a live page holds what is measured still, a clock elsewhere on it aside; with nothing named as measured it is held whole
+  await navigate(tab, `${BASE}/clock`);
+  ok('a live page whose measured part holds still settles, a clock beside it changing', await settle(tab, { live: true, targets: ['#card'] }).then(() => true, (e) => e.message));
+  ok('…one whose measured part keeps changing does not, naming it', await refused(settle(tab, { live: true, targets: ['#clock'] }), /^what is measured \(#clock\): it was still changing after 3 s/));
+  ok('…nor a live page with nothing named as measured', await refused(settle(tab, { live: true }), /still changing after 3 s/));
+  // a picture in the page's own HTML that never answers holds document.fonts.ready with the load: the fonts are asked
+  // face by face past 5 s, and the picture then stops the read, named, in about ten seconds, never a hang
+  await navigate(tab, `${BASE}/held`, { until: 'DOMContentLoaded' });
+  { const t0 = Date.now(), e = await settle(tab).then(() => null, (x) => x), took = Date.now() - t0;
+    ok(`a picture in the HTML that never answers stops the read, named, in about ten seconds (${took}ms)`, e instanceof ReadStopped && /^the page: a picture was still loading after 5 s/.test(e.message) && took >= 9000 && took < 14000); }
+  await navigate(tab, `${BASE}/font`, { until: 'DOMContentLoaded' });
+  ok('a font still loading at the cap stops the read, naming the family', await refused(fontsAnswered(tab, 'the page'), /^the page: a font \(Held\) was still loading after 5 s/));
   await tab.evaluate('document.getAnimations().forEach((a) => a.cancel()); true');
 
   // ---- fragments ---------------------------------------------------------

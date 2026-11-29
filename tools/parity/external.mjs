@@ -43,6 +43,7 @@ import { writeReport } from '../shared/output.mjs';
 import { shadowOrder, parseColour, figmaWeight, insetStroke, splitTop, sideWinner } from './values.mjs';
 import { probeSource } from './probe.mjs';
 import { pseudoClasses } from '../component-contract/to-code.mjs';
+import { ReadStopped } from './hosts.mjs';
 
 import { realpathSync } from 'node:fs';
 const req = createRequire(import.meta.url);
@@ -773,6 +774,17 @@ export async function showStory(page, tab, story, args, map, tier) {
   await settled(tab, `${story}${map && map.open ? ', opened' : ''}`);
 }
 
+/* A combination the audit could not show (`e`, its error; `anatomy`, the design's there; `elements`, the mapping's), held
+   where it belongs: a read stopped on a wait that ran out (ReadStopped) in `stopped`, its message, which makes it the
+   component's error and never an element missing; one the story refused in `refused`, by its first line; any other, where
+   the story cannot draw it, every element the design draws there missing, in `seen`. Tested by test-external.mjs. */
+export function shownFailed(e, anatomy, elements, { refused, stopped, seen }) {
+  if (e instanceof ReadStopped) { stopped.push(e.message); return 'stopped'; }
+  if (e.refused) { const why = e.message.split('\n')[0]; refused[why] = (refused[why] || 0) + 1; return 'refused'; }
+  for (const id of Object.keys(elements)) { if (!elementIn(anatomy, id.split('@')[0])) continue; const st = (seen[id] = seen[id] || { total: 0, missing: 0, invisible: 0 }); st.total++; st.missing++; }
+  return 'missing';
+}
+
 /* A measured shadow as the key an effect style's layers are compared by. */
 const shadowAsKey = (k, v) => (k === 'shadow' ? (v ? shadowKey(cssShadows(v)) : 'none') : v);
 
@@ -1180,17 +1192,14 @@ async function main() {
       const combos = combinations(c, m, 200);
       // the props are compared from the story's declarations, drawn or not: a prop the code renamed is what a refusal is most often
       const props = compareProps(c, m, side.code, side.framework, side.fw);
-      try { await show1(combos[0]); } catch (e) { report.components[name] = { draft: !!m.draft, story, error: e.refused ? e.message : `the story did not draw ${Object.values(m.elements)[0].selector}: ${e.message}`, ...(e.refused && !m.draft && { props }) }; continue; }
-      const refused = {};
+      // (a wait that ran out is that read's error, its own words: never the story failing to draw)
+      try { await show1(combos[0]); } catch (e) { report.components[name] = { draft: !!m.draft, story, error: e.refused || e instanceof ReadStopped ? e.message : `the story did not draw ${Object.values(m.elements)[0].selector}: ${e.message}`, ...(e.refused && !m.draft && { props }) }; continue; }
+      const refused = {}, stopped = [];
       for (const when of combos) {
         // a combination the story cannot draw (its first element never appears) is every element missing there,
-        // which the mapping check reports; the run goes on to the next
-        try { await show1(when); } catch (e) {
-          if (e.refused) { const why = e.message.split('\n')[0]; refused[why] = (refused[why] || 0) + 1; continue; }
-          const anatomy = expand(c, when);
-          for (const id of Object.keys(m.elements)) { if (!elementIn(anatomy, id.split('@')[0])) continue; const st = (seen[id] = seen[id] || { total: 0, missing: 0, invisible: 0 }); st.total++; st.missing++; }
-          continue;
-        }
+        // which the mapping check reports; the run goes on to the next. One whose read stopped on a wait that ran out
+        // (ReadStopped) is no element missing: it is the component's error, below
+        try { await show1(when); } catch (e) { shownFailed(e, expand(c, when), m.elements, { refused, stopped, seen }); continue; }
         // read through the parity engine's one probe, as the governed run reads: what this audit compares is derived from it
         const got = await readElements(tab, m.elements);
         // Chrome floors a computed border to whole pixels at any scale (1.5px reads 1px): where one
@@ -1220,6 +1229,8 @@ async function main() {
           }
         }
       }
+      // a combination whose read stopped measured nothing that can be trusted beside the rest: the component is not compared
+      if (stopped.length) { report.components[name] = { draft: !!m.draft, story, error: `${stopped.length} of ${combos.length} combinations stopped before they were read: ${stopped[0]}` }; continue; }
       // combinations the story refused were never measured: the mapping is not to be trusted until it says how to draw them
       const suspect = [...suspectMappings(rows, seen), ...Object.entries(refused).map(([why, n]) => `${n} of ${combos.length} combinations the story refused: ${why}`)];
       // what no combination the run renders compares: every element the design defines, in any variant,

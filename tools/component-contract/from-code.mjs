@@ -2177,9 +2177,8 @@ export async function argsInPlace(tab, args, name) {
     const drawn = await done;
     // drawn, not Storybook's error screen (the reload's open refuses that too)
     if (!drawn || !document.body.classList.contains('sb-show-main')) return false;
-    // and what the reload's settle waits for: the fonts here, and the pictures the browser is loading (a new src)
-    // below, by the settle's own rule (hosts.mjs imagesAnswered)
-    await document.fonts.ready;
+    // and what the reload's settle waits for, the fonts and the pictures the browser is loading (a new src), below by
+    // the settle's own rules (hosts.mjs fontsAnswered, imagesAnswered)
     // a reload draws the new args at rest; a change of args starts the CSS transitions between them
     // (chip's colours read mid-way, as no token), so they are run to their end
     for (const x of document.getAnimations()) if (x instanceof CSSTransition) x.finish();
@@ -2191,31 +2190,42 @@ export async function argsInPlace(tab, args, name) {
     return true;
     } catch { return false; }
   }, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, v === undefined ? UNSET : v]))).catch(() => false);
-  if (ok) await (await import('../parity/hosts.mjs')).imagesAnswered(tab, `${name}, its args changed in place`);
+  if (ok) { const H = await import('../parity/hosts.mjs'); await H.fontsAnswered(tab, `${name}, its args changed in place`); await H.imagesAnswered(tab, `${name}, its args changed in place`); }
   return ok;
 }
 
-/* Slots filled through Storybook's channel (`args`, each a stand-in word): the story's word that it drew, 3 s at most,
-   failing past it; then the words of those in `wait` looked for (5 s), and one still missing taken as undrawn only where
-   the page holds still. Returns the slots whose words the page does not show. Tested by test-from-code.mjs. */
+/* Slots filled through Storybook's channel (`args`, each a stand-in word): the story's word that it drew, 3 s at most;
+   then the words of those in `wait` looked for, 5 s at most. One still missing is taken as a slot the story does not draw
+   there only where the page holds still for 500 ms with no request in flight (the tab's network events, from before the
+   args went in) and none starting; otherwise, and where the story never says it drew, the read stops (ReadStopped).
+   Returns the slots whose words the page does not show. Tested by test-from-code.mjs. */
 export async function slotsDrawn(tab, args, wait) {
   const { call } = await import('../shared/cdp.mjs');
-  return call(tab, async ([args, wait]) => {
-    const p = window.__STORYBOOK_PREVIEW__;
-    // a slot not drawn before may draw at these props: Storybook's word that it drew is waited for, 3 s at most; none
-    // by then fails the read, never a slot taken as undrawn because the story was slow
-    const drew = new Promise((res, rej) => { const f = () => { p.channel.off('storyRendered', f); res(); }; p.channel.on('storyRendered', f); setTimeout(() => rej(new Error('Storybook did not say the story drew within 3 s of the slot args, so the read stopped')), 3000); });
-    p.channel.emit('updateStoryArgs', { storyId: p.currentRender.id, updatedArgs: args });
-    await drew;
-    const out = () => Object.keys(args).filter((k) => !document.body.textContent.includes(args[k]));
-    for (let i = 0; i < 100; i++) { if (out().every((k) => !wait.includes(k))) return out(); await new Promise((r) => setTimeout(r, 50)); }
-    // the poll out with a slot it waited for still missing: one the story does not draw here only where the page holds
-    // still (nothing changed for 500 ms, 3 s at most); a page still changing fails the read, never a slot taken as
-    // undrawn because it came late
-    const still = await new Promise((res) => { let t; const end = (v) => { ob.disconnect(); clearTimeout(t); clearTimeout(cap); res(v); }; const ob = new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => end(true), 500); }); ob.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true }); t = setTimeout(() => end(true), 500); const cap = setTimeout(() => end(false), 3000); });
-    if (!still) throw new Error(`a slot (${out().filter((k) => wait.includes(k)).join(', ')}) had not drawn 5 s after the story drew, and the page was still changing, so the read stopped`);
-    return out();
-  }, [args, wait]);
+  const { ReadStopped } = await import('../parity/hosts.mjs');
+  if (!tab.on) throw new Error('slotsDrawn needs a tab that reports its network events (shared/cdp.mjs attach)');
+  const flying = new Set();
+  let started = 0;
+  const offs = [tab.on('Network.requestWillBeSent', (x) => { flying.add(x.requestId); started++; }), tab.on('Network.loadingFinished', (x) => flying.delete(x.requestId)), tab.on('Network.loadingFailed', (x) => flying.delete(x.requestId))];
+  const shown = () => call(tab, (a) => Object.keys(a).filter((k) => !document.body.textContent.includes(a[k])), args);
+  try {
+    const r = await call(tab, async ([args, wait]) => {
+      const p = window.__STORYBOOK_PREVIEW__;
+      // a slot not drawn before may draw at these props: Storybook's word that it drew is waited for, 3 s at most
+      const drew = new Promise((res) => { const f = () => { p.channel.off('storyRendered', f); res(true); }; p.channel.on('storyRendered', f); setTimeout(() => res(false), 3000); });
+      p.channel.emit('updateStoryArgs', { storyId: p.currentRender.id, updatedArgs: args });
+      if (!(await drew)) return { silent: true };
+      const out = () => Object.keys(args).filter((k) => !document.body.textContent.includes(args[k]));
+      for (let i = 0; i < 100; i++) { if (out().every((k) => !wait.includes(k))) return { done: true }; await new Promise((r) => setTimeout(r, 50)); }
+      return { late: out().filter((k) => wait.includes(k)) };
+    }, [args, wait]);
+    if (r.silent) throw new ReadStopped('the slot args', 'Storybook did not say the story drew within 3 s');
+    if (r.done) return await shown();
+    // (the page held still and quiet on the network for 500 ms, 3 s at most)
+    const before = started, busy = flying.size;
+    const still = await call(tab, () => new Promise((res) => { let t; const end = (v) => { ob.disconnect(); clearTimeout(t); clearTimeout(cap); res(v); }; const ob = new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => end(true), 500); }); ob.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true }); t = setTimeout(() => end(true), 500); const cap = setTimeout(() => end(false), 3000); }));
+    if (!still || busy || flying.size || started !== before) throw new ReadStopped(`a slot (${r.late.join(', ')})`, `it had not drawn 5 s after the story drew, and the page was still ${!still ? 'changing' : 'loading'}`);
+    return await shown();
+  } finally { for (const off of offs) off(); }
 }
 
 /*
@@ -2426,8 +2436,11 @@ async function selfSource(project, name, { second = false } = {}) {
         const s = document.createElement('section'); s.setAttribute('data-parity', 'c'); s.style.cssText = 'display:flow-root;inline-size:max-content;padding:24px';
         s.append(window.R[folder](Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined))));
         document.getElementById('stage').replaceChildren(s);
-        return document.fonts.ready.then(() => true);
+        return true;
       }, [name, args, String(tier).toLowerCase()]);
+      // the stage drawn as a settle waits for any page: its fonts, its pictures, and its animations run out, each failing
+      // at its cap (hosts.mjs), then the pointer state forced
+      { const H = await import('../parity/hosts.mjs'), what = `${name} at ${JSON.stringify(args).slice(0, 120)}`; await H.fontsAnswered(tab, what); await H.imagesAnswered(tab, what); await H.settled(tab, what); }
       const { missed } = await forceAt(tab, src.pseudoOf[__state], also);
       for (const { selector } of also) { const t = forwardTried.get(selector) || { tried: 0, hit: 0 }; t.tried++; if (!missed.includes(selector)) t.hit++; forwardTried.set(selector, t); }
     },

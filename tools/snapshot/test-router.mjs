@@ -811,7 +811,8 @@ test('a snapshot with a lookup Figma left unanswered is refused, and nothing is 
 
 test('a snapshot with a font measure cut short is refused; a refused snapshot leaves what is stored as it was, byte for byte', async () => {
   const { projectsDir, made } = two();
-  const files = (dir) => fs.readdirSync(dir, { recursive: true }).filter((f) => !/log/i.test(f) && fs.statSync(path.join(dir, f)).isFile()).sort().map((f) => [f, fs.readFileSync(path.join(dir, f), 'base64')]);
+  // (every file in the repo, the delivery's step logs too: a refusal writes no log either, so none is left out)
+  const files = (dir) => fs.readdirSync(dir, { recursive: true }).filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort().map((f) => [f, fs.readFileSync(path.join(dir, f), 'base64')]);
   await serving(projectsDir, async ({ post }) => {
     assert.equal((await post('/library', lib('IDA'))).status, 200);
     const before = JSON.stringify(files(made[0].repo));

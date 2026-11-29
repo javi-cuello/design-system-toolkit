@@ -321,4 +321,16 @@ ok('a component name keeps every word but its folder: a set whose name holds " /
 ok('a box-shadow that adds a ring to an effect style lists that style as a whole layer; a var inside a layer is no layer',
   JSON.stringify(wholeVars('inset 0 0 0 var(--stroke-1) var(--c), var(--elevation-raised)')) === '["--elevation-raised"]' && JSON.stringify(wholeVars('var(--a)')) === '["--a"]' && wholeVars(null).length === 0);
 
+// 2026-11-29: a combination whose read stopped on a wait that ran out is the component's error with its message,
+// never every element missing; a refusal stays a refusal, and a story that cannot draw it stays every element missing
+{ const { shownFailed } = await import('./external.mjs'), { ReadStopped } = await import('./hosts.mjs');
+  const anatomy = { root: { kind: 'container' }, label: { kind: 'text', parent: 'root' } }, elements = { root: {}, label: {} };
+  const held = () => ({ refused: {}, stopped: [], seen: {} });
+  const a = held(), b = held(), c = held();
+  const ka = shownFailed(new ReadStopped('Chip at hover', 'an animation still ran after 3 s'), anatomy, elements, a);
+  ok('a read stopped is held as its message, nothing missing', ka === 'stopped' && JSON.stringify(a.stopped) === '["Chip at hover: an animation still ran after 3 s, so the read stopped"]' && !Object.keys(a.seen).length && !Object.keys(a.refused).length);
+  const kb = shownFailed(Object.assign(new Error('arg size: no option lg\nmore'), { refused: true }), anatomy, elements, b);
+  ok('…a refusal is counted by its first line', kb === 'refused' && b.refused['arg size: no option lg'] === 1 && !b.stopped.length);
+  const kc = shownFailed(new Error('waited 15s for the first element'), anatomy, elements, c);
+  ok('…any other is every element the design draws there missing', kc === 'missing' && c.seen.root.missing === 1 && c.seen.label.missing === 1 && !c.stopped.length); }
 console.log(`${n}/${n} passed`);
