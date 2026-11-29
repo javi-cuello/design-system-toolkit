@@ -214,8 +214,10 @@ export const facesOf = (where) => projectFaces(where.paths.stylesheets || [], { 
    fvar table, the variations prefix, 25, and each named instance's), and whether it is variable, from a TrueType or
    OpenType file, a WOFF (each table deflated) or a WOFF2 (one Brotli stream; name and fvar are never transformed, W3C
    WOFF2 §5); null for a file that is none of these, or a WOFF2 collection. Of a TrueType or OpenType collection
-   (.ttc, .otc) its first font's alone: the one Chrome draws from a collection served by @font-face, whatever the rule's
-   weight or a #fragment in its url (seen 2026-11-29), so another member that drew came from elsewhere. Names are read where Unicode (platform 0, and
+   (.ttc, .otc, header version 1.0 or 2.0) its first font's alone: the one Chrome draws from a collection served by
+   @font-face, whatever the rule's weight or a fragment in its url, an index (#1) or a PostScript name (#PSName, RFC 8081
+   §4.2) alike (all three probed 2026-11-29; projectFaces drops a fragment besides), so another member that drew came
+   from elsewhere. Names are read where Unicode (platform 0, and
    Windows' encodings 0, 1 and 10, as UTF-16BE) or Mac Roman (1, 0, read as Latin-1); the rest is passed over. A file
    whose tables run past its end, or a count past its table, throws. Tested by test-faces.mjs. */
 export function fontNames(buf) {
@@ -239,9 +241,10 @@ export function fontNames(buf) {
     let at = 0;
     for (const x of list) { if (x.t === 'name' || x.t === 'fvar') tables[x.t] = cut(data, at, x.len); at += x.len; }
   } else if (tag === '\0\x01\0\0' || tag === 'OTTO' || tag === 'true' || tag === 'ttcf') {
-    // (a collection's first font: its table directory at the header's first offset, its tables' offsets from the file's start)
-    const d = tag === 'ttcf' ? (cut(buf, 8, 4).readUInt32BE(0) ? cut(buf, 12, 4).readUInt32BE(0) : -1) : 0;
-    if (d < 0) return null;
+    // (a collection's first font: its table directory at the header's first offset, its tables' offsets from the file's
+    // start; a header of another version than 1.0 or 2.0, or a first font that is no TrueType or OpenType font, is none)
+    const d = tag !== 'ttcf' ? 0 : ![0x10000, 0x20000].includes(cut(buf, 4, 4).readUInt32BE(0)) || !cut(buf, 8, 4).readUInt32BE(0) ? -1 : cut(buf, 12, 4).readUInt32BE(0);
+    if (d < 0 || !['\0\x01\0\0', 'OTTO', 'true'].includes(cut(buf, d, 4).toString('latin1'))) return null;
     for (let i = 0, o = d + 12; i < cut(buf, d, 12).readUInt16BE(4); i++, o += 16) { const t = cut(buf, o, 16).toString('latin1', 0, 4); if (t === 'name' || t === 'fvar') tables[t] = cut(buf, buf.readUInt32BE(o + 8), buf.readUInt32BE(o + 12)); }
   } else return null;
   const name = tables.name;

@@ -81,6 +81,11 @@ ok('a sheet with no rule of its own that imports another is refused: the import 
   const c = fontNames(collection(face('Synthetic Pair'), face('Synthetic Second', { weight: 700 })));
   ok('a TrueType collection gives its first font\'s names, not another member\'s', [...c.family].join() === 'Synthetic Pair' && [...c.ps].join() === 'SyntheticPair-400', JSON.stringify([[...c.family], [...c.ps]]));
   const none = Buffer.concat([Buffer.from('ttcf'), Buffer.from([0, 1, 0, 0, 0, 0, 0, 0])]);
+  const pair = collection(face('Synthetic Pair'), face('Synthetic Second', { weight: 700 }));
+  const v3 = Buffer.from(pair); v3.writeUInt32BE(0x30000, 4);
+  ok('a collection whose header is of a version other than 1.0 or 2.0 has no names', fontNames(v3) === null && fontNames(Buffer.from(pair).fill(0, 6, 8).fill(2, 5, 6)) !== null);
+  const odd = Buffer.from(pair); odd.write('wOFF', odd.readUInt32BE(12), 'latin1');
+  ok('a collection whose first font is no TrueType or OpenType font has no names', fontNames(odd) === null);
   ok('a collection of no fonts has no names; one whose header or directory runs past its end throws', fontNames(none) === null && /runs past the end/.test(throws(() => fontNames(none.subarray(0, 10)))) && /runs past the end/.test(throws(() => fontNames(collection(face('Synthetic Cut')).subarray(0, 20)))));
 }
 
@@ -152,6 +157,11 @@ else {
     ok('a made-up bold in an element\'s own text is named though a child two levels down is drawn in a face served', said(m, /^"Synthetic Wide" \(SyntheticWide-400\): no face at 700 normal 100% .* in b "a"$/), JSON.stringify(m));
     m = await draw('<i style="font-style:oblique 30deg;font-family:\'Synthetic Slant\'">ab</i>');
     ok('an oblique past the face\'s range is named', said(m, /^"Synthetic Slant" \(SyntheticWide-400\): no face at 400 oblique 30deg 100% .* in i "ab"$/), JSON.stringify(m));
+    const pairAt = Object.keys(more.files).find((k) => k.endsWith('.ttc'));
+    await call(tab, (u) => { const s = document.createElement('style'); s.textContent = `@font-face { font-family: "Synthetic Fragment"; font-weight: 700; src: url("${u}#SyntheticSecond-700"); }`; document.head.append(s); }, pairAt);
+    m = await draw('<b style="font-family:\'Synthetic Fragment\'">ab</b>');
+    const { root: now } = await tab.send('DOM.getDocument', { depth: -1 }), drew = (await tab.send('CSS.getPlatformFontsForNode', { nodeId: (await tab.send('DOM.querySelector', { nodeId: now.nodeId, selector: '#stage b' })).nodeId })).fonts;
+    ok('a collection named with a PostScript-name fragment for its second member (RFC 8081 §4.2) still draws its first, and is traced by it', m.length === 0 && drew.length === 1 && drew[0].postScriptName === 'SyntheticPair-400', JSON.stringify([m, drew]));
     m = await draw('<span style="font-family:\'Synthetic Sub\', \'Synthetic Late\'">ab</span>');
     ok('the face that drew is the one held: a first family drawing at a weight it lacks is named though a later one has it', said(m, /^"Synthetic Sub" \(SyntheticSub-700\): no face at 400 normal 100% .* in span "ab"$/), JSON.stringify(m));
     m = await draw('<i style="font-family:\'Synthetic Slant\', \'Synthetic Wide\'">ab</i>');
