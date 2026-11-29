@@ -2197,7 +2197,7 @@ export async function argsInPlace(tab, args, name) {
 /* Slots filled through Storybook's channel (`args`, each a stand-in word): the story's word that it drew, 3 s at most;
    then the words of those in `wait` looked for, 5 s at most. One still missing is taken as a slot the story does not draw
    there only where the page holds still for 500 ms with no request in flight (the tab's network events, from before the
-   args went in) and none starting; otherwise, and where the story never says it drew, the read stops (ReadStopped).
+   args went in; a beacon, an event stream or a socket aside) and none starting; otherwise, and where the story never says it drew, the read stops (ReadStopped).
    Returns the slots whose words the page does not show. Tested by test-from-code.mjs. */
 export async function slotsDrawn(tab, args, wait) {
   const { call } = await import('../shared/cdp.mjs');
@@ -2205,7 +2205,9 @@ export async function slotsDrawn(tab, args, wait) {
   if (!tab.on) throw new Error('slotsDrawn needs a tab that reports its network events (shared/cdp.mjs attach)');
   const flying = new Set();
   let started = 0;
-  const offs = [tab.on('Network.requestWillBeSent', (x) => { flying.add(x.requestId); started++; }), tab.on('Network.loadingFinished', (x) => flying.delete(x.requestId)), tab.on('Network.loadingFailed', (x) => flying.delete(x.requestId))];
+  // (a beacon, an event stream or a socket stays open for good, and draws no slot: not counted)
+  const lasting = new Set(['Ping', 'EventSource', 'WebSocket']);
+  const offs = [tab.on('Network.requestWillBeSent', (x) => { if (lasting.has(x.type)) return; flying.add(x.requestId); started++; }), tab.on('Network.loadingFinished', (x) => flying.delete(x.requestId)), tab.on('Network.loadingFailed', (x) => flying.delete(x.requestId))];
   const shown = () => call(tab, (a) => Object.keys(a).filter((k) => !document.body.textContent.includes(a[k])), args);
   try {
     const r = await call(tab, async ([args, wait]) => {
@@ -2438,9 +2440,11 @@ async function selfSource(project, name, { second = false } = {}) {
         document.getElementById('stage').replaceChildren(s);
         return true;
       }, [name, args, String(tier).toLowerCase()]);
-      // the stage drawn as a settle waits for any page: its fonts, its pictures, and its animations run out, each failing
-      // at its cap (hosts.mjs), then the pointer state forced
-      { const H = await import('../parity/hosts.mjs'), what = `${name} at ${JSON.stringify(args).slice(0, 120)}`; await H.fontsAnswered(tab, what); await H.imagesAnswered(tab, what); await H.settled(tab, what); }
+      // the stage drawn as a settle waits for any page: its fonts, its pictures, the stage's DOM quiet and its animations
+      // run out, each failing at its cap (hosts.mjs), then the pointer state forced
+      { const H = await import('../parity/hosts.mjs'), what = `${name} at ${JSON.stringify(args).slice(0, 120)}`; await H.fontsAnswered(tab, what); await H.imagesAnswered(tab, what);
+        if (!(await H.quietUnder(tab, ['#stage']))) throw new H.ReadStopped(what, 'the stage was still changing after 3 s');
+        await H.settled(tab, what); }
       const { missed } = await forceAt(tab, src.pseudoOf[__state], also);
       for (const { selector } of also) { const t = forwardTried.get(selector) || { tried: 0, hit: 0 }; t.tried++; if (!missed.includes(selector)) t.hit++; forwardTried.set(selector, t); }
     },

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { launch, newPage, attach, navigate, viewport as setViewport, findChrome } from '../shared/cdp.mjs';
-import { host, settle, settled, fontsAnswered, ReadStopped, declaredValue, schemeOf } from './hosts.mjs';
+import { host, settle, settled, fontsAnswered, quietUnder, ReadStopped, declaredValue, schemeOf } from './hosts.mjs';
 
 // no browser needed: a story's declared default, read back from Storybook's summary
 assert.ok(declaredValue("'medium'") === 'medium' && declaredValue('true') === true && declaredValue('12') === 12, 'a summary written as code is its value');
@@ -62,7 +62,7 @@ const server = createServer((req, res) => {
   // document.fonts.ready with it)
   if (url.pathname === '/hang') return send('text/html', '<!doctype html><body><p>top</p><script>addEventListener("load", () => document.body.append(Object.assign(new Image(10, 10), { src: "/never.png" })))</script></body>');
   if (url.pathname === '/held') return send('text/html', '<!doctype html><body><p>top</p><img src="/never.png" width="10" height="10"></body>');
-  if (url.pathname === '/font') return send('text/html', '<!doctype html><style>@font-face { font-family: Held; src: url(/never.woff2) }</style><body><p style="font-family: Held">text</p></body>');
+  if (url.pathname === '/font') return send('text/html', '<!doctype html><style>@font-face { font-family: Held; src: url(/never.woff2) } @font-face { font-family: Gone; src: url(/gone.woff2) }</style><body><p style="font-family: Held">text</p><p style="font-family: Gone">text</p></body>');
   if (url.pathname === '/never.woff2') return;
   if (url.pathname === '/clock') return send('text/html', '<!doctype html><body><div id="card"><p>still</p></div><p id="clock">0</p><script>setInterval(() => { const t = document.getElementById("clock"); t.textContent = String(+t.textContent + 1); }, 50)</script></body>');
   if (url.pathname === '/busy') return send('text/html', '<!doctype html><body><p id="t">0</p><script>setInterval(() => { const t = document.getElementById("t"); t.textContent = String(+t.textContent + 1); }, 50)</script></body>');
@@ -112,13 +112,15 @@ try {
   ok('a live page whose measured part holds still settles, a clock beside it changing', await settle(tab, { live: true, targets: ['#card'] }).then(() => true, (e) => e.message));
   ok('…one whose measured part keeps changing does not, naming it', await refused(settle(tab, { live: true, targets: ['#clock'] }), /^what is measured \(#clock\): it was still changing after 3 s/));
   ok('…nor a live page with nothing named as measured', await refused(settle(tab, { live: true }), /still changing after 3 s/));
+  ok('…and a measured part the page does not have, or no selector at all, holds the page whole', !(await quietUnder(tab, ['#card', '#gone'])) && !(await quietUnder(tab, ['#card', '[['])) && await quietUnder(tab, ['#card']));
+  { const t0 = Date.now(); await quietUnder(tab, ['#card']); ok(`a quiet part answers in a few frames past its 100 ms (${Date.now() - t0}ms)`, Date.now() - t0 < 400); }
   // a picture in the page's own HTML that never answers holds document.fonts.ready with the load: the fonts are asked
   // face by face past 5 s, and the picture then stops the read, named, in about ten seconds, never a hang
   await navigate(tab, `${BASE}/held`, { until: 'DOMContentLoaded' });
   { const t0 = Date.now(), e = await settle(tab).then(() => null, (x) => x), took = Date.now() - t0;
     ok(`a picture in the HTML that never answers stops the read, named, in about ten seconds (${took}ms)`, e instanceof ReadStopped && /^the page: a picture was still loading after 5 s/.test(e.message) && took >= 9000 && took < 14000); }
   await navigate(tab, `${BASE}/font`, { until: 'DOMContentLoaded' });
-  ok('a font still loading at the cap stops the read, naming the family', await refused(fontsAnswered(tab, 'the page'), /^the page: a font \(Held\) was still loading after 5 s/));
+  ok('a font still loading at the cap stops the read, naming the family', await refused(fontsAnswered(tab, 'the page'), /^the page: a font \(Held\) was still loading after 5 s, and Gone failed to load, so the read stopped/));
   await tab.evaluate('document.getAnimations().forEach((a) => a.cancel()); true');
 
   // ---- fragments ---------------------------------------------------------

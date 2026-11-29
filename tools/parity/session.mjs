@@ -131,18 +131,25 @@ export function scrollFor(t, s) {
   return Math.round(-node.y);
 }
 
-/* What a target's page measures: its mapping's layer selectors, which a live page (an app's route) must hold still
-   while a clock elsewhere on it may not (hosts.mjs settle). */
-export const measuredOf = (t) => Object.values((t.mapping && t.mapping.layers) || {}).filter((x) => typeof x === 'string');
+/* What a target's page measures, which a live page (an app's route) must hold still while a clock elsewhere on it
+   may not (hosts.mjs settle): the mapping's root, then the selectors of the job's measured documents (`docs`, run.mjs),
+   or with none given every layer the mapping and its variants name; deduped. A screen mapped with no layers is its root. */
+export function measuredOf(t, docs = null) {
+  const m = t.mapping || {};
+  const named = docs ? docs.filter((d) => d.status === 'measure').map((d) => d.selector)
+    : [...Object.values(m.layers || {}), ...[...(t.variants instanceof Map ? t.variants.values() : [])].flatMap((r) => Object.values(r.layers || {}))];
+  return [...new Set([m.root, ...named].filter((x) => typeof x === 'string' && x))];
+}
 
-/* A page driven into the state its mapping names, focus included; `live` where its host is (an app's route). */
-export async function drivePage(tab, t, { pseudo, on, live = false } = {}) {
+/* A page driven into the state its mapping names, focus included; `live` where its host is (an app's route), holding
+   what `docs` measures still (measuredOf). */
+export async function drivePage(tab, t, { pseudo, on, live = false, docs = null } = {}) {
   const m = t.mapping;
   // scrolled to a layer: the page scrolls that layer's element, or the box that holds it;
   // a mapping may name the box itself (`scroller`), which is how a page whose content
   // scrolls in a panel is scrolled to its 'end' or by a number
   const scroller = (m.page && m.page.scroller) || (typeof (m.page && m.page.scroll) === 'string' && m.page.scroll !== 'end' ? (m.layers || {})[m.page.scroll] : null);
-  if (m.page) await hosts.drive(tab, { ...m.page, scroll: scrollFor(t, m.page.scroll), scroller }, { live, targets: measuredOf(t) });
+  if (m.page) await hosts.drive(tab, { ...m.page, scroll: scrollFor(t, m.page.scroll), scroller }, { live, targets: measuredOf(t, docs) });
   const held = [];
   if (pseudo) {
     if (!on) throw new Error(`the :${pseudo} state needs the element that takes it — the mapping declares no \`state\` selector`);

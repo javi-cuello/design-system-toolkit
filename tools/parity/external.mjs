@@ -1199,7 +1199,8 @@ async function main() {
         // a combination the story cannot draw (its first element never appears) is every element missing there,
         // which the mapping check reports; the run goes on to the next. One whose read stopped on a wait that ran out
         // (ReadStopped) is no element missing: it is the component's error, below
-        try { await show1(when); } catch (e) { shownFailed(e, expand(c, when), m.elements, { refused, stopped, seen }); continue; }
+        // (the first read stopped ends the component's: the rest would wait out the same caps for an error already known)
+        try { await show1(when); } catch (e) { if (shownFailed(e, expand(c, when), m.elements, { refused, stopped, seen }) === 'stopped') break; continue; }
         // read through the parity engine's one probe, as the governed run reads: what this audit compares is derived from it
         const got = await readElements(tab, m.elements);
         // Chrome floors a computed border to whole pixels at any scale (1.5px reads 1px): where one
@@ -1230,7 +1231,7 @@ async function main() {
         }
       }
       // a combination whose read stopped measured nothing that can be trusted beside the rest: the component is not compared
-      if (stopped.length) { report.components[name] = { draft: !!m.draft, story, error: `${stopped.length} of ${combos.length} combinations stopped before they were read: ${stopped[0]}` }; continue; }
+      if (stopped.length) { report.components[name] = { draft: !!m.draft, story, error: `a combination stopped before it was read: ${stopped[0]}` }; continue; }
       // combinations the story refused were never measured: the mapping is not to be trusted until it says how to draw them
       const suspect = [...suspectMappings(rows, seen), ...Object.entries(refused).map(([why, n]) => `${n} of ${combos.length} combinations the story refused: ${why}`)];
       // what no combination the run renders compares: every element the design defines, in any variant,

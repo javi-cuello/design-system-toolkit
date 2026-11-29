@@ -2513,10 +2513,11 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
     window.__STORYBOOK_PREVIEW__ = { currentRender: { id: 's', story: { initialArgs: {}, argTypes: {} } }, storyStoreValue: { args: { get: () => window.__args } },
       channel: { on: (e, f) => { on[e] = (on[e] || []).concat(f); }, off: (e, f) => { on[e] = (on[e] || []).filter((x) => x !== f); },
         emit: (e, d) => { if (e !== 'updateStoryArgs') return; window.__args = { ...window.__args, ...d.updatedArgs }; const mode = window.__mode; if (mode === 'silent') return;
-          setTimeout(() => { document.getElementById('root').textContent = Object.entries(window.__args).filter(([k]) => !['drop', 'busy', 'fetching'].includes(mode) || k !== 'slot').map(([, v]) => v).join(' ');
+          setTimeout(() => { document.getElementById('root').textContent = Object.entries(window.__args).filter(([k]) => !['drop', 'busy', 'fetching', 'beacon'].includes(mode) || k !== 'slot').map(([, v]) => v).join(' ');
             if (mode === 'picture') document.body.append(Object.assign(new Image(10, 10), { src: '/never.png' }));
             if (mode === 'busy') setInterval(() => document.body.dataset.tick = String(Date.now()), 50);
             if (mode === 'fetching') fetch('/never-data');
+            if (mode === 'beacon') { navigator.sendBeacon('/never-data', 'x'); new EventSource('/never-data'); }
             (on.storyRendered || []).forEach((f) => f()); }, 20); } } };
   </script></body>`;
   if (!fs.existsSync(findChrome())) ok('Chrome is here to change a story\'s args in (none found: install Chrome, the one browser these tests use)', false);
@@ -2544,6 +2545,9 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
       const { ReadStopped } = await import('../parity/hosts.mjs');
       const loading = await slotsDrawn(tab, { slot: 'tolS' }, ['slot']).then(() => null, (e) => e);
       ok('…and one missing while a request is still in flight, the page still, fails the read as a ReadStopped', loading instanceof ReadStopped && /a slot \(slot\): it had not drawn 5 s after the story drew, and the page was still loading/.test(loading.message), loading && loading.message);
+      await fresh('beacon');
+      const lasting = await slotsDrawn(tab, { slot: 'tolS' }, ['slot']).then((x) => JSON.stringify(x), (e) => e.message);
+      ok('…while a beacon or an event stream left open is no request in flight: the slot is one the story does not draw', lasting === '["slot"]', lasting);
     } finally { await browser.close(); server.closeAllConnections(); server.close(); }
   }
 }

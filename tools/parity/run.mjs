@@ -282,9 +282,9 @@ async function measureOne(tab, j, via, secondary) {
   if (!win) await tab.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
   const name = j.t.name;
   await TIME.timed('open', () => via === 'app'
-    ? ROUTES.open(tab, { route: m.route, tier: j.tier, viewport: win, keepFocus, targets: measuredOf(j.t) })
+    ? ROUTES.open(tab, { route: m.route, tier: j.tier, viewport: win, keepFocus, targets: measuredOf(j.t, j.docs) })
     : PAGE.open(tab, { storyId: m.storyId, args: j.r.args, tier: j.tier.toLowerCase(), frame: j.frame ? `${j.frame.w ?? ''}x${j.frame.h ?? ''}` : undefined, viewport: win, keepFocus }), name);
-  await TIME.timed('drive', () => drivePage(tab, j.t, { pseudo: j.r.pseudo, on: j.on, live: via === 'app' }), name);
+  await TIME.timed('drive', () => drivePage(tab, j.t, { pseudo: j.r.pseudo, on: j.on, live: via === 'app', docs: j.docs }), name);
   const { read, moved } = await TIME.timed('probe', () => measure(tab, { v: sectionOf(j, null) }, secondary && !planFor(j.docs).core ? BESIDE : PROBE), name);
   if (moved.length) throw new Error(`a measurement did not repeat within one render — ${moved.slice(0, 4).join('; ')}`);
   if (via === j.host) await TIME.timed('extras', () => extras(tab, j, null, via), name);

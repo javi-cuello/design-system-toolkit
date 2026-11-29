@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { inputsHash, scratch, lockfiles } from './session.mjs';
+import { inputsHash, scratch, lockfiles, measuredOf } from './session.mjs';
 
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-inputs-'));
 fs.mkdirSync(path.join(repo, 'src/a'), { recursive: true });
@@ -46,4 +46,11 @@ fs.rmSync(repo, { recursive: true, force: true });
 assert.notEqual(scratch('site', '/a/site', 'build'), scratch('site', '/tmp/eval-x/site', 'build'), 'an eval copy and its original never share a build folder');
 assert.equal(scratch('site', '/a/site', 'build'), scratch('site', '/a/site', 'build'));
 
-console.log('test-session: 14 assertions passed');
+// what a live page must hold still is what is measured: the root, then the job's measured documents, deduped; with
+// none given every layer the mapping and its variants name; a screen mapped with no layers is its root
+{ const t = { mapping: { root: 'main', layers: { A: '.a', B: null } }, variants: new Map([['v', { layers: { C: '.c', D: '.a' } }]]) };
+  assert.deepEqual(measuredOf(t), ['main', '.a', '.c'], 'the root, the mapping\'s layers and each variant\'s, deduped');
+  assert.deepEqual(measuredOf(t, [{ status: 'measure', selector: '.x' }, { status: 'absent', selector: '.y' }, { status: 'measure', selector: 'main' }, { status: 'structural', selector: null }]), ['main', '.x'], 'given a job\'s documents, the root and what they measure');
+  assert.deepEqual(measuredOf({ mapping: { root: '#screen' } }), ['#screen'], 'a screen mapped with no layers is its root'); }
+
+console.log('test-session: 17 assertions passed');

@@ -81,8 +81,9 @@ export async function imagesAnswered(tab, what) {
    well, which a picture in the page that never answers holds for good, so past the cap each font face is asked: one
    still loading stops the read; none, and the page's text is in its fonts whatever the document still waits on. */
 export async function fontsAnswered(tab, what) {
-  const loading = await tab.evaluate(`Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 5000))]).then(() => [...document.fonts].filter((f) => f.status === 'loading').map((f) => f.family))`);
-  if (loading.length) throw new ReadStopped(what, `a font (${[...new Set(loading)].join(', ')}) was still loading after 5 s`);
+  const { loading, failed } = await tab.evaluate(`Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 5000))]).then(() => { const of = (s) => [...new Set([...document.fonts].filter((f) => f.status === s).map((f) => f.family))]; return { loading: of('loading'), failed: of('error') }; })`);
+  // (a face that failed to load is said beside it: the page then draws in a fallback the design never named)
+  if (loading.length) throw new ReadStopped(what, `a font (${loading.join(', ')}) was still loading after 5 s${failed.length ? `, and ${failed.join(', ')} failed to load` : ''}`);
 }
 
 /* Every finite animation run to its end, a pointer state forced or a story shown (an endless one, a spinner's,
@@ -93,11 +94,12 @@ export async function settled(tab, what) {
   for (const end = Date.now() + 3000; !(await tab.evaluate(asked)); await sleep(100)) if (Date.now() >= end) throw new ReadStopped(what, 'an animation still ran after 3 s');
 }
 
-/* The DOM under each of `selectors` (all of it where one matches nothing, `body` alone where none is given) quiet for
-   100 ms, three seconds at most: false at the cap. */
-const quietUnder = (tab, selectors) => tab.evaluate(`(async () => {
+/* The DOM under each of `selectors` quiet for 100 ms, three seconds at most: false at the cap. Where any of them
+   matches nothing or is no selector, `body` whole: what cannot be found cannot be held apart from the rest. */
+export const quietUnder = (tab, selectors) => tab.evaluate(`(async () => {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const roots = ${JSON.stringify(selectors)}.flatMap((q) => { try { return [...document.querySelectorAll(q)]; } catch { return []; } });
+    const found = ${JSON.stringify(selectors)}.map((q) => { try { return [...document.querySelectorAll(q)]; } catch { return []; } });
+    const roots = found.some((f) => !f.length) ? [] : found.flat();
     return new Promise((resolve) => {
       let timer;
       const done = (still) => { observer.disconnect(); clearTimeout(cap); clearTimeout(timer); resolve(still); };
