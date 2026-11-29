@@ -6,7 +6,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows } from './eval.mjs';
+import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified } from './eval.mjs';
 import { drawSettings } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
@@ -797,6 +797,47 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   try { (await import('./eval.mjs')).report('lib', { legs: { self: { ...legsS.self, d: { rows: [], left: [], assisted: { 'text-align': ['y'] } } } } }); } finally { console.log = log; }
   ok('the verdict says strict beside assisted, the gap named by rule, and the readings not tagged', said.some((l) => /^lib self: 3 of 4 the same; strictly 1 \(1 assisted by text-align\); 1 untagged, not known strictly/.test(l)), said);
   ok('the verdict lists the rows left to code by gap id', said.some((l) => /1 rows left to code \(pointer-only-part 1\)/.test(l)), said); }
+// strictly the same counts only guesses (REFERENCE.md eval.mjs, the maintainer's ruling 2026-11-29): an input echo (a
+// harness parameter given the page and the reader alike) and a complement (a field the code provably cannot carry, with a
+// witness) are not scored; every other field taken from the design is a guess
+{ const bar = (shape) => ({ contract: 1, component: 'Meter', folder: 'meter', props: { tone: { type: 'enum', values: ['a', 'b'], default: 'a' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'horizontal', gap: 4 }, background: 'Bg/x' }, bar: { kind: 'graphic', parent: 'root', width: 40, height: 4, background: 'Bg/y', radius: 2, ...(shape && { shape }) } },
+    variants: [{ when: { tone: 'b' }, add: { mark: { kind: 'graphic', parent: 'root', width: 8, height: 8, background: 'Bg/z', ...(shape && { shape }) } } }] });
+  const rect = bar('rectangle'), vec = bar(null);
+  ok('classes: only the canvas width a fill root is placed in is an input; the root\'s width from the same room is a guess',
+    assistClass('design-room', 'anatomy.root.canvas.width') === 'input' && assistClass('design-room', 'anatomy.root.width') === 'guess' && assistClass('text-align', 'anatomy.root.canvas.width') === 'guess');
+  ok('classes: design-shape\'s shape name taken back for a pathless vector is the complement; its kind and full, a name left on the part (a rectangle borrowed, an ellipse), one with a path, or one read with no contract, are guesses',
+    assistClass('design-shape', 'anatomy.bar.shape', vec) === 'complement' && assistClass('design-shape', 'anatomy.mark.shape', vec) === 'complement'
+    && assistClass('design-shape', 'anatomy.bar.kind', vec) === 'guess' && assistClass('design-shape', 'anatomy.bar.full', vec) === 'guess'
+    && assistClass('design-shape', 'anatomy.bar.shape', rect) === 'guess' && assistClass('design-shape', 'anatomy.bar.shape', bar('ellipse')) === 'guess'
+    && assistClass('design-shape', 'anatomy.bar.shape', { ...vec, anatomy: { ...vec.anatomy, bar: { ...vec.anatomy.bar, paths: [{ d: 'M0 0' }] } } }) === 'guess'
+    && assistClass('design-shape', 'anatomy.bar.shape') === 'guess' && assistClass('joined-names', 'props.x.figma', vec) === 'guess');
+  const cl = classified({ 'design-room': ['anatomy.root.canvas.width', 'anatomy.root.width'], 'design-shape': ['anatomy.bar.kind', 'anatomy.bar.shape'] }, vec);
+  ok('classified: the guesses stay assisted, the complement and input echoes set apart by rule',
+    isDeepStrictEqual(cl, { assisted: { 'design-room': ['anatomy.root.width'], 'design-shape': ['anatomy.bar.kind'] }, complement: { 'design-shape': ['anatomy.bar.shape'] }, input: { 'design-room': ['anatomy.root.canvas.width'] } }));
+  const onlyUnscored = { rows: [], left: [], ...classified({ 'design-room': ['anatomy.root.canvas.width'], 'design-shape': ['anatomy.bar.shape'] }, vec) };
+  ok('strict: a reading holding only an input echo and a complement is strictly the same, its strict count 0',
+    isStrict(onlyUnscored) && counts({ self: { a: onlyUnscored } })['self strict'].a === 0 && !Object.keys(causesOf({ self: { a: onlyUnscored } })['self strict'].a).length);
+  const said = []; const log = console.log; console.log = (l) => said.push(l);
+  try { (await import('./eval.mjs')).report('lib', { legs: { self: { a: onlyUnscored, b: { rows: [], left: [], ...classified({ 'design-room': ['anatomy.root.canvas.width'], 'joined-names': ['props.x.figma'] }) } } } }); } finally { console.log = log; }
+  ok('the verdict says strictly N, and beside it the complement fields and input echoes not scored, as counts',
+    said.some((l) => /^lib self: 2 of 2 the same; strictly 1 \(1 assisted by joined-names\); not scored: 1 complement field, 2 input echoes;/.test(l)), said);
+  // each complement entry's witness: two contracts differing only in that field, drawn by the self page's renderer,
+  // give identical markup, sheet and mapping (and a control that the drawing would see a shape that mattered)
+  const draw = (c) => { const d = selfDrawn(c, { library: { [c.component]: c }, mains: () => null, settings: {} }); return [d.markup, d.sheet, JSON.stringify(d.mapping)]; };
+  const WITNESSES = {
+    'complement design-shape .shape: a rectangle and a pathless vector draw the same page': () => {
+      const [a, b, e] = [draw(rect), draw(vec), draw(bar('ellipse'))];
+      return isDeepStrictEqual(a, b) && a[1] !== e[1];
+    },
+  };
+  // (and why an empty frame with no layout and no clip is no complement: the toolkit's markup carries it, a div where a
+  // drawing is an aria-hidden span, so the self leg reads it from the page; its sheet and mapping are the rectangle's)
+  { const lone = (bar) => ({ ...rect, anatomy: { ...rect.anatomy, bar: { parent: 'root', width: 40, height: 4, background: 'Bg/y', radius: 2, ...bar } }, variants: [] });
+    const [r, f] = [draw(lone({ kind: 'graphic', shape: 'rectangle' })), draw(lone({ kind: 'container' }))];
+    ok('an empty no-layout, no-clip frame and a rectangle draw the same sheet and mapping but not the same markup: no complement, read from the page', r[1] === f[1] && r[2] === f[2] && r[0] !== f[0]); }
+  for (const e of COMPLEMENT) ok(`complement ${e.rule} ${e.field}: its witness is named, exists and passes`, !!e.witness && typeof WITNESSES[e.witness] === 'function' && WITNESSES[e.witness]());
+  ok('the class lists are one constant each, every entry naming its rule and a field pattern', [...INPUTS, ...COMPLEMENT].every((e) => typeof e.rule === 'string' && e.field instanceof RegExp)); }
 // a weaker tier said beside the same, never instead: the same but for rows another library's component leaves to code
 { const f = (gap) => ({ at: 'x/y', gap });
   ok('apart from foreign: the same, or blocked only by inside-foreign and foreign-own rows; isSame unchanged',

@@ -562,9 +562,42 @@ export function gapOf(contract, mainOf = null, settings = undefined, { ownSheet 
 export function leftToCode(...args) { const g = gapOf(...args); return (at, row) => !!g(at, row); }
 // (each row left to code carries the gap that excuses it)
 const splitLeft = (rows, gap) => { const out = { rows: [], left: [] }; for (const r of rows) { const g = gap(r.at, r); if (g) out.left.push({ ...r, gap: g }); else out.rows.push(r); } return out; };
-/* A reading's tags of what it took from the design (from-code's `assisted`): { assisted } where it carries them, else
-   { untagged }, a reading taken before the tags, never known strictly. */
-const tagsOf = (r) => (r && r.assisted && typeof r.assisted === 'object' ? { assisted: r.assisted, ...(Array.isArray(r.declared) && r.declared.length && { declared: r.declared }) } : { untagged: true });
+/* The three classes of a field a reading takes from the design (REFERENCE.md, eval.mjs, "Strictly the same counts only
+   guesses"; the maintainer's ruling, 2026-11-29). An input is a harness parameter given the renderer and the reader
+   alike: a field that only echoes it is not scored. A complement is a field the code provably cannot carry, admitted only
+   with a witness, a test in test-eval.mjs (by its name here) drawing two contracts differing only in that field through
+   site.mjs selfDrawn to identical markup, sheet and mapping; an entry whose witness is missing or fails fails the suite.
+   `holds`, where given, is what every element of that id in the reading (`contract`) must satisfy for the field to be
+   the class. Every other field is a guess, and only guesses hold a component out of strictly the same. This list
+   changes only through review. */
+export const INPUTS = [
+  // the canvas a fill root is placed in: the harness's own width, given the page and the reading (from-code roomTaken);
+  // the root's width taken from that room is still a guess, since the renderer is not given that number
+  { rule: 'design-room', field: /^anatomy\.[^.]+\.canvas\.width$/ },
+];
+export const COMPLEMENT = [
+  // the self leg names a rectangle by its structure (from-code drawnShape) and takes the name back where the design
+  // draws a vector with no path (asShape): a graphic left with no shape and no path, one box to CSS either way
+  { rule: 'design-shape', field: /^anatomy\..+\.shape$/, holds: (e) => e.kind === 'graphic' && !e.shape && !e.paths, witness: 'complement design-shape .shape: a rectangle and a pathless vector draw the same page' },
+];
+// (every element of that id, in the base anatomy and every variant's additions)
+const elementsAt = (c, at) => { const m = /^anatomy\.(.+)\.[^.]+$/.exec(at); if (!m || !c) return []; return [(c.anatomy || {})[m[1]], ...(c.variants || []).map((v) => (v.add || {})[m[1]])].filter(Boolean); };
+/* A taken field's class: 'input', 'complement' or 'guess'. `contract` the reading's own, for an entry held to a value
+   (none: such an entry does not apply). Tested by test-eval.mjs. */
+export function assistClass(rule, at, contract = null) {
+  if (INPUTS.some((e) => e.rule === rule && e.field.test(at))) return 'input';
+  if (COMPLEMENT.some((e) => e.rule === rule && e.field.test(at) && (!e.holds || ((l) => l.length && l.every(e.holds))(elementsAt(contract, at))))) return 'complement';
+  return 'guess';
+}
+/* A reading's tags split by class: { assisted: the guesses, complement, input }, each { rule: [path] }. */
+export function classified(assisted, contract = null) {
+  const out = { assisted: {}, complement: {}, input: {} };
+  for (const [rule, l] of Object.entries(assisted || {})) for (const at of l) { const k = assistClass(rule, at, contract), o = out[k === 'guess' ? 'assisted' : k]; (o[rule] = o[rule] || []).push(at); }
+  return out;
+}
+/* A reading's tags of what it took from the design (from-code's `assisted`), by class: { assisted (the guesses),
+   complement, input } where it carries them, else { untagged }, a reading taken before the tags, never known strictly. */
+const tagsOf = (r) => (r && r.assisted && typeof r.assisted === 'object' ? { ...classified(r.assisted, r.contract), ...(Array.isArray(r.declared) && r.declared.length && { declared: r.declared }) } : { untagged: true });
 /* The readings whose name or keys the code declares (from-code's `declared`, its modules' labels), said apart from the
    assisted: identity the code states, never measured. Tested by test-eval.mjs. */
 export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared && x.declared.length).length; return k ? `; ${k} identified by the code's own label` : ''; };
@@ -730,7 +763,8 @@ export function measure(where, only = [], now = {}) {
 export const isSame = (x) => !!x.rows && !x.rows.length && !x.lacks && !(x.left && x.left.length) && !x.predicted && !x.cut && !x.skippedCombinations;
 /* The same but for the combinations the person's mapping skips, each with its why: said beside, never counted the same. */
 export const isSameApartFromSkipped = (x) => !!x.skippedCombinations && isSame({ ...x, skippedCombinations: 0 });
-/* The same strictly: the same, and no field taken from the design (from-code's `assisted`), so every field was compared.
+/* The same strictly: the same, and no field guessed from the design (`assisted`, the guesses of from-code's tags, tagsOf;
+   a complement or an input echo is not scored), so every field was compared.
    A reading not tagged (taken before the tags; the Figma leg, whose drawer's copies are not tagged yet) is not known
    strictly, so never strictly the same. */
 export const isStrict = (x) => isSame(x) && !!x.assisted && !Object.keys(x.assisted).length;
@@ -745,7 +779,7 @@ export const isSameApartFromForeign = (x) => !!x.rows && !x.rows.length && !x.la
    differences. */
 const LIBRARY = new Set([...FOREIGN, 'unexposed-override', 'unbound-prop']);
 export const isSameApartFromLibrary = (x) => !!x.rows && !x.rows.length && !x.lacks && !x.predicted && !x.cut && (x.left || []).every((r) => LIBRARY.has(r.gap));
-/* A component's strict count: its rows, its rows left to code and its fields taken from the design. */
+/* A component's strict count: its rows, its rows left to code and its fields guessed from the design. */
 const assistedFields = (x) => Object.values(x.assisted || {}).reduce((a, l) => a + l.length, 0);
 const strictCount = (x) => x.rows.length + (x.left || []).length + assistedFields(x);
 
@@ -860,6 +894,10 @@ export function report(label, { legs }, fields, byCause) {
     for (const [, x] of m.filter(([, y]) => isSame(y) && y.assisted)) for (const rule of Object.keys(x.assisted || {})) assisted[rule] = (assisted[rule] || 0) + 1;
     const byRule = Object.entries(assisted).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([r, k]) => `${k} assisted by ${r}`);
     const untagged = m.filter(([, x]) => x.untagged).length;
+    // (beside it, the fields not scored: the complement's and the input echoes, as counts over every reading measured)
+    const fieldsIn = (k) => m.reduce((a, [, x]) => a + Object.values(x[k] || {}).reduce((b, l) => b + l.length, 0), 0);
+    const [nc0, ni] = [fieldsIn('complement'), fieldsIn('input')];
+    const unscored = [nc0 && `${nc0} complement field${nc0 === 1 ? '' : 's'}`, ni && `${ni} input echo${ni === 1 ? '' : 'es'}`].filter(Boolean);
     const gaps = {};
     for (const [, x] of m) for (const r of x.left || []) gaps[r.gap] = (gaps[r.gap] || 0) + 1;
     const byGap = Object.entries(gaps).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([g, k]) => `${g} ${k}`).join(', ');
@@ -867,7 +905,7 @@ export function report(label, { legs }, fields, byCause) {
     // what inside-foreign and foreign-own excuse, so a library's skew towards one shows)
     // (with no library to hold them to, none is counted: said so)
     const fo = m.filter(([, x]) => x.foreign), foreign = fo.some(([, x]) => x.foreign.none) ? '; another library\'s instances not counted (no library)' : fo.length ? `; another library's instances ${fo.reduce((a, [, x]) => a + x.foreign.open, 0)} drawn open, ${fo.reduce((a, [, x]) => a + x.foreign.closed, 0)} left closed` : '';
-    console.log(`${label} ${leg}: ${m.filter(([, x]) => isSame(x)).length} of ${all} the same; strictly ${m.length && untagged === m.length ? 'not known' : m.filter(([, x]) => isStrict(x)).length}${byRule.length ? ` (${byRule.join(', ')})` : ''}${identifiedNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length} of ${all}; ${nc} causes, ${rows.length} differing rows${m.some(([, x]) => x.left && x.left.length) ? `; ${m.reduce((a, [, x]) => a + (x.left || []).length, 0)} rows left to code (${byGap})` : ''}${foreign}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; ${old.length} stale (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
+    console.log(`${label} ${leg}: ${m.filter(([, x]) => isSame(x)).length} of ${all} the same; strictly ${m.length && untagged === m.length ? 'not known' : m.filter(([, x]) => isStrict(x)).length}${byRule.length ? ` (${byRule.join(', ')})` : ''}${unscored.length ? `; not scored: ${unscored.join(', ')}` : ''}${identifiedNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length} of ${all}; ${nc} causes, ${rows.length} differing rows${m.some(([, x]) => x.left && x.left.length) ? `; ${m.reduce((a, [, x]) => a + (x.left || []).length, 0)} rows left to code (${byGap})` : ''}${foreign}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; ${old.length} stale (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
     for (const [c, x] of m) if (x.cut) console.log(`  ${c}: ${x.cut} combination(s) past the first ${x.combinations} not compared`);
     // (the code leg's combinations its mapping did not render, never rows; the design axes no code prop was joined to)
     const sk = m.filter(([, x]) => x.skippedCombinations), un = m.filter(([, x]) => x.unmatched);

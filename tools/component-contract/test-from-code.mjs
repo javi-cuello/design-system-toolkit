@@ -932,10 +932,13 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   ok('an empty box where the design draws a line is the line; one holding parts, or under an icon, stays a box', asShape({ kind: 'container' }, { kind: 'graphic', shape: 'line' }, false).kind === 'graphic' && asShape({ kind: 'container' }, { kind: 'graphic', shape: 'line' }, true).kind === 'container' && asShape({ kind: 'container' }, { kind: 'graphic', icon: true }, false).kind === 'container');
   // the code's own word for a drawing: an empty element hidden from assistive technology, its corners 50% for an ellipse
   { const d = { kind: 'container' }, e = { kind: 'container', radius: 4, full: true }, pill = { kind: 'container', radius: 999, full: true }, S = { self: true, unspoken: true };
-    ok('drawnShape: on the toolkit\'s own page, an empty box the code hides from assistive technology is a graphic; with all four corners at 50% or more, an ellipse',
-      drawnShape(d, S, false) && d.kind === 'graphic' && !d.shape
+    ok('drawnShape: on the toolkit\'s own page, an empty box the code hides from assistive technology is a graphic, a rectangle by its structure (no child, no layout, nothing clipped); with all four corners at 50% or more, an ellipse',
+      drawnShape(d, S, false) && d.kind === 'graphic' && d.shape === 'rectangle'
       && drawnShape(e, { ...S, ellipse: true }, false) && e.kind === 'graphic' && e.shape === 'ellipse' && !('radius' in e) && !('full' in e)
-      && drawnShape(pill, S, false) && pill.kind === 'graphic' && pill.radius === 999 && !pill.shape); }
+      && drawnShape(pill, S, false) && pill.kind === 'graphic' && pill.radius === 999 && pill.shape === 'rectangle'); }
+  { const clipped = { kind: 'container', overflow: 'hidden' }, pathed = { kind: 'container', clipBox: { clipPath: 'path("M0 0")' } }, S = { self: true, unspoken: true };
+    ok('drawnShape: …one that clips, or is clipped to a path (a vector), is a graphic with no rectangle\'s name',
+      drawnShape(clipped, S, false) && clipped.kind === 'graphic' && !clipped.shape && drawnShape(pathed, S, false) && pathed.kind === 'graphic' && !pathed.shape); }
   { const laid = { kind: 'container', layout: { padding: { top: 2 } }, full: true, radius: 4 };
     ok('drawnShape: …one that holds parts, lays them out (an ellipse\'s corners too: it keeps its layout), is spoken or is no container stays as read',
       !drawnShape({ kind: 'container' }, { self: true, unspoken: true }, true) && !drawnShape(laid, { self: true, unspoken: true, ellipse: true }, false) && laid.kind === 'container' && laid.layout && laid.full
@@ -945,9 +948,11 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
       !drawnShape(x, { unspoken: true, ellipse: true }, false) && x.kind === 'container'
       && A.take('design-shape', { anatomy: { caret: x } }, () => asShape(x, { kind: 'graphic', shape: 'rectangle' }, false, null, false)) && x.kind === 'graphic'
       && JSON.stringify(A.out()['design-shape']) === JSON.stringify(['anatomy.caret.kind', 'anatomy.caret.shape'])); }
-  ok('asShape: a drawing the code said is one takes only the rectangle\'s name from the design; an ellipse, or a design with no shape, gives none',
-    asShape({ kind: 'graphic' }, { kind: 'graphic', shape: 'rectangle' }, false, null, true).shape === 'rectangle'
-    && !asShape({ kind: 'graphic' }, { kind: 'graphic' }, false, null, true).shape
+  ok('asShape: a drawing the code said is one keeps the rectangle it read by structure, but where the design draws a vector with no path (not one with a path); it never borrows a rectangle, nor touches an ellipse',
+    asShape({ kind: 'graphic', shape: 'rectangle' }, { kind: 'graphic', shape: 'rectangle' }, false, null, true).shape === 'rectangle'
+    && !asShape({ kind: 'graphic', shape: 'rectangle' }, { kind: 'graphic' }, false, null, true).shape
+    && asShape({ kind: 'graphic', shape: 'rectangle' }, { kind: 'graphic', paths: [{ d: 'M0 0' }] }, false, null, true).shape === 'rectangle'
+    && !asShape({ kind: 'graphic' }, { kind: 'graphic', shape: 'rectangle' }, false, null, true).shape
     && asShape({ kind: 'graphic', shape: 'ellipse' }, { kind: 'graphic', shape: 'rectangle' }, false, null, true).shape === 'ellipse'
     && !asShape({ kind: 'graphic' }, { kind: 'container' }, false, null, true).shape);
   ok('cornersOf: corners at 50% or more of the box, CSS\'s ellipse, say so; a length however long, or under 50%, does not',
@@ -1642,7 +1647,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
 // 2026-11-29: on the self leg a drawing is read from the page's own markup (drawnShape): an ellipse and a rectangle drawn
-// as empty aria-hidden boxes come back graphics with no assist but the rectangle's name; a fixed root, which to-code
+// as empty aria-hidden boxes come back graphics with no assist, the rectangle named by its structure; a fixed root, which to-code
 // writes at 100% of its host, fills the room, so its canvas is the room's, still borrowed
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
@@ -1660,9 +1665,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'marks', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'marks.json');
       const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = j ? j.contract.anatomy : {};
-      ok('the self leg reads an empty aria-hidden ellipse and rectangle as graphics from the page, borrowing only the rectangle\'s name; a root at 100% takes the room',
+      ok('the self leg reads an empty aria-hidden ellipse and rectangle as graphics from the page, the rectangle by its structure, borrowing nothing of either; a root at 100% takes the room',
         r.status === 0 && a.dot && a.dot.kind === 'graphic' && a.dot.shape === 'ellipse' && a.bar && a.bar.kind === 'graphic' && a.bar.shape === 'rectangle'
-        && JSON.stringify((j.assisted || {})['design-shape']) === '["anatomy.bar.shape"]' && JSON.stringify((j.assisted || {})['design-room']) === '["anatomy.root.canvas.width"]',
+        && !(j.assisted || {})['design-shape'] && JSON.stringify((j.assisted || {})['design-room']) === '["anatomy.root.canvas.width"]',
         JSON.stringify([r.status, a.dot, a.bar, a.root && a.root.width, j && j.assisted, r.stderr.slice(-300)]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }

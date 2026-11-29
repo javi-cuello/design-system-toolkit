@@ -377,7 +377,8 @@ export function changedPaths(a, b, at = '', out = []) {
 
 /* What a reading takes from the design it is compared against, by the rule that takes it: `take(rule, reading, step)`
    tags every field the step changed (none where the code already said the same), `add(rule, path)` one named by hand.
-   eval.mjs counts a component holding any as the same only as assisted, never strictly: a field copied was not compared.
+   eval.mjs classes each tagged field (INPUTS, COMPLEMENT, assistClass: an input echo, a complement or a guess) and counts
+   a component holding a guess as the same only as assisted, never strictly: a field guessed was not compared.
    `out()` { rule: [path] }, sorted. */
 export function assistsOf() {
   const by = new Map();
@@ -388,7 +389,7 @@ export function assistsOf() {
 }
 
 /* The fields a root read in the design's room (its width, or a fill's canvas) holds at that room's number: the design's,
-   so assisted. `e` a read element, `room` the width it was given (none: nothing), `own` whether the root's own sheet
+   so assisted: the canvas's width an input echo (eval.mjs INPUTS, not scored), the root's width a guess. `e` a read element, `room` the width it was given (none: nothing), `own` whether the root's own sheet
    states its width (rootSaysWidth): then that width is the code's, whatever the room. A fill's canvas is the room
    itself, which no sheet states (css.mjs writes no width on a root that fills), so it stays the design's. */
 export function roomTaken(e, room, own = false) {
@@ -1657,11 +1658,13 @@ export function instanceWrites(field, selector, byHolder, inline = null) {
 
 // (`here`: the part as the design draws it at the combination read, where it draws it there: a variant that takes its
 // rectangle away leaves a shape of no kind, as derive reads a vector; `fa`, the design's part, still says whether to ask)
-// (`drawn`: the code itself said the part is a drawing, drawnShape: then only a rectangle's name is the design's, a
-// rectangle and a pathless vector being one box to CSS)
+// (`drawn`: the code itself said the part is a drawing, drawnShape, which names a rectangle by its structure: then only
+// a pathless vector is the design's, the rectangle's name dropped where the design draws a vector with no path, a
+// rectangle and a pathless vector being one box to CSS: that `.shape` the round trip's complement, eval.mjs COMPLEMENT,
+// its witness in test-eval.mjs; the kind and `full` this changes on a project's code stay guesses)
 export function asShape(x, fa, hasChildren, here = null, drawn = false) {
   if (fa && here) fa = here;
-  if (drawn) { if (x.kind === 'graphic' && !x.shape && fa && fa.kind === 'graphic' && fa.shape === 'rectangle') x.shape = 'rectangle'; return x; }
+  if (drawn) { if (x.kind === 'graphic' && x.shape === 'rectangle' && fa && fa.kind === 'graphic' && !fa.shape && !fa.paths) delete x.shape; return x; }
   if (x.kind !== 'container' || !fa || fa.kind !== 'graphic' || hasChildren) return x;
   if (fa.shape === 'ellipse') { if (x.full) { x.kind = 'graphic'; x.shape = 'ellipse'; delete x.radius; delete x.full; delete x.layout; } }
   else if (!fa.icon && !x.layout) { x.kind = 'graphic'; if (fa.shape) x.shape = fa.shape; delete x.layout; }
@@ -1671,14 +1674,20 @@ export function asShape(x, fa, hasChildren, here = null, drawn = false) {
 /* A part the code draws as a drawing rather than a frame, by its own markup: an element hidden from assistive technology
    (`unspoken`, aria-hidden="true", as to-markup writes a graphic) that holds no part and lays nothing out is a graphic;
    with all four corners 50% of its box or more (`ellipse`, cornersOf: CSS's ellipse, css.mjs's border-radius: 50%), an
-   ellipse. A length however long is a rounded box's, so a pill stays a graphic with its radius. Only on the toolkit's
-   own page (`self`), whose markup says so: a project's empty aria-hidden spacer or caret is its own convention, read
-   there as the design draws it (asShape, design-shape). The code's word, so no assist; returns whether it read the
-   part as a drawing. Tested by test-from-code.mjs. */
+   ellipse. Else, by its structure, a rectangle: no child element, no flex or grid layout and nothing clipped (overflow
+   visible) is a RECTANGLE, as html-to-figma reads any element (@builder.io/html-to-figma 0.0.3, dist/lib/html-to-figma
+   index.js: every styled element a RECTANGLE; helpers/frames.js: one holding others a FRAME, clipsContent where overflow
+   is not visible; a vector only from an svg), Figma's RectangleNode holding no children where a FrameNode clips and lays
+   out (Plugin API, RectangleNode and FrameNode); a box clipped to a path (`clipBox`, read as paths: pathsOfBox) is a
+   vector, never a rectangle. A length however long is a rounded box's, so a pill stays a graphic with its radius. Only
+   on the toolkit's own page (`self`), whose markup says which parts are drawings: a project's empty aria-hidden spacer
+   or caret is its own convention, read there as the design draws it (asShape, design-shape). The code's word, so no
+   assist; returns whether it read the part as a drawing. Tested by test-from-code.mjs. */
 export function drawnShape(x, { self = false, unspoken = false, ellipse = false } = {}, hasChildren = false) {
   if (!self || x.kind !== 'container' || !unspoken || hasChildren || x.layout) return false;
   x.kind = 'graphic';
   if (ellipse) { x.shape = 'ellipse'; delete x.radius; delete x.full; }
+  else if (x.overflow !== 'hidden' && !x.clipBox) x.shape = 'rectangle';
   return true;
 }
 
@@ -3870,7 +3879,8 @@ async function main() {
           if (mine && f === 'ownOutline' && outlineIsRing(L.self, focused, L.self ? [await authoredValue(L.tab, await boxOf({ id, kind: x.kind }), 'outline', styles), await authoredValue(L.tab, await boxOf({ id, kind: x.kind }), 'outline-color', styles)] : [])) mine = false;
           if (!mine) delete x[f];
         }
-        // (a drawing the code says is one, by its own markup, is read so first: drawnShape; the design adds a rectangle's name)
+        // (a drawing the code says is one, by its own markup, is read so first, a rectangle by its structure: drawnShape;
+        // the design takes the name back only where it draws a vector with no path)
         const hasKids = raw.some((r) => r.parent === id), aDrawing = drawnShape(x, { self: !!L.self, unspoken, ellipse }, hasKids);
         A.take('design-shape', { anatomy: { [id]: x } }, () => asShape(x, fa, hasKids, fa && (drawnHere()[id] || placedHere(drawnHere(), id, mainOf)), aDrawing));
         drawn[id] = { background: x.background || x.icon || null, color: x.color || null, under: u, border: x.border ? x.border.color : null, box: x.box, layers: !!x.paint };
