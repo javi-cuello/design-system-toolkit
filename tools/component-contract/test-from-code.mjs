@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys } from './from-code.mjs';
+import { MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
 import { sharedNames, discover } from '../tokens/build-tokens.mjs';
@@ -930,6 +930,23 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   ok('…nor where it holds text of its own, an icon font\'s ligature', !glyphless(0, 'home', ['none', 'none']));
   ok('a full-round empty box where the design draws an ellipse is the ellipse', asShape({ kind: 'container', full: true, radius: 99 }, { kind: 'graphic', shape: 'ellipse' }, false).shape === 'ellipse');
   ok('an empty box where the design draws a line is the line; one holding parts, or under an icon, stays a box', asShape({ kind: 'container' }, { kind: 'graphic', shape: 'line' }, false).kind === 'graphic' && asShape({ kind: 'container' }, { kind: 'graphic', shape: 'line' }, true).kind === 'container' && asShape({ kind: 'container' }, { kind: 'graphic', icon: true }, false).kind === 'container');
+  // the code's own word for a drawing: an empty element hidden from assistive technology, its corners 50% for an ellipse
+  { const d = { kind: 'container' }, e = { kind: 'container', radius: 4, full: true, layout: { padding: { top: 2 } } }, pill = { kind: 'container', radius: 999, full: true };
+    ok('drawnShape: an empty box the code hides from assistive technology is a graphic; with every corner at 50% or more, an ellipse',
+      drawnShape(d, { unspoken: true }, false) && d.kind === 'graphic' && !d.shape
+      && drawnShape(e, { unspoken: true, ellipse: true }, false) && e.kind === 'graphic' && e.shape === 'ellipse' && !('radius' in e) && !('full' in e) && !('layout' in e)
+      && drawnShape(pill, { unspoken: true }, false) && pill.kind === 'graphic' && pill.radius === 999 && !pill.shape); }
+  ok('drawnShape: …one that holds parts, lays them out, is spoken or is no container stays as read',
+    !drawnShape({ kind: 'container' }, { unspoken: true }, true) && !drawnShape({ kind: 'container', layout: { direction: 'row' } }, { unspoken: true }, false)
+    && !drawnShape({ kind: 'container' }, { ellipse: true }, false) && !drawnShape({ kind: 'text' }, { unspoken: true }, false));
+  ok('asShape: a drawing the code said is one takes only the rectangle\'s name from the design; an ellipse, or a design with no shape, gives none',
+    asShape({ kind: 'graphic' }, { kind: 'graphic', shape: 'rectangle' }, false, null, true).shape === 'rectangle'
+    && !asShape({ kind: 'graphic' }, { kind: 'graphic' }, false, null, true).shape
+    && asShape({ kind: 'graphic', shape: 'ellipse' }, { kind: 'graphic', shape: 'rectangle' }, false, null, true).shape === 'ellipse'
+    && !asShape({ kind: 'graphic' }, { kind: 'container' }, false, null, true).shape);
+  ok('cornersOf: corners at 50% or more of the box, CSS\'s ellipse, say so; a length however long, or under 50%, does not',
+    cornersOf(['50%', '50%', '50%', '50%'], 8, 8, cornerOf).ellipse === true && !cornersOf(['999px', '999px', '999px', '999px'], 8, 8, cornerOf).ellipse
+    && !cornersOf(['25%', '25%', '25%', '25%'], 8, 8, cornerOf).ellipse && !cornersOf(['50%', '50%', '50%', '0px'], 8, 8, cornerOf).ellipse);
 }
 {
   const value = (t) => (t === 'Spacing/0' ? 0 : 8);
@@ -2245,6 +2262,11 @@ ok('roomTaken: a root at the room\'s width, or a fill whose canvas is the room, 
   JSON.stringify(roomTaken({ id: 'root', width: 360 }, 360)) === JSON.stringify(['anatomy.root.width'])
   && JSON.stringify(roomTaken({ id: 'root', width: 'fill', canvas: { width: 360 } }, 360)) === JSON.stringify(['anatomy.root.canvas.width'])
   && !roomTaken({ id: 'root', width: 300 }, 360).length && !roomTaken({ id: 'root', width: 360 }, null).length && !roomTaken({ id: 'x', parent: 'root', width: 360 }, 360).length);
+ok('roomTaken: …a width the root\'s own sheet states is the code\'s, at the room\'s number or not; a fill\'s canvas is still the room\'s',
+  !roomTaken({ id: 'root', width: 360 }, 360, true).length
+  && JSON.stringify(roomTaken({ id: 'root', width: 'fill', canvas: { width: 360 } }, 360, true)) === JSON.stringify(['anatomy.root.canvas.width']));
+ok('rootSaysWidth: a length the root declares is its own; none, a percentage or a keyword leaves the width to the room',
+  rootSaysWidth({ 'inline-size': '360px' }) && rootSaysWidth({ width: 'var(--size-card)' }) && !rootSaysWidth({}) && !rootSaysWidth({ width: '100%' }) && !rootSaysWidth({ 'inline-size': 'fit-content' }) && !rootSaysWidth({ width: 'auto' }));
 ok('nameBorrowed: a name only the design gives, or a markup name the design drops, is borrowed; the markup\'s own kept is not',
   nameBorrowed('chip', 'chip/label', null, { 'chip/label': 'Label' }) && nameBorrowed('chip', 'chip/label', 'Own', { 'chip/label': null })
   && !nameBorrowed(null, 'label', 'Own', { label: 'Label' }) && !nameBorrowed('chip', 'chip/label', null, { 'chip/label': null }));

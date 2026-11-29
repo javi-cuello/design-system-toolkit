@@ -388,11 +388,17 @@ export function assistsOf() {
 }
 
 /* The fields a root read in the design's room (its width, or a fill's canvas) holds at that room's number: the design's,
-   so assisted. `e` a read element, `room` the width it was given (none: nothing). */
-export function roomTaken(e, room) {
+   so assisted. `e` a read element, `room` the width it was given (none: nothing), `own` whether the root's own sheet
+   states its width (rootSaysWidth): then that width is the code's, whatever the room. A fill's canvas is the room
+   itself, which no sheet states (css.mjs writes no width on a root that fills), so it stays the design's. */
+export function roomTaken(e, room, own = false) {
   if (!room || e.parent != null) return [];
-  return [e.width === room && `anatomy.${e.id}.width`, e.canvas && e.canvas.width === room && `anatomy.${e.id}.canvas.width`].filter(Boolean);
+  return [!own && e.width === room && `anatomy.${e.id}.width`, e.canvas && e.canvas.width === room && `anatomy.${e.id}.canvas.width`].filter(Boolean);
 }
+/* Whether a root's own declarations (`own`, SIZING_CSS as written) state its width as a length: a fixed root's
+   inline-size, as css.mjs writes one; none, a percentage or a keyword leaves it to the box it is placed in (rules.mjs
+   sizeFromCss, read with no parent). Tested by test-from-code.mjs. */
+export const rootSaysWidth = (own) => !['fill', 'hug'].includes(sizeFromCss('width', own, {}, { root: true }).value);
 
 /* An icon's colour as read: the token `tokOf` finds for the colour it is drawn in; none (undefined) for one coloured
    with nothing (transparent: to-code's icon whose glyph Figma paints with nothing, its fills emptied) or none read.
@@ -781,8 +787,10 @@ export function cornerOf(css, w, h) {
    that one is 0; else the four, each in pixels, a full one cornerOf's marked object. `corner`: cornerOf, passed in so
    the page runs the one rule. Tested by test-from-code.mjs. */
 export function cornersOf(cs, w, h, corner) {
-  if (cs.every((c) => c === cs[0])) return parseFloat(cs[0]) ? corner(cs[0], w, h) : {};
-  return { radius: cs.map((c) => { const k = corner(c, w, h); return k.full ? k : k.radius; }) };
+  // (every corner a single percentage of 50 or more: CSS's ellipse, said beside the radius for drawnShape)
+  const ellipse = cs.every((c) => /^[\d.]+%$/.test(String(c).trim()) && parseFloat(c) >= 50) ? { ellipse: true } : {};
+  if (cs.every((c) => c === cs[0])) return parseFloat(cs[0]) ? { ...corner(cs[0], w, h), ...ellipse } : {};
+  return { radius: cs.map((c) => { const k = corner(c, w, h); return k.full ? k : k.radius; }), ...ellipse };
 }
 /* A library's fullest radius: the largest number the radius field offers, of the tokens scoped to corners where any is
    (a token open to every field, a library's Body S font weight at 400, is offered too, and is no corner). Tested by
@@ -1631,12 +1639,28 @@ export function instanceWrites(field, selector, byHolder, inline = null) {
 
 // (`here`: the part as the design draws it at the combination read, where it draws it there: a variant that takes its
 // rectangle away leaves a shape of no kind, as derive reads a vector; `fa`, the design's part, still says whether to ask)
-export function asShape(x, fa, hasChildren, here = null) {
+// (`drawn`: the code itself said the part is a drawing, drawnShape: then only a rectangle's name is the design's, a
+// rectangle and a pathless vector being one box to CSS)
+export function asShape(x, fa, hasChildren, here = null, drawn = false) {
   if (fa && here) fa = here;
+  if (drawn) { if (x.kind === 'graphic' && !x.shape && fa && fa.kind === 'graphic' && fa.shape === 'rectangle') x.shape = 'rectangle'; return x; }
   if (x.kind !== 'container' || !fa || fa.kind !== 'graphic' || hasChildren) return x;
   if (fa.shape === 'ellipse') { if (x.full) { x.kind = 'graphic'; x.shape = 'ellipse'; delete x.radius; delete x.full; delete x.layout; } }
   else if (!fa.icon && !x.layout) { x.kind = 'graphic'; if (fa.shape) x.shape = fa.shape; delete x.layout; }
   return x;
+}
+
+/* A part the code draws as a drawing rather than a frame, by its own markup: an element hidden from assistive technology
+   (`unspoken`, aria-hidden="true", as to-markup writes a graphic) that holds no part and lays nothing out is a graphic;
+   with every corner 50% or more of its box (`ellipse`, cornersOf: CSS's ellipse, css.mjs's border-radius: 50%), an
+   ellipse. A length however long is a rounded box's, so a pill stays a graphic with its radius. The code's word, so no
+   assist; returns whether it read the part as a drawing. Tested by test-from-code.mjs. */
+export function drawnShape(x, { unspoken = false, ellipse = false } = {}, hasChildren = false) {
+  if (x.kind !== 'container' || !unspoken || hasChildren) return false;
+  if (ellipse) { x.kind = 'graphic'; x.shape = 'ellipse'; delete x.radius; delete x.full; delete x.layout; return true; }
+  if (x.layout) return false;
+  x.kind = 'graphic';
+  return true;
 }
 
 /* A part the design lists nowhere at the combination read, inside a placed instance it lists nothing inside there (it
@@ -3255,7 +3279,7 @@ async function main() {
           // (at a pointer state that sets modes, as its computed values say them, read on the element the sheet writes
           // them on, its attributes' modes, the host's included, the ones it starts from: stateModes)
           const modes = atState && id in stateKeys.expect ? atState(n, attrModes, stateKeys.expect[id]) : attrModes;
-          const e = { id, kind, ...(parent != null && { parent, order }), ...placedBy(n, parent), ...(figmaName && { name: figmaName }), ...(nameBorrowed && { nameBorrowed }), ...(+s.opacity < 1 && { opacity: +(+s.opacity).toFixed(3) }), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(filled && { content: `{${filled[1]}}` }), ...(fills && { content: `{${fills}}` }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }) };
+          const e = { id, kind, ...(parent != null && { parent, order }), ...placedBy(n, parent), ...(figmaName && { name: figmaName }), ...(nameBorrowed && { nameBorrowed }), ...(n.getAttribute('aria-hidden') === 'true' && { unspoken: true }), ...(+s.opacity < 1 && { opacity: +(+s.opacity).toFixed(3) }), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(filled && { content: `{${filled[1]}}` }), ...(fills && { content: `{${fills}}` }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }) };
           // another library's instance the markup drew open (to-markup's data-component, data-key, data-with): its component,
           // its key and the props it is given, read back as the instance it is (foreignAsInstance)
           if (n.getAttribute('data-component')) { e.foreign = n.getAttribute('data-component'); if (n.getAttribute('data-key')) e.foreignKey = n.getAttribute('data-key'); try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.foreignWith = w; } catch { /* none said */ } }
@@ -3723,7 +3747,7 @@ async function main() {
           if (e.parent == null && v === 'fill' && e.box) e.canvas = { ...(e.canvas || {}), [axis]: e.box[i] };
         }
         // (the room is the design's width: a root read at it holds the design's number)
-        A.add('design-room', ...roomTaken(e, room));
+        A.add('design-room', ...roomTaken(e, room, e.parent == null && !turnedHere && rootSaysWidth(own)));
         // how a text resizes is its sizes, said as Figma says it (rules.mjs)
         if (e.kind === 'text') {
           await readCut(e, loose);
@@ -3769,7 +3793,7 @@ async function main() {
       // than twice it) is that token, as written; only a corner no token of its own names is the library's fullest
       const roundOf = async (v, id, css) => fullCorner(await tok('radius', v, `${id}.radius`, css, null, false), await fullRadius(id));
       for (const e of raw) {
-        const { id, under: u, nameBorrowed, ...x } = e;
+        const { id, under: u, nameBorrowed, unspoken, ellipse, ...x } = e;
         if (nameBorrowed) A.add('design-name-inside-placed', `anatomy.${id}.name`);
         under = u;
         // where a governed mapping gives the design's layer, a part the code draws the same way is built as the
@@ -3824,7 +3848,9 @@ async function main() {
           if (mine && f === 'ownOutline' && outlineIsRing(L.self, focused, L.self ? [await authoredValue(L.tab, await boxOf({ id, kind: x.kind }), 'outline', styles), await authoredValue(L.tab, await boxOf({ id, kind: x.kind }), 'outline-color', styles)] : [])) mine = false;
           if (!mine) delete x[f];
         }
-        A.take('design-shape', { anatomy: { [id]: x } }, () => asShape(x, fa, raw.some((r) => r.parent === id), fa && (drawnHere()[id] || placedHere(drawnHere(), id, mainOf))));
+        // (a drawing the code says is one, by its own markup, is read so first: drawnShape; the design adds a rectangle's name)
+        const hasKids = raw.some((r) => r.parent === id), aDrawing = drawnShape(x, { unspoken, ellipse }, hasKids);
+        A.take('design-shape', { anatomy: { [id]: x } }, () => asShape(x, fa, hasKids, fa && (drawnHere()[id] || placedHere(drawnHere(), id, mainOf)), aDrawing));
         drawn[id] = { background: x.background || x.icon || null, color: x.color || null, under: u, border: x.border ? x.border.color : null, box: x.box, layers: !!x.paint };
         delete x.box;
         if (x.layout) {
