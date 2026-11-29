@@ -9,7 +9,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { projectFaces, facesMissing, fontNames, serveSite } from './site.mjs';
-import { face, wrap } from './fixtures/face.mjs';
+import { face, wrap, collection } from './fixtures/face.mjs';
 import { findChrome, launch, pool, navigate, call, waitFor } from '../shared/cdp.mjs';
 
 let n = 0;
@@ -29,6 +29,7 @@ fs.writeFileSync(path.join(dir, 'type', 'flex.woff2'), wrap(face('Synthetic Flex
 fs.writeFileSync(path.join(dir, 'type', 'duo400.ttf'), face('Synthetic Duo'));
 fs.writeFileSync(path.join(dir, 'type', 'duo700.ttf'), face('Synthetic Duo', { weight: 700 }));
 fs.writeFileSync(path.join(dir, 'type', 'broken.woff2'), 'not a font');
+fs.writeFileSync(path.join(dir, 'type', 'pair.ttc'), collection(face('Synthetic Pair'), face('Synthetic Second', { weight: 700 })));
 fs.writeFileSync(path.join(dir, 'public', 'f', 'wide.ttf'), face('Synthetic Wide', { advance: 1000 }));
 fs.writeFileSync(path.join(base, 'outside.ttf'), face('Synthetic Wide'));
 const at = { root: dir };
@@ -75,6 +76,14 @@ ok('a sheet with no rule of its own that imports another is refused: the import 
   ok('a name under an encoding not read, or of an odd length in UTF-16, is passed over', r.ps.size === 0 && r.family.size === 0, JSON.stringify([[...r.ps], [...r.family]]));
 }
 
+// a collection's names: its first font's alone, the one Chrome draws from it (a 700 rule, a #1 fragment alike)
+{
+  const c = fontNames(collection(face('Synthetic Pair'), face('Synthetic Second', { weight: 700 })));
+  ok('a TrueType collection gives its first font\'s names, not another member\'s', [...c.family].join() === 'Synthetic Pair' && [...c.ps].join() === 'SyntheticPair-400', JSON.stringify([[...c.family], [...c.ps]]));
+  const none = Buffer.concat([Buffer.from('ttcf'), Buffer.from([0, 1, 0, 0, 0, 0, 0, 0])]);
+  ok('a collection of no fonts has no names; one whose header or directory runs past its end throws', fontNames(none) === null && /runs past the end/.test(throws(() => fontNames(none.subarray(0, 10)))) && /runs past the end/.test(throws(() => fontNames(collection(face('Synthetic Cut')).subarray(0, 20)))));
+}
+
 if (!fs.existsSync(findChrome())) console.log('skip: no Chrome for the rendered half');
 else {
   const more = projectFaces([sheet('more.css', [
@@ -88,10 +97,11 @@ else {
     '@font-face { font-family: "Synthetic Old"; src: url(type/old.woff) format("woff"); }',
     '@font-face { font-family: "Synthetic Duo"; src: url(type/duo400.ttf); }',
     '@font-face { font-family: "Synthetic Duo"; font-weight: 700; src: url(type/duo700.ttf); }',
-    '@font-face { font-family: "Synthetic Flex"; font-weight: 100 900; font-stretch: 75% 125%; src: url(type/flex.woff2) format("woff2"); }'].join('\n'))], at);
+    '@font-face { font-family: "Synthetic Flex"; font-weight: 100 900; font-stretch: 75% 125%; src: url(type/flex.woff2) format("woff2"); }',
+    '@font-face { font-family: "Synthetic Pair"; src: url(type/pair.ttc) format("collection"); }'].join('\n'))], at);
   const served = { files: { ...F.files, ...more.files } };
   const lateAt = Object.keys(more.files).find((k) => more.files[k].equals(fs.readFileSync(path.join(dir, 'type', 'late.ttf'))));
-  const files = { ...F.files, ...more.files, 'all.css': F.css + more.css, 'imported.css': `@font-face { font-family: "Synthetic Imported"; src: url(${lateAt}); }`, 'index.html': '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="all.css"></head><body><main id="stage"></main><script>window.ready = true</script></body></html>' };
+  const files = { ...F.files, ...more.files, 'all.css': F.css + more.css, 'second.ttf': face('Synthetic Second', { weight: 700 }), 'imported.css': `@font-face { font-family: "Synthetic Imported"; src: url(${lateAt}); }`, 'index.html': '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="all.css"></head><body><main id="stage"></main><script>window.ready = true</script></body></html>' };
   const site = await serveSite(files), browser = await launch({});
   try {
     const tab = await pool(browser.endpoint, { locale: 'en-US', timezone: 'UTC' }).acquire();
@@ -117,8 +127,8 @@ else {
     const { root } = await tab.send('DOM.getDocument', { depth: -1 }), fontsOf = async (s) => (await tab.send('CSS.getPlatformFontsForNode', { nodeId: (await tab.send('DOM.querySelector', { nodeId: root.nodeId, selector: s })).nodeId })).fonts;
     const [mine, theirs] = [await fontsOf('#stage span'), await fontsOf('#stage b')];
     ok('Chrome says a served face is a custom font and the machine\'s fallback is not, and names the served face as its file does', mine.length === 1 && mine[0].isCustomFont === true && mine[0].glyphCount === 2 && mine[0].postScriptName === 'SyntheticWide-400' && mine[0].familyName === 'Synthetic Wide' && theirs.length > 0 && theirs.every((f) => f.isCustomFont === false), JSON.stringify([mine, theirs]));
-    let m = await draw('<span style="font: 10px \'Synthetic Wide\', sans-serif">abcd</span><span style="font-family: \'Synthetic Subset\', \'Synthetic Euro\'">ab€</span><b style="font-weight:400;font-family:\'synthetic wide\'">a­b​c</b><i style="font-style:normal;font-family:\'Synthetic Slant\'">ab</i><i style="font-style:oblique 10deg;font-family:\'Synthetic Slant\'">ab</i><i style="font-family:\'Synthetic Slant\'">ab</i><span style="font-family:\'Synthetic Sub\', \'Synthetic Late\'">12</span><span style="font-family:\'Synthetic Packed\'">ab</span><span style="font-family:\'Synthetic Old\'">ab</span><span style="font-family:\'Synthetic Flex\';font-weight:650;font-stretch:90%">ab</span><span style="font-family:\'Synthetic Inline\'">ab</span><span style="font-family:\'Synthetic Escaped\'">ab</span><span style="font-family:\'Synthetic Grouped\'">ab</span><span style="font-family:\'Synthetic Imported\'">ab</span>');
-    ok('text a served face draws is nothing to say: a later project face drawing a character, a family in another case, an oblique face taking in 0deg for upright text, an oblique in its range, and italic; a backup family drawing at a weight it has where the first has another; faces served as WOFF2 and WOFF; a variable face at axis values of its own; a face from a data: source, base64 or percent-escaped, one in a grouping rule, one in an imported sheet',
+    let m = await draw('<span style="font: 10px \'Synthetic Wide\', sans-serif">abcd</span><span style="font-family: \'Synthetic Subset\', \'Synthetic Euro\'">ab€</span><b style="font-weight:400;font-family:\'synthetic wide\'">a­b​c</b><i style="font-style:normal;font-family:\'Synthetic Slant\'">ab</i><i style="font-style:oblique 10deg;font-family:\'Synthetic Slant\'">ab</i><i style="font-family:\'Synthetic Slant\'">ab</i><span style="font-family:\'Synthetic Sub\', \'Synthetic Late\'">12</span><span style="font-family:\'Synthetic Packed\'">ab</span><span style="font-family:\'Synthetic Old\'">ab</span><span style="font-family:\'Synthetic Flex\';font-weight:650;font-stretch:90%">ab</span><span style="font-family:\'Synthetic Inline\'">ab</span><span style="font-family:\'Synthetic Escaped\'">ab</span><span style="font-family:\'Synthetic Grouped\'">ab</span><span style="font-family:\'Synthetic Imported\'">ab</span><span style="font-family:\'Synthetic Pair\'">ab</span>');
+    ok('text a served face draws is nothing to say: a later project face drawing a character, a family in another case, an oblique face taking in 0deg for upright text, an oblique in its range, and italic; a backup family drawing at a weight it has where the first has another; faces served as WOFF2, WOFF and a TrueType collection; a variable face at axis values of its own; a face from a data: source, base64 or percent-escaped, one in a grouping rule, one in an imported sheet',
       m.length === 0, JSON.stringify(m));
     m = await draw('<span style="font-family:\'Synthetic Subset\'">é</span>');
     ok('an accented letter a subset face cannot draw is named with the machine\'s face that drew it', said(m, /^.+: not a face the project serves, drew \d+ glyphs? in span "e\u0301", asked for /), JSON.stringify(m));
@@ -149,6 +159,9 @@ else {
     await call(tab, (u) => { const f = new FontFace('Synthetic Script', `url(${u})`); document.fonts.add(f); return f.load().then(() => 1); }, Object.keys(more.files).find((k) => more.files[k].equals(fs.readFileSync(path.join(dir, 'type', 'late.ttf')))));
     m = await draw('<span style="font-family:\'Synthetic Script\'">ab</span>');
     ok('a face no served rule is (one a script added) is refused as not known', said(m, /^Synthetic Late \(SyntheticLate-400\): drew 2 glyphs in span "ab", but no served face of "Synthetic Script" is that font/), JSON.stringify(m));
+    await call(tab, () => { const f = new FontFace('Synthetic Pair', 'url(second.ttf)', { weight: '700' }); document.fonts.add(f); return f.load().then(() => 1); });
+    m = await draw('<b style="font-family:\'Synthetic Pair\'">ab</b>');
+    ok('a collection\'s other member, drawn from another file, is not traced to the collection', said(m, /^Synthetic Second \(SyntheticSecond-700\): drew 2 glyphs in b "ab", but no served face of "Synthetic Pair" is that font/), JSON.stringify(m));
     m = await draw('<style>#fl2::first-line { font-weight: 700 } #fl3::first-letter { font-style: italic }</style><p id="fl2" style="width: 30px; font: 10px \'Synthetic Wide\'">ab cd ef</p><div id="fl3" style="font-family:\'Synthetic Wide\'"><p><span>cd</span></p></div>');
     ok('a bold ::first-line and an ancestor\'s italic ::first-letter with only an upright 400 face are named, on the pseudo-element', said(m, /^"Synthetic Wide" \(SyntheticWide-400\): no face at 700 normal 100% .* in the ::first-line of p$/, /^"Synthetic Wide" \(SyntheticWide-400\): no face at 400 italic 100% .* in the ::first-letter of div$/), JSON.stringify(m));
     m = await draw('<style>#fl4::first-line { font-weight: 700 }</style><p id="fl4" style="width: 30px; font: 10px \'Synthetic Duo\'">ab cd ef<span>gh</span></p>');

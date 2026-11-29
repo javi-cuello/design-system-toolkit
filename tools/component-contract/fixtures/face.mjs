@@ -65,3 +65,15 @@ export function wrap(font, kind) {
   const stream = zlib.brotliCompressSync(Buffer.concat(tables.map((t) => t.data))), body = pad(Buffer.concat([dir, stream]));
   return Buffer.concat([Buffer.from('wOF2'), be([[32, 0x10000], [32, 48 + body.length], [16, n], [16, 0], [32, sfntSize], [32, stream.length], [16, 1], [16, 0], [32, 0], [32, 0], [32, 0], [32, 0], [32, 0]]), body]);
 }
+
+/* Faces as one TrueType collection (OpenType 1.9 'TTC Header'): the 'ttcf' tag, version 1.0, how many fonts, and each
+   font's table directory at the offset listed, its tables' offsets counted from the start of the file. */
+export function collection(...fonts) {
+  const pad = (b) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4)]);
+  let at = 12 + 4 * fonts.length; const offsets = [], parts = [];
+  for (const f of fonts.map((x) => pad(Buffer.from(x)))) {
+    for (let i = 0; i < f.readUInt16BE(4); i++) f.writeUInt32BE(f.readUInt32BE(12 + 16 * i + 8) + at, 12 + 16 * i + 8);
+    offsets.push([32, at]); parts.push(f); at += f.length;
+  }
+  return Buffer.concat([Buffer.from('ttcf'), be([[32, 0x10000], [32, fonts.length], ...offsets]), ...parts]);
+}

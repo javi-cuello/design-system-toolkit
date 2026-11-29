@@ -213,7 +213,9 @@ export const facesOf = (where) => projectFaces(where.paths.stylesheets || [], { 
    and postScriptName): its family (name IDs 1 and 16), its PostScript names (6; and for a variable font, one with an
    fvar table, the variations prefix, 25, and each named instance's), and whether it is variable, from a TrueType or
    OpenType file, a WOFF (each table deflated) or a WOFF2 (one Brotli stream; name and fvar are never transformed, W3C
-   WOFF2 §5); null for a file that is none of these, or a collection. Names are read where Unicode (platform 0, and
+   WOFF2 §5); null for a file that is none of these, or a WOFF2 collection. Of a TrueType or OpenType collection
+   (.ttc, .otc) its first font's alone: the one Chrome draws from a collection served by @font-face, whatever the rule's
+   weight or a #fragment in its url (seen 2026-11-29), so another member that drew came from elsewhere. Names are read where Unicode (platform 0, and
    Windows' encodings 0, 1 and 10, as UTF-16BE) or Mac Roman (1, 0, read as Latin-1); the rest is passed over. A file
    whose tables run past its end, or a count past its table, throws. Tested by test-faces.mjs. */
 export function fontNames(buf) {
@@ -236,8 +238,11 @@ export function fontNames(buf) {
     const total = list.reduce((n, x) => n + x.len, 0), data = zlib.brotliDecompressSync(cut(buf, o, buf.readUInt32BE(20)), { maxOutputLength: Math.min(total, buf.readUInt32BE(16)) });
     let at = 0;
     for (const x of list) { if (x.t === 'name' || x.t === 'fvar') tables[x.t] = cut(data, at, x.len); at += x.len; }
-  } else if (tag === '\0\x01\0\0' || tag === 'OTTO' || tag === 'true') {
-    for (let i = 0, o = 12; i < buf.readUInt16BE(4); i++, o += 16) { const t = buf.toString('latin1', o, o + 4); if (t === 'name' || t === 'fvar') tables[t] = cut(buf, buf.readUInt32BE(o + 8), buf.readUInt32BE(o + 12)); }
+  } else if (tag === '\0\x01\0\0' || tag === 'OTTO' || tag === 'true' || tag === 'ttcf') {
+    // (a collection's first font: its table directory at the header's first offset, its tables' offsets from the file's start)
+    const d = tag === 'ttcf' ? (cut(buf, 8, 4).readUInt32BE(0) ? cut(buf, 12, 4).readUInt32BE(0) : -1) : 0;
+    if (d < 0) return null;
+    for (let i = 0, o = d + 12; i < cut(buf, d, 12).readUInt16BE(4); i++, o += 16) { const t = cut(buf, o, 16).toString('latin1', 0, 4); if (t === 'name' || t === 'fvar') tables[t] = cut(buf, buf.readUInt32BE(o + 8), buf.readUInt32BE(o + 12)); }
   } else return null;
   const name = tables.name;
   if (!name) return null;
@@ -393,7 +398,7 @@ export async function facesMissing(tab, sel, faces) {
 
 /* Served from memory on a free local port. */
 export async function serveSite(files) {
-  const FONT = { '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf' };
+  const FONT = { '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.ttc': 'font/collection', '.otc': 'font/collection' };
   const type = (p) => (p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : FONT[path.extname(p)] || 'text/html');
   const server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, '') || 'index.html';
