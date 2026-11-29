@@ -93,6 +93,8 @@ export const GENERATOR = (() => { try {
 } catch { return null; } })();
 export function drawnAll(library, { settingsOf = () => undefined, naming = ELEMENT, only = null, dir = process.env.TOOLKIT_SELF_DRAWN_CACHE === '0' ? null : DRAWN_CACHE } = {}) {
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
+  // (each contract's own library settings, recorded for what reads a convention from the contract alone: to-code's entryOf)
+  createRequire(import.meta.url)('../snapshot/projects.cjs').recordLibrary(library, settingsOf);
   const out = {}, said = new Set();
   // (`only`: the folders drawn, each still against the whole library, as a placed name resolves in it)
   for (const c of Object.values(library).filter((x) => !only || only.has(x.folder))) {

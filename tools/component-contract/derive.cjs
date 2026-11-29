@@ -1350,9 +1350,11 @@ const walkedAs = (e) => (e.key ? `${e.component}#${e.key}` : e.component);
 function derive(stored, known = [], options = {}) {
   // a part turned a quarter is said in its own axes only where code draws it in a wrapper (to-code.mjs turnedParts, one
   // rule for the contract, the code and the drawing): found on the contract said without the swap, then said again
-  const first = deriveWith(stored, known, options, null);
+  // (each read under its library's settings, where deriveOptions gives them: projects.cjs recordSettings)
+  const recorded = (c) => (options.settings ? require('../snapshot/projects.cjs').recordSettings(c, options.settings) : c);
+  const first = recorded(deriveWith(stored, known, options, null));
   const turned = turnedOf(first);
-  const out = turned.size ? deriveWith(stored, known, options, turned) : first;
+  const out = turned.size ? recorded(deriveWith(stored, known, options, turned)) : first;
   if (!options.mains) RAW.add(out);
   return out;
 }

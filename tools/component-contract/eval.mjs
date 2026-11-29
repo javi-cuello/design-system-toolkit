@@ -450,7 +450,7 @@ export function gapOf(contract, mainOf = null, settings = undefined, { ownSheet 
   // places the part): where it is pinned instead is code's to say. Only where the rows are held to the contract the
   // sheet was written from (`ownSheet`): the second leg's are held to the first reading, in its words
   // (of the contract the sheet was written from: another library's instance it draws open is its own parts there)
-  const unscaled = ownSheet ? sharesNeverWritten(opened.size ? openForeign(contract, library) : contract, mainOf || undefined, settings) : new Set();
+  const unscaled = ownSheet ? sharesNeverWritten(opened.size ? req('../snapshot/projects.cjs').recordedAs(openForeign(contract, library), contract) : contract, mainOf || undefined, settings) : new Set();
   // and a radius the design holds only as mixed on a path (a vector's corners, each its own, which the snapshot records
   // for no part but a box's four): no CSS box's corners say it and the contract does not hold it (css.mjs says it
   // unread). A box's mixed (an older snapshot's), or a part some layer makes or keeps a box, stays a difference
@@ -650,6 +650,7 @@ export function measure(where, only = [], now = {}) {
   const selfDir = path.join(drawn, 'self', 'from-code');
   // (what the markup leaves to the code, under the library's settings, the ones the self leg writes under)
   const settingsOf = req('../snapshot/projects.cjs').librarySettingsFor(where.paths.components);
+  req('../snapshot/projects.cjs').recordLibrary(library, settingsOf);
   // (and a placed component's stored spec, for the props it declares that drive no layer, the library's own defect:
   // unboundProps; by the folder the library holds it under)
   const specs = new Map(), specOfMain = (m) => { const f = m && (library[m.component] || {}).folder; if (!f) return null; if (!specs.has(f)) specs.set(f, read(path.join(where.paths.components, f, 'figma.json'))); return specs.get(f); };

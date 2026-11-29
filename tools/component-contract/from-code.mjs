@@ -2354,6 +2354,8 @@ async function selfSource(project, name, { second = false } = {}) {
   };
   // the code's props as a story's controls say them: to-markup's own, at their defaults, a string's at its stand-in
   // (standIn), so a reading tells the words a prop gives from a literal equal to them
+  // (each under its library's own settings, where a convention is read from the contract alone: recordLibrary)
+  req('../snapshot/projects.cjs').recordLibrary({ ...library, [c.component]: c }, settingsOf);
   const own = propsOf(c, library).filter((x) => x.type !== 'event');
   // a text entry's has-value is its input's, no prop of the markup's (to-markup folds it): the story says it as a
   // boolean that fills the value when on, so the reading has it under the design's name
@@ -2801,6 +2803,8 @@ async function main() {
   // a component only in code has no Figma contract: nothing to pair its elements with or compare it to
   const figmaContract = codeOnly ? null : official.get(name);
   if (!codeOnly && !figmaContract) { console.error(`from-code: ${name} has no contract: snapshot the library first`); process.exit(2); }
+  // (read under its library's own settings, where a convention is read from the contract alone: to-code's entryOf)
+  req('../snapshot/projects.cjs').recordSettings(figmaContract, settings);
   const t0 = Date.now();
   // which element is which Figma element: the mapping's, where it states them, else the pairing rule's
   let m = { ...L.m, elements: await L.elements(figmaContract) };

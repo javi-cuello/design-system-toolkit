@@ -28,14 +28,14 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { declarations, borderBox } from './css.mjs';
-import { combinations, condition, tokenNames, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing } from './to-code.mjs';
+import { entryProps, combinations, condition, tokenNames, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
 import { partName, figmaWord, camel, placedOf, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn } from './layers.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
-const opened = (c, library) => (library && Object.keys(library).length ? openForeign(c, library) : c);
-
 const require = createRequire(import.meta.url);
+// (the copy read under the settings its contract was: projects.cjs recordedAs)
+const opened = (c, library) => (library && Object.keys(library).length ? require('../snapshot/projects.cjs').recordedAs(openForeign(c, library), c) : c);
 const MODES = require('../tokens/modes.cjs');
 const { atProps, asPlaced, placedAs, placedMatch, wholeIn } = require('./derive.cjs');
 export const BANNER = "Generated from the component's contract by the toolkit's to-markup. A gap marked frontend-build: is that skill's to fill; once filled, take this line out and the file is the project's.";
@@ -60,7 +60,7 @@ const phrasing = (c) => ![...Object.entries(c.anatomy || {}), ...(c.variants || 
 const placedFolder = (placed) => require('../snapshot/store.cjs').folderOf(placed.component, placed.platform || null);
 // a control that draws no words of its own: its name is the caller's to give, and its type requires it
 // (code-standard rule 18; knowledge/code/react.md, *Icon-only needs a name, by type*)
-const iconOnlyOf = (c) => !!controlOf(c.component, placedIn(c)) && ![...partsOf(c).values()].some((x) => x.e.kind === 'text' && !x.inside && !x.slotted);
+const iconOnlyOf = (c) => !!controlOf(c) && ![...partsOf(c).values()].some((x) => x.e.kind === 'text' && !x.inside && !x.slotted);
 const at = (c, id) => (c.anatomy || {})[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
 // a value a busy state is: the control stays focusable and refuses the action (knowledge/code/react.md, *The native
 // element first*)
@@ -84,7 +84,7 @@ export const titleOf = (c, platform = null) => `Design system/${c.component}${pl
    the control's own disabled, a part's text, an input's placeholder, a placed component's prop) and its type. A
    pointer state is the browser's (a pseudo-class), so only the values the product sets (a Loading) are a prop. */
 export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
-  const control = controlOf(c.component, placedIn(c)), entry = entryOf(c), dis = disabledKey(c, settings);
+  const control = controlOf(c), entry = entryOf(c), dis = disabledKey(c, settings);
   const out = [];
   for (const [key, p] of Object.entries(c.props || {})) {
     if (!IDENT.test(key)) throw new Error(`${c.component}: ${str(key)} is not a name code can use`);
@@ -546,12 +546,17 @@ function conditionOf(c, part, props, known = { yes: new Set(), no: new Set() }, 
 /* The tree, built once for both frameworks: each element as a tag, its attributes (a literal, or code) and its
    children, printed as JSX or as `h()` calls. */
 function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOUSE, settingsOf = null }) {
+  // (the settings each contract is read under where a convention is read from the contract alone: recordLibrary)
+  const P = require('../snapshot/projects.cjs');
+  P.recordLibrary(library, settingsOf);
+  if (settings !== HOUSE) P.recordSettings(c, settings);
   c = opened(c, library);
+  if (settings !== HOUSE) P.recordSettings(c, settings);
   const n = namer(folder, naming);
   const props = propsOf(c, library, lang, settings), ref = lang.ref;
   const parts = partsOf(c, settings), spoken = pointerWordsOf(c, settings), copied = pointerWithOf(c, settings, heldOf(library || {}));
   const entry = entryOf(c);
-  const control = controlOf(c.component, placedIn(c));
+  const control = controlOf(c);
   const inline = phrasing(c);
   const gaps = [];
   const used = new Set(); // the placed components the markup draws, each imported once
@@ -1086,7 +1091,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       gaps.push(/^exposed/.test(u) ? `${partName(part.id)}: inside ${partName(overrideHost(c, part.id))}, which exposes it in Figma: forward its props` : `${partName(part.id)}: drawn here inside ${partName(overrideHost(c, part.id))}, which has no prop for it — an override frontend-build adds, or a prop to give that component`);
     } }
   if (!control && !entry) gaps.push(`its element and role: a ${n.element ? 'custom element' : inline ? 'span' : 'div'} until frontend-build says what it is (code-standard rule 8)`);
-  if (!entry && props.some((x) => /^placeholder$/i.test(x.key))) gaps.push('a field drawn with a Placeholder and no Value text: its <input>, and its text the input\'s ::placeholder (to-code reads a text entry from the two texts)');
+  if (!entry && entryProps(c).ph) gaps.push('a field drawn with a Placeholder and no Value text: its <input>, and its text the input\'s ::placeholder (to-code reads a text entry from the two texts)');
   for (const x of props) if (x.type === 'event') gaps.push(`${x.name}: when it fires, frontend-build's to wire (taken here, so it reaches no element)`);
   for (const x of props) if (x.type === 'number') gaps.push(`${x.name}: what the number does`);
   for (const x of props.filter((y) => y.renamed && y.renamed !== 'role')) gaps.push(`${x.name}: Figma's ${x.p.figma || x.renamed} is an HTML attribute's name, so it is ${x.name} here; name it for what it means`);
@@ -1369,7 +1374,7 @@ export function toGallery(c, { library = {} } = {}) {
     : x.type === 'boolean' ? `['type' => 'boolean', 'default' => ${phpDefault(x)}]`
     : `['type' => 'text', 'default' => ${x.type === 'number' ? phpStr(phpDefault(x)) : phpDefault(x)}]`);
   const api = (x) => (x.type === 'enum' ? x.values.join(' · ') : x.type === 'boolean' ? 'true · false' : x.type === 'icon' ? "the icon's name" : x.type === 'value' ? "the field's value" : x.type === 'number' ? 'a number' : 'text');
-  const tier = controlOf(c.component, placedIn(c)) || entryOf(c) ? 'Native interactive' : 'Visual';
+  const tier = controlOf(c) || entryOf(c) ? 'Native interactive' : 'Visual';
   return ['<?php', `/* ${BANNER} */`, 'return [',
     `    'title'    => ${phpStr(c.component)},`,
     `    'tier'     => ${phpStr(tier)},`,

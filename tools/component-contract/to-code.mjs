@@ -149,20 +149,37 @@ export const missingSaid = (component, missing) => [...missing].map(([name, why]
  * is the input's :placeholder-shown, never an attribute. Found by the props that fill the two texts (a
  * Placeholder and a Value). Null where the component has none.
  */
+const PROJECTS = createRequire(import.meta.url)('../snapshot/projects.cjs');
+/* A component's library settings, as its loader recorded them (projects.cjs contractSettings): the house's, said, for a
+   contract handed in with none. */
+const settingsOfContract = (c) => PROJECTS.contractSettings(c);
+/* The prop a library convention names (`given`, a Figma prop name or its key, from the settings), else the one the
+   house's rule finds by its name (`re`), a guess said as one: its key, or null. */
+function conventionProp(c, given, re, setting, keep = () => true) {
+  const keys = Object.keys(c.props || {}).filter((k) => keep(c.props[k]));
+  if (given) return keys.find((k) => k === given || c.props[k].figma === given || k.toLowerCase() === camel(given).toLowerCase()) || null;
+  const k = keys.find((x) => re.test(x)) || null;
+  if (k) PROJECTS.saidOnce(`guess: ${c.component}'s ${c.props[k].figma || k} taken by its name; audit-settings ${setting} says`);
+  return k;
+}
+/* A text entry's two props (audit-settings variants.textEntry `{ placeholder, value }`; unsaid, Placeholder and Value):
+   { ph, val }, each a key or null. */
+export function entryProps(c) {
+  const t = settingsOfContract(c).textEntry || {}, filled = (p) => (p.sets || []).length > 0;
+  return { ph: conventionProp(c, t.placeholder, /^placeholder$/i, 'variants.textEntry', filled), val: conventionProp(c, t.value, /^value$/i, 'variants.textEntry', filled) };
+}
 const ENTRY = new WeakMap();
 export function entryOf(c) {
-  if (ENTRY.has(c)) return ENTRY.get(c);
-  const key = (re) => Object.keys(c.props || {}).find((k) => re.test(k) && (c.props[k].sets || []).length);
-  const ph = key(/^placeholder$/i), val = key(/^value$/i);
+  const t = settingsOfContract(c);
+  if (ENTRY.has(c) && ENTRY.get(c).t === t) return ENTRY.get(c).e;
+  const { ph, val } = entryProps(c);
   const placeholder = ph && c.props[ph].sets[0], value = val && c.props[val].sets[0];
   const parentOf = (id) => (c.anatomy[id] || findAdded(c, id) || {}).parent;
   const flag = value && (c.variants || []).find((v) => v.add && v.add[value] && Object.keys(v.when || {}).length === 1 && (v.remove || []).includes(placeholder));
   const flagKey = flag && Object.keys(flag.when)[0];
   const e = placeholder && value && parentOf(placeholder) === parentOf(value) && flagKey && c.props[flagKey].type === 'boolean'
     ? { placeholder, value, box: parentOf(value), flag: flagKey, on: flag.when[flagKey], input: `${parentOf(value)}/input` } : null;
-  // (its Placeholder and Value props are known by those names alone: a guess, said as one)
-  if (e) createRequire(import.meta.url)('../snapshot/projects.cjs').saidOnce(`guess: ${c.component} is a text entry, by its props named ${ph} and ${val}`);
-  ENTRY.set(c, e);
+  ENTRY.set(c, { t, e });
   return e;
 }
 
@@ -429,7 +446,7 @@ const holdsTarget = (c, id, mains) => {
   const isControl = (x, seen = new Set()) => {
     if (!x || seen.has(x)) return false;
     seen.add(x);
-    if (entryOf(x) || controlOf(x.component, placedIn(x))) return true;
+    if (entryOf(x) || controlOf(x)) return true;
     // (and each component a variant swaps in for a part, with its key: `<part>.component`)
     const swapped = swapsOf(x).map(({ component, key }) => ({ kind: 'instance', component, key }));
     const placed = [...[x.anatomy || {}, ...(x.variants || []).map((v) => v.add || {})].flatMap((a) => Object.values(a)).filter((y) => y && y.kind === 'instance'), ...swapped];
@@ -676,15 +693,21 @@ function restacked(c, t = HOUSE, mains = NO_MAINS) {
 /* The native control a component is, by its name: a button's parts are held in a <button>. The contract names no
    element, so its name is the one evidence there is, and it is read narrowly: a radio button is an input, and a group
    of buttons (by its name, or by a button placed in it) is a box; anything else is a box, its element
-   frontend-build's to say. `placed` is the components it places, where they are known. */
+   frontend-build's to say. `placed` is the components it places, where they are known. The library says it where its
+   settings do (audit-settings components.elements, by component name: the element, or null for none): a contract
+   given in place of the name is read under its own library's settings, a bare name under the house's rule. */
 export function controlOf(name, placed = []) {
+  let c = null;
+  if (name && typeof name === 'object') { c = name; name = c.component; placed = placedIn(c); }
+  const said = c ? settingsOfContract(c).elements : null;
+  if (said && Object.prototype.hasOwnProperty.call(said, name)) return said[name] || null;
   // its words, however written: IconButton, Button_Primary and Icon button alike
   const words = (s) => String(s || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[^\p{L}\p{N}/]+/gu, ' ').toLowerCase();
   const all = words(name), own = all.split('/').pop().trim();
   if (!/\bbutton\b/.test(own) || /\bradio\b/.test(all) || /\b(buttons|groups?|bar|toolbar|segmented|split)\b/.test(own)) return null;
   if (placed.some((x) => /button/i.test(String(x)))) return null;
-  // (no setting says a component's element yet: the name is a guess, and said as one)
-  createRequire(import.meta.url)('../snapshot/projects.cjs').saidOnce(`guess: ${name} is drawn in a <button>, by its name`);
+  // (unsaid, the name is a guess, and said as one)
+  PROJECTS.saidOnce(`guess: ${name} is drawn in a <button>, by its name; audit-settings components.elements says`);
   return 'button';
 }
 export const placedIn = (c) => Object.values(c.anatomy || {}).filter((e) => e.kind === 'instance').map((e) => e.component);
@@ -699,20 +722,24 @@ const heldIn = (c, id, mains = () => null) => {
    box of its own (display: contents) and carries the attributes, and the control is the box the contract draws
    (`ds-button > button`). A component placed in another is reached the same way. With class naming the control is the
    root itself, and nothing is added. */
-const through = (n, component, placed) => (n.element && controlOf(component, placed) ? ` > ${controlOf(component, placed)}` : '');
+const through = (n, x, placed = [], main = null) => { const el = n.element && controlOf(main || x, placed); return el ? ` > ${el}` : ''; };
 
 /* The controls a component's state is its: the instances whose props its Selected (or Checked) layers set, and a
    field's Value text. */
+/* The boolean a component's checked state is (audit-settings variants.checkedAxis; unsaid, Selected or Checked): its key,
+   or null. */
+const checkedKey = (c) => conventionProp(c, settingsOfContract(c).checkedAxis, /^(selected|checked)$/i, 'variants.checkedAxis', (p) => p.type === 'boolean');
 const CONTROLS = new WeakMap();
 function controlsOf(c) {
-  if (!CONTROLS.has(c)) {
-    const keys = Object.keys(c.props || {}).filter((k) => /^(selected|checked)$/i.test(k) && c.props[k].type === 'boolean');
+  const t = settingsOfContract(c);
+  if (!CONTROLS.has(c) || CONTROLS.get(c).t !== t) {
+    const k0 = checkedKey(c), keys = k0 ? [k0] : [];
     const ids = (c.variants || []).filter((v) => keys.some((k) => k in (v.when || {}))).flatMap((v) => Object.keys(v.set || {}).filter((k) => k.endsWith('.with')).map((k) => k.slice(0, -'.with'.length)));
     // a field with no placeholder text of its own (no text entry): the text its Value fills is the input
-    const val = !entryOf(c) && Object.keys(c.props || {}).find((k) => /^value$/i.test(k) && c.props[k].type === 'string' && (c.props[k].sets || []).length);
-    CONTROLS.set(c, [...[...new Set(ids)].filter((id) => (c.anatomy[id] || findAdded(c, id) || {}).kind === 'instance'), ...(val ? [c.props[val].sets[0]] : [])]);
+    const v0 = !entryOf(c) && entryProps(c).val, val = v0 && c.props[v0].type === 'string' ? v0 : null;
+    CONTROLS.set(c, { t, v: [...[...new Set(ids)].filter((id) => (c.anatomy[id] || findAdded(c, id) || {}).kind === 'instance'), ...(val ? [c.props[val].sets[0]] : [])] });
   }
-  return CONTROLS.get(c);
+  return CONTROLS.get(c).v;
 }
 
 /* The selector a prop's value is chosen by, on the root. `mains` and `library` as chain takes them, so a placed control
@@ -754,7 +781,7 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
   const a = n.attr(key);
   // a box holding a native checkbox or radio, directly or as the control it places, is checked as the control is
   // (code-standard rule 9: the control's own)
-  if (p.type === 'boolean' && /^(selected|checked)$/i.test(key)) {
+  if (p.type === 'boolean' && key === checkedKey(c)) {
     const placed = controlsOf(c).map((id) => chain(c, n, id, '', mains, library).slice(n.root.length + 3));
     const on = `:is(${[`[${a}]:not([${a}="false"])`, ...(placed.length ? [] : [':has(> :checked)']), ...placed.flatMap((k) => [`:has(> ${k}:checked)`, `:has(> ${k} :checked)`])].join(', ')})`;
     return value ? on : `:not(${on})`;
@@ -1343,7 +1370,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (sample) kept.push(['inline-size', '100%']);
     // (a button's parts are spans, phrasing inside its <button> (to-markup): a frame of no auto layout, or a mark, in a
     // box that lays out none either is inline there and keeps no size; a box all the same, as a div would be)
-    if (id !== 'root' && !slotted && (e.kind === 'container' || unheld) && controlOf(c.component, placedIn(c)) && !kept.some(([p]) => p === 'display') && !(parent && parent.layout && parent.layout.direction) && !(e.position === 'absolute' || e.absolute)) kept.push(['display', 'block']);
+    if (id !== 'root' && !slotted && (e.kind === 'container' || unheld) && controlOf(c) && !kept.some(([p]) => p === 'display') && !(parent && parent.layout && parent.layout.direction) && !(e.position === 'absolute' || e.absolute)) kept.push(['display', 'block']);
     // (a mark padded so, the room its frame keeps about the glyph: the glyph code paints on it (a mask, a background) is
     // kept to its content box, inside that room, and a mark that hugs is as big as the design's frame, its content the
     // glyph's own size, its padding round it: markRoom)
@@ -1787,7 +1814,7 @@ function chain(c, n, id, rootCond, given = null, library = {}) {
     const none = (list) => { const x = list.split(',').filter(Boolean).map((y) => `:not(:${y})${/^focus/.test(y) ? `:not(:has(:${y}))` : ''}`).join(''); return x ? `:where(${x})` : ''; };
     const e = allOf(c)[own], m = e && e.component && mains(e.component, e.key ?? null), base = chain(c, n, own, rootCond + none(holder), given, library) + none(placed);
     if (!m || k === 'root') return base;
-    const n2 = namer(m.folder || folderOf(m.component), n.naming), pre = n2.root + through(n2, m.component, placedIn(m));
+    const n2 = namer(m.folder || folderOf(m.component), n.naming), pre = n2.root + through(n2, m);
     return base + chain(m, n2, k, '', given, library).slice(pre.length);
   }
   const entry = entryOf(c);
@@ -1811,7 +1838,7 @@ function chain(c, n, id, rootCond, given = null, library = {}) {
     // wrapper would keep its box)
     if (copyMark && i === segs.length - 1 && turned.has(s)) return `${wrapper(s)}${pseudoSel(pseudo)}`;
     const mark = copyMark && i === segs.length - 1 ? pseudoSel(pseudo) : '';
-    return (turned.has(s) ? `${wrapper(s)} > ` : '') + (s === '*' ? '*' : n.part(s === 'input' && entry && own === entry.input ? 'input' : partSeg(c, s)) + mark + (markOnly(e) ? '' : through(n, e.kind === 'instance' && e.component, heldIn(c, s, mains)))); };
+    return (turned.has(s) ? `${wrapper(s)} > ` : '') + (s === '*' ? '*' : n.part(s === 'input' && entry && own === entry.input ? 'input' : partSeg(c, s)) + mark + (markOnly(e) ? '' : through(n, e.kind === 'instance' && e.component, heldIn(c, s, mains), e.kind === 'instance' && mains ? mains(e.component, e.key ?? null) : null))); };
   // a part inside a placed component is that component's own: named as its own sheet names it, under the instance
   const hostAt = segs.findIndex((s) => (c.anatomy[s] || findAdded(c, s) || {}).kind === 'instance');
   const host = hostAt >= 0 && hostAt < segs.length - 1 && segs[hostAt], m = host && (() => { const he = c.anatomy[host] || findAdded(c, host); return mains(he.component, he.key); })();
@@ -1845,13 +1872,13 @@ function chain(c, n, id, rootCond, given = null, library = {}) {
       // (a component of the library's this one puts where the placed one draws a placeholder drawing, a picker's options
       // slot holding a grid, is passed to it as content: drawn under this one's own hook for it, to-markup's placedItem)
       const passed = (s) => { const X = hm.anatomy[own(s)] || findAdded(hm, own(s)), mx = X && X.kind === 'instance' && heldBy(library || {}, X), ms = all[s] && heldBy(library || {}, all[s]); return !!(X && X.kind === 'instance' && Object.values(hm.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(own(s))) && X.component !== all[s].component && (!mx || isDrawing(mx)) && ms && !isDrawing(ms)); };
-      inner.push(...take.map((s, i) => ((i === next || i === take.length - 1) && passed(s) ? n.part(partSeg(c, s)) : ownSeg(own(s))) + (i === next ? through(n, all[s].component, heldIn(hm, own(s), mains)) : '')));
+      inner.push(...take.map((s, i) => ((i === next || i === take.length - 1) && passed(s) ? n.part(partSeg(c, s)) : ownSeg(own(s))) + (i === next ? through(n, all[s].component, heldIn(hm, own(s), mains), mains ? mains(all[s].component, all[s].key ?? null) : null) : '')));
       rest = rest.slice(take.length);
       if (rest.length) { h = take[take.length - 1]; hm = mains(all[h].component, all[h].key); }
     }
-    return [n.root + rootCond + through(n, c.component, placedIn(c)), ...segs.slice(0, hostAt + 1).map(seg), ...inner].join(' > ') + pseudoSel(pseudo);
+    return [n.root + rootCond + through(n, c), ...segs.slice(0, hostAt + 1).map(seg), ...inner].join(' > ') + pseudoSel(pseudo);
   }
-  return [n.root + rootCond + through(n, c.component, placedIn(c)), ...segs.map(seg)].join(' > ') + tailSel;
+  return [n.root + rootCond + through(n, c), ...segs.map(seg)].join(' > ') + tailSel;
 }
 // the selector the sheet styles a part by, at no condition: what the markup's parity mapping names it by
 /* A part inside a placed component this library holds, by that component's own names under the instance; else null. */
@@ -1870,7 +1897,7 @@ export const copySelector = (c, n, id, mains, library = {}) => {
   const s = chain(c, n, id, '', mains, library), own = n.part(partSeg(c, h)), seg = n.part(partSeg(c, copyOf(c, h) || h)), i = s.indexOf(own);
   return `${s.slice(0, i)}${seg}:nth-child(${Number((/_(\d+)$/.exec(h) || [0, 1])[1])} of ${seg})${s.slice(i + own.length)}`;
 };
-export const selectorOf = (c, n, id, mains = null, library = {}) => (id === 'root' ? n.root + through(n, c.component, placedIn(c)) : chain(c, n, id, '', mains, library));
+export const selectorOf = (c, n, id, mains = null, library = {}) => (id === 'root' ? n.root + through(n, c) : chain(c, n, id, '', mains, library));
 // (the library kept on it, `library`, for what a placed component draws open: layers.mjs foreignOpened)
 // (`settingsOf`, by folder: each placed component's own settings, its pointer states' pseudo-classes among them, where the
 // caller has them; the holder's otherwise, placedSettings)
@@ -1894,13 +1921,16 @@ export function sheetAndGaps(c, folder, opts = {}) {
   return { css: out.replace('\n', `\n/* Not named: ${said.join('; ').replace(/\*\//g, '* /')}. */\n`), missing };
 }
 function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, mains: given, library, settingsOf = null } = {}) {
+  // (the settings each contract is read under where a convention is read from the contract alone: recordLibrary)
+  PROJECTS.recordLibrary(library, settingsOf);
+  if (settings !== HOUSE) PROJECTS.recordSettings(c, settings);
   const n = namer(folder, naming);
   // every question of a placed instance (held or a mark, what it draws inside, its own parts' names) is asked of the one
   // library the markup is given, as the markup asks it (layers.mjs placedOf); `mains` only where no library is given
   const mains = library ? heldOf(library, settingsOf) : given;
   library ||= {};
   // (another library's instance whose insides the contract records is drawn open, as the markup draws it: openForeign)
-  if (Object.keys(library).length) c = openForeign(c, library);
+  if (Object.keys(library).length) c = PROJECTS.recordedAs(openForeign(c, library), c);
   const { rules, unread } = rulesOf(c, mains, settings);
   const lines = [`/* ${BANNER} */`];
   const keys = [...new Set(rules.flatMap((r) => Object.keys(r.when)))];
@@ -1918,7 +1948,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (parts.length) lines.push(`/* Parts: ${said([...new Set(parts.map((id) => id.split('::')[0]))].map((id) => `${id} ${named(id)}`).join(', '))}. */`);
   if (unread.size) lines.push(`/* Not written, as CSS cannot say it: ${said([...unread].map(([f, ids]) => `${f} on ${[...ids].join(', ')}`).join('; '))}. */`);
   lines.push('', `@layer ${layer} {`);
-  if (through(n, c.component, placedIn(c))) lines.push(`  ${n.root}:not([hidden]) { display: contents; }`);
+  if (through(n, c)) lines.push(`  ${n.root}:not([hidden]) { display: contents; }`);
   // a knob is read before the value it stands in for: the ring a part gives way to its holder's, and the disabled dim a
   // holder sets to 1 on what it holds so it dims once (code-standard rule 62), named as the scaffold names them
   const knob = (k, v) => `var(--${(naming && naming.prefix) || ''}${k}, ${v})`;
@@ -1930,7 +1960,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     const rootCond = Object.entries(r.when).map(([k, v]) => `:where(${condition(c, n, k, v, settings, mains, library)})`).join('')
       + (r.except || []).map(([k, v]) => `:where(:not(${condition(c, n, k, v, settings, mains, library)}))`).join('');
     for (const [id, decls] of Object.entries(r.parts)) {
-      lines.push(`  ${id === 'root' ? n.root + rootCond + through(n, c.component, placedIn(c)) : chain(c, n, id, rootCond, mains, library)} {`);
+      lines.push(`  ${id === 'root' ? n.root + rootCond + through(n, c) : chain(c, n, id, rootCond, mains, library)} {`);
       let dimmed = false, undimmed = false;
       for (const [p, { v, note, knob: k }] of decls) {
         const dims = id === 'root' && p === 'opacity' && dis && r.when[dis] === true && v !== 'unset';
@@ -1942,7 +1972,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
       lines.push('  }');
       // and sets it on what it holds, so a dimmed component inside does not dim again (to a quarter)
       // and takes it back where a later rule undoes the dim (initial: the knob unset, so the token stands)
-      if (dimmed || undimmed) lines.push(`  ${n.root + rootCond + through(n, c.component, placedIn(c))} > * { --${(naming && naming.prefix) || ''}dim: ${dimmed ? '1' : 'initial'}; }`);
+      if (dimmed || undimmed) lines.push(`  ${n.root + rootCond + through(n, c)} > * { --${(naming && naming.prefix) || ''}dim: ${dimmed ? '1' : 'initial'}; }`);
     }
   }
   lines.push('}', '');

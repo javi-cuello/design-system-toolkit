@@ -484,6 +484,7 @@ export function runMutations(where, { sample = 10, seed = 1, legs = LEGS, kinds 
   const cat = catalogueOf(tokens, library);
   const projects = req('../snapshot/projects.cjs');
   const settingsOf = projects.librarySettingsFor(where.paths.components);
+  for (const x of all) projects.recordSettings(x.contract, settingsOf(x.folder));
   const index = ((where.paths.index && read(where.paths.index)) || {}).components || {};
   const names = Object.values(index).map((x) => x.name);
   const deriveOptionsFor = (() => { try { return projects.deriveOptionsFor(where.paths.components); } catch { return () => ({}); } })();

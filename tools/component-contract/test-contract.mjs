@@ -192,7 +192,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a project\'s state axis is the one marked interaction', derive(states, [], { stateAxis: 'Mode' }).props.state.role === undefined);
   const ctx = { libraries: { K: { tokens: { stateAxis: 'Interaction', pointerStates: ['Hover'] } } } };
   ok('deriveOptions reads a library\'s merged settings, and nothing for a library they do not name',
-    JSON.stringify(deriveOptions(ctx, 'K')) === '{"stateAxis":"Interaction","pointerStates":["Hover"]}' && JSON.stringify(deriveOptions(ctx, 'X')) === '{}');
+    JSON.stringify(deriveOptions(ctx, 'K')) === '{"stateAxis":"Interaction","pointerStates":["Hover"],"settings":{"stateAxis":"Interaction","pointerStates":["Hover"]}}' && JSON.stringify(deriveOptions(ctx, 'X')) === '{}');
+  // …and the contract derived under them is read under them: its library's, recorded (projects.cjs contractSettings)
+  ok('a contract derive makes under a library\'s settings is read under those settings', require('../snapshot/projects.cjs').contractSettings(derive(states, [], deriveOptions(ctx, 'K'))) === ctx.libraries.K.tokens);
 }
 
 // A written contract's states, read by the mark derive left on it (layers.mjs statesOf, the docs site's States table):

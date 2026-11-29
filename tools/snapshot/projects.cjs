@@ -1009,7 +1009,8 @@ function deriveOptions(ctx, fileKey, tokens = null) {
   // the variable collections' mode axes, from the snapshot's tokens file, so a layer's mode is keyed as the token
   // build writes it (tools/tokens/modes.cjs)
   const axes = tokens ? require('../tokens/modes.cjs').axesOfTokens(tokens) : [];
-  return Object.fromEntries([['stateAxis', t.stateAxis], ['pointerStates', t.pointerStates], ['modeAxes', axes.length ? axes : undefined]].filter(([, v]) => v !== undefined));
+  // (and the library's settings whole, `settings`, which derive records for its contract: recordSettings)
+  return Object.fromEntries([['stateAxis', t.stateAxis], ['pointerStates', t.pointerStates], ['modeAxes', axes.length ? axes : undefined], ['settings', lib ? t : undefined]].filter(([, v]) => v !== undefined));
 }
 /** A layout's stored tokens file, or null. */
 function tokensOf(paths) {
@@ -1085,6 +1086,27 @@ function storeLibraries(componentsDir, projectsDir) {
  * Each folder's merged settings (the flat object every tool reads), for a tool handed a components folder that
  * writes code from its contracts (to-code, to-markup): its library's, else the house's.
  */
+/*
+ * Each contract's library settings, recorded once by the loader that holds both (a library of contracts and its
+ * librarySettingsFor), and read by what decides a convention from a contract alone (to-code's entryOf, controlOf,
+ * controlsOf): a placed component's are its own library's, since it was recorded under its own folder. One with nothing
+ * recorded (a fixture, a hand-fed contract) takes the house's, said.
+ */
+const RECORDED = new WeakMap();
+function recordSettings(c, settings) { if (c && typeof c === 'object' && settings) RECORDED.set(c, settings); return c; }
+// (a copy made of a recorded contract, layers.mjs openForeign's, is read under the settings its original was)
+function recordedAs(copy, from) { const t = from && RECORDED.get(from); if (t && copy !== from) recordSettings(copy, t); return copy; }
+function recordLibrary(library, settingsOf) {
+  if (typeof settingsOf === 'function') for (const c of Object.values(library || {})) if (c && c.folder) recordSettings(c, settingsOf(c.folder));
+  return library;
+}
+let HOUSE_FLAT = null;
+function contractSettings(c) {
+  const t = c && RECORDED.get(c);
+  if (t) return t;
+  houseSaid(`${(c && c.component) || 'a contract'} was handed in with no library's settings recorded`);
+  return (HOUSE_FLAT = HOUSE_FLAT || flatSettings(readHouse(), {}));
+}
 function librarySettingsFor(componentsDir, projectsDir) {
   const house = flatSettings(JSON.parse(fs.readFileSync(SETTINGS, 'utf8'))['audit-defaults'] || {}, {});
   const of = storeLibraries(componentsDir, projectsDir);
@@ -1230,7 +1252,7 @@ function auditRecords(where) {
   return list.map((l, i) => ({ ...l, path: single && i === 0 ? legacy : path.join(where.audit, `${l.key}.json`) }));
 }
 
-module.exports = { saidOnce, fileSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under };
+module.exports = { saidOnce, fileSettings, recordSettings, recordedAs, recordLibrary, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes    → <label><TAB><home>

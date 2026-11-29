@@ -581,6 +581,7 @@ async function main(argv) {
   const tokens = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8'));
   const tokensCss = fs.readFileSync(path.join(where.paths.styles, '_tokens.scss'), 'utf8');
   const settingsOf = P.librarySettingsFor(where.paths.components);
+  P.recordLibrary(library, settingsOf);
   let pixels = null;
   if (withPixels) {
     const store = req('../snapshot/store.cjs');

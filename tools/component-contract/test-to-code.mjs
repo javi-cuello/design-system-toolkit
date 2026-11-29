@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, entryOf } from './to-code.mjs';
+import { toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, entryOf, selectorOf } from './to-code.mjs';
 import { declarations } from './css.mjs';
 import { toElement } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
@@ -17,13 +17,35 @@ const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` :
 const buttons = ['Button', 'Icon button', 'IconButton', 'Button_Primary', 'Close button', 'Compact button'];
 const boxes = ['Radio Button/Item', 'Radio button', 'Button Groups', 'Button group', 'Button bar', 'Button Toolbar', 'Segmented button', 'Split button', 'Nav item'];
 ok('a button is read from its name in any spelling, and a radio, a group or a bar of buttons is not one', buttons.every((x) => controlOf(x) === 'button') && boxes.every((x) => controlOf(x) === null) && controlOf('Card button', ['Button']) === null);
-{ // no setting names a component's element: the name is a guess, said once, never for a box
+{ // the conventions a contract is read under are its library's (components.elements, variants.textEntry,
+  // variants.checkedAxis), recorded by its loader; unsaid, today's rule by name, a guess said; unrecorded, the house's, said
+  const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
   const said = [], was = console.warn; console.warn = (...a) => said.push(a.join(' '));
-  const field = { component: 'Odd field', props: { placeholder: { type: 'string', sets: ['ph'] }, value: { type: 'string', sets: ['val'] }, filled: { type: 'boolean', default: false } },
-    anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root' }, ph: { kind: 'text', parent: 'box' } }, variants: [{ when: { filled: true }, add: { val: { kind: 'text', parent: 'box' } }, remove: ['ph'] }] };
-  try { controlOf('Odd button'); controlOf('Odd button'); controlOf('Odd group'); entryOf(field); } finally { console.warn = was; }
-  ok('a button read from its name, and a text entry from its props\' names, are each said as a guess, once', said.length === 2 && /guess: Odd button is drawn in a <button>, by its name/.test(said[0])
-    && /guess: Odd field is a text entry, by its props named placeholder and value/.test(said[1]), said);
+  const field = (component) => ({ component, props: { hintText: { type: 'string', figma: 'Hint text', sets: ['hint'] }, inputText: { type: 'string', figma: 'Input text', sets: ['val'] }, filled: { type: 'boolean', default: false } },
+    anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root' }, hint: { kind: 'text', parent: 'box' } }, variants: [{ when: { filled: true }, add: { val: { kind: 'text', parent: 'box' } }, remove: ['hint'] }] });
+  const tick = (component) => ({ component, props: { isSelected: { type: 'boolean', default: false, figma: 'Is selected' } }, anatomy: { root: { kind: 'container' } }, variants: [] });
+  const own = { ...HOUSE, textEntry: { placeholder: 'Hint text', value: 'Input text' }, checkedAxis: 'Is selected', elements: { 'Press me': 'button', 'Big button': null } };
+  const n = namer('x', { kind: 'class', prefix: 'ds-', part: '__' });
+  try {
+    const lib = { a: { ...field('Hint field'), folder: 'a' }, b: { ...tick('Tick'), folder: 'b' }, c: { ...tick('Press me'), folder: 'c' }, d: { ...tick('Big button'), folder: 'd' } };
+    P.recordLibrary(lib, () => own);
+    ok("a library's text entry, checked state and element are read from its settings, whatever their names",
+      entryOf(lib.a) && entryOf(lib.a).placeholder === 'hint' && /:checked/.test(condition(lib.b, n, 'isSelected', true, own)) && controlOf(lib.c) === 'button' && controlOf(lib.d) === null);
+    ok('…and nothing is guessed there', !said.some((x) => /guess/.test(x)), said);
+    // the same names under the house's rule, recorded so: no text entry, no checked state, no element; a Button by name, said
+    const house = { e: { ...field('Hint field'), folder: 'e' }, f: { ...tick('Tick'), folder: 'f' } };
+    P.recordLibrary(house, () => HOUSE);
+    ok("unsaid, today's rule by name: these names miss it", entryOf(house.e) === null && !/:checked/.test(condition(house.f, n, 'isSelected', true)) && controlOf({ ...tick('Press me'), folder: 'g' }) === null);
+    controlOf('Odd button'); controlOf('Odd button');
+    ok('…and a name it does take is said as a guess, once', said.filter((x) => /guess: Odd button is drawn in a <button>, by its name; audit-settings components.elements/.test(x)).length === 1, said);
+    // a placed component is read under its own library's settings, not its holder's
+    const main = { ...tick('Big button'), folder: 'main' }, holder = { component: 'Bar', props: {}, anatomy: { root: { kind: 'container' }, go: { kind: 'instance', component: 'Big button', parent: 'root' } }, variants: [], folder: 'holder' };
+    P.recordLibrary({ main, holder }, (f) => (f === 'main' ? HOUSE : own));
+    ok("a placed component takes its own library's settings: a Big button its own library leaves to the name is a <button> there, though its holder's says none",
+      controlOf(main) === 'button' && P.contractSettings(holder) === own && / > button/.test(selectorOf(main, namer('big-button', { kind: 'element', prefix: 'ds-' }), 'root')));
+    entryOf({ ...field('Loose field') });
+    ok('a contract handed in with no settings recorded takes the house\'s, said', said.some((x) => /settings: Loose field was handed in with no library's settings recorded/.test(x)), said);
+  } finally { console.warn = was; }
 }
 ok('element naming refuses a prefix with no hyphen: with none, every button on the page would be the host', /hyphen/.test((() => { try { namer('button', { kind: 'element', prefix: '' }); return ''; } catch (e) { return e.message; } })()) && namer('chip', { kind: 'element', prefix: 'my-ds-' }).root === 'my-ds-chip');
 const names = { token: (t) => `var(--${t.toLowerCase().replace(/[^a-z0-9]+/g, '-')})`, textStyle: (t) => [['font-size', `var(--${t.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-font-size)`]] };

@@ -292,7 +292,9 @@
       "sizeAxisMatch": "regular expression for property names that are size properties under another name (figma-standard rule 6)",
       "sizeShared": "true to ask where one size name is drawn at different heights across components (figma-standard rule 6)",
       "emphasisAxes": "the axes that sit between the size axis and the disabled axis, in order (figma-standard rule 1's Appearance → Feedback/…)",
-      "imageVariant": "the variant a placed component takes where the code shows an image (`Axis=Option`); absent, a Content axis with one photo or image option is taken by its name and the drawing says it guessed (tools/component-contract/to-figma.mjs; project)"
+      "imageVariant": "the variant a placed component takes where the code shows an image (`Axis=Option`); absent, a Content axis with one photo or image option is taken by its name and the drawing says it guessed (tools/component-contract/to-figma.mjs; project)",
+      "textEntry": "a text entry's two text props, by Figma prop name: `{ placeholder, value }`; absent, props named Placeholder and Value are taken by those names and the drawing says it guessed (to-code entryOf)",
+      "checkedAxis": "the boolean that is a component's checked state, by Figma prop name; absent, one named Selected or Checked is taken by its name and the drawing says it guessed (to-code controlsOf)"
     },
     "pages": {
       "statusMarker": "leading page and component marker of work in progress, stripped from generated text (figma-standard rule 13)",
@@ -329,6 +331,7 @@
       "modes": "how each multi-mode collection's modes switch on a page, by Figma collection name: `colorScheme` ({ light, dark }: the mode the system's colour scheme picks when nothing is chosen) or `breakpoints` ({ mode: breakpoint name, the base mode null }); a collection with neither switches by its attribute only. Absent for a collection, a Light/Dark or Mobile/Tablet/Desktop one is read by those names and the build says it guessed (tools/tokens/build-tokens.mjs switchesOf; project)"
     },
     "components": {
+      "elements": "the native element each component is drawn in, by component name: `{ \"Icon button\": \"button\", \"Split button\": null }` (null for a box); absent, one whose own name has the word Button is a <button> by its name, said as a guess (to-code controlOf)",
       "descriptionPlaceholder": "regular expression for a description that is a placeholder (figma-standard rule 25)",
       "minDescription": "fewest characters a real description has (figma-standard rule 25)",
       "minTarget": "smallest interactive target in px; 24 is WCAG 2.2 SC 2.5.8, level AA (figma-standard rule 26)",
