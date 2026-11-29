@@ -523,6 +523,12 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     inPage({ ...host, childElementCount: 2 }, style) !== button && inPage({ ...host, firstElementChild: el({ display: 'block' }, ['data-contract-id']) }, style).style.display === 'contents');
   ok('a placed instance\'s styling is read off its control where its host draws no box, else off itself',
     inPage(host, style) === button && inPage({ ...host, style: { display: 'flex' } }, style).style.display === 'flex' && inPage({ style: { display: 'contents' }, firstElementChild: null }, style).style.display === 'contents');
+  // (its opacity too: a text field's disabled icon buttons, 0.38 on the control, read 1 off their contents host, 2026-11-29)
+  const { boxOpacity } = await import('./from-code.mjs');
+  const opacityIn = new Function(`return ${boxOpacity.toString()}`)();
+  const dim = el({ display: 'inline-flex', opacity: '0.38' });
+  ok('a placed instance\'s opacity is read off its control where its host draws no box, else off itself',
+    opacityIn({ ...host, style: { display: 'contents', opacity: '1' }, firstElementChild: dim }, style, inPage) === 0.38 && opacityIn({ ...host, style: { display: 'flex', opacity: '0.5' }, firstElementChild: dim }, style, inPage) === 0.5);
 }
 
 // a child out of the flow paints where the browser paints it, never where a CSS order would put it: order moves only a
