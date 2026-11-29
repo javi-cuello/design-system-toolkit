@@ -707,6 +707,10 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   // at its component's size already: not resized, hugging as it was
   const same = standIn("VERTICAL", 360, 104, { width: 360, height: 104 }); same.modes = { primary: "AUTO", counter: "FIXED" }; sizedLike(same, col); same.flip("height", -20);
   ok("an instance already at its component's size is not resized, and re-hugs after a flip", same.resized === 0 && same.height === 124);
+  // at its component's size but somehow fixed on the axis the component hugs: not resized, its sizing set back, so it
+  // re-hugs after a flip whatever resize() would have done
+  const stuck = standIn("VERTICAL", 360, 104, { width: 360, height: 104 }); stuck.modes = { primary: "FIXED", counter: "FIXED" }; sizedLike(stuck, col); stuck.flip("height", -20);
+  ok("a same-size instance fixed where its component hugs is not resized, its sizing set to the component's", stuck.resized === 0 && stuck.primaryAxisSizingMode === "AUTO" && stuck.height === 124, JSON.stringify(stuck));
   const plain = standIn("NONE", 300, 40, { width: 96, height: 40 }); sizedLike(plain, { width: 96, height: 40, layoutMode: "NONE" });
   ok("one with no auto layout is resized to its component's size", plain.width === 96 && plain.height === 40);
 }

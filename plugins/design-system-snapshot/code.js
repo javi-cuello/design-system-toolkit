@@ -961,21 +961,19 @@ let walkWhole = false;
 const VERSION = '0.97.0';
 
 /**
- * An instance sized as its component `v` is drawn: only where it is off the
- * component's size (a fill-width variant's instance takes its new parent's
- * width), resized; a resize that changes the size pins both axes' sizing to
- * FIXED (figma-fact:resize-pins-fixed-sizing), so each axis the component's
- * auto layout hugs is set back to hug, and a boolean flipped after re-hugs
- * what it leaves, as the component would. Used by the flipped trees and the
+ * An instance sized as its component `v` is drawn: resized only where it is
+ * off the component's size, and, where the component has auto layout, each
+ * axis's sizing set to the component's, resized or not, so a boolean flipped
+ * after re-hugs what it leaves on each axis the component hugs, as the
+ * component would. It holds whatever resize() does to the sizing modes
+ * (figma-fact:resize-pins-fixed-sizing). Used by the flipped trees and the
  * dark previews. Tested by tests/test-walk.mjs.
  * @param {InstanceNode} inst
  * @param {ComponentNode} v
  */
 function sizedLike(inst, v) {
-  if (inst.width === v.width && inst.height === v.height) return;
-  const modes = v.layoutMode && v.layoutMode !== 'NONE' ? [v.primaryAxisSizingMode, v.counterAxisSizingMode] : null;
-  inst.resize(v.width, v.height);
-  if (modes) { inst.primaryAxisSizingMode = modes[0]; inst.counterAxisSizingMode = modes[1]; }
+  if (inst.width !== v.width || inst.height !== v.height) inst.resize(v.width, v.height);
+  if (v.layoutMode && v.layoutMode !== 'NONE') { inst.primaryAxisSizingMode = v.primaryAxisSizingMode; inst.counterAxisSizingMode = v.counterAxisSizingMode; }
 }
 
 /** @type {string[]} */
@@ -1903,7 +1901,6 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
           /** @type {SceneNode} */ let made = inst;
           try {
             place(scratch(), inst);
-            // an instance of a fill-width variant takes its new parent's width;
             // the tree must measure the component as drawn, and re-hug what
             // the boolean leaves where the component hugs (sizedLike)
             sizedLike(inst, v);
@@ -1935,9 +1932,8 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
           previews.push(preview);
           {
             // Dark, where the file has a dark mode. An instance inside a frame set to dark: modes are inherited, so
-            // the component itself is never touched. Resized as drawn, as the
-            // boolean walk above does, or a fill-width variant takes the
-            // frame's width. The frame must not clip: a new frame is 100 by
+            // the component itself is never touched. Sized as drawn, as the
+            // boolean walk above does (sizedLike). The frame must not clip: a new frame is 100 by
             // 100 and clips, which cut every render at 100px and every
             // shadow at its top and left edge.
             const darkOf = async (/** @type {ComponentNode} */ node) => {
