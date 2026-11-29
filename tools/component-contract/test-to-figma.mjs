@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings } from './to-figma.mjs';
+import { faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 let n = 0;
@@ -1143,8 +1143,12 @@ delete globalThis.figma;
     && src.includes("n in lib)) return null;") && src.includes('Object.values(col.values || {}).flatMap((m) => Object.keys(m || {}))') && src.includes("(K.vars && t in K.vars))) names.add(t);"));
   ok('a lent text style whose copy withholds its font is drawn in the font of a text that uses it',
     src.includes("typeof st.fontName === 'symbol' ? lentFont.get(st.key)") && src.includes('fonts[JSON.stringify(fontOf(st))]'));
+  { const W = (await import('node:module')).createRequire(import.meta.url)('../tokens/dtcg.js').WEIGHTS, L = [['G', 'Regular'], ['G', 'Semi Bold'], ['G', 'Semi Bold Italic'], ['G', 'Italic'], ['O', 'DemiBold']].map(([family, style]) => ({ fontName: { family, style } }));
+    ok('a text no style names takes the face of its weight and slant that Figma lists for the family, however the font spells it; none listed, none',
+      JSON.stringify([faceFor(L, 'G', 'semibold', false, W), faceFor(L, 'G', 'semibold', true, W), faceFor(L, 'G', 'regular', true, W), faceFor(L, 'O', 'semibold', false, W)].map((x) => x.style)) === '["Semi Bold","Semi Bold Italic","Italic","DemiBold"]'
+      && faceFor(L, 'G', 'bold', false, W) === null && faceFor(L, 'Absent', 'regular', false, W) === null); }
   ok('a text no style names is drawn in its values\' face, size and line height; a placed text keeps its resizing',
-    src.includes("const FACES = { thin:") && src.includes("n.fontName = lit.fontName; n.fontSize = lit.size;") && src.includes("n.resize(px(w), px(h)); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize"));
+    src.includes("n.fontName = lit.fontName; n.fontSize = lit.size;") && src.includes("n.resize(px(w), px(h)); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize"));
   ok('a Figma contract\'s graphic with no shape, parts, icon or corners is a vector, never a frame (one read from code stays a frame); no vector keeps Figma\'s own stroke; a line a stretch sizes is drawn that long',
     src.includes("else if (e.kind === 'graphic' && !P.fromCode && !e.asset && e.radius == null && !e.full && !ids.some((x) => variant.anatomy[x].parent === id)) {") && (src.match(/n = figma\.createVector\(\); n\.strokes = \[\];/g) || []).length === 3
     && src.includes("const along = e.height === 0 ? (c.horizontal === 'stretch' && at.end != null ? w : null)"));

@@ -1081,20 +1081,18 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   ]);
   await Promise.all(Object.values(styles).filter(Boolean).map(async (st) => { const f = fontOf(st); fonts[JSON.stringify(f)] = !!f && await tried(`font of ${st.name}`, () => figma.loadFontAsync(f)) !== null; }));
   // a text no style names, by its values (rules.mjs typeValue: `literal 14/20 semibold italic Glyphic Sans`): its
-  // family's face for that weight, the first of the face names fonts use for it that loads (a font names its own faces:
-  // SemiBold, Semibold, Semi Bold); none that loads is the text's typography not drawn
-  const FACES = { thin: ['Thin', 'Hairline'], extralight: ['ExtraLight', 'Extra Light', 'UltraLight'], light: ['Light'], regular: ['Regular', 'Normal', 'Book', 'Roman'], medium: ['Medium'], semibold: ['SemiBold', 'Semibold', 'Semi Bold', 'DemiBold'], bold: ['Bold'], extrabold: ['ExtraBold', 'Extra Bold', 'UltraBold'], black: ['Black', 'Heavy'], extrablack: ['ExtraBlack', 'Extra Black', 'UltraBlack'] };
+  // family's face for that weight, as Figma lists the faces it has (listAvailableFontsAsync, faceFor); none listed, or
+  // none that loads, is the text's typography not drawn
   const literals = {}, parsed = new Set();
+  let listed = null;
   for (const t of typos) {
     const m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?) ([a-z]+)( italic)?(?: (.+))?$/.exec(t);
-    if (!m || !m[5] || !FACES[m[3]]) continue;
+    if (!m || !m[5] || P.weights[m[3]] == null) continue;
     parsed.add(t);
     const family = m[5].startsWith('"') ? JSON.parse(m[5]) : m[5], italic = !!m[4];
-    const faces = FACES[m[3]].flatMap((w) => (italic ? (m[3] === 'regular' ? ['Italic', `${w} Italic`] : [`${w} Italic`, `${w}Italic`]) : [w]));
-    for (const style of faces) {
-      const fontName = { family, style };
-      if (await Promise.resolve().then(() => figma.loadFontAsync(fontName)).then(() => true, () => false)) { literals[t] = { fontName, size: +m[1], lineHeight: +m[2] }; break; }
-    }
+    if (!listed) listed = (await tried('the fonts Figma lists', () => figma.listAvailableFontsAsync())) || [];
+    const fontName = faceFor(listed, family, m[3], italic, P.weights);
+    if (fontName && await Promise.resolve().then(() => figma.loadFontAsync(fontName)).then(() => true, () => false)) literals[t] = { fontName, size: +m[1], lineHeight: +m[2] };
     if (!literals[t]) missing.add(`${t} (no face of ${family} for ${m[3]}${italic ? ' italic' : ''} loads)`);
   }
   // a text's style is applied at the end, all at once (it is the one call per layer left)
@@ -1746,7 +1744,7 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
   const ref = (e) => { const j = JSON.stringify(e); if (!at.has(j)) { at.set(j, table.length); table.push(e); } return at.get(j); };
   // the size axis by the library's settings' name (sizeAxis), carried to the drawing; none named, no variant is picked by size
   // (and the variant a placed component takes where the code shows an image, `Axis=Option`, where the settings say)
-  const packed = { ...p, sizeAxis, ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name] }), ...(whole && whole[norm(v.name)] ? { whole: whole[norm(v.name)] } : mains && { whole: keptWhole(v.anatomy, mains) }), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(e)])) })) };
+  const packed = { ...p, weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name] }), ...(whole && whole[norm(v.name)] ? { whole: whole[norm(v.name)] } : mains && { whole: keptWhole(v.anatomy, mains) }), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(e)])) })) };
   // a layer hidden inside an instance is one to draw and match too: the snapshot's walk, run in the same plugin
   // before (the update's live read, the audit), leaves Figma skipping them
   return `figma.skipInvisibleInstanceChildren = false;\n${before}const P = ${JSON.stringify(packed)}; for (const v of P.variants) for (const id in v.anatomy) v.anatomy[id] = P.elements[v.anatomy[id]];\nconst parseColour = ${parseColour.toString()};
@@ -1755,6 +1753,7 @@ const imageOptionOf = ${imageOptionOf.toString()};
 const bareProp = ${bareProp.toString()};
 const styleIdsOf = ${styleIdsOf.toString()};
 const clearedLook = ${clearedLook.toString()};
+const faceFor = ${faceFor.toString()};
 const blendLook = ${blendLook.toString()};
 const keyMatches = ${keyMatches.toString()};
 const sizingAxes = ${sizingAxes.toString()};
@@ -1770,6 +1769,15 @@ export const varNamer = (names = []) => { const known = new Set(names); return (
 /* A colour style or stroke a placed instance clears (`none`, rules.mjs CLEARED, passed as `cleared`): its strokes emptied
    here; `detach` where it holds a style still, which the drawing detaches with the other styles at the end; `handled`, the
    ones said cleared, so nothing else draws them. Written into the plugin code. */
+/* A family's face for a weight and slant, from the fonts Figma lists (listAvailableFontsAsync's { fontName }): the one whose
+   style names that weight as the token build reads one (`weights`, dtcg.js WEIGHTS: `Semi Bold`, `SemiBold` and `DemiBold`
+   alike, a bare `Italic` regular) and is italic or oblique exactly when asked; null where the family lists none. Runs in
+   Figma too (pluginCode), so it names nothing outside itself. Tested by test-to-figma.mjs. */
+export function faceFor(listed, family, weight, italic, weights) {
+  const slanted = (s) => /italic|oblique/i.test(s), word = (s) => s.replace(/italic|oblique/ig, '').replace(/[\s_-]+/g, '').toLowerCase() || 'regular';
+  const hit = listed.map((f) => f.fontName).find((f) => f.family === family && slanted(f.style) === italic && weights[word(f.style)] != null && weights[word(f.style)] === weights[weight]);
+  return hit ? { family: hit.family, style: hit.style } : null;
+}
 export const clearedLook = (n, e, cleared) => {
   const handled = { fill: e.fillStyle === cleared, stroke: e.border === cleared };
   if (handled.stroke && 'strokes' in n && n.strokes.length) n.strokes = [];
