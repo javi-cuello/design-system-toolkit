@@ -649,8 +649,8 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 }
 { // the names keyed as the build keys them, and shared across every collection the tokens read, another library's too
   const DTCG = createRequire(import.meta.url)("../../../tools/tokens/dtcg.js");
-  // (the names the shared slug is held to, every script among them: tools/shared/slug-corpus.mjs)
-  const { all } = await import("../../../tools/shared/slug-corpus.mjs");
+  // (the names the shared slug is held to, every script among them: tools/shared/fixtures/slug-corpus.mjs)
+  const { all } = await import("../../../tools/shared/fixtures/slug-corpus.mjs");
   const names = ["Pill Edge", "pill-edge", "Colour/textStrong", "Spacing/-1", "a - b/c", "🌮 Weight/Bold", "⛔️ Old/1️⃣", "x.y/Z_2", "Größe/Klein", ...all];
   // (a punctuation-only name is said by the build as it slugs empty: quiet here)
   const loud = console.warn; console.warn = () => {};

@@ -1,7 +1,7 @@
 // tools/shared/slug.mjs: the one slug, and every reader that names a thing by it.
 import { createRequire } from 'node:module';
 import { slug } from './slug.mjs';
-import { ascii, accented, scripts, joined } from './slug-corpus.mjs';
+import { ascii, accented, scripts, joined } from './fixtures/slug-corpus.mjs';
 import { kebab } from '../component-contract/layers.mjs';
 import { slug as auditSlug } from '../figma-audit/rows.mjs';
 const require = createRequire(import.meta.url);
@@ -12,7 +12,7 @@ const ok = (what, cond) => { if (!cond) failed++; console.log(`${cond ? 'ok' : '
 // every ASCII name slugs byte for byte as the old ASCII-only rule did, so no stored folder, token or value id moves
 const old = (s) => String(s).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const oldCamel = (s) => String(s).replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-// (the names every copy of the slug is held to: slug-corpus.mjs)
+// (the names every copy of the slug is held to: fixtures/slug-corpus.mjs)
 // (a punctuation-only name is said as it slugs empty: quiet here, that line is its own case below)
 const loud = console.warn; console.warn = () => {};
 ok('an ASCII name, emoji and their selectors beside it, slugs as it always did, plain and camel-split', ascii.every((s) => slug(s) === old(s) && slug(s, { camel: true }) === oldCamel(s.trim())));

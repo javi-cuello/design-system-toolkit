@@ -45,7 +45,7 @@ node tools/shared/kb-quotes.mjs <page.md> --fresh                  # fetch again
 | `dialect.cjs` | which English spelling a project uses |
 | `names.js` | how a component's Figma name is shown |
 | `slug.mjs` | a name as one kebab-case slug, in any script |
-| `slug-corpus.mjs` | the names every copy of the slug is tested on |
+| `fixtures/slug-corpus.mjs` | the names every copy of the slug is tested on |
 | `prop-attr.mjs` | a prop's name as an HTML attribute |
 | `colour.js` | sRGB, contrast ratio and OKLab maths |
 | `text-units.js` | line height and spacing per font size |
