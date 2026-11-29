@@ -1033,11 +1033,28 @@ export function joinedNames(props, design, map = {}) {
     const hits = Object.entries(design).filter(([dk, q]) => q.type === p.type && joins((map || {})[dk], p.code));
     if (hits.length !== 1) continue;
     const name = hits[0][1].figma || hits[0][0];
-    // (its own convention name is no other prop's: it may take a design name spelled so)
-    if (held.has(name) && name !== sentence(k)) continue;
+    // (the name the code's own gives by convention, which asFigma gives it anyway, is the code's: nothing is taken)
+    if (name === sentence(k)) continue;
+    if (held.has(name)) continue;
     p.figma = name; held.add(name); JOINED.add(p);
   }
   return props;
+}
+
+/* The design name each prop answers to where the code's module says it (to-markup's `export const figma`, its `props` by
+   argument, read by codeFigma): a prop not yet named takes it, an enum (named by its values) and a swap (by the layers
+   it shows) left, as joinedNames leaves them, and a name another prop holds left too. Identity the code states, as Code
+   Connect's: the reading's declared, never assisted. Changes props in place; true where any was named. Tested by
+   test-from-code.mjs. */
+export function propNames(props, said = {}) {
+  const held = new Set(Object.values(props).flatMap((p) => [p.figma, p.showName, p.showName && `${p.showName} swap`, p.swapName]).filter(Boolean));
+  let named = false;
+  for (const p of Object.values(props)) {
+    const name = p.code && Object.hasOwn(said || {}, p.code) ? said[p.code] : null;
+    if (p.figma || p.type === 'enum' || p.type === 'swap' || typeof name !== 'string' || !name || held.has(name)) continue;
+    p.figma = name; held.add(name); JOINED.add(p); named = true;
+  }
+  return named;
 }
 
 /* A design boolean the mapping draws false by a text left empty (a card's status line, `False: { status: '' }`): the
@@ -4624,7 +4641,9 @@ async function main() {
       }
       });
       // and every other prop the mapping joins to a design prop of its kind: under the design's own name (isBold, ✏️ label),
-      // never one made up by convention for the code's
+      // never one made up by convention for the code's; first the names the code's own module says (self: the toolkit's
+      // markup labels each argument with its design prop, propNames), declared, and only the rest taken from the design
+      if (L.figmaOf && propNames(fromCode.props, (L.figmaOf(name) || {}).props)) declared.add('prop-names');
       A.take('joined-names', fromCode, () => {
       joinedNames(fromCode.props, figmaContract.props, (side.map || {}).props);
       });

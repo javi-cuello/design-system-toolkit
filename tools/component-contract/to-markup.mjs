@@ -1216,6 +1216,9 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   } else host = { tag, lead, attrs: hooks, spread: '...rest, ...host', children: t.children };
   const attrsSaid = own.filter((x) => x.attr).map((x) => `${t.n.attr(x.key)}${x.type === 'enum' ? ` (${x.values.map(str).join(' | ')}, default ${str(x.default)})` : ` ("true" | "false", default "${x.default}")`}`);
   const body = `dressed(parts, ${hOf(host, 1).trimStart()})`;
+  // the design prop each argument answers to, by the design's own name, as Code Connect states it: a yes-or-no, a text,
+  // a number or a slot (an enum is named by its values, a swap by the layers it swaps)
+  const answers = Object.fromEntries(t.props.filter((x) => ['boolean', 'string', 'number', 'value', 'node'].includes(x.type) && x.p && x.p.figma).map((x) => [x.name, x.p.figma]));
   return [`/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),
     `import { ${['h', 'dressed', ...['placed'].filter((f) => new RegExp(`\\b${f}\\(`).test(body))].join(', ')} } from '../dom.js';`,
     // (a variant that places a sibling of its own set calls this file's own function: no import of itself)
@@ -1230,8 +1233,8 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
     `  return ${body};`,
     `}`, '',
     // which design component it draws, by the design's own name and key: what a reading of the code names it, and an
-    // instance of it (from-code codeFigma, codeKeys)
-    `export const figma = ${str({ component: c.component, ...(c.figma && c.figma.key && { key: c.figma.key }) })};`, ''].join('\n');
+    // instance of it (from-code codeFigma, codeKeys), and each prop's (codeFigma's props, propNames)
+    `export const figma = ${str({ component: c.component, ...(c.figma && c.figma.key && { key: c.figma.key }), ...(Object.keys(answers).length && { props: answers }) })};`, ''].join('\n');
 }
 
 /* The one helper every component's markup is built with: an element, its attributes and its children, nothing parsed

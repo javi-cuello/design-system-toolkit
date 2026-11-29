@@ -117,6 +117,11 @@ const holder = { component: 'Row', props: {}, anatomy: { root: { kind: 'containe
 // the code (from-code's component) and never from the design it is compared with
 ok('a web component\'s module exports the design component it draws, by its exact name', /^export const figma = \{"component":"Pill"\};$/m.test(toElement(pill, 'pill', { naming: ELEMENT, library: { Pill: pill } })));
 ok('the module says the design component\'s key too, where the contract holds one', /^export const figma = \{"component":"Pill","key":"k1"\};$/m.test(toElement({ ...pill, figma: { key: 'k1' } }, 'pill', { naming: ELEMENT, library: { Pill: pill } })));
+// and the design prop each argument answers to, by the design's own name (from-code's propNames): a text and a yes-or-no,
+// never an enum or a swap
+{ const loz = { component: 'Lozenge', props: { label: { type: 'string', default: 'Label', figma: '✏️ label', sets: ['label'] }, isBold: { type: 'boolean', default: false, figma: 'isBold' }, ...pill.props }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'Label' }, icon: pill.anatomy.icon }, variants: [], folder: 'lozenge' };
+  ok('the module says each text\'s and yes-or-no\'s design prop by its argument, never an enum\'s or a swap\'s',
+    /^export const figma = \{"component":"Lozenge","props":\{"label":"✏️ label","isBold":"isBold"\}\};$/m.test(toElement(loz, 'lozenge', { naming: ELEMENT, library: { Lozenge: loz } }))); }
 ok('a placed component with a swap per size is given the one its size draws (xs: Icon (16))', /placed\(parts\["[^"]*"\], renderPill, \{ icon: "x"/.test(toElement(holder, 'row', { naming: ELEMENT, library: { Pill: pill, Row: holder } })));
 // two swaps each on its own layer (an Icon and an Icon (selected), the shown layer handed to the second when selected):
 // each stays its own prop, its default the component on the layer it drives, each layer drawing the one that drives it

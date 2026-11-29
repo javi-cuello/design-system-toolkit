@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys } from './from-code.mjs';
+import { MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
 import { sharedNames, discover } from '../tokens/build-tokens.mjs';
@@ -301,6 +301,27 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   const late = joinedNames({ glyph: { type: 'string', code: 'glyph' }, icon: { type: 'swap', code: 'icon', shows: ['icon'], default: 'x' } }, { g: { type: 'string', figma: 'Icon' } }, { g: 'glyph' });
   const lp = asFigma({ ...code, props: late, variants: [] }).contract.props, names = Object.values(lp).map((q) => q.figma);
   ok('asFigma never draws two props under one Figma name', new Set(names).size === names.length && lp.glyph.figma === 'Glyph');
+  // a design name the code's own name gives by convention is the code's: joinedNames takes nothing, and asFigma names it
+  // the same (a reading counted "Label text" on labelText as borrowed, 2026-11-29)
+  const own = joinedNames({ labelText: { type: 'string', code: 'labelText' } }, { labelText: { type: 'string', figma: 'Label text' } }, { labelText: 'labelText' });
+  const A = assistsOf(), tk = { props: { labelText: { type: 'string', code: 'labelText' } } };
+  A.take('joined-names', tk, () => joinedNames(tk.props, { labelText: { type: 'string', figma: 'Label text' } }, { labelText: 'labelText' }));
+  ok('joinedNames takes nothing where the design\'s name is the code\'s by convention; asFigma names it so',
+    !own.labelText.figma && !Object.keys(A.out()).length && asFigma({ ...code, props: own, variants: [] }).contract.props.labelText.figma === 'Label text');
+}
+
+{
+  // the toolkit's module says each argument's design prop (to-markup's `export const figma` props): read from the code,
+  // declared, so joinedNames has nothing left to take
+  const props = { label: { type: 'string', code: 'label' }, isBold: { type: 'boolean', default: false, code: 'isBold' }, size: { type: 'enum', values: ['s', 'm'], default: 's', code: 'size' }, icon: { type: 'swap', code: 'icon', shows: ['icon'], showName: 'Show icon' }, hasIcon: { type: 'boolean', default: false, code: 'hasIcon' }, extra: { type: 'boolean', default: false, code: 'extra' } };
+  const said = codeFigma('export const figma = {"component":"Lozenge","props":{"label":"✏️ label","isBold":"isBold","size":"Size","icon":"Icon","hasIcon":"Show icon"}};').props;
+  const named = propNames(props, said);
+  ok('propNames: a text and a yes-or-no take the names the code\'s module says; an enum, a swap, a name another prop holds and an unsaid prop are left',
+    named && props.label.figma === '✏️ label' && props.isBold.figma === 'isBold' && !props.size.figma && !props.icon.figma && !props.hasIcon.figma && !props.extra.figma);
+  const A = assistsOf();
+  A.take('joined-names', { props }, () => joinedNames(props, { label: { type: 'string', figma: '✏️ label' }, bold: { type: 'boolean', figma: 'isBold' } }, { label: 'label', bold: 'isBold' }));
+  ok('propNames: what the module said leaves joinedNames nothing to take from the design', !Object.keys(A.out()).length);
+  ok('propNames: a module that says no props names none', propNames({ x: { type: 'string', code: 'x' } }, undefined) === false && propNames({ x: { type: 'string', code: 'toString' } }, {}) === false);
 }
 
 ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a full round of 60, 10% a corner of 12',
