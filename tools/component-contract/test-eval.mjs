@@ -1072,15 +1072,16 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
   // --browser reads through from-code itself: one that cannot read the project is said failed, never an older reading as current
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-browser-')), ph = path.join(root, 'acme', 'figma-design-system');
   fs.mkdirSync(path.join(ph, 'snapshot', 'components', 'tag'), { recursive: true });
-  fs.writeFileSync(path.join(ph, 'snapshot', 'components', 'tag', 'contract.json'), JSON.stringify(c));
+  for (const f of ['tag', 'tab', 'tip']) { fs.mkdirSync(path.join(ph, 'snapshot', 'components', f), { recursive: true }); fs.writeFileSync(path.join(ph, 'snapshot', 'components', f, 'contract.json'), JSON.stringify({ ...c, component: f })); }
   fs.writeFileSync(path.join(ph, 'design-system-context.md'), '# acme\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n{ "libraries": {} }\n```\n');
   const was = { root: process.env.TOOLKIT_PROJECTS_ROOT, lock: process.env.TOOLKIT_LOCK_DIR }, log = console.log, said = [];
   process.env.TOOLKIT_PROJECTS_ROOT = root; process.env.TOOLKIT_LOCK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-browser-lock-'));
   try {
     const at = createRequire(import.meta.url)('../snapshot/projects.cjs').layout(null, 'acme');
-    console.log = (l) => said.push(l); await readSelf(at, 'acme', ['tag'], false, { browser: true }); console.log = log;
+    console.log = (l) => said.push(l); await readSelf(at, 'acme', ['tag', 'tab', 'tip'], false, { browser: true }); console.log = log;
     ok('--browser runs from-code on the project\'s code; a read that fails is said, and measure says the leg was not read, with why',
-      /^tag: not read — /.test(said[0] || '') && /its read failed \(/.test(measure(at).legs.browser.tag.skipped || ''), said.join('\n'));
+      said.some((l) => /^tag: not read — /.test(l)) && /its read failed \(/.test(measure(at).legs.browser.tag.skipped || ''), said.join('\n'));
+    ok('a component the code cannot be read for as mapped (from-code refuses it) is a finding, never one of three failures that stop the run', said.filter((l) => /not read/.test(l)).length === 3 && !said.some((l) => /stopped/.test(l)), said.join('\n'));
   } finally { console.log = log; process.exitCode = 0; for (const [k, v] of [['TOOLKIT_PROJECTS_ROOT', was.root], ['TOOLKIT_LOCK_DIR', was.lock]]) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 }
 console.log(`${n} passed`);

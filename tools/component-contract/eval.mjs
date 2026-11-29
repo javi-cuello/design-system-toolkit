@@ -1121,7 +1121,9 @@ export async function readSelf(where, label, only, second = false, { changed = f
         process.exitCode = 1;
         // (said in taken, so measure reports it rather than an older reading's file as current)
         noteTaken(where.projectDir, leg, folder, second ? ((() => { try { return JSON.parse(firstOf(folder)).asFigma; } catch { return null; } })() || contract) : contract, false, { failed: last.slice(0, 300) || 'no output' });
-        if (++fails >= 3 && !stopped) { stopped = true; console.log('three failures in a row: stopped'); }
+        // (on the browser leg a component its code cannot be read for as mapped, from-code's refusal, exit 2, is a finding
+        // said beside it, never a broken run: no story named for it, a story that draws none of it)
+        if (!(browser && e.code === 2) && ++fails >= 3 && !stopped) { stopped = true; console.log('three failures in a row: stopped'); }
       }
       done();
     });
