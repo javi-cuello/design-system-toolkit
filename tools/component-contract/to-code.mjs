@@ -921,9 +921,9 @@ function hostOf(a, id, sample = false) {
 
 /* Whether an icon inside a held component is one that component draws open (another library's, whose glyph it paints as
    a box: layers.mjs foreignOpened over the library `mains` keeps, heldOf); and the host a layer is that component's own
-   part of: the held one above such an icon, else hostOf's. */
-const openedAt = (a, icon, mains) => { const h = hostOf(a, icon), m = h && mains && mains.library && mains(a[h].component, a[h].key); return !!m && foreignOpened(m, mains.library).has(icon.slice(h.length + 1)); };
-const hostThrough = (a, id, mains) => { const near = hostOf(a, id); return near && openedAt(a, near, mains) ? hostOf(a, near) : near; };
+   part of: the held one above such an icon, else hostOf's. `sample`: through a slot's sample too, as hostOf. */
+const openedAt = (a, icon, mains, sample = false) => { const h = hostOf(a, icon, sample), m = h && mains && mains.library && mains(a[h].component, a[h].key); return !!m && foreignOpened(m, mains.library).has(icon.slice(h.length + 1)); };
+const hostThrough = (a, id, mains, sample = false) => { const near = hostOf(a, id, sample); return near && openedAt(a, near, mains, sample) ? hostOf(a, near, sample) : near; };
 /* Every layer any combination records, as chain names it: the base's, else the first variant's that adds it (findAdded). */
 const allOf = (c) => Object.assign({}, ...[...(c.variants || [])].reverse().map((v) => v.add || {}), c.anatomy);
 /* A part turned a quarter, either way, in some combination, in its parent's flow, that this component draws itself (not a
@@ -1060,7 +1060,7 @@ function everInside(c, id, mains) {
   if (memo.has(id)) return memo.get(id);
   const ps = new Set(), d = variantDefaults(c), B = expand(c, d);
   for (const when of [d, ...(c.variants || []).filter((v) => (v.add || {})[id] || Object.keys(v.set || {}).some((k) => k.startsWith(`${id}.`))).map((v) => ({ ...d, ...v.when }))]) {
-    const a = expand(c, when), host = a[id] && hostThrough(a, id, mains), m = host && a[host].component && mains(a[host].component, a[host].key);
+    const a = expand(c, when), host = a[id] && hostThrough(a, id, mains, true), m = host && a[host].component && mains(a[host].component, a[host].key);
     const over = m && overrideOf(a, host, id.slice(host.length + 1), m, mains, B, c);
     if (over) for (const [p, v] of over.mine) if (over.theirs.get(p) !== v) ps.add(p);
     // (and what it takes away, unset there: a fixed size unsets the fill's flex, which a later fill says again)
@@ -1219,9 +1219,11 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       }
       // (a layer of an icon its held component draws open is that component's own part, the icon a frame of it: hostThrough;
       // its glyph's colour written there too, beside the icon's color above, which the glyph's box does not take)
-      const host = hostThrough(a, id, mains), m = host && a[host].component && mains(a[host].component, a[host].key);
+      // (and one inside a held component this one draws in its own slot's sample, a rail's items: the sample is this
+      // component's own drawing, so an override the design keeps there is written, reached as sampleSelector maps it)
+      const host = hostThrough(a, id, mains, true), m = host && a[host].component && mains(a[host].component, a[host].key);
       // (inside one placed inside another: the inner one is reached as the outer one's own part, or not at all)
-      if (!m || (hostOf(a, host) && !hostIn(c, host, mains))) continue;
+      if (!m || (hostOf(a, host, true) && !hostIn(c, host, mains, false, true))) continue;
       const rel = id.slice(host.length + 1);
       // the selector names the part by the component the instance places in its base (chain): a variant that places
       // another there is said, not written under the first one's names

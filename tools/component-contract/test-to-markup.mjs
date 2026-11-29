@@ -794,7 +794,15 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
     'list/items': { kind: 'slot', parent: 'list', order: 0 }, 'list/items/avatar': { kind: 'instance', parent: 'list/items', component: 'Avatar', order: 0 }, 'list/items/avatar/disc': { kind: 'graphic', parent: 'list/items/avatar', order: 0 } }, variants: [] };
   const lib2 = { Avatar: lib.Avatar, List: { ...list, folder: 'list' }, Page: { ...page, folder: 'page' } };
   ok('…never one inside a placed component a placed instance\'s slot holds: that stays its fill\'s',
-    sampleSelector(page, namer('page', ELEMENT), 'list/items/avatar/disc', (n) => lib2[n] || null, lib2) === null && sampleSelector(card, namer('card', ELEMENT), 'content/row/avatar/disc', (n) => lib[n] || null, lib) !== null); }
+    sampleSelector(page, namer('page', ELEMENT), 'list/items/avatar/disc', (n) => lib2[n] || null, lib2) === null && sampleSelector(card, namer('card', ELEMENT), 'content/row/avatar/disc', (n) => lib[n] || null, lib) !== null);
+  // (and an override the design keeps there, the sample being this component's own drawing, is written on that part as
+  // it is mapped: a rail's items, an icon clipped in its nav item, read back where the sheet said nothing, 2026-11-29;
+  // never one in a placed instance's slot, its fill's)
+  const clip = (c, id) => ({ ...c, anatomy: { ...c.anatomy, [id]: { ...c.anatomy[id], overflow: 'hidden' } } });
+  const cardCss = toCss(clip(card, 'content/row/avatar/disc'), 'card', { naming: ELEMENT, library: lib });
+  const pageCss = toCss(clip(page, 'list/items/avatar/disc'), 'page', { naming: ELEMENT, library: lib2 });
+  ok('…and an override the design keeps on such a part is written there; one in a placed instance\'s slot is not',
+    /\[data-part="avatar"\] > \[data-part="disc"\] \{\s*overflow: hidden;/.test(cardCss) && !/overflow/.test(pageCss), cardCss + pageCss); }
 // whether a placed component is held is one question, asked of the library the markup is given, by the markup and the
 // sheet alike: never the sheet's own lookup, which is case-blind and holds no name two contracts share. Two contracts of
 // one name (the library keeps one) and two names that differ only in case each read the same on both sides
