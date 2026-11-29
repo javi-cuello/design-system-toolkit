@@ -648,7 +648,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 }
 { // the names keyed as the build keys them, and shared across every collection the tokens read, another library's too
   const DTCG = createRequire(import.meta.url)("../../../tools/tokens/dtcg.js");
-  const names = ["Pill Edge", "pill-edge", "Colour/textStrong", "Spacing/-1", "a - b/c", "🌮 Weight/Bold", "x.y/Z_2"];
+  const names = ["Pill Edge", "pill-edge", "Colour/textStrong", "Spacing/-1", "a - b/c", "🌮 Weight/Bold", "⛔️ Old/1️⃣", "x.y/Z_2", "رنگ/اصلی", "Größe/Klein", "色/主要"];
   ok("a name's key is the build's (dtcg.js pathFor, less the collection)", names.every((x) => nameKey(x) === DTCG.pathFor("", x).slice(1).join(".")));
   const shared = sharedOf({ Theme: { values: { Light: { "pill-edge": "#000" }, Dark: { "pill-edge": "#fff", Only: 1 } } }, Lib: { remote: true, values: { Value: { "Pill Edge": "#f00", Other: 2 } } } });
   ok("…and a name two collections the tokens hold share, a remote one's too, is shared; one only one holds is not", JSON.stringify([...shared]) === JSON.stringify(["pill-edge"]));

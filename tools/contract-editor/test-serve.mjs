@@ -64,7 +64,7 @@ try {
     ok('and served, in the page\'s scheme; a name it did not list, or a path, is not', JSON.stringify([await png('file=tag'), await png('file=tag&dark=1'), (await png('file=other'))[0], (await png('file=..%2Ftokens'))[0]]) === '[[200,"light"],[200,"dark"],404,404]');
     const layers = await fetch(url + '/component-contract/layers.mjs');
     ok('the module that draws a variant is served to the page as script; the folder\'s other files are not', layers.status === 200 && /javascript/.test(layers.headers.get('content-type')) && /export function expand/.test(await layers.text())
-      && (await fetch(url + '/component-contract/derive.cjs')).status === 404);
+      && (await fetch(url + '/component-contract/derive.cjs')).status === 404 && (await fetch(url + '/shared/slug.mjs')).status === 200);
     ok('nothing to draw into or read code from', facts.toFigma === false && facts.hasCode === false);
     const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ action: 'push-figma', label: 'snapshot', contract: { component: 'Tag' }, into: 'abcdefghij12' }) });
     ok('Push to Figma is refused for it', r.status === 400 && /--project/.test((await r.json()).output));

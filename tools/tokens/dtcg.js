@@ -34,11 +34,7 @@
     var s = String(name).trim();
     var negative = /^-\s*(?=[0-9])/.test(s);
     if (negative) s = s.replace(/^-\s*/, '');
-    var out = s
-      .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
+    var out = require('../shared/slug.mjs').slug(s, { camel: true });
     return negative ? 'minus-' + out : out;
   }
 
@@ -90,7 +86,7 @@
     // first version of this check flagged them and returned 42 hits on a
     // 565-variable library, which is the shape of a broken detector rather
     // than a finding: the real answer was two.
-    return /[^A-Za-z0-9 -]/.test(s);                // punctuation dropped or collapsed
+    return /[^\p{L}\p{M}\p{N} -]/u.test(s);          // punctuation dropped or collapsed (a letter of any script is kept)
   }
 
   function renamedSegments(figmaName) {

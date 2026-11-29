@@ -107,7 +107,7 @@ function resolve(spec) {
 }
 
 /** The one slug that names a component's folder — the receiver writes by it. */
-const slug = (s) => String(s).toLowerCase().replace(/^_/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const slug = (s) => require('../shared/slug.mjs').slug(s);
 
 /*
  * One way to name a layer, for everything that walks a Figma tree.

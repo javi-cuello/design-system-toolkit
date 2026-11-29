@@ -1108,14 +1108,13 @@ async function main() {
   const { where, ctx, lib, libKey, repo, dir, map, tokens, value, textStyle, effectOf, out, page, show, tab } = opened;
   fs.mkdirSync(dir, { recursive: true });
 
-  // the library's tokens by value, and how often its contracts name each, for naming what code drew
-  const { designTokenFor, usageIn, tokenTable: tableOf, offerFor } = await import('../component-contract/from-code.mjs');
+  // the library's tokens by value, and the groups its contracts use, for naming what code drew
+  const { designTokenFor, tokenTable: tableOf, offerFor } = await import('../component-contract/from-code.mjs');
   const tokenTable = tableOf(tokens, map.mode);
   // the official contracts (component-contract's official.mjs): Figma's readings, or the project's own
   const { contracts: officialContracts } = await import('../component-contract/official.mjs');
   const official = new Map(officialContracts(where).map((x) => [x.folder, x.contract]));
   const allContracts = [...official.values()];
-  const tokenUsage = usageIn(allContracts);
   const offered = offerFor(allContracts);
 
   // every component of the library that states this code, that its framework names and their Storybook has a
@@ -1266,7 +1265,7 @@ async function main() {
         const kinds = g.field === 'color' && el.kind === 'graphic' ? ['icon'] : FIELD_KIND[g.field] || (/^padding|^gap$/.test(g.field) ? ['space'] : []);
         // looked up and none found is said (an empty list), never left looking like a value nobody checked;
         // each combination's own too, for the dialog
-        const named = (got) => { for (const kind of kinds) { const t = designTokenFor(kind, got, tokenTable, tokenUsage, null, null, offered); if (t.token) return [t.token, ...(t.tie || [])]; } return []; };
+        const named = (got) => { for (const kind of kinds) { const t = designTokenFor(kind, got, tokenTable, null, null, offered); if (t.token || t.tie) return t.token ? [t.token] : t.tie; } return []; };
         // a width of 0 is no border at all: nothing to name
         g.gotTokens = g.field === 'border-width' && g.seen[0].got === 0 ? undefined : kinds.length ? named(g.seen[0].got) : null;
         if (kinds.length) for (const x of g.seen) { const t = named(x.got); if (t.length) x.gotToken = t[0]; }

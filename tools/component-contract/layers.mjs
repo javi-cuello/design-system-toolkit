@@ -4,6 +4,7 @@
  * (derive.cjs, which requires it) and the contract editor's page alike, so
  * the editor never draws a variant otherwise than the contract says.
  */
+import { slug } from '../shared/slug.mjs';
 
 /*
  * Each prop's default, as the props that choose a variant: a text prop's
@@ -244,7 +245,7 @@ export function valueIds(list) {
   const seen = new Map();
   return spelled.map((x) => { if (count(spelled, x) === 1) return x; const n = (seen.get(x) || 0) + 1; seen.set(x, n); return n === 1 ? x : `${x}-${n}`; });
 }
-export const kebab = (s) => String(s).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export const kebab = (s) => slug(s);
 export const sentence = (k) => { const w = String(k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([a-zA-Z])(\d)/g, '$1 $2').toLowerCase(); return w ? w[0].toUpperCase() + w.slice(1) : w; };
 
 /* A part's name as its id says it: content/showIconIcon is "Show icon icon", a repeat's number dropped. A part whose

@@ -56,6 +56,7 @@ const PLACE_CSS = ['position', 'inset', 'inset-inline-start', 'inset-inline-end'
 // what a size and a layout are read from: the element's own declarations and its parent's
 const SIZING_CSS = ['display', 'flex-direction', 'flex-wrap', 'justify-content', 'align-items', 'align-self', 'justify-self', 'justify-items', 'flex', 'flex-grow', 'flex-basis', 'inline-size', 'width', 'block-size', 'height'];
 import { variantValues } from '../shared/names.js';
+import { slug } from '../shared/slug.mjs';
 import { compareNames, writeReport, byCodePoint } from '../shared/output.mjs';
 
 import { realpathSync } from 'node:fs';
@@ -808,9 +809,9 @@ export function offerFor(contracts) {
    custom properties its value came through, authoredVars) where it holds
    that value, whatever the field offers; else among the tokens the field
    offers (`offered`, offerFor; a field nothing is known of names none; no
-   `offered`, every token) the one the library's contracts use most; `tie` lists the rest that hold it too, and `more` says several
-   held it, so the code's own words are worth reading. */
-export function designTokenFor(kind, value, table, usage, under = null, judge = null, offered = null, vars = null) {
+   `offered`, every token) the one that holds it; several, none named and the value kept, `tie` listing them all and `more`
+   saying so, so the code's own words are worth reading. */
+export function designTokenFor(kind, value, table, under = null, judge = null, offered = null, vars = null) {
   const colour = ['background', 'text', 'icon', 'stroke'].includes(kind);
   const list = table.map(([name, v, scopes]) => ({ name, value: v, ...(scopes && { scopes }) }));
   // the tokens the kind's fields offer. Where nothing is known of them (no scopes recorded, and the library
@@ -838,29 +839,30 @@ export function designTokenFor(kind, value, table, usage, under = null, judge = 
     // the outermost name first: the token the code wrote, before the primitive it aliases
     for (const v of vars) { const said = hits.find((h) => writtenAs(v, h[0], h[3])); if (said) return { token: said[0] }; }
   }
-  hits.sort((a, b) => (usage[b[0]] || 0) - (usage[a[0]] || 0) || compareNames(a[0], b[0]));
-  const top = usage[hits[0][0]] || 0;
-  const tie = hits.slice(1).filter(([n]) => (usage[n] || 0) === top).map(([n]) => n);
-  return { token: hits[0][0], ...(tie.length && { tie }), ...(hits.length > 1 && { more: true }) };
+  // several hold it and the code's words name none: a tie, reported with every token in it and the value kept, never
+  // broken by how often the library uses each (the most used is not the one this code meant)
+  if (hits.length > 1) return { value, tie: hits.map(([n]) => n).sort(compareNames), more: true };
+  return { token: hits[0][0] };
 }
 
 /* Whether a custom property is a token's: the name the toolkit's own code
    gives it (tools/tokens/names.mjs cssName), or one that ends in the token's
-   words (`--ds-color-background-primary` for Color/Background/Primary). */
-const fold = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+   words, whole (`--ds-color-background-primary` for Color/Background/Primary; never `--xprimary` for Primary). */
+const nameWords = (s) => slug(s, { camel: true }).split('-').filter(Boolean);
 export function writtenAs(custom, token, collection = '') {
   if (custom === cssName(collection || '', token)) return true;
-  const t = fold(token);
-  return t.length > 2 && fold(custom).endsWith(t);
+  const t = nameWords(token), c = nameWords(custom);
+  return t.join('').length > 2 && t.length <= c.length && t.every((w, i) => w === c[c.length - t.length + i]);
 }
 
-export function styleFor(t, styles, usage) {
-  const hits = styles.filter((s) => s.size === t.size && Math.abs(s.size * s.lineHeight - t.lineHeight) < 0.6 && String(s.weight).replace(/\s/g, '').toLowerCase() === t.weight);
-  if (!hits.length) return { value: typeValue(t) };
-  hits.sort((a, b) => (usage[b.name] || 0) - (usage[a.name] || 0) || compareNames(a.name, b.name));
-  const top = usage[hits[0].name] || 0;
-  const tie = hits.slice(1).filter((s) => (usage[s.name] || 0) === top).map((s) => s.name);
-  return { token: hits[0].name, ...(tie.length && { tie }) };
+/* The text style a text's type is: the one of its family, size, line height and weight (a family either side does not
+   record, a remote style's, narrows nothing); several such, a tie, reported with each and the values kept, never one
+   picked by how often the library uses it. */
+export function styleFor(t, styles) {
+  const fam = (f) => String(f || '').replace(/["']/g, '').trim().toLowerCase();
+  const hits = styles.filter((s) => s.size === t.size && Math.abs(s.size * s.lineHeight - t.lineHeight) < 0.6 && String(s.weight).replace(/\s/g, '').toLowerCase() === t.weight && (!fam(s.family) || !fam(t.family) || fam(s.family) === fam(t.family)));
+  if (hits.length !== 1) return { value: typeValue(t), ...(hits.length && { tie: hits.map((s) => s.name).sort(compareNames) }) };
+  return { token: hits[0].name };
 }
 
 /* What the page reads of a text's type: its computed values, and what a text with no style says beside them (spacing,
@@ -885,9 +887,9 @@ export function textTypeOf(n, s, WEIGHT) {
    toolkit's own rendering wrote them so) with the spacing, case and decoration beside them (rules.mjs, as css.mjs
    writes them). A text matched to a style by size, line height and weight reads as that style alone; what the design
    says of the layer takes nothing out. `fields` is the element's; `pick` how a style was chosen. */
-export function typedText(t, { styles = [], usage = {}, raw = false } = {}) {
+export function typedText(t, { styles = [], raw = false } = {}) {
   const type = { ...t, family: firstFamily(t.family) }, own = t.own || {};
-  const pick = raw ? { value: typeValue(type) } : styleFor(type, styles, usage);
+  const pick = raw ? { value: typeValue(type) } : styleFor(type, styles);
   const fields = { typography: pick.token ?? pick.value };
   if (!pick.token) {
     const ls = spacingFromCss(own['letter-spacing']), tc = textFromCss(CASE_ROWS, own), td = textFromCss(DECORATION_ROWS, own);
@@ -896,14 +898,6 @@ export function typedText(t, { styles = [], usage = {}, raw = false } = {}) {
     if (td) fields.textDecoration = td;
   }
   return { pick, fields };
-}
-
-/* How often each token and text style is named across a library's contracts. */
-export function usageIn(contracts) {
-  const n = {};
-  const visit = (v) => { if (typeof v === 'string') n[v] = (n[v] || 0) + 1; else if (v && typeof v === 'object') Object.values(v).forEach(visit); };
-  for (const c of contracts) { visit(c.anatomy); visit(c.variants); }
-  return n;
 }
 
 /* A value the code draws as the design does, written raw or left unset (a 0 padding, no radius), takes the design's
@@ -1014,9 +1008,13 @@ export function emptiedArgs(args, props, { words = false } = {}) {
    mapping and still fails. Tested by test-from-code.mjs. */
 export function stateHidden(err, asked, props, pseudoOf = {}, rest = 'rest') {
   return /^state selector matched no element/.test(String(err && err.message)) && !!asked.__state && asked.__state !== rest
-    && /focus/.test((pseudoOf[asked.__state] || {}).pseudo || asked.__state)
+    && forcedFocus(pseudoOf, asked.__state)
     && Object.values(props).some((p) => p.emptied !== undefined && asked[p.code] === false);
 }
+/* Whether a render's state is drawn focused: the pseudo-class it is forced with is a focus one (`pseudoOf`, the mapping's
+   or the settings'), and nothing else, not the state's name, an arg's value or the element it is forced on. Tested by
+   test-from-code.mjs. */
+export const forcedFocus = (pseudoOf, state) => /focus/.test(String(((pseudoOf || {})[state] || {}).pseudo || ''));
 /* The element a state selector names, its last compound. Tested by test-from-code.mjs. */
 export function subjectOf(selector) {
   const s = String(selector).trim();
@@ -2808,7 +2806,6 @@ async function main() {
   // the token table, in the mode the code is compared in, and what the library's own contracts use
   const table = tokenTable(L.tokens, L.mode);
   const contracts = [...official.values()];
-  const usage = usageIn(contracts);
   const offered = offerFor(contracts);
   // the library's fullest radius: the largest the radius field offers
   const tokenList = table.map(([n, v, sc]) => ({ name: n, value: v, ...(sc && { scopes: sc }) }));
@@ -2987,9 +2984,9 @@ async function main() {
       }
       // whether this combination is drawn focused (a forced :focus or :focus-visible): only there is an outline a focus
       // ring, as to-code writes one (ringOf) and code shows one; at any other state it is the box's own stroke (css.mjs
-      // draws a centred or outside stroke as a solid outline)
-      // (or drawn so by an arg: a state the code takes as a prop, focus among its values)
-      const focused = /focus/.test(JSON.stringify((L.pseudoOf || {})[args.__state] || '')) || Object.entries(args).some(([k, v]) => typeof v === 'string' && /focus/i.test(v) && !Object.values(props).some((p) => p.emptied !== undefined && p.code === k));
+      // draws a centred or outside stroke as a solid outline). Read from the forced state alone (forcedFocus), never from an
+      // arg whose value says "focus": a word is no proof the code drew a ring
+      const focused = forcedFocus(L.pseudoOf, args.__state);
       const room = roomOf(asked);
       // the design at the combination read, expanded once where a part asks it
       let here = null;
@@ -3599,14 +3596,14 @@ async function main() {
         const dirs = new Map();
         const rtlOf = async (at) => { if (!dirs.has(at)) dirs.set(at, await call(L.tab, ([q]) => { const n = document.querySelector(q); return !!n && getComputedStyle(n).direction === 'rtl'; }, [at])); return dirs.get(at); };
         const varsOf = async (at, p) => (shorthandOf(p) ? authoredSideVars(L.tab, at, p, await rtlOf(at), styles) : authoredVars(L.tab, at, p, styles));
-        for (const p of css) { const [prop, part] = p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const vars = part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? ((insetStrokeVars(await authoredValue(L.tab, at, prop, styles), { outside: /-out$/.test(part) }) || {})[part.replace(/-out$/, '')] || []) : await varsOf(at, p); if (vars.length) { const got = designTokenFor(kind, v, table, usage, under, judge, offered, vars), col = (table.find((t) => t[0] === got.token) || [])[3] || ''; if (got.token && vars.some((x) => x === cssName(col, got.token) || writtenAs(x, got.token, col))) { r = got; break; } } }
+        for (const p of css) { const [prop, part] = p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const vars = part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? ((insetStrokeVars(await authoredValue(L.tab, at, prop, styles), { outside: /-out$/.test(part) }) || {})[part.replace(/-out$/, '')] || []) : await varsOf(at, p); if (vars.length) { const got = designTokenFor(kind, v, table, under, judge, offered, vars), col = (table.find((t) => t[0] === got.token) || [])[3] || ''; if (got.token && vars.some((x) => x === cssName(col, got.token) || writtenAs(x, got.token, col))) { r = got; break; } } }
         // (the toolkit's own rendering names every token it draws with, var() for var(): a value it wrote raw is the design's
         // raw value, never a token guessed by value, which a project's compiled code may need)
         // (unless nothing was offered to name a var by: a focus ring's corner, which to-code writes as a calc() of one)
         if (!r && (!guess || (self && css.length))) return ['background', 'text', 'icon', 'stroke'].includes(kind) ? asRgba(v) : v;
         // a bare 0 is no token by value (Spacing/0 and a raw 0 look alike): zeroTokens gives it the design's where it binds one
         if (!r && (kind === 'space' || kind === 'radius') && parseFloat(v) === 0) return 0;
-        if (!r) r = designTokenFor(kind, v, table, usage, under, judge, offered);
+        if (!r) r = designTokenFor(kind, v, table, under, judge, offered);
         if (r.tie) ties.push({ at, token: r.token, tie: r.tie });
         return r.token ?? (['background', 'text', 'icon', 'stroke'].includes(kind) ? asRgba(r.value) : r.value);
       };
@@ -3831,7 +3828,7 @@ async function main() {
           // (the toolkit's own rendering writes a style's fields var() for var(): a size it wrote raw is the design's own
           // values, never a style that happens to share them, as a raw colour is never a token guessed by value)
           const raw = self && /^\s*-?[\d.]+(px|rem)\s*$/.test(String(await authoredWidth(L.tab, sel, 'font-size', { raw: true, cache: styles }) || ''));
-          const { pick, fields } = typedText(x.type, { styles: L.tokens.textStyles || [], usage, raw });
+          const { pick, fields } = typedText(x.type, { styles: L.tokens.textStyles || [], raw });
           if (pick.tie) ties.push({ at: `${id}.typography`, token: pick.token, tie: pick.tie });
           Object.assign(x, fields); delete x.type;
         }

@@ -40,7 +40,6 @@ const { valueOf } = require('../snapshot/tokens.cjs');
 const { slug } = require('../snapshot/spec.cjs');
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
-const kebab = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 // The custom property a token becomes, named by the token build (tools/tokens/names.mjs), for a builder's hint: by the
 // collection the layer records (snapshot 0.96.0) where the build writes the name per collection (`prefixed`,
 // names.mjs prefixedIn); one it records none for is said so, never given the bare name the build does not write.
@@ -744,9 +743,9 @@ export function assertionsFor(at, ctx) {
         /* whether the design draws the glyph at all (a boolean can hide it):
            only a swap it does not draw is left unjudged when the page has
            none, where every missing glyph was (review 2026-10-02 round 3, S7) */
-        const glyph = kebab(value);
-        const drawn = (function has(n) { return (n.children || []).some((c) => (c.type === 'INSTANCE' && c.instanceOf && kebab(nameOf(c.instanceOf, (x) => kebab(x) === glyph)) === glyph) || has(c)); })(node);
-        if (P.swap) add('swap', `-swap:${kebab(key)}`, glyph, key, { tag: P.swap, drawn });
+        const glyph = slug(value);
+        const drawn = (function has(n) { return (n.children || []).some((c) => (c.type === 'INSTANCE' && c.instanceOf && slug(nameOf(c.instanceOf, (x) => slug(x) === glyph)) === glyph) || has(c)); })(node);
+        if (P.swap) add('swap', `-swap:${slug(key)}`, glyph, key, { tag: P.swap, drawn });
         continue;
       }
       /* `skip` names a prop everywhere, or one component's prop as

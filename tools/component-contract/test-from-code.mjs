@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, usageIn, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes } from './from-code.mjs';
+import { MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
 import { sharedNames, discover } from '../tokens/build-tokens.mjs';
@@ -110,21 +110,21 @@ const table = [['Color/Background/Neutral/secondary', '#eeeeee'], ['Color/Backgr
 const offered = offerFor([{ anatomy: { box: { kind: 'container', background: 'Color/Background/Neutral/secondary', radius: 'Corner radius/8', layout: { gap: 'Spacing/8' }, border: { color: 'Color/Stroke/x', width: 'Stroke/1' } },
   label: { kind: 'text', color: 'Color/Text/Feedback/Danger/primary' }, glyph: { kind: 'graphic', background: 'Color/Icon/Feedback/Danger/primary' } } }]);
 ok('a value takes the token its field offers that holds it: a background among the library\'s backgrounds, a gap among its spacings, never a radius of the same number',
-  designTokenFor('background', 'rgb(238, 238, 238)', table, {}, null, null, offered).token === 'Color/Background/Neutral/secondary'
-  && designTokenFor('space', 8, table, {}, null, null, offered).token === 'Spacing/8' && designTokenFor('radius', 8, table, {}, null, null, offered).token === 'Corner radius/8'
-  && designTokenFor('text', '#5e0007', table, {}, null, null, offered).token === 'Color/Text/Feedback/Danger/primary' && designTokenFor('space', 7, table, {}, null, null, offered).value === 7);
+  designTokenFor('background', 'rgb(238, 238, 238)', table, null, null, offered).token === 'Color/Background/Neutral/secondary'
+  && designTokenFor('space', 8, table, null, null, offered).token === 'Spacing/8' && designTokenFor('radius', 8, table, null, null, offered).token === 'Corner radius/8'
+  && designTokenFor('text', '#5e0007', table, null, null, offered).token === 'Color/Text/Feedback/Danger/primary' && designTokenFor('space', 7, table, null, null, offered).value === 7);
 { const gap = [['Link/gap', 4.800000190734863, null, 'Link', [4.199999809265137, 4.800000190734863]], ['Link/gapWide', 4.809999942779541, null, 'Link']];
   const both = [cssName('Link', 'Link/gapWide'), cssName('Link', 'Link/gap')];
   ok('the token the code wrote holds the value read to two decimals: Figma\'s 4.800000190734863 is the 4.8 read back, 4.9 is not; of two the code wrote, 4.8 is the one that holds it, never the 4.81 beside it',
-    designTokenFor('space', 4.8, gap, {}, null, null, null, [cssName('Link', 'Link/gap')]).token === 'Link/gap'
-    && designTokenFor('space', 4.9, gap, {}, null, null, () => null, [cssName('Link', 'Link/gap')]).token === undefined
-    && designTokenFor('space', 4.8, gap, {}, null, null, null, both).token === 'Link/gap' && designTokenFor('space', 4.81, gap, {}, null, null, null, both).token === 'Link/gapWide'); }
+    designTokenFor('space', 4.8, gap, null, null, null, [cssName('Link', 'Link/gap')]).token === 'Link/gap'
+    && designTokenFor('space', 4.9, gap, null, null, () => null, [cssName('Link', 'Link/gap')]).token === undefined
+    && designTokenFor('space', 4.8, gap, null, null, null, both).token === 'Link/gap' && designTokenFor('space', 4.81, gap, null, null, null, both).token === 'Link/gapWide'); }
 ok('the token the code wrote wins over the field\'s guess, where it holds the value: a dot painted with an icon token is not given the palette colour the background field offers',
   (() => { const t = [['Palette/Red/10', '#c00', ['ALL_SCOPES'], 'Primitives'], ['Colour/Icon/Feedback/Danger/strong', '#c00', ['SHAPE_FILL'], 'Semantic']];
     const off = offerFor([['Palette/Red/10', '#c00', ['FRAME_FILL']]]);
-    return designTokenFor('background', '#c00', t, {}, null, null, null, ['--colour-icon-feedback-danger-strong']).token === 'Colour/Icon/Feedback/Danger/strong'
-      && designTokenFor('background', '#c00', t, {}, null, null, null, ['--some-other-thing']).token !== undefined
-      && designTokenFor('background', '#0c0', t, {}, null, null, null, ['--colour-icon-feedback-danger-strong']).token === undefined; })());
+    return designTokenFor('background', '#c00', t, null, null, null, ['--colour-icon-feedback-danger-strong']).token === 'Colour/Icon/Feedback/Danger/strong'
+      && designTokenFor('background', '#c00', t, null, null, null, ['--some-other-thing']).tie.length === 2
+      && designTokenFor('background', '#0c0', t, null, null, null, ['--colour-icon-feedback-danger-strong']).token === undefined; })());
 // 2026-11-28: two libraries' collections holding one name at other values are written with their collection (the token
 // build's sharedNames, from a real build of this snapshot): the property the sheet writes for each names the token, at the
 // value of the collection it was written from, and not at the other's
@@ -136,9 +136,9 @@ ok('the token the code wrote wins over the field\'s guess, where it holds the va
   writeDtcg(t, dir);
   const { kept } = sharedNames(discover(dir)), prop = (c) => tokenProperty('border/default', c, kept, slugsOf(t)).css, tt = tokenTable(t, 'Light');
   ok('a property the build writes with its collection reads back as its token, at its own collection\'s value',
-    prop('Theme') === '--theme-border-default' && designTokenFor('stroke', 'rgba(11, 18, 40, 0.14)', tt, {}, null, null, null, [prop('Theme')]).token === 'border/default'
-    && designTokenFor('stroke', 'rgba(9, 30, 66, 0.14)', tt, {}, null, null, null, [prop('Legacy')]).token === 'border/default'
-    && designTokenFor('stroke', 'rgba(11, 18, 14, 0.14)', tt, {}, null, null, () => null, [prop('Theme')]).token === undefined); }
+    prop('Theme') === '--theme-border-default' && designTokenFor('stroke', 'rgba(11, 18, 40, 0.14)', tt, null, null, null, [prop('Theme')]).token === 'border/default'
+    && designTokenFor('stroke', 'rgba(9, 30, 66, 0.14)', tt, null, null, null, [prop('Legacy')]).token === 'border/default'
+    && designTokenFor('stroke', 'rgba(11, 18, 14, 0.14)', tt, null, null, () => null, [prop('Theme')]).token === undefined); }
 { const raw = [{ id: 'root', kind: 'container' }, { id: 'pin', kind: 'instance', parent: 'root' }, { id: 'mark', kind: 'graphic', parent: 'pin' },
     { id: 'box', kind: 'container', parent: 'pin', layout: { direction: 'row' } }, { id: 'dot', kind: 'graphic', parent: 'box' }, { id: 'free', kind: 'graphic', parent: 'root' }];
   ok('a part inside a placed component, in a box with no auto layout, has no place read (the design writes none); in flow or outside one, it does',
@@ -187,24 +187,26 @@ ok('a placed component\'s arg is read under the attribute markup spells it (isCh
 ok('the token the code wrote holds its value in any of its modes: a contextual field token drawn on a layer, not the base mode, is still the one written',
   (() => { const t = tokenTable({ collections: { Layer: { name: 'Layer', modes: ['Background', 'Layer 01'], values: { Background: { 'field (contextual)': '#f4f4f4' }, 'Layer 01': { 'field (contextual)': '#ffffff' } } },
     Base: { name: 'Base', modes: ['Value'], values: { Value: { 'Default/Neutral/White': '#ffffff' } } } } }, 'Background');
-    return designTokenFor('background', '#ffffff', t, {}, null, null, null, ['--field-contextual']).token === 'field (contextual)'; })());
+    return designTokenFor('background', '#ffffff', t, null, null, null, ['--field-contextual']).token === 'field (contextual)'; })());
 ok('of two names a property ends in, the longer: Background/Primary before Primary',
-  designTokenFor('background', '#fff', [['Primary', '#fff', null, 'A'], ['Colour/Background/Primary', '#fff', null, 'B']], {}, null, null, null, ['--ds-colour-background-primary']).token === 'Colour/Background/Primary');
+  designTokenFor('background', '#fff', [['Primary', '#fff', null, 'A'], ['Colour/Background/Primary', '#fff', null, 'B']], null, null, null, ['--ds-colour-background-primary']).token === 'Colour/Background/Primary');
 ok('a part\'s box in the flow is its host\'s control where the host draws none (display: contents), else the host', boxSelector('end', 'contents') === '[data-contract-id="end"] > :first-child' && boxSelector('end', 'flex') === '[data-contract-id="end"]');
 ok('a field nothing is known of (no scopes, never set by the library) names no token rather than guess among every token of that number',
-  designTokenFor('fontSize', 14, [['Spacing/14', 14], ['Font/Size/14', 14]], {}, null, null, offerFor([])).value === 14);
+  designTokenFor('fontSize', 14, [['Spacing/14', 14], ['Font/Size/14', 14]], null, null, offerFor([])).value === 14);
 ok('Figma\'s own scopes, where the snapshot recorded them, decide before the library\'s groups',
-  designTokenFor('radius', 8, [['Spacing/8', 8, ['GAP']], ['Corner radius/8', 8, ['CORNER_RADIUS']]], {}, null, null, offerFor([])).token === 'Corner radius/8');
-ok('several tokens holding it: the one the library uses most; an even count is a tie, reported, never settled silently',
-  designTokenFor('icon', 'rgb(94, 0, 7)', table, { 'Color/Icon/Supportive/Red/primary': 3 }, null, null, offered).token === 'Color/Icon/Supportive/Red/primary'
-  && JSON.stringify(designTokenFor('icon', 'rgb(94, 0, 7)', table, {}, null, null, offered).tie) === '["Color/Icon/Supportive/Red/primary"]');
+  designTokenFor('radius', 8, [['Spacing/8', 8, ['GAP']], ['Corner radius/8', 8, ['CORNER_RADIUS']]], null, null, offerFor([])).token === 'Corner radius/8');
+{ const r = designTokenFor('icon', 'rgb(94, 0, 7)', table, null, null, offered);
+  ok('several tokens holding it, the code naming none: a tie, every token in it reported and the value kept, never one picked',
+    r.token === undefined && r.value === 'rgb(94, 0, 7)' && r.tie.length === 2 && r.tie.includes('Color/Icon/Supportive/Red/primary') && r.more === true); }
 ok('a translucent token is found by what it draws over the element\'s backdrop, only when none matches exactly',
-  designTokenFor('background', 'rgb(238, 238, 238)', table.slice(1), {}, 'rgb(255, 255, 255)', judge, offered).token === 'Color/Background/Neutral/secondary-translucent'
-  && designTokenFor('background', 'rgb(238, 238, 238)', table.slice(1), {}, null, null, offered).value === 'rgb(238, 238, 238)');
-const styles = [{ name: 'Web app/Label/Default/sm', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Mobile app/Label/sm', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Web app/Body/sm', size: 14, lineHeight: 1.5, weight: 'Regular' }];
-ok('a text style by size, line height and weight; the library\'s usage settles equals',
-  styleFor({ size: 14, lineHeight: 16.1, weight: 'medium' }, styles, usageIn([{ anatomy: { a: { typography: 'Web app/Label/Default/sm' } }, variants: [] }])).token === 'Web app/Label/Default/sm'
-  && styleFor({ size: 14, lineHeight: 21, weight: 'regular' }, styles, {}).token === 'Web app/Body/sm' && styleFor({ size: 13, lineHeight: 20, weight: 'regular' }, styles, {}).value);
+  designTokenFor('background', 'rgb(238, 238, 238)', table.slice(1), 'rgb(255, 255, 255)', judge, offered).token === 'Color/Background/Neutral/secondary-translucent'
+  && designTokenFor('background', 'rgb(238, 238, 238)', table.slice(1), null, null, offered).value === 'rgb(238, 238, 238)');
+const styles = [{ name: 'Web app/Label/Default/sm', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Web app/Label/Quiet/sm', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Mobile app/Label/sm', family: 'Plex Sans', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Web app/Body/sm', family: 'Inter', size: 14, lineHeight: 1.5, weight: 'Regular' }];
+ok('a text style by family, size, line height and weight; two that match are a tie, both reported and the values kept, never one picked',
+  JSON.stringify(styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, styles).tie) === '["Web app/Label/Default/sm","Web app/Label/Quiet/sm"]'
+  && styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, styles).token === undefined
+  && styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: '"Plex Sans"' }, styles).token === 'Mobile app/Label/sm'
+  && styleFor({ size: 14, lineHeight: 21, weight: 'regular', family: 'Inter' }, styles).token === 'Web app/Body/sm' && styleFor({ size: 13, lineHeight: 20, weight: 'regular' }, styles).value && !styleFor({ size: 13, lineHeight: 20, weight: 'regular' }, styles).tie);
 ok('what a render changes against the default, as a variant layer: fields set, elements added and removed',
   JSON.stringify(delta({ root: { background: 'A' }, icon: { kind: 'graphic' } }, { root: { background: 'B' }, close: { kind: 'graphic' } }))
     === '{"set":{"root.background":"B"},"add":{"close":{"kind":"graphic"}},"remove":["icon"]}'
@@ -334,13 +336,14 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
 
 {
   const two = [['Color/Background/Brand', '#0057ff', null, 'Semantic'], ['Color/Border/Focus', '#0057ff', null, 'Semantic']];
-  ok('two tokens of one value: the one the code wrote it with (its outermost custom property, not the primitive it aliases), whatever the contracts use most',
-    designTokenFor('background', '#0057ff', two, { 'Color/Background/Brand': 5 }, null, null, null, ['--component-bg', '--color-border-focus']).token === 'Color/Border/Focus'
-    && designTokenFor('background', '#0057ff', two, { 'Color/Background/Brand': 5 }).token === 'Color/Background/Brand'
-    && designTokenFor('background', '#0057ff', two, {}).more === true
-    && designTokenFor('background', '#0057ff', [['Palette/Blue/9', '#0057ff', null, 'Primitive'], ...two], {}, null, null, null, ['--color-background-brand', '--palette-blue-9']).token === 'Color/Background/Brand');
+  ok('two tokens of one value: the one the code wrote it with (its outermost custom property, not the primitive it aliases); the code naming neither, a tie',
+    designTokenFor('background', '#0057ff', two, null, null, null, ['--component-bg', '--color-border-focus']).token === 'Color/Border/Focus'
+    && designTokenFor('background', '#0057ff', two).token === undefined
+    && designTokenFor('background', '#0057ff', two).more === true
+    && designTokenFor('background', '#0057ff', [['Palette/Blue/9', '#0057ff', null, 'Primitive'], ...two], null, null, null, ['--color-background-brand', '--palette-blue-9']).token === 'Color/Background/Brand');
   ok('a custom property is a token\'s by the toolkit\'s own css name, or by ending in its words; never by a fragment',
-    writtenAs('--ds-color-background-brand', 'Color/Background/Brand') && !writtenAs('--brand', 'Color/Background/Brand') && !writtenAs('--size-8', 'Spacing/8') && writtenAs(cssName('Semantic', 'Color/Border/Focus'), 'Color/Border/Focus', 'Semantic'));
+    writtenAs('--ds-color-background-brand', 'Color/Background/Brand') && !writtenAs('--brand', 'Color/Background/Brand') && !writtenAs('--size-8', 'Spacing/8') && !writtenAs('--ds-xbrand', 'Brand') && !writtenAs('--colorbackground-brand', 'Color/Background/Brand')
+    && writtenAs('--theme-brandPrimary', 'brand primary') && writtenAs(cssName('Semantic', 'Color/Border/Focus'), 'Color/Border/Focus', 'Semantic'));
 }
 
 // content a caller passes is a slot: a docgen's node type, an element the story starts it with, or a host's stated slot
@@ -2060,7 +2063,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   }
 }
 { // a design boolean the mapping draws false by a text left empty (a card's status line, False: { status: '' }) is read as that boolean
-  const { emptyShows, emptiedArgs, onlyInCode, stateHidden, designCombo, subjectOf } = await import('./from-code.mjs');
+  const { emptyShows, emptiedArgs, onlyInCode, stateHidden, designCombo, subjectOf, forcedFocus } = await import('./from-code.mjs');
   const design = { showStatus: { type: 'boolean', default: true, figma: 'Show status', shows: ['status'] } };
   const code = () => ({ status: { type: 'string', code: 'status', sample: 'Label' }, title: { type: 'string', code: 'title', sample: 'Title' } });
   const joins = { showStatus: { arg: 'status', values: { false: '' } } };
@@ -2087,8 +2090,12 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const gone = new Error('state selector matched no element: #root .card__action');
   ok('only focus has nothing to take it: a card with its button hidden is still hovered',
     !stateHidden(gone, { status: false, __state: 'hover' }, p, { hover: { pseudo: ':hover' } }) && stateHidden(gone, { status: false, __state: 'ring' }, p, { ring: { pseudo: ':focus-visible' } }));
+  ok('a render is focused by the pseudo-class its state is forced with, and only that: not the state\'s name, an arg\'s value or the element it is forced on',
+    forcedFocus({ ring: { pseudo: ':focus-visible' } }, 'ring') && forcedFocus({ f: { pseudo: 'focus' } }, 'f') && !forcedFocus({}, 'focus') && !forcedFocus({ hover: { pseudo: ':hover', on: '.focus-ring' } }, 'hover')
+    && !stateHidden(gone, { status: false, __state: 'focus' }, p, {}));
+  const F = { focus: { pseudo: ':focus-visible' } };
   ok('a state whose target that boolean hid reads at rest; any other missing target still fails',
-    stateHidden(gone, { status: false, __state: 'focus' }, p) && !stateHidden(gone, { status: true, __state: 'focus' }, p) && !stateHidden(gone, { status: false, __state: 'rest' }, p) && !stateHidden(new Error('drew nothing'), { status: false, __state: 'focus' }, p) && !stateHidden(gone, { status: false, __state: 'focus' }, {}));
+    stateHidden(gone, { status: false, __state: 'focus' }, p, F) && !stateHidden(gone, { status: true, __state: 'focus' }, p, F) && !stateHidden(gone, { status: false, __state: 'rest' }, p, F) && !stateHidden(new Error('drew nothing'), { status: false, __state: 'focus' }, p, F) && !stateHidden(gone, { status: false, __state: 'focus' }, {}, F));
   ok('a text only that boolean speaks for is the code\'s alone; one the design has as a text stays the design\'s', onlyInCode(p, design).has('status') && !onlyInCode(p, { ...design, status: { type: 'string', figma: 'Status' } }).has('status') && !onlyInCode(p, design).has('title'));
 }
 // an element's words as it draws them, from its text nodes and its computed white space: collapsed white space is one

@@ -1,4 +1,4 @@
-// Design system snapshot — v0.100.2 · plugin-standard v1.1.0
+// Design system snapshot — v0.100.3 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -182,7 +182,7 @@ const nameKey = (n) => String(n).split('/').map((x) => {
   let s = String(x).trim();
   const neg = /^-\s*(?=[0-9])/.test(s);
   if (neg) s = s.replace(/^-\s*/, '');
-  s = s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  s = s.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1-$2').toLowerCase().replace(/(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])+/gu, '-').replace(/^-+|-+$/g, '');
   return neg ? 'minus-' + s : s;
 }).filter(Boolean).join('.');
 /* The names (nameKey) more than one collection the snapshot holds: from the tokens it read (sharedOf, the collections
@@ -965,7 +965,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.100.2';
+const VERSION = '0.100.3';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

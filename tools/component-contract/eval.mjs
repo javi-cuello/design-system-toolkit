@@ -1013,7 +1013,7 @@ export async function selfInputs(label, where, only = []) {
   }
   // what every reading shares: the reader's code and the house settings it reads (standards/audit-settings.json: the
   // pointer states, the pseudo-classes), the base sheet, an unscoped sheet, the tokens and the project's settings, every
-  // contract (a token named by a raw value breaks its ties by the whole library's use, from-code usageIn), the
+  // contract (a token field offers the groups the whole library's contracts use, from-code offerFor), the
   // project's faces (each served by its content's hash, so their rules say their bytes), and the Chrome major and
   // system the page is measured in
   const chrome = chromeMajor();

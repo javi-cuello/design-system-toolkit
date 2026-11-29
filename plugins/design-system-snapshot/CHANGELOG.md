@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.100.3] - 2026-11-29
+### Fixed
+- **A variable name in another script keys as the token build keys it** (tools/shared slug.mjs, through dtcg.js): letters, marks and digits of any script are kept, where they once collapsed to nothing or onto a sibling's key; an ASCII name, and an emoji with its variation selector, keys as before.
+
 ## [0.100.2] - 2026-11-29
 ### Fixed
 - **A headless run's settings survive an apostrophe** (tools/snapshot mcp.mjs): sent in a double-quoted literal; a screens file's sections are sent where the project's block names them, read from the block, not by comparing values.

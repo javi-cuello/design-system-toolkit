@@ -96,8 +96,9 @@ export const LEGACY_OWNER = "figma-components-audit";
 export { isOpen } from "./audit-row.mjs";
 import { isOpen } from "./audit-row.mjs";
 import { componentOf } from "./audit-row.mjs";
+import { slug as one } from "../shared/slug.mjs";
 
-export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+export const slug = (s) => one(s).slice(0, 60);
 export const norm = (s) => String(s == null ? "" : s).replace(/\s+/g, " ").trim();
 // Stored `fix`/`rec` render as markup on purpose (authored rows carry <b> and
 // <code>), so anything a scanner or a model wrote is escaped before it lands.

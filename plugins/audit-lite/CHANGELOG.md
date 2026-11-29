@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.11] - 2026-11-29
+### Changed
+- Carries snapshot 0.100.3: a variable name in another script keys as the token build keys it.
+
 ## [0.17.10] - 2026-11-29
 ### Changed
 - Carries snapshot 0.100.2: the router's refusal named as its cause.
