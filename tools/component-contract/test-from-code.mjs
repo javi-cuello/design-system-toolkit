@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames } from './from-code.mjs';
+import { MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
 import { sharedNames, discover } from '../tokens/build-tokens.mjs';
@@ -329,6 +329,44 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('codeFigma: a name holding a line or paragraph separator is read whole; a label on a line ending CRLF too',
     !!odd && odd.props.a === 'A b c' && (codeFigma('export const figma = {"component":"Y"};\r\nx') || {}).component === 'Y', JSON.stringify(odd));
   ok('propNames: a module that says no props names none', propNames({ x: { type: 'string', code: 'x' } }, undefined) === false && propNames({ x: { type: 'string', code: 'toString' } }, {}) === false);
+}
+
+{
+  // the toolkit's module says the swap each argument answers to (to-markup's `{ instance, swaps }`, Code Connect's
+  // figma.instance): read from the code, declared, so asDesignSwaps has nothing left to take from the design
+  const design = { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] }, slot: { type: 'instance', figma: 'Slot', swaps: ['holder'] }, gone: { type: 'instance', figma: 'Gone', swaps: ['nowhere'] } };
+  const read = { anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root' }, holder: { kind: 'instance', parent: 'root' } }, variants: [] };
+  const props = () => ({ icon: { type: 'string', code: 'icon' }, slot: { type: 'slot', code: 'slot', placed: true }, gone: { type: 'slot', code: 'gone', placed: true }, size: { type: 'enum', values: ['s'], default: 's', code: 'size' } });
+  const said = codeFigma('export const figma = {"component":"Row","props":{"icon":{"instance":"Icon","swaps":["icon"]},"slot":{"instance":"Slot","swaps":["holder"]},"gone":{"instance":"Gone","swaps":["nowhere"]},"size":{"instance":"Size","swaps":["icon"]}}};').props;
+  const p = props(), named = propSwaps(p, said, read);
+  ok('propSwaps: a text naming its glyph and content read placed are the swaps the module says; a slot whose layers the reading draws as no instance, and an enum, are left',
+    named && JSON.stringify(p.icon) === JSON.stringify({ type: 'instance', figma: 'Icon', swaps: ['icon'], code: 'icon' }) && JSON.stringify(p.slot) === JSON.stringify({ type: 'instance', figma: 'Slot', swaps: ['holder'], code: 'slot' })
+    && p.gone.type === 'slot' && p.size.type === 'enum', JSON.stringify(p));
+  const A = assistsOf(), c = { props: p };
+  A.take('design-swaps', c, () => asDesignSwaps(c.props, design, read));
+  const B = assistsOf(), d = { props: props() };
+  B.take('design-swaps', d, () => asDesignSwaps(d.props, design, read));
+  ok('propSwaps: what the module said leaves asDesignSwaps nothing to take but the slot it left; unsaid, it takes them all',
+    JSON.stringify(A.out()) === JSON.stringify({ 'design-swaps': ['props.gone.placed'] }) && B.out()['design-swaps'].includes('props.icon.type') && B.out()['design-swaps'].includes('props.slot.swaps'), JSON.stringify([A.out(), B.out()]));
+  ok('propSwaps: a name alone, no layers, or no label says no swap',
+    propSwaps(props(), { icon: 'Icon' }, read) === false && propSwaps(props(), { icon: { instance: 'Icon', swaps: [] } }, read) === false && propSwaps(props(), undefined, read) === false);
+  // and propNames names a slot by the swap the module says, never a text by it
+  const q = { slot: { type: 'slot', code: 'slot' }, icon: { type: 'string', code: 'icon' } };
+  ok('propNames: a slot the module says is a swap takes that swap\'s name; a text it says is one is left to propSwaps', propNames(q, said) && q.slot.figma === 'Slot' && !q.icon.figma);
+}
+
+{
+  // each mark the module names as a design component, with its key (to-markup's `glyphs`): that component's instance, read
+  // from the code, as a variant changing its glyph to another the module names; a glyph the module does not name is left
+  const read = { anatomy: { root: { kind: 'container' }, icon: { kind: 'graphic', parent: 'root', asset: 'Icon/plus', background: 'Ink' }, logo: { kind: 'graphic', parent: 'root', asset: 'Logo' } },
+    variants: [{ when: { alert: true }, set: { 'icon.asset': 'Icon/warn' } }, { when: { big: true }, add: { mark: { kind: 'graphic', parent: 'root', asset: 'Icon/plus' } } }, { when: { odd: true }, set: { 'icon.asset': 'Icon/other' } }] };
+  const out = labelGlyphs(read, { 'Icon/plus': 'kp', 'Icon/warn': 'kw' });
+  const icon = read.anatomy.icon;
+  ok('labelGlyphs: a mark the module names is that component\'s instance with its key, its colour kept for the reading to judge; a variant\'s glyph it names, that component; one it does not, left',
+    out.size === 2 && out.has(icon) && icon.kind === 'instance' && icon.component === 'Icon/plus' && icon.key === 'kp' && !('asset' in icon) && icon.background === 'Ink'
+    && read.anatomy.logo.kind === 'graphic' && read.variants[0].set['icon.component'] === 'Icon/warn' && read.variants[0].set['icon.key'] === 'kw' && !('icon.asset' in read.variants[0].set)
+    && read.variants[1].add.mark.kind === 'instance' && read.variants[2].set['icon.asset'] === 'Icon/other', JSON.stringify(read));
+  ok('labelGlyphs: a module that names no glyph reads none', labelGlyphs({ anatomy: { a: { kind: 'graphic', asset: 'toString' } }, variants: [] }, undefined).size === 0);
 }
 
 ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a full round of 60, 10% a corner of 12',

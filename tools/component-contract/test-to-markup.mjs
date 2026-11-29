@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf } from './to-markup.mjs';
+import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys } from './to-markup.mjs';
 import { siteFiles, serveSite } from './site.mjs';
 import { codeFigma } from './from-code.mjs';
 import { combinations, toCss, namer, drawn, entryOf, sampleSelector, HOUSE } from './to-code.mjs';
@@ -129,6 +129,19 @@ ok('the module says the design component\'s key too, where the contract holds on
   const said = codeFigma(toElement(full, 'lozenge', { naming: ELEMENT, library: { Lozenge: full } }));
   ok('the module says a number\'s and a slot\'s design prop, and a renamed argument\'s by the name it takes',
     said && said.props.count === '# count' && said.props.items === 'Items slot' && said.props.titleOption === '✏️ title' && !('title' in said.props), JSON.stringify(said)); }
+// a swap, as Code Connect's figma.instance says it: the design's instance prop and the layers it swaps (an icon merged from
+// a swap per size answers to several and says none); and each design component it draws by name, a mark, by its key
+// (from-code's propSwaps and labelGlyphs)
+{ const badge = { component: 'Badge', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] }, alert: { type: 'boolean', default: false, figma: 'Alert', axis: true } },
+    anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/plus', key: 'kp' } }, variants: [{ when: { alert: true }, set: { 'icon.component': 'Icon/warn', 'icon.key': 'kw' } }], folder: 'badge' };
+  const said = codeFigma(toElement(badge, 'badge', { naming: ELEMENT, library: { Badge: badge } }));
+  ok('the module says a swap\'s design prop and the layers it swaps, and each glyph it draws by name with its key',
+    said && JSON.stringify(said.props.icon) === JSON.stringify({ instance: 'Icon', swaps: ['icon'] }) && JSON.stringify(said.glyphs) === JSON.stringify({ 'Icon/plus': 'kp', 'Icon/warn': 'kw' }), JSON.stringify(said));
+  const keyed = { ...pill, anatomy: { ...pill.anatomy, icon: { ...pill.anatomy.icon, key: 'kp' } } }, merged = codeFigma(toElement(keyed, 'pill', { naming: ELEMENT, library: { Pill: keyed } }));
+  ok('an icon merged from a swap per size says no swap; its glyph is still said', merged && !merged.props && merged.glyphs['Icon/plus'] === 'kp', JSON.stringify(merged));
+  const lib = { Pill: { ...pill, figma: { key: 'k1' } } };
+  ok('glyphKeys: a component the library holds is no mark; a name under two keys says neither; a name with no key, none',
+    JSON.stringify(glyphKeys({ anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Pill', key: 'k1' }, b: { kind: 'instance', parent: 'root', component: 'Icon/x', key: '1' }, c: { kind: 'instance', parent: 'root', component: 'Icon/x', key: '2' }, d: { kind: 'instance', parent: 'root', component: 'Icon/y' } }, variants: [] }, lib)) === '{}'); }
 ok('a placed component with a swap per size is given the one its size draws (xs: Icon (16))', /placed\(parts\["[^"]*"\], renderPill, \{ icon: "x"/.test(toElement(holder, 'row', { naming: ELEMENT, library: { Pill: pill, Row: holder } })));
 // two swaps each on its own layer (an Icon and an Icon (selected), the shown layer handed to the second when selected):
 // each stays its own prop, its default the component on the layer it drives, each layer drawing the one that drives it

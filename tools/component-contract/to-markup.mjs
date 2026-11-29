@@ -1218,7 +1218,11 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   const body = `dressed(parts, ${hOf(host, 1).trimStart()})`;
   // the design prop each argument answers to, by the design's own name, as Code Connect states it: a yes-or-no, a text,
   // a number or a slot (an enum is named by its values, a swap by the layers it swaps)
-  const answers = Object.fromEntries(t.props.filter((x) => ['boolean', 'string', 'number', 'value', 'node'].includes(x.type) && x.p && x.p.figma).map((x) => [x.name, x.p.figma]));
+  // (a swap, as Code Connect's figma.instance says it: the design's instance prop and the layers it swaps, where one
+  // argument answers to one swap; an icon merged from a swap per size answers to several, and says none)
+  const answers = Object.fromEntries(t.props.filter((x) => ['boolean', 'string', 'number', 'value', 'node', 'icon'].includes(x.type) && x.p && x.p.figma && !x.figmas)
+    .map((x) => [x.name, x.p.type === 'instance' ? { instance: x.p.figma, swaps: x.p.swaps || [] } : x.p.figma]).filter(([, v]) => typeof v === 'string' || v.swaps.length));
+  const glyphs = glyphKeys(c, library);
   return [`/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),
     `import { ${['h', 'dressed', ...['placed'].filter((f) => new RegExp(`\\b${f}\\(`).test(body))].join(', ')} } from '../dom.js';`,
     // (a variant that places a sibling of its own set calls this file's own function: no import of itself)
@@ -1234,7 +1238,21 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
     `}`, '',
     // which design component it draws, by the design's own name and key: what a reading of the code names it, and an
     // instance of it (from-code codeFigma, codeKeys), and each prop's (codeFigma's props, propNames)
-    `export const figma = ${str({ component: c.component, ...(c.figma && c.figma.key && { key: c.figma.key }), ...(Object.keys(answers).length && { props: answers }) })};`, ''].join('\n');
+    `export const figma = ${str({ component: c.component, ...(c.figma && c.figma.key && { key: c.figma.key }), ...(Object.keys(answers).length && { props: answers }), ...(Object.keys(glyphs).length && { glyphs }) })};`, ''].join('\n');
+}
+
+/* The design components a module draws by name, as marks (an icon set's glyphs: a component the library holds none
+   of, or holds as a drawing alone, isDrawing), each by its name to its key: in the base, a variant's added layers and a variant's swap. A
+   name drawn under two keys says neither. What a reading of the code takes each mark to be, an instance of that
+   component (from-code's labelGlyphs), as Code Connect connects each icon to its own component. Tested by
+   test-to-markup.mjs. */
+export function glyphKeys(c, library = {}) {
+  const out = {};
+  const put = (name, key) => { if (typeof name !== 'string' || !name || !key) return; out[name] = name in out && out[name] !== key ? null : key; };
+  const mark = (e) => { const m = placedOf(library, e); return !m || isDrawing(m); };
+  for (const e of [...Object.values(c.anatomy || {}), ...(c.variants || []).flatMap((v) => Object.values(v.add || {}))]) if (e && e.kind === 'instance' && mark(e)) put(e.component, e.key);
+  for (const x of swapsOf(c)) if (mark(x)) put(x.component, x.key);
+  return Object.fromEntries(Object.entries(out).filter(([, k]) => k).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 /* The one helper every component's markup is built with: an element, its attributes and its children, nothing parsed

@@ -1067,11 +1067,55 @@ export function propNames(props, said = {}) {
   const held = new Set(Object.entries(props).flatMap(([k, p]) => [p.figma, p.showName, p.showName && `${p.showName} swap`, p.swapName, sentence(k)]).filter(Boolean));
   let named = false;
   for (const [k, p] of Object.entries(props)) {
-    const name = p.code && Object.hasOwn(said || {}, p.code) ? said[p.code] : null;
+    // (a slot the module says is a design swap, `{ instance }`, is named by that swap: propSwaps reads the rest)
+    const s = p.code && Object.hasOwn(said || {}, p.code) ? said[p.code] : null, name = s && typeof s === 'object' ? (p.type === 'slot' ? s.instance : null) : s;
     if (p.figma || p.type === 'enum' || p.type === 'swap' || typeof name !== 'string' || !name || (held.has(name) && name !== sentence(k))) continue;
     p.figma = name; held.add(name); JOINED.add(p); named = true;
   }
   return named;
+}
+
+/* A swap the code's module says each argument answers to (to-markup's `export const figma` props, `{ instance, swaps }`
+   by argument, read by codeFigma), as Code Connect's figma.instance states it: a text naming the glyph it draws, or
+   content read at the component it draws by default (a slot `placed`, only where the reading draws each layer it swaps
+   as an instance at some combination, as asDesignSwaps holds it), read as that design swap of those layers. What
+   asDesignSwaps takes from the design, read from the code instead: declared, never assisted. Changes props in place;
+   true where any was read. Tested by test-from-code.mjs. */
+export function propSwaps(props, said = {}, read = {}) {
+  const drawn = (id) => [read.anatomy || {}, ...(read.variants || []).map((v) => v.add || {})].some((a) => (a[id] || {}).kind === 'instance');
+  let named = false;
+  for (const [k, p] of Object.entries(props)) {
+    const s = p.code && Object.hasOwn(said || {}, p.code) ? said[p.code] : null;
+    if (!s || typeof s !== 'object' || typeof s.instance !== 'string' || !s.instance || !Array.isArray(s.swaps) || !s.swaps.length || !s.swaps.every((x) => typeof x === 'string')) continue;
+    if (!(p.type === 'string' || (p.type === 'slot' && p.placed && s.swaps.every(drawn)))) continue;
+    props[k] = { type: 'instance', figma: s.instance, swaps: [...s.swaps], code: p.code };
+    named = true;
+  }
+  return named;
+}
+
+/* Each mark the code draws by a design component's name (a graphic naming its asset, to-markup's data-icon) where its
+   module says that name is a design component, with its key (to-markup's `glyphs`, codeFigma): an instance of it, read
+   from the code, as Code Connect connects an icon to its own component; and a variant that changes such an instance's
+   glyph to another the module names, that component with its key. What icon-as-instance takes from the design, read
+   from the code instead: declared, never assisted. Changes the reading in place; returns the elements read so. Tested
+   by test-from-code.mjs. */
+export function labelGlyphs(fromCode, glyphs = {}) {
+  const has = (n) => typeof n === 'string' && Object.hasOwn(glyphs || {}, n) && typeof glyphs[n] === 'string' && !!glyphs[n];
+  const out = new Set();
+  const as = (e) => { if (!e || e.kind !== 'graphic' || !has(e.asset)) return; e.kind = 'instance'; e.component = e.asset; e.key = glyphs[e.asset]; delete e.asset; out.add(e); };
+  for (const e of Object.values(fromCode.anatomy || {})) as(e);
+  for (const v of fromCode.variants || []) for (const e of Object.values(v.add || {})) as(e);
+  for (const v of fromCode.variants || []) {
+    const s = v.set || {};
+    for (const k of Object.keys(s)) {
+      if (!k.endsWith('.asset') || !has(s[k])) continue;
+      const id = k.slice(0, -'.asset'.length);
+      if (!out.has((fromCode.anatomy || {})[id]) || `${id}.kind` in s) continue;
+      s[`${id}.component`] = s[k]; s[`${id}.key`] = glyphs[s[k]]; delete s[k];
+    }
+  }
+  return out;
 }
 
 /* A design boolean the mapping draws false by a text left empty (a card's status line, `False: { status: '' }`): the
@@ -4491,35 +4535,42 @@ async function main() {
       // code's glyph, sized as the code sizes it, so the drawing places the library's icon, not a frame
       const figmaEl = (id) => figmaContract.anatomy[id] || (figmaContract.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
       const mainsOfAll = req('./derive.cjs').byComponentName(contracts);
+      // (self: each mark the module names as a design component is that component's instance, read from the code, with the
+      // key it says: labelGlyphs; what follows reads only the rest of it, its size and its colour)
+      const saidGlyphs = L.self && L.figmaOf ? labelGlyphs(fromCode, (L.figmaOf(name) || {}).glyphs) : new Set();
+      if (saidGlyphs.size) declared.add('glyph-instances');
       const asIcon = (id, e) => {
-        const fe = figmaEl(id);
+        const fe = figmaEl(id), said = saidGlyphs.has(e);
         // (an icon in a folder, Icon/house, or one named bare, as a library that keeps its icons unfoldered names them: Add)
-        if (!e || e.kind !== 'graphic' || !e.asset || !fe || fe.kind !== 'instance' || !fe.component) return;
-        // a layer a swap shows draws the design's own glyph there (button's house), as the swap's content is a choice
-        const swapped = Object.values(fromCode.props).some((p) => p.type === 'swap' && (p.shows || []).includes(id));
-        // else only where the design's component is that glyph, or its set holds it elsewhere in the design: an
-        // instance of another kind (Avatar/Small) or a glyph outside the set (a logo) stays the code's graphic
-        // a glyph named whole (to-markup's mark says Icon/house) is that name; one named alone (house) is in the design's set
-        const set = fe.component.split('/').slice(0, -1).join('/'), whole = (g) => (!set || g.startsWith(`${set}/`) ? g : `${set}/${g}`), named = whole(e.asset);
-        // (with no folder to scope it, only a component the design places, never any word of it: a layer named Close)
-        const placed = () => [figmaContract.anatomy, ...(figmaContract.variants || []).map((v) => v.add || {})].flatMap((a) => Object.values(a).map((x) => x.component))
-          .concat(swapsOf(figmaContract).map((x) => x.component));
-        const held = (n) => fe.component === n || (set ? JSON.stringify(figmaContract).includes(JSON.stringify(n)) : placed().includes(n));
-        // and every glyph a variant changes it to, held the same way, or the whole layer stays the code's graphic
-        const glyphs = fromCode.variants.map((v) => (v.set || {})[`${id}.asset`]).filter((g) => typeof g === 'string');
-        // a wrapper the library does not hold whose own prop names the glyph it places (a <icon>: Warning): that
-        // wrapper, its prop at the glyph the code draws, in the design's spelling, where every glyph drawn is one the
-        // design gives that prop (to-markup marks the glyph, swapKeysOf)
-        // (where the design lists nothing inside it, a placed component's own contract that does: its nearest)
-        const keysOf = () => { const ks = swapKeysOf(figmaContract, id), segs = id.split('/'); for (let i = segs.length - 1; !ks.size && i > 0; i--) { const h = figmaEl(segs.slice(0, i).join('/')), m = h && h.kind === 'instance' && mainOf(h.component, h.key); if (m) return swapKeysOf(m, segs.slice(i).join('/')); } return ks; };
-        // (and the glyph a placed component draws there of its own, where the design overrides it and code cannot pass the
-        // override: that glyph, read as such, so the override stays the difference it is)
-        const host = (() => { const segs = id.split('/'); for (let i = segs.length - 1; i > 0; i--) { const h = figmaEl(segs.slice(0, i).join('/')), m = h && h.kind === 'instance' && mainOf(h.component, h.key); if (m) return { m, rel: segs.slice(i).join('/') }; } return null; })();
-        const wrapped = !swapped && !mainOf(fe.component, fe.key) && wrapGlyph(id, e, fromCode.variants, [...keysOf()], [...withsOf(figmaContract, id), ...(host ? withsOf(host.m, host.rel) : [])]);
-        if (!swapped && !wrapped && (!held(named) || !glyphs.every((g) => held(whole(g))))) return;
-        e.kind = 'instance'; e.component = swapped || wrapped ? fe.component : named; delete e.asset;
-        // (with the design's key, so it stays that icon and is never a same-named component of the library: designKeyOf)
-        { const k = designKeyOf(figmaContract, fe, e.component); if (k) e.key = k; else delete e.key; }
+        if (!said && (!e || e.kind !== 'graphic' || !e.asset || !fe || fe.kind !== 'instance' || !fe.component)) return;
+        let swapped = false, wrapped = false, whole = (g) => g;
+        if (!said) {
+          // a layer a swap shows draws the design's own glyph there (button's house), as the swap's content is a choice
+          swapped = Object.values(fromCode.props).some((p) => p.type === 'swap' && (p.shows || []).includes(id));
+          // else only where the design's component is that glyph, or its set holds it elsewhere in the design: an
+          // instance of another kind (Avatar/Small) or a glyph outside the set (a logo) stays the code's graphic
+          // a glyph named whole (to-markup's mark says Icon/house) is that name; one named alone (house) is in the design's set
+          const set = fe.component.split('/').slice(0, -1).join('/'), named = (whole = (g) => (!set || g.startsWith(`${set}/`) ? g : `${set}/${g}`))(e.asset);
+          // (with no folder to scope it, only a component the design places, never any word of it: a layer named Close)
+          const placed = () => [figmaContract.anatomy, ...(figmaContract.variants || []).map((v) => v.add || {})].flatMap((a) => Object.values(a).map((x) => x.component))
+            .concat(swapsOf(figmaContract).map((x) => x.component));
+          const held = (n) => fe.component === n || (set ? JSON.stringify(figmaContract).includes(JSON.stringify(n)) : placed().includes(n));
+          // and every glyph a variant changes it to, held the same way, or the whole layer stays the code's graphic
+          const glyphs = fromCode.variants.map((v) => (v.set || {})[`${id}.asset`]).filter((g) => typeof g === 'string');
+          // a wrapper the library does not hold whose own prop names the glyph it places (a <icon>: Warning): that
+          // wrapper, its prop at the glyph the code draws, in the design's spelling, where every glyph drawn is one the
+          // design gives that prop (to-markup marks the glyph, swapKeysOf)
+          // (where the design lists nothing inside it, a placed component's own contract that does: its nearest)
+          const keysOf = () => { const ks = swapKeysOf(figmaContract, id), segs = id.split('/'); for (let i = segs.length - 1; !ks.size && i > 0; i--) { const h = figmaEl(segs.slice(0, i).join('/')), m = h && h.kind === 'instance' && mainOf(h.component, h.key); if (m) return swapKeysOf(m, segs.slice(i).join('/')); } return ks; };
+          // (and the glyph a placed component draws there of its own, where the design overrides it and code cannot pass the
+          // override: that glyph, read as such, so the override stays the difference it is)
+          const host = (() => { const segs = id.split('/'); for (let i = segs.length - 1; i > 0; i--) { const h = figmaEl(segs.slice(0, i).join('/')), m = h && h.kind === 'instance' && mainOf(h.component, h.key); if (m) return { m, rel: segs.slice(i).join('/') }; } return null; })();
+          wrapped = !swapped && !mainOf(fe.component, fe.key) && wrapGlyph(id, e, fromCode.variants, [...keysOf()], [...withsOf(figmaContract, id), ...(host ? withsOf(host.m, host.rel) : [])]);
+          if (!swapped && !wrapped && (!held(named) || !glyphs.every((g) => held(whole(g))))) return;
+          e.kind = 'instance'; e.component = swapped || wrapped ? fe.component : named; delete e.asset;
+          // (with the design's key, so it stays that icon and is never a same-named component of the library: designKeyOf)
+          { const k = designKeyOf(figmaContract, fe, e.component); if (k) e.key = k; else delete e.key; }
+        }
         // the glyph's own size the mark says (to-markup's data-icon-size): its set's variant, as Figma's Size
         if (e.iconSize) { e.with = { ...(e.with || {}), Size: e.iconSize }; delete e.iconSize; }
         // a colour it only takes from around it is no override of the placed icon: the design leaves it the icon's own
@@ -4722,6 +4773,8 @@ async function main() {
     // code's own names, and none is the code's alone for having another name. A prop the mapping joins, or one
     // sharing its code prop with one the design has (a swap's half beside its boolean), is the design's too
     if (L.governed && figmaContract) {
+      // (self: the swaps the module says its arguments answer to, read from the code first: propSwaps, declared)
+      if (L.self && L.figmaOf && propSwaps(shaped.contract.props, (L.figmaOf(name) || {}).props, shaped.contract)) declared.add('prop-swaps');
       A.take('design-swaps', shaped.contract, () => {
       asDesignSwaps(shaped.contract.props, figmaContract.props, shaped.contract);
       });
