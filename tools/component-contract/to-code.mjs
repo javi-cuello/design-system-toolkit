@@ -160,6 +160,8 @@ export function entryOf(c) {
   const flagKey = flag && Object.keys(flag.when)[0];
   const e = placeholder && value && parentOf(placeholder) === parentOf(value) && flagKey && c.props[flagKey].type === 'boolean'
     ? { placeholder, value, box: parentOf(value), flag: flagKey, on: flag.when[flagKey], input: `${parentOf(value)}/input` } : null;
+  // (its Placeholder and Value props are known by those names alone: a guess, said as one)
+  if (e) createRequire(import.meta.url)('../snapshot/projects.cjs').saidOnce(`guess: ${c.component} is a text entry, by its props named ${ph} and ${val}`);
   ENTRY.set(c, e);
   return e;
 }
@@ -680,7 +682,10 @@ export function controlOf(name, placed = []) {
   const words = (s) => String(s || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[^\p{L}\p{N}/]+/gu, ' ').toLowerCase();
   const all = words(name), own = all.split('/').pop().trim();
   if (!/\bbutton\b/.test(own) || /\bradio\b/.test(all) || /\b(buttons|groups?|bar|toolbar|segmented|split)\b/.test(own)) return null;
-  return placed.some((x) => /button/i.test(String(x))) ? null : 'button';
+  if (placed.some((x) => /button/i.test(String(x)))) return null;
+  // (no setting says a component's element yet: the name is a guess, and said as one)
+  createRequire(import.meta.url)('../snapshot/projects.cjs').saidOnce(`guess: ${name} is drawn in a <button>, by its name`);
+  return 'button';
 }
 export const placedIn = (c) => Object.values(c.anatomy || {}).filter((e) => e.kind === 'instance').map((e) => e.component);
 // what a placed instance holds: the components its own sheet's controlOf is given, so a holder reaches it as its own

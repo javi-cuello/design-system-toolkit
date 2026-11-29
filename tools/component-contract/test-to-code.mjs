@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf } from './to-code.mjs';
+import { toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, entryOf } from './to-code.mjs';
 import { declarations } from './css.mjs';
 import { toElement } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
@@ -17,6 +17,14 @@ const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` :
 const buttons = ['Button', 'Icon button', 'IconButton', 'Button_Primary', 'Close button', 'Compact button'];
 const boxes = ['Radio Button/Item', 'Radio button', 'Button Groups', 'Button group', 'Button bar', 'Button Toolbar', 'Segmented button', 'Split button', 'Nav item'];
 ok('a button is read from its name in any spelling, and a radio, a group or a bar of buttons is not one', buttons.every((x) => controlOf(x) === 'button') && boxes.every((x) => controlOf(x) === null) && controlOf('Card button', ['Button']) === null);
+{ // no setting names a component's element: the name is a guess, said once, never for a box
+  const said = [], was = console.warn; console.warn = (...a) => said.push(a.join(' '));
+  const field = { component: 'Odd field', props: { placeholder: { type: 'string', sets: ['ph'] }, value: { type: 'string', sets: ['val'] }, filled: { type: 'boolean', default: false } },
+    anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root' }, ph: { kind: 'text', parent: 'box' } }, variants: [{ when: { filled: true }, add: { val: { kind: 'text', parent: 'box' } }, remove: ['ph'] }] };
+  try { controlOf('Odd button'); controlOf('Odd button'); controlOf('Odd group'); entryOf(field); } finally { console.warn = was; }
+  ok('a button read from its name, and a text entry from its props\' names, are each said as a guess, once', said.length === 2 && /guess: Odd button is drawn in a <button>, by its name/.test(said[0])
+    && /guess: Odd field is a text entry, by its props named placeholder and value/.test(said[1]), said);
+}
 ok('element naming refuses a prefix with no hyphen: with none, every button on the page would be the host', /hyphen/.test((() => { try { namer('button', { kind: 'element', prefix: '' }); return ''; } catch (e) { return e.message; } })()) && namer('chip', { kind: 'element', prefix: 'my-ds-' }).root === 'my-ds-chip');
 const names = { token: (t) => `var(--${t.toLowerCase().replace(/[^a-z0-9]+/g, '-')})`, textStyle: (t) => [['font-size', `var(--${t.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-font-size)`]] };
 const decl = (e, at) => Object.fromEntries(declarations(e, at, names).decls.map(([p, v]) => [p, v]));
