@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf } from './to-markup.mjs';
 import { siteFiles, serveSite } from './site.mjs';
+import { codeFigma } from './from-code.mjs';
 import { combinations, toCss, namer, drawn, entryOf, sampleSelector, HOUSE } from './to-code.mjs';
 import { createRequire } from 'node:module';
 import { expand, variantDefaults, foreignOpened, openForeign } from './layers.mjs';
@@ -121,7 +122,13 @@ ok('the module says the design component\'s key too, where the contract holds on
 // never an enum or a swap
 { const loz = { component: 'Lozenge', props: { label: { type: 'string', default: 'Label', figma: '✏️ label', sets: ['label'] }, isBold: { type: 'boolean', default: false, figma: 'isBold' }, ...pill.props }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'Label' }, icon: pill.anatomy.icon }, variants: [], folder: 'lozenge' };
   ok('the module says each text\'s and yes-or-no\'s design prop by its argument, never an enum\'s or a swap\'s',
-    /^export const figma = \{"component":"Lozenge","props":\{"label":"✏️ label","isBold":"isBold"\}\};$/m.test(toElement(loz, 'lozenge', { naming: ELEMENT, library: { Lozenge: loz } }))); }
+    /^export const figma = \{"component":"Lozenge","props":\{"label":"✏️ label","isBold":"isBold"\}\};$/m.test(toElement(loz, 'lozenge', { naming: ELEMENT, library: { Lozenge: loz } })));
+  // a number and a slot too, and an argument renamed off an HTML attribute's name (title as titleOption) by the name it takes
+  const full = { ...loz, props: { ...loz.props, count: { type: 'number', default: 3, figma: '# count' }, items: { type: 'slot', figma: 'Items slot' }, title: { type: 'string', default: 'T', figma: '✏️ title', sets: ['head'] } },
+    anatomy: { ...loz.anatomy, list: { kind: 'slot', parent: 'root', content: '{items}' }, head: { kind: 'text', parent: 'root', content: 'T' } } };
+  const said = codeFigma(toElement(full, 'lozenge', { naming: ELEMENT, library: { Lozenge: full } }));
+  ok('the module says a number\'s and a slot\'s design prop, and a renamed argument\'s by the name it takes',
+    said && said.props.count === '# count' && said.props.items === 'Items slot' && said.props.titleOption === '✏️ title' && !('title' in said.props), JSON.stringify(said)); }
 ok('a placed component with a swap per size is given the one its size draws (xs: Icon (16))', /placed\(parts\["[^"]*"\], renderPill, \{ icon: "x"/.test(toElement(holder, 'row', { naming: ELEMENT, library: { Pill: pill, Row: holder } })));
 // two swaps each on its own layer (an Icon and an Icon (selected), the shown layer handed to the second when selected):
 // each stays its own prop, its default the component on the layer it drives, each layer drawing the one that drives it

@@ -1047,11 +1047,12 @@ export function joinedNames(props, design, map = {}) {
    Connect's: the reading's declared, never assisted. Changes props in place; true where any was named. Tested by
    test-from-code.mjs. */
 export function propNames(props, said = {}) {
-  const held = new Set(Object.values(props).flatMap((p) => [p.figma, p.showName, p.showName && `${p.showName} swap`, p.swapName]).filter(Boolean));
+  // (and the convention's name of every other prop, which an unnamed one falls back to in asFigma, as joinedNames holds them)
+  const held = new Set(Object.entries(props).flatMap(([k, p]) => [p.figma, p.showName, p.showName && `${p.showName} swap`, p.swapName, sentence(k)]).filter(Boolean));
   let named = false;
-  for (const p of Object.values(props)) {
+  for (const [k, p] of Object.entries(props)) {
     const name = p.code && Object.hasOwn(said || {}, p.code) ? said[p.code] : null;
-    if (p.figma || p.type === 'enum' || p.type === 'swap' || typeof name !== 'string' || !name || held.has(name)) continue;
+    if (p.figma || p.type === 'enum' || p.type === 'swap' || typeof name !== 'string' || !name || (held.has(name) && name !== sentence(k))) continue;
     p.figma = name; held.add(name); JOINED.add(p); named = true;
   }
   return named;
@@ -1508,9 +1509,10 @@ export function keyInstances(anatomy, fromCode, fromLibrary, A) {
    component draws it (one whose insides the design lists, kept whole, leaves out a layer it hides). */
 export const placedOver = (f, id) => { for (let i = id.lastIndexOf('/'); i > 0; i = id.lastIndexOf('/', i - 1)) { const at = id.slice(0, i), up = f[at]; if (up) return up.kind === 'instance' && !Object.keys(f).some((k) => k.startsWith(at + '/')); } return false; };
 /* What a generated module says it draws (to-markup's `export const figma = {…}`): the design component's name, read from
-   the code's text, or null where it says nothing. Tested by test-from-code.mjs. */
+   the code's text, or null where it says nothing. Its line is split at a newline only: a name holding U+2028 or U+2029,
+   which JSON.stringify leaves as they are, ends no line of the source. Tested by test-from-code.mjs. */
 export function codeFigma(js) {
-  const m = /^export const figma = (\{.*\});$/m.exec(String(js || ''));
+  const m = /(?:^|\n)export const figma = (\{[^\n]*\});\r?(?=\n|$)/.exec(String(js || ''));
   if (!m) return null;
   try { return JSON.parse(m[1]); } catch { return null; }
 }

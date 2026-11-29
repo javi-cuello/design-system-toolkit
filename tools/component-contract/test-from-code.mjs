@@ -321,6 +321,13 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   const A = assistsOf();
   A.take('joined-names', { props }, () => joinedNames(props, { label: { type: 'string', figma: '✏️ label' }, bold: { type: 'boolean', figma: 'isBold' } }, { label: 'label', bold: 'isBold' }));
   ok('propNames: what the module said leaves joinedNames nothing to take from the design', !Object.keys(A.out()).length);
+  // a name another prop is drawn under by convention is held, as joinedNames holds it: an unnamed `label` is Label
+  const clash = { label: { type: 'string', code: 'label' }, caption: { type: 'string', code: 'caption' } };
+  ok('propNames: a name another prop takes by convention is not taken', propNames(clash, { caption: 'Label' }) === false && !clash.caption.figma);
+  // a name holding U+2028 or U+2029, which JSON.stringify leaves raw, is still read: the label's line ends at a newline only
+  const odd = codeFigma(`export function renderX() {}\nexport const figma = ${JSON.stringify({ component: 'X', props: { a: 'A b c' } })};\n`);
+  ok('codeFigma: a name holding a line or paragraph separator is read whole; a label on a line ending CRLF too',
+    !!odd && odd.props.a === 'A b c' && (codeFigma('export const figma = {"component":"Y"};\r\nx') || {}).component === 'Y', JSON.stringify(odd));
   ok('propNames: a module that says no props names none', propNames({ x: { type: 'string', code: 'x' } }, undefined) === false && propNames({ x: { type: 'string', code: 'toString' } }, {}) === false);
 }
 
@@ -1690,6 +1697,31 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         r.status === 0 && a.dot && a.dot.kind === 'graphic' && a.dot.shape === 'ellipse' && a.bar && a.bar.kind === 'graphic' && a.bar.shape === 'rectangle'
         && !(j.assisted || {})['design-shape'] && JSON.stringify((j.assisted || {})['design-room']) === '["anatomy.root.canvas.width"]',
         JSON.stringify([r.status, a.dot, a.bar, a.root && a.root.width, j && j.assisted, r.stderr.slice(-300)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+// (review of 2026-11-29: on the self leg a prop's design name, isBold where the convention says Is bold, is read from the
+// module's label end to end: declared as prop-names, never in assisted)
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-names-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    put(path.join(comps, 'pill', 'contract.json'), { contract: 1, component: 'Pill', props: { isBold: { type: 'boolean', default: false, axis: true, figmaValues: ['false', 'true'], figma: 'isBold' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 10, background: '#000000' } }, variants: [{ when: { isBold: true }, set: { 'root.background': '#ff0000' } }] });
+    put(path.join(comps, 'pill', 'figma.json'), { name: 'Pill', id: '1:1', page: 'P', description: '', props: { isBold: { type: 'VARIANT', values: ['false', 'true'], default: 'false' } }, key: 'k1', default: { name: 'isBold=false', type: 'COMPONENT', w: 40, h: 10, sizing: 'FIXED/FIXED', children: [] }, variants: [{ name: 'isBold=false' }, { name: 'isBold=true' }] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a prop\'s name from the module in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'pill', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'pill.json');
+      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
+      ok('the self leg names a prop from the module\'s label: declared prop-names, nothing assisted by joined-names',
+        r.status === 0 && j && j.asFigma.props.isBold && j.asFigma.props.isBold.figma === 'isBold' && (j.declared || []).includes('prop-names') && !(j.assisted || {})['joined-names']
+        && !Object.values(j.assisted || {}).flat().some((f) => /^props\.isBold\.figma$/.test(f)),
+        JSON.stringify([r.status, j && j.asFigma.props, j && j.declared, j && j.assisted, r.stderr.slice(-300)]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
