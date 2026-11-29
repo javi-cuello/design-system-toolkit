@@ -1830,6 +1830,23 @@ test("a components folder whose library's settings no context document gives tak
   } finally { console.warn = was; fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test("the plugin is sent a routed file's own settings: its icon pages, its dark modes, its screens' sections; nothing for a file no project routes", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'file-settings-')), home = path.join(root, 'p');
+  fs.mkdirSync(home, { recursive: true });
+  const settings = { libraries: { T: { tokens: { modes: { Colour: { colorScheme: { light: 'White', dark: 'Ink' } } } } }, C: { pages: { iconPages: '^Glyphs$' } } } };
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'T', roles: ['tokens'] }, { key: 'C', roles: ['components'] }], screens: [{ key: 'S' }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify(settings) + '\n```\n');
+  try {
+    const { list } = contract.projects(root);
+    const c = contract.fileSettings(list, ['C']);
+    assert.equal(c.iconPages, '^Glyphs$');
+    assert.deepEqual(c.darkModes, { Colour: 'Ink' }, "the tokens library's dark mode, as the token build reads it");
+    assert.ok(!('graphicPages' in c), 'unsaid, not sent: the plugin reads the name and says it guessed');
+    const s = contract.fileSettings(list, ['S']);
+    assert.equal(s.screenSectionMember, '^\\s*-', "a screens file's sections by the house's rule");
+    assert.deepEqual(contract.fileSettings(list, ['Q']), {});
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('snapshot-standard 17: the routing block gives each library its roles, and the audit reads them from there', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roles-'));
   const doc = path.join(dir, 'design-system-context.md');

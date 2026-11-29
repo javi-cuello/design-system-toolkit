@@ -744,4 +744,20 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const plain = standIn("NONE", 300, 40, { width: 96, height: 40 }); sizedLike(plain, { width: 96, height: 40, layoutMode: "NONE" });
   ok("one with no auto layout is resized to its component's size", plain.width === 96 && plain.height === 40);
 }
+{ // the file's settings, as the router sends them (projects.cjs fileSettings); unsent, a name read is a guess, said
+  const S = vm.runInContext(src + "\n;({ isIconPage, isGraphicPage, darkModeOf, sectionRole, guessed, SECTIONS, set: (x) => { fileSettings = x; } })", vm.createContext({ figma, console, setTimeout, clearTimeout }));
+  const house = JSON.parse(readFileSync(fileURLToPath(new URL("../../../standards/audit-settings.json", import.meta.url)), "utf8"))["audit-defaults"].pages;
+  ok("unsent, a screens file's sections follow the house's rule, which the plugin states as audit-settings does", S.SECTIONS.dividerPage === house.dividerPage && S.SECTIONS.screenSectionMember === house.screenSectionMember
+    && S.sectionRole("---") === "divider" && S.sectionRole("-- Main screens") === "member" && S.sectionRole("Onboarding") === "header");
+  const page = (name) => ({ name });
+  const theme = { name: "Colour", modes: [{ name: "Light", modeId: "1" }, { name: "Dark", modeId: "2" }, { name: "Dark contrast", modeId: "3" }] };
+  ok("unsent, an Icons page and a mode named Dark are taken by name, each said as a guess", S.isIconPage(page("❖ Icons")) && !S.isGraphicPage(page("Icons")) && S.darkModeOf(theme).modeId === "2"
+    && [...S.guessed].some((x) => /iconPages: ❖ Icons taken by its name/.test(x)) && [...S.guessed].some((x) => /darkModes: Colour's Dark taken by its name/.test(x)));
+  S.guessed.clear();
+  ok("a collection with no mode named Dark gives no dark previews, said with the setting to add", S.darkModeOf({ name: "M", modes: [{ name: "Light", modeId: "1" }, { name: "Dark contrast", modeId: "3" }] }) === null && [...S.guessed].some((x) => /no mode named Dark.*colorScheme\.dark/.test(x)));
+  S.set({ iconPages: "^Glyphs$", darkModes: { Colour: "Dark contrast" }, dividerPage: "^=+$", screenSectionMember: "^>" });
+  S.guessed.clear();
+  ok("sent, the project's own are used and nothing is guessed", S.isIconPage(page("Glyphs")) && !S.isIconPage(page("Icons")) && S.darkModeOf(theme).modeId === "3"
+    && S.sectionRole("===") === "divider" && S.sectionRole("> Main") === "member" && S.sectionRole("---") === "header" && S.guessed.size === 0);
+}
 console.log(n + "/" + n + " passed");

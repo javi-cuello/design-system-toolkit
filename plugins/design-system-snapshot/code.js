@@ -1,4 +1,4 @@
-// Design system snapshot — v0.99.1 · plugin-standard v1.1.0
+// Design system snapshot — v0.100.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -965,7 +965,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.99.1';
+const VERSION = '0.100.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1393,8 +1393,45 @@ const componentName = (s) => {
   return own.replace(/^_/, '').indexOf(pageName.replace(/^_/, '')) === 0 ? own : pageName + '/' + own;
 };
 
-/** @param {PageNode} page */
-const isIconPage = (page) => /^\W*\s*Icons?$/i.test(page.name);
+/*
+ * What the project's context document says of this file, as the router answers kind() (projects.cjs fileSettings):
+ * `iconPages` and `graphicPages` (page-name patterns), `darkModes` ({ collection: mode }, its tokens.modes), and
+ * `dividerPage` and `screenSectionMember` (how a screens file's pages make sections, the house's rule unless the
+ * project's). Empty with no router: each then falls to a reading of names, the house's for sections, a guess for the
+ * rest, listed in the payload's `_meta.guessed`.
+ */
+/** @type {Record<string, any>} */
+let fileSettings = {};
+/** @type {Set<string>} */
+const guessed = new Set();
+/** @param {string} key @param {RegExp} byName */
+const pageTest = (key, byName) => (/** @type {PageNode} */ page) => {
+  if (fileSettings[key]) return new RegExp(fileSettings[key], 'u').test(page.name);
+  const hit = byName.test(page.name);
+  if (hit) guessed.add(`${key}: ${page.name} taken by its name; audit-settings pages.${key} says`);
+  return hit;
+};
+// (the name an icon page has where nothing says: audit-lite copies it, as it reads a file no router speaks for)
+const ICON_PAGE_NAME = /^\W*\s*Icons?$/i;
+const isIconPage = pageTest('iconPages', ICON_PAGE_NAME);
+/* The collection's mode the dark previews take: the project's (`darkModes`); unsaid, the one mode named Dark, as the
+   token build reads a Light/Dark axis, a guess said; none so named, none, and said where a mode's name holds "dark". */
+/** @param {{ name: string, modes: { name: string, modeId: string }[] }} c */
+const darkModeOf = (c) => {
+  const own = (fileSettings.darkModes || {})[c.name];
+  if (own) return c.modes.find((x) => x.name === own) || null;
+  const m = c.modes.find((x) => x.name.trim().toLowerCase() === 'dark') || null;
+  if (m) guessed.add(`darkModes: ${c.name}'s ${m.name} taken by its name; audit-settings tokens.modes colorScheme.dark says`);
+  else if (c.modes.some((x) => /dark/i.test(x.name))) guessed.add(`darkModes: ${c.name} has no mode named Dark, so no dark previews; say which in audit-settings tokens.modes colorScheme.dark`);
+  return m;
+};
+/* How a screens file's pages make sections (snapshot-standard rule 24): a divider page ends one, a member page sits in
+   the one above, any other page heads one. The house's rule (audit-settings pages dividerPage, screenSectionMember)
+   unless the router sends the project's. */
+const SECTIONS = { dividerPage: /^\s*-+\s*$/.source, screenSectionMember: /^\s*-/.source };
+/** @param {string} name @returns {'divider' | 'member' | 'header'} */
+const sectionRole = (name) => new RegExp(fileSettings.dividerPage || SECTIONS.dividerPage, 'u').test(name) ? 'divider'
+  : new RegExp(fileSettings.screenSectionMember || SECTIONS.screenSectionMember, 'u').test(name) ? 'member' : 'header';
 /* A scratch page ("Scratch" after any marker, alone or followed by a spaced dash, a colon or a bracket) holds
    trials, never the library: its components are not read and it is not in the page list
    (snapshot-standard rule 27). "Scratch card" and "Scratch-card" are a component's page. A run that names
@@ -1406,7 +1443,7 @@ const isScratchPage = (page) => /^(Round trip · |\W*Scratch(\s+[-–—]|\s*([:
    size, with no Size axis and no currentColor. It exports as a PNG because a
    graphic's fill is usually an image, and an SVG of an image is that image
    base64'd inside a wrapper nobody wants. */
-const isGraphicPage = (page) => /^\W*\s*Graphics?$/i.test(page.name);
+const isGraphicPage = pageTest('graphicPages', /^\W*\s*Graphics?$/i);
 /* How many visible solid fills and strokes inside an icon are not bound to a
    variable or a style: a glyph a consumer cannot recolour by token. Counted
    here because the SVG an icon exports as carries the colour and not where
@@ -1470,6 +1507,7 @@ const componentSets = (scope) => /** @type {(ComponentSetNode | ComponentNode)[]
 // (`given`: tokens a call before this one read, the bridge's two-call snapshot, tools/snapshot/mcp.mjs scriptCalls)
 async function collectLibrary(withIcons, given = null) {
   walkWhole = false;
+  guessed.clear();
   await loadPages(true);
   say('reading the variables and styles');
   const tokens = given || await collectTokens();
@@ -1513,7 +1551,7 @@ async function collectLibrary(withIcons, given = null) {
     for (const id of await dependsOn()) {
       if (!(id in collections)) collections[id] = await collectionOf(id);
       const c = collections[id];
-      const m = c && c.modes.find((x) => /dark/i.test(x.name));
+      const m = c && darkModeOf(c);
       if (c && m && m.modeId !== c.defaultModeId) out.push({ c, m });
     }
     return out;
@@ -1551,6 +1589,7 @@ async function collectLibrary(withIcons, given = null) {
   // for every library and the gate had nothing to read. Filled here rather
   // than in collectTokens, which runs before the walk that populates it.
   tokens._meta.unrecorded = [...new Set(unrecordedSeen)].slice(0, 40);
+  if (guessed.size) tokens._meta.guessed = [...guessed];
   if (unanswered) tokens._meta.variablesUnanswered = unanswered;
   // The page the icons came from, by name. An icon page's components are
   // exported as SVGs and get no component spec — deliberately, since a spec
@@ -1656,12 +1695,14 @@ async function detect() {
 let assetFile = false;
 async function kind() {
   assetFile = false;
+  fileSettings = {};
   try {
     const q = [figma.fileKey, fileId()].filter(Boolean).map((id) => `file=${encodeURIComponent(String(id))}`).join('&');
     const res = await fetch(routed(`/?${q}`), { method: 'GET' });
     const said = await res.json();
     unpaired = res.status === 401 ? String(said.error || 'The router does not know this plugin: paste its pairing code.') : '';
     assetFile = said.asset === true;
+    fileSettings = said.settings && typeof said.settings === 'object' ? said.settings : {};
     const known = said.kind;
     if (known === 'library' || known === 'screens') return known;
   } catch (e) { /* not listening: the guess stands, and the button says so */ }
@@ -2035,6 +2076,7 @@ class Cancelled extends Error {}
 
 async function collectScreens() {
   freshLookups();
+  guessed.clear();
   walkWhole = true;
   sourceSeen.clear(); // a component's notes are read fresh each run
   await loadPages(true);
@@ -2047,8 +2089,9 @@ async function collectScreens() {
   let section = null, read = 0;
   const ready = figma.root.children.reduce((n, page) => n + page.children.filter((f) => (f.type === 'FRAME' || f.type === 'SECTION') && f.devStatus).length, 0);
   for (const page of figma.root.children) {
-    if (/^[-\s]+$/.test(page.name)) { section = null; continue; }
-    if (!page.name.trim().startsWith('-')) section = page.name.trim();
+    const role = sectionRole(page.name);
+    if (role === 'divider') { section = null; continue; }
+    if (role === 'header') section = page.name.trim();
     for (const f of page.children) {
       if (f.type !== 'FRAME' && f.type !== 'SECTION') continue;
       // Ready for dev (or Completed) is the designer's own "this one counts",
@@ -2079,7 +2122,7 @@ async function collectScreens() {
       screens.push({ section, page: page.name, frame: f.name, id: f.id, devStatus, image, tree });
     }
   }
-  return { _meta: { file: figma.root.name, fileKey: figma.fileKey, fileId: fileId(), snapshot: new Date().toISOString().slice(0, 10), plugin: VERSION, unrecorded: [...new Set(unrecordedSeen)].slice(0, 40) }, screens };
+  return { _meta: { file: figma.root.name, fileKey: figma.fileKey, fileId: fileId(), snapshot: new Date().toISOString().slice(0, 10), plugin: VERSION, unrecorded: [...new Set(unrecordedSeen)].slice(0, 40), ...(guessed.size && { guessed: [...guessed] }) }, screens };
 }
 
 /*

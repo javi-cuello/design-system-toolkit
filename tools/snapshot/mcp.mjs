@@ -161,7 +161,9 @@ export function declared(source, from, to) {
 const UNUSED = ['collectLibrary', 'iconFacts', 'glyphFill', 'anatomyOf'];
 /* The tokens call reads no component: the walk and everything after it up to collectComponents goes, but the page
    tests and componentSets that say which sets the parts must walk (proved on a 64-page library, 2026-11-25). */
-const KEPT = ['isIconPage', 'isScratchPage', 'componentSets'];
+// (and what the icon page's test reads: the file's settings, which no headless run is sent, and the guesses it names)
+const PAGE_TEST = ['fileSettings', 'guessed', 'pageTest', 'ICON_PAGE_NAME', 'isIconPage'];
+const KEPT = [...PAGE_TEST, 'isScratchPage', 'componentSets'];
 export const DEAD = {
   tokens: () => ['anatomyOf', ...declared(plugin(), 'slotPaths', 'collectComponents').filter((n) => !KEPT.includes(n))],
   parts: () => [...UNUSED, 'collectTokens'],
@@ -176,7 +178,7 @@ const PLANNED = `figma.root.children.map((p, index) => ({ p, index })).filter(({
 
 /* The plan: read-only, per page each set's id and its walks, variants × (1 + booleans), which is what a part costs. */
 export function planCode() {
-  return capped(`${stripped(picked(plugin(), ['isIconPage', 'isScratchPage', 'componentSets']))}
+  return capped(`${stripped(picked(plugin(), [...PAGE_TEST, 'isScratchPage', 'componentSets']))}
 for (const p of figma.root.children) await p.loadAsync();
 const walks = (s) => { let b = 0; try { b = Object.values(s.componentPropertyDefinitions).filter((d) => d.type === 'BOOLEAN').length; } catch (e) { b = 0; } return (s.type === 'COMPONENT_SET' ? s.children.length : 1) * (1 + b); };
 return ${PLANNED}.filter((pg) => pg.sets.length).map((pg) => ({ index: pg.index, name: pg.name, sets: pg.sets.map((s) => ({ id: s.id, walks: walks(s) })) }));`, 'plan code');

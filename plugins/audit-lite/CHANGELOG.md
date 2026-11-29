@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.8] - 2026-11-29
+### Changed
+- Carries snapshot 0.100.0: the icon and graphic pages, the dark previews' mode and a screens file's sections read from the file's settings where the router sends them; read by name otherwise, and said as guesses.
+
 ## [0.17.7] - 2026-11-29
 ### Changed
 - Carries snapshot 0.99.1: a layer whose effects are all hidden records no effect.

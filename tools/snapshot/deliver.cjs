@@ -103,6 +103,8 @@ async function deliver(project, kind, payload, { say, under } = {}) {
   // Pinned to the release of the file that sent it: the project's first file
   // stamped a components file's snapshot with the tokens file's publish.
   const meta = ((kind === 'library' ? (payload || {}).tokens : payload) || {})._meta || {};
+  // what the plugin read from names where the context document says nothing (its `_meta.guessed`), said
+  for (const g of meta.guessed || []) say('guessed', g);
   const version = await pin(project, kind, config, mods, say, entry.key || meta.fileKey || null);
   // the newest version the file has as its snapshot arrives: the snapshot is at or after it
   const atOrAfter = kind === 'library' ? await newestOf(project, config, mods, say, entry.key || meta.fileKey || null) : undefined;

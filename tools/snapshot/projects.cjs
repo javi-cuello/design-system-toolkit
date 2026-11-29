@@ -425,6 +425,26 @@ function assetOf(list, ids) {
   return list.some((p) => entries(p.files.library).some((e) => names(e).some((n) => ids.includes(n)) && Array.isArray(e.roles) && e.roles.includes('icons') && !e.roles.includes('components')));
 }
 
+/*
+ * What the snapshot plugin reads of a routed file's settings, sent with the router's answer to its kind question: the
+ * page-name patterns its icons and graphics sit on (pages.iconPages, graphicPages), each collection's dark mode
+ * (tokens.modes colorScheme.dark, as the token build reads it), and how a screens file's pages make sections
+ * (pages.dividerPage, screenSectionMember: the house's, under the library's own). Only what the document or the house
+ * says; the plugin reads the rest from names, and says so. {} for a file no project routes.
+ */
+function fileSettings(list, ids) {
+  const p = list.find((x) => KINDS.some((k) => namesOf(x.files[k]).some((n) => ids.includes(n))));
+  if (!p) return {};
+  const ctx = auditContext(p.doc);
+  const e = entries(p.files.library).find((x) => names(x).some((n) => ids.includes(n))), key = e && (e.key || e.id);
+  const own = (key && ((ctx.libraries[key] || ctx.files[key] || {}).tokens)) || flatSettings(readHouse(), {});
+  const darkModes = {};
+  for (const t of [ctx.tokenLibrary, own]) for (const [c, m] of Object.entries((t && t.modes) || {})) if (m && m.colorScheme && m.colorScheme.dark) darkModes[c] = m.colorScheme.dark;
+  const pick = (k) => (own[k] ? { [k]: own[k] } : {});
+  return { ...pick('iconPages'), ...pick('graphicPages'), ...pick('dividerPage'), ...pick('screenSectionMember'), ...(Object.keys(darkModes).length && { darkModes }) };
+}
+const readHouse = () => { try { return JSON.parse(fs.readFileSync(SETTINGS, 'utf8'))['audit-defaults'] || {}; } catch { return {}; } };
+
 function kindOf(list, ids) {
   for (const kind of ['library', 'screens']) {
     if (list.some((p) => namesOf(p.files[kind]).some((n) => ids.includes(n)))) return kind;
@@ -1210,7 +1230,7 @@ function auditRecords(where) {
   return list.map((l, i) => ({ ...l, path: single && i === 0 ? legacy : path.join(where.audit, `${l.key}.json`) }));
 }
 
-module.exports = { saidOnce, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under };
+module.exports = { saidOnce, fileSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes    → <label><TAB><home>
