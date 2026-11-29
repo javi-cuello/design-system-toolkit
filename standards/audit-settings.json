@@ -290,7 +290,8 @@
       "sizeAxis": "name of the size variant property (figma-standard rule 6)",
       "sizeAxisMatch": "regular expression for property names that are size properties under another name (figma-standard rule 6)",
       "sizeShared": "true to ask where one size name is drawn at different heights across components (figma-standard rule 6)",
-      "emphasisAxes": "the axes that sit between the size axis and the disabled axis, in order (figma-standard rule 1's Appearance → Feedback/…)"
+      "emphasisAxes": "the axes that sit between the size axis and the disabled axis, in order (figma-standard rule 1's Appearance → Feedback/…)",
+      "imageVariant": "the variant a placed component takes where the code shows an image (`Axis=Option`); absent, a Content axis with one photo or image option is taken by its name and the drawing says it guessed (tools/component-contract/to-figma.mjs; project)"
     },
     "pages": {
       "statusMarker": "leading page and component marker of work in progress, stripped from generated text (figma-standard rule 13)",
@@ -319,7 +320,8 @@
       "textRole": "the token path segment a text layer's fill binds to (figma-standard rule 28)",
       "ratiosGrid": "the documentation component a contrast matrix is drawn in, matched by name on the Foundations pages (figma-contrast-matrix)",
       "local": "variable collections the file keeps for itself (layout values one file needs), outside the system: no Foundations page, no findings (project)",
-      "variableOverStyle": "true where the project ruled that a variable wins over a colour style of the same name whose value disagrees: the token build drops the style and lists it with both values; absent, it refuses the pair, code-standard rule 52 (project)"
+      "variableOverStyle": "true where the project ruled that a variable wins over a colour style of the same name whose value disagrees: the token build drops the style and lists it with both values; absent, it refuses the pair, code-standard rule 52 (project)",
+      "modes": "how each multi-mode collection's modes switch on a page, by Figma collection name: `colorScheme` ({ light, dark }: the mode the system's colour scheme picks when nothing is chosen) or `breakpoints` ({ mode: breakpoint name, the base mode null }); a collection with neither switches by its attribute only. Absent for a collection, a Light/Dark or Mobile/Tablet/Desktop one is read by those names and the build says it guessed (tools/tokens/build-tokens.mjs switchesOf; project)"
     },
     "components": {
       "descriptionPlaceholder": "regular expression for a description that is a placeholder (figma-standard rule 25)",

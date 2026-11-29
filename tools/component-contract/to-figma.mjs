@@ -1364,7 +1364,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
             // a value the contract sets for it (the props its markup shows) chooses; else by size, then the default
             if (e.with && k in e.with) return val === String(e.with[k]);
             if (P.sizeAxis && k.toLowerCase() === P.sizeAxis.toLowerCase() && d.variantOptions.every((o) => /^\d+$/.test(o)) && typeof e.width === 'number') return val === d.variantOptions.reduce((a, b) => (Math.abs(+b - e.width) < Math.abs(+a - e.width) ? b : a));
-            if (/^content$/i.test(k) && d.variantOptions.some((o) => /photo|image/i.test(o))) return /photo|image/i.test(val) === !!e.image;
+            const img = imageOptionOf(k, d.variantOptions, P.imageVariant);
+            if (img.said && e.image) missing.add(`${set.name}: ${img.said}`);
+            if (img.option) return (val === img.option) === !!e.image;
             return val === d.defaultValue || val === set.defaultVariant.variantProperties[k];
           });
           n = (set.children.find(pick) || set.defaultVariant).createInstance();
@@ -1727,18 +1729,29 @@ export function keptWhole(anatomy, mains) {
 }
 
 /* The plan as the plugin gets it: each distinct element once, a variant's anatomy its indices. */
-export function pluginCode(contract, keys, { before = '', after = '', failed = '', axisOrder = [], sizeAxis = null, mains = null, whole = null, arrangement = null } = {}) {
+/* The option of a placed component's variant axis `k` that shows an image where the code does: the settings'
+   `imageVariant` ([axis, option]) where they say; unsaid, a Content axis's one photo or image option, a guess said as
+   one; two of them, none, said with the setting to add. Run in the drawing (pluginCode): { option, said }. */
+export function imageOptionOf(k, options, given) {
+  if (given) return { option: k === given[0] && options.includes(given[1]) ? given[1] : null };
+  const imgs = /^content$/i.test(k) ? options.filter((o) => /photo|image/i.test(o)) : [];
+  if (imgs.length > 1) return { option: null, said: `${k} has ${imgs.join(' and ')}, so no image variant is taken: say which in audit-settings variants.imageVariant` };
+  return imgs.length ? { option: imgs[0], said: `${k}=${imgs[0]} guessed by its name for an image: audit-settings variants.imageVariant says` } : { option: null };
+}
+export function pluginCode(contract, keys, { before = '', after = '', failed = '', axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, arrangement = null } = {}) {
   const p = plan(contract, { axisOrder }), table = [], at = new Map();
   // the library's arrangement (arrangementOf) only where it places every variant drawn: else the grid places them all
   const placed = arrangement && p.variants.length > 1 && p.variants.every((v) => arrangement.places[v.name]) ? arrangement : null;
   const norm = (n) => String(n).split(',').map((x) => x.trim()).sort().join(', ');
   const ref = (e) => { const j = JSON.stringify(e); if (!at.has(j)) { at.set(j, table.length); table.push(e); } return at.get(j); };
   // the size axis by the library's settings' name (sizeAxis), carried to the drawing; none named, no variant is picked by size
-  const packed = { ...p, sizeAxis, turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name] }), ...(whole && whole[norm(v.name)] ? { whole: whole[norm(v.name)] } : mains && { whole: keptWhole(v.anatomy, mains) }), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(e)])) })) };
+  // (and the variant a placed component takes where the code shows an image, `Axis=Option`, where the settings say)
+  const packed = { ...p, sizeAxis, ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name] }), ...(whole && whole[norm(v.name)] ? { whole: whole[norm(v.name)] } : mains && { whole: keptWhole(v.anatomy, mains) }), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(e)])) })) };
   // a layer hidden inside an instance is one to draw and match too: the snapshot's walk, run in the same plugin
   // before (the update's live read, the audit), leaves Figma skipping them
   return `figma.skipInvisibleInstanceChildren = false;\n${before}const P = ${JSON.stringify(packed)}; for (const v of P.variants) for (const id in v.anatomy) v.anatomy[id] = P.elements[v.anatomy[id]];\nconst parseColour = ${parseColour.toString()};
 const variantValues = ${variantValues.toString()};
+const imageOptionOf = ${imageOptionOf.toString()};
 const bareProp = ${bareProp.toString()};
 const styleIdsOf = ${styleIdsOf.toString()};
 const clearedLook = ${clearedLook.toString()};
@@ -1873,7 +1886,8 @@ const LISTS = ['styles', 'fillStyles', 'icons', 'vars', 'components', 'swaps'];
    code is compared in (code.parity's first tier), and its axis order and size axis. A Figma reading is keyed on them
    (eval.mjs figmaInputs). */
 export const drawSettings = ({ libKey = null, lib = {} } = {}) => ({ libKey: libKey || null, iconContainer: ((lib || {}).draw || {}).iconContainer || null,
-  mode: ((((lib || {}).code || {}).parity || {}).tiers || [])[0] || null, axisOrder: ((lib || {}).tokens || {}).axisOrder || [], sizeAxis: ((lib || {}).tokens || {}).sizeAxis || null });
+  mode: ((((lib || {}).code || {}).parity || {}).tiers || [])[0] || null, axisOrder: ((lib || {}).tokens || {}).axisOrder || [], sizeAxis: ((lib || {}).tokens || {}).sizeAxis || null,
+  ...(((lib || {}).tokens || {}).imageVariant && { imageVariant: lib.tokens.imageVariant }) });
 /* A run's wants, every component's in one: each list's names once; the icon container is the library's, one for all. */
 export const lookupWants = (wants) => ({ ...Object.fromEntries(LISTS.map((k) => [k, [...new Set(wants.flatMap((w) => w[k] || []))]])), container: (wants.find((w) => w.container) || {}).container || null });
 /* Whether a run's lookup was made for everything this component wants. */
@@ -2374,7 +2388,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // its context document says; without them, the lookups below find them, and a value is its collection's first mode's
   const map = { mode: settings.mode };
   // the house's axis order, as that library's settings derive it (figma-standard rule 1)
-  const { axisOrder, sizeAxis } = settings;
+  const { axisOrder, sizeAxis, imageVariant } = settings;
   // every variable the project's tokens name (by key, or by value where a snapshot older than 0.52 kept no keys), so
   // one at the top of its collection is a variable too
   const isVar = varNamer(Object.values(JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')).collections || {}).flatMap((col) => [...Object.keys(col.keys || {}), ...Object.values(col.values || {}).flatMap((m) => Object.keys(m || {}))]));
@@ -2557,7 +2571,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // a new drawing takes the library's arrangement of the set where its stored spec places every variant (an update in
   // place keeps the set's own)
   const arrangement = target ? null : arrangementOf(read('figma.json'), p.variants.map((v) => v.name));
-  const code = target ? pluginCode(c, keys, { before: PATCH_BEFORE(target), after: PATCH_AFTER, failed: PATCH_FAILED, axisOrder, sizeAxis, mains: mainsOf, whole: wholeFrom }) : pluginCode(c, keys, { before: BEFORE(pageName, token), after: AFTER(p.name), failed: FAILED, axisOrder, sizeAxis, mains: mainsOf, whole: wholeFrom, arrangement });
+  const code = target ? pluginCode(c, keys, { before: PATCH_BEFORE(target), after: PATCH_AFTER, failed: PATCH_FAILED, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom }) : pluginCode(c, keys, { before: BEFORE(pageName, token), after: AFTER(p.name), failed: FAILED, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom, arrangement });
   // nine minutes for either: a drawing of 300 variants that import their graphics outran two in a background Figma, and a
   // run the runner gives up on goes on in Figma, holding the file; one that times out here may still be changing it
   const res = await exec(code, into, 540000).catch(async (e) => {

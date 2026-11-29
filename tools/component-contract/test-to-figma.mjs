@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf } from './to-figma.mjs';
+import { drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 let n = 0;
@@ -131,6 +131,14 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
   const code = pluginCode(gc, {}, { arrangement: arr });
   ok('the plugin code carries each variant\'s place and the set\'s size; none without an arrangement',
     /"place":\{"x":300,"y":100\}/.test(code) && /"setSize":\{"w":420,"h":160\}/.test(code) && !/"place":|"setSize":/.test(pluginCode(gc, {})));
+  // the image variant is the context document's (variants.imageVariant); unsaid, a Content axis's one image option is a guess, said, and two are none
+  const iv = drawSettings({ lib: { tokens: { imageVariant: 'Media=Picture' } } }).imageVariant;
+  ok('the image variant a placed component takes is the settings\', carried to the drawing; by name only a guess, said, and two candidates none',
+    /"imageVariant":\["Media","Picture"\]/.test(pluginCode(gc, {}, { imageVariant: iv })) && /const imageOptionOf = function/.test(pluginCode(gc, {}))
+    && isDeepStrictEqual(imageOptionOf('Media', ['None', 'Picture'], ['Media', 'Picture']), { option: 'Picture' }) && imageOptionOf('Content', ['Photo'], ['Media', 'Picture']).option === null
+    && imageOptionOf('Content', ['Text', 'Photo']).option === 'Photo' && /guessed by its name.*variants\.imageVariant/.test(imageOptionOf('Content', ['Text', 'Photo']).said)
+    && imageOptionOf('Content', ['Photo', 'Image']).option === null && /say which in audit-settings variants\.imageVariant/.test(imageOptionOf('Content', ['Photo', 'Image']).said)
+    && !('imageVariant' in drawSettings({ lib: {} })));
   const node = () => ({ x: 0, y: 0 });
   const set = { layoutMode: 'GRID', width: 0, height: 0, resizeWithoutConstraints(w, h) { this.width = w; this.height = h; } };
   const comps = [{ node: node(), place: { x: 20, y: 20 } }, { node: node(), place: { x: 300, y: 100 } }];

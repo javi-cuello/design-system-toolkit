@@ -136,6 +136,26 @@ test('Mobile is the base and Desktop switches at the md breakpoint, which is Sas
   assert.match(out['_breakpoints.scss'], /@mixin from\(\$bp\)/);
 });
 
+// How an axis switches is the context document's (audit-settings tokens.modes); its modes' names only a guess, said
+const SCHEMES = { ...LIBRARY, semantic: { white: LIBRARY.semantic.light, 'gray-100': LIBRARY.semantic.dark }, type: { compact: LIBRARY.type.mobile, wide: LIBRARY.type.desktop } };
+const switched = (sets, modes) => warned(() => buildTokens(SD, { tokens: folder(sets), out: '', write: false, modes })).then(([f, said]) => [f.get('_tokens.scss'), said.filter((x) => /guessed/.test(x))]);
+test("the context document's tokens.modes says which mode the dark preference and each breakpoint pick, whatever their names", { skip }, async () => {
+  const [css, said] = await switched(SCHEMES, { Semantic: { colorScheme: { light: 'White', dark: 'Gray 100' } }, Type: { breakpoints: { Compact: null, Wide: 'md' } } });
+  assert.match(css, /@media screen and \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-semantic="white"\]\) \{[^}]*--text-strong: var\(--palette-grey-1\)/);
+  assert.match(css, /@media \(min-width: 64rem\) \{\s*:root \{\s*--body-size: 1\.125rem;/);
+  assert.deepEqual(said, []);
+  // unsaid, those names switch nothing: each mode is its attribute only, and nothing is guessed
+  const [plain, none] = await switched(SCHEMES, {});
+  assert.doesNotMatch(plain, /prefers-color-scheme|min-width/);
+  assert.deepEqual(none, []);
+  // a Light/Dark and a Mobile/Desktop axis are read by their names, and each is said as a guess
+  const [guessed, both] = await switched(LIBRARY, {});
+  assert.match(guessed, /prefers-color-scheme: dark/);
+  assert.equal(both.length, 2, both.join('\n'));
+  // a setting naming a mode the collection lacks is refused, naming it
+  await assert.rejects(switched(SCHEMES, { Semantic: { colorScheme: { dark: 'Dark' } } }), /tokens\.modes: semantic has no mode Dark/);
+});
+
 test('a text style is its fields, a bound field stays a reference, and the mixin applies it', { skip }, async () => {
   const out = await build(LIBRARY);
   const css = out['_tokens.scss'];

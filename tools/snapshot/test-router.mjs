@@ -1810,6 +1810,26 @@ test('figma-standard rule 11: the default marker legend is the project\'s own se
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("a components folder whose library's settings no context document gives takes the house's, and says so by name", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'house-said-')), home = path.join(root, 'p');
+  fs.mkdirSync(path.join(home, 'snapshot', 'components'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'A', roles: ['components'] }, { key: 'B', roles: ['components'] }] } }) + '\n```\n\n```json audit-settings\n{ "libraries": { "A": { "variants": { "stateAxis": "Mode" } } } }\n```\n');
+  fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { chip: { file: 'A' }, stray: { file: 'Z' } } }));
+  const said = [], was = console.warn;
+  console.warn = (...a) => said.push(a.join(' '));
+  try {
+    const of = contract.librarySettingsFor(path.join(home, 'snapshot', 'components'), root);
+    assert.equal(of('chip').stateAxis, 'Mode', "a folder of a routed library takes that library's settings");
+    assert.deepEqual(said, []);
+    assert.equal(of('stray').stateAxis, 'State', "one the routing does not hold takes the house's");
+    assert.ok(said.some((x) => /stray is in no components library/.test(x)), said.join('\n'));
+    contract.deriveOptionsFor(path.join(home, 'snapshot', 'components'), root)('stray');
+    assert.ok(said.some((x) => /library Z has no components library/.test(x)), said.join('\n'));
+    contract.librarySettingsFor(path.join(root, 'loose'), root);
+    assert.ok(said.some((x) => /no project's context document stores .*loose/.test(x)), said.join('\n'));
+  } finally { console.warn = was; fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('snapshot-standard 17: the routing block gives each library its roles, and the audit reads them from there', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roles-'));
   const doc = path.join(dir, 'design-system-context.md');

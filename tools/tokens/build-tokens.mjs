@@ -25,11 +25,13 @@
  *   - references are kept (`outputReferences`): a semantic token is
  *     `var(--palette-grey-12)`, so a mode switch re-points one tier;
  *   - an axis writes its collection's default mode in Figma on :root (the
- *     resolver's default, never the first file by name); a Light/Dark one writes the other under
- *     `[data-theme="<it>"]` and under the system preference when nothing is
- *     chosen — both on screen only, because a page printed in the dark tier
- *     prints near-white text on white paper; a Mobile/Tablet/Desktop collection writes Mobile on :root and the
- *     others from the sm/md breakpoint; any other mode is `[data-<collection>="<mode>"]`;
+ *     resolver's default, never the first file by name); how its other modes switch is the project's to say
+ *     (audit-settings tokens `modes`, by collection): a mode the system's colour scheme picks
+ *     (`colorScheme`) is written under that preference when nothing is chosen, on screen only, because a page
+ *     printed in the dark tier prints near-white text on white paper; a mode a breakpoint picks
+ *     (`breakpoints`, the base the one mapped to null) is written from that breakpoint's width; every mode is
+ *     `[data-<axis>="<mode>"]`. Where the document says nothing, a Light/Dark axis takes the colour scheme and a
+ *     Mobile/Tablet/Desktop one Mobile, then sm and md, by those names alone: a guess, said as one;
  *   - every mode, the base too, is also an attribute (`modeSelector`), so a layer
  *     set to a mode in Figma (a component's small variant at its Mobile type) is
  *     that mode in code wherever it sits: its block re-declares the axis's tokens
@@ -54,6 +56,21 @@ const FALLBACK = 'system-ui, sans-serif';
 // Lengths that must not scale with the reader's text size.
 const FIXED = /(^|-)(radius|stroke|border|blur|spread|position|offset|shadow|elevation)(-|$)/;
 const { RESPONSIVE } = MODES;
+/* How an axis's modes switch on a page (`{ colorScheme: { light|dark: mode }, breakpoints: { mode: name|null } }`,
+   modes as slugs): the project's (`modes`, its context document's tokens.modes keyed by Figma collection name) where it
+   says; else what the modes' names leave (modes.cjs kindOf), one reading only, said as a guess; else none. */
+export function switchesOf(axis, modes = {}) {
+  const slugged = (o) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === null ? null : MODES.slug(v)]));
+  const own = Object.entries(modes || {}).filter(([n]) => axis.members.includes(MODES.slug(n))).map(([, v]) => v || {});
+  if (own.length) {
+    const o = Object.assign({}, ...own), bps = o.breakpoints && Object.fromEntries(Object.entries(o.breakpoints).map(([m, b]) => [MODES.slug(m), b]));
+    for (const m of [...Object.values(o.colorScheme || {}), ...Object.keys(o.breakpoints || {})]) if (!axis.modes.includes(MODES.slug(m))) throw new Error(`tokens.modes: ${axis.members.join(', ')} has no mode ${m} (its modes: ${axis.modes.join(', ')})`);
+    return { ...(o.colorScheme && { colorScheme: slugged(o.colorScheme) }), ...(bps && { breakpoints: bps }) };
+  }
+  const guess = axis.kind === 'theme' ? { colorScheme: { light: 'light', dark: 'dark' } } : axis.kind === 'responsive' ? { breakpoints: RESPONSIVE } : null;
+  if (guess) console.warn(`tokens: ${axis.members.join(', ')}: guessed by its modes' names to switch by ${guess.colorScheme ? 'the colour scheme' : 'breakpoint (mobile first, then sm, md)'}; say how in the context document's audit-settings tokens.modes`);
+  return guess || {};
+}
 const CORNER = { 45: 'to top right', 135: 'to bottom right', 225: 'to bottom left', 315: 'to top left' };
 /** The CSS angle a Figma gradient angle becomes. Diagonals are corner
  *  keywords: Figma's angle lives in the node's unit square and stretches with
@@ -358,15 +375,16 @@ const TRANSFORMS = (SD) => [
  * Build `out/_tokens.scss`, `_breakpoints.scss`, `_text-styles.scss` from a
  * folder of DTCG files. Returns the file map; writes unless `write: false`.
  */
-export async function buildTokens(SD, { tokens, out, write = true, banner = 'Generated from the Figma snapshot by the toolkit token build. Do not edit: change Figma, snapshot, and this regenerates.' }) {
+export async function buildTokens(SD, { tokens, out, write = true, modes = {}, banner = 'Generated from the Figma snapshot by the toolkit token build. Do not edit: change Figma, snapshot, and this regenerates.' }) {
   register(SD);
   const collections = discover(tokens);
   const shared = sharedNames(collections);
-  return build(SD, collections, shared, { tokens, out, write, banner });
+  return build(SD, collections, shared, { tokens, out, write, banner, modes });
 }
 
-async function build(SD, collections, { kept, dropped }, { tokens, out, write, banner }) {
+async function build(SD, collections, { kept, dropped }, { tokens, out, write, banner, modes }) {
   const { single, axes } = axesOf(collections);
+  const switches = new Map(axes.map((a) => [a, switchesOf(a, modes)]));
   // An axis's base (:root) is its collection's default mode in Figma, which the export's resolver records as the
   // modifier's default (dtcg.js buildResolver). The files are read in name order, so their first is no base: one
   // library's :root was an accent theme, not Light. The default is trusted only where the export marks it recorded
@@ -374,14 +392,15 @@ async function build(SD, collections, { kept, dropped }, { tokens, out, write, b
   const defaults = defaultsOf(tokens), based = new Map();
   const baseMode = (axis) => {
     if (based.has(axis)) return based.get(axis);
-    // (a responsive axis is mobile first whatever Figma's default: its other modes switch at min-width queries)
-    if (axis.kind === 'responsive' && axis.modes.includes('mobile')) return 'mobile';
+    // (an axis a breakpoint switches is mobile first whatever Figma's default: its other modes switch at min-width queries)
+    const { breakpoints: bps, colorScheme } = switches.get(axis), first = bps && axis.modes.find((m) => bps[m] === null);
+    if (first) return first;
     const d = defaults.find((x) => axis.members.every((s) => x.folders.has(s)) && axis.modes.includes(x.mode));
     let mode = d && d.recorded ? d.mode : null;
     if (!mode) {
       // an older export: a theme keeps Light; any other axis Figma's first mode, in the resolver's order; with no
       // resolver, Figma's order is unknown and the first by name is all there is
-      const light = axis.kind === 'theme' && axis.modes.find((m) => m.toLowerCase() === 'light');
+      const light = colorScheme && colorScheme.light;
       mode = light || (d && d.order.find((m) => axis.modes.includes(m))) || axis.modes[0];
       const why = d ? `${RESOLVER} names Figma's first mode, not its recorded default` : `no ${RESOLVER} for it, so the order by name`;
       console.warn(`tokens: ${axis.members.join(', ')}: no default mode recorded (${why}); ${mode} taken as the base. Snapshot the file again and export the tokens`);
@@ -455,7 +474,7 @@ async function build(SD, collections, { kept, dropped }, { tokens, out, write, b
   // last, so an element set to one wins over what it would inherit (an attribute on :root over a media query's :root)
   const scoped = [];
   for (const axis of axes) {
-    const kind = axis.kind, base = baseMode(axis), hit = reached(axis), attr = MODES.attribute(axis.key);
+    const { colorScheme, breakpoints: bps } = switches.get(axis), base = baseMode(axis), hit = reached(axis), attr = MODES.attribute(axis.key);
     for (const mode of axis.modes) {
       const own = axis.members.map((s) => collections.get(s).modes.get(mode));
       const sources = [...baseFiles.filter((f) => !axis.members.some((s) => collections.get(s).modes.get(base) === f)), ...own];
@@ -463,11 +482,12 @@ async function build(SD, collections, { kept, dropped }, { tokens, out, write, b
       const body = await block(sources, `${m}.css`, `[${attr}="${m}"]`, withAliases(axis, hit));
       if (!body) continue;
       // (a theme on screen only: a page printed in the dark tier prints near-white text on white paper)
-      scoped.push(kind === 'theme' ? ['', '@media screen {', indent(body), '}'] : ['', body]);
+      scoped.push(colorScheme ? ['', '@media screen {', indent(body), '}'] : ['', body]);
       if (mode === base) continue;
-      if (kind === 'theme') parts.push('', `@media screen and (prefers-color-scheme: ${m}) {`, indent(body.replace(`[data-theme="${m}"]`, `:root:not([data-theme="${base.toLowerCase()}"])`)), '}');
-      else if (kind === 'responsive') {
-        const at = RESPONSIVE[m], bp = breakpoints[at];
+      const scheme = colorScheme && Object.keys(colorScheme).find((p) => colorScheme[p] === mode);
+      if (scheme) parts.push('', `@media screen and (prefers-color-scheme: ${scheme}) {`, indent(body.replace(`[${attr}="${m}"]`, `:root:not([${attr}="${base.toLowerCase()}"])`)), '}');
+      else if (bps && bps[mode]) {
+        const at = bps[mode], bp = breakpoints[at];
         if (bp === undefined) throw new Error(`${axis.members.join(', ')}: mode ${mode} needs Breakpoint/${at}, and no collection defines it`);
         parts.push('', `@media (min-width: ${rem(bp)}) {`, indent(body.replace(`[${attr}="${m}"]`, ':root')), '}');
       }

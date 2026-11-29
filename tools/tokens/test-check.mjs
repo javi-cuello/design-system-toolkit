@@ -327,3 +327,14 @@ test('under the project\'s ruling a colour style that disagrees with its variabl
   assert.match(tokensCss(root), /--colour-text-strong: #202020;/);
   assert.equal(run('--check').status, 0, 'the check builds as the write did');
 });
+
+test("how a collection's modes switch is read from the context document (tokens.modes), not from their names", () => {
+  const root = repo(), projects = mkdtempSync(join(tmpdir(), 'projects-'));
+  withCollections(root, () => ({ Tier: { modes: ['White', 'Gray 100'], values: { White: { ink: '#000000' }, 'Gray 100': { ink: '#ffffff' } }, alias: {} } }));
+  const home = join(projects, 'fixture', 'figma-design-system');
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(home, 'design-system-context.md'), `# Fixture\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { K: { tokens: { modes: { Tier: { colorScheme: { light: 'White', dark: 'Gray 100' } } } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo: root, files: { library: [{ key: 'K', roles: ['tokens'] }] } })}\n\`\`\`\n`);
+  const r = spawnSync(process.execPath, [join(TOOLKIT, 'tools/tokens/build.mjs'), '--repo', root], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: projects } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(tokensCss(root), /prefers-color-scheme: dark\) \{\s*:root:not\(\[data-tier="white"\]\) \{\s*--ink: #ffffff;/);
+});

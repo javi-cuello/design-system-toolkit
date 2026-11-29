@@ -975,8 +975,19 @@ function validatorStates(ctx, fileKey) {
  * the house defaults. Every writer of a contract reads it here: the snapshot
  * router (deliver.cjs), tools/component-contract/write.cjs and check-specs.cjs.
  */
+/* Where a tool finds no library's settings for what it was handed, the house's stand in: said once a run on stderr,
+   naming what was missing, so the house's choice is never a quiet one (a library's settings are its context
+   document's audit-settings, §D 12). */
+const SAID = new Set();
+function houseSaid(what) {
+  if (SAID.has(what)) return;
+  SAID.add(what);
+  console.warn(`settings: ${what}, so the house's settings are taken; route it in the context document's snapshot-routing and audit-settings`);
+}
 function deriveOptions(ctx, fileKey, tokens = null) {
-  const t = ((((ctx && ctx.libraries) || {})[fileKey]) || {}).tokens || {};
+  const lib = (((ctx && ctx.libraries) || {})[fileKey]);
+  if (ctx && !lib) houseSaid(`${fileKey ? `library ${fileKey}` : 'a component the store index does not hold'} has no components library in ${ctx.file}`);
+  const t = (lib || {}).tokens || {};
   // the variable collections' mode axes, from the snapshot's tokens file, so a layer's mode is keyed as the token
   // build writes it (tools/tokens/modes.cjs)
   const axes = tokens ? require('../tokens/modes.cjs').axesOfTokens(tokens) : [];
@@ -1001,6 +1012,7 @@ function deriveOptionsFor(componentsDir, projectsDir) {
   // a store no project registers (one unpacked to try a library) is one library: its instances held to what it holds,
   // its layers' modes keyed by the tokens beside it, as the store derived it when it wrote it (store.cjs writeLibrary)
   if (!of) {
+    houseSaid(`no project's context document stores ${path.resolve(componentsDir)}`);
     let tokens = null;
     try { tokens = JSON.parse(fs.readFileSync(path.join(componentsDir, '..', 'tokens.json'), 'utf8')); } catch { /* none */ }
     const axes = tokens ? require('../tokens/modes.cjs').axesOfTokens(tokens) : [];
@@ -1075,21 +1087,27 @@ function librarySettingsFor(componentsDir, projectsDir) {
   if (prefixedTokens.length) try { collectionSlugs = require('../tokens/names.mjs').slugsOf(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8')), true); } catch { /* no snapshot: none numbered */ }
   const extra = { ...(Object.keys(modeTokens).length && { modeTokens }), ...(prefixedTokens.length && { prefixedTokens }), ...(Object.keys(collectionSlugs).length && { collectionSlugs }) };
   const withModes = (x) => (!Object.keys(extra).length ? x : memo.get(x) || memo.set(x, { ...x, ...extra }).get(x));
-  return (folder) => withModes((of && (((of.ctx.libraries || {})[of.fileOf(folder)] || {}).tokens || only)) || house);
+  if (!of) houseSaid(`no project's context document stores ${path.resolve(componentsDir)}`);
+  return (folder) => {
+    const own = of && (((of.ctx.libraries || {})[of.fileOf(folder)] || {}).tokens || only);
+    if (of && !own) houseSaid(`${folder} is in no components library of ${of.ctx.file}`);
+    return withModes(own || house);
+  };
 }
 
 /**
  * The token build's settings for the project a repo's snapshot.config.json names: its tokens library's entry in the
- * context document's audit-settings, merged over the house's (flatSettings), as { variableOverStyle, doc }; {} with no
+ * context document's audit-settings, merged over the house's (flatSettings), as { variableOverStyle, modes, doc }; {} with no
  * context document or no tokens library. variableOverStyle is the project's ruling that a variable wins over a colour
- * style of its name whose value disagrees (tools/tokens/build.mjs drops the style and lists it).
+ * style of its name whose value disagrees (tools/tokens/build.mjs drops the style and lists it); modes how each
+ * collection's modes switch on a page (build-tokens.mjs switchesOf).
  */
 function tokenSettings(label, projectsDir) {
   const w = label ? layout(projectsDir || null, label) : null;
   if (!w || w.error || !w.doc || !fs.existsSync(w.doc)) return {};
   // (read as every audit reads the document, auditContext: one parse of the settings, the house's under them)
   const lib = auditContext(w.doc).tokenLibrary;
-  return lib ? { variableOverStyle: lib.variableOverStyle === true, doc: w.doc } : {};
+  return lib ? { variableOverStyle: lib.variableOverStyle === true, ...(lib.modes && { modes: lib.modes }), doc: w.doc } : {};
 }
 
 /** The rulings log of a context document, newest last. */
