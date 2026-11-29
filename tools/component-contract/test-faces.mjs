@@ -33,6 +33,7 @@ const F = projectFaces([good], at);
 const [served] = Object.keys(F.files);
 ok('each @font-face is served from beside its sheet, under fonts/ by its content, and nothing else of the sheet is taken (a Sass line comment neither)',
   Object.keys(F.files).length === 1 && /^fonts\/[0-9a-f]{16}\.ttf$/.test(served) && F.css.includes(`url("${served}")`) && !/background|local/.test(F.css) && F.files[served].equals(fs.readFileSync(path.join(dir, 'type', 'wide.ttf'))), F.css);
+ok('comments are taken out in one pass that steps over a string and a quoted url()', /font-family: "Synthetic \/\* x \*\/ Name";\s+src: url\("fonts\//.test(projectFaces([sheet('quoted.scss', '@font-face { font-family: "Synthetic /* x */ Name"; /* gone */ src: url("type//wide.ttf"); }')], at).css));
 ok('a Sass line comment is stripped only outside a string and a url()', /font-family: "Synthetic \/\/Name"; src: url\("fonts\//.test(projectFaces([sheet('slashes.scss', '@font-face { font-family: "Synthetic //Name"; src: url(type//wide.ttf); } // @font-face { src: local(x) }')], at).css));
 const refused = (css, name = 'r.css', opts = at) => throws(() => projectFaces([sheet(name, css)], opts));
 ok('a local() source is refused: it is a face of this machine\'s', /local\(\) source/.test(refused('@font-face { font-family: A; src: local("A"), url(type/wide.ttf); }')));
@@ -95,6 +96,18 @@ else {
     const wide = await call(tab, () => CSS.supports('text-transform', 'full-width'));
     ok(`a submit input's own label, a password's mask, a list marker's digits are checked; an unknown marker style is refused, and a full-width transform${wide ? '' : ' (not applied by this Chrome, so not asked)'}`,
       said(m, /^"Synthetic All" 400 normal 100%: a cjk-ideographic list marker/, ...(wide ? [/^"Synthetic All" 400 normal 100%: text-transform full-width/] : []), /^"Synthetic Button" 400 normal 100%: no face/, /^"Synthetic Subset" 400 normal 100%: U\+2022 "•" not in its faces/), JSON.stringify(m));
+    m = await draw('<span style="font-family:\'synthetic wide\'">a\u00adb\u200bc\u2060d</span><b style="font-weight:400;font-family:\'Synthetic Slant\'">ab</b>');
+    ok('a soft hyphen, a zero-width space and a word joiner draw nothing and ask nothing; a family named in another case is the same; an oblique face whose angles take in 0deg draws upright text', m.length === 0, JSON.stringify(m));
+    m = await draw('<ol style="list-style-type: upper-roman; font-family:\'Synthetic Subset\'"><li><b style="font-weight:400;font-family:\'Synthetic All\'">x</b></li></ol><ul style="list-style-type: \'\u2192 \'; font-family:\'Synthetic Subset\'"><li><b style="font-weight:400;font-family:\'Synthetic All\'">y</b></li></ul>');
+    ok('a roman marker\'s letters and a marker given as a string are checked', said(m, /^"Synthetic Subset" 400 normal 100%: U\+0049 "I", U\+0056 "V", U\+0058 "X", U\+004C "L", U\+0043 "C" and 5 more not in its faces/), JSON.stringify(m));
+    m = await draw('<style>#c::before { content: counter(n) "."; font-family: "Synthetic All" }</style><span id="c" data-x="q" style="font-family:\'Synthetic All\'">k</span><span lang="tr" style="text-transform: uppercase; font-family:\'Synthetic Wide\'">i</span>');
+    ok('generated content that says a counter is refused, not resolved (an attr() Chrome resolves to its string); an uppercase transform is the text\'s language\'s (a Turkish dotted capital I)',
+      said(m, /^"Synthetic All" 400 normal 100%: generated content counter\(n\)/, /^"Synthetic Wide" 400 normal 100%: U\+0130 "\u0130" not in its faces/), JSON.stringify(m));
+    m = await draw('<style>#fl::first-letter { font-family: "Synthetic Letter" }</style><p id="fl" style="font-family:\'Synthetic Wide\'">ab</p><span style="-webkit-text-security: square; font-family:\'Synthetic Subset\'">ab</span><input type="date" style="font-family:\'Synthetic All\'">');
+    ok('a ::first-letter in its own font, text masked by -webkit-text-security and a date input (refused: the browser writes its text) are each checked',
+      said(m, /^"Synthetic All" 400 normal 100%: a date input/, /^"Synthetic Subset" 400 normal 100%: U\+25A0 "■" not in its faces/, /^"Synthetic Letter" 400 normal 100%: no face/), JSON.stringify(m));
+    if (await call(tab, () => CSS.supports('font-variant-emoji', 'emoji'))) { m = await draw('<span style="font-variant-emoji: emoji; font-family:\'Synthetic All\'">a</span>'); ok('font-variant-emoji emoji is refused', said(m, /font-variant-emoji emoji/), JSON.stringify(m)); }
+    else console.log('skip: this Chrome does not apply font-variant-emoji, so it is not asked');
     m = await draw('<style>#ph::placeholder { font-family: "Synthetic Hint" } #q::before { content: "Q"; font-family: "Synthetic Before" }</style><input id="ph" placeholder="x" style="font-family:\'Synthetic Wide\'"><span id="q" style="font-family:\'Synthetic Wide\'"></span><select style="font-family:\'Synthetic Pick\'"><option>Pick</option></select>');
     ok('a placeholder in its own ::placeholder font, a ::before string and a closed select\'s chosen option are each checked',
       said(m, /^"Synthetic Hint" 400 normal 100%: no face/, /^"Synthetic Before" 400 normal 100%: no face/, /^"Synthetic Pick" 400 normal 100%: no face/), JSON.stringify(m));

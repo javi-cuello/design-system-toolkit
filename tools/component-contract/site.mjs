@@ -177,9 +177,9 @@ export function projectFaces(stylesheets = [], { root = null, publicDir = null }
   const files = {};
   let css = '';
   for (const sheet of stylesheets) {
-    let text = fs.readFileSync(sheet, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    // (a Sass line comment: `//` outside a string and a url())
-    if (/\.s[ac]ss$/i.test(sheet)) text = text.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|url\([^)]*\)|\/\/[^\n]*/gi, (m) => (m.startsWith('//') ? '' : m));
+    // (comments, a Sass line comment too, taken out in one pass that steps over strings and url()s)
+    const sass = /\.s[ac]ss$/i.test(sheet);
+    const text = fs.readFileSync(sheet, 'utf8').replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|url\(\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^)]*)\s*\)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/gi, (m) => (m.startsWith('/*') ? ' ' : m.startsWith('//') && sass ? '' : m));
     const rules = [...text.matchAll(/@font-face\s*\{[^}]*\}/g)].map(([r]) => r);
     if (!rules.length && /@(import|use|forward)\b/.test(text)) throw new Error(`${sheet}: holds no @font-face of its own and imports another sheet, which is not followed: list the sheet that holds the faces in paths.stylesheets`);
     for (const rule of rules) {
@@ -225,35 +225,47 @@ export async function facesMissing(sel, sentinels) {
     window.__sentinels = true;
   }
   const root = document.querySelector(sel) || document.body, runs = new Map(), refused = [];
-  const shown = (s, text) => (s.textTransform === 'uppercase' ? text.toUpperCase() : s.textTransform === 'lowercase' ? text.toLowerCase() : s.textTransform === 'capitalize' || s.fontVariantCaps !== 'normal' ? text + text.toUpperCase() : text);
-  const take = (s, text) => {
+  // (what is not known whole is refused, never modelled: a transform, an emoji presentation, a mask beyond these)
+  const MASK = { none: null, disc: '•', circle: '◦', square: '■' };
+  const take = (s, text, el) => {
     if (!text || !text.trim()) return;
-    const key = `${s.fontFamily} ${s.fontWeight} ${s.fontStyle} ${s.fontStretch}`;
-    if (/full-width|full-size-kana/.test(s.textTransform)) { refused.push(`${key}: text-transform ${s.textTransform}, which this check does not apply`); return; }
+    const key = `${s.fontFamily} ${s.fontWeight} ${s.fontStyle} ${s.fontStretch}`, no = (why) => { refused.push(`${key}: ${why}`); };
+    if (!['none', 'uppercase', 'lowercase', 'capitalize'].includes(s.textTransform)) return no(`text-transform ${s.textTransform}, which this check does not apply`);
+    if (/^(emoji|unicode)$/.test(s.fontVariantEmoji || '')) return no(`font-variant-emoji ${s.fontVariantEmoji}`);
+    const sec = s.webkitTextSecurity || 'none';
+    if (!(sec in MASK)) return no(`-webkit-text-security ${sec}`);
+    if (MASK[sec]) text = MASK[sec];
+    const lang = (el && el.closest('[lang]') || {}).lang || undefined, up = text.toLocaleUpperCase(lang);
+    const shown = s.textTransform === 'uppercase' ? up : s.textTransform === 'lowercase' ? text.toLocaleLowerCase(lang) : s.textTransform === 'capitalize' || s.fontVariantCaps !== 'normal' ? text + up : text;
     const run = runs.get(key) || { stack: s.fontFamily, weight: s.fontWeight, style: s.fontStyle, stretch: s.fontStretch, text: '' };
-    run.text += shown(s, text); runs.set(key, run);
+    run.text += shown; runs.set(key, run);
   };
-  const strings = (content) => [...content.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, '$1')).join('');
-  const MARKS = { disc: '•', circle: '◦', square: '▪', 'disclosure-open': '▾', 'disclosure-closed': '▸', decimal: '0123456789.', 'decimal-leading-zero': '0123456789.' };
+  // (generated content's strings; one that also says attr(), a counter or a quote is refused, not resolved)
+  const strings = (s) => (/attr\(|counter|-quote/.test(s.content) ? (refused.push(`${s.fontFamily} ${s.fontWeight} ${s.fontStyle} ${s.fontStretch}: generated content ${s.content}, which this check does not resolve`), '')
+    : [...s.content.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, '$1')).join(''));
+  const az = 'abcdefghijklmnopqrstuvwxyz.', MARKS = { disc: '•', circle: '◦', square: '▪', 'disclosure-open': '▾', 'disclosure-closed': '▸', decimal: '0123456789.', 'decimal-leading-zero': '0123456789.',
+    'lower-alpha': az, 'lower-latin': az, 'upper-alpha': az.toUpperCase(), 'upper-latin': az.toUpperCase(), 'lower-roman': 'ivxlcdm.', 'upper-roman': 'IVXLCDM.', 'lower-greek': 'αβγδεζηθικλμνξοπρστυφχψω.' };
   for (let w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), t; (t = w.nextNode());) {
     const r = document.createRange(); r.selectNodeContents(t);
-    if (t.parentElement && r.getClientRects().length) take(getComputedStyle(t.parentElement), t.data);
+    if (t.parentElement && r.getClientRects().length) take(getComputedStyle(t.parentElement), t.data, t.parentElement);
   }
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (!el.getClientRects().length) continue;
-    for (const p of ['::before', '::after']) { const s = getComputedStyle(el, p); if (s.display !== 'none') take(s, strings(s.content)); }
-    const own = getComputedStyle(el);
+    for (const p of ['::before', '::after']) { const s = getComputedStyle(el, p); if (s.display !== 'none') take(s, strings(s), el); }
+    const own = getComputedStyle(el), fl = getComputedStyle(el, '::first-letter'), font = (x) => `${x.fontFamily} ${x.fontWeight} ${x.fontStyle} ${x.fontStretch} ${x.textTransform}`;
+    if (font(fl) !== font(own)) take(fl, [...el.textContent.trim()].slice(0, 2).join(''), el);
     if (/list-item/.test(own.display) && own.listStyleType !== 'none') {
-      const m = getComputedStyle(el, '::marker'), said = strings(m.content);
-      if (said || MARKS[own.listStyleType]) take(m, said || MARKS[own.listStyleType]);
+      const m = getComputedStyle(el, '::marker'), said = strings(m), typed = /^["']/.test(own.listStyleType) ? own.listStyleType.slice(1, -1) : MARKS[own.listStyleType];
+      if (said || typed) take(m, said || typed, el);
       else refused.push(`${m.fontFamily} ${m.fontWeight} ${m.fontStyle} ${m.fontStretch}: a ${own.listStyleType} list marker, whose text this check does not know`);
     }
     if (el.matches('textarea, input:is(:not([type]), [type=text], [type=search], [type=url], [type=tel], [type=email], [type=password], [type=number])')) {
-      if (el.value) take(own, el.type === 'password' ? '•' : el.value); else take(getComputedStyle(el, '::placeholder'), el.placeholder);
+      if (el.value) take(own, el.value, el); else take(getComputedStyle(el, '::placeholder'), el.placeholder, el);
     }
+    if (el.matches('input:is([type=date], [type=datetime-local], [type=month], [type=week], [type=time], [type=file])')) refused.push(`${own.fontFamily} ${own.fontWeight} ${own.fontStyle} ${own.fontStretch}: a ${el.type} input, whose text the browser writes`);
     // (a button input with no value says the browser's own label, in the pinned locale's words)
-    if (el.matches('input:is([type=submit], [type=reset], [type=button])')) take(own, el.value || { submit: 'Submit', reset: 'Reset' }[el.type] || '');
-    if (el.matches('select:not([multiple])') && el.size <= 1 && el.selectedOptions[0]) take(own, el.selectedOptions[0].text);
+    if (el.matches('input:is([type=submit], [type=reset], [type=button])')) take(own, el.value || { submit: 'Submit', reset: 'Reset' }[el.type] || '', el);
+    if (el.matches('select:not([multiple])') && el.size <= 1 && el.selectedOptions[0]) take(own, el.selectedOptions[0].text, el);
   }
   const STRETCH = { 50: 'ultra-condensed', 62.5: 'extra-condensed', 75: 'condensed', 87.5: 'semi-condensed', 100: 'normal', 112.5: 'semi-expanded', 125: 'expanded', 150: 'extra-expanded', 200: 'ultra-expanded' };
   const pct = (v) => (/%$/.test(v) ? parseFloat(v) : +(Object.entries(STRETCH).find(([, k]) => k === v) || [100])[0]);
@@ -275,14 +287,15 @@ export async function facesMissing(sel, sentinels) {
     const head = `${style} ${weight} ${kw} 100px`;
     let wrong = null;
     for (const family of families) {
-      const ours = [...document.fonts].filter((f) => f.family.replace(/^(["'])(.*)\1$/, '$2') === family);
+      const ours = [...document.fonts].filter((f) => f.family.replace(/^(["'])(.*)\1$/, '$2').toLowerCase() === family.toLowerCase());
       if (!ours.length) { wrong = `${q(family)}: no face the project serves`; break; }
       const faces = await document.fonts.load(`${head} ${q(family)}`, text).catch(() => []);
       if (faces.some((f) => f.status !== 'loaded') || (!faces.length && ours.some((f) => f.status === 'error'))) { wrong = `${q(family)}: its face did not load`; break; }
       wrong = faces.map((f) => {
         const [lo, hi] = span(f.weight, (x) => (x === 'normal' ? 400 : x === 'bold' ? 700 : +x));
         if (+weight < lo || +weight > hi) return `${q(family)}: drawn from a ${lo === hi ? lo : f.weight} face (the browser would make the weight up)`;
-        if (f.style.split(' ')[0] !== style.split(' ')[0]) return `${q(family)}: drawn from a ${f.style} face (the browser would make the style up)`;
+        const upright = style === 'normal' && /^oblique\s/.test(f.style) && (([x, y = x]) => x <= 0 && y >= 0)(f.style.slice(8).split(/\s+/).map(parseFloat));
+        if (f.style.split(' ')[0] !== style.split(' ')[0] && !upright) return `${q(family)}: drawn from a ${f.style} face (the browser would make the style up)`;
         const [a, b] = span(f.stretch, pct);
         return pct(stretch) < a || pct(stretch) > b ? `${q(family)}: drawn from a ${f.stretch} face` : null;
       }).find(Boolean);
@@ -295,12 +308,12 @@ export async function facesMissing(sel, sentinels) {
       if (ctx.font === '10px serif' || !ctx.font.includes(names[0].slice(0, 8)) || (style !== 'normal' && !ctx.font.includes(style.split(' ')[0]))) return null;
       return list.map((c) => ctx.measureText(c).width);
     };
-    const list = [...new Set([...clusters.segment(text.replace(/[\n\r\t]/g, ''))].map((x) => x.segment))];
+    const list = [...new Set([...clusters.segment(text.replace(/[\n\r\t]/g, ''))].map((x) => x.segment))].filter((c) => !/^\p{Default_Ignorable_Code_Point}+$/u.test(c));
     const [sa, sb, a, b] = [[...families.map(q), q(names[0])], [...families.map(q), q(names[1])], [q(names[0])], [q(names[1])]].map((fs) => measure(`${head} ${fs.join(', ')}`, list));
     if (!sa || !sb || !a || !b) { say(`a font the canvas does not read (${head})`); continue; }
     const cp = (c) => [...c].map((x) => `U+${x.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`).join(' ');
     const name = (cs) => `${cs.slice(0, 5).map((c) => `${cp(c)} "${c}"`).join(', ')}${cs.length > 5 ? ` and ${cs.length - 5} more` : ''}`;
-    const fell = list.filter((c, i) => Math.abs(sa[i] - sb[i]) > 0.01), past = list.filter((c, i) => Math.abs(sa[i] - sb[i]) <= 0.01 && Math.abs(a[i] - b[i]) <= 0.01);
+    const fell = list.filter((c, i) => Math.abs(sa[i] - sb[i]) > 0.01), past = list.filter((c, i) => Math.abs(sa[i] - sb[i]) <= 0.01 && Math.abs(a[i] - b[i]) <= 0.01 && a[i] > 0 && Math.abs(sa[i] - a[i]) <= 0.01);
     if (fell.length) say(`${name(fell)} not in its faces, drawn by the next one`);
     if (past.length) say(`${name(past)} drawn by the system's own face for it (its emoji font), past every face named`);
   }
