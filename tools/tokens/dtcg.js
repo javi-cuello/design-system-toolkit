@@ -31,7 +31,8 @@
   // and collides outright with a sibling actually named `1`. Found in a real
   // shadow-offset scale, where both exist.
   function slug(name) {
-    var s = String(name).trim();
+    // (composed and its joiners gone first, as the slug reads it, so a joiner before the minus hides none)
+    var s = require('../shared/slug.mjs').composed(name).trim();
     var negative = /^-\s*(?=[0-9])/.test(s);
     if (negative) s = s.replace(/^-\s*/, '');
     var out = require('../shared/slug.mjs').slug(s, { camel: true });

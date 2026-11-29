@@ -6,5 +6,5 @@ export const ascii = ['Button', '_Tag close button', 'Size=Large, Icon=True', ' 
 for (let i = 0; i < 2000; i++) ascii.push(Array.from({ length: 1 + (i % 12) }, (_, j) => String.fromCharCode(32 + ((i * 31 + j * 17) % 95))).join(''));
 export const accented = ['Größe', 'Café Crème', 'Señal/Ñandú', 'Øre Æble', 'Łódź', 'naïve résumé', 'Straße'];
 export const scripts = ['دکمه اصلی', 'رنگ/اصلی', 'बटन', '按钮 ٢', '色/主要', 'Кнопка Основная', 'כפתור'];
-export const joined = ['Café', 'Café', 'می‌خواهم', 'क्‍ष'];
+export const joined = ['Café', 'Café', 'می‌خواهم', 'क्‍ष', '\u200d-1'];
 export const all = [...ascii, ...accented, ...scripts, ...joined];

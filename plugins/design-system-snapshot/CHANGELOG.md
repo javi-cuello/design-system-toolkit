@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.100.5] - 2026-11-29
+### Added
+- **A text style records its case and decoration** (`textCase`, `textDecoration`, ORIGINAL and NONE included), so a code reading that ties two styles can narrow them by what code shows. The store reads a style taken before as their defaults, so the first snapshot that records them changes no style.
+
 ## [0.100.4] - 2026-11-29
 ### Changed
 - **A name keys composed, its zero-width joiners dropped** (tools/shared slug.mjs's rule): a letter typed as base and mark keys as the composed one, and a joiner shaping a word no longer splits it.

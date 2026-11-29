@@ -13,8 +13,10 @@ const SEP = /(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])+/g
 // shapes a word and splits nothing, so it goes, never a hyphen)
 const JOINERS = /[\u200C\u200D]/g;
 const said = new Set();
+/* A name as the slug reads it before anything else: composed, its joiners gone (dtcg.js reads its leading minus so). */
+export const composed = (s) => String(s).normalize('NFC').replace(JOINERS, '');
 export function slug(s, { camel = false } = {}) {
-  const n = String(s).normalize('NFC').replace(JOINERS, '');
+  const n = composed(s);
   const t = camel ? n.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1-$2') : n;
   const out = t.toLowerCase().replace(SEP, '-').replace(/^-+|-+$/g, '');
   // a name with nothing to name it by is said, once: its slug is empty, and two such collide

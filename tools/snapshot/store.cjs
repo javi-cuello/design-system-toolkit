@@ -387,7 +387,11 @@ function tokenFacts(bt, at) {
     if (movedNames.length) fact('token-value', `${c}: ${movedNames.length}`, { names: movedNames, values: movedRows.slice(0, VALUE_ROWS) });
   }
   for (const [k, label] of [['textStyles', 'text style'], ['paintStyles', 'colour style'], ['effects', 'effect']]) {
-    const b = byName(bt && bt[k]), a = byName(at && at[k]);
+    // (a text style's case and decoration, recorded since snapshot 0.100.5: one taken before reads as their defaults, so
+    // the first snapshot that records them changes no style)
+    const since = k === 'textStyles' ? { textCase: 'ORIGINAL', textDecoration: 'NONE' } : {};
+    const byNameOf = (list) => new Map([...byName(list)].map(([n, x]) => [n, { ...since, ...x }]));
+    const b = byNameOf(bt && bt[k]), a = byNameOf(at && at[k]);
     const gone = [...b.keys()].filter((n) => !a.has(n)), fresh = [...a.keys()].filter((n) => !b.has(n));
     const body = (x) => { const { name, ...rest } = x; return jsonOf(rest); };
     for (const n of gone) {

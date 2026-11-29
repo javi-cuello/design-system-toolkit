@@ -79,6 +79,9 @@ const NONE = /^(none|undefined|null|)$/i;
 /* Whether a prop's value shows nothing: one named so (NONE) at which the design, where there is one, draws fewer layers
    than at another of the prop's values (`at(value)`, its expanded anatomy at that combination); with no design, the name
    alone, which the caller says is a guess. Tested by test-from-code.mjs. */
+/* The one line both readers say where a value named none is taken to show nothing with no design read (the reading,
+   asFigma): one text, so it is said once however many times it is guessed. */
+export const noneGuess = (component, prop) => `guess: ${component}'s ${prop} shows nothing at a value named none, by its name; no design was read for what it removes`;
 export function showsNothing(value, others, at) {
   if (!NONE.test(String(value))) return false;
   if (!at) return true;
@@ -868,23 +871,30 @@ export function writtenAs(custom, token, collection = '') {
 
 /* The text style a text's type is: the one of its family, size, line height and weight (a family either side does not
    record, a remote style's, narrows nothing). Several such are narrowed by what else code shows and the style records:
-   letter spacing (em, against the reading's px), italic (the style's face word), case and decoration where the style
-   holds them; one left is the style. Several still, the one the design names at this spot (`designed`), as they differ
-   by nothing code can show; else a tie, reported with each and the values kept, never one picked by how often the
-   library uses it. */
+   letter spacing (em, against the reading's px), italic (the style's face word), case and decoration. A field the style
+   does not record is unknown: it rules the style out of nothing and confirms it as nothing. One left, every field
+   known, is the style; several, the one the design names at this spot (`designed`), every field of it known, as they
+   then differ by nothing code can show. Else a tie, reported with each left and the values kept, never one picked by
+   how often the library uses it; every one ruled out, the values, with the tie of all. */
 export function styleFor(t, styles, designed = null) {
   const fam = (f) => String(f || '').replace(/["']/g, '').trim().toLowerCase();
   const slant = /\s*(italic|oblique)\b/i, own = t.own || {};
   const face = (w) => String(w).replace(slant, '').replace(/\s/g, '').toLowerCase();
   const hits = styles.filter((s) => s.size === t.size && Math.abs(s.size * s.lineHeight - t.lineHeight) < 0.6 && face(s.weight) === t.weight && (!fam(s.family) || !fam(t.family) || fam(s.family) === fam(t.family)));
+  const tie = (list) => ({ value: typeValue(t), ...(list.length && { tie: list.map((s) => s.name).sort(compareNames) }) });
+  if (hits.length < 2) return hits.length ? { token: hits[0].name } : tie(hits);
   const ls = spacingFromCss(own['letter-spacing']) || 0, tc = textFromCss(CASE_ROWS, own) || 'original', td = textFromCss(DECORATION_ROWS, own) || 'none';
-  const shown = hits.length < 2 ? hits : hits.filter((s) => slant.test(String(s.weight)) === !!t.italic
-    && (typeof s.letterSpacing !== 'number' || Math.abs(s.letterSpacing * s.size - ls) < 0.05)
-    && (s.textCase == null || String(s.textCase).toLowerCase() === tc) && (s.textDecoration == null || String(s.textDecoration).toLowerCase() === td));
-  const left = shown.length ? shown : hits;
-  if (left.length > 1 && designed && left.some((s) => s.name === designed)) return { token: designed };
-  if (left.length !== 1) return { value: typeValue(t), ...(left.length && { tie: left.map((s) => s.name).sort(compareNames) }) };
-  return { token: left[0].name };
+  // each field: true where the style records it and it matches, false where it records another, null where unrecorded
+  const checks = (s) => [slant.test(String(s.weight)) === !!t.italic,
+    typeof s.letterSpacing === 'number' ? Math.abs(s.letterSpacing * s.size - ls) < 0.05 : null,
+    s.textCase == null ? null : String(s.textCase).toLowerCase() === tc,
+    s.textDecoration == null ? null : String(s.textDecoration).toLowerCase() === td];
+  const left = hits.filter((s) => !checks(s).includes(false)), known = (s) => !checks(s).includes(null);
+  if (!left.length) return tie(hits);
+  if (left.length === 1 && known(left[0])) return { token: left[0].name };
+  const named = designed && left.find((s) => s.name === designed);
+  if (left.length > 1 && named && known(named)) return { token: designed };
+  return tie(left);
 }
 
 /* What the page reads of a text's type: its computed values, and what a text with no style says beside them (spacing,
@@ -1036,7 +1046,7 @@ export function stateHidden(err, asked, props, pseudoOf = {}, rest = 'rest') {
 /* Whether a render's state is drawn focused: the pseudo-class it is forced with is a focus one (`pseudoOf`, the mapping's
    or the settings', written with its colon or without), focus or focus-visible, never focus-within, and nothing else, not the state's name, an arg's value or the element it is forced on. Tested by
    test-from-code.mjs. */
-export const forcedFocus = (pseudoOf, state) => /(?:^|:)focus(?:-visible)?(?![\w-])/.test(String(((pseudoOf || {})[state] || {}).pseudo || ''));
+export const forcedFocus = (pseudoOf, state) => /^:?focus(?:-visible)?$/.test(String(((pseudoOf || {})[state] || {}).pseudo || ''));
 /* The element a state selector names, its last compound. Tested by test-from-code.mjs. */
 export function subjectOf(selector) {
   const s = String(selector).trim();
@@ -1766,7 +1776,7 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
       const skey = named ? adopted : `${bkey}Swap`;
       // (shown at a value the reading found shows something: `empty`, the values it found show nothing (showsNothing);
       // a swap read with no such evidence, by the value's name)
-      if (!p.empty && [p.default, ...(p.values || [])].some((v) => NONE.test(String(v)))) req('../snapshot/projects.cjs').saidOnce(`guess: ${contract.component}'s ${p.code || k} shows nothing at a value by its name; no design was read for what it removes`);
+      if (!p.empty && [p.default, ...(p.values || [])].some((v) => NONE.test(String(v)))) req('../snapshot/projects.cjs').saidOnce(noneGuess(contract.component, p.code || k));
       const shows = (v) => (p.empty ? !p.empty.includes(String(v)) : !NONE.test(v));
       props[bkey] = { type: 'boolean', default: shows(p.default), figma: shown, shows: p.shows, code: p.code };
       // under the design's swap name, as the design states it: an instance property naming the layers it swaps
@@ -3922,7 +3932,7 @@ async function main() {
       // two such in a row make the prop a swap, as Figma's instance swap is, and none of the rest is rendered
       // a value that shows nothing: named so, and drawn with a layer fewer in the design at that combination (showsNothing)
       const at = figmaContract ? (v) => expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf({ ...defaults, [p.code]: v }) }) : null;
-      if (!at && p.type === 'enum' && p.values.some((v) => NONE.test(String(v)))) req('../snapshot/projects.cjs').saidOnce(`guess: ${name}'s ${p.code} shows nothing at a value by its name; no design says it removes a layer there`);
+      if (!at && p.type === 'enum' && p.values.some((v) => NONE.test(String(v)))) req('../snapshot/projects.cjs').saidOnce(noneGuess(codeName(name, L.figmaOf).component, p.code));
       const empty = (v) => p.type === 'enum' && showsNothing(v, p.values.filter((o) => o !== v), at), defaultEmpty = empty(p.default);
       const absent = others.filter(empty);
       let alike = 0;

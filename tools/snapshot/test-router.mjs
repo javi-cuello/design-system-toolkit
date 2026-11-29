@@ -1495,6 +1495,9 @@ test('a change is graded per audience: what loses a consumer\'s work is major fo
   assert.equal(only(T(tokens({ textStyles: [] }))), 'style-removed');
   assert.equal(only(T(tokens({ textStyles: [{ name: 'Body/md', fontSize: 16, lineHeight: 24 }] }))), 'style-renamed');
   g = T(tokens({ textStyles: [{ name: 'Body', fontSize: 16, lineHeight: 20 }] })); assert.equal(only(g), 'style-changed'); assert.match(g.minor[0], /lineHeight 24 → 20/);
+  // a style's case and decoration recorded for the first time, at their defaults, change nothing; another case does
+  assert.equal(T(tokens({ textStyles: [{ name: 'Body', fontSize: 16, lineHeight: 24, textCase: 'ORIGINAL', textDecoration: 'NONE' }] })).level, null);
+  assert.match(T(tokens({ textStyles: [{ name: 'Body', fontSize: 16, lineHeight: 24, textCase: 'UPPER', textDecoration: 'NONE' }] })).minor[0], /textCase ORIGINAL → UPPER/);
 
   // components, each change the Figma test of 2026-10-01 settled
   g = C(button([v('Size=sm', ['Label'])], { Size: ['sm'], Label: 'TEXT' }));

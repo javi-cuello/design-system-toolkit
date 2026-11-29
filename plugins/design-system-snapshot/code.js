@@ -1,4 +1,4 @@
-// Design system snapshot — v0.100.4 · plugin-standard v1.1.0
+// Design system snapshot — v0.100.5 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -869,6 +869,9 @@ async function collectTokens() {
       // were sent raw beside percent as a fraction, and every reader took
       // both for em, so -0.5px read as -0.5em.
       letterSpacing: perFontSize(s.letterSpacing, s.fontSize),
+      // its case and decoration, ORIGINAL and NONE included: a field left out reads as unknown, and a reading that ties two
+      // styles narrows them by what code shows (from-code styleFor), which it could not while neither was recorded
+      textCase: s.textCase || 'ORIGINAL', textDecoration: s.textDecoration || 'NONE',
       // the two spacings a style owns beside its line height: between the
       // paragraphs of a block, and between the items of a list. A designer
       // changed both on every Text style on 2026-09-06 and the snapshot
@@ -966,7 +969,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.100.4';
+const VERSION = '0.100.5';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
