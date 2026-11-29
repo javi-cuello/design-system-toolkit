@@ -6,7 +6,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote } from './eval.mjs';
+import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote } from './eval.mjs';
 import { drawSettings } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
@@ -680,12 +680,15 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   let said = go();
   ok('draw: the keys are looked up once for every component, and each drawing is given them', calls.filter((a) => a.includes('--lookup')).length === 1 && runs().length === 2 && calls.filter((a) => a.includes('--run')).every((a) => a.includes('--looked')), calls);
   ok('draw: to-figma\'s own timing line is kept in the log, beside each step\'s time', said.some((l) => /keys looked up: .* drawn in 3\.2s/.test(l)) && said.includes('tag: lookup 0.1s, draw 3.2s, readback 2.5s, geometry 0.3s') && said.includes('keys looked up once for 2 component(s) in 4.5s'), said);
-  const first = taken().figma.tag;
-  ok('draw: each step\'s time is in taken.json, the run\'s one lookup too, and when and into which file it was drawn', JSON.stringify(first.times) === '{"lookup":0.1,"draw":3.2,"readback":2.5,"geometry":0.3,"runLookup":4.5}' && /^\d{4}-\d\d-\d\dT/.test(first.at) && first.into === 'F', first);
+  const first = taken().figma.tag, clock = readTimes(home).figma.tag;
+  ok('draw: each step\'s time and when it was drawn are in times.json, the run\'s one lookup too; taken.json says into which file, and holds no clock',
+    JSON.stringify(clock.times) === '{"lookup":0.1,"draw":3.2,"readback":2.5,"geometry":0.3,"runLookup":4.5}' && /^\d{4}-\d\d-\d\dT/.test(clock.at) && first.into === 'F' && !('at' in first) && !('times' in first), { first, clock });
+  { const was = fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8'); go();
+    ok('draw: a second drawing of the same inputs leaves taken.json as it was; only times.json moves', fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8') === was); }
   go();
   ok('draw: without --keep-unchanged every component is drawn again', runs().length === 2);
   said = go({ keepUnchanged: true });
-  const at = taken().figma.tag.at;
+  const at = readTimes(home).figma.tag.at;
   ok('draw: --keep-unchanged keeps a component whose contract and inputs are its last drawing\'s, said with when', !calls.length && said.includes(`tag: unchanged since ${at}`), { calls, said });
   go({ keepUnchanged: true, into: 'G' });
   ok('draw: a drawing into another file is drawn again', runs().length === 2, calls);

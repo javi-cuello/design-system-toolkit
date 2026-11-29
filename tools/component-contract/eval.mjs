@@ -90,6 +90,18 @@ function noteTaken(home, leg, folder, contract, kept = false, seen = {}) {
   fs.writeFileSync(tmp, JSON.stringify(t, null, 2) + '\n');
   fs.renameSync(tmp, takenFile(home));
 }
+/* When each drawing was made and how long each step took: <home>/round-trip/times.json, { figma: { <component>: { at,
+   times } } }, kept apart from taken.json, which says what a reading was taken from and changes only when that does: a
+   clock read every run would move it every run. */
+const timesFile = (home) => path.join(home, 'round-trip', 'times.json');
+export const readTimes = (home) => { try { return JSON.parse(fs.readFileSync(timesFile(home), 'utf8')); } catch { return {}; } };
+function noteTimes(home, leg, folder, when) {
+  const t = readTimes(home);
+  t[leg] = { ...(t[leg] || {}), [folder]: when };
+  const tmp = `${timesFile(home)}.${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify(t, null, 2) + '\n');
+  fs.renameSync(tmp, timesFile(home));
+}
 
 /* The rows folded to their causes: a part missing or extra on one side in every combination compared is one cause at the
    shallowest such part, every row inside it (its children, its fields) folded into it; any other row is its own, a part
@@ -788,7 +800,7 @@ const toFigma = (args) => { try { return { out: execFileSync('node', [path.join(
 
 /* contract → to-figma → the scratch file → the snapshot's walk and derive → contract, per component: to-figma's own
    --verify reads it back and writes <component>.roundtrip.json beside the contract it was given. The library file's keys
-   are looked up once for the run (to-figma --lookup); each step's time is logged and noted (taken.json `times`). With
+   are looked up once for the run (to-figma --lookup); each step's time is logged and noted (times.json, apart from taken.json). With
    `keepUnchanged`, a component whose contract, inputs (figmaInputs) and file drawn into are its last drawing's keeps
    that reading, unless it is stale, lacks geometry, or places (at any depth) a component drawn again in this run. Opt-in:
    the library file itself is not keyed (the plugin API gives no version of it), so a change made there since is seen
@@ -808,7 +820,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   const order = [...all].sort((a, b) => unpublished(b.contract) - unpublished(a.contract));
   // what each drawing is drawn from, taken as the run starts: a reading taken from other ones reads stale (measure)
   const from = figmaInputs(where, only, settings);
-  const taken = readTaken(where.projectDir).figma || {};
+  const taken = readTaken(where.projectDir).figma || {}, drawnAt = readTimes(where.projectDir).figma || {};
   const lib = Object.fromEntries(all.filter((x) => x.contract).map(({ folder, contract }) => [contract.component, { ...contract, folder }]));
   const reading = (folder) => path.join(dir, `${folder}.roundtrip.json`);
   const asked = order.filter(({ folder }) => !only.length || only.includes(folder));
@@ -823,7 +835,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   for (let moved = true; moved;) { moved = false; for (const f of [...kept]) if ([...closureOf(lib, [f])].some((g) => g !== f && drawn(g))) { kept.delete(f); moved = true; } }
   const todo = [];
   for (const { folder, contract } of asked) {
-    if (kept.has(folder)) { console.log(`${folder}: unchanged since ${taken[folder].at || 'its last drawing'}`); continue; }
+    if (kept.has(folder)) { console.log(`${folder}: unchanged since ${(drawnAt[folder] || taken[folder]).at || 'its last drawing'}`); continue; }
     todo.push({ folder, contract, file: path.join(dir, `${folder}.json`) });
   }
   for (const { contract, file } of todo) fs.writeFileSync(file, JSON.stringify(contract, null, 2) + '\n');
@@ -873,7 +885,8 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       console.log(line);
       console.log(`${folder}: ${Object.entries(times).map(([k, x]) => `${k} ${x}s`).join(', ') || 'no times said'}`);
       // (and the run's one lookup, shared by every drawing in it)
-      noteTaken(where.projectDir, 'figma', folder, contract, false, { drawnFrom: from[folder], into, at: new Date().toISOString(), times: { ...times, ...(runLookup != null && { runLookup }) } });
+      noteTaken(where.projectDir, 'figma', folder, contract, false, { drawnFrom: from[folder], into });
+      noteTimes(where.projectDir, 'figma', folder, { at: new Date().toISOString(), times: { ...times, ...(runLookup != null && { runLookup }) } });
     }
     if (retry && unanswered.length) draw(where, label, into, unanswered, { retry: false, run, looked, settings, runLookup });
   } finally {
