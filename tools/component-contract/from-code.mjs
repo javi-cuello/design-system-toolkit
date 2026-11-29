@@ -396,9 +396,23 @@ export function roomTaken(e, room, own = false) {
   return [!own && e.width === room && `anatomy.${e.id}.width`, e.canvas && e.canvas.width === room && `anatomy.${e.id}.canvas.width`].filter(Boolean);
 }
 /* Whether a root's own declarations (`own`, SIZING_CSS as written) state its width as a length: a fixed root's
-   inline-size, as css.mjs writes one; none, a percentage or a keyword leaves it to the box it is placed in (rules.mjs
-   sizeFromCss, read with no parent). Tested by test-from-code.mjs. */
-export const rootSaysWidth = (own) => !['fill', 'hug'].includes(sizeFromCss('width', own, {}, { root: true }).value);
+   inline-size, as css.mjs writes one; none, a percentage, a calc() with one or a keyword leaves it to the box it is
+   placed in (rules.mjs sizeFromCss, read with no parent). A custom property is the root's own only where it resolves on
+   the element (`resolved`, its computed value, varWidthOn) to a length that is no percentage: a token of 100% fills the
+   room like none. Tested by test-from-code.mjs. */
+export function rootSaysWidth(own, resolved = null) {
+  const v = sizeFromCss('width', own, {}, { root: true }).value;
+  if (v === 'fill' || v === 'hug') return false;
+  if (/^var\(/.test(v)) return typeof resolved === 'string' && /^(-?[\d.]+(px|rem|em)|0)$/.test(resolved.trim());
+  return !/%/.test(v);
+}
+/* A width written as var(--name[, fallback]) resolved on the element `q` (the custom property's computed value, its own
+   var()s substituted; else the fallback); null where the page says none. Runs in the page (call's source). */
+export function varWidthOn([q, v]) {
+  const n = document.querySelector(q), m = /^var\(\s*(--[\w-]+)\s*(?:,(.*))?\)$/.exec(String(v).trim());
+  if (!n || !m) return null;
+  return getComputedStyle(n).getPropertyValue(m[1]).trim() || (m[2] || '').trim() || null;
+}
 
 /* An icon's colour as read: the token `tokOf` finds for the colour it is drawn in; none (undefined) for one coloured
    with nothing (transparent: to-code's icon whose glyph Figma paints with nothing, its fills emptied) or none read.
@@ -787,8 +801,8 @@ export function cornerOf(css, w, h) {
    that one is 0; else the four, each in pixels, a full one cornerOf's marked object. `corner`: cornerOf, passed in so
    the page runs the one rule. Tested by test-from-code.mjs. */
 export function cornersOf(cs, w, h, corner) {
-  // (every corner a single percentage of 50 or more: CSS's ellipse, said beside the radius for drawnShape)
-  const ellipse = cs.every((c) => /^[\d.]+%$/.test(String(c).trim()) && parseFloat(c) >= 50) ? { ellipse: true } : {};
+  // (all four corners one percentage, 50 or more: CSS's ellipse, said beside the radius for drawnShape)
+  const ellipse = cs.every((c) => c === cs[0]) && /^[\d.]+%$/.test(String(cs[0]).trim()) && parseFloat(cs[0]) >= 50 ? { ellipse: true } : {};
   if (cs.every((c) => c === cs[0])) return parseFloat(cs[0]) ? { ...corner(cs[0], w, h), ...ellipse } : {};
   return { radius: cs.map((c) => { const k = corner(c, w, h); return k.full ? k : k.radius; }), ...ellipse };
 }
@@ -1652,14 +1666,15 @@ export function asShape(x, fa, hasChildren, here = null, drawn = false) {
 
 /* A part the code draws as a drawing rather than a frame, by its own markup: an element hidden from assistive technology
    (`unspoken`, aria-hidden="true", as to-markup writes a graphic) that holds no part and lays nothing out is a graphic;
-   with every corner 50% or more of its box (`ellipse`, cornersOf: CSS's ellipse, css.mjs's border-radius: 50%), an
-   ellipse. A length however long is a rounded box's, so a pill stays a graphic with its radius. The code's word, so no
-   assist; returns whether it read the part as a drawing. Tested by test-from-code.mjs. */
-export function drawnShape(x, { unspoken = false, ellipse = false } = {}, hasChildren = false) {
-  if (x.kind !== 'container' || !unspoken || hasChildren) return false;
-  if (ellipse) { x.kind = 'graphic'; x.shape = 'ellipse'; delete x.radius; delete x.full; delete x.layout; return true; }
-  if (x.layout) return false;
+   with all four corners 50% of its box or more (`ellipse`, cornersOf: CSS's ellipse, css.mjs's border-radius: 50%), an
+   ellipse. A length however long is a rounded box's, so a pill stays a graphic with its radius. Only on the toolkit's
+   own page (`self`), whose markup says so: a project's empty aria-hidden spacer or caret is its own convention, read
+   there as the design draws it (asShape, design-shape). The code's word, so no assist; returns whether it read the
+   part as a drawing. Tested by test-from-code.mjs. */
+export function drawnShape(x, { self = false, unspoken = false, ellipse = false } = {}, hasChildren = false) {
+  if (!self || x.kind !== 'container' || !unspoken || hasChildren || x.layout) return false;
   x.kind = 'graphic';
+  if (ellipse) { x.shape = 'ellipse'; delete x.radius; delete x.full; }
   return true;
 }
 
@@ -3747,7 +3762,10 @@ async function main() {
           if (e.parent == null && v === 'fill' && e.box) e.canvas = { ...(e.canvas || {}), [axis]: e.box[i] };
         }
         // (the room is the design's width: a root read at it holds the design's number)
-        A.add('design-room', ...roomTaken(e, room, e.parent == null && !turnedHere && rootSaysWidth(own)));
+        if (e.parent == null && room && !turnedHere) {
+          const said = sizeFromCss('width', own, {}, { root: true }).value;
+          A.add('design-room', ...roomTaken(e, room, rootSaysWidth(own, /^var\(/.test(said) ? await call(L.tab, varWidthOn, [ownSel, said]) : null)));
+        } else A.add('design-room', ...roomTaken(e, room));
         // how a text resizes is its sizes, said as Figma says it (rules.mjs)
         if (e.kind === 'text') {
           await readCut(e, loose);
@@ -3849,7 +3867,7 @@ async function main() {
           if (!mine) delete x[f];
         }
         // (a drawing the code says is one, by its own markup, is read so first: drawnShape; the design adds a rectangle's name)
-        const hasKids = raw.some((r) => r.parent === id), aDrawing = drawnShape(x, { unspoken, ellipse }, hasKids);
+        const hasKids = raw.some((r) => r.parent === id), aDrawing = drawnShape(x, { self: !!L.self, unspoken, ellipse }, hasKids);
         A.take('design-shape', { anatomy: { [id]: x } }, () => asShape(x, fa, hasKids, fa && (drawnHere()[id] || placedHere(drawnHere(), id, mainOf)), aDrawing));
         drawn[id] = { background: x.background || x.icon || null, color: x.color || null, under: u, border: x.border ? x.border.color : null, box: x.box, layers: !!x.paint };
         delete x.box;

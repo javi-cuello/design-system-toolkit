@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys } from './from-code.mjs';
+import { MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
 import { sharedNames, discover } from '../tokens/build-tokens.mjs';
@@ -931,14 +931,20 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   ok('a full-round empty box where the design draws an ellipse is the ellipse', asShape({ kind: 'container', full: true, radius: 99 }, { kind: 'graphic', shape: 'ellipse' }, false).shape === 'ellipse');
   ok('an empty box where the design draws a line is the line; one holding parts, or under an icon, stays a box', asShape({ kind: 'container' }, { kind: 'graphic', shape: 'line' }, false).kind === 'graphic' && asShape({ kind: 'container' }, { kind: 'graphic', shape: 'line' }, true).kind === 'container' && asShape({ kind: 'container' }, { kind: 'graphic', icon: true }, false).kind === 'container');
   // the code's own word for a drawing: an empty element hidden from assistive technology, its corners 50% for an ellipse
-  { const d = { kind: 'container' }, e = { kind: 'container', radius: 4, full: true, layout: { padding: { top: 2 } } }, pill = { kind: 'container', radius: 999, full: true };
-    ok('drawnShape: an empty box the code hides from assistive technology is a graphic; with every corner at 50% or more, an ellipse',
-      drawnShape(d, { unspoken: true }, false) && d.kind === 'graphic' && !d.shape
-      && drawnShape(e, { unspoken: true, ellipse: true }, false) && e.kind === 'graphic' && e.shape === 'ellipse' && !('radius' in e) && !('full' in e) && !('layout' in e)
-      && drawnShape(pill, { unspoken: true }, false) && pill.kind === 'graphic' && pill.radius === 999 && !pill.shape); }
-  ok('drawnShape: …one that holds parts, lays them out, is spoken or is no container stays as read',
-    !drawnShape({ kind: 'container' }, { unspoken: true }, true) && !drawnShape({ kind: 'container', layout: { direction: 'row' } }, { unspoken: true }, false)
-    && !drawnShape({ kind: 'container' }, { ellipse: true }, false) && !drawnShape({ kind: 'text' }, { unspoken: true }, false));
+  { const d = { kind: 'container' }, e = { kind: 'container', radius: 4, full: true }, pill = { kind: 'container', radius: 999, full: true }, S = { self: true, unspoken: true };
+    ok('drawnShape: on the toolkit\'s own page, an empty box the code hides from assistive technology is a graphic; with all four corners at 50% or more, an ellipse',
+      drawnShape(d, S, false) && d.kind === 'graphic' && !d.shape
+      && drawnShape(e, { ...S, ellipse: true }, false) && e.kind === 'graphic' && e.shape === 'ellipse' && !('radius' in e) && !('full' in e)
+      && drawnShape(pill, S, false) && pill.kind === 'graphic' && pill.radius === 999 && !pill.shape); }
+  { const laid = { kind: 'container', layout: { padding: { top: 2 } }, full: true, radius: 4 };
+    ok('drawnShape: …one that holds parts, lays them out (an ellipse\'s corners too: it keeps its layout), is spoken or is no container stays as read',
+      !drawnShape({ kind: 'container' }, { self: true, unspoken: true }, true) && !drawnShape(laid, { self: true, unspoken: true, ellipse: true }, false) && laid.kind === 'container' && laid.layout && laid.full
+      && !drawnShape({ kind: 'container' }, { self: true, ellipse: true }, false) && !drawnShape({ kind: 'text' }, { self: true, unspoken: true }, false)); }
+  { const x = { kind: 'container' }, A = assistsOf();
+    ok('drawnShape: on a project\'s code (no self) an empty aria-hidden box is its own convention, left to asShape, which takes the design\'s kind under design-shape',
+      !drawnShape(x, { unspoken: true, ellipse: true }, false) && x.kind === 'container'
+      && A.take('design-shape', { anatomy: { caret: x } }, () => asShape(x, { kind: 'graphic', shape: 'rectangle' }, false, null, false)) && x.kind === 'graphic'
+      && JSON.stringify(A.out()['design-shape']) === JSON.stringify(['anatomy.caret.kind', 'anatomy.caret.shape'])); }
   ok('asShape: a drawing the code said is one takes only the rectangle\'s name from the design; an ellipse, or a design with no shape, gives none',
     asShape({ kind: 'graphic' }, { kind: 'graphic', shape: 'rectangle' }, false, null, true).shape === 'rectangle'
     && !asShape({ kind: 'graphic' }, { kind: 'graphic' }, false, null, true).shape
@@ -946,7 +952,8 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     && !asShape({ kind: 'graphic' }, { kind: 'container' }, false, null, true).shape);
   ok('cornersOf: corners at 50% or more of the box, CSS\'s ellipse, say so; a length however long, or under 50%, does not',
     cornersOf(['50%', '50%', '50%', '50%'], 8, 8, cornerOf).ellipse === true && !cornersOf(['999px', '999px', '999px', '999px'], 8, 8, cornerOf).ellipse
-    && !cornersOf(['25%', '25%', '25%', '25%'], 8, 8, cornerOf).ellipse && !cornersOf(['50%', '50%', '50%', '0px'], 8, 8, cornerOf).ellipse);
+    && !cornersOf(['25%', '25%', '25%', '25%'], 8, 8, cornerOf).ellipse && !cornersOf(['50%', '50%', '50%', '0px'], 8, 8, cornerOf).ellipse
+    && !cornersOf(['50%', '60%', '50%', '50%'], 8, 8, cornerOf).ellipse);
 }
 {
   const value = (t) => (t === 'Spacing/0' ? 0 : 8);
@@ -1634,6 +1641,32 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
+// 2026-11-29: on the self leg a drawing is read from the page's own markup (drawnShape): an ellipse and a rectangle drawn
+// as empty aria-hidden boxes come back graphics with no assist but the rectangle's name; a fixed root, which to-code
+// writes at 100% of its host, fills the room, so its canvas is the room's, still borrowed
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'drawn-shape-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    put(path.join(comps, 'marks', 'contract.json'), { contract: 1, component: 'Marks', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 }, width: 40, height: 10, background: '#ffffff' }, dot: { kind: 'graphic', shape: 'ellipse', parent: 'root', order: 0, width: 8, height: 8, background: '#000000' }, bar: { kind: 'graphic', shape: 'rectangle', parent: 'root', order: 1, width: 10, height: 4, background: '#ff0000' } }, variants: [{ when: { on: true }, set: { 'root.background': '#eeeeee' } }] });
+    put(path.join(comps, 'marks', 'figma.json'), { name: 'Marks', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'On=False', type: 'COMPONENT', w: 40, h: 10, sizing: 'FIXED/FIXED', children: [{ name: 'Dot', type: 'ELLIPSE', w: 8, h: 8 }, { name: 'Bar', type: 'RECTANGLE', w: 10, h: 4 }] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read drawn shapes in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'marks', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'marks.json');
+      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = j ? j.contract.anatomy : {};
+      ok('the self leg reads an empty aria-hidden ellipse and rectangle as graphics from the page, borrowing only the rectangle\'s name; a root at 100% takes the room',
+        r.status === 0 && a.dot && a.dot.kind === 'graphic' && a.dot.shape === 'ellipse' && a.bar && a.bar.kind === 'graphic' && a.bar.shape === 'rectangle'
+        && JSON.stringify((j.assisted || {})['design-shape']) === '["anatomy.bar.shape"]' && JSON.stringify((j.assisted || {})['design-room']) === '["anatomy.root.canvas.width"]',
+        JSON.stringify([r.status, a.dot, a.bar, a.root && a.root.width, j && j.assisted, r.stderr.slice(-300)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
 // (second review of 2026-11-29: text drawn in a face the project does not serve is a finding about the project, exit 3
 // with its kind, never a broken run: eval's three-failures stop then depended on which components ran first)
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
@@ -2265,8 +2298,10 @@ ok('roomTaken: a root at the room\'s width, or a fill whose canvas is the room, 
 ok('roomTaken: …a width the root\'s own sheet states is the code\'s, at the room\'s number or not; a fill\'s canvas is still the room\'s',
   !roomTaken({ id: 'root', width: 360 }, 360, true).length
   && JSON.stringify(roomTaken({ id: 'root', width: 'fill', canvas: { width: 360 } }, 360, true)) === JSON.stringify(['anatomy.root.canvas.width']));
-ok('rootSaysWidth: a length the root declares is its own; none, a percentage or a keyword leaves the width to the room',
-  rootSaysWidth({ 'inline-size': '360px' }) && rootSaysWidth({ width: 'var(--size-card)' }) && !rootSaysWidth({}) && !rootSaysWidth({ width: '100%' }) && !rootSaysWidth({ 'inline-size': 'fit-content' }) && !rootSaysWidth({ width: 'auto' }));
+ok('rootSaysWidth: a length the root declares is its own; none, a percentage, a calc() of one or a keyword leaves the width to the room',
+  rootSaysWidth({ 'inline-size': '360px' }) && rootSaysWidth({ width: '3rem' }) && !rootSaysWidth({}) && !rootSaysWidth({ width: '100%' }) && !rootSaysWidth({ width: 'calc(100% - 8px)' }) && !rootSaysWidth({ 'inline-size': 'fit-content' }) && !rootSaysWidth({ width: 'auto' }));
+ok('rootSaysWidth: …a custom property is its own only where it resolves to a length that is no percentage; one resolving to 100%, or unresolved, is the room\'s',
+  rootSaysWidth({ width: 'var(--size-card)' }, '360px') && !rootSaysWidth({ width: 'var(--size-card)' }, '100%') && !rootSaysWidth({ width: 'var(--size-card)' }, null) && !rootSaysWidth({ width: 'var(--size-card)' }));
 ok('nameBorrowed: a name only the design gives, or a markup name the design drops, is borrowed; the markup\'s own kept is not',
   nameBorrowed('chip', 'chip/label', null, { 'chip/label': 'Label' }) && nameBorrowed('chip', 'chip/label', 'Own', { 'chip/label': null })
   && !nameBorrowed(null, 'label', 'Own', { label: 'Label' }) && !nameBorrowed('chip', 'chip/label', null, { 'chip/label': null }));
@@ -2309,6 +2344,24 @@ ok('codeFigma: the design component a generated module names, read from its text
       await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><div id="a" style="display: flex">${k}${k}</div><div id="b" style="display: flex; position: relative">${k}<i style="position: absolute; width: 4px; height: 4px"></i></div><div id="c" style="display: flex">${k}<i style="display: block; width: 10px; height: 10px; margin-left: -5px"></i></div><div id="d" style="display: flex">${k}</div><div id="e" style="display: flex">${k}<i style="display: none"></i></div><div id="f" style="display: flex"><i style="display: block; width: 10px; height: 10px"><b style="display: block; width: 20px; height: 4px"></b></i>${k}</div>` });
       const got = await call(tab, (src) => { const f = new Function(`return ${src}`)(); return ['a', 'b', 'c', 'd', 'e', 'f'].map((q) => f(document.getElementById(q), getComputedStyle)); }, childrenMeet.toString());
       ok('children drawn apart do not meet; one out of the flow, pulled over another, or spilling over it by a part of its own does; one alone, or beside one not drawn, does not', JSON.stringify(got) === '[false,true,true,false,false,true]', JSON.stringify(got));
+    } finally { await browser.close(); }
+  }
+}
+// 2026-11-29: a root's width written as a custom property is resolved on the page (varWidthOn): a token of 100% is no
+// width of the root's own; and CSS's ellipse, border-radius: 50%, keeps its percentage in the computed corners (cornersOf)
+{ const fs = await import('node:fs');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to resolve a width token in (none found: install Chrome, the one browser these tests use)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>:root { --full: 100%; --card: var(--base); --base: 3rem; }</style><div id="a" style="inline-size: var(--full)"></div><div id="b" style="inline-size: var(--card)"></div><div id="c" style="inline-size: var(--none, 20px)"></div><i id="d" style="display: block; width: 8px; height: 8px; border-radius: 50%"></i><i id="e" style="display: block; width: 8px; height: 8px; border-radius: 999px"></i>' });
+      const got = await Promise.all([['#a', 'var(--full)'], ['#b', 'var(--card)'], ['#c', 'var(--none, 20px)']].map((x) => call(tab, varWidthOn, x)));
+      ok('varWidthOn: a token resolves on the element, its own var()s substituted, else its fallback; one of 100% is no width of the root\'s own',
+        JSON.stringify(got) === '["100%","3rem","20px"]' && !rootSaysWidth({ 'inline-size': 'var(--full)' }, got[0]) && rootSaysWidth({ 'inline-size': 'var(--card)' }, got[1]), JSON.stringify(got));
+      const corners = await call(tab, ([cs, c]) => { const corners = new Function(`return ${cs}`)(), corner = new Function(`return ${c}`)(); return ['d', 'e'].map((q) => { const s = getComputedStyle(document.getElementById(q)); return corners([s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius], 8, 8, corner).ellipse || false; }); }, [cornersOf.toString(), cornerOf.toString()]);
+      ok('cornersOf, on computed corners: border-radius 50% reads as an ellipse, 999px as a rounded box', JSON.stringify(corners) === '[true,false]', JSON.stringify(corners));
     } finally { await browser.close(); }
   }
 }
