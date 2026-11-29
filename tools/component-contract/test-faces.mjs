@@ -25,6 +25,7 @@ fs.writeFileSync(path.join(dir, 'type', 'sub700.ttf'), face('Synthetic Sub', { w
 fs.writeFileSync(path.join(dir, 'type', 'late.ttf'), face('Synthetic Late'));
 fs.writeFileSync(path.join(dir, 'type', 'packed.woff2'), wrap(face('Synthetic Packed'), 'woff2'));
 fs.writeFileSync(path.join(dir, 'type', 'old.woff'), wrap(face('Synthetic Old'), 'woff'));
+fs.writeFileSync(path.join(dir, 'type', 'flex.woff2'), wrap(face('Synthetic Flex', { axes: [['wght', 100, 400, 900], ['wdth', 75, 100, 125]] }), 'woff2'));
 fs.writeFileSync(path.join(dir, 'type', 'broken.woff2'), 'not a font');
 fs.writeFileSync(path.join(dir, 'public', 'f', 'wide.ttf'), face('Synthetic Wide', { advance: 1000 }));
 fs.writeFileSync(path.join(base, 'outside.ttf'), face('Synthetic Wide'));
@@ -59,6 +60,19 @@ ok('a sheet with no rule of its own that imports another is refused: the import 
     said.every((x) => [...x.family].join() === 'Synthetic Named' && [...x.ps].join() === 'SyntheticNamed-600') && fontNames(Buffer.from('not a font')) === null, JSON.stringify(said.map((x) => [[...x.family], [...x.ps]])));
 }
 
+// a variable face's names: its PostScript name, its variations prefix and its named instances'
+{
+  const v = fontNames(face('Synthetic Flex', { axes: [['wght', 100, 400, 900]], prefix: 'SyntheticFlexVar' }));
+  ok('a variable face is said so, with its PostScript name, its variations prefix (name ID 25) and its instances\' PostScript names', v.variable && ['SyntheticFlex-400', 'SyntheticFlexVar', 'SyntheticFlex-400-Instance'].every((x) => v.ps.has(x)) && !fontNames(face('Synthetic Flat')).variable, JSON.stringify([...v.ps]));
+  const ttf = face('Synthetic Cut');
+  ok('a file whose table runs past its end throws, saying so', /runs past the end/.test(throws(() => fontNames(ttf.subarray(0, ttf.length - 40)))));
+  // (the name table's records patched: the PostScript name's under an encoding not read, the family's an odd length)
+  const odd = Buffer.from(ttf), n = Array.from({ length: odd.readUInt16BE(4) }, (_, i) => 12 + 16 * i).find((o) => odd.toString('latin1', o, o + 4) === 'name'), at = odd.readUInt32BE(n + 8);
+  for (let i = 0, o = at + 6; i < odd.readUInt16BE(at + 2); i++, o += 12) { if (odd.readUInt16BE(o + 6) === 6) odd.writeUInt16BE(2, o + 2); if (odd.readUInt16BE(o + 6) === 1) odd.writeUInt16BE(odd.readUInt16BE(o + 8) - 1, o + 8); }
+  const r = fontNames(odd);
+  ok('a name under an encoding not read, or of an odd length in UTF-16, is passed over', r.ps.size === 0 && r.family.size === 0, JSON.stringify([[...r.ps], [...r.family]]));
+}
+
 if (!fs.existsSync(findChrome())) console.log('skip: no Chrome for the rendered half');
 else {
   const more = projectFaces([sheet('more.css', [
@@ -69,15 +83,19 @@ else {
     '@font-face { font-family: "Synthetic Sub"; font-weight: 700; src: url(type/sub700.ttf); }',
     '@font-face { font-family: "Synthetic Late"; src: url(type/late.ttf); }',
     '@font-face { font-family: "Synthetic Packed"; src: url(type/packed.woff2) format("woff2"); }',
-    '@font-face { font-family: "Synthetic Old"; src: url(type/old.woff) format("woff"); }'].join('\n'))], at);
+    '@font-face { font-family: "Synthetic Old"; src: url(type/old.woff) format("woff"); }',
+    '@font-face { font-family: "Synthetic Flex"; font-weight: 100 900; font-stretch: 75% 125%; src: url(type/flex.woff2) format("woff2"); }'].join('\n'))], at);
   const served = { files: { ...F.files, ...more.files } };
-  const files = { ...F.files, ...more.files, 'all.css': F.css + more.css, 'index.html': '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="all.css"></head><body><main id="stage"></main><script>window.ready = true</script></body></html>' };
+  const lateAt = Object.keys(more.files).find((k) => more.files[k].equals(fs.readFileSync(path.join(dir, 'type', 'late.ttf'))));
+  const files = { ...F.files, ...more.files, 'all.css': F.css + more.css, 'imported.css': `@font-face { font-family: "Synthetic Imported"; src: url(${lateAt}); }`, 'index.html': '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="all.css"></head><body><main id="stage"></main><script>window.ready = true</script></body></html>' };
   const site = await serveSite(files), browser = await launch({});
   try {
     const tab = await pool(browser.endpoint, { locale: 'en-US', timezone: 'UTC' }).acquire();
     await navigate(tab, `${site.url}index.html`);
     await waitFor(tab, '!!window.ready');
     // (the stage drawn, its pictures settled, a shadow root attached where `shadow` says)
+    const inline = `data:font/ttf;base64,${face('Synthetic Inline').toString('base64')}`;
+    await call(tab, (css) => { const s = document.createElement('style'); s.textContent = css; document.head.append(s); }, `@import url(imported.css); @font-face { font-family: "Synthetic Inline"; src: url(${inline}); } @media all { @supports (display: block) { @font-face { font-family: "Synthetic Grouped"; src: url(${lateAt}); } } }`);
     const draw = async (html, shadow = '') => {
       await call(tab, async (h, sh) => {
         const stage = document.getElementById('stage'); stage.innerHTML = h;
@@ -95,8 +113,8 @@ else {
     const { root } = await tab.send('DOM.getDocument', { depth: -1 }), fontsOf = async (s) => (await tab.send('CSS.getPlatformFontsForNode', { nodeId: (await tab.send('DOM.querySelector', { nodeId: root.nodeId, selector: s })).nodeId })).fonts;
     const [mine, theirs] = [await fontsOf('#stage span'), await fontsOf('#stage b')];
     ok('Chrome says a served face is a custom font and the machine\'s fallback is not, and names the served face as its file does', mine.length === 1 && mine[0].isCustomFont === true && mine[0].glyphCount === 2 && mine[0].postScriptName === 'SyntheticWide-400' && mine[0].familyName === 'Synthetic Wide' && theirs.length > 0 && theirs.every((f) => f.isCustomFont === false), JSON.stringify([mine, theirs]));
-    let m = await draw('<span style="font: 10px \'Synthetic Wide\', sans-serif">abcd</span><span style="font-family: \'Synthetic Subset\', \'Synthetic Euro\'">ab€</span><b style="font-weight:400;font-family:\'synthetic wide\'">a­b​c</b><i style="font-style:normal;font-family:\'Synthetic Slant\'">ab</i><i style="font-style:oblique 10deg;font-family:\'Synthetic Slant\'">ab</i><i style="font-family:\'Synthetic Slant\'">ab</i><span style="font-family:\'Synthetic Sub\', \'Synthetic Late\'">12</span><span style="font-family:\'Synthetic Packed\'">ab</span><span style="font-family:\'Synthetic Old\'">ab</span>');
-    ok('text a served face draws is nothing to say: a later project face drawing a character, a family in another case, an oblique face taking in 0deg for upright text, an oblique in its range, and italic; a backup family drawing at a weight it has where the first has another; faces served as WOFF2 and WOFF',
+    let m = await draw('<span style="font: 10px \'Synthetic Wide\', sans-serif">abcd</span><span style="font-family: \'Synthetic Subset\', \'Synthetic Euro\'">ab€</span><b style="font-weight:400;font-family:\'synthetic wide\'">a­b​c</b><i style="font-style:normal;font-family:\'Synthetic Slant\'">ab</i><i style="font-style:oblique 10deg;font-family:\'Synthetic Slant\'">ab</i><i style="font-family:\'Synthetic Slant\'">ab</i><span style="font-family:\'Synthetic Sub\', \'Synthetic Late\'">12</span><span style="font-family:\'Synthetic Packed\'">ab</span><span style="font-family:\'Synthetic Old\'">ab</span><span style="font-family:\'Synthetic Flex\';font-weight:650;font-stretch:90%">ab</span><span style="font-family:\'Synthetic Inline\'">ab</span><span style="font-family:\'Synthetic Grouped\'">ab</span><span style="font-family:\'Synthetic Imported\'">ab</span>');
+    ok('text a served face draws is nothing to say: a later project face drawing a character, a family in another case, an oblique face taking in 0deg for upright text, an oblique in its range, and italic; a backup family drawing at a weight it has where the first has another; faces served as WOFF2 and WOFF; a variable face at axis values of its own; a face from a data: source, one in a grouping rule, one in an imported sheet',
       m.length === 0, JSON.stringify(m));
     m = await draw('<span style="font-family:\'Synthetic Subset\'">é</span>');
     ok('an accented letter a subset face cannot draw is named with the machine\'s face that drew it', said(m, /^.+: not a face the project serves, drew \d+ glyphs? in span "e\u0301", asked for /), JSON.stringify(m));
@@ -127,6 +145,14 @@ else {
     await call(tab, (u) => { const f = new FontFace('Synthetic Script', `url(${u})`); document.fonts.add(f); return f.load().then(() => 1); }, Object.keys(more.files).find((k) => more.files[k].equals(fs.readFileSync(path.join(dir, 'type', 'late.ttf')))));
     m = await draw('<span style="font-family:\'Synthetic Script\'">ab</span>');
     ok('a face no served rule is (one a script added) is refused as not known', said(m, /^Synthetic Late \(SyntheticLate-400\): drew 2 glyphs in span "ab", but no served face of "Synthetic Script" is that font/), JSON.stringify(m));
+    m = await draw('<style>#fl2::first-line { font-weight: 700 } #fl3::first-letter { font-style: italic }</style><p id="fl2" style="font-family:\'Synthetic Wide\'">ab</p><p id="fl3" style="font-family:\'Synthetic Wide\'">cd</p>');
+    ok('a bold ::first-line and an italic ::first-letter with only an upright 400 face are named', said(m, /^"Synthetic Wide" \(SyntheticWide-400\): no face at 700 normal 100% .* in p "ab"$/, /^"Synthetic Wide" \(SyntheticWide-400\): no face at 400 italic 100% .* in p "cd"$/), JSON.stringify(m));
+    m = await draw('<span style="font-family:\'Synthetic Broken\', \'Synthetic Wide\'">ab</span>');
+    ok('a served face whose file gives no names beside the one that drew is refused as not known', said(m, /^Synthetic Wide \(SyntheticWide-400\): drew in span "ab", and a served face of .* whose file gives no names could be it/), JSON.stringify(m));
+    const wideAt = Object.keys(F.files)[0];
+    await draw('<span style="font-family:\'Synthetic Wide\'">ab</span>');
+    const cut = await facesMissing(tab, '#stage', { files: { ...served.files, [wideAt]: served.files[wideAt].subarray(0, 300) } }).then(() => '', (e) => e.message);
+    ok('a served file that cannot be read is refused, naming it', cut.startsWith(wideAt) && /runs past the end/.test(cut), cut);
     m = await draw('<ul style="list-style-type: \'\\2605\'; font-family:\'Synthetic Subset\'"><li><div>a<p>b</p>c</div></li></ul>');
     ok('a font only an element reports is named at the deepest node reporting it, past a child mixing blocks and inlines', said(m, /: not a face the project serves, drew 1 glyph in ::marker, asked for "Synthetic Subset"$/), JSON.stringify(m));
     m = await draw('<iframe srcdoc="<p style=\'font-family:serif\'>xy</p>"></iframe>');

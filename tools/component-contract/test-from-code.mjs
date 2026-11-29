@@ -1230,7 +1230,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const lines = []; for (let i = 0; i < vars.length; i += 4) lines.push(vars.slice(i, i + 4).join(' '));
   // (and a rule on an ancestor's pointer state, so a forced state that outlived its render would show in the next)
   const tokensCss = `:root {\n${lines.join('\n')}\n}\n#stage:hover section * { color: rgb(1, 2, 3) }`;
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
+  const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState, releaseStates } = await import('../shared/cdp.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read the self page in (none found: install Chrome, the one browser these tests use)', false);
   else {
     const { authoredVars, authoredValue, authoredSelector, layerVars } = await import('../parity/external.mjs');
@@ -1290,10 +1290,10 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
             if ((await readNow(a.tab)) !== (await readNow(b.tab))) differ.push(`${c.folder} ${JSON.stringify(args)}`);
           }
           // a render after one that forced hover and focus on the root and every ancestor, let go as from-code's render
-          // lets it go (the document fetched again) with no reload, reads as the same render on a page just loaded
+          // lets it go (shared/cdp.mjs releaseStates) with no reload, reads as the same render on a page just loaded
           await render(a.tab, c.folder, {});
           await forceState(a.tab, [{ selector: '#stage section > *', pseudo: 'hover' }, { selector: '#stage section > *', pseudo: 'focus-visible' }]);
-          await a.tab.send('DOM.getDocument', { depth: 0 });
+          await releaseStates(a.tab);
           const last = rendersOf(c).at(-1);
           await render(a.tab, c.folder, last);
           const fresh = await open(self);

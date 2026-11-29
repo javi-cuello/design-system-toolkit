@@ -266,23 +266,7 @@ export async function attach(page) {
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.text + ' ' + (r.exceptionDetails.exception?.description || ''));
     return r.result.value;
   };
-  /*
-   * Hold a pseudo-class on an element for the measurement.
-   *
-   * Figma draws State as an axis — Rest, Hover, Focus, Press — and those are
-   * pseudo-classes the browser owns. Driving a real pointer is flaky and
-   * cannot hold `:active` while a measurement runs; forcing the class is what
-   * DevTools' own "toggle element state" does. Until this existed the mapping
-   * carried a `state` selector nothing read, and every Hover, Focus and Press
-   * variant in the library was unmeasured.
-   */
-  const force = async (selector, classes) => {
-    const { root } = await send('DOM.getDocument', { depth: 1 });
-    const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector });
-    if (!nodeId) throw new Error(`state selector matched no element: ${selector}`);
-    await send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: classes });
-  };
-  return { id: page.id, send, evaluate, force, on, trouble, close: () => ws.close(), get dead() { return dead; } };
+  return { id: page.id, send, evaluate, on, trouble, close: () => ws.close(), get dead() { return dead; } };
 }
 
 /*
@@ -383,10 +367,11 @@ export async function forceState(tab, targets) {
     if (!alone) for (const n of above) hold(n, [focus ? 'focus-within' : pseudo]);
     for (const n of hit) hold(n, focus ? ['focus', 'focus-visible'] : [pseudo]);
     await tab.send('Runtime.releaseObject', { objectId: result.objectId }).catch(() => {});
+    // (each recorded before it is forced, so a throw between the two leaves nothing held unrecorded)
     for (const n of grew) {
-      await tab.send('CSS.forcePseudoState', { nodeId: n, forcedPseudoClasses: held.get(n) });
       if (!HELD.has(tab)) HELD.set(tab, new Map());
       HELD.get(tab).set((await tab.send('DOM.describeNode', { nodeId: n })).node.backendNodeId, held.get(n));
+      await tab.send('CSS.forcePseudoState', { nodeId: n, forcedPseudoClasses: held.get(n) });
     }
     grew.clear();
   } } catch (e) { await releaseStates(tab).catch(() => {}); throw e; }
