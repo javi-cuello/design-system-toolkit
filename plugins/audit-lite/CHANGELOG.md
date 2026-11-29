@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.13] - 2026-11-29
+### Changed
+- Carries the house settings without a slot-type list on a component library's profile: `codeProps.slotTypes` is the house's alone until a framework names its own.
+
 ## [0.17.12] - 2026-11-29
 ### Changed
 - Carries the house settings' `codeProps.slotTypes`: the docgen types of a slot prop, per framework.

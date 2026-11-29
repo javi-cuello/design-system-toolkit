@@ -350,11 +350,15 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
 
 // content a caller passes is a slot: a docgen's node type, an element the story starts it with, or a host's stated slot
 { const P = createRequire(import.meta.url)('../snapshot/projects.cjs'), H = createRequire(import.meta.url)('../../standards/audit-settings.json')['audit-defaults'];
-  const house = P.codeProfile(H, {}).slotTypes, react = P.codeProfile(H, H.frameworks.mui).slotTypes;
+  const house = P.codeProfile(H, {}).slotTypes, react = P.codeProfile(H, { slotTypes: '\\b(ReactNode|ReactElement)\\b' }).slotTypes;
   ok('a prop that takes content is a slot, by a type its framework\'s profile names (the house\'s every framework\'s), its starting element or a stated slot',
     isSlot({ summary: 'ReactNode' }, house) && isSlot({ summary: 'Snippet' }, house) && isSlot({ summary: 'ReactNode' }, react) && !isSlot({ summary: 'Snippet' }, react)
     && isSlot({ element: true, control: 'object' }) && isSlot({ control: 'slot' }) && !isSlot({ summary: 'ReactNode' })
     && !isSlot({ control: 'object', summary: null }, house) && !isSlot({ control: 'text', summary: 'string' }, house)); }
+{ const { showsNothing } = await import('./from-code.mjs'), drawn = { None: { root: {} }, Leading: { root: {}, icon: {} }, none: { root: {}, icon: {} } };
+  ok('a value shows nothing where it is named so and the design draws a layer fewer there; a none the design draws in full shows something; no design, the name alone',
+    showsNothing('None', ['Leading'], (v) => drawn[v]) && !showsNothing('none', ['Leading'], (v) => drawn[v]) && !showsNothing('Leading', ['None'], (v) => drawn[v])
+    && showsNothing('none', ['Leading'], null) && !showsNothing('Leading', ['none'], null)); }
 ok('a slot\'s stand-in is one word per prop, which no component draws', slotMark('children') !== slotMark('footer') && !/\s/.test(slotMark('children')));
 
 // another component's instance: its words are the props that put words in its texts, a word one for one
@@ -1069,9 +1073,12 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('a placed instance\'s opacity is read from its opacity, asked whose rule wrote it like the rest', JSON.stringify(INSTANCE_CSS.opacity) === '["opacity"]');
   // (and its outline: css.mjs draws an outside or centred stroke as one, so this component's outline on it is its stroke;
   // one through the ring knob is to-code's focus ring, never a stroke)
-  const { ringKnobbed } = await import('./from-code.mjs');
+  const { ringKnobbed, outlineIsRing } = await import('./from-code.mjs');
   ok('a placed instance\'s outline is read as its own stroke where this component writes it, never through the ring knob',
     INSTANCE_CSS.ownOutline.includes('outline') && ringKnobbed('var(--ds-ring, 2px solid var(--focus))') && ringKnobbed('var( --ring ,2px)') && !ringKnobbed('1px solid var(--transparent)') && !ringKnobbed('1px solid var(--ring-colour)') && !ringKnobbed(null));
+  ok('…the ring knob being the toolkit\'s own name, read on its own page alone; a project\'s outline is a ring by its focused render, whatever its custom property',
+    outlineIsRing(true, false, ['var(--ds-ring, 2px solid blue)']) && !outlineIsRing(true, true, ['2px solid blue'])
+    && outlineIsRing(false, true, ['var(--focus-outline, 2px solid blue)']) && !outlineIsRing(false, false, ['var(--ds-ring, 2px solid blue)']));
 }
 { // a part code centres reads back both edges as measured, as derive.cjs writes a centred part's: (x - end) / 2 its centre's offset
   const { centredEdges } = await import('./from-code.mjs');

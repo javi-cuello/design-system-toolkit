@@ -74,6 +74,15 @@ import { recorder, pageKey, pageCode, cacheOff } from './read-cache.mjs';
 export const isSlot = (a, types = null) => a.control === 'slot' || !!a.element || (!!types && new RegExp(types).test(String(a.summary || '')));
 // a value that shows nothing: none, empty, or an option the story lists as undefined or null (button's icon)
 const NONE = /^(none|undefined|null|)$/i;
+/* Whether a prop's value shows nothing: one named so (NONE) at which the design, where there is one, draws fewer layers
+   than at another of the prop's values (`at(value)`, its expanded anatomy at that combination); with no design, the name
+   alone, which the caller says is a guess. Tested by test-from-code.mjs. */
+export function showsNothing(value, others, at) {
+  if (!NONE.test(String(value))) return false;
+  if (!at) return true;
+  const here = new Set(Object.keys(at(value)));
+  return others.some((o) => Object.keys(at(o)).some((id) => !here.has(id)));
+}
 export const slotMark = (code) => `slot·${code}·here`;
 
 const sameColour = (a, b) => { const x = parseColour(a), y = parseColour(b); return !!x && !!y && x.slice(0, 3).every((v, i) => Math.abs(v - y[i]) <= 1) && Math.abs(x[3] - y[3]) <= 0.01; };
@@ -1195,8 +1204,12 @@ export const INSTANCE_CSS = {
   shadow: ['box-shadow'], shadowAll: ['box-shadow'], ringsUsed: ['box-shadow'], overflow: ['overflow'], opacity: ['opacity'], mixBlend: ['mix-blend-mode'],
   ownOutline: ['outline-color', 'outline-width', 'outline-style', 'outline'],
 };
-// (an outline that reads the ring knob first, `var(--<prefix>ring, …)`, is to-code's focus ring (ringOf), never a stroke)
+// (an outline that reads the ring knob first, `var(--<prefix>ring, …)`, is to-code's focus ring (ringOf), never a stroke:
+// the toolkit's own naming, so read on its own page alone (the self leg); a project's code is judged by its focus state)
 export const ringKnobbed = (v) => /var\(\s*--[\w-]*ring\s*,/.test(String(v || ''));
+/* Whether an outline is a focus ring: on the self leg, written through the ring knob (`written`, its outline values); on a
+   project's code, drawn in a focused render. Tested by test-from-code.mjs. */
+export const outlineIsRing = (self, focused, written = []) => (self ? written.some(ringKnobbed) : !!focused);
 
 /* The selectors of a list, each as written and as its compounds in order (`.a > .b:where([x="1 2"]) .c` → .a,
    .b:where([x="1 2"]), .c): split at the top level only, never inside brackets, parentheses or quotes. Self-contained,
@@ -2378,7 +2391,7 @@ async function selfSource(project, name, { second = false } = {}) {
   };
   const tokens = project.snapshot;
   const src = {
-    governed: true, label: project.config.project, tab, lib, repo: project.repo, out: path.join(where.projectDir, 'round-trip', second ? 'self2' : 'self'), mode: tier, tokens,
+    governed: true, self: true, label: project.config.project, tab, lib, repo: project.repo, out: path.join(where.projectDir, 'round-trip', second ? 'self2' : 'self'), mode: tier, tokens,
     // (on --second, the contract the markup was drawn from: the first reading's anatomy, for the names and rings it keeps)
     ...(second && { drawnFrom: c }),
     value: (x) => (typeof x === 'string' ? valueOf(tokens, x, tier) ?? x : x),
@@ -3668,7 +3681,9 @@ async function main() {
           if (x[f] === undefined) continue;
           let mine = false;
           for (const p of css) { const at = await boxOf({ id, kind: x.kind }), sel = await authoredSelector(L.tab, at, p, styles); if (instanceWrites(f, sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), at, '[data-contract-id="root"]'), sel ? null : await authoredValue(L.tab, at, p, styles))) { mine = true; break; } }
-          if (mine && f === 'ownOutline' && (ringKnobbed(await authoredValue(L.tab, await boxOf({ id, kind: x.kind }), 'outline', styles)) || ringKnobbed(await authoredValue(L.tab, await boxOf({ id, kind: x.kind }), 'outline-color', styles)))) mine = false;
+          // (an outline on it that is a focus ring is no override: on the toolkit's own page, one written through its ring knob
+          // (ringKnobbed, its own naming); on a project's code, whose names are its own, any outline of a focused render)
+          if (mine && f === 'ownOutline' && outlineIsRing(L.self, focused, L.self ? [await authoredValue(L.tab, await boxOf({ id, kind: x.kind }), 'outline', styles), await authoredValue(L.tab, await boxOf({ id, kind: x.kind }), 'outline-color', styles)] : [])) mine = false;
           if (!mine) delete x[f];
         }
         A.take('design-shape', { anatomy: { [id]: x } }, () => asShape(x, fa, raw.some((r) => r.parent === id), fa && (drawnHere()[id] || placedHere(drawnHere(), id, mainOf))));
@@ -3888,7 +3903,11 @@ async function main() {
       const others = p.type === 'enum' ? p.values.filter((v) => v !== p.default) : p.type === 'boolean' ? [!p.default] : [];
       // a value that draws what the default draws picks content, not style (an icon by name):
       // two such in a row make the prop a swap, as Figma's instance swap is, and none of the rest is rendered
-      const absent = p.type === 'enum' ? others.filter((v) => NONE.test(v)) : [];
+      // a value that shows nothing: named so, and drawn with a layer fewer in the design at that combination (showsNothing)
+      const at = figmaContract ? (v) => expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf({ ...defaults, [p.code]: v }) }) : null;
+      if (!at && p.type === 'enum' && p.values.some((v) => NONE.test(String(v)))) req('../snapshot/projects.cjs').saidOnce(`guess: ${name}'s ${p.code} shows nothing at a value by its name; no design says it removes a layer there`);
+      const empty = (v) => p.type === 'enum' && showsNothing(v, p.values.filter((o) => o !== v), at), defaultEmpty = empty(p.default);
+      const absent = others.filter(empty);
       let alike = 0;
       // a change only to the glyph drawn (an icon's asset, or a nested icon's swap; avatar's icon by name) is content
       // too: else every glyph of the set was a value, and avatar's pairs and triples ran to some 30 000 reads
@@ -3905,10 +3924,10 @@ async function main() {
       for (const v of [...absent, ...others.filter((x) => !absent.includes(x))]) {
         const got = await read({ ...defaults, [p.code]: v });
         const d = delta(base, got);
-        if (p.type === 'enum' && NONE.test(String(p.default)) && !absent.includes(v) && !shownBy && d.add && !d.remove) { shownBy = String(v); props[k].shows = Object.keys(d.add); }
+        if (defaultEmpty && !absent.includes(v) && !shownBy && d.add && !d.remove) { shownBy = String(v); props[k].shows = Object.keys(d.add); }
         const dp = prev && delta(prev, got, base);
         // a pointer state that changes nothing here (a checked switch's hover) is still a state, never a swap
-        const same = !absent.includes(v) && p.type === 'enum' && p.role !== 'interaction' && (!Object.keys(d).length || glyphOnly(d, got) || (NONE.test(String(p.default)) && !!dp && (!Object.keys(dp).length || glyphOnly(dp, got, prev))));
+        const same = !absent.includes(v) && p.type === 'enum' && p.role !== 'interaction' && (!Object.keys(d).length || glyphOnly(d, got) || (defaultEmpty && !!dp && (!Object.keys(dp).length || glyphOnly(dp, got, prev))));
         if (!absent.includes(v)) prev = got;
         // two in a row, as said: a value between them that draws more (a password field's reveal) keeps it an enum
         alike = same ? alike + 1 : 0;
@@ -3922,9 +3941,9 @@ async function main() {
       // a swap's renders are the default's: nothing to rebuild beyond it
       if (props[k].type === 'swap') {
         // (but the one that shows it, where the default shows nothing: it is the boolean's true)
-        for (let i = renders.length - 1; i > 0; i--) if (k in renders[i][0] && !NONE.test(renders[i][0][k]) && renders[i][0][k] !== shownBy) renders.splice(i, 1);
+        for (let i = renders.length - 1; i > 0; i--) if (k in renders[i][0] && !empty(renders[i][0][k]) && renders[i][0][k] !== shownBy) renders.splice(i, 1);
         // and its layers: a glyph value read before the second showed it a swap (avatar's arrow-down-narrow-wide)
-        variants = variants.filter((x) => !(k in x.when && !NONE.test(x.when[k]) && x.when[k] !== shownBy));
+        variants = variants.filter((x) => !(k in x.when && !empty(x.when[k]) && x.when[k] !== shownBy));
       }
     }
     };

@@ -249,8 +249,7 @@
             "endAdornment"
           ]
         },
-        "notDesign": "^(sx|component|slots|slotProps|classes)$|Props$",
-        "slotTypes": "\\b(ReactNode|ReactElement|JSX\\.Element)\\b"
+        "notDesign": "^(sx|component|slots|slotProps|classes)$|Props$"
       }
     }
   },
