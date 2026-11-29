@@ -767,11 +767,10 @@ export function propsSide(repo, lib, contract, map, argTypes) {
    `open`: a pointer over or pressed on what opens an overlay), and measured
    once its transitions have run. `page` is the host openLibrary opened. */
 export async function showStory(page, tab, story, args, map, tier) {
-  const { waitFor } = await import('../shared/cdp.mjs');
-  const { drive } = await import('./hosts.mjs');
+  const { drive, settled } = await import('./hosts.mjs');
   await page.open(tab, { storyId: story, args, tier });
   if (map && map.open) await drive(tab, map.open);
-  await waitFor(tab, 'document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity)', { timeout: 3000 }).catch(() => {});
+  await settled(tab, `${story}${map && map.open ? ', opened' : ''}`);
 }
 
 /* A measured shadow as the key an effect style's layers are compared by. */
@@ -1176,7 +1175,7 @@ async function main() {
         await waitFor(tab, `!!document.querySelector(${JSON.stringify(first)})`, { timeout: 15000 });
         if (pseudo) await forceState(tab, [{ selector: m.elements[m.pseudoOn || Object.keys(m.elements)[0]].selector, pseudo }]);
         // measured once its transitions have run (a framework's may take 150ms), and a colour read halfway is neither
-        await waitFor(tab, 'document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity)', { timeout: 3000 }).catch(() => {});
+        await (await import('./hosts.mjs')).settled(tab, `${m.story}${pseudo ? ` at ${pseudo}` : ''}`);
       };
       const combos = combinations(c, m, 200);
       // the props are compared from the story's declarations, drawn or not: a prop the code renamed is what a refusal is most often

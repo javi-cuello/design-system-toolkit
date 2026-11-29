@@ -2502,4 +2502,44 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
   && [...standIn('Label')].sort().join('') === [...'Label'].sort().join('')
   && boundText('Label', 't', { labelText: { type: 'string', code: 'labelText', sample: standIn('Label') } }, {}, null) === undefined
   && boundText(standIn('Label'), 't', { labelText: { type: 'string', code: 'labelText', sample: standIn('Label') } }, {}, null) === 'labelText');
+// 2026-11-29: a story's args changed through Storybook's channel fail the read where a wait runs out, never read on: a
+// picture still loading (argsInPlace), no word that the story drew, or a slot missing while the page still changes
+// (slotsDrawn). Real Chrome; the preview is a stand-in page that answers the channel as Storybook's does
+{ const fs = await import('node:fs'), { createServer } = await import('node:http');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  const { argsInPlace, slotsDrawn } = await import('./from-code.mjs');
+  const PREVIEW = `<!doctype html><body class="sb-show-main"><div id="root"></div><script>
+    const on = {}; window.__args = {}; window.__mode = 'ok';
+    window.__STORYBOOK_PREVIEW__ = { currentRender: { id: 's', story: { initialArgs: {}, argTypes: {} } }, storyStoreValue: { args: { get: () => window.__args } },
+      channel: { on: (e, f) => { on[e] = (on[e] || []).concat(f); }, off: (e, f) => { on[e] = (on[e] || []).filter((x) => x !== f); },
+        emit: (e, d) => { if (e !== 'updateStoryArgs') return; window.__args = { ...window.__args, ...d.updatedArgs }; const mode = window.__mode; if (mode === 'silent') return;
+          setTimeout(() => { document.getElementById('root').textContent = Object.entries(window.__args).filter(([k]) => mode !== 'drop' && mode !== 'busy' || k !== 'slot').map(([, v]) => v).join(' ');
+            if (mode === 'picture') document.body.append(Object.assign(new Image(10, 10), { src: '/never.png' }));
+            if (mode === 'busy') setInterval(() => document.body.dataset.tick = String(Date.now()), 50);
+            (on.storyRendered || []).forEach((f) => f()); }, 20); } } };
+  </script></body>`;
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to change a story\'s args in (none found: install Chrome, the one browser these tests use)', false);
+  else {
+    const server = createServer((req, res) => { if (req.url.startsWith('/never')) return; res.writeHead(200, { 'content-type': 'text/html' }); res.end(PREVIEW); });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      const fresh = async (mode) => { await navigate(tab, `http://127.0.0.1:${server.address().port}/`); await call(tab, (m) => { window.__mode = m; }, mode); };
+      const failed = (p) => p.then(() => null, (e) => e.message);
+      await fresh('ok');
+      ok('args changed in place, drawn, are taken', (await argsInPlace(tab, { size: 'lg' }, 'Chip')) === true);
+      await fresh('picture');
+      ok('…a picture still loading 5 s after fails the read, naming the component', /^Chip, its args changed in place: a picture was still loading after 5 s/.test(await failed(argsInPlace(tab, { size: 'sm' }, 'Chip')) || ''));
+      await fresh('ok');
+      ok('slots filled and drawn: none missing', JSON.stringify(await slotsDrawn(tab, { slot: 'tolS' }, ['slot'])) === '[]');
+      await fresh('silent');
+      ok('…a preview that never says it drew fails the read', /did not say the story drew within 3 s/.test(await failed(slotsDrawn(tab, { slot: 'tolS' }, ['slot'])) || ''));
+      await fresh('drop');
+      ok('…a slot missing on a page that holds still is one the story does not draw there', JSON.stringify(await slotsDrawn(tab, { slot: 'tolS' }, ['slot'])) === '["slot"]');
+      await fresh('busy');
+      ok('…and one missing while the page still changes fails the read, naming it', /a slot \(slot\) had not drawn 5 s after the story drew, and the page was still changing/.test(await failed(slotsDrawn(tab, { slot: 'tolS' }, ['slot'])) || ''));
+    } finally { await browser.close(); server.closeAllConnections(); server.close(); }
+  }
+}
 console.log(`${n}/${n} passed`);

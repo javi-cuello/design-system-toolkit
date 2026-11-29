@@ -658,6 +658,8 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
 // drawing kept
 {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-'));
+  // (the machine's measuring state, where times.json goes, in a folder of its own: TOOLKIT_LOCK_DIR, for tests)
+  const lockWas = process.env.TOOLKIT_LOCK_DIR; process.env.TOOLKIT_LOCK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-lock-'));
   for (const [f, name] of [['tag', 'Tag'], ['chip', 'Chip']]) {
     fs.mkdirSync(path.join(home, 'components', f), { recursive: true });
     fs.writeFileSync(path.join(home, 'components', f, 'contract.json'), JSON.stringify({ contract: 1, component: name, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }));
@@ -685,6 +687,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     JSON.stringify(clock.times) === '{"lookup":0.1,"draw":3.2,"readback":2.5,"geometry":0.3,"runLookup":4.5}' && /^\d{4}-\d\d-\d\dT/.test(clock.at) && first.into === 'F' && !('at' in first) && !('times' in first), { first, clock });
   { const was = fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8'); go();
     ok('draw: a second drawing of the same inputs leaves taken.json as it was; only times.json moves', fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8') === was); }
+  ok('draw: times.json is the machine\'s, never in the project\'s folder', !fs.readdirSync(path.join(home, 'round-trip')).some((f) => /times/.test(f)) && fs.readdirSync(path.join(process.env.TOOLKIT_LOCK_DIR, 'round-trip-times')).length === 1);
   go();
   ok('draw: without --keep-unchanged every component is drawn again', runs().length === 2);
   said = go({ keepUnchanged: true });
@@ -733,6 +736,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       && fs.readFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), 'utf8') === before && taken().figma.tag.kept === true, said);
     // (unanswered again when drawn again, the run fails: its exit code said, then put back for this file's own)
     ok('…and unanswered the second time too, the run exits failed', process.exitCode === 1); process.exitCode = 0; }
+  fs.rmSync(process.env.TOOLKIT_LOCK_DIR, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true });
 }
 // strict beside assisted: a field from-code took from the design (the reading's `assisted`, rule → fields) was not

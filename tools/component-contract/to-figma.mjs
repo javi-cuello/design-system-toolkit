@@ -1035,10 +1035,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (!K.image) return null;
     if (!images) {
       images = {};
-      // (asked apart from the library's imports: a picture the library does not give is that image's row, never a
-      // drawing put back for an unanswered import, which would hide every other row of it)
-      // (one Figma leaves unanswered is an import's silence, said as one: the drawing is then not kept, never measured
-      // with its pictures missing by machine speed)
+      // (asked apart from the library's imports, 15 s at most: a picture the library refuses to give is that image's row
+      // and the drawing is kept; one Figma leaves unanswered is an import's silence, `(no answer)`, so the drawing is
+      // refused and drawn again, never measured with its pictures missing by machine speed)
       const SILENT = {}, m = await Promise.race([either(K.image).catch(() => null), new Promise((res) => setTimeout(() => res(SILENT), 15000))]);
       if (m === SILENT) { missing.add(`the library's images (no answer)`); return null; }
       // every variant, the default first: an image layer one variant alone draws takes its picture too
@@ -1959,7 +1958,8 @@ export const AFTER = (name) => `{
   if (figma.root.getPluginData('to-figma-running') !== String(__token)) { const mine = await figma.getNodeByIdAsync(__res.set); if (mine) mine.remove(); return { refused: 'a newer drawing began while this one was stalled; this one was discarded' }; }
   // an import left unanswered drew its values unbound: the drawing is removed, never kept partial (the last one stays)
   const __silent = (${unansweredOf})(__res.missing || []);
-  if (__silent.length) { const mine = await figma.getNodeByIdAsync(__res.set); if (mine) mine.remove(); __rec.all = __rec.all.filter((x) => x !== __res.set && !__res.parts.includes(x)); __page.setPluginData('drawings', JSON.stringify(__rec)); __release(); return { refused: 'an import went unanswered, so the drawing was removed rather than kept with it unbound: ' + __silent.join(', ') }; }
+  // (and what it made but never placed swept as a failed run's is, FAILED, which records the page and frees the token)
+  if (__silent.length) { const mine = await figma.getNodeByIdAsync(__res.set); if (mine) mine.remove(); __rec.all = __rec.all.filter((x) => x !== __res.set && !__res.parts.includes(x)); ${FAILED} return { refused: 'an import went unanswered, so the drawing was removed rather than kept with it unbound: ' + __silent.join(', ') }; }
   const old = __rec.by[${JSON.stringify(name)}] && await figma.getNodeByIdAsync(__rec.by[${JSON.stringify(name)}]);
   if (old) {
     let used = false; for (const c of old.type === 'COMPONENT' ? [old] : old.findAll((x) => x.type === 'COMPONENT')) if ((await c.getInstancesAsync()).length) { used = true; break; }

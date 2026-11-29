@@ -383,13 +383,17 @@ const given = await run(BEFORE('Chip', 123) + 'return String(__token);');
 ok('the runner chooses the run\'s token, so it can take back its own and leave a newer run\'s alone', given === '123' && root.getPluginData('to-figma-running') === '123');
 { // an import Figma left unanswered fails the drawing: the set is removed, never kept with values unbound, and the token freed
   const gone = []; figma.getNodeByIdAsync = async (id) => ({ id, removed: false, remove() { gone.push(id); } });
-  const after = (missing) => { root = file(['Alpha']); gone.length = 0; figma.getNodeByIdAsync = async (id) => ({ id, removed: false, remove() { gone.push(id); } });
-    return run(BEFORE('Chip') + `const __res = { set: '9:9', parts: ['9:10'], missing: ${JSON.stringify(missing)} }; ${AFTER('Chip')} return { kept: JSON.parse(__page.getPluginData('drawings')).by.Chip || null };`); };
+  // (the page holds an earlier drawing of it, 1:1, and a part this run made and never placed, 9:11)
+  const after = (missing) => { root = file(['Alpha']); gone.length = 0; figma.getNodeByIdAsync = async (id) => ({ id, type: 'COMPONENT', getInstancesAsync: async () => [], removed: false, remove() { gone.push(id); } });
+    return run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); __page.children.push({ id: '9:11', remove() { figma.__stray = true; } }); const __res = { set: '9:9', parts: ['9:10'], missing: ${JSON.stringify(missing)} }; ${AFTER('Chip')} return { kept: JSON.parse(__page.getPluginData('drawings')).by.Chip || null };`); };
+  figma.__stray = false;
   const silent = await after(['Space/150 (no answer)', 'a fill (not bound)']);
+  const rec = JSON.parse(root.children[1].getPluginData('drawings'));
   ok('a drawing an import went unanswered in is removed and refused, naming the import; the page records no drawing of it',
-    /went unanswered.*Space\/150 \(no answer\)/.test(silent.refused || '') && !/not bound/.test(silent.refused) && gone.includes('9:9') && root.getPluginData('to-figma-running') === '' && !JSON.parse(root.children[1].getPluginData('drawings')).by.Chip, silent);
+    /went unanswered.*Space\/150 \(no answer\)/.test(silent.refused || '') && !/not bound/.test(silent.refused) && gone.includes('9:9') && root.getPluginData('to-figma-running') === '' && !rec.all.includes('9:9'), silent);
+  ok('…the earlier drawing of it survives, still the one the page records, and a part made but never placed is swept', rec.by.Chip === '1:1' && rec.all.includes('1:1') && !gone.includes('1:1') && figma.__stray === true, { rec, gone });
   const font = await after(['font of Label (no answer)']);
-  ok('…a font that never loads is the machine\'s, a row of the reading: the drawing is kept', !font.refused && font.kept === '9:9' && !gone.includes('9:9'), font);
+  ok('…a font that never loads is the machine\'s, a row of the reading: the drawing is kept, and replaces the earlier one', !font.refused && font.kept === '9:9' && !gone.includes('9:9') && gone.includes('1:1'), font);
   ok('…the predicate is the one eval.mjs reads a drawing\'s output with', JSON.stringify(unansweredOf(['x (no answer)', ' font of y (no answer)', 'z (failed)'])) === '["x (no answer)"]'); }
 { // a drawing in the library's own file: its component binds a variable of another library, hidden from publishing, whose
   // name the snapshot keys to another variable of the same name (two remote collections of one name); the one bound is

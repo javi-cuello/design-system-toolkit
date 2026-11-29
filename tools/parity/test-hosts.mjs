@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { launch, newPage, attach, navigate, viewport as setViewport, findChrome } from '../shared/cdp.mjs';
-import { host, settle, declaredValue, schemeOf } from './hosts.mjs';
+import { host, settle, settled, declaredValue, schemeOf } from './hosts.mjs';
 
 // no browser needed: a story's declared default, read back from Storybook's summary
 assert.ok(declaredValue("'medium'") === 'medium' && declaredValue('true') === true && declaredValue('12') === 12, 'a summary written as code is its value');
@@ -56,6 +56,12 @@ const server = createServer((req, res) => {
   if (url.pathname === '/login') return send('text/html', '<!doctype html><p>sign in</p><script>setTimeout(() => document.body.append(Object.assign(document.createElement(\'main\'), { className: \'shell\' })), 300)</script>');
   // a picture that answers late, and pages that place it eagerly or lazily far below the fold
   if (url.pathname === '/slow.png') return void setTimeout(() => send('image/png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')), 1500);
+  // a picture that never answers, and a page that never stops changing
+  if (url.pathname === '/never.png') return;
+  // (placed once the page has loaded, as a change of args places one: a picture in the document holds its load, and
+  // document.fonts.ready with it)
+  if (url.pathname === '/hang') return send('text/html', '<!doctype html><body><p>top</p><script>addEventListener("load", () => document.body.append(Object.assign(new Image(10, 10), { src: "/never.png" })))</script></body>');
+  if (url.pathname === '/busy') return send('text/html', '<!doctype html><body><p id="t">0</p><script>setInterval(() => { const t = document.getElementById("t"); t.textContent = String(+t.textContent + 1); }, 50)</script></body>');
   if (url.pathname === '/dialog') return send('text/html', '<!doctype html><body><p>top</p><dialog><img loading="lazy" src="/slow.png?dialog" width="10" height="10"></dialog></body>');
   if (url.pathname === '/lazy') return send('text/html', '<!doctype html><body><p>top</p><img loading="lazy" src="/slow.png?lazy" style="display:block;margin-top:6000px;width:10px;height:10px"></body>');
   if (url.pathname === '/eager') return send('text/html', '<!doctype html><body><p>top</p><img src="/slow.png?eager" style="display:block;width:10px;height:10px"></body>');
@@ -82,6 +88,21 @@ try {
   await navigate(tab, `${BASE}/dialog`);
   t = Date.now(); await settle(tab); const hidden = Date.now() - t;
   ok(`a lazy picture in a closed dialog is not waited on (${hidden}ms)`, hidden < 1000);
+  // 2026-11-29: a cap reached fails the settle, never measured past (it went on in silence)
+  await navigate(tab, `${BASE}/hang`);
+  ok('a picture still loading at the 5 s cap fails the settle', await refused(settle(tab), /a picture was still loading after 5 s/));
+  await navigate(tab, `${BASE}/busy`);
+  ok('a page still changing at the 3 s cap fails the settle', await refused(settle(tab), /still changing after 3 s/));
+  ok('…unless it is live (a running product\'s page, which the probe\'s two readings hold)', await settle(tab, { live: true }).then(() => true, () => false));
+  // a finite animation still running 3 s on fails the read, naming what was shown; an endless one is no wait; a page that
+  // cannot be asked is said as that, never as a timeout
+  const spin = (n) => tab.evaluate(`document.getAnimations().forEach((a) => a.cancel()); document.body.animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 10000, iterations: ${n} }); true`);
+  await spin(1);
+  ok('an animation still running 3 s on fails the read, naming what was shown', await refused(settled(tab, 'Chip at hover'), /^Chip at hover: an animation still ran after 3 s/));
+  await spin('Infinity');
+  ok('…an endless one does not', await settled(tab, 'Spinner').then(() => true, () => false));
+  ok('…and a page that cannot be asked says so, not a timeout', await refused(settled({ evaluate: async () => { throw new Error('Target closed'); } }, 'Chip'), /^Chip: the page could not be asked for its animations \(Target closed\)/));
+  await tab.evaluate('document.getAnimations().forEach((a) => a.cancel()); true');
 
   // ---- fragments ---------------------------------------------------------
   const F = host('fragments', { base: BASE, url: '/ds/{component}?bare=1', stylesheets: ['/main.css'] });
@@ -141,6 +162,6 @@ try {
   ok('the login page asked for by its own route is measured, not taken for a refused session', (await tab.evaluate('!!document.querySelector("main.shell")')) === true);
 } finally {
   await browser.close();
-  server.close();
+  server.closeAllConnections(); server.close();
 }
 console.log(`\n${n} passed`);

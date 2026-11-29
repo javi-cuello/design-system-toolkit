@@ -1844,23 +1844,18 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
  * governed: its mapping states every variant's args, so a combination's args
  * are read off it and nothing is guessed.
  */
-/* Every finite animation run to its end after a pointer state is forced (an endless one, a spinner's, aside): one still
-   running after 3 s fails the read, which would otherwise measure the state mid-way, by machine speed. */
-const settled = (tab, waitFor, what) => waitFor(tab, 'document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity)', { timeout: 3000 })
-  .catch((e) => { throw new Error(`${what}: an animation still ran after 3 s, so the read stopped rather than measure it mid-way (${e.message})`); });
-
 /* A pointer state forced where the mapping says that state is taken (`on`, a selector in the page), then
    held until its transitions have run: what both kinds of source do after a render. */
 async function forceAt(tab, at, also = []) {
   // a render at rest releases what the last one forced: fetching the document again drops every forced state
   // (shared/cdp.mjs forceState), which matchedLevels no longer does on each read
   if (!at || !at.on) { await tab.send('DOM.getDocument', { depth: 0 }); return { missed: [] }; }
-  const { forceState, waitFor } = await import('../shared/cdp.mjs');
+  const { forceState } = await import('../shared/cdp.mjs');
   // (and on each placed component the design passes a pointer state of its own at this combination, `also`
   // (forwardedAt): real focus or hover lands inside it, so its own pseudo-class fires beside the holder's; one the page
   // does not draw here is passed over and answered as missed)
   const got = await forceState(tab, [{ selector: at.on, pseudo: at.pseudo }, ...also.map((x) => ({ ...x, optional: true }))]);
-  await settled(tab, waitFor, `${at.pseudo} on ${at.on}`);
+  await (await import('../parity/hosts.mjs')).settled(tab, `${at.pseudo} on ${at.on}`);
   return got || { missed: [] };
 }
 
@@ -1869,7 +1864,7 @@ async function forceAt(tab, at, also = []) {
    unforced as forced to that pseudo-class. Only those are read at that value; one the page draws otherwise stays a
    difference. Lets go of what it forced. Tested by test-from-code.mjs. */
 export async function drawnAsSeen(tab, targets) {
-  const { forceState, waitFor, call } = await import('../shared/cdp.mjs');
+  const { forceState, call } = await import('../shared/cdp.mjs');
   const look = (q) => call(tab, (sel) => [...document.querySelectorAll(sel)].flatMap((n) => [n, ...n.querySelectorAll('*')]).map((n) => { const s = getComputedStyle(n); return [...s].map((p) => `${p}:${s.getPropertyValue(p)}`).join(';'); }).join('|'), q);
   const out = [];
   for (const x of targets) {
@@ -1879,7 +1874,7 @@ export async function drawnAsSeen(tab, targets) {
     let after;
     try {
       await forceState(tab, [{ selector: x.selector, pseudo: x.pseudo, alone: true }]);
-      await settled(tab, waitFor, `${x.pseudo} on ${x.selector}`);
+      await (await import('../parity/hosts.mjs')).settled(tab, `${x.pseudo} on ${x.selector}`);
       after = await look(x.selector);
     } finally { await tab.send('DOM.getDocument', { depth: 0 }); }
     if (after === before) out.push(x);
@@ -2126,56 +2121,7 @@ async function governedSource(project, name) {
       // as a forced state would outlive the args it was forced for; so does a slot's stand-in
       const at = src.pseudoOf[__state];
       if (host === 'storybook' && opened && !forced && !reload && !(at && at.on)) {
-        const { call } = await import('../shared/cdp.mjs');
-        // an arg left unset (where the component's own default draws) is a word on its way in, as JSON drops undefined
-        const UNSET = '\u0000unset';
-        const ok = await call(tab, async (a) => {
-          const UNSET = '\u0000unset';
-          try {
-          const p = window.__STORYBOOK_PREVIEW__, r = p && p.currentRender;
-          if (!r || !r.story) return false;
-          const init = r.story.initialArgs || {};
-          const rendered = () => new Promise((res) => { const f = () => { p.channel.off('storyRendered', f); res(true); }; p.channel.on('storyRendered', f); setTimeout(() => res(false), 3000); });
-          // this read's args, and the story's own for every other arg now away from it: one render, not a reset and an update
-          const now = p.storyStoreValue.args.get(r.id) || {}, same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
-          // as the address's args are typed: a contract's value is a word, which Storybook turns into the option it
-          // names (24, false) on the way in from the address and not from the channel; one no option names reloads
-          const want = {};
-          for (const [k, v1] of Object.entries(a)) {
-            const v0 = v1 === UNSET ? undefined : v1;
-            const t = r.story.argTypes[k] || {}, ty = t.type && t.type.name;
-            let v = v0;
-            if (typeof v === 'string' && t.options && t.options.length) { const o = t.options.find((x) => String(x) === v); if (o === undefined) return false; v = o; }
-            else if (typeof v === 'string' && ty === 'number') v = Number(v);
-            else if (typeof v === 'string' && ty === 'boolean') v = v === 'true';
-            want[k] = v;
-          }
-          for (const k of new Set([...Object.keys(now), ...Object.keys(init)])) if (!(k in want) && !same(now[k], init[k])) want[k] = init[k];
-          const moved = Object.fromEntries(Object.entries(want).filter(([k, v]) => !same(v, now[k])));
-          // Storybook's own word that the story drew, some 100 ms after the DOM first changes: a wait for the DOM to
-          // change and hold still read the last args (avatar's teal as cyan) one run in four, whatever it watched
-          let done = Promise.resolve(true);
-          if (Object.keys(moved).length) { done = rendered(); p.channel.emit('updateStoryArgs', { storyId: r.id, updatedArgs: moved }); }
-          const drawn = await done;
-          // drawn, not Storybook's error screen (the reload's open refuses that too)
-          if (!drawn || !document.body.classList.contains('sb-show-main')) return false;
-          // and what the reload's settle waits for: the fonts, and the pictures the browser is loading (a new src)
-          await document.fonts.ready;
-          // (one still loading after 5 s fails the read, said below: measured, it would read the box by machine speed)
-          if (await Promise.race([Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((res) => { i.addEventListener('load', res, { once: true }); i.addEventListener('error', res, { once: true }); }))).then(() => false), new Promise((res) => setTimeout(() => res(true), 5000))])) return 'images';
-          // a reload draws the new args at rest; a change of args starts the CSS transitions between them
-          // (chip's colours read mid-way, as no token), so they are run to their end
-          for (const x of document.getAnimations()) if (x instanceof CSSTransition) x.finish();
-          // and React keeps the elements, with the ids the walk stamped on them for the last read (chip's
-          // label read as its own child), so they go, as a reload would take them
-          for (const n of document.querySelectorAll('[data-figma-id], [data-figma-text], [data-contract-id], [data-contract-up], [data-contract-turn]')) for (const k of ['data-figma-id', 'data-figma-text', 'data-contract-id', 'data-contract-up', 'data-contract-turn']) n.removeAttribute(k);
-          // and focus goes, as the reload's settle takes it
-          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-          return true;
-          } catch { return false; }
-        }, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, v === undefined ? UNSET : v]))).catch(() => false);
-        if (ok === 'images') throw new Error(`${name}: a picture was still loading 5 s after the args changed, so the read stopped rather than measure it unloaded`);
-        if (ok) return;
+        if (await argsInPlace(tab, args, name)) return;
       }
       forced = !!(at && at.on) || reload;
       opened = host === 'storybook';
@@ -2191,6 +2137,85 @@ async function governedSource(project, name) {
     close: () => S.close(),
   };
   return src;
+}
+
+/* A story's args changed in place, through Storybook's channel, instead of a reload (`args` the read's, an arg left unset
+   undefined): Storybook's word that it drew, then the fonts and its pictures (hosts.mjs imagesAnswered, failing at its
+   cap). False where the change cannot be made in place (an option no arg names, no word in 3 s, its error screen), so
+   the caller reloads, which redraws whole. Tested by test-from-code.mjs. */
+export async function argsInPlace(tab, args, name) {
+  const { call } = await import('../shared/cdp.mjs');
+  // an arg left unset (where the component's own default draws) is a word on its way in, as JSON drops undefined
+  const UNSET = '\u0000unset';
+  const ok = await call(tab, async (a) => {
+    const UNSET = '\u0000unset';
+    try {
+    const p = window.__STORYBOOK_PREVIEW__, r = p && p.currentRender;
+    if (!r || !r.story) return false;
+    const init = r.story.initialArgs || {};
+    const rendered = () => new Promise((res) => { const f = () => { p.channel.off('storyRendered', f); res(true); }; p.channel.on('storyRendered', f); setTimeout(() => res(false), 3000); });
+    // this read's args, and the story's own for every other arg now away from it: one render, not a reset and an update
+    const now = p.storyStoreValue.args.get(r.id) || {}, same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    // as the address's args are typed: a contract's value is a word, which Storybook turns into the option it
+    // names (24, false) on the way in from the address and not from the channel; one no option names reloads
+    const want = {};
+    for (const [k, v1] of Object.entries(a)) {
+      const v0 = v1 === UNSET ? undefined : v1;
+      const t = r.story.argTypes[k] || {}, ty = t.type && t.type.name;
+      let v = v0;
+      if (typeof v === 'string' && t.options && t.options.length) { const o = t.options.find((x) => String(x) === v); if (o === undefined) return false; v = o; }
+      else if (typeof v === 'string' && ty === 'number') v = Number(v);
+      else if (typeof v === 'string' && ty === 'boolean') v = v === 'true';
+      want[k] = v;
+    }
+    for (const k of new Set([...Object.keys(now), ...Object.keys(init)])) if (!(k in want) && !same(now[k], init[k])) want[k] = init[k];
+    const moved = Object.fromEntries(Object.entries(want).filter(([k, v]) => !same(v, now[k])));
+    // Storybook's own word that the story drew, some 100 ms after the DOM first changes: a wait for the DOM to
+    // change and hold still read the last args (avatar's teal as cyan) one run in four, whatever it watched
+    let done = Promise.resolve(true);
+    if (Object.keys(moved).length) { done = rendered(); p.channel.emit('updateStoryArgs', { storyId: r.id, updatedArgs: moved }); }
+    const drawn = await done;
+    // drawn, not Storybook's error screen (the reload's open refuses that too)
+    if (!drawn || !document.body.classList.contains('sb-show-main')) return false;
+    // and what the reload's settle waits for: the fonts here, and the pictures the browser is loading (a new src)
+    // below, by the settle's own rule (hosts.mjs imagesAnswered)
+    await document.fonts.ready;
+    // a reload draws the new args at rest; a change of args starts the CSS transitions between them
+    // (chip's colours read mid-way, as no token), so they are run to their end
+    for (const x of document.getAnimations()) if (x instanceof CSSTransition) x.finish();
+    // and React keeps the elements, with the ids the walk stamped on them for the last read (chip's
+    // label read as its own child), so they go, as a reload would take them
+    for (const n of document.querySelectorAll('[data-figma-id], [data-figma-text], [data-contract-id], [data-contract-up], [data-contract-turn]')) for (const k of ['data-figma-id', 'data-figma-text', 'data-contract-id', 'data-contract-up', 'data-contract-turn']) n.removeAttribute(k);
+    // and focus goes, as the reload's settle takes it
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    return true;
+    } catch { return false; }
+  }, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, v === undefined ? UNSET : v]))).catch(() => false);
+  if (ok) await (await import('../parity/hosts.mjs')).imagesAnswered(tab, `${name}, its args changed in place`);
+  return ok;
+}
+
+/* Slots filled through Storybook's channel (`args`, each a stand-in word): the story's word that it drew, 3 s at most,
+   failing past it; then the words of those in `wait` looked for (5 s), and one still missing taken as undrawn only where
+   the page holds still. Returns the slots whose words the page does not show. Tested by test-from-code.mjs. */
+export async function slotsDrawn(tab, args, wait) {
+  const { call } = await import('../shared/cdp.mjs');
+  return call(tab, async ([args, wait]) => {
+    const p = window.__STORYBOOK_PREVIEW__;
+    // a slot not drawn before may draw at these props: Storybook's word that it drew is waited for, 3 s at most; none
+    // by then fails the read, never a slot taken as undrawn because the story was slow
+    const drew = new Promise((res, rej) => { const f = () => { p.channel.off('storyRendered', f); res(); }; p.channel.on('storyRendered', f); setTimeout(() => rej(new Error('Storybook did not say the story drew within 3 s of the slot args, so the read stopped')), 3000); });
+    p.channel.emit('updateStoryArgs', { storyId: p.currentRender.id, updatedArgs: args });
+    await drew;
+    const out = () => Object.keys(args).filter((k) => !document.body.textContent.includes(args[k]));
+    for (let i = 0; i < 100; i++) { if (out().every((k) => !wait.includes(k))) return out(); await new Promise((r) => setTimeout(r, 50)); }
+    // the poll out with a slot it waited for still missing: one the story does not draw here only where the page holds
+    // still (nothing changed for 500 ms, 3 s at most); a page still changing fails the read, never a slot taken as
+    // undrawn because it came late
+    const still = await new Promise((res) => { let t; const end = (v) => { ob.disconnect(); clearTimeout(t); clearTimeout(cap); res(v); }; const ob = new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => end(true), 500); }); ob.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true }); t = setTimeout(() => end(true), 500); const cap = setTimeout(() => end(false), 3000); });
+    if (!still) throw new Error(`a slot (${out().filter((k) => wait.includes(k)).join(', ')}) had not drawn 5 s after the story drew, and the page was still changing, so the read stopped`);
+    return out();
+  }, [args, wait]);
 }
 
 /*
@@ -2815,17 +2840,7 @@ async function main() {
       const fw = L.forwardedOf ? L.forwardedOf(given) : [], asked = fw.filter((x) => x.selector);
       forwarded = new Map([...fw.filter((x) => !x.selector), ...(asked.length ? await L.seenAs(asked) : [])].map((x) => [x.id, x.pseudo]));
       if (!viaChannel) return;
-      const missing = await call(L.tab, async ([args, wait]) => {
-        const p = window.__STORYBOOK_PREVIEW__;
-        // a slot not drawn before may draw at these props: Storybook's word that it drew is waited for, 3 s at most; none
-        // by then fails the read, never a slot taken as undrawn because the story was slow
-        const drew = new Promise((res, rej) => { const f = () => { p.channel.off('storyRendered', f); res(); }; p.channel.on('storyRendered', f); setTimeout(() => rej(new Error('Storybook did not say the story drew within 3 s of the slot args, so the read stopped')), 3000); });
-        p.channel.emit('updateStoryArgs', { storyId: p.currentRender.id, updatedArgs: args });
-        await drew;
-        const out = () => Object.keys(args).filter((k) => !document.body.textContent.includes(args[k]));
-        for (let i = 0; i < 100; i++) { if (out().every((k) => !wait.includes(k))) return out(); await new Promise((r) => setTimeout(r, 50)); }
-        return out();
-      }, [fill, Object.keys(fill).filter((k) => !undrawn.has(k))]);
+      const missing = await slotsDrawn(L.tab, fill, Object.keys(fill).filter((k) => !undrawn.has(k)));
       // a slot the story draws only at some props (date input's error, section marker's description on lg) is placed
       // where it draws, if anywhere; it neither stops the read nor is waited for again
       for (const k of missing) if (!undrawn.has(k)) { undrawn.add(k); notes.push(`${k}: a slot the story does not draw at its starting props (the story may not render it at all); placed where a read draws it`); }

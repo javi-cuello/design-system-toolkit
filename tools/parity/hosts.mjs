@@ -17,7 +17,7 @@
  *              fragment, composed into sections, and served at the site's own
  *              origin so its stylesheets and fonts load as they do on the site
  */
-import { navigate, viewport as setViewport, media } from '../shared/cdp.mjs';
+import { navigate, viewport as setViewport, media, waitFor } from '../shared/cdp.mjs';
 
 /* A tier as every host stamps and reads it: a project names its tiers as it
    likes (`Dark`, `light`), and a page's `data-theme` is lower case. One rule,
@@ -35,21 +35,13 @@ const SECTION_GAP = 16;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /*
- * Wait for the page to stop changing, rather than measuring twice and hoping:
- * fonts, then images (an image on a host that never answers fires neither
- * load nor error, so five seconds is the cap), two frames, then the DOM under
- * `root` quiet for 100ms (three seconds at most). A story that re-rendered
- * after the first pass read as "a measurement did not repeat" on ninety
- * variants, then four hundred.
- *
- * Whatever the page focused on its own is blurred, before and after, unless
- * `keepFocus`: a frontmost window draws the ring, so the same story measured a
- * 2px ring in one window and none in another.
+ * The pictures the browser is loading, waited for until each answers, five
+ * seconds at most (an image on a host that never answers fires neither load
+ * nor error): true when every one answered, false at the cap. One rule for a
+ * settle and for from-code's change of args in place of a reload, so the two
+ * paths wait for the same pictures and fail alike.
  */
-export async function settle(tab, { root = 'body', keepFocus = false } = {}) {
-  if (!keepFocus) await tab.evaluate('document.activeElement && document.activeElement.blur && document.activeElement.blur(); true').catch(() => {});
-  await tab.evaluate(`(async () => {
-    await document.fonts.ready;
+const IMAGES_ANSWERED = `(async () => {
     /* Only the pictures the browser is loading: a lazy image below its reach
        never starts, so waiting on it is waiting for the 5s cap — twice a
        render, on every screen that opens a page with a long list (51 such
@@ -58,9 +50,7 @@ export async function settle(tab, { root = 'body', keepFocus = false } = {}) {
        (2500px on a slow one, which a local server never is: with 2500 the
        settle waited its cap on pictures Chrome had not started, and the run
        was 71 s again), so one past that is waited on only once a scroll
-       brings it near (the settle after a drive sees it then). A late picture
-       that moves a box between the probe's two readings is still a red, not
-       a wrong number. */
+       brings it near (the settle after a drive sees it then). */
     const reach = innerHeight + 1250;
     /* Nor a lazy image that is not rendered at all: one inside a closed
        <dialog> or any display:none subtree has no box, Chrome never starts
@@ -68,23 +58,62 @@ export async function settle(tab, { root = 'body', keepFocus = false } = {}) {
        the full cap on a contact sheet's graphic nobody had opened, and a
        site's run went from 20 s to 90 s (one project, 2026-10-13). */
     const loading = (i) => !i.complete && (i.loading !== 'lazy' || (i.getClientRects().length > 0 && i.getBoundingClientRect().top < reach));
-    await Promise.race([
+    return Promise.race([
       Promise.all([...document.images].filter(loading).map((i) =>
-        new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); }))),
-      new Promise((r) => setTimeout(r, 5000)),
+        new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); }))).then(() => true),
+      new Promise((r) => setTimeout(() => r(false), 5000)),
     ]);
+  })()`;
+/* The same, failing at the cap, naming what was waited for (`what`): a picture
+   measured before it loads reads its box by machine speed. */
+export async function imagesAnswered(tab, what) {
+  if (!(await tab.evaluate(IMAGES_ANSWERED))) throw new Error(`${what}: a picture was still loading after 5 s, so the read stopped rather than measure it unloaded`);
+}
+
+/* Every finite animation run to its end, a pointer state forced or a story shown (an endless one, a spinner's,
+   aside): one still running after 3 s fails the read, which would otherwise measure it mid-way, by machine speed;
+   `what` names what was being shown. A failure to ask the page is said as that, never as a timeout. */
+export async function settled(tab, what) {
+  const asked = 'document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity)';
+  // (waitFor's own timeout says `waited …`; anything else is the page's evaluation failing)
+  await waitFor(tab, asked, { timeout: 3000 }).catch((e) => { throw new Error(/^waited /.test(e.message) ? `${what}: an animation still ran after 3 s, so the read stopped rather than measure it mid-way` : `${what}: the page could not be asked for its animations (${e.message})`); });
+}
+
+/*
+ * Wait for the page to stop changing, rather than measuring twice and hoping:
+ * fonts, then images (imagesAnswered, failing at its 5 s cap), two frames,
+ * then the DOM under `root` quiet for 100ms (three seconds at most). A story
+ * that re-rendered after the first pass read as "a measurement did not
+ * repeat" on ninety variants, then four hundred.
+ *
+ * A DOM still changing at three seconds fails the settle, as a picture that
+ * never answers does: either measured would read by machine speed. Unless
+ * `live`: a running product's page (the app host, and a drive's settle after
+ * its actions) can keep changing for good, a clock, a carousel, a live region,
+ * where a component's page has no such reason; there the probe's two readings
+ * say any move as a measurement that did not repeat.
+ *
+ * Whatever the page focused on its own is blurred, before and after, unless
+ * `keepFocus`: a frontmost window draws the ring, so the same story measured a
+ * 2px ring in one window and none in another.
+ */
+export async function settle(tab, { root = 'body', keepFocus = false, live = false } = {}) {
+  if (!keepFocus) await tab.evaluate('document.activeElement && document.activeElement.blur && document.activeElement.blur(); true').catch(() => {});
+  await tab.evaluate('document.fonts.ready.then(() => true)');
+  await imagesAnswered(tab, 'the page');
+  const quiet = await tab.evaluate(`(async () => {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const root = document.querySelector(${JSON.stringify(root)}) || document.body;
-    await new Promise((resolve) => {
+    return new Promise((resolve) => {
       let timer;
-      const done = () => { observer.disconnect(); clearTimeout(cap); resolve(); };
-      const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(done, 100); });
+      const done = (still) => { observer.disconnect(); clearTimeout(cap); clearTimeout(timer); resolve(still); };
+      const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(() => done(true), 100); });
       observer.observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
-      timer = setTimeout(done, 100);
-      const cap = setTimeout(done, 3000);
+      timer = setTimeout(() => done(true), 100);
+      const cap = setTimeout(() => done(false), 3000);
     });
-    return true;
   })()`);
+  if (!quiet && !live) throw new Error(`the page under ${root} was still changing after 3 s, so the read stopped rather than measure it moving`);
   /* And again once the page is still: a dialog that opened while it settled
      focused its close button after the first blur, in some runs and not
      others, and two runs measured its ring once and once not. */
@@ -254,7 +283,7 @@ export function app({ base, shell, login, params = {}, prefix }) {
         if (refused && await tab.evaluate('location.pathname').catch(() => '') === refused) throw new Error(`the app sent ${path} to ${login} — the session cookie was refused`);
         throw await why(tab, url, 'route');
       }
-      await settle(tab, { root: shell, keepFocus });
+      await settle(tab, { root: shell, keepFocus, live: true });
       /* The scheme is emulated, so reading it back says nothing about the
          page: an app themed by a stamp (`data-theme`, from a cookie or its
          own default) measured one tier twice and reported two green (item 25
@@ -349,7 +378,7 @@ export async function drive(tab, { fill, click, hover, press, scroll, scroller }
     })()`);
     await sleep(150);
   }
-  if (fill || click !== undefined || hover !== undefined || press !== undefined || scroll !== undefined) await settle(tab, { keepFocus: true });
+  if (fill || click !== undefined || hover !== undefined || press !== undefined || scroll !== undefined) await settle(tab, { keepFocus: true, live: true });
 }
 
 /** The host a project's `parity.host.kind` names, given its facts. */

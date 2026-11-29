@@ -65,6 +65,7 @@ import { importClosure } from '../shared/import-closure.mjs';
 import { closureOf } from './site.mjs';
 import { fontsInstalled } from './read-cache.mjs';
 import { byCodePoint } from '../shared/output.mjs';
+import { lockDir } from '../shared/lock.mjs';
 export { importClosure, closureOf };
 
 const req = createRequire(import.meta.url);
@@ -90,14 +91,16 @@ function noteTaken(home, leg, folder, contract, kept = false, seen = {}) {
   fs.writeFileSync(tmp, JSON.stringify(t, null, 2) + '\n');
   fs.renameSync(tmp, takenFile(home));
 }
-/* When each drawing was made and how long each step took: <home>/round-trip/times.json, { figma: { <component>: { at,
-   times } } }, kept apart from taken.json, which says what a reading was taken from and changes only when that does: a
-   clock read every run would move it every run. */
-const timesFile = (home) => path.join(home, 'round-trip', 'times.json');
+/* When each drawing was made and how long each step took: { figma: { <component>: { at, times } } }, kept apart from
+   taken.json, which says what a reading was taken from and changes only when that does, and out of the project's folder,
+   which a project commits: a clock read every run would move both every run. It lives with the machine's measuring
+   state (shared/lock.mjs lockDir, beside the read cache), one file per project home: round-trip-times/<project>-<hash>.json. */
+const timesFile = (home) => { const abs = path.resolve(home); return path.join(lockDir(), 'round-trip-times', `${path.basename(path.dirname(abs))}-${createHash('sha1').update(abs).digest('hex').slice(0, 8)}.json`); };
 export const readTimes = (home) => { try { return JSON.parse(fs.readFileSync(timesFile(home), 'utf8')); } catch { return {}; } };
 function noteTimes(home, leg, folder, when) {
   const t = readTimes(home);
   t[leg] = { ...(t[leg] || {}), [folder]: when };
+  fs.mkdirSync(path.dirname(timesFile(home)), { recursive: true });
   const tmp = `${timesFile(home)}.${process.pid}`;
   fs.writeFileSync(tmp, JSON.stringify(t, null, 2) + '\n');
   fs.renameSync(tmp, timesFile(home));
@@ -800,7 +803,7 @@ const toFigma = (args) => { try { return { out: execFileSync('node', [path.join(
 
 /* contract → to-figma → the scratch file → the snapshot's walk and derive → contract, per component: to-figma's own
    --verify reads it back and writes <component>.roundtrip.json beside the contract it was given. The library file's keys
-   are looked up once for the run (to-figma --lookup); each step's time is logged and noted (times.json, apart from taken.json). With
+   are looked up once for the run (to-figma --lookup); each step's time is logged and noted (timesFile: the machine's, apart from taken.json and the project's folder). With
    `keepUnchanged`, a component whose contract, inputs (figmaInputs) and file drawn into are its last drawing's keeps
    that reading, unless it is stale, lacks geometry, or places (at any depth) a component drawn again in this run. Opt-in:
    the library file itself is not keyed (the plugin API gives no version of it), so a change made there since is seen
