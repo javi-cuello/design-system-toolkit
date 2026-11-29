@@ -4,6 +4,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 ## [0.17.15] - 2026-11-29
 ### Changed
 - Carries snapshot 0.100.5: a text style records its case and decoration.
+- Carries snapshot 0.100.5's name key built from code points, with no `\u` escapes.
 
 ## [0.17.14] - 2026-11-29
 ### Changed

@@ -178,12 +178,16 @@ const varCache = {};
 /* A variable name as the token build keys it (tools/tokens dtcg.js slug per segment, build-tokens sharedNames): a case or
    punctuation split is one name there (`Pill Edge` and `pill-edge`). Kept equal to dtcg.js slug by tests/test-walk.mjs.
    @param {string} n */
+// (built from code points: a headless run's tool call decodes escapes in the source, tools/snapshot/test-mcp.mjs)
+const cp = (...xs) => String.fromCodePoint(...xs);
+const JOINERS = new RegExp('[' + cp(0x200C, 0x200D) + ']', 'g');
+const SEPARATORS = new RegExp(String.raw`(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[${cp(0xFE00)}-${cp(0xFE0F)}${cp(0xE0100)}-${cp(0xE01EF)}])+`, 'gu');
 const nameKey = (n) => String(n).split('/').map((x) => {
   // (composed first, a zero-width joiner dropped: tools/shared/slug.mjs's rule)
-  let s = String(x).normalize('NFC').replace(/[\u200C\u200D]/g, '').trim();
+  let s = String(x).normalize('NFC').replace(JOINERS, '').trim();
   const neg = /^-\s*(?=[0-9])/.test(s);
   if (neg) s = s.replace(/^-\s*/, '');
-  s = s.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1-$2').toLowerCase().replace(/(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])+/gu, '-').replace(/^-+|-+$/g, '');
+  s = s.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1-$2').toLowerCase().replace(SEPARATORS, '-').replace(/^-+|-+$/g, '');
   return neg ? 'minus-' + s : s;
 }).filter(Boolean).join('.');
 /* The names (nameKey) more than one collection the snapshot holds: from the tokens it read (sharedOf, the collections
