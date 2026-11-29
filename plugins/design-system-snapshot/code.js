@@ -1,4 +1,4 @@
-// Design system snapshot — v0.99.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.99.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -965,7 +965,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.99.0';
+const VERSION = '0.99.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1232,7 +1232,9 @@ async function walk(n, depth, at, inInstance = false) {
     if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout;
   }
   if ('effectStyleId' in n && n.effectStyleId) o.effect = await styleName(n.effectStyleId);
-  else if ('effects' in n && Array.isArray(n.effects) && n.effects.length) o.effect = 'literal';
+  // (only where one of them draws: a layer whose effects are all hidden draws none, as a reading of it shows, so it
+  // records no effect, never a `literal` with no layers no reader could tell from one it lost)
+  else if ('effects' in n && Array.isArray(n.effects) && n.effects.some((e) => e.visible !== false)) o.effect = 'literal';
   // WHAT the effects are, beside whether they came from a style. An inner
   // shadow, a shadow with spread, a background or progressive blur each cost
   // a build something different, and a style name says none of it.

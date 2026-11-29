@@ -153,8 +153,11 @@ function element(n, parent, known, up = null, axes = [], turned = false) {
   }
   // an effect with no style, its values recorded (snapshot 0.94.0, effectLayers): its layers, each a shadow's type, offset,
   // blur, spread and colour (the colour's variable where one binds it) as an effect style's are, or a blur's radius; only
-  // an older snapshot's, which recorded the word alone, stays `literal`
+  // an older snapshot's, which recorded the word alone, stays `literal`. One with no visible effect's kind beside it
+  // (`effects`, each visible one's, recorded beside the word since 0.67.1 at the latest) has every effect hidden, which
+  // draws none: no shadow, as the reading shows (the walk records no effect there from 0.99.1)
   if (n.effect === 'literal' && Array.isArray(n.effectLayers) && n.effectLayers.length) e.shadow = { layers: n.effectLayers.map(effectOf) };
+  else if (n.effect === 'literal' && !(Array.isArray(n.effects) && n.effects.length)) { /* every effect hidden: none drawn */ }
   else if (n.effect) e.shadow = n.effect;
   else if (n.effects && n.effects.length) e.shadow = n.effects;
   if (n.opacity != null && n.opacity !== 1) e.opacity = b.opacity ?? n.opacity;

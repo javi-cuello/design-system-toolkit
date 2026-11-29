@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.99.1] - 2026-11-29
+### Fixed
+- **A layer whose effects are all hidden records no effect**, no longer `effect: "literal"` with no `effectLayers`: it draws none, as a reading of it shows, and a `literal` with no layers read as an effect whose values were lost (tools/component-contract derive reads a stored one so too).
+
 ## [0.99.0] - 2026-11-29
 ### Changed
 - **A font measure the timeout cuts is counted** in `tokens._meta.lineHeightsTimedOut`, beside each style's `lineHeightTimedOut`, and tools/snapshot's store refuses a library snapshot holding any, nothing written, as it refuses one with a lookup unanswered: the fallback's value is not one a run that measures in time would give.

@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.7] - 2026-11-29
+### Changed
+- Carries snapshot 0.99.1: a layer whose effects are all hidden records no effect.
+
 ## [0.17.6] - 2026-11-29
 ### Changed
 - Carries snapshot 0.99.0: a font measure the timeout cuts is counted in `tokens._meta.lineHeightsTimedOut`.

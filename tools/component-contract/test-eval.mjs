@@ -160,6 +160,15 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('measure: a boolean visibility and an unrecorded effect a release before 0.94.0 took are left to code; a string visibility and a 0.96.0 literal are rows',
     old.left === 'mark.shadow unrecorded-effect, mark.visible unwritten-visibility' && old.rows === '' && now.left === '' && now.rows === 'mark.shadow, mark.visible', [old, now]);
   ok('measure: another library\'s instance the markup leaves closed is counted closed', JSON.stringify(old.foreign) === '{"open":0,"closed":1}', old.foreign);
+  // (a layer whose effects are all hidden, as a 0.94.0 or later walk stored it, derived and held to a reading that draws
+  // no shadow: the same, no row and nothing left to code)
+  const glow = createRequire(import.meta.url)('./derive.cjs').derive({ name: 'Glow', id: '9:1', props: {}, variants: [{ name: 'Glow', type: 'COMPONENT', sizing: 'FIXED/FIXED', w: 20, h: 20, effect: 'literal' }] });
+  fs.mkdirSync(path.join(home, 'components', 'glow'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'components', 'glow', 'contract.json'), JSON.stringify(glow));
+  const { shadow: _drawn, ...unshaded } = glow.anatomy.root;
+  fs.writeFileSync(path.join(home, 'round-trip', 'self', 'from-code', 'glow.json'), JSON.stringify({ asFigma: { ...glow, anatomy: { ...glow.anatomy, root: unshaded } } }));
+  const g = measure({ projectDir: home, paths: { components: path.join(home, 'components'), tokens: path.join(home, 'tokens.json'), index: path.join(home, 'index.json') } }, ['glow']).legs.self.glow;
+  ok('measure: a layer whose effects are all hidden comes back the same, no row and none left to code', g.rows.length === 0 && g.left.length === 0, g);
   fs.rmSync(home, { recursive: true, force: true });
 }
 

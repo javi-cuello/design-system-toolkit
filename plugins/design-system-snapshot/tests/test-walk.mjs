@@ -605,6 +605,8 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     && w.effectLayers[0].x === 0 && w.effectLayers[0].y === 1 && w.effectLayers[0].blur === 3 && w.effectLayers[0].spread === 2 && typeof w.effectLayers[0].color === "string" && w.effectLayers[1].blur === 4);
   const styled = await walk({ ...rect, effectStyleId: "S:x" }, 0);
   ok("…and a layer whose effects come from a style records the style's name alone, its values the style's", !("effectLayers" in styled));
+  const none = await walk({ ...rect, effects: [hidden, { ...blur, visible: false }] }, 0);
+  ok("…and a layer whose effects are all hidden records no effect: it draws none", !("effect" in none) && !("effects" in none) && !("effectLayers" in none), JSON.stringify(none));
 }
 
 // 0.95.0: a boolean variable bound to a layer's visibility (VariableBindableNodeField 'visible') is recorded by name
