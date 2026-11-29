@@ -138,6 +138,12 @@ ok('a project whose every page is a route may name the app host, and then owes t
       p.mode === 'compared' && p.repo.endsWith('/elsewhere') && p.targets.length === 1 && p.targets[0].mapping.storyId === 'chip--playground'
       && p.storybookOut === path.join(home, 'storybook') && p.lib.frameworkProfile.instance === 'Mui{Name}-root');
     ok('a mapping for a component the snapshot does not hold is said, never measured', p.orphans.length === 1 && /gone/.test(p.orphans[0]));
+    // gap 2: a library whose code is compared (code.repo) sent the self leg down the compared path, which needs the
+    // code's mappings; the self leg renders none of the code, so it loads with its mappings unreadable
+    fs.writeFileSync(path.join(home, 'parity', 'mappings.json'), '{ not json');
+    const s = await loadParity('acme', { self: true });
+    ok('the self leg of a library whose code is compared loads as the self leg, its tier from the context document, nothing of the code read',
+      s.mode === 'self' && s.parity.tiers[0] === 'Light' && !('targets' in s) && !('repo' in s));
   } finally { if (before === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = before; fs.rmSync(root, { recursive: true, force: true }); }
 }
 
