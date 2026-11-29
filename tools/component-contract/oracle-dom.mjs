@@ -457,7 +457,7 @@ export function stageOf(c, combo = {}) {
 }
 
 /* Opens one page per component and measures every combination; returns { rows, combinations, unread, ms, error? }. */
-export async function measureComponent({ library, folder, tokensCss, settingsOf, tokens, browserEndpoint, max = Infinity, pixels = null, specOf = () => null, faces, env }) {
+export async function measureComponent({ library, folder, tokensCss, settingsOf, tokens, browserEndpoint, max = Infinity, pixels = null, specOf = () => null, faces = { css: '', files: {} }, env }) {
   const t0 = Date.now();
   const c = Object.values(library).find((x) => x.folder === folder);
   if (!c) return { error: 'no contract', rows: [], combinations: 0, unread: {}, ms: 0 };
@@ -498,7 +498,7 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
         await forceState(tab, pseudo.map((p) => ({ selector: box ? `${sel} > *:first-child` : sel, pseudo: p })));
       }
       // text in a face the project does not serve is a row (asked with a forced state held), and the combination is not measured in the fallback
-      const unserved = await facesMissing(tab, '#stage');
+      const unserved = await facesMissing(tab, '#stage', faces);
       if (unserved.length) { rows.push({ at: `${at}/root`, contract: 'a face the project serves', drawn: unserved.join('; '), kind: 'face not served' }); continue; }
       const colours = [...new Set(Object.values(parts).flatMap((x) => [x.background, x.strokeColour, x.color, ...['background', 'strokeColour', 'color'].flatMap((f) => (x.tokens[f] ? Object.values(value.modes(x.tokens[f])) : []))]).filter((v) => typeof v === 'string'))];
       const page = await call(tab, readPage, tag, colours);

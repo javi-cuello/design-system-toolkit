@@ -1847,8 +1847,10 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
 /* A pointer state forced where the mapping says that state is taken (`on`, a selector in the page), then
    held until its transitions have run: what both kinds of source do after a render. */
 async function forceAt(tab, at, also = []) {
-  // a render at rest releases what the last one forced: fetching the document again drops every forced state
-  // (shared/cdp.mjs forceState), which matchedLevels no longer does on each read
+  // a render at rest releases what the last one forced: fetching the document again drops every forced state from the
+  // browser's record (shared/cdp.mjs forceState), which matchedLevels no longer does on each read; a style already drawn
+  // from one stays until its element is restyled (seen in Chrome 2026-11-29), and the stage's contents are new at each
+  // render, so only an ancestor outside it (the stage, body, html) can keep a stale one
   if (!at || !at.on) { await tab.send('DOM.getDocument', { depth: 0 }); return { missed: [] }; }
   const { forceState } = await import('../shared/cdp.mjs');
   // (and on each placed component the design passes a pointer state of its own at this combination, `also`
@@ -2245,7 +2247,7 @@ async function selfSource(project, name, { second = false } = {}) {
   const { rootPattern } = await import('../parity/pair.mjs');
   const { contracts } = await import('./official.mjs');
   const { propsOf } = await import('./to-markup.mjs');
-  const { selfSiteFiles, serveSite, selfMapping, facesOf, facesMissing } = await import('./site.mjs');
+  const { selfSiteFiles, serveSite, selfMapping, facesOf, facesMissing, fontNames } = await import('./site.mjs');
   const { launch, pool, navigate, call, waitFor, media } = await import('../shared/cdp.mjs');
   const { schemeOf } = await import('../parity/hosts.mjs');
   const { valueOf } = req('../snapshot/tokens.cjs');
@@ -2334,7 +2336,7 @@ async function selfSource(project, name, { second = false } = {}) {
   // only the component and what it places, with only the tokens their sheets reach (site.mjs selfSiteFiles): every
   // matched-styles answer matched the whole library's sheet and carried the whole tokens rule it inherits, 85 to 93% of
   // a reading's time (a library's text field's 553 KB an answer, 31 ms to 3)
-  const files = selfSiteFiles(library, name, { tokensCss, settingsOf, faces: facesOf(where) });
+  const faces = facesOf(where), files = selfSiteFiles(library, name, { tokensCss, settingsOf, faces });
   // the locale and time zone every tab is pinned to, as the parity engine pins its own (session.mjs envOf)
   const env = (await import('../parity/session.mjs')).envOf(project);
   // the page served and Chrome launched when a read first needs them: with the read cache, a reading whose every
@@ -2422,8 +2424,9 @@ async function selfSource(project, name, { second = false } = {}) {
       if (flag && flag.name in args) { if (args[flag.name] === flag.on && !args[flag.value]) args[flag.value] = flag.sample; delete args[flag.name]; }
       // a page loaded once serves the next read, unless the last one left anything outside the stage (a popover on the
       // body): then it is loaded again, so nothing a read did reaches the next. A forced pointer state is let go instead
-      // of reloading (fetching the document again drops every one, shared/cdp.mjs forceState), before the next render
-      // goes in, so no ancestor still held hovered or focused styles it: each reload cost about 1.5 s, the page and the
+      // of reloading (fetching the document again drops every one from the browser's record, shared/cdp.mjs forceState),
+      // before the next render goes in, so no ancestor still matches hovered or focused (one outside the stage keeps a
+      // style already drawn from it until restyled, forceAt): each reload cost about 1.5 s, the page and the
       // first matched styles after it (a dropdown read 184 of them, 1566 s to 283 s with the served page cut
       // down below, the same reading, 2026-11-22)
       const tab = await live();
@@ -2449,7 +2452,7 @@ async function selfSource(project, name, { second = false } = {}) {
         await H.settled(tab, what); }
       const { missed } = await forceAt(tab, src.pseudoOf[__state], also);
       // (asked with the state held: a pointer state's rules can set another family)
-      const unserved = await facesMissing(tab, container);
+      const unserved = await facesMissing(tab, container, faces);
       if (unserved.length) throw new Error(`${name}: text the project's faces do not draw (an @font-face with a url() in a stylesheet snapshot.config.json's paths.stylesheets names), so not measured in this machine's: ${unserved.join('; ')}`);
       for (const { selector } of also) { const t = forwardTried.get(selector) || { tried: 0, hit: 0 }; t.tried++; if (!missed.includes(selector)) t.hit++; forwardTried.set(selector, t); }
     },
@@ -2470,7 +2473,7 @@ async function selfSource(project, name, { second = false } = {}) {
   // the read cache (read-cache.mjs): the page's key, every render a combination of it, and every question put to the
   // page through a tab that answers from it
   const key = pageKey({ files, chrome, env: JSON.stringify(env), system: `${process.platform} ${(await import('node:os')).release()}`,
-    code: [pageCode(), serveSite.toString(), facesMissing.toString(), forceAt.toString(), pageReusable.toString(), src.render.toString(), comboOf.toString(), live.toString(), JSON.stringify({ name, tier, container, flag })].join('\0') });
+    code: [pageCode(), serveSite.toString(), facesMissing.toString(), fontNames.toString(), forceAt.toString(), pageReusable.toString(), src.render.toString(), comboOf.toString(), live.toString(), JSON.stringify({ name, tier, container, flag })].join('\0') });
   // (an element's matched styles kept once by their content: every element inherits the tokens' :root rule)
   const rec = recorder({ key, live, pool: (o) => Array.isArray(o.cssProperties) });
   const render = src.render, close = src.close;

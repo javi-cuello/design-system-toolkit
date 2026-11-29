@@ -138,6 +138,13 @@ try {
   // a target that matches nothing lets go of the ones forced before it, before it throws
   await within(5000, forceState(tab, [{ selector: '#fh', pseudo: 'active' }, { selector: '#no-such', pseudo: 'hover' }]).catch(() => {}), 'forceState thrown');
   ok('forceState lets go of what it forced when a later target throws', await tab.evaluate(`document.querySelector('#fh:active') === null`));
+  // what letting go by fetching the document again does not do: restyle what was drawn while forced
+  await tab.evaluate(`document.body.insertAdjacentHTML('beforeend', '<style>#fs { color: rgb(0, 0, 0) } #fs:hover { color: rgb(255, 0, 0) }</style><b id="fs">s</b>')`);
+  await within(5000, forceState(tab, [{ selector: '#fs', pseudo: 'hover', alone: true }]), 'forceState stale');
+  const drawn = await tab.evaluate("getComputedStyle(document.querySelector('#fs')).color");
+  await tab.send('DOM.getDocument', { depth: 0 });
+  const stale = await tab.evaluate(`[document.querySelector('#fs:hover') === null, getComputedStyle(document.querySelector('#fs')).color]`);
+  ok('a state let go by fetching the document again no longer matches, but a style drawn from it stays until restyled', drawn === 'rgb(255, 0, 0)' && stale[0] && stale[1] === 'rgb(255, 0, 0)');
 
   await within(10_000, navigate(tab, `${SITE}/late`), 'navigate load, late fetch');
   const atLoad = await tab.evaluate('window.done === true');

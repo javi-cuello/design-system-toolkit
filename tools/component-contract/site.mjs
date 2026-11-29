@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { toElement, toParity, DOM } from './to-markup.mjs';
 import { sheetAndGaps, missingSaid, BASE } from './to-code.mjs';
@@ -207,28 +208,61 @@ export function projectFaces(stylesheets = [], { root = null, publicDir = null }
 /* A project's faces as its layout states them (projectFaces): its stylesheets, its repo, its public folder. */
 export const facesOf = (where) => projectFaces(where.paths.stylesheets || [], { root: where.repo || path.dirname(where.projectDir), publicDir: typeof where.paths.public === 'string' ? where.paths.public : null });
 
+/* The names a font file gives itself (its `name` table: family, ids 1 and 16; PostScript name, id 6), as Chrome reports
+   a web font that drew (CSS.getPlatformFontsForNode's familyName and postScriptName), from a TrueType or OpenType file,
+   a WOFF (each table deflated) or a WOFF2 (one Brotli stream; the name table is never transformed, W3C WOFF2 §5); null
+   for a file that is none of these, or a collection. Tested by test-faces.mjs. */
+export function fontNames(buf) {
+  const tag = buf.toString('latin1', 0, 4);
+  let table;
+  if (tag === 'wOFF') {
+    for (let i = 0, o = 44; i < buf.readUInt16BE(12); i++, o += 20) if (buf.toString('latin1', o, o + 4) === 'name') { const at = buf.readUInt32BE(o + 4), len = buf.readUInt32BE(o + 8); table = buf.subarray(at, at + len); if (len < buf.readUInt32BE(o + 12)) table = zlib.inflateSync(table); }
+  } else if (tag === 'wOF2') {
+    if (buf.toString('latin1', 4, 8) === 'ttcf') return null;
+    let o = 48, at = 0;
+    const base128 = () => { let v = 0, b; do { b = buf[o++]; v = v * 128 + (b & 127); } while (b & 128); return v; };
+    const tables = Array.from({ length: buf.readUInt16BE(12) }, () => {
+      const flags = buf[o++], known = flags & 63, t = known === 63 ? buf.toString('latin1', o, (o += 4)) : ({ 5: 'name', 10: 'glyf', 11: 'loca' })[known] || '';
+      const orig = base128(), v = flags >> 6, transformed = t === 'glyf' || t === 'loca' ? v !== 3 : v !== 0;
+      return { t, len: transformed ? base128() : orig };
+    });
+    const data = zlib.brotliDecompressSync(buf.subarray(o, o + buf.readUInt32BE(20)));
+    for (const x of tables) { if (x.t === 'name') table = data.subarray(at, at + x.len); at += x.len; }
+  } else if (tag === '\0\x01\0\0' || tag === 'OTTO' || tag === 'true') {
+    for (let i = 0, o = 12; i < buf.readUInt16BE(4); i++, o += 16) if (buf.toString('latin1', o, o + 4) === 'name') table = buf.subarray(buf.readUInt32BE(o + 8), buf.readUInt32BE(o + 8) + buf.readUInt32BE(o + 12));
+  } else return null;
+  if (!table) return null;
+  const names = { family: new Set(), ps: new Set() }, strings = table.readUInt16BE(4);
+  for (let i = 0, o = 6; i < table.readUInt16BE(2); i++, o += 12) {
+    const [platform, , , id, len, off] = [0, 2, 4, 6, 8, 10].map((k) => table.readUInt16BE(o + k)), raw = table.subarray(strings + off, strings + off + len);
+    const text = platform === 1 ? raw.toString('latin1') : Buffer.from(raw).swap16().toString('utf16le');
+    if (id === 1 || id === 16) names.family.add(text); else if (id === 6) names.ps.add(text);
+  }
+  return names;
+}
+
 /* What of the text inside `sel` a face the project does not serve drew, or a served face drew at a weight, style or
    stretch it does not have, each as `<family>: why, in <node>`. Chrome is asked what drew the text: CSS.getPlatformFontsForNode
-   gives each platform font used, whether it is a web font (isCustomFont) and how many glyphs it drew
-   (https://chromedevtools.github.io/devtools-protocol/tot/CSS/#method-getPlatformFontsForNode). Asked of a text node,
-   it is that text exactly, an ellipsis, a hyphen at a break and a ::first-line in it included; asked of an element, it
-   is the element's own text and that of its layout children, a level down (seen in Chrome 2026-11-29), so what an
-   element draws with no text node of its own (a marker, alt text) is its count less its text nodes' and its children's
-   own. Every node under `sel` is asked, shadow roots, form controls' insides and frames included (DOM.describeNode
-   with pierce). A font not the page's that drew a glyph is named. What platform fonts cannot show, a bold or italic the
-   browser made up from a served face, is held to the faces served (FontFace descriptors): where a web font drew, the
-   served families in the computed stack with none at its weight, style and stretch are named, by the first (the one the
-   browser picks), and a stack that starts with a generic family is named. Not seen: a served face drawing its .notdef
-   (tofu) for a character it lacks. Runs on the page as it stands, a forced state held. Takes the tab (cdp.mjs attach).
-   Tested by test-faces.mjs. */
-export async function facesMissing(tab, sel) {
+   gives each platform font used, whether it is a web font (isCustomFont), its names and how many glyphs it drew
+   (https://chromedevtools.github.io/devtools-protocol/tot/CSS/#method-getPlatformFontsForNode), for a text node that
+   text exactly (an ellipsis, a hyphen at a break, a ::first-line in it included), for an element its own and some of
+   its children's. Every node under `sel` is asked, shadow roots, form controls' insides and frames included
+   (DOM.describeNode with pierce). Each font is said at the deepest nodes that report it: its text nodes, else an
+   element none of whose descendants does (a marker, alt text). A font not the page's that drew a glyph anywhere is
+   named. A web font is traced to the served @font-face rules of the node's stack whose file (`faces.files`, by
+   fontNames) is that font, and their weight, style and stretch held to the node's: none of them fitting is a face the
+   browser made up; some fitting and some not, or none traced, is refused as not known. A stack that starts with a
+   generic family is named. Not seen: a served face drawing its .notdef (tofu) for a character it lacks. Runs on the
+   page as it stands, a forced state held. Takes the tab (cdp.mjs attach) and the faces served (projectFaces). Tested
+   by test-faces.mjs. */
+export async function facesMissing(tab, sel, faces) {
   // (layout brought up to date, a forced state's included, and the faces it asks for loaded: one still loading draws
   // the fallback meanwhile)
   const loading = await tab.evaluate(`(() => { void document.documentElement.offsetHeight; return Promise.race([document.fonts.ready.then(() => null), new Promise((r) => setTimeout(r, 5000))]).then((done) => { void document.documentElement.offsetHeight; return done === null ? null : [...document.fonts].filter((f) => f.status === 'loading').map((f) => f.family); }); })()`);
   if (loading) throw new Error(`faces still loading after 5 s, so what draws the text is not known: ${loading.join(', ') || 'none named by document.fonts'}`);
   const { result } = await tab.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(sel)})` });
   if (result.subtype === 'null') throw new Error(`facesMissing: nothing on the page matches ${sel}`);
-  // (a node id without fetching the document again where it was fetched, which would let go of a forced state)
+  // (a node id without fetching the document again where it was fetched, which would drop a forced state from the browser's record)
   const request = async () => (await tab.send('DOM.requestNode', { objectId: result.objectId })).nodeId;
   const top = (await request()) || (await tab.send('DOM.getDocument', { depth: 0 }), await request());
   const { node } = await tab.send('DOM.describeNode', { nodeId: top, depth: -1, pierce: true });
@@ -241,22 +275,15 @@ export async function facesMissing(tab, sel) {
   const { nodeIds } = await tab.send('DOM.pushNodesByBackendIdsToFrontend', { backendNodeIds: all.map((n) => n.backendNodeId) });
   const asked = all.filter((n, i) => (n.nodeId = nodeIds[i]) && (n.nodeType === 1 || n.nodeType === 3));
   await Promise.all(asked.map(async (n) => { n.fonts = (await tab.send('CSS.getPlatformFontsForNode', { nodeId: n.nodeId })).fonts.filter((f) => f.glyphCount > 0); }));
-  // (glyphs by font; an element's own is its text nodes' and its leftover, what it drew beyond them and its children's own)
-  const key = (f) => `${f.isCustomFont}\0${f.familyName}`, add = (m, k, c) => m.set(k, (m.get(k) || 0) + c);
-  const own = (n) => {
-    if (n.own) return n.own;
-    const kids = n.kids.flatMap((k) => (k.nodeType === 11 || k.nodeType === 9 ? k.kids : [k])), tally = new Map();
-    for (const t of kids.filter((k) => k.nodeType === 3)) for (const f of t.fonts) add(tally, key(f), f.glyphCount);
-    const below = new Map(tally);
-    for (const b of kids.filter((k) => k.nodeType === 1)) for (const [k, c] of own(b)) add(below, k, c);
-    n.leftover = n.fonts.map((f) => ({ ...f, glyphCount: f.glyphCount - (below.get(key(f)) || 0) })).filter((f) => f.glyphCount > 0);
-    for (const f of n.leftover) add(tally, key(f), f.glyphCount);
-    return (n.own = tally);
-  };
-  for (const n of asked) if (n.nodeType === 1) own(n);
-  const drawn = asked.map((n) => (n.nodeType === 3 ? { at: n.owner, text: n.nodeValue, fonts: n.fonts } : { at: n, text: '', fonts: n.leftover })).filter((d) => d.at && d.fonts.length);
+  // (each font at the deepest nodes reporting it: a text node, or an element no descendant of which reports it)
+  const key = (f) => `${f.isCustomFont}\0${f.familyName}\0${f.postScriptName}`;
+  (function below(n) { n.below = new Set(); for (const k of n.kids) { below(k); for (const x of [...(k.fonts || []).map(key), ...k.below]) n.below.add(x); } })(node);
+  const drawn = asked.flatMap((n) => n.fonts.filter((f) => n.nodeType === 3 || !n.below.has(key(f))).map((f) => ({ at: n.nodeType === 3 ? n.owner : n, text: n.nodeType === 3 ? n.nodeValue : '', f }))).filter((d) => d.at);
   const styles = new Map(await Promise.all([...new Set(drawn.map((d) => d.at))].map(async (n) => [n, Object.fromEntries((await tab.send('CSS.getComputedStyleForNode', { nodeId: n.nodeId })).computedStyle.map((p) => [p.name, p.value]))])));
-  const served = await tab.evaluate('[...document.fonts].map((f) => ({ family: f.family.replace(/^(["\'])(.*)\\1$/, "$2").toLowerCase(), weight: f.weight, style: f.style, stretch: f.stretch }))');
+  // (the page's @font-face rules, each with the names its files give themselves; a file `faces` does not serve unknown)
+  const unquote = (x) => (/^["']/.test(x) ? x.slice(1, -1).replace(/\\(.)/g, '$1') : x).toLowerCase();
+  const rules = (await tab.evaluate(String.raw`[...document.styleSheets].flatMap((s) => [...s.cssRules].filter((r) => r instanceof CSSFontFaceRule).map((r) => ({ family: r.style.getPropertyValue('font-family'), weight: r.style.getPropertyValue('font-weight') || 'normal', style: r.style.getPropertyValue('font-style') || 'normal', stretch: r.style.getPropertyValue('font-stretch') || 'normal', files: [...r.style.getPropertyValue('src').matchAll(/url\(\s*["']?([^"')]+)/g)].map((m) => new URL(m[1], s.href || location.href).pathname.slice(1)) })))`))
+    .map((r) => ({ ...r, names: r.files.map((x) => (faces.files[x] ? fontNames(faces.files[x]) : null)) }));
   const STRETCH = { 'ultra-condensed': 50, 'extra-condensed': 62.5, condensed: 75, 'semi-condensed': 87.5, normal: 100, 'semi-expanded': 112.5, expanded: 125, 'extra-expanded': 150, 'ultra-expanded': 200 };
   const span = (v, num) => { const [a, b = a] = String(v).trim().split(/\s+/).map(num); return [a, b]; };
   const pct = (v) => STRETCH[v] ?? parseFloat(v);
@@ -268,16 +295,20 @@ export async function facesMissing(tab, sel) {
     const f = slant(face), w = slant(want), in_ = (x) => Array.isArray(f) && f[0] <= x && x <= f[1];
     return w === 'normal' ? f === 'normal' || in_(0) : w === 'italic' ? f === 'italic' || Array.isArray(f) : Array.isArray(w) ? in_(w[0]) || (f === 'italic' && w[0] > 0) || (f === 'normal' && w[0] === 0) : f === w;
   };
-  const fits = (f, cs) => { const [lo, hi] = span(f.weight, (x) => (x === 'normal' ? 400 : x === 'bold' ? 700 : +x)), [a, b] = span(f.stretch, pct), w = +cs['font-weight'], st = pct(cs['font-stretch']); return w >= lo && w <= hi && slants(f.style, cs['font-style']) && st >= a && st <= b; };
+  const fits = (r, cs) => { const [lo, hi] = span(r.weight, (x) => (x === 'normal' ? 400 : x === 'bold' ? 700 : +x)), [a, b] = span(r.stretch, pct), w = +cs['font-weight'], st = pct(cs['font-stretch']); return w >= lo && w <= hi && slants(r.style, cs['font-style']) && st >= a && st <= b; };
   const missing = new Set();
-  for (const { at, text, fonts } of drawn) {
-    const cs = styles.get(at), where = `${at.pseudoType ? `::${at.pseudoType}` : at.localName}${text.trim() ? ` "${text.trim().slice(0, 24)}"` : ''}`;
-    for (const f of fonts.filter((x) => !x.isCustomFont)) missing.add(`${f.familyName}: not a face the project serves, drew ${f.glyphCount} glyph${f.glyphCount === 1 ? '' : 's'} in ${where}, asked for ${cs['font-family']}`);
-    if (!fonts.some((f) => f.isCustomFont)) continue;
+  for (const { at, text, f } of drawn) {
+    const cs = styles.get(at), where = `${at.pseudoType ? `::${at.pseudoType}` : at.localName}${text.trim() ? ` "${text.trim().slice(0, 24)}"` : ''}`, glyphs = `${f.glyphCount} glyph${f.glyphCount === 1 ? '' : 's'}`;
+    if (!f.isCustomFont) { missing.add(`${f.familyName}: not a face the project serves, drew ${glyphs} in ${where}, asked for ${cs['font-family']}`); continue; }
     const entries = [...cs['font-family'].matchAll(/\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^,]+)\s*(,|$)/g)].map((m) => m[1].trim()).filter(Boolean);
     if (entries.length && !/^["']/.test(entries[0]) && /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[\w-]+|emoji|math|fangsong|-webkit-[\w-]+)$/i.test(entries[0])) { missing.add(`${entries[0]}: a generic family, the machine's own, in ${where}`); continue; }
-    const ours = entries.map((x) => (/^["']/.test(x) ? x.slice(1, -1).replace(/\\(.)/g, '$1') : x)).filter((e) => served.some((f) => f.family === e.toLowerCase()));
-    if (ours.length && !ours.some((e) => served.some((f) => f.family === e.toLowerCase() && fits(f, cs)))) missing.add(`"${ours[0]}": no face at ${cs['font-weight']} ${cs['font-style']} ${cs['font-stretch']} (the browser would make it up from another), in ${where}`);
+    // (the served rules of the stack whose file is the font that drew; a file of unknown names could be it)
+    const stack = entries.map(unquote), want = `${cs['font-weight']} ${cs['font-style']} ${cs['font-stretch']}`, font = `${f.familyName} (${f.postScriptName})`;
+    const traced = rules.filter((r) => stack.includes(unquote(r.family)) && r.names.some((n) => !n || (f.postScriptName ? n.ps.has(f.postScriptName) : n.family.has(f.familyName))));
+    const fit = traced.map((r) => fits(r, cs));
+    if (!traced.length) missing.add(`${font}: drew ${glyphs} in ${where}, but no served face of ${cs['font-family']} is that font, so which face drew is not known`);
+    else if (!fit.some(Boolean)) missing.add(`${traced[0].family} (${f.postScriptName}): no face at ${want} (the browser made it up from another), in ${where}`);
+    else if (!fit.every(Boolean)) missing.add(`${font}: drew in ${where}, and of the served faces that could be it some are at ${want} and some not, so whether the browser made it up is not known`);
   }
   return [...missing];
 }

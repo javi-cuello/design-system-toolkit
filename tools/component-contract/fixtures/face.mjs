@@ -5,6 +5,8 @@
  *
  *   fs.writeFileSync(f, face('Synthetic Test Face', { advance: 1000, weight: 400, cover: [[0x61, 0x7a]] }))
  */
+import zlib from 'node:zlib';
+
 const be = (fields) => Buffer.concat(fields.map(([bits, v]) => { const b = Buffer.alloc(bits / 8); if (bits === 16) b.writeUInt16BE(v & 0xffff); else b.writeUInt32BE(v >>> 0); return b; }));
 const sum = (b) => { const p = Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4)]); let s = 0; for (let i = 0; i < p.length; i += 4) s = (s + p.readUInt32BE(i)) >>> 0; return s; };
 
@@ -21,7 +23,7 @@ export function face(family, { advance = 1000, weight = 400, cover = [[0x20, 0x7
   const notdef = be(u16(1, 0, 0, 1000, 800, 3, 0)), outline = Buffer.from([1, 1, 1, 1]), coords = be(u16(0, 1000, 0, -1000, 0, 0, 800, 0));
   const glyf = Buffer.concat([notdef, outline, coords, Buffer.alloc(2)]);
   const loca = be([...u16(0), ...Array(glyphs).fill([16, glyf.length / 2])]);
-  const names = [[1, family], [2, 'Regular'], [3, `${family} test`], [4, family], [6, family.replace(/[^A-Za-z0-9]/g, '')]].map(([id, s]) => [id, Buffer.from(s, 'utf16le').swap16()]);
+  const names = [[1, family], [2, 'Regular'], [3, `${family} test`], [4, family], [6, `${family.replace(/[^A-Za-z0-9]/g, '')}-${weight}`]].map(([id, s]) => [id, Buffer.from(s, 'utf16le').swap16()]);
   let at = 0; const records = names.map(([id, s]) => { const r = u16(3, 1, 0x409, id, s.length, at); at += s.length; return r; }).flat();
   const name = Buffer.concat([be([...u16(0, names.length, 6 + 12 * names.length), ...records]), ...names.map(([, s]) => s)]);
   const post = be([...u32(0x30000, 0), ...u16(-100, 50), ...u32(0, 0, 0, 0, 0)]);
@@ -37,4 +39,21 @@ export function face(family, { advance = 1000, weight = 400, cover = [[0x20, 0x7
   // head's checkSumAdjustment: what makes the whole file sum to 0xB1B0AFBA
   font.writeUInt32BE((0xb1b0afba - sum(font)) >>> 0, dir + tables.slice(0, tables.findIndex(([t]) => t === 'head')).reduce((n, [, d]) => n + d.length + ((4 - (d.length % 4)) % 4), 0) + 8);
   return font;
+}
+
+/* The same face as a WOFF (each table deflated, W3C WOFF 1.0) or a WOFF2 (every table untransformed, one Brotli stream,
+   W3C WOFF2 §5), as a project serves it. */
+export function wrap(font, kind) {
+  const n = font.readUInt16BE(4), pad = (b) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4)]);
+  const tables = Array.from({ length: n }, (_, i) => { const o = 12 + 16 * i, at = font.readUInt32BE(o + 8); return { tag: font.toString('latin1', o, o + 4), sum: font.readUInt32BE(o + 4), data: font.subarray(at, at + font.readUInt32BE(o + 12)) }; });
+  const sfntSize = 12 + 16 * n + tables.reduce((t, x) => t + pad(x.data).length, 0);
+  if (kind === 'woff') {
+    let at = 44 + 20 * n; const dir = [], data = [];
+    for (const t of tables) { const z = zlib.deflateSync(t.data), d = z.length < t.data.length ? z : t.data; dir.push(Buffer.concat([Buffer.from(t.tag, 'latin1'), be([[32, at], [32, d.length], [32, t.data.length], [32, t.sum]])])); data.push(pad(d)); at += pad(d).length; }
+    return Buffer.concat([Buffer.from('wOFF'), be([[32, 0x10000], [32, at], [16, n], [16, 0], [32, sfntSize], [16, 1], [16, 0], [32, 0], [32, 0], [32, 0], [32, 0], [32, 0]]), ...dir, ...data]);
+  }
+  const base128 = (v) => { const out = [v & 127]; while ((v = Math.floor(v / 128))) out.unshift((v & 127) | 128); return Buffer.from(out); };
+  const dir = Buffer.concat(tables.map((t) => Buffer.concat([Buffer.from([63 | (t.tag === 'glyf' || t.tag === 'loca' ? 3 << 6 : 0)]), Buffer.from(t.tag, 'latin1'), base128(t.data.length)])));
+  const stream = zlib.brotliCompressSync(Buffer.concat(tables.map((t) => t.data))), body = pad(Buffer.concat([dir, stream]));
+  return Buffer.concat([Buffer.from('wOF2'), be([[32, 0x10000], [32, 48 + body.length], [16, n], [16, 0], [32, sfntSize], [32, stream.length], [16, 1], [16, 0], [32, 0], [32, 0], [32, 0], [32, 0], [32, 0]]), body]);
 }
