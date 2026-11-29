@@ -458,7 +458,10 @@ function valuesOf(type, aliases = {}, fw = {}) {
 /* A design prop joined to the code prop that does its job, by rule: the same
    words; the same less a trailing "text" (Label text, label); the words its
    framework uses for it (the profile's `sameJob`); or the enum whose values
-   hold all of the design's. The first that the code's API has is taken. */
+   hold all of the design's. The first rule that the code's API meets decides:
+   `{ arg }` with its one candidate, or `{ arg: null, ambiguous: [candidates] }`
+   where it meets two or more (as unknown as none, and listed); `{ arg: null }`
+   where no rule meets any. */
 export function joinProp(name, p, api, fw = {}) {
   const norm = (s) => tokenWords(s).join('');
   const words = tokenWords(name).join(' ');
@@ -466,18 +469,15 @@ export function joinProp(name, p, api, fw = {}) {
   const fits = (k) => !(p.type === 'string' && api[k] && api[k].type === 'boolean');
   const has = (k) => k && Object.prototype.hasOwnProperty.call(api, k) && fits(k);
   // each rule's candidates, every one: two that fit are as unknown as none, and the prop is listed (onlyOne)
-  const rule = (test) => { const all = Object.keys(api).filter(test); return all.length ? { one: onlyOne(all) } : null; };
-  const byNorm = rule((k) => norm(k) === norm(name) && fits(k));
-  if (byNorm) return byNorm.one;
-  // a flag the code names as a question (isOpen for Open, hasIcon for Icon)
-  const asked = p.type === 'boolean' && rule((k) => /^(is|has)[A-Z]/.test(k) && norm(k.replace(/^(is|has)/, '')) === norm(name));
-  if (asked) return asked.one;
-  const less = words.replace(/ text$/, '');
-  const lessHit = rule((k) => norm(k) === less.replace(/ /g, '') && fits(k) && k !== name);
-  if (lessHit) return lessHit.one;
-  for (const k of (fw.sameJob || {})[words] || []) if (has(k)) return k;
-  if (p.type === 'enum') return (rule((k) => Array.isArray(api[k].values) && p.values.every((v) => api[k].values.map(String).includes(String(v)))) || {}).one || null;
-  return null;
+  const decide = (all) => (!all.length ? null : onlyOne(all) ? { arg: all[0] } : { arg: null, ambiguous: all });
+  const rule = (test) => decide(Object.keys(api).filter(test));
+  return rule((k) => norm(k) === norm(name) && fits(k))
+    // a flag the code names as a question (isOpen for Open, hasIcon for Icon)
+    || (p.type === 'boolean' && rule((k) => /^(is|has)[A-Z]/.test(k) && norm(k.replace(/^(is|has)/, '')) === norm(name)))
+    || rule((k) => norm(k) === words.replace(/ text$/, '').replace(/ /g, '') && fits(k) && k !== name)
+    || decide(((fw.sameJob || {})[words] || []).filter(has))
+    || (p.type === 'enum' && rule((k) => Array.isArray(api[k].values) && p.values.every((v) => api[k].values.map(String).includes(String(v)))))
+    || { arg: null };
 }
 
 /* The design's props against the code's, as the map joins them. Each prop
@@ -509,7 +509,7 @@ export function compareProps(contract, map, argTypes, framework = null, fw = {})
     }
     // the prop in the code's API (`code`), where the story drives another (`arg`, defaultChecked for checked)
     const arg = typeof m === 'string' ? m : m && (m.code || m.arg);
-    if (!arg) { row.findings.push(m && m.missing ? { kind: 'not-in-code', detail: "no prop in the code's API does this job" } : { kind: 'not-mapped', detail: 'no code prop joined to it' }); out.push(row); continue; }
+    if (!arg) { row.findings.push(m && m.missing ? { kind: 'not-in-code', detail: "no prop in the code's API does this job" } : m && m.ambiguous ? { kind: 'not-mapped', detail: `more than one code prop could do its job (${m.ambiguous.join(', ')}): name one in the mapping` } : { kind: 'not-mapped', detail: 'no code prop joined to it' }); out.push(row); continue; }
     const c = code[arg];
     row.code = { prop: arg, options: c?.options || null, default: c ? c.default : undefined };
     // what the framework itself calls it: the prop if its component has one, its own values, and so which values are
@@ -593,19 +593,25 @@ export const onlyOne = (xs) => (xs.length === 1 ? xs[0] : null);
 
 /* A design enum's values joined to the options a story offers, by their words alone: the same words in any case and
    any punctuation (Tone bold: tone--bold), or a size said in words against its short form (Extra large: xl), the house's
-   size scale (audit-defaults optionOrder.Size). `{ values: { design value: option }, unmatched }`: a value no option
-   says, one two options say, and every value claiming an option another value claims too are listed, never guessed.
+   size scale (audit-defaults optionOrder.Size). `{ values: { design value: option }, unmatched, ambiguous }`: a value no
+   option says, one two options say, and every value claiming an option another value claims too are listed in
+   `unmatched`, never guessed; the last two in `ambiguous` as well.
    Tested by test-external.mjs. */
 const SIZE_WORDS = { '2x small': '2xs', 'extra small': 'xs', small: 'sm', medium: 'md', large: 'lg', 'extra large': 'xl', '2x large': '2xl' };
 export function valueJoin(designValues, options) {
   const word = (v) => String(v).toLowerCase().replace(/[^a-z0-9]/g, '');
   const words = (v) => String(v).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join(' ');
-  const claim = (v) => { const same = options.filter((x) => word(x) === word(v)); return same.length ? onlyOne(same) : onlyOne(options.filter((x) => word(x) === SIZE_WORDS[words(v)])); };
-  const claimed = designValues.map((v) => [v, claim(v)]);
-  const taken = (o) => claimed.filter(([, c]) => c !== null && String(c) === String(o)).length;
-  const values = {}, unmatched = [];
-  for (const [v, o] of claimed) if (o === null || taken(o) > 1) unmatched.push(v); else values[v] = o;
-  return { values, unmatched };
+  // (each value's candidates: those of its words, else those of its size said short)
+  const candidates = (v) => { const same = options.filter((x) => word(x) === word(v)); return same.length ? same : options.filter((x) => word(x) === SIZE_WORDS[words(v)]); };
+  const claimed = designValues.map((v) => [v, candidates(v)]);
+  const taken = (o) => claimed.filter(([, c]) => c.length === 1 && String(c[0]) === String(o)).length;
+  const values = {}, unmatched = [], ambiguous = [];
+  for (const [v, c] of claimed) {
+    if (c.length > 1 || (c.length === 1 && taken(c[0]) > 1)) { unmatched.push(v); ambiguous.push(v); }
+    else if (!c.length) unmatched.push(v);
+    else values[v] = c[0];
+  }
+  return { values, unmatched, ambiguous };
 }
 
 /* A design component's story in a built Storybook's index (its `entries`), found by the words of its name: the name's
@@ -652,18 +658,27 @@ export function effectiveProps(contract, overrides, api, story, fw = {}) {
     const at = 'default' in p && p.type !== 'string' ? p.default : undefined;
     if (p.role === 'interaction') { out[k] = { pseudo: Object.fromEntries((p.pointer || []).filter((v) => PS[v] && PS[v] !== ':focus-visible').map((v) => [v, PS[v].slice(1)])), skip: p.values.filter((v) => v !== p.default && (v === 'focus' || !(p.pointer || []).includes(v))) }; continue; }
     // (else the one enum the story offers whose options say every design value: by the values, as the name failed)
-    const byValues = p.type === 'enum' && onlyOne(Object.keys(story || {}).filter((a) => Array.isArray(story[a].options) && !valueJoin(p.values, story[a].options).unmatched.length));
-    const arg = (hand && hand.arg) || joinProp(p.figma || k, p, api, fw) || byValues || null;
+    // (never where the name met two code props: that is listed, not settled by the values)
+    // (a person's code prop, paired by same-as.mjs, is the arg its values are joined against)
+    const handArg = hand && (hand.arg || hand.code);
+    const byName = handArg ? { arg: handArg } : joinProp(p.figma || k, p, api, fw);
+    const byValues = !byName.arg && !byName.ambiguous && p.type === 'enum' ? Object.keys(story || {}).filter((a) => Array.isArray(story[a].options) && !valueJoin(p.values, story[a].options).unmatched.length) : [];
+    const arg = byName.arg || onlyOne(byValues);
+    // two code props that could do its job: neither taken, and both listed (compareProps says it, joinsOf counts it)
+    const ambiguous = byName.ambiguous || (byValues.length > 1 && byValues);
+    if (ambiguous) { out[k] = { fixed: at, ambiguous }; continue; }
     if (!arg) { out[k] = { fixed: at, missing: true }; continue; }
     const s = story && story[arg];
     // (a person's arg the story offers no options for, a flag that draws an enum's two values: theirs as written)
-    if (hand && hand.arg && !(s && Array.isArray(s.options))) { out[k] = hand; continue; }
+    if (handArg && !(s && Array.isArray(s.options))) { out[k] = hand; continue; }
     if (p.type === 'enum' && s && Array.isArray(s.options)) {
       const j = valueJoin(p.values, s.options), values = { ...j.values, ...((hand && hand.values) || {}) };
       const skip = [...new Set([...((hand && hand.skip) || []), ...j.unmatched.filter((v) => !(v in values))])];
       // (its default said by no option: not driven, held at the story's own, as before)
-      if (skip.includes(p.default)) { out[k] = { code: arg, fixed: at }; continue; }
-      out[k] = !skip.length && p.values.every((v) => String(values[v]) === String(v)) ? arg : { arg, values, ...(skip.length && { skip }) };
+      if (skip.includes(p.default)) { out[k] = { code: arg, fixed: at, held: `no option says its default, ${p.default}` }; continue; }
+      // why each value the join left out was left (the person's skips are theirs, with their own why)
+      const unsaid = Object.fromEntries(j.unmatched.filter((v) => !(v in values) && !((hand && hand.skip) || []).includes(v)).map((v) => [v, j.ambiguous.includes(v) ? 'ambiguous' : 'no-option']));
+      out[k] = !skip.length && p.values.every((v) => String(values[v]) === String(v)) ? arg : { arg, values, ...(skip.length && { skip }), ...(Object.keys(unsaid).length && { unsaid }) };
       continue;
     }
     out[k] = s && p.type === 'boolean' ? arg : { code: arg, fixed: at };
@@ -1174,16 +1189,17 @@ export async function openLibrary(label, { rebuild = false } = {}) {
   // story's argTypes are read, effectiveProps), so only the exceptions are written by hand, each with why
   // each exception owes its why, and a component whose story is not found by its name alone is refused: both are
   // findings about that component (`refusal`, from-code's exit 3), never a broken run
-  const refuse = (m) => { throw Object.assign(new Error(m), { refusal: true }); };
+  // (each with its kind, so a run can tell every component refused for one reason from findings that differ: eval readSelf)
+  const refuse = (m, kind) => { throw Object.assign(new Error(m), { refusal: true, kind }); };
   const entryOf = (folder) => {
     const said = project.targets.find((t) => t.folder === folder);
-    if (said) { const unsaid = exceptionsUnsaid(said.mapping); if (unsaid.length) refuse(`${folder}: the mapping's exception(s) ${unsaid.join(', ')} say no why: write one for each in its \`why\``); }
+    if (said) { const unsaid = exceptionsUnsaid(said.mapping); if (unsaid.length) refuse(`${folder}: the mapping's exception(s) ${unsaid.join(', ')} say no why: write one for each in its \`why\``, 'unsaid-why'); }
     const entry = said ? { ...components[folder] } : { derived: true };
     if (entry.story) return { ...entry, found: 'named in the mapping' };
     let name = folder;
     try { name = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components[folder].name || folder; } catch { /* the folder's own name */ }
     const found = findStory(name, JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf8')).entries);
-    if (found.refused) refuse(`${folder}: ${found.refused}: name its storyId in the mapping, with why`);
+    if (found.refused) refuse(`${folder}: ${found.refused}: name its storyId in the mapping, with why`, 'story-not-found');
     return { ...entry, story: found.id, found: found.how };
   };
   // (the pinned build read, as a reading records it: its tag and its stories' hash)

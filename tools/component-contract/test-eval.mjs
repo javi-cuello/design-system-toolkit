@@ -6,7 +6,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows } from './eval.mjs';
+import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, sameRefusal } from './eval.mjs';
 import { drawSettings } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
@@ -1065,10 +1065,13 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
   const where = { projectDir: home, paths: { components: path.join(home, 'components') } };
   const lgOnly = { ...c, variants: [] };
   const leg = (extra, now = {}) => { fs.writeFileSync(path.join(home, 'parity', 'from-code', 'badge.json'), JSON.stringify({ of: hashOf(c), unread: 0, asFigma: lgOnly, ...extra })); return measure(where, [], now).legs.browser.badge; };
-  const counted = leg({}), unoffered = leg({ unoffered: { size: ['sm'] }, unmatched: ['Tone'] }), skipped = leg({ skipped: { size: ['sm'] } });
-  ok('a value the code was never driven to is a row of its own, its combinations not compared, the axes no join reached kept',
-    counted.rows.length === 1 && unoffered.rows.length === 1 && unoffered.rows[0].at === 'props.size' && unoffered.rows[0].library === 'sm' && !isSame(unoffered) && JSON.stringify(unoffered.unmatched) === '["Tone"]'
+  const counted = leg({}), unoffered = leg({ unoffered: { size: [{ value: 'sm', cause: 'axis-held' }] }, unmatched: ['Tone'] }), skipped = leg({ skipped: { size: ['sm'] } });
+  ok('a value the code was never driven to is a row of its own carrying its cause, its combinations not compared, the axes no join reached kept',
+    counted.rows.length === 1 && unoffered.rows.length === 1 && unoffered.rows[0].at === 'props.size' && unoffered.rows[0].library === 'sm' && unoffered.rows[0].cause === 'axis-held' && !isSame(unoffered) && JSON.stringify(unoffered.unmatched) === '["Tone"]'
     && JSON.stringify(unofferedRows(c, {})) === '[]' && skippedAsInvalid(c, {}) === c);
+  ok('the causes list a value not driven to by its cause, so an axis held reads apart from one the code lacks', JSON.stringify(causes(unoffered.rows, unoffered.combinations)) === '{"props.size (axis-held)":1}');
+  const bare = leg({ unoffered: { size: ['sm'] } });
+  ok('a reading from before each value carried its cause is stale, its bare values given no cause and counted as no row', /carried its cause/.test(bare.stale) && bare.rows.every((r) => !r.unoffered));
   ok('a value the person skips with why is no row, its combinations counted apart: never the same, the same apart from them',
     skipped.rows.length === 0 && skipped.skippedCombinations === 1 && !isSame(skipped) && isSameApartFromSkipped(skipped));
   const built = { tag: 'v1', index: 'aaa' };
@@ -1093,8 +1096,12 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
     fs.mkdirSync(path.join(ph, 'parity'), { recursive: true }); fs.writeFileSync(path.join(ph, 'parity', 'mappings.json'), '{}');
     doc({ libraries: { KEYA: { code: { repo: root, components: 'src', parity: { host: { kind: 'storybook', dir: '../../sb', tag: 'v1' }, tiers: ['Light'], mappings: { components: { json: 'parity/mappings.json' } } } } } } });
     said.length = 0; console.log = (l) => said.push(l); await readSelf(at, 'acme', ['badge', 'panel', 'note', 'card'], false, { browser: true }); console.log = log;
-    ok('a component refused as a finding (no story named for it: from-code exit 3) is said with why, and never one of three failures that stop the run',
-      said.filter((l) => /not read — .*no story title is named for/.test(l)).length === 4 && !said.some((l) => /stopped/.test(l)), said.join('\n'));
+    ok('a component refused as a finding (no story named for it: from-code exit 3) is said with why and its kind, never one of three failures that stop the run; every one so far refused for the same reason stops it after three, the refusals counted on their own line',
+      said.filter((l) => /not read — .*no story title is named for.*\[refused: story-not-found\]/.test(l)).length === 3 && said.some((l) => /^every component so far \(3\) refused for the same reason \(story-not-found\): stopped$/.test(l))
+      && !said.some((l) => /three failures in a row/.test(l)) && said.at(-1) === '3 of 3 refused as findings (exit 3): story-not-found 3', said.join('\n'));
+    ok('sameRefusal: three or more refused for one reason stop the run; two reasons, a component read, or fewer than three never do',
+      sameRefusal(['story-not-found', 'story-not-found', 'story-not-found']) === 'story-not-found' && sameRefusal(['story-not-found', 'unsaid-why', 'story-not-found', 'story-not-found']) === null
+      && sameRefusal(['faces-unserved', null, 'faces-unserved']) === null && sameRefusal(['faces-unserved', 'faces-unserved']) === null && sameRefusal([null, null, null]) === null);
   } finally { console.log = log; process.exitCode = 0; for (const [k, v] of [['TOOLKIT_PROJECTS_ROOT', was.root], ['TOOLKIT_LOCK_DIR', was.lock]]) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 }
 console.log(`${n} passed`);

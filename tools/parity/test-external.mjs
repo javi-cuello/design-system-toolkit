@@ -153,9 +153,9 @@ ok('MUI values named by a type alias are read; children and HTML attributes are 
 
 const apiX = { error: { type: 'boolean' }, helperText: { type: 'ReactNode' }, label: { type: 'ReactNode' }, initials: { type: 'string' }, startIcon: { type: 'ReactNode' }, variant: { values: ['contained', 'text'] }, size: { values: ['small', 'large'] } };
 ok('props join by rule: the same words, the same less "text", the words libraries use, an enum the code accepts; a text prop never joins a flag',
-  joinProp('Error text', { type: 'string' }, apiX, FW) === 'helperText' && joinProp('Label text', { type: 'string' }, apiX, FW) === 'label'
-  && joinProp('Initial text', { type: 'string' }, apiX, FW) === 'initials' && joinProp('Left icon', { type: 'boolean' }, apiX, FW) === 'startIcon'
-  && joinProp('Size', { type: 'enum', values: ['small', 'large'] }, apiX, FW) === 'size' && joinProp('Counter', { type: 'boolean' }, apiX, FW) === null);
+  joinProp('Error text', { type: 'string' }, apiX, FW).arg === 'helperText' && joinProp('Label text', { type: 'string' }, apiX, FW).arg === 'label'
+  && joinProp('Initial text', { type: 'string' }, apiX, FW).arg === 'initials' && joinProp('Left icon', { type: 'boolean' }, apiX, FW).arg === 'startIcon'
+  && joinProp('Size', { type: 'enum', values: ['small', 'large'] }, apiX, FW).arg === 'size' && joinProp('Counter', { type: 'boolean' }, apiX, FW).arg === null && !joinProp('Counter', { type: 'boolean' }, apiX, FW).ambiguous);
 
 const R = (element, field, verdict) => ({ element, field, verdict });
 ok('a mapping is suspect when a selector matches nothing or nothing visible, or an element differs on every field everywhere; one real difference is not',
@@ -340,7 +340,10 @@ ok('a code value one token holds is that token; several, the tie listed whole, n
   ok('valueJoin: the same words in any punctuation, a size word to its short form, the rest unmatched',
     JSON.stringify(j.values) === '{"muted":"muted","tone-bold":"tone--bold","extra-large":"xl","medium":"md"}' && JSON.stringify(j.unmatched) === '["loud"]');
   ok('valueJoin: a value two options say, and two values claiming one option, are listed, never the first taken',
-    JSON.stringify(valueJoin(['soft'], ['soft', 'SOFT']).unmatched) === '["soft"]' && JSON.stringify(valueJoin(['tone-a', 'tone a'], ['tone--a']).unmatched) === '["tone-a","tone a"]'); }
+    JSON.stringify(valueJoin(['soft'], ['soft', 'SOFT']).unmatched) === '["soft"]' && JSON.stringify(valueJoin(['tone-a', 'tone a'], ['tone--a']).unmatched) === '["tone-a","tone a"]');
+  ok('valueJoin: the ambiguous values are listed apart from the ones no option says',
+    JSON.stringify(valueJoin(['soft', 'loud'], ['soft', 'SOFT']).ambiguous) === '["soft"]' && JSON.stringify(valueJoin(['tone-a', 'tone a', 'loud'], ['tone--a']).ambiguous) === '["tone-a","tone a"]'
+    && JSON.stringify(j.ambiguous) === '[]'); }
 { const story = (title, name) => { const id = `${title.toLowerCase().replace(/\//g, '-').replace(/ /g, '')}--${name}`; return [id, { type: 'story', id, title }]; };
   const entries = Object.fromEntries([story('Kit/Panel', 'default'), story('Kit/Panel', 'compact'), story('Kit/Badge', 'default'), story('Kit/Badge', 'dot'), story('Kit/Card', 'wide'),
     story('Kit/Note', 'default'), story('Kit/NoteList', 'default'), story('Kit/Old/Chip', 'default'), story('Kit/New/Chip', 'default')]);
@@ -358,14 +361,27 @@ ok('a code value one token holds is that token; several, the tie listed whole, n
   const api = Object.fromEntries(Object.keys(story).map((k) => [k, {}]));
   const derived = effectiveProps(contract, {}, api, story);
   ok('effectiveProps derives a join by name with its values by words, a flag asked as a question, an enum by its values alone; the unmatched listed as missing and skipped',
-    JSON.stringify(derived.size) === '{"arg":"size","values":{"large":"lg","medium":"md"},"skip":["huge"]}' && derived.open === 'isOpen' && derived.shade === 'hue'
+    JSON.stringify(derived.size) === '{"arg":"size","values":{"large":"lg","medium":"md"},"skip":["huge"],"unsaid":{"huge":"no-option"}}' && derived.open === 'isOpen' && derived.shade === 'hue'
     && derived.showLabel.missing === true && derived.tone.missing === true);
-  ok('two args that each say every value are as unknown as none: the prop is listed missing, never the first', derived.width.missing === true);
-  ok('joinProp: two code props of the design prop\'s name are as unknown as none', joinProp('Open', { type: 'boolean' }, { isOpen: {}, hasOpen: {} }) === null && joinProp('Size', { type: 'enum', values: ['s'] }, { size: {} }) === 'size');
+  ok('two args that each say every value are as unknown as none: the prop is listed ambiguous with both, never the first, and not as missing from the code', JSON.stringify(derived.width) === '{"fixed":"x","ambiguous":["w1","w2"]}');
+  ok('joinProp: two code props of the design prop\'s name are as unknown as none, and listed', joinProp('Open', { type: 'boolean' }, { isOpen: {}, hasOpen: {} }).arg === null
+    && JSON.stringify(joinProp('Open', { type: 'boolean' }, { isOpen: {}, hasOpen: {} }).ambiguous) === '["isOpen","hasOpen"]' && joinProp('Size', { type: 'enum', values: ['s'] }, { size: {} }).arg === 'size');
+  ok('joinProp: two code props the framework says do the job are as unknown as none (its sameJob list goes through onlyOne)',
+    JSON.stringify(joinProp('Left icon', { type: 'boolean' }, { startIcon: {}, leadingIcon: {} }, { sameJob: { 'left icon': ['startIcon', 'leadingIcon'] } }).ambiguous) === '["startIcon","leadingIcon"]'
+    && joinProp('Left icon', { type: 'boolean' }, { leadingIcon: {} }, { sameJob: { 'left icon': ['startIcon', 'leadingIcon'] } }).arg === 'leadingIcon');
+  // the name meets two props by the same words (tone, Tone), where the values alone would pick a third (hue)
+  const byNameTwice = effectiveProps({ props: { tone: { type: 'enum', figma: 'Tone', values: ['a', 'b'], default: 'a' } } }, {}, { tone: {}, Tone: {}, hue: {} }, { hue: { options: ['a', 'b'] } });
+  ok('a name that meets two code props is listed ambiguous, and the join by values is not tried then', JSON.stringify(byNameTwice.tone) === '{"fixed":"a","ambiguous":["tone","Tone"]}');
+  const compared = compareProps(contract, { props: { width: derived.width } }, story).find((r) => r.prop === 'width');
+  ok('compareProps says an ambiguous prop is one more than one code prop could do, naming them, not one the code lacks', compared.findings[0].kind === 'not-mapped' && /more than one code prop could do its job \(w1, w2\)/.test(compared.findings[0].detail));
+  const paired = effectiveProps({ props: { tone: { type: 'enum', figma: 'Tone', values: ['quiet', 'loud'], default: 'quiet' } } }, { tone: { code: 'variant' } }, api, story);
+  ok('a pair same-as.mjs wrote ({ code }) is the arg an enum\'s values are joined against', JSON.stringify(paired.tone) === '{"arg":"variant","values":{"quiet":"quiet"},"skip":["loud"],"unsaid":{"loud":"no-option"}}');
+  const held = effectiveProps({ props: { size: { type: 'enum', figma: 'Size', values: ['huge', 'large'], default: 'huge' } } }, {}, api, story);
+  ok('an enum whose default no option says is held at the story\'s own, and says so', held.size.code === 'size' && /no option says its default, huge/.test(held.size.held));
   const excepted = effectiveProps(contract, { tone: { arg: 'variant', values: { loud: 'strong' } } }, api, story);
   ok('a hand exception names only what differs (an arg, a value no word joins, a skip); every other value is still joined by its words; a flag drawing an enum is theirs as written',
     JSON.stringify(excepted.tone) === '{"arg":"variant","values":{"muted":"muted","quiet":"quiet","loud":"strong"}}'
-    && JSON.stringify(effectiveProps(contract, { size: { skip: ['medium'] } }, api, story).size) === '{"arg":"size","values":{"large":"lg","medium":"md"},"skip":["medium","huge"]}'
+    && JSON.stringify(effectiveProps(contract, { size: { skip: ['medium'] } }, api, story).size) === '{"arg":"size","values":{"large":"lg","medium":"md"},"skip":["medium","huge"],"unsaid":{"huge":"no-option"}}'
     && JSON.stringify(effectiveProps(contract, { shade: { arg: 'flag', values: { a: false, b: true } } }, { ...api, flag: {} }, { ...story, flag: { control: 'boolean' } }).shade) === '{"arg":"flag","values":{"a":false,"b":true}}'); }
 ok('an exception owes its why: every key it holds with none is named (code, fixed, a note among them); an axis of skips with reasons and layers ruled with their own why say it',
   JSON.stringify(exceptionsUnsaid({ storyId: 's', axes: { Tone: { Loud: { variant: 'tone--strong' } }, Kind: { Icon: { skip: 'another story' } } }, layers: { a: '.a' }, code: 'Badge', fixed: { open: true }, note: 'see the docs', why: { storyId: 'its name meets no title' } })) === '["Tone","layers","code","fixed","note"]'

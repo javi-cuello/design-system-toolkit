@@ -35,7 +35,8 @@ const verdict = (p) => {
 const sameAs = (name, c, p) => (p.prop && !p.code && p.findings.some((f) => f.kind === 'not-mapped' || f.kind === 'not-in-code') ? (c.props || []).filter((x) => !x.prop && x.code).map((x) => x.code.prop) : []);
 // a word quoted where the shell needs it, so a path with a space is still one
 const q = (s) => (/^[\w@%+=:,./-]+$/.test(String(s)) ? String(s) : `'${String(s).replace(/'/g, `'\\''`)}'`);
-const sameAsRun = (name, p, k) => ['node', `${TOOLKIT}/tools/parity/same-as.mjs`, '--project', project.id, name, p.prop, k].map(q).join(' ');
+// by the prop's Figma name, as the mapping is keyed; the reason is the person's to write in the empty --why, which is refused
+const sameAsRun = (name, p, k) => ['node', `${TOOLKIT}/tools/parity/same-as.mjs`, '--project', project.id, name, p.figma || p.prop, k, '--why', ''].map(q).join(' ');
 const propFindings = (c) => (c.props || []).flatMap((p) => p.findings);
 const count = (kinds) => components.reduce((n, [, c]) => n + propFindings(c).filter((f) => kinds.includes(f.kind)).length, 0);
 const kpis = [
@@ -75,7 +76,7 @@ const kpis = [
                           {p.framework?.values && p.code?.values && p.framework.values.some((x) => !p.code.values.includes(x) && !(p.code.extra || []).includes(x)) && <p class="muted vals-extra">Also {few(p.framework.values.filter((x) => !p.code.values.includes(x) && !(p.code.extra || []).includes(x)))}</p>}</td>}
                         <td>{v.label ? <span class:list={['sev', v.tone]}>{v.label}</span> : <span class="sev good">Matches Figma</span>}{v.note && <p class="muted vals-extra">{v.note}</p>}
                           {/* folded: a row can have a dozen candidates, and most rows need none */}
-                          {sameAs(name, c, p).length > 0 && <details class="vals-extra"><summary>Same as…</summary><p class="muted">Copies the command that pairs {p.figma} with the code prop it is:</p>{sameAs(name, c, p).map((k) => <button type="button" class="button button--ghost" data-copy={sameAsRun(name, p, k)} data-copy-label={`the command pairing ${p.figma} with ${k}`}><code>{k}</code></button>)}</details>}</td>
+                          {sameAs(name, c, p).length > 0 && <details class="vals-extra"><summary>Same as…</summary><p class="muted">Copies the command that pairs {p.figma} with the code prop it is; write why in its empty <code>--why</code> before running it:</p>{sameAs(name, c, p).map((k) => <button type="button" class="button button--ghost" data-copy={sameAsRun(name, p, k)} data-copy-label={`the command pairing ${p.figma} with ${k}`}><code>{k}</code></button>)}</details>}</td>
                       </tr>
                     ); })}
                   </tbody>

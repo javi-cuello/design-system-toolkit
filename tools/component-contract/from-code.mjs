@@ -1162,8 +1162,9 @@ export function boundText(content, id, props, args, design, joined = {}) {
   // value ending in a space, a body text's "… aliqua. ", is the text that reads "… aliqua.")
   const laid = (w) => (typeof w === 'string' ? w.replace(/\s+/g, ' ').trim() : w);
   const hits = Object.entries(props).filter(([, q]) => q.type === 'string' && laid(args[q.code] ?? q.sample) === laid(content));
-  // (effectiveProps' shapes: a drivable prop's code name; a text's { code, fixed }; one no code prop joins, { missing })
-  const codeOf = (k) => { const j = joined[k]; return typeof j === 'string' ? j : j && typeof j === 'object' && (j.code || j.arg) ? j.code || j.arg : j && j.missing ? null : k; };
+  // (effectiveProps' shapes: a drivable prop's code name; a text's { code, fixed }; one no code prop joins, { missing },
+  // or two could, { ambiguous })
+  const codeOf = (k) => { const j = joined[k]; return typeof j === 'string' ? j : j && typeof j === 'object' && (j.code || j.arg) ? j.code || j.arg : j && (j.missing || j.ambiguous) ? null : k; };
   const sets = (q) => Object.entries((design || {}).props || {}).some(([k, d]) => codeOf(k) === q.code && (d.sets || []).includes(id));
   // (one the design sets on other layers only is not this text's: a placed message's own "Label", beside a card's label)
   const elsewhere = (q) => Object.entries((design || {}).props || {}).some(([k, d]) => codeOf(k) === q.code && (d.sets || []).length && !(d.sets || []).includes(id));
@@ -1315,22 +1316,30 @@ export function joinedValues(reading, design, joins = {}) {
 /* What a compared library's reading says of its joins: `joins` (design key to arg, or `{ arg, values, skip }`), `unmatched`
    (each design axis no code prop was joined to, by its Figma name: listed, never guessed), `skipped` ({ design key:
    [values] }: only the person's skips, each with its why, which eval.mjs leaves uncounted and says), `unoffered` (the
-   design values the code was not driven to: of an axis unmatched or not driven, a value no option says, a state the
-   reading did not force; each a difference eval.mjs counts), the story and how it was found, and whether the entry was
-   derived. `entry` is the mapping as read (external.mjs entryOf). Tested by test-from-code.mjs. */
+   design values the code was not driven to, `{ design key: [{ value, cause }] }`, each a difference eval.mjs counts), the
+   story and how it was found, and whether the entry was derived. A value's cause says why it was not driven, so an axis
+   held reads apart from one the code lacks: `axis-unjoined` (no code prop does the axis's job), `ambiguous` (two code
+   props could, or two options could say the value), `axis-held` (joined, but held at one value: a text-like `{ code }`,
+   or a default no option says), `no-option` (no option of the joined prop says it), `state-not-forced` (a state the
+   reading did not force). `entry` is the mapping as read (external.mjs entryOf). Tested by test-from-code.mjs. */
 export function joinsOf(design, joins = {}, reading = { props: {} }, entry = {}) {
   const unmatched = [], skipped = {}, unoffered = {}, word = (v) => String(v).toLowerCase().replace(/[^a-z0-9]/g, '');
   const forced = new Set(Object.values(reading.props || {}).filter((x) => x.role === 'interaction').flatMap((x) => x.values.map(word)));
   for (const [k, p] of Object.entries(design.props || {})) {
     if (p.type !== 'enum' && p.type !== 'boolean') continue;
     const j = joins[k], off = (p.type === 'boolean' ? [true, false] : p.values).filter((v) => v !== p.default);
-    const none = !j || (typeof j === 'object' && j.missing);
+    const none = !j || (typeof j === 'object' && (j.missing || j.ambiguous));
     if (none) unmatched.push(p.figma || k);
     const hand = ((entry.props || {})[k] || {}).skip || [];
-    const left = p.role === 'interaction' ? off.filter((v) => !forced.has(word(v)))
-      : none || (typeof j === 'object' && !j.arg && !j.pseudo) ? off : (typeof j === 'object' && j.skip) || [];
-    if (left.some((v) => hand.includes(v))) skipped[k] = left.filter((v) => hand.includes(v));
-    if (left.some((v) => !hand.includes(v))) unoffered[k] = left.filter((v) => !hand.includes(v));
+    // each value left undriven, with why (effectiveProps says which of a joined enum's values no option said, and why)
+    const left = p.role === 'interaction' ? off.filter((v) => !forced.has(word(v))).map((v) => [v, 'state-not-forced'])
+      : none ? off.map((v) => [v, j && j.ambiguous ? 'ambiguous' : 'axis-unjoined'])
+      : typeof j === 'object' && !j.arg && !j.pseudo ? off.map((v) => [v, 'axis-held'])
+      : ((typeof j === 'object' && j.skip) || []).map((v) => [v, hand.includes(v) ? null : (j.unsaid || {})[v]]);
+    const unsaid = left.filter(([v, cause]) => !hand.includes(v) && !cause);
+    if (unsaid.length) throw new Error(`joinsOf: ${p.figma || k}'s ${unsaid.map(([v]) => v).join(', ')} skipped with no cause: neither the person's skip nor the join's`);
+    if (left.some(([v]) => hand.includes(v))) skipped[k] = left.filter(([v]) => hand.includes(v)).map(([v]) => v);
+    if (left.some(([v]) => !hand.includes(v))) unoffered[k] = left.filter(([v]) => !hand.includes(v)).map(([value, cause]) => ({ value, cause }));
   }
   return { joins, unmatched, skipped, unoffered, story: { id: entry.story, found: entry.found }, ...(entry.derived && { derived: true }) };
 }
@@ -2541,7 +2550,8 @@ async function selfSource(project, name, { second = false } = {}) {
       const { missed } = await forceAt(tab, src.pseudoOf[__state], also);
       // (asked with the state held: a pointer state's rules can set another family)
       const unserved = await facesMissing(tab, container, faces);
-      if (unserved.length) throw new Error(`${name}: text the project's faces do not draw (an @font-face with a url() in a stylesheet snapshot.config.json's paths.stylesheets names), so not measured in this machine's: ${unserved.join('; ')}`);
+      // (a finding about the project's faces, exit 3, not a broken run: its unserved fonts never trip the stop on their own)
+      if (unserved.length) throw Object.assign(new Error(`${name}: text the project's faces do not draw (an @font-face with a url() in a stylesheet snapshot.config.json's paths.stylesheets names), so not measured in this machine's: ${unserved.join('; ')}`), { refusal: true, kind: 'faces-unserved' });
       for (const { selector } of also) { const t = forwardTried.get(selector) || { tried: 0, hit: 0 }; t.tried++; if (!missed.includes(selector)) t.hit++; forwardTried.set(selector, t); }
     },
     api: async () => api,
@@ -2885,7 +2895,7 @@ async function main() {
   let L;
   // (a refusal is a finding about this component, exit 3: its story not found by name, an exception with no why;
   // a usage error, a project or host that cannot be opened, exit 2)
-  try { L = await openSource(label, name, { rebuild, codeOnly, self, second }); } catch (e) { if (e.refusal) { console.error(e.message); process.exit(3); } if (!e.usage) throw e; console.error(e.message); process.exit(2); }
+  try { L = await openSource(label, name, { rebuild, codeOnly, self, second }); } catch (e) { if (e.refusal) { console.error(refusalLine(e)); process.exit(3); } if (!e.usage) throw e; console.error(e.message); process.exit(2); }
   // the library's official contracts (official.mjs): Figma's readings, or the project's own where it takes the contract as its source
   const { contracts: officialContracts } = await import('./official.mjs');
   const official = new Map(officialContracts(req('../snapshot/projects.cjs').layout(null, label)).map((x) => [x.folder, x.contract]));
@@ -3029,7 +3039,7 @@ async function main() {
     const own = !L.root && L.instanceOf(ownName);
     const ownRoot = L.root ? `${L.container} ${L.root}` : own && await call(L.tab, (sel) => !!document.querySelector(sel), `${L.container} .${own}`) ? `${L.container} .${own}` : null;
     const firstPaired = Object.values(m.elements || {})[0];
-    if (!ownRoot && !firstPaired) throw Object.assign(new Error(`${name}: no element of the story was paired with the design's, and the mapping names none: name its root layer's element in the mapping's \`layers\``), { refusal: true });
+    if (!ownRoot && !firstPaired) throw Object.assign(new Error(`${name}: no element of the story was paired with the design's, and the mapping names none: name its root layer's element in the mapping's \`layers\``), { refusal: true, kind: 'nothing-paired' });
     // (a mapped layer given as a bare selector, as the mapping format allows, is that element)
     const rootSel = ownRoot || (typeof firstPaired === 'string' ? firstPaired : firstPaired.selector);
     // pointer states are forced on the component itself, where the mapping names no element that takes them
@@ -4659,4 +4669,8 @@ async function pairUp(L, m, read, call, defaults) {
   })), m.elements);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) main().catch((e) => { if (e.refusal) { console.error(e.message); process.exit(3); } if (!e.usage) { console.error(e); process.exit(1); } console.error(e.message); process.exit(2); });
+/* A refusal as from-code prints it, its kind last in brackets, where eval readSelf reads it: a finding about one component,
+   exit 3. A refusal with no kind is a defect in the code that threw it, said as one. Tested by test-eval.mjs. */
+export const refusalLine = (e) => `${e.message} [refused: ${e.kind || 'no kind given (a defect: name one where it is thrown)'}]`;
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) main().catch((e) => { if (e.refusal) { console.error(refusalLine(e)); process.exit(3); } if (!e.usage) { console.error(e); process.exit(1); } console.error(e.message); process.exit(2); });

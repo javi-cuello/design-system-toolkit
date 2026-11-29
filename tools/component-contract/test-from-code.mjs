@@ -953,7 +953,12 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     && boundText('Label', 'field/suffix', { suffix: { type: 'string', code: 'suffix', sample: 'Label' }, value: { type: 'string', code: 'value', sample: 'Label' } }, {}, design) === 'suffix'
     && boundText('Other', 'field/suffix', props, {}, design, joined) === undefined
     && boundText('Label', 'message/label', { label: { type: 'string', code: 'label', sample: 'Label' } }, {}, { props: { label: { sets: ['texts/label'] } } }) === undefined
-    && boundText('Label', 'message/label', { label: { type: 'string', code: 'label', sample: 'Label' } }, {}, null) === 'label'); }
+    && boundText('Label', 'message/label', { label: { type: 'string', code: 'label', sample: 'Label' } }, {}, null) === 'label');
+  // a design prop two code props could do the job of is joined to neither, so its own key names no code prop: the
+  // design setting it elsewhere says nothing of the code's prop of that name
+  const one = { suffix: { type: 'string', code: 'suffix', sample: 'Label' } }, sets = { props: { suffix: { sets: ['field/value'] } } };
+  ok('a design prop joined ambiguously is no code prop by its own name', boundText('Label', 'field/suffix', one, {}, sets, { suffix: { fixed: undefined, ambiguous: ['a', 'b'] } }) === 'suffix'
+    && boundText('Label', 'field/suffix', one, {}, sets, {}) === undefined); }
 // (2026-11-28, a text area's body: a value ending in a space is the text a browser lays out without it)
 ok('a text binds to the prop whose value it holds as a browser lays it out, white space collapsed and none at its ends',
   boundText('Lorem ipsum. Dolor', 'area/text', { body: { type: 'string', code: 'body', sample: 'Lorem  ipsum.\nDolor ' } }, {}, null) === 'body'
@@ -1586,6 +1591,26 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'card.json');
       const ids = fs.existsSync(out) ? Object.keys(JSON.parse(fs.readFileSync(out, 'utf8')).contract.anatomy) : null;
       ok('the self leg reads a pointer state\'s copy turned a quarter once: the copy hidden at its wrapper is not drawn', r.status === 0 && JSON.stringify(ids) === '["root","tag"]', JSON.stringify([r.status, ids, r.stderr.slice(-300)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+// (second review of 2026-11-29: text drawn in a face the project does not serve is a finding about the project, exit 3
+// with its kind, never a broken run: eval's three-failures stop then depended on which components ran first)
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'faces-refused-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    put(path.join(comps, 'tag', 'contract.json'), { contract: 1, component: 'Tag', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, background: '#000000' }, label: { kind: 'text', parent: 'root', content: 'Tag', fontFamily: 'Kit Sans', fontSize: 12 } }, variants: [{ when: { on: true }, set: { 'root.background': '#ff0000' } }] });
+    put(path.join(comps, 'tag', 'figma.json'), { name: 'Tag', id: '1:2', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k2', default: { name: 'On=False', type: 'COMPONENT', children: [{ name: 'Label', type: 'TEXT', characters: 'Tag' }] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read text in an unserved face in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'tag', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      ok('the self leg refuses text the project\'s faces do not draw as a finding: exit 3, its kind last (faces-unserved)', r.status === 3 && /faces do not draw.*\[refused: faces-unserved\]\s*$/.test(r.stderr), JSON.stringify([r.status, r.stderr.slice(-400)]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
@@ -2617,8 +2642,16 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
   ok('joinedValues: each joined enum takes the design\'s name and values, in its prop and every variant; a code value no design value meets stays the code\'s',
     reading.props.size.figma === 'Size' && JSON.stringify(reading.props.size.values) === '["sm","medium","large"]' && reading.props.size.default === 'large'
     && reading.props.variant.figma === 'Tone' && JSON.stringify(reading.variants.map((v) => v.when)) === '[{"size":"medium"},{"variant":"loud","size":"sm"}]', JSON.stringify(reading));
-  const said = joinsOf(design, joins, reading, { derived: true, story: 'kit-badge--default', found: 'found by name: Kit/Badge, its default story', props: { size: { skip: ['tiny'] } } });
-  ok('joinsOf: an axis no code prop does the job of is listed; the person\'s skips apart from the values never driven to (a state not forced among them); text is no axis; how the story was found kept',
-    JSON.stringify(said.unmatched) === '["Show label"]' && JSON.stringify(said.skipped) === '{"size":["tiny"]}' && JSON.stringify(said.unoffered) === '{"size":["huge"],"showLabel":[false],"state":["disabled"]}'
-    && said.derived === true && /Kit\/Badge/.test(said.story.found), JSON.stringify(said)); }
+  const entry = { derived: true, story: 'kit-badge--default', found: 'found by name: Kit/Badge, its default story', props: { size: { skip: ['tiny'] } } };
+  ok('joinsOf: a value the join skipped with no cause, nor the person\'s, is a defect it refuses to count, naming it', /Size's huge skipped with no cause/.test((() => { try { joinsOf(design, joins, reading, entry); return ''; } catch (e) { return e.message; } })()));
+  joins.size.unsaid = { huge: 'no-option' };
+  const said = joinsOf(design, joins, reading, entry);
+  const cause = (k) => said.unoffered[k].map((x) => `${x.value}:${x.cause}`).join();
+  ok('joinsOf: an axis no code prop does the job of is listed; the person\'s skips apart from the values never driven to, each with its cause (no option, no join, a state not forced); text is no axis; how the story was found kept',
+    JSON.stringify(said.unmatched) === '["Show label"]' && JSON.stringify(said.skipped) === '{"size":["tiny"]}' && JSON.stringify(Object.keys(said.unoffered)) === '["size","showLabel","state"]'
+    && cause('size') === 'huge:no-option' && cause('showLabel') === 'false:axis-unjoined' && cause('state') === 'disabled:state-not-forced'
+    && said.derived === true && /Kit\/Badge/.test(said.story.found), JSON.stringify(said));
+  const other = joinsOf(design, { ...joins, tone: { fixed: 'muted', ambiguous: ['variant', 'kind'] }, showLabel: { code: 'label', fixed: true } }, reading, entry);
+  ok('joinsOf: an axis two code props could do is listed and ambiguous; one joined but held at a value is axis-held, not listed as one the code lacks',
+    JSON.stringify(other.unmatched) === '["Tone"]' && other.unoffered.tone.map((x) => x.cause).join() === 'ambiguous' && other.unoffered.showLabel.map((x) => x.cause).join() === 'axis-held', JSON.stringify(other)); }
 console.log(`${n}/${n} passed`);

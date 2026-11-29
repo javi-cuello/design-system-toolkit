@@ -12,26 +12,34 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'same-as-'));
 const home = path.join(root, 'acme', 'figma-design-system');
 fs.mkdirSync(path.join(home, 'snapshot', 'components', 'chip'), { recursive: true });
 fs.mkdirSync(path.join(home, 'parity'));
-fs.writeFileSync(path.join(home, 'snapshot', 'components', 'chip', 'contract.json'), JSON.stringify({ contract: 1, component: 'Chip', figma: { name: 'Chip', key: 'c'.repeat(40) }, props: { size: { type: 'enum', values: ['md'] }, tone: { type: 'enum', values: ['info'] } }, anatomy: {}, variants: [] }));
+fs.writeFileSync(path.join(home, 'snapshot', 'components', 'chip', 'contract.json'), JSON.stringify({ contract: 1, component: 'Chip', figma: { name: 'Chip', key: 'c'.repeat(40) }, props: { size: { type: 'enum', figma: 'Size', values: ['md'] }, tone: { type: 'enum', figma: 'Tone', values: ['info'] } }, anatomy: {}, variants: [] }));
 const mappings = path.join(home, 'parity', 'mappings.json');
-fs.writeFileSync(mappings, JSON.stringify({ chip: { storyId: 'chip--playground', props: { tone: { code: 'color', values: { info: 'primary' } } } } }));
+fs.writeFileSync(mappings, JSON.stringify({ chip: { storyId: 'chip--playground', props: { Tone: { code: 'color', values: { info: 'primary' } } }, why: { Tone: 'the code calls it color' } } }));
 const parity = { host: { kind: 'storybook', build: { run: 'build -o {out}', dir: 'apps/sb' } }, tiers: ['Light'], mappings: { components: { json: 'parity/mappings.json' } } };
 fs.writeFileSync(path.join(home, 'design-system-context.md'), '# acme\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { KEYA: { framework: 'mui', code: { repo: '~/elsewhere', components: 'src', parity } } } }) + '\n```\n'); // not-shared: the text of a fixture, written into a temp folder
 const before = process.env.TOOLKIT_PROJECTS_ROOT;
 process.env.TOOLKIT_PROJECTS_ROOT = root;
 try {
   const { sameAs } = await import('./same-as.mjs');
-  const r = sameAs('acme', 'chip', 'size', 'scale');
-  const m = JSON.parse(fs.readFileSync(mappings, 'utf8')).chip;
-  ok('the pair is written into the component\'s mapping, beside what it already held', !r.refused && m.props.size === 'scale' && m.storyId === 'chip--playground');
-  sameAs('acme', 'chip', 'tone', 'variant');
-  ok('a pair that held values keeps them under the new code prop', JSON.parse(fs.readFileSync(mappings, 'utf8')).chip.props.tone.values.info === 'primary'
-    && JSON.parse(fs.readFileSync(mappings, 'utf8')).chip.props.tone.code === 'variant');
-  const all = JSON.parse(fs.readFileSync(mappings, 'utf8')); all.chip.props.size = { missing: true }; fs.writeFileSync(mappings, JSON.stringify(all));
-  sameAs('acme', 'chip', 'size', 'scale');
-  ok('a prop ruled missing from the code is no longer, once paired', JSON.parse(fs.readFileSync(mappings, 'utf8')).chip.props.size === 'scale');
-  ok('a design prop the contract does not have is refused, naming those it has', /has no prop shape; it has size, tone/.test(sameAs('acme', 'chip', 'shape', 'x').refused));
-  ok('a component with no mapping is refused', /not one of/.test(sameAs('acme', 'badge', 'size', 'x').refused));
+  const { exceptionsUnsaid, contractEntry } = await import('./external.mjs');
+  const read = () => JSON.parse(fs.readFileSync(mappings, 'utf8')).chip;
+  ok('a pair with no why is refused, and nothing is written', /say why/.test(sameAs('acme', 'chip', 'Size', 'scale').refused) && /say why/.test(sameAs('acme', 'chip', 'Size', 'scale', '  ').refused) && !read().props.Size);
+  const r = sameAs('acme', 'chip', 'Size', 'scale', 'the code calls the size its scale');
+  let m = read();
+  ok('the pair is written under the Figma name as { code }, beside what the mapping already held', !r.refused && m.props.Size.code === 'scale' && Object.keys(m.props.Size).length === 1 && m.storyId === 'chip--playground');
+  ok('its why is written beside it, so the run does not refuse the component', m.why.Size === 'the code calls the size its scale' && !exceptionsUnsaid(m).includes('Size'));
+  // what the run reads: the entry under the contract's ids (the bridge maps each Figma name to its id)
+  const b = { props: { size: { figma: 'Size', values: { md: 'md' } }, tone: { figma: 'Tone', values: { info: 'info' } } }, ids: {} };
+  ok('the entry written reads into the contract\'s ids as a code prop', contractEntry(m, b).props.size.code === 'scale');
+  ok('a design prop named by its contract id, not its Figma name, is refused, naming the Figma names', /has no prop size; it has Size, Tone/.test(sameAs('acme', 'chip', 'size', 'scale', 'x').refused));
+  sameAs('acme', 'chip', 'Tone', 'variant', 'the code calls the tone its variant');
+  m = read();
+  ok('a pair that held values keeps them under the new code prop, and its why is replaced', m.props.Tone.values.info === 'primary' && m.props.Tone.code === 'variant' && m.why.Tone === 'the code calls the tone its variant');
+  const all = JSON.parse(fs.readFileSync(mappings, 'utf8')); all.chip.props.Size = { missing: true }; fs.writeFileSync(mappings, JSON.stringify(all));
+  sameAs('acme', 'chip', 'Size', 'scale', 'the code calls the size its scale');
+  ok('a prop ruled missing from the code is no longer, once paired', JSON.stringify(read().props.Size) === JSON.stringify({ code: 'scale' }));
+  ok('a design prop the contract does not have is refused, naming those it has', /has no prop Shape; it has Size, Tone/.test(sameAs('acme', 'chip', 'Shape', 'x', 'y').refused));
+  ok('a component with no mapping is refused', /not one of/.test(sameAs('acme', 'badge', 'Size', 'x', 'y').refused));
 } finally {
   if (before === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = before;
   fs.rmSync(root, { recursive: true, force: true });

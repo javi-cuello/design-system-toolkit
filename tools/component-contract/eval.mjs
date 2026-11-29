@@ -120,7 +120,8 @@ export function causes(rows, combinations) {
     const el = r.at.split('.')[0], segs = el.split('/');
     let root = null;
     for (let i = 1; i <= segs.length && !root; i++) if (whole.has(segs.slice(0, i).join('/'))) root = segs.slice(0, i).join('/');
-    const key = root ? `${root} (${gone.find((x) => x.at === root).library == null ? 'extra' : 'missing'})` : r.at;
+    // (a design value the code was not driven to, by why: an axis held reads apart from one the code lacks)
+    const key = r.unoffered ? `${r.at} (${r.cause})` : root ? `${root} (${gone.find((x) => x.at === root).library == null ? 'extra' : 'missing'})` : r.at;
     out[key] = (out[key] || 0) + 1;
   }
   return out;
@@ -628,9 +629,12 @@ const drawnMoved = (was, today) => {
 export const skippedAsInvalid = (contract, skipped) => (!skipped || !Object.keys(skipped).length ? contract
   : { ...contract, invalid: [...(contract.invalid || []), ...Object.entries(skipped).flatMap(([k, vs]) => vs.map((v) => ({ [k]: v })))] });
 
-/* A row for each design value a reading from code was not driven to (from-code joinsOf `unoffered`, { prop: [values] }):
-   the design draws it and the code was never shown at it, so it is a difference. Tested by test-eval.mjs. */
-export const unofferedRows = (contract, unoffered) => Object.entries(unoffered || {}).flatMap(([k, vs]) => vs.map((v) => ({ at: `props.${k}`, library: v, drawn: null, unoffered: true })));
+/* A row for each design value a reading from code was not driven to (from-code joinsOf `unoffered`, { prop: [{ value,
+   cause }] }): the design draws it and the code was never shown at it, so it is a difference, carrying why it was not
+   (an axis held is not the code lacking it). Tested by test-eval.mjs. */
+export const unofferedRows = (contract, unoffered) => Object.entries(unoffered || {}).flatMap(([k, vs]) => vs.map(({ value, cause }) => ({ at: `props.${k}`, library: value, drawn: null, unoffered: true, cause })));
+// (a reading from before each value carried its cause holds bare values: stale, read again, never given a cause here)
+const causeless = (unoffered) => Object.values(unoffered || {}).some((vs) => vs.some((v) => !v || typeof v !== 'object' || !v.cause));
 
 export function measure(where, only = [], now = {}) {
   const home = where.projectDir;
@@ -687,10 +691,11 @@ export function measure(where, only = [], now = {}) {
     // uncounted and said (the component then the same only apart from them); a value the code was not driven to (no
     // option says it, no join reached its axis, a state not forced: from-code joinsOf `unoffered`) one row each, a
     // difference, never a combination quietly not drawn
-    else { const lib = skippedAsInvalid(contract, { ...(code.skipped || {}), ...Object.fromEntries(Object.entries(code.unoffered || {}).map(([k, vs]) => [k, [...((code.skipped || {})[k] || []), ...vs]])) });
+    else { const lib = skippedAsInvalid(contract, { ...(code.skipped || {}), ...Object.fromEntries(Object.entries(code.unoffered || {}).map(([k, vs]) => [k, [...((code.skipped || {})[k] || []), ...vs.map((v) => (v && typeof v === 'object' ? v.value : v))]])) });
       const r0 = roundTrip(lib, code.asFigma, { mains, layoutUnit: true, opened: openedIn(code.asFigma, library) });
-      const r = { ...r0, rows: [...r0.rows, ...unofferedRows(contract, code.unoffered)] };
-      const st = failedCode ? `its last read failed (${failedCode}): this one is older` : !code.of ? 'taken before readings were fingerprinted' : code.of !== hashOf(contract) ? 'its contract changed since' : builtMoved(code.built) || browserMoved(code.chrome);
+      const old = causeless(code.unoffered);
+      const r = { ...r0, rows: [...r0.rows, ...(old ? [] : unofferedRows(contract, code.unoffered))] };
+      const st = failedCode ? `its last read failed (${failedCode}): this one is older` : !code.of ? 'taken before readings were fingerprinted' : code.of !== hashOf(contract) ? 'its contract changed since' : old ? 'taken before each value it was not driven to carried its cause' : builtMoved(code.built) || browserMoved(code.chrome);
       legs.browser[folder] = { rows: r.rows, ...tagsOf(code), combinations: r.combinations, ...predicted(code), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }),
         ...(Object.keys(code.skipped || {}).length && { skippedCombinations: (roundTrip(skippedAsInvalid(contract, code.skipped), code.asFigma, { limit: 0 }).invalid || 0) - (roundTrip(contract, code.asFigma, { limit: 0 }).invalid || 0) }),
         ...((code.unmatched || []).length && { unmatched: code.unmatched }) }; }
@@ -868,6 +873,10 @@ export function report(label, { legs }, fields, byCause) {
     const sk = m.filter(([, x]) => x.skippedCombinations), un = m.filter(([, x]) => x.unmatched);
     if (sk.length) console.log(`  ${m.filter(([, x]) => isSameApartFromSkipped(x)).length} the same apart from ${sk.reduce((a, [, x]) => a + x.skippedCombinations, 0)} combination(s) the mapping skips with why (${sk.length} component(s) skip some)`);
     for (const [c, x] of un) console.log(`  ${c}: no code prop joined to ${x.unmatched.join(', ')}`);
+    // (the design values the code was not driven to, by why, each a row counted above)
+    const why = {};
+    for (const r of rows) if (r.unoffered) why[r.cause] = (why[r.cause] || 0) + 1;
+    if (Object.keys(why).length) console.log(`  ${Object.values(why).reduce((a, n) => a + n, 0)} design value(s) the code was not driven to: ${Object.entries(why).sort((a, b) => b[1] - a[1] || byCodePoint(a[0], b[0])).map(([c, n]) => `${c} ${n}`).join(', ')}`);
     if (byCause) for (const [c, k, n] of m.flatMap(([c, x]) => Object.entries(causes(x.rows, x.combinations)).map(([k, n]) => [c, k, n])).sort((a, b) => b[2] - a[2])) console.log(`  ${String(n).padStart(4)}  ${c}: ${k}`);
     if (!fields) continue;
     const by = {};
@@ -1098,6 +1107,11 @@ export function closureHashes(library, own, shared, only = []) {
    time (each its own browser), stopping after three failures in a row. Each reading is noted with the hash of what it
    was read from (selfInputs); `changed` reads only the components whose hash moved since their last reading (the second
    trip: since the first reading it goes round from, too). */
+/* The one reason every component read so far refused for, three or more of them, else null: the run's setup refused, not
+   each component (eval readSelf stops on it). A component read, or one that broke the run (null), or two reasons, is no
+   such run. Tested by test-eval.mjs. */
+export const sameRefusal = (outcomes) => (outcomes.length >= 3 && outcomes[0] && outcomes.every((k) => k === outcomes[0]) ? outcomes[0] : null);
+
 export async function readSelf(where, label, only, second = false, { changed = false, jobs = 1, browser = false } = {}) {
   // the browser leg: the project's own code as its host renders it (from-code with no flag, written to parity/from-code),
   // with no inputs of the toolkit's own to key it by: fingerprinted by its contract and Chrome in the reading itself
@@ -1116,13 +1130,17 @@ export async function readSelf(where, label, only, second = false, { changed = f
     if (changed && !browser && taken[folder] && taken[folder].inputs === keyOf(folder) && fs.existsSync(file)) { console.log(`${folder}: unchanged since its last reading`); continue; }
     todo.push({ folder, contract });
   }
+  // (each component's refusal by its kind, from-code's `[refused: kind]`, or null where it was read or broke the run)
   let fails = 0, stopped = false;
+  const outcomes = [];
   const one = ({ folder, contract }) => new Promise((done) => {
     execFile('node', [path.join(HERE, 'from-code.mjs'), '--project', label, folder, ...(browser ? [] : [second ? '--second' : '--self'])], { encoding: 'utf8', maxBuffer: 64 << 20 }, (e, stdout, stderr) => {
       const ok = !e, out = ok ? stdout : `${stdout || ''}${stderr || ''}`;
       // its own summary line, else the last line that is not a stack frame (what went wrong)
       const lines = out.trim().split('\n').reverse(), last = lines.find((l) => l.startsWith(`${folder}:`)) || lines.find((l) => !/^\s+at /.test(l) && /\w{3}/.test(l)) || '';
       console.log(`${folder}: ${ok ? last.split(' — ')[0] : `not read — ${last}`}`);
+      const kind = !ok && e.code === 3 ? (last.match(/\[refused: ([^\]]+)\]$/) || [])[1] || 'no kind said' : null;
+      outcomes.push(kind);
       if (ok) {
         fails = 0;
         if (browser) noteTaken(where.projectDir, 'browser', folder, contract, false, { chrome });
@@ -1135,8 +1153,12 @@ export async function readSelf(where, label, only, second = false, { changed = f
         noteTaken(where.projectDir, leg, folder, second ? ((() => { try { return JSON.parse(firstOf(folder)).asFigma; } catch { return null; } })() || contract) : contract, false, { failed: last.slice(0, 300) || 'no output' });
         // (on the browser leg a component its code cannot be read for as mapped, from-code's refusal, exit 3, is a finding
         // said beside it, never a broken run: no story named for it, a story that draws none of it)
-        if (!(browser && e.code === 3) && ++fails >= 3 && !stopped) { stopped = true; console.log('three failures in a row: stopped'); }
+        // (on any leg: the self leg's text in faces the project does not serve is one too)
+        if (!kind && ++fails >= 3 && !stopped) { stopped = true; console.log('three failures in a row: stopped'); }
         // (one that cannot open the project, its host or its build, exit 2, counts: that is the run broken)
+        // (but every component so far refused for the same reason is the run's setup, not each one's: a build with no
+        // titles, fonts this machine does not serve. Stopped after three, whatever order the components ran in)
+        if (!stopped && sameRefusal(outcomes)) { stopped = true; console.log(`every component so far (${outcomes.length}) refused for the same reason (${kind}): stopped`); }
       }
       done();
     });
@@ -1157,6 +1179,9 @@ export async function readSelf(where, label, only, second = false, { changed = f
       running++; try { await one(queue.shift()); } finally { running--; }
     }
   }));
+  // the run's refusals, its own line: findings about components, never counted as the run broken
+  const refused = outcomes.filter(Boolean);
+  if (refused.length) { const by = {}; for (const k of refused) by[k] = (by[k] || 0) + 1; console.log(`${refused.length} of ${outcomes.length} refused as findings (exit 3): ${Object.entries(by).sort((a, b) => b[1] - a[1] || byCodePoint(a[0], b[0])).map(([k, n]) => `${k} ${n}`).join(', ')}`); }
 }
 
 /* The self leg read twice: a reading that is not the same both times is a measure that cannot be trusted. Returns the
