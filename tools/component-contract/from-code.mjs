@@ -1660,8 +1660,9 @@ export function delta(base, other, def = base) {
     if (!base[id]) { add[id] = e; continue; }
     // a corner the code rounds only to shape a focus outline belongs to the ring the design draws, not the box
     // (one the default render lacks: an outline it always has is the box's own, its corners included)
-    // (a ring under the design's own name too, ringKeyOf's: the render lists the rings it read from outlines, `rings`)
-    const ringed = Object.entries(other).some(([r, y]) => y.parent === id && !def[r] && (/(^|\/)focusRing$/.test(r) || (other.rings || []).includes(r)));
+    // (a ring is one the focused render read from an outline, placeRings's `rings`, whatever it is called: never a part
+    // the code names focusRing, which may be no ring)
+    const ringed = Object.entries(other).some(([r, y]) => y.parent === id && !def[r] && (other.rings || []).includes(r));
     for (const k of new Set([...Object.keys(base[id]), ...Object.keys(e)])) if (!(ringed && k === 'radius') && (JSON.stringify(base[id][k]) !== JSON.stringify(e[k]))) set[`${id}.${k}`] = e[k] === undefined ? null : e[k];
   }
   for (const id of Object.keys(base)) if (!other[id]) remove.push(id);

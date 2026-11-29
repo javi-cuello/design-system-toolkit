@@ -213,10 +213,12 @@ ok('what a render changes against the default, as a variant layer: fields set, e
   && JSON.stringify(delta({ root: { a: 1 } }, { root: { a: 1 } })) === '{}');
 ok('a field the default has and a render lacks is set to null, so it survives JSON and the drawing drops it',
   JSON.stringify(delta({ content: { background: 'A', shadow: 'S' } }, { content: {} })) === '{"set":{"content.background":null,"content.shadow":null}}');
-ok('a focus outline is the design\'s focus ring layer, and the corner rounded only to shape it stays the box\'s own',
-  JSON.stringify(delta({ root: { radius: 'R0', background: 'A' } }, { root: { radius: 'R12', background: 'B' }, focusRing: { kind: 'graphic', parent: 'root', radius: 'R16' } }))
+const ringsRead = (a) => Object.defineProperty(a, 'rings', { value: ['focusRing'] });
+ok('a focus outline is the design\'s focus ring layer, and the corner rounded only to shape it stays the box\'s own; a part merely named a ring is none',
+  JSON.stringify(delta({ root: { radius: 'R0', background: 'A' } }, ringsRead({ root: { radius: 'R12', background: 'B' }, focusRing: { kind: 'graphic', parent: 'root', radius: 'R16' } })))
     === '{"set":{"root.background":"B"},"add":{"focusRing":{"kind":"graphic","parent":"root","radius":"R16"}}}'
-  && JSON.stringify(delta({ root: { radius: 'R0' }, focusRing: { parent: 'root' } }, { root: { radius: 'R12', width: 9 }, focusRing: { parent: 'root' } }, { root: { radius: 'R0' } })) === '{"set":{"root.width":9}}'
+  && JSON.stringify(delta({ root: { radius: 'R0' }, focusRing: { parent: 'root' } }, ringsRead({ root: { radius: 'R12', width: 9 }, focusRing: { parent: 'root' } }), { root: { radius: 'R0' } })) === '{"set":{"root.width":9}}'
+  && JSON.stringify(delta({ root: { radius: 'R0' }, focusRing: { parent: 'root' } }, { root: { radius: 'R12' }, focusRing: { parent: 'root' } }, { root: { radius: 'R0' } })) === '{"set":{"root.radius":"R12"}}'
   // an outline the default render has too is the box's own: its corners change as the box's do
   && JSON.stringify(delta({ root: { radius: 'R0' }, focusRing: { parent: 'root' } }, { root: { radius: 'R12' }, focusRing: { parent: 'root' } })) === '{"set":{"root.radius":"R12"}}');
 
