@@ -1067,8 +1067,9 @@ export function propNames(props, said = {}) {
   const held = new Set(Object.entries(props).flatMap(([k, p]) => [p.figma, p.showName, p.showName && `${p.showName} swap`, p.swapName, sentence(k)]).filter(Boolean));
   let named = false;
   for (const [k, p] of Object.entries(props)) {
-    // (a slot the module says is a design swap, `{ instance }`, is named by that swap: propSwaps reads the rest)
-    const s = p.code && Object.hasOwn(said || {}, p.code) ? said[p.code] : null, name = s && typeof s === 'object' ? (p.type === 'slot' ? s.instance : null) : s;
+    // (an argument the module says is a design swap, `{ instance, swaps }`, is named only by propSwaps, where the reading
+    // bears it out)
+    const name = p.code && Object.hasOwn(said || {}, p.code) ? said[p.code] : null;
     if (p.figma || p.type === 'enum' || p.type === 'swap' || typeof name !== 'string' || !name || (held.has(name) && name !== sentence(k))) continue;
     p.figma = name; held.add(name); JOINED.add(p); named = true;
   }
@@ -1076,18 +1077,28 @@ export function propNames(props, said = {}) {
 }
 
 /* A swap the code's module says each argument answers to (to-markup's `export const figma` props, `{ instance, swaps }`
-   by argument, read by codeFigma), as Code Connect's figma.instance states it: a text naming the glyph it draws, or
-   content read at the component it draws by default (a slot `placed`, only where the reading draws each layer it swaps
-   as an instance at some combination, as asDesignSwaps holds it), read as that design swap of those layers. What
-   asDesignSwaps takes from the design, read from the code instead: declared, never assisted. Changes props in place;
-   true where any was read. Tested by test-from-code.mjs. */
-export function propSwaps(props, said = {}, read = {}) {
-  const drawn = (id) => [read.anatomy || {}, ...(read.variants || []).map((v) => v.add || {})].some((a) => (a[id] || {}).kind === 'instance');
+   by argument, read by codeFigma), as Code Connect's figma.instance states it, read as that design swap of those layers
+   where the reading bears it out: each layer it lists is drawn (in the base or a variant's added layers), an instance
+   wherever it is drawn, and holds what the argument gives at least once: a text's value (`args`, the story's, naming
+   the glyph drawn there), or a slot's component read at its default (`placed`, the story's control `argTypes`
+   saying which). An argument whose name or layers another argument's label also says is left, as is one whose name
+   another prop already holds. What asDesignSwaps takes from the design, read from the code instead: declared, never
+   assisted; what this leaves is the assist's. Changes props in place; true where any was read. Tested by
+   test-from-code.mjs. */
+export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {}) {
+  const valid = (s) => !!s && typeof s === 'object' && typeof s.instance === 'string' && !!s.instance && Array.isArray(s.swaps) && s.swaps.length > 0 && s.swaps.every((x) => typeof x === 'string' && !!x);
+  const labels = Object.entries(said || {}).filter(([, s]) => valid(s));
+  const count = (xs) => xs.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
+  const names = count(labels.map(([, s]) => s.instance)), layers = count(labels.flatMap(([, s]) => [...new Set(s.swaps)]));
+  const forms = (id) => [(read.anatomy || {})[id], ...(read.variants || []).map((v) => (v.add || {})[id])].filter(Boolean);
+  const holds = (id, component) => { const f = forms(id); return f.length > 0 && f.every((e) => e.kind === 'instance') && typeof component === 'string' && !!component && f.some((e) => e.component === component); };
   let named = false;
   for (const [k, p] of Object.entries(props)) {
     const s = p.code && Object.hasOwn(said || {}, p.code) ? said[p.code] : null;
-    if (!s || typeof s !== 'object' || typeof s.instance !== 'string' || !s.instance || !Array.isArray(s.swaps) || !s.swaps.length || !s.swaps.every((x) => typeof x === 'string')) continue;
-    if (!(p.type === 'string' || (p.type === 'slot' && p.placed && s.swaps.every(drawn)))) continue;
+    if (!valid(s) || names.get(s.instance) > 1 || s.swaps.some((x) => layers.get(x) > 1)) continue;
+    if (Object.entries(props).some(([k2, q]) => k2 !== k && q.figma === s.instance)) continue;
+    const given = p.type === 'string' ? (args || {})[p.code] : p.type === 'slot' && p.placed ? ((argTypes || {})[p.code] || {}).placed : null;
+    if (!s.swaps.every((id) => holds(id, given))) continue;
     props[k] = { type: 'instance', figma: s.instance, swaps: [...s.swaps], code: p.code };
     named = true;
   }
@@ -4578,7 +4589,8 @@ async function main() {
         // (a colour inside a component the library holds no contract for is that component's own: designSetsColour)
         if (!ownIcon.has(id) && !designSetsColour(figmaContract, id, mainOf)) { delete e.background; for (const v of fromCode.variants) if (v.set) delete v.set[`${id}.background`]; }
         // a variant that changes the glyph (an alert's error icon) changes the component in the same set, with its key
-        if (!swapped && !wrapped) for (const v of fromCode.variants) if (v.set && typeof v.set[`${id}.asset`] === 'string') { v.set[`${id}.component`] = whole(v.set[`${id}.asset`]); delete v.set[`${id}.asset`]; const k = swapKeyOf(figmaContract, e.key, v.set[`${id}.component`]); if (k === undefined) delete v.set[`${id}.key`]; else v.set[`${id}.key`] = k; }
+        // (one the code said is an instance: only the glyphs its module names change it, labelGlyphs; another is left as read)
+        if (!said && !swapped && !wrapped) for (const v of fromCode.variants) if (v.set && typeof v.set[`${id}.asset`] === 'string') { v.set[`${id}.component`] = whole(v.set[`${id}.asset`]); delete v.set[`${id}.asset`]; const k = swapKeyOf(figmaContract, e.key, v.set[`${id}.component`]); if (k === undefined) delete v.set[`${id}.key`]; else v.set[`${id}.key`] = k; }
         // a colour the component placed draws its glyph in itself is no override (after the swaps above, so each variant is
         // held to the component it places)
         dropOwnGlyph(id, e, fromCode.variants, mainsOfAll);
@@ -4774,7 +4786,7 @@ async function main() {
     // sharing its code prop with one the design has (a swap's half beside its boolean), is the design's too
     if (L.governed && figmaContract) {
       // (self: the swaps the module says its arguments answer to, read from the code first: propSwaps, declared)
-      if (L.self && L.figmaOf && propSwaps(shaped.contract.props, (L.figmaOf(name) || {}).props, shaped.contract)) declared.add('prop-swaps');
+      if (L.self && L.figmaOf && propSwaps(shaped.contract.props, (L.figmaOf(name) || {}).props, shaped.contract, story.args, story.argTypes)) declared.add('prop-swaps');
       A.take('design-swaps', shaped.contract, () => {
       asDesignSwaps(shaped.contract.props, figmaContract.props, shaped.contract);
       });

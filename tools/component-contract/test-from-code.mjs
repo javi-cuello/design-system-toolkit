@@ -333,13 +333,15 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
 
 {
   // the toolkit's module says the swap each argument answers to (to-markup's `{ instance, swaps }`, Code Connect's
-  // figma.instance): read from the code, declared, so asDesignSwaps has nothing left to take from the design
+  // figma.instance): read from the code where the reading bears it out, declared, so asDesignSwaps has nothing left to take
   const design = { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] }, slot: { type: 'instance', figma: 'Slot', swaps: ['holder'] }, gone: { type: 'instance', figma: 'Gone', swaps: ['nowhere'] } };
-  const read = { anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root' }, holder: { kind: 'instance', parent: 'root' } }, variants: [] };
+  const read = { anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/star' }, holder: { kind: 'instance', parent: 'root', component: 'Card' }, box: { kind: 'container', parent: 'root' } }, variants: [] };
+  const args = { icon: 'Icon/star' }, argTypes = { slot: { control: 'slot', placed: 'Card' }, gone: { control: 'slot', placed: 'Card' } };
   const props = () => ({ icon: { type: 'string', code: 'icon' }, slot: { type: 'slot', code: 'slot', placed: true }, gone: { type: 'slot', code: 'gone', placed: true }, size: { type: 'enum', values: ['s'], default: 's', code: 'size' } });
-  const said = codeFigma('export const figma = {"component":"Row","props":{"icon":{"instance":"Icon","swaps":["icon"]},"slot":{"instance":"Slot","swaps":["holder"]},"gone":{"instance":"Gone","swaps":["nowhere"]},"size":{"instance":"Size","swaps":["icon"]}}};').props;
-  const p = props(), named = propSwaps(p, said, read);
-  ok('propSwaps: a text naming its glyph and content read placed are the swaps the module says; a slot whose layers the reading draws as no instance, and an enum, are left',
+  const label = (extra = {}) => ({ icon: { instance: 'Icon', swaps: ['icon'] }, slot: { instance: 'Slot', swaps: ['holder'] }, gone: { instance: 'Gone', swaps: ['nowhere'] }, size: { instance: 'Size', swaps: ['sizeLayer'] }, ...extra });
+  const said = codeFigma(`export const figma = ${JSON.stringify({ component: 'Row', props: label() })};`).props;
+  const p = props(), named = propSwaps(p, said, read, args, argTypes);
+  ok('propSwaps: a text naming the glyph drawn at its layer and content read placed at its layer are the swaps the module says; a slot whose layer the reading lacks, and an enum, are left',
     named && JSON.stringify(p.icon) === JSON.stringify({ type: 'instance', figma: 'Icon', swaps: ['icon'], code: 'icon' }) && JSON.stringify(p.slot) === JSON.stringify({ type: 'instance', figma: 'Slot', swaps: ['holder'], code: 'slot' })
     && p.gone.type === 'slot' && p.size.type === 'enum', JSON.stringify(p));
   const A = assistsOf(), c = { props: p };
@@ -349,10 +351,21 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('propSwaps: what the module said leaves asDesignSwaps nothing to take but the slot it left; unsaid, it takes them all',
     JSON.stringify(A.out()) === JSON.stringify({ 'design-swaps': ['props.gone.placed'] }) && B.out()['design-swaps'].includes('props.icon.type') && B.out()['design-swaps'].includes('props.slot.swaps'), JSON.stringify([A.out(), B.out()]));
   ok('propSwaps: a name alone, no layers, or no label says no swap',
-    propSwaps(props(), { icon: 'Icon' }, read) === false && propSwaps(props(), { icon: { instance: 'Icon', swaps: [] } }, read) === false && propSwaps(props(), undefined, read) === false);
-  // and propNames names a slot by the swap the module says, never a text by it
+    propSwaps(props(), { icon: 'Icon' }, read, args, argTypes) === false && propSwaps(props(), { icon: { instance: 'Icon', swaps: [] } }, read, args, argTypes) === false && propSwaps(props(), undefined, read, args, argTypes) === false);
+  // (review of 2026-11-30: a label the reading does not bear out is left to the assist, never taken on its word)
+  const one = (lab, a = args, r = read) => { const q = props(); propSwaps(q, lab, r, a, argTypes); return q.icon.type; };
+  ok('propSwaps: a text is no swap where a layer it lists is not in the reading, is drawn as no instance, or never holds the glyph the argument gives',
+    one({ icon: { instance: 'Icon', swaps: ['missing'] } }) === 'string' && one({ icon: { instance: 'Icon', swaps: ['box'] } }) === 'string' && one({ icon: { instance: 'Icon', swaps: ['icon'] } }, { icon: 'Icon/moon' }) === 'string'
+    && one({ icon: { instance: 'Icon', swaps: ['icon'] } }, {}) === 'string'
+    && one({ icon: { instance: 'Icon', swaps: ['icon'] } }, args, { ...read, variants: [{ when: { x: true }, add: { icon: { kind: 'graphic', parent: 'root', asset: 'Icon/star' } } }] }) === 'string'
+    && one({ icon: { instance: 'Icon', swaps: ['icon'] } }) === 'instance');
+  ok('propSwaps: two arguments the label gives one name or one layer are both left; so is a name another prop already holds',
+    one(label({ slot: { instance: 'Icon', swaps: ['holder'] } })) === 'string' && one(label({ size: { instance: 'Size', swaps: ['icon'] } })) === 'string'
+    && (() => { const q = { ...props(), shown: { type: 'boolean', code: 'shown', figma: 'Icon' } }; propSwaps(q, said, read, args, argTypes); return q.icon.type === 'string'; })());
+  ok('propSwaps: content read placed is a swap only where its layer draws the component its control says', (() => { const q = props(); propSwaps(q, said, read, args, { slot: { placed: 'Other' } }); return q.slot.type === 'slot'; })());
+  // and propNames names no argument the module says is a swap: propSwaps names it, where the reading bears it out
   const q = { slot: { type: 'slot', code: 'slot' }, icon: { type: 'string', code: 'icon' } };
-  ok('propNames: a slot the module says is a swap takes that swap\'s name; a text it says is one is left to propSwaps', propNames(q, said) && q.slot.figma === 'Slot' && !q.icon.figma);
+  ok('propNames: an argument the module says is a swap is left to propSwaps, a slot or a text', propNames(q, said) === false && !q.slot.figma && !q.icon.figma);
 }
 
 {
@@ -1766,6 +1779,34 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         r.status === 0 && j && j.asFigma.props.isBold && j.asFigma.props.isBold.figma === 'isBold' && (j.declared || []).includes('prop-names') && !(j.assisted || {})['joined-names']
         && !Object.values(j.assisted || {}).flat().some((f) => /^props\.isBold\.figma$/.test(f)),
         JSON.stringify([r.status, j && j.asFigma.props, j && j.declared, j && j.assisted, r.stderr.slice(-300)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+// (review of 2026-11-30: on the self leg a swap and the icon it places are read from the module's label end to end: declared
+// as prop-swaps and glyph-instances, no field of either assisted; a component with no text, so no face is asked for)
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-swaps-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    put(path.join(comps, 'chip', 'contract.json'), { contract: 1, component: 'Chip', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] }, isOn: { type: 'boolean', default: false, axis: true, figmaValues: ['false', 'true'], figma: 'isOn' } },
+      anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 10, background: '#000000' }, icon: { kind: 'instance', parent: 'root', order: 0, component: 'Icons/star', key: 'ks', width: 10, height: 10 } }, variants: [{ when: { isOn: true }, set: { 'root.background': '#ff0000' } }] });
+    put(path.join(comps, 'chip', 'figma.json'), { name: 'Chip', id: '1:1', page: 'P', description: '', props: { isOn: { type: 'VARIANT', values: ['false', 'true'], default: 'false' }, 'Icon#1:0': { type: 'INSTANCE_SWAP', default: '9:9' } }, key: 'k1',
+      default: { name: 'isOn=false', type: 'COMPONENT', w: 40, h: 10, sizing: 'FIXED/FIXED', children: [{ name: 'Icon', type: 'INSTANCE', w: 10, h: 10, component: 'Icons/star', key: 'ks' }] }, variants: [{ name: 'isOn=false' }, { name: 'isOn=true' }] });
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a swap from the module in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'chip', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'chip.json');
+      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
+      const icon = j && j.asFigma.anatomy.icon, swap = j && Object.values(j.asFigma.props).find((q) => q.code === 'icon');
+      ok('the self leg reads a swap and its icon from the module\'s label: declared prop-swaps and glyph-instances, nothing assisted by design-swaps or icon-as-instance',
+        r.status === 0 && !!swap && swap.type === 'instance' && swap.figma === 'Icon' && JSON.stringify(swap.swaps) === '["icon"]' && icon && icon.kind === 'instance' && icon.component === 'Icons/star' && icon.key === 'ks'
+        && (j.declared || []).includes('prop-swaps') && (j.declared || []).includes('glyph-instances') && !(j.assisted || {})['design-swaps'] && !(j.assisted || {})['icon-as-instance'],
+        JSON.stringify([r.status, j && j.asFigma.props, icon, j && j.declared, j && j.assisted, r.stderr.slice(-400)]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }

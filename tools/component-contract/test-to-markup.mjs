@@ -141,7 +141,11 @@ ok('the module says the design component\'s key too, where the contract holds on
   ok('an icon merged from a swap per size says no swap; its glyph is still said', merged && !merged.props && merged.glyphs['Icon/plus'] === 'kp', JSON.stringify(merged));
   const lib = { Pill: { ...pill, figma: { key: 'k1' } } };
   ok('glyphKeys: a component the library holds is no mark; a name under two keys says neither; a name with no key, none',
-    JSON.stringify(glyphKeys({ anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Pill', key: 'k1' }, b: { kind: 'instance', parent: 'root', component: 'Icon/x', key: '1' }, c: { kind: 'instance', parent: 'root', component: 'Icon/x', key: '2' }, d: { kind: 'instance', parent: 'root', component: 'Icon/y' } }, variants: [] }, lib)) === '{}'); }
+    JSON.stringify(glyphKeys({ anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Pill', key: 'k1' }, b: { kind: 'instance', parent: 'root', component: 'Icon/x', key: '1' }, c: { kind: 'instance', parent: 'root', component: 'Icon/x', key: '2' }, d: { kind: 'instance', parent: 'root', component: 'Icon/y' } }, variants: [] }, lib)) === '{}');
+  // (review of 2026-11-30: a keyless placement beside a keyed one of the same name is two components, so neither is said)
+  ok('glyphKeys: a name placed keyed in one place and keyless in another says neither, in either order',
+    JSON.stringify(glyphKeys({ anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Icon/z', key: 'kz' } }, variants: [{ when: { x: true }, add: { b: { kind: 'instance', parent: 'root', component: 'Icon/z' } } }] }, lib)) === '{}'
+    && JSON.stringify(glyphKeys({ anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Icon/z' }, a: { kind: 'instance', parent: 'root', component: 'Icon/z', key: 'kz' } }, variants: [] }, lib)) === '{}'); }
 ok('a placed component with a swap per size is given the one its size draws (xs: Icon (16))', /placed\(parts\["[^"]*"\], renderPill, \{ icon: "x"/.test(toElement(holder, 'row', { naming: ELEMENT, library: { Pill: pill, Row: holder } })));
 // two swaps each on its own layer (an Icon and an Icon (selected), the shown layer handed to the second when selected):
 // each stays its own prop, its default the component on the layer it drives, each layer drawing the one that drives it

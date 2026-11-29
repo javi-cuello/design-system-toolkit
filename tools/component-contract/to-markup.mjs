@@ -1242,13 +1242,14 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
 }
 
 /* The design components a module draws by name, as marks (an icon set's glyphs: a component the library holds none
-   of, or holds as a drawing alone, isDrawing), each by its name to its key: in the base, a variant's added layers and a variant's swap. A
-   name drawn under two keys says neither. What a reading of the code takes each mark to be, an instance of that
-   component (from-code's labelGlyphs), as Code Connect connects each icon to its own component. Tested by
-   test-to-markup.mjs. */
+   of, or holds as a drawing alone, isDrawing), each by its name to its key: in the base, a variant's added layers and
+   a variant's swap. A name drawn under two keys, or keyed and keyless, says neither. What a reading of the code takes
+   each mark to be, an instance of that component (from-code's labelGlyphs), as Code Connect connects each icon to its
+   own component. Tested by test-to-markup.mjs. */
 export function glyphKeys(c, library = {}) {
   const out = {};
-  const put = (name, key) => { if (typeof name !== 'string' || !name || !key) return; out[name] = name in out && out[name] !== key ? null : key; };
+  // (a placement with no key is one of its own: beside a keyed one of that name, neither is said)
+  const put = (name, key) => { if (typeof name !== 'string' || !name) return; const k = key || ''; out[name] = name in out && out[name] !== k ? null : k; };
   const mark = (e) => { const m = placedOf(library, e); return !m || isDrawing(m); };
   for (const e of [...Object.values(c.anatomy || {}), ...(c.variants || []).flatMap((v) => Object.values(v.add || {}))]) if (e && e.kind === 'instance' && mark(e)) put(e.component, e.key);
   for (const x of swapsOf(c)) if (mark(x)) put(x.component, x.key);
