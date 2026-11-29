@@ -1847,12 +1847,9 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
 /* A pointer state forced where the mapping says that state is taken (`on`, a selector in the page), then
    held until its transitions have run: what both kinds of source do after a render. */
 async function forceAt(tab, at, also = []) {
-  // a render at rest releases what the last one forced: fetching the document again drops every forced state from the
-  // browser's record (shared/cdp.mjs forceState), which matchedLevels no longer does on each read; a style already drawn
-  // from one stays until its element is restyled (seen in Chrome 2026-11-29), and the stage's contents are new at each
-  // render, so only an ancestor outside it (the stage, body, html) can keep a stale one
-  if (!at || !at.on) { await tab.send('DOM.getDocument', { depth: 0 }); return { missed: [] }; }
-  const { forceState } = await import('../shared/cdp.mjs');
+  // a render at rest releases what the last one forced (shared/cdp.mjs releaseStates)
+  const { forceState, releaseStates } = await import('../shared/cdp.mjs');
+  if (!at || !at.on) { await releaseStates(tab); return { missed: [] }; }
   // (and on each placed component the design passes a pointer state of its own at this combination, `also`
   // (forwardedAt): real focus or hover lands inside it, so its own pseudo-class fires beside the holder's; one the page
   // does not draw here is passed over and answered as missed)
@@ -1866,7 +1863,7 @@ async function forceAt(tab, at, also = []) {
    unforced as forced to that pseudo-class. Only those are read at that value; one the page draws otherwise stays a
    difference. Lets go of what it forced. Tested by test-from-code.mjs. */
 export async function drawnAsSeen(tab, targets) {
-  const { forceState, call } = await import('../shared/cdp.mjs');
+  const { forceState, releaseStates, call } = await import('../shared/cdp.mjs');
   const look = (q) => call(tab, (sel) => [...document.querySelectorAll(sel)].flatMap((n) => [n, ...n.querySelectorAll('*')]).map((n) => { const s = getComputedStyle(n); return [...s].map((p) => `${p}:${s.getPropertyValue(p)}`).join(';'); }).join('|'), q);
   const out = [];
   for (const x of targets) {
@@ -1878,7 +1875,7 @@ export async function drawnAsSeen(tab, targets) {
       await forceState(tab, [{ selector: x.selector, pseudo: x.pseudo, alone: true }]);
       await (await import('../parity/hosts.mjs')).settled(tab, `${x.pseudo} on ${x.selector}`);
       after = await look(x.selector);
-    } finally { await tab.send('DOM.getDocument', { depth: 0 }); }
+    } finally { await releaseStates(tab); }
     if (after === before) out.push(x);
   }
   return out;
@@ -2424,13 +2421,12 @@ async function selfSource(project, name, { second = false } = {}) {
       if (flag && flag.name in args) { if (args[flag.name] === flag.on && !args[flag.value]) args[flag.value] = flag.sample; delete args[flag.name]; }
       // a page loaded once serves the next read, unless the last one left anything outside the stage (a popover on the
       // body): then it is loaded again, so nothing a read did reaches the next. A forced pointer state is let go instead
-      // of reloading (fetching the document again drops every one from the browser's record, shared/cdp.mjs forceState),
-      // before the next render goes in, so no ancestor still matches hovered or focused (one outside the stage keeps a
-      // style already drawn from it until restyled, forceAt): each reload cost about 1.5 s, the page and the
+      // of reloading (shared/cdp.mjs releaseStates), before the next render goes in, so no ancestor still held hovered or
+      // focused styles it: each reload cost about 1.5 s, the page and the
       // first matched styles after it (a dropdown read 184 of them, 1566 s to 283 s with the served page cut
       // down below, the same reading, 2026-11-22)
       const tab = await live();
-      if (src.forced) { await tab.send('DOM.getDocument', { depth: 0 }); src.forced = false; }
+      if (src.forced) { await (await import('../shared/cdp.mjs')).releaseStates(tab); src.forced = false; }
       if (!src.clean || !(await call(tab, pageReusable))) {
         await navigate(tab, `${site.url}index.html`);
         await waitFor(tab, '!!window.ready', { timeout: 10000 }).catch((e) => { throw new Error(`the toolkit's own page did not load: ${(tab.trouble || []).join('; ') || e.message}`); });

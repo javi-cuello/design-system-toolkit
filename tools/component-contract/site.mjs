@@ -262,7 +262,7 @@ export async function facesMissing(tab, sel, faces) {
   if (loading) throw new Error(`faces still loading after 5 s, so what draws the text is not known: ${loading.join(', ') || 'none named by document.fonts'}`);
   const { result } = await tab.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(sel)})` });
   if (result.subtype === 'null') throw new Error(`facesMissing: nothing on the page matches ${sel}`);
-  // (a node id without fetching the document again where it was fetched, which would drop a forced state from the browser's record)
+  // (a node id without fetching the document again where it was fetched, which drops forced states from the browser's record, shared/cdp.mjs releaseStates)
   const request = async () => (await tab.send('DOM.requestNode', { objectId: result.objectId })).nodeId;
   const top = (await request()) || (await tab.send('DOM.getDocument', { depth: 0 }), await request());
   const { node } = await tab.send('DOM.describeNode', { nodeId: top, depth: -1, pierce: true });

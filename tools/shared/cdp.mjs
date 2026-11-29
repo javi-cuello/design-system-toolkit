@@ -352,6 +352,7 @@ export async function navigate(tab, url, { until = 'load', timeout = 30_000, htm
  * shown at rest, and forced the state on an element the page hid.
  */
 export async function forceState(tab, targets) {
+  await releaseStates(tab);
   await tab.send('DOM.getDocument', { depth: 0 });
   const nodes = async (objectId) => {
     const { result } = await tab.send('Runtime.getProperties', { objectId, ownProperties: true });
@@ -361,9 +362,7 @@ export async function forceState(tab, targets) {
   // (a node whose set grew is forced again before the next target is looked up)
   const grew = new Set();
   const hold = (nodeId, classes) => { const was = held.get(nodeId) || [], now = [...new Set([...was, ...classes])]; if (now.length !== was.length) { held.set(nodeId, now); grew.add(nodeId); } };
-  // (a throw lets go of what it forced first: fetching the document again drops every one from the browser's record, so
-  // the page no longer matches it, though a style already drawn from one stays until its element is restyled, seen in
-  // Chrome 2026-11-29)
+  // (a throw lets go of what it forced first)
   try { for (const { selector, pseudo, within = null, optional = false, alone = false } of targets) {
     const focus = /^focus/.test(pseudo);
     const { result } = await tab.send('Runtime.evaluate', {
@@ -384,10 +383,35 @@ export async function forceState(tab, targets) {
     if (!alone) for (const n of above) hold(n, [focus ? 'focus-within' : pseudo]);
     for (const n of hit) hold(n, focus ? ['focus', 'focus-visible'] : [pseudo]);
     await tab.send('Runtime.releaseObject', { objectId: result.objectId }).catch(() => {});
-    for (const n of grew) await tab.send('CSS.forcePseudoState', { nodeId: n, forcedPseudoClasses: held.get(n) });
+    for (const n of grew) {
+      await tab.send('CSS.forcePseudoState', { nodeId: n, forcedPseudoClasses: held.get(n) });
+      if (!HELD.has(tab)) HELD.set(tab, new Map());
+      HELD.get(tab).set((await tab.send('DOM.describeNode', { nodeId: n })).node.backendNodeId, held.get(n));
+    }
     grew.clear();
-  } } catch (e) { await tab.send('DOM.getDocument', { depth: 0 }).catch(() => {}); throw e; }
+  } } catch (e) { await releaseStates(tab).catch(() => {}); throw e; }
   return { missed };
+}
+
+/* What forceState holds on each tab, by backend node id (which a refetch of the document leaves as it is). */
+const HELD = new WeakMap();
+
+/* Lets go of every state forceState holds on the tab, each element restyled unforced. Fetching the document again is
+   no release: it drops the states from the browser's record, so the page stops matching them, but leaves a style
+   already drawn from one on its element until something restyles it, and clearing a state the record no longer holds
+   restyles nothing (seen in Chrome 2026-11-29); so each is forced again and then cleared. A node gone from the page
+   holds nothing. Tested by test-cdp.mjs. */
+export async function releaseStates(tab) {
+  const held = HELD.get(tab);
+  HELD.delete(tab);
+  if (!held || !held.size) return;
+  await tab.send('DOM.getDocument', { depth: 0 }); // (node ids are pushed only once the document is requested)
+  const { nodeIds } = await tab.send('DOM.pushNodesByBackendIdsToFrontend', { backendNodeIds: [...held.keys()] });
+  for (const [i, classes] of [...held.values()].entries()) {
+    if (!nodeIds[i]) continue;
+    await tab.send('CSS.forcePseudoState', { nodeId: nodeIds[i], forcedPseudoClasses: classes });
+    await tab.send('CSS.forcePseudoState', { nodeId: nodeIds[i], forcedPseudoClasses: [] });
+  }
 }
 
 /* The page's size in CSS pixels, at scale 1 — as narrow as a phone frame,

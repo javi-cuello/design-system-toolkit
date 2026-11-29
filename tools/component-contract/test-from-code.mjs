@@ -1749,11 +1749,13 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const tab = await attach(await newPage(browser.endpoint));
       await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
       await call(tab, () => { const s = document.createElement('section'); s.append(window.R.card({ shown: true })); document.getElementById('stage').replaceChildren(s); });
-      // (each node the page is asked to force, recorded: the placed element's alone)
-      const forced = new Set(), send = tab.send.bind(tab);
-      tab.send = (method, params) => { if (method === 'CSS.forcePseudoState' && (params.forcedPseudoClasses || []).length) forced.add(params.nodeId); return send(method, params); };
+      // (each element the page is asked to force, recorded by its backend id, which outlives a refetch of the document:
+      // the placed element's alone, which releasing forces once more before it clears it, shared/cdp.mjs releaseStates)
+      const asked = [], send = tab.send.bind(tab);
+      tab.send = (method, params) => { if (method === 'CSS.forcePseudoState' && (params.forcedPseudoClasses || []).length) asked.push(send('DOM.describeNode', { nodeId: params.nodeId }).then((r) => r.node.backendNodeId)); return send(method, params); };
       const seen = await drawnAsSeen(tab, [{ id: 'link', selector: sel, pseudo: 'hover' }]);
       tab.send = send;
+      const forced = new Set(await Promise.all(asked));
       ok('a placed component\'s drawn pointer value is asked with it forced alone, never its holder with it', seen.length === 1 && forced.size === 1, JSON.stringify([seen, forced.size]));
       // 2026-11-29: a finite animation still running 3 s after the state is forced fails the read, never measured mid-way
       // (the error was swallowed and the look read as it stood); an endless one is no wait

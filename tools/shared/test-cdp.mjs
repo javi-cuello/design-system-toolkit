@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSy
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { launch, pageTarget, newPage, attach, navigate, viewport, media, screenshot, call, waitFor, pool, paintReady, findChrome, forceState } from './cdp.mjs';
+import { launch, pageTarget, newPage, attach, navigate, viewport, media, screenshot, call, waitFor, pool, paintReady, findChrome, forceState, releaseStates } from './cdp.mjs';
 
 // launch() reaps first: a "toolkit Chrome" whose parent is gone (here node run under the name chrome, orphaned by its shell) is
 // killed and its profile removed before another browser is added. Before the Chrome skip: it needs no Chrome.
@@ -145,9 +145,24 @@ try {
   await tab.send('DOM.getDocument', { depth: 0 });
   const stale = await tab.evaluate(`[document.querySelector('#fs:hover') === null, getComputedStyle(document.querySelector('#fs')).color]`);
   ok('a state let go by fetching the document again no longer matches, but a style drawn from it stays until restyled', drawn === 'rgb(255, 0, 0)' && stale[0] && stale[1] === 'rgb(255, 0, 0)');
+  // releaseStates lets go for real: a rule keyed on an ancestor outside the stage, forced and drawn, computes unforced,
+  // released at once or after the document was fetched again
+  await tab.evaluate(`document.body.insertAdjacentHTML('beforeend', '<style>#ro #rt { color: rgb(0, 0, 0) } #ro:hover #rt { color: rgb(255, 0, 0) }</style><div id="ro"><main id="rs"><b id="rt">t</b></main></div>')`);
+  const colour = () => tab.evaluate(`getComputedStyle(document.querySelector('#rt')).color`);
+  const released = [];
+  for (const refetch of [false, true]) {
+    await within(5000, forceState(tab, [{ selector: '#rt', pseudo: 'hover' }]), 'forceState to release');
+    const forced = await colour();
+    if (refetch) await tab.send('DOM.getDocument', { depth: 0 });
+    await within(5000, releaseStates(tab), 'releaseStates');
+    released.push([forced, await colour(), await tab.evaluate(`document.querySelector('#ro:hover') === null`)]);
+  }
+  ok('releaseStates lets go of what forceState held: an ancestor\'s rule computes unforced, released at once or after a refetch', released.every(([f, c, gone]) => f === 'rgb(255, 0, 0)' && c === 'rgb(0, 0, 0)' && gone), JSON.stringify(released));
 
+  await within(5000, forceState(tab, [{ selector: '#rt', pseudo: 'hover' }]), 'forceState before navigating');
   await within(10_000, navigate(tab, `${SITE}/late`), 'navigate load, late fetch');
   const atLoad = await tab.evaluate('window.done === true');
+  ok('releaseStates after the page that held the states is gone has nothing to let go, and says nothing', (await within(5000, releaseStates(tab).then(() => 'ok', (e) => e.message), 'releaseStates after navigating')) === 'ok');
   await within(10_000, navigate(tab, `${SITE}/late`, { until: 'networkIdle' }), 'navigate networkIdle');
   ok('navigate to networkIdle waits for what the page fetches after load', !atLoad && await tab.evaluate('window.done === true'));
 

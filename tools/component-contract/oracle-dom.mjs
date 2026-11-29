@@ -32,7 +32,7 @@ import { TOLERANCE } from './geometry.mjs';
 import { near } from '../parity/schema.mjs';
 import { CLEARED } from './rules.mjs';
 import { WEIGHTS } from '../parity/values.mjs';
-import { launch, pool, navigate, call, waitFor, media, forceState, screenshot } from '../shared/cdp.mjs';
+import { launch, pool, navigate, call, waitFor, media, forceState, releaseStates, screenshot } from '../shared/cdp.mjs';
 
 const req = createRequire(import.meta.url);
 
@@ -484,7 +484,7 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
       const chains = chainsOf(c, expand(c, { ...variantDefaults(c), ...combo }), mainOf);
       const sv = variantOf(c, (spec || {}).variants, combo), stored = sv ? boxesOf(sv) : null;
       const { args, pseudo } = argsFor(c, library, combo);
-      await tab.send('DOM.getDocument', { depth: 0 });
+      await releaseStates(tab);
       const ok = await call(tab, ([f, a, stage]) => {
         const s = document.createElement('section'); s.style.cssText = stage;
         try { s.append(window.R[f](a)); } catch (e) { return String(e && e.message || e); }
@@ -548,7 +548,7 @@ async function pixelsOf({ c, tab, tag, library, pixels }) {
     if (!url) { out.push({ variant: v.name, error: 'Figma rendered no image' }); continue; }
     const png = Buffer.from(await (await fetch(url)).arrayBuffer()), theirs = decodePng(png);
     const { args, pseudo } = argsFor(c, library, comboOfVariant(c, v.name));
-    await tab.send('DOM.getDocument', { depth: 0 });
+    await releaseStates(tab);
     // (in a box as wide as Figma's image, as the variant's frame is: a root that fills its container fills that)
     await call(tab, ([f, a, w]) => { const s = document.createElement('section'); s.style.cssText = `display:flow-root;inline-size:${w}px;padding:0;background:transparent`; s.append(window.R[f](a)); document.getElementById('stage').replaceChildren(s); document.documentElement.style.background = document.body.style.background = 'transparent'; document.body.style.margin = '0'; return true; }, [c.folder, args, theirs.w]);
     if (pseudo.length) await forceState(tab, pseudo.map((p) => ({ selector: `#stage ${tag}`, pseudo: p })));
