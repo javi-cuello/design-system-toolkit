@@ -1132,10 +1132,13 @@ export async function readSelf(where, label, only, second = false, { changed = f
     execFile('node', [path.join(HERE, 'from-code.mjs'), '--project', label, folder, ...(browser ? [] : [second ? '--second' : '--self'])], { encoding: 'utf8', maxBuffer: 64 << 20 }, (e, stdout, stderr) => {
       const ok = !e, out = ok ? stdout : `${stdout || ''}${stderr || ''}`;
       // its own summary line, else the last line that is not a stack frame (what went wrong)
-      const lines = out.trim().split('\n').reverse(), last = lines.find((l) => l.startsWith(`${folder}:`)) || lines.find((l) => !/^\s+at /.test(l) && /\w{3}/.test(l)) || '';
+      const lines = out.trim().split('\n').reverse();
+      // (a refusal's kind from whichever line says it, the last first, and that line is the one shown: it need not be the
+      // output's last)
+      const said = !ok && e.code === 3 ? lines.find((l) => /\[refused: [^\]]+\]\s*$/.test(l)) : null;
+      const kind = !ok && e.code === 3 ? (said ? said.match(/\[refused: ([^\]]+)\]\s*$/)[1] : 'no kind said') : null;
+      const last = said || lines.find((l) => l.startsWith(`${folder}:`)) || lines.find((l) => !/^\s+at /.test(l) && /\w{3}/.test(l)) || '';
       console.log(`${folder}: ${ok ? last.split(' — ')[0] : `not read — ${last}`}`);
-      // (its kind from whichever line says it, the last first: a refusal's line need not be the output's last)
-      const kind = !ok && e.code === 3 ? (lines.map((l) => l.match(/\[refused: ([^\]]+)\]\s*$/)).find(Boolean) || [])[1] || 'no kind said' : null;
       outcomes.push(kind);
       if (ok) {
         fails = 0;
@@ -1150,11 +1153,12 @@ export async function readSelf(where, label, only, second = false, { changed = f
         // (on the browser leg a component its code cannot be read for as mapped, from-code's refusal, exit 3, is a finding
         // said beside it, never a broken run: no story named for it, a story that draws none of it)
         // (on any leg: the self leg's text in faces the project does not serve is one too)
-        if (!kind && ++fails >= 3 && !stopped) { stopped = true; console.log('three failures in a row: stopped'); }
+        // (and it breaks a row of failures: three in a row means three broken runs one after another)
+        if (kind) fails = 0;
+        else if (++fails >= 3 && !stopped) { stopped = true; console.log('three failures in a row: stopped'); }
         // (one that cannot open the project, its host or its build, exit 2, counts: that is the run broken)
         // (refusals never stop the run, however many share a reason: each is a finding about its component, fonts
         // included, which are per component; a build that is not the library's is said by from-code as exit 2)
-
       }
       done();
     });

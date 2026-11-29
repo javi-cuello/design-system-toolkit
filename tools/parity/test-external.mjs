@@ -377,9 +377,11 @@ ok('a code value one token holds is that token; several, the tie listed whole, n
   const paired = effectiveProps({ props: { tone: { type: 'enum', figma: 'Tone', values: ['quiet', 'loud'], default: 'quiet' } } }, { tone: { code: 'variant' } }, api, story);
   ok('a pair same-as.mjs wrote ({ code }) is the arg an enum\'s values are joined against', JSON.stringify(paired.tone) === '{"arg":"variant","values":{"quiet":"quiet"},"skip":["loud"],"unsaid":{"loud":"no-option"}}');
   const flag = { props: { open: { type: 'boolean', figma: 'Open', default: false }, title: { type: 'string', figma: 'Title' } } };
-  ok('a boolean pair same-as.mjs wrote ({ code }) drives that prop where the story has it, as a join by rule does; one the story lacks is compared, not driven; a text pair is held at its default',
+  ok('a boolean pair same-as.mjs wrote ({ code }) drives that prop where the story has it as a flag; one the story lacks, or offers as a select, is compared, not driven; a text pair is held at its default',
     effectiveProps(flag, { open: { code: 'expanded' } }, { expanded: {} }, { expanded: { control: 'boolean' } }).open === 'expanded'
     && JSON.stringify(effectiveProps(flag, { open: { code: 'expanded' } }, { expanded: {} }, {}).open) === '{"code":"expanded","fixed":false}'
+    && JSON.stringify(effectiveProps(flag, { open: { code: 'expanded' } }, { expanded: {} }, { expanded: { control: 'select', options: ['yes', 'no'] } }).open) === '{"code":"expanded","fixed":false}'
+    && effectiveProps(flag, { open: { code: 'expanded' } }, { expanded: {} }, { expanded: { type: { name: 'boolean' }, control: { type: 'boolean' } } }).open === 'expanded'
     && JSON.stringify(effectiveProps(flag, { title: { code: 'heading' } }, { heading: {} }, { heading: {} }).title) === '{"code":"heading"}');
   const held = effectiveProps({ props: { size: { type: 'enum', figma: 'Size', values: ['huge', 'large'], default: 'huge' } } }, {}, api, story);
   ok('an enum whose default no option says is held at the story\'s own, and says so', held.size.code === 'size' && /no option says its default, huge/.test(held.size.held));

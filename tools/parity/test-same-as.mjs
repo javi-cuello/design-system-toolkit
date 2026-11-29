@@ -42,6 +42,9 @@ try {
   { const all = JSON.parse(fs.readFileSync(mappings, 'utf8')); all.chip.props.Size = { arg: 'scale', values: { md: 'medium' } }; fs.writeFileSync(mappings, JSON.stringify(all)); }
   ok('a pair over an arg the mapping already drives is refused, naming that arg, and nothing is written',
     /Size already drives scale/.test(sameAs('acme', 'chip', 'Size', 'dimension', 'y').refused || '') && JSON.stringify(read().props.Size) === '{"arg":"scale","values":{"md":"medium"}}');
+  { const all = JSON.parse(fs.readFileSync(mappings, 'utf8')); all.chip.axes = { Tone: { Info: { kind: 'primary' }, Muted: { skip: 'not drawn' } } }; fs.writeFileSync(mappings, JSON.stringify(all)); }
+  ok('a pair over an axis whose options drive an arg is refused, naming that arg, and nothing is written',
+    /Tone already drives kind in chip's mapping \(its axes\)/.test(sameAs('acme', 'chip', 'Tone', 'variant', 'y').refused || '') && read().props.Tone.code === 'variant' && read().why.Tone === 'the code calls the tone its variant');
   ok('a component with no mapping is refused', /not one of/.test(sameAs('acme', 'badge', 'Size', 'x', 'y').refused));
 } finally {
   if (before === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = before;

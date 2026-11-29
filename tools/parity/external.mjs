@@ -683,7 +683,9 @@ export function effectiveProps(contract, overrides, api, story, fw = {}) {
       out[k] = !skip.length && p.values.every((v) => String(values[v]) === String(v)) ? arg : { arg, values, ...(skip.length && { skip }), ...(Object.keys(unsaid).length && { unsaid }) };
       continue;
     }
-    out[k] = s && p.type === 'boolean' ? arg : { code: arg, fixed: at };
+    // (a flag drives a boolean only where the code's prop is one too: a select of the same name is compared, not driven)
+    const flag = s && !Array.isArray(s.options) && (s.type === 'boolean' || (s.type && s.type.name === 'boolean') || s.control === 'boolean' || (s.control && s.control.type === 'boolean') || typeof s.default === 'boolean');
+    out[k] = p.type === 'boolean' && (paired ? flag : s) ? arg : { code: arg, fixed: at };
   }
   return out;
 }
@@ -1206,7 +1208,8 @@ export async function openLibrary(label, { rebuild = false } = {}) {
     const held = (() => { try { return fs.readdirSync(where.paths.components).filter((f) => fs.existsSync(path.join(where.paths.components, f, 'contract.json'))); } catch { return []; } })();
     const folders = [...new Set([...Object.keys(names), ...project.targets.map((t) => t.folder), ...held])];
     const met = (f) => (components[f] && components[f].story) || !/^no story title/.test(findStory((names[f] || {}).name || f, entries).refused || '');
-    if (folders.length && !folders.some(met)) fail(`${label}: no component's name meets any story title in ${out}: the build is not this library's, or the mapping must name each storyId`);
+    // (over two components or more: one alone whose title is not found is that component's finding)
+    if (folders.length >= 2 && !folders.some(met)) fail(`${label}: no component's name meets any story title in ${out}: the build is not this library's, or the mapping must name each storyId`);
     return (stories = entries);
   };
   const entryOf = (folder) => {
