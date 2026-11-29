@@ -1095,17 +1095,17 @@ function librarySettingsFor(componentsDir, projectsDir) {
 
 /**
  * The token build's settings for the project a repo's snapshot.config.json names: its tokens library's entry in the
- * context document's audit-settings, merged over the house's (flatSettings), as { variableOverStyle, modes, doc }; {} with no
+ * context document's audit-settings, merged over the house's (flatSettings), as { variableOverStyle, modes, breakpointGroup, doc }; {} with no
  * context document or no tokens library. variableOverStyle is the project's ruling that a variable wins over a colour
  * style of its name whose value disagrees (tools/tokens/build.mjs drops the style and lists it); modes how each
- * collection's modes switch on a page (build-tokens.mjs switchesOf).
+ * collection's modes switch on a page (build-tokens.mjs switchesOf); breakpointGroup where its breakpoints are (bpAt).
  */
 function tokenSettings(label, projectsDir) {
   const w = label ? layout(projectsDir || null, label) : null;
   if (!w || w.error || !w.doc || !fs.existsSync(w.doc)) return {};
   // (read as every audit reads the document, auditContext: one parse of the settings, the house's under them)
   const lib = auditContext(w.doc).tokenLibrary;
-  return lib ? { variableOverStyle: lib.variableOverStyle === true, ...(lib.modes && { modes: lib.modes }), doc: w.doc } : {};
+  return lib ? { variableOverStyle: lib.variableOverStyle === true, ...(lib.modes && { modes: lib.modes }), ...(lib.breakpointGroup && { breakpointGroup: lib.breakpointGroup }), doc: w.doc } : {};
 }
 
 /** The rulings log of a context document, newest last. */

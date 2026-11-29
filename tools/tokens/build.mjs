@@ -93,7 +93,7 @@ export async function tokenBuild(repo, { check = false, quiet = false } = {}) {
       ({ snapshot, dropped } = stylesUnderVariables(read, sharedNames(discover(dtcg)).kept));
       if (dropped.length) built = writeDtcg(snapshot, dtcg);
     }
-    files = await buildTokens(SD, { tokens: dtcg, out: P.styles, write: false, modes: ruled.modes });
+    files = await buildTokens(SD, { tokens: dtcg, out: P.styles, write: false, modes: ruled.modes, breakpointGroup: ruled.breakpointGroup });
     // (the copies the build wrote once, by the build's own reading of the files: listed whole below)
     shared = sharedNames(discover(dtcg));
     if (!check) {

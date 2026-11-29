@@ -321,6 +321,7 @@
       "ratiosGrid": "the documentation component a contrast matrix is drawn in, matched by name on the Foundations pages (figma-contrast-matrix)",
       "local": "variable collections the file keeps for itself (layout values one file needs), outside the system: no Foundations page, no findings (project)",
       "variableOverStyle": "true where the project ruled that a variable wins over a colour style of the same name whose value disagrees: the token build drops the style and lists it with both values; absent, it refuses the pair, code-standard rule 52 (project)",
+      "breakpointGroup": "where the breakpoint widths are, by Figma names: `{ collection, group }` (that group in that collection, the group in any collection, or the whole collection); absent, a `Breakpoint` group or a collection named for breakpoints is taken by its name and the build says it guessed (tools/tokens/build-tokens.mjs bpAt; project)",
       "modes": "how each multi-mode collection's modes switch on a page, by Figma collection name: `colorScheme` ({ light, dark }: the mode the system's colour scheme picks when nothing is chosen) or `breakpoints` ({ mode: breakpoint name, the base mode null }); a collection with neither switches by its attribute only. Absent for a collection, a Light/Dark or Mobile/Tablet/Desktop one is read by those names and the build says it guessed (tools/tokens/build-tokens.mjs switchesOf; project)"
     },
     "components": {

@@ -127,11 +127,17 @@ export function sharedNames(collections) {
   return { kept, dropped };
 }
 const refName = (ref, kept) => nameIn(String(ref).replace(/^\{|\}$/g, '').split('.'), kept);
-// A breakpoint is named for one, a `Breakpoint/<name>` variable or any variable
-// in a collection named for breakpoints; its Sass name is what follows either.
-const bpAt = (path) => (path[1] === 'breakpoint' ? 2 : /(^|-)breakpoints?$/.test(path[0]) ? 1 : 0);
+// Where the breakpoints are is the project's (audit-settings tokens.breakpointGroup, `{ collection, group }` by Figma
+// names: the group in that collection, the group in any, or the whole collection); unsaid, a `Breakpoint/<name>`
+// variable or any variable in a collection named for breakpoints, by name: a guess, which the build says. Its Sass
+// name is what follows the group.
+const bpAt = (path, where = null) => {
+  if (!where) return path[1] === 'breakpoint' ? 2 : /(^|-)breakpoints?$/.test(path[0]) ? 1 : 0;
+  const c = where.collection && MODES.slug(where.collection), g = where.group && MODES.slug(where.group);
+  return c && path[0] !== c ? 0 : g ? (path[1] === g ? 2 : 0) : c ? 1 : 0;
+};
 /** A token path's Sass breakpoint name (`$md`, less the `$`), or null: by the name alone. */
-export const breakpointName = (path) => (bpAt(path) ? path.slice(bpAt(path)).filter((x) => x !== '$root' && x !== ROOT_SD).join('-') : null);
+export const breakpointName = (path, where = null) => (bpAt(path, where) ? path.slice(bpAt(path, where)).filter((x) => x !== '$root' && x !== ROOT_SD).join('-') : null);
 /** A token's Sass breakpoint name, or null, from its path and its value in each of its collection's modes. The name
  *  alone is not enough: a breakpoint is one width a media query reads at build time, so it is a literal length and
  *  the same in every mode (a query reads neither a mode nor a var(); knowledge/code/tokens.md, "a mode carries no
@@ -140,9 +146,9 @@ export const breakpointName = (path) => (bpAt(path) ? path.slice(bpAt(path)).fil
  *  name, they were written as `NaNrem` from an alias, or as a width from a font weight, and the properties they
  *  should have been were never written. An alias is not followed: a breakpoint aliasing another token is written as
  *  a property. */
-export const breakpointOf = (path, values) => {
-  const name = breakpointName(path);
-  if (!name || !values.length || (bpAt(path) === 1 && values.length > 1)) return null;
+export const breakpointOf = (path, values, where = null) => {
+  const name = breakpointName(path, where);
+  if (!name || !values.length || (bpAt(path, where) === 1 && values.length > 1)) return null;
   const at = values.map(px);
   return at.every((n) => Number.isFinite(n) && n === at[0]) ? name : null;
 };
@@ -375,14 +381,14 @@ const TRANSFORMS = (SD) => [
  * Build `out/_tokens.scss`, `_breakpoints.scss`, `_text-styles.scss` from a
  * folder of DTCG files. Returns the file map; writes unless `write: false`.
  */
-export async function buildTokens(SD, { tokens, out, write = true, modes = {}, banner = 'Generated from the Figma snapshot by the toolkit token build. Do not edit: change Figma, snapshot, and this regenerates.' }) {
+export async function buildTokens(SD, { tokens, out, write = true, modes = {}, breakpointGroup = null, banner = 'Generated from the Figma snapshot by the toolkit token build. Do not edit: change Figma, snapshot, and this regenerates.' }) {
   register(SD);
   const collections = discover(tokens);
   const shared = sharedNames(collections);
-  return build(SD, collections, shared, { tokens, out, write, banner, modes });
+  return build(SD, collections, shared, { tokens, out, write, banner, modes, breakpointGroup });
 }
 
-async function build(SD, collections, { kept, dropped }, { tokens, out, write, banner, modes }) {
+async function build(SD, collections, { kept, dropped }, { tokens, out, write, banner, modes, breakpointGroup: where }) {
   const { single, axes } = axesOf(collections);
   const switches = new Map(axes.map((a) => [a, switchesOf(a, modes)]));
   // An axis's base (:root) is its collection's default mode in Figma, which the export's resolver records as the
@@ -416,12 +422,13 @@ async function build(SD, collections, { kept, dropped }, { tokens, out, write, b
   for (const [, c] of collections) {
     // one value per mode of the collection, a mode that lacks the token holding undefined (no length)
     const values = new Map(), files = [...c.modes.values()];
-    files.forEach((f, i) => { for (const [path, t] of tokensOf(read(f))) if (bpAt(path)) { const k = path.join('.'); if (!values.has(k)) values.set(k, Array(files.length).fill(undefined)); values.get(k)[i] = t.$value; } });
+    files.forEach((f, i) => { for (const [path, t] of tokensOf(read(f))) if (bpAt(path, where)) { const k = path.join('.'); if (!values.has(k)) values.set(k, Array(files.length).fill(undefined)); values.get(k)[i] = t.$value; } });
     for (const [k, vs] of values) {
-      const name = breakpointOf(k.split('.'), vs);
+      const name = breakpointOf(k.split('.'), vs, where);
       if (name) { breakpoints[name] = px(vs[0]); bpPaths.add(k); }
     }
   }
+  if (!where && bpPaths.size) console.warn(`tokens: ${[...bpPaths].join(', ')}: guessed to be breakpoints by their names; say where they are in the context document's audit-settings tokens.breakpointGroup`);
   // (a `Breakpoint` token beside `Breakpoint/md` names no breakpoint: a Sass name of nothing is not written)
   // (a Style Dictionary path, asFile below, first called once it is defined)
   const isBreakpoint = (path) => bpPaths.has(asFile(path.join('.')));
