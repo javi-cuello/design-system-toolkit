@@ -2607,17 +2607,18 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
   }
 }
 // a compared library's enums under the design's names and values, as the mapping joins them; what no join reached
-// listed, and every value not rendered said, so the round trip neither counts nor guesses it
-{ const design = { props: { size: { type: 'enum', figma: 'Size', values: ['large', 'medium', 'expressive'], default: 'large' }, style: { type: 'enum', figma: 'Style', values: ['primary', 'danger-primary'], default: 'primary' },
+// listed; the person's skips said apart from the values the code was never driven to, which eval counts
+{ const design = { props: { size: { type: 'enum', figma: 'Size', values: ['large', 'medium', 'huge', 'tiny'], default: 'large' }, tone: { type: 'enum', figma: 'Tone', values: ['muted', 'loud'], default: 'muted' },
     showLabel: { type: 'boolean', figma: 'Show label', default: true }, state: { type: 'enum', figma: 'State', role: 'interaction', values: ['enabled', 'hover', 'disabled'], default: 'enabled' }, label: { type: 'string', figma: 'Label' } } };
-  const reading = { props: { size: { type: 'enum', code: 'size', values: ['sm', 'md', 'lg'], default: 'lg' }, kind: { type: 'enum', code: 'kind', values: ['primary', 'danger'], default: 'primary' }, state: { type: 'enum', role: 'interaction', values: ['rest', 'hover'], default: 'rest' } },
-    variants: [{ when: { size: 'md' }, set: {} }, { when: { kind: 'danger', size: 'sm' }, set: {} }] };
-  const joins = { size: { arg: 'size', values: { large: 'lg', medium: 'md' }, skip: ['expressive'] }, style: { arg: 'kind', values: { primary: 'primary', 'danger-primary': 'danger' } }, showLabel: { fixed: true, missing: true }, state: { pseudo: { hover: 'hover' }, skip: ['disabled'] } };
+  const reading = { props: { size: { type: 'enum', code: 'size', values: ['sm', 'md', 'lg'], default: 'lg' }, variant: { type: 'enum', code: 'variant', values: ['muted', 'strong'], default: 'muted' }, state: { type: 'enum', role: 'interaction', values: ['rest', 'hover'], default: 'rest' } },
+    variants: [{ when: { size: 'md' }, set: {} }, { when: { variant: 'strong', size: 'sm' }, set: {} }] };
+  const joins = { size: { arg: 'size', values: { large: 'lg', medium: 'md' }, skip: ['huge', 'tiny'] }, tone: { arg: 'variant', values: { muted: 'muted', loud: 'strong' } }, showLabel: { fixed: true, missing: true }, state: { pseudo: { hover: 'hover' }, skip: ['disabled'] } };
   joinedValues(reading, design.props, joins);
   ok('joinedValues: each joined enum takes the design\'s name and values, in its prop and every variant; a code value no design value meets stays the code\'s',
     reading.props.size.figma === 'Size' && JSON.stringify(reading.props.size.values) === '["sm","medium","large"]' && reading.props.size.default === 'large'
-    && reading.props.kind.figma === 'Style' && JSON.stringify(reading.variants.map((v) => v.when)) === '[{"size":"medium"},{"kind":"danger-primary","size":"sm"}]', JSON.stringify(reading));
-  const said = joinsOf(design, joins, reading, { derived: true });
-  ok('joinsOf: an axis no code prop does the job of is listed; the values no combination renders are said by prop, the states not forced among them; text is no axis',
-    JSON.stringify(said.unmatched) === '["Show label"]' && JSON.stringify(said.skipped) === '{"size":["expressive"],"showLabel":[false],"state":["disabled"]}' && said.derived === true && !('unsaid' in said), JSON.stringify(said)); }
+    && reading.props.variant.figma === 'Tone' && JSON.stringify(reading.variants.map((v) => v.when)) === '[{"size":"medium"},{"variant":"loud","size":"sm"}]', JSON.stringify(reading));
+  const said = joinsOf(design, joins, reading, { derived: true, story: 'kit-badge--default', found: 'found by name: Kit/Badge, its default story', props: { size: { skip: ['tiny'] } } });
+  ok('joinsOf: an axis no code prop does the job of is listed; the person\'s skips apart from the values never driven to (a state not forced among them); text is no axis; how the story was found kept',
+    JSON.stringify(said.unmatched) === '["Show label"]' && JSON.stringify(said.skipped) === '{"size":["tiny"]}' && JSON.stringify(said.unoffered) === '{"size":["huge"],"showLabel":[false],"state":["disabled"]}'
+    && said.derived === true && /Kit\/Badge/.test(said.story.found), JSON.stringify(said)); }
 console.log(`${n}/${n} passed`);

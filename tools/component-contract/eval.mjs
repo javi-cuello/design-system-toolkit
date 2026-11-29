@@ -628,6 +628,10 @@ const drawnMoved = (was, today) => {
 export const skippedAsInvalid = (contract, skipped) => (!skipped || !Object.keys(skipped).length ? contract
   : { ...contract, invalid: [...(contract.invalid || []), ...Object.entries(skipped).flatMap(([k, vs]) => vs.map((v) => ({ [k]: v })))] });
 
+/* A row for each design value a reading from code was not driven to (from-code joinsOf `unoffered`, { prop: [values] }):
+   the design draws it and the code was never shown at it, so it is a difference. Tested by test-eval.mjs. */
+export const unofferedRows = (contract, unoffered) => Object.entries(unoffered || {}).flatMap(([k, vs]) => vs.map((v) => ({ at: `props.${k}`, library: v, drawn: null, unoffered: true })));
+
 export function measure(where, only = [], now = {}) {
   const home = where.projectDir;
   const readings = path.join(home, 'parity', 'from-code');
@@ -640,6 +644,8 @@ export function measure(where, only = [], now = {}) {
   // whose last read failed is stale with what it said, the file being an older reading's)
   const unchecked = (leg) => ((leg === 'self' || leg === 'second') && now.selfUnchecked ? `its inputs could not be checked today (${now.selfUnchecked})` : null);
   const stale = (leg, folder, contract) => { const t = (taken[leg] || {})[folder]; return !t ? 'taken before readings were fingerprinted' : t.failed ? `its last read failed (${t.failed}): this one is older` : unchecked(leg) ? unchecked(leg) : t.kept ? 'kept from an earlier drawing (an import went unanswered)' : t.hash !== hashOf(contract) ? 'its contract changed since' : leg === 'self' ? moved(t, now.inputs && now.inputs[folder]) : leg === 'figma' ? drawnMoved(t.drawnFrom, now.figma && now.figma[folder]) : null; };
+  // a reading from code of another pinned build than today's (its tag or its stories), or of none recorded, is stale
+  const builtMoved = (was) => (!now.built ? null : !was ? 'taken before its build was recorded' : was.tag !== now.built.tag ? `read from the build of ${was.tag}, ${now.built.tag} pinned now` : was.index !== now.built.index ? 'its build\'s stories changed since' : null);
   // a reading from code taken under another Chrome major, or before its Chrome was recorded, is stale
   const browserMoved = (was) => (!now.chrome ? null : !was ? 'taken before its Chrome was recorded' : was !== now.chrome ? `taken under Chrome ${was}, ${now.chrome} installed now` : null);
   // a self or second reading read from other inputs than today's, or under another Chrome major, is stale too
@@ -677,12 +683,16 @@ export function measure(where, only = [], now = {}) {
     // from-code fingerprints a reading from code with the contract it read against (`of`)
     // (the icons a project's code draws open, read from its reading (openedIn): there a glyph's box stays, elsewhere it
     // goes whole, to-figma's glyph; the self legs' markup draws open what foreignOpened lists)
-    // the values the reading did not render (its mapping's skips, an axis no join reached: from-code joinsOf) are
-    // combinations not drawn, as the library's own invalid ones are: never counted as rows, and said
-    else { const lib = skippedAsInvalid(contract, code.skipped), r = roundTrip(lib, code.asFigma, { mains, layoutUnit: true, opened: openedIn(code.asFigma, library) });
-      const st = failedCode ? `its last read failed (${failedCode}): this one is older` : !code.of ? 'taken before readings were fingerprinted' : code.of !== hashOf(contract) ? 'its contract changed since' : browserMoved(code.chrome);
+    // the values the reading did not render are combinations it cannot compare: the person's skips, each with its why,
+    // uncounted and said (the component then the same only apart from them); a value the code was not driven to (no
+    // option says it, no join reached its axis, a state not forced: from-code joinsOf `unoffered`) one row each, a
+    // difference, never a combination quietly not drawn
+    else { const lib = skippedAsInvalid(contract, { ...(code.skipped || {}), ...Object.fromEntries(Object.entries(code.unoffered || {}).map(([k, vs]) => [k, [...((code.skipped || {})[k] || []), ...vs]])) });
+      const r0 = roundTrip(lib, code.asFigma, { mains, layoutUnit: true, opened: openedIn(code.asFigma, library) });
+      const r = { ...r0, rows: [...r0.rows, ...unofferedRows(contract, code.unoffered)] };
+      const st = failedCode ? `its last read failed (${failedCode}): this one is older` : !code.of ? 'taken before readings were fingerprinted' : code.of !== hashOf(contract) ? 'its contract changed since' : builtMoved(code.built) || browserMoved(code.chrome);
       legs.browser[folder] = { rows: r.rows, ...tagsOf(code), combinations: r.combinations, ...predicted(code), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }),
-        ...(lib !== contract && { skippedCombinations: (r.invalid || 0) - (roundTrip(contract, code.asFigma, { limit: 0 }).invalid || 0) }),
+        ...(Object.keys(code.skipped || {}).length && { skippedCombinations: (roundTrip(skippedAsInvalid(contract, code.skipped), code.asFigma, { limit: 0 }).invalid || 0) - (roundTrip(contract, code.asFigma, { limit: 0 }).invalid || 0) }),
         ...((code.unmatched || []).length && { unmatched: code.unmatched }) }; }
     const own = read(path.join(selfDir, `${folder}.json`));
     const failedSelf = ((taken.self || {})[folder] || {}).failed, olderSelf = own && own.asFigma && olderCode('self', folder);
@@ -712,7 +722,9 @@ export function measure(where, only = [], now = {}) {
 /* A reading the same, one definition on every leg: measured, no row, no row left to code (what code is left to say is
    not shown the same), no combination predicted instead of read, none cut, and nothing it was not compared on (a Figma
    reading with no geometry). */
-export const isSame = (x) => !!x.rows && !x.rows.length && !x.lacks && !(x.left && x.left.length) && !x.predicted && !x.cut;
+export const isSame = (x) => !!x.rows && !x.rows.length && !x.lacks && !(x.left && x.left.length) && !x.predicted && !x.cut && !x.skippedCombinations;
+/* The same but for the combinations the person's mapping skips, each with its why: said beside, never counted the same. */
+export const isSameApartFromSkipped = (x) => !!x.skippedCombinations && isSame({ ...x, skippedCombinations: 0 });
 /* The same strictly: the same, and no field taken from the design (from-code's `assisted`), so every field was compared.
    A reading not tagged (taken before the tags; the Figma leg, whose drawer's copies are not tagged yet) is not known
    strictly, so never strictly the same. */
@@ -854,7 +866,7 @@ export function report(label, { legs }, fields, byCause) {
     for (const [c, x] of m) if (x.cut) console.log(`  ${c}: ${x.cut} combination(s) past the first ${x.combinations} not compared`);
     // (the code leg's combinations its mapping did not render, never rows; the design axes no code prop was joined to)
     const sk = m.filter(([, x]) => x.skippedCombinations), un = m.filter(([, x]) => x.unmatched);
-    if (sk.length) console.log(`  ${sk.reduce((a, [, x]) => a + x.skippedCombinations, 0)} combination(s) not rendered by the mapping, not counted (${sk.length} component(s))`);
+    if (sk.length) console.log(`  ${m.filter(([, x]) => isSameApartFromSkipped(x)).length} the same apart from ${sk.reduce((a, [, x]) => a + x.skippedCombinations, 0)} combination(s) the mapping skips with why (${sk.length} component(s) skip some)`);
     for (const [c, x] of un) console.log(`  ${c}: no code prop joined to ${x.unmatched.join(', ')}`);
     if (byCause) for (const [c, k, n] of m.flatMap(([c, x]) => Object.entries(causes(x.rows, x.combinations)).map(([k, n]) => [c, k, n])).sort((a, b) => b[2] - a[2])) console.log(`  ${String(n).padStart(4)}  ${c}: ${k}`);
     if (!fields) continue;
@@ -1121,9 +1133,10 @@ export async function readSelf(where, label, only, second = false, { changed = f
         process.exitCode = 1;
         // (said in taken, so measure reports it rather than an older reading's file as current)
         noteTaken(where.projectDir, leg, folder, second ? ((() => { try { return JSON.parse(firstOf(folder)).asFigma; } catch { return null; } })() || contract) : contract, false, { failed: last.slice(0, 300) || 'no output' });
-        // (on the browser leg a component its code cannot be read for as mapped, from-code's refusal, exit 2, is a finding
+        // (on the browser leg a component its code cannot be read for as mapped, from-code's refusal, exit 3, is a finding
         // said beside it, never a broken run: no story named for it, a story that draws none of it)
-        if (!(browser && e.code === 2) && ++fails >= 3 && !stopped) { stopped = true; console.log('three failures in a row: stopped'); }
+        if (!(browser && e.code === 3) && ++fails >= 3 && !stopped) { stopped = true; console.log('three failures in a row: stopped'); }
+        // (one that cannot open the project, its host or its build, exit 2, counts: that is the run broken)
       }
       done();
     });
@@ -1323,6 +1336,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (second) { await readSelf(where, label, argv, true, opts); process.exit(); }
   // what a self reading is read from today, so one read from other inputs or under another Chrome is said stale
   const today = await todayOf(label, where, panel ? argv : []);
+  // (the build a compared library's code is read from, pinned on disk: a reading of another is stale)
+  { const host = ((libraryOf(label).lib || {}).code || {}).parity?.host;
+    if (host && host.dir) { const { tag, index } = (await import('../parity/project.mjs')).pinnedBuild(host, where.doc); today.built = { tag, index }; } }
   const m = measure(where, panel ? argv : [], today);
   report(label, m, fields, byCause);
   // (its own process: mutate.mjs imports this module, which is still running here). Under --check a kind caught under

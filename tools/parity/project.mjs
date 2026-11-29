@@ -248,7 +248,9 @@ const HOSTS = {
     // a library compared, not governed, is measured at its components' own size and in the tier it renders
     // a compared library is built here, into the project's home, or read from a build pinned on disk (`dir`, a static
     // build of one tagged checkout, served by the run): never an address someone else serves, which redeploys under it
-    ...(config.compared ? [(H.build && H.build.run) || H.dir ? null : 'parity.host.build.run, or parity.host.dir (a static build of the library on disk): a library compared is built by the run or read from a pinned build, never an address that redeploys'] : [
+    ...(config.compared ? [(H.build && H.build.run) || H.dir ? null : 'parity.host.build.run, or parity.host.dir (a static build of the library on disk): a library compared is built by the run or read from a pinned build, never an address that redeploys',
+      H.dir && !H.tag ? 'parity.host.tag (the tag of the checkout the build in parity.host.dir was made from, which its .parity-tag stamp says)' : null] : [
+      H.dir ? 'parity.host.dir is for a library compared: a governed one names parity.host.base or parity.host.build.run' : null,
       H.frameGlobal ? null : 'parity.host.frameGlobal (the global a story reads its frame size from)',
       config.paths && config.paths.storybook && config.paths.storybook.themeGlobal ? null : 'paths.storybook.themeGlobal (the global a story reads its tier from)',
     ]),
@@ -384,6 +386,17 @@ export function libraryOf(label) {
   return { libKey: libKey || null, lib: lib || {} };
 }
 
+/* A Storybook build pinned on disk (`host.dir`, relative to the context document that names it): its folder, the tag its
+   project says it was built from (`host.tag`), the tag its own stamp says (`.parity-tag` in the folder, written by whoever
+   built it), and a hash of its index.json, the stories it holds. A reading records `{ tag, index }`; one of another
+   build is stale (eval.mjs), and the session refuses a folder whose stamp is not the tag. Tested by test-project.mjs. */
+export const pinnedDir = (host, doc) => path.resolve(path.dirname(doc), require('../snapshot/projects.cjs').expand(host.dir));
+export function pinnedBuild(host, doc) {
+  const dir = pinnedDir(host, doc), read = (f) => { try { return fs.readFileSync(path.join(dir, f)); } catch { return null; } };
+  const index = read('index.json'), stamp = read('.parity-tag');
+  return { dir, tag: host.tag, stamp: stamp && String(stamp).trim(), index: index && require('node:crypto').createHash('sha1').update(index).digest('hex').slice(0, 16) };
+}
+
 export function parityMode(label) {
   const projects = require('../snapshot/projects.cjs');
   const where = projects.layout(null, label);
@@ -436,7 +449,7 @@ export async function loadParity(label, { self = false } = {}) {
   }
   return {
     mode: 'compared', label, where, lib, libKey, repo: projects.expand(lib.code.repo), config, parity: P, paths: where.paths, limits: projects.interfaceLimits(label),
-    storybookOut: P.host.dir ? projects.expand(P.host.dir) : where.storybook, snapshot: readJson(where.paths.tokens, null), specs, targets, orphans, file,
+    storybookOut: P.host.dir ? pinnedDir(P.host, where.doc) : where.storybook, snapshot: readJson(where.paths.tokens, null), specs, targets, orphans, file,
   };
 }
 

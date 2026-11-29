@@ -335,30 +335,40 @@ ok('a box-shadow that adds a ring to an effect style lists that style as a whole
   ok('…any other is every element the design draws there missing', kc === 'missing' && c.seen.root.missing === 1 && c.seen.label.missing === 1 && !c.stopped.length); }
 ok('a code value one token holds is that token; several, the tie listed whole, never the first taken', JSON.stringify(gotTokenOf(['A'])) === '{"gotToken":"A"}' && JSON.stringify(gotTokenOf(['A', 'B'])) === '{"gotTie":["A","B"]}' && JSON.stringify(gotTokenOf([])) === '{}');
 // a derived mapping: a design enum's values joined to a story's options by their words, a size by its short form; what
-// no option says is listed, never guessed
-{ const j = valueJoin(['primary', 'danger-tertiary', 'danger-primary', 'extra-large', 'medium'], ['primary', 'danger--tertiary', 'danger', 'xl', 'md']);
+// no option says, or two say, is listed, never guessed
+{ const j = valueJoin(['muted', 'tone-bold', 'loud', 'extra-large', 'medium'], ['muted', 'tone--bold', 'quiet', 'xl', 'md']);
   ok('valueJoin: the same words in any punctuation, a size word to its short form, the rest unmatched',
-    JSON.stringify(j.values) === '{"primary":"primary","danger-tertiary":"danger--tertiary","extra-large":"xl","medium":"md"}' && JSON.stringify(j.unmatched) === '["danger-primary"]'); }
-{ const entries = Object.fromEntries(['components-tag--read-only', 'components-tag--dismissible', 'components-textarea--default', 'components-fluid-components-fluidtextarea--default', 'components-dropdown--default', 'components-multiselect--default', 'components-notifications-inline--default']
-    .map((id) => [id, { type: 'story', id, title: { tag: 'Components/Tag', textarea: 'Components/TextArea', 'fluid-components-fluidtextarea': 'Components/Fluid Components/FluidTextArea', dropdown: 'Components/Dropdown', multiselect: 'Components/MultiSelect', 'notifications-inline': 'Components/Notifications/Inline' }[id.slice(11).split('--')[0]] }]));
-  ok('findStory: the parts left over name the story; two parts run together first; the last part before the first; a folder left out; none, never the nearest',
-    findStory('Tag - Read-only', entries) === 'components-tag--read-only' && findStory('Text area - Fluid', entries) === 'components-fluid-components-fluidtextarea--default'
-    && findStory('Text area', entries) === 'components-textarea--default' && findStory('Dropdown - Multi-select - Default', entries) === 'components-multiselect--default'
-    && findStory('Forms/Notification - Inline', entries) === 'components-notifications-inline--default' && findStory('Accordion item', entries) === null); }
-{ const contract = { props: { style: { type: 'enum', figma: 'Style', values: ['primary', 'ghost', 'danger-primary'], default: 'primary' }, size: { type: 'enum', figma: 'Size', values: ['large', 'medium', 'expressive'], default: 'large' },
-    flush: { type: 'boolean', figma: 'Flush', default: false }, showLabel: { type: 'boolean', figma: 'Show label', default: true }, tone: { type: 'enum', figma: 'Tone', values: ['a', 'b'], default: 'a' } } };
-  const story = { kind: { options: ['primary', 'ghost', 'danger'] }, size: { options: ['md', 'lg'] }, isFlush: { control: 'boolean' }, hue: { options: ['a', 'b', 'c'] } };
+    JSON.stringify(j.values) === '{"muted":"muted","tone-bold":"tone--bold","extra-large":"xl","medium":"md"}' && JSON.stringify(j.unmatched) === '["loud"]');
+  ok('valueJoin: a value two options say, and two values claiming one option, are listed, never the first taken',
+    JSON.stringify(valueJoin(['soft'], ['soft', 'SOFT']).unmatched) === '["soft"]' && JSON.stringify(valueJoin(['tone-a', 'tone a'], ['tone--a']).unmatched) === '["tone-a","tone a"]'); }
+{ const story = (title, name) => { const id = `${title.toLowerCase().replace(/\//g, '-').replace(/ /g, '')}--${name}`; return [id, { type: 'story', id, title }]; };
+  const entries = Object.fromEntries([story('Kit/Panel', 'default'), story('Kit/Panel', 'compact'), story('Kit/Badge', 'default'), story('Kit/Badge', 'dot'), story('Kit/Card', 'wide'),
+    story('Kit/Note', 'default'), story('Kit/NoteList', 'default'), story('Kit/Old/Chip', 'default'), story('Kit/New/Chip', 'default')]);
+  const how = findStory('Panel - Compact', entries), def = findStory('Forms/Badge', entries);
+  ok('findStory: the parts left over name the story, none left the default, a folder left out, and how it was found said',
+    how.id === 'kit-panel--compact' && /Kit\/Panel, its story for compact/.test(how.how) && def.id === 'kit-badge--default' && /its default story/.test(def.how));
+  const why = (n) => findStory(n, entries).refused || '';
+  ok('findStory refuses rather than guess: no title; more than one candidate (Note, NoteList); one key under two titles; parts left over no story is named for; no default',
+    /no story title/.test(why('Accordion item')) && /more than one title/.test(why('Note - List')) && /more than one title \(Kit\/Old\/Chip, Kit\/New\/Chip\)/.test(why('Chip'))
+    && /no one story named for tall/.test(why('Badge - Tall')) && /Kit\/Card has no default story/.test(why('Card')) && !('id' in findStory('Card', entries))); }
+{ const contract = { props: { tone: { type: 'enum', figma: 'Tone', values: ['muted', 'quiet', 'loud'], default: 'muted' }, size: { type: 'enum', figma: 'Size', values: ['large', 'medium', 'huge'], default: 'large' },
+    open: { type: 'boolean', figma: 'Open', default: false }, showLabel: { type: 'boolean', figma: 'Show label', default: true }, shade: { type: 'enum', figma: 'Shade', values: ['a', 'b'], default: 'a' },
+    width: { type: 'enum', figma: 'Width', values: ['x', 'y'], default: 'x' } } };
+  const story = { variant: { options: ['muted', 'quiet', 'strong'] }, size: { options: ['md', 'lg'] }, isOpen: { control: 'boolean' }, hue: { options: ['a', 'b', 'c'] }, w1: { options: ['x', 'y'] }, w2: { options: ['x', 'y'] } };
   const api = Object.fromEntries(Object.keys(story).map((k) => [k, {}]));
   const derived = effectiveProps(contract, {}, api, story);
   ok('effectiveProps derives a join by name with its values by words, a flag asked as a question, an enum by its values alone; the unmatched listed as missing and skipped',
-    JSON.stringify(derived.size) === '{"arg":"size","values":{"large":"lg","medium":"md"},"skip":["expressive"]}' && derived.flush === 'isFlush' && derived.tone === 'hue'
-    && derived.showLabel.missing === true && derived.style.missing === true);
-  const excepted = effectiveProps(contract, { style: { arg: 'kind', values: { 'danger-primary': 'danger' } } }, api, story);
+    JSON.stringify(derived.size) === '{"arg":"size","values":{"large":"lg","medium":"md"},"skip":["huge"]}' && derived.open === 'isOpen' && derived.shade === 'hue'
+    && derived.showLabel.missing === true && derived.tone.missing === true);
+  ok('two args that each say every value are as unknown as none: the prop is listed missing, never the first', derived.width.missing === true);
+  ok('joinProp: two code props of the design prop\'s name are as unknown as none', joinProp('Open', { type: 'boolean' }, { isOpen: {}, hasOpen: {} }) === null && joinProp('Size', { type: 'enum', values: ['s'] }, { size: {} }) === 'size');
+  const excepted = effectiveProps(contract, { tone: { arg: 'variant', values: { loud: 'strong' } } }, api, story);
   ok('a hand exception names only what differs (an arg, a value no word joins, a skip); every other value is still joined by its words; a flag drawing an enum is theirs as written',
-    JSON.stringify(excepted.style) === '{"arg":"kind","values":{"primary":"primary","ghost":"ghost","danger-primary":"danger"}}'
-    && JSON.stringify(effectiveProps(contract, { size: { skip: ['medium'] } }, api, story).size) === '{"arg":"size","values":{"large":"lg","medium":"md"},"skip":["medium","expressive"]}'
-    && JSON.stringify(effectiveProps(contract, { tone: { arg: 'flag', values: { a: false, b: true } } }, { ...api, flag: {} }, { ...story, flag: { control: 'boolean' } }).tone) === '{"arg":"flag","values":{"a":false,"b":true}}'); }
-ok('an exception owes its why: each override with none is named; an axis of skips already says why',
-  JSON.stringify(exceptionsUnsaid({ storyId: 's', axes: { Style: { 'Danger primary': { kind: 'danger' } }, Type: { 'Icon only': { skip: 'another story' } } }, layers: {}, why: { storyId: 'its name meets no title' } })) === '["Style","layers"]'
-  && exceptionsUnsaid({ axes: { Style: { A: { kind: 'a' } } }, why: { Style: 'the code says danger for Danger primary' } }).length === 0);
+    JSON.stringify(excepted.tone) === '{"arg":"variant","values":{"muted":"muted","quiet":"quiet","loud":"strong"}}'
+    && JSON.stringify(effectiveProps(contract, { size: { skip: ['medium'] } }, api, story).size) === '{"arg":"size","values":{"large":"lg","medium":"md"},"skip":["medium","huge"]}'
+    && JSON.stringify(effectiveProps(contract, { shade: { arg: 'flag', values: { a: false, b: true } } }, { ...api, flag: {} }, { ...story, flag: { control: 'boolean' } }).shade) === '{"arg":"flag","values":{"a":false,"b":true}}'); }
+ok('an exception owes its why: every key it holds with none is named (code, fixed, a note among them); an axis of skips with reasons and layers ruled with their own why say it',
+  JSON.stringify(exceptionsUnsaid({ storyId: 's', axes: { Tone: { Loud: { variant: 'tone--strong' } }, Kind: { Icon: { skip: 'another story' } } }, layers: { a: '.a' }, code: 'Badge', fixed: { open: true }, note: 'see the docs', why: { storyId: 'its name meets no title' } })) === '["Tone","layers","code","fixed","note"]'
+  && exceptionsUnsaid({ axes: { Tone: { A: { variant: 'a' } } }, layers: { root: { selector: '.r', why: 'the wrapper is no part' } }, why: { Tone: 'the code calls it variant' } }).length === 0
+  && JSON.stringify(exceptionsUnsaid({ layers: { root: { selector: '.r', note: 'a note' } } })) === '["layers"]');
 console.log(`${n}/${n} passed`);

@@ -279,13 +279,19 @@ export function contractEntry(entry, b) {
   };
 }
 
-/* What a hand-written entry overrides with no reason given: its story, each prop it joins (`axes`, `props`), its layers,
-   state and page, each owed a line in its `why` (keyed so, a prop by its Figma name). An axis whose every option is a
-   skip already says why. Tested by test-external.mjs. */
+/* What a hand-written entry says with no reason given: every key it holds (its story, each prop of `axes` and `props`
+   by its Figma name, `layers`, `state`, `page`, `code`, `fixed`, `note` and the rest), each owed a line in its `why`. An
+   axis whose every option is a skip with its reason, and layers whose every ruling carries its own `why` or `skip`,
+   already say it; a note is no reason. The run refuses such a component as a finding (from-code). Tested by
+   test-external.mjs. */
 export function exceptionsUnsaid(entry) {
   const why = entry.why || {}, said = (k) => typeof why[k] === 'string' && why[k].trim();
-  const skipsOnly = (o) => Object.values(o || {}).every((r) => r && typeof r.skip === 'string' && r.skip.trim());
-  return [...(entry.storyId ? ['storyId'] : []), ...Object.entries(entry.axes || {}).filter(([, o]) => !skipsOnly(o)).map(([k]) => k), ...Object.keys(entry.props || {}), ...['layers', 'state', 'page'].filter((k) => k in entry)].filter((k) => !said(k));
+  const reason = (x) => typeof x === 'string' && !!x.trim();
+  const skipsOnly = (o) => Object.values(o || {}).every((r) => r && reason(r.skip));
+  const ruled = (layers) => Object.values(layers || {}).every((r) => r && typeof r === 'object' && (reason(r.why) || reason(r.skip)));
+  const keys = Object.keys(entry).filter((k) => k !== 'why').flatMap((k) => (k === 'axes' ? Object.entries(entry.axes || {}).filter(([, o]) => !skipsOnly(o)).map(([n]) => n)
+    : k === 'props' ? Object.keys(entry.props || {}) : k === 'layers' && ruled(entry.layers) ? [] : [k]));
+  return keys.filter((k) => !said(k));
 }
 
 /* A combination as the story's args and the pointer state to force. */
@@ -459,16 +465,18 @@ export function joinProp(name, p, api, fw = {}) {
   // a text prop joins a prop that takes text, never a flag: Error text is helperText, not error
   const fits = (k) => !(p.type === 'string' && api[k] && api[k].type === 'boolean');
   const has = (k) => k && Object.prototype.hasOwnProperty.call(api, k) && fits(k);
-  const byNorm = Object.keys(api).find((k) => norm(k) === norm(name) && fits(k));
-  if (byNorm) return byNorm;
-  // a flag the code names as a question (isFlush for Flush, hasIcon for Icon)
-  const asked = p.type === 'boolean' && Object.keys(api).find((k) => /^(is|has)[A-Z]/.test(k) && norm(k.replace(/^(is|has)/, '')) === norm(name));
-  if (asked) return asked;
+  // each rule's candidates, every one: two that fit are as unknown as none, and the prop is listed (onlyOne)
+  const rule = (test) => { const all = Object.keys(api).filter(test); return all.length ? { one: onlyOne(all) } : null; };
+  const byNorm = rule((k) => norm(k) === norm(name) && fits(k));
+  if (byNorm) return byNorm.one;
+  // a flag the code names as a question (isOpen for Open, hasIcon for Icon)
+  const asked = p.type === 'boolean' && rule((k) => /^(is|has)[A-Z]/.test(k) && norm(k.replace(/^(is|has)/, '')) === norm(name));
+  if (asked) return asked.one;
   const less = words.replace(/ text$/, '');
-  const lessHit = Object.keys(api).find((k) => norm(k) === less.replace(/ /g, '') && fits(k));
-  if (lessHit && lessHit !== name) return lessHit;
+  const lessHit = rule((k) => norm(k) === less.replace(/ /g, '') && fits(k) && k !== name);
+  if (lessHit) return lessHit.one;
   for (const k of (fw.sameJob || {})[words] || []) if (has(k)) return k;
-  if (p.type === 'enum') return Object.keys(api).find((k) => Array.isArray(api[k].values) && p.values.every((v) => api[k].values.map(String).includes(String(v)))) || null;
+  if (p.type === 'enum') return (rule((k) => Array.isArray(api[k].values) && p.values.every((v) => api[k].values.map(String).includes(String(v)))) || {}).one || null;
   return null;
 }
 
@@ -579,40 +587,50 @@ export function draftEntry(contract, argTypes, story) {
   return { draft: true, story, props };
 }
 
+/* The one of a rule's candidates, else none: two or more are as unknown as none, so the caller lists the prop rather
+   than take the first (joinProp, the join by values, valueJoin). */
+export const onlyOne = (xs) => (xs.length === 1 ? xs[0] : null);
+
 /* A design enum's values joined to the options a story offers, by their words alone: the same words in any case and
-   any punctuation (Danger tertiary: danger--tertiary), or a size said in words against its short form (Extra large:
-   xl), the house's size scale (audit-defaults optionOrder.Size). `{ values: { design value: option }, unmatched }`:
-   a value no option says is listed, never guessed. Tested by test-external.mjs. */
+   any punctuation (Tone bold: tone--bold), or a size said in words against its short form (Extra large: xl), the house's
+   size scale (audit-defaults optionOrder.Size). `{ values: { design value: option }, unmatched }`: a value no option
+   says, one two options say, and every value claiming an option another value claims too are listed, never guessed.
+   Tested by test-external.mjs. */
 const SIZE_WORDS = { '2x small': '2xs', 'extra small': 'xs', small: 'sm', medium: 'md', large: 'lg', 'extra large': 'xl', '2x large': '2xl' };
 export function valueJoin(designValues, options) {
   const word = (v) => String(v).toLowerCase().replace(/[^a-z0-9]/g, '');
   const words = (v) => String(v).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join(' ');
+  const claim = (v) => { const same = options.filter((x) => word(x) === word(v)); return same.length ? onlyOne(same) : onlyOne(options.filter((x) => word(x) === SIZE_WORDS[words(v)])); };
+  const claimed = designValues.map((v) => [v, claim(v)]);
+  const taken = (o) => claimed.filter(([, c]) => c !== null && String(c) === String(o)).length;
   const values = {}, unmatched = [];
-  for (const v of designValues) {
-    const o = options.find((x) => word(x) === word(v)) ?? options.find((x) => word(x) === SIZE_WORDS[words(v)]);
-    if (o === undefined) unmatched.push(v); else values[v] = o;
-  }
+  for (const [v, o] of claimed) if (o === null || taken(o) > 1) unmatched.push(v); else values[v] = o;
   return { values, unmatched };
 }
 
 /* A design component's story in a built Storybook's index (its `entries`), found by the words of its name: the name's
-   parts (`Text area - Fluid`, a folder left out: displayName) against a title's last segment, two parts run together
-   first (FluidTextArea), then one part from the last (MultiSelect before Dropdown), else the whole name; the parts
-   left over name the story within that title (`Tag - Read-only`: read-only), else its default, else its first. A
-   name that meets no title is none, never the nearest. Tested by test-external.mjs. */
+   parts (`Panel - Compact`, a folder left out: displayName), alone or two run together, against a title's last segment;
+   the parts left over name the story within that title (`Panel - Compact`: compact), and with none left it is the
+   title's default story. `{ id, how }`, or `{ refused }` saying why: no title meets the name, more than one candidate
+   meets one, one key ends more than one title, no story is named for the parts left over, or the title has no
+   default. Never the nearest. Tested by test-external.mjs. */
 export function findStory(figmaName, entries) {
   const titles = new Map();
-  for (const e of Object.values(entries || {})) if (e.type === 'story') { const t = storyKey(e.title.split('/').pop()); (titles.get(t) || titles.set(t, []).get(t)).push(e.id); }
-  const parts = displayName(figmaName).split(/\s+-\s+/).map(storyKey).filter(Boolean);
-  const pairs = parts.flatMap((a, i) => parts.filter((_, j) => j !== i).map((b) => [b + a, [a, b]]));
-  const singles = [...parts].reverse().map((a) => [a, [a]]);
-  for (const [key, used] of [...pairs, ...singles, [parts.join(''), parts]]) {
-    const ids = titles.get(key);
-    if (!ids) continue;
-    const rest = parts.filter((x) => !used.includes(x)).join('');
-    return ids.find((id) => rest && storyKey(id.split('--').pop()) === rest) || ids.find((id) => id.endsWith('--default')) || ids[0];
+  for (const e of Object.values(entries || {})) if (e.type === 'story') {
+    const t = storyKey(e.title.split('/').pop()), byTitle = titles.get(t) || titles.set(t, new Map()).get(t);
+    (byTitle.get(e.title) || byTitle.set(e.title, []).get(e.title)).push(e.id);
   }
-  return null;
+  const name = displayName(figmaName), parts = name.split(/\s+-\s+/).map(storyKey).filter(Boolean);
+  const candidates = [...parts.map((a) => [a, [a]]), ...parts.flatMap((a, i) => parts.filter((_, j) => j !== i).map((b) => [b + a, [a, b]]))];
+  const hits = candidates.filter(([key], i) => titles.has(key) && candidates.findIndex(([k]) => k === key) === i);
+  if (!hits.length) return { refused: `no story title is named for ${name}` };
+  if (hits.length > 1) return { refused: `${name} meets more than one title (${hits.map(([k]) => [...titles.get(k).keys()].join(', ')).join('; ')})` };
+  const [key, used] = hits[0], byTitle = titles.get(key);
+  if (byTitle.size > 1) return { refused: `${name} meets more than one title (${[...byTitle.keys()].join(', ')})` };
+  const [title, ids] = [...byTitle][0], rest = parts.filter((x) => !used.includes(x)).join('');
+  const id = rest ? onlyOne(ids.filter((x) => storyKey(x.split('--').pop()) === rest)) : onlyOne(ids.filter((x) => x.endsWith('--default')));
+  if (!id) return { refused: rest ? `${title} has no one story named for ${rest}` : `${title} has no default story` };
+  return { id, how: rest ? `found by name: ${title}, its story for ${rest}` : `found by name: ${title}, its default story` };
 }
 
 /* How each design prop is joined, compared and driven, for every component
@@ -634,8 +652,8 @@ export function effectiveProps(contract, overrides, api, story, fw = {}) {
     const at = 'default' in p && p.type !== 'string' ? p.default : undefined;
     if (p.role === 'interaction') { out[k] = { pseudo: Object.fromEntries((p.pointer || []).filter((v) => PS[v] && PS[v] !== ':focus-visible').map((v) => [v, PS[v].slice(1)])), skip: p.values.filter((v) => v !== p.default && (v === 'focus' || !(p.pointer || []).includes(v))) }; continue; }
     // (else the one enum the story offers whose options say every design value: by the values, as the name failed)
-    const byValues = p.type === 'enum' && Object.keys(story || {}).filter((a) => Array.isArray(story[a].options) && !valueJoin(p.values, story[a].options).unmatched.length);
-    const arg = (hand && hand.arg) || joinProp(p.figma || k, p, api, fw) || (byValues && byValues.length === 1 ? byValues[0] : null);
+    const byValues = p.type === 'enum' && onlyOne(Object.keys(story || {}).filter((a) => Array.isArray(story[a].options) && !valueJoin(p.values, story[a].options).unmatched.length));
+    const arg = (hand && hand.arg) || joinProp(p.figma || k, p, api, fw) || byValues || null;
     if (!arg) { out[k] = { fixed: at, missing: true }; continue; }
     const s = story && story[arg];
     // (a person's arg the story offers no options for, a flag that draws an enum's two values: theirs as written)
@@ -1145,6 +1163,7 @@ export async function openLibrary(label, { rebuild = false } = {}) {
   const textStyle = (name) => (tokens.textStyles || []).find((s) => s.name === name);
   const effectOf = (name) => (tokens.effects || []).find((e) => e.name === name);
   const out = project.storybookOut;
+  if (rebuild && P.host.dir) console.log(`--rebuild is ignored: ${label} reads a build pinned on disk (host.dir), which the run never builds`);
   if (rebuild && !P.host.dir) fs.rmSync(path.join(out, '.parity-hash'), { force: true });
   let S;
   try { S = await session(project, { app: false }); } catch (e) { fail(`${label}: ${e.message.split('\n')[0]}, so the audit and the docs site keep the last good run`); }
@@ -1153,17 +1172,23 @@ export async function openLibrary(label, { rebuild = false } = {}) {
   const show = (story, args, m) => showStory(S.PAGE, tab, story, args, m, map.mode);
   // a component's entry: the person's, else derived (its story found by its name, findStory; its props joined when its
   // story's argTypes are read, effectiveProps), so only the exceptions are written by hand, each with why
+  // each exception owes its why, and a component whose story is not found by its name alone is refused: both are
+  // findings about that component (`refusal`, from-code's exit 3), never a broken run
+  const refuse = (m) => { throw Object.assign(new Error(m), { refusal: true }); };
   const entryOf = (folder) => {
     const said = project.targets.find((t) => t.folder === folder);
-    const entry = said ? { ...components[folder], unsaid: exceptionsUnsaid(said.mapping) } : { derived: true };
-    if (entry.story) return entry;
+    if (said) { const unsaid = exceptionsUnsaid(said.mapping); if (unsaid.length) refuse(`${folder}: the mapping's exception(s) ${unsaid.join(', ')} say no why: write one for each in its \`why\``); }
+    const entry = said ? { ...components[folder] } : { derived: true };
+    if (entry.story) return { ...entry, found: 'named in the mapping' };
     let name = folder;
     try { name = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components[folder].name || folder; } catch { /* the folder's own name */ }
-    entry.story = findStory(name, JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf8')).entries);
-    if (!entry.story) fail(`${folder}: no story in ${label}'s Storybook is named for ${name}: name its storyId in the mapping, with why`);
-    return entry;
+    const found = findStory(name, JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf8')).entries);
+    if (found.refused) refuse(`${folder}: ${found.refused}: name its storyId in the mapping, with why`);
+    return { ...entry, story: found.id, found: found.how };
   };
-  return { where, ctx, lib, libKey: project.libKey, repo, dir: where.parity, map, tokens, value, textStyle, effectOf, out, page: S.PAGE, show, tab, valueOf, entryOf, close: () => S.close() };
+  // (the pinned build read, as a reading records it: its tag and its stories' hash)
+  const built = P.host.dir ? (({ tag, index }) => ({ tag, index }))((await import('./project.mjs')).pinnedBuild(P.host, where.doc)) : null;
+  return { where, ctx, lib, libKey: project.libKey, repo, dir: where.parity, map, tokens, value, textStyle, effectOf, out, page: S.PAGE, show, tab, valueOf, entryOf, built, close: () => S.close() };
 }
 
 async function main() {

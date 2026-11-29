@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveBases, expand, unrenderedOf, scopeTargets, checkFacts, loadParity } from './project.mjs';
+import { resolveBases, expand, unrenderedOf, scopeTargets, checkFacts, loadParity, pinnedBuild } from './project.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -123,8 +123,9 @@ ok('a project whose every page is a route may name the app host, and then owes t
     && checkFacts({ ...compared, parity: { ...compared.parity, tiers: ['Light', 'Dark'] } }).some((m) => /one tier/.test(m))
     && checkFacts({ ...compared, compared: false, paths: {} }).some((m) => /frameGlobal/.test(m)));
   const pinned = (host) => checkFacts({ ...compared, parity: { ...compared.parity, host: { kind: 'storybook', ...host } } });
-  ok('a library compared may be read from a build pinned on disk (host.dir), never from an address someone else serves',
-    pinned({ dir: '/some/build' }).length === 0 && pinned({ base: 'https://stories.example.org' }).some((m) => /host\.dir/.test(m)));
+  ok('a library compared may be read from a build pinned on disk (host.dir) with the tag it was built from, never from an address someone else serves; a governed one names no dir',
+    pinned({ dir: '/some/build', tag: 'v1' }).length === 0 && pinned({ dir: '/some/build' }).some((m) => /host\.tag/.test(m)) && pinned({ base: 'https://stories.example.org' }).some((m) => /host\.dir/.test(m))
+    && checkFacts({ ...compared, compared: false, paths: { storybook: { themeGlobal: 't' } }, parity: { ...compared.parity, host: { kind: 'storybook', dir: '/b', frameGlobal: 'f' } } }).some((m) => /host\.dir is for a library compared/.test(m)));
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-compared-'));
   const home = path.join(root, 'acme', 'figma-design-system');
   fs.mkdirSync(path.join(home, 'snapshot', 'components', 'chip'), { recursive: true });
@@ -140,9 +141,13 @@ ok('a project whose every page is a route may name the app host, and then owes t
     ok('a library compared is read from its context document: its code, its one tier, its mappings in the project\'s home, built where the docs site serves it',
       p.mode === 'compared' && p.repo.endsWith('/elsewhere') && p.targets.length === 1 && p.targets[0].mapping.storyId === 'chip--playground'
       && p.storybookOut === path.join(home, 'storybook') && p.lib.frameworkProfile.instance === 'Mui{Name}-root');
-    const pinnedAt = { ...settings.libraries.KEYA, code: { ...settings.libraries.KEYA.code, parity: { ...compared.parity, host: { kind: 'storybook', dir: '~/builds/sb' } } } };
+    const pinnedAt = { ...settings.libraries.KEYA, code: { ...settings.libraries.KEYA.code, parity: { ...compared.parity, host: { kind: 'storybook', dir: '~/builds/sb', tag: 'v1' } } } };
     fs.writeFileSync(path.join(home, 'design-system-context.md'), '# acme\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { KEYA: pinnedAt } }) + '\n```\n');
     ok('a pinned build is where the run reads the stories from', (await loadParity('acme')).storybookOut === path.join(os.homedir(), 'builds', 'sb'));
+    const sb = path.join(home, '..', 'sb'); fs.mkdirSync(sb); fs.writeFileSync(path.join(sb, 'index.json'), '{"v":5}'); fs.writeFileSync(path.join(sb, '.parity-tag'), 'v1\n');
+    const b = pinnedBuild({ dir: '../sb', tag: 'v1' }, path.join(home, 'design-system-context.md'));
+    ok('a relative dir is read against the context document; the build says its tag, its stamp and its stories\' hash',
+      b.dir === sb && b.tag === 'v1' && b.stamp === 'v1' && /^[0-9a-f]{16}$/.test(b.index) && pinnedBuild({ dir: '../none', tag: 'v1' }, path.join(home, 'x.md')).index === null);
     ok('a mapping for a component the snapshot does not hold is said, never measured', p.orphans.length === 1 && /gone/.test(p.orphans[0]));
     // gap 2: a library whose code is compared (code.repo) sent the self leg down the compared path, which needs the
     // code's mappings; the self leg renders none of the code, so it loads with its mappings unreadable
