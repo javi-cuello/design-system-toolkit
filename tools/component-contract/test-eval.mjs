@@ -659,7 +659,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
 {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-'));
   // (the machine's measuring state, where times.json goes, in a folder of its own: TOOLKIT_LOCK_DIR, for tests)
-  const lockWas = process.env.TOOLKIT_LOCK_DIR; process.env.TOOLKIT_LOCK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-lock-'));
+  const lockWas = process.env.TOOLKIT_LOCK_DIR; const lockTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-lock-')); process.env.TOOLKIT_LOCK_DIR = lockTmp;
   for (const [f, name] of [['tag', 'Tag'], ['chip', 'Chip']]) {
     fs.mkdirSync(path.join(home, 'components', f), { recursive: true });
     fs.writeFileSync(path.join(home, 'components', f, 'contract.json'), JSON.stringify({ contract: 1, component: name, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }));
@@ -736,7 +736,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       && fs.readFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), 'utf8') === before && taken().figma.tag.kept === true, said);
     // (unanswered again when drawn again, the run fails: its exit code said, then put back for this file's own)
     ok('…and unanswered the second time too, the run exits failed', process.exitCode === 1); process.exitCode = 0; }
-  fs.rmSync(process.env.TOOLKIT_LOCK_DIR, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
+  fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true });
 }
 // strict beside assisted: a field from-code took from the design (the reading's `assisted`, rule → fields) was not
