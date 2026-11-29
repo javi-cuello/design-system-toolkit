@@ -616,6 +616,10 @@ delete globalThis.figma;
     const code = (c) => ic({ icon: { kind: 'instance', parent: 'root', component: 'Icon/house', background: c } });
     ok('an icon coloured on its glyph (Figma) and on the instance (code) is the same colour; another colour differs',
       roundTrip(figma(), code('Icon/strong')).rows.length === 0 && roundTrip(figma(), code('Icon/soft')).rows.length === 1);
+    // (and one that says the collection its colour's variable came from, snapshot 0.96.0: no more than its colour, as the
+    // comparison never holds a collection; a library's tag icon at its base, 2026-11-29)
+    ok('…a glyph that also says its colour\'s collection still folds into the icon',
+      roundTrip(figma({ collections: { 'Icon/strong': 'Palette' } }), code('Icon/strong')).rows.length === 0);
     ok('a glyph that overrides more than its colour (its size) is compared as it is, never folded away',
       roundTrip(figma({ width: 16.67 }), figma({ width: 20 })).rows.length === 1 && roundTrip(figma({ width: 16.67 }), code('Icon/strong')).rows.length > 0);
     // (2026-11-27, review: a glyph scaled with its icon both ways keeps its box, derive's ownGlyph, the icon drawn open:

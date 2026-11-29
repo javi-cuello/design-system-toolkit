@@ -123,8 +123,9 @@ export function placedOf(library, e) {
   return named && keyMatches(named.figma && named.figma.key, e.key) ? named : null;
 }
 /* The fields a glyph says nothing but its colour by (an icon's one vector): rules.mjs heldGlyph, to-figma glyph.
+   `collections`, the collection its colour's variable came from (snapshot 0.96.0), is that colour's name and no more.
    Held here, as this module imports nothing (the contract editor's page loads it alone); rules.mjs re-exports it. */
-export const GLYPH_WORDS = new Set(['kind', 'parent', 'name', 'order', 'background', 'fillStyle', 'opacity']);
+export const GLYPH_WORDS = new Set(['kind', 'parent', 'name', 'order', 'background', 'fillStyle', 'opacity', 'collections']);
 /* A glyph that says nothing but its colour and place: GLYPH_WORDS, and its box (its size, its scale, its point) where it
    scales with its icon both ways, as derive keeps it (ownGlyph) for the icon drawn open to say as a share. The one test
    rules.mjs heldGlyph and bareGlyph, to-figma's glyph fold and from-code's designSetsColour share. */
