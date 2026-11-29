@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import zlib from 'node:zlib';
+import { fontsAnswered } from '../parity/hosts.mjs';
 import { fileURLToPath } from 'node:url';
 import { toElement, toParity, DOM } from './to-markup.mjs';
 import { sheetAndGaps, missingSaid, BASE } from './to-code.mjs';
@@ -278,10 +279,12 @@ export function fontNames(buf) {
    drawing its .notdef (tofu) for a character it lacks. Runs on the page as it stands, a forced state held. Takes the
    tab (cdp.mjs attach) and the faces served (projectFaces). Tested by test-faces.mjs. */
 export async function facesMissing(tab, sel, faces) {
-  // (layout brought up to date, a forced state's included, and the faces it asks for loaded: one still loading draws
-  // the fallback meanwhile)
-  const loading = await tab.evaluate(`(() => { void document.documentElement.offsetHeight; return Promise.race([document.fonts.ready.then(() => null), new Promise((r) => setTimeout(r, 5000))]).then((done) => { void document.documentElement.offsetHeight; return done === null ? null : [...document.fonts].filter((f) => f.status === 'loading').map((f) => f.family); }); })()`);
-  if (loading) throw new Error(`faces still loading after 5 s, so what draws the text is not known: ${loading.join(', ') || 'none named by document.fonts'}`);
+  // (the faces the page asks for loaded, as every read waits for them (parity/hosts.mjs fontsAnswered: one still loading
+  // after 5 s stops the read, as it would draw the fallback meanwhile), and layout brought up to date, a forced state's
+  // included)
+  await tab.evaluate('void document.documentElement.offsetHeight'); // (laid out first, so the faces its text asks for are asked)
+  await fontsAnswered(tab, `the text under ${sel}`);
+  await tab.evaluate('void document.documentElement.offsetHeight');
   const { result } = await tab.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(sel)})` });
   if (result.subtype === 'null') throw new Error(`facesMissing: nothing on the page matches ${sel}`);
   // (a node id without fetching the document again where it was fetched, which drops forced states from the browser's record, shared/cdp.mjs releaseStates)

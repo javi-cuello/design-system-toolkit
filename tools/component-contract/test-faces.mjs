@@ -176,7 +176,7 @@ else {
     // (a face whose file never arrives: its server answers nothing)
     const slow = http.createServer(() => {}); await new Promise((r) => slow.listen(0, '127.0.0.1', r));
     await call(tab, (u) => { const f = new FontFace('Synthetic Slow', `url(${u})`); document.fonts.add(f); f.load().catch(() => {}); }, `http://127.0.0.1:${slow.address().port}/slow.ttf`);
-    ok('a face still loading after 5 s is refused, named', /still loading after 5 s.*Synthetic Slow/.test(await fails(facesMissing(tab, '#stage', served))));
+    ok('a face still loading after 5 s stops the read, named', /^the text under #stage: a font \(.*Synthetic Slow.*\) was still loading after 5 s/.test(await fails(facesMissing(tab, '#stage', served))));
     slow.closeAllConnections(); slow.close();
   } finally { await browser.close(); await site.close(); }
 }
