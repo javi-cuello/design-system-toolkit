@@ -6,6 +6,9 @@ import fs from 'node:fs';
 // localeCompare's (`{ numeric: true }`); a sort callback passes none. tools/parity/parity-report.mjs keeps its own
 // unchanged-report rule, as it dates each component's verdict, not the report.
 export const compareNames = (a, b, options) => String(a).localeCompare(String(b), 'en', options);
+/* Two strings by code point, the same on every machine and locale: an order a compared or committed file holds (a
+   localeCompare with no locale follows the machine's, and ICU's collation moves between Node releases). */
+export const byCodePoint = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /* A run's report, written unless it differs from the one on disk only in what every run changes (its date, its
    seconds): those stay readable, and an unchanged result leaves the file as it was. Returns whether it wrote. */

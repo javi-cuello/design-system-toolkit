@@ -56,7 +56,7 @@ const PLACE_CSS = ['position', 'inset', 'inset-inline-start', 'inset-inline-end'
 // what a size and a layout are read from: the element's own declarations and its parent's
 const SIZING_CSS = ['display', 'flex-direction', 'flex-wrap', 'justify-content', 'align-items', 'align-self', 'justify-self', 'justify-items', 'flex', 'flex-grow', 'flex-basis', 'inline-size', 'width', 'block-size', 'height'];
 import { variantValues } from '../shared/names.js';
-import { compareNames, writeReport } from '../shared/output.mjs';
+import { compareNames, writeReport, byCodePoint } from '../shared/output.mjs';
 
 import { realpathSync } from 'node:fs';
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -368,7 +368,7 @@ export function assistsOf() {
   const by = new Map();
   const add = (rule, ...ats) => { for (const at of ats) { if (!by.has(rule)) by.set(rule, new Set()); by.get(rule).add(at); } };
   const take = (rule, reading, step) => { const was = JSON.parse(JSON.stringify(reading)); const r = step(); add(rule, ...changedPaths(was, JSON.parse(JSON.stringify(reading)))); return r; };
-  const out = () => Object.fromEntries([...by].sort(([a], [b]) => a.localeCompare(b)).map(([r, s]) => [r, [...s].sort()]));
+  const out = () => Object.fromEntries([...by].sort(([a], [b]) => byCodePoint(a, b)).map(([r, s]) => [r, [...s].sort()]));
   return { add, take, out };
 }
 
@@ -1844,6 +1844,11 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
  * governed: its mapping states every variant's args, so a combination's args
  * are read off it and nothing is guessed.
  */
+/* Every finite animation run to its end after a pointer state is forced (an endless one, a spinner's, aside): one still
+   running after 3 s fails the read, which would otherwise measure the state mid-way, by machine speed. */
+const settled = (tab, waitFor, what) => waitFor(tab, 'document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity)', { timeout: 3000 })
+  .catch((e) => { throw new Error(`${what}: an animation still ran after 3 s, so the read stopped rather than measure it mid-way (${e.message})`); });
+
 /* A pointer state forced where the mapping says that state is taken (`on`, a selector in the page), then
    held until its transitions have run: what both kinds of source do after a render. */
 async function forceAt(tab, at, also = []) {
@@ -1855,7 +1860,7 @@ async function forceAt(tab, at, also = []) {
   // (forwardedAt): real focus or hover lands inside it, so its own pseudo-class fires beside the holder's; one the page
   // does not draw here is passed over and answered as missed)
   const got = await forceState(tab, [{ selector: at.on, pseudo: at.pseudo }, ...also.map((x) => ({ ...x, optional: true }))]);
-  await waitFor(tab, 'document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity)', { timeout: 3000 }).catch(() => {});
+  await settled(tab, waitFor, `${at.pseudo} on ${at.on}`);
   return got || { missed: [] };
 }
 
@@ -1874,7 +1879,7 @@ export async function drawnAsSeen(tab, targets) {
     let after;
     try {
       await forceState(tab, [{ selector: x.selector, pseudo: x.pseudo, alone: true }]);
-      await waitFor(tab, 'document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity)', { timeout: 3000 }).catch(() => {});
+      await settled(tab, waitFor, `${x.pseudo} on ${x.selector}`);
       after = await look(x.selector);
     } finally { await tab.send('DOM.getDocument', { depth: 0 }); }
     if (after === before) out.push(x);
@@ -2156,7 +2161,8 @@ async function governedSource(project, name) {
           if (!drawn || !document.body.classList.contains('sb-show-main')) return false;
           // and what the reload's settle waits for: the fonts, and the pictures the browser is loading (a new src)
           await document.fonts.ready;
-          await Promise.race([Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((res) => { i.addEventListener('load', res, { once: true }); i.addEventListener('error', res, { once: true }); }))), new Promise((res) => setTimeout(res, 5000))]);
+          // (one still loading after 5 s fails the read, said below: measured, it would read the box by machine speed)
+          if (await Promise.race([Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((res) => { i.addEventListener('load', res, { once: true }); i.addEventListener('error', res, { once: true }); }))).then(() => false), new Promise((res) => setTimeout(() => res(true), 5000))])) return 'images';
           // a reload draws the new args at rest; a change of args starts the CSS transitions between them
           // (chip's colours read mid-way, as no token), so they are run to their end
           for (const x of document.getAnimations()) if (x instanceof CSSTransition) x.finish();
@@ -2168,6 +2174,7 @@ async function governedSource(project, name) {
           return true;
           } catch { return false; }
         }, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, v === undefined ? UNSET : v]))).catch(() => false);
+        if (ok === 'images') throw new Error(`${name}: a picture was still loading 5 s after the args changed, so the read stopped rather than measure it unloaded`);
         if (ok) return;
       }
       forced = !!(at && at.on) || reload;
@@ -2810,8 +2817,9 @@ async function main() {
       if (!viaChannel) return;
       const missing = await call(L.tab, async ([args, wait]) => {
         const p = window.__STORYBOOK_PREVIEW__;
-        // a slot not drawn before may draw at these props: Storybook's word that it drew is waited for (3 s at most)
-        const drew = new Promise((res) => { const f = () => { p.channel.off('storyRendered', f); res(); }; p.channel.on('storyRendered', f); setTimeout(res, 3000); });
+        // a slot not drawn before may draw at these props: Storybook's word that it drew is waited for, 3 s at most; none
+        // by then fails the read, never a slot taken as undrawn because the story was slow
+        const drew = new Promise((res, rej) => { const f = () => { p.channel.off('storyRendered', f); res(); }; p.channel.on('storyRendered', f); setTimeout(() => rej(new Error('Storybook did not say the story drew within 3 s of the slot args, so the read stopped')), 3000); });
         p.channel.emit('updateStoryArgs', { storyId: p.currentRender.id, updatedArgs: args });
         await drew;
         const out = () => Object.keys(args).filter((k) => !document.body.textContent.includes(args[k]));

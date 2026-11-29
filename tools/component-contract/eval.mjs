@@ -64,6 +64,7 @@ import { chromeVersion, chromeMajor } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { closureOf } from './site.mjs';
 import { fontsInstalled } from './read-cache.mjs';
+import { byCodePoint } from '../shared/output.mjs';
 export { importClosure, closureOf };
 
 const req = createRequire(import.meta.url);
@@ -703,8 +704,8 @@ export function pickPanel(all, read, n = 30) {
   const out = all.filter((c) => read.includes(c.folder)).map((c) => c.folder).sort().slice(0, n);
   for (const hidden of [false, true]) {
     const pages = new Map();
-    for (const c of all.filter((x) => !out.includes(x.folder) && !!x.hidden === hidden).sort((a, b) => h(a.folder).localeCompare(h(b.folder)))) pages.set(c.page || '', [...(pages.get(c.page || '') || []), c.folder]);
-    const order = [...pages.keys()].sort((a, b) => h(a).localeCompare(h(b)));
+    for (const c of all.filter((x) => !out.includes(x.folder) && !!x.hidden === hidden).sort((a, b) => byCodePoint(h(a.folder), h(b.folder)))) pages.set(c.page || '', [...(pages.get(c.page || '') || []), c.folder]);
+    const order = [...pages.keys()].sort((a, b) => byCodePoint(h(a), h(b)));
     for (let i = 0; out.length < n && order.some((p) => pages.get(p).length > i); i++) for (const p of order) if (out.length < n && pages.get(p)[i]) out.push(pages.get(p)[i]);
   }
   return out;
@@ -742,7 +743,7 @@ export function diff(now, accepted = {}, nowCauses = {}, accCauses = {}) {
     const both = comps.filter((c) => a[c] !== undefined && n[c] !== undefined);
     const same = (x, y) => JSON.stringify(Object.entries(x || {}).sort()) === JSON.stringify(Object.entries(y || {}).sort());
     const shifted = (c) => a[c] === n[c] && (accCauses[leg] || {})[c] && (nowCauses[leg] || {})[c] && !same(accCauses[leg][c], nowCauses[leg][c]);
-    const moved = comps.filter((c) => a[c] !== n[c] || shifted(c)).map((c) => ({ c, was: a[c], is: n[c], d: (n[c] ?? 0) - (a[c] ?? 0) })).sort((x, y) => Math.abs(y.d) - Math.abs(x.d) || x.c.localeCompare(y.c));
+    const moved = comps.filter((c) => a[c] !== n[c] || shifted(c)).map((c) => ({ c, was: a[c], is: n[c], d: (n[c] ?? 0) - (a[c] ?? 0) })).sort((x, y) => Math.abs(y.d) - Math.abs(x.d) || byCodePoint(x.c, y.c));
     const fell = moved.filter((x) => x.was !== undefined && x.is !== undefined && x.d < 0).length, rose = moved.filter((x) => x.was !== undefined && x.is !== undefined && x.d > 0).length;
     const sum = (o) => both.reduce((s, c) => s + o[c], 0);
     const newly = comps.filter((c) => a[c] === undefined).length, gone = comps.filter((c) => n[c] === undefined).length;
@@ -752,7 +753,7 @@ export function diff(now, accepted = {}, nowCauses = {}, accCauses = {}) {
       out.push(x.was === undefined ? `  ${x.c}: newly measured at ${x.is}` : x.is === undefined ? `  ${x.c}: accepted at ${x.was}, not measured now` : !x.d ? `  ${x.c}: ${x.was} → ${x.is}, its causes changed` : `  ${x.c}: ${x.was} → ${x.is} (${x.d > 0 ? '+' : ''}${x.d})`);
       const ac = (accCauses[leg] || {})[x.c], nc = (nowCauses[leg] || {})[x.c];
       if (!ac || !nc) continue;
-      for (const [k, dk] of [...new Set([...Object.keys(ac), ...Object.keys(nc)])].map((k) => [k, (nc[k] || 0) - (ac[k] || 0)]).filter(([, dk]) => dk).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1]) || p[0].localeCompare(q[0]))) out.push(`    ${dk > 0 ? '+' : ''}${dk}  ${k}`);
+      for (const [k, dk] of [...new Set([...Object.keys(ac), ...Object.keys(nc)])].map((k) => [k, (nc[k] || 0) - (ac[k] || 0)]).filter(([, dk]) => dk).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1]) || byCodePoint(p[0], q[0]))) out.push(`    ${dk > 0 ? '+' : ''}${dk}  ${k}`);
     }
   }
   return out;
@@ -767,11 +768,11 @@ export function report(label, { legs }, fields, byCause) {
     // (a component under two rules is said under each), and those read before the tags, never known strictly
     const assisted = {};
     for (const [, x] of m.filter(([, y]) => isSame(y) && y.assisted)) for (const rule of Object.keys(x.assisted || {})) assisted[rule] = (assisted[rule] || 0) + 1;
-    const byRule = Object.entries(assisted).sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0])).map(([r, k]) => `${k} assisted by ${r}`);
+    const byRule = Object.entries(assisted).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([r, k]) => `${k} assisted by ${r}`);
     const untagged = m.filter(([, x]) => x.untagged).length;
     const gaps = {};
     for (const [, x] of m) for (const r of x.left || []) gaps[r.gap] = (gaps[r.gap] || 0) + 1;
-    const byGap = Object.entries(gaps).sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0])).map(([g, k]) => `${g} ${k}`).join(', ');
+    const byGap = Object.entries(gaps).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([g, k]) => `${g} ${k}`).join(', ');
     console.log(`${label} ${leg}: ${m.filter(([, x]) => isSame(x)).length} of ${all} the same; strictly ${m.length && untagged === m.length ? 'not known' : m.filter(([, x]) => isStrict(x)).length}${byRule.length ? ` (${byRule.join(', ')})` : ''}${identifiedNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length} of ${all}; ${nc} causes, ${rows.length} differing rows${m.some(([, x]) => x.left && x.left.length) ? `; ${m.reduce((a, [, x]) => a + (x.left || []).length, 0)} rows left to code (${byGap})` : ''}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; ${old.length} stale (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
     for (const [c, x] of m) if (x.cut) console.log(`  ${c}: ${x.cut} combination(s) past the first ${x.combinations} not compared`);
     if (byCause) for (const [c, k, n] of m.flatMap(([c, x]) => Object.entries(causes(x.rows, x.combinations)).map(([k, n]) => [c, k, n])).sort((a, b) => b[2] - a[2])) console.log(`  ${String(n).padStart(4)}  ${c}: ${k}`);

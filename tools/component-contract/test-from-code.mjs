@@ -1755,6 +1755,15 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const seen = await drawnAsSeen(tab, [{ id: 'link', selector: sel, pseudo: 'hover' }]);
       tab.send = send;
       ok('a placed component\'s drawn pointer value is asked with it forced alone, never its holder with it', seen.length === 1 && forced.size === 1, JSON.stringify([seen, forced.size]));
+      // 2026-11-29: a finite animation still running 3 s after the state is forced fails the read, never measured mid-way
+      // (the error was swallowed and the look read as it stood); an endless one is no wait
+      const spin = (iterations) => call(tab, (n) => { document.getAnimations().forEach((a) => a.cancel()); document.querySelector('section').animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 10000, iterations: n === 'endless' ? Infinity : n }); }, iterations);
+      await spin(1);
+      const slow = await drawnAsSeen(tab, [{ id: 'link', selector: sel, pseudo: 'hover' }]).then(() => null, (e) => e);
+      await spin('endless');
+      const endless = await drawnAsSeen(tab, [{ id: 'link', selector: sel, pseudo: 'hover' }]).then(() => null, (e) => e);
+      ok('…an animation still running 3 s after the state is forced fails the read, naming the state', slow && /hover on .*an animation still ran after 3 s/.test(slow.message), slow && slow.message);
+      ok('…an endless one does not', endless === null || !/animation still ran/.test(endless.message), endless && endless.message);
     } finally { await browser.close(); await site.close(); }
   }
 }
