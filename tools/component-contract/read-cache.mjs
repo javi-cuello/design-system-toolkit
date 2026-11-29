@@ -3,8 +3,8 @@
  * reading is interpreted (derive.cjs, from-code's node side) re-reads every component, and none of it re-runs Chrome.
  *
  * A reading renders a combination, then asks the page questions (the walk, a computed style, an element's matched
- * rules). Each answer is kept under a chain: the page's key (pageKey: every file the page is served, the Chrome
- * version, the fonts installed, the system and the node code that drives Chrome), the render (its args, the pointer
+ * rules). Each answer is kept under a chain: the page's key (pageKey: every file the page is served, its faces among
+ * them, the Chrome major, the system, the locale and time zone pinned, and the node code that drives Chrome), the render (its args, the pointer
  * state it forces and the render's own source), and every question asked since that render, in order, each by its
  * whole text (a page function travels as its source and its arguments, the walker's sources among them). A question
  * changed anywhere misses, and so does every one after it in that combination: the page is launched (lazily: a
@@ -18,7 +18,6 @@
  * and keeps nothing (eval --twice reads so: it holds Chrome's readings to each other).
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
@@ -44,28 +43,19 @@ export function firstDiff(a, b, at = '') {
 export const cacheOff = () => /^(off|0|no|false)$/i.test(process.env.TOOLKIT_READ_CACHE || '');
 export const cacheDir = () => path.join(lockDir(), 'read-cache');
 
-/* The fonts installed here: a family the tokens name, once installed, is measured in place of the fallback. `stat`: each
-   file's size and date beside its name, so one replaced under the same name moves it too (the read cache's key). */
-export function fontsInstalled({ stat = false } = {}) {
-  const home = process.env.HOME || '';
-  const said = (f) => { if (!stat) return f; try { const s = fs.statSync(f); return `${f}\t${s.size}\t${s.mtimeMs}`; } catch { return f; } };
-  return ['/Library/Fonts', '/System/Library/Fonts', path.join(home, 'Library', 'Fonts'), '/usr/share/fonts', '/usr/local/share/fonts', path.join(home, '.fonts'), path.join(home, '.local', 'share', 'fonts')]
-    .flatMap((d) => { try { return fs.readdirSync(d, { recursive: true }).map((f) => `${d}/${f}`); } catch { return []; } }).sort().map(said).join('\n');
-}
-/* The locale and time zone the page runs under (Chrome takes its language and dates from them). */
-export const localeHere = () => ['LANG', 'LC_ALL', 'TZ'].map((k) => `${k}=${process.env[k] ?? ''}`).join(' ');
-
 /* The node code that shapes what the page answers beyond the files it is served: how Chrome is launched (its flags, the
    window), how a function is evaluated in it, how a pointer state is forced and a page navigated. The reader's
    interpretation is not among them: its questions carry their own source. */
 export const pageCodeFiles = () => [path.join(HERE, '..', 'shared', 'cdp.mjs')];
 
-/* A page's key: its served files, the Chrome it runs in (the whole version), the fonts installed, the system, the locale
-   and time zone (`env`) and the node code that drives it (`code`: pageCodeFiles' contents and whatever else the caller
-   renders with). */
-export function pageKey({ files, chrome, fonts, system, code, env = '' }) {
-  const served = Object.keys(files).sort().map((f) => `${f}\0${files[f]}`).join('\0');
-  return hash(VERSION, served, chrome, fonts, system, code, env);
+/* A page's key: its served files (a font's by its bytes), the Chrome it runs in (its major: a release within one lays
+   text out alike), the system, the locale and time zone it is pinned to (`env`) and the node code that drives it
+   (`code`: pageCodeFiles' contents and whatever else the caller renders with). No font installed here is in it: the
+   reader serves the project's faces and refuses text in any other (site.mjs facesMissing). What still reaches the page
+   from the machine is a character the served face lacks, drawn from whatever face the system finds for it. */
+export function pageKey({ files, chrome, system, code, env = '' }) {
+  const served = Object.keys(files).sort().map((f) => `${f}\0${Buffer.isBuffer(files[f]) ? hash(files[f].toString('base64')) : files[f]}`).join('\0');
+  return hash(VERSION, served, chrome, system, code, env);
 }
 
 /* The cache kept from growing: a combination not read for `days` (a hit touches its file) is removed, then every pooled

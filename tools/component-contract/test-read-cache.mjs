@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { recorder, pageKey, pageCodeFiles, cacheOff, prune, fontsInstalled } from './read-cache.mjs';
+import { recorder, pageKey, pageCodeFiles, cacheOff, prune } from './read-cache.mjs';
 import { authoredWidth } from '../parity/external.mjs';
 
 let n = 0;
@@ -109,11 +109,11 @@ const run = async (p, key, fn = walker, { args = ['#a'] } = {}) => {
   ok('a send goes to the page and nothing after it is kept', p.rendered.length === 1 && q.launched === 1);
 }
 
-// the page's key: its served files, Chrome, the fonts, the system and the node code that drives the page; never the
+// the page's key: its served files, Chrome, the system and the node code that drives the page; never the
 // reader's interpretation (derive.cjs), so a change to how a reading is interpreted keeps every answer
 {
-  const base = { files: { 'index.html': 'a' }, chrome: 'Chrome 140.0.1', fonts: 'f', system: 'darwin 1', code: 'c' };
-  ok('the page key moves with each of its inputs', ['files', 'chrome', 'fonts', 'system', 'code'].every((k) => pageKey({ ...base, [k]: k === 'files' ? { 'index.html': 'b' } : 'x' }) !== pageKey(base)) && pageKey(base) === pageKey({ ...base }));
+  const base = { files: { 'index.html': 'a' }, chrome: 140, system: 'darwin 1', code: 'c' };
+  ok('the page key moves with each of its inputs', ['files', 'chrome', 'system', 'code'].every((k) => pageKey({ ...base, [k]: k === 'files' ? { 'index.html': 'b' } : 'x' }) !== pageKey(base)) && pageKey(base) === pageKey({ ...base }));
   const files = pageCodeFiles().map((f) => path.basename(f));
   ok('the node code in the page key is the code that drives Chrome (cdp.mjs), not the reader\'s interpretation (derive.cjs, from-code.mjs)', files.includes('cdp.mjs') && !files.includes('derive.cjs') && !files.includes('from-code.mjs'));
 }
@@ -145,19 +145,12 @@ const run = async (p, key, fn = walker, { args = ['#a'] } = {}) => {
   fs.rmSync(d, { recursive: true, force: true });
 }
 
-// the key: the locale and time zone the page runs under, and each font file's size and date, not only its name
+// the key: the locale and time zone the page is pinned to, and a served face by its bytes
 {
-  const base = { files: { a: 'a' }, chrome: 'c', fonts: 'f', system: 's', code: 'k', env: 'LANG=en' };
-  ok('the page key moves with the locale and time zone', pageKey({ ...base, env: 'LANG=nl' }) !== pageKey(base));
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'read-cache-home-')), was = process.env.HOME;
-  fs.mkdirSync(path.join(home, 'Library', 'Fonts'), { recursive: true });
-  const font = path.join(home, 'Library', 'Fonts', 'X.ttf'); fs.writeFileSync(font, 'one');
-  process.env.HOME = home;
-  const a = fontsInstalled({ stat: true });
-  fs.writeFileSync(font, 'other'); const b = fontsInstalled({ stat: true });
-  fs.utimesSync(font, new Date(0), new Date(0)); const c = fontsInstalled({ stat: true });
-  process.env.HOME = was; fs.rmSync(home, { recursive: true, force: true });
-  ok('a font file replaced under the same name moves the fonts said (its size, its date)', a !== b && b !== c);
+  const base = { files: { a: 'a', 'fonts/f.woff2': Buffer.from([1, 2, 3]) }, chrome: 150, system: 's', code: 'k', env: '{"locale":"en-US"}' };
+  ok('the page key moves with the locale and time zone pinned', pageKey({ ...base, env: '{"locale":"nl-NL"}' }) !== pageKey(base));
+  ok('the page key moves with a served face\'s bytes, and holds while they do', pageKey({ ...base, files: { ...base.files, 'fonts/f.woff2': Buffer.from([1, 2, 4]) } }) !== pageKey(base)
+    && pageKey({ ...base, files: { ...base.files, 'fonts/f.woff2': Buffer.from([1, 2, 3]) } }) === pageKey(base));
 }
 
 // questions asked side by side (a reading's corners, Promise.all) go to the page one after another, in the order asked:

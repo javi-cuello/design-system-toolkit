@@ -109,12 +109,12 @@ export function drawnAll(library, { settingsOf = () => undefined, naming = ELEME
 
 /* The site's files, by path: { 'index.html', 'all.css', 'components/dom.js', 'components/<folder>/<folder>.js' }.
    Each component written under its library's settings (`settingsOf`, by folder: its state names), the house's where none. */
-export function siteFiles(library, { tokensCss = '', stylesheets = [], naming = ELEMENT, settingsOf = () => undefined, only = null } = {}) {
-  const files = { 'components/dom.js': DOM };
+export function siteFiles(library, { tokensCss = '', stylesheets = [], naming = ELEMENT, settingsOf = () => undefined, only = null, faces = { css: '', files: {} } } = {}) {
+  const files = { 'components/dom.js': DOM, ...faces.files };
   // the base the sheets assume first (to-code's BASE), then the tokens and each component's sheet; the tokens in a layer
   // of their own under the rest (code-standard rule 4), so a component's rule that re-declares a mode's tokens (a
   // pointer state's, to-code's pointerModesOf) wins over the mode's attribute, as it does in a layered project
-  let css = `${BASE}${tokensCss ? `@layer tokens {\n${tokensCss}\n}\n` : ''}\n`;
+  let css = `${BASE}${faces.css}${tokensCss ? `@layer tokens {\n${tokensCss}\n}\n` : ''}\n`;
   // each component's render function, by the name its file exports (to-markup's to say, not this file's to guess)
   const fn = {};
   // each drawn with the components it places as the project's build gives them (to-code's main), so a rule reaching inside one is written
@@ -160,15 +160,66 @@ export function reachedTokens(tokensCss, from) {
    whole sheet and carries the whole tokens rule it inherits, so the whole library's page made each about ten times
    slower than this one (2026-11-22); the reading is the same, as nothing outside the closure styles the component.
    Tested by test-from-code.mjs. */
-export function selfSiteFiles(library, folder, { tokensCss = '', settingsOf = () => undefined } = {}) {
+export function selfSiteFiles(library, folder, { tokensCss = '', settingsOf = () => undefined, faces } = {}) {
   const only = closureOf(library, [folder]);
   const bare = siteFiles(library, { settingsOf, only });
-  return siteFiles(library, { tokensCss: reachedTokens(tokensCss, Object.values(bare).join('\n')), settingsOf, only });
+  return siteFiles(library, { tokensCss: reachedTokens(tokensCss, Object.values(bare).join('\n')), settingsOf, only, faces });
+}
+
+/* The project's own faces, served to the page from the project and never from the machine (code-standard 35): every
+   @font-face rule in its stylesheets (snapshot.config.json's paths.stylesheets, where the docs site takes them too),
+   each url() read from beside its sheet and served under fonts/ by its content's hash. A local() source is refused (a
+   face of this machine's under that name), as are a remote one and Sass inside a rule, which this cannot serve as
+   written. Returns { css, files }, siteFiles' `faces`. Tested by test-faces.mjs. */
+export function projectFaces(stylesheets = []) {
+  const files = {};
+  let css = '';
+  for (const sheet of stylesheets) {
+    for (const [rule] of fs.readFileSync(sheet, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/@font-face\s*\{[^}]*\}/g)) {
+      const no = (why) => { throw new Error(`${sheet}: an @font-face ${why}: ${rule.replace(/\s+/g, ' ')}`); };
+      if (/\blocal\s*\(/i.test(rule)) no('with a local() source draws whatever this machine installed under that name; serve the file by url() alone');
+      if (/#\{|\$[\w-]/.test(rule)) no('written with Sass cannot be served as written; write it as plain CSS');
+      css += `${rule.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (_, __, u) => {
+        if (/^[a-z][\w+.-]*:/i.test(u) && !/^data:/i.test(u)) no(`names ${u}, which is not the project's to serve`);
+        if (/^data:/i.test(u)) return `url("${u}")`;
+        const file = path.resolve(path.dirname(sheet), decodeURIComponent(u.split(/[?#]/)[0]));
+        let bytes; try { bytes = fs.readFileSync(file); } catch { no(`names ${u}, which is not at ${file}`); }
+        const at = `fonts/${createHash('sha1').update(bytes).digest('hex').slice(0, 16)}${path.extname(file).toLowerCase()}`;
+        files[at] = bytes;
+        return `url("${at}")`;
+      })}\n`;
+    }
+  }
+  return { css, files };
+}
+
+/* The faces the text inside `sel` is set in that no face served to the page draws, each as `"family" weight style`: every
+   text's first family, weight and style, loaded (document.fonts.load) for its own characters. One no @font-face
+   matches (a family only the machine has, a generic one, the browser's default) or whose file did not load is named,
+   so a reading stops there and never measures a fallback. A page function: it travels as its source. Tested by
+   test-faces.mjs. */
+export async function facesMissing(sel) {
+  const want = new Map(), root = document.querySelector(sel) || document.body;
+  const take = (el, text) => {
+    if (!text.trim() || !el.getClientRects().length) return;
+    const s = getComputedStyle(el), family = s.fontFamily.split(',')[0].trim().replace(/^(["'])(.*)\1$/, '$2');
+    const key = `"${family}" ${s.fontWeight} ${s.fontStyle}`;
+    want.set(key, { family, s, text: `${(want.get(key) || {}).text || ''}${text}` });
+  };
+  for (let w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), t; (t = w.nextNode());) if (t.parentElement) take(t.parentElement, t.data);
+  for (const el of root.querySelectorAll('input, textarea')) take(el, el.value || el.placeholder || '');
+  const missing = [];
+  for (const [key, { family, s, text }] of want) {
+    const faces = await document.fonts.load(`${s.fontStyle} ${s.fontWeight} 16px "${family.replace(/["\\]/g, '\\$&')}"`, text).catch(() => []);
+    if (!faces.length || faces.some((f) => f.status !== 'loaded')) missing.push(key);
+  }
+  return missing;
 }
 
 /* Served from memory on a free local port. */
 export async function serveSite(files) {
-  const type = (p) => (p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : 'text/html');
+  const FONT = { '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf' };
+  const type = (p) => (p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : FONT[path.extname(p)] || 'text/html');
   const server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\//, '') || 'index.html';
     if (!(p in files)) { res.writeHead(404); res.end(); return; }

@@ -452,7 +452,12 @@ export function pool(endpoint, env = {}) {
       }
       const tab = await attach(await newPage(endpoint));
       if (env.timezone) await tab.send('Emulation.setTimezoneOverride', { timezoneId: env.timezone });
-      if (env.locale) await tab.send('Emulation.setLocaleOverride', { locale: env.locale });
+      // (the locale override is ICU's, Intl and dates; navigator.language and Accept-Language stay the machine's
+      // unless the user agent override says them too, with the browser's own user agent)
+      if (env.locale) {
+        await tab.send('Emulation.setLocaleOverride', { locale: env.locale });
+        await tab.send('Emulation.setUserAgentOverride', { userAgent: await tab.evaluate('navigator.userAgent'), acceptLanguage: env.locale });
+      }
       return Object.assign(tab, { reused: false });
     },
     release(tab) { if (tab && !tab.dead) free.push(tab); },

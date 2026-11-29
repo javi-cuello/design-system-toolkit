@@ -60,10 +60,9 @@ import { libraryOf } from '../parity/project.mjs';
 import { partsOf, unexposed, pointerWords, swapKeysOf } from './to-markup.mjs';
 import { expand, variantDefaults, foreignOpened, openForeign, placedOf } from './layers.mjs';
 import { sharesNeverWritten, tokenNames, pointerWordsOf, pointerModesOf, pointerWithOf, ownPointerOf, placedPseudo } from './to-code.mjs';
-import { chromeVersion, chromeMajor } from '../shared/cdp.mjs';
+import { chromeMajor } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
-import { closureOf } from './site.mjs';
-import { fontsInstalled } from './read-cache.mjs';
+import { closureOf, projectFaces } from './site.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { lockDir } from '../shared/lock.mjs';
 import { toDtcgSnapshot } from '../tokens/from-snapshot.mjs';
@@ -1010,11 +1009,11 @@ export async function selfInputs(label, where, only = []) {
   }
   // what every reading shares: the reader's code and the house settings it reads (standards/audit-settings.json: the
   // pointer states, the pseudo-classes), the base sheet, an unscoped sheet, the tokens and the project's settings, every
-  // contract (a token named by a raw value breaks its ties by the whole library's use, from-code usageIn), and the
-  // browser and system the page is measured in (its fallback font)
-  const chrome = chromeVersion();
-  // (and the fonts installed here: a family the tokens name, once installed, is measured in place of the fallback)
-  const fonts = fontsInstalled();
+  // contract (a token named by a raw value breaks its ties by the whole library's use, from-code usageIn), the
+  // project's faces (each served by its content's hash, so their rules say their bytes), and the Chrome major and
+  // system the page is measured in
+  const chrome = chromeMajor();
+  const fonts = projectFaces(where.paths.stylesheets || []).css;
   const shared = hash([readerCode(), read(path.join(HERE, '..', '..', 'standards', 'audit-settings.json')), read(path.join(HERE, '..', '..', 'standards', 'naming-preferences.json')), BASE, DOM, JSON.stringify(pseudoClasses()), fonts, ...unscoped, where.paths.styles ? read(path.join(where.paths.styles, '_tokens.scss')) : '', JSON.stringify(project.parity), JSON.stringify(project.snapshot || null), JSON.stringify(project.lib || null), JSON.stringify(Object.values(library)), chrome, `${process.platform} ${(await import('node:os')).release()}`]);
   return closureHashes(library, own, shared, only);
 }

@@ -25,14 +25,14 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { expand, variantDefaults, camel } from './layers.mjs';
-import { selfSiteFiles, serveSite } from './site.mjs';
+import { selfSiteFiles, serveSite, projectFaces, facesMissing } from './site.mjs';
 import { partSeg, entryOf } from './to-code.mjs';
 import { propsOf } from './to-markup.mjs';
 import { TOLERANCE } from './geometry.mjs';
 import { near } from '../parity/schema.mjs';
 import { CLEARED } from './rules.mjs';
 import { WEIGHTS } from '../parity/values.mjs';
-import { launch, newPage, attach, navigate, call, waitFor, media, forceState, screenshot } from '../shared/cdp.mjs';
+import { launch, pool, navigate, call, waitFor, media, forceState, screenshot } from '../shared/cdp.mjs';
 
 const req = createRequire(import.meta.url);
 
@@ -457,7 +457,7 @@ export function stageOf(c, combo = {}) {
 }
 
 /* Opens one page per component and measures every combination; returns { rows, combinations, unread, ms, error? }. */
-export async function measureComponent({ library, folder, tokensCss, settingsOf, tokens, browserEndpoint, max = Infinity, pixels = null, specOf = () => null }) {
+export async function measureComponent({ library, folder, tokensCss, settingsOf, tokens, browserEndpoint, max = Infinity, pixels = null, specOf = () => null, faces, env }) {
   const t0 = Date.now();
   const c = Object.values(library).find((x) => x.folder === folder);
   if (!c) return { error: 'no contract', rows: [], combinations: 0, unread: {}, ms: 0 };
@@ -468,8 +468,9 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
   let combos = combosOf(c);
   const total = combos.length;
   if (combos.length > max) { const step = combos.length / max; combos = Array.from({ length: max }, (_, i) => combos[Math.floor(i * step)]); }
-  const site = await serveSite(selfSiteFiles(library, folder, { tokensCss, settingsOf }));
-  const tab = await attach(await newPage(browserEndpoint));
+  const site = await serveSite(selfSiteFiles(library, folder, { tokensCss, settingsOf, faces }));
+  // (the locale and time zone pinned as the parity engine pins them, session.mjs envOf: the house's where none is said)
+  const tab = await pool(browserEndpoint, env || (await import('../parity/session.mjs')).envOf({ config: {} })).acquire();
   const rows = [], unread = {}, skipped = [], looks = [];
   try {
     await media(tab, { 'prefers-color-scheme': 'light' });
@@ -491,6 +492,9 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
         return true;
       }, [folder, args, stageOf(c, combo)]);
       if (ok !== true) { rows.push({ at: `${at}/root`, contract: 'drawn', drawn: `render threw: ${ok}`, kind: 'render failed' }); continue; }
+      // text in a face the project does not serve is a row, and the combination is not measured in the fallback
+      const unserved = await call(tab, facesMissing, '#stage');
+      if (unserved.length) { rows.push({ at: `${at}/root`, contract: 'a face the project serves', drawn: unserved.join(', '), kind: 'face not served' }); continue; }
       if (pseudo.length) {
         const sel = `#stage ${tag}`;
         const box = await call(tab, (s) => { const h = document.querySelector(s); return h && getComputedStyle(h).display === 'contents'; }, sel);
@@ -604,12 +608,13 @@ async function main(argv) {
   const store = req('../snapshot/store.cjs');
   // (the full stored spec: its variants' trees hold every layer's box)
   const fullSpec = (f) => { try { return store.readSpec(where.paths.components, f); } catch { return null; } };
+  const faces = projectFaces(where.paths.stylesheets || []), env = (await import('../parity/session.mjs')).envOf({ config: { project: label } });
   const browser = await launch({});
   const report = {};
   try {
     for (const folder of names) {
       let r;
-      try { r = await measureComponent({ library, folder, tokensCss, settingsOf, tokens, browserEndpoint: browser.endpoint, max, pixels, specOf: fullSpec }); } catch (e) { r = { error: e.message, rows: [], combinations: 0, unread: {}, ms: 0 }; }
+      try { r = await measureComponent({ library, folder, tokensCss, settingsOf, tokens, browserEndpoint: browser.endpoint, max, pixels, specOf: fullSpec, faces, env }); } catch (e) { r = { error: e.message, rows: [], combinations: 0, unread: {}, ms: 0 }; }
       report[folder] = r;
       const kinds = {}; for (const x of r.rows) kinds[x.kind] = (kinds[x.kind] || 0) + 1;
       const left = Object.values(r.unread || {}).reduce((a, b) => a + b, 0), skippedN = (r.skipped || []).length;

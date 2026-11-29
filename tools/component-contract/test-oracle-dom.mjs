@@ -5,12 +5,14 @@
 // sheet (a padding, a fill, a part hidden) each turned into its row, so the oracle is shown to see what it claims to.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { combosOf, resolver, textStyleOf, expected, compareOne, comboOfVariant, measureComponent, matches, boxesOf, variantOf, stageOf } from './oracle-dom.mjs';
 import { namer, partSeg } from './to-code.mjs';
 import { expand, variantDefaults } from './layers.mjs';
-import { ELEMENT } from './site.mjs';
+import { ELEMENT, projectFaces } from './site.mjs';
+import { face } from './fixtures/face.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { findChrome, launch } from '../shared/cdp.mjs';
 
@@ -180,9 +182,15 @@ else {
   for (const col of Object.values(tokens.collections)) for (const [name, v] of Object.entries(col.values[col.modes[0]])) vars.push(`${cssName('', name)}: ${typeof v === 'number' ? (/opacity/i.test(name) ? v : `${v}px`) : v};`);
   for (const t of tokens.textStyles) { const b = cssName('', t.name); vars.push(`${b}-font-family: ${t.family};`, `${b}-font-size: ${t.size}px;`, `${b}-font-weight: ${t.weight};`, `${b}-line-height: ${t.lineHeight}px;`, `${b}-letter-spacing: ${t.letterSpacing}px;`); }
   const tokensCss = `:root { ${vars.join(' ')} }`;
+  // a face made here under each family the sample's text styles name, served as a project's stylesheet serves it
+  const faceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oracle-faces-'));
+  const families = [...new Set(tokens.textStyles.map((t) => t.family))];
+  families.forEach((fam, i) => fs.writeFileSync(path.join(faceDir, `${i}.ttf`), face(fam, { advance: 600 })));
+  fs.writeFileSync(path.join(faceDir, 'faces.css'), families.map((fam, i) => `@font-face { font-family: ${JSON.stringify(fam)}; src: url(${i}.ttf); }`).join('\n'));
+  const faces = projectFaces([path.join(faceDir, 'faces.css')]);
   const browser = await launch({});
   try {
-    const run = (folder, extra = '') => measureComponent({ library, folder, tokensCss: tokensCss + extra, settingsOf: () => undefined, tokens, browserEndpoint: browser.endpoint });
+    const run = (folder, extra = '', served = faces) => measureComponent({ library, folder, tokensCss: tokensCss + extra, settingsOf: () => undefined, tokens, browserEndpoint: browser.endpoint, faces: served });
     const base = {};
     for (const f of folders) base[f] = await run(f);
     ok(`every sample component is measured, every combination rendered (${folders.length})`, folders.every((f) => !base[f].error && base[f].combinations > 0 && !base[f].rows.some((r) => r.kind === 'render failed')), JSON.stringify(Object.fromEntries(folders.map((f) => [f, base[f].error || base[f].rows.slice(0, 2)]))));
@@ -211,8 +219,14 @@ else {
       anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 400, height: 40 },
         dot: { kind: 'container', parent: 'root', order: 0, width: 10, height: 10 } },
       variants: [{ when: { wide: true }, set: { 'root.width': 600 } }] };
-    const roomed = await measureComponent({ library: { ...library, 'Room panel': { ...panel, folder: 'room-panel' } }, folder: 'room-panel', tokensCss, settingsOf: () => undefined, tokens, browserEndpoint: browser.endpoint });
+    const roomed = await measureComponent({ library: { ...library, 'Room panel': { ...panel, folder: 'room-panel' } }, folder: 'room-panel', tokensCss, settingsOf: () => undefined, tokens, browserEndpoint: browser.endpoint, faces });
     ok('a fixed root renders at its width in its room, and a variant\'s own width in its own room', !roomed.error && roomed.combinations === 2 && !roomed.rows.some((r) => /\/root\.(width|height)$/.test(r.at)), JSON.stringify(roomed.error || roomed.rows.slice(0, 4)));
-  } finally { await browser.close(); }
+    // with no face served for its text, every combination that draws text is one row naming the face, and none is
+    // measured in the machine's fallback
+    const text = folders.find((x) => base[x].combinations && Object.values(Object.values(library).find((c) => c.folder === x).anatomy).some((e) => e.kind === 'text'));
+    const bare = await run(text, '', { css: '', files: {} });
+    ok(`text in a face the project does not serve is a row per combination on ${text}, naming it, and nothing else is measured there`,
+      bare.rows.length > 0 && bare.rows.every((r) => r.kind === 'face not served' && /\/root$/.test(r.at) && families.some((fam) => r.drawn.includes(`"${fam}"`))), JSON.stringify(bare.rows.slice(0, 3)));
+  } finally { await browser.close(); fs.rmSync(faceDir, { recursive: true, force: true }); }
 }
 console.log(`${n} passed`);

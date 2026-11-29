@@ -523,6 +523,7 @@ tools/component-contract/test-battery.mjs                        chrome,lockdir
 tools/component-contract/test-contract-rows.mjs                  -
 tools/component-contract/test-contract.mjs                       -
 tools/component-contract/test-eval.mjs                           -
+tools/component-contract/test-faces.mjs                          chrome
 tools/component-contract/test-figma-facts.mjs                    -
 tools/component-contract/test-from-code.mjs                      chrome,lockdir
 tools/component-contract/test-geometry.mjs                       -

@@ -62,7 +62,7 @@ import { realpathSync } from 'node:fs';
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const req = createRequire(import.meta.url);
 const { expand, variantDefaults, atProps, propsAt } = req('./derive.cjs');
-import { recorder, pageKey, pageCode, fontsInstalled, localeHere, cacheOff } from './read-cache.mjs';
+import { recorder, pageKey, pageCode, cacheOff } from './read-cache.mjs';
 
 /* ---- pure parts ---- */
 
@@ -2245,8 +2245,8 @@ async function selfSource(project, name, { second = false } = {}) {
   const { rootPattern } = await import('../parity/pair.mjs');
   const { contracts } = await import('./official.mjs');
   const { propsOf } = await import('./to-markup.mjs');
-  const { selfSiteFiles, serveSite, selfMapping } = await import('./site.mjs');
-  const { launch, newPage, attach, navigate, call, waitFor, media } = await import('../shared/cdp.mjs');
+  const { selfSiteFiles, serveSite, selfMapping, projectFaces, facesMissing } = await import('./site.mjs');
+  const { launch, pool, navigate, call, waitFor, media } = await import('../shared/cdp.mjs');
   const { schemeOf } = await import('../parity/hosts.mjs');
   const { valueOf } = req('../snapshot/tokens.cjs');
   const store = req('../snapshot/store.cjs');
@@ -2326,15 +2326,17 @@ async function selfSource(project, name, { second = false } = {}) {
   const forwardTried = new Map();
   let elements;
   try { elements = G.elements(); } catch (e) { throw Object.assign(new Error(`${name}'s mapping from to-markup: ${e.message}`), { usage: true }); }
-  // the tokens as the project's token build writes them (plain custom properties); its fonts are not loaded, so text
-  // is measured in the fallback font
+  // the tokens as the project's token build writes them (plain custom properties), and the project's own faces
+  // (site.mjs projectFaces): text in any other is refused at each render, never measured in the machine's
   const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
   const tokensCss = (where.paths.styles ? read(path.join(where.paths.styles, '_tokens.scss')) : '');
   if (!tokensCss) throw Object.assign(new Error(`${project.config.project}: no _tokens.scss under paths.styles to render the tokens with`), { usage: true });
   // only the component and what it places, with only the tokens their sheets reach (site.mjs selfSiteFiles): every
   // matched-styles answer matched the whole library's sheet and carried the whole tokens rule it inherits, 85 to 93% of
   // a reading's time (a library's text field's 553 KB an answer, 31 ms to 3)
-  const files = selfSiteFiles(library, name, { tokensCss, settingsOf });
+  const files = selfSiteFiles(library, name, { tokensCss, settingsOf, faces: projectFaces(where.paths.stylesheets || []) });
+  // the locale and time zone every tab is pinned to, as the parity engine pins its own (session.mjs envOf)
+  const env = (await import('../parity/session.mjs')).envOf(project);
   // the page served and Chrome launched when a read first needs them: with the read cache, a reading whose every
   // answer is kept needs neither (read-cache.mjs)
   let site = null, browser = null, tab = null;
@@ -2342,7 +2344,7 @@ async function selfSource(project, name, { second = false } = {}) {
     if (tab) return tab;
     site = await serveSite(files);
     browser = await launch({});
-    tab = await attach(await newPage(browser.endpoint));
+    tab = await pool(browser.endpoint, env).acquire();
     // the tier's colour scheme, as the parity engine opens a page (hosts.mjs schemeOf): headless Chrome takes the
     // system's otherwise, and a Mac that turns dark at night read a library's dark tokens (a spinner's currentcolor as
     // text/subtle), and kept them in the read cache
@@ -2445,6 +2447,8 @@ async function selfSource(project, name, { second = false } = {}) {
       { const H = await import('../parity/hosts.mjs'), what = `${name} at ${JSON.stringify(args).slice(0, 120)}`; await H.fontsAnswered(tab, what); await H.imagesAnswered(tab, what);
         if (!(await H.quietUnder(tab, ['#stage']))) throw new H.ReadStopped(what, 'the stage was still changing after 3 s');
         await H.settled(tab, what); }
+      const unserved = await call(tab, facesMissing, container);
+      if (unserved.length) throw new Error(`${name}: text set in ${unserved.join(', ')}, which no face the project serves draws (an @font-face with a url() in a stylesheet snapshot.config.json's paths.stylesheets names); not measured in this machine's fallback`);
       const { missed } = await forceAt(tab, src.pseudoOf[__state], also);
       for (const { selector } of also) { const t = forwardTried.get(selector) || { tried: 0, hit: 0 }; t.tried++; if (!missed.includes(selector)) t.hit++; forwardTried.set(selector, t); }
     },
@@ -2461,9 +2465,9 @@ async function selfSource(project, name, { second = false } = {}) {
   if (cacheOff()) { src.tab = await live(); return src; }
   // the read cache (read-cache.mjs): the page's key, every render a combination of it, and every question put to the
   // page through a tab that answers from it
-  const { chromeVersion } = await import('../shared/cdp.mjs');
-  const key = pageKey({ files, chrome: chromeVersion(), fonts: fontsInstalled({ stat: true }), env: localeHere(), system: `${process.platform} ${(await import('node:os')).release()}`,
-    code: [pageCode(), serveSite.toString(), forceAt.toString(), pageReusable.toString(), src.render.toString(), comboOf.toString(), live.toString(), JSON.stringify({ name, tier, container, flag })].join('\0') });
+  const { chromeMajor } = await import('../shared/cdp.mjs');
+  const key = pageKey({ files, chrome: chromeMajor(), env: JSON.stringify(env), system: `${process.platform} ${(await import('node:os')).release()}`,
+    code: [pageCode(), serveSite.toString(), facesMissing.toString(), forceAt.toString(), pageReusable.toString(), src.render.toString(), comboOf.toString(), live.toString(), JSON.stringify({ name, tier, container, flag })].join('\0') });
   // (an element's matched styles kept once by their content: every element inherits the tokens' :root rule)
   const rec = recorder({ key, live, pool: (o) => Array.isArray(o.cssProperties) });
   const render = src.render, close = src.close;
