@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf } from './from-code.mjs';
+import { MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
 import { sharedNames, discover } from '../tokens/build-tokens.mjs';
@@ -989,6 +989,25 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     combos.every((w) => ['root', 'bar', 'tip', 'pop'].every((id) => fot(code, w, id) === undefined || fot(code, w, id) === fot(design, w, id)))
     && fot(code, { size: 'sm', open: false }, 'root') === true && fot(code, { size: 'md', open: true }, 'tip') === true && fot(code, { size: 'sm', open: true }, 'pop') === false
     && combos.every((w) => fot(code, w, 'free') === false)); }
+{ // 2026-11-29: a self leg's Style read as styleOption (style is the story's own word), joined by an arg alone where
+  // its values are the design's words (external.mjs effectiveProps since 2a2396396): the prop still takes the design's key,
+  // so stackLikeDesign finds the inline combinations and stacks them as the design does (carbon's text-input, Inline)
+  const lay = (direction, firstOnTop) => ({ direction, gap: direction === 'row' ? 8 : 0, ...(firstOnTop && { firstOnTop: true }) });
+  const design = { props: { style: { type: 'enum', values: ['default', 'inline'], default: 'default', figma: 'Style' } },
+    anatomy: { root: { kind: 'container', layout: lay('column', true) }, a: { kind: 'container', parent: 'root' }, b: { kind: 'container', parent: 'root' } },
+    variants: [{ when: { style: 'inline' }, set: { 'root.layout': lay('row', true) } }] };
+  const read = () => ({ props: { styleOption: { type: 'enum', values: ['default', 'inline'], default: 'default', code: 'styleOption' } },
+    anatomy: { root: { kind: 'container', layout: lay('column') }, a: { kind: 'container', parent: 'root' }, b: { kind: 'container', parent: 'root' } },
+    variants: [{ when: { styleOption: 'inline' }, set: { 'root.layout': lay('row') } }] });
+  const added = [], bare = joinedPropKeys(read(), design.props, { style: 'styleOption' }, { add: (k) => added.push(k) });
+  const whole = joinedPropKeys(read(), design.props, { style: { arg: 'styleOption', values: { default: 'default', inline: 'inline' } } });
+  ok('an enum joined by its arg alone (its values the design\'s words) takes the design\'s key, name and values, as one joined with its values does',
+    JSON.stringify(bare) === JSON.stringify(whole) && Object.keys(bare.props).join() === 'style' && bare.props.style.figma === 'Style' && bare.variants[0].when.style === 'inline' && added.join() === 'props.style', JSON.stringify([bare, added]));
+  stackLikeDesign(bare, design, (t) => t);
+  ok('…so its stacking follows the design\'s at the combinations its variants hold (the inline row first on top)',
+    !!(expand(bare, { style: 'inline' }).root.layout || {}).firstOnTop && !!(expand(bare, { style: 'default' }).root.layout || {}).firstOnTop, JSON.stringify(bare));
+  const bool = joinedPropKeys({ props: { open: { type: 'boolean', default: false, code: 'open' } }, anatomy: {}, variants: [] }, { expanded: { type: 'boolean', default: false, figma: 'Expanded' } }, { expanded: 'open' });
+  ok('…while a boolean joined by its arg alone is left as it was (only an enum\'s bare arg says its values)', Object.keys(bool.props).join() === 'open', JSON.stringify(bool)); }
 { // 2026-11-28: a placed instance the design stacks first on top where its component, at its props, stacks none (a
   // checkbox's toggletip): the reading keeps no layout for it (its component's), and where the page draws its children
   // apart, how they stack shows nowhere, so it is the design's; where they meet, or the override changes more, it is not

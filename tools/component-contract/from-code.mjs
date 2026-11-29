@@ -1292,6 +1292,47 @@ export function dropOwnGlyph(id, e, variants, mains) {
   }
 }
 
+/* A code prop the mapping joins to a design prop of another name (checked to Selected, chevron to Show chevron, a
+   self leg's styleOption to Style): it takes the design's key and name, and its values the design's, in the prop and every
+   variant's \`when\`; the join is the person's, not a guess. `joins` is the map's props (design key to arg, `{ arg, values }`,
+   or for an enum whose values are the same words on both sides the arg alone). Each prop joined is said through `add`, a
+   value the design has no option for through `notes`. Changes `reading` in place. Tested by test-from-code.mjs. */
+export function joinedPropKeys(reading, design, joins = {}, { notes = [], add = () => {} } = {}) {
+  for (const [fk, fp] of Object.entries(design)) {
+    // (a join the rule found with the design's values as they are is said by its arg alone, external.mjs effectiveProps:
+    // an enum's values the same words on both sides)
+    const j0 = (joins || {})[fk], j = typeof j0 === 'string' && fp.type === 'enum' ? { arg: j0, values: Object.fromEntries(fp.values.map((v) => [v, v])) } : j0;
+    if (fp.role === 'interaction' || !j || typeof j !== 'object' || !j.arg || reading.props[fk]) continue;
+    const ck = Object.keys(reading.props).filter((k) => reading.props[k].code === j.arg && !(k in design));
+    if (ck.length !== 1) continue;
+    const [k] = ck, cp = reading.props[k];
+    if (cp.type !== fp.type || (fp.type !== 'boolean' && fp.type !== 'enum')) continue;
+    // the code's value each design value draws, turned round: a code value two design values share is no join
+    const back = {};
+    // the design's default the join leaves unsaid draws at the code's own default (an avatar's Icon, graphic unset)
+    const named = Object.values(j.values || {}).map((x) => String(x === undefined ? cp.default : x));
+    const pairs = { ...(fp.default != null && !(String(fp.default) in (j.values || {})) && !named.includes(String(cp.default)) ? { [String(fp.default)]: undefined } : {}), ...(j.values || {}) };
+    for (const [dv, cv] of Object.entries(pairs)) { const key = String(cv === undefined ? cp.default : cv); if (key in back) { back[key] = null; } else back[key] = fp.type === 'boolean' ? dv === 'true' : dv; }
+    // a boolean's other value is the other one: a join naming one side names both
+    if (fp.type === 'boolean') for (const [cv, dv] of Object.entries({ ...back })) if (typeof dv === 'boolean' && !(String(cv !== 'true') in back)) back[String(cv !== 'true')] = !dv;
+    const to = (v) => (String(v) in back && back[String(v)] !== null ? back[String(v)] : undefined);
+    if (fp.type === 'boolean' && (to(true) === undefined || to(false) === undefined)) continue;
+    // an enum's code values the join names no design value for (an avatar's eight graphics, where the design draws
+    // its gold cup) are the code's alone: Figma has no option for them, so they and their variants are not drawn
+    if (fp.type === 'enum' && (to(cp.default) === undefined || !cp.values.some((v) => to(v) !== undefined && v !== cp.default))) continue;
+    const np = { ...cp, figma: fp.figma };
+    const lost = fp.type === 'enum' ? cp.values.filter((v) => to(v) === undefined) : [];
+    if (lost.length) { notes.push(`${k}: ${lost.join(', ')} ${lost.length > 1 ? 'are' : 'is'} the code's alone (the design's ${fp.figma} has no one option of its own for ${lost.length > 1 ? 'them' : 'it'}); not drawn`); reading.variants = reading.variants.filter((v) => !(k in v.when) || to(v.when[k]) !== undefined); }
+    if (fp.type === 'enum') { np.values = fp.values.filter((v) => cp.values.some((w) => to(w) === v)); np.default = to(cp.default); }
+    else if (to(cp.default) !== undefined) np.default = to(cp.default);
+    reading.props = Object.fromEntries(Object.entries(reading.props).map(([x, q]) => (x === k ? [fk, np] : [x, q])));
+    // (a borrowing once per prop joined, however many variants its rename moves)
+    add(`props.${fk}`);
+    for (const v of reading.variants) if (k in v.when) { const w = to(v.when[k]); v.when = Object.fromEntries(Object.entries(v.when).map(([x, y]) => (x === k ? [fk, w === undefined ? y : w] : [x, y]))); }
+  }
+  return reading;
+}
+
 /* An enum the mapping joins to a design enum (`joins`, design key to its arg, or `{ arg, values }` where the code spells
    a value otherwise: external.mjs effectiveProps) under the design's name and values: each code value the design value
    joined to it, in the prop and every variant's `when`, a code value no design value is joined to kept as the code's.
@@ -4232,40 +4273,8 @@ async function main() {
         boxesBy = els(boxesBy);
       };
       const kids = (o, id) => Object.entries(o).filter(([, e]) => e.parent === id);
-      // a code prop the mapping joins to a design prop of another name (checked to Selected, chevron to Show chevron)
-      // takes the design's key and name, and its values the design's: the join is the person's, not a guess
-      {
-      for (const [fk, fp] of Object.entries(figmaContract.props)) {
-        const j = ((side.map || {}).props || {})[fk];
-        if (fp.role === 'interaction' || !j || typeof j !== 'object' || !j.arg || fromCode.props[fk]) continue;
-        const ck = Object.keys(fromCode.props).filter((k) => fromCode.props[k].code === j.arg && !(k in figmaContract.props));
-        if (ck.length !== 1) continue;
-        const [k] = ck, cp = fromCode.props[k];
-        if (cp.type !== fp.type || (fp.type !== 'boolean' && fp.type !== 'enum')) continue;
-        // the code's value each design value draws, turned round: a code value two design values share is no join
-        const back = {};
-        // the design's default the join leaves unsaid draws at the code's own default (an avatar's Icon, graphic unset)
-        const named = Object.values(j.values || {}).map((x) => String(x === undefined ? cp.default : x));
-        const pairs = { ...(fp.default != null && !(String(fp.default) in (j.values || {})) && !named.includes(String(cp.default)) ? { [String(fp.default)]: undefined } : {}), ...(j.values || {}) };
-        for (const [dv, cv] of Object.entries(pairs)) { const key = String(cv === undefined ? cp.default : cv); if (key in back) { back[key] = null; } else back[key] = fp.type === 'boolean' ? dv === 'true' : dv; }
-        // a boolean's other value is the other one: a join naming one side names both
-        if (fp.type === 'boolean') for (const [cv, dv] of Object.entries({ ...back })) if (typeof dv === 'boolean' && !(String(cv !== 'true') in back)) back[String(cv !== 'true')] = !dv;
-        const to = (v) => (String(v) in back && back[String(v)] !== null ? back[String(v)] : undefined);
-        if (fp.type === 'boolean' && (to(true) === undefined || to(false) === undefined)) continue;
-        // an enum's code values the join names no design value for (an avatar's eight graphics, where the design draws
-        // its gold cup) are the code's alone: Figma has no option for them, so they and their variants are not drawn
-        if (fp.type === 'enum' && (to(cp.default) === undefined || !cp.values.some((v) => to(v) !== undefined && v !== cp.default))) continue;
-        const np = { ...cp, figma: fp.figma };
-        const lost = fp.type === 'enum' ? cp.values.filter((v) => to(v) === undefined) : [];
-        if (lost.length) { notes.push(`${k}: ${lost.join(', ')} ${lost.length > 1 ? 'are' : 'is'} the code's alone (the design's ${fp.figma} has no one option of its own for ${lost.length > 1 ? 'them' : 'it'}); not drawn`); fromCode.variants = fromCode.variants.filter((v) => !(k in v.when) || to(v.when[k]) !== undefined); }
-        if (fp.type === 'enum') { np.values = fp.values.filter((v) => cp.values.some((w) => to(w) === v)); np.default = to(cp.default); }
-        else if (to(cp.default) !== undefined) np.default = to(cp.default);
-        fromCode.props = Object.fromEntries(Object.entries(fromCode.props).map(([x, q]) => (x === k ? [fk, np] : [x, q])));
-        // (a borrowing once per prop joined, however many variants its rename moves)
-        A.add('joined-prop', `props.${fk}`);
-        for (const v of fromCode.variants) if (k in v.when) { const w = to(v.when[k]); v.when = Object.fromEntries(Object.entries(v.when).map(([x, y]) => (x === k ? [fk, w === undefined ? y : w] : [x, y]))); }
-      }
-      }
+      // a code prop the mapping joins to a design prop of another name takes the design's key, name and values (joinedPropKeys)
+      joinedPropKeys(fromCode, figmaContract.props, (side.map || {}).props, { notes, add: (k) => A.add('joined-prop', k) });
       // a code boolean that is a value of one of the design's enums (a button's Loading, which the design draws as
       // State=Loading): the enum takes the value, and the boolean goes; a combination the design cannot draw (loading
       // while hovered) goes with it. Matched by name, where the code's enum lacks the value and nothing else is named so
