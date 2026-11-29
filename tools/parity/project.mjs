@@ -244,10 +244,11 @@ export function unrenderedOf(name, mapping, variants, rendered) {
  */
 const HOSTS = {
   storybook: (H, config) => [
-    H.base || (H.build && H.build.run) ? null : 'parity.host.base or parity.host.build.run (where the built Storybook is, or how to build it)',
+    H.base || H.dir || (H.build && H.build.run) ? null : 'parity.host.base, parity.host.dir or parity.host.build.run (where the built Storybook is, or how to build it)',
     // a library compared, not governed, is measured at its components' own size and in the tier it renders
-    // a compared library is built here, into the project's home: its previews and the stamp the audit keys on
-    ...(config.compared ? [H.build && H.build.run ? null : 'parity.host.build.run (a library compared is built by the run: where it is, is not enough)'] : [
+    // a compared library is built here, into the project's home, or read from a build pinned on disk (`dir`, a static
+    // build of one tagged checkout, served by the run): never an address someone else serves, which redeploys under it
+    ...(config.compared ? [(H.build && H.build.run) || H.dir ? null : 'parity.host.build.run, or parity.host.dir (a static build of the library on disk): a library compared is built by the run or read from a pinned build, never an address that redeploys'] : [
       H.frameGlobal ? null : 'parity.host.frameGlobal (the global a story reads its frame size from)',
       config.paths && config.paths.storybook && config.paths.storybook.themeGlobal ? null : 'paths.storybook.themeGlobal (the global a story reads its tier from)',
     ]),
@@ -435,7 +436,7 @@ export async function loadParity(label, { self = false } = {}) {
   }
   return {
     mode: 'compared', label, where, lib, libKey, repo: projects.expand(lib.code.repo), config, parity: P, paths: where.paths, limits: projects.interfaceLimits(label),
-    storybookOut: where.storybook, snapshot: readJson(where.paths.tokens, null), specs, targets, orphans, file,
+    storybookOut: P.host.dir ? projects.expand(P.host.dir) : where.storybook, snapshot: readJson(where.paths.tokens, null), specs, targets, orphans, file,
   };
 }
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { inputsHash, scratch, lockfiles, measuredOf } from './session.mjs';
+import { inputsHash, scratch, lockfiles, measuredOf, session } from './session.mjs';
 
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-inputs-'));
 fs.mkdirSync(path.join(repo, 'src/a'), { recursive: true });
@@ -53,4 +53,16 @@ assert.equal(scratch('site', '/a/site', 'build'), scratch('site', '/a/site', 'bu
   assert.deepEqual(measuredOf(t, [{ status: 'measure', selector: '.x' }, { status: 'absent', selector: '.y' }, { status: 'measure', selector: 'main' }, { status: 'structural', selector: null }]), ['main', '.x'], 'given a job\'s documents, the root and what they measure');
   assert.deepEqual(measuredOf({ mapping: { root: '#screen' } }), ['#screen'], 'a screen mapped with no layers is its root'); }
 
-console.log('test-session: 17 assertions passed');
+// a compared library read from a build pinned on disk (host.dir): served as it is, never built; a folder that holds no
+// built Storybook is refused by name
+{ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-pinned-'));
+  const project = { repo: dir, config: { project: 'x' }, parity: { host: { kind: 'storybook', dir } }, storybookOut: dir };
+  await assert.rejects(session(project, { app: false, browser: false, say: () => {} }), /holds no built Storybook/, 'a folder with no index.json is refused');
+  fs.writeFileSync(path.join(dir, 'index.json'), '{"v":5,"entries":{}}');
+  const S = await session(project, { app: false, browser: false, say: () => {} });
+  try {
+    assert.deepEqual(await (await fetch(`${S.PAGE.base}/index.json`)).json(), { v: 5, entries: {} }, 'the pinned build is served from disk');
+    assert.ok(!fs.existsSync(path.join(dir, '.parity-hash')), 'and never built: no build stamp written');
+  } finally { S.close(); fs.rmSync(dir, { recursive: true, force: true }); } }
+
+console.log('test-session: 20 assertions passed');

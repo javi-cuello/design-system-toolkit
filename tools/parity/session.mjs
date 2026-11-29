@@ -191,6 +191,14 @@ export async function session(project, { page = true, app = true, browser = true
   async function storyBase() {
     const H = P.host;
     if (H.base) return H.base;
+    // a build pinned on disk (`dir`): served as it is, never built; one that is not a built Storybook is refused
+    if (H.dir) {
+      const dir = project.storybookOut;
+      if (!fs.existsSync(path.join(dir, 'index.json'))) throw new Error(`parity: host.dir ${dir} holds no built Storybook (no index.json)`);
+      const s = await serve(dir);
+      cleanup.push(() => s.close());
+      return s.base;
+    }
     if (!H.build) throw new Error('parity: the storybook host needs `host.base` or `host.build`');
     // where the build goes: the project's own folder where the loader names one (a library built
     // elsewhere is built where the docs site serves its previews), else the run's scratch
