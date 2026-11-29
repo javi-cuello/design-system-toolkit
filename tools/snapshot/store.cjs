@@ -1059,6 +1059,11 @@ function recordOf(c, known, deriveWith = {}, platform = null) {
 function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAfter, ids = [], files = [], deriveWith = {} } = {}) {
   const problems = payload.library(p);
   if (problems.length) throw new Error(`malformed library payload:\n    ${problems.slice(0, 8).join('\n    ')}`);
+  // A lookup the plugin gave up on (a library variable, a collection or a component import Figma left unanswered,
+  // its `answered`) was read as nothing: kept, its bindings would be stored unbound and its names null, and the next
+  // snapshot that is answered would read as the library changing. Refused, nothing written.
+  const unanswered = p.tokens._meta.variablesUnanswered;
+  if (unanswered) return { lines: [], refused: `${unanswered} lookup(s) of a library variable, collection or component went unanswered in Figma, so nothing was written: the snapshot would store their bindings unbound. Snapshot again once Figma has loaded the libraries the file uses.` };
   /*
    * A file has two ids and either one identifies it (snapshot-standard 2): a
    * plugin before 0.67.0 run from the UI had no `fileKey` and sent the document id; one run

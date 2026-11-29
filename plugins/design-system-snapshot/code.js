@@ -1,4 +1,4 @@
-// Design system snapshot — v0.97.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.98.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -598,20 +598,23 @@ async function paintNames(paints, all = false) {
 // Figma's AUTO line height is the font's ascender + descender rounded to whole
 // pixels. Measuring it needs a font load, which has hung in degraded sandboxes,
 // so the measure is raced against a timeout and falls back to the metric; the
-// source is recorded either way. The metric is the file's own (familyMetric),
+// source is recorded either way (`measured`, `drawn` where the font does not load
+// and a text drawn in the style gives the line, `metric`, `unmeasured`), and a
+// measure cut by the timeout says so (`lineHeightTimedOut`): its value is the
+// fallback's, which another run that measures in time would not give. The metric is the file's own (familyMetric),
 // never a table of fonts named here: one held Inter alone, and every other
 // family fell to 1.2. Where the file fixes none, it is recorded unmeasured.
 // (`font`: another library's style whose own font reads mixed gives the one its text uses)
-/** @param {TextStyle} s @param {FontName} font @returns {Promise<number | null>} */
+/** @param {TextStyle} s @param {FontName} font @returns {Promise<{ h: number | null, how: 'measured' | 'drawn' | 'timedOut' }>} */
 const measureStyle = (s, font) => new Promise((resolve) => {
-  const timer = setTimeout(() => resolve(null), 4000);
+  const timer = setTimeout(() => resolve({ h: null, how: 'timedOut' }), 4000);
   Promise.resolve().then(() => figma.loadFontAsync(font)).then(() => {
     const t = figma.createText();
     scratch().appendChild(t);
     t.fontName = font; t.fontSize = s.fontSize; t.characters = 'Hg';
     const h = t.height; t.remove();
-    clearTimeout(timer); resolve(h);
-  }).catch(() => { clearTimeout(timer); resolve(drawnIn(s)); });
+    clearTimeout(timer); resolve({ h, how: 'measured' });
+  }).catch(() => { clearTimeout(timer); resolve({ h: drawnIn(s), how: 'drawn' }); });
 });
 /* A font the run cannot load (use_figma, in Figma's cloud): the height of a one-line text already drawn in the style,
    which is the same line, set by the same metrics. Null where none is, and the metric stands. */
@@ -844,11 +847,12 @@ async function collectTokens() {
     const font = typeof s.fontName === 'object' ? s.fontName : typeof first === 'object' && first ? first : { family: undefined, style: undefined };
     // (one whose font nothing here can tell, bound to a variable this file cannot resolve, is no style a build can write)
     if (s.remote && !font.family) continue;
-    let lh, source;
+    let lh, source, cut = false;
     if (s.lineHeight.unit === 'AUTO') {
       // the facts mode writes nothing: measuring draws a text on a scratch page, and no audit check reads a line height
-      const h = typeof FACTS !== 'undefined' && FACTS ? null : await measureStyle(s, font);
-      if (h !== null) { lh = +(h / s.fontSize).toFixed(4); source = 'measured'; }
+      const m = typeof FACTS !== 'undefined' && FACTS ? { h: null, how: null } : await measureStyle(s, font), h = m.h;
+      cut = m.how === 'timedOut';
+      if (h !== null) { lh = +(h / s.fontSize).toFixed(4); source = m.how; }
       else {
         if (!metrics.has(font.family)) metrics.set(font.family, familyMetric(font.family));
         const px = autoLineAt(s.fontSize, metrics.get(font.family) || null);
@@ -859,7 +863,7 @@ async function collectTokens() {
     textStyles.push({
       // its key, as each effect's: what another file imports it by (tools/component-contract/to-figma.mjs)
       name: s.name, key: s.key, ...(s.remote && { remote: true }), family: font.family, weight: font.style, size: s.fontSize,
-      lineHeight: lh, lineHeightSource: source,
+      lineHeight: lh, lineHeightSource: source, ...(cut && { lineHeightTimedOut: true }),
       // In em, whichever unit the style uses, as the line height is: pixels
       // were sent raw beside percent as a fraction, and every reader took
       // both for em, so -0.5px read as -0.5em.
@@ -958,7 +962,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.97.0';
+const VERSION = '0.98.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1730,7 +1734,8 @@ function propLinks(roots, keys) {
  * nothing and so leaves the file as it was; only another library's key is
  * imported, once per key, and given 5 s, since a hung import would hang the
  * snapshot. A variant is named by its set. What cannot be named is null,
- * never guessed.
+ * never guessed; one whose import went unanswered is counted with the
+ * lookups given up on (`answered`), and the store refuses that snapshot.
  */
 /** @type {Map<string, string|null>} */ const prefNames = new Map();
 // the sets the last walk could not read, each with Figma's reason (a set Figma itself holds in error: conflicting
@@ -1750,10 +1755,11 @@ async function preferredName(/** @type {any} */ x) {
   if (prefNames.has(key)) return /** @type {string|null} */ (prefNames.get(key));
   let name = null;
   try {
-    const get = x && x.type === 'COMPONENT_SET' ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key);
-    let timer = null;
-    const node = /** @type {any} */ (await Promise.race([get, new Promise((r) => { timer = setTimeout(() => r(null), 5000); })]).finally(() => clearTimeout(timer)));
-    name = node ? (node.type === 'COMPONENT' && node.parent && node.parent.type === 'COMPONENT_SET' ? node.parent.name : node.name) : null;
+    // (an import Figma leaves unanswered is a lookup given up on, as a variable's: counted in `unanswered`, so the
+    // store refuses the snapshot rather than keep a null it cannot tell from a key that names nothing)
+    const node = /** @type {any} */ (await answered(() => x && x.type === 'COMPONENT_SET' ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)));
+    if (node === MISSED) unanswered++;
+    else name = node ? (node.type === 'COMPONENT' && node.parent && node.parent.type === 'COMPONENT_SET' ? node.parent.name : node.name) : null;
   } catch (e) { name = null; }
   prefNames.set(key, name);
   return name;

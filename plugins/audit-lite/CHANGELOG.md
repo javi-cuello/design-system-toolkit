@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.5] - 2026-11-29
+### Changed
+- Carries snapshot 0.98.0: an Auto line height says where it came from (`drawn` where the font will not load, `lineHeightTimedOut` where the measure was cut), and a component import Figma leaves unanswered is counted with the lookups given up on.
+
 ## [0.17.4] - 2026-11-29
 ### Changed
 - Carries snapshot 0.97.0: a boolean's flipped copy is resized only where it is off the variant's size, and the variant's sizing modes are set back, so a hugging copy re-hugs.

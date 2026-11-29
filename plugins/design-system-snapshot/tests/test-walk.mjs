@@ -539,6 +539,26 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a remote text style whose family the file lacks is recorded, its family read off its text's first segment", !!got && got.remote === true && got.family === "SF Pro Text" && got.weight === "Regular" && got.size === 14);
 }
 
+// 0.98.0: an Auto line height says where it came from: a font that never loads in time is cut and says so; one that
+// will not load takes a text drawn in the style, said `drawn`, never `measured`
+{
+  const styleOf = (id) => ({ id, type: "TEXT", name: `Body ${id}`, key: id, fontName: { family: "Inter", style: "Regular" }, fontSize: 16, lineHeight: { unit: "AUTO" }, letterSpacing: { unit: "PERCENT", value: 0 }, boundVariables: {} });
+  const drawn = { type: "TEXT", textStyleId: "S:d", textAutoResize: "WIDTH_AND_HEIGHT", characters: "Hg", height: 22, fontName: { family: "Inter", style: "Regular" }, lineHeight: { unit: "PIXELS", value: 22 }, fontSize: 16 };
+  const run = async (loadFontAsync, id, cutNow) => {
+    const page = { type: "PAGE", name: "Page", children: [], findAll: () => [], findAllWithCriteria: ({ types }) => (types.includes("TEXT") ? [drawn] : []) };
+    const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K", loadFontAsync,
+      variables: { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async () => null },
+      getLocalTextStylesAsync: async () => [styleOf(id)], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+    // (cutNow: the font's 4 s wait elapses at once; every other wait is real)
+    const t = await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout: (f, ms) => (cutNow && ms === 4000 ? (f(), 0) : setTimeout(f, ms)), clearTimeout }));
+    return t.textStyles[0];
+  };
+  const cut = await run(() => new Promise(() => {}), "S:c", true);
+  ok("a font measure the timeout cuts falls back and says it was cut", cut.lineHeightTimedOut === true && cut.lineHeightSource !== "measured", JSON.stringify(cut));
+  const off = await run(async () => { throw new Error("no font"); }, "S:d");
+  ok("…a font that will not load takes the text drawn in the style, said drawn, and nothing was cut", off.lineHeightSource === "drawn" && off.lineHeight === +(22 / 16).toFixed(4) && !off.lineHeightTimedOut, JSON.stringify(off));
+}
+
 // 0.89.4: a variable lookup Figma never answers is given up, and after three the rest are not asked
 {
   let asked = 0; const posted = [];
@@ -557,7 +577,13 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…each counted once and not asked again in the run", vm.runInContext("unanswered", vctx) === 5 && asked === 3);
   vm.runInContext("freshLookups()", vctx); await v("a");
   ok("…and a new run gives each its three tries again, asking what the last gave up on", asked === 4 && vm.runInContext("unanswered", vctx) === 1);
-  ok("…a library run and a screens run each start so", ["async function collectTokens", "async function collectScreens"].every((f) => src.slice(src.indexOf(f), src.indexOf(f) + 300).includes("freshLookups();")));
+  // 0.98.0: an import Figma never answers is a lookup given up on too, counted with them (the store refuses that snapshot)
+  vm.runInContext("freshLookups()", vctx);
+  fw.importComponentByKeyAsync = () => new Promise(() => {});
+  const named = await vm.runInContext("preferredName", vctx)({ type: "COMPONENT", key: "far" });
+  ok("a component import Figma never answers names nothing and is counted unanswered, never stored as a plain null", named === null && vm.runInContext("unanswered", vctx) === 1);
+  delete fw.importComponentByKeyAsync;
+  ok("…a library run and a screens run each start so",["async function collectTokens", "async function collectScreens"].every((f) => src.slice(src.indexOf(f), src.indexOf(f) + 300).includes("freshLookups();")));
   ok("…and a wait past a second says so, a step with no count (a bar that runs)", posted.some((m) => m.type === "progress" && /Figma is slow/.test(m.text) && m.total === undefined));
 }
 

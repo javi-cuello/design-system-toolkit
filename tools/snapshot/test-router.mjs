@@ -798,6 +798,17 @@ test('a malformed payload is refused before anything is written', async () => {
   assert.equal(fs.existsSync(path.join(made[0].repo, 'tokens.json')), false, 'and nothing was written');
 });
 
+test('a snapshot with a lookup Figma left unanswered is refused, and nothing is written', async () => {
+  const { projectsDir, made } = two();
+  await serving(projectsDir, async ({ post }) => {
+    const res = await post('/library', lib('IDA', { tokens: { _meta: { file: 'UI library', fileId: 'IDA', snapshot: '2026-09-18', variablesUnanswered: 2 } } }));
+    assert.equal(res.status, 409);
+    assert.match(await res.text(), /2 lookup\(s\).*went unanswered.*nothing was written/);
+  });
+  assert.equal(fs.existsSync(made[0].log), false, 'no step ran');
+  assert.equal(fs.existsSync(path.join(made[0].repo, 'tokens.json')), false, 'and nothing was written');
+});
+
 test('DESIGN-ONLY: a project with no repo is stored in its own toolkit folder, and a second file merges', async () => {
   const { projectsDir } = world([]);
   const docDir = path.join(projectsDir, 'studio');

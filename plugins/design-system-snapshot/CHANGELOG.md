@@ -1,6 +1,11 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.98.0] - 2026-11-29
+### Changed
+- **A component import Figma leaves unanswered is a lookup given up on** (`answered`, 5 s): counted in `tokens._meta.variablesUnanswered` with the variables and collections, so the store refuses the snapshot rather than keep a slot's preferred name as a null it cannot tell from a key that names nothing. tools/snapshot's store now refuses any library snapshot whose count is not zero, nothing written.
+- **An Auto line height says where it came from.** One taken from a text drawn in the style, where the font will not load, says `lineHeightSource: "drawn"`, no longer `measured`; one whose measure the 4 s timeout cut says `lineHeightTimedOut: true` beside the fallback's value, which a run that measures in time would not give.
+
 ## [0.97.0] - 2026-11-29
 ### Fixed
 - **A boolean's flipped tree re-hugs what the boolean leaves where its component hugs.** The instance flipped was resized to the variant's size whatever it was, and a resize that changes the size pins both axes' sizing to FIXED, so where the copy was off the variant's size, or its sizing modes differed, it kept a fixed size on a hugging axis whatever the boolean hid, and a part placed in it stood where the variant put it. It is now resized only where it is off the variant's size, and each axis's sizing is set to the variant's wherever the variant has auto layout; the dark previews' instance is sized the same way. Takes effect with the next snapshot.
