@@ -804,40 +804,53 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     anatomy: { root: { kind: 'container', layout: { direction: 'horizontal', gap: 4 }, background: 'Bg/x' }, bar: { kind: 'graphic', parent: 'root', width: 40, height: 4, background: 'Bg/y', radius: 2, ...(shape && { shape }) } },
     variants: [{ when: { tone: 'b' }, add: { mark: { kind: 'graphic', parent: 'root', width: 8, height: 8, background: 'Bg/z', ...(shape && { shape }) } } }] });
   const rect = bar('rectangle'), vec = bar(null);
-  ok('classes: only the canvas width a fill root is placed in is an input; the root\'s width from the same room is a guess',
-    assistClass('design-room', 'anatomy.root.canvas.width') === 'input' && assistClass('design-room', 'anatomy.root.width') === 'guess' && assistClass('text-align', 'anatomy.root.canvas.width') === 'guess');
-  ok('classes: design-shape\'s shape name taken back for a pathless vector is the complement; its kind and full, a name left on the part (a rectangle borrowed, an ellipse), one with a path, or one read with no contract, are guesses',
-    assistClass('design-shape', 'anatomy.bar.shape', vec) === 'complement' && assistClass('design-shape', 'anatomy.mark.shape', vec) === 'complement'
-    && assistClass('design-shape', 'anatomy.bar.kind', vec) === 'guess' && assistClass('design-shape', 'anatomy.bar.full', vec) === 'guess'
-    && assistClass('design-shape', 'anatomy.bar.shape', rect) === 'guess' && assistClass('design-shape', 'anatomy.bar.shape', bar('ellipse')) === 'guess'
-    && assistClass('design-shape', 'anatomy.bar.shape', { ...vec, anatomy: { ...vec.anatomy, bar: { ...vec.anatomy.bar, paths: [{ d: 'M0 0' }] } } }) === 'guess'
-    && assistClass('design-shape', 'anatomy.bar.shape') === 'guess' && assistClass('joined-names', 'props.x.figma', vec) === 'guess');
-  const cl = classified({ 'design-room': ['anatomy.root.canvas.width', 'anatomy.root.width'], 'design-shape': ['anatomy.bar.kind', 'anatomy.bar.shape'] }, vec);
+  const withSet = (c, set) => ({ ...c, variants: [...c.variants, { when: { tone: 'b' }, set }] });
+  ok('classes: only the canvas width of the root, by the reading\'s own contract, is an input; the root\'s width from the same room, a part\'s canvas, or one read with no contract, are guesses',
+    assistClass('design-room', 'anatomy.root.canvas.width', vec) === 'input' && assistClass('design-room', 'anatomy.root.width', vec) === 'guess' && assistClass('text-align', 'anatomy.root.canvas.width', vec) === 'guess'
+    && assistClass('design-room', 'anatomy.bar.canvas.width', vec) === 'guess' && assistClass('design-room', 'anatomy.root.canvas.width') === 'guess');
+  ok('classes: design-shape\'s shape name taken back for a pathless vector is the complement on the self and second legs; its kind and full, a name left on the part (a rectangle borrowed, an ellipse), one with a path or a glyph, one read with no contract, or on the browser leg, are guesses',
+    assistClass('design-shape', 'anatomy.bar.shape', vec, 'self') === 'complement' && assistClass('design-shape', 'anatomy.mark.shape', vec, 'second') === 'complement'
+    && assistClass('design-shape', 'anatomy.bar.shape', vec, 'browser') === 'guess' && assistClass('design-shape', 'anatomy.bar.shape', vec) === 'guess'
+    && assistClass('design-shape', 'anatomy.bar.kind', vec, 'self') === 'guess' && assistClass('design-shape', 'anatomy.bar.full', vec, 'self') === 'guess'
+    && assistClass('design-shape', 'anatomy.bar.shape', rect, 'self') === 'guess' && assistClass('design-shape', 'anatomy.bar.shape', bar('ellipse'), 'self') === 'guess'
+    && assistClass('design-shape', 'anatomy.bar.shape', { ...vec, anatomy: { ...vec.anatomy, bar: { ...vec.anatomy.bar, paths: [{ d: 'M0 0' }] } } }, 'self') === 'guess'
+    && assistClass('design-shape', 'anatomy.bar.shape', { ...vec, anatomy: { ...vec.anatomy, bar: { ...vec.anatomy.bar, icon: 'Check' } } }, 'self') === 'guess'
+    && assistClass('design-shape', 'anatomy.bar.shape', null, 'self') === 'guess' && assistClass('joined-names', 'props.x.figma', vec, 'self') === 'guess');
+  ok('classes: the part is held in every variant that sets its fields (a set shape, path or glyph is no pathless vector), and found by the contract\'s exact key, never a dotted guess',
+    assistClass('design-shape', 'anatomy.bar.shape', withSet(vec, { 'bar.shape': 'ellipse' }), 'self') === 'guess'
+    && assistClass('design-shape', 'anatomy.bar.shape', withSet(vec, { 'bar.paths': [{ d: 'M0 0' }] }), 'self') === 'guess'
+    && assistClass('design-shape', 'anatomy.bar.shape', withSet(vec, { 'bar.icon': 'Check' }), 'self') === 'guess'
+    && assistClass('design-shape', 'anatomy.bar.shape', withSet(vec, { 'bar.background': 'Bg/z', 'root.background': 'Bg/y' }), 'self') === 'complement'
+    && assistClass('design-shape', 'anatomy.mark.shape', withSet(vec, { 'mark.shape': 'rectangle' }), 'self') === 'guess'
+    && assistClass('design-shape', 'anatomy.ba.shape', vec, 'self') === 'guess' && assistClass('design-shape', 'anatomy.root/bar.shape', vec, 'self') === 'guess');
+  const cl = classified({ 'design-room': ['anatomy.root.canvas.width', 'anatomy.root.width'], 'design-shape': ['anatomy.bar.kind', 'anatomy.bar.shape'] }, vec, 'self');
   ok('classified: the guesses stay assisted, the complement and input echoes set apart by rule',
     isDeepStrictEqual(cl, { assisted: { 'design-room': ['anatomy.root.width'], 'design-shape': ['anatomy.bar.kind'] }, complement: { 'design-shape': ['anatomy.bar.shape'] }, input: { 'design-room': ['anatomy.root.canvas.width'] } }));
-  const onlyUnscored = { rows: [], left: [], ...classified({ 'design-room': ['anatomy.root.canvas.width'], 'design-shape': ['anatomy.bar.shape'] }, vec) };
+  const onlyUnscored = { rows: [], left: [], ...classified({ 'design-room': ['anatomy.root.canvas.width'], 'design-shape': ['anatomy.bar.shape'] }, vec, 'self') };
   ok('strict: a reading holding only an input echo and a complement is strictly the same, its strict count 0',
     isStrict(onlyUnscored) && counts({ self: { a: onlyUnscored } })['self strict'].a === 0 && !Object.keys(causesOf({ self: { a: onlyUnscored } })['self strict'].a).length);
   const said = []; const log = console.log; console.log = (l) => said.push(l);
-  try { (await import('./eval.mjs')).report('lib', { legs: { self: { a: onlyUnscored, b: { rows: [], left: [], ...classified({ 'design-room': ['anatomy.root.canvas.width'], 'joined-names': ['props.x.figma'] }) } } } }); } finally { console.log = log; }
+  try { (await import('./eval.mjs')).report('lib', { legs: { self: { a: onlyUnscored, b: { rows: [], left: [], ...classified({ 'design-room': ['anatomy.root.canvas.width'], 'joined-names': ['props.x.figma'] }, vec, 'self') } } } }); } finally { console.log = log; }
   ok('the verdict says strictly N, and beside it the complement fields and input echoes not scored, as counts',
     said.some((l) => /^lib self: 2 of 2 the same; strictly 1 \(1 assisted by joined-names\); not scored: 1 complement field, 2 input echoes;/.test(l)), said);
-  // each complement entry's witness: two contracts differing only in that field, drawn by the self page's renderer,
-  // give identical markup, sheet and mapping (and a control that the drawing would see a shape that mattered)
+  // each complement entry's witness, by its rule and field: two contracts differing only in that field (checked here,
+  // so a witness cannot vary another), drawn by the self page's renderer, give identical markup, sheet and mapping
   const draw = (c) => { const d = selfDrawn(c, { library: { [c.component]: c }, mains: () => null, settings: {} }); return [d.markup, d.sheet, JSON.stringify(d.mapping)]; };
+  const { changedPaths } = await import('./from-code.mjs');
   const WITNESSES = {
-    'complement design-shape .shape: a rectangle and a pathless vector draw the same page': () => {
-      const [a, b, e] = [draw(rect), draw(vec), draw(bar('ellipse'))];
-      return isDeepStrictEqual(a, b) && a[1] !== e[1];
-    },
+    // a rectangle and a pathless vector draw the same page (and the control: an ellipse would not)
+    'design-shape shape': () => (isDeepStrictEqual(draw(rect), draw(vec)) && draw(rect)[1] !== draw(bar('ellipse'))[1] ? [rect, vec] : null),
   };
+  for (const e of COMPLEMENT) {
+    const w = WITNESSES[`${e.rule} ${e.field}`], pair = typeof w === 'function' ? w() : null, moved = pair ? changedPaths(pair[0], pair[1]) : [];
+    ok(`complement ${e.rule} ${e.field}: its witness exists, passes, and varies only that field`, !!pair && moved.length > 0 && moved.every((p) => p.split('.').at(-1) === e.field) && isDeepStrictEqual(draw(pair[0]), draw(pair[1])));
+  }
   // (and why an empty frame with no layout and no clip is no complement: the toolkit's markup carries it, a div where a
   // drawing is an aria-hidden span, so the self leg reads it from the page; its sheet and mapping are the rectangle's)
   { const lone = (bar) => ({ ...rect, anatomy: { ...rect.anatomy, bar: { parent: 'root', width: 40, height: 4, background: 'Bg/y', radius: 2, ...bar } }, variants: [] });
     const [r, f] = [draw(lone({ kind: 'graphic', shape: 'rectangle' })), draw(lone({ kind: 'container' }))];
     ok('an empty no-layout, no-clip frame and a rectangle draw the same sheet and mapping but not the same markup: no complement, read from the page', r[1] === f[1] && r[2] === f[2] && r[0] !== f[0]); }
-  for (const e of COMPLEMENT) ok(`complement ${e.rule} ${e.field}: its witness is named, exists and passes`, !!e.witness && typeof WITNESSES[e.witness] === 'function' && WITNESSES[e.witness]());
-  ok('the class lists are one constant each, every entry naming its rule and a field pattern', [...INPUTS, ...COMPLEMENT].every((e) => typeof e.rule === 'string' && e.field instanceof RegExp)); }
+  ok('the class lists are one constant each, every entry naming its rule and its field; a complement its legs', [...INPUTS, ...COMPLEMENT].every((e) => typeof e.rule === 'string' && typeof e.field === 'string') && COMPLEMENT.every((e) => Array.isArray(e.legs) && e.legs.length)); }
 // a weaker tier said beside the same, never instead: the same but for rows another library's component leaves to code
 { const f = (gap) => ({ at: 'x/y', gap });
   ok('apart from foreign: the same, or blocked only by inside-foreign and foreign-own rows; isSame unchanged',

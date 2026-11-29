@@ -1674,7 +1674,7 @@ export function asShape(x, fa, hasChildren, here = null, drawn = false) {
 /* A part the code draws as a drawing rather than a frame, by its own markup: an element hidden from assistive technology
    (`unspoken`, aria-hidden="true", as to-markup writes a graphic) that holds no part and lays nothing out is a graphic;
    with all four corners 50% of its box or more (`ellipse`, cornersOf: CSS's ellipse, css.mjs's border-radius: 50%), an
-   ellipse. Else, by its structure, a rectangle: no child element, no flex or grid layout and nothing clipped (overflow
+   ellipse. Else, by its structure, a rectangle: no child element, no flex layout and nothing clipped (overflow
    visible) is a RECTANGLE, as html-to-figma reads any element (@builder.io/html-to-figma 0.0.3, dist/lib/html-to-figma
    index.js: every styled element a RECTANGLE; helpers/frames.js: one holding others a FRAME, clipsContent where overflow
    is not visible; a vector only from an svg), Figma's RectangleNode holding no children where a FrameNode clips and lays

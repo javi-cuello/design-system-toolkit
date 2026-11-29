@@ -565,39 +565,59 @@ const splitLeft = (rows, gap) => { const out = { rows: [], left: [] }; for (cons
 /* The three classes of a field a reading takes from the design (REFERENCE.md, eval.mjs, "Strictly the same counts only
    guesses"; the maintainer's ruling, 2026-11-29). An input is a harness parameter given the renderer and the reader
    alike: a field that only echoes it is not scored. A complement is a field the code provably cannot carry, admitted only
-   with a witness, a test in test-eval.mjs (by its name here) drawing two contracts differing only in that field through
-   site.mjs selfDrawn to identical markup, sheet and mapping; an entry whose witness is missing or fails fails the suite.
-   `holds`, where given, is what every element of that id in the reading (`contract`) must satisfy for the field to be
-   the class. Every other field is a guess, and only guesses hold a component out of strictly the same. This list
-   changes only through review. */
+   with a witness, a test in test-eval.mjs (keyed `<rule> <field>`) drawing two contracts differing only in that field
+   through site.mjs selfDrawn to identical markup, sheet and mapping; an entry whose witness is missing or fails fails
+   the suite, and it applies only on the legs (`legs`) that renderer draws. Each entry names a part's field (`anatomy.<id>.
+   <field>`, the id an exact key of the reading's contract); `root`, that the part is the root (no parent); `holds`, what
+   the part must satisfy in every variant that adds it or sets it, in the reading (`contract`). Every other field is a
+   guess, and only guesses hold a component out of strictly the same. These lists change only through review. */
 export const INPUTS = [
   // the canvas a fill root is placed in: the harness's own width, given the page and the reading (from-code roomTaken);
   // the root's width taken from that room is still a guess, since the renderer is not given that number
-  { rule: 'design-room', field: /^anatomy\.[^.]+\.canvas\.width$/ },
+  { rule: 'design-room', field: 'canvas.width', root: true },
 ];
 export const COMPLEMENT = [
   // the self leg names a rectangle by its structure (from-code drawnShape) and takes the name back where the design
-  // draws a vector with no path (asShape): a graphic left with no shape and no path, one box to CSS either way
-  { rule: 'design-shape', field: /^anatomy\..+\.shape$/, holds: (e) => e.kind === 'graphic' && !e.shape && !e.paths, witness: 'complement design-shape .shape: a rectangle and a pathless vector draw the same page' },
+  // draws a vector with no path (asShape): a graphic left with no shape, no path and no glyph, one box to CSS either way
+  { rule: 'design-shape', field: 'shape', legs: ['self', 'second'], holds: (e) => e.kind === 'graphic' && !e.shape && !e.paths && !e.icon },
 ];
-// (every element of that id, in the base anatomy and every variant's additions)
-const elementsAt = (c, at) => { const m = /^anatomy\.(.+)\.[^.]+$/.exec(at); if (!m || !c) return []; return [(c.anatomy || {})[m[1]], ...(c.variants || []).map((v) => (v.add || {})[m[1]])].filter(Boolean); };
-/* A taken field's class: 'input', 'complement' or 'guess'. `contract` the reading's own, for an entry held to a value
-   (none: such an entry does not apply). Tested by test-eval.mjs. */
-export function assistClass(rule, at, contract = null) {
-  if (INPUTS.some((e) => e.rule === rule && e.field.test(at))) return 'input';
-  if (COMPLEMENT.some((e) => e.rule === rule && e.field.test(at) && (!e.holds || ((l) => l.length && l.every(e.holds))(elementsAt(contract, at))))) return 'complement';
+// (the part a path names, by the contract's exact keys: its id, and the part as it stands in the base anatomy, in every
+// variant's additions, and with every variant's set of its fields over each of those; null where no key is the id)
+function partAt(c, at, field) {
+  const pre = 'anatomy.', post = `.${field}`;
+  if (!c || !at.startsWith(pre) || !at.endsWith(post)) return null;
+  const id = at.slice(pre.length, -post.length), adds = (c.variants || []).map((v) => (v.add || {})[id]).filter(Boolean);
+  const base = [(c.anatomy || {})[id], ...adds].filter(Boolean);
+  if (!base.length) return null;
+  const forms = [...base];
+  for (const v of c.variants || []) {
+    const mine = Object.entries(v.set || {}).filter(([k]) => k.startsWith(`${id}.`));
+    if (!mine.length) continue;
+    for (const b of base) { const e = { ...b }; for (const [k, x] of mine) { const rest = k.slice(id.length + 1), top = rest.split('.')[0]; e[top] = rest === top ? x : (e[top] ?? true); } forms.push(e); }
+  }
+  return { id, root: (c.anatomy || {})[id] ? (c.anatomy[id].parent == null) : false, forms };
+}
+const fits = (e, rule, at, contract, leg) => {
+  if (e.rule !== rule || (e.legs && !e.legs.includes(leg))) return false;
+  const p = partAt(contract, at, e.field);
+  return !!p && (!e.root || p.root) && (!e.holds || p.forms.every(e.holds));
+};
+/* A taken field's class: 'input', 'complement' or 'guess', on `leg` (none: every leg), by the reading's own `contract`
+   (none: no entry applies). Tested by test-eval.mjs. */
+export function assistClass(rule, at, contract = null, leg = null) {
+  if (INPUTS.some((e) => fits(e, rule, at, contract, leg))) return 'input';
+  if (COMPLEMENT.some((e) => fits(e, rule, at, contract, leg))) return 'complement';
   return 'guess';
 }
 /* A reading's tags split by class: { assisted: the guesses, complement, input }, each { rule: [path] }. */
-export function classified(assisted, contract = null) {
+export function classified(assisted, contract = null, leg = null) {
   const out = { assisted: {}, complement: {}, input: {} };
-  for (const [rule, l] of Object.entries(assisted || {})) for (const at of l) { const k = assistClass(rule, at, contract), o = out[k === 'guess' ? 'assisted' : k]; (o[rule] = o[rule] || []).push(at); }
+  for (const [rule, l] of Object.entries(assisted || {})) for (const at of l) { const k = assistClass(rule, at, contract, leg), o = out[k === 'guess' ? 'assisted' : k]; (o[rule] = o[rule] || []).push(at); }
   return out;
 }
 /* A reading's tags of what it took from the design (from-code's `assisted`), by class: { assisted (the guesses),
    complement, input } where it carries them, else { untagged }, a reading taken before the tags, never known strictly. */
-const tagsOf = (r) => (r && r.assisted && typeof r.assisted === 'object' ? { ...classified(r.assisted, r.contract), ...(Array.isArray(r.declared) && r.declared.length && { declared: r.declared }) } : { untagged: true });
+const tagsOf = (r, leg) => (r && r.assisted && typeof r.assisted === 'object' ? { ...classified(r.assisted, r.contract, leg), ...(Array.isArray(r.declared) && r.declared.length && { declared: r.declared }) } : { untagged: true });
 /* The readings whose name or keys the code declares (from-code's `declared`, its modules' labels), said apart from the
    assisted: identity the code states, never measured. Tested by test-eval.mjs. */
 export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared && x.declared.length).length; return k ? `; ${k} identified by the code's own label` : ''; };
@@ -729,13 +749,13 @@ export function measure(where, only = [], now = {}) {
       const old = causeless(code.unoffered);
       const r = { ...r0, rows: [...r0.rows, ...(old ? [] : unofferedRows(contract, code.unoffered))] };
       const st = failedCode ? `its last read failed (${failedCode}): this one is older` : !code.of ? 'taken before readings were fingerprinted' : code.of !== hashOf(contract) ? 'its contract changed since' : old ? 'taken before each value it was not driven to carried its cause' : builtMoved(code.built) || browserMoved(code.chrome);
-      legs.browser[folder] = { rows: r.rows, ...tagsOf(code), combinations: r.combinations, ...predicted(code), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }),
+      legs.browser[folder] = { rows: r.rows, ...tagsOf(code, 'browser'), combinations: r.combinations, ...predicted(code), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }),
         ...(Object.keys(code.skipped || {}).length && { skippedCombinations: (roundTrip(skippedAsInvalid(contract, code.skipped), code.asFigma, { limit: 0 }).invalid || 0) - (roundTrip(contract, code.asFigma, { limit: 0 }).invalid || 0) }),
         ...((code.unmatched || []).length && { unmatched: code.unmatched }) }; }
     const own = read(path.join(selfDir, `${folder}.json`));
     const failedSelf = ((taken.self || {})[folder] || {}).failed, olderSelf = own && own.asFigma && olderCode('self', folder);
     if (!own || !own.asFigma || olderSelf) legs.self[folder] = { skipped: olderSelf || (failedSelf ? `its read failed (${failedSelf})` : 'not read from the toolkit\'s own rendering (eval.mjs --self)') };
-    else { const r = roundTrip(contract, own.asFigma, { mains, layoutUnit: true, whens: true, opened: foreignOpened(contract, library) }), st = stale('self', folder, contract); legs.self[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: own.asFigma, ...gapsOf(folder) })), foreign: foreignOf(contract), ...tagsOf(own), combinations: r.combinations, ...predicted(own), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) }; }
+    else { const r = roundTrip(contract, own.asFigma, { mains, layoutUnit: true, whens: true, opened: foreignOpened(contract, library) }), st = stale('self', folder, contract); legs.self[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: own.asFigma, ...gapsOf(folder) })), foreign: foreignOf(contract), ...tagsOf(own, 'self'), combinations: r.combinations, ...predicted(own), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) }; }
     // the second trip, held to the first: what it changes is the translation not settling (idempotence)
     const again = read(path.join(drawn, 'self2', 'from-code', `${folder}.json`));
     const olderSecond = again && again.asFigma && (olderCode('second', folder) || (olderSelf && `its first reading is not counted: ${olderSelf}`));
@@ -746,7 +766,7 @@ export function measure(where, only = [], now = {}) {
       const r = roundTrip({ ...own.asFigma, invalid: contract.invalid }, again.asFigma, { mains, layoutUnit: true, pointerFrom: contract, whens: true, opened: foreignOpened(contract, library) }), t = (taken.second || {})[folder];
       const key = now.inputs && now.inputs[folder] && secondKey(now.inputs[folder], fs.readFileSync(path.join(selfDir, `${folder}.json`), 'utf8'));
       const st = !t ? 'taken before readings were fingerprinted' : unchecked('second') ? unchecked('second') : t.hash !== hashOf(own.asFigma) ? 'its first reading was taken again since' : legs.self[folder].stale ? `its first reading is stale (${legs.self[folder].stale})` : moved(t, key);
-      legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { ownSheet: false, read: again.asFigma, ...gapsOf(folder) })), foreign: foreignOf(contract), ...tagsOf(again), combinations: r.combinations, ...predicted(again), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) };
+      legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { ownSheet: false, read: again.asFigma, ...gapsOf(folder) })), foreign: foreignOf(contract), ...tagsOf(again, 'second'), combinations: r.combinations, ...predicted(again), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) };
     }
     const back = read(path.join(drawn, `${folder}.roundtrip.json`));
     // a reading whose geometry was not compared (taken before it was kept, or with no stored figma.json) is stale, as one
