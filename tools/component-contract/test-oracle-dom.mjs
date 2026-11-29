@@ -12,7 +12,7 @@ import { combosOf, resolver, textStyleOf, expected, compareOne, comboOfVariant, 
 import { namer, partSeg } from './to-code.mjs';
 import { expand, variantDefaults } from './layers.mjs';
 import { ELEMENT, projectFaces } from './site.mjs';
-import { face } from './fixtures/face.mjs';
+import { face } from './face.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { findChrome, launch } from '../shared/cdp.mjs';
 
@@ -182,18 +182,19 @@ else {
   for (const col of Object.values(tokens.collections)) for (const [name, v] of Object.entries(col.values[col.modes[0]])) vars.push(`${cssName('', name)}: ${typeof v === 'number' ? (/opacity/i.test(name) ? v : `${v}px`) : v};`);
   for (const t of tokens.textStyles) { const b = cssName('', t.name); vars.push(`${b}-font-family: ${t.family};`, `${b}-font-size: ${t.size}px;`, `${b}-font-weight: ${t.weight};`, `${b}-line-height: ${t.lineHeight}px;`, `${b}-letter-spacing: ${t.letterSpacing}px;`); }
   const tokensCss = `:root { ${vars.join(' ')} }`;
-  // a face made here under each family the sample's text styles name, served as a project's stylesheet serves it
+  // a face made here for each family and weight the sample's text styles name, every character, served as a project's
+  // stylesheet serves it
   const faceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oracle-faces-'));
-  const families = [...new Set(tokens.textStyles.map((t) => t.family))];
-  families.forEach((fam, i) => fs.writeFileSync(path.join(faceDir, `${i}.ttf`), face(fam, { advance: 600 })));
-  fs.writeFileSync(path.join(faceDir, 'faces.css'), families.map((fam, i) => `@font-face { font-family: ${JSON.stringify(fam)}; src: url(${i}.ttf); }`).join('\n'));
+  const families = [...new Set(tokens.textStyles.map((t) => t.family))], cuts = [...new Set(tokens.textStyles.map((t) => JSON.stringify([t.family, t.weight])))].map((x) => JSON.parse(x));
+  cuts.forEach(([fam, weight], i) => fs.writeFileSync(path.join(faceDir, `${i}.ttf`), face(fam, { advance: 600, weight, cover: [[0x20, 0x10ffff]] })));
+  fs.writeFileSync(path.join(faceDir, 'faces.css'), cuts.map(([fam, weight], i) => `@font-face { font-family: ${JSON.stringify(fam)}; font-weight: ${weight}; src: url(${i}.ttf); }`).join('\n'));
   const faces = projectFaces([path.join(faceDir, 'faces.css')]);
   const browser = await launch({});
   try {
     const run = (folder, extra = '', served = faces) => measureComponent({ library, folder, tokensCss: tokensCss + extra, settingsOf: () => undefined, tokens, browserEndpoint: browser.endpoint, faces: served });
     const base = {};
     for (const f of folders) base[f] = await run(f);
-    ok(`every sample component is measured, every combination rendered (${folders.length})`, folders.every((f) => !base[f].error && base[f].combinations > 0 && !base[f].rows.some((r) => r.kind === 'render failed')), JSON.stringify(Object.fromEntries(folders.map((f) => [f, base[f].error || base[f].rows.slice(0, 2)]))));
+    ok(`every sample component is measured, every combination rendered in faces served (${folders.length})`, folders.every((f) => !base[f].error && base[f].combinations > 0 && !base[f].rows.some((r) => r.kind === 'render failed' || r.kind === 'face not served')), JSON.stringify(Object.fromEntries(folders.map((f) => [f, base[f].error || base[f].rows.slice(0, 2)]))));
     // the mutations: each a change no generator made, appended to the page's styles, must turn into its own row
     const f = folders.find((x) => { const c = library[Object.keys(library).find((k) => library[k].folder === x)]; return c.anatomy.root.layout && c.anatomy.root.background !== undefined; }) || folders[0];
 

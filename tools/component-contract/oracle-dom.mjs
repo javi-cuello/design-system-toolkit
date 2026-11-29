@@ -25,7 +25,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { expand, variantDefaults, camel } from './layers.mjs';
-import { selfSiteFiles, serveSite, projectFaces, facesMissing } from './site.mjs';
+import { selfSiteFiles, serveSite, facesOf, facesMissing } from './site.mjs';
+import { SENTINELS } from './face.mjs';
 import { partSeg, entryOf } from './to-code.mjs';
 import { propsOf } from './to-markup.mjs';
 import { TOLERANCE } from './geometry.mjs';
@@ -493,8 +494,8 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
       }, [folder, args, stageOf(c, combo)]);
       if (ok !== true) { rows.push({ at: `${at}/root`, contract: 'drawn', drawn: `render threw: ${ok}`, kind: 'render failed' }); continue; }
       // text in a face the project does not serve is a row, and the combination is not measured in the fallback
-      const unserved = await call(tab, facesMissing, '#stage');
-      if (unserved.length) { rows.push({ at: `${at}/root`, contract: 'a face the project serves', drawn: unserved.join(', '), kind: 'face not served' }); continue; }
+      const unserved = await call(tab, facesMissing, '#stage', SENTINELS);
+      if (unserved.length) { rows.push({ at: `${at}/root`, contract: 'a face the project serves', drawn: unserved.join('; '), kind: 'face not served' }); continue; }
       if (pseudo.length) {
         const sel = `#stage ${tag}`;
         const box = await call(tab, (s) => { const h = document.querySelector(s); return h && getComputedStyle(h).display === 'contents'; }, sel);
@@ -608,7 +609,7 @@ async function main(argv) {
   const store = req('../snapshot/store.cjs');
   // (the full stored spec: its variants' trees hold every layer's box)
   const fullSpec = (f) => { try { return store.readSpec(where.paths.components, f); } catch { return null; } };
-  const faces = projectFaces(where.paths.stylesheets || []), env = (await import('../parity/session.mjs')).envOf({ config: { project: label } });
+  const faces = facesOf(where), env = (await import('../parity/session.mjs')).envOf({ config: { project: label } });
   const browser = await launch({});
   const report = {};
   try {

@@ -63,7 +63,7 @@ ok('a component measured since the accept is held until accepted; one that came 
     ok('a Chrome that does not answer its version in time is none, never a hang', v === '' && Date.now() - t0 < 2500);
     fs.rmSync(path.dirname(slow), { recursive: true, force: true }); }
   { const said = [], t = await todayOf('no-such-project', { projectDir: os.tmpdir(), paths: {} }, [], (l) => said.push(l));
-    ok('the installed Chrome is read though the self leg\'s inputs cannot be: the browser leg stays checked', Object.hasOwn(t, 'chrome') && !t.inputs && /inputs not checked/.test(said[0] || '')); }
+    ok('the installed Chrome is read though the self leg\'s inputs cannot be: the browser leg stays checked, and why they could not be is kept for measure', Object.hasOwn(t, 'chrome') && !t.inputs && /inputs not checked/.test(said[0] || '') && typeof t.selfUnchecked === 'string' && t.selfUnchecked.length > 0); }
   ok('a Chrome major read from its version line, none from none', chromeMajor('Google Chrome 158.0.8127.37\n') === 158 && chromeMajor('') === null);
   ok('and a change all share moves every one', Object.keys(before).every((f) => closureHashes(lib, { a: '1', b: '1', c: '1', d: '1' }, 't')[f] !== before[f]));
 }
@@ -138,6 +138,12 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('a reading with no inputs recorded is stale once today\'s are known', /before its inputs were recorded/.test(measure(where, [], { inputs: { tag: 'i1' } }).legs.self.tag.stale));
   const firstText = fs.readFileSync(path.join(selfDir, 'tag.json'), 'utf8'), key2 = (i) => createHash('sha1').update(`${i}\0${firstText}`).digest('hex');
   const second = (i) => { fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c), inputs: 'i1' } }, second: { tag: { hash: hashOf(firstNow), inputs: key2(i) } } })); return measure(where, [], { inputs: { tag: 'i1' } }).legs; };
+  // today's self inputs refused (a face the project's stylesheet cannot serve): every self and second reading is stale,
+  // with why, never taken as current; a reading whose last read failed is stale with what it said
+  { const legs = second('i1'), un = measure(where, [], { inputs: undefined, selfUnchecked: 'a.css: an @font-face with a local() source' }).legs;
+    ok('when today\'s self inputs cannot be computed, every self and second reading is stale with the reason', !legs.second.tag.stale && /could not be checked today \(a\.css: an @font-face with a local\(\) source\)/.test(un.self.tag.stale) && /could not be checked today/.test(un.second.tag.stale)); }
+  fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c), failed: 'tag: text the project\'s faces do not draw' } } }));
+  ok('a reading whose last read failed is stale, the failure said', /its last read failed \(tag: text the project's faces do not draw\): this one is older/.test(measure(where, [], { inputs: { tag: 'i1' } }).legs.self.tag.stale));
   ok('a second trip read from other inputs is stale; from today\'s, current', /inputs changed since/.test(second('i0').second.tag.stale) && !second('i0').self.tag.stale && !second('i1').second.tag.stale);
   fs.rmSync(home, { recursive: true, force: true });
 }
