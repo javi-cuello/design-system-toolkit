@@ -1778,14 +1778,16 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
 
 // drawRun: the one runner (--run, --patch, the battery), against a file that answers as the bridge does
 {
-  const file = ({ owner = null, draw = () => ({ set: 'S1', missing: [] }) } = {}) => {
+  const { HEARD, stalledAt } = await import('./to-figma.mjs');
+  // (`heard`: where the drawing says it is, as HEARD reads it, the keep-alive's question)
+  const file = ({ owner = null, draw = () => ({ set: 'S1', missing: [] }), heard = () => ['', 0] } = {}) => {
     const f = { owner, sent: [], drawn: null, released: null };
     f.exec = async (code) => {
       f.sent.push(code);
       if (code.startsWith('figma.skipInvisibleInstanceChildren = false;')) { f.drawn = code; return draw(); }
-      if (code === 'return 1') return 1;
+      if (code === HEARD) return heard();
       const back = /=== '(\d+)'\) figma\.root\.setPluginData\('to-figma-running', ''\)/.exec(code);
-      if (back) { f.released = back[1]; return 1; }
+      if (back) { f.released = back[1]; return code.endsWith(HEARD) ? heard() : 1; }
       if (code.includes("getPluginData('round-trip-project')")) { const was = f.owner; if (!was && code.includes('setPluginData')) f.owner = /setPluginData\('round-trip-project', "([^"]*)"\)/.exec(code)[1]; return was; }
       throw new Error(`unexpected code: ${code.slice(0, 80)}`);
     };
@@ -1807,7 +1809,16 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     c.owner === null && c.drawn.includes(`__page = figma.root.children.find((p) => p.name === ${JSON.stringify(p.name)})`) && /^refused: F is one's scratch file/.test(await refusal(drawRun(d.exec, contract, {}, { into: 'F' }))) && !d.drawn);
   const e = file({ draw: () => { throw new Error('the plugin timed out'); } });
   const lost = await refusal(drawRun(e.exec, contract, {}, { into: 'F', project: 'one' }));
-  ok('drawRun: a drawing that times out has its own token taken back, and the failure thrown', lost === 'the plugin timed out' && e.released && e.drawn.includes(`const __token = ${e.released};`), lost);
+  ok('drawRun: a drawing that times out has its own token taken back, and the failure thrown', /^the plugin timed out Where it stopped: /.test(lost) && e.released && e.drawn.includes(`const __token = ${e.released};`), lost);
+  // where it stopped, as the drawing last said (read while it ran, and once more as it is given up on)
+  const step = '23:10:04 variant 3 of 120 (Size=M) › handle › setProperties on Handle';
+  const named = await refusal(drawRun(file({ draw: () => { throw new Error('Execution timed out after 540000ms'); }, heard: () => [step, Date.now()] }).exec, contract, {}, { into: 'F', project: 'one' }));
+  ok('drawRun: a drawing that outruns its time says where it stopped: the variant, the part and the call it last said', named.startsWith('Execution timed out after 540000ms Where it stopped: ' + step + ' (its last step, said '), named);
+  const before = await refusal(drawRun(file({ draw: () => { throw new Error('Execution timed out after 540000ms'); }, heard: () => ['09:00:00 an earlier run', 1] }).exec, contract, {}, { into: 'F', project: 'one' }));
+  ok("…a step said before this run began is an earlier run's: this one said none, so it stopped before its first", /Where it stopped: it said no step of its own, so before its first/.test(before), before);
+  ok('…Figma silent while it ran is said: busy in calls that do not wait, not waiting on one; the seconds since its step said',
+    stalledAt(['10:00:00 variant 1 of 2 (A=1) › root', 1000], 500, 30000, 3000) === 'Where it stopped: 10:00:00 variant 1 of 2 (A=1) › root (its last step, said 2 s before it was given up on); Figma answered nothing in its last 30 s, so it was busy in calls that do not wait, not waiting on one.'
+    && !/busy/.test(stalledAt(['10:00:00 x', 1000], 500, 7000, 3000)));
   const g = file({ draw: () => ({ refused: 'another drawing is still running in this file' }) });
   ok("drawRun: the drawing's own refusal thrown as one", (await refusal(drawRun(g.exec, contract, {}, { into: 'F', project: 'one' }))) === 'refused: another drawing is still running in this file');
   const h = file({ owner: 'two' });
@@ -1815,8 +1826,53 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const pt = file({ draw: () => { throw new Error('the plugin timed out'); } });
   const ptLost = await refusal(drawRun(pt.exec, contract, {}, { into: 'F', project: 'one', patch: '1:2' }));
   ok("drawRun: an update in place that times out keeps its token (PATCH_BEFORE's own, never taken back from here), the failure thrown",
-    ptLost === 'the plugin timed out' && pt.released === null && !pt.sent.some((x) => x.includes("setPluginData('to-figma-running', ''); return 1;")), ptLost);
+    /^the plugin timed out Where it stopped: /.test(ptLost) && pt.released === null, ptLost);
   ok('drawRun: an update in place is neither claimed nor placed on a page: the set by its id', h.owner === 'two' && h.drawn.includes(PATCH_BEFORE('1:2')) && !h.sent.some((x) => x.includes("getPluginData('round-trip-project')")));
+}
+{ // no call to Figma that waits can hold a drawing (2026-11-30: two components timed out on every redraw, with no hint of
+  // where): each is given 8 s and one retry, its silence said `(no answer)`; and the drawing says where it is as it goes
+  const CALL = /\.(getMainComponentAsync|getNodeByIdAsync|loadAsync|getVariableCollectionByIdAsync|getStyleByIdAsync|loadFontAsync|import\w*ByKeyAsync|getInstancesAsync|set\w*StyleIdAsync|listAvailableFontsAsync|getVariableByIdAsync|getLocal\w*Async)\(|\b(either|imp)\(/;
+  const BOUND = /\b(answer|tried|answered|settle|listing)\(|Promise\.race\(/;
+  const body = pluginCode({ contract: 1, component: 'C', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
+  const loose = body.slice(body.indexOf('const missing = new Set()')).split('\n').filter((l) => CALL.test(l) && !BOUND.test(l) && !/^\s*const (either|imp) = /.test(l)).map((l) => l.trim().slice(0, 100));
+  ok("every call the drawing waits on Figma for is bounded (answer, tried, a race), and the two helpers that wrap an import are only ever called under one", !loose.length, loose);
+  const pd = { 'to-figma-running': '1' }, sets = [];
+  let ids = 0;
+  const mk = (type, extra = {}) => {
+    const t = { type, id: `n${++ids}`, name: '', children: [], parent: null, boundVariables: {}, fills: [], strokes: [], effects: [], layoutMode: 'NONE', width: 10, height: 10, componentProperties: {}, componentPropertyDefinitions: {}, ...extra,
+      appendChild(c) { c.parent = this; this.children.push(c); }, resize(w, h) { this.width = w; this.height = h; }, remove() {}, getPluginData: () => '', setPluginData() {}, findAll: () => [], findAllWithCriteria: () => [] };
+    return new Proxy(t, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : undefined) });
+  };
+  // a placed Cell with three props, and inside it an Icon whose main component Figma never gives
+  const main = mk('COMPONENT', { name: 'Cell', key: 'k-cell' });
+  main.createInstance = () => {
+    const i = mk('INSTANCE', { name: 'Cell', componentProperties: { Size: { type: 'VARIANT', value: 'S', variantOptions: ['S', 'M'] }, 'Show#1:0': { type: 'BOOLEAN', value: false }, 'Label#2:0': { type: 'TEXT', value: '' } } });
+    i.setProperties = (p) => { sets.push(Object.keys(p).map((k) => k.split('#')[0]).join('+')); if (p['Label#2:0'] === 'bad') throw new Error('refused'); };
+    i.getMainComponentAsync = async () => main;
+    const icon = mk('INSTANCE', { name: 'Icon' }); icon.getMainComponentAsync = () => new Promise(() => {}); i.appendChild(icon);
+    return i;
+  };
+  const saved = globalThis.figma, quiet = globalThis.setTimeout, steps = [];
+  globalThis.figma = { root: { children: [], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { pd[k] = v; }, findAllWithCriteria: () => [] }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
+    createComponent: () => mk('COMPONENT'), createFrame: () => mk('FRAME'), createText: () => mk('TEXT'), loadFontAsync: async () => {}, getStyleByIdAsync: async () => null,
+    importComponentByKeyAsync: async () => main, importComponentSetByKeyAsync: async () => { throw new Error('a component, not a set'); },
+    variables: { importVariableByKeyAsync: async () => null, getVariableByIdAsync: async () => null, setBoundVariableForPaint: (p) => p, createVariableAlias: () => ({}) } };
+  // (Figma's 8 s waits run at once, and what the drawing said it was doing as each began is kept)
+  globalThis.setTimeout = (f, ms) => { if (ms === 8000) { steps.push(pd['to-figma-step']); return quiet(f, 0); } return quiet(f, ms); };
+  const draw = (label) => Promise.race([run('const __token = 1;\n' + pluginCode({ contract: 1, component: 'Row', props: {}, variants: [], anatomy: { root: { kind: 'container' },
+    cell: { kind: 'instance', parent: 'root', name: 'Cell', component: 'Cell', key: 'k-cell', with: { Size: 'M', Show: true, Label: label } }, 'cell/icon': { kind: 'instance', parent: 'cell', name: 'Icon', component: 'Icon' } } },
+  { variants: { Cell: { Cell: 'k-cell' } } })), new Promise((r) => { const t = quiet(() => r('held'), 3000); t.unref(); })]);
+  try {
+    const res = await draw('Hi');
+    ok('…a call Figma never answers (the main component of a placed instance) holds nothing: the drawing ends, the call said as no answer',
+      res !== 'held' && res.missing.includes('the main component of Icon (no answer)'), res);
+    ok('…and as it waited, the drawing had said where it was: the variant, the part and the call', steps.some((x) => /variant 1 of 1 .*› cell\/icon › the main component of Icon$/.test(x || '')), steps);
+    ok("an instance's props are set in one call, not one a prop: each call rebuilds the instance", JSON.stringify(sets) === '["Size+Show+Label"]', sets);
+    sets.length = 0;
+    const bad = await draw('bad');
+    ok('…one Figma refuses is set again a prop at a time, so the one refused is said and the rest are set',
+      JSON.stringify(sets) === '["Size+Show+Label","Size","Show","Label"]' && bad.missing.includes('Cell Label=bad (refused)'), { sets, missing: bad.missing });
+  } finally { globalThis.setTimeout = quiet; globalThis.figma = saved; }
 }
 { // the Figma leg compared at report time: --verify keeps the walked drawing (packWalked) and holds it to the store as it
   // stands (heldInStore), the one compare eval.mjs runs again at each report; a reading is keyed by what its drawing
