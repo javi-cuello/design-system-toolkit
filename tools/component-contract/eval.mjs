@@ -130,25 +130,40 @@ export function causes(rows, combinations) {
 
 /* Rows grouped by mechanism, the ranking a fix is chosen from: the field a row differs in (its last part's field, or
    `element` for a whole part) and the shape of each side (none, a word, a token path, a number, an element's kind), so one
-   cause across libraries is one group. { 'field | design → code': { components, finishes, rows, examples } }, ranked by
-   the components it finishes (those whose every row is in it: fixing it makes them the same), then components, then
-   rows, as the goal counts components the same, not rows. `by` is { component: rows }. */
+   cause across libraries is one group; an entry that names its own mechanism (`mechanism`: a row left to code by its gap,
+   a field guessed from the design by its rule, mechanismEntries) is grouped by it. { key: { components, finishes,
+   finishesSame, rows, examples } }: `finishes` the components whose every entry is in it (fixing it makes them strictly
+   the same), `finishesSame` those whose every entry but the guesses (`assist`) is (fixing it makes them the same), ranked
+   by finishes, then finishesSame, then components, then rows, as the goal counts components, not rows. `by` is
+   { component: entries }. */
 const shapeOf = (v) => (v == null ? 'none' : Array.isArray(v) ? 'array' : typeof v === 'object' ? (v.kind ? `el:${v.kind}` : 'obj') : typeof v === 'number' ? 'num' : typeof v === 'string' ? (v.includes('/') ? 'token' : 'word') : typeof v);
+const mechanismOf = (r) => {
+  if (r.mechanism) return r.mechanism;
+  const last = r.at.split('/').pop();
+  const field = last.includes('.') ? last.slice(last.indexOf('.') + 1).replace(/\.\d+(?=\.|$)/g, '.N') : ['props', 'name'].includes(r.at) ? r.at : 'element';
+  return `${field} | ${shapeOf(r.library)} → ${shapeOf(r.drawn)}`;
+};
 export function mechanisms(by) {
   const out = new Map();
   for (const [c, rows] of Object.entries(by)) for (const r of rows) {
-    const last = r.at.split('/').pop();
-    const field = last.includes('.') ? last.slice(last.indexOf('.') + 1).replace(/\.\d+(?=\.|$)/g, '.N') : ['props', 'name'].includes(r.at) ? r.at : 'element';
-    const key = `${field} | ${shapeOf(r.library)} → ${shapeOf(r.drawn)}`;
-    const g = out.get(key) || { components: new Set(), rows: 0, examples: [] };
+    const key = mechanismOf(r);
+    const g = out.get(key) || { components: new Set(), rows: 0, examples: [], per: {} };
     g.components.add(c); g.rows++;
-    if (g.examples.length < 2) g.examples.push(`${c}: ${r.at} ${JSON.stringify(r.library)?.slice(0, 60)} | ${JSON.stringify(r.drawn)?.slice(0, 60)}`);
-    g.per = g.per || {}; g.per[c] = (g.per[c] || 0) + 1;
+    if (g.examples.length < 2) g.examples.push(r.assist ? `${c}: ${r.at}` : `${c}: ${r.at} ${JSON.stringify(r.library)?.slice(0, 60)} | ${JSON.stringify(r.drawn)?.slice(0, 60)}`);
+    g.per[c] = (g.per[c] || 0) + 1;
     out.set(key, g);
   }
   const finishes = (g) => Object.entries(g.per).filter(([c, k]) => k === by[c].length).length;
-  return [...out].map(([key, g]) => ({ key, components: g.components.size, finishes: finishes(g), rows: g.rows, examples: g.examples })).sort((a, b) => b.finishes - a.finishes || b.components - a.components || b.rows - a.rows);
+  // (a guess never holds a component out of the same: fixing a mechanism finishes it to the same where every other entry is in it)
+  const finishesSame = (g, key) => Object.keys(g.per).filter((c) => { const hold = by[c].filter((r) => !r.assist); return hold.length && hold.every((r) => mechanismOf(r) === key); }).length;
+  return [...out].map(([key, g]) => ({ key, components: g.components.size, finishes: finishes(g), finishesSame: finishesSame(g, key), rows: g.rows, examples: g.examples })).sort((a, b) => b.finishes - a.finishes || b.finishesSame - a.finishesSame || b.components - a.components || b.rows - a.rows);
 }
+/* A measured reading's entries for the ranking: its differing rows, each row left to code as `left to code: <gap>`, and
+   each field guessed from the design as `assisted: <rule>` (an `assist`: it holds a component out of strictly the same,
+   not out of the same), as causesOf's strict causes name them. */
+export const mechanismEntries = (x) => [...(x.rows || []),
+  ...(x.left || []).map((r) => ({ ...r, mechanism: `left to code: ${r.gap}` })),
+  ...Object.entries(x.assisted || {}).flatMap(([rule, l]) => l.map((at) => ({ at, mechanism: `assisted: ${rule}`, assist: true })))];
 
 /* What the toolkit's own markup leaves to the code that uses it, by design: a part drawn only at a pointer state inside a
    placed component or a slot (that component's or a caller's: frontend-build's, said as a gap in the markup; one of this
@@ -1315,7 +1330,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const all = opt('--projects');
   if (all && flag('--mechanisms')) {
     // read only: each project's panel, its stored readings measured as the report measures them, grouped across all
-    const legs = (opt('--legs') || 'self').split(','), by = {}, stale = [], same = [], apart = [], held = [];
+    const legs = (opt('--legs') || 'self').split(','), by = {}, stale = [], same = [], strict = [], apart = [], held = [];
     let asked = 0;
     for (const p of all.split(',')) {
       const w = req('../snapshot/projects.cjs').layout(null, p);
@@ -1329,19 +1344,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const m = measure(w, panel);
       // (every component asked, a reading skipped among them: one whose last read failed is not measured, and said so)
       for (const l of legs) asked += Object.keys(m.legs[l] || {}).length;
-      for (const l of legs) for (const [c, x] of Object.entries(m.legs[l] || {})) if (x.rows) { by[`${p}:${c}${legs.length > 1 ? ` (${l})` : ''}`] = x.rows; if (x.stale) stale.push(`${p}:${c}`); if (isSame(x)) same.push(`${p}:${c}`); if (isSameApartFromForeign(x)) apart.push(`${p}:${c}`); if (isSameApartFromLibrary(x)) held.push(`${p}:${c}`); }
+      for (const l of legs) for (const [c, x] of Object.entries(m.legs[l] || {})) if (x.rows) { by[`${p}:${c}${legs.length > 1 ? ` (${l})` : ''}`] = mechanismEntries(x); if (x.stale) stale.push(`${p}:${c}`); if (isSame(x)) same.push(`${p}:${c}`); if (isStrict(x)) strict.push(`${p}:${c}`); if (isSameApartFromForeign(x)) apart.push(`${p}:${c}`); if (isSameApartFromLibrary(x)) held.push(`${p}:${c}`); }
     }
     console.log('(readings ranked as stored: a reading whose inputs moved since is not marked here; the report says which)');
     if (stale.length) console.log(`warning: ${stale.length} stale reading(s) ranked with the rest (${stale.slice(0, 3).join(', ')}${stale.length > 3 ? ', …' : ''}): read them again for a true ranking`);
     const all2 = Object.values(by);
-    console.log(`${all2.length} of ${asked} measured, ${same.length} the same, ${apart.length} the same apart from another library's insides, ${held.length} the same apart from what the library holds back, ${all2.reduce((a, r) => a + r.length, 0)} rows`);
-    console.log('finishes components  rows  mechanism (finishes: components whose every row is this one)');
-    for (const g of mechanisms(by).slice(0, +(opt('--top') || 25))) console.log(`${String(g.finishes).padStart(8)} ${String(g.components).padStart(10)} ${String(g.rows).padStart(5)}  ${g.key}\n            ${g.examples.join('\n            ')}`);
+    const n = (k) => all2.reduce((a, r) => a + r.filter(k).length, 0);
+    console.log(`${all2.length} of ${asked} measured, ${same.length} the same, ${strict.length} strictly, ${apart.length} the same apart from another library's insides, ${held.length} the same apart from what the library holds back; ${n((r) => !r.mechanism)} rows, ${n((r) => r.mechanism && !r.assist)} left to code, ${n((r) => r.assist)} fields guessed`);
+    console.log('  strict    same components  rows  mechanism (strict: components whose every entry is this one; same: every entry but the guesses)');
+    for (const g of mechanisms(by).slice(0, +(opt('--top') || 25))) console.log(`${String(g.finishes).padStart(8)} ${String(g.finishesSame).padStart(7)} ${String(g.components).padStart(10)} ${String(g.rows).padStart(5)}  ${g.key}\n            ${g.examples.join('\n            ')}`);
     // most components carry several mechanisms, so a single one finishes few: the components nearest the same, by how
     // many mechanisms they have left, are what an agent is briefed to finish whole
     const sum = (gs) => gs.reduce((s, g) => s + g.rows, 0);
     const near = Object.entries(by).filter(([, r]) => r.length).map(([c, r]) => [c, mechanisms({ [c]: r })]).sort((a, b) => a[1].length - b[1].length || sum(a[1]) - sum(b[1]));
-    console.log('\nnearest the same (mechanisms left, rows):');
+    console.log('\nnearest strictly the same (mechanisms left, entries: rows, rows left to code, fields guessed):');
     for (const [c, gs] of near.slice(0, +(opt('--near') || 15))) console.log(`  ${c}: ${gs.length}, ${sum(gs)} — ${gs.map((g) => g.key).join('; ')}`);
     process.exit(0);
   }

@@ -599,6 +599,24 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   assert.match(g[0].examples[0], /^a:x: icon\.absolute\.x -2 \| 10$/); n++;
 }
 
+{ // a row left to code and a field guessed are mechanisms too (2026-11-30: gaps held 15 components out of the same and
+  // guesses 37 out of strictly, and the ranking saw neither): a gap finishes a component to the same and strictly, a
+  // guess only strictly
+  const { mechanismEntries } = await import('./eval.mjs');
+  const e = mechanismEntries({ rows: [{ at: 'name', library: 'a', drawn: 'b' }], left: [{ at: 'x.y', gap: 'placed-own-look' }], assisted: { 'text-align': ['anatomy.l.textAlign', 'anatomy.m.textAlign'] } });
+  ok('mechanismEntries: rows, each row left to code by its gap, each field guessed by its rule', e.length === 4 && e[1].mechanism === 'left to code: placed-own-look' && !e[1].assist && e[2].mechanism === 'assisted: text-align' && e[2].assist);
+  const g = mechanisms({
+    'p:gap': mechanismEntries({ rows: [], left: [{ at: 'a', gap: 'placed-own-look' }] }),
+    'p:gap+guess': mechanismEntries({ rows: [], left: [{ at: 'a', gap: 'placed-own-look' }], assisted: { 'text-align': ['t'] } }),
+    'p:guess': mechanismEntries({ rows: [], assisted: { 'text-align': ['t'] } }),
+    'p:row': mechanismEntries({ rows: [{ at: 'name', library: 'a', drawn: 'b' }] }) });
+  const at = (k) => g.find((x) => x.key === k);
+  ok('mechanisms: a gap is ranked by the components it finishes strictly and to the same; a guess finishes strictly only',
+    at('left to code: placed-own-look').finishes === 1 && at('left to code: placed-own-look').finishesSame === 2 && at('left to code: placed-own-look').components === 2
+    && at('assisted: text-align').finishes === 1 && at('assisted: text-align').finishesSame === 0 && at('name | word → word').finishesSame === 1
+    && g[0].key === 'left to code: placed-own-look', g.map((x) => [x.key, x.finishes, x.finishesSame]));
+}
+
 
 // a name the library lacks refuses the run, unless the panel lists it; thirty names passed as one word drew nothing and ended 0
 { const { unknownNames } = await import('./eval.mjs');
