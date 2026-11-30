@@ -69,6 +69,7 @@ import { expand, variantDefaults, foreignOpened, placedOf } from './layers.mjs';
 import { tokenNames, pointerModesOf, pointerWithOf, ownPointerOf, placedPseudo } from './to-code.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
+import { panelFile, readPanel } from './panel.mjs';
 import { closureOf, facesOf } from './site.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { belowZero } from './rules.mjs';
@@ -76,7 +77,7 @@ import { borderBox } from './css.mjs';
 import { lockDir } from '../shared/lock.mjs';
 import { readerCode as fromCodeReader, cacheStatsOf } from './from-code.mjs';
 import { toDtcgSnapshot } from '../tokens/from-snapshot.mjs';
-export { importClosure, closureOf };
+export { importClosure, closureOf, readPanel };
 
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -1059,13 +1060,10 @@ export function pickPanel(all, read, n = 30) {
   }
   return out;
 }
-const panelFile = (home) => path.join(home, 'round-trip', 'panel.json');
 /* Accepted counts or causes kept to some components ({ leg: { component: x } }), and those merged back over the whole:
    a panel's check, diff and accept touch only its own components. */
 export const scoped = (byLeg, only) => Object.fromEntries(Object.entries(byLeg || {}).map(([leg, cs]) => [leg, Object.fromEntries(Object.entries(cs).filter(([c]) => only.includes(c)))]));
 export const merged = (whole, part, only) => { const out = scoped(whole, Object.keys(Object.assign({}, ...Object.values(whole || {}))).filter((c) => !only.includes(c))); for (const [leg, cs] of Object.entries(part)) out[leg] = { ...(out[leg] || {}), ...cs }; return out; };
-// (a file there that does not parse is refused, never taken for no panel: a fixed panel is never silently replaced)
-export const readPanel = (home) => { if (!fs.existsSync(panelFile(home))) return null; let c; try { c = JSON.parse(fs.readFileSync(panelFile(home), 'utf8')).components; } catch (e) { throw new Error(`${panelFile(home)} does not parse (${e.message}): mend it by hand`); } return Array.isArray(c) && c.length ? c : null; };
 
 /* The stale readings of a measure, by leg: { leg: [component] }; and an accept that keeps each one's accepted value (on
    its leg and every count derived from it, `<leg> left` and the rest) rather than dropping it. */
@@ -1279,17 +1277,15 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
    its contract, the drawing's own code, what the store gives it, the draw settings). A reading that kept its walked
    drawing is stale only by `drawing` and `walk` (drawingMoved), the rest being measured again at report time; one that
    did not, by all of them (drawnMoved). { folder: { spec, store, walk, code, settings, drawing | drawingUnchecked } },
-   each a hash or the version. `stored`: every component with a figma.json, and no `drawing` (offlineInputs). */
-export function figmaInputs(where, only = [], settings = drawSettings(), deriveOf = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components), { into = null, stored = false } = {}) {
+   each a hash or the version. */
+export function figmaInputs(where, only = [], settings = drawSettings(), deriveOf = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components), { into = null } = {}) {
   const sha = (x) => createHash('sha1').update(x).digest('hex');
   const tools = path.join(HERE, '..'), h = createHash('sha1');
   for (const f of importClosure([path.join(HERE, 'to-figma.mjs'), path.join(HERE, 'geometry.mjs')])) h.update(path.relative(tools, f)).update('\0').update(fs.readFileSync(f)).update('\0');
   const code = h.digest('hex');
   const walk = walkVersion() || 'none';
   const spec = (folder) => { try { return sha(fs.readFileSync(path.join(where.paths.components, folder, 'figma.json'))); } catch { return 'none'; } };
-  const listed = contracts(where);
-  // (each component with a stored contract; `stored`, those with a figma.json, for the offline drawing, which derives its own)
-  const folders = stored ? fs.readdirSync(where.paths.components).filter((d) => fs.existsSync(path.join(where.paths.components, d, 'figma.json'))) : listed.map(({ folder }) => folder);
+  const listed = contracts(where), folders = listed.map(({ folder }) => folder);
   // (and the whole store the drawing and its geometry read: the tokens (knownOf, styles, variables), the index, and every
   // component's figma.json (knownOf's fields, the keys a placed instance is drawn from); no fingerprint of its own)
   const s = createHash('sha1'), add = (name, f) => { s.update(name).update('\0'); try { s.update(fs.readFileSync(f)); } catch { s.update('none'); } s.update('\0'); };
@@ -1312,13 +1308,8 @@ export function figmaInputs(where, only = [], settings = drawSettings(), deriveO
   let specs = null; const specsOf = () => (specs ||= req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }));
   const deriveOptions = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components);
   const drawing = (f) => { if (unread) return { drawingUnchecked: unread }; try { return { drawing: drawingKey(listed.find((x) => x.folder === f).contract, where, { settings, into: typeof into === 'function' ? into(f) : into, folder: f, mains, tokenFile, index, specsOf, deriveOptions }) }; } catch (e) { return { drawingUnchecked: String(e.message).split('\n')[0] }; } };
-  return Object.fromEntries(folders.filter((f) => !only.length || only.includes(f)).map((f) => [f, { spec: spec(f), store, walk, code, settings: set(f), ...(!stored && drawing(f)) }]));
+  return Object.fromEntries(folders.filter((f) => !only.length || only.includes(f)).map((f) => [f, { spec: spec(f), store, walk, code, settings: set(f), ...drawing(f) }]));
 }
-
-/* What a library gives each component's offline drawing (offline-figma.mjs), the Figma leg's inputs but its code: the
-   spec, the store and the settings, one hash per component. The code is the accepted copy's own key (codeKey). */
-export const offlineInputs = (where, label) => Object.fromEntries(Object.entries(figmaInputs(where, [], drawSettings(libraryOf(label)), undefined, { stored: true }))
-  .map(([f, x]) => [f, createHash('sha1').update(JSON.stringify([x.spec, x.store, x.settings])).digest('hex')]));
 
 /* The reader's own code: every file a self reading runs through (from-code.mjs and what it imports), but to-markup's and
    to-code's, whose output selfInputs hashes instead (each component's markup, sheet, mapping, parts and props, and what every
@@ -1829,9 +1820,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // the Figma leg's drawing run in Node against a stand-in for Figma (offline-figma.mjs): no bridge, no lock, seconds a
     // library; --check is the land's gate, each library drawn under this change's base code and under HEAD's
     const check = flag('--check'), accept = flag('--accept');
-    if (argv.length || accept) { console.error(`${accept ? '--accept: no copy is kept; a change that moves a shape says why in its commit, Figma-shape: <why>' : `${argv[0]} is not taken with --offline-figma`}\nusage: eval.mjs --projects <label,label…> --offline-figma [--check]`); process.exit(2); }
+    if (argv.length || accept) { console.error(`${accept ? '--accept: no copy is kept; a change that moves a shape names it in its commit, Figma-shape: <library>/<component>: <why>' : `${argv[0]} is not taken with --offline-figma`}\nusage: eval.mjs --projects <label,label…> --offline-figma [--check]`); process.exit(2); }
     const { offlineRun } = await import('./offline-figma.mjs');
-    process.exit(await offlineRun(all.split(',').filter(Boolean), { check, panelOf: readPanel, inputsOf: offlineInputs }));
+    process.exit(await offlineRun(all.split(',').filter(Boolean), { check }));
   }
 
   if (all && argv.includes('--draw')) {

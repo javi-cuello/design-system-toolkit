@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { compareLibrary, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeTrailers, drawLibrary } from './offline-figma.mjs';
+import { compareLibrary, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, closureAt, codeFiles, drawLibrary } from './offline-figma.mjs';
 import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, counts } from './eval.mjs';
 import * as T from './to-figma.mjs';
 
@@ -170,23 +170,34 @@ try {
   ok('…the same paths at a commit, null where it lacks one', JSON.stringify(keyAt(g, 'HEAD', ['draw.mjs', 'gone.mjs'])) === JSON.stringify({ 'draw.mjs': clean['draw.mjs'], 'gone.mjs': null }));
   git('checkout', '-q', '-b', 'work');
   ok('…the base a change is measured from: where the branch left main', baseOf(g, ['main']) === git('rev-parse', 'main').stdout.trim());
-  git('commit', '-qam', 'two\n\nFigma-shape: the lines lose their stroke on purpose');
-  ok('…and why a change says its shapes move, each Figma-shape trailer since the base', JSON.stringify(shapeTrailers(g, baseOf(g, ['main']))) === '["the lines lose their stroke on purpose"]');
+  git('commit', '-qam', 'two\n\nFigma-shape: p/rule, p/chip: a line takes its stroke from its style now');
+  git('commit', '-q', '--allow-empty', '-m', 'three\n\nFigma-shape: p/box: <why>');
+  git('commit', '-q', '--allow-empty', '-m', 'four\n\nFigma-shape: the lines lose their stroke');
+  const { excused, refused } = shapeExcuses(g, baseOf(g, ['main']));
+  ok('a Figma-shape trailer excuses only what it names, each by library/component, with its why', JSON.stringify([...excused]) === '[["p/rule","a line takes its stroke from its style now"],["p/chip","a line takes its stroke from its style now"]]', [...excused]);
+  ok('…one with a placeholder why, or naming no component, excuses nothing and is said', refused.length === 2 && /p\/box: <why> \(no why/.test(refused.join('\n')) && /lose their stroke \(name each/.test(refused.join('\n')), refused);
   fs.rmSync(g, { recursive: true, force: true });
 }
 
 // the land's gate, live: the panel drawn under the base's code and under HEAD's, with the same library inputs, in a
-// copy of the toolkit as its own repo. Four lands: an unrelated one, one that touches the drawing code and draws the
-// same, one that moves a shape (red until its commit says why), and a re-snapshot of the library
+// copy of the toolkit as its own repo, with TOOLKIT_PROJECTS_ROOT unset (the default root: the folder the copy sits
+// in, where the base's own code, taken out elsewhere, would resolve another). Four lands: an unrelated one, one that
+// touches the drawing code and draws the same, one that moves a shape (red until its commit names it), and a re-snapshot
 {
   const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'offline-figma-land-')));
   const repo = path.join(R, 'tk');
   for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE, '..', '..', d), path.join(repo, d), { recursive: true, filter: (s) => !s.includes(`${path.sep}node_modules`) });
+  // (two libraries under the default root: the fixture, and a copy of it)
+  for (const l of ['p', 'q']) fs.cpSync(path.dirname(home), path.join(R, l), { recursive: true });
   const git = (...a) => spawnSync('git', ['-C', repo, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
   git('init', '-q', '-b', 'main'); git('add', '.'); git('commit', '-qm', 'base');
   git('checkout', '-q', '-b', 'work');
+  ok('the base\'s drawing code read from its blobs, nothing taken out, is the key of the same files on disk', JSON.stringify(closureAt(repo, 'main')) === JSON.stringify(codeKey(repo, codeFiles(path.join(repo, 'tools', 'component-contract')))), [closureAt(repo, 'main')]);
+  ok('…and it holds what the drawing reads the panel with (panel.mjs), not eval.mjs', codeFiles().some((f) => f.endsWith('/panel.mjs')) && !codeFiles().some((f) => f.endsWith('/eval.mjs')));
   const cache = path.join(R, 'cache'), reg = path.join(R, 'roots');
-  const gate = () => spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'offline-figma.mjs'), '--check-registered'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_ROUND_TRIP_ROOTS: reg, TOOLKIT_OFFLINE_FIGMA_CACHE: cache } });
+  const env = { ...process.env, TOOLKIT_ROUND_TRIP_ROOTS: reg, TOOLKIT_OFFLINE_FIGMA_CACHE: cache };
+  delete env.TOOLKIT_PROJECTS_ROOT;
+  const gate = (more = {}) => spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'offline-figma.mjs'), '--check-registered'], { encoding: 'utf8', env: { ...env, ...more } });
   const draw = path.join(repo, 'tools', 'component-contract', 'to-figma.mjs');
   const said = (r) => r.stdout + r.stderr;
 
@@ -196,30 +207,50 @@ try {
 
   fs.appendFileSync(draw, '\n// a note the drawing never reads\n'); git('commit', '-qam', 'a note');
   const same = gate();
-  ok('a land that touches the drawing code and draws the same passes, the base drawn under its own code', same.status === 0 && /p: every offline drawing as at the base \(1, .*the base's drawn\)/.test(same.stdout), said(same));
+  ok('a land that touches the drawing code and draws the same passes, with the variable unset: the base drawn under the root HEAD resolves', same.status === 0 && /p: every offline drawing as at the base \(1, .*the base's drawn\)/.test(same.stdout) && /q: every offline drawing as at the base/.test(same.stdout), said(same));
+  ok('…the base taken out once and drawn in one run for both libraries', (same.stdout.match(/the base \([0-9a-f]+\) drawn once for p, q/g) || []).length === 1, said(same));
   const twice = gate();
-  ok('…and the next land over that base and those inputs reuses the base\'s drawing', twice.status === 0 && /drawing reused/.test(twice.stdout), said(twice));
+  ok('…and the next land over that base and those inputs reuses the base\'s drawing, drawing nothing of it', twice.status === 0 && /p: .*drawing reused/.test(twice.stdout) && !/drawn once for/.test(twice.stdout), said(twice));
 
   const src = fs.readFileSync(draw, 'utf8');
   ok('(the drawing\'s code ends its run where a change can be put)', /return __res;/.test(src));
   fs.writeFileSync(draw, src.replace(/return __res;/, "{ const __s = await figma.getNodeByIdAsync(__res.set); for (const x of __s.findAll(() => true)) if (x.type === 'LINE') x.strokes = []; }\\nreturn __res;"));
   git('commit', '-qam', 'lines unstroked');
   const moved = gate();
-  ok('a land that moves a shape is red, naming the component and the line\'s strokes, and how to say it is meant', moved.status === 1 && /this change moves 1 component/.test(moved.stdout) && /rule: \d+ change/.test(moved.stdout) && /Divider strokes: \[/.test(moved.stdout) && /Figma-shape: <why>/.test(moved.stdout), said(moved));
-  git('commit', '-q', '--amend', '-m', 'lines unstroked\n\nFigma-shape: a line takes its stroke from its style now');
+  ok('a land that moves a shape is red, naming the component and the line\'s strokes, and how to name it', moved.status === 1 && /p: this change moves 1 component/.test(moved.stdout) && /Divider strokes: \[/.test(moved.stdout) && /Figma-shape: <library>\/<component>/.test(moved.stdout), said(moved));
+  git('commit', '-q', '--amend', '-m', 'lines unstroked\n\nFigma-shape: p/rule: a line takes its stroke from its style now');
+  const half = gate();
+  ok('…a trailer naming one library\'s component excuses it alone: the other library\'s stays red', half.status === 1 && /rule: \d+ change\(s\), as the change says: a line takes its stroke/.test(half.stdout) && /q: this change moves 1 component\(s\)' drawing, 1 not named/.test(half.stdout), said(half));
+  git('commit', '-q', '--amend', '-m', 'lines unstroked\n\nFigma-shape: p/rule, q/rule: <why>');
+  const placeholder = gate();
+  ok('…a placeholder why excuses nothing, and is said', placeholder.status === 1 && /^refused: Figma-shape: p\/rule, q\/rule: <why>/m.test(placeholder.stdout), said(placeholder));
+  git('commit', '-q', '--amend', '-m', 'lines unstroked\n\nFigma-shape: p/rule, q/rule: a line takes its stroke from its style now');
   const meant = gate();
-  ok('…and passes once its commit says why, the diff still printed', meant.status === 0 && /as the change says: Figma-shape: a line takes its stroke/.test(meant.stdout) && /Divider strokes/.test(meant.stdout), said(meant));
+  ok('…and passes once every moved component is named with why, the diff still printed', meant.status === 0 && /Divider strokes/.test(meant.stdout), said(meant));
 
   git('reset', '-q', '--hard', 'HEAD~1');
-  const spec = path.join(comps, 'rule', 'figma.json'), before = fs.readFileSync(spec, 'utf8');
+  const spec = path.join(R, 'p', 'figma-design-system', 'snapshot', 'components', 'rule', 'figma.json'), before = fs.readFileSync(spec, 'utf8');
   fs.writeFileSync(spec, before.replace('#ff0000', '#00ff00').replace('"w":112', '"w":100'));
-  try {
-    const resnap = gate();
-    ok('a re-snapshot of the library under a land that touches the drawing: both drawn with the new inputs, the base drawn again, a pass', resnap.status === 0 && /every offline drawing as at the base \(1, .*the base's drawn\)/.test(resnap.stdout), said(resnap));
-    git('reset', '-q', '--hard', 'HEAD~1');
-    const quiet = gate();
-    ok('…and under an unrelated land, nothing to draw: no stale copy can turn a land red or off', quiet.status === 0 && /the drawing code is its base's/.test(quiet.stdout), said(quiet));
-  } finally { fs.writeFileSync(spec, before); }
+  const resnap = gate();
+  ok('a re-snapshot of a library under a land that touches the drawing: both drawn with the new inputs, its base drawn again, a pass', resnap.status === 0 && /the base \([0-9a-f]+\) drawn once for p\b/.test(resnap.stdout) && /p: every offline drawing as at the base/.test(resnap.stdout) && /q: .*drawing reused/.test(resnap.stdout), said(resnap));
+  fs.mkdirSync(path.join(R, 'q', 'figma-design-system', 'contracts'), { recursive: true });
+  fs.writeFileSync(path.join(R, 'q', 'figma-design-system', 'contracts', `${'c'.repeat(40)}.json`), '{}');
+  const stored = gate();
+  ok('…a contract stored since moves the base drawing\'s key too: drawn again', stored.status === 0 && /drawn once for q\b/.test(stored.stdout), said(stored));
+  git('reset', '-q', '--hard', 'HEAD~1');
+  const quiet = gate();
+  ok('…and under an unrelated land, nothing to draw: no stale copy can turn a land red or off', quiet.status === 0 && /the drawing code is its base's/.test(quiet.stdout), said(quiet));
+
+  // (a base whose drawing hangs or fails: a skip that says so in a sentence, never a stack, never a red)
+  git('checkout', '-q', 'main'); git('checkout', '-q', '-b', 'slow');
+  const off = path.join(repo, 'tools', 'component-contract', 'offline-figma.mjs'), offSrc = fs.readFileSync(off, 'utf8');
+  fs.writeFileSync(off, offSrc.replace("if (process.argv[2] === '--draw'", "if (process.argv[2] === '--draw' && process.env.HANG) await new Promise(() => setInterval(() => {}, 1000));\n  if (process.argv[2] === '--draw' && process.env.BOOM) throw new Error('the base cannot draw today');\n  if (process.argv[2] === '--draw'"));
+  git('commit', '-qam', 'a base that hangs'); git('branch', '-f', 'main');
+  git('checkout', '-q', '-b', 'over'); fs.appendFileSync(draw, '\n// another note\n'); git('commit', '-qam', 'note');
+  const hung = gate({ HANG: '1', TOOLKIT_OFFLINE_FIGMA_TIMEOUT_S: '2', TOOLKIT_OFFLINE_FIGMA_CACHE: path.join(R, 'cache2') });
+  ok('a base drawing past its time is stopped, a skip that says so', hung.status === 77 && /^skip: p: the base \([0-9a-f]+\): its drawing took over 2 s and was stopped/m.test(hung.stdout), said(hung));
+  const boom = gate({ BOOM: '1', TOOLKIT_OFFLINE_FIGMA_CACHE: path.join(R, 'cache3') });
+  ok('…and one that fails, a skip whose reason is a sentence, no stack', boom.status === 77 && /^skip: p: the base \([0-9a-f]+\): it could not draw: the base cannot draw today$/m.test(boom.stdout) && !/^\s+at /m.test(boom.stdout), said(boom));
   fs.rmSync(R, { recursive: true, force: true });
 }
 
@@ -284,7 +315,7 @@ try {
 {
   const src = fs.readFileSync(path.join(HERE, '..', '..', 'bin', 'check'), 'utf8');
   const step = src.slice(src.indexOf('s_offline_figma() {'), src.indexOf('}', src.indexOf('s_offline_figma() {')));
-  ok('bin/check prints every skipped library, not the first', /grep -E 'as at the base\|is its base\|as the change says\|\^skip:'/.test(step) && /skip "\$\(printf '%s\\n' "\$OUT" \| grep '\^skip:'\)"/.test(step), step);
+  ok('bin/check prints every skipped library, not the first', /grep -E 'as at the base\|is its base\|as the change says\|\^skip:\|\^refused:'/.test(step) && /skip "\$\(printf '%s\\n' "\$OUT" \| grep '\^skip:'\)"/.test(step), step);
 }
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

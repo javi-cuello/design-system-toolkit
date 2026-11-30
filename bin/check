@@ -399,12 +399,13 @@ s_project_list() {
 
 # The round trip's Figma leg, drawn in Node against a stand-in for Figma (tools/component-contract/offline-figma.mjs).
 # The live leg needs a redraw through a bridge (about 45 minutes), so no land measured it: on 2026-11-30 two landed
-# changes cut it from 28 of 90 to 9 of 90 unseen. The gate keeps no copy: for each library with a panel, under the
-# projects root and each root a run registered, it draws the panel under this change's base code (its merge base with
-# origin/main, taken out with git archive) and under the working tree's, with the same library inputs, and is red only
-# where this change moved a shape and no commit since the base says why (a trailer line "Figma-shape: <why>"). Where
-# the drawing code is its base's nothing is drawn: no other session's work and no re-snapshot reaches a land. The
-# base's drawing is cached by its code and the library's inputs, so lands over one base draw it once. A machine with
+# changes cut it from 28 of 90 to 9 of 90 unseen. The gate keeps no copy and runs this tree's own code: for each
+# library with a panel, under the projects root and each root a run registered, it draws the panel under this change's
+# base code (its merge base with origin/main, taken out once with git archive, one run for every library, 120 s at
+# most) and under the working tree's, with the same library inputs. It is red where this change moved a component's
+# shape that no commit since the base names in a trailer "Figma-shape: <library>/<component>[, …]: <why>". Where the
+# drawing code is its base's nothing is drawn: no other session's work and no re-snapshot reaches a land. The base's
+# drawing is cached by its code and every library input it reads, so lands over one base draw it once. A machine with
 # no such library, or a base with no offline drawing, skips, each said. The check cache replays a green by tree: a
 # re-snapshot after it is not seen until the tree changes (the rare case: a change to the drawing code whose shape move
 # only the new snapshot shows).
@@ -412,7 +413,7 @@ s_offline_figma() {
     step "the Figma leg's drawing, offline, against the base's"
     OUT=$(node tools/component-contract/offline-figma.mjs --check-registered 2>&1)
     RC=$?
-    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as at the base|is its base|as the change says|^skip:' | sed 's/^/  /'
+    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as at the base|is its base|as the change says|^skip:|^refused:' | sed 's/^/  /'
     elif [ $RC -eq 77 ]; then skip "$(printf '%s\n' "$OUT" | grep '^skip:')"
     else bad "$(printf '%s\n' "$OUT" | head -60)"; fi
 }
@@ -729,8 +730,8 @@ EOF
     l chrome,home:downloads s_editor_sample
     l -      s_skills_install
     l -      s_every_skill
-    # reads the projects and ~/.toolkit/round-trip-roots, writes nothing
-    l -      s_offline_figma
+    # reads the projects and ~/.toolkit/round-trip-roots; writes the base drawings' cache, ~/.toolkit/offline-figma
+    l home:toolkit s_offline_figma
     while IFS="$TAB" read -r label home; do
         # no project: the list is empty, and the here-document still gives one empty line
         [ -n "$label" ] && l "chrome,home:downloads,project:$label" s_editor "$label"
