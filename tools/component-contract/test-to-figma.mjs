@@ -589,6 +589,21 @@ delete globalThis.figma;
     && /const override = async \(n, e\) => \{[\s\S]{0,2000}?blendLook\(n, e\);/.test(src) && src.includes("if (e.opacity != null) await num(n, 'opacity', e.opacity);\n      blendLook(n, e);")
     && src.includes('const blendLook = ${blendLook.toString()};'));
 }
+{
+  // a layer kept inside a placed instance at an opacity of its own (a disabled state's glyph at 0.38 inside its icon, a
+  // slider's stop dot): set in the kept layer's override, as its paint is, where it differs; unsaid, its component's stands
+  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+  const lineOf = (name) => src.split('\n').find((l) => new RegExp(`^\\s*const ${name} = async \\(`).test(l));
+  const vars = { 'Opacity/disabled': { id: 'V:dis' } }, set = [];
+  const opacityOver = lineOf('opacityOver') && new Function('V', 'K', `${lineOf('num').trim()} ${lineOf('opacityOver').trim()} return opacityOver;`)(async (t) => vars[t] || null, { values: { 'Opacity/disabled': 38, 'Opacity/raw': 38 } });
+  const after = async (n, e) => { const node = { opacity: 1, boundVariables: {}, setBoundVariable(f, v) { set.push([f, v.id]); this.boundVariables[f] = v; }, ...n }; await opacityOver(node, e); return node; };
+  ok('a kept layer\'s own opacity is set where it differs: a number, a token bound, an unbound token\'s percent as a fraction; the same, or unsaid, leaves it',
+    !!opacityOver && (await after({}, { opacity: 0.38 })).opacity === 0.38 && (await after({}, { opacity: 'Opacity/raw' })).opacity === 0.38
+    && (await after({}, { opacity: 'Opacity/disabled' })).boundVariables.opacity.id === 'V:dis'
+    && (set.length = 0, await after({ opacity: 0.3799999952316284 }, { opacity: 0.38 }), await after({ boundVariables: { opacity: { id: 'V:dis' } } }, { opacity: 'Opacity/disabled' }), set.length === 0)
+    && (await after({ opacity: 0.5 }, {})).opacity === 0.5 && (await after({ opacity: 0.5 }, { opacity: 0.38 })).opacity === 0.38
+    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?await opacityOver\(n, e\);\n\s*blendLook\(n, e\);/.test(src));
+}
 
 // a drawing compared with the component it was derived from, field by field: what it named otherwise or left out
 {

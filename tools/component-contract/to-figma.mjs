@@ -1269,6 +1269,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // whether a placed layer clips, where the contract says (hidden, or UNCLIPPED's visible) and it differs: a reading from
   // code states it too, as it read it
   const clipOver = (n, e) => { if (e.overflow != null && 'clipsContent' in n && n.clipsContent !== (e.overflow === 'hidden')) n.clipsContent = e.overflow === 'hidden'; };
+  // a kept layer's opacity where the design sets one there (a disabled state's glyph at 0.38, inside its icon): set where
+  // it differs, as its other looks are, a value written again standing as an override the design never made; unsaid, its
+  // component's stands (a token's percent compared as num draws it, a fraction; Figma's own float noise is the same)
+  const opacityOver = async (n, e) => { if (e.opacity == null || !('opacity' in n)) return; const v = await V(e.opacity); const has = v ? !!(n.boundVariables && n.boundVariables.opacity && n.boundVariables.opacity.id === v.id) : Math.abs((typeof e.opacity === 'number' ? e.opacity : ((K.values || {})[e.opacity] ?? NaN) / 100) - n.opacity) < 1e-4; if (!has) await num(n, 'opacity', e.opacity); };
   const lookOver = async (n, e) => {
     const b = e.border;
     clearedLook(n, { border: b }, P.cleared);
@@ -1298,6 +1302,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     } else if (e.kind === 'graphic' && n.type === 'VECTOR') await paintIf(n, n.strokes.length && e.background !== P.cleared ? 'strokes' : 'fills', e.background, true);
     else if (e.kind !== 'text') await paintIf(n, 'fills', e.background);
     styleFill(n, e, e.kind === 'text' ? e.color : e.background);
+    await opacityOver(n, e);
     blendLook(n, e);
     // (a reading from code states what it read, not Figma's defaults: only its stroke's colour, as before)
     if (e.kind !== 'text' && P.fromCode) clipOver(n, e);
