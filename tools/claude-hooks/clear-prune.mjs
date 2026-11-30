@@ -13,8 +13,9 @@
  *
  * Once a session: a marker in the state folder ends it, so a later prompt never
  * rereads a large transcript, and a session restored from the Trash by hand
- * stays restored. pruneStubs, at start, takes a same-named stub a /clear left unprompted. A parent still open in another terminal that writes again
- * leaves an untitled stub behind: not handled. TOOLKIT_TRASH moves the Trash (tests).
+ * stays restored. pruneStubs takes a same-named stub a /clear left unprompted.
+ * A parent still open in another terminal that writes again leaves an untitled
+ * stub behind: not handled. TOOLKIT_TRASH moves the Trash (tests).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -83,8 +84,9 @@ const NAMING = new Set(['custom-title', 'agent-name']);
 
 /* A /clear followed by /resume, before any prompt, leaves the new session as a stub: its name and
    nothing else, listed in the picker beside the one resumed (2026-11-30). At a session's
-   start, a same-named sibling with no other record goes to the Trash; it holds nothing to lose.
-   Returns where each went. */
+   start or prompt, a same-named sibling with no other record goes to the Trash; it holds
+   nothing to lose. One under a minute old is left: a session another terminal is still
+   opening writes the same two records first. Returns where each went. */
 export function pruneStubs(transcript) {
   if (!transcript) return [];
   const self = path.basename(transcript, '.jsonl');
@@ -98,7 +100,8 @@ export function pruneStubs(transcript) {
     if (!name.endsWith('.jsonl') || !UUID.test(id) || id === self) continue;
     const file = path.join(dir, name);
     try {
-      if (fs.statSync(file).size > 4096) continue;
+      const st = fs.statSync(file);
+      if (st.size > 4096 || Date.now() - st.mtimeMs < 60_000) continue;
       const records = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
       if (!records.length || !records.every((r) => NAMING.has(r.type))) continue;
       if (records.filter((r) => r.type === 'custom-title').at(-1)?.customTitle !== title) continue;

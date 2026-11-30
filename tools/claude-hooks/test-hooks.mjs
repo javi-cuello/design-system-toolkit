@@ -249,7 +249,13 @@ test('the session a /clear left goes to the Trash with its folder, once, only wh
   session(9, [title(id(9), 'round-trip'), agent(id(9), 'round-trip')]);
   const talk = session(0, [title(id(0)), JSON.stringify({ type: 'user', message: 'hi' })]);
   fs.writeFileSync(path.join(dir, `${'a'.repeat(8)}-aaaa-aaaa-aaaa-${'a'.repeat(12)}.jsonl`), '{"type":"custom-title","customTitle":"toolkit-kb"}\n{"ty');
-  hook('start', now);
+  const big = session(6, [title(id(6)), JSON.stringify({ type: 'agent-name', agentName: 'toolkit-kb', pad: 'x'.repeat(5000) })]);
+  const old = Date.now() / 1000 - 120;
+  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl'))) fs.utimesSync(path.join(dir, f), old, old);
+  const young = session(3, [title(id(3)), agent(id(3))]); // another terminal still opening it
+  hook('prompt', now);
+  assert.equal(fs.existsSync(young), true, 'a stub under a minute old stays');
+  assert.equal(fs.existsSync(big), true, 'over 4 KB is never a stub');
   assert.equal(fs.existsSync(path.join(dir, `${id(8)}.jsonl`)), false);
   assert.equal(fs.existsSync(path.join(dir, id(8))), false);
   assert.ok(fs.readdirSync(trash).some((d) => fs.existsSync(path.join(trash, d, id(8)))));
