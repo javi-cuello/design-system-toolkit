@@ -1287,8 +1287,8 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   // sheet writes it as one, its offset and its size each a percentage of the frame's (2026-11-27)
   const d = declarations({ kind: 'graphic', width: 14, height: 14, absolute: { x: 1, y: 1 }, constraints: { horizontal: 'scale', vertical: 'scale' } }, { box: { width: 16, height: 16 } }, { token: (t) => `var(--${t})` });
   const at = (p) => (d.decls.find(([q]) => q === p) || [])[1];
-  ok('a scaled glyph with its point inside a 16 frame is written as shares: 6.25% in, 87.5% wide and high, nothing unshared',
-    at('position') === 'absolute' && at('inset-inline-start') === '6.25%' && at('inset-block-start') === '6.25%' && at('inline-size') === '87.5%' && at('block-size') === '87.5%' && !d.unshared.length);
+  ok('a scaled glyph with its point inside a 16 frame is written as shares: 6.25% in, 87.5% wide and high',
+    at('position') === 'absolute' && at('inset-inline-start') === '6.25%' && at('inset-block-start') === '6.25%' && at('inline-size') === '87.5%' && at('block-size') === '87.5%');
   // (in a parent whose inside stroke is a CSS border, 2 all round: CSS takes the percentage of the 12 inside it, and the
   // offset from inside it, Figma's 2 from the outer edge; through toCss, as the sheet reads the parent)
   const c = { component: 'Badge', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 16, height: 16, border: { color: 'C/line', width: 2, align: 'inside', inLayout: true } },
@@ -1296,7 +1296,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const css = toCss(c, 'badge');
   ok('…and in a parent with a 2 border, of the 12 inside it, from inside it: 25% in, 50% wide', /inset-inline-start: 25%;/.test(css) && /inline-size: 50%;/.test(css) && /border-top: 2px solid/.test(css), css);
   // (review: a border on one side only comes off that axis alone; one whose width is a token leaves no number, said
-  // unshared; a stroke that is no CSS border (outside, or not in the layout) takes nothing off)
+  // unwritten; a stroke that is no CSS border (outside, or not in the layout) takes nothing off)
   const glyphIn = (border, g = { x: 2, y: 4, w: 7, h: 8 }) => toCss({ ...c, anatomy: { root: { ...c.anatomy.root, border }, glyph: { ...c.anatomy.glyph, width: g.w, height: g.h, absolute: { x: g.x, y: g.y } } } }, 'badge');
   // (the glyph's own rule: the last that names it, after the sheet's list of parts)
   const decl = (css, p) => (css.slice(css.lastIndexOf('.badge__glyph')).match(new RegExp(`\\n\\s*${p}: ([^;]+);`)) || [])[1];

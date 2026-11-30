@@ -424,9 +424,6 @@ const PLACE_ASIDE = new WeakMap();
    effect's layers). One that carries none may be older, or hold nothing those fields describe: never taken for newer. */
 const SINCE_033 = ['effects', 'smoothing', 'mask', 'textAutoResize', 'index', 'effectLayers'];
 const recordsKinds = (trees) => trees.some((t) => t.list.some(({ node }) => node && SINCE_033.some((k) => node[k] != null)));
-/* The same of a stored spec (figma.json), for eval's gapOf: a `literal` the contract keeps from one is an effect whose
-   kinds the walk recorded and whose values it did not (a walk before 0.94.0), never one it could not tell from none. */
-const kindsRecorded = (stored) => !!stored && recordsKinds(read(stored).trees);
 function flatten(list, characters = new Map(), known = [], axes = [], turned = null, kinds = false) {
   const out = {}, aside = new Map();
   PLACE_ASIDE.set(out, aside);
@@ -1616,4 +1613,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { kindsRecorded, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows };
+module.exports = { derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows };

@@ -39,8 +39,7 @@ export const rem = (n) => `${+(n / 16).toFixed(4)}rem`;
 export const fractional = (v) => typeof v === 'number' && v > 0 && v % 1 !== 0;
 /* Whether a part that scales with its parent can be written as a share of it: the parent's size on that axis, its own
    offset and its own size, each a number (the parent's above 0). Where not (a parent that hugs or fills, a part with no
-   size or point of its own there), the sheet says it unread and declarations() returns the axis as unshared; what code
-   draws there is code's (eval.mjs leftToCode, through to-code's unsharedAt). */
+   size or point of its own there), the sheet says it unread. */
 /* The widths a part's stroke takes as a CSS border, by side (start, end, top, bottom): only an inside stroke in the
    layout is one (declarations' border), else 0 all round; a side whose width is a token, null (no number to take off).
    A child placed in it is offset from inside that border (CSS's padding box), Figma's from the outer edge. */
@@ -55,8 +54,7 @@ export const shareable = (whole, offset, own) => typeof whole === 'number' && wh
 export function declarations(e, { root = false, holds = false, row = true, wrap = false, anchors = false, box = null, pull = null, words = null } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   if (names && names.at && e && e.collections) names = names.at(e.collections);
-  // (unshared: the axes a scale constraint could not be written on, as a share of the parent: shareable)
-  const decls = [], unread = [], unshared = [];
+  const decls = [], unread = [];
   const put = (prop, value, note) => { if (value !== undefined && value !== null && !/\bundefined\b/.test(String(value))) decls.push(note ? [prop, value, note] : [prop, value]); };
   // a value as a length: a token by its custom property, a number in rem (or px where it must not scale)
   const len = (v, px = false) => (typeof v === 'string' ? names.token(v) : typeof v === 'number' ? (v === 0 ? '0' : names.number ? names.number(v) : px ? `${+v.toFixed(4)}px` : rem(v)) : undefined);
@@ -303,7 +301,7 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
           put(near, share(o - b0, whole));
           for (let i = decls.length - 1; i >= 0; i--) if (decls[i][0] === size) decls.splice(i, 1);
           put(size, share(own, whole));
-        } else { unread.push(`constraints (scale: its parent's ${k} inside its border, its own or its offset is no number, so no share of it can be written)`); unshared.push(k === 'width' ? 'horizontal' : 'vertical'); }
+        } else { unread.push(`constraints (scale: its parent's ${k} inside its border, its own or its offset is no number, so no share of it can be written)`); }
       }
       else put(near, off);
     }
@@ -362,7 +360,7 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
 
   // (another library's instance drawn open, layers.mjs openForeign: its key is who it is, the markup's to say, no style)
   for (const k of Object.keys(e)) if (!done.has(k) && !STRUCTURE.has(k) && !(k === 'key' && e.foreign)) unread.push(k);
-  return { decls, unread, unshared };
+  return { decls, unread };
 }
 
 /* The kinds that hold parts: a container, and a slot, which Figma draws as a frame holding its default contents. */

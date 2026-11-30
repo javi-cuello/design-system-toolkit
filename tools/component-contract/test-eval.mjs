@@ -194,8 +194,8 @@ ok('a component measured since the accept is held until accepted; one that came 
     return { left: x.left.map((r) => `${r.at} ${r.gap}`).sort().join(', '), rows: x.rows.map((r) => r.at).sort().join(', '), foreign: x.foreign };
   };
   const old = at(true, true), now = at('yes', false);
-  ok('measure: a boolean visibility and an effect whose kinds the walk recorded and not its values are left to code; a string visibility and a literal from a walk that recorded no kinds are rows',
-    old.left === 'mark.shadow unrecorded-effect, mark.visible unwritten-visibility' && old.rows === '' && now.left === '' && now.rows === 'mark.shadow, mark.visible', [old, now]);
+  ok('measure: a boolean visibility is left to code; a string visibility, and an effect whose values the walk did not record, are rows',
+    old.left === 'mark.visible unwritten-visibility' && old.rows === 'mark.shadow' && now.left === '' && now.rows === 'mark.shadow, mark.visible', [old, now]);
   ok('measure: another library\'s instance the markup leaves closed is counted closed', JSON.stringify(old.foreign) === '{"open":0,"closed":1}', old.foreign);
   // (a layer whose effects are all hidden, as a 0.94.0 or later walk stored it, derived and held to a reading that draws
   // no shadow: the same, no row and nothing left to code)
@@ -264,10 +264,6 @@ ok('a component measured since the accept is held until accepted; one that came 
   // its key, look and modes stay rows; only its insides are left, inside-foreign's)
   ok('a swap no prop passes, to a component the library does not hold, keeps its key, look and modes rows; its size stays a difference',
     !over('org/icon.key', { library: 'K', drawn: 'J' }) && !over('org/icon.radius', { library: 4, drawn: null }) && !over('org/icon.background', { library: 'x', drawn: null }) && !over('org/icon.modes.tile-colour', { library: 'a', drawn: null }) && !over('org/icon.height') && !over('org/icon.minWidth') && !over('org/dot.background'));
-  // (at a pointer state with no pseudo-class, `held`, where the markup cannot hold the words: one with a pseudo-class is
-  // built, a span of words of its own, so a row there is a difference, below)
-  const typed = { ...c, props: { state: { ...c.props.state, values: ['rest', 'focus', 'held'], pointer: ['focus', 'held'] } }, anatomy: { ...c.anatomy, 'field/text': { kind: 'text', parent: 'field', content: '{p}' } }, variants: [...c.variants, { when: { state: 'held' }, set: { 'field/text.content': 'Search', 'field.width': 10 } }] };
-  const spoken = { ...typed, variants: [...c.variants, { when: { state: 'focus' }, set: { 'field/text.content': 'Search' } }] };
   const item = { component: 'Item', props: { label: { type: 'string', figma: 'Label', sets: ['label'] } }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'A' } }, variants: [] };
   const menu = { component: 'Menu', props: {}, anatomy: { root: { kind: 'container' }, items: { kind: 'slot', parent: 'root' } }, variants: [] };
   const bar = { ...c, anatomy: { root: { kind: 'container' }, menu: { kind: 'instance', parent: 'root', component: 'Menu' }, 'menu/items': { kind: 'slot', parent: 'menu' }, 'menu/items/item': { kind: 'instance', parent: 'menu/items', component: 'Item' }, 'menu/items/item/label': { kind: 'text', parent: 'menu/items/item', content: 'B' }, 'menu/items/item/avatar': { kind: 'instance', parent: 'menu/items/item', component: 'Avatar' } } };
@@ -277,26 +273,11 @@ ok('a component measured since the accept is held until accepted; one that came 
   const deep = { ...bar, anatomy: { ...bar.anatomy, 'menu/items/item/box': { kind: 'container', parent: 'menu/items/item' }, 'menu/items/item/box/avatar': { kind: 'instance', parent: 'menu/items/item/box', component: 'Avatar' } } };
   const itemBox = { ...item, anatomy: { ...item.anatomy, box: { kind: 'container', parent: 'root' } } };
   const inDeep = leftToCode(deep, (n) => ({ Item: itemBox, Menu: menu })[n] || null);
-  ok('a part of the item\'s own the design keeps only as the way down to an override goes with it, whole; its fields stay differences',
-    inDeep('menu/items/item/box') && !inDeep('menu/items/item/box', { library: null, drawn: { kind: 'container' } }) && !inDeep('menu/items/item/box.layout') && inDeep('menu/items/item/box/avatar', { library: { kind: 'instance' }, drawn: null }));
+  ok('an override deeper inside the item\'s own part is left to code; the part that holds it, and its fields, stay differences',
+    inDeep('menu/items/item/box/avatar', { library: { kind: 'instance' }, drawn: null }) && !inDeep('menu/items/item/box') && !inDeep('menu/items/item/box.layout'));
   // (a pointer row as roundTrip gives it: found only where the pointer state decides it, `pointer`, with the design's
   // value at rest there, `rest`)
   const P = (library, drawn, rest = drawn) => ({ library, drawn, pointer: true, rest });
-  ok('words a pointer state with a pseudo-class changes on a text of the component\'s own are drawn, so a row there is a difference',
-    gapOf(spoken)('field/text.content', P('Search', '{p}')) === null);
-  ok('words only a pointer state changes are left to code where the design holds them; a wrong rest text and another field stay differences',
-    leftToCode(typed)('field/text.content', P('Search', '{p}')) && !leftToCode(typed)('field/text.content', P('{p}', 'Search')) && !leftToCode(typed)('field.width') && !leftToCode(c)('field/text.content', P('Search', '{p}'))
-    // (review of 2026-11-27: one found apart from the pointer state, or with no rest to hold the reading to, stays a difference)
-    && !leftToCode(typed)('field/text.content', { library: 'Search', drawn: '{p}' }) && !leftToCode(typed)('field/text.content', { library: 'Search', drawn: '{p}', pointer: true }));
-  // (review of 2026-11-27: the code is entitled to the rest's words at a pointer combination, no others: a wrong word
-  // drawn there is code's, a difference, though the design's side is the pointer state's)
-  ok('pointer words are left to code only where the reading drew the rest\'s words there; a wrong word drawn stays a difference',
-    gapOf(typed)('field/text.content', P('Search', '{p}')) === 'pointer-words' && gapOf(typed)('field/text.content', P('Search', 'Wrong', '{p}')) === null && gapOf(typed)('field/text.content', P('Search', null, '{p}')) === null);
-  // (words a pointer state and another state both set, a search's query at focus and when filled: a row found only where
-  // a pointer state sets them (roundTrip's `pointer`) is still the markup's gap; one found at the other state too is a difference)
-  const shared = { ...typed, props: { state: { ...typed.props.state, values: ['rest', 'focus', 'held', 'filled'] } }, variants: [...typed.variants, { when: { state: 'filled' }, set: { 'field/text.content': 'Search' } }] };
-  ok('words a pointer state sets, where another state sets them too, are left to code only in a row found where a pointer state sets them',
-    leftToCode(shared)('field/text.content', P('Search', '{p}')) && !leftToCode(shared)('field/text.content', { library: 'Search', drawn: '{p}' }) && !leftToCode(shared)('field/text.content', P('{p}', 'Search')));
   // a placed instance's props only a pointer state gives: its own state at a pointer value where this one is at none, or
   // what a pointer state of this one's with no pseudo-class (`held`) alone sets on it, which no copy draws; a prop at rest
   // beside them, or one another state sets too, stays a difference. One a state with a pseudo-class sets is a copy the
@@ -346,20 +327,6 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('the rows left to code are counted, as a leg of their own, so a rise there is said', worse(counts({ self: { a: { rows: [], left: [{}, {}] } } }), { self: { a: 0 }, 'self left': { a: 1 } }).some((w) => /self left a: 1 → 2/.test(w))
     && !worse(counts({ self: { a: { rows: [], left: [] } } }), { self: { a: 0 }, 'self left': { a: 1 } }).length); }
 
-{ const t = { contract: 1, component: 'T', props: { selected: { type: 'boolean', default: false, axis: true } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/plus' }, 'icon/icon': { kind: 'graphic', parent: 'icon', background: 'C/medium' } },
-    variants: [{ when: { selected: true }, remove: ['icon/icon'] }] };
-  const left = leftToCode(t, () => null);
-  ok('a placed icon left its own colour (its override taken away) is code\'s to say, where no main holds that colour',
-    left('icon.background', { library: null, drawn: 'C/medium' }) && !left('icon.background', { library: 'C/x', drawn: 'C/medium' }) && !leftToCode({ ...t, anatomy: { ...t.anatomy, 'icon/icon': { kind: 'graphic', parent: 'icon', width: 12 } } }, () => null)('icon.background', { library: null, drawn: 'C/medium' }) && !leftToCode(t, (n) => (n === 'Icon/plus' ? { contract: 1, component: n, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] } : null))('icon.background', { library: null, drawn: 'C/medium' }));
-  // (review of 2026-11-27: Figma keeps the instance's colour where its glyph's override goes, so code is entitled to its
-  // rest colour there, no other; and only where every combination leaving it no colour takes the override away)
-  const t2 = { ...t, props: { ...t.props, bare: { type: 'boolean', default: false, axis: true } }, variants: [...t.variants, { when: { bare: true }, set: { 'icon/icon.background': null } }] };
-  ok('a placed icon left its own colour is left to code only where the reading drew its rest colour, and only where every combination leaving it none takes the override away',
-    !left('icon.background', { library: null, drawn: 'C/black' }) && !leftToCode(t2, () => null)('icon.background', { library: null, drawn: 'C/medium' }));
-  // (third review: past 4096 combinations, none is worked out from a sample: a row without its own combinations is no excuse)
-  const many = { ...t, props: { ...t.props, ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`p${i}`, { type: 'boolean', default: false, axis: true }])) } };
-  ok('a placed icon\'s own colour past 4096 combinations is left only at the row\'s own combinations',
-    !leftToCode(many, () => null)('icon.background', { library: null, drawn: 'C/medium' }) && leftToCode(many, () => null)('icon.background', { library: null, drawn: 'C/medium', whens: [{ selected: true }] })); }
 { const pill = { contract: 1, component: 'Pill', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column', align: 'start' } } }, variants: [] };
   const c = { contract: 1, component: 'C', props: {}, anatomy: { root: { kind: 'container' }, p: { kind: 'instance', parent: 'root', component: 'Pill' } }, variants: [] };
   const left = leftToCode(c, (n) => (n === 'Pill' ? pill : null));
@@ -368,18 +335,6 @@ ok('a component measured since the accept is held until accepted; one that came 
     && !left('p.layout', { library: null, drawn: { align: 'end' } })
     // (review of 2026-11-27: only where the reading drew the component's own look there; another drawn is code's)
     && !left('p.layout.align', { library: 'center', drawn: 'end' }) && !left('p.layout', { library: { align: 'center' }, drawn: { direction: 'row', align: 'end' } }) && left('p.layout', { library: { align: 'center' }, drawn: { direction: 'column', align: 'start' } })); }
-{ // a placed component a variant swaps for one the library does not hold: the colour read there, where the design
-  // expanded at that variant gives none, is the swapped-in icon's own (named); where it gives one, a difference
-  const st = { contract: 1, component: 'Status', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
-  const c = (bg, bare = false) => ({ contract: 1, component: 'Note', props: { status: { type: 'enum', values: ['info', 'error', 'none'], default: 'info' } }, anatomy: { root: { kind: 'container' }, s: { kind: 'instance', parent: 'root', component: 'Status', background: '#000000' } },
-    variants: [{ when: { status: 'error' }, set: { 's.component': 'Status/Error', 's.key': 'k', 's.background': bg } }, ...(bare ? [{ when: { status: 'none' }, set: { 's.background': null } }] : [])] });
-  const mains = (n) => (n === 'Status' ? st : null);
-  ok('the colour of a component the library does not hold, swapped in where the design gives none, is its own; given one, a difference',
-    gapOf(c(null), mains)('s.background', { library: null, drawn: '#000000' }) === 'icon-own-colour' && gapOf(c('Icon/red'), mains)('s.background', { library: null, drawn: '#000000' }) == null
-    // (review of 2026-11-27: code is entitled to the colour the instance has at rest, which Figma keeps across the swap; and
-    // only where the swap is in force at every combination that leaves it no colour, not at any variant anywhere)
-    && gapOf(c(null), mains)('s.background', { library: null, drawn: 'rgb(0 0 0 / 1)' }) === 'icon-own-colour' && gapOf(c(null), mains)('s.background', { library: null, drawn: 'Icon/blue' }) == null
-    && gapOf(c(null, true), mains)('s.background', { library: null, drawn: '#000000' }) == null); }
 { // a swap of a drawing alone (a slot's placeholder: no props, nothing but boxes and shapes) is drawn by name, as an
   // icon's mark: its own layout is its drawing's, as a component the library does not hold; unswapped, it is placed
   const slot = { contract: 1, component: 'Slot', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', align: 'start' } }, bg: { kind: 'graphic', parent: 'root' } }, variants: [] };
@@ -430,33 +385,6 @@ ok('a component measured since the accept is held until accepted; one that came 
     // (fourth review: a value the reading draws inside it, other than the design's, is read: a row; none drawn is left)
     && !left('icon/glyph.width', { library: 12, drawn: 16 }) && left('icon/glyph.width', { library: 12, drawn: null })); }
 
-{ const box = (h, sized = true) => ({ contract: 1, component: 'Badge', props: { size: { type: 'enum', values: ['s', 'l'], default: 's' }, tone: { type: 'enum', values: ['a', 'b'], default: 'a' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, frame: { kind: 'container', parent: 'root', layout: { direction: 'row' }, width: 12, height: h },
-      'frame/mark': { kind: 'graphic', parent: 'frame', width: 12, height: 12, position: 'absolute', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } } },
-    variants: sized ? [{ when: { size: 'l' }, set: { 'frame.height': 20, 'frame.width': 20, 'frame/mark.width': 20, 'frame/mark.height': 20 } }, { when: { tone: 'b' }, set: { 'frame.height': 'hug' } }] : [{ when: { tone: 'b' }, set: { 'frame.width': 'hug' } }] });
-  const row = { library: 'scale', drawn: 'min' };
-  ok('a scale constraint the sheet writes at no layer (its parent hugs wherever it is drawn) is code\'s to say; one whose share is in the sheet at any layer (the cascade carries it, size l over tone b), the axis that has a size, and a parent sized everywhere, are not',
-    leftToCode(box('hug', false))('frame/mark.constraints.vertical', row) && !leftToCode(box('hug'))('frame/mark.constraints.vertical', row)
-    // (review of 2026-11-27: only where the reading drew the part pinned at its size from the start, as the sheet writes it)
-    && leftToCode(box('hug', false))('frame/mark.constraints.vertical', { library: 'scale', drawn: null })
-    && !leftToCode(box('hug', false))('frame/mark.constraints.vertical', { library: 'scale', drawn: 'max' }) && !leftToCode(box('hug', false))('frame/mark.constraints.vertical', { library: 'scale', drawn: 'stretch' })
-    && !leftToCode(box('hug', false))('frame/mark.constraints.horizontal', row) && !leftToCode(box('hug', false))('frame/mark.constraints.vertical', { library: 'min', drawn: 'max' })
-    && !leftToCode(box(12))('frame/mark.constraints.vertical', row));
-  ok('a row held to a reading rather than the contract the sheet was written from (the second leg) is never left by the share',
-    !leftToCode(box('hug', false), null, undefined, { ownSheet: false })('frame/mark.constraints.vertical', row)); }
-{ // two layers that together make the share writable at their combination: the sheet's own rule for that combination writes it
-  const c = { contract: 1, component: 'Badge', props: { size: { type: 'enum', values: ['s', 'l'], default: 's' }, tone: { type: 'enum', values: ['a', 'b'], default: 'a' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, frame: { kind: 'container', parent: 'root', layout: { direction: 'row' }, width: 12, height: 'hug' },
-      'frame/mark': { kind: 'graphic', parent: 'frame', width: 12, height: 12, position: 'absolute', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } } },
-    variants: [{ when: { size: 'l' }, set: { 'frame.height': 20, 'frame/mark.height': 'hug' } }, { when: { tone: 'b' }, set: { 'frame/mark.height': 8 } }] };
-  ok('a share the sheet writes only at a combination of two layers (its own rule there) keeps the row a difference',
-    !leftToCode(c)('frame/mark.constraints.vertical', { library: 'scale', drawn: 'min' })); }
-{ // a part the sheet does not write itself (one inside a placed component, which its own sheet places) is never judged by its share
-  const c = { contract: 1, component: 'Host', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, chip: { kind: 'instance', parent: 'root', component: 'Chip', height: 'hug', width: 12 },
-    'chip/mark': { kind: 'graphic', parent: 'chip', width: 12, height: 12, position: 'absolute', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } } }, variants: [] };
-  const chip = { contract: 1, component: 'Chip', props: {}, anatomy: { root: { kind: 'container', width: 12, height: 'hug' }, mark: { kind: 'graphic', parent: 'root', width: 12, height: 12, position: 'absolute', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } } }, variants: [] };
-  ok('a scale constraint on a part inside a placed component is not left to code by its share',
-    !leftToCode(c, (n) => (n === 'Chip' ? chip : null))('chip/mark.constraints.vertical', { library: 'scale', drawn: 'min' })); }
 { const c = { contract: 1, component: 'Pointer', props: {}, anatomy: { root: { kind: 'container' }, tip: { kind: 'graphic', parent: 'root', width: 15, height: 9, radius: 'mixed' }, card: { kind: 'container', parent: 'root', radius: 'mixed' }, bar: { kind: 'graphic', parent: 'root', shape: 'rectangle', radius: 'mixed' }, box: { kind: 'container', parent: 'root', radius: 4 } }, variants: [] };
   const left = leftToCode(c);
   ok('a radius the design holds only as mixed on a path (its corners, which no box\'s four say) is code\'s to say; mixed on a box (an older snapshot\'s), and a radius it holds, are not',
@@ -952,7 +880,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   c.anatomy.picker = { kind: 'instance', parent: 'root', component: 'Menu' };
   const g = gapOf(c);
   ok('gapOf names the branch that excuses a row, and none for a difference (a slot\'s sample among them: the markup draws it)', g('picker/hint') === 'pointer-only-part' && g('menu') === null && g('slot/sample.content') === null && g('tip.radius', { library: 'mixed', drawn: null }) === 'path-radius' && g('tip.radius', { library: 'mixed', drawn: 0 }) === 'path-radius' && g('tip.radius', { library: 'mixed', drawn: 4 }) === null && g('root.width') === null
-    // (an effect with no style hangs on the stored spec, a visibility or a token name on the snapshot's tokens: with none given, no gap)
+    // (an effect with no style is a difference; a visibility or a token name hangs on the snapshot's tokens: with none given, no gap)
     && g('tip.shadow', { library: 'literal', drawn: null }) === null
     && g('tip.visible', { library: 'Show/Tip', drawn: null }) === null && g('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === null
     && g('slot/sample.content', { library: 'Label', drawn: 'label' }) === null && g('tip.content', { library: 'Label', drawn: 'label' }) === null);
@@ -960,11 +888,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const tokens = (second) => ({ collections: {
     Space: { modes: ['Compact', 'Roomy'], values: { Compact: { Space025: 2, '⚠️ Space025': 2, Space050: 4 }, Roomy: { Space025: 4, '⚠️ Space025': second, Space050: 8 } } },
     Flags: { modes: ['On', 'Off'], values: { On: { 'Show/Tip': true, 'Show/Word': 'yes', 'Show/Count': 1 }, Off: { 'Show/Tip': false, 'Show/Word': 'no', 'Show/Count': 0 } } } } });
-  const same = tokens(4), apart = tokens(6), gt = (t, spec = null) => gapOf(c, null, undefined, { tokens: t, spec });
-  const pick = (tip) => ({ name: 'Pick', id: '1:1', props: {}, variants: [{ name: 'Pick', type: 'COMPONENT', sizing: 'FIXED/FIXED', w: 20, h: 20, children: [{ name: 'Tip', type: 'VECTOR', w: 15, h: 9, x: 0, y: 0, effect: 'literal', ...tip }] }] });
-  ok('an effect with no style is the gap only where the spec records its visible kinds and not its values (a walk from 0.33.0 before 0.94.0); one from a walk that recorded no kinds, or none drawn otherwise, stays a difference',
-    gt(same, pick({ effects: ['DROP_SHADOW'] }))('tip.shadow', { library: 'literal', drawn: null }) === 'unrecorded-effect' && leftToCode(c, null, undefined, { spec: pick({ effects: ['DROP_SHADOW'] }) })('tip.shadow', { library: 'literal', drawn: null })
-    && gt(same, pick({ effects: ['DROP_SHADOW'] }))('tip.shadow', { library: 'literal', drawn: 'Shadow/1' }) === null && gt(same, pick({}))('tip.shadow', { library: 'literal', drawn: null }) === null);
+  const same = tokens(4), apart = tokens(6), gt = (t) => gapOf(c, null, undefined, { tokens: t });
   ok('a visibility none read back is the gap only where the snapshot holds its variable as a boolean; a string, a number or a name it lacks stays a difference',
     gt(same)('tip.visible', { library: 'Show/Tip', drawn: null }) === 'unwritten-visibility' && leftToCode(c, null, undefined, { tokens: same })('tip.visible', { library: 'Show/Tip', drawn: null })
     && gt(same)('tip.visible', { library: 'Show/Tip', drawn: 'Show/Other' }) === null && gt(same)('tip.visible', { library: 'Show/Word', drawn: null }) === null
@@ -1007,7 +931,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       && gd('root.modes', { library: { theme: 'a', density: 'b' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
       && gm('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
       && gb('root.modes', { library: { theme: 'a' }, drawn: { theme: 'z' }, pointer: true, rest: null }) === null); }
-  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'unrecorded-effect', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-words', 'pointer-with', 'pointer-modes', 'pointer-modes-no-css', 'unwritten-scale', 'unwritten-visibility', 'icon-own-colour', 'placed-own-look', 'inside-foreign', 'foreign-own', 'swapped-own', 'carries-override', 'unbound-prop'].every((id) => typeof GAPS[id] === 'string'));
+  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'pointer-modes-no-css', 'unwritten-visibility', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop'].every((id) => typeof GAPS[id] === 'string'));
   ok('leftToCode is gapOf said as yes or no', leftToCode(c)('picker/hint') === true && leftToCode(c)('root.width') === false); }
 
 // a count derived from an accepted leg (`self strict`) that accepted.json does not hold yet is said, never failed on: it
@@ -1087,25 +1011,22 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && gapOf(c, M(false))('item/sw.with.Toggled', { library: 'True', drawn: 'False' }) === 'unexposed-override'
     // (review of 2026-11-27: only where the reading drew the item's own prop there; another drawn is code's, a difference)
     && gapOf(c, M(true))('item/sw.with.Toggled', { library: 'True', drawn: 'Maybe' }) === null && gapOf(c, M(false))('item/sw.with', { library: { Toggled: 'True' }, drawn: { Toggled: 'Maybe' } }) === null); }
-// (and a component swapped into an exposed instance: its key, modes and look are swapped-own and its insides left to
-// code, as on an unexposed one, never difference rows; review of 2026-11-26)
+// (and a component swapped into an exposed instance: its insides left to code, as on an unexposed one; review of 2026-11-26)
 { const main = (exposed) => ({ component: 'Item', props: {}, anatomy: { root: { kind: 'container' }, sw: { kind: 'instance', parent: 'root', component: 'Switch', ...(exposed && { exposed: true }) } }, variants: [] });
   const c = { contract: 1, component: 'Toggle', props: {}, anatomy: { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root', component: 'Item' }, 'item/sw': { kind: 'instance', parent: 'item', component: 'Checkbox', key: 'K' }, 'item/sw/box': { kind: 'container', parent: 'item/sw', width: 16 } }, variants: [] };
   const g = (e) => gapOf(c, (n) => (n === 'Item' ? main(e) : null));
   ok('a swap into an exposed instance leaves its insides as a swap into an unexposed one does; to a component the library does not hold, its key and modes stay rows',
     g(true)('item/sw/box.width') === 'inside-foreign' && g(false)('item/sw/box.width') === 'inside-foreign' && ['item/sw.key', 'item/sw.modes'].every((at) => g(true)(at, { library: 'K', drawn: 'J' }) === null && g(false)(at, { library: 'K', drawn: 'J' }) === null));
-  // (review of 2026-11-27: the swap into an exposed instance is the toolkit's to forward, exposed-unforwarded, never
-  // swapped-own; and a swapped-in component the library holds is left to code only where the reading drew its own look)
+  // (review of 2026-11-27: the swap into an exposed instance is the toolkit's to forward, exposed-unforwarded, only where
+  // the reading drew the swapped-in component's own look; into an unexposed one, its look is a difference)
   const box = { component: 'Checkbox', props: {}, anatomy: { root: { kind: 'container', radius: 2 } }, variants: [] };
   const h = (e) => gapOf(c, (n) => ({ Item: main(e), Checkbox: box })[n] || null);
-  ok('a swap into an exposed instance is exposed-unforwarded, into an unexposed one swapped-own; each only where the reading drew the swapped-in component\'s own look',
-    leftToCode(c, (n) => ({ Item: main(false), Checkbox: box })[n] || null)('item/sw.radius', { library: 8, drawn: 2 })
-    && h(true)('item/sw.modes', { library: { a: 'b' }, drawn: null }) === 'exposed-unforwarded' && h(false)('item/sw.modes', { library: { a: 'b' }, drawn: null }) === 'swapped-own'
-    && h(true)('item/sw.radius', { library: 8, drawn: 2 }) === 'exposed-unforwarded' && h(false)('item/sw.radius', { library: 8, drawn: 2 }) === 'swapped-own' && h(false)('item/sw.radius', { library: 8, drawn: null }) === 'swapped-own'
-    && h(true)('item/sw.radius', { library: 8, drawn: 5 }) === null && h(false)('item/sw.radius', { library: 8, drawn: 5 }) === null && h(false)('item/sw.key', { library: 'K', drawn: 'J' }) === null
-    // (second review: none read is the component's own only where the reader clears it, a field of OWN on the instance
-    // itself; inside it, none read is a row; and a swapped-in component the library does not hold keeps its layout a row)
-    && h(false)('item/sw.shadow', { library: 'S/1', drawn: null }) === 'swapped-own' && gapOf(c, (n) => ({ Item: main(false), Checkbox: { ...box, anatomy: { ...box.anatomy, box: { kind: 'container', parent: 'root', width: 16 } } } })[n] || null)('item/sw/box.width', { library: 16, drawn: null }) === null
+  ok('a swap into an exposed instance is exposed-unforwarded only where the reading drew the swapped-in component\'s own look; into an unexposed one, a difference',
+    h(true)('item/sw.modes', { library: { a: 'b' }, drawn: null }) === 'exposed-unforwarded' && h(false)('item/sw.modes', { library: { a: 'b' }, drawn: null }) === null
+    && h(true)('item/sw.radius', { library: 8, drawn: 2 }) === 'exposed-unforwarded' && h(false)('item/sw.radius', { library: 8, drawn: 2 }) === null
+    && h(true)('item/sw.radius', { library: 8, drawn: 5 }) === null && h(false)('item/sw.key', { library: 'K', drawn: 'J' }) === null
+    // (second review: inside it, none read is a row; and a swapped-in component the library does not hold keeps its layout a row)
+    && gapOf(c, (n) => ({ Item: main(false), Checkbox: { ...box, anatomy: { ...box.anatomy, box: { kind: 'container', parent: 'root', width: 16 } } } })[n] || null)('item/sw/box.width', { library: 16, drawn: null }) === null
     && ((c2) => gapOf(c2, (n) => (n === 'Item' ? main(false) : null))('item/sw.layout', { library: { direction: 'row' }, drawn: null }) === null && gapOf(c2, (n) => (n === 'Item' ? main(false) : null))('item/sw.layout.gap', { library: 4, drawn: 8 }) === null)({ ...c, anatomy: { ...c.anatomy, 'item/sw': { ...c.anatomy['item/sw'], layout: { direction: 'row', gap: 4 } } } })); }
 // (review of 2026-11-27: the placed main's own is the one at each combination's props, as rows merge combinations: a
 // list placed Small at size s draws its item Small, which code may draw there; a size no combination places is code's)
@@ -1151,7 +1072,7 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
   && !unaccepted({ 'self left': { a: 2 } }, { self: { a: 0 } }).length);
 { // another library's instance the markup draws open (layers.mjs openForeign): its insides, props and layout are held
   // to the design as any part's, never inside-foreign or foreign-own; one it leaves closed (a prop swaps it, or it sits in
-  // a held component) keeps them; a glyph inside scaled is said as a share of its frame, never excused unwritten
+  // a held component) keeps them; a glyph inside scaled is said as a share of its frame
   // (2026-11-27: 341 rows of a library's icons left to code)
   const tag = { contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Glyph' } }, variants: [] };
   const c = { contract: 1, component: 'Chip', props: { glyph: { type: 'instance', figma: 'Glyph', swaps: ['swapped'] } },
@@ -1166,7 +1087,7 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
       && closed('icon/glyph', { library: { kind: 'graphic' }, drawn: null }) === 'inside-foreign' && closed('icon.with', { library: { Size: 'small' }, drawn: null }) === 'foreign-own');
   ok('…one the markup leaves closed, a prop\'s swap or inside a held component, keeps its excuse',
     open('swapped/vector', { library: { kind: 'graphic' }, drawn: null }) === 'inside-foreign' && open('swapped.with', { library: { Size: 'small' }, drawn: null }) === 'foreign-own' && open('tag/mark/vector', { library: { kind: 'graphic' }, drawn: null }) === 'inside-foreign');
-  ok('…a glyph inside scaled, its point kept (a share writes it), is never unwritten-scale: read with none, a difference',
+  ok('…a glyph inside scaled, its point kept (a share writes it), read with none, is a difference',
     open('icon/glyph.constraints', { library: { horizontal: 'scale', vertical: 'scale' }, drawn: null }) === null
       && closed('icon/glyph.constraints', { library: { horizontal: 'scale', vertical: 'scale' }, drawn: null }) === 'inside-foreign');
   // (second review: another library's component swapped into a held cell's part, where the cell has no prop for it, is

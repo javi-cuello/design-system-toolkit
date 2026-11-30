@@ -1354,7 +1354,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // the padding of an icon's frame) are written here, as a box's, on the mark to-markup leaves for it)
     // (known only where the store was given: with none, every placed component is taken to be held)
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
-    const { decls, unread, unshared } = declarations(e, { root: id === 'root', holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), anchors, box, pull, words: wordsOf(c, e) }, tokenNames);
+    const { decls, unread } = declarations(e, { root: id === 'root', holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), anchors, box, pull, words: wordsOf(c, e) }, tokenNames);
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
     // save an override set on the instance itself (derive keeps only what differs from its component's root at its
     // props: a library's toggle fills its toggle item per state): written on the instance, and where the defaults' override
@@ -1395,9 +1395,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (restacked(c, t, mains).has(id)) kept.push(['isolation', 'isolate']);
     // (a box restacked says which child paints on top by its children's z-index: its firstOnTop written so)
     if (restacked(c, t, mains).has(id) && unread.includes('layout.firstOnTop')) unread.splice(unread.indexOf('layout.firstOnTop'), 1);
-    out[slotted ? `${e.parent}/*` : id] = { decls: new Map(kept.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: (e.kind === 'instance' && !unheld) || slotted ? [] : unheld ? unread.filter((f) => !/^(key|component|with|swappedBy)\b/.test(f)) : unread,
-      // (the axes a scale constraint went unwritten on: eval.mjs leftToCode leaves what code draws there to code)
-      ...(unshared.length && !slotted && { unshared }) };
+    out[slotted ? `${e.parent}/*` : id] = { decls: new Map(kept.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: (e.kind === 'instance' && !unheld) || slotted ? [] : unheld ? unread.filter((f) => !/^(key|component|with|swappedBy)\b/.test(f)) : unread };
     // a part turned a quarter (turnedParts): its wrapper takes its place in the flow on the parent's axes, its own width
     // the wrapper's height and its own height the wrapper's width, and the part is drawn inside at its own size, centred
     // (its turn, css.mjs's rotate, as it is); where this combination does not turn it so, the wrapper is no box
@@ -1661,8 +1659,7 @@ export function rulesOf(c, mains, t = HOUSE) {
   const dflt = variantDefaults(c);
   const layers = [{ when: {} }, ...(c.variants || []).filter((v) => !v.combination), ...(c.variants || []).filter((v) => v.combination)]
     .map((v, i) => ({ v, i })).sort((x, y) => Object.keys(x.v.when || {}).length - Object.keys(y.v.when || {}).length || x.i - y.i).map((x) => x.v);
-  // (unshared: the parts each axis's scale constraint went unwritten on at some layer, sharesNeverWritten's)
-  const rules = [], unread = new Map(), unshared = new Map(), draw = drawnOnce(c);
+  const rules = [], unread = new Map(), draw = drawnOnce(c);
   DRAWN_FOR.set(rules, { c, mains, t, draw });
   for (const v of layers) {
     const when = v.combination ? { ...v.when } : Object.fromEntries(Object.entries(v.when || {}).filter(([k, x]) => x !== dflt[k] || v.combination));
@@ -1671,9 +1668,8 @@ export function rulesOf(c, mains, t = HOUSE) {
     // (the parts a pointer state takes away here, hidden below)
     const gone = new Set(withTurns(c, pointerGone(c, full, dflt, mains, t, draw)));
     const parts = {};
-    for (const [id, { decls, unread: u, unshared: x }] of Object.entries(now)) {
+    for (const [id, { decls, unread: u }] of Object.entries(now)) {
       for (const f of u) { if (!unread.has(f)) unread.set(f, new Set()); unread.get(f).add(id); }
-      for (const axis of x || []) { if (!unshared.has(axis)) unshared.set(axis, new Set()); unshared.get(axis).add(id); }
       const given = cascadeOf(held, id);
       const own = new Map();
       for (const [p, d] of decls) if (d.given ? given.has(p) && given.get(p).v !== d.v : !given.has(p) || given.get(p).v !== d.v) own.set(p, d);
@@ -1705,7 +1701,7 @@ export function rulesOf(c, mains, t = HOUSE) {
     for (const o of miss) (parts[o.part] ||= new Map()).set(o.property, { v: o.want ?? 'unset', ...(o.knob && { knob: o.knob }) });
     rules.push({ when, weight: Object.keys(when).length, parts, ...(except.length && { except }) });
   }
-  return { rules, unread, unshared };
+  return { rules, unread };
 }
 const groupBy = (list, f) => list.reduce((m, x) => m.set(f(x), [...(m.get(f(x)) || []), x]), new Map());
 
@@ -1718,23 +1714,6 @@ export function combinations(c) {
   const out = INVALID.get(c) || (c.invalid || []).map((w) => ({ when: w })); INVALID.set(c, out);
   const invalid = (m) => indicesAt(out, m).length > 0;
   return keys.reduce((acc, k) => acc.flatMap((m) => values(k).map((v) => ({ ...m, [k]: v }))), [{}]).filter((m) => !invalid(m));
-}
-
-/* The scale constraints the sheet never writes: `<id>.constraints.<axis>` where some layer drew the part with its share
-   unwritten (css.mjs shareable fails: declarations() returns the axis as unshared) and no rule the sheet holds, a
-   layer's or a combination's own (selfCheck's), declares a share for that part on that axis: a percentage offset or
-   size. Read from rulesOf itself, so it cannot drift from what is written. What code draws there is code's (eval.mjs
-   leftToCode). */
-export function sharesNeverWritten(c, mains = NO_MAINS, t = HOUSE) {
-  const out = new Set();
-  if (!JSON.stringify(c).includes('"scale"')) return out;
-  const { rules, unshared } = rulesOf(c, mains, t);
-  const PROPS = { horizontal: ['inset-inline-start', 'inline-size'], vertical: ['inset-block-start', 'block-size'] };
-  for (const [axis, ids] of unshared) for (const id of ids) {
-    const shared = rules.some((r) => r.parts[id] && PROPS[axis].some((p) => /%\s*$/.test(String((r.parts[id].get(p) || {}).v || ''))));
-    if (!shared) out.add(`${id}.constraints.${axis}`);
-  }
-  return out;
 }
 
 /* The combinations whose drawn declarations the cascade does not rebuild: none, or it is a defect. */

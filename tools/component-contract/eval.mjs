@@ -60,8 +60,8 @@ import { roundTrip, drawSettings, restKey, unansweredOf } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { libraryOf } from '../parity/project.mjs';
 import { partsOf, unexposed, pointerWords, swapKeysOf } from './to-markup.mjs';
-import { expand, variantDefaults, foreignOpened, openForeign, placedOf } from './layers.mjs';
-import { sharesNeverWritten, tokenNames, pointerWordsOf, pointerModesOf, pointerWithOf, ownPointerOf, placedPseudo } from './to-code.mjs';
+import { expand, variantDefaults, foreignOpened, placedOf } from './layers.mjs';
+import { tokenNames, pointerModesOf, pointerWithOf, ownPointerOf, placedPseudo } from './to-code.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { closureOf, facesOf } from './site.mjs';
@@ -186,21 +186,15 @@ export const GAPS = {
   'pointer-only-part': 'a part drawn only at a pointer state inside a placed component or a slot: no markup here holds it',
   'unexposed-override': 'an override inside a placed component that no prop of it carries',
   'exposed-unforwarded': 'an override of a nested instance the placed component exposes, whose props the markup does not forward yet',
-  'pointer-words': 'words only a pointer state changes (a field\'s "Search" at focus)',
   'pointer-with': 'a placed instance\'s props only a pointer state gives',
   'pointer-modes': 'variable modes only a pointer state sets, or drops by drawing the part again (a card\'s at focus, a link\'s icon at press): the markup holds modes as attributes, which no pointer state changes',
   'pointer-modes-no-css': 'variable modes only a pointer state sets, of collections the token build declares no custom property under (one holding booleans alone, which no CSS value carries): the mode changes nothing code draws, so there is nothing to re-declare at that state',
-  'unwritten-scale': 'a scale constraint the sheet never writes (to-code sharesNeverWritten)',
   'path-radius': 'a radius the design holds only as mixed on a path, which no box\'s corners say',
-  'unrecorded-effect': 'an effect with no style whose visible kinds the walk recorded and not its values (a walk from 0.33.0 before 0.94.0\'s effectLayers): no sheet can draw it',
   'unwritten-visibility': 'a layer a variable the snapshot holds as a boolean shows or hides per mode (contract `visible`): no token build writes a boolean, so no sheet draws it',
   'one-css-name': 'a token the design names that code spells as the same custom property as another (a name marked with an emoji beside the plain one), the two the same in every mode, so the token build writes them as one (from-snapshot `deduped`): no sheet can tell the two apart',
-  'icon-own-colour': 'a placed icon\'s colour where the design leaves it the icon set\'s own',
   'placed-own-look': 'a placed component\'s own look the design overrides on the instance',
   'inside-foreign': 'the insides of a component the library does not hold, where the markup leaves it closed (a prop swaps it, or it sits in a held component): one it draws open is compared',
   'foreign-own': 'the props, layout and clipping of a component the library does not hold, where the markup leaves it closed',
-  'swapped-own': 'the key, modes and look of a swapped-in component no prop passes',
-  'carries-override': 'a placed component\'s part kept only as the way down to an override',
   'unbound-prop': 'a prop the placed component declares that drives no layer of it (no layer references it, the snapshot\'s links): the library\'s defect, a prop bound to nothing, so the design draws the same whatever it is given and no markup has a layer to pass it to',
 };
 /* The props a component declares that drive no layer, by the stored spec (snapshot `figma.json`): a text, boolean or
@@ -240,10 +234,8 @@ const tokenFacts = (() => { const seen = new WeakMap(); return (tokens) => {
   }
   return seen.get(tokens);
 }; })();
-export function gapOf(contract, mainOf = null, settings = undefined, { ownSheet = true, read = null, library = null, specOf = null, settingsOf = null, tokens = null, spec = null } = {}) {
-  // (`tokens`: the snapshot's tokens.json, for what a variable is (tokenFacts): with none, no gap that hangs on one;
-  // `spec`: this component's stored spec (figma.json), for what its walk recorded (derive kindsRecorded): with none, no
-  // gap that hangs on it)
+export function gapOf(contract, mainOf = null, settings = undefined, { read = null, library = null, specOf = null, settingsOf = null, tokens = null } = {}) {
+  // (`tokens`: the snapshot's tokens.json, for what a variable is (tokenFacts): with none, no gap that hangs on one)
   const facts = () => (tokens ? tokenFacts(tokens) : null);
   const heldAs = (f, el, n) => { const c = (((all[el] || {}).collections) || {})[n]; return !f ? null : c ? (f.at.has(`${c}\0${n}`) ? new Set([f.at.get(`${c}\0${n}`)]) : null) : f.kept.get(n); };
   const oneToken = (el, a, b) => { const f = facts(), ka = heldAs(f, el, a), kb = heldAs(f, el, b); return !!ka && !!kb && new Set([...ka, ...kb]).size === 1; };
@@ -265,38 +257,22 @@ export function gapOf(contract, mainOf = null, settings = undefined, { ownSheet 
   const reasonOf = (p) => (p.pointerOnly && !p.ring ? 'pointer-only-part' : ((u) => (!u ? null : /^exposed/.test(u) ? 'exposed-unforwarded' : 'unexposed-override'))(mainOf && unpassed(p.id)));
   const reasons = new Map([...parts.values()].map((p) => [p.id, reasonOf(p)]).filter(([, r]) => r));
   const ids = [...reasons.keys()];
-  // words only a pointer state changes (a field's "Search" at focus): to-markup's gap, as no markup holds them
-  // (per text, the words its pointer states draw: a row is theirs only where the design side holds one of them, as rows
-  // merge every combination under one place; and only where a pointer state's variant decides them at every combination
-  // the row was found in (roundTrip's `pointer`: a search's query, typed at focus and when filled, read wrong only at
-  // focus; a row found apart from a pointer state, words only pointer states set or not, stays a difference)
-  // (only a text the markup cannot draw them in: words the markup holds in a span of their own, to-code's
-  // pointerWordsOf, are read at that state, so a row there is a difference)
-  const words = new Map(), spoken = pointerWordsOf(contract, settings);
-  for (const v of contract.variants || []) for (const [k, w] of Object.entries(v.set || {})) if ((k.endsWith('.content') || k.endsWith('.with')) && pointerWords(contract, v.when) && !(k.endsWith('.content') && spoken.has(k.slice(0, -'.content'.length)))) words.set(k, [...(words.get(k) || []), w]);
-  // (and only where the reading drew what the design holds at rest there, roundTrip's `rest`: the markup holds no pointer
-  // state, so the rest is all code is entitled to draw at a pointer combination; a wrong word there is code's, a
+  // (per placed instance, the props its pointer states give it, pointer-with's below)
+  const words = new Map();
+  for (const v of contract.variants || []) for (const [k, w] of Object.entries(v.set || {})) if (k.endsWith('.with') && pointerWords(contract, v.when)) words.set(k, [...(words.get(k) || []), w]);
+  // (only where the reading drew what the design holds at rest there, roundTrip's `rest`: the markup holds no pointer
+  // state, so the rest is all code is entitled to draw at a pointer combination; anything else there is code's, a
   // difference. A row with no `rest` (found apart from pointer states, or over combinations whose rests differ) stays one)
   const atRest = (row) => !!row && row.pointer === true && Object.hasOwn(row, 'rest') && restKey(row.drawn) === restKey(row.rest);
-  const said = (at, row) => atRest(row) && (words.get(at) || []).includes(row.library);
   const over = new Map(mainOf ? [...parts.values()].map((p) => [p.id, unpassed(p.id)]).filter(([, w]) => w) : []);
   // (of such an override, only what markup would pass: the part itself, its kind, component, words and props; its
   // styles the sheet reaches, and a name the reading gives it is the reader's)
   const passed = new Set(['', 'kind', 'component', 'content', 'with']);
-  // (a placed instance the markup cannot place at all, a swap no prop passes: its key, modes and look are the swapped-in
-  // component's own, gone with it; its size and place in this one stay, as the sheet reaches them)
-  // (only where the reading drew the swapped-in component's own there, its main's root; one the library does not hold has
-  // no own to hold it to, so its key, modes and look stay rows, and only its insides are left, inside-foreign's. A swap into an exposed instance is a prop the placed component
-  // declares, which the markup does not forward yet: exposed-unforwarded, below)
+  // (a swap into an exposed instance is a prop the placed component declares, which the markup does not forward yet:
+  // its key, modes and look are the swapped-in component's own, held to its main's root: exposed-unforwarded, below)
   const SWAPPED = /^(key|modes|background|radius|border|shadow|layout|overflow|smoothing)(\.|$)/;
-  const swappedOwn = (el, field, row) => over.get(el) === 'part' && (all[el] || {}).kind === 'instance' && SWAPPED.test(field) && swappedIn(el, field, row);
   const swappedIn = (el, field, row) => { const e = all[el]; return !!mainOf(e.component, e.key) && asOwn(el, field, row, { roots: true }); };
   // (a whole part the component does not draw takes its insides with it; a field it draws otherwise, only that field)
-  // a part of a placed component's own that the design keeps only as the way down to such an override (an item's
-  // content, holding the avatar it has no prop for): its whole-part row goes with the override, its fields stay
-  const P = partsOf(contract);
-  const placedIn = (el) => { const q = P.get(el); if (!q || !q.inside) return false; for (let up = q.e.parent; up && up !== q.slotted; up = ((P.get(up) || {}).e || {}).parent) if ((((P.get(up) || {}).e) || {}).kind === 'instance') return true; return !q.slotted; };
-  const carries = (el) => mainOf && !over.has(el) && [...over.keys()].some((id) => id.startsWith(`${el}/`)) && placedIn(el);
   const all = { ...(contract.anatomy || {}), ...Object.assign({}, ...(contract.variants || []).map((v) => v.add || {})) };
   // what code that draws each placed component as its own draws at a part, the placed main's own value (a gap excuses a
   // row only where the reading drew that: the markup cannot pass the design's override, so the component's own is all
@@ -374,7 +350,7 @@ export function gapOf(contract, mainOf = null, settings = undefined, { ownSheet 
   const props = (el, w) => restKey(w && typeof w === 'object' ? Object.fromEntries(Object.entries(w).filter(([k, v]) => !unstated(el, k, v))) : w);
   const colour = (v) => typeof v === 'string' && /^(#|rgba?\()/i.test(v.trim()) && JSON.stringify(parseColour(v));
   // (at every combination the row was found in, the drawn value one the main draws there; `roots` alone, the part's own
-  // component's: swapped-own's)
+  // component's: a swap's, swappedIn)
   const asOwn = (el, field, row, { roots = false } = {}) => !!row && rowAnatomies(row).every((A) => {
     if (A === NONE) return false;
     const found = ownsIn(A, el);
@@ -395,52 +371,15 @@ export function gapOf(contract, mainOf = null, settings = undefined, { ownSheet 
       return restKey(v) === restKey(d) || (!!colour(v) && colour(v) === colour(d));
     });
   });
-  // a placed icon's colour where the design leaves it its own (a combination that takes the glyph's override away): the
-  // icon set's own colour, which no main in the library holds; and one a variant swaps in that the library does not hold,
-  // where the design expanded there gives it no colour: the swapped-in icon's own, which to-markup can only mark
-  // (foreignMark) and from-code reads as drawn, swappedMark. Figma keeps an instance's colour across both, so code is
-  // entitled to the colour the instance has at rest, no other: what it draws there otherwise is a difference. And only
-  // where every combination that leaves the instance no colour is one of these (the variants in force there), as rows
-  // merge every combination under one place: one found where neither is in force stays a difference
-  const ownColour = (el, field, row) => field === 'background' && row && row.library == null && mainOf && (all[el] || {}).kind === 'instance' && leftOwn(el, row)
-    && ((r) => r != null && (restKey(r) === restKey(row.drawn ?? null) || (!!colour(r) && colour(r) === colour(row.drawn))))(colourIn(expand(contract, variantDefaults(contract)), el));
-  // (an instance's colour at a combination: its own, else its glyph's, as the rows fold it; undefined where it is not drawn)
-  const colourIn = (A, el) => { const x = A[el]; if (!x) return undefined; if (x.background != null) return x.background; const g = Object.entries(A).find(([k, y]) => k.startsWith(`${el}/`) && y && y.kind === 'graphic' && y.background != null); return g ? g[1].background : null; };
-  // (every combination the design draws, each a real one, never a merge of variants; past 4096, none: no excuse is
-  // worked out from a sample)
-  const combosOf = (() => { let seen; return () => {
-    if (seen !== undefined) return seen;
-    const axes = Object.entries(contract.props || {}).filter(([, q]) => q.type === 'enum' || q.type === 'boolean').map(([k, q]) => [k, q.type === 'enum' ? q.values : [true, false]]);
-    if (axes.reduce((n, [, vs]) => n * vs.length, 1) > 4096) return (seen = null);
-    let cs = [{}];
-    for (const [k, vs] of axes) cs = cs.flatMap((c) => vs.map((v) => ({ ...c, [k]: v })));
-    return (seen = cs.filter((c) => !(contract.invalid || []).some((w) => Object.entries(w).every(([k, v]) => String(c[k]) === String(v)))));
-  }; })();
-  // (at the row's own combinations where roundTrip gives them, else at every combination, combosOf)
-  const leftOwn = (el, row) => {
-    const dflt = variantDefaults(contract), cs = row && Array.isArray(row.whens) && row.whens.length ? row.whens.map(inOurs) : combosOf();
-    if (!cs || cs.some((c) => !c)) return false;
-    const held = !!mainOf(all[el].component, all[el].key);
-    let any = false;
-    for (const c of cs) {
-      const w = { ...dflt, ...c }, A = anatomyAt(c);
-      if (colourIn(A, el) !== null) continue;
-      const removed = !held && (contract.variants || []).some((v) => Object.entries(v.when || {}).every(([k, x]) => String(w[k]) === String(x)) && (v.remove || []).some((r) => r.startsWith(`${el}/`) && all[r] && all[r].background != null));
-      const swapped = typeof A[el].component === 'string' && A[el].component !== all[el].component && !mainOf(A[el].component, A[el].key);
-      if (!removed && !swapped) return false;
-      any = true;
-    }
-    return any;
-  };
   // a placed component's own look the design overrides on the instance (its layout, corners, stroke, effect, clipping,
   // smoothing): code places a component and leaves its look to its own sheet (to-code's PLACED, code-standard rule 5),
   // so what the markup cannot pass is code's to say. (Not its fill: on an instance that is an icon's colour, which code
-  // writes, ownColour above)
+  // writes)
   const LOOK = new Set(['layout', 'radius', 'border', 'shadow', 'overflow', 'smoothing']);
   // (only where the design states one: a look the reading shows and the design leaves to the component is the
   // component's own sheet drifting, a difference)
   // (and only where the reading drew the placed component's own there, asOwn: a look code drew of its own is a difference;
-  // one swapped in where no prop swaps it is swapped-own's, or exposed-unforwarded's)
+  // one swapped in where no prop swaps it stays a difference, or is exposed-unforwarded's)
   const ownLook = (el, field, row) => !!mainOf && !!row && row.library != null && LOOK.has(field.split('.')[0]) && (all[el] || {}).kind === 'instance' && !!mainOf(all[el].component, all[el].key) && !/^(exposed-)?part$/.test(String(over.get(el))) && asOwn(el, field, row);
   // a component the library does not hold (an icon set's, or one the snapshot never read): to-markup can only mark where
   // it goes (data-icon), so its insides, the props it is given and its own layout and clipping are its own component's,
@@ -475,27 +414,17 @@ export function gapOf(contract, mainOf = null, settings = undefined, { ownSheet 
     if (field === 'with' && d && typeof d === 'object') return Object.entries(d).every(([k, w]) => restKey(w) === restKey((v || {})[k] ?? null));
     return restKey(v) === restKey(d) || (!!colour(v) && colour(v) === colour(d));
   });
-  // a scale constraint the sheet never writes (to-code's sharesNeverWritten: css.mjs shareable fails wherever drawn()
-  // places the part): where it is pinned instead is code's to say. Only where the rows are held to the contract the
-  // sheet was written from (`ownSheet`): the second leg's are held to the first reading, in its words
-  // (of the contract the sheet was written from: another library's instance it draws open is its own parts there)
-  const unscaled = ownSheet ? sharesNeverWritten(opened.size ? openForeign(contract, library) : contract, mainOf || undefined, settings) : new Set();
-  // and a radius the design holds only as mixed on a path (a vector's corners, each its own, which the snapshot records
+  // a radius the design holds only as mixed on a path (a vector's corners, each its own, which the snapshot records
   // for no part but a box's four): no CSS box's corners say it and the contract does not hold it (css.mjs says it
   // unread). A box's mixed (an older snapshot's), or a part some layer makes or keeps a box, stays a difference
   const vs = contract.variants || [];
   const onPath = (el) => { const rs = [contract.anatomy?.[el], ...vs.map((v) => (v.add || {})[el])].filter(Boolean); return rs.length > 0 && rs.every((e) => e.kind === 'graphic' && !e.shape) && !vs.some((v) => [`${el}.kind`, `${el}.shape`].some((k) => k in (v.set || {}))); };
-  // and an effect with no style (a snapshot release before 0.94.0 records only that there is one, `literal`, never its
-  // values: css.mjs says it unread), which no sheet draws, so the reading finds none: where the reading draws one, it
-  // stays a difference. Held to the spec's shape: derive keeps the word only where the walk recorded the effect's visible
-  // kinds and not its layers (a walk from 0.33.0, kindsRecorded, before 0.94.0's effectLayers), or where a walk before
-  // 0.33.0 recorded no kinds at all, which cannot tell a real effect from hidden ones: that one stays a difference. A visibility only where the snapshot holds the variable as a boolean (a
+  // and a visibility only where the snapshot holds the variable as a boolean (a
   // string or number one the token build does write), and one token name for another only where the two are one token,
   // the same in every mode (tokenFacts): at other values they differ, whatever CSS name they share
-  // (each only where the reading drew what the sheet writes instead: the part pinned at its size from the start, read
-  // `min`, or no constraints at all, as from-code drops them where both axes are min; a path's corners as none, null or 0; anything else drawn there is code's, a difference)
-  const unwritten = (at, row) => (!row ? null : row.library === 'scale' && unscaled.has(at) && (row.drawn == null || row.drawn === 'min') ? 'unwritten-scale' : row.library === 'mixed' && /\.radius$/.test(at) && onPath(at.slice(0, -'.radius'.length)) && (row.drawn == null || row.drawn === 0) ? 'path-radius'
-    : row.library === 'literal' && row.drawn == null && /\.shadow$/.test(at) && req('./derive.cjs').kindsRecorded(spec) ? 'unrecorded-effect'
+  // (each only where the reading drew what the sheet writes instead: a path's corners as none, null or 0; anything else
+  // drawn there is code's, a difference)
+  const unwritten = (at, row) => (!row ? null : row.library === 'mixed' && /\.radius$/.test(at) && onPath(at.slice(0, -'.radius'.length)) && (row.drawn == null || row.drawn === 0) ? 'path-radius'
     : typeof row.library === 'string' && row.drawn == null && /\.visible$/.test(at) && isBoolean(row.library) ? 'unwritten-visibility'
     : typeof row.library === 'string' && typeof row.drawn === 'string' && row.library !== row.drawn && /\.(background|color|radius|border|shadow|type|typography|width|height|min\w*|max\w*|opacity|layout)(\.|$)/.test(at) && !/^(#|rgba?\(|literal$|mixed$|scale$)/.test(row.library) && tokenNames.token(row.library) === tokenNames.token(row.drawn) && oneToken(at.split('.')[0], row.library, row.drawn) ? 'one-css-name' : null);
   // a placed instance's props only a pointer state gives: one of its own (a definition drawn hovered, its State Hover), or
@@ -578,10 +507,10 @@ export function gapOf(contract, mainOf = null, settings = undefined, { ownSheet 
     // (a part only a pointer state draws inside a placed component is left to code only where the reading lacks it: one
     // it reads, its placed component forced to that state too (from-code forwardedAt), differs as any part does, and so
     // does a field of it the reading leaves out)
-    return said(at, row) ? 'pointer-words' : pointerWith(el, field, row) ? 'pointer-with' : pointerModes(el, field, row) ? (noCss(field, row) ? 'pointer-modes-no-css' : 'pointer-modes') : unwritten(at, row) || (ownColour(el, field, row) ? 'icon-own-colour' : ownLook(el, field, row) ? 'placed-own-look' : inForeign(el) && (!row || row.drawn == null) ? 'inside-foreign'
-      : foreignOwn(el, field, row) ? 'foreign-own' : swappedOwn(el, field, row) ? 'swapped-own' : field === '' && carries(el) && (row || {}).drawn == null ? 'carries-override' : id ? (reasons.get(id) === 'pointer-only-part' ? ((row && row.drawn != null) || (readIds && readIds.has(el)) ? null : reasons.get(id))
+    return pointerWith(el, field, row) ? 'pointer-with' : pointerModes(el, field, row) ? (noCss(field, row) ? 'pointer-modes-no-css' : 'pointer-modes') : unwritten(at, row) || (ownLook(el, field, row) ? 'placed-own-look' : inForeign(el) && (!row || row.drawn == null) ? 'inside-foreign'
+      : foreignOwn(el, field, row) ? 'foreign-own' : id ? (reasons.get(id) === 'pointer-only-part' ? ((row && row.drawn != null) || (readIds && readIds.has(el)) ? null : reasons.get(id))
         // (an override the markup cannot pass is left to code only where the reading drew the placed main's own there)
-        // (a swap into an exposed instance, its key, modes and look: held to the swapped-in component's own, as swapped-own's)
+        // (a swap into an exposed instance, its key, modes and look: held to the swapped-in component's own, swappedIn)
         : (over.get(id) === 'exposed-part' && el === id && SWAPPED.test(field) ? swappedIn(el, field, row) : asOwn(el, field, row)) ? reasons.get(id) : null) : null);
   };
 }
@@ -768,9 +697,9 @@ export function measure(where, only = [], now = {}) {
   // (and a placed component's stored spec, for the props it declares that drive no layer, the library's own defect:
   // unboundProps; by the folder the library holds it under)
   const specs = new Map(), specOfMain = (m) => { const f = m && (library[m.component] || {}).folder; if (!f) return null; if (!specs.has(f)) specs.set(f, read(path.join(where.paths.components, f, 'figma.json'))); return specs.get(f); };
-  // (the snapshot's tokens, for what a bound variable is, and each component's stored spec, for what its walk recorded)
+  // (the snapshot's tokens, for what a bound variable is)
   const tokens = where.paths.tokens ? read(where.paths.tokens) : null;
-  const gapsOf = (folder) => ({ library, specOf: specOfMain, settingsOf, tokens, spec: read(path.join(where.paths.components, folder, 'figma.json')) });
+  const gaps = { library, specOf: specOfMain, settingsOf, tokens };
   // (the instances of components the library does not hold: drawn open, compared; left closed, their insides left to code)
   const foreignOf = (contract) => { if (!Object.keys(library).length) return { none: 'no library' }; const all = [contract.anatomy || {}, ...(contract.variants || []).map((v) => v.add || {})].flatMap((A) => Object.entries(A)), opened = foreignOpened(contract, library);
     const ids = new Set(all.filter(([, e]) => e && e.kind === 'instance' && !placedOf(library, e)).map(([id]) => id));
@@ -798,7 +727,7 @@ export function measure(where, only = [], now = {}) {
     const own = read(path.join(selfDir, `${folder}.json`));
     const failedSelf = ((taken.self || {})[folder] || {}).failed, olderSelf = own && own.asFigma && olderCode('self', folder);
     if (!own || !own.asFigma || olderSelf) legs.self[folder] = { skipped: olderSelf || (failedSelf ? `its read failed (${failedSelf})` : 'not read from the toolkit\'s own rendering (eval.mjs --self)') };
-    else { const r = roundTrip(contract, own.asFigma, { mains, layoutUnit: true, whens: true, opened: foreignOpened(contract, library) }), st = stale('self', folder, contract); legs.self[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: own.asFigma, ...gapsOf(folder) })), foreign: foreignOf(contract), ...tagsOf(own, 'self'), combinations: r.combinations, ...predicted(own), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) }; }
+    else { const r = roundTrip(contract, own.asFigma, { mains, layoutUnit: true, whens: true, opened: foreignOpened(contract, library) }), st = stale('self', folder, contract); legs.self[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: own.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(own, 'self'), combinations: r.combinations, ...predicted(own), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) }; }
     // the second trip, held to the first: what it changes is the translation not settling (idempotence)
     const again = read(path.join(drawn, 'self2', 'from-code', `${folder}.json`));
     const olderSecond = again && again.asFigma && (olderCode('second', folder) || (olderSelf && `its first reading is not counted: ${olderSelf}`));
@@ -809,7 +738,7 @@ export function measure(where, only = [], now = {}) {
       const r = roundTrip({ ...own.asFigma, invalid: contract.invalid }, again.asFigma, { mains, layoutUnit: true, pointerFrom: contract, whens: true, opened: foreignOpened(contract, library) }), t = (taken.second || {})[folder];
       const key = now.inputs && now.inputs[folder] && secondKey(now.inputs[folder], fs.readFileSync(path.join(selfDir, `${folder}.json`), 'utf8'));
       const st = !t ? 'taken before readings were fingerprinted' : unchecked('second') ? unchecked('second') : t.hash !== hashOf(own.asFigma) ? 'its first reading was taken again since' : legs.self[folder].stale ? `its first reading is stale (${legs.self[folder].stale})` : moved(t, key);
-      legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { ownSheet: false, read: again.asFigma, ...gapsOf(folder) })), foreign: foreignOf(contract), ...tagsOf(again, 'second'), combinations: r.combinations, ...predicted(again), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) };
+      legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: again.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(again, 'second'), combinations: r.combinations, ...predicted(again), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) };
     }
     const back = read(path.join(drawn, `${folder}.roundtrip.json`));
     // a reading whose geometry was not compared (taken before it was kept, or with no stored figma.json) is stale, as one
