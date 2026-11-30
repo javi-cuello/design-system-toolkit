@@ -365,7 +365,7 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('shareOf: a length, a parent not positioned, one with a border, one with no length of its own, or no box says nothing',
     [shareOf('5.7px', 16, { positioned: true, box: 5.7 }), shareOf('35.625%', 16, { box: 5.69 }), shareOf('35.625%', 16, { positioned: true, border: true, box: 5.69 }), shareOf('35.625%', 'hug', { positioned: true, box: 5.69 }), shareOf('calc(50% - 1px)', 16, { positioned: true, box: 7 }), shareOf('35.625%', 16, { positioned: true })].every((x) => x === null));
   // a box the share does not explain: held at a min size (min-block-size: 8px), or resolved against a padded parent's
-  // padding box (16 of content plus 4 of padding: 7.13 rendered), keeps the box
+  // padding box where the reading holds its content length only (16 of content plus 4 of padding: 7.13 rendered), keeps the box
   ok('shareOf: a box held by a min or max size, or laid out against a padded parent, disagrees with the share: the box stands',
     shareOf('35.625%', 16, { positioned: true, box: 8 }) === null && shareOf('35.625%', 16, { positioned: true, box: 7.13 }) === null);
 }

@@ -1555,7 +1555,7 @@ export function axisNames(props, axes) {
    Chrome lays out in 1/64 px (LayoutUnit), so 5.7 renders 5.6875 and reads 5.69. Taken only where the engine confirms
    that is the whole difference: the parent positioned (its containing block), no border in its layout, and the box it
    rendered (`box`, read to two decimals) within 1/64 px of the share, plus the half hundredth that reading rounds to; a
-   min or max size, or a padded parent, moves the box further and the box stands. Else null. Tested by
+   min or max size, or a padding the reading's length leaves out, moves the box further and the box stands. Else null. Tested by
    test-from-code.mjs. */
 export function shareOf(written, room, { positioned = false, border = false, box = null } = {}) {
   const m = /^\s*(\d*\.?\d+)%\s*$/.exec(String(written ?? ''));
