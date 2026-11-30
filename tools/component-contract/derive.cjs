@@ -1601,6 +1601,12 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
     const walked = {};
     for (const f of flat) for (const [id, e] of Object.entries(f.anatomy)) if (e && e.kind === 'instance' && e.component && (e.fillStyle === undefined || e.border === undefined)) { const m = mains(e.component, e.key); if (!m || !atProps(m, e.with).root) walked[id] = [...new Set([...(walked[id] || []), walkedAs(e)])].sort(); }
     if (Object.keys(walked).length) contract.asWalked = Object.fromEntries(Object.entries(walked).sort(([a], [b]) => (a < b ? -1 : 1)));
+    // and every instance mains did not resolve, whatever it states (`open`): its layers are stated as walked, never cut to
+    // their overrides (ownInsides cuts only against a component it holds), so a layer of it stating no fill has none
+    // (to-figma's override clears its component's); by the components it was walked as, as asWalked says them
+    const open = {};
+    for (const f of flat) for (const [id, e] of Object.entries(f.anatomy)) if (e && e.kind === 'instance' && e.component) { const m = mains(e.component, e.key); if (!m || !atProps(m, e.with).root) open[id] = [...new Set([...(open[id] || []), walkedAs(e)])].sort(); }
+    if (Object.keys(open).length) contract.open = Object.fromEntries(Object.entries(open).sort(([a], [b]) => (a < b ? -1 : 1)));
     // and those of them whose clip ownGlyph folded into the icon, by the combinations it was folded at (the variant
     // axes, folded as `invalid` is: a key left out is any value; [{}] everywhere), every tree read, a boolean's too (an
     // icon only a boolean shows): unsaid, to-figma draws an icon as walked unclipped, as one the library left unclipped

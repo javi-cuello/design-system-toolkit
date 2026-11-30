@@ -621,6 +621,14 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a nested instance the snapshot records as exposed is exposed in the contract; one it does not, not', ex(true).exposed === true && !('exposed' in ex(false)));
   ok('a part walked as one key of a component is not cleared where a variant names the key the mains resolved',
     JSON.stringify(keyed.asWalked) === JSON.stringify({ box: ['Box#k1'] }) && atK('b').key === 'k2' && atK('b').fillStyle === undefined);
+  // `open`: every instance mains did not resolve, whatever it states (asWalked leaves out one stating both a colour style
+  // and a stroke), never one it resolved
+  const styled = { name: 'Styled', id: '9:12', props: {}, variants: [{ name: 'Styled', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
+    { name: 'Other', type: 'INSTANCE', instanceOf: 'Other', instanceOfKey: 'k9', layout: 'HORIZONTAL', sizing: 'HUG/HUG', fills: ['Bg/clear'], fillStyle: 'Clear/Clear', strokes: ['Line/strong'], strokeSides: [1, 1, 1, 1], children: [] },
+    { name: 'Box', type: 'INSTANCE', instanceOf: 'Box', instanceOfKey: 'k2', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [] }] }] };
+  const opened = derive(styled, ['Box'], { mains: mainsFrom({ Box: boxK }) });
+  ok('the contract says open every instance its mains did not resolve, one stating a colour style and a stroke too, and none they resolved',
+    JSON.stringify(opened.open) === JSON.stringify({ other: ['Other#k9'] }) && !(opened.asWalked || {}).other, [opened.open, opened.asWalked]);
   // a swap target read without mains has every instance's style as walked: one with none cleared it, one with it kept it
   const wrapSpec = (own) => ({ name: 'Icon/Wrap', id: '9:9', props: {}, variants: [{ name: 'Icon/Wrap', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
     { name: 'B', type: 'INSTANCE', instanceOf: 'Box', layout: 'HORIZONTAL', sizing: 'HUG/HUG', ...own, children: [] }] }] });

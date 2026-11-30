@@ -879,13 +879,13 @@ export function plan(contract, { axisOrder = [] } = {}) {
     // derive's ownGlyph folded into it as its own (the contract's clipFolded, at the combinations it holds at): it clips
     const at = { ...w, ...on }, foldedHere = (id) => ((contract.clipFolded || {})[id] || []).some((c) => holdsAt(c, at));
     for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance' && foldedHere(id)) anatomy[id] = { ...e, folded: true };
+    // (and, folded or not, open where derive says (the contract's `open`: every instance mains did not resolve): its
+    // layers are stated as walked, never cut to their overrides, so one stating no fill has none; to-figma's override)
+    for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance' && !(contract.code || {}).from && ((contract.open || {})[id] || []).includes(e.key ? `${e.component}#${e.key}` : e.component)) anatomy[id] = { ...e, open: true };
     // a size Figma keeps while hugging what it holds out of its flow only (derive's hugHeld, at the combinations it
     // holds at): drawn hugging at it
     const heldHere = (id) => ['width', 'height'].filter((ax) => ((contract.hugHeld || {})[`${id}.${ax}`] || []).some((c) => holdsAt(c, at)));
     for (const [id, e] of Object.entries(anatomy)) { const ax = heldHere(id); if (ax.length) anatomy[id] = { ...e, hugHeld: ax }; }
-    // (and, folded or not, said open: its layers are stated as walked, never cut to their overrides, so one stating no
-    // fill has none; to-figma's override)
-    for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance' && !(contract.code || {}).from && ((contract.asWalked || {})[id] || []).includes(e.key ? `${e.component}#${e.key}` : e.component)) anatomy[id] = { ...e, open: true };
     for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance' && !e.folded && ((contract.asWalked || {})[id] || []).includes(e.key ? `${e.component}#${e.key}` : e.component)) anatomy[id] = { ...e, walked: true };
     return { name: axes.map((a) => `${a.figma}=${show(a, w[a.key])}`).join(', '), cell: cellOf(w), anatomy: Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, { ...e, name: slotName(e, contract.props || {}) ?? e.name ?? partName(ownId(id, e, offByDefault)) }])) };
   });
@@ -1537,7 +1537,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         n.resize(px(w ?? n.width), px(h ?? n.height));
         for (const [k, axis] of sizingAxes(e, false)) {
           if (!(axis in n)) continue;
-          const want = SIZE[e[k]] || ((k === 'width' ? w : h) == null ? was[axis] : null);
+          // (a fill only under a parent with auto layout, a hug only on an auto layout or a text, as the size pass above
+          // asks: Figma refuses either elsewhere, which would stop the variant; else the axis as it was)
+          const said = SIZE[e[k]], fits = (v) => (v === 'FILL' ? flowing(n.parent) : v === 'HUG' ? flowing(n) || n.type === 'TEXT' : true);
+          // (an axis sized here that Figma hugs at that size (derive's hugHeld) hugs again: an instance's layers are
+          // placed already, so it keeps the size, figma-fact:empty-hug-keeps-size, as toHold does for a part drawn here)
+          const want = (k === 'width' ? w : h) != null ? ((e.hugHeld || []).includes(k) && flowing(n) ? 'HUG' : null) : said && fits(said) ? said : was[axis];
           if (want && n[axis] !== want) n[axis] = want;
         }
       }
@@ -1586,7 +1591,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         levels.get(e.parent).add(id);
         nodes[id] = at;
         shownInside(at, e, P.booleans, missing);
-        // (its nearest instance above, one drawn open: the plan's `open`, derive's asWalked)
+        // (its nearest instance above, one drawn open: the plan's `open`, the contract's)
         let host = e.parent; while (host && variant.anatomy[host] && variant.anatomy[host].kind !== 'instance') host = variant.anatomy[host].parent;
         await override(at, e, !!host && !!(variant.anatomy[host] || {}).open);
         if (e.modes) setModes(at, e, id);
