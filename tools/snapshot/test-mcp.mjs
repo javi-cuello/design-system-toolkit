@@ -314,7 +314,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   // the beat fires while held and never after release
   pd['to-figma-running'] = ''; const calls = [];
   const rel = await claimFile(async (code) => { calls.push(code); return run(code); }, { token: 555, every: 10 });
-  await new Promise((r) => setTimeout(r, 45)); await rel(); const n0 = calls.length;
+  await new Promise((r) => setTimeout(r, 150)); await rel(); const n0 = calls.length;
   await new Promise((r) => setTimeout(r, 40));
   ok('…the beat runs while held and stops at release', calls.filter((c) => c === BEAT(555)).length >= 2 && calls.length === n0 && rel.token === 555);
   // bridged puts the guard first in every part

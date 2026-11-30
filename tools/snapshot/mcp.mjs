@@ -523,9 +523,9 @@ figma.root.setPluginData('to-figma-running', '${token}'); figma.root.setPluginDa
 export const BEAT = (token) => `if (figma.root.getPluginData('to-figma-running') === '${token}') figma.root.setPluginData('to-figma-beat', String(Date.now())); return 1;`;
 export const RELEASE = (token) => `if (figma.root.getPluginData('to-figma-running') === '${token}') figma.root.setPluginData('to-figma-running', ''); return 1;`;
 // each part, first: still this run's file (a drawing that took it after a minute's silence stops the snapshot), and a beat
-export const HOLDS = (token) => `if (figma.root.getPluginData('to-figma-running') !== '${token}') throw new Error('a drawing took this file while the snapshot was silent; run it again');\nfigma.root.setPluginData('to-figma-beat', String(Date.now()));\n`;
+export const HOLDS = (token) => `if (figma.root.getPluginData('to-figma-running') !== '${token}') throw new Error('another drawing or snapshot took this file while this one was silent; run it again');\nfigma.root.setPluginData('to-figma-beat', String(Date.now()));\n`;
 export async function claimFile(exec, { token = Date.now(), every = 15000 } = {}) {
-  const r = await exec(CLAIM(token), 'the file');
+  const r = await exec(CLAIM(token), 'the file', 30000);
   if (!r || !r.ok) throw new Error((r && r.refused) || 'the file could not be claimed');
   let on = true;
   const timer = setInterval(() => { if (on) exec(BEAT(token), 'beat', 10000).catch(() => {}); }, every);
@@ -587,7 +587,7 @@ async function bridge(name, flag) {
   const cleanup = () => exec(CLEANUP, 'cleanup').catch((e) => console.error(`the temporary page was not removed (${e.message}): pass \`node mcp.mjs cleanup\` to the file`)).then(release);
   const off = onInterrupt(cleanup);
   let holders;
-  // a part that may still be writing (e.kept) keeps the file held: the unbeaten claim lapses in a minute
+  // a part that may still be writing (e.kept) is not released at once: the unbeaten claim lapses a minute after exit
   try { holders = await bridged(exec, contract.fileSettings([project], [fileKey]), { guard: HOLDS(release.token) }); } catch (e) { if (!e.kept) await release(); await stopStarted(); throw e; }
   let payload;
   try { payload = await readSettled(() => read(fileKey, holders, token)); } catch (e) {
