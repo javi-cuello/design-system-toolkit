@@ -33,7 +33,7 @@ A segmented control is a row of joined buttons that picks one of two to four sho
 **Cases**
 - Five sort orders as segments → a menu; Primer would allow five, design-standard rule 4 does not.
 - Light, Dark, System for a preview → segmented; three choices applying at once.
-- A segmented control in a settings form with Save → radios; segments promise immediacy.
+- A segmented control in a settings form with Save → radios; segments promise immediacy. Radios drawn as a joined row are radios, weighed in [radio](radio.md#radio-buttons).
 - A segment for a filter value with no matching rows → disabled in place (design-standard rule 5).
 
 **Accessibility**

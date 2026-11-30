@@ -348,7 +348,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 | [Choice chips](../components/chip.md#choice-chips) | sets one value | one | a few | either | with the form (at once, it is a segmented control) | radios |
 | [Input chips](../components/chip.md#input-chips-and-tag-entry) | shows values entered | none | any | separate | with the field | values with a remove button |
 | [Assist and suggestion chips](../components/chip.md#overview) | acts or suggests | none | a few | separate | acts | buttons |
-| [Radios or checkboxes drawn as tiles, chips or a joined row (contested)](../components/radio.md#radio-buttons) | sets a value the form saves | one or many | as radios or checkboxes | either | with the form | `input` in a `fieldset` |
+| Radios or checkboxes drawn as tiles, chips or a joined row ([radio](../components/radio.md#radio-buttons), [checkbox](../components/checkbox.md), [option tiles](../patterns/selection.md#option-tiles-and-picking-a-kind-in-a-dialog)) | sets a value the form saves | one or many | as radios or checkboxes | either | with the form | `input` in a `fieldset` |
 
 | What the choice does | Control |
 |---|---|
@@ -358,7 +358,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 | Narrows a list by several values | filter chips, or a menu past the limit |
 | Turns several options on or off at once (bold, italic) | toggle-button group |
 | Runs an action | a button, a button group or a toolbar; one default with alternatives, a split button |
-| Sets a value saved with the form | radios (one) or checkboxes (many); stacked by default, tiles, chips or a joined row as [radio](../components/radio.md#radio-buttons) weighs them |
+| Sets a value saved with the form | radios (one) or checkboxes (many); stacked by default; tiles, chips or a joined row as [radio](../components/radio.md#radio-buttons) and [option tiles](../patterns/selection.md#option-tiles-and-picking-a-kind-in-a-dialog) weigh them |
 | Turns one thing on or off now | a switch, or a toggle button in a toolbar |
 
 - [strong] **Tabs show other content; a segmented control shows the same content another way.** Carbon: "When toggling between different formats of the same content or filtering the same content, use content switcher instead" ([Carbon tabs](https://raw.githubusercontent.com/carbon-design-system/carbon-website/main/src/pages/components/tabs/usage.mdx)); Primer's link tabs each carry "discrete content with a unique URL, not just different formats to view the same content" ([Primer underline nav](https://raw.githubusercontent.com/primer/design/main/content/components/underline-nav.mdx)); Apple: "Consider a segmented control to switch between closely related subviews", and "For switching between completely separate sections of an app", a tab bar ([Apple segmented controls](https://developer.apple.com/tutorials/data/design/human-interface-guidelines/segmented-controls.json)).
@@ -370,7 +370,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 - A filter of 12 values → a menu with counts; segmented past four wraps (design-standard rule 4).
 - Three severity levels → segmented; a menu hides three choices (design-standard rule 4).
 - Light and dark preview of one component → segmented: a view of the same content.
-- A preference in a form with Save → radios; a segment promises an instant save.
+- A preference in a form with Save → radios; a segment promises an instant save. Radios drawn as a joined row are still radios ([radio](../components/radio.md#radio-buttons)).
 
 **Accessibility:** 1.3.1 Info and Relationships (tablist roles; a named group for segments), 2.1.1 Keyboard (A), 3.2.2 On Input (A). Counts as descriptions: code-standard rule 15; current navigation item: code-standard rule 64.
 
