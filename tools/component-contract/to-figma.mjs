@@ -2443,7 +2443,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const { axisOrder, sizeAxis, imageVariant } = settings;
   // every variable the project's tokens name (by key, or by value where a snapshot older than 0.52 kept no keys), so
   // one at the top of its collection is a variable too
-  const isVar = varNamer(Object.values(JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')).collections || {}).flatMap((col) => [...Object.keys(col.keys || {}), ...Object.values(col.values || {}).flatMap((m) => Object.keys(m || {}))]));
+  // the project's stored tokens, read once: the check below and the drawing both name variables from them
+  const tokenFile = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8'));
+  const isVar = varNamer(Object.values(tokenFile.collections || {}).flatMap((col) => [...Object.keys(col.keys || {}), ...Object.values(col.values || {}).flatMap((m) => Object.keys(m || {}))]));
   const p = plan(c, { axisOrder }), want = needs(p, isVar);
   const pageName = drawingPage(p.name, !!libKey && into === libKey);
   const container = settings.iconContainer;
@@ -2522,7 +2524,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(n('differs') + n('not drawn') + n('not bound') + back ? 1 : 0);
   }
   // what the snapshot keys (storeKeys); the rest looked up where the library uses them
-  const tokenFile = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8'));
   const inStore = storeKeys(want, tokenFile, where.paths.components, container);
   const keys = { styles: inStore.styles, icons: {}, iconContainer: null };
   // an image fill is the library's asset, not the contract's: the library's own component of this name, by its key, so
