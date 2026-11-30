@@ -161,7 +161,9 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   else if (n.effect === 'literal' && kinds && !(Array.isArray(n.effects) && n.effects.length)) { /* every effect hidden: none drawn */ }
   else if (n.effect) e.shadow = n.effect;
   else if (n.effects && n.effects.length) e.shadow = n.effects;
-  if (n.opacity != null && n.opacity !== 1) e.opacity = b.opacity ?? n.opacity;
+  // (and one bound to a token, whatever it resolves to here: a token at 100% in this mode is still the token, so an
+  // instance binding its component's root's is trimmed as that root's, never said a literal 1 over it)
+  if (b.opacity || (n.opacity != null && n.opacity !== 1)) e.opacity = b.opacity ?? n.opacity;
   // shown or hidden by a boolean variable, per mode (snapshot 0.95.0 on): the variable's name, as a bound number is said
   if (b.visible) e.visible = b.visible;
   // the collection each bound name came from, where another collection holds the name too (snapshot 0.96.0): the token
@@ -1150,10 +1152,10 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
         const R = x && e && e.kind === 'instance' && e.component && x.blend === UNBLENDED && e.blend === undefined && (mains(e.component, e.key) ? atProps(mains(e.component, e.key), e.with).root : null);
         if (R && blends(R.blend)) e.blend = R.blend;
       }
-      // and an opacity: one kept that is at 1 where its component's part is below it has set it back, said 1 (the walk
-      // records an opacity wherever it is not 1, so none read is 1 drawn); a nested instance's own, its component's root's,
-      // is said by cleared(). Figma's reading only, as the blend
-      if (!reading) for (const k of kept) {
+      // and an opacity: one kept that is at 1 where its component's part is below it has set it back, said 1. Both
+      // readings: each records an opacity wherever it is below 1 (the walk's, code's computed one), so none read is 1
+      // drawn; a nested instance's own, its component's root's, is said by cleared() (from code, readCleared's `opaque`)
+      for (const k of kept) {
         const e = anatomy[k], mk = match[k.slice(id.length + 1)], x = mk && M[mk];
         if (e && x && e.kind !== 'instance' && e.opacity === undefined && dims(x.opacity)) e.opacity = 1;
       }
@@ -1625,4 +1627,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows };
+module.exports = { dims, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows };

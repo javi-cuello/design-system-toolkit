@@ -546,6 +546,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a layer an instance keeps at 1 where its component\'s is dimmed says 1; one kept dimmed says its opacity; one dimmed as its component\'s, nothing else changed, is left to it',
     !!lit && lit.opacity === 1 && derive(input({ fills: ['Line/strong'], opacity: 0.38 }), ['Item'], { mains: dim }).anatomy['item/divider'].opacity === 0.38
     && !('item/divider' in derive(input({ opacity: 0.38 }), ['Item'], { mains: dim }).anatomy));
+  // (an opacity bound to a token is the token wherever it resolves to 100%: an instance binding its component's root's
+  // token is that root's, never a literal 1 said over it)
+  const tokBox = { ...box, variants: [{ ...box.variants[0], opacity: 0.5, bindings: { opacity: 'O/half' } }] }, tbm = mainsFrom({ Box: tokBox });
+  ok('an instance binding its component\'s opacity token, resolved to 100% where it is placed, is left to its component; one at 1 unbound says 1',
+    derive(row({ opacity: 1, bindings: { opacity: 'O/half' } }), ['Box'], { mains: tbm }).anatomy.box.opacity === undefined && derive(row({}), ['Box'], { mains: tbm }).anatomy.box.opacity === 1);
   // a layer inside an opened instance that draws no fill where its component's layer has one: none, else it reads as the component's
   const field = { name: 'Field', id: '9:7', props: {}, variants: [{ name: 'Field', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
     { name: 'Background', type: 'RECTANGLE', w: 40, h: 20, absolute: true, constraints: 'STRETCH/STRETCH', sizing: 'FIXED/FIXED', fills: ['Field/bg'], strokes: ['Line/strong'], strokeSides: [0, 0, 1, 0] }] }] };

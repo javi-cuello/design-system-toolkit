@@ -1459,6 +1459,23 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     && src.includes("if (cs.mixBlendMode === 'normal') ie.blendless = true;"));
 }
 {
+  // a placed component computing opacity 1 where its component's root is dimmed reads back as set back, 1, as to-code
+  // writes the contract's; and a layer inside a placed component read at 1 where that component's part is dimmed (code
+  // records every opacity below 1, so none read is 1 drawn), as derive says either of Figma's reading
+  const C = { component: 'Item', props: {}, anatomy: { root: { kind: 'container', opacity: 0.38 }, dot: { kind: 'graphic', parent: 'root', background: 'Dot/on', opacity: 0.38 } }, variants: [] };
+  const P = { component: 'Plain', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+  const mains = (n) => (n === 'Item' ? C : n === 'Plain' ? P : null);
+  const a = readCleared({ root: { kind: 'container' }, c: { kind: 'instance', component: 'Item', opaque: true }, p: { kind: 'instance', component: 'Plain', opaque: true }, d: { kind: 'instance', component: 'Item', opacity: 0.38 } }, mains);
+  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  ok('a placed component computing opacity 1 where its component\'s root is dimmed reads as set back to 1; nothing else does, and the mark is gone',
+    a.c.opacity === 1 && a.p.opacity === undefined && a.d.opacity === 0.38 && !Object.values(a).some((x) => 'opaque' in x)
+    && src.includes('if (op < 1) ie.opacity = +op.toFixed(3); else ie.opaque = true;'));
+  const { ownInsides } = createRequire(import.meta.url)('./derive.cjs');
+  const read = (dot) => { const A = { root: { kind: 'container' }, it: { kind: 'instance', parent: 'root', component: 'Item', opacity: 0.38 }, 'it/dot': { kind: 'graphic', parent: 'it', ...dot } }; ownInsides(A, mains, { partial: true, reading: true }); return A; };
+  ok('…and a layer inside it read at 1 where its component\'s part is dimmed says 1; one read dimmed as its part is left to it',
+    read({ background: 'Dot/off' })['it/dot'].opacity === 1 && !('it/dot' in read({ background: 'Dot/on', opacity: 0.38 })));
+}
+{
   // a reading of a page whose Box, placed in a Holder that stops its clip, clips again: said hidden, as derive says it of a
   // drawing; unsaid, it would read as the Holder's visible. One still unclipped is the Holder's own
   const { colourKept } = await import('./from-code.mjs');

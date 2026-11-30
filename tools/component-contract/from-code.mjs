@@ -518,7 +518,7 @@ export function shadowOnlyRings(bs) {
    root has one at its props has had it cleared, as to-code writes a contract's `none` (rules.mjs CLEARED): read back so.
    Its fill likewise. The mark goes from every part. (A colour style code has none of: never read.) */
 export function readCleared(anatomy, mains, valueOf = () => undefined) {
-  const { atProps, placedAs, placedMatch } = req('./derive.cjs');
+  const { atProps, placedAs, placedMatch, dims } = req('./derive.cjs');
   const painted = (v) => typeof v === 'string' && v !== CLEARED && !clearValue(v) && !clearValue(valueOf(v));
   // (a layer inside a placed component: that component's part it is drawn as, at the nearest instance's props, by
   // derive's own match, once per instance)
@@ -533,9 +533,9 @@ export function readCleared(anatomy, mains, valueOf = () => undefined) {
     return mk ? M[mk] : null;
   };
   for (const [k, e] of Object.entries(anatomy)) {
-    if (!e || (!e.strokeless && !e.fillless && !e.shadowless && !e.clipless && !e.blendless)) continue;
-    const stroke = !!e.strokeless, fill = !!e.fillless, shade = !!e.shadowless, clip = !!e.clipless, blend = !!e.blendless;
-    delete e.strokeless; delete e.fillless; delete e.shadowless; delete e.clipless; delete e.blendless;
+    if (!e || (!e.strokeless && !e.fillless && !e.shadowless && !e.clipless && !e.blendless && !e.opaque)) continue;
+    const stroke = !!e.strokeless, fill = !!e.fillless, shade = !!e.shadowless, clip = !!e.clipless, blend = !!e.blendless, opaque = !!e.opaque;
+    delete e.strokeless; delete e.fillless; delete e.shadowless; delete e.clipless; delete e.blendless; delete e.opaque;
     // a layer inside a placed component the page paints clear (`fillless`) where that component's part has a fill: cleared,
     // as to-code writes a contract's background none there (a read-only field's emptied background)
     if (e.kind !== 'instance') { const x = fill && e.background === undefined && !e.paint && partOf(k); if (x && x.kind === e.kind && painted(x.background)) e.background = CLEARED; continue; }
@@ -552,6 +552,9 @@ export function readCleared(anatomy, mains, valueOf = () => undefined) {
     // (and a blend the page draws none of, `blendless` (its computed mix-blend-mode normal), where its root has one: set
     // back, UNBLENDED)
     if (blend && R && R.blend && R.blend !== UNBLENDED && e.blend === undefined) e.blend = UNBLENDED;
+    // (and an opacity the page draws at 1, `opaque`, where its root is below it: set back, said 1, as derive's cleared()
+    // says it; the reading records every opacity below 1, so this is no opacity merely unread)
+    if (opaque && R && dims(R.opacity) && e.opacity === undefined) e.opacity = 1;
   }
   return anatomy;
 }
@@ -3544,7 +3547,7 @@ async function main() {
             { const ie = out[out.length - 1]; afterWalk.push(() => { const bx = ownBox(n, getComputedStyle);
             // (its opacity as a box's: kept below only where this component's own rule writes it, INSTANCE_CSS; a host that
             // draws none, display: contents, takes none, its control does)
-            const op = boxOpacity(n, getComputedStyle, ownBox); if (op < 1) ie.opacity = +op.toFixed(3);
+            const op = boxOpacity(n, getComputedStyle, ownBox); if (op < 1) ie.opacity = +op.toFixed(3); else ie.opaque = true;
             // (whether its own children can be drawn over one another as laid out: stackLikeDesign reads it)
             if (childrenMeet(bx, getComputedStyle)) ie.overlap = true;
             boxStyling(ie, bx); if (!ie.border && !ie.outline && !ie.ownOutline) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible') ie.clipless = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = n.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
