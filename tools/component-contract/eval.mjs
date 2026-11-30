@@ -585,6 +585,12 @@ function stillApart(c, id, names, tokens = {}) {
   const clipped = (pid) => { const o = takes(pid, 'overflow'); return o.length > 0 && o.every((x) => x === 'hidden') && (all[pid] || {}).overflow === 'hidden'; };
   const most = (x) => (typeof x === 'number' ? x : typeof x === 'string' && (tokens || {})[x] ? tokens[x][1] : Infinity);
   const least = (x) => (typeof x === 'number' ? x : typeof x === 'string' && (tokens || {})[x] ? tokens[x][0] : null);
+  // (the in-layout border a part's forms draw on sides a and b, the most of them: css.mjs borderBox, a width bound to a
+  // token by its most, one of no known number taking any)
+  const walls = (pid, a, b) => Math.max(0, ...takes(pid, 'border').filter((x) => typeof x === 'object').map((x) => {
+    const w = borderBox({ border: x.width == null ? x : { ...x, width: Array.isArray(x.width) ? x.width.map(most) : most(x.width) } });
+    return w[a] == null || w[b] == null ? Infinity : w[a] + w[b];
+  }));
   const passes = (pid) => {
     const L = takes(pid, 'layout').filter((l) => typeof l === 'object'), kids = kidsOf(pid);
     if (L.some((l) => l.gap != null && belowZero(l.gap, names))) return true;
@@ -606,10 +612,9 @@ function stillApart(c, id, names, tokens = {}) {
     // the most it can take; along it, the widest child)
     const content = (field, along) => {
       // (a fill child in a wrapping box is given no min of 0 there, so its least is its content's, unknown; a graphic's none)
-      // (and never less than its own in-layout border and padding along `field`, css.mjs borderBox, a graphic's too; a
-      // border of no known number can take any)
+      // (and never less than its own in-layout border and padding along `field`, a graphic's too)
       const [a, b] = field === 'width' ? ['start', 'end'] : ['top', 'bottom'];
-      const inner = (k) => Math.max(0, ...takes(k, 'border').filter((x) => typeof x === 'object').map((x) => { const w = borderBox({ border: x }); return w[a] == null || w[b] == null ? Infinity : w[a] + w[b]; }))
+      const inner = (k) => walls(k, a, b)
         + Math.max(0, ...takes(k, 'layout').filter((l) => typeof l === 'object').map((l) => [a, b].reduce((t, x) => t + ((l.padding || {})[x] == null ? 0 : most(l.padding[x])), 0)));
       const filled = (k) => { const m = takes(k, MIN[field]); return Math.max(inner(k), m.length ? Math.max(0, ...m.map(most)) : wraps && (all[k] || {}).kind !== 'graphic' ? Infinity : 0); };
       const each = kids.map((k) => Math.max(0, ...takes(k, field).map((x) => (x === 'fill' ? filled(k) : most(x)))));
@@ -623,7 +628,7 @@ function stillApart(c, id, names, tokens = {}) {
     const fits = (field, along, a, b) => {
       const fixed = [...takes(pid, field).filter((x) => x !== 'hug'), ...takes(pid, MAX[field])];
       if (!fixed.length) return true;
-      const need = content(field, along) + pad(a) + pad(b), room = fixed.map((x) => (x === 'fill' ? null : least(x)));
+      const need = content(field, along) + pad(a) + pad(b) + walls(pid, a, b), room = fixed.map((x) => (x === 'fill' ? null : least(x)));
       return need <= 0.5 || (!room.includes(null) && need <= Math.min(...room) + 0.5);
     };
     return !fits('width', row, 'start', 'end') || !fits('height', col, 'top', 'bottom');
@@ -685,7 +690,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: '0d46d7652f1e5e3e9b60d3a93f6ead00fc5cdc51' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: '4901414aae4f9b07454a19db82a2380ce1998e7f' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved].map(String) });
