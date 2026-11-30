@@ -27,7 +27,10 @@ fs.writeFileSync(path.join(repo, '.gitignore'), '.claude/\n');
 const git = (...a) => execFileSync('git', ['-C', repo, ...a], { stdio: 'ignore' });
 git('init', '-q'); git('-c', 'user.email=t@t', '-c', 'user.name=t', 'add', '.'); git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'one');
 
-const base = { ...process.env, TOOLKIT_LOCK_DIR: path.join(tmp, 'lock'), TOOLKIT_LOCK_SLOTS: '1' };
+// (the round trip's projects and registry the test's own, empty: what the record is keyed by outside the tree)
+const projectsRoot = path.join(tmp, 'projects'), roots = path.join(tmp, 'round-trip-roots');
+fs.mkdirSync(projectsRoot);
+const base = { ...process.env, TOOLKIT_LOCK_DIR: path.join(tmp, 'lock'), TOOLKIT_LOCK_SLOTS: '1', TOOLKIT_PROJECTS_ROOT: projectsRoot, TOOLKIT_ROUND_TRIP_ROOTS: roots };
 delete base.TOOLKIT_LOCK_HELD; delete base.TOOLKIT_CHECK_FRESH;
 const runs = () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').split('\n').filter(Boolean).length : 0);
 const check = (args = [], env = {}) => spawnSync('node', [CACHE, repo, ...args], { env: { ...base, ...env }, encoding: 'utf8' });
@@ -109,6 +112,24 @@ const t0 = Date.now();
 r = check(['--quick'], { TOOLKIT_CHECK_FRESH: '1' });
 assert.ok(Date.now() - t0 < 1500 && !/waiting for/.test(r.stderr), 'a quick run does not wait for the lock');
 await new Promise((res) => (slow.exitCode !== null ? res() : slow.on('close', res)));
+
+// the accepted offline drawings live outside the tree (offline-figma.mjs): a copy accepted since a run is not answered
+// by that run's record, for a working tree or a commit
+fs.writeFileSync(path.join(repo, 'a.txt'), 'h\n'); git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qam', 'eight');
+check(); at();
+assert.equal(runs(), 17, '(the tree recorded, the commit answered by it)');
+const lib = path.join(projectsRoot, 'q', 'figma-design-system');
+fs.mkdirSync(path.join(lib, 'round-trip'), { recursive: true });
+fs.writeFileSync(path.join(lib, 'design-system-context.md'), '# q\n');
+fs.writeFileSync(path.join(lib, 'round-trip', 'drawn-offline.accepted.json'), '{"code":null,"inputs":null,"components":{}}\n');
+check();
+assert.equal(runs(), 18, 'an accepted offline drawing new since the record runs the tree again');
+check();
+assert.equal(runs(), 18, 'then that run answers in turn');
+fs.writeFileSync(path.join(lib, 'round-trip', 'drawn-offline.accepted.json'), '{"code":null,"inputs":null,"components":{"a":{}}}\n');
+fs.utimesSync(path.join(lib, 'round-trip', 'drawn-offline.accepted.json'), new Date(), new Date(Date.now() + 5000));
+at();
+assert.equal(runs(), 19, 'and a copy changed since runs the commit again too');
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-check-cache: passed');

@@ -1279,15 +1279,17 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
    its contract, the drawing's own code, what the store gives it, the draw settings). A reading that kept its walked
    drawing is stale only by `drawing` and `walk` (drawingMoved), the rest being measured again at report time; one that
    did not, by all of them (drawnMoved). { folder: { spec, store, walk, code, settings, drawing | drawingUnchecked } },
-   each a hash or the version. */
-export function figmaInputs(where, only = [], settings = drawSettings(), deriveOf = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components), { into = null } = {}) {
+   each a hash or the version. `stored`: every component with a figma.json, and no `drawing` (offlineInputs). */
+export function figmaInputs(where, only = [], settings = drawSettings(), deriveOf = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components), { into = null, stored = false } = {}) {
   const sha = (x) => createHash('sha1').update(x).digest('hex');
   const tools = path.join(HERE, '..'), h = createHash('sha1');
   for (const f of importClosure([path.join(HERE, 'to-figma.mjs'), path.join(HERE, 'geometry.mjs')])) h.update(path.relative(tools, f)).update('\0').update(fs.readFileSync(f)).update('\0');
   const code = h.digest('hex');
   const walk = walkVersion() || 'none';
   const spec = (folder) => { try { return sha(fs.readFileSync(path.join(where.paths.components, folder, 'figma.json'))); } catch { return 'none'; } };
-  const listed = contracts(where), folders = listed.map(({ folder }) => folder);
+  const listed = contracts(where);
+  // (each component with a stored contract; `stored`, those with a figma.json, for the offline drawing, which derives its own)
+  const folders = stored ? fs.readdirSync(where.paths.components).filter((d) => fs.existsSync(path.join(where.paths.components, d, 'figma.json'))) : listed.map(({ folder }) => folder);
   // (and the whole store the drawing and its geometry read: the tokens (knownOf, styles, variables), the index, and every
   // component's figma.json (knownOf's fields, the keys a placed instance is drawn from); no fingerprint of its own)
   const s = createHash('sha1'), add = (name, f) => { s.update(name).update('\0'); try { s.update(fs.readFileSync(f)); } catch { s.update('none'); } s.update('\0'); };
@@ -1310,8 +1312,13 @@ export function figmaInputs(where, only = [], settings = drawSettings(), deriveO
   let specs = null; const specsOf = () => (specs ||= req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }));
   const deriveOptions = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components);
   const drawing = (f) => { if (unread) return { drawingUnchecked: unread }; try { return { drawing: drawingKey(listed.find((x) => x.folder === f).contract, where, { settings, into: typeof into === 'function' ? into(f) : into, folder: f, mains, tokenFile, index, specsOf, deriveOptions }) }; } catch (e) { return { drawingUnchecked: String(e.message).split('\n')[0] }; } };
-  return Object.fromEntries(folders.filter((f) => !only.length || only.includes(f)).map((f) => [f, { spec: spec(f), store, walk, code, settings: set(f), ...drawing(f) }]));
+  return Object.fromEntries(folders.filter((f) => !only.length || only.includes(f)).map((f) => [f, { spec: spec(f), store, walk, code, settings: set(f), ...(!stored && drawing(f)) }]));
 }
+
+/* What a library gives each component's offline drawing (offline-figma.mjs), the Figma leg's inputs but its code: the
+   spec, the store and the settings, one hash per component. The code is the accepted copy's own key (codeKey). */
+export const offlineInputs = (where, label) => Object.fromEntries(Object.entries(figmaInputs(where, [], drawSettings(libraryOf(label)), undefined, { stored: true }))
+  .map(([f, x]) => [f, createHash('sha1').update(JSON.stringify([x.spec, x.store, x.settings])).digest('hex')]));
 
 /* The reader's own code: every file a self reading runs through (from-code.mjs and what it imports), but to-markup's and
    to-code's, whose output selfInputs hashes instead (each component's markup, sheet, mapping, parts and props, and what every
@@ -1824,7 +1831,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const check = flag('--check'), accept = flag('--accept');
     if (argv.length || (check && accept)) { console.error(`${argv.length ? `${argv[0]} is not taken with --offline-figma` : '--check or --accept, not both'}\nusage: eval.mjs --projects <label,label…> --offline-figma [--check | --accept]`); process.exit(2); }
     const { offlineRun } = await import('./offline-figma.mjs');
-    process.exit(await offlineRun(all.split(',').filter(Boolean), { check, accept, panelOf: readPanel }));
+    process.exit(await offlineRun(all.split(',').filter(Boolean), { check, accept, panelOf: readPanel, inputsOf: offlineInputs }));
   }
   if (all && argv.includes('--draw')) {
     // each library's panel into its draw.scratch, through one service started here and stopped at the end (drawAll); no

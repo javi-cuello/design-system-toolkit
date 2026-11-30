@@ -25,6 +25,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { importClosure } from '../shared/import-closure.mjs';
 
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -120,8 +122,15 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       return out;
     };
     const detach = (c) => { const up = c.parent; if (up && up.children) up.children.splice(up.children.indexOf(c), 1); };
-    // (Figma's own refusals: a FILL only in an auto layout parent, a HUG only on an auto layout frame or a text)
+    // (Figma's own refusals at a value: a FILL only in an auto layout parent, a HUG only on an auto layout frame or a
+    // text (the typings say both); a wrap only on a horizontal or vertical auto layout, its tracks' spacing changed only
+    // where it wraps (the typings); a stroke inside or outside the layout only on an auto layout (the live redraw's
+    // throw, 2026-11-30, which the typings do not say)
+    const flows = () => !!vals.layoutMode && vals.layoutMode !== 'NONE';
     const refuse = (k, v) => {
+      if (k === 'strokesIncludedInLayout' && !flows()) throw new Error(`in set_${k}: Can only set ${k} on nodes with layoutMode !== NONE (${type} ${vals.name})`);
+      if (k === 'layoutWrap' && !/^(HORIZONTAL|VERTICAL)$/.test(vals.layoutMode || '')) throw new Error(`in set_${k}: ${k} can only be set on layers with layoutMode HORIZONTAL or VERTICAL (${type} ${vals.name})`);
+      if (k === 'counterAxisAlignContent' && v !== vals[k] && vals.layoutWrap !== 'WRAP') throw new Error(`in set_${k}: ${k} cannot change on an auto layout that does not wrap (${type} ${vals.name})`);
       if (!/^layoutSizing(Horizontal|Vertical)$/.test(k)) return;
       if (v === 'FILL' && !(vals.parent && vals.parent.layoutMode && vals.parent.layoutMode !== 'NONE')) throw new Error(`${k} FILL can only be set on children of auto-layout frames (${type} ${vals.name})`);
       if (v === 'HUG' && !(type === 'TEXT' || (vals.layoutMode && vals.layoutMode !== 'NONE'))) throw new Error(`${k} HUG can only be set on auto-layout frames and text nodes (${type} ${vals.name})`);
@@ -130,15 +139,38 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       if (!sets.props.has(k)) throw new TypeError(`Cannot add property ${k}, object is not extensible (${type} ${vals.name})`);
       refuse(k, v);
       vals[k] = v;
+      // (an auto layout's sizing said either way, as Figma keeps it: layoutSizing* is the shorthand for the axis's mode,
+      // HUG for AUTO, FIXED or FILL for FIXED (the typings); a mode set says its layoutSizing back, a FILL kept)
+      if (flows() && /^(layoutSizing(Horizontal|Vertical)|(primary|counter)AxisSizingMode)$/.test(k)) {
+        const primary = (vals.layoutMode === 'VERTICAL') === (k === 'layoutSizingVertical');
+        const link = (x, y) => { if (sets.props.has(x) && vals[x] !== y) { vals[x] = y; written.add(x); } };
+        if (k.startsWith('layoutSizing')) link(primary ? 'primaryAxisSizingMode' : 'counterAxisSizingMode', v === 'HUG' ? 'AUTO' : 'FIXED');
+        else { const side = (k === 'primaryAxisSizingMode') === (vals.layoutMode === 'VERTICAL') ? 'layoutSizingVertical' : 'layoutSizingHorizontal'; if (v === 'AUTO') link(side, 'HUG'); else if (vals[side] === 'HUG') link(side, 'FIXED'); }
+      }
       for (const x of ALSO[k] || []) if (sets.props.has(x) && typeof v === 'number') vals[x] = v;
       if (!SKIP.has(k)) written.add(k);
+    };
+    // (a resize fixes the axis whose size it changes, as Figma's does: an auto layout's mode on that axis turns fixed
+    // (figma-facts.json resize-pins-fixed-sizing; the live leg reads a hugging width kept where only the height was
+    // resized; at the size it has, the evidence conflicts, so nothing here), and a text's resizing NONE (to-figma says a
+    // text's again after it, as the plugin docs' own example does))
+    const sized = (w, h) => {
+      const dw = Math.abs(w - vals.width) > 0.001, dh = Math.abs(h - vals.height) > 0.001;
+      write('width', w); write('height', h);
+      const fix = (k, v) => { if (sets.props.has(k) && vals[k] !== v) { vals[k] = v; written.add(k); } };
+      if (type === 'TEXT' && (dw || dh)) fix('textAutoResize', 'NONE');
+      for (const [moved, side] of [[dw, 'layoutSizingHorizontal'], [dh, 'layoutSizingVertical']]) {
+        if (!moved) continue;
+        if (flows()) fix((vals.layoutMode === 'VERTICAL') === (side === 'layoutSizingVertical') ? 'primaryAxisSizingMode' : 'counterAxisSizingMode', 'FIXED');
+        if ((flows() || type === 'TEXT') && vals[side] === 'HUG') fix(side, 'FIXED');
+      }
     };
     const impl = {
       appendChild(c) { detach(c); c.__set('parent', proxy); vals.children.push(c); },
       insertChild(i, c) { detach(c); c.__set('parent', proxy); vals.children.splice(i, 0, c); },
       appendChildAt(c, i) { impl.insertChild(i, c); },
       remove() { vals.removed = true; detach(proxy); vals.parent = null; },
-      resize(w, h) { write('width', w); write('height', h); }, resizeWithoutConstraints(w, h) { write('width', w); write('height', h); },
+      resize(w, h) { sized(w, h); }, resizeWithoutConstraints(w, h) { sized(w, h); },
       setBoundVariable(f, v) { written.add('bound'); vals.boundVariables = { ...vals.boundVariables, [f]: v ? { type: 'VARIABLE_ALIAS', id: v.id } : undefined }; },
       setExplicitVariableModeForCollection(col, mode) { written.add('modes'); data.modes = { ...(data.modes || {}), [typeof col === 'string' ? col : col.name || col.id]: mode }; },
       async setTextStyleIdAsync(id) { write('textStyleId', id); }, async setFillStyleIdAsync(id) { write('fillStyleId', id); }, async setEffectStyleIdAsync(id) { write('effectStyleId', id); },
@@ -360,24 +392,57 @@ export async function drawLibrary(label, { only = null, toFigma = null, panelOf 
 export const offlineFile = (home, folder) => path.join(home, 'round-trip', `${folder}.drawn-offline.json`);
 export const acceptedFile = (home) => path.join(home, 'round-trip', 'drawn-offline.accepted.json');
 
-/* The accepted copy: the toolkit commit it was accepted at, then one component a line, so a change shows as that
-   component's line in the library's own history. Read back as { commit, components }; a copy written before the
-   commit was kept has none. */
-export const perLine = (byFolder, commit = null) => `{\n"commit": ${JSON.stringify(commit)},\n"components": {\n${Object.entries(byFolder).map(([f, x]) => `${JSON.stringify(f)}: ${JSON.stringify(x)}`).join(',\n')}\n}\n}\n`;
-export const readAccepted = (home) => { const x = JSON.parse(fs.readFileSync(acceptedFile(home), 'utf8')); return x && x.components && typeof x.components === 'object' && 'commit' in x ? x : { commit: null, components: x }; };
+/* The accepted copy: the drawing code's content key it was accepted under (codeKey) and each component's library
+   inputs (offlineInputs), then one component a line, so a change shows as that component's line in the library's own
+   history. Read back as { code, inputs, components }; a copy written before they were kept has neither (null). */
+export const perLine = (byFolder, { code = null, inputs = null } = {}) => `{\n"code": ${JSON.stringify(code)},\n"inputs": ${JSON.stringify(inputs)},\n"components": {\n${Object.entries(byFolder).map(([f, x]) => `${JSON.stringify(f)}: ${JSON.stringify(x)}`).join(',\n')}\n}\n}\n`;
+export const readAccepted = (home) => { const x = JSON.parse(fs.readFileSync(acceptedFile(home), 'utf8')); return x && x.components && typeof x.components === 'object' && ('code' in x || 'commit' in x) ? { code: x.code || null, inputs: x.inputs || null, components: x.components } : { code: null, inputs: null, components: x }; };
 /* Written whole or not at all: a temp file beside it, then renamed over it. */
 export function writeWhole(file, text) {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, text); // not-shared: an accept's, never --check-registered's (bin/check)
   fs.renameSync(tmp, file); // not-shared: an accept's, never --check-registered's (bin/check)
 }
-/* The toolkit's commit this checkout stands at, or null outside a checkout. */
-export const toolkitHead = () => { try { return execFileSync('git', ['-C', HERE, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
-/* Whether an accepted copy's commit is in this checkout's history: true, false, or null where git cannot say (none
-   recorded, or a commit this clone does not hold). */
-export function inHistory(commit) {
-  if (!commit) return null;
-  try { execFileSync('git', ['-C', HERE, 'merge-base', '--is-ancestor', commit, 'HEAD'], { stdio: 'ignore' }); return true; } catch (e) { return e.status === 1 ? false : null; }
+/* The drawing's code by content, which a land's replay keeps where it changes every commit's id: each file the offline
+   drawing runs through (this module's import closure: to-figma, derive, geometry and what they import) and the node
+   sets, by its path in the toolkit and its git blob id as read from the working tree, so an accept from a dirty tree
+   records what it drew with. */
+export const TOOLKIT = path.resolve(HERE, '..', '..');
+// (eval.mjs left out, and what only it reaches: it lends the drawing the panel's list and the inputs' hash, never a shape)
+export const codeFiles = () => [...new Set([...importClosure([fileURLToPath(import.meta.url)], new Set([path.join(HERE, 'eval.mjs')])), path.join(HERE, 'figma-nodes.json')])].sort();
+const git = (repo, ...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 });
+export function codeKey(repo = TOOLKIT, files = codeFiles()) {
+  const ids = git(repo, 'hash-object', '--', ...files).trim().split('\n');
+  return Object.fromEntries(files.map((f, i) => [path.relative(repo, f), ids[i]]));
+}
+/* The same paths (relative to `repo`) at a commit: path → blob id, or null where the commit has none. */
+export function keyAt(repo, rev, rels) {
+  const out = Object.fromEntries(rels.map((r) => [r, null]));
+  try {
+    const prefix = git(repo, 'rev-parse', '--show-prefix').trim();
+    for (const l of git(repo, 'ls-tree', '-r', '--full-name', rev, '--', ...rels).split('\n').filter(Boolean)) { const [meta, p] = l.split('\t'); const r = p.slice(prefix.length); if (r in out) out[r] = meta.split(' ')[2]; }
+  } catch { /* no such commit: none held */ }
+  return out;
+}
+/* Where this change started: the merge base of HEAD and the first of `mains` git knows (origin/main, then main), or null. */
+export function baseOf(repo, mains = ['origin/main', 'main']) {
+  for (const m of mains) { try { return git(repo, 'merge-base', 'HEAD', m).trim(); } catch { /* not this one */ } }
+  return null;
+}
+/* The rule a check reads a drawing that differs from its accepted copy by: held to it (red) where the drawing code is as
+   accepted, or where this change moved it (its code differs from its base's); a skip where this change left the code
+   as its base has it and the accepted copy was taken under other code (another change moved the drawing since, or the
+   accept was another branch's): that change's land was the one to answer for it. No base, or no key accepted: held. */
+const sameKey = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort());
+export function blame({ accepted, now, base }) {
+  if (!accepted || !base || sameKey(accepted, now) || !sameKey(now, base)) return 'held';
+  return 'skip';
+}
+/* The drawing code now and at this change's base, for the rule. */
+export function codeNow(repo = TOOLKIT) {
+  const now = codeKey(repo);
+  const at = baseOf(repo);
+  return { now, base: at ? keyAt(repo, at, Object.keys(now)) : null };
 }
 /* Whether a folder is under the system's temp folder (a test's, a scratch root): an accept made under one writes no
    root into this machine's registry. */
@@ -417,17 +482,31 @@ const short = (v) => { const s = JSON.stringify(v); return s && s.length > 90 ? 
 export const sayRows = (rows, max = 12) => [...rows.slice(0, max).map((r) => `    ${r.at || '(component)'} ${r.field}: ${short(r.was)} → ${short(r.now)}`), ...(rows.length > max ? [`    … and ${rows.length - max} more`] : [])];
 
 /* --projects a,b --offline-figma [--check | --accept]: each library's panel drawn offline, written beside its readings;
-   --check holds it to the accepted copy (exit 1 on any change, or none accepted), --accept takes it. Returns the exit code. */
-export async function offlineRun(labels, { check = false, accept = false, say = console.log, toFigma = null, panelOf = null } = {}) {
+   --check holds it to the accepted copy, --accept takes it. A check says a skip for what the accepted copy cannot
+   judge: the whole library where the rule (blame) puts its drawing's move on another change, and a component whose
+   library inputs moved since the accept, or that the panel gained or lost since; it fails (1) on any other change, or
+   on a library with none accepted. `codeOf` and `inputsOf` stand in for the toolkit's code and a library's inputs (a
+   test's). Returns the exit code. */
+export async function offlineRun(labels, { check = false, accept = false, say = console.log, toFigma = null, panelOf = null, codeOf = codeNow, inputsOf = null } = {}) {
   const projects = req('../snapshot/projects.cjs');
+  const inputs = inputsOf || (await import('./eval.mjs')).offlineInputs;
   let code = 0;
   const t0 = Date.now();
+  const key = codeOf();
   for (const label of labels) {
     const where = projects.layout(null, label);
     if (where.error) { say(where.error); return 2; }
+    const home = where.projectDir;
+    let accepted = null;
+    if (check) {
+      if (!fs.existsSync(acceptedFile(home))) { say(`${label}: no accepted offline drawing at ${acceptedFile(home)}: run with --offline-figma --accept once`); code = 1; continue; }
+      accepted = readAccepted(home);
+      // (not this change's to answer for: no drawing needed)
+      if (blame({ accepted: accepted.code, ...key }) === 'skip') { say(`skip: ${label}: its accepted offline drawing was taken under other drawing code than this change's base, which another change moved: accept it again (eval.mjs --projects ${label} --offline-figma --accept)`); continue; }
+    }
     const t = Date.now();
     const now = await drawLibrary(label, { toFigma, panelOf });
-    const home = where.projectDir;
+    const took = `${((Date.now() - t) / 1000).toFixed(1)}s`;
     // (a check reads only: a land writes nothing into a project's folder)
     if (!check) fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true }); // not-shared: a run's or an accept's, never --check-registered's (bin/check)
     for (const [f, x] of check ? [] : Object.entries(now)) {
@@ -435,11 +514,10 @@ export async function offlineRun(labels, { check = false, accept = false, say = 
       if (!fs.existsSync(offlineFile(home, f)) || fs.readFileSync(offlineFile(home, f), 'utf8') !== body) fs.writeFileSync(offlineFile(home, f), body); // not-shared: a run's or an accept's, never --check-registered's (bin/check)
     }
     const errors = Object.entries(now).filter(([, x]) => x.error);
-    const took = `${((Date.now() - t) / 1000).toFixed(1)}s`;
     if (accept) {
       // (what this accept takes over the last, said whole: an accept is a decision made with the diff in front of it)
       if (fs.existsSync(acceptedFile(home))) for (const [f, rows] of Object.entries(compareLibrary(readAccepted(home).components, now).changed)) { say(`  accepting ${f}: ${rows.length} change(s)`); for (const l of sayRows(rows)) say(l); }
-      writeWhole(acceptedFile(home), perLine(now, toolkitHead()));
+      writeWhole(acceptedFile(home), perLine(now, { code: key.now, inputs: inputs(where, label) }));
       // (the root it lives under, registered so a land's check finds it: --check-registered; a temp root only where the
       // registry named is not this machine's own, TOOLKIT_ROUND_TRIP_ROOTS)
       const root = process.env.TOOLKIT_PROJECTS_ROOT;
@@ -448,17 +526,38 @@ export async function offlineRun(labels, { check = false, accept = false, say = 
       continue;
     }
     if (!check) { say(`${label}: ${Object.keys(now).length} drawn offline, ${errors.length} not drawn (${took})`); continue; }
-    if (!fs.existsSync(acceptedFile(home))) { say(`${label}: no accepted offline drawing at ${acceptedFile(home)}: run with --offline-figma --accept once`); code = 1; continue; }
-    const { changed, unaccepted } = compareLibrary(readAccepted(home).components, now);
+    const { changed, unaccepted } = compareLibrary(accepted.components, now);
+    // (what the library moved under a component since the accept is no change of the drawing's: a skip that names it)
+    const was = accepted.inputs, is = was ? inputs(where, label) : {};
+    const stale = (f) => !!was && was[f] !== is[f];
+    for (const f of unaccepted) say(`skip: ${label}: ${f}: in the panel since the accept, never accepted`);
+    for (const f of Object.keys(changed).filter((f) => !(f in now))) { say(`skip: ${label}: ${f}: out of the panel since the accept`); delete changed[f]; }
+    for (const f of Object.keys(changed).filter(stale)) { say(`skip: ${label}: ${f}: its inputs moved since the accept (its spec, the store or the settings): accept it again`); delete changed[f]; }
     const n = Object.keys(changed).length;
-    if (!n && !unaccepted.length) { say(`${label}: every offline drawing as accepted (${Object.keys(now).length}, ${took})`); continue; }
+    if (!n) { say(`${label}: every offline drawing as accepted (${Object.keys(now).length - unaccepted.length}, ${took})`); continue; }
     code = 1;
-    say(`${label}: ${n} component(s) drawn otherwise than accepted${unaccepted.length ? `, ${unaccepted.length} never accepted (${unaccepted.join(', ')})` : ''} (${took}):`);
+    say(`${label}: ${n} component(s) drawn otherwise than accepted (${took}):`);
     for (const [f, rows] of Object.entries(changed)) { say(`  ${f}: ${rows.length} change(s)`); for (const l of sayRows(rows)) say(l); }
   }
   if (code && check) say(`the drawing moved: if every change above is meant, accept it with eval.mjs --projects ${labels.join(',')} --offline-figma --accept`);
   if (labels.length > 1) say(`offline Figma leg: ${((Date.now() - t0) / 1000).toFixed(1)}s for ${labels.length} libraries`);
   return code;
+}
+
+/* What the check cache keys a run by beside its tree (tools/shared/check-cache.mjs): each accepted copy this check
+   reads, under the projects root and every registered one, by its path, size and time, so a copy accepted, changed or
+   gone since a run is never answered by that run's record. */
+export function outsideKey() {
+  const projects = req('../snapshot/projects.cjs');
+  const h = createHash('sha1');
+  const was = process.env.TOOLKIT_PROJECTS_ROOT;
+  try {
+    for (const root of [...new Set([was || null, ...registeredRoots()])]) {
+      if (root) process.env.TOOLKIT_PROJECTS_ROOT = root; else delete process.env.TOOLKIT_PROJECTS_ROOT;
+      for (const { home } of projects.homes()) { try { const st = fs.statSync(acceptedFile(home)); h.update(`${acceptedFile(home)}\0${st.size}\0${st.mtimeMs}\0`); } catch { /* none here */ } }
+    }
+  } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; }
+  return h.digest('hex');
 }
 
 /* The projects roots whose libraries hold an accepted offline drawing, as --accept registers them: the default root
@@ -489,7 +588,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   if (process.argv[2] !== '--check-registered' || process.argv.length > 3) { console.error('usage: offline-figma.mjs --check-registered\n       offline-figma.mjs --node-sets <plugin-api.d.ts>'); process.exit(2); }
   const { spawnSync } = await import('node:child_process');
-  let checked = 0, failed = false;
+  let checked = 0, seen = 0, failed = false;
   // (the run's own root first, the default where none is set)
   for (const root of [...new Set([process.env.TOOLKIT_PROJECTS_ROOT || null, ...registeredRoots()])]) {
     if (root && !fs.existsSync(root)) { console.log(`${root} (registered in ${rootsFile()}) is not there: skipped`); continue; }
@@ -497,21 +596,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (root) env.TOOLKIT_PROJECTS_ROOT = root; else delete env.TOOLKIT_PROJECTS_ROOT;
     const h = spawnSync(process.execPath, [path.join(HERE, '..', 'snapshot', 'projects.cjs'), 'homes'], { encoding: 'utf8', env });
     const homes = (h.stdout || '').split('\n').filter(Boolean).map((l) => l.split('\t')).filter(([, home]) => home && fs.existsSync(acceptedFile(home)));
-    // (a copy accepted at a commit this checkout's history does not hold, another branch's drawing, is no measure of this
-    // one: a skip that names it, never a red)
-    const labels = [];
-    for (const [label, home] of homes) {
-      let commit = null; try { commit = readAccepted(home).commit; } catch { /* unreadable: checked, and said there */ }
-      const at = inHistory(commit);
-      if (at === true) labels.push(label);
-      else console.log(`skip: ${label}'s accepted offline drawing ${commit ? `was accepted at ${commit.slice(0, 9)}, ${at === false ? 'not in this checkout\'s history' : 'a commit this clone does not hold'}` : 'records no commit'}: accept it again from this checkout`);
-    }
+    const labels = homes.map(([label]) => label);
+    seen += labels.length;
     if (!labels.length) continue;
-    checked += labels.length;
     const r = spawnSync(process.execPath, [path.join(HERE, 'eval.mjs'), '--projects', labels.join(','), '--offline-figma', '--check'], { encoding: 'utf8', env });
-    process.stdout.write(r.stdout.split('\n').filter((l) => !/^(guess|settings): /.test(l)).join('\n'));
+    const out = r.stdout.split('\n').filter((l) => !/^(guess|settings): /.test(l));
+    // (a library skipped whole by the rule is not checked)
+    checked += labels.filter((l) => !out.some((x) => x.startsWith(`skip: ${l}: its accepted offline drawing`))).length;
+    process.stdout.write(out.join('\n'));
     if (r.status !== 0) { failed = true; process.stdout.write(r.stderr); }
   }
-  if (!checked) { console.log('skip: no library holds an accepted offline drawing (eval.mjs --projects <labels> --offline-figma --accept)'); process.exit(77); }
+  if (!checked) { console.log(`skip: ${seen ? 'no library\'s accepted offline drawing could be judged here (each said above)' : 'no library holds an accepted offline drawing (eval.mjs --projects <labels> --offline-figma --accept)'}`); process.exit(77); }
   process.exit(failed ? 1 : 0);
 }

@@ -402,14 +402,18 @@ s_project_list() {
 # to it. The live leg needs a redraw through a bridge (about 45 minutes), so no land measured it: on 2026-11-30 two
 # landed changes cut it from 28 of 90 to 9 of 90 unseen. A change to the drawing is accepted by name, its diff printed
 # here: eval.mjs --projects <labels> --offline-figma --accept. Its scope: each library's panel only, and the libraries
-# are this machine's data, outside the toolkit: a machine with none accepted skips, and a copy accepted at a commit
-# this checkout's history does not hold (another branch's) is a skip that names it, never a red.
+# are this machine's data, outside the toolkit: a machine with none accepted skips. The accepted copy is keyed by
+# content (each drawing file's blob id), not by commit, which a land's replay changes. A drawing that moved is red where
+# the drawing code is as accepted or this change moved it (its code differs from its merge base with origin/main), and a
+# skip naming the library where this change left the code as its base has it: the change that moved it answered for it
+# at its own land. A component whose library inputs moved since the accept is a skip line, never a red. Every skip is
+# printed. The check cache keys its record by the accepted copies too (check-cache.mjs), since they live outside the tree.
 s_offline_figma() {
     step "the Figma leg's drawing, offline, as accepted"
     OUT=$(node tools/component-contract/offline-figma.mjs --check-registered 2>&1)
     RC=$?
-    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as accepted' | sed 's/^/  /'
-    elif [ $RC -eq 77 ]; then skip "$(printf '%s\n' "$OUT" | grep -m1 '^skip:')"
+    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as accepted|^skip:' | sed 's/^/  /'
+    elif [ $RC -eq 77 ]; then skip "$(printf '%s\n' "$OUT" | grep '^skip:')"
     else bad "$(printf '%s\n' "$OUT" | head -60)"; fi
 }
 
