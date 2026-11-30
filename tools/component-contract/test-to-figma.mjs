@@ -581,7 +581,7 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     figma.getNodeByIdAsync = () => new Promise(() => {});
     const recSilent = await next();
     ok('…a record Figma never says the drawings of refuses the drawing, Figma busy, its token given back, nothing removed',
-      recSilent !== 'held' && /^Figma busy: refused at its page's record of drawings/.test(recSilent.refused || '') && JSON.stringify(recSilent.unanswered) === '["its page\'s record of drawings (no answer: Figma busy)"]'
+      recSilent !== 'held' && recSilent.refused === "Figma busy: refused at its page's record of drawings" && JSON.stringify(recSilent.unanswered) === '["its page\'s record of drawings (no answer: Figma busy)"]'
       && root.getPluginData('to-figma-running') === '' && !gone.length, recSilent);
     // (2:2 a drawing that failed partway: answered once for the record, silent for its sweep)
     let asks = 0; figma.getNodeByIdAsync = (id) => (++asks > 2 ? new Promise(() => {}) : Promise.resolve(node(id)));
@@ -607,6 +607,27 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
       dropped !== 'held' && gone.includes('5:5') && gone.includes('5:6') && !gone.includes('1:1') && JSON.stringify(dropped.all) === '["1:1"]', { dropped, gone });
     const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
     ok("…and the drawing's own catch does so before it records the page (FAILED)", src.includes("catch (e) { if (e && e.busy && typeof __drop !== 'undefined') await __drop(); ${failed}"));
+    // a read Figma refuses (rejects) is no proof a drawing is gone: the record's drawing, a failed one and an unsure one
+    // all stay recorded, none removed
+    reset();
+    await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '2:2', 'unsure:3:3'); __page.setPluginData('drawings', JSON.stringify(__rec)); return 1;`));
+    root.setPluginData('to-figma-running', '');
+    figma.getNodeByIdAsync = () => Promise.reject(new Error('not loaded'));
+    const rejected = await next();
+    ok('…a read Figma refuses keeps the drawing recorded: the last drawing, a failed one and an unsure one, none removed',
+      rejected !== 'held' && !rejected.refused && JSON.stringify(rejected.all) === '["1:1","2:2","unsure:3:3"]' && rejected.by.Chip === '1:1' && !gone.length, { rejected, gone });
+    // AFTER's read of the last drawing bounded: unanswered, it is kept, recorded unsure:, and the new drawing taken
+    reset();
+    figma.getNodeByIdAsync = async (id) => (id === '1:1' ? new Promise(() => {}) : /^(kept|unsure):/.test(id) ? null : node(id));
+    const oldSilent = await superseded();
+    ok("…AFTER's read of the last drawing is bounded: unanswered, it is kept, recorded unsure:, never removed",
+      oldSilent !== 'held' && oldSilent.by.Chip === '9:9' && oldSilent.all.includes('unsure:1:1') && !oldSilent.all.includes('1:1') && !gone.length, { oldSilent, gone });
+    // a run a newer one took over from clears what it made with a bounded read too (FAILED's other branch)
+    reset();
+    figma.getNodeByIdAsync = () => new Promise(() => {});
+    const lostFailed = await held(run(BEFORE('Chip') + `__given.push('5:5'); figma.root.setPluginData('to-figma-running', 'newer'); ${FAILED} return 1;`));
+    ok("…FAILED's sweep for a run a newer one took over is bounded: Figma silent, it ends", lostFailed === 1, lostFailed);
+    root.setPluginData('to-figma-running', '');
   } finally { globalThis.setTimeout = quietT; globalThis.setInterval = quietI; }
 }
 { // a drawing in the library's own file: its component binds a variable of another library, hidden from publishing, whose
