@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings } from './to-figma.mjs';
+import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 let n = 0;
@@ -64,18 +64,42 @@ ok('the properties are made in the contract\'s order', JSON.stringify(chip.order
 // linked to its own by key, and the drawing makes, keys and links them by key, never by the name they share
 const twin = plan({ contract: 1, component: 'card', props: { title: { type: 'boolean', default: true, figma: 'Title', shows: ['heading'] }, title_2: { type: 'string', default: 'Title', figma: 'Title' } },
   anatomy: { root: { kind: 'container' }, heading: { kind: 'text', parent: 'root', content: '{title_2}' } }, variants: [] }, {});
-const twinCode = pluginCode({ contract: 1, component: 'card', props: { title: { type: 'boolean', default: true, figma: 'Title', shows: ['heading'] }, title_2: { type: 'string', default: 'Title', figma: 'Title' } },
-  anatomy: { root: { kind: 'container' }, heading: { kind: 'text', parent: 'root', content: '{title_2}' } }, variants: [] }, {});
-{
-  const from = twinCode.indexOf('for (const key of P.order'), to = twinCode.indexOf('// each slot\'s property', from);
-  var twinMade = [], twinRefs = {};
-  if (from >= 0 && to > from) new Function('P', 'set', 'refs', 'comps', 'defaults', 'missing', twinCode.slice(from, to))(
-    { ...twin, swaps: twin.swaps }, { addComponentProperty: (n, type) => { twinMade.push([n, type]); return `${n}#${twinMade.length}`; } }, twinRefs, [], new Map(), new Set());
-}
 ok('two props of one name are two properties, each layer linked to its own by key', JSON.stringify(twin.order) === '["title","title_2"]'
   && twin.booleans.map((b) => b.key).join() === 'title' && twin.text.map((t) => t.key).join() === 'title_2'
-  && twin.variants[0].anatomy.heading.shownKey === 'title' && twin.variants[0].anatomy.heading.textKey === 'title_2'
-  && twinMade.map(([n, type]) => `${n} ${type}`).join() === 'Title BOOLEAN,Title TEXT' && JSON.stringify(Object.keys(twinRefs)) === '["title","title_2"]');
+  && twin.variants[0].anatomy.heading.shownKey === 'title' && twin.variants[0].anatomy.heading.textKey === 'title_2');
+// the drawing's properties made by makeProps, the plugin's own (inlined): one per key, a swap's default the main of the
+// first instance it may swap
+{
+  const made = [], set = { addComponentProperty: (n, type, d) => { made.push(`${n} ${type} ${d}`); return `${n}#${made.length}`; } };
+  const icon = { type: 'INSTANCE' }, comps = [{ anatomy: { icon: { swapProps: ['icon'] } }, nodes: { icon } }];
+  const P = { order: ['title', 'icon', 'title_2'], booleans: [{ key: 'title', figma: 'Title', default: true }], text: [{ key: 'title_2', figma: 'Title', default: 'Hello' }], swaps: [{ key: 'icon', figma: 'Icon' }] };
+  const refs = {}, defaults = new Map(), missing = new Set();
+  makeProps(P, set, comps, new Map([[icon, 'M:1']]), refs, defaults, missing);
+  ok('makeProps: two props of one name are two properties, each kept by its key; a swap defaults to its instance\'s main',
+    made.join() === 'Title BOOLEAN true,Icon INSTANCE_SWAP M:1,Title TEXT Hello' && JSON.stringify(refs) === '{"title":"Title#1","icon":"Icon#2","title_2":"Title#3"}' && defaults.get('icon') === 'M:1' && !missing.size
+    && pluginCode({ contract: 1, component: 'card', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {}).includes('makeProps(P, set, comps, mainOf, refs, defaults, missing)'));
+}
+// an update in place pairs each drawn property with one of the library's of its name and type, once
+{
+  const lib = { 'Title#1:1': { type: 'BOOLEAN' }, 'Title#1:2': { type: 'TEXT' }, 'Old#1:3': { type: 'TEXT' }, Size: { type: 'VARIANT' } };
+  const a = pairProps(lib, { 'Title#9:1': { type: 'BOOLEAN' }, 'Title#9:2': { type: 'TEXT' }, Size: { type: 'VARIANT' } });
+  const b = pairProps({ 'Title#1:1': { type: 'TEXT' }, 'Title#1:2': { type: 'TEXT' } }, { 'Title#9:1': { type: 'TEXT' } });
+  ok('pairProps: two of one name are both paired and only the one no drawn property is, deleted; two of one type, one kept',
+    JSON.stringify([...a.paired]) === '[["Title#9:1","Title#1:1"],["Title#9:2","Title#1:2"]]' && JSON.stringify(a.gone) === '["Old#1:3"]'
+    && JSON.stringify([...b.paired]) === '[["Title#9:1","Title#1:1"]]' && JSON.stringify(b.gone) === '["Title#1:2"]');
+}
+// a nested instance's `with`, by the property's name and the value's type
+{
+  const defs = { 'Title#1:1': { type: 'TEXT' }, 'Title#1:2': { type: 'BOOLEAN' }, Size: { type: 'VARIANT', variantOptions: ['Small', 'Large'] } };
+  ok('propKeyFor: a yes-or-no sets the boolean of its name, words the text of it',
+    propKeyFor(defs, 'Title', false) === 'Title#1:2' && propKeyFor(defs, 'Title', 'True') === 'Title#1:2' && propKeyFor(defs, 'Title', 'Hello') === 'Title#1:1' && propKeyFor(defs, 'Size', 'Large') === 'Size' && propKeyFor(defs, 'Gone', 1) === undefined);
+}
+// a layer a boolean on by default shows keeps its prefix, though another boolean of its name is off by default
+{
+  const two = plan({ contract: 1, component: 'card', props: { title: { type: 'boolean', default: false, figma: 'Title', shows: ['titleMark'] }, title_2: { type: 'boolean', default: true, figma: 'Title', shows: ['titleIcon'] } },
+    anatomy: { root: { kind: 'container' }, titleMark: { kind: 'container', parent: 'root' }, titleIcon: { kind: 'container', parent: 'root' } }, variants: [] }, {});
+  ok('a boolean off by default is known by its key, not its name', two.variants[0].anatomy.titleMark.name === 'Mark' && two.variants[0].anatomy.titleIcon.name === 'Title icon');
+}
 
 // a button its own boolean shows, in a row another shows: each linked to its own
 const rowed = plan({ contract: 1, component: 'bar', props: { showSecond: { type: 'boolean', default: true, figma: 'Show second', shows: ['row/b'] }, showButtons: { type: 'boolean', default: true, figma: 'Show buttons', shows: ['row'] } },
@@ -1303,6 +1327,8 @@ delete globalThis.figma;
   ok('a combination takes the drawing\'s prop of its own spelling, else of its type in any case: a boolean title beside a string Title is the boolean',
     JSON.stringify(inWordsOf(lib, drawn)({ showTitle: false })) === '{"showTitle":false}'
     && JSON.stringify(inWordsOf(lib, { props: { title: drawn.props.title, show: { type: 'boolean', figma: 'TITLE' } } })({ showTitle: false })) === '{"show":false}'); }
+ok('inWordsOf: a drawn prop of the same type in another case beats one of the exact name and another type',
+  JSON.stringify(inWordsOf({ props: { title: { type: 'boolean', figma: 'Title', default: true } } }, { props: { words: { type: 'string', figma: 'Title' }, shown: { type: 'boolean', figma: 'title' } } })({ title: false })) === '{"shown":false}');
 // asked `whens`, each row carries the design's combinations it was found in (eval's gapOf holds it there); unasked, none
 { const lib = { contract: 1, component: 'Box', props: { size: { type: 'enum', values: ['s', 'l'], default: 's' } }, anatomy: { root: { kind: 'container', width: 10 } }, variants: [{ when: { size: 'l' }, set: { 'root.width': 20 } }] };
   const drawn = { ...lib, anatomy: { root: { kind: 'container', width: 10 } }, variants: [] };

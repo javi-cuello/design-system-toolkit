@@ -66,7 +66,9 @@ const bare = (k) => String(k).replace(/#\d+:\d+$/, '');
    property keys) only a key the host defines is the host's (a swap it exposes deep down); any other names the placed
    component's own property, though its name be the host's too */
 const ONLY = Symbol('host keys');
-const refId = (propIds, ref) => (!ref || (propIds[ONLY] && !propIds[ONLY].has(ref)) ? undefined : propIds[bare(ref)]);
+// (by its full key first: two properties of one name, Title the boolean and Title the words, are two props)
+const propOf = (propIds, ref) => propIds[ref] ?? propIds[bare(ref)];
+const refId = (propIds, ref) => (!ref || (propIds[ONLY] && !propIds[ONLY].has(ref)) ? undefined : propOf(propIds, ref));
 const clear = (a) => a < 0.5 / 255;
 const H = { LEFT: 'MIN', RIGHT: 'MAX', CENTER: 'CENTER', LEFT_RIGHT: 'STRETCH', SCALE: 'SCALE' };
 const V = { TOP: 'MIN', BOTTOM: 'MAX', CENTER: 'CENTER', TOP_BOTTOM: 'STRETCH', SCALE: 'SCALE' };
@@ -752,8 +754,8 @@ export function addressParts(flat, variant, propIds, { sameVersion = true } = {}
     if (camel(c.name) === base) return true;
     // (a part a swap property drives is the layer that property drives, whatever the swapped-in component names it)
     const swap = c.componentPropertyReferences && c.componentPropertyReferences.mainComponent;
-    if (part.swappedBy && swap && propIds[bare(swap)] === part.swappedBy) return true;
-    const ref = c.componentPropertyReferences && c.componentPropertyReferences.visible, pid = ref && propIds[bare(ref)];
+    if (part.swappedBy && swap && propOf(propIds, swap) === part.swappedBy) return true;
+    const ref = c.componentPropertyReferences && c.componentPropertyReferences.visible, pid = ref && propOf(propIds, ref);
     return !!pid && base === pid + camel(c.name).replace(/^./, (x) => x.toUpperCase());
   };
   for (const id of ids) {
@@ -800,18 +802,32 @@ function untaken(variant, taken) {
   return out;
 }
 
+/* Each Figma property's contract prop, by the property's full key: the prop of its name and type, else of its name
+   (a type that differs is then a row), each prop taken once and in order, so two of one name are two props. */
+const PROP_KIND = { VARIANT: ['enum', 'boolean'], BOOLEAN: ['boolean'], TEXT: ['string'], INSTANCE_SWAP: ['instance'], SLOT: ['slot'] };
+export function propsOfDefs(defs, cprops) {
+  const out = {}, used = new Set();
+  const pick = (k, typed) => Object.entries(cprops).find(([id, p]) => !used.has(id) && p.figma === bare(k) && (!typed || (PROP_KIND[defs[k].type] || []).includes(p.type)));
+  for (const typed of [true, false]) for (const k of Object.keys(defs)) {
+    if (out[k]) continue;
+    const hit = pick(k, typed);
+    if (hit) { out[k] = hit[0]; used.add(hit[0]); }
+  }
+  return out;
+}
+
 export function compareContract(component, setNode, contract, ctx) {
   const t = tally(component, 'contract');
   const isSet = setNode.type === 'COMPONENT_SET';
   const variants = isSet ? setNode.children || [] : [setNode];
   const defs = setNode.componentPropertyDefinitions || {};
   const cprops = contract.props || {};
-  const idOfProp = Object.fromEntries(Object.entries(cprops).map(([id, p]) => [p.figma, id]));
+  const idOfProp = propsOfDefs(defs, cprops);
   const hostOnly = { ...idOfProp, [ONLY]: new Set(Object.keys(defs)) };
   // props: each Figma property a contract prop of its type, default and options
   const TYPE = { VARIANT: 'enum', BOOLEAN: 'boolean', TEXT: 'string', INSTANCE_SWAP: 'instance', SLOT: 'slot' };
   for (const [k, d] of Object.entries(defs)) {
-    const id = idOfProp[bare(k)], p = id && cprops[id];
+    const id = idOfProp[k], p = id && cprops[id];
     if (!p) { t.differ(null, `props.${bare(k)}`, 'props', d.type, 'missing'); continue; }
     const axisBool = d.type === 'VARIANT' && p.type === 'boolean' && p.axis;
     if (!axisBool) t.check(null, `props.${id}.type`, 'props.type', TYPE[d.type], p.type);
@@ -822,7 +838,8 @@ export function compareContract(component, setNode, contract, ctx) {
       t.check(null, `props.${id}.default`, 'props.default', def, p.default);
     } else if (d.type === 'BOOLEAN') t.check(null, `props.${id}.default`, 'props.default', d.defaultValue, p.default);
   }
-  for (const [id, p] of Object.entries(cprops)) if (!Object.keys(defs).some((k) => bare(k) === p.figma)) t.differ(null, `props.${id}`, 'props', 'missing', p.type);
+  const paired = new Set(Object.values(idOfProp));
+  for (const [id, p] of Object.entries(cprops)) if (!paired.has(id)) t.differ(null, `props.${id}`, 'props', 'missing', p.type);
   // each variant's props in the contract's spelling, by the contract's own figmaValues
   const whenOf = (name) => {
     const when = {};

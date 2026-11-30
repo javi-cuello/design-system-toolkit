@@ -459,7 +459,7 @@ export function inWordsOf(library, drawn) {
   // (its own spelling first, then any case among the drawing's props of its type: a boolean title beside a string Title
   // is the boolean, never the words)
   const ds = Object.entries(drawn.props || {});
-  const nameOf = (lq, k) => { const f = lq.figma || k; return (ds.find(([dk, q]) => (q.figma || dk) === f && q.type === lq.type) || ds.find(([dk, q]) => (q.figma || dk) === f) || ds.find(([dk, q]) => low(q.figma || dk) === low(f) && q.type === lq.type) || ds.find(([dk, q]) => low(q.figma || dk) === low(f)) || [k])[0]; };
+  const nameOf = (lq, k) => { const f = lq.figma || k; return (ds.find(([dk, q]) => (q.figma || dk) === f && q.type === lq.type) || ds.find(([dk, q]) => low(q.figma || dk) === low(f) && q.type === lq.type) || ds.find(([dk, q]) => (q.figma || dk) === f) || ds.find(([dk, q]) => low(q.figma || dk) === low(f)) || [k])[0]; };
   return (c) => Object.fromEntries(Object.entries(c).map(([k, v]) => {
     const lq = library.props[k], dk = nameOf(lq, k), dq = (drawn.props || {})[dk];
     const rest = lq.role === 'interaction' && dq && dq.role === 'interaction' && v === lq.default;
@@ -764,11 +764,11 @@ function ranked(x, other) {
 
 // a boolean's own layer is named for the prop that shows it in its id (derive.cjs idOf: Show icon's Icon is
 // showIconIcon): the layer is the name after it, else reading it back names it twice (showIconShowIconIcon). Only a
-// boolean off by default (`off`, its Figma names): derive's alignFlip names a layer for its prop only where the flip adds
+// boolean off by default (`off`, its keys: two booleans may share a name): derive's alignFlip names a layer for its prop only where the flip adds
 // it, and a layer one on by default shows is in the base already, read back by its own name (a button's Icon spacer,
 // under Icon, on by default, was drawn Spacer and read back as spacer, not iconSpacer)
 const ownId = (id, e, off = null) => {
-  if (!e.shownBy || (off && !off.has(e.shownBy))) return id;
+  if (!e.shownBy || (off && !off.has(e.shownKey))) return id;
   const segs = id.split('/'), last = segs.at(-1), pre = camel(e.shownBy);
   // at a word's edge only (showIconIcon, not showMore under Show)
   return last.startsWith(pre) && /^[A-Z]/.test(last.slice(pre.length)) ? [...segs.slice(0, -1), last[pre.length].toLowerCase() + last.slice(pre.length + 1)].join('/') : id;
@@ -844,7 +844,7 @@ export function plan(contract, { axisOrder = [] } = {}) {
   // (a remove that also asks another boolean is off is one a Figma boolean cannot say: not counted)
   const axisKeys = new Set(axes.map((a) => a.key));
   const hides = (key, id) => (contract.variants || []).some((v) => v.when && v.when[key] === false && Object.keys(v.when).every((k) => k === key || axisKeys.has(k)) && (v.remove || []).includes(id));
-  const offByDefault = new Set(booleans.filter((b) => !b.default).map((b) => b.figma));
+  const offByDefault = new Set(booleans.filter((b) => !b.default).map((b) => b.key));
   const variants = grid.map((w) => {
     const on = Object.fromEntries(booleans.map((b) => [b.key, true]));
     const anatomy = expand(contract, { ...w, ...on });
@@ -864,6 +864,45 @@ export function plan(contract, { axisOrder = [] } = {}) {
   });
   const slots = Object.values(contract.props || {}).filter((p) => p.type === 'slot' && p.figma).map((p) => ({ figma: p.figma, settings: p.settings || null, description: p.description || '', preferred: p.preferred || [] }));
   return { name: /^[a-z][A-Za-z0-9-]*$/.test(contract.component) ? sentence(contract.component) : contract.component, slots, axes: axes.map((a) => a.figma), booleans: booleans.map((b) => ({ key: b.key, figma: b.figma, default: b.default })), swaps: swaps.map((x) => ({ key: x.key, figma: x.figma })), text: text.map((t) => ({ key: t.key, figma: t.figma, default: t.default })), unplaced: variants.flatMap((v) => Object.entries(v.anatomy).filter(([, e]) => e.placeUnrecorded).map(([id]) => `${id} at ${v.name}: no point recorded (placeUnrecorded), drawn centred in its parent`)), notDrawn: Object.keys(props).filter((k) => gone(k).length).map((k) => (whole(k) ? `${props[k].figma || k} (it takes the whole component away)` : `${props[k].figma || k}=${gone(k).join(', ')} (takes the whole component away)`)), order: Object.entries(props).filter(([, p]) => p.figma).map(([k]) => k), fromCode: (contract.code || {}).from === 'code', align: ALIGN_DATA.toFigma, size: Object.fromEntries(SIZE_ROWS), cleared: CLEARED, rows: Math.max(rowKeys.length, 1), cols: last ? last.values.length : 1, variants };
+}
+
+/* An instance's property a contract's `with` sets, by its name and the value's type: two of one name (Title the
+   boolean, Title the words) are told apart by what the value is. Inlined into the plugin. Tested by test-to-figma.mjs. */
+export function propKeyFor(defs, name, v) {
+  const named = Object.keys(defs).filter((x) => bareProp(x) === name);
+  const yesNo = typeof v === 'boolean' || /^(true|false)$/i.test(String(v));
+  const fits = (d) => d.type === 'BOOLEAN' ? yesNo : d.type === 'VARIANT' ? (d.variantOptions || []).some((o) => o === String(v) || (yesNo && o.toLowerCase() === String(v).toLowerCase())) : (d.type === 'TEXT' || d.type === 'INSTANCE_SWAP') && typeof v === 'string' && !(yesNo && named.some((x) => defs[x].type === 'BOOLEAN'));
+  return named.find((x) => fits(defs[x])) || named[0];
+}
+
+/* A set's text, boolean and swap properties, made in the plan's order and kept by the contract key (`refs`), never by
+   name: two props of one name are two properties. A swap's default is the component of the first instance it may swap
+   that no swap before it has (`mainOf`: each instance's main's id). Inlined into the plugin. Tested by
+   test-to-figma.mjs. */
+export function makeProps(P, set, comps, mainOf, refs, defaults, missing) {
+  for (const key of P.order || []) {
+    const t = P.text.find((x) => x.key === key), b = P.booleans.find((x) => x.key === key), sw = (P.swaps || []).find((x) => x.key === key);
+    if (t) refs[t.key] = set.addComponentProperty(t.figma, 'TEXT', t.default || t.figma);
+    else if (b) refs[b.key] = set.addComponentProperty(b.figma, 'BOOLEAN', b.default);
+    else if (sw) {
+      const taken = new Set(defaults.values());
+      const first = comps.flatMap((c) => Object.entries(c.anatomy).map(([id, e]) => [c.nodes[id], e])).find(([n, e]) => e.swapProps && e.swapProps.includes(sw.key) && mainOf.get(n) && !taken.has(mainOf.get(n)));
+      if (first) { defaults.set(sw.key, mainOf.get(first[0])); refs[sw.key] = set.addComponentProperty(sw.figma, 'INSTANCE_SWAP', mainOf.get(first[0])); } else missing.add(`${sw.figma} (no instance of it drawn)`);
+    }
+  }
+}
+
+/* An update in place: each drawn property (`fresh`, beyond the variants) paired with one of the library's (`target`)
+   of its name and type, each taken once and in order, so two of one name are two properties; `gone`, the library's
+   that none pairs. Inlined into the plugin. Tested by test-to-figma.mjs. */
+export function pairProps(target, fresh) {
+  const paired = new Map(), used = new Set();
+  for (const [k, d] of Object.entries(fresh)) {
+    if (d.type === 'VARIANT') continue;
+    const was = Object.keys(target).find((x) => !used.has(x) && bareProp(x) === bareProp(k) && target[x].type === d.type);
+    if (was) { used.add(was); paired.set(k, was); }
+  }
+  return { paired, gone: Object.keys(target).filter((k) => target[k].type !== 'VARIANT' && !used.has(k)) };
 }
 
 /* What the plugin runs: the plan drawn, every value bound to the variable,
@@ -1121,7 +1160,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     await fontsOf(n);
     const defs = n.componentProperties;
     for (const [k, v] of Object.entries(e.with || {})) {
-      const key = Object.keys(defs).find((x) => bareProp(x) === k);
+      const key = propKeyFor(defs, k, v);
       if (!key) continue;
       // a swap names the component by its last name ("x" for Icon/x): set to that component's variant at the one now in
       // place (a 16 for a 16), even where the variant drawn hides it
@@ -1624,18 +1663,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // it has: Figma swaps a linked instance to its property's default, so each size's icon has its own (Icon (16), (20))
   const mainOf = new Map(), defaults = new Map();
   for (const c of comps) for (const [id, e] of Object.entries(c.anatomy)) if (e.swapProps && !c.inner.has(id) && c.nodes[id].type === 'INSTANCE') mainOf.set(c.nodes[id], ((await c.nodes[id].getMainComponentAsync()) || {}).id);
-  // each made and linked by its contract key, not its name: two props of one name (Title the boolean, Title the
-  // words) are two properties
-  for (const key of P.order || []) {
-    const t = P.text.find((x) => x.key === key), b = P.booleans.find((x) => x.key === key), sw = (P.swaps || []).find((x) => x.key === key);
-    if (t) refs[t.key] = set.addComponentProperty(t.figma, 'TEXT', t.default || t.figma);
-    else if (b) refs[b.key] = set.addComponentProperty(b.figma, 'BOOLEAN', b.default);
-    else if (sw) {
-      const taken = new Set(defaults.values());
-      const first = comps.flatMap((c) => Object.entries(c.anatomy).map(([id, e]) => [c.nodes[id], e])).find(([n, e]) => e.swapProps && e.swapProps.includes(sw.key) && mainOf.get(n) && !taken.has(mainOf.get(n)));
-      if (first) { defaults.set(sw.key, mainOf.get(first[0])); refs[sw.key] = set.addComponentProperty(sw.figma, 'INSTANCE_SWAP', mainOf.get(first[0])); } else missing.add(`${sw.figma} (no instance of it drawn)`);
-    }
-  }
+  makeProps(P, set, comps, mainOf, refs, defaults, missing);
   // each slot's property, made with its layer, given the slot's settings and description
   for (const sl of P.slots || []) {
     const key = Object.keys(set.componentPropertyDefinitions).find((k) => bareProp(k) === sl.figma && set.componentPropertyDefinitions[k].type === 'SLOT');
@@ -1754,6 +1782,9 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
 const variantValues = ${variantValues.toString()};
 const imageOptionOf = ${imageOptionOf.toString()};
 const bareProp = ${bareProp.toString()};
+${propKeyFor.toString()}
+${makeProps.toString()}
+${pairProps.toString()}
 const styleIdsOf = ${styleIdsOf.toString()};
 const clearedLook = ${clearedLook.toString()};
 const faceFor = ${faceFor.toString()};
@@ -2051,13 +2082,8 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
   const newSlots = [], slotMade = {};
   // each drawn property paired with one of the library's of its name and type, each taken once and in order: two of
   // one name (Title, Title) are two properties, neither folded into the other
-  const paired = new Map(), used = new Set();
-  for (const [k, d] of Object.entries(defsOf(fresh))) {
-    if (d.type === 'VARIANT') continue;
-    const was = Object.keys(defsOf(target)).find((x) => !used.has(x) && nameOf(x) === nameOf(k) && defsOf(target)[x].type === d.type);
-    if (was) { used.add(was); paired.set(k, was); }
-  }
-  for (const [k, d] of Object.entries(defsOf(target))) if (d.type !== 'VARIANT' && !used.has(k)) { if (d.type === 'SLOT') missing.push(`slot ${nameOf(k)} (removing a slot is left to Figma)`); else target.deleteComponentProperty(k); }
+  const { paired, gone } = pairProps(defsOf(target), defsOf(fresh));
+  for (const k of gone) { if (defsOf(target)[k].type === 'SLOT') missing.push(`slot ${nameOf(k)} (removing a slot is left to Figma)`); else target.deleteComponentProperty(k); }
   for (const [k, d] of Object.entries(defsOf(fresh))) {
     if (d.type === 'VARIANT') continue;
     const was = paired.get(k);

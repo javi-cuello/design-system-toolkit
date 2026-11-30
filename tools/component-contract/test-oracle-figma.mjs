@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, compareSpec, compareContract, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
+import { recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, compareSpec, compareContract, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
 
 const require = createRequire(import.meta.url);
 const { compact, resolve } = require('../snapshot/spec.cjs');
@@ -207,6 +207,18 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   const cp = compareContract('chip', setNode, contract(), ctx);
   assert.deepEqual(cp.rows, [], 'a contract that says what Figma says has no row');
   assert.ok(cp.checked > 10, 'and its fields were checked, each counted');
+  // two properties of one name (Title the boolean, Title the words) are two props, each paired by its type and key:
+  // no false type row, and a twin Figma lacks is said missing
+  { const twinSet = { ...setNode, componentPropertyDefinitions: { ...setNode.componentPropertyDefinitions, 'Title#2:1': { type: 'BOOLEAN', defaultValue: true }, 'Title#2:2': { type: 'TEXT', defaultValue: 'T' } } };
+    const twin = contract(); twin.props.title = { type: 'boolean', default: true, figma: 'Title' }; twin.props.title_2 = { type: 'string', default: 'T', figma: 'Title' };
+    assert.deepEqual(compareContract('chip', twinSet, twin, ctx).rows, [], 'two props of one name: each its own property, no row');
+    const { 'Title#2:2': _, ...lone } = twinSet.componentPropertyDefinitions;
+    assert.ok(compareContract('chip', { ...twinSet, componentPropertyDefinitions: lone }, twin, ctx).rows.some((x) => JSON.stringify(x).includes('props.title_2')), 'a twin Figma lacks is said missing');
+    assert.deepEqual(propsOfDefs({ 'Title#2:1': { type: 'BOOLEAN' }, 'Title#2:2': { type: 'TEXT' } }, { title_2: { type: 'string', figma: 'Title' }, title: { type: 'boolean', figma: 'Title' } }), { 'Title#2:1': 'title', 'Title#2:2': 'title_2' });
+    // a layer's reference resolves by its full key: the visible link to Title#2:1 is the boolean's, not the words'
+    const flat = { root: {}, titleIcon: { kind: 'container', parent: 'root' } };
+    const v = { name: 'V', children: [{ name: 'Icon', type: 'FRAME', componentPropertyReferences: { visible: 'Title#2:1' } }] };
+    assert.equal(addressParts(flat, v, { 'Title#2:1': 'title', 'Title#2:2': 'title_2' }).found.get('titleIcon'), v.children[0], 'a visible link by its full key'); }
   const kinds = (r) => r.rows.map((x) => x.kind);
   // each change to the stored spec is a row of its field
   const cases = [
