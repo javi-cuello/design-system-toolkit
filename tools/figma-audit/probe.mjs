@@ -39,20 +39,43 @@ const step = async (k, f) => { try { out[k] = await f(); } catch (e) { out[k] = 
 // the mainComponent getter, which throws there)
 const insts = figma.currentPage.findAllWithCriteria({ types: ['INSTANCE'] });
 await step('instances', async () => {
-  // the degraded plugin (mode 5) loses every instance's insides, so the first of up to three that reads back passes
-  // (each failed read waits Figma's 10 s, and the whole in-file check has 40);
-  // one instance can fail alone where its insides are another library's, which Figma fetches from its servers
-  // ("Unable to establish connection to Figma"); in the library's own file only its own components' instances count
+  // the degraded plugin (mode 5) loses every instance's insides, so the first child that reads back passes; in the
+  // library's own file only its own components' instances count.
+  // A read that returns null is mode 5. A read that throws "Unable to establish connection to Figma" is not: insides
+  // that are another library's (even inside the file's own components) are fetched from Figma's servers, and that
+  // fetch failed. Such a read is no strike: other instances are tried, one per main component first, until 25 s of
+  // the in-file check's 40 have gone (each failed fetch waits Figma's 10 s). Any other throw is a strike; three fail.
   const own = typeof OWN !== 'undefined' && OWN;
-  let tried = 0, first = null;
+  const until = Date.now() + 25000;
+  const unreachable = /unable to establish connection|connection to figma/i;
+  const pool = [];
   for (const n of insts.slice(0, 200)) {
-    if (tried >= 3) break;
+    if (Date.now() > until) break;
     if (!n.children || !n.children.length) continue;
-    if (own) { const m = await n.getMainComponentAsync(); if (!m || m.remote) continue; }
-    tried++;
-    try { if (await figma.getNodeByIdAsync(n.children[0].id)) return 'ok'; first = first || 'gone'; } catch (e) { first = first || { error: String(e && e.message || e) }; }
+    let m = null;
+    try { m = await n.getMainComponentAsync(); } catch (e) { if (own) continue; }
+    if (own && (!m || m.remote)) continue;
+    pool.push({ n, main: m && (m.id || m.key) });
   }
-  return tried ? first : own ? "none of this file's own on this page" : 'none on this page';
+  // one instance per main component first, then the rest
+  const seen = new Set();
+  const lead = pool.filter((x) => !x.main || (!seen.has(x.main) && !!seen.add(x.main)));
+  const order = [...lead, ...pool.filter((x) => !lead.includes(x))];
+  let strikes = 0, gone = false, threw = null, fetch = null;
+  for (const { n } of order) {
+    if (strikes >= 3 || Date.now() > until) break;
+    try {
+      if (await figma.getNodeByIdAsync(n.children[0].id)) return 'ok';
+      gone = true; strikes++;
+    } catch (e) {
+      const msg = String(e && e.message || e);
+      if (unreachable.test(msg)) fetch = fetch || msg; else { threw = threw || msg; strikes++; }
+    }
+  }
+  if (gone) return 'gone';
+  if (threw) return { error: threw };
+  if (fetch) return { unreachable: fetch };
+  return own ? "none of this file's own on this page" : 'none on this page';
 });
 await step('font', async () => { const t0 = Date.now(); await figma.loadFontAsync({ family: 'Inter', style: 'Regular' }); return Date.now() - t0; });
 await step('library', async () => {
@@ -100,8 +123,11 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // a timeout here is the stalled library API (mode 3); any other error is the script's or the file's, said as it is
   try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + IN_FILE, 40000), 45000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
   const err = (x) => x && typeof x === 'object' && x.error;
-  if (err(r.instances)) { say('instances', false, `mode 5?: reading a layer inside an instance threw (${r.instances.error}): if it says the node does not exist, restart the plugin`); return out; }
-  if (!say('instances', r.instances !== 'gone', r.instances === 'gone' ? 'mode 5: a layer inside an instance does not exist by its id: the plugin has degraded; restart it (reloading does not fix it)' : r.instances === 'ok' ? 'a layer inside an instance reads back' : `not checked: ${r.instances}`, r.instances !== 'ok' && r.instances !== 'gone')) return out;
+  // insides that only failed to come from Figma's servers say nothing of the plugin, so they warn and the draw goes on:
+  // the draw takes its components from the file itself, and a degraded plugin still fails its own reads loudly
+  if (r.instances && typeof r.instances === 'object' && r.instances.unreachable) say('instances', true, `not checked: the insides of this page's instances could not be fetched from Figma's servers (${r.instances.unreachable}); this is not the degraded plugin`, true);
+  else if (err(r.instances)) { say('instances', false, `mode 5?: reading a layer inside an instance threw (${r.instances.error}): if it says the node does not exist, restart the plugin`); return out; }
+  else if (!say('instances', r.instances !== 'gone', r.instances === 'gone' ? 'mode 5: a layer inside an instance does not exist by its id: the plugin has degraded; restart it (reloading does not fix it)' : r.instances === 'ok' ? 'a layer inside an instance reads back' : `not checked: ${r.instances}`, r.instances !== 'ok' && r.instances !== 'gone')) return out;
   if (err(r.font) || err(r.library)) { say('library', false, `${err(r.font) ? `the font did not load (${r.font.error})` : `a library component did not import (${r.library.error}): unpublished, or this file cannot reach its library`}`); return out; }
   say('library', true, `font in ${r.font} ms; ${typeof r.library === 'number' ? `a library component imported in ${r.library} ms` : `import not checked: ${r.library}`}`, typeof r.library !== 'number');
   return out;
