@@ -69,9 +69,8 @@ const __payload = ${expr};
 const __text = JSON.stringify(__payload).replace(/[^ -~]/g, (c) => String.fromCharCode(92) + 'u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 const __holder = figma.createFrame();
 __holder.name = ${JSON.stringify(HOLDER)};
-// (the run and call that wrote it, where the bridge says them: bridged finds a call's holder by them; on the global,
-// since a part runs the stored walk as a new Function, which sees no name its call declares)
-if (typeof globalThis.__RUN === 'string') __holder.setSharedPluginData('${NS}', 'run', globalThis.__RUN);
+// (the run and call that wrote it, as the call said them when it began (TAG): bridged finds a call's holder by them)
+if (__tag) __holder.setSharedPluginData('${NS}', 'run', __tag);
 scratch().appendChild(__holder);
 let __n = 0, __box = null;
 for (let i = 0; i < __text.length; i += ${CHUNK}) {
@@ -227,9 +226,14 @@ const LEAVE = `scratch().setSharedPluginData('${NS}', 'unanswered', String(unans
 const TAKE = `const __from = unanswered = Number(scratch().getSharedPluginData('${NS}', 'unanswered')) || 0; timedOut = Number(scratch().getSharedPluginData('${NS}', 'timedOut')) || 0;
 for (const id of __get('missed', [])) { missed.add(id); varCache[id] = null; colCache[id] = null; }
 const __shared = __get('shared', null); if (__shared) sharedNames = new Set(__shared);`;
+/* The run and call bridged says to a call (globalThis.__RUN, a global since a part runs the stored walk as a new
+   Function, which sees no name its call declares), taken as the call begins: a part still running from a run the bridge
+   gave up on stamps its own holder with its own, never with a later call's. */
+const TAG = "const __tag = typeof globalThis.__RUN === 'string' ? globalThis.__RUN : null;";
 const TOKENS = `
 {
 ${HANDOVER}
+${TAG}
 figma.skipInvisibleInstanceChildren = true;
 const __t0 = Date.now();
 await loadPages(true);
@@ -240,6 +244,7 @@ ${LEAVE}
 ${written(`{ tokens, unanswered, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, ...(Object.keys(iconGroups).length && { iconGroups }), ...(Object.keys(iconDescriptions).length && { iconDescriptions }) }`, ', sets: __payload.sets.length')}}`;
 const PART = `
 ${HANDOVER}
+${TAG}
 figma.skipInvisibleInstanceChildren = true;
 const __t0 = Date.now();
 await loadPages(true);
@@ -271,6 +276,7 @@ export function tokensCode(settings = {}) {
    them), leaving the components, the sets it walked and what it left unrecorded, as one part's holder does. */
 const COMPONENTS = `
 ${HANDOVER}
+${TAG}
 figma.skipInvisibleInstanceChildren = true;
 const __t0 = Date.now();
 ${TAKE}
@@ -411,7 +417,7 @@ export async function bridged(exec, settings = {}, { within = 600000, every = 15
     for (const c of calls(plan, settings)) {
       const tag = `${run} ${c.call}`;
       let r;
-      try { r = await exec(`globalThis.__RUN = ${JSON.stringify(tag)};\n${c.code}`, c.call); } catch (e) {
+      try { r = await exec(`globalThis.__RUN = ${JSON.stringify(tag)};\ntry {\n${c.code}\n} finally { delete globalThis.__RUN; }`, c.call); } catch (e) {
         if (!TIMED_OUT.test(e.message)) throw e;
         const id = await late(tag, c.call);
         if (!id) throw Object.assign(new Error(`${c.call} outlasted the bridge and left no holder in ${Math.round(within / 1000)} s; it may still be writing, so the temporary page is kept: once Figma is idle, pass \`node mcp.mjs cleanup\` to the file`), { kept: true });

@@ -200,8 +200,14 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   // each call says its run and its name to the holder it writes (on the global: a part runs the stored walk as a new
   // Function), and the holder the walk writes takes it
   { const sent = []; await bridged(async (code, what) => { sent.push(code); return what === 'the plan' ? plan : { holder: 'H' }; }, {}, { run: 'R1' });
-    ok('…each call is told its run and name, and the holder code stamps them', sent[1].startsWith('globalThis.__RUN = "R1 tokens";') && sent.slice(1).every((c) => c.startsWith('globalThis.__RUN = "R1 ')) && /setSharedPluginData\('toolkit\.snapshot', 'run', globalThis\.__RUN\)/.test(sent[1])
-      && holdersCode('R1 tokens').includes('"R1 tokens"'), sent.map((c) => c.slice(0, 40))); }
+    ok('…each call is told its run and name, and the holder code stamps them', sent[1].startsWith('globalThis.__RUN = "R1 tokens";') && sent.slice(1).every((c) => c.startsWith('globalThis.__RUN = "R1 ')) && /setSharedPluginData\('toolkit\.snapshot', 'run', __tag\)/.test(sent[1]) && /\} finally \{ delete globalThis\.__RUN; \}$/.test(sent[1])
+      // (the tag taken as the call begins, before the walk, wherever a holder is written (a later part runs the stored
+      // walk): a straggler from a run given up on stamps its own)
+      && sent.slice(1).filter((c) => c.includes('__holder')).length === 2 && sent.slice(1).filter((c) => c.includes('__holder')).every((c) => { const at = c.indexOf("const __tag = typeof globalThis.__RUN"); return at > 0 && at < c.indexOf('figma.skipInvisibleInstanceChildren') && !/setSharedPluginData\([^)]*globalThis\.__RUN/.test(c); })
+      && holdersCode('R1 tokens').includes('"R1 tokens"'), sent.map((c) => c.slice(0, 40)));
+    // (each call, wrapped to clear the tag after, still parses as the body the bridge runs)
+    const AsyncFunction = (async () => {}).constructor;
+    ok('…and each wrapped call still parses', sent.slice(1).every((c) => { try { new AsyncFunction(c); return true; } catch (e) { console.error(e.message); return false; } })); }
   // a part that timed out (the bridge's plugin_timeout, or the plugin's own "timed out") may still be writing: its
   // holder waited for by its run and name, each read short, the wait bounded by the clock; else the page kept
   const slow = (lands, why = 'plugin_timeout: the code may still be running') => { const seen = []; let polls = 0; return { seen, exec: async (code, what, timeout) => { seen.push([what, timeout]);
