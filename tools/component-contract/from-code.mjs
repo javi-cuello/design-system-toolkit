@@ -46,7 +46,7 @@ import { fileURLToPath } from 'node:url';
 import { forField, usedGroups } from '../contract-editor/anatomy.mjs';
 import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, insetStrokeVars, splitTop, shorthandOf, sidePiece } from '../parity/values.mjs';
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
-import { camel, sentence, partName, kebab, swapsOf, swapIn, propIds } from './layers.mjs';
+import { camel, sentence, partName, kebab, swapsOf, swapIn } from './layers.mjs';
 import { ringOf, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY } from './to-code.mjs';
 import { swapKeysOf } from './to-markup.mjs';
 import { inWordsOf } from './to-figma.mjs';
@@ -1076,42 +1076,30 @@ export function propNames(props, said = {}) {
   return named;
 }
 
-/* Each prop keyed as its declared name keys it, where the code names it in its own words: the name its module's label
-   says for the argument (a yes-or-no: as propNames reads it) or the one axis its mapping gives an enum (as
-   axisNames reads it), turned into a key by the rule derive keys every Figma name by (layers.mjs propIds, over every
-   prop's name). The toolkit's markup renames an argument off an HTML attribute's name or a reserved word (to-markup's
-   propsOf: Type as typeOption, delete as deleteOption) and its label and mapping still say the design's name, so the
-   reading is keyed `type`, as the design is, from the code alone. A prop whose key that already is, a swap, the
-   pointer state, a text or a swap, a name that camel-cases as another prop's does (said, or the one it falls back to), and a key another
-   prop holds are left. Renamed in props and every variant's `when`; the prop takes the name. Declared, never
-   assisted: what joinedPropKeys takes from the design, read from the code instead. Changes `reading` in place; true
-   where any was keyed. Tested by test-from-code.mjs. */
-export function declaredKeys(reading, said = {}, axes = null) {
-  const props = reading.props || {};
-  // (the enum's axis as axisNames finds it, asked of a copy: the name is set below only where the key moves)
-  const probe = Object.fromEntries(Object.entries(props).map(([k, p]) => [k, { ...p }]));
-  axisNames(probe, axes);
-  // each prop's name as the code says it: an enum's axis, any other argument's label (a text's and a swap's too)
-  const saidOf = (k, p) => {
-    if (!p || !p.code || p.role === 'interaction') return null;
-    if (p.type === 'enum') return probe[k].figma || null;
-    const n = Object.hasOwn(said || {}, p.code) ? said[p.code] : null;
-    return typeof n === 'string' && n ? n : null;
-  };
-  const keys = Object.keys(props), saids = keys.map((k) => saidOf(k, props[k]));
-  // (keyed: a yes-or-no and an enum alone, the kinds joinedPropKeys joins; a text is named in its layer's words, {key},
-  // which design-prop-for-words keys)
-  const names = keys.map((k, i) => (props[k].type === 'boolean' || props[k].type === 'enum' ? saids[i] : null));
-  // (every prop's name, said or the one it falls back to, asFigma's: a name another camel-cases alike keys neither, a
-  // text's label among them: a flag's title beside its ↳ ✏️ title)
-  const all = keys.map((k, i) => saids[i] || props[k].figma || sentence(k));
-  const ids = propIds(keys.map((k, i) => ({ name: all[i], flag: props[k].type === 'boolean' })));
-  const alike = (i) => all.some((n, j) => j !== i && camel(n) === camel(all[i]));
-  const to = {};
-  keys.forEach((k, i) => { if (names[i] && !alike(i) && ids[i] !== k && !(ids[i] in props)) to[k] = ids[i]; });
+/* Each argument the toolkit's markup renamed off an HTML attribute's name or a reserved word (to-markup's propsOf: type
+   as typeOption, delete as deleteOption), keyed by the contract key its module's label says it stands for (to-markup's
+   `export const figma` `renamed`, argument to key, read by codeFigma): one fact of the code's, as Code Connect's
+   mapping states one, taken where the reading holds a prop of that argument. Only a rename is undone, so a key derive
+   gave (showTitle, title_2) is never moved: a prop already under its key, a key another prop holds, and a key two
+   arguments say are left. Renamed in props, every variant's `when`, and the words each layer is given by key
+   ({typeOption} to {type}, in the anatomy and every variant), so a text is keyed too. Declared, never assisted: what
+   joinedPropKeys and design-prop-for-words take from the design, read from the code instead. Changes `reading` in place;
+   true where any was keyed. Tested by test-from-code.mjs. */
+export function declaredKeys(reading, renamed = {}) {
+  const said = Object.entries(renamed && typeof renamed === 'object' ? renamed : {}).filter(([a, k]) => typeof a === 'string' && a && typeof k === 'string' && k);
+  const twice = (k) => said.filter(([, x]) => x === k).length > 1;
+  const props = reading.props || {}, to = {};
+  for (const [k, p] of Object.entries(props)) {
+    const hit = p && p.code && said.find(([a]) => a === p.code);
+    if (!hit || hit[1] === k || hit[1] in props || twice(hit[1])) continue;
+    to[k] = hit[1];
+  }
   if (!Object.keys(to).length) return false;
-  reading.props = Object.fromEntries(keys.map((k, i) => (k in to ? [to[k], { ...props[k], figma: names[i] }] : [k, props[k]])));
+  reading.props = Object.fromEntries(Object.entries(props).map(([k, p]) => [to[k] || k, p]));
   for (const v of reading.variants || []) if (v.when && Object.keys(v.when).some((k) => k in to)) v.when = Object.fromEntries(Object.entries(v.when).map(([k, x]) => [to[k] || k, x]));
+  const words = (x) => { let t = JSON.stringify(x); for (const [a, b] of Object.entries(to)) t = t.split(`"{${a}}"`).join(`"{${b}}"`); return JSON.parse(t); };
+  if (reading.anatomy) reading.anatomy = words(reading.anatomy);
+  if (reading.variants) reading.variants = words(reading.variants);
   return true;
 }
 
@@ -1560,17 +1548,20 @@ export function axisNames(props, axes) {
   return props;
 }
 
-/* The length a graphic placed out of the flow is written at, where its sheet sizes it as a share of its parent (to-code
+/* The length a part placed out of the flow is written at, where its sheet sizes it as a share of its parent (to-code
    writes a scale constraint so: `block-size: 35.625%` of a 1rem icon is 5.7): that share of the parent's length as the
-   reading holds it (`room`), to the reading's two decimals. Its box is the engine's, never the length written: Chrome lays
-   out in 1/64 px (LayoutUnit), so 5.7 renders 5.6875 and reads 5.69. Only where the parent is its containing block and
-   the percentage resolves against the parent's own size: positioned, holding a length, with no border (a percentage of an
-   absolutely placed box resolves against its containing block's padding box, CSS 2.1 §10.1, §10.2, §10.5). Else null:
-   the box stands. Tested by test-from-code.mjs. */
-export function shareOf(written, room, { positioned = false, border = false } = {}) {
+   reading holds it (`room`), to the reading's two decimals, which is CSS's used value before layout rounds it (CSS 2.1
+   §10.1, §10.2, §10.5: a percentage of an absolutely placed box resolves against its containing block's padding box).
+   Chrome lays out in 1/64 px (LayoutUnit), so 5.7 renders 5.6875 and reads 5.69. Taken only where the engine confirms
+   that is the whole difference: the parent positioned (its containing block), no border in its layout, and the box it
+   rendered (`box`, read to two decimals) within 1/64 px of the share, plus the half hundredth that reading rounds to; a
+   min or max size, or a padded parent, moves the box further and the box stands. Else null. Tested by
+   test-from-code.mjs. */
+export function shareOf(written, room, { positioned = false, border = false, box = null } = {}) {
   const m = /^\s*(\d*\.?\d+)%\s*$/.exec(String(written ?? ''));
-  if (!m || !positioned || border || typeof room !== 'number' || !Number.isFinite(room)) return null;
-  return +((+m[1] / 100) * room).toFixed(2);
+  if (!m || !positioned || border || typeof room !== 'number' || !Number.isFinite(room) || typeof box !== 'number') return null;
+  const share = +((+m[1] / 100) * room).toFixed(2);
+  return Math.abs(share - box) <= 1 / 64 + 0.005 ? share : null;
 }
 
 /* A padding the code writes (to-code's `padding: 0`, or a token that holds 0), which the computed style cannot tell from
@@ -3866,7 +3857,7 @@ async function main() {
               const designHugs = (e.kind === 'instance' || mark.has(e.id)) && figmaContract && [figmaContract.anatomy || {}, ...(figmaContract.variants || []).map((w) => w.add || {})].some((a) => a[e.id] && a[e.id][axis] === 'hug');
               // (a share of the parent the sheet writes, a scale constraint's 35.625%, is that share of the parent's length, never
               // the box the engine rounds it to: shareOf)
-              const share = /%\s*$/.test(v) && up ? shareOf(v, up[axis], { positioned: await positionedUp(up), border: !!up.border }) : null;
+              const share = /%\s*$/.test(v) && up ? shareOf(v, up[axis], { positioned: await positionedUp(up), border: !!(up.border && up.border.inLayout), box: e.box ? e.box[i] : null }) : null;
               e[axis] = autoSized(v) && (e.layout || e.kind === 'text' || designHugs) ? 'hug' : lengthOf(v) ?? share ?? (e.box ? e.box[i] : e[axis]);
               if (designHugs && !e.layout && e.kind !== 'text' && e[axis] === 'hug') A.add('design-hug', `anatomy.${e.id}.${axis}`);
             }
@@ -4487,8 +4478,8 @@ async function main() {
       };
       const kids = (o, id) => Object.entries(o).filter(([, e]) => e.parent === id);
       // a code prop the mapping joins to a design prop of another name takes the design's key, name and values (joinedPropKeys)
-      // (self: first the keys the code's own words give, its label's names and its mapping's axes: declaredKeys, declared)
-      if (L.self && L.figmaOf && declaredKeys(fromCode, (L.figmaOf(name) || {}).props, L.m && L.m.axes)) declared.add('prop-keys');
+      // (self: first the key the code's own label gives each argument its markup renamed: declaredKeys, declared)
+      if (L.self && L.figmaOf && declaredKeys(fromCode, (L.figmaOf(name) || {}).renamed)) declared.add('prop-keys');
       joinedPropKeys(fromCode, figmaContract.props, (side.map || {}).props, { notes, add: (k) => A.add('joined-prop', k) });
       // a code boolean that is a value of one of the design's enums (a button's Loading, which the design draws as
       // State=Loading): the enum takes the value, and the boolean goes; a combination the design cannot draw (loading

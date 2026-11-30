@@ -128,7 +128,10 @@ ok('the module says the design component\'s key too, where the contract holds on
     anatomy: { ...loz.anatomy, list: { kind: 'slot', parent: 'root', content: '{items}' }, head: { kind: 'text', parent: 'root', content: 'T' } } };
   const said = codeFigma(toElement(full, 'lozenge', { naming: ELEMENT, library: { Lozenge: full } }));
   ok('the module says a number\'s and a slot\'s design prop, and a renamed argument\'s by the name it takes',
-    said && said.props.count === '# count' && said.props.items === 'Items slot' && said.props.titleOption === '✏️ title' && !('title' in said.props), JSON.stringify(said)); }
+    said && said.props.count === '# count' && said.props.items === 'Items slot' && said.props.titleOption === '✏️ title' && !('title' in said.props), JSON.stringify(said));
+  // and the contract key each renamed argument stands for (from-code's declaredKeys), never an argument not renamed
+  ok('the module says the contract key of each argument it renamed off an HTML attribute\'s name',
+    JSON.stringify(said.renamed) === '{"titleOption":"title"}' && !('renamed' in (codeFigma(toElement(loz, 'lozenge', { naming: ELEMENT, library: { Lozenge: loz } })) || {})), JSON.stringify(said)); }
 // a swap, as Code Connect's figma.instance says it: the design's instance prop and the layers it swaps (an icon merged from
 // a swap per size answers to several and says none); and each design component it draws by name, a mark, by its key
 // (from-code's propSwaps and labelGlyphs)

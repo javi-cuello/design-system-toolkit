@@ -1223,6 +1223,9 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   const answers = Object.fromEntries(t.props.filter((x) => ['boolean', 'string', 'number', 'value', 'node', 'icon'].includes(x.type) && x.p && x.p.figma && !x.figmas)
     .map((x) => [x.name, x.p.type === 'instance' ? { instance: x.p.figma, swaps: x.p.swaps || [] } : x.p.figma]).filter(([, v]) => typeof v === 'string' || v.swaps.length));
   const glyphs = glyphKeys(c, library);
+  // each argument renamed off an HTML attribute's name or a reserved word (propsOf: typeOption for the contract's type), by
+  // the contract key it stands for: what a reading keys that argument by (from-code declaredKeys)
+  const renamed = Object.fromEntries(t.props.filter((x) => x.renamed && x.name !== x.key).map((x) => [x.name, x.key]));
   return [`/* ${BANNER} */`, ...(t.gaps.length ? ['/*', ...[...new Set(t.gaps)].map((g) => ` * frontend-build: ${said(g)}`), ' */'] : []),
     `import { ${['h', 'dressed', ...['placed'].filter((f) => new RegExp(`\\b${f}\\(`).test(body))].join(', ')} } from '../dom.js';`,
     // (a variant that places a sibling of its own set calls this file's own function: no import of itself)
@@ -1237,8 +1240,9 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
     `  return ${body};`,
     `}`, '',
     // which design component it draws, by the design's own name and key: what a reading of the code names it, and an
-    // instance of it (from-code codeFigma, codeKeys), and each prop's (codeFigma's props, propNames)
-    `export const figma = ${str({ component: c.component, ...(c.figma && c.figma.key && { key: c.figma.key }), ...(Object.keys(answers).length && { props: answers }), ...(Object.keys(glyphs).length && { glyphs }) })};`, ''].join('\n');
+    // instance of it (from-code codeFigma, codeKeys), each prop's (codeFigma's props, propNames) and each renamed argument's
+    // contract key (declaredKeys)
+    `export const figma = ${str({ component: c.component, ...(c.figma && c.figma.key && { key: c.figma.key }), ...(Object.keys(answers).length && { props: answers }), ...(Object.keys(glyphs).length && { glyphs }), ...(Object.keys(renamed).length && { renamed }) })};`, ''].join('\n');
 }
 
 /* The design components a module draws by name, as marks (an icon set's glyphs: a component the library holds none

@@ -333,41 +333,41 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
 
 {
   // 2026-11-30: the toolkit's markup renames an argument off an HTML attribute's name or a reserved word (typeOption for
-  // Type, titleOption for Title); its label and its mapping still say the design's name, so the reading is keyed as the
-  // design is from the code alone (declaredKeys), and joinedPropKeys has nothing left to take
-  const read = () => ({ props: { typeOption: { type: 'enum', values: ['a', 'b'], default: 'a', code: 'typeOption' }, titleOption: { type: 'boolean', default: true, code: 'titleOption' },
-    label: { type: 'string', code: 'label' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', code: '__state' } },
-    anatomy: {}, variants: [{ when: { typeOption: 'b', titleOption: false }, set: {} }] });
-  const said = { titleOption: 'Title', label: 'Label' }, axes = { Type: { a: { typeOption: 'a' }, b: { typeOption: 'b' } }, State: { rest: {}, hover: { pseudo: 'hover' } } };
-  const r = read(), keyed = declaredKeys(r, said, axes);
-  ok('declaredKeys: an enum its mapping names and a yes-or-no its label names take the key their names give (propIds), in props and every variant\'s when; a prop already keyed so and the pointer state are left',
-    keyed === true && Object.keys(r.props).join() === 'type,title,label,state' && r.props.type.figma === 'Type' && r.props.type.code === 'typeOption' && r.props.title.figma === 'Title' && !r.props.label.figma
-    && JSON.stringify(r.variants[0].when) === '{"type":"b","title":false}', JSON.stringify(r));
-  const design = { type: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Type' }, title: { type: 'boolean', default: true, figma: 'Title' } };
+  // type, titleOption for title) and its label says the contract key each stands for (`renamed`): the reading is keyed
+  // by it (declaredKeys), a text's words too, and joinedPropKeys has nothing left to take
+  const read = () => ({ props: { typeOption: { type: 'enum', values: ['a', 'b'], default: 'a', code: 'typeOption', figma: 'Type' }, titleOption: { type: 'string', code: 'titleOption' },
+    showTitle: { type: 'boolean', default: true, code: 'showTitle' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', code: '__state' } },
+    anatomy: { head: { kind: 'text', content: '{titleOption}' } }, variants: [{ when: { typeOption: 'b', showTitle: false }, set: { 'head.content': '{titleOption}' } }] });
+  const renamed = codeFigma('export const figma = {"component":"X","props":{"titleOption":"↳ ✏️ title","showTitle":"title"},"renamed":{"typeOption":"type","titleOption":"title"}};').renamed;
+  const r = read(), keyed = declaredKeys(r, renamed);
+  ok('declaredKeys: each argument the label says was renamed takes its contract key, in props, every variant\'s when and the words a layer is given by key; a key derive gave (showTitle) is never moved',
+    keyed === true && Object.keys(r.props).join() === 'type,title,showTitle,state' && r.props.type.code === 'typeOption' && r.props.title.code === 'titleOption'
+    && JSON.stringify(r.variants[0].when) === '{"type":"b","showTitle":false}' && r.anatomy.head.content === '{title}' && r.variants[0].set['head.content'] === '{title}', JSON.stringify(r));
+  const design = { type: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Type' }, showTitle: { type: 'boolean', default: true, figma: 'title' } };
   const added = [];
-  joinedPropKeys(r, design, { type: 'typeOption', title: { arg: 'titleOption' } }, { add: (k) => added.push(k) });
-  ok('declaredKeys: what the code said leaves joinedPropKeys nothing to take from the design', !added.length, JSON.stringify(added));
+  joinedPropKeys(r, design, { type: 'typeOption', showTitle: { arg: 'showTitle' } }, { add: (k) => added.push(k) });
+  ok('declaredKeys: what the label said leaves joinedPropKeys nothing to take from the design', !added.length, JSON.stringify(added));
   const unsaid = read();
-  ok('declaredKeys: a module and a mapping that say nothing key nothing', declaredKeys(unsaid, {}, null) === false && Object.keys(unsaid.props).join() === 'typeOption,titleOption,label,state');
-  const held = read(); held.props.title = { type: 'string', code: 'title' };
-  ok('declaredKeys: a key another prop already holds is left', declaredKeys(held, { titleOption: 'Title' }, null) === false && 'titleOption' in held.props, JSON.stringify(held.props));
-  const words = read(); words.props.captionOption = { type: 'string', code: 'captionOption' }; words.anatomy = { caption: { kind: 'text', content: '{captionOption}' } };
-  declaredKeys(words, { captionOption: 'Caption' }, null);
-  ok('declaredKeys: a text is left, as its layer names it by key ({captionOption}): design-prop-for-words keys it', 'captionOption' in words.props && !('caption' in words.props), JSON.stringify(words.props));
-  const flag = read(); flag.props.titleText = { type: 'string', code: 'titleText' };
-  declaredKeys(flag, { titleOption: 'title', titleText: '↳ ✏️ title' }, null);
-  ok('declaredKeys: a yes-or-no whose name camel-cases as a text\'s label does (title beside ↳ ✏️ title) is left', 'titleOption' in flag.props && !('title' in flag.props), JSON.stringify(flag.props));
-  const both = read(); both.props.heading = { type: 'boolean', default: false, code: 'heading' };
-  ok('declaredKeys: a name two props say keys neither', declaredKeys(both, { titleOption: 'Title', heading: 'Title' }, null) === false && 'titleOption' in both.props && 'heading' in both.props, JSON.stringify(both.props));
+  ok('declaredKeys: a label that says no rename keys nothing, though a name would camel-case to another key', declaredKeys(unsaid, undefined) === false && declaredKeys(unsaid, {}) === false && Object.keys(unsaid.props).join() === 'typeOption,titleOption,showTitle,state');
+  const derived = read();
+  ok('declaredKeys: a prop whose argument the label does not list is never rekeyed (a derive key, title_2, stays)', declaredKeys(derived, { other: 'x' }) === false && 'showTitle' in derived.props);
+  const held = read(); held.props.title = { type: 'boolean', default: false, code: 'title' };
+  ok('declaredKeys: a key another prop already holds is left', declaredKeys(held, { titleOption: 'title' }) === false && 'titleOption' in held.props, JSON.stringify(held.props));
+  const both = read();
+  ok('declaredKeys: a key two arguments say keys neither', declaredKeys(both, { typeOption: 'kind', titleOption: 'kind' }) === false && 'typeOption' in both.props && 'titleOption' in both.props, JSON.stringify(both.props));
 }
 
 {
-  // 2026-11-30: a graphic the sheet writes as a share of its parent (a scale constraint's 35.625% of a 1rem icon) renders
-  // at the engine's 1/64 px, 5.6875, read 5.69: its length is the share of the parent's (shareOf)
-  ok('shareOf: a percentage of a positioned parent with no border is that share of the parent\'s length, to two decimals',
-    shareOf('35.625%', 16, { positioned: true }) === 5.7 && shareOf(' 62.5% ', 16, { positioned: true }) === 10 && shareOf('87.6875%', 16, { positioned: true }) === 14.03);
-  ok('shareOf: a length, a parent not positioned, one with a border, or one with no length of its own says nothing',
-    [shareOf('5.7px', 16, { positioned: true }), shareOf('35.625%', 16), shareOf('35.625%', 16, { positioned: true, border: true }), shareOf('35.625%', 'hug', { positioned: true }), shareOf('calc(50% - 1px)', 16, { positioned: true })].every((x) => x === null));
+  // 2026-11-30: a part the sheet writes as a share of its parent (a scale constraint's 35.625% of a 1rem icon) renders
+  // at the engine's 1/64 px, 5.6875, read 5.69: its length is the share of the parent's (shareOf), where the box confirms it
+  ok('shareOf: a percentage of a positioned parent with no border, its box within 1/64 px, is that share of the parent\'s length, to two decimals',
+    shareOf('35.625%', 16, { positioned: true, box: 5.69 }) === 5.7 && shareOf(' 62.5% ', 16, { positioned: true, box: 10 }) === 10 && shareOf('87.6875%', 16, { positioned: true, box: 14.02 }) === 14.03);
+  ok('shareOf: a length, a parent not positioned, one with a border, one with no length of its own, or no box says nothing',
+    [shareOf('5.7px', 16, { positioned: true, box: 5.7 }), shareOf('35.625%', 16, { box: 5.69 }), shareOf('35.625%', 16, { positioned: true, border: true, box: 5.69 }), shareOf('35.625%', 'hug', { positioned: true, box: 5.69 }), shareOf('calc(50% - 1px)', 16, { positioned: true, box: 7 }), shareOf('35.625%', 16, { positioned: true })].every((x) => x === null));
+  // a box the share does not explain: held at a min size (min-block-size: 8px), or resolved against a padded parent's
+  // padding box (16 of content plus 4 of padding: 7.13 rendered), keeps the box
+  ok('shareOf: a box held by a min or max size, or laid out against a padded parent, disagrees with the share: the box stands',
+    shareOf('35.625%', 16, { positioned: true, box: 8 }) === null && shareOf('35.625%', 16, { positioned: true, box: 7.13 }) === null);
 }
 
 {
@@ -1821,8 +1821,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
-// 2026-11-30: on the self leg a prop the markup renames off an HTML attribute's name (Type as typeOption, Title as
-// titleOption) is keyed as the design keys it from the code's own words (declaredKeys: its mapping's axis, its label),
+// 2026-11-30: on the self leg a prop the markup renames off an HTML attribute's name (type as typeOption, title as
+// titleOption) is keyed by the contract key the module's label says (declaredKeys), a derive key beside it (showType, named type) left,
 // and a graphic the sheet sizes as a share of its icon (5.7 of 16, which Chrome renders 5.6875) is read at that share
 // (shareOf): declared prop-keys, nothing assisted by joined-prop or design-size, end to end
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
@@ -1834,19 +1834,19 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
     put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
     put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    put(path.join(comps, 'fold', 'contract.json'), { contract: 1, component: 'Fold', props: { title: { type: 'boolean', default: true, figma: 'Title', shows: ['bar'] }, type: { type: 'enum', values: ['plain', 'loud'], default: 'plain', axis: true, figmaValues: ['Plain', 'Loud'], figma: 'Type' } },
+    put(path.join(comps, 'fold', 'contract.json'), { contract: 1, component: 'Fold', props: { title: { type: 'boolean', default: true, figma: 'Title', shows: ['bar'] }, showType: { type: 'boolean', default: true, figma: 'type', shows: ['chevron'] }, type: { type: 'enum', values: ['plain', 'loud'], default: 'plain', axis: true, figmaValues: ['Plain', 'Loud'], figma: 'Type' } },
       anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 16, background: '#000000' }, bar: { kind: 'container', parent: 'root', order: 0, width: 8, height: 16, background: '#00ff00' },
         chevron: { kind: 'container', parent: 'root', order: 1, width: 16, height: 16 }, 'chevron/vector': { kind: 'graphic', parent: 'chevron', order: 0, width: 10, height: 5.7, absolute: { x: 3, y: 5.3 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#ffffff' } },
       variants: [{ when: { type: 'loud' }, set: { 'root.background': '#ff0000' } }] });
-    put(path.join(comps, 'fold', 'figma.json'), { name: 'Fold', id: '1:1', page: 'P', description: '', props: { 'Title#1:0': { type: 'BOOLEAN', default: true }, Type: { type: 'VARIANT', values: ['Plain', 'Loud'], default: 'Plain' } }, key: 'k1', default: { name: 'Type=Plain', type: 'COMPONENT', w: 40, h: 16, sizing: 'FIXED/FIXED', children: [{ name: 'Bar', type: 'FRAME', w: 8, h: 16 }, { name: 'Chevron', type: 'FRAME', w: 16, h: 16, children: [{ name: 'Vector', type: 'VECTOR', w: 10, h: 5.7 }] }] }, variants: [{ name: 'Type=Plain' }, { name: 'Type=Loud' }] });
+    put(path.join(comps, 'fold', 'figma.json'), { name: 'Fold', id: '1:1', page: 'P', description: '', props: { 'Title#1:0': { type: 'BOOLEAN', default: true }, 'type#2:0': { type: 'BOOLEAN', default: true }, Type: { type: 'VARIANT', values: ['Plain', 'Loud'], default: 'Plain' } }, key: 'k1', default: { name: 'Type=Plain', type: 'COMPONENT', w: 40, h: 16, sizing: 'FIXED/FIXED', children: [{ name: 'Bar', type: 'FRAME', w: 8, h: 16 }, { name: 'Chevron', type: 'FRAME', w: 16, h: 16, children: [{ name: 'Vector', type: 'VECTOR', w: 10, h: 5.7 }] }] }, variants: [{ name: 'Type=Plain' }, { name: 'Type=Loud' }] });
     if (!fs.existsSync(findChrome())) ok('Chrome is here to key a renamed prop and size a shared graphic in (none found: install Chrome, the toolkit\'s one browser)', false);
     else {
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'fold', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'fold.json');
       const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
       const v = j && j.asFigma.anatomy['chevron/vector'];
-      ok('the self leg keys a prop renamed off an HTML attribute\'s name as the design does, from its mapping and label: declared prop-keys, nothing assisted by joined-prop',
-        r.status === 0 && j && j.asFigma.props.type && j.asFigma.props.type.code === 'typeOption' && j.asFigma.props.title && j.asFigma.props.title.code === 'titleOption'
+      ok('the self leg keys a prop renamed off an HTML attribute\'s name by the contract key its label says: declared prop-keys, nothing assisted by joined-prop; a derive key beside it whose name camel-cases to another\'s (showType, named type) stays',
+        r.status === 0 && j && j.asFigma.props.type && j.asFigma.props.type.code === 'typeOption' && j.asFigma.props.title && j.asFigma.props.title.code === 'titleOption' && j.asFigma.props.showType && j.asFigma.props.showType.code === 'showType'
         && (j.declared || []).includes('prop-keys') && !(j.assisted || {})['joined-prop'],
         JSON.stringify([r.status, j && j.asFigma.props, j && j.declared, j && j.assisted, r.stderr.slice(-400)]));
       ok('the self leg reads a graphic the sheet sizes as a share of its icon at that share (5.7 of 16, not the 5.69 Chrome lays it out at): nothing assisted by design-size',
