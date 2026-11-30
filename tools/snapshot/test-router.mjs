@@ -367,7 +367,8 @@ test('a kept snapshot: the five newest, none past a day, none oversized, never i
     const tied = run(`console.log(p.keepUnclaimed(lib('f7')))`);
     assert.equal(JSON.parse(run(`console.log(JSON.stringify(p.unclaimed().map((u) => u.code)))`))[0], tied, 'one kept in the same tick as the others is the newest, never the one ordered last');
     for (const u of fs.readdirSync(at).filter((x) => /^[A-Z0-9]{6}\.json$/.test(x))) { const now = Date.now() / 1000; fs.utimesSync(path.join(at, u), now, now); }
-    const one = path.join(at, `${left[0]}.json`), old = (Date.now() - 25 * 3600 * 1000) / 1000;
+    // (read again: the tied ones were pruned in no set order, so the earlier list may name one gone)
+    const one = path.join(at, `${JSON.parse(run(`console.log(JSON.stringify(p.unclaimed().map((u) => u.code)))`))[0]}.json`), old = (Date.now() - 25 * 3600 * 1000) / 1000;
     fs.utimesSync(one, old, old);
     assert.equal(JSON.parse(run(`console.log(JSON.stringify(p.unclaimed().map((u) => u.code)))`)).length, 4, 'one past a day is not offered');
     assert.ok(!fs.existsSync(one), 'and is removed');
