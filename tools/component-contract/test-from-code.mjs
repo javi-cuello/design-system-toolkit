@@ -600,7 +600,10 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     && inPage({ style: { display: 'block', order: '3' }, parentElement: { display: 'block', getAttribute: () => 'layer' } }, 'layer', style) === null
     && ((c) => inPage({ ...host, firstElementChild: c, children: [c] }, 'layer', style) === null)({ style: { order: '0' }, hasAttribute: () => false, getClientRects: () => [1] }));
   // (review of 2026-11-30: a host with two children laid out at different orders sits at the least; one with none laid out has none, never its own)
-  const kid = (o) => ({ style: { display: 'block', order: o }, getClientRects: () => [1] });
+  const kid = (o, position = 'static') => ({ style: { display: 'block', order: o, position }, getClientRects: () => [1] });
+  // (third review: a child out of the flow takes no place in the order, so the least is of those in it; all, where every one is out)
+  ok('a contents host with an absolute child at order -5 and a static one at 3 takes 3; with both absolute, -5',
+    inPage({ ...host, children: [kid('-5', 'absolute'), kid('3')] }, 'layer', style) === 3 && inPage({ ...host, children: [kid('-5', 'absolute'), kid('3', 'fixed')] }, 'layer', style) === -5);
   ok('a contents host with two children at orders 3 and 1 takes 1, whichever comes first; one with none laid out has no order',
     inPage({ ...host, children: [kid('3'), kid('1')] }, 'layer', style) === 1 && inPage({ ...host, style: { display: 'contents', order: '5' }, children: [] }, 'layer', style) === null);
 }
@@ -671,9 +674,14 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     ((c) => said({ style: { display: 'contents', position: 'static', zIndex: 'auto' }, firstElementChild: c, children: [c], childElementCount: 1, parentElement: { style: { display: 'flex' } } }))({ style: { display: 'block', position: 'absolute', zIndex: '3' }, hasAttribute: () => false, getClientRects: () => [1] }) === '{"out":true,"z":3}');
   // (review of 2026-11-30: two children that differ: out only where both are, lifted where either is, the greater z; none laid out, nothing)
   const two = (a, b) => said({ style: { display: 'contents', position: 'static', zIndex: 'auto' }, children: [a, b].map((st) => ({ style: { display: 'block', position: 'static', zIndex: 'auto', ...st }, getClientRects: () => [1] })), parentElement: { style: { display: 'flex' } } });
-  ok('a host with two children stacks out only where both are out, lifted where one is, at the greater z; with none laid out, it says nothing',
-    two({ position: 'absolute', zIndex: '1' }, { zIndex: '4' }) === '{"z":4}' && two({ position: 'absolute' }, { position: 'fixed' }) === '{"out":true}' && two({ position: 'relative' }, {}) === '{"lifted":true}'
+  ok('a host with two children stacks out only where both are out, lifted where one is lifted or out, at the greater z; with none laid out, it says nothing',
+    two({ position: 'absolute', zIndex: '1' }, { zIndex: '4' }) === '{"lifted":true,"z":4}' && two({ position: 'absolute' }, { position: 'fixed' }) === '{"out":true}' && two({ position: 'relative' }, {}) === '{"lifted":true}'
     && said({ style: { display: 'contents', position: 'absolute', zIndex: '9' }, children: [], parentElement: { style: { display: 'flex' } } }) === '{}');
+  // (third review: an absolute box beside one in the flow lifts the part, as the positioned paint; a box with no z is
+  // at level 0, so a negative z beside it says nothing, and stands where both are negative)
+  ok('a host with an absolute child and a static one is lifted; a z of -1 beside a box at level 0 says nothing, -1 and -3 say -1',
+    two({ position: 'absolute' }, {}) === '{"lifted":true}' && two({ position: 'absolute', zIndex: '-1' }, {}) === '{"lifted":true}'
+    && two({ position: 'absolute', zIndex: '-1' }, { position: 'relative', zIndex: '-3' }) === '{"lifted":true,"z":-1}', JSON.stringify([two({ position: 'absolute' }, {}), two({ position: 'absolute', zIndex: '-1' }, {})]));
   const ids = (xs) => order(xs).map((e) => e.id).join();
   ok('an absolute child written between two others with a CSS order paints over both, its order read from no declaration',
     ids([{ id: 'a' }, { id: 'abs', cssOrder: 1, stack: { out: true } }, { id: 'b', cssOrder: 2 }]) === 'a,b,abs');

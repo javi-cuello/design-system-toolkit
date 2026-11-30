@@ -144,7 +144,8 @@ export function opensPlaced(inside, id, mapped) {
    custom element wrapping its control) renders at its control, where to-code writes a placed component's place
    (`ds-icon-button > button`, its `through`), so the order read is that control's: the boxes laid out in its place
    (`laid`, laidOutOf). Where there are several (a host with two children), the least of their orders: the part sits
-   where its first box is laid out. None laid out, none. `style` is getComputedStyle. Runs in the page (passed as
+   where its first box is laid out; of those in the flow only, as a box out of it (absolute, fixed) takes no place in
+   the order (CSS Flexbox 4.1), all of them only where every one is out. None laid out, none. `style` is getComputedStyle. Runs in the page (passed as
    source); tested by test-from-code.mjs. */
 export function cssOrderOf(n, parent, style, laid) {
   // (a part in a turn's wrapper, turnOf: laid out by the wrapper where it is a box, else as if it were not there)
@@ -152,7 +153,8 @@ export function cssOrderOf(n, parent, style, laid) {
   const up = w ? w.parentElement : n.parentElement, flow = w && style(w).display !== 'contents' ? w : n;
   const bs = laid(flow, style);
   if (!bs.length) return null;
-  const o = Math.min(...bs.map((b) => +style(b).order || 0));
+  const inFlow = bs.filter((b) => !/^(absolute|fixed)$/.test(style(b).position));
+  const o = Math.min(...(inFlow.length ? inFlow : bs).map((b) => +style(b).order || 0));
   return o && parent != null && up && up.getAttribute('data-contract-id') === parent && /flex|grid/.test(style(up).display) ? o : null;
 }
 /* The box a placed instance draws, which its own styling is read off: a host that draws none (display: contents, a
@@ -223,8 +225,9 @@ export function wordsRect(n, range, nodes = wordNodes) {
    the positioned in the flow (rules.mjs liftsAlone, passed in: positioned, or a stacking context of its own), and `z`,
    its z-index where one applies (a positioned box, or a flex or grid item: CSS Flexbox 4.3). Read off the boxes laid out
    in its place (`boxes`, laidOutOf), as cssOrderOf; where there are several (a host with two children), `out` only where
-   every one is out, `lifted` where any is, and the greatest z: the part paints no lower than its highest box. None laid
-   out, nothing said. rules.mjs siblingOrder orders by it. Runs in the page (passed as source); tested by
+   every one is out, `lifted` where any is lifted or out (an absolute box paints with the positioned), and the greatest
+   z, a box with none at level 0: the part paints no lower than its highest box, so a z at or below 0 beside a box at
+   level 0 says nothing, and a negative one stands only where every box has one. None laid out, nothing said. rules.mjs siblingOrder orders by it. Runs in the page (passed as source); tested by
    test-from-code.mjs. */
 export function stackOf(n, style, liftsAlone, boxes) {
   // (a part turned in a wrapper that is a box, as turnOf reads it: the wrapper is what its parent lays out and stacks)
@@ -234,9 +237,10 @@ export function stackOf(n, style, liftsAlone, boxes) {
   if (!bs.length) return {};
   const laid = !!up && /flex|grid/.test(style(up).display);
   const outOf = (b) => b.position === 'absolute' || b.position === 'fixed';
-  const out = bs.every(outOf), lifted = !out && bs.some((b) => !outOf(b) && liftsAlone((p) => b[p.replace(/-([a-z])/g, (_, x) => x.toUpperCase())]));
-  const zs = bs.map((b) => (b.zIndex && b.zIndex !== 'auto' && (outOf(b) || (!!b.position && b.position !== 'static') || laid) ? +b.zIndex : NaN)).filter(Number.isFinite);
-  return { ...(out && { out: true }), ...(lifted && { lifted: true }), ...(zs.length && { z: Math.max(...zs) }) };
+  const out = bs.every(outOf), lifted = !out && bs.some((b) => outOf(b) || liftsAlone((p) => b[p.replace(/-([a-z])/g, (_, x) => x.toUpperCase())]));
+  const zs = bs.map((b) => (b.zIndex && b.zIndex !== 'auto' && (outOf(b) || (!!b.position && b.position !== 'static') || laid) ? +b.zIndex : NaN));
+  const said = zs.filter(Number.isFinite), every = said.length === zs.length, z = every ? Math.max(...said) : Math.max(0, ...said);
+  return { ...(out && { out: true }), ...(lifted && { lifted: true }), ...(said.length && (every || z > 0) && { z }) };
 }
 
 /* An element's own words as it draws them, from its text nodes (an element child's words are that child's, but for the
