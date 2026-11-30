@@ -524,6 +524,25 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
   const font = await after(['font of Label (no answer)']);
   ok('…a font that never loads is the machine\'s, a row of the reading: the drawing is kept, and replaces the earlier one', !font.refused && font.kept === '9:9' && !gone.includes('9:9') && gone.includes('1:1'), font);
   ok('…the predicate is the one eval.mjs reads a drawing\'s output with', JSON.stringify(unansweredOf(['x (no answer)', ' font of y (no answer)', 'z (failed)'])) === '["x (no answer)"]'); }
+{ // a superseded drawing whose use Figma leaves unanswered is kept, recorded unsure; the next drawing asks again and
+  // removes it once it has no instances, so superseded drawings never pile up; its components asked twenty at a time
+  const quietT = globalThis.setTimeout, gone = [];
+  let inFlight = 0, most = 0, answers = false;
+  const comps = Array.from({ length: 45 }, (_, i) => ({ type: 'COMPONENT', id: `c${i}`, getInstancesAsync: () => { inFlight++; most = Math.max(most, inFlight); return answers ? Promise.resolve([]).finally(() => inFlight--) : new Promise(() => {}); } }));
+  const held = (p) => Promise.race([p, new Promise((r) => { const t = quietT(() => r('held'), 3000); t.unref(); })]);
+  globalThis.setTimeout = (f, ms) => quietT(f, ms === 60000 ? 0 : ms);
+  try {
+    root = file(['Alpha']);
+    figma.getNodeByIdAsync = async (id) => (gone.includes(id) ? null : { id, type: 'COMPONENT_SET', name: 'Chip', y: 0, height: 10, removed: false, findAll: (f) => comps.filter(f), remove() { gone.push(id); } });
+    const first = await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); const __res = { set: '9:9', parts: [], missing: [] }; ${AFTER('Chip')} return JSON.parse(__page.getPluginData('drawings'));`));
+    ok('a superseded drawing whose instances Figma never counts is kept, recorded unsure, its components asked twenty at a time',
+      first !== 'held' && first.all.includes('unsure:1:1') && first.by.Chip === '9:9' && !gone.includes('1:1') && most === 20, { first, most });
+    answers = true; inFlight = 0; most = 0;
+    const second = await held(run(BEFORE('Chip') + `return JSON.parse(__page.getPluginData('drawings'));`));
+    ok('…the next drawing asks again, and one with no instances is removed, its record with it',
+      second !== 'held' && !second.all.some((x) => x.endsWith('1:1')) && gone.includes('1:1') && second.all.includes('9:9') && most <= 20, { second, gone, most });
+  } finally { globalThis.setTimeout = quietT; }
+}
 { // a drawing in the library's own file: its component binds a variable of another library, hidden from publishing, whose
   // name the snapshot keys to another variable of the same name (two remote collections of one name); the one bound is
   // taken from the file by name, never the snapshot's key imported (which fails, and left the padding a raw number)
@@ -1830,48 +1849,80 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   ok('drawRun: an update in place is neither claimed nor placed on a page: the set by its id', h.owner === 'two' && h.drawn.includes(PATCH_BEFORE('1:2')) && !h.sent.some((x) => x.includes("getPluginData('round-trip-project')")));
 }
 { // no call to Figma that waits can hold a drawing (2026-11-30: two components timed out on every redraw, with no hint of
-  // where): each is given 8 s and one retry, its silence said `(no answer)`; and the drawing says where it is as it goes
+  // where): each is bounded by its kind, its silence said; and the drawing says where it is as it goes
+  const { unansweredIn } = await import('./to-figma.mjs');
   const CALL = /\.(getMainComponentAsync|getNodeByIdAsync|loadAsync|getVariableCollectionByIdAsync|getStyleByIdAsync|loadFontAsync|import\w*ByKeyAsync|getInstancesAsync|set\w*StyleIdAsync|listAvailableFontsAsync|getVariableByIdAsync|getLocal\w*Async)\(|\b(either|imp)\(/;
-  const BOUND = /\b(answer|tried|answered|settle|listing)\(|Promise\.race\(/;
+  const BOUND = /\b(answer|tried|read|quiet|answered|settle|listing)\(|Promise\.race\(/;
   const body = pluginCode({ contract: 1, component: 'C', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
   const loose = body.slice(body.indexOf('const missing = new Set()')).split('\n').filter((l) => CALL.test(l) && !BOUND.test(l) && !/^\s*const (either|imp) = /.test(l)).map((l) => l.trim().slice(0, 100));
-  ok("every call the drawing waits on Figma for is bounded (answer, tried, a race), and the two helpers that wrap an import are only ever called under one", !loose.length, loose);
-  const pd = { 'to-figma-running': '1' }, sets = [];
-  let ids = 0;
+  ok("every call the drawing waits on Figma for is bounded (answer, tried, read, quiet, a race), and the two helpers that wrap an import are only ever called under one", !loose.length, loose);
+  const pd = { 'to-figma-running': '1' }, sets = [], texts = [];
+  let ids = 0, stepWrites = 0, onFrame = () => {};
   const mk = (type, extra = {}) => {
     const t = { type, id: `n${++ids}`, name: '', children: [], parent: null, boundVariables: {}, fills: [], strokes: [], effects: [], layoutMode: 'NONE', width: 10, height: 10, componentProperties: {}, componentPropertyDefinitions: {}, ...extra,
       appendChild(c) { c.parent = this; this.children.push(c); }, resize(w, h) { this.width = w; this.height = h; }, remove() {}, getPluginData: () => '', setPluginData() {}, findAll: () => [], findAllWithCriteria: () => [] };
     return new Proxy(t, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : undefined) });
   };
-  // a placed Cell with three props, and inside it an Icon whose main component Figma never gives
+  // a placed Cell with three props, its words in a font Figma never loads, and inside it an Icon whose main component
+  // Figma never gives
   const main = mk('COMPONENT', { name: 'Cell', key: 'k-cell' });
   main.createInstance = () => {
-    const i = mk('INSTANCE', { name: 'Cell', componentProperties: { Size: { type: 'VARIANT', value: 'S', variantOptions: ['S', 'M'] }, 'Show#1:0': { type: 'BOOLEAN', value: false }, 'Label#2:0': { type: 'TEXT', value: '' } } });
-    i.setProperties = (p) => { sets.push(Object.keys(p).map((k) => k.split('#')[0]).join('+')); if (p['Label#2:0'] === 'bad') throw new Error('refused'); };
+    const i = mk('INSTANCE', { name: 'Cell', componentProperties: { Size: { type: 'VARIANT', value: 'S', variantOptions: ['S', 'M'] }, 'Show#1:0': { type: 'BOOLEAN', value: false }, 'Label#2:0': { type: 'TEXT', value: '' }, 'Icon#3:0': { type: 'INSTANCE_SWAP', value: 'n-now' } } });
+    i.setProperties = (p) => { sets.push(Object.keys(p).map((k) => k.split('#')[0]).join('+')); if (p['Label#2:0'] === 'bad') throw new Error('refused'); if (p['Icon#3:0']) throw new Error('not a preferred instance'); };
     i.getMainComponentAsync = async () => main;
+    i.findAllWithCriteria = () => [mk('TEXT', { name: 'Words', fontName: { family: 'Slow', style: 'Regular' } })];
     const icon = mk('INSTANCE', { name: 'Icon' }); icon.getMainComponentAsync = () => new Promise(() => {}); i.appendChild(icon);
     return i;
   };
-  const saved = globalThis.figma, quiet = globalThis.setTimeout, steps = [];
-  globalThis.figma = { root: { children: [], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { pd[k] = v; }, findAllWithCriteria: () => [] }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
-    createComponent: () => mk('COMPONENT'), createFrame: () => mk('FRAME'), createText: () => mk('TEXT'), loadFontAsync: async () => {}, getStyleByIdAsync: async () => null,
-    importComponentByKeyAsync: async () => main, importComponentSetByKeyAsync: async () => { throw new Error('a component, not a set'); },
+  const never = () => new Promise(() => {});
+  const saved = globalThis.figma, quiet = globalThis.setTimeout, waits = [];
+  globalThis.figma = { root: { children: [], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { if (k === 'to-figma-step') stepWrites++; pd[k] = v; }, findAllWithCriteria: () => [] }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
+    createComponent: () => mk('COMPONENT'), createFrame: () => { onFrame(); return mk('FRAME'); }, createText: () => { const t = mk('TEXT', { fontName: { family: 'Inter', style: 'Regular' } }); texts.push(t); return t; },
+    loadFontAsync: (f) => (/^(Slow|Brand Sans)$/.test(f.family) ? never() : Promise.resolve()), listAvailableFontsAsync: async () => [{ fontName: { family: 'Brand Sans', style: 'Bold' } }], getStyleByIdAsync: async () => null, getNodeByIdAsync: async () => null,
+    importComponentByKeyAsync: (k) => (k === 'k-gone' ? never() : Promise.resolve(main)), importComponentSetByKeyAsync: (k) => (k === 'k-gone' ? never() : Promise.reject(new Error('a component, not a set'))),
     variables: { importVariableByKeyAsync: async () => null, getVariableByIdAsync: async () => null, setBoundVariableForPaint: (p) => p, createVariableAlias: () => ({}) } };
-  // (Figma's 8 s waits run at once, and what the drawing said it was doing as each began is kept)
-  globalThis.setTimeout = (f, ms) => { if (ms === 8000) { steps.push(pd['to-figma-step']); return quiet(f, 0); } return quiet(f, ms); };
-  const draw = (label) => Promise.race([run('const __token = 1;\n' + pluginCode({ contract: 1, component: 'Row', props: {}, variants: [], anatomy: { root: { kind: 'container' },
-    cell: { kind: 'instance', parent: 'root', name: 'Cell', component: 'Cell', key: 'k-cell', with: { Size: 'M', Show: true, Label: label } }, 'cell/icon': { kind: 'instance', parent: 'cell', name: 'Icon', component: 'Icon' } } },
-  { variants: { Cell: { Cell: 'k-cell' } } })), new Promise((r) => { const t = quiet(() => r('held'), 3000); t.unref(); })]);
+  // (Figma's waits run at once, and each one's length and what the drawing said it was doing as it began are kept)
+  globalThis.setTimeout = (f, ms) => { if ([8000, 30000, 60000].includes(ms)) { waits.push([ms, pd['to-figma-step']]); return quiet(f, 0); } return quiet(f, ms); };
+  const held = () => new Promise((r) => { const t = quiet(() => r('held'), 3000); t.unref(); });
+  const draw = (label, more = {}, swap = {}) => Promise.race([run('const __token = 1;\n' + pluginCode({ contract: 1, component: 'Row', props: {}, variants: [], anatomy: { root: { kind: 'container' },
+    cell: { kind: 'instance', parent: 'root', name: 'Cell', component: 'Cell', key: 'k-cell', with: { Size: 'M', Show: true, Label: label, ...swap } }, 'cell/icon': { kind: 'instance', parent: 'cell', name: 'Icon', component: 'Icon' }, ...more } },
+  { variants: { Cell: { Cell: 'k-cell' }, Gone: { Gone: 'k-gone' } } })), held()]);
+  const waited = (re) => waits.filter(([, s]) => re.test(s || '')).map(([ms]) => ms).join();
   try {
-    const res = await draw('Hi');
-    ok('…a call Figma never answers (the main component of a placed instance) holds nothing: the drawing ends, the call said as no answer',
-      res !== 'held' && res.missing.includes('the main component of Icon (no answer)'), res);
-    ok('…and as it waited, the drawing had said where it was: the variant, the part and the call', steps.some((x) => /variant 1 of 1 .*› cell\/icon › the main component of Icon$/.test(x || '')), steps);
+    const res = await draw('Hi', { title: { kind: 'text', parent: 'root', name: 'Title', typography: 'literal 14/20 bold Brand Sans', content: 'Hi', order: 1 }, gone: { kind: 'instance', parent: 'root', name: 'Gone', component: 'Gone', key: 'k-gone', order: 2 } });
+    ok('…a read of the file\'s own Figma never answers (the main component of a placed instance) holds nothing: one wait of a minute, no second call, said as Figma busy',
+      res !== 'held' && res.missing.includes('the main component of Icon (no answer: Figma busy)') && waited(/the main component of Icon$/) === '60000', { res, waits });
+    ok('…and as it waited, the drawing had said where it was: the variant, the part and the call', waits.some(([, x]) => /variant 1 of 1 .*› cell\/icon › the main component of Icon$/.test(x || '')), waits);
+    ok('…a library\'s import Figma never answers: 8 s and one retry, said as no answer, the one silence that refuses the drawing',
+      res.missing.includes('Gone Gone (no answer)') && waited(/› Gone Gone$/) === '8000,8000' && JSON.stringify(unansweredOf(res.missing)) === '["Gone Gone (no answer)"]', { missing: res.missing, waits });
+    ok('…a font Figma never loads: half a minute, once, said as `font of`, never refusing; a placed instance\'s words\' font so too',
+      res.missing.includes('font of literal 14/20 bold Brand Sans (no answer)') && res.missing.includes('font of Slow Regular (no answer)') && waited(/› font of Slow Regular$/) === '30000' && waited(/font of literal/) === '30000', { missing: res.missing, waits });
+    ok('…and a literal whose font never answered is never set in it (Figma would refuse it, "unloaded font"): its text keeps the font it was made in',
+      texts.length > 1 && texts.every((t) => t.fontName.family === 'Inter') && res.missing.some((m) => /^literal 14\/20 bold Brand Sans \(no face of Brand Sans for bold loads\)$/.test(m)), { fonts: texts.map((t) => t.fontName), missing: res.missing });
+    ok('…eval reads a run\'s printed rows the same way, a busy read\'s colon kept inside its row',
+      JSON.stringify(unansweredIn('Row: 1 variants into F; not bound: the page X (no answer: Figma busy), font of Slow Regular (no answer), Space/1 (no answer)')) === '["Space/1 (no answer)"]');
+    sets.length = 0;
+    await draw('Hi');
     ok("an instance's props are set in one call, not one a prop: each call rebuilds the instance", JSON.stringify(sets) === '["Size+Show+Label"]', sets);
+    sets.length = 0;
+    const refused = await draw('Hi', {}, { Icon: 'Cell' });
+    ok('…a swap Figma refuses is said with its prop, and the drawing goes on', refused !== 'held' && !(refused instanceof Error) && refused.missing.includes('Cell Icon=Cell (not a preferred instance)'), refused);
     sets.length = 0;
     const bad = await draw('bad');
     ok('…one Figma refuses is set again a prop at a time, so the one refused is said and the rest are set',
       JSON.stringify(sets) === '["Size+Show+Label","Size","Show","Label"]' && bad.missing.includes('Cell Label=bad (refused)'), { sets, missing: bad.missing });
+    // the step written at most every half second but before each wait: sixty parts drawn at once are a few writes
+    const frames = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`f${i}`, { kind: 'container', parent: 'root', name: `F${i}`, order: 3 + i }]));
+    stepWrites = 0;
+    await draw('Hi', frames);
+    ok('the step is written at most every half second, and before each wait: sixty parts drawn at once are a handful of writes', stepWrites > 0 && stepWrites < 15, stepWrites);
+    // a drawing given up on writes no step more (its clock run a second a call, so nothing is held back by the half second)
+    const now = Date.now; let clock = now(), after = null;
+    Date.now = () => (clock += 1000);
+    let made = 0;
+    onFrame = () => { if (++made === 30) { pd['to-figma-running'] = 'newer'; after = stepWrites; } };
+    try { await draw('Hi', frames).catch(() => null); } finally { Date.now = now; onFrame = () => {}; pd['to-figma-running'] = '1'; }
+    ok('…a drawing given up on writes no step more', after !== null && stepWrites === after, { after, stepWrites });
   } finally { globalThis.setTimeout = quiet; globalThis.figma = saved; }
 }
 { // the Figma leg compared at report time: --verify keeps the walked drawing (packWalked) and holds it to the store as it
