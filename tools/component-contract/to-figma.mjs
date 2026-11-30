@@ -1739,8 +1739,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     set.resizeWithoutConstraints(Math.max(...comps.map((c) => c.node.x + c.node.width)) + 24, Math.max(...comps.map((c) => c.node.y + c.node.height)) + 24);
   }
   }
-  // a set's own look, in either arrangement: the walk records none of a set's fills, strokes or corners (its size only)
-  if (!single) { set.fills = []; set.strokes = [{ type: 'SOLID', color: { r: 0.59, g: 0.28, b: 1 } }]; set.dashPattern = [10, 5]; set.cornerRadius = 5; }
+  // a set's own look, in either arrangement: the walk records none of a set's fills, strokes or corners (its size only);
+  // its stroke the drawing's, outside the layout, so a variant sits where the library's does and a hug is the library's
+  if (!single) { set.fills = []; set.strokes = [{ type: 'SOLID', color: { r: 0.59, g: 0.28, b: 1 } }]; set.strokesIncludedInLayout = false; set.dashPattern = [10, 5]; set.cornerRadius = 5; }
   // properties in the contract's order, which the panel keeps (figma-standard rules 1 and 5: a boolean, then what it
   // reveals); a variant axis is placed by Figma, and only a drag in its panel moves one
   const refs = {};
@@ -1854,8 +1855,11 @@ export const placeVariants = (set, comps, size) => {
   // (in the set's own order, as the walk read its children: by place, a wrapping row centred or packed to its end read
   // out of order)
   [...comps].sort((p, q) => (p.order ?? 0) - (q.order ?? 0)).forEach((c, i) => set.insertChild(i, c.node));
-  set.resizeWithoutConstraints(size.w, size.h);
+  // fixed while it is resized, then its own sizing: resized while a side still hugged, Figma gave it its variants' size,
+  // and FIXED after kept that (a set 100 wide for the library's 498); a side that hugs hugs again after
   const [h, v] = String(size.sizing || 'FIXED/FIXED').split('/');
+  set.layoutSizingHorizontal = 'FIXED'; set.layoutSizingVertical = 'FIXED';
+  set.resizeWithoutConstraints(size.w, size.h);
   set.layoutSizingHorizontal = h === 'HUG' ? 'HUG' : 'FIXED'; set.layoutSizingVertical = v === 'HUG' ? 'HUG' : 'FIXED';
   for (const c of comps) { if (c.anatomy.root.width === 'fill') c.node.layoutSizingHorizontal = 'FILL'; if (c.anatomy.root.height === 'fill') c.node.layoutSizingVertical = 'FILL'; }
 };

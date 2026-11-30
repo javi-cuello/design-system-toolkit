@@ -216,6 +216,16 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
       auto.layoutMode === 'VERTICAL' && auto.paddingLeft === 20 && auto.itemSpacing === 0 && auto.layoutSizingHorizontal === 'FIXED' && auto.layoutSizingVertical === 'HUG' && auto.width === 240
       && kids.map((n) => n.name).join() === 'A,B' && lower.node.layoutSizingHorizontal === 'FILL' && upper.node.layoutSizingHorizontal === 'FILL' && !('x' in lower.node));
   }
+  // a fixed side keeps the library's size: Figma sizes an auto layout set by its sizing when it is resized, so a resize
+  // before the sizing is set hugs the variants and the FIXED set after it keeps that hug (2026-11-30: a set drawn 100
+  // wide for the library's 498; a wrapping one 1992 for 492, in one line)
+  {
+    const sized = { layoutMode: 'NONE', width: 0, height: 0, insertChild() {},
+      set layoutMode(m) { this._m = m; if (m !== 'NONE') { this.layoutSizingHorizontal = 'HUG'; this.layoutSizingVertical = 'HUG'; } }, get layoutMode() { return this._m; },
+      resizeWithoutConstraints(w, h) { this.width = this.layoutSizingHorizontal === 'FIXED' ? w : 100; this.height = this.layoutSizingVertical === 'FIXED' ? h : 56; } };
+    placeVariants(sized, [{ node: {}, order: 0, anatomy: { root: {} } }], { w: 498, h: 56, layout: 'HORIZONTAL', pad: [20, 20, 20, 20], gap: 20, wrap: false, align: 'CENTER/CENTER', sizing: 'FIXED/HUG' });
+    ok('an auto layout set\'s fixed side is drawn at the library\'s size, not its variants\' hug', sized.width === 498 && sized.layoutSizingHorizontal === 'FIXED' && sized.layoutSizingVertical === 'HUG', [sized.width, sized.layoutSizingHorizontal]);
+  }
   // …in the set's own order, as the walk read its children, never by place: a wrapping row centred puts a short last
   // line's first variant right of the line above's first (by y then x it read in order here, by chance; reversed, not)
   {
@@ -232,6 +242,9 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
   // the walk records no fill, stroke or corner of a set (only its size): the set's own look is the drawing's, in either
   // arrangement
   const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+  // the drawing's own stroke on a set takes no room: counted in an auto layout set's layout, every variant sat 1 in and
+  // each hugging side grew by 2 (2026-11-30); the walk records no stroke of a set, so none of the library's to follow
+  ok('a set\'s stroke is drawn outside its layout', /set\.strokes = \[[^\n]*set\.strokesIncludedInLayout = false/.test(src));
   ok('…and the set drawn at the library\'s places is styled as the grid\'s is', /\n  if \(!single\) \{ set\.fills = \[\];/.test(src) && (src.match(/set\.dashPattern = /g) || []).length === 1); }
 // a False/True axis the library spells its own way (lower case, true first): derived, drawn and placed by that
 // spelling, so the drawn names find the library's places
