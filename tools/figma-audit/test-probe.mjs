@@ -61,7 +61,21 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
   // in the own file, a main lookup Figma's servers do not answer is met like a read that met them
   const lookupFails = { children: [{ id: 'ok' }], getMainComponentAsync: async () => { throw new Error(errors.throws); } };
   assert.equal(await runIn(true, [lookupFails, inst(false, 'ok')]), 'ok', 'an unanswered lookup is passed over, a later own instance read');
-  assert.deepEqual(await runIn(true, [lookupFails]), { unreachable: errors.throws }, 'only unanswered lookups: unreachable');
+  assert.deepEqual(await runIn(true, [lookupFails]), { unreachable: errors.throws, unread: true }, 'only unanswered lookups: unreachable, no layer read');
+  // every unanswered lookup waits Figma's 10 s, so each counts toward the three tries: never 200 waits
+  {
+    let asked = 0;
+    const slowLookup = () => ({ children: [{ id: 'ok' }], getMainComponentAsync: async () => { asked++; throw new Error(errors.throws); } });
+    assert.deepEqual(await runIn(true, Array.from({ length: 6 }, slowLookup)), { unreachable: errors.throws, unread: true }, 'six unanswered lookups in the own file: unreachable');
+    assert.ok(asked <= 3, `unanswered lookups in the own file wait at most three times (waited ${asked})`);
+    asked = 0;
+    await run2(false, Array.from({ length: 6 }, slowLookup));
+    // (the instance step does not look up mains outside the own file, so every lookup here is the library step's)
+    assert.ok(asked <= 3, `unanswered lookups in the library step wait at most three times (waited ${asked})`);
+    let imported = 0;
+    const lib = await run2(false, Array.from({ length: 6 }, (_, i) => inst(true, 'ok', 'k' + i)), () => { imported++; return errors.throws; });
+    assert.ok(imported <= 3 && lib.library.unreachable, `unanswered imports wait at most three times (waited ${imported})`);
+  }
   // the library step: an unreachable import beside a refused one still fails; one followed by a success is the time
   const byKey = { a: errors.throws, b: 'component not published' };
   assert.match((await run2(false, [inst(true, 'ok', 'a'), inst(true, 'ok', 'b')], (k) => byKey[k])).library.error || '', /none imported: component not published/, 'an unreachable import beside a refused one still fails');
@@ -71,6 +85,8 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
 {
   const said = (await probe('lib', 'F', world({ inFile: { instances: { unreachable: 'Unable to establish connection to Figma after 10 seconds' }, font: 1, library: 1 } }))).find((x) => x.check === 'instances');
   assert.ok(said.ok && said.skipped && !/mode 5/.test(said.said) && /Figma's servers could not be reached/.test(said.said), 'unreachable insides are a skip, not mode 5');
+  const unread = (await probe('lib', 'F', world({ inFile: { instances: { unreachable: 'Unable to establish connection to Figma', unread: true }, font: 1, library: 1 } }))).find((x) => x.check === 'instances');
+  assert.ok(unread.ok && unread.skipped && /no layer was read/.test(unread.said), 'no layer read is said so in the skip');
   const lib = (await probe('lib', 'F', world({ inFile: { instances: 'ok', font: 1, library: { unreachable: 'Unable to establish connection to Figma' } } }))).find((x) => x.check === 'library');
   assert.ok(lib.ok && lib.skipped && /Figma's servers could not be reached/.test(lib.said), 'an unreachable import is a skip');
 }
@@ -79,4 +95,4 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
 { const { IN_FILE } = await import('./probe.mjs'); const AsyncFunction = (async () => {}).constructor; assert.doesNotThrow(() => new AsyncFunction('const OWN = true;\n' + IN_FILE), 'the in-file code parses'); }
 // bin/audit probes through the trivial call only: it draws nothing and imports nothing, so the in-file checks are not run
 assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked') }), { through: 'answers' })).map((x) => x.check), ['service', 'port', 'connected', 'answers'], 'through answers stops after the trivial call');
-console.log('probe: 36 passed');
+console.log('probe: 41 passed');

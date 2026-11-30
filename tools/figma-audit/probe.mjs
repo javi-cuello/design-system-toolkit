@@ -50,19 +50,21 @@ await step('instances', async () => {
   // that connection error is it { unreachable }: Figma's servers did not answer, which says nothing of the plugin
   const own = typeof OWN !== 'undefined' && OWN;
   const offline = /unable to establish connection to figma/i;
-  let tried = 0, gone = false, threw = null, unreached = null;
+  // (every try counts toward the three, a lookup that waited on Figma's servers too: at most three waits of 10 s)
+  let tried = 0, reads = 0, gone = false, threw = null, unreached = null;
   for (const n of insts.slice(0, 200)) {
     if (tried >= 3) break;
     if (!n.children || !n.children.length) continue;
     // (a lookup Figma's servers do not answer is met like a read that met them: noted, and the next instance tried)
-    if (own) { let m; try { m = await n.getMainComponentAsync(); } catch (e) { const msg = String(e && e.message || e); if (!offline.test(msg)) throw e; unreached = unreached || msg; continue; } if (!m || m.remote) continue; }
-    tried++;
+    if (own) { let m; try { m = await n.getMainComponentAsync(); } catch (e) { const msg = String(e && e.message || e); if (!offline.test(msg)) throw e; unreached = unreached || msg; if (++tried >= 3) break; continue; } if (!m || m.remote) continue; }
+    tried++; reads++;
     const c = n.children.find((k) => k.type !== 'INSTANCE') || n.children[0];
     try { if (await figma.getNodeByIdAsync(c.id)) return 'ok'; gone = true; } catch (e) { const msg = String(e && e.message || e); if (offline.test(msg)) unreached = unreached || msg; else threw = threw || msg; }
   }
   if (gone) return 'gone';
   if (threw) return { error: threw };
-  if (unreached) return { unreachable: unreached };
+  // (no layer read at all, only lookups unanswered: said so, never as insides that could not be read)
+  if (unreached) return reads ? { unreachable: unreached } : { unreachable: unreached, unread: true };
   return own ? "none of this file's own on this page" : 'none on this page';
 });
 await step('font', async () => { const t0 = Date.now(); await figma.loadFontAsync({ family: 'Inter', style: 'Regular' }); return Date.now() - t0; });
@@ -72,18 +74,21 @@ await step('library', async () => {
   // the first library component that imports passes: an old library's instance refusing is not the bridge's fault,
   // so up to five are tried, and it fails only when every one did
   // (an import that cannot reach Figma's servers says nothing of the bridge: a skip, never a failure)
-  let tried = 0, first = null, unreached = null;
+  // (a lookup or an import that waited on Figma's servers counts toward the five, and three such waits end the step,
+  // as in the instance step)
+  let tried = 0, waits = 0, first = null, unreached = null;
   const seen = new Set();
   // (at most 200 instances looked at, so a page of thousands never runs into the timeout read as a stall)
   for (const n of insts.slice(0, 200)) {
-    if (tried >= 5) break;
+    if (tried >= 5 || waits >= 3) break;
+    let counted = false;
     try {
       const m = await n.getMainComponentAsync();
       if (!m || !m.remote || seen.has(m.key)) continue;
-      seen.add(m.key); tried++;
+      seen.add(m.key); tried++; counted = true;
       const t1 = Date.now();
       await figma.importComponentByKeyAsync(m.key); return Date.now() - t1;
-    } catch (e) { const msg = String(e && e.message || e); if (/unable to establish connection to figma/i.test(msg)) unreached = unreached || msg; else first = first || msg; }
+    } catch (e) { const msg = String(e && e.message || e); if (/unable to establish connection to figma/i.test(msg)) { unreached = unreached || msg; waits++; if (!counted) tried++; } else first = first || msg; }
   }
   if (first) throw new Error(tried + ' tried, none imported: ' + first);
   if (unreached) return { unreachable: unreached };
@@ -116,7 +121,7 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // insides that only failed to come from Figma's servers say nothing of the plugin, so they warn and the draw goes on:
   // the draw takes its components from the file itself, and a connection to Figma's servers that drops mid-draw is
   // waited out and drawn again by the draw's own retry (component-contract/eval.mjs draw(): "Unable to establish connection")
-  if (r.instances && r.instances.unreachable) say('instances', true, `not checked: Figma's servers could not be reached for the insides of this page's instances (${r.instances.unreachable}); this is not the degraded plugin`, true);
+  if (r.instances && r.instances.unreachable) say('instances', true, r.instances.unread ? `not checked: no layer was read, as Figma's servers could not be reached for this page's main components (${r.instances.unreachable}); this is not the degraded plugin` : `not checked: Figma's servers could not be reached for the insides of this page's instances (${r.instances.unreachable}); this is not the degraded plugin`, true);
   else if (err(r.instances)) { say('instances', false, `mode 5?: reading a layer inside an instance threw (${r.instances.error}): if it says the node does not exist, restart the plugin`); return out; }
   else if (!say('instances', r.instances !== 'gone', r.instances === 'gone' ? 'mode 5: a layer inside an instance does not exist by its id: the plugin has degraded; restart it (reloading does not fix it)' : r.instances === 'ok' ? 'a layer inside an instance reads back' : `not checked: ${r.instances}`, r.instances !== 'ok' && r.instances !== 'gone')) return out;
   if (err(r.font) || err(r.library)) { say('library', false, `${err(r.font) ? `the font did not load (${r.font.error})` : `a library component did not import (${r.library.error}): unpublished, or this file cannot reach its library`}`); return out; }
