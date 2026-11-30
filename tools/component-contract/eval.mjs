@@ -570,8 +570,16 @@ function stillApart(c, id, names, tokens = {}) {
   const vs = c.variants || [], all = { ...Object.assign({}, ...vs.map((v) => v.add || {})), ...(c.anatomy || {}) };
   if (!all[id] || req('./derive.cjs').overlaps({}, id, c, names)) return false;
   // (every value a part's field takes: its own, a variant's addition's, a variant's set of it whole or of a field in it)
+  // (a set of a field inside it, `<id>.border.width`, merged onto the value the variant otherwise gives it: its whole set,
+  // its addition's, else the part's own; every such set of one variant onto one value)
+  const setIn = (o, at, x) => { const [k, ...rest] = at; return { ...o, [k]: rest.length ? setIn(o[k] && typeof o[k] === 'object' ? o[k] : {}, rest, x) : x }; };
   const takes = (pid, field) => [all[pid] && all[pid][field], ...vs.map((v) => ((v.add || {})[pid] || {})[field]),
-    ...vs.flatMap((v) => Object.entries(v.set || {}).flatMap(([k, x]) => (k === `${pid}.${field}` ? [x] : k.startsWith(`${pid}.${field}.`) ? [{ [k.slice(pid.length + field.length + 2)]: x }] : [])))].filter((x) => x != null && x !== false);
+    ...vs.flatMap((v) => {
+      const own = Object.entries(v.set || {}), whole = own.find(([k]) => k === `${pid}.${field}`), inside = own.filter(([k]) => k.startsWith(`${pid}.${field}.`));
+      if (!inside.length) return whole ? [whole[1]] : [];
+      const from = whole ? whole[1] : ((v.add || {})[pid] || {})[field] ?? (all[pid] || {})[field];
+      return [inside.reduce((o, [k, x]) => setIn(o, k.slice(pid.length + field.length + 2).split('.'), x), from && typeof from === 'object' ? from : {})];
+    })].filter((x) => x != null && x !== false);
   const parentsOf = (pid) => new Set([all[pid] && all[pid].parent, ...vs.flatMap((v) => Object.entries(v.set || {}).filter(([k]) => k === `${pid}.parent`).map(([, x]) => x))].filter(Boolean));
   const under = (pid, seen = new Set()) => [...parentsOf(pid)].some((p) => p === id || (!seen.has(p) && (seen.add(p), under(p, seen))));
   const past = (pid) => takes(pid, 'shadow').length || takes(pid, 'outline').length || takes(pid, 'rotation').some((r) => r !== 0)
@@ -690,7 +698,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: '4901414aae4f9b07454a19db82a2380ce1998e7f' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: '1e6897bfa0b0463116e059eff3bd8bb42886a13a' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved].map(String) });
