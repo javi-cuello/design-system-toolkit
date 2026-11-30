@@ -30,7 +30,7 @@ To add a project, give its context document a free port from 9223 to 9232:
 
 The service picks it up within a minute. Open `http://127.0.0.1:9232/audits/`.
 
-Then open Figma, run the Desktop Bridge plugin in the library, and press **Audit**. Start the service before Figma, because the plugin looks for servers when it starts. The port rules are under [Adding a project](REFERENCE.md#adding-a-project-the-port).
+Then open Figma, run the Desktop Bridge plugin in the library, and press **Audit**. A plugin already running finds a service started after it within 10 s, through its `/health` discovery. The port rules are under [Adding a project](REFERENCE.md#adding-a-project-the-port).
 
 From a Claude session with no API key, `bin/audit <project>` runs the session's stages through this service. These are the file, the components, the variables and styles, and the icons. A stage that fails stops only itself. The session judges them.
 

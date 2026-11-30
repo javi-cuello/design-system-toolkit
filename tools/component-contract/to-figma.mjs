@@ -2451,9 +2451,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (where.error) { console.error(where.error); process.exit(2); }
   // an entry's published key, as its stored figma.json has it (entryOf)
   const keyAt = (k) => { try { return JSON.parse(fs.readFileSync(path.join(where.paths.components, k, 'figma.json'), 'utf8')).key; } catch { return null; } };
-  const { serviceFor, figmaExec } = await import('../figma-audit/services.mjs');
-  const svc = serviceFor(where.audit);
-  if (!svc) { console.error(`${label}: no docs service running for ${where.audit}`); process.exit(2); }
+  // (or the one a run started for every library it draws, TOOLKIT_BRIDGE_PORT: drawServiceFor)
+  const { drawServiceFor, figmaExec } = await import('../figma-audit/services.mjs');
+  const svc = drawServiceFor(where.audit);
+  if (!svc) { console.error(`${label}: no docs service running for ${where.audit}${process.env.TOOLKIT_BRIDGE_PORT ? ` and none on port ${process.env.TOOLKIT_BRIDGE_PORT} (TOOLKIT_BRIDGE_PORT)` : ''}`); process.exit(2); }
   const exec = (code, fileKey, timeout) => figmaExec(svc, fileKey, code, timeout);
   // the library the drawing takes its components, styles and variables from, as every tool chooses it (libraryOf)
   const { libraryOf } = await import('../parity/project.mjs');

@@ -496,6 +496,92 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   const r = spawnSync(process.execPath, [new URL('./eval.mjs', import.meta.url).pathname, '--projects', 'x', '--legs', 'draw'], { encoding: 'utf8' });
   ok('--projects refuses a leg it does not run, before any step', r.status === 2 && /usage: eval.mjs --projects/.test(r.stderr));
 }
+// --projects … --draw: one service started for the run, every library's panel drawn through it, the service stopped at the
+// end whatever happened (drawAll), the libraries checked before anything starts (drawTargets)
+{
+  const { drawAll, drawTargets } = await import('./eval.mjs');
+  const T = [{ label: 'lib-a', scratch: 'KA' }, { label: 'lib-b', scratch: 'KB' }, { label: 'lib-c', scratch: 'KC' }];
+  const go = async ({ rcs = () => 0, have = ['KA', 'KB', 'KC'], startFails = null, throwsAt = 0 } = {}) => {
+    const ran = [], log = []; let stopped = 0, started = 0;
+    const start = async () => { started++; if (startFails) throw new Error(startFails); return { port: 9229, stop: async () => { stopped++; } }; };
+    let rc, threw = null;
+    try {
+      rc = await drawAll(T, { start, files: async () => have, run: (a, env) => { ran.push({ args: a.join(' '), env }); if (throwsAt === ran.length) throw new Error('boom'); return rcs(ran.length); }, say: (l) => log.push(l), wait: 30, poll: 5, now: () => new Date(2026, 10, 30, 9, 5) });
+    } catch (e) { threw = e.message; }
+    return { ran, log, rc, stopped, started, threw };
+  };
+  const a = await go();
+  ok('drawAll: one service for the run, each library\'s panel drawn into its scratch file through it, then the service stopped',
+    a.started === 1 && a.stopped === 1 && a.rc === 0 && JSON.stringify(a.ran.map((x) => x.args)) === JSON.stringify(['--project lib-a --draw KA --panel', '--project lib-b --draw KB --panel', '--project lib-c --draw KC --panel'])
+    && a.ran.every((x) => x.env.TOOLKIT_BRIDGE_PORT === '9229'), JSON.stringify(a));
+  ok('drawAll: the run logged: the service\'s port, every file connected, each step and its rc, the stop, the end', a.log[0] === '== 09:05 a service for the run on port 9229' && a.log[1] === '== every file connected: KA, KB, KC' && a.log.includes('== 09:05 --project lib-b --draw KB --panel') && a.log.at(-2) === '== service on port 9229 stopped' && a.log.at(-1) === '== done 09:05', a.log.join('\n'));
+  const b = await go({ have: ['KA'] });
+  ok('drawAll: a file not connected when the wait is out is named with its one fix, and its draw\'s own probe refuses it', b.log[1] === "== not connected after 0.03 s: lib-b's KB, lib-c's KC: open it in Figma and run the Desktop Bridge plugin in it" && b.ran.length === 3 && b.stopped === 1, b.log.join('\n'));
+  const c = await go({ startFails: 'no port of 9223–9232 is free' });
+  ok('drawAll: no service, no draw: said, and the run fails', c.rc === 1 && !c.ran.length && c.stopped === 0 && c.log.join('\n') === '== no service for the run: no port of 9223–9232 is free');
+  const d = await go({ rcs: (k) => (k === 2 ? 1 : 0) });
+  ok('drawAll: a draw that fails fails the run, which goes on to the next library', d.rc === 1 && d.ran.length === 3 && d.stopped === 1);
+  const e = await go({ rcs: () => 2 });
+  ok('drawAll: three failures in a row stop the run, and the service is still stopped', e.rc === 1 && e.ran.length === 3 && e.stopped === 1 && e.log.includes('== three failures in a row: stopped'));
+  const f = await go({ throwsAt: 1 });
+  ok('drawAll: a step that throws still stops the service', f.threw === 'boom' && f.stopped === 1);
+  const at = { 'lib-a': { scratch: 'KA', panel: ['x'], audit: '/a/audit' }, 'lib-b': { scratch: 'KB', panel: ['y'], audit: '/b/audit' }, 'no-scratch': { panel: ['x'], audit: '/n/audit' }, 'no-panel': { scratch: 'KN', panel: null, audit: '/p/audit' }, 'same-a': { scratch: 'KA', panel: ['z'], audit: '/s/audit' }, nope: { error: 'no project nope' } };
+  const tg = (ls) => drawTargets(ls, (l) => at[l]);
+  ok('drawTargets: each library with its scratch file, the service serving the first one\'s folder', JSON.stringify(tg(['lib-a', 'lib-b'])) === JSON.stringify({ targets: [{ label: 'lib-a', scratch: 'KA' }, { label: 'lib-b', scratch: 'KB' }], audit: '/a/audit' }));
+  ok('drawTargets: no project, no draw.scratch, no panel and two libraries on one file are each refused with its fix, before anything starts',
+    /no project nope/.test(tg(['nope']).error) && /no-scratch: no draw.scratch/.test(tg(['no-scratch']).error) && /no-panel: no panel to draw: make one with eval.mjs --project no-panel --make-panel 30/.test(tg(['no-panel']).error) && /same-a: its draw.scratch KA is another library's/.test(tg(['lib-a', 'same-a']).error) && /usage/.test(tg([]).error));
+  { let seen; stepRunner(null, (cmd, args, o) => { seen = o; return { status: 0 }; })(['--project', 'p'], { TOOLKIT_BRIDGE_PORT: '9229' });
+    ok('a step given env runs with the caller\'s environment and that added', seen.env.TOOLKIT_BRIDGE_PORT === '9229' && seen.env.PATH === process.env.PATH); }
+  const r1 = spawnSync(process.execPath, [new URL('./eval.mjs', import.meta.url).pathname, '--projects', 'x', '--draw', 'SOMEKEY'], { encoding: 'utf8' });
+  ok('--projects … --draw refuses a file key, before any service starts', r1.status === 2 && /takes no file key/.test(r1.stderr), r1.stderr);
+  const r2 = spawnSync(process.execPath, [new URL('./eval.mjs', import.meta.url).pathname, '--projects', 'no-such-project-here', '--draw'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(os.tmpdir(), 'no-such-root-eval') } }); // projects-path: none
+  ok('--projects … --draw refuses an unknown project, before any service starts', r2.status === 2 && /no-such-project-here/.test(r2.stderr) && !/service/.test(r2.stdout), r2.stderr);
+}
+// the service a run starts, end to end: a real server.mjs on a port outside the bridge's range (the test seam), marked as
+// a run's, found by its port for any project's draw, a fake bridge plugin's file routed through it, then stopped
+{
+  const { startService } = await import('./eval.mjs');
+  const { running, drawServiceFor, statusOf, figmaExec } = await import('../figma-audit/services.mjs');
+  const { freePort } = await import('../shared/free-port.mjs');
+  const { decoder } = await import('../figma-audit/frames.mjs');
+  const net = await import('node:net');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-service-'));
+  fs.mkdirSync(path.join(dir, 'audit'));
+  const was = { seam: process.env.FIGMA_AUDIT_TEST_PORT, key: process.env.ANTHROPIC_API_KEY, root: process.env.TOOLKIT_PROJECTS_ROOT };
+  Object.assign(process.env, { FIGMA_AUDIT_TEST_PORT: '1', ANTHROPIC_API_KEY: '', TOOLKIT_PROJECTS_ROOT: path.join(dir, 'none') }); // projects-path: none
+  let svc = null, sock = null;
+  try {
+    svc = await startService(path.join(dir, 'audit'), { ports: [await freePort()], log: path.join(dir, 'service.log') });
+    const mine = running().find((x) => String(x.port) === String(svc.port));
+    ok('startService: a server.mjs of this checkout serving the folder, marked a run\'s so the dashboards check leaves it out', mine && mine.transient === true && fs.realpathSync(mine.data) === fs.realpathSync(path.join(dir, 'audit')));
+    ok('drawServiceFor: with TOOLKIT_BRIDGE_PORT, any project\'s draw finds the run\'s service by its port; without, only its own', drawServiceFor('/another/project/audit', { env: { TOOLKIT_BRIDGE_PORT: String(svc.port) } })?.pid === mine.pid && drawServiceFor('/another/project/audit', { env: {} }) === null);
+    const health = await (await fetch(`http://127.0.0.1:${svc.port}/health`, { headers: { origin: 'null' } })).json();
+    ok('/health has the shape the plugin\'s discovery loop dials (status ok, a version string, clients), so a running plugin finds a service started after it', health.status === 'ok' && typeof health.version === 'string' && health.clients === 0);
+    // a fake Desktop Bridge: a masked client socket that says its file and answers each call with 1
+    const mask = Buffer.from([1, 2, 3, 4]);
+    const frame = (o) => { const p = Buffer.from(JSON.stringify(o)); const head = p.length < 126 ? Buffer.from([0x81, 0x80 | p.length]) : Buffer.from([0x81, 0x80 | 126, p.length >> 8, p.length & 255]); return Buffer.concat([head, mask, Buffer.from(p.map((x, i) => x ^ mask[i % 4]))]); };
+    sock = net.connect(svc.port, '127.0.0.1');
+    const feed = decoder();
+    let head = Buffer.alloc(0), up = false;
+    sock.on('data', (d) => {
+      if (!up) { head = Buffer.concat([head, d]); const end = head.indexOf('\r\n\r\n'); if (end < 0) return; up = true; d = head.subarray(end + 4); sock.write(frame({ type: 'FILE_INFO', data: { fileKey: 'SCRATCH', fileName: 'Scratch' } })); }
+      for (const ev of feed(d)) { if (ev.type === 'ping') sock.write(Buffer.concat([Buffer.from([0x8a, 0x80]), mask])); if (ev.type === 'text') { const m = JSON.parse(ev.data.toString()); if (m.method === 'EXECUTE_CODE') sock.write(frame({ id: m.id, result: { success: true, result: 1 } })); } }
+    });
+    sock.on('error', () => {});
+    sock.write(`GET / HTTP/1.1\r\nHost: localhost:${svc.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nOrigin: null\r\n\r\n`);
+    let files = [];
+    for (let i = 0; i < 60 && !files.includes('SCRATCH'); i++) { await new Promise((r) => setTimeout(r, 100)); files = ((await statusOf({ port: svc.port })).files || []).map((x) => x.fileKey); }
+    ok('a bridge plugin connected to the run\'s service is listed by its file', files.includes('SCRATCH'));
+    const via = drawServiceFor('/another/project/audit', { env: { TOOLKIT_BRIDGE_PORT: String(svc.port) } });
+    ok('a draw\'s code reaches that file through the run\'s service, vouched as this checkout\'s', (await figmaExec(via, 'SCRATCH', 'return 1', 5000)) === 1);
+  } finally {
+    if (sock) sock.destroy();
+    if (svc) await svc.stop();
+    for (const [k, v] of [['FIGMA_AUDIT_TEST_PORT', was.seam], ['ANTHROPIC_API_KEY', was.key], ['TOOLKIT_PROJECTS_ROOT', was.root]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+  ok('stop(): the run\'s service is gone', svc && !running().some((x) => String(x.port) === String(svc.port)));
+  fs.rmSync(dir, { recursive: true, force: true });
+}
 // a library whose focus state is two words: its ring is compared, not left, and the self leg's inputs are drawn as it writes them
 {
   const own = { pseudoClasses: { 'Focus visible': ':focus-visible' } };

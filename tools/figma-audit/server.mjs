@@ -21,7 +21,8 @@
 //   node server.mjs --data <project home>/audit [--port 9231]
 //   node server.mjs --data <a>/audit --port 9231 --data <b>/audit --port 9232
 //
-// Also: --context <doc> (default: beside the audit folder), --key-file <path>
+// Also: --transient, a service a run starts and stops (eval.mjs --projects … --draw), which the dashboards check
+// leaves out (services.mjs); --context <doc> (default: beside the audit folder), --key-file <path>
 // (default ~/.figma-dashboard-key; ANTHROPIC_API_KEY wins), and --scanner,
 // --foundations, --validator, --links, --pairing for a skill installed outside
 // this repo (README, Reference).
@@ -832,9 +833,12 @@ const server = createServer(held(async (req, res) => {
       // sandbox origin before opening the socket.
       if (url.pathname !== "/health") return json(res, 403, { error: "cross_origin" });
     }
-    // The plugin's discovery loop probes /health before opening a socket.
+    // The plugin's discovery loop probes /health before opening a socket, every 10 s while it holds a connection and
+    // every 3 s while it holds none, and dials only a port whose answer has the console MCP's shape: `status` "ok", a
+    // `version` string and `clients`. Without the last two a plugin already running never dialled a service started
+    // after it, only its launch scan did, so every service started later meant rerunning the plugin in each file.
     if (url.pathname === "/health")
-      return json(res, 200, { status: "ok", service: "figma-console-mcp", serverVersion: "dashboard-1", port: PORT, pid: process.pid });
+      return json(res, 200, { status: "ok", service: "figma-console-mcp", version: "dashboard-1", serverVersion: "dashboard-1", clients: [...plugins.values()].filter((e) => !e.socket.destroyed).length, port: PORT, pid: process.pid });
 
     // Which checkout this service runs and which folder it serves: a client finds a service by its --data, then
     // asks this before anything else, and refuses one running another checkout's code (services.mjs, call).

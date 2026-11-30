@@ -111,6 +111,7 @@ ok('a start time ps did not give is not read as stale', undated.bad.length === 0
   L(`/usr/bin/node -e import('/x/tools/figma-audit/server.mjs') /x/tools/figma-audit/server.mjs --data /home/p/lambda/audit --port 9221`); // 116
   L(`node --print 1 /x/tools/figma-audit/server.mjs --data /home/p/mu/audit --port 9220`);  // 117
   L(`node tools/figma-audit/server.mjs --data audit --port 9219`);                          // 118: folder unreadable, --data relative
+  L(`/usr/bin/node ${server} --data /home/p/nu/audit --port 9218 --transient`);              // 119: a run's (eval.mjs --projects … --draw)
   const cwds = { 107: '/home/p/kappa', 101: '/', 108: '/' };
   const asked = [];
   const found = parse(lines.join('\n'), { server, tmp, cwd: (p) => { asked.push(p); return p === '107' ? toolkit : cwds[p] || null; } });
@@ -126,6 +127,7 @@ ok('a start time ps did not give is not read as stale', undated.bad.length === 0
   ok('its folder unreadable, a relative tools/figma-audit/server.mjs is still this one; a shorter path is not', by('/home/p/eps/audit')?.port === '9225' && !by('/home/p/zeta/audit'));
   ok("a shell running a command line that starts the server is not a service (`-c`, `-lc`, `env bash -c`, `-zsh -c`)", !found.some((f) => /[pq]\/audit'?$/.test(f.data) && !f.data.startsWith('/home')));
   ok('a node flag with its value (`-r dotenv/config`, `--env-file .env`) is passed over, not taken for the script', by('/home/p/iota/audit')?.port === '9222');
+  ok('a service started --transient is a run\'s, said so, which the dashboards check leaves out; others are not', by('/home/p/nu/audit')?.transient === true && !('transient' in by('/home/p/alpha/figma-design-system/audit')));
   ok('the folder is asked only of a process given a relative path', !asked.includes('101') && !asked.includes('108') && asked.includes('107'));
 }
 

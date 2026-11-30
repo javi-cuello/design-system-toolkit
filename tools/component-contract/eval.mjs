@@ -29,6 +29,7 @@
  *   node tools/component-contract/eval.mjs --project <label> --second [components…]
  *   node tools/component-contract/eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]
  *   node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top 25] [--near 15]   the panels' rows by mechanism, across libraries, and the components nearest the same: what to fix first
+ *   node tools/component-contract/eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library's panel drawn into its draw.scratch, through one service started for the run and stopped after (drawAll)
  *
  * Each leg says how many components came back the same of all, how many were measured, and its rows folded to causes (a
  * part missing or extra is one cause at its root, `causes`); a reading taken of another contract than today's, or kept
@@ -51,7 +52,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, execFile, spawnSync } from 'node:child_process';
+import { execFileSync, execFile, spawnSync, spawn as spawnChild } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -1300,7 +1301,94 @@ export async function runAll(projects, legs, { run, say, jobs = 4, now = () => n
   return failed ? 1 : 0;
 }
 
-export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
+/* Every project's panel drawn into its draw.scratch (--projects … --draw), through one service started for the run: the
+   Desktop Bridge plugin in each open file dials every service in 9223–9232, a running one within 10 s of it appearing
+   (its /health discovery), and /exec routes a call by its file, so one service on one free port serves every library,
+   with no service swapped and no plugin rerun between them. Each draw is its own eval.mjs (--project <p> --draw <scratch>
+   --panel), told the service by TOOLKIT_BRIDGE_PORT, taking the lock and letting it go, its probe refusing a file that is
+   not fit; the service is stopped at the end, whatever happened. targets [{ label, scratch }]; start() → { port, stop }
+   or throws; files(port) → the file keys connected there; run(args, env) → exit code; say(line) logs. 0 when every draw
+   ended 0, 1 otherwise; three failures in a row (rc 2 or more) stop the run. */
+export async function drawAll(targets, { start, files, run, say, extra = [], wait = 60000, poll = 1000, now = () => new Date(), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
+  const hhmm = () => now().toTimeString().slice(0, 5);
+  let svc;
+  try { svc = await start(); } catch (e) { say(`== no service for the run: ${e.message}`); return 1; }
+  let failed = false;
+  try {
+    say(`== ${hhmm()} a service for the run on port ${svc.port}`);
+    // every file waited for until it is connected or the wait is out; one still missing then is its draw's probe's to refuse
+    const want = targets.map((t) => t.scratch);
+    let have = [];
+    for (const t0 = Date.now(); ; await sleep(poll)) {
+      try { have = await files(svc.port); } catch { have = []; }
+      if (want.every((k) => have.includes(k)) || Date.now() - t0 >= wait) break;
+    }
+    const missing = targets.filter((t) => !have.includes(t.scratch));
+    say(missing.length ? `== not connected after ${wait / 1000} s: ${missing.map((t) => `${t.label}'s ${t.scratch}`).join(', ')}: open it in Figma and run the Desktop Bridge plugin in it` : `== every file connected: ${want.join(', ')}`);
+    let fails = 0;
+    for (const t of targets) {
+      const args = ['--project', t.label, '--draw', t.scratch, '--panel', ...extra];
+      say(`== ${hhmm()} ${args.join(' ')}`);
+      const rc = await run(args, { TOOLKIT_BRIDGE_PORT: String(svc.port) });
+      say(`== rc ${rc}`);
+      if (rc !== 0) failed = true;
+      if (rc < 2) { fails = 0; continue; }
+      if (++fails >= 3) { say('== three failures in a row: stopped'); return 1; }
+    }
+  } finally {
+    await svc.stop();
+    say(`== service on port ${svc.port} stopped`);
+  }
+  say(`== done ${hhmm()}`);
+  return failed ? 1 : 0;
+}
+
+/* A service started for a run (drawAll's start): this checkout's server.mjs, serving `auditDir` on the first port of
+   `ports` (the bridge's range) free on every interface, marked --transient so the dashboards check leaves it out while
+   it runs; its output to `log`. Resolves once it answers /status for that folder, with { port, stop }; stop() ends it,
+   and it ends with this process whatever happens. `free` and `spawn` are the tests'. */
+export async function startService(auditDir, { log = null, ports = Array.from({ length: 10 }, (_, i) => 9223 + i), free = null, spawn = spawnChild, timeout = 30000, poll = 250, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) } = {}) {
+  const port = await (free || (await import('../shared/free-port.mjs')).freePort)(ports);
+  if (!port) throw new Error(`no port of ${ports[0]}–${ports.at(-1)} is free (a console MCP per Claude session, a service per project): close a session that holds one`);
+  const out = log ? fs.openSync(log, 'a') : 'ignore';
+  const child = spawn(process.execPath, [path.join(HERE, '..', 'figma-audit', 'server.mjs'), '--data', auditDir, '--port', String(port), '--transient'], { stdio: ['ignore', out, out], env: process.env });
+  let exited = null;
+  child.on('exit', (code, signal) => { exited = code ?? signal ?? 'gone'; });
+  const kill = () => { try { child.kill('SIGTERM'); } catch { /* gone */ } };
+  process.on('exit', kill);
+  const stop = async () => {
+    process.off('exit', kill);
+    if (exited == null) { kill(); for (let i = 0; i < 40 && exited == null; i++) await sleep(125); if (exited == null) try { child.kill('SIGKILL'); } catch { /* gone */ } }
+    if (typeof out === 'number') try { fs.closeSync(out); } catch { /* closed */ }
+  };
+  const { statusOf } = await import('../figma-audit/services.mjs'), { samePath } = await import('../shared/real-path.mjs');
+  for (const t0 = Date.now(); ; await sleep(poll)) {
+    if (exited != null) { await stop(); throw new Error(`the service exited (${exited}) before it answered${log ? `: see ${log}` : ''}`); }
+    try { const st = await statusOf({ port }); if (st && st.data && samePath(st.data, auditDir)) return { port, stop }; } catch { /* not up yet */ }
+    if (Date.now() - t0 >= timeout) { await stop(); throw new Error(`the service on port ${port} did not answer in ${timeout / 1000} s${log ? `: see ${log}` : ''}`); }
+  }
+}
+
+/* --projects … --draw's libraries: each project's draw.scratch and panel, or why one cannot be drawn. targetOf(label) →
+   { scratch, panel, audit } or { error }. { targets: [{ label, scratch }], audit } (the first one's audit folder, which
+   the run's service serves) or { error }. */
+export function drawTargets(labels, targetOf) {
+  const bad = [], targets = [];
+  let audit = null;
+  for (const label of labels) {
+    const t = targetOf(label);
+    if (t.error) { bad.push(t.error); continue; }
+    if (!t.scratch) { bad.push(`${label}: no draw.scratch in its library settings: name the file it draws into there`); continue; }
+    if (!t.panel) { bad.push(`${label}: no panel to draw: make one with eval.mjs --project ${label} --make-panel 30`); continue; }
+    targets.push({ label, scratch: t.scratch });
+    audit ??= t.audit;
+  }
+  const dup = targets.find((t, i) => targets.findIndex((u) => u.scratch === t.scratch) !== i);
+  if (dup) bad.push(`${dup.label}: its draw.scratch ${dup.scratch} is another library's in this run too`);
+  return bad.length || !labels.length ? { error: bad.join('\n') || PROJECTS_USAGE } : { targets, audit };
+}
+
+export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library\'s panel drawn into its draw.scratch, through one service started for the run\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
 /* --projects' options checked before any step runs: every label a project (labelError(p) → why not, or nothing), the
    legs known, jobs a whole number, the log made absolute against cwd. { error } or { projects, legs, jobs, log }. */
 export function projectsOptions({ projects, legs, jobs, log, rest = [] }, { cwd, labelError }) {
@@ -1313,8 +1401,8 @@ export function projectsOptions({ projects, legs, jobs, log, rest = [] }, { cwd,
 /* A step's run(args) → its exit code: this eval.mjs from the toolkit's root, its output to the log (fd) or the terminal,
    and the caller's environment unchanged, TOOLKIT_LOCK_HELD included: under a holder the steps stay under its lock
    (stripped, the first step would wait on it for ever); a plain run has none, so each measuring leg takes the lock and
-   lets it go. spawn is spawnSync but in the tests. */
-export const stepRunner = (fd, spawn = spawnSync) => (args) => spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { cwd: path.resolve(HERE, '../..'), stdio: ['ignore', fd ?? 'inherit', fd ?? 'inherit'] }).status ?? 2;
+   lets it go. `env`: what a step adds to it (drawAll's TOOLKIT_BRIDGE_PORT). spawn is spawnSync but in the tests. */
+export const stepRunner = (fd, spawn = spawnSync) => (args, env = null) => spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { cwd: path.resolve(HERE, '../..'), stdio: ['ignore', fd ?? 'inherit', fd ?? 'inherit'], ...(env && { env: { ...process.env, ...env } }) }).status ?? 2;
 /* The log opened to append, or why not: { fd } | { error }. */
 /* What the mutation run's exit says (mutate.mjs): 0 passed; 1 under --check the floor failed; anything else, 1 without
    --check, 2 (a crash) or no status at all, an error that stops the run. */
@@ -1359,6 +1447,30 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     for (const [c, gs] of near.slice(0, +(opt('--near') || 15))) console.log(`  ${c}: ${gs.length}, ${sum(gs)} — ${gs.map((g) => g.key).join('; ')}`);
     process.exit(0);
   }
+  if (all && argv.includes('--draw')) {
+    // each library's panel into its draw.scratch, through one service started here and stopped at the end (drawAll); no
+    // lock here: each draw is its own eval.mjs, which takes it
+    flag('--draw');
+    const keep = flag('--keep-unchanged'), log = opt('--log');
+    if (argv.length) { console.error(`${argv[0].startsWith('-') ? `${argv[0]} is not taken with --projects … --draw` : `--draw under --projects takes no file key: each library draws into its own draw.scratch (${argv[0]})`}\n${PROJECTS_USAGE}`); process.exit(2); }
+    const projects = req('../snapshot/projects.cjs');
+    const t = drawTargets(all.split(',').filter(Boolean), (label) => {
+      const w = projects.layout(null, label);
+      if (w.error) return { error: w.error };
+      let panel; try { panel = readPanel(w.projectDir); } catch (e) { return { error: `${label}: ${e.message}` }; }
+      return { scratch: ((libraryOf(label).lib || {}).draw || {}).scratch, panel, audit: w.audit };
+    });
+    if (t.error) { console.error(t.error); process.exit(2); }
+    const opened = log ? openLog(path.resolve(process.cwd(), log)) : { fd: null };
+    if (opened.error) { console.error(opened.error); process.exit(2); }
+    const { fd } = opened;
+    const say = (l) => (fd == null ? console.log(l) : fs.writeSync(fd, l + '\n'));
+    const { statusOf } = await import('../figma-audit/services.mjs');
+    // the service's own output, kept apart from any project's folder: what it said when a draw went wrong
+    const serviceLog = path.join((await import('node:os')).tmpdir(), `eval-draw-service-${process.pid}.log`);
+    say(`== the service's log: ${serviceLog}`);
+    process.exit(await drawAll(t.targets, { start: () => startService(t.audit, { log: serviceLog }), files: async (port) => ((await statusOf({ port })).files || []).map((f) => f.fileKey), run: stepRunner(fd), say, extra: keep ? ['--keep-unchanged'] : [] }));
+  }
   if (all) {
     // no lock here: each measuring leg is its own eval.mjs, which takes it, so it is let go between steps
     const o = projectsOptions({ projects: all, legs: opt('--legs'), jobs: opt('--jobs'), log: opt('--log'), rest: argv }, { cwd: process.cwd(), labelError: (p) => req('../snapshot/projects.cjs').layout(null, p).error });
@@ -1380,7 +1492,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
   if (round && !showDiff) { console.error('--round is the diff step\'s (eval.mjs --projects passes it): give it with --diff'); process.exit(2); }
-  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check | --accept [--accept-stale]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]'); process.exit(2); }
+  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check | --accept [--accept-stale]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
   if (makePanel) {
@@ -1423,7 +1535,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const { probe, world } = await import('../figma-audit/probe.mjs');
     // the library's own file draws its components from itself, so no import is asked of the bridge there
     const { libraryOf } = await import('../parity/project.mjs');
-    const health = await probe(label, into, world(where, libraryOf(label).libKey === into));
+    // (a project that states no port has no service of its own: the one fix is the run that starts one for its draw)
+    const health = await probe(label, into, world(where, libraryOf(label).libKey === into, where.port ? null : `draw through node tools/component-contract/eval.mjs --projects ${label} --draw, which starts a service for the run and stops it after`));
     const bad = health.find((h) => !h.ok);
     if (bad) { console.log(`the bridge is not fit to draw (${bad.check}): ${bad.said}`); process.exit(1); }
     for (const h of health.filter((x) => x.skipped)) console.log(`the bridge's ${h.check} check had nothing to check: ${h.said}`);

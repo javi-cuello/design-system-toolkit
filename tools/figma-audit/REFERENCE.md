@@ -122,11 +122,7 @@ only question is what the reader has to do to see it:
 
 **A restart does not reload an open tab.** The page is fetched on load, so a tab left open across a `server.mjs` restart keeps running the page code it loaded; a page change tested from it is the old page. One whole Audit run was judged as "the fix did not work" that way. Refresh before testing anything in the page.
 
-**Prefer the refresh.** Restarting drops the Desktop Bridge plugin's socket, and
-the plugin only rescans while it has *no* connection — it usually still holds
-Claude Code's — so a restart means reopening the plugin in Figma by hand. That is
-the one cost in this arrangement, and it is avoidable for every change except a
-`server.mjs` one.
+**Prefer the refresh.** Restarting drops the Desktop Bridge plugin's socket. The plugin tries that port once a second later, then finds it again through its `/health` discovery within 10 s (see *Order matters* below), so a restart should no longer mean reopening the plugin by hand; until a run with a plugin open confirms that, reopen it if a file stays disconnected.
 
 Nothing is copied per project, so there is no propagation step to remember and no
 project that can fall behind.
@@ -192,14 +188,7 @@ can do nothing about.
 
 ### Order matters: service first, then Figma
 
-The plugin scans for servers **on launch**, and its `/health` discovery loop runs
-only while it has *no* connection at all. So a plugin already attached to another
-server — the MCP server Claude Code spawns on 9223, say — will not notice this one
-appearing. Start the service before opening Figma and the launch scan finds it.
-
-If you start the service afterwards, close and reopen the plugin once. That is the
-only manual step, it is once per Figma session rather than once per audit, and
-running as a login agent removes it entirely: the service is up before Figma is.
+The plugin scans for servers **on launch**, and its `/health` discovery loop keeps probing the range after it: every 3 s while it holds no connection, every 10 s while it holds one. It dials only a port whose `/health` has the console MCP's shape, `status` "ok", a `version` string and `clients`, and the service's lacked the last two until 2026-11-30, so a plugin already running never found a service started after it. It answers so now, so a service started after Figma should be dialled within 10 s with no rerun; only the maintainer's first run with a plugin open has confirmed it or not. Starting the service before Figma still finds it at once.
 
 ### As a login agent
 
@@ -249,7 +238,7 @@ rebuilds its site on, for a test serving a site of its own
 
 ### Is the bridge fit to draw?
 
-**Is the bridge fit to draw?** `node tools/figma-audit/probe.mjs --project <label> [--file <fileKey>]` (default: the library's `draw.scratch`) runs one check per known failure mode, in the order a fault hides the next, and stops at the first that fails, naming the mode and its fix: the service runs; nothing else listens on its port (a console MCP holding it: mode 4); the file's Desktop Bridge is connected (mode 1); a trivial call answers within 12 s (mode 1, stalled); a layer inside an instance reads back by id (mode 5, the plugin degraded: restart it); a font loads and a library component imports (a timeout there is mode 3, the library API stalled: reopen the plugin; any other error, an unpublished component or a file switched, is said as it is). The in-file checks use the current page, read the dynamic-page way (`getMainComponentAsync`); with no instance or no library instance there they say `skip`, never `ok`. What is left when all pass and one script still fails is that script (mode 2). `eval.mjs --draw` runs it once it holds the measuring lock (so no other draw is using the bridge) and refuses to draw on a failure; its own retry of a dropped connection no longer gets the chance, by design. The library check tries up to five library components on the page and fails only when none imports. Only modes 1 and 4 have met a real bridge so far. Tested by `test-probe.mjs`; first real run (2026-11-20): two projects' services up, their scratch files not connected, each said as mode 1.
+**Is the bridge fit to draw?** `node tools/figma-audit/probe.mjs --project <label> [--file <fileKey>]` (default: the library's `draw.scratch`) runs one check per known failure mode, in the order a fault hides the next, and stops at the first that fails, naming the mode and its fix: the service runs; nothing else listens on its port (a console MCP holding it: mode 4); the file's Desktop Bridge is connected (mode 1); a trivial call answers within 12 s (mode 1, stalled); a layer inside an instance reads back by id (mode 5, the plugin degraded: restart it); a font loads and a library component imports (a timeout there is mode 3, the library API stalled: reopen the plugin; any other error, an unpublished component or a file switched, is said as it is). The in-file checks use the current page, read the dynamic-page way (`getMainComponentAsync`); with no instance or no library instance there they say `skip`, never `ok`. What is left when all pass and one script still fails is that script (mode 2). A failure names its one fix: with no service, the server command for the project's folder, or for a project that states no port, `eval.mjs --projects <label> --draw`. `eval.mjs --draw` runs it once it holds the measuring lock (so no other draw is using the bridge) and refuses to draw on a failure; its own retry of a dropped connection no longer gets the chance, by design. The library check tries up to five library components on the page and fails only when none imports. Only modes 1 and 4 have met a real bridge so far. Tested by `test-probe.mjs`; first real run (2026-11-20): two projects' services up, their scratch files not connected, each said as mode 1.
 
 ## The record contract
 

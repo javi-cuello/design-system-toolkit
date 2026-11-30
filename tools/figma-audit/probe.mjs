@@ -4,7 +4,7 @@
  * the order a fault hides the next, and the first that fails names the mode and what fixes it, so a draw that would
  * fail an hour in is refused in seconds, and a dropped call is never read as evidence about the file.
  *
- *   service    the project's docs service is running (it holds the bridge)
+ *   service    the project's docs service is running (it holds the bridge), or the one a run started (TOOLKIT_BRIDGE_PORT)
  *   port       nothing else listens on its port (a console MCP holding [::1] there takes the plugin: mode 4)
  *   connected  the file's Desktop Bridge is connected to it (a file switch or another plugin dropped it: mode 1)
  *   answers    a trivial call comes back (a call that hangs with the file connected: mode 1, the plugin stalled)
@@ -22,7 +22,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { serviceFor, running, call, figmaExec } from './services.mjs';
+import { drawServiceFor, running, call, figmaExec } from './services.mjs';
 import { samePath } from '../shared/real-path.mjs';
 
 const req = createRequire(import.meta.url);
@@ -86,14 +86,14 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // `skipped`: passed with nothing to check (no instance, no library instance on the page), said apart
   const say = (check, ok, said, skipped = false) => { out.push({ check, ok, said, ...(skipped && { skipped: true }) }); return ok; };
   const svc = io.service();
-  if (!say('service', !!svc, svc ? `port ${svc.port}` : `no docs service running for ${label}: start it (tools/figma-audit/README.md)`)) return out;
+  if (!say('service', !!svc, svc ? `port ${svc.port}` : `no docs service running for ${label}: ${io.serviceFix || 'start it (tools/figma-audit/README.md)'}`)) return out;
   const own = new Set([svc.pid, ...(io.servicePids ? io.servicePids(svc) : [])].map(String));
   const others = io.listeners(svc.port).filter((pid) => !own.has(String(pid)));
   if (!say('port', !others.length, others.length ? `mode 4: another process (${others.join(', ')}) listens on ${svc.port}, and the plugin may dial it: give the project a port no MCP holds, or stop that one with its owner's OK` : 'only the service listens')) return out;
   let status;
   try { status = await within(io.status(svc), 5000, 'status'); } catch (e) { say('connected', false, `the service did not answer /status: ${e.message}`); return out; }
   const files = (status.files || []).map((f) => f.fileKey);
-  if (!say('connected', files.includes(fileKey), files.includes(fileKey) ? 'the Desktop Bridge is connected' : `mode 1: ${fileKey} is not connected (connected: ${files.join(', ') || 'none'}): open the file and run the Desktop Bridge plugin in it`)) return out;
+  if (!say('connected', files.includes(fileKey), files.includes(fileKey) ? 'the Desktop Bridge is connected' : `mode 1: ${fileKey} is not connected to the service on port ${svc.port} (connected: ${files.join(', ') || 'none'}): open the file in Figma and run the Desktop Bridge plugin in it`)) return out;
   try { await within(io.exec(svc, fileKey, 'return 1', 10000), 12000, 'a trivial call'); say('answers', true, 'a trivial call came back'); } catch (e) { say('answers', false, `mode 1: ${e.message}: the plugin is connected but not answering; close and reopen it in the file`); return out; }
   if (through === 'answers') return out;
   let r;
@@ -107,11 +107,13 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   return out;
 }
 
-/* The real world for a project: its service, every process of it (a --watch parent and its child alike), the port's
-   listeners, its /status, and code run in the file. */
-export const world = (where, own = false) => ({
+/* The real world for a project: its service (or the run's, drawServiceFor), every process of it (a --watch parent and
+   its child alike), the port's listeners, its /status, and code run in the file. `fix`: the one step that starts a
+   service, as the caller would have it taken (eval.mjs --draw names its own); by default the service started by hand. */
+export const world = (where, own = false, fix = null) => ({
   own,
-  service: () => serviceFor(where.audit), listeners,
+  serviceFix: process.env.TOOLKIT_BRIDGE_PORT ? `nothing serves port ${process.env.TOOLKIT_BRIDGE_PORT}, which TOOLKIT_BRIDGE_PORT names: the run that set it has ended; unset it` : fix || `start it: node tools/figma-audit/server.mjs --data ${where.audit} --port <a port in 9223–9232 nothing listens on>`,
+  service: () => drawServiceFor(where.audit), listeners,
   servicePids: (svc) => { try { return running().filter((x) => x.data && samePath(x.data, svc.data)).map((x) => x.pid); } catch { return []; } },
   status: (svc) => call(svc, '/status'), exec: (svc, f, code, t) => figmaExec(svc, f, code, t),
 });

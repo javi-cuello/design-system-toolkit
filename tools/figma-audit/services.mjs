@@ -34,7 +34,9 @@ export function cwdOf(pid) {
    the dashboards check with a service serving "at" (2026-11-01). One whose --data is under the temp folder,
    where no project's records live, is a test's and says so (`test`): the dashboards check leaves it out, since
    another session's test server turned it red for as long as it ran, while a test still finds its own by its
-   folder (serviceFor). Pure but for `cwdOf`, which its test replaces. */
+   folder (serviceFor). One started with --transient is a run's (eval.mjs --projects … --draw starts one for its
+   duration and stops it after): the dashboards check leaves it out too, so a land while it runs is not red over it.
+   Pure but for `cwdOf`, which its test replaces. */
 const LINE = /^\s*(\d+)\s+(\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \d{4})\s+(.*)$/;
 const SUFFIX = /(^|[\\/])tools[\\/]figma-audit[\\/]server\.mjs$/;
 export function parse(ps, { tmp = os.tmpdir(), cwd = cwdOf } = {}) {
@@ -64,7 +66,7 @@ export function parse(ps, { tmp = os.tmpdir(), cwd = cwdOf } = {}) {
       if (parts[i] !== '--data' || !parts[i + 1]) continue;
       const data = from(parts[i + 1]);
       if (!data) continue;
-      out.push({ pid: Number(pid), data, server: script, test: under(data) || under(realPath(data)), port: parts[parts.indexOf('--port', i)] ? parts[parts.indexOf('--port', i) + 1] : null, started });
+      out.push({ pid: Number(pid), data, server: script, test: under(data) || under(realPath(data)), ...(parts.includes('--transient') && { transient: true }), port: parts[parts.indexOf('--port', i)] ? parts[parts.indexOf('--port', i) + 1] : null, started });
     }
   }
   return out;
@@ -89,6 +91,17 @@ export function pick(services, auditDir, server = SERVER) {
   return on.find((x) => x.server && samePath(x.server, server)) || on.find((x) => !x.server) || on[0] || null;
 }
 export const serviceFor = (auditDir) => pick(running(), auditDir);
+
+/* The service a drawing runs its code through: the one on the port TOOLKIT_BRIDGE_PORT names, where a run set it, else
+   the project's own (serviceFor). The bridge plugin in each open file dials every service in its range, and /exec
+   routes a call by its file, so one service started for a run (eval.mjs --projects … --draw) serves every library in
+   it; only the drawing's /exec goes through it, never a project's records. On that port, this checkout's first. */
+export function drawServiceFor(auditDir, { env = process.env, list = running } = {}) {
+  const p = env.TOOLKIT_BRIDGE_PORT;
+  if (!p) return pick(list(), auditDir);
+  const on = list().filter((x) => x.data && String(x.port) === String(p));
+  return on.find((x) => x.server && samePath(x.server, SERVER)) || on[0] || null;
+}
 
 /* A route of a service called with JSON (GET without a body): its answer, or the `error` it carries thrown, with the
    `hint` beside it on the same line (a file to reopen), since a caller prints the message and nothing else. */

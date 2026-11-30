@@ -42,6 +42,7 @@ node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey
 node tools/component-contract/eval.mjs --project <label> --self --twice --changed --jobs 4 --second
 node tools/component-contract/eval.mjs --projects <label,label…> --legs self,second --jobs 4 --log <file>
 node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms --top 25 --near 15
+node tools/component-contract/eval.mjs --projects <label,label…> --draw --keep-unchanged --log <file>   # each panel into its draw.scratch, one service for the run
 node tools/component-contract/eval.mjs --project <label> --mutate [--sample 10] [--seed 1] [--check]
 node tools/component-contract/eval.mjs --project <label> --browser [--jobs N] [components…]
 

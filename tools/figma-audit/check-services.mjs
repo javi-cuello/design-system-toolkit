@@ -78,7 +78,7 @@ export function judge(found, wanted, newest) {
  * holding plugins failed every land that day, two of them nothing to do with the services). `ask`, `list` and the
  * times are its test's to replace.
  */
-export async function heal(stale, { ask = (r) => Promise.race([call(r, '/restart-when-idle', {}), new Promise((_, no) => setTimeout(() => no(new Error('no answer in 5 s')), 5000).unref())]), list = () => running().filter((r) => !r.test), newest, timeout = 120000, poll = 1000 } = {}) {
+export async function heal(stale, { ask = (r) => Promise.race([call(r, '/restart-when-idle', {}), new Promise((_, no) => setTimeout(() => no(new Error('no answer in 5 s')), 5000).unref())]), list = () => running().filter((r) => !r.test && !r.transient), newest, timeout = 120000, poll = 1000 } = {}) {
   const left = [], waiting = [], held = [];
   for (const s of stale) {
     if (!s.r.port) { left.push(s.msg); continue; }
@@ -143,7 +143,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
 
   // a test's server (its --data in the temp folder) is not a dashboard, whichever session ran it
-  const judged = judge(running().filter((r) => !r.test), wanted, newest);
+  const judged = judge(running().filter((r) => !r.test && !r.transient), wanted, newest);
   const { seen, found } = judged;
   let bad = judged.bad;
   // --heal (bin/land, before queuing, outside the lock) restarts what it can first; bin/check only judges

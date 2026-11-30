@@ -15,7 +15,9 @@ const last = async (o) => (await run(o)).at(-1);
 assert.deepEqual(await run({}), ['ok service', 'ok port', 'ok connected', 'ok answers', 'ok instances', 'ok library'], 'a healthy bridge passes every check');
 assert.match(await last({ svc: null }), /FAIL service: no docs service running for lib/);
 assert.match(await last({ listeners: ['7', '99'] }), /FAIL port: mode 4: another process \(99\)/, 'a second listener on the port is the clash');
-assert.match(await last({ file: 'G' }), /FAIL connected: mode 1: F is not connected \(connected: G\)/);
+assert.match(await last({ file: 'G' }), /FAIL connected: mode 1: F is not connected to the service on port 9300 \(connected: G\): open the file in Figma and run the Desktop Bridge plugin in it/);
+// no service: the one fix its caller names (eval.mjs --draw: the run that starts one), else where the README says
+assert.match((await probe('lib', 'F', { ...world({ svc: null }), serviceFix: 'draw through eval.mjs --projects lib --draw' })).at(-1).said, /^no docs service running for lib: draw through eval\.mjs --projects lib --draw$/, 'the caller\'s one fix is said');
 assert.match(await last({ inFile: { instances: 'gone', font: 1, library: 1 } }), /FAIL instances: mode 5/, 'a layer inside an instance gone by id is the degraded plugin');
 assert.match(await last({ inFile: new Error('Execution timed out after 40000ms') }), /FAIL library: mode 3/, 'the in-file checks timing out is the stalled library API');
 assert.match(await last({ inFile: new Error('wrong_file_not_open') }), /FAIL library: the in-file checks failed: wrong_file_not_open/, 'any other error is said as it is, never as mode 3');
@@ -52,4 +54,4 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
 { const { IN_FILE } = await import('./probe.mjs'); const AsyncFunction = (async () => {}).constructor; assert.doesNotThrow(() => new AsyncFunction('const OWN = true;\n' + IN_FILE), 'the in-file code parses'); }
 // bin/audit probes through the trivial call only: it draws nothing and imports nothing, so the in-file checks are not run
 assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked') }), { through: 'answers' })).map((x) => x.check), ['service', 'port', 'connected', 'answers'], 'through answers stops after the trivial call');
-console.log('probe: 22 passed');
+console.log('probe: 23 passed');
