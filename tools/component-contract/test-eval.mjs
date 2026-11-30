@@ -999,6 +999,99 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('one drawn before what it was drawn from was recorded is stale once today\'s is known', /before its spec, walk and code were recorded/.test(measure(where, [], { figma: b }).legs.figma.tag.stale) && !measure(where).legs.figma.tag.stale);
   fs.rmSync(home, { recursive: true, force: true }); }
 
+// a Figma reading that kept its walked drawing (to-figma --verify's `walked`) is compared at report time, as the self leg
+// is: its rows are the compare run now against the store as it stands, and it is stale only when what it would draw or
+// the walk moved; a re-snapshot or a change to the compare is measured again, never stale. One stored before keeps its
+// stored rows and its old staleness
+{ const req = createRequire(import.meta.url);
+  const { derive, byComponentName } = req('./derive.cjs'), { compact } = req('../snapshot/spec.cjs');
+  const { packWalked, storeContext, heldInStore } = await import('./to-figma.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-walked-'));
+  const dir = path.join(home, 'components', 'tag'), other = path.join(home, 'components', 'pill');
+  for (const d of [dir, other, path.join(home, 'round-trip')]) fs.mkdirSync(d, { recursive: true });
+  const spec = (name, w) => ({ name, key: `K-${name}`, props: {}, variants: [{ name, type: 'COMPONENT', layout: 'VERTICAL', w, h: 20, sizing: 'FIXED/FIXED', children: [{ name: 'L', type: 'TEXT', text: 'Hi', textStyle: 'literal', lineHeight: '20', fontSize: 14, fontFamily: 'Inter', fontStyle: 'Regular' }] }] });
+  const c = derive(compact(spec('Tag', 40)), ['Tag', 'Pill']), pill = derive(compact(spec('Pill', 30)), ['Tag', 'Pill']);
+  fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec('Tag', 40))); fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify(c));
+  fs.writeFileSync(path.join(other, 'figma.json'), JSON.stringify(spec('Pill', 30))); fs.writeFileSync(path.join(other, 'contract.json'), JSON.stringify(pill));
+  fs.writeFileSync(path.join(home, 'tokens.json'), JSON.stringify({ collections: {} }));
+  fs.writeFileSync(path.join(home, 'index.json'), JSON.stringify({ components: { tag: { name: 'Tag' }, pill: { name: 'Pill' } } }));
+  const where = { projectDir: home, paths: { components: path.join(home, 'components'), tokens: path.join(home, 'tokens.json'), index: path.join(home, 'index.json') } };
+  const S = drawSettings({ libKey: 'L', lib: {} }), today = () => figmaInputs(where, [], S);
+  // the drawing as the walk read it: the library's own, so the same; its stored rows a stand-in the report must not use
+  const back = (x) => fs.writeFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), JSON.stringify({ rows: [{ at: 'stored.row', library: 1, drawn: 2, in: 1 }], geometry: [], combinations: 9, ...x }));
+  const taken = (t) => fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ figma: { tag: { hash: hashOf(c), into: 'F', ...t } } }));
+  const fig = (now = { figma: today() }) => measure(where, [], now).legs.figma.tag;
+  back({ walked: packWalked(spec('Tag', 40)) }); taken({ drawnFrom: today().tag });
+  const said = (f) => { const log = console.log; console.log = () => {}; try { return f(); } finally { console.log = log; } };
+  const want = () => said(() => { const r = heldInStore(storeContext(where, { mains: byComponentName([c, pill]), walkVersion: today().tag.walk }), 'tag', c, spec('Tag', 40)); return [...r.rt.rows, ...r.geo]; });
+  const a = said(fig);
+  ok('figma, walked: its rows are the compare run at report time (heldInStore, --verify\'s), never the rows stored beside it',
+    !a.stale && JSON.stringify(a.rows) === JSON.stringify(want()) && a.rows.length === 0 && a.combinations === 1, a);
+  ok('figmaInputs: what a drawing would be today is one hash per component, the same twice', /^[0-9a-f]{40}$/.test(today().tag.drawing) && today().tag.drawing === today().tag.drawing && today().tag.drawing !== today().pill.drawing);
+  // a re-snapshot that moves the component's own figma.json: measured again, not stale (stale by the old rule)
+  fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec('Tag', 44)));
+  const b = said(fig);
+  ok('figma, walked: a figma.json that moved since is measured again against it, not stale', !b.stale && b.rows.length > 0 && b.rows.some((r) => r.at === 'Tag.w' && r.library === 44 && r.drawn === 40) && JSON.stringify(b.rows) === JSON.stringify(want()), b);
+  fs.writeFileSync(path.join(other, 'figma.json'), JSON.stringify(spec('Pill', 33)));
+  ok('figma, walked: another component\'s figma.json moved (the store\'s hash) is not stale either', !said(fig).stale);
+  { const before = JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8')).figma.tag.drawnFrom;
+    ok('figmaInputs: a store moved where the drawing takes nothing from it keeps what it would draw; the old fingerprint moved', today().tag.drawing === before.drawing && today().tag.store !== before.store && today().tag.spec !== before.spec); }
+  // the drawing and the walk: stale, said which
+  const now = today();
+  ok('figma, walked: one whose drawing would be another today is stale, said so', said(() => fig({ figma: { tag: { ...now.tag, drawing: 'other' } } })).stale === 'what it would draw changed since');
+  ok('figma, walked: one read by another walk is stale, said so', said(() => fig({ figma: { tag: { ...now.tag, walk: 'other' } } })).stale === 'the walk changed since');
+  ok('figma, walked: one whose drawing could not be computed today is stale with why', /^what it would draw today could not be computed \(no tokens\)$/.test(said(() => fig({ figma: { tag: { ...now.tag, drawing: undefined, drawingUnchecked: 'no tokens' } } })).stale || ''));
+  { const { drawing, ...was } = now.tag; taken({ drawnFrom: was });
+    ok('figma, walked: one drawn before its drawing was recorded is stale, said so', said(fig).stale === 'taken before its drawing was recorded'); taken({ drawnFrom: now.tag }); }
+  // the contract it was drawn from
+  fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify({ ...c, anatomy: { ...c.anatomy, root: { ...c.anatomy.root, width: 41 } } }));
+  ok('figma, walked: a contract changed since is stale, and moves what it would draw', said(fig).stale === 'its contract changed since' && today().tag.drawing !== now.tag.drawing);
+  fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify(c));
+  ok('figmaInputs: the draw settings move what it would draw', figmaInputs(where, [], drawSettings({ libKey: 'L', lib: { tokens: { axisOrder: ['Size'] } } })).tag.drawing !== now.tag.drawing);
+  ok('figmaInputs: with no stored tokens, what it would draw is not computed, said', /no stored tokens/.test(figmaInputs({ ...where, paths: { ...where.paths, tokens: path.join(home, 'none.json') } }, [], S).tag.drawingUnchecked || ''));
+  // a walked drawing that cannot be read is not measured, said why
+  back({ walked: 'not gzip' });
+  ok('figma, walked: one whose walked drawing cannot be read is not measured, said why', /^its walked drawing could not be measured/.test(said(fig).skipped || ''));
+  // one stored before the walked drawing was kept: its stored rows, its old staleness
+  back({}); taken({ drawnFrom: now.tag });
+  const old = said(fig);
+  ok('figma, stored before: its stored rows and its old staleness, as before', old.rows.length === 1 && old.rows[0].at === 'stored.row' && !old.stale);
+  fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec('Tag', 46)));
+  ok('figma, stored before: a figma.json moved since is stale', /its stored figma\.json, the stored snapshot changed since/.test(said(fig).stale || ''));
+  fs.rmSync(home, { recursive: true, force: true }); }
+
+// draw --keep-unchanged: a reading that kept its walked drawing is kept while what it would draw and the walk are its
+// last drawing's, whatever else of the store moved (it is measured again at report time)
+{ const req = createRequire(import.meta.url);
+  const { derive } = req('./derive.cjs'), { compact } = req('../snapshot/spec.cjs');
+  const { packWalked } = await import('./to-figma.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-walked-'));
+  const lockWas = process.env.TOOLKIT_LOCK_DIR; const lockTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-walked-lock-')); process.env.TOOLKIT_LOCK_DIR = lockTmp;
+  const spec = (w) => ({ name: 'Tag', key: 'K-tag', props: {}, variants: [{ name: 'Tag', type: 'COMPONENT', layout: 'VERTICAL', w, h: 20, sizing: 'FIXED/FIXED', children: [] }] });
+  const dir = path.join(home, 'components', 'tag'); fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec(40))); fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify(derive(compact(spec(40)), ['Tag'])));
+  fs.writeFileSync(path.join(home, 'tokens.json'), JSON.stringify({ collections: {} }));
+  const where = { projectDir: home, paths: { components: path.join(home, 'components'), tokens: path.join(home, 'tokens.json') } };
+  let walked = true;
+  const calls = [];
+  const fake = (args) => {
+    calls.push(args);
+    const folder = args[args.indexOf('--folder') + 1];
+    if (args.includes('--lookup')) { fs.writeFileSync(args[args.indexOf('--lookup') + 1], '{}'); return { ok: true, out: 'keys looked up once for 1 component(s) in 1.0s\n' }; } // not-shared: a stand-in writing where the code under test asks, a temp folder
+    if (args.includes('--run')) return { ok: true, out: `${folder}: 1 variants into F; keys looked up: 0 variable(s), 0 style(s), 0 icon(s) in 0.1s; drawn in 1.0s\n` };
+    fs.writeFileSync(path.join(home, 'round-trip', `${folder}.roundtrip.json`), JSON.stringify({ rows: [], combinations: 1, geometry: [], ...(walked && { walked: packWalked(spec(40)) }) }));
+    return { ok: true, out: `${folder} as drawn, against the library's own: the same over 1 combination(s), geometry the same\n` };
+  };
+  const go = (o = {}) => { const log = console.log; console.log = () => {}; try { calls.length = 0; draw(where, 'x', 'F', [], { run: fake, settings: drawSettings({ libKey: 'L', lib: {} }), ...o }); } finally { console.log = log; } return calls.filter((a) => a.includes('--run')).length; };
+  go();
+  fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec(44)));
+  ok('draw: --keep-unchanged keeps a reading that kept its walked drawing when only the store moved', go({ keepUnchanged: true }) === 0, calls);
+  ok('draw: …and draws it again under other draw settings', go({ keepUnchanged: true, settings: drawSettings({ libKey: 'L', lib: { tokens: { axisOrder: ['Size'] } } }) }) === 1, calls);
+  walked = false; go(); fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec(40)));
+  ok('draw: one stored before the walked drawing was kept is drawn again when the store moved, as before', go({ keepUnchanged: true }) === 1, calls);
+  fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
+  fs.rmSync(home, { recursive: true, force: true }); }
+
 // the Figma leg is accepted, diffed and checked as every other leg is
 { const legsNow = { figma: { a: { rows: [{ at: 'x' }], combinations: 1 }, b: { rows: [], combinations: 1 } }, self: { a: { rows: [], combinations: 1 } } };
   const acc = merged({ self: { z: 1 } }, counts(legsNow), ['a', 'b']);

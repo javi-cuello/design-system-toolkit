@@ -11,7 +11,8 @@
  *            written by --self). What differs here is the toolkit's loss; what differs only in browser is the project's
  *   figma    the contract read back from to-figma's drawing of it by the snapshot's walk and derive, and that walk's
  *            reading held to the stored figma.json layer by layer (its `geometry` rows, geometry.mjs)
- *            (<home>/round-trip/<component>.roundtrip.json, written by --draw)
+ *            (<home>/round-trip/<component>.roundtrip.json, written by --draw; its walked drawing kept there, `walked`,
+ *            and compared again at each report, as the self leg's reading is: heldInStore)
  *
  * and the differing rows are counted per component and per field. The counts accepted are stored
  * (<home>/round-trip/accepted.json); --check fails where a count rose, or a reading went, against them, and --accept
@@ -38,7 +39,8 @@
  * reading taken under another Chrome major than the one installed (Chrome 158 read flex-start as flow-start; from-code
  * records it as `chrome`). A reading taken before its inputs or its Chrome were recorded shows as stale until it is read
  * again. A stale reading is never the same and not measured in the headline (`stale N`); its rows stay in the counts. A Figma reading drawn from another stored figma.json, walk VERSION or drawing code than
- * today's is stale too (figmaInputs). A component is the same on a leg (isSame) only with no row, none left to code, no
+ * today's is stale too (figmaInputs); one that kept its walked drawing only where what it would draw or the walk moved
+ * (drawingMoved). A component is the same on a leg (isSame) only with no row, none left to code, no
  * combination predicted instead of read (from-code's `unread`, said `N combinations predicted, not read`) and none cut. --twice reads the self leg twice and fails where a reading
  * differs: a measure is trusted only where it repeats. --second goes round the self leg again from what the first came
  * back as (from-code --second, <home>/round-trip/self2/from-code/), and the `second` leg holds that to the first: a row
@@ -57,7 +59,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
-import { roundTrip, drawSettings, restKey, unansweredOf } from './to-figma.mjs';
+import { roundTrip, drawSettings, restKey, unansweredOf, drawingKey, storeContext, heldInStore, unpackWalked } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
@@ -695,10 +697,10 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '0fdcbd5a82f7fbfbe122641750ec93fac2947946' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
-  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved].map(String) });
+  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved].map(String) });
 
 /* The components whose stored contract.json is missing, or not what derive.cjs makes of their spec today (check-specs' own test),
    of `only` (folder names) when given: derive runs on those alone, not the whole store. */
@@ -742,6 +744,8 @@ export function unknownNames(names, folders, panel = []) {
   return { said: missing.filter((c) => panel.includes(c)).map((c) => `panel: ${c} is not in the library now`), refused: missing.filter((c) => !panel.includes(c)) };
 }
 
+/* The snapshot walk's VERSION, the reader of every Figma reading; undefined with no walk. */
+const walkVersion = () => { try { return (fs.readFileSync(path.join(HERE, '..', '..', 'plugins', 'design-system-snapshot', 'code.js'), 'utf8').match(/const VERSION = '([^']+)'/) || [])[1]; } catch { return undefined; } };
 /* A Figma reading drawn from another stored figma.json, walk or drawing code than today's (figmaInputs) is stale: why,
    or null. */
 const drawnMoved = (was, today) => {
@@ -753,6 +757,17 @@ const drawnMoved = (was, today) => {
   const changed = [['spec', 'its stored figma.json'], ['store', 'the stored snapshot'], ['walk', 'the walk'], ['code', 'the drawing\'s code'], ['settings', 'the project\'s drawing settings']].filter(([k]) => !unrecorded(k) && was[k] !== today[k]).map(([, w]) => w);
   const said = [...before, ...(changed.length ? [`${changed.join(', ')} changed since`] : [])];
   return said.length ? said.join('; ') : null;
+};
+/* A Figma reading that kept its walked drawing is measured again at each report against the store as it stands, so it
+   is stale only when the drawing itself would be another (figmaInputs `drawing`: its contract, the drawing's code, what
+   the store gives it, the draw settings) or the walk that read it moved: why, or null. A change to the compare, derive,
+   geometry or the rest of the store is measured, never stale. */
+const drawingMoved = (was, today) => {
+  if (!today) return null;
+  if (!was || was.drawing === undefined) return 'taken before its drawing was recorded';
+  if (today.drawing === undefined) return `what it would draw today could not be computed (${today.drawingUnchecked || 'not said'})`;
+  const changed = [['drawing', 'what it would draw'], ['walk', 'the walk']].filter(([k]) => was[k] !== today[k]).map(([, w]) => w);
+  return changed.length ? `${changed.join(', ')} changed since` : null;
 };
 
 /* A contract with the values a reading from code did not render (`skipped`, { prop: [values] }: from-code joinsOf) added to
@@ -779,7 +794,8 @@ export function measure(where, only = [], now = {}) {
   // (a self or second reading when today's inputs could not be computed is stale with why, never taken as current; one
   // whose last read failed is stale with what it said, the file being an older reading's)
   const unchecked = (leg) => ((leg === 'self' || leg === 'second') && now.selfUnchecked ? `its inputs could not be checked today (${now.selfUnchecked})` : null);
-  const stale = (leg, folder, contract) => { const t = (taken[leg] || {})[folder]; return !t ? 'taken before readings were fingerprinted' : t.failed ? `its last read failed (${t.failed}): this one is older` : unchecked(leg) ? unchecked(leg) : t.kept ? 'kept from an earlier drawing (an import went unanswered)' : t.hash !== hashOf(contract) ? 'its contract changed since' : leg === 'self' ? moved(t, now.inputs && now.inputs[folder]) : leg === 'figma' ? drawnMoved(t.drawnFrom, now.figma && now.figma[folder]) : null; };
+  // (a Figma reading that kept its walked drawing, `walked`, by what it would draw and the walk alone: drawingMoved)
+  const stale = (leg, folder, contract, walked = false) => { const t = (taken[leg] || {})[folder]; return !t ? 'taken before readings were fingerprinted' : t.failed ? `its last read failed (${t.failed}): this one is older` : unchecked(leg) ? unchecked(leg) : t.kept ? 'kept from an earlier drawing (an import went unanswered)' : t.hash !== hashOf(contract) ? 'its contract changed since' : leg === 'self' ? moved(t, now.inputs && now.inputs[folder]) : leg === 'figma' ? (walked ? drawingMoved : drawnMoved)(t.drawnFrom, now.figma && now.figma[folder]) : null; };
   // a reading from code of another pinned build than today's (its tag or its stories), or of none recorded, is stale
   const builtMoved = (was) => (!now.built ? null : !was ? 'taken before its build was recorded' : was.tag !== now.built.tag ? `read from the build of ${was.tag}, ${now.built.tag} pinned now` : was.index !== now.built.index ? 'its build\'s stories changed since' : null);
   // a reading from code taken under another Chrome major, or before its Chrome was recorded, is stale
@@ -812,6 +828,8 @@ export function measure(where, only = [], now = {}) {
   // (and each number token's least and most across modes, for the complement's fit check: none known with no tokens)
   const ranges = req('../snapshot/projects.cjs').tokenRangeOf(tokens);
   const gaps = { library, specOf: specOfMain, settingsOf, tokens };
+  // (what the Figma leg's compare reads of the store, read once and only where a reading kept its walked drawing)
+  let figmaCtx = null;
   // (the instances of components the library does not hold: drawn open, compared; left closed, their insides left to code)
   const foreignOf = (contract) => { if (!Object.keys(library).length) return { none: 'no library' }; const all = [contract.anatomy || {}, ...(contract.variants || []).map((v) => v.add || {})].flatMap((A) => Object.entries(A)), opened = foreignOpened(contract, library);
     const ids = new Set(all.filter(([, e]) => e && e.kind === 'instance' && !placedOf(library, e)).map(([id]) => id));
@@ -853,8 +871,19 @@ export function measure(where, only = [], now = {}) {
       legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: again.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(again, 'second', [own.asFigma, contract], settingsOf(folder), ranges), combinations: r.combinations, ...predicted(again), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) };
     }
     const back = read(path.join(drawn, `${folder}.roundtrip.json`));
-    // a reading whose geometry was not compared (taken before it was kept, or with no stored figma.json) is stale, as one
-    // taken before fingerprints is, and never the same (isSame) by the geometry it lacks
+    // a reading that kept its walked drawing (to-figma --verify's `walked`) is held to the store and the compare as they
+    // stand, now (heldInStore, the one compare --verify ran): stale only by what it would draw and the walk
+    if (back && back.walked) {
+      const st = stale('figma', folder, contract, true);
+      let r;
+      try { figmaCtx ||= storeContext(where, { mains, walkVersion: walkVersion() }); r = heldInStore(figmaCtx, folder, contract, unpackWalked(back.walked)); } catch (e) { legs.figma[folder] = { skipped: `its walked drawing could not be measured (${String(e.message).split('\n')[0]})` }; continue; }
+      // (no stored figma.json: its geometry not compared, never the same by what it lacks, and not stale by it)
+      legs.figma[folder] = { rows: [...r.rt.rows, ...(r.geo || [])], untagged: true, combinations: r.rt.combinations, ...(r.rt.cut && { cut: r.rt.cut }), ...(st && { stale: st }), ...(!r.geo && { lacks: 'geometry' }) };
+      continue;
+    }
+    // one that did not (stored before it was kept) is its stored rows: a reading whose geometry was not compared (taken
+    // before it was kept, or with no stored figma.json) is stale, as one taken before fingerprints is, and never the
+    // same (isSame) by the geometry it lacks
     const st = back && [!back.geometry && 'taken before geometry was compared, draw again', stale('figma', folder, contract)].filter(Boolean).join('; ');
     legs.figma[folder] = back ? { rows: [...back.rows, ...(back.geometry || [])], untagged: true, combinations: back.combinations, ...(back.cut && { cut: back.cut }), ...(st && { stale: st }), ...(!back.geometry && { lacks: 'geometry' }) } : { skipped: 'not drawn and read back (eval.mjs --draw)' };
   }
@@ -1072,7 +1101,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   const all = contracts(where);
   const order = [...all].sort((a, b) => unpublished(b.contract) - unpublished(a.contract));
   // what each drawing is drawn from, taken as the run starts: a reading taken from other ones reads stale (measure)
-  const from = figmaInputs(where, only, settings);
+  const from = figmaInputs(where, only, settings, undefined, { into });
   const taken = readTaken(where.projectDir).figma || {}, drawnAt = readTimes(where.projectDir).figma || {};
   const lib = Object.fromEntries(all.filter((x) => x.contract).map(({ folder, contract }) => [contract.component, { ...contract, folder }]));
   const reading = (folder) => path.join(dir, `${folder}.roundtrip.json`);
@@ -1082,7 +1111,8 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   const kept = new Set(!keepUnchanged ? [] : asked.filter(({ folder, contract }) => {
     const t = taken[folder];
     let back = null; try { back = JSON.parse(fs.readFileSync(reading(folder), 'utf8')); } catch { /* none */ }
-    return t && !t.kept && t.hash === hashOf(contract) && t.into === into && t.drawnFrom && !drawnMoved(t.drawnFrom, from[folder]) && back && back.geometry;
+    // (one that kept its walked drawing by what it would draw and the walk alone: the rest is measured at each report)
+    return t && !t.kept && t.hash === hashOf(contract) && t.into === into && t.drawnFrom && back && (back.walked ? !drawingMoved(t.drawnFrom, from[folder]) : !drawnMoved(t.drawnFrom, from[folder]) && back.geometry);
   }).map(({ folder }) => folder));
   const drawn = (f) => asked.some((x) => x.folder === f) && !kept.has(f);
   for (let moved = true; moved;) { moved = false; for (const f of [...kept]) if ([...closureOf(lib, [f])].some((g) => g !== f && drawn(g))) { kept.delete(f); moved = true; } }
@@ -1153,15 +1183,19 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
 
 /* What each Figma reading is drawn from, per component: its stored figma.json (the geometry rows' side, and the
    arrangement to-figma draws to), the whole stored snapshot (`store`), the snapshot walk's VERSION (the reading's reader) and the drawing's code (to-figma.mjs
-   and geometry.mjs, with what they import). { folder: { spec, store, walk, code } }, each a hash or the version. */
-export function figmaInputs(where, only = [], settings = drawSettings(), deriveOf = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components)) {
+   and geometry.mjs, with what they import), and what a drawing of it would be today (`drawing`, to-figma's drawingKey:
+   its contract, the drawing's own code, what the store gives it, the draw settings). A reading that kept its walked
+   drawing is stale only by `drawing` and `walk` (drawingMoved), the rest being measured again at report time; one that
+   did not, by all of them (drawnMoved). { folder: { spec, store, walk, code, settings, drawing | drawingUnchecked } },
+   each a hash or the version. */
+export function figmaInputs(where, only = [], settings = drawSettings(), deriveOf = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components), { into = null } = {}) {
   const sha = (x) => createHash('sha1').update(x).digest('hex');
   const tools = path.join(HERE, '..'), h = createHash('sha1');
   for (const f of importClosure([path.join(HERE, 'to-figma.mjs'), path.join(HERE, 'geometry.mjs')])) h.update(path.relative(tools, f)).update('\0').update(fs.readFileSync(f)).update('\0');
   const code = h.digest('hex');
-  let walk = 'none'; try { walk = (fs.readFileSync(path.join(HERE, '..', '..', 'plugins', 'design-system-snapshot', 'code.js'), 'utf8').match(/const VERSION = '([^']+)'/) || [])[1] || 'none'; } catch { /* no walk: said none */ }
+  const walk = walkVersion() || 'none';
   const spec = (folder) => { try { return sha(fs.readFileSync(path.join(where.paths.components, folder, 'figma.json'))); } catch { return 'none'; } };
-  const folders = contracts(where).map(({ folder }) => folder);
+  const listed = contracts(where), folders = listed.map(({ folder }) => folder);
   // (and the whole store the drawing and its geometry read: the tokens (knownOf, styles, variables), the index, and every
   // component's figma.json (knownOf's fields, the keys a placed instance is drawn from); no fingerprint of its own)
   const s = createHash('sha1'), add = (name, f) => { s.update(name).update('\0'); try { s.update(fs.readFileSync(f)); } catch { s.update('none'); } s.update('\0'); };
@@ -1174,7 +1208,17 @@ export function figmaInputs(where, only = [], settings = drawSettings(), deriveO
   // come from the tokens, in the store's hash; and the names the token build writes per collection, which decide what a
   // placed instance's binding from another collection keeps: a build that changes them moves the read-back)
   const set = (f) => { const o = deriveOf(f) || {}; return sha(JSON.stringify([settings, o.stateAxis ?? null, o.pointerStates ?? null, ...(o.prefixedTokens ? [o.prefixedTokens] : [])])); };
-  return Object.fromEntries(folders.filter((f) => !only.length || only.includes(f)).map((f) => [f, { spec: spec(f), store, walk, code, settings: set(f) }]));
+  // (and what a drawing would be today, to-figma's drawingKey: all a reading that kept its walked drawing is stale by,
+  // with the walk; into the file `into` names, a folder's own where a function. One that cannot be computed is said)
+  const mains = req('./derive.cjs').byComponentName(listed.map(({ contract }) => contract));
+  let tokenFile = null, index = {}, unread = null;
+  try { tokenFile = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')); } catch (e) { unread = `no stored tokens to draw from (${String(e.message).split('\n')[0]})`; }
+  try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index */ }
+  // (the store's specs, read once for every component's placed keys, and the library's derive settings)
+  let specs = null; const specsOf = () => (specs ||= req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }));
+  const deriveOptions = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components);
+  const drawing = (f) => { if (unread) return { drawingUnchecked: unread }; try { return { drawing: drawingKey(listed.find((x) => x.folder === f).contract, where, { settings, into: typeof into === 'function' ? into(f) : into, folder: f, mains, tokenFile, index, specsOf, deriveOptions }) }; } catch (e) { return { drawingUnchecked: String(e.message).split('\n')[0] }; } };
+  return Object.fromEntries(folders.filter((f) => !only.length || only.includes(f)).map((f) => [f, { spec: spec(f), store, walk, code, settings: set(f), ...drawing(f) }]));
 }
 
 /* The reader's own code: every file a self reading runs through (from-code.mjs and what it imports), but to-markup's and
@@ -1234,7 +1278,8 @@ const secondKey = (inputs, first) => createHash('sha1').update(`${inputs}\0${fir
 export async function todayOf(label, where, only = [], log = console.log) {
   const today = { chrome: chromeMajor() };
   try { today.browserReader = fromCodeReader(); } catch (e) { today.browserUnchecked = String(e.message).split('\n')[0]; log(`warning: the browser leg's reader not checked (${today.browserUnchecked}): every reading from code is said stale`); }
-  try { today.figma = figmaInputs(where, only, drawSettings(libraryOf(label))); } catch (e) { today.figmaUnchecked = String(e.message).split('\n')[0]; log(`warning: the Figma leg's inputs not checked (${today.figmaUnchecked}): a reading drawn from other ones is not said stale`); }
+  // (each reading's drawing keyed into the file it was drawn into, as taken.json says)
+  try { const into = readTaken(where.projectDir).figma || {}; today.figma = figmaInputs(where, only, drawSettings(libraryOf(label)), undefined, { into: (f) => (into[f] || {}).into || null }); } catch (e) { today.figmaUnchecked = String(e.message).split('\n')[0]; log(`warning: the Figma leg's inputs not checked (${today.figmaUnchecked}): a reading drawn from other ones is not said stale`); }
   try { Object.assign(today, { inputs: await selfInputs(label, where, only), reader: readerCode() }); } catch (e) { today.selfUnchecked = String(e.message).split('\n')[0]; log(`warning: the self leg's inputs not checked (${today.selfUnchecked}): every self and second reading is said stale`); }
   return today;
 }

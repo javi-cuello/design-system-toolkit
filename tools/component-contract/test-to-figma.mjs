@@ -1816,4 +1816,55 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ptLost === 'the plugin timed out' && pt.released === null && !pt.sent.some((x) => x.includes("setPluginData('to-figma-running', ''); return 1;")), ptLost);
   ok('drawRun: an update in place is neither claimed nor placed on a page: the set by its id', h.owner === 'two' && h.drawn.includes(PATCH_BEFORE('1:2')) && !h.sent.some((x) => x.includes("getPluginData('round-trip-project')")));
 }
+{ // the Figma leg compared at report time: --verify keeps the walked drawing (packWalked) and holds it to the store as it
+  // stands (heldInStore), the one compare eval.mjs runs again at each report; a reading is keyed by what its drawing
+  // would be (drawingKey), not by the compare or the rest of the store
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url);
+  const { derive, byComponentName } = req('./derive.cjs'), { compact } = req('../snapshot/spec.cjs');
+  const { packWalked, unpackWalked, storeContext, heldInStore, heldToLibrary, drawingKey, drawingOf } = await import('./to-figma.mjs');
+  const { knownOf, mainsIn } = await import('./geometry.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'to-figma-walked-'));
+  const text = { name: 'L', type: 'TEXT', text: 'Hi', textStyle: 'literal', lineHeight: '20', fontSize: 14, fontFamily: 'Inter', fontStyle: 'Regular' };
+  const spec = (name, w, children = [text]) => ({ name, key: `K-${name}`, props: {}, variants: [{ name, type: 'COMPONENT', layout: 'VERTICAL', w, h: 20, sizing: 'FIXED/FIXED', fills: ['Colour/Primary'], children }] });
+  const names = ['Tag', 'Pill'];
+  const tag = derive(compact(spec('Tag', 40)), names), pill = derive(compact(spec('Pill', 30)), names);
+  for (const [f, s, c] of [['tag', spec('Tag', 40), tag], ['pill', spec('Pill', 30), pill]]) { fs.mkdirSync(path.join(home, 'components', f), { recursive: true }); fs.writeFileSync(path.join(home, 'components', f, 'figma.json'), JSON.stringify(s)); fs.writeFileSync(path.join(home, 'components', f, 'contract.json'), JSON.stringify(c)); }
+  const tokens = (k) => fs.writeFileSync(path.join(home, 'tokens.json'), JSON.stringify({ collections: { Colour: { keys: { 'Colour/Primary': k } } } }));
+  tokens('k1');
+  fs.writeFileSync(path.join(home, 'index.json'), JSON.stringify({ components: { tag: { name: 'Tag' }, pill: { name: 'Pill' } } }));
+  const where = { projectDir: home, paths: { components: path.join(home, 'components'), tokens: path.join(home, 'tokens.json'), index: path.join(home, 'index.json') } };
+  const mains = byComponentName([tag, pill]);
+  const quiet = (f) => { const log = console.log; console.log = () => {}; try { return f(); } finally { console.log = log; } };
+  // a drawing whose width is not the library's: one contract row, one geometry row
+  const comp = spec('Tag', 44);
+  const packed = packWalked(comp);
+  ok('packWalked: the walked drawing kept gzipped and read back whole, a fraction of its JSON for a repeating walk',
+    JSON.stringify(unpackWalked(packed)) === JSON.stringify(comp) && packWalked({ variants: Array(200).fill(comp.variants[0]) }).length < JSON.stringify({ variants: Array(200).fill(comp.variants[0]) }).length / 10);
+  const was = JSON.stringify(comp);
+  const r = quiet(() => heldInStore(storeContext(where, { mains, walkVersion: '9.9.9' }), 'tag', tag, comp));
+  // (heldToLibrary given by hand what --verify read before: the stored figma.json, the version gate, every spec's mains)
+  const specs = { tag: compact(spec('Tag', 40)), pill: compact(spec('Pill', 30)) };
+  const by = quiet(() => heldToLibrary(tag, comp, spec('Tag', 40), { names, deriveOptions: {}, mains, known: knownOf({ collections: {} }, specs, '9.9.9'), mainOf: mainsIn(specs), libraryRelease: null }));
+  ok('heldInStore: the store read as --verify read it, the same rows as heldToLibrary given those inputs by hand, the drawing left as given',
+    JSON.stringify(r) === JSON.stringify(by) && r.rt.rows.some((x) => x.at === 'root.width') && r.geo.some((x) => x.at === 'Tag.w') && JSON.stringify(comp) === was, { r, by });
+  fs.writeFileSync(path.join(home, 'components', 'tag', 'figma.json'), JSON.stringify(spec('Tag', 44)));
+  const again = quiet(() => heldInStore(storeContext(where, { mains, walkVersion: '9.9.9' }), 'tag', tag, comp));
+  ok('heldInStore: a figma.json re-snapshotted since is held to as it is now', !again.geo.length && again.rt.rows.length === r.rt.rows.length);
+  fs.writeFileSync(path.join(home, 'components', 'tag', 'figma.json'), JSON.stringify(spec('Tag', 40)));
+  // what the drawing would be
+  const S = drawSettings({ libKey: 'L', lib: {} });
+  const key = (c = tag, o = {}) => quiet(() => drawingKey(c, where, { settings: S, into: 'F', folder: 'tag', mains, tokenFile: JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')), index: {}, ...o }));
+  const k0 = key();
+  ok('drawingKey: a hash, the same twice', /^[0-9a-f]{40}$/.test(k0) && key() === k0);
+  ok('drawingKey: moves with the contract, the draw settings, and the file drawn into where it is the library\'s own',
+    key({ ...tag, anatomy: { ...tag.anatomy, root: { ...tag.anatomy.root, width: 41 } } }) !== k0 && key(tag, { settings: drawSettings({ libKey: 'L', lib: { tokens: { axisOrder: ['Size'] } } }) }) !== k0
+    && key(tag, { into: 'L' }) !== k0 && key(tag, { into: 'G' }) === k0);
+  tokens('k2');
+  ok('drawingKey: moves with a key the store gives the drawing (a variable it binds)', key() !== k0 && quiet(() => drawingOf(tag, where, { settings: S, into: 'F', folder: 'tag', mains, tokenFile: JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')) })).keys.vars['Colour/Primary'] === 'k2');
+  tokens('k1');
+  fs.writeFileSync(path.join(home, 'components', 'pill', 'figma.json'), JSON.stringify(spec('Pill', 33)));
+  fs.writeFileSync(path.join(home, 'components', 'tag', 'figma.json'), JSON.stringify(spec('Tag', 46)));
+  ok('drawingKey: not with a figma.json it draws nothing from (a one-variant set\'s width, another component\'s)', key() === k0);
+  fs.rmSync(home, { recursive: true, force: true }); }
 console.log(`${n}/${n} passed`);

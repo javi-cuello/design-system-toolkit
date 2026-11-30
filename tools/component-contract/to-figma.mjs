@@ -42,7 +42,9 @@ import { parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, belowZero, sameAsRead } from './rules.mjs';
 import { variantValues } from '../shared/names.js';
 import { turnedParts } from './to-code.mjs';
-import { geometry } from './geometry.mjs';
+import { geometry, knownOf, mainsIn, releaseOf } from './geometry.mjs';
+import { createHash } from 'node:crypto';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
 
 import { realpathSync } from 'node:fs';
@@ -1830,7 +1832,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
 /* Each named component's variants, as the snapshot's specs met them: an
    instance records its main component ("Icon/check / Size=20") and its key,
    which imports without the library file open. */
-export function variantKeys(dir, names, tails = []) {
+export function variantKeys(dir, names, tails = [], specsOf = () => req('../snapshot/store.cjs').readSpecs(dir, { compact: true })) {
   const out = {};
   const wanted = (n) => names.includes(n) || tails.includes(n.split('/').pop());
   const walk = (v) => {
@@ -1844,7 +1846,7 @@ export function variantKeys(dir, names, tails = []) {
     }
     Object.values(v).forEach(walk);
   };
-  if (names.length || tails.length) for (const { spec } of req('../snapshot/store.cjs').readSpecs(dir, { compact: true })) walk(spec);
+  if (names.length || tails.length) for (const { spec } of specsOf()) walk(spec);
   return out;
 }
 
@@ -2148,13 +2150,13 @@ export const keptFor = (found, want) => {
 /* What the stored snapshot keys for a drawing's wants (its text styles from plugin 0.51.0 on, its variables from 0.52.0
    on, each placed component's variants as an instance's `instanceOfKey` met them), and what is left to look up in the
    library file (`missing`, LOOKUP's want): one reading for a drawing and for its run's lookup. */
-export function storeKeys(want, tokenFile, components, container = null) {
+export function storeKeys(want, tokenFile, components, container = null, specsOf = undefined) {
   const styles = Object.fromEntries((tokenFile.textStyles || []).filter((x) => x.key && want.styles.includes(x.name)).map((x) => [x.name, x.key]));
   const vars = {};
   for (const col of Object.values(tokenFile.collections || {})) for (const [n, k] of Object.entries(col.keys || {})) if (want.vars.includes(n) && !vars[n]) vars[n] = k;
   // (a name a part binds from a named collection, where that collection's variable is another than the one by name)
   const held = Object.fromEntries((want.held || []).map((h) => { const [c, n] = h.split('\0'), k = (((tokenFile.collections || {})[c] || {}).keys || {})[n]; return k && k !== vars[n] ? [h, k] : null; }).filter(Boolean));
-  const variants = variantKeys(components, want.components, want.swaps);
+  const variants = variantKeys(components, want.components, want.swaps, specsOf);
   return { styles, vars, held, variants, missing: { styles: want.styles.filter((n) => !styles[n]), fillStyles: want.fillStyles, icons: want.icons, container, vars: want.vars.filter((n) => !vars[n]), components: want.components,
     swaps: (want.swaps || []).filter((t) => !Object.keys(variants).some((n) => n === t || n.endsWith('/' + t))) } };
 }
@@ -2631,6 +2633,99 @@ export function walkedAs(comp, known) {
   });
 }
 
+/* What the Figma leg's compare reads of the store, read once for every component held to it: the tokens, the index,
+   every stored spec (lazily: the version gate and an instance's main), the names placed instances are keyed by, each
+   component's derive settings, and the library's components by name (`mains`, as eval.mjs measures with them).
+   `walkVersion` is the snapshot walk's VERSION, which read the drawing. */
+export function storeContext(where, { mains, walkVersion }) {
+  const tokens = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8'));
+  let index = {}; try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index: no names, no files */ }
+  let specs = null, keyed = null, mainOf = null;
+  const specsOf = () => (specs ||= Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }).map((x) => [x.folder, x.spec])));
+  return { where, tokens, index, names: Object.values(index).map((x) => x.name), mains, walkVersion, specsOf,
+    keyed: () => (keyed ||= keyedNames(where.paths.components)), mainOf: () => (mainOf ||= mainsIn(specsOf())),
+    deriveOptions: req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components) };
+}
+/* The walked drawing of `folder` (`comp`, as --verify read it, before its instances are named by key) held to the
+   library's contract (`held`) and to the store as it stands (ctx, storeContext): heldToLibrary with every input read
+   from the store now. --verify calls it as it draws, eval.mjs measure each time it reports, so a re-snapshot or a change
+   to the compare is measured again without drawing again. `comp` is left as given. { rt, geo } */
+export function heldInStore(ctx, folder, held, comp) {
+  const { compact } = req('../snapshot/spec.cjs');
+  let snap = null; try { snap = JSON.parse(fs.readFileSync(path.join(ctx.where.paths.components, folder, 'figma.json'), 'utf8')); } catch { /* none stored: the walk as read */ }
+  const named = namedByKey(structuredClone(comp), ctx.keyed());
+  const file = (ctx.index[folder] || {}).file;
+  // (per file: the release that recorded this component's own file, over every spec that file recorded)
+  const known = snap && knownOf(ctx.tokens, { ...ctx.specsOf(), [folder]: compact(snap) }, ctx.walkVersion, { file, fileOf: (k) => (ctx.index[k] || {}).file });
+  return heldToLibrary(held, named, snap, { names: ctx.names, deriveOptions: ctx.deriveOptions(folder), mains: ctx.mains, known, mainOf: ctx.mainOf(), libraryRelease: releaseOf(ctx.tokens, file) });
+}
+/* The walked drawing as <component>.roundtrip.json keeps it (`walked`): gzipped JSON, base64. A walk of a large set is
+   megabytes; gzip takes it to a few per cent. */
+export const packWalked = (comp) => gzipSync(JSON.stringify(comp), { level: 9 }).toString('base64');
+export const unpackWalked = (s) => JSON.parse(gunzipSync(Buffer.from(s, 'base64')).toString('utf8'));
+
+/* What a drawing of contract `c` takes from the project before the library file is asked (the --run path's own
+   preparation): its plan and wants, the page it goes on, the keys and values the store gives (storeKeys, the styles'
+   colours, effects, each wanted token's value in the compared mode, the modes, text variables), what is left to look
+   up in the library file (`missing`), and the options pluginCode draws with (the library's arrangement of the set and
+   the instances its spec keeps whole, by `folder`). `settings` drawSettings, `into` the file drawn into, `mains` the
+   library's components by name; `specsOf` (the store's compact specs) and `deriveOptions` (the library's derive
+   settings) given where many drawings share them, read here where not. */
+export function drawingOf(c, where, { settings, into, folder = null, mains, tokenFile, index = {}, specsOf = undefined, deriveOptions = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components) }) {
+  const { libKey, axisOrder, sizeAxis, imageVariant } = settings;
+  const isVar = varNamer(Object.values(tokenFile.collections || {}).flatMap((col) => [...Object.keys(col.keys || {}), ...Object.values(col.values || {}).flatMap((m) => Object.keys(m || {}))]));
+  const p = plan(c, { axisOrder }), want = needs(p, isVar);
+  const pageName = drawingPage(p.name, !!libKey && into === libKey);
+  const inStore = storeKeys(want, tokenFile, where.paths.components, settings.iconContainer, specsOf);
+  const keys = { styles: inStore.styles, icons: {}, iconContainer: null };
+  // an image fill is the library's asset, not the contract's: the library's own component of this name, by its key, so
+  // the drawing paints each image layer with the picture the library's layer of the same name holds
+  if (JSON.stringify(c).includes('"IMAGE:')) { const byKey = keyedNames(where.paths.components); keys.image = Object.keys(byKey).find((k) => byKey[k] === c.component) || null; }
+  // a colour style's key, looked up where the library uses it (the snapshot records none); its colour from the snapshot
+  keys.fillStyles = {};
+  keys.fillStyleColours = styleColours(tokenFile, want.fillStyles);
+  keys.vars = inStore.vars;
+  keys.held = inStore.held;
+  // each token's own value, drawn where its variable cannot be bound
+  const { valueOf } = req('../snapshot/tokens.cjs');
+  // an effect style's key from the snapshot, which has always recorded it
+  keys.effects = Object.fromEntries((tokenFile.effects || []).filter((fx) => fx.key && want.effects.includes(fx.name)).map((fx) => [fx.name, fx.key]));
+  keys.values = Object.fromEntries(want.vars.map((n) => [n, valueOf(tokenFile, n, settings.mode)]).filter(([, v]) => v != null));
+  // the scratch file is the library's own file: what it holds is taken from it (RUNTIME's ownKeys), published or not
+  keys.ownFile = !!libKey && into === libKey;
+  keys.modes = modeSets(tokenFile, { ownFile: keys.ownFile });
+  keys.variants = inStore.variants;
+  // a literal text's typography variables, each on the one field its scopes name, keyed from the collection the layer
+  // took it from
+  keys.textVars = textVarsOf(p, tokenFile);
+  const read = (f) => { try { return folder && JSON.parse(fs.readFileSync(path.join(where.paths.components, folder, f), 'utf8')); } catch { return null; } };
+  // the instances the library's own spec keeps whole (a layer hidden in them), as derive found them reading it: where
+  // the component has a spec, the drawing hides what the contract does not list there and nowhere else
+  const whole = (() => {
+    const stored = read('figma.json'), own = read('contract.json');
+    // only for the library's own contract: another (a report from code) names its parts its own way
+    if (!stored || !own || JSON.stringify(own) !== JSON.stringify(c)) return null;
+    const found = new Map();
+    try { req('./derive.cjs').derive(stored, Object.values(index).map((x) => x.name), { ...deriveOptions(folder), found }); } catch { return null; }
+    // by the variant's name as the plan gives it (Breakpoint=md, State=Initial)
+    return Object.fromEntries([...found].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), ids]));
+  })();
+  // a new drawing takes the library's arrangement of the set where its stored spec places every variant
+  const arrangement = arrangementOf(read('figma.json'), p.variants.map((v) => v.name));
+  return { p, want, isVar, pageName, keys, missing: inStore.missing, opts: { axisOrder, sizeAxis, imageVariant, mains, whole, arrangement } };
+}
+/* What a Figma reading was drawn from, as one hash: the plugin code a new drawing of `c` runs, less what the library
+   file is asked (drawingOf; that file is not keyed: a change made there is seen only by drawing again) and the run's
+   token, with the draw settings. It holds the contract, the drawing's own code (pluginCode and the runtime it carries),
+   the keys and values the store gives the drawing, the arrangement and the instances kept whole, so a reading is stale
+   only when what a drawing would be has moved; the compare (roundTrip, derive of the read-back, geometry) and the store's
+   other fields are measured again at report time (eval.mjs measure). */
+export function drawingKey(c, where, o) {
+  const d = drawingOf(c, where, o);
+  const code = pluginCode(c, d.keys, { before: BEFORE(d.pageName, 0), after: AFTER(d.p.name), failed: FAILED, ...d.opts });
+  return createHash('sha1').update(JSON.stringify(o.settings)).update('\0').update(code).digest('hex');
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
   // a refused call (a file to reopen, a service gone) is its message, not a stack trace
   process.on('uncaughtException', (e) => { console.error(e && e.message || e); process.exit(1); });
@@ -2670,9 +2765,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // the library the drawing takes its components, styles and variables from, as every tool chooses it (libraryOf)
   const { libraryOf } = await import('../parity/project.mjs');
   const settings = drawSettings(libraryOf(label)), { libKey } = settings;
-  // the library's Icon container (its `draw`) and the mode its code is compared in (its code.parity's one tier), where
-  // its context document says; without them, the lookups below find them, and a value is its collection's first mode's
-  const map = { mode: settings.mode };
   // the house's axis order, as that library's settings derive it (figma-standard rule 1)
   const { axisOrder, sizeAxis, imageVariant } = settings;
   // every variable the project's tokens name (by key, or by value where a snapshot older than 0.52 kept no keys), so
@@ -2727,25 +2819,19 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       // the snapshot walk names a set after its page where the two differ (Page/Set); in the library's own file the page
       // is the round trip's (drawingPage), never the design's, so only that exact prefix is taken off
       if (comp && comp.name === `${pageName}/${p.name}`) comp.name = p.name;
-      if (comp) namedByKey(comp, keyedNames(where.paths.components));
       if (comp) {
-        const { compact } = req('../snapshot/spec.cjs');
         const held = JSON.parse(fs.readFileSync(libFile, 'utf8'));
-        // (the snapshot it was derived from, beside the library's contract)
-        let snap = null; try { snap = JSON.parse(fs.readFileSync(path.join(where.paths.components, folder, 'figma.json'), 'utf8')); } catch { /* none stored: the walk as read */ }
-        // what the stored snapshot records, by the store's version gate, read once for both: what the live read keeps, and
-        // which fields the geometry holds it to
-        const { knownOf, mainsIn, releaseOf } = await import('./geometry.mjs');
-        const specs = Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }).map((x) => [x.folder, x.spec]));
-        // (per file: the release that recorded this component's own file, over every spec that file recorded)
-        const known = snap && knownOf(JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')), { ...specs, [folder]: compact(snap) }, (walk.match(/const VERSION = '([^']+)'/) || [])[1], { file: (index[folder] || {}).file, fileOf: (k) => (index[k] || {}).file });
-        // derived under the library's own settings (its stateAxis, pointerStates), as its contract was, never the file
-        // drawn into's; the library's components by name, as eval.mjs compares with them: the same rules on every leg
+        // held to the store as it stands (heldInStore, the compare eval.mjs runs again at each report): the snapshot it
+        // was derived from, the store's version gate, derived under the library's own settings (its stateAxis,
+        // pointerStates), as its contract was, never the file drawn into's; the library's components by name, as
+        // eval.mjs compares with them: the same rules on every leg
         const { contracts } = await import('./official.mjs');
-        const { rt, geo } = heldToLibrary(held, comp, snap, { names: Object.values(index).map((x) => x.name), deriveOptions: contractRouter.deriveOptionsFor(where.paths.components)(folder), mains: req('./derive.cjs').byComponentName(contracts(where).map(({ contract }) => contract)), known, mainOf: mainsIn(specs), libraryRelease: releaseOf(JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')), (index[folder] || {}).file) });
+        const ctx = storeContext(where, { mains: req('./derive.cjs').byComponentName(contracts(where).map(({ contract }) => contract)), walkVersion: (walk.match(/const VERSION = '([^']+)'/) || [])[1] });
+        const { rt, geo } = heldInStore(ctx, folder, held, comp);
         back = rt.rows.length + (geo ? geo.length : 0);
         const rtOut = path.join(path.dirname(report), `${path.basename(report, '.json')}.roundtrip.json`);
-        const body = JSON.stringify({ component: p.name, combinations: rt.combinations, ...(rt.invalid && { invalid: rt.invalid }), ...(rt.cut && { cut: rt.cut }), rows: rt.rows, ...(geo && { geometry: geo }) }, null, 2) + '\n';
+        // (the walked drawing kept beside the rows, so a report measures it again against the store as it is then)
+        const body = JSON.stringify({ component: p.name, combinations: rt.combinations, ...(rt.invalid && { invalid: rt.invalid }), ...(rt.cut && { cut: rt.cut }), rows: rt.rows, ...(geo && { geometry: geo }), walked: packWalked(comp) }, null, 2) + '\n';
         if (!fs.existsSync(rtOut) || fs.readFileSync(rtOut, 'utf8') !== body) fs.writeFileSync(rtOut, body);
         geoMs = Date.now() - tr;
         console.log(`${p.name} as drawn, against the library's own: ${rt.rows.length ? `${rt.rows.length} difference(s)` : 'the same'} over ${rt.combinations} combination(s), ${!geo ? 'geometry not compared (no stored figma.json)' : geo.length ? `${geo.length} geometry row(s)` : 'geometry the same'} — ${path.relative(process.cwd(), rtOut)}`);
@@ -2757,28 +2843,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // not bound is a failure too: a drawing is held to its contract, and a value it could not bind is not held
     process.exit(n('differs') + n('not drawn') + n('not bound') + back ? 1 : 0);
   }
-  // what the snapshot keys (storeKeys); the rest looked up where the library uses them
-  const inStore = storeKeys(want, tokenFile, where.paths.components, container);
-  const keys = { styles: inStore.styles, icons: {}, iconContainer: null };
-  // an image fill is the library's asset, not the contract's: the library's own component of this name, by its key, so
-  // the drawing paints each image layer with the picture the library's layer of the same name holds
-  if (JSON.stringify(c).includes('"IMAGE:')) { const byKey = keyedNames(where.paths.components); keys.image = Object.keys(byKey).find((k) => byKey[k] === c.component) || null; }
-  // a colour style's key, looked up where the library uses it (the snapshot records none); its colour from the snapshot
-  keys.fillStyles = {};
-  keys.fillStyleColours = styleColours(tokenFile, want.fillStyles);
-  const missing = inStore.missing;
+  // the library's components by name, and its component of this name: its folder, the arrangement and the instances
+  // kept whole read from it
+  const mainsOf = req('./derive.cjs').byComponentName((await import('./official.mjs')).contracts(where).map(({ contract }) => contract));
+  let index = {}; try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index */ }
+  const folder = libraryFolder || entryOf(index, p.name, { key: (c.figma || {}).key, keyAt });
+  // what the snapshot keys (storeKeys) and gives the drawing (drawingOf, the one preparation eval.mjs keys a reading
+  // by); the rest looked up where the library uses them
+  const prepared = drawingOf(c, where, { settings, into, folder, mains: mainsOf, tokenFile, index });
+  const { keys, missing } = prepared;
   const tl = Date.now();
-  keys.vars = inStore.vars;
-  keys.held = inStore.held;
-  // each token's own value, drawn where its variable cannot be bound
-  const { valueOf } = req('../snapshot/tokens.cjs');
-  // an effect style's key from the snapshot, which has always recorded it
-  keys.effects = Object.fromEntries((tokenFile.effects || []).filter((fx) => fx.key && want.effects.includes(fx.name)).map((fx) => [fx.name, fx.key]));
-  keys.values = Object.fromEntries(want.vars.map((n) => [n, valueOf(tokenFile, n, map.mode)]).filter(([, v]) => v != null));
-  // the scratch file is the library's own file: what it holds is taken from it (RUNTIME's ownKeys), published or not
-  keys.ownFile = !!libKey && into === libKey;
-  keys.modes = modeSets(tokenFile, { ownFile: keys.ownFile });
-  keys.variants = inStore.variants;
   const notOpen = [];
   // the run's one lookup, where it was made for everything this drawing wants (covers); else this drawing's own
   let shared = null;
@@ -2789,9 +2863,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const found = once ? keptFor(shared.found, missing) : await exec(lookupCode(missing), libKey, 60000).catch((e) => { notOpen.push(`the library file (${libKey}) is not open with the Desktop Bridge, so only what the snapshot names was found: ${e.message.split('\n')[0]}`); return null; });
     if (found) { Object.assign(keys.styles, found.styles); Object.assign(keys.fillStyles, found.fillStyles || {}); keys.icons = found.icons; keys.iconContainer = found.iconContainer; Object.assign(keys.vars, found.vars); keys.sets = found.sets; for (const [n, k] of Object.entries(found.swaps || {})) keys.variants[n] ||= { [n]: k }; }
   }
-  // a literal text's typography variables, each on the one field its scopes name, keyed from the collection the layer
-  // took it from
-  keys.textVars = textVarsOf(p, tokenFile);
   // a variable the library hides from publishing cannot be imported here: its name, said with why it is not bound
   const hidden = new Set(Object.values(tokenFile.collections || {}).flatMap((col) => col.hidden || []));
   const looked = ((Date.now() - tl) / 1000).toFixed(1);
@@ -2828,25 +2899,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       process.exit(1);
     }
   }
-  const mainsOf = req('./derive.cjs').byComponentName((await import('./official.mjs')).contracts(where).map(({ contract }) => contract));
-  // the library's component of this name: its folder, and a file read from it
-  let index = {}; try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index */ }
-  const folder = libraryFolder || entryOf(index, p.name, { key: (c.figma || {}).key, keyAt });
-  const read = (f) => { try { return folder && JSON.parse(fs.readFileSync(path.join(where.paths.components, folder, f), 'utf8')); } catch { return null; } };
-  // the instances the library's own spec keeps whole (a layer hidden in them), as derive found them reading it: where
-  // the component has a spec, the drawing hides what the contract does not list there and nowhere else
-  const wholeFrom = (() => {
-    const stored = read('figma.json'), own = read('contract.json');
-    // only for the library's own contract: another (a report from code) names its parts its own way
-    if (!stored || !own || JSON.stringify(own) !== JSON.stringify(c)) return null;
-    const found = new Map();
-    try { req('./derive.cjs').derive(stored, Object.values(index).map((x) => x.name), { ...contractRouter.deriveOptionsFor(where.paths.components)(folder), found }); } catch { return null; }
-    // by the variant's name as the plan gives it (Breakpoint=md, State=Initial)
-    return Object.fromEntries([...found].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), ids]));
-  })();
-  // a new drawing takes the library's arrangement of the set where its stored spec places every variant (an update in
-  // place keeps the set's own)
-  const arrangement = target ? null : arrangementOf(read('figma.json'), p.variants.map((v) => v.name));
+  // the instances the library's own spec keeps whole, and a new drawing takes the library's arrangement of the set
+  // (drawingOf; an update in place keeps the set's own)
+  const { whole: wholeFrom, arrangement: arranged } = prepared.opts, arrangement = target ? null : arranged;
   const { res, ms, notes } = await drawRun((code, timeout) => exec(code, into, timeout), c, keys, { into, project: label, own: !!libKey && into === libKey, patch: target, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom, arrangement }).catch((e) => {
     if (target && !/^refused:/.test(e.message)) console.error(`failed: ${e.message.split('\n')[0]}${/version history|given up on/.test(e.message) ? '' : `; the library set may have been changed partway: restore the version named Before the contract editor updated ${p.name} from the version history`}`);
     else console.error(e.message);
