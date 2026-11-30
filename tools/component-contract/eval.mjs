@@ -853,6 +853,18 @@ export const readPanel = (home) => { if (!fs.existsSync(panelFile(home))) return
    its leg and every count derived from it, `<leg> left` and the rest) rather than dropping it. */
 export const staleOf = (legs) => Object.fromEntries(Object.entries(legs).map(([leg, cs]) => [leg, Object.entries(cs).filter(([, x]) => x.rows && x.stale).map(([c]) => c)]).filter(([, l]) => l.length));
 export const keepingStale = (was, now, stale) => { const out = { ...now }; for (const [k, prev] of Object.entries(was || {})) { const base = k.split(' ')[0]; for (const c of stale[base] || []) if (prev[c] !== undefined) out[k] = { ...(out[k] || {}), [c]: prev[c] }; } return out; };
+/* The readings an accept keeps the accepted value of, by leg: the stale ones and those not measured now (a leg with no
+   reading for a component still in the store, as when only the Figma leg was read: 2026-11-30, an accept wrote
+   `"self": {}` and dropped every accepted self and second count of three libraries). A component gone from the store has
+   no entry on any leg (measure walks the store), so its accepted values are dropped: deleting it from the library is how
+   it leaves accepted.json. { leg: [component] } */
+export const unmeasuredOf = (legs) => Object.fromEntries(Object.entries(legs).map(([leg, cs]) => [leg, Object.entries(cs).filter(([, x]) => !x.rows).map(([c]) => c)]).filter(([, l]) => l.length));
+export const keptOf = (legs) => { const out = staleOf(legs); for (const [leg, l] of Object.entries(unmeasuredOf(legs))) out[leg] = [...(out[leg] || []), ...l]; return out; };
+/* What an accept writes over what was accepted: today's counts (or causes), each reading kept by keptOf holding its
+   accepted value, and for a panel every other component's left as it was. */
+export const accepting = (was, now, legs, only) => { const out = keepingStale(was, now, keptOf(legs)); return only ? merged(was, out, only) : out; };
+/* How many accepted counts an accept keeps for components not measured now, by leg (base legs only). */
+export const keptUnmeasured = (was, legs) => Object.fromEntries(Object.entries(unmeasuredOf(legs)).map(([leg, l]) => [leg, l.filter((c) => ((was || {})[leg] || {})[c] !== undefined).length]).filter(([, n]) => n));
 /* Each component's causes, per leg, as --accept keeps them beside the counts (accepted-causes.json), so --diff can say
    which causes a count moved by. { leg: { component: { cause: rows } } } */
 export const causesOf = (legs) => Object.fromEntries(Object.entries(legs).flatMap(([leg, cs]) => {
@@ -1700,11 +1712,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // for, and then each keeps its accepted value
     if (nStale && !acceptStale) { console.error(`${nStale} stale reading(s) (${Object.entries(stale).map(([l, cs]) => `${l}: ${cs.slice(0, 3).join(', ')}${cs.length > 3 ? ', …' : ''}`).join('; ')}): read them again, or --accept-stale to accept the rest and keep their accepted counts`); process.exit(2); }
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    // a panel's accept replaces its own components' counts and keeps every other's
-    const nowKept = keepingStale(readJson(file), now, stale), causesKept = keepingStale(readJson(causesFile), causesOf(m.legs), stale);
-    fs.writeFileSync(file, JSON.stringify(panel ? merged(readJson(file), nowKept, argv) : nowKept, null, 2) + '\n');
-    fs.writeFileSync(causesFile, JSON.stringify(panel ? merged(readJson(causesFile), causesKept, argv) : causesKept, null, 2) + '\n');
+    // a panel's accept replaces its own components' counts and keeps every other's; a reading stale or not measured now
+    // keeps its accepted count and causes (accepting)
+    const was = readJson(file), kept = keptUnmeasured(was, m.legs);
+    fs.writeFileSync(file, JSON.stringify(accepting(was, now, m.legs, panel ? argv : null), null, 2) + '\n');
+    fs.writeFileSync(causesFile, JSON.stringify(accepting(readJson(causesFile), causesOf(m.legs), m.legs, panel ? argv : null), null, 2) + '\n');
     console.log(`accepted: ${path.relative(process.cwd(), file)}`);
+    if (Object.keys(kept).length) console.log(`kept ${Object.values(kept).reduce((a, n) => a + n, 0)} accepted count(s) not measured now (${Object.entries(kept).map(([l, n]) => `${l} ${n}`).join(', ')}): read them to replace them`);
   } else if (check) {
     if (!fs.existsSync(file)) { console.log(`no accepted counts at ${file}: run with --accept once`); process.exit(1); }
     // a check that measured nothing has not passed: the project reads its components first, or rules the gate out

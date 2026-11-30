@@ -465,6 +465,14 @@ ok('a component measured since the accept is held until accepted; one that came 
 }
 ok('a panel\'s check and diff hold only its own components', JSON.stringify(scoped({ self: { a: 1, b: 2 }, figma: { b: 3 } }, ['a'])) === '{"self":{"a":1},"figma":{}}');
 ok('a panel\'s accept replaces its own components and keeps every other\'s', JSON.stringify(merged({ self: { a: 1, b: 2 } }, { self: { a: 5 }, second: { a: 0 } }, ['a'])) === '{"self":{"b":2,"a":5},"second":{"a":0}}');
+// 2026-11-30: a panel accepted with only the Figma leg read wrote `"self": {}` and dropped every accepted self count
+{ const { accepting, keptUnmeasured } = await import('./eval.mjs');
+  const was = { self: { a: 3, b: 4, z: 9 }, 'self left': { a: 1 }, figma: { a: 2 } };
+  const legs = { self: { a: { skipped: 'not read' }, b: { skipped: 'not read' } }, figma: { a: { rows: [] }, b: { rows: [{ at: 'x' }] } } };
+  ok('--accept: a component not measured on a leg keeps its accepted count there, and on the counts derived from it', JSON.stringify(accepting(was, counts(legs), legs, ['a', 'b'])) === JSON.stringify({ self: { z: 9, a: 3, b: 4 }, 'self left': { a: 1 }, figma: { a: 0, b: 1 } }), accepting(was, counts(legs), legs, ['a', 'b']));
+  ok('--accept: its accepted causes are kept as its counts are', JSON.stringify(accepting({ self: { a: { x: 3 } } }, {}, { self: { a: { skipped: 'y' } } }, null)) === '{"self":{"a":{"x":3}}}');
+  ok('--accept: a component gone from the store (no entry on any leg) is dropped', JSON.stringify(accepting({ self: { gone: 5, a: 1 } }, counts({ self: { a: { rows: [] } } }), { self: { a: { rows: [] } } }, null)) === '{"self":{"a":0}}');
+  ok('--accept: what it kept unmeasured is counted by leg', JSON.stringify(keptUnmeasured(was, legs)) === '{"self":2}' && JSON.stringify(keptUnmeasured(null, legs)) === '{}'); }
 // the read cache's hits and misses over a leg, summed from each reading's own line, so they reach the --log
 {
   const { cacheSaid } = await import('./from-code.mjs');
