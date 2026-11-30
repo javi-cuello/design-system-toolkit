@@ -1202,10 +1202,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   };
   // (a collection the tokens name, by its name exactly; only one they do not, by the contract's spelling: and only one
   // collection, and one mode of it, answering, never the first of two)
-  const setLaterModes = async (at) => {
+  const setLaterModes = async (at, gone) => {
     for (const { id, a, val, m, said } of laterModes.splice(0)) {
-      // (the layer as it is now: a sibling's props set since may have rebuilt it)
+      // (the layer as it is now: a sibling's props set since may have rebuilt it; gone, said, never its parent set)
       const n = at(id);
+      if (!n) { gone(id); continue; }
       const fail = (why) => missing.add(`${said.replace(/\)$/, '')}: ${why})`);
       const cs = (await collectionsUnder(n)).filter((x) => (m ? x.name === m.collection : loose(x.name) === loose(a)));
       if (!cs.length) { missing.add(said); continue; }
@@ -1564,11 +1565,17 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // field], hugging only once the layers this drawing hides are hidden (a hug takes a layer in its flow that still
     // shows, figma-fact:hug-follows-flow-child; with none, it keeps its size, figma-fact:empty-hug-keeps-size)
     const heldInside = [];
-    const live = (id) => {
+    // (strict: null where it is gone, never its parent in its place, for what acts on the layer itself; a mode or a
+    // hug set on the parent would land on the host)
+    const live = (id, { strict = false } = {}) => {
       if (!inner.has(id) || alive(nodes[id])) return nodes[id];
-      const e = variant.anatomy[id], up = live(e.parent);
-      return (nodes[id] = ('children' in up ? up.children.filter((c) => c.name === e.name) : [])[nthOf(id)] || up);
+      const e = variant.anatomy[id], up = live(e.parent, { strict });
+      if (!up) return null;
+      const found = ('children' in up ? up.children.filter((c) => c.name === e.name) : [])[nthOf(id)];
+      if (strict) { if (found) nodes[id] = found; return found || null; }
+      return (nodes[id] = found || up);
     };
+    const gone = (id) => missing.add(`${variant.anatomy[id].name || id} (the layer was not found again after a sibling's props rebuilt it: left as it is)`);
     // parents first, by the parent chain, not the id's segments: a mapping's ids need not follow the tree
     // (multiselect input's field sits inside div, both one segment deep)
     const depth = (id, n = 0) => { const up = variant.anatomy[id] && variant.anatomy[id].parent; return up && n < 50 ? depth(up, n + 1) : n; };
@@ -1850,13 +1857,17 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // and one kept whole that lists nothing inside (derive's found: walked, its every layer hidden there, a search field's
     // base under its skeleton): each of its layers hidden
     for (const w of variant.whole || []) if (!levels.has(w) && nodes[w] && nodes[w].type === 'INSTANCE' && !ids.some((x) => variant.anatomy[x].parent === w)) for (const c of live(w).children) c.visible = false;
-    await setLaterModes(live);
+    await setLaterModes((id) => live(id, { strict: true }), gone);
     // (found again, as setting props may have rebuilt it; sized first, as toHold, though only its hug is overridden; one
-    // with no auto layout of its own, or a layer in its flow still showing, stays fixed at that size, said)
+    // with no auto layout of its own, or a layer in its flow still showing, stays fixed at that size, said; not one
+    // override leaves unsized: a text, a line, a turned layer, an axis its constraints stretch or scale)
     for (const [id, k] of heldInside) {
-      const n = live(id), e = variant.anatomy[id], axis = k === 'width' ? 'layoutSizingHorizontal' : 'layoutSizingVertical';
+      const e = variant.anatomy[id], axis = k === 'width' ? 'layoutSizingHorizontal' : 'layoutSizingVertical';
+      if (e.rotation || ['stretch', 'scale'].includes((e.constraints || {})[k === 'width' ? 'horizontal' : 'vertical'])) continue;
+      const n = live(id, { strict: true });
+      if (!n) { gone(id); continue; }
       const at = typeof e[k] === 'number' ? px(e[k]) : (K.values || {})[e[k]];
-      if (!n || !(axis in n) || typeof at !== 'number') continue;
+      if (n.type === 'TEXT' || n.type === 'LINE' || !(axis in n) || typeof at !== 'number') continue;
       if (!n.layoutMode || n.layoutMode === 'NONE') { missing.add(`${e.name || id}'s ${k} hugging (no auto layout of its own: Figma hugs none there; drawn fixed)`); continue; }
       if ((n.children || []).some((x) => x.visible !== false && x.layoutPositioning !== 'ABSOLUTE')) { missing.add(`${e.name || id}'s ${k} hugging (a layer in its flow still shows, which it would take: drawn fixed)`); continue; }
       if (Math.abs(n[k] - at) > 0.01) { const other = k === 'width' ? 'layoutSizingVertical' : 'layoutSizingHorizontal', was = n[other]; n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); if (n[other] !== was) n[other] = was; }
