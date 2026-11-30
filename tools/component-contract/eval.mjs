@@ -534,8 +534,9 @@ export const INPUTS = [
 ];
 export const COMPLEMENT = [
   // the self leg names a rectangle by its structure (from-code drawnShape) and takes the name back where the design
-  // draws a vector with no path (asShape): a graphic left with no shape, no path and no glyph, one box to CSS either way
-  { rule: 'design-shape', field: 'shape', legs: ['self', 'second'], holds: (e) => e.kind === 'graphic' && !e.shape && !e.paths && !e.icon },
+  // draws a vector with no path, and names it a line where the design draws Figma's LINE (asShape): a graphic left with
+  // no shape, or a line, no path and no glyph, one box to CSS either way
+  { rule: 'design-shape', field: 'shape', legs: ['self', 'second'], holds: (e) => e.kind === 'graphic' && (!e.shape || e.shape === 'line') && !e.paths && !e.icon },
 ];
 // (the part a path names, by the contract's exact keys: its id, and the part as it stands in the base anatomy, in every
 // variant's additions, and with every variant's set of its fields over each of those; null where no key is the id)
@@ -585,7 +586,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved].map(String) });

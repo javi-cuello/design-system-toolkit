@@ -855,6 +855,15 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     // a rectangle and a pathless vector draw the same page (and the control: an ellipse would not)
     'design-shape shape': () => (isDeepStrictEqual(draw(rect), draw(vec)) && draw(rect)[1] !== draw(bar('ellipse'))[1] ? [rect, vec] : null),
   };
+  // (a line, Figma's LINE, draws the same sheet, element and React markup as the box with no shape: the line's own
+  // witness, under the same entry, as asShape names a rectangle a line where the design draws one)
+  { const { toReact } = await import('./to-markup.mjs');
+    const rule = (shape) => ({ ...vec, anatomy: { ...vec.anatomy, bar: { kind: 'graphic', parent: 'root', width: 20, height: 0, border: { color: 'C/edge', align: 'center' }, ...(shape && { shape }) } }, variants: [] });
+    const react = (c) => toReact(c, c.folder, { library: { [c.component]: c } });
+    const [line, none] = [rule('line'), rule(null)], moved = changedPaths(none, line);
+    ok('complement design-shape shape, a line: sheetAndGaps, toElement and toReact draw a line and a box with no shape the same, and the holds admits it',
+      moved.length > 0 && moved.every((p) => p.split('.').at(-1) === 'shape') && isDeepStrictEqual(draw(line), draw(none)) && react(line) === react(none)
+      && assistClass('design-shape', 'anatomy.bar.shape', line, 'self') === 'complement' && assistClass('design-shape', 'anatomy.bar.shape', rule('rectangle'), 'self') === 'guess'); }
   for (const e of COMPLEMENT) {
     const w = WITNESSES[`${e.rule} ${e.field}`], pair = typeof w === 'function' ? w() : null, moved = pair ? changedPaths(pair[0], pair[1]) : [];
     ok(`complement ${e.rule} ${e.field}: its witness exists, passes, and varies only that field`, !!pair && moved.length > 0 && moved.every((p) => p.split('.').at(-1) === e.field) && isDeepStrictEqual(draw(pair[0]), draw(pair[1])));

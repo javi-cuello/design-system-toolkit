@@ -1824,11 +1824,15 @@ export function instanceWrites(field, selector, byHolder, inline = null) {
 // rectangle away leaves a shape of no kind, as derive reads a vector; `fa`, the design's part, still says whether to ask)
 // (`drawn`: the code itself said the part is a drawing, drawnShape, which names a rectangle by its structure: then only
 // a pathless vector is the design's, the rectangle's name dropped where the design draws a vector with no path, a
-// rectangle and a pathless vector being one box to CSS: that `.shape` the round trip's complement, eval.mjs COMPLEMENT,
-// its witness in test-eval.mjs; the kind and `full` this changes on a project's code stay guesses)
+// rectangle and a pathless vector being one box to CSS; and the rectangle named a line where the design draws Figma's
+// LINE, which CSS draws as the same hairline box: that `.shape` the round trip's complement, eval.mjs COMPLEMENT, its
+// witness in test-eval.mjs; the kind and `full` this changes on a project's code stay guesses)
 export function asShape(x, fa, hasChildren, here = null, drawn = false) {
   if (fa && here) fa = here;
-  if (drawn) { if (x.kind === 'graphic' && x.shape === 'rectangle' && fa && fa.kind === 'graphic' && !fa.shape && !fa.paths) delete x.shape; return x; }
+  if (drawn) {
+    if (x.kind === 'graphic' && x.shape === 'rectangle' && fa && fa.kind === 'graphic') { if (fa.shape === 'line') x.shape = 'line'; else if (!fa.shape && !fa.paths) delete x.shape; }
+    return x;
+  }
   if (x.kind !== 'container' || !fa || fa.kind !== 'graphic' || hasChildren) return x;
   if (fa.shape === 'ellipse') { if (x.full) { x.kind = 'graphic'; x.shape = 'ellipse'; delete x.radius; delete x.full; delete x.layout; } }
   else if (!fa.icon && !x.layout) { x.kind = 'graphic'; if (fa.shape) x.shape = fa.shape; delete x.layout; }

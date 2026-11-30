@@ -1132,6 +1132,13 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     && !asShape({ kind: 'graphic' }, { kind: 'graphic', shape: 'rectangle' }, false, null, true).shape
     && asShape({ kind: 'graphic', shape: 'ellipse' }, { kind: 'graphic', shape: 'rectangle' }, false, null, true).shape === 'ellipse'
     && !asShape({ kind: 'graphic' }, { kind: 'container' }, false, null, true).shape);
+  { const part = { kind: 'graphic', width: 20, height: 0, border: { color: 'C/edge', align: 'center' }, shape: 'line' }, x = { kind: 'container', width: 20, height: 0, border: { color: 'C/edge', align: 'center' } };
+    ok('asShape: a drawing the code said is one, where the design draws a line (Figma\'s LINE), is the line, not the rectangle its structure named',
+      drawnShape(x, { self: true, unspoken: true }, false) && x.shape === 'rectangle' && asShape(x, part, false, null, true).shape === 'line'
+      && asShape({ kind: 'graphic', shape: 'ellipse' }, part, false, null, true).shape === 'ellipse');
+    const { roundTrip } = await import('./to-figma.mjs'), of = (bar) => ({ contract: 1, component: 'Rule', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'vertical' } }, bar: { parent: 'root', ...bar } }, variants: [] });
+    const rows = roundTrip(of(part), of(asShape(x, part, false, null, true)), { layoutUnit: true }).rows;
+    ok('…so the line part read back through drawnShape and asShape raises no shape row in the round trip', !rows.some((r) => /shape/.test(JSON.stringify(r))), rows); }
   ok('cornersOf: corners at 50% or more of the box, CSS\'s ellipse, say so; a length however long, or under 50%, does not',
     cornersOf(['50%', '50%', '50%', '50%'], 8, 8, cornerOf).ellipse === true && !cornersOf(['999px', '999px', '999px', '999px'], 8, 8, cornerOf).ellipse
     && !cornersOf(['25%', '25%', '25%', '25%'], 8, 8, cornerOf).ellipse && !cornersOf(['50%', '50%', '50%', '0px'], 8, 8, cornerOf).ellipse
