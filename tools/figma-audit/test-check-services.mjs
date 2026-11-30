@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { judge, heal } from './check-services.mjs';
+import { judge, heal, strayRuns } from './check-services.mjs';
 
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok', name); };
@@ -128,6 +128,11 @@ ok('a start time ps did not give is not read as stale', undated.bad.length === 0
   ok("a shell running a command line that starts the server is not a service (`-c`, `-lc`, `env bash -c`, `-zsh -c`)", !found.some((f) => /[pq]\/audit'?$/.test(f.data) && !f.data.startsWith('/home')));
   ok('a node flag with its value (`-r dotenv/config`, `--env-file .env`) is passed over, not taken for the script', by('/home/p/iota/audit')?.port === '9222');
   ok('a service started --transient is a run\'s, said so, which the dashboards check leaves out; others are not', by('/home/p/nu/audit')?.transient === true && !('transient' in by('/home/p/alpha/figma-design-system/audit')));
+  // (review of 2c0d45e65) a run's service whose run has gone holds a bridge port for ever: failed, never hidden
+  const now = new Date('2026-11-30T12:00:00Z').getTime(), at = (h) => new Date(now - h * 3600e3);
+  const runs = [{ pid: 1, transient: true, port: '9229', data: '/r/a', started: at(1) }, { pid: 2, transient: true, port: '9230', data: '/r/b', started: at(1) }, { pid: 3, transient: true, port: '9224', data: '/r/c', started: at(7) }, { pid: 4, port: '9231', data: '/r/d', started: at(9) }, { pid: 5, transient: true, test: true, port: '9300', data: '/tmp/e', started: at(9) }];
+  const stray = strayRuns(runs, { ppidOf: (pid) => (pid === 2 ? 1 : 500), now });
+  ok('a run\'s service whose parent is gone, or older than six hours, is a failure naming the pid to stop; one whose run lives, a dashboard and a test\'s are not', stray.length === 2 && /port 9230 .*pid 2\) whose run has ended; stop it: kill 2/.test(stray[0]) && /port 9224 .*started over 6 h ago; stop it: kill 3/.test(stray[1]), stray.join('\n'));
   ok('the folder is asked only of a process given a relative path', !asked.includes('101') && !asked.includes('108') && asked.includes('107'));
 }
 

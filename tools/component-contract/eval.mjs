@@ -1343,30 +1343,68 @@ export async function drawAll(targets, { start, files, run, say, extra = [], wai
   return failed ? 1 : 0;
 }
 
-/* A service started for a run (drawAll's start): this checkout's server.mjs, serving `auditDir` on the first port of
-   `ports` (the bridge's range) free on every interface, marked --transient so the dashboards check leaves it out while
-   it runs; its output to `log`. Resolves once it answers /status for that folder, with { port, stop }; stop() ends it,
-   and it ends with this process whatever happens. `free` and `spawn` are the tests'. */
-export async function startService(auditDir, { log = null, ports = Array.from({ length: 10 }, (_, i) => 9223 + i), free = null, spawn = spawnChild, timeout = 30000, poll = 250, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) } = {}) {
-  const port = await (free || (await import('../shared/free-port.mjs')).freePort)(ports);
-  if (!port) throw new Error(`no port of ${ports[0]}–${ports.at(-1)} is free (a console MCP per Claude session, a service per project): close a session that holds one`);
-  const out = log ? fs.openSync(log, 'a') : 'ignore';
-  const child = spawn(process.execPath, [path.join(HERE, '..', 'figma-audit', 'server.mjs'), '--data', auditDir, '--port', String(port), '--transient'], { stdio: ['ignore', out, out], env: process.env });
-  let exited = null;
-  child.on('exit', (code, signal) => { exited = code ?? signal ?? 'gone'; });
-  const kill = () => { try { child.kill('SIGTERM'); } catch { /* gone */ } };
-  process.on('exit', kill);
-  const stop = async () => {
-    process.off('exit', kill);
-    if (exited == null) { kill(); for (let i = 0; i < 40 && exited == null; i++) await sleep(125); if (exited == null) try { child.kill('SIGKILL'); } catch { /* gone */ } }
-    if (typeof out === 'number') try { fs.closeSync(out); } catch { /* closed */ }
-  };
+/* A service started for a run (drawAll's start): this checkout's server.mjs, --transient (the bridge only: no site, no
+   filing, nothing watched), serving `auditDir` on a port of `ports` (the bridge's range) that no registered project
+   claims (`claimed`: one mid-restart has nothing listening for a few seconds) and that is free on every interface. It is
+   started over an IPC channel, so it exits when this process does, however it ends (server.mjs's parent-disconnect
+   exit), and its output goes to `log`. A port lost in a race is let go and the next tried, as onFreePort does: the
+   service exiting before it answers (a console MCP bound it first: EADDRINUSE), or answering with [::1] held by
+   another (`loopback6Clash`, where the plugin's `localhost` would reach that one). At most `tries` ports. Resolves with
+   { port, stop } once it answers /status for that folder; stop() ends it. `free`, `spawn` and `status` are the tests'. */
+export async function startService(auditDir, { log = null, ports = Array.from({ length: 10 }, (_, i) => 9223 + i), claimed = new Set(), free = null, spawn = spawnChild, status = null, tries = 3, timeout = 30000, poll = 250, settle = 500, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) } = {}) {
+  const isFree = free || (await import('../shared/free-port.mjs')).isFree;
   const { statusOf } = await import('../figma-audit/services.mjs'), { samePath } = await import('../shared/real-path.mjs');
-  for (const t0 = Date.now(); ; await sleep(poll)) {
-    if (exited != null) { await stop(); throw new Error(`the service exited (${exited}) before it answered${log ? `: see ${log}` : ''}`); }
-    try { const st = await statusOf({ port }); if (st && st.data && samePath(st.data, auditDir)) return { port, stop }; } catch { /* not up yet */ }
-    if (Date.now() - t0 >= timeout) { await stop(); throw new Error(`the service on port ${port} did not answer in ${timeout / 1000} s${log ? `: see ${log}` : ''}`); }
+  const ask = status || ((port) => statusOf({ port }));
+  const lost = [];
+  for (const port of ports.filter((p) => !claimed.has(Number(p)))) {
+    if (lost.length >= tries) break;
+    if (!(await isFree(port))) continue;
+    const out = log ? fs.openSync(log, 'a') : 'ignore';
+    const child = spawn(process.execPath, [path.join(HERE, '..', 'figma-audit', 'server.mjs'), '--data', auditDir, '--port', String(port), '--transient'], { stdio: ['ignore', out, out, 'ipc'], env: process.env });
+    let exited = null;
+    child.on('exit', (code, signal) => { exited = code ?? signal ?? 'gone'; });
+    const kill = () => { try { child.kill('SIGTERM'); } catch { /* gone */ } };
+    process.on('exit', kill);
+    const stop = async () => {
+      process.off('exit', kill);
+      if (exited == null) { kill(); for (let i = 0; i < 40 && exited == null; i++) await sleep(125); if (exited == null) try { child.kill('SIGKILL'); } catch { /* gone */ } }
+      if (typeof out === 'number') try { fs.closeSync(out); } catch { /* closed */ }
+    };
+    let why = null;
+    for (const t0 = Date.now(); ; await sleep(poll)) {
+      if (exited != null) { why = `the service on ${port} exited (${exited}) before it answered`; break; }
+      let st = null; try { st = await ask(port); } catch { /* not up yet */ }
+      if (st && st.data && samePath(st.data, auditDir)) {
+        // [::1] is bound just after 127.0.0.1: asked again once that has settled
+        await sleep(settle);
+        try { st = await ask(port); } catch { /* said below */ }
+        if (exited != null) { why = `the service on ${port} exited (${exited})`; break; }
+        if (st && st.loopback6Clash) { why = `[::1]:${port} is another's (${st.loopback6Clash})`; break; }
+        // (the IPC channel left referenced would keep this process alive after its work: the child ends with it anyway)
+        if (child.channel && child.channel.unref) child.channel.unref();
+        if (child.unref) child.unref();
+        return { port, stop };
+      }
+      if (Date.now() - t0 >= timeout) { await stop(); throw new Error(`the service on port ${port} did not answer in ${timeout / 1000} s${log ? `: see ${log}` : ''}`); }
+    }
+    await stop();
+    lost.push(why);
   }
+  throw new Error(`${lost.length ? `${lost.join('; ')}; ` : ''}no other port of ${ports[0]}–${ports.at(-1)} is free and unclaimed (a console MCP per Claude session, a service per project): close a session that holds one${log ? ` (the service's log: ${log})` : ''}`);
+}
+
+/* The ports a run's service must not take: every registered project's, under this run's projects root and the default
+   one (the login item serves the default root's), and every running service's but a test's. A registered service
+   restarting has nothing listening for a few seconds, and a run that took its port then would leave it failing to bind
+   until the run ends. `projects` and `list` are the tests'. */
+export function claimedPorts(projects = req('../snapshot/projects.cjs'), list = null) {
+  const out = new Set();
+  const read = () => { for (const h of projects.homes()) { const w = projects.layout(null, h.name); if (w && !w.error && w.port) out.add(Number(w.port)); } };
+  read();
+  const was = process.env.TOOLKIT_PROJECTS_ROOT;
+  if (was !== undefined) { delete process.env.TOOLKIT_PROJECTS_ROOT; try { read(); } finally { process.env.TOOLKIT_PROJECTS_ROOT = was; } }
+  try { for (const x of (list || (() => []))()) if (x.port && !x.test) out.add(Number(x.port)); } catch { /* no listing: the projects' ports still held */ }
+  return out;
 }
 
 /* --projects … --draw's libraries: each project's draw.scratch and panel, or why one cannot be drawn. targetOf(label) →
@@ -1469,7 +1507,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // the service's own output, kept apart from any project's folder: what it said when a draw went wrong
     const serviceLog = path.join((await import('node:os')).tmpdir(), `eval-draw-service-${process.pid}.log`);
     say(`== the service's log: ${serviceLog}`);
-    process.exit(await drawAll(t.targets, { start: () => startService(t.audit, { log: serviceLog }), files: async (port) => ((await statusOf({ port })).files || []).map((f) => f.fileKey), run: stepRunner(fd), say, extra: keep ? ['--keep-unchanged'] : [] }));
+    const { running } = await import('../figma-audit/services.mjs');
+    process.exit(await drawAll(t.targets, { start: () => startService(t.audit, { log: serviceLog, claimed: claimedPorts(projects, running) }), files: async (port) => ((await statusOf({ port })).files || []).map((f) => f.fileKey), run: stepRunner(fd), say, extra: keep ? ['--keep-unchanged'] : [] }));
   }
   if (all) {
     // no lock here: each measuring leg is its own eval.mjs, which takes it, so it is let go between steps

@@ -580,7 +580,70 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     for (const [k, v] of [['FIGMA_AUDIT_TEST_PORT', was.seam], ['ANTHROPIC_API_KEY', was.key], ['TOOLKIT_PROJECTS_ROOT', was.root]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
   ok('stop(): the run\'s service is gone', svc && !running().some((x) => String(x.port) === String(svc.port)));
+  // (review of 2c0d45e65) the bridge only: no docs site built or published, no record filed, no code audit or Storybook
+  // kept, nothing watched, from what may be a worktree's unlanded code
+  const said = fs.readFileSync(path.join(dir, 'service.log'), 'utf8');
+  ok('a transient service is the bridge only: it says so, and starts no docs site, filing, code audit or Storybook', /transient: the bridge only/.test(said) && !/docs site|code audit|storybook|breaking|consistency/i.test(said), said);
   fs.rmSync(dir, { recursive: true, force: true });
+}
+// (review of 2c0d45e65) the run's service ends with the run however the run ends: killed outright, its service is not
+// left holding a bridge port
+{
+  const { running } = await import('../figma-audit/services.mjs');
+  const { freePort } = await import('../shared/free-port.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-orphan-'));
+  fs.mkdirSync(path.join(dir, 'audit'));
+  const script = path.join(dir, 'run.mjs');
+  fs.writeFileSync(script, `const { startService } = await import(${JSON.stringify(new URL('./eval.mjs', import.meta.url).href)});\nconst s = await startService(${JSON.stringify(path.join(dir, 'audit'))}, { ports: [${await freePort()}] });\nconsole.log('port ' + s.port);\nsetInterval(() => {}, 1000);\n`);
+  const { spawn } = await import('node:child_process');
+  const run = spawn(process.execPath, [script], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, FIGMA_AUDIT_TEST_PORT: '1', ANTHROPIC_API_KEY: '', TOOLKIT_PROJECTS_ROOT: path.join(dir, 'none') } }); // projects-path: none
+  let text = '';
+  run.stdout.on('data', (d) => { text += d; });
+  for (let i = 0; i < 300 && !/port \d+/.test(text); i++) await new Promise((r) => setTimeout(r, 100));
+  const port = (text.match(/port (\d+)/) || [])[1];
+  const up = !!port && running().some((x) => String(x.port) === port);
+  run.kill('SIGKILL');
+  let gone = false;
+  for (let i = 0; i < 100 && !gone; i++) { await new Promise((r) => setTimeout(r, 100)); gone = !running().some((x) => String(x.port) === port); }
+  ok('the run killed outright (SIGKILL), its service exits with it: no orphan holds the port', up && gone, text);
+  if (!gone) for (const x of running().filter((y) => String(y.port) === port)) try { process.kill(x.pid); } catch { /* gone */ }
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+// (review of 2c0d45e65) the port a run's service takes: never one a registered project claims, and one lost in a race
+// (an exit before it answers, as EADDRINUSE does; [::1] held by a console MCP) let go and the next tried
+{
+  const { startService, claimedPorts } = await import('./eval.mjs');
+  const { EventEmitter } = await import('node:events');
+  const audit = path.join(os.tmpdir(), 'eval-start-fake', 'audit');
+  const go = async (plan, o = {}) => {
+    const spawned = [], killed = [];
+    const spawn = (cmd, args, opt) => {
+      const port = +args[args.indexOf('--port') + 1], c = new EventEmitter();
+      spawned.push({ port, stdio: opt.stdio, transient: args.includes('--transient') });
+      c.kill = () => { killed.push(port); setImmediate(() => c.emit('exit', null, 'SIGTERM')); };
+      if (plan[port] === 'exits') setImmediate(() => c.emit('exit', 1, null));
+      return c;
+    };
+    const status = async (port) => (plan[port] === 'exits' ? Promise.reject(new Error('refused')) : { data: audit, loopback6Clash: plan[port] === 'clash' ? '[::1] held by pid 9' : null });
+    let r = null, err = null;
+    try { r = await startService(audit, { ports: [9223, 9224, 9225, 9226], free: async () => true, spawn, status, poll: 1, settle: 1, sleep: (ms) => new Promise((ok) => setTimeout(ok, Math.min(ms, 2))), ...o }); } catch (e) { err = e.message; }
+    return { r, err, spawned, killed };
+  };
+  const a = await go({}, { claimed: new Set([9223, 9224]) });
+  ok('startService: a port a registered project claims is never taken, though nothing listens on it', a.r && a.r.port === 9225 && a.spawned.map((x) => x.port).join() === '9225');
+  ok('startService: the service is started --transient, over an IPC channel, so it ends with the run', a.spawned[0].transient && a.spawned[0].stdio[3] === 'ipc');
+  const b = await go({ 9223: 'exits' });
+  ok('startService: a service that exits before it answers (EADDRINUSE: a console MCP bound it first) is let go, and the next port tried', b.r && b.r.port === 9224 && b.spawned.map((x) => x.port).join() === '9223,9224');
+  const c = await go({ 9223: 'clash' });
+  ok('startService: a service answering with [::1] held by another is stopped, and the next port tried', c.r && c.r.port === 9224 && c.killed.includes(9223));
+  const d = await go({ 9223: 'exits', 9224: 'clash', 9225: 'exits', 9226: 'exits' });
+  ok('startService: at most three ports lost, each said, then refused', !d.r && d.spawned.length === 3 && /9223 exited.*\[::1\]:9224 is another's.*9225 exited.*no other port/.test(d.err), d.err);
+  const root = (env) => (env === 'run' ? [{ name: 'a', port: 9229 }, { name: 'b', port: null }] : [{ name: 'c', port: 9231 }]);
+  const projects = { homes: () => root(process.env.TOOLKIT_PROJECTS_ROOT ? 'run' : 'default').map((x) => ({ name: x.name })), layout: (_, n) => ({ port: [...root('run'), ...root('default')].find((x) => x.name === n).port }) };
+  const wasRoot = process.env.TOOLKIT_PROJECTS_ROOT; process.env.TOOLKIT_PROJECTS_ROOT = '/scratch-root'; // projects-path: none
+  const cl = claimedPorts(projects, () => [{ port: '9227' }, { port: '9300', test: true }]);
+  ok('claimedPorts: the ports the projects claim under the run\'s root and the default one, and every running service\'s but a test\'s; the root put back', [...cl].sort().join() === '9227,9229,9231' && process.env.TOOLKIT_PROJECTS_ROOT === '/scratch-root');
+  if (wasRoot === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = wasRoot;
 }
 // a library whose focus state is two words: its ring is compared, not left, and the self leg's inputs are drawn as it writes them
 {

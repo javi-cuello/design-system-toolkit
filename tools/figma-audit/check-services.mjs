@@ -69,6 +69,18 @@ export function judge(found, wanted, newest) {
 }
 
 /*
+ * A run's service (--transient, eval.mjs --projects … --draw) is left out of the judging while its run lives: the run
+ * stops it. One whose run has gone holds a bridge port for ever, so it is a failure: its parent gone (re-parented to
+ * pid 1; the run starts it over an IPC channel, so it should exit with its parent, and this catches one that did not)
+ * or started more than `maxAge` ago (no draw run lasts that long). `ppidOf` and `now` are the test's.
+ */
+export const strayRuns = (found, { ppidOf, now = Date.now(), maxAge = 6 * 3600e3 }) => found.filter((r) => r.transient && !r.test).flatMap((r) => {
+  const ppid = ppidOf(r.pid), old = r.started instanceof Date && !isNaN(r.started) && now - r.started > maxAge;
+  return ppid === 1 || old ? [`port ${r.port || '?'} serves ${r.data}: a run's service (--transient, pid ${r.pid}) ${ppid === 1 ? 'whose run has ended' : `started over ${maxAge / 3600e3} h ago`}; stop it: kill ${r.pid}`] : [];
+});
+const ppidOf = (pid) => { try { return Number(execFileSync('ps', ['-o', 'ppid=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()) || null; } catch { return null; } };
+
+/*
  * With --heal (bin/land, before queuing), a stale service is asked to restart before it is judged (its route /restart-when-idle: stale-self's now()), and
  * waited for: a dashboard restarts itself once idle, but looks only once a minute and waits out a docs build (about a
  * minute), and stale dashboards failed a land that had nothing to do with them (2026-11-24). What stays a failure is
@@ -143,9 +155,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
 
   // a test's server (its --data in the temp folder) is not a dashboard, whichever session ran it
-  const judged = judge(running().filter((r) => !r.test && !r.transient), wanted, newest);
+  const all = running();
+  const judged = judge(all.filter((r) => !r.test && !r.transient), wanted, newest);
   const { seen, found } = judged;
-  let bad = judged.bad;
+  let bad = judged.bad.concat(strayRuns(all, { ppidOf }));
   // --heal (bin/land, before queuing, outside the lock) restarts what it can first; bin/check only judges
   let held = [];
   if (judged.stale.length && process.argv.includes('--heal')) {

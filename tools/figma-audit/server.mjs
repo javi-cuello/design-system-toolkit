@@ -21,8 +21,8 @@
 //   node server.mjs --data <project home>/audit [--port 9231]
 //   node server.mjs --data <a>/audit --port 9231 --data <b>/audit --port 9232
 //
-// Also: --transient, a service a run starts and stops (eval.mjs --projects … --draw), which the dashboards check
-// leaves out (services.mjs); --context <doc> (default: beside the audit folder), --key-file <path>
+// Also: --transient, a service a run starts and stops (eval.mjs --projects … --draw): the bridge only (TRANSIENT
+// below); --context <doc> (default: beside the audit folder), --key-file <path>
 // (default ~/.figma-dashboard-key; ANTHROPIC_API_KEY wins), and --scanner,
 // --foundations, --validator, --links, --pairing for a skill installed outside
 // this repo (README, Reference).
@@ -117,6 +117,13 @@ if (process.send) process.on("disconnect", () => process.exit(0));
  * without a restart.
  */
 const ALL = args.includes("--all");
+/*
+ * `--transient`: a service a run starts for its drawing and stops after (eval.mjs --projects … --draw), possibly from a
+ * worktree's unlanded code. It is the bridge and nothing else: no docs site built or published, no record written by
+ * the breaking-change, consistency or library filing, no code audit or Storybook kept current, nothing watched. The
+ * dashboards check leaves it out while its parent lives (services.mjs, check-services.mjs).
+ */
+const TRANSIENT = args.includes("--transient");
 const discover = () => {
   const found = [], taken = new Map();
   for (const h of contract.homes()) {
@@ -1438,11 +1445,12 @@ server6.on("listening", () => {
   if (loopback6Clash) console.log(`[::1]:${PORT} came free and is held now`);
   loopback6Clash = null;
 });
-const selfRestart = restartWhenStale(boundBy(HERE), { servers: [server, server6], busy: () => pending.size > 0 || plugged() });
+// (a transient service is never restarted onto new files: nothing would start it again, and its run would lose its bridge)
+const selfRestart = restartWhenStale(boundBy(HERE), { servers: [server, server6], busy: () => pending.size > 0 || plugged(), ...(TRANSIENT && { supervised: false }) });
 server.listen(PORT, "127.0.0.1", () => {
   // [::1] once 127.0.0.1 is held: an older copy of this service holding both is 127.0.0.1's clash, said there
   server6.listen(PORT, "::1");
-  console.log("figma audit      http://127.0.0.1:" + PORT);
+  console.log("figma audit      http://127.0.0.1:" + PORT + (TRANSIENT ? " (transient: the bridge only, no site, no filing, nothing watched)" : ""));
   console.log("records          " + AUDIT_DIR + (LEGACY ? " (single record: audit.json)" : "/<library>.json"));
   console.log("claude           " + (ANTHROPIC_KEY ? "enabled"
     : RAW_KEY ? "disabled — the key in ~/.figma-dashboard-key is not a valid key"
@@ -1459,7 +1467,7 @@ server.listen(PORT, "127.0.0.1", () => {
  * the cross-process write `inOrder` says it does not cover. Run when the
  * service starts and a moment after the change log settles.
  */
-{
+if (!TRANSIENT) {
   const { watch } = await import("node:fs");
   const breaking = await import("./breaking.mjs");
   const where = contract.layout(null, LABEL);
@@ -1527,7 +1535,7 @@ server.listen(PORT, "127.0.0.1", () => {
  * longer raised closes. Run when the service starts and a moment after the
  * snapshot index settles, which every library snapshot rewrites.
  */
-{
+if (!TRANSIENT) {
   const { watch } = await import("node:fs");
   const where = contract.layout(null, LABEL);
   const P = (where && !where.error && where.paths) || {};
@@ -1578,7 +1586,7 @@ server.listen(PORT, "127.0.0.1", () => {
  * the target `tokens` or `icons`, as a full run: a finding no longer raised
  * closes. Run when the service starts and a moment after the tokens settle.
  */
-{
+if (!TRANSIENT) {
   const { watch } = await import("node:fs");
   const where = contract.layout(null, LABEL);
   const P = (where && !where.error && where.paths) || {};
@@ -1645,7 +1653,7 @@ server.listen(PORT, "127.0.0.1", () => {
  * The code audit keeps itself current: re-run when the snapshot, the parity
  * map or the code it builds from changes (tools/parity/watch.mjs).
  */
-{
+if (!TRANSIENT) {
   const { watchCodeAudit } = await import(pathToFileURL(join(HERE, "..", "parity", "watch.mjs")).href);
   try { watchCodeAudit(LABEL, await readContext(), (line) => console.log(`code audit     ${LABEL}: ${line}`)); }
   catch (e) { console.error(`code audit     ${LABEL}: ${e.message}`); }
@@ -1656,7 +1664,7 @@ server.listen(PORT, "127.0.0.1", () => {
  * current: rebuilt when its build inputs change (tools/parity/watch.mjs
  * watchStories); the site below rebuilds when the Storybook's index moves.
  */
-{
+if (!TRANSIENT) {
   const { watchStories } = await import(pathToFileURL(join(HERE, "..", "parity", "watch.mjs")).href);
   try { watchStories(LABEL, (line) => console.log(`storybook      ${LABEL}: ${line}`)); }
   catch (e) { console.error(`storybook      ${LABEL}: ${e.message}`); }
@@ -1680,7 +1688,7 @@ server.listen(PORT, "127.0.0.1", () => {
  *    creates atomically) lets one build run at a time across processes.
  *  - A failed build was never retried: it is, once, after a pause.
  */
-{
+if (!TRANSIENT) {
   const { watch } = await import("node:fs");
   const { spawn } = await import("node:child_process");
   const label = LABEL;
