@@ -41,11 +41,20 @@ import { fileURLToPath } from 'node:url';
 
 const { limited } = createRequire(import.meta.url)('../../../tools/shared/figma-rest.cjs');
 
-/* One call to Figma's REST API. A 429 is sent again after its Retry-After by the toolkit's shared rule
-   (tools/shared/figma-rest.cjs), and a longer or unreadable one is said; a POST refused with 429 was not taken, so
+/* One call to Figma's REST API. A 429 is judged by the toolkit's shared rule (tools/shared/figma-rest.cjs) on a tight
+   budget, as this runs at the start of an interactive run: sent again once, after a Retry-After of 60 s or less, the
+   wait said on stderr first; a longer or unreadable one is said at once. A POST refused with 429 was not taken, so
    sending it again posts it once. */
-export const send = (path, as, init = {}, { fetch: f = globalThis.fetch, sleep } = {}) =>
-  limited(() => f(`https://api.figma.com/v1/${path}`, { ...init, headers: { 'X-Figma-Token': as, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(30000) }), { what: path.split('?')[0], sleep });
+const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+export const send = (path, as, init = {}, { fetch: f = globalThis.fetch, sleep = nap, say = (s) => console.error(s) } = {}) =>
+  limited(() => f(`https://api.figma.com/v1/${path}`, { ...init, headers: { 'X-Figma-Token': as, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(30000) }), {
+    tries: 1, longest: 60, what: path.split('?')[0],
+    sleep: (ms) => { say(`figma-feedback: Figma rate-limited ${path.split('?')[0]}; waiting ${Math.round(ms / 1000)} s`); return sleep(ms); },
+  });
+/* `send`, where `soft` reads a refusal (a missing scope) or a failed connection as null; a 429 is not a refusal, so it
+   is thrown, never reported as a missing scope. */
+export const reach = (path, as, init = {}, soft = false, opts) =>
+  send(path, as, init, opts).then((r) => (soft && !r.ok ? null : r), (e) => { if (soft && e.status !== 429) return null; throw e; });
 
 export const CLAUDE = /^From Claude:/;
 export const AREAS = ['ux', 'interaction', 'visual', 'content', 'accessibility'];
@@ -100,8 +109,8 @@ if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } ca
   const token = tokenFor();
   if (!token && !own) { console.error('figma-feedback: no Figma token (bin/set-key figma)'); process.exit(2); }
   const call = async (path, as, init = {}, soft = false) => {
-    const r = await send(path, as, init).catch((e) => { if (soft) return null; throw e; });
-    if (!r || (!r.ok && soft)) return null;
+    const r = await reach(path, as, init, soft);
+    if (!r) return null;
     if (!r.ok) {
       const hint = as === own ? 'a 403 or 404 is the figma-claude account without access to the file, or its key without file_comments scopes' : 'a 403 is a token without file_comments scopes';
       console.error(`figma-feedback: ${r.status} ${(await r.text()).slice(0, 200)} (${hint})`); process.exit(1);

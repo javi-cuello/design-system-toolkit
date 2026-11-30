@@ -3,7 +3,7 @@
 // Run: node --test skills/figma-prototype/tests/test-feedback.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openThreads, kinds, send } from '../scripts/figma-feedback.mjs';
+import { openThreads, kinds, send, reach } from '../scripts/figma-feedback.mjs';
 
 const c = (id, message, at, more = {}) => ({ id, message, created_at: at, user: { handle: 'Javi' }, resolved_at: null, client_meta: { node_id: '74:62150', node_offset: { x: 1, y: 1 } }, ...more });
 
@@ -58,12 +58,25 @@ test('kinds counts the log by area and by level, largest first, and lists every 
   assert.deepEqual(kinds([]).notes, {});
 });
 
-test('a call Figma rate-limits is sent again after its Retry-After, by the shared rule, and one asking hours is said', async () => {
-  const sent = [], naps = [];
+test('a call Figma rate-limits is sent again once after a Retry-After of a minute or less, said first; longer is said at once', async () => {
+  const sent = [], naps = [], said = [];
   const f = async (url, init) => { sent.push([url, init.method, init.headers['X-Figma-Token']]); return sent.length === 1 ? { status: 429, headers: { get: (k) => (k === 'retry-after' ? '2' : null) } } : { status: 200, ok: true }; };
-  const r = await send('files/K/comments', 'tok', { method: 'POST', body: '{}' }, { fetch: f, sleep: async (ms) => { naps.push(ms); } });
+  const r = await send('files/K/comments', 'tok', { method: 'POST', body: '{}' }, { fetch: f, sleep: async (ms) => { naps.push(ms); }, say: (s) => said.push(s) });
   assert.equal(r.status, 200);
   assert.deepEqual(naps, [2500]);
-  assert.deepEqual(sent.map(([u, m, t]) => [u, m, t]), [['https://api.figma.com/v1/files/K/comments', 'POST', 'tok'], ['https://api.figma.com/v1/files/K/comments', 'POST', 'tok']]);
-  await assert.rejects(send('files/K/comments', 'tok', {}, { fetch: async () => ({ status: 429, headers: { get: (k) => (k === 'retry-after' ? '7200' : null) } }), sleep: async () => {} }), /429 reading files\/K\/comments: rate limited; Figma asks for 2 h/);
+  assert.deepEqual(said, ['figma-feedback: Figma rate-limited files/K/comments; waiting 3 s'], 'the wait said before it is taken');
+  assert.deepEqual(sent, [['https://api.figma.com/v1/files/K/comments', 'POST', 'tok'], ['https://api.figma.com/v1/files/K/comments', 'POST', 'tok']]);
+  const quiet = { sleep: async () => {}, say: () => {} };
+  await assert.rejects(send('files/K/comments', 'tok', {}, { fetch: async () => ({ status: 429, headers: { get: (k) => (k === 'retry-after' ? '61' : null) } }), ...quiet }), /429 reading files\/K\/comments: rate limited; Figma asks for 2 min/);
+  let n = 0;
+  await assert.rejects(send('me', 'tok', {}, { fetch: async () => { n++; return { status: 429, headers: { get: (k) => (k === 'retry-after' ? '1' : null) } }; }, ...quiet }), /still after 1 wait$/);
+  assert.equal(n, 2, 'one retry');
+});
+
+test('soft: a refusal is null, read as a missing scope; a 429 is thrown, never read as one', async () => {
+  const quiet = { sleep: async () => {}, say: () => {} };
+  assert.equal(await reach('me', 'tok', {}, true, { fetch: async () => ({ status: 403, ok: false }), ...quiet }), null);
+  assert.equal(await reach('me', 'tok', {}, true, { fetch: async () => { throw new Error('down'); }, ...quiet }), null);
+  await assert.rejects(reach('me', 'tok', {}, true, { fetch: async () => ({ status: 429, headers: { get: () => null } }), ...quiet }), /429 reading me: rate limited/);
+  assert.equal((await reach('me', 'tok', {}, false, { fetch: async () => ({ status: 403, ok: false }), ...quiet })).status, 403, 'not soft: the refusal returned for the caller to say');
 });

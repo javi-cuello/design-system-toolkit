@@ -36,7 +36,7 @@ async function limited(send, { tries = 3, longest = 120, sleep = wait, what = ''
     if (r.body && typeof r.body.cancel === 'function') await r.body.cancel().catch(() => {});
     const ms = pause(r, { longest, what });
     if (ms instanceof Error) throw ms;
-    if (i >= tries) throw refused(what, `still after ${tries} waits`);
+    if (i >= tries) throw refused(what, `still after ${tries} wait${tries === 1 ? '' : 's'}`);
     await sleep(ms);
   }
 }
