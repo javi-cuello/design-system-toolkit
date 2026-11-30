@@ -208,11 +208,14 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (!n.textStyle && n.textDecoration) e.textDecoration = n.textDecoration.toLowerCase();
     // the same for a literal text, only where the snapshot records its size (0.82.0 on), so an older snapshot's contract
     // stays as stored, and a mixed text, which records none, as it was (the line height is the typography's; the
-    // spacing between paragraphs and list items only where the words hold more than one line, as it draws nothing else)
+    // spacing between paragraphs and list items whatever the sample's lines: it is the text's, which words typed into it
+    // later draw, and a drawing that leaves it out on a one-line sample is not the file (2026-11-30: a label's 8 and a
+    // message's 12 read back as none). On words of one paragraph it draws nothing in a page: eval's COMPLEMENT
+    // one-paragraph-spacing, rules.mjs oneParagraph)
     if (VALUES && n.textStyle === 'literal' && typeof n.fontSize === 'number') {
       const ls = spacingFromFigma(n.letterSpacing, n.fontSize);
       if (ls !== undefined) e.letterSpacing = ls;
-      if (typeof n.text === 'string' && n.text.includes('\n')) for (const k of ['paragraphSpacing', 'listSpacing']) if (n[k] != null) e[k] = n[k];
+      for (const k of ['paragraphSpacing', 'listSpacing']) if (n[k] != null) e[k] = n[k];
       if (n.textCase) e.textCase = n.textCase.toLowerCase();
       if (n.textDecoration) e.textDecoration = n.textDecoration.toLowerCase();
     }

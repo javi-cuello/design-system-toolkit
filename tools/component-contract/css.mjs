@@ -22,7 +22,7 @@
 
 const SIDES = ['top', 'end', 'bottom', 'start'];
 import { shadowOrder } from '../parity/values.mjs';
-import { alignToCss, centreOffset, share, negative, pullProp, fillCss, gradientCss, rawColour as raw, smoothingToCss, pathsToCss, pathsToMask, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED } from './rules.mjs';
+import { alignToCss, centreOffset, share, negative, pullProp, fillCss, gradientCss, rawColour as raw, smoothingToCss, pathsToCss, pathsToMask, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign',
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
@@ -328,6 +328,9 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
     const w = take(k), d = w && textToCss(rows, w);
     if (d) put(d[0], d[1]); else if (w) unread.push(`${k} (${w}: no CSS writes it)`);
   }
+  // spacing between paragraphs on words that are one paragraph draws nothing: taken, nothing written (rules.mjs
+  // oneParagraph); on words of several, no CSS spaces one element's lines, so it stays said unwritten
+  if (oneParagraph(e)) for (const k of PARAGRAPH_SPACING) take(k);
   if (own) for (const [p, v] of UNSAID) if (!decls.some(([q]) => q === p)) put(p, v);
   const align = take('textAlign');
   if (align && align !== 'start') put('text-align', align);

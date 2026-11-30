@@ -363,8 +363,10 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     && JSON.stringify(w({ ...before, textStyle: 'mixed' })) === '{"kind":"text","parent":"root","typography":"mixed","content":"Hi\\nyou","order":0}'
     && JSON.stringify(w(before)) === '{"kind":"text","parent":"root","letterSpacing":"0.16","lineHeight":"16","paragraphSpacing":8,"listSpacing":8,"textCase":"upper","textDecoration":"underline","content":"Hi\\nyou","order":0}');
   const now = w({ ...before, text: 'Hi', textStyle: 'literal', fontSize: 12, fontFamily: 'Inter', fontStyle: 'Regular' });
-  ok('a literal text whose size is recorded keeps its spacing, case and decoration; its line height is its typography\'s; paragraph spacing in one line of words draws nothing',
-    now.typography === 'literal 12/16 regular Inter' && now.letterSpacing === 0.16 && now.textCase === 'upper' && now.textDecoration === 'underline' && now.lineHeight === undefined && now.paragraphSpacing === undefined && now.listSpacing === undefined);
+  // (2026-11-30: its paragraph and list spacing whatever the sample's lines, the text's own, which a drawing that left
+  // it out on a one-line label read back as none)
+  ok('a literal text whose size is recorded keeps its spacing, case and decoration, its paragraph and list spacing in one line of words too; its line height is its typography\'s',
+    now.typography === 'literal 12/16 regular Inter' && now.letterSpacing === 0.16 && now.textCase === 'upper' && now.textDecoration === 'underline' && now.lineHeight === undefined && now.paragraphSpacing === 8 && now.listSpacing === 8);
   const sized = w({ textStyle: 'literal', fontSize: 12, fontFamily: 'Inter', fontStyle: 'Semi Bold', lineHeight: '150%', letterSpacing: '2%' });
   ok('…with its size and face recorded, its typography is its values, size/line height weight in px and its family; a share of that size for letter spacing its px', sized.typography === 'literal 12/18 semibold Inter' && sized.letterSpacing === 0.24 && sized.lineHeight === undefined, JSON.stringify(sized));
   ok('…an Auto line height is the font\'s own, 0, as code reads normal; an italic says so', w({ textStyle: 'literal', fontSize: 14, fontFamily: 'Inter', fontStyle: 'Regular', lineHeight: 'auto' }).typography === 'literal 14/0 regular Inter'

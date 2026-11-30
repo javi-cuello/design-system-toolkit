@@ -59,6 +59,7 @@ import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
 import { roundTrip, drawSettings, restKey, unansweredOf } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
+import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
 import { partsOf, unexposed, pointerWords, swapKeysOf } from './to-markup.mjs';
 import { expand, variantDefaults, foreignOpened, placedOf } from './layers.mjs';
@@ -541,10 +542,16 @@ export const COMPLEMENT = [
   // draws a vector with no path, and names it a line where the design draws Figma's LINE (asShape): a graphic left with
   // no shape, or a line, no path and no glyph, one box to CSS either way
   { rule: 'design-shape', field: 'shape', legs: ['self', 'second'], holds: (e) => e.kind === 'graphic' && (!e.shape || e.shape === 'line') && !e.paths && !e.icon },
+  // spacing between paragraphs on a text whose words are one paragraph (rules.mjs oneParagraph), taken from the design
+  // (from-code one-paragraph-spacing): it draws nothing in the self page (no CSS spaces one element's lines; p + p needs a
+  // second paragraph); on the browser leg a guess, as every complement there (REFERENCE, "Strictly the same")
+  ...PARAGRAPH_SPACING.map((field) => ({ rule: 'one-paragraph-spacing', field, legs: ['self', 'second'], holds: oneParagraph })),
 ];
 // (the part a path names, by the contract's exact keys: its id, and the part as it stands in the base anatomy, in every
 // variant's additions, and with every variant's set of its fields over each of those; null where no key is the id)
 function partAt(c, at, field) {
+  // (a variant's addition or set of the field is the same part's: `variants.<n>.add.<id>.<field>`, `variants.<n>.set.<id>.<field>`)
+  at = at.replace(/^variants\.\d+\.(add|set)\./, 'anatomy.');
   const pre = 'anatomy.', post = `.${field}`;
   if (!c || !at.startsWith(pre) || !at.endsWith(post)) return null;
   const id = at.slice(pre.length, -post.length), adds = (c.variants || []).map((v) => (v.add || {})[id]).filter(Boolean);
@@ -590,7 +597,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved].map(String) });

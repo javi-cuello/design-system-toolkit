@@ -31,6 +31,13 @@ import { GLYPH_WORDS, GLYPH_BOX, glyphOnly } from './layers.mjs';
    root has one (from-code readCleared). */
 export const CLEARED = 'none';
 
+/* A text's spacing between its paragraphs and list items (contract `paragraphSpacing`, `listSpacing`), and whether its
+   words are one paragraph: words it states (no `{prop}` placeholder, whose sample is the prop's) with no line break.
+   There the spacing draws nothing in Figma or any page: no CSS spaces the lines of one element, and markup that sets
+   p + p needs a second paragraph. eval.mjs COMPLEMENT holds a reading's copy of it there; from-code takes it so. */
+export const PARAGRAPH_SPACING = ['paragraphSpacing', 'listSpacing'];
+export const oneParagraph = (e) => !!e && e.kind === 'text' && typeof e.content === 'string' && !/^\{.+\}$/.test(e.content) && !/[\n\u2028\u2029]/.test(e.content);
+
 /* Unclipped: an instance, or a layer kept inside one, that does not clip where its component's root (or part) does says
    `overflow: visible` (derive's cleared; Figma's clipsContent overridden off). The contract says a clip as `hidden`
    and its absence as nothing, so only where a component's clip would otherwise reach it. Figma: clipsContent false

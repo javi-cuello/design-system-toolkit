@@ -50,7 +50,7 @@ import { camel, argId, sentence, partName, kebab, swapsOf, swapIn } from './laye
 import { ringOf, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY } from './to-code.mjs';
 import { swapKeysOf } from './to-markup.mjs';
 import { inWordsOf } from './to-figma.mjs';
-import { sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, autoResizeOf, growsDown, writtenNowrap, styleFromCss, linesFromCss, LINES_CSS, fillsFromCss, smoothingFromCss, pathsOfBox, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED } from './rules.mjs';
+import { sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, autoResizeOf, growsDown, writtenNowrap, styleFromCss, linesFromCss, LINES_CSS, fillsFromCss, smoothingFromCss, pathsOfBox, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
 // what a placement is read from: the element's own position, insets and shift
@@ -4772,6 +4772,26 @@ async function main() {
       for (const [id, e] of Object.entries(fromCode.anatomy)) {
         const fe = figmaContract.anatomy[id];
         if (e.kind === 'text' && fe && fe.kind === 'text' && fe.textAlign && e.textAlign !== fe.textAlign && (e.width == null || e.width === 'hug')) e.textAlign = fe.textAlign;
+      }
+      });
+      // spacing between paragraphs on words that are one paragraph draws nothing in any page (rules.mjs oneParagraph): the
+      // design's, as it renders the same (eval.mjs COMPLEMENT, witnessed there)
+      // (each part where it stands: the base anatomy, a variant's additions, and a variant's set of the field, the design's
+      // variant of the same props, its part held one paragraph there)
+      A.take('one-paragraph-spacing', fromCode, () => {
+      const one = (e, fe) => { if (oneParagraph(e) && oneParagraph(fe)) for (const k of PARAGRAPH_SPACING) if (fe[k] != null && e[k] == null) e[k] = fe[k]; };
+      for (const [id, e] of Object.entries(fromCode.anatomy)) one(e, figmaContract.anatomy[id]);
+      const whenKey = (w) => JSON.stringify(Object.entries(w || {}).sort(([a], [b]) => byCodePoint(a, b)));
+      for (const v of fromCode.variants || []) {
+        const fv = (figmaContract.variants || []).find((x) => whenKey(x.when) === whenKey(v.when)) || {};
+        for (const [id, e] of Object.entries(v.add || {})) one(e, (fv.add || {})[id] || figmaContract.anatomy[id]);
+        for (const [k, x] of Object.entries(fv.set || {})) {
+          const m = /^(.+)\.(paragraphSpacing|listSpacing)$/.exec(k), id = m && m[1];
+          if (!m || (v.set && k in v.set)) continue;
+          const e = (v.add || {})[id] || fromCode.anatomy[id], fe = (fv.add || {})[id] || figmaContract.anatomy[id];
+          const words = (c, set) => (c && set && `${id}.content` in set ? { ...c, content: set[`${id}.content`] } : c);
+          if (oneParagraph(words(e, v.set)) && oneParagraph(words(fe, fv.set))) v.set = { ...(v.set || {}), [k]: x };
+        }
       }
       });
       // the design's name for the component, not the code folder's (Board card, not Board-card)

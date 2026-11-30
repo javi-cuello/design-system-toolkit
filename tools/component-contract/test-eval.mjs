@@ -1128,11 +1128,21 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     said.some((l) => /^lib self: 2 of 2 the same; strictly 1 \(1 assisted by joined-names\); not scored: 1 complement field, 2 input echoes;/.test(l)), said);
   // each complement entry's witness, by its rule and field: two contracts differing only in that field (checked here,
   // so a witness cannot vary another), drawn by the self page's renderer, give identical markup, sheet and mapping
+  const words = (x) => ({ contract: 1, component: 'Words', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } } }, label: { kind: 'text', parent: 'root', typography: 'literal 12/16 regular Inter', content: 'Label', ...x } }, variants: [] });
+  ok('classes: a one-paragraph text\'s spacing taken from the design is the complement on the self and second legs, a guess on the browser leg; on words of two paragraphs, a placeholder\'s words, or another field, a guess',
+    assistClass('one-paragraph-spacing', 'anatomy.label.paragraphSpacing', words({ paragraphSpacing: 8 }), 'browser') === 'guess'
+    && ['self', 'second'].every((leg) => assistClass('one-paragraph-spacing', 'anatomy.label.paragraphSpacing', words({ paragraphSpacing: 8 }), leg) === 'complement' && assistClass('one-paragraph-spacing', 'anatomy.label.listSpacing', words({ listSpacing: 8 }), leg) === 'complement')
+    && assistClass('one-paragraph-spacing', 'anatomy.label.paragraphSpacing', words({ content: 'a\nb' }), 'self') === 'guess' && assistClass('one-paragraph-spacing', 'anatomy.label.paragraphSpacing', words({ content: '{label}' }), 'self') === 'guess'
+    && assistClass('one-paragraph-spacing', 'variants.0.set.label.paragraphSpacing', withSet(words({}), { 'label.paragraphSpacing': 8 }), 'self') === 'complement'
+    && assistClass('one-paragraph-spacing', 'variants.0.add.label.listSpacing', { ...words({}), variants: [{ when: { tone: 'b' }, add: { label: { kind: 'text', parent: 'root', content: 'Hi', listSpacing: 8 } } }] }, 'second') === 'complement'
+    && assistClass('one-paragraph-spacing', 'anatomy.label.paragraphSpacing', withSet(words({}), { 'label.content': 'a\nb' }), 'self') === 'guess' && assistClass('one-paragraph-spacing', 'anatomy.label.letterSpacing', words({}), 'self') === 'guess');
   const draw = (c) => { const d = selfDrawn(c, { library: { [c.component]: c }, mains: () => null, settings: {} }); return [d.markup, d.sheet, JSON.stringify(d.mapping)]; };
   const { changedPaths } = await import('./from-code.mjs');
   const WITNESSES = {
     // a rectangle and a pathless vector draw the same page (and the control: an ellipse would not)
     'design-shape shape': () => (isDeepStrictEqual(draw(rect), draw(vec)) && draw(rect)[1] !== draw(bar('ellipse'))[1] ? [rect, vec] : null),
+    // (2026-11-30) a one-paragraph text drawn with and without its spacing between paragraphs, the same page
+    ...Object.fromEntries(['paragraphSpacing', 'listSpacing'].map((f) => [`one-paragraph-spacing ${f}`, () => { const [a, b] = [words({ [f]: 8 }), words({})]; return isDeepStrictEqual(draw(a), draw(b)) && !isDeepStrictEqual(draw(words({ [f]: 8, content: 'a\nb' })), draw(words({ content: 'a\nb' }))) ? [a, b] : null; }])),
   };
   // (a line, Figma's LINE, draws the same sheet, element and React markup as the box with no shape: the line's own
   // witness, under the same entry, as asShape names a rectangle a line where the design draws one)

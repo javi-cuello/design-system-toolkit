@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys } from './to-figma.mjs';
+import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, textVarsOf } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 let n = 0;
@@ -1559,4 +1559,83 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const flat = JSON.parse(JSON.stringify(offSpec)); for (const v of flat.variants) { v.layout = 'NONE'; delete v.pad; delete v.gap; delete v.align; }
   const pn = plan(derive(flat));
   ok('…and one in a parent no auto layout places is said in the plan\'s notes too', pn.unplaced.length === 1 && /^group at .*placeUnrecorded/.test(pn.unplaced[0]), JSON.stringify(pn.unplaced)); }
+
+// 2026-11-30: a text's typography as the library sets it. A label with no style binds its family to a variable on the
+// layer (read back with no binding, every variant), and a placed cell's text takes another style than its main's
+// (read back in the main's). The variable's field is the one its scopes name, never guessed from its name
+{ const tokens = { collections: {
+    Type: { scopes: { 'Font Family/Heading': ['FONT_FAMILY'], 'Font Any': ['ALL_SCOPES'], 'Size/two': ['FONT_SIZE', 'LINE_HEIGHT'], 'Size/unkeyed': ['FONT_SIZE'] }, keys: { 'Font Family/Heading': 'k-ff', 'Font Any': 'k-any' } },
+    Colour: { scopes: { 'Ink/fg': ['TEXT_FILL'], 'Ink/line': ['ALL_SCOPES'], 'Shade/x': ['TEXT_FILL'] }, keys: { 'Ink/fg': 'k-ink' } } } };
+  const text = (e) => plan({ contract: 1, component: 'T', props: {}, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root', ...e } }, variants: [] });
+  const tv = textVarsOf(text({ typography: 'literal 11/16 bold Brand Sans', color: 'Ink/fg', border: { color: 'Ink/line' }, collections: { 'Font Family/Heading': 'Type', 'Font Any': 'Type', 'Size/two': 'Type', 'Shade/x': 'Colour', 'Ink/fg': 'Colour', 'Ink/line': 'Colour', 'Gone/x': 'Nowhere' } }), tokens);
+  ok('a literal text\'s typography variables: each on the one text field its scopes name, keyed in the collection the layer names; several, all or no text scopes, no field (said); its own colours and an unknown collection left out',
+    JSON.stringify(tv) === JSON.stringify({ 'Font Family/Heading': { field: 'fontFamily', key: 'k-ff', collection: 'Type' }, 'Font Any': { field: null, key: 'k-any', collection: 'Type' }, 'Size/two': { field: null, key: null, collection: 'Type' }, 'Shade/x': { field: null, key: null, collection: 'Colour' } }), JSON.stringify(tv));
+  ok('…a styled text takes them from its style: none', JSON.stringify(textVarsOf(text({ typography: 'Body/S', collections: { 'Font Family/Heading': 'Type' } }), tokens)) === '{}');
+  // the drawing, against a stand-in for Figma deep enough to draw one variant: what it binds and which styles it sets
+  const log = [], pd = { 'to-figma-running': '1' };
+  let ids = 0;
+  const mk = (type, extra = {}) => {
+    const t = { type, id: `n${++ids}`, name: '', children: [], parent: null, boundVariables: {}, fills: [], strokes: [], effects: [], textStyleId: '', fontName: { family: 'Inter', style: 'Regular' }, characters: '', layoutMode: 'NONE', width: 10, height: 10, componentProperties: {}, componentPropertyDefinitions: {}, variantProperties: {}, ...extra,
+      appendChild(c) { c.parent = this; this.children.push(c); }, insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); }, resize(w, h) { this.width = w; this.height = h; },
+      setBoundVariable(f, v) { log.push(`bind ${this.name}.${f} ${v.key}`); }, async setTextStyleIdAsync(id) { log.push(`style ${this.name} ${id}`); this.textStyleId = id; }, remove() {},
+      getPluginData: () => '', setPluginData() {}, findAll: () => [], findAllWithCriteria: () => [], findOne: () => null, getRangeAllFontNames() { return [this.fontName]; } };
+    // (any other call a drawing makes on a node, a no-op)
+    return new Proxy(t, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : undefined) });
+  };
+  const main = mk('COMPONENT', { name: 'Cell', key: 'k-cell' });
+  let mainStyle = 'S:k-main';
+  main.createInstance = () => { const i = mk('INSTANCE', { name: 'Cell' }); i.getMainComponentAsync = async () => main; i.appendChild(mk('TEXT', { name: 'Text', textStyleId: mainStyle })); return i; };
+  // (the main's style, and a lent copy of the cell's style under another id)
+  const named = { 'S:k-main': { id: 'S:k-main', name: 'Body/M' }, 'S:lent': { id: 'S:lent', name: 'Body/S' } };
+  const saved = globalThis.figma;
+  globalThis.figma = { root: { children: [], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { pd[k] = v; } }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
+    createText: () => mk('TEXT'), createComponent: () => mk('COMPONENT'), createFrame: () => mk('FRAME'), combineAsVariants: (cs) => { const s = mk('COMPONENT_SET'); cs.forEach((c) => s.appendChild(c)); return s; },
+    loadFontAsync: async () => {}, listAvailableFontsAsync: async () => [{ fontName: { family: 'Brand Sans', style: 'Bold' } }], getStyleByIdAsync: async (id) => named[id] || null,
+    importStyleByKeyAsync: async (k) => ({ id: `S:${k}`, key: k, name: k, fontName: { family: 'Inter', style: 'Regular' } }),
+    importComponentByKeyAsync: async () => main, importComponentSetByKeyAsync: async () => { throw new Error('a component, not a set'); },
+    variables: { importVariableByKeyAsync: async (k) => ({ id: `V:${k}`, key: k, name: k }), getVariableByIdAsync: async () => null, setBoundVariableForPaint: (p) => p, createVariableAlias: () => ({}) } };
+  // (ownFile: the drawing in the library's own file, its component Tag binding these variables on its own layers, two of
+  // one name in two collections both called Type)
+  const twins = { 'V:a': { id: 'V:a', key: 'k-a', name: 'Font Family/Heading', variableCollectionId: 'C:1' }, 'V:b': { id: 'V:b', key: 'k-b', name: 'Font Family/Heading', variableCollectionId: 'C:2' } };
+  const ownFile = (on) => {
+    const own = { type: 'COMPONENT_SET', name: 'Tag', parent: { type: 'PAGE', getPluginData: () => '' }, boundVariables: {}, fills: [], strokes: [],
+      findAll: () => Object.keys(twins).map((id) => ({ type: 'TEXT', parent: own, boundVariables: { fontFamily: { type: 'VARIABLE_ALIAS', id } }, fills: [], strokes: [] })) };
+    Object.assign(figma.root, { findAllWithCriteria: () => (on ? [own] : []) });
+    Object.assign(figma, { getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [] });
+    Object.assign(figma.variables, { getLocalVariablesAsync: async () => [], getVariableByIdAsync: async (id) => twins[id] || null, getVariableCollectionByIdAsync: async () => ({ name: 'Type', modes: [] }) });
+  };
+  const drawn = async (cellStyle, { vars = {}, label = {}, textVars = true, gap = 0, own = false, tv = (x) => x } = {}) => {
+    log.length = 0;
+    ownFile(own);
+    const c = { contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap, padding: { top: 0, end: 0, bottom: 0, start: 0 } } },
+      label: { kind: 'text', parent: 'root', name: 'Label', typography: 'literal 11/16 bold Brand Sans', collections: { 'Font Family/Heading': 'Type', 'Ink/fg': 'Colour' }, color: 'Ink/fg', content: 'Hi', order: 0, ...label },
+      cell: { kind: 'instance', parent: 'root', component: 'Cell', key: 'k-cell', order: 1 }, 'cell/text': { kind: 'text', parent: 'cell', name: 'Text', typography: cellStyle, content: '{x}' } }, variants: [] };
+    const out = await run('const __token = 1;\n' + pluginCode(c, { vars: { 'Ink/fg': 'k-ink', ...vars }, ...(own && { ownFile: true }), ...(textVars && { textVars: tv(textVarsOf(plan(c), tokens)) }), styles: { 'Body/S': 'k-body', 'Body/M': 'k-main' }, variants: { Cell: { Cell: 'k-cell' } } }));
+    return [...log, ...out.missing];
+  };
+  try {
+    const set = await drawn('Body/S');
+    ok('the drawing binds a literal text\'s family variable on the layer, and sets a placed text\'s own style over its main\'s', set.some((x) => /^bind .*\.fontFamily k-ff$/.test(x)) && set.includes('style Text S:k-body'), set);
+    const same = await drawn('Body/M');
+    ok('…a placed text already in the style the design names keeps it: no override set', !same.some((x) => /^style Text/.test(x)), same);
+    mainStyle = 'S:lent';
+    const lent = await drawn('Body/S');
+    mainStyle = 'S:k-main';
+    ok('…the placed text\'s style held by name too: a lent copy of the named style under another id is kept, nothing said', !lent.some((x) => /^style Text|Body\/S/.test(x)), lent);
+    const literal = await drawn('literal 12/16 regular Inter');
+    ok('…the design\'s own values on a placed text whose main is styled are said, not left silently', literal.some((x) => /^Text \(literal 12\/16 regular Inter over its main's style Body\/M/.test(x)), literal);
+    const byName = await drawn('Body/S', { vars: { 'Font Family/Heading': 'k-wrong' }, gap: 'Font Family/Heading' });
+    ok('…a text variable is bound by its own collection\'s key, and the same name bound elsewhere (a gap) by the key the rest of the drawing has for it',
+      byName.some((x) => /^bind .*\.fontFamily k-ff$/.test(x)) && byName.some((x) => /^bind .*\.itemSpacing k-wrong$/.test(x)) && !byName.some((x) => /fontFamily k-wrong/.test(x)), byName);
+    const dropped = await drawn('Body/S', { label: { collections: { 'Font Family/Heading': 'Type', 'Ink/fg': 'Colour', 'Gone/x': 'Nowhere' } } });
+    ok('…a name the layer binds whose collection or scopes the tokens lack is said, its colour not', dropped.some((x) => /^Gone\/x on Label \(its collection or scopes not in the snapshot/.test(x)) && !dropped.some((x) => /^Ink\/fg on/.test(x)), dropped);
+    const twin = await drawn('Body/S', { own: true, tv: (x) => ({ ...x, 'Font Family/Heading': { ...x['Font Family/Heading'], key: null } }) });
+    ok('…in the library\'s own file, two bound of the name in collections of that name and no key to tell them: said, neither taken', twin.some((x) => /^Font Family\/Heading \(of Type: 2 bound here/.test(x)) && !twin.some((x) => /fontFamily/.test(x)), twin);
+    const keyed = await drawn('Body/S', { own: true, tv: (x) => ({ ...x, 'Font Family/Heading': { ...x['Font Family/Heading'], key: 'k-b' } }) });
+    ok('…and the one the key names where it names one', keyed.some((x) => /^bind .*\.fontFamily k-b$/.test(x)), keyed);
+    const unkeyed = await drawn('Body/S', { label: { collections: { 'Size/unkeyed': 'Type', 'Shade/x': 'Colour' } } });
+    ok('…one with no key and none bound in its collection, and one whose scopes name no text field, are each said', unkeyed.some((x) => /^Size\/unkeyed \(of Type: no key/.test(x)) && unkeyed.some((x) => /^Shade\/x \(bound on Label: its scopes name no one text field/.test(x)), unkeyed);
+    const bare = await drawn('Body/S', { textVars: false });
+    ok('…code printed with no text variables handed in says each it leaves unbound, never its colour', bare.some((x) => /^Font Family\/Heading on Label \(no text variables handed in/.test(x)) && !bare.some((x) => /^Ink\/fg on/.test(x)), bare);
+  } finally { globalThis.figma = saved; } }
 console.log(`${n}/${n} passed`);

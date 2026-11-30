@@ -984,7 +984,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     await listing('what its own component takes from other libraries', async () => {
       const want = new Set([K.styles, K.fillStyles, K.icons, K.vars, K.effects, K.sets, ...Object.values(K.variants || {})].flatMap((m) => Object.values(m || {})).concat(K.iconContainer || []).filter((k) => k && !ownKeys.has(k)));
       // each found copy kept as it comes; the lookups stop once every key asked for is found, never at a time
-      const wantNames = new Set([...names, ...Object.values(K.modes || {}).flat().map((m) => m.name)].filter(Boolean));
+      // (and a literal text's typography variables, each found by its own key or collection below: textVar)
+      const wantNames = new Set([...names, ...Object.values(K.modes || {}).flat().map((m) => m.name), ...Object.keys(K.textVars || {})].filter(Boolean));
       // (a name the component does not bind is never found: it keeps the walk going, not the key lookups' waits)
       // (the walk's one bound is its layers: past it the drawing fails, naming it, never binds from the part it reached)
       const LAYERS = 100000, keysDone = () => !want.size, done = () => keysDone() && !wantNames.size;
@@ -1023,6 +1024,19 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     }, false);
   }
   const lib = K.vars || {};
+  // a literal text's typography variable (textVarsOf), in its own map, never the name's key the rest share: the one of
+  // the collection the layer names, by its key, among those the component binds (own file), else imported by its key
+  // (two bound of that name in collections of that name, with no key to tell them apart: said, never the first taken)
+  const textVar = async (name) => {
+    const t = K.textVars[name], cands = [...(boundAll.get(name) || new Map()).values()];
+    const byKey = t.key && cands.find((v) => v.key === t.key);
+    if (byKey) return byKey;
+    const ofCol = [];
+    for (const v of cands) { const c = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId).catch(() => null); if (c && c.name === t.collection) ofCol.push(v); }
+    if (ofCol.length === 1) return ofCol[0];
+    if (!t.key) { missing.add(ofCol.length ? `${name} (of ${t.collection}: ${ofCol.length} bound here in collections of that name, and no key the snapshot holds tells them apart)` : `${name} (of ${t.collection}: no key the snapshot holds, and the component binds none of that collection here)`); return null; }
+    return tried(name, () => own(t.key, () => figma.variables.importVariableByKeyAsync(t.key)));
+  };
   const vars = {};
   // side by side, then once more one at a time for any that went unanswered side by side
   const imp = (n) => (bound.has(n) ? Promise.resolve(bound.get(n)) : own(lib[n], () => figma.variables.importVariableByKeyAsync(lib[n])));
@@ -1036,6 +1050,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     vars[n] = await tried(n, () => imp(n));
     // (one that failed outright is that variable's, not the library's silence)
     silent = vars[n] ? 0 : missing.has(`${n} (no answer)`) ? silent + 1 : 0;
+  }
+  // each text variable found up front too, under the same count of a library not answering
+  const textVars = {};
+  for (const n of Object.keys(K.textVars || {}).filter((x) => K.textVars[x].field)) {
+    if (silent >= 3) { missing.add(`${n} (no answer: the library answered none of the last three)`); textVars[n] = null; continue; }
+    textVars[n] = await textVar(n);
+    silent = textVars[n] ? 0 : missing.has(`${n} (no answer)`) ? silent + 1 : 0;
   }
   // a name the part being drawn binds from a collection it names (`held`, set per part; K.held: `collection\0name` → key,
   // where that collection's variable is another than the one by name): that collection's, the component's own first
@@ -1308,6 +1329,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     else if (e.shadow && typeof e.shadow === 'object' && 'effects' in n) { const fx = effectsOf(e.shadow.layers); if (fx) n.effects = fx; else missing.add('shadow (an effect with no style, a layer of which this drawing cannot paint)'); }
     else if (e.shadow && 'effectStyleId' in n) { if (!effects[e.shadow]) missing.add(`shadow ${e.shadow}`); else if (n.effectStyleId !== effects[e.shadow].id) toEffect.push([n, effects[e.shadow], e.shadow]); }
   };
+  // a placed text's style as it is, each id read once
+  const placedStyles = new Map();
+  const styleNow = (n) => { const id = typeof n.textStyleId === 'string' ? n.textStyleId : ''; if (!id) return null; if (!placedStyles.has(id)) placedStyles.set(id, figma.getStyleByIdAsync(id).catch(() => null)); return placedStyles.get(id); };
   const override = async (n, e) => {
     await layoutOver(n, e);
     if (e.kind === 'instance' && e.component && n.type === 'INSTANCE') { await swapTo(n, e); await withProps(n, e); }
@@ -1315,6 +1339,17 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       await paintIf(n, 'fills', e.color);
       const words = typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : null;
       if (words !== null && n.characters !== words && n.fontName !== figma.mixed) { await tried(`font of ${n.name}`, () => figma.loadFontAsync(n.fontName)); n.characters = words; }
+      // a text style the design sets on the placed text over its main's (a cell's body text in another size): set at the
+      // end with the others, only where the instance's differs; one with no key, or whose font does not load, said
+      // (the instance's style compared by id and by name: a lent copy of the style has another id; a literal typography
+      // over a styled main, the design's own values on the placed text, is not drawn: said)
+      if (typeof e.typography === 'string') {
+        const key = K.styles && K.styles[e.typography], st = key && styles[key], cur = await styleNow(n);
+        if (/^(literal|mixed)\b/.test(e.typography)) { if (cur) missing.add(`${e.name || n.name} (${e.typography} over its main's style ${cur.name}: a placed text's own values are not drawn)`); }
+        else if (cur && ((st && cur.id === st.id) || cur.name === e.typography)) { /* the main's already */ }
+        else if (st && fonts[JSON.stringify(fontOf(st))]) toStyle.push([n, st, e.typography]);
+        else missing.add(e.typography);
+      }
     } else if (e.kind === 'graphic' && n.type === 'VECTOR') await paintIf(n, n.strokes.length && e.background !== P.cleared ? 'strokes' : 'fills', e.background, true);
     else if (e.kind !== 'text') await paintIf(n, 'fills', e.background);
     styleFill(n, e, e.kind === 'text' ? e.color : e.background);
@@ -1408,6 +1443,18 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         if (e.listSpacing != null) n.listSpacing = e.listSpacing;
         if (e.textCase) n.textCase = e.textCase.toUpperCase();
         if (e.textDecoration) n.textDecoration = e.textDecoration.toUpperCase();
+        // its typography variables, bound on the layer where no style gives them (K.textVars: the field each one's scopes
+        // name), over the values just set; one whose field its scopes do not tell, not found, or that Figma refuses, said;
+        // none handed in (code printed without the runner's tokens), each name it binds beside its colours said
+        if (/^literal\b/.test(e.typography || '')) for (const name of Object.keys(e.collections || {})) {
+          const t = K.textVars && K.textVars[name];
+          if (!K.textVars) { if (!names.has(name)) missing.add(`${name} on ${e.name || 'a text'} (no text variables handed in: not bound)`); continue; }
+          if (!t) { if (!names.has(name)) missing.add(`${name} on ${e.name || 'a text'} (its collection or scopes not in the snapshot's tokens: not bound)`); continue; }
+          if (!t.field) { missing.add(`${name} (bound on ${e.name || 'a text'}: its scopes name no one text field)`); continue; }
+          const v = textVars[name];
+          if (!v) continue;
+          try { n.setBoundVariable(t.field, v); } catch (x) { missing.add(`${name} on ${e.name || 'a text'}'s ${t.field} (${x && x.message || x})`); }
+        }
       } else if (e.kind === 'graphic' && container && e.asset) {
         n = (container.children.find((c) => P.sizeAxis && c.name === `${P.sizeAxis}=${e.width}`) || container.defaultVariant).createInstance();
         if (e.asset && K.icons && K.icons[e.asset]) {
@@ -1914,6 +1961,29 @@ export function styleColours(tokenFile, names) {
   const modes = (n) => { const vs = Object.values((tokenFile && tokenFile.collections) || {}).flatMap((col) => Object.values(col.values || {}).filter((m) => m && Object.hasOwn(m, n)).map((m) => m[n])); return vs.length ? vs : [n]; };
   return Object.fromEntries(((tokenFile && tokenFile.paintStyles) || []).filter((x) => names.includes(x.name))
     .map((x) => [x.name, (x.paints || []).map((q) => (q.type === 'SOLID' ? q.color : q.type === 'IMAGE' ? 'IMAGE' : q)).filter((c) => !(typeof c === 'string' && modes(c).every(clear)))]));
+}
+
+/* A text with no style that binds its typography to variables on the layer (a family, a weight: snapshot 0.96.0's
+   `collections`, each name with the collection it came from): each name's field, the one text field its variable's
+   scopes name (tokens `scopes`), its key in that collection and the collection. { name: { field, key, collection } };
+   field null where the scopes name no text field, several, or all (ALL_SCOPES), which the drawing says rather than guess
+   from the name. A
+   name the part paints or strokes with is its colour, bound as one; a styled text takes its variables from its style. */
+const TEXT_SCOPES = { FONT_FAMILY: 'fontFamily', FONT_STYLE: 'fontStyle', FONT_WEIGHT: 'fontWeight', FONT_SIZE: 'fontSize', LINE_HEIGHT: 'lineHeight', LETTER_SPACING: 'letterSpacing', PARAGRAPH_SPACING: 'paragraphSpacing', PARAGRAPH_INDENT: 'paragraphIndent' };
+export function textVarsOf(p, tokenFile) {
+  const cols = (tokenFile && tokenFile.collections) || {}, out = {};
+  const said = (x) => (typeof x === 'string' ? [x] : x && typeof x === 'object' ? Object.values(x).flatMap(said) : []);
+  for (const e of p.variants.flatMap((v) => Object.values(v.anatomy))) {
+    if (e.kind !== 'text' || !/^literal\b/.test(e.typography || '')) continue;
+    const own = new Set(said({ ...e, collections: null }));
+    for (const [name, from] of Object.entries(e.collections || {})) {
+      const col = typeof from === 'string' && cols[from], scopes = col && (col.scopes || {})[name];
+      if (own.has(name) || !Array.isArray(scopes) || out[name]) continue;
+      const fields = [...new Set(scopes.map((s) => (s === 'ALL_SCOPES' ? '*' : TEXT_SCOPES[s])).filter(Boolean))];
+      out[name] = { field: fields.length === 1 && fields[0] !== '*' ? fields[0] : null, key: (col.keys || {})[name] || null, collection: from };
+    }
+  }
+  return out;
 }
 
 export function needs(p, isVar = varNamer()) {
@@ -2618,6 +2688,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const found = once ? keptFor(shared.found, missing) : await exec(lookupCode(missing), libKey, 60000).catch((e) => { notOpen.push(`the library file (${libKey}) is not open with the Desktop Bridge, so only what the snapshot names was found: ${e.message.split('\n')[0]}`); return null; });
     if (found) { Object.assign(keys.styles, found.styles); Object.assign(keys.fillStyles, found.fillStyles || {}); keys.icons = found.icons; keys.iconContainer = found.iconContainer; Object.assign(keys.vars, found.vars); keys.sets = found.sets; for (const [n, k] of Object.entries(found.swaps || {})) keys.variants[n] ||= { [n]: k }; }
   }
+  // a literal text's typography variables, each on the one field its scopes name, keyed from the collection the layer
+  // took it from
+  keys.textVars = textVarsOf(p, tokenFile);
   // a variable the library hides from publishing cannot be imported here: its name, said with why it is not bound
   const hidden = new Set(Object.values(tokenFile.collections || {}).flatMap((col) => col.hidden || []));
   const looked = ((Date.now() - tl) / 1000).toFixed(1);
