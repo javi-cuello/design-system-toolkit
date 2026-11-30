@@ -50,11 +50,52 @@ export const knownOf = (tokens, specs, walkVersion, { file = null, fileOf = null
   return knownFor({ tokens: t, specs: s }, { tokens: { _meta: { plugin: walkVersion } } });
 };
 
+/* The walk records an instance's layers only where something inside it is overridden (code.js: an override of its
+   props, name or visibility aside); else the instance is its main component's layers, unrecorded. Two files override
+   differently for one drawing (a library's fill style set again to its own value, a lock, a prototype reaction), so
+   one side's instance came with its layers and the other's without, and every layer read as missing (2026-11-30: 2,146
+   rows in 29 components of three libraries). Where one side recorded an instance's layers and the other did not, the
+   other's are its main's (`mainOf(node)`: the main's own variant as the store holds it, or null), so both are held
+   layer by layer; where no main is found, as before. Paired by the walk's own names (layerPaths: a repeat is #2). */
+export function openInsides(x, y, mainOf) {
+  const fill = (n) => { const m = mainOf(n); if (m && Array.isArray(m.children)) n.children = JSON.parse(JSON.stringify(m.children)); };
+  if (x.type === 'INSTANCE' && y.type === 'INSTANCE') {
+    if (Array.isArray(x.children) && !Array.isArray(y.children)) fill(y);
+    else if (Array.isArray(y.children) && !Array.isArray(x.children)) fill(x);
+  }
+  const named = (n) => { const seen = new Map(); return new Map((n.children || []).map((c) => { const k = seen.get(c.name) || 0; seen.set(c.name, k + 1); return [`${c.name}#${k}`, c]; })); };
+  const ys = named(y);
+  for (const [k, c] of named(x)) if (ys.has(k)) openInsides(c, ys.get(k), mainOf);
+}
+
+/* An instance's main as a store holds it (`specs`: { folder: spec }, compact or full): the component of its key, else
+   of its name (the walk's `Set / Variant`, a page's prefix on the set's name allowed), and of that the variant its
+   name gives (by its axes, as variants pair), or a single component's own. null where the store holds none. */
+export function mainsIn(specs) {
+  const all = Object.values(specs || {}).filter((x) => x && x.name).map((x) => ({ spec: x, name: x.name, key: x.key || null }));
+  const cache = new Map();
+  const variantsOf = (x) => { if (!cache.has(x.spec)) cache.set(x.spec, resolve(x.spec).variants || []); return cache.get(x.spec); };
+  return (n) => {
+    const of = String(n.instanceOf || '');
+    if (!of) return null;
+    const hit = all.find((x) => x.key && n.instanceOfKey && x.key === n.instanceOfKey)
+      || all.filter((x) => of === x.name || of.startsWith(`${x.name} / `) || of.endsWith(`/${x.name}`) || of.includes(`/${x.name} / `)).sort((a, b) => b.name.length - a.name.length)[0];
+    if (!hit) return null;
+    const vs = variantsOf(hit);
+    // (the variant is what follows the set's name, its axes after the last ` / `; a name with none is a single
+    // component's: its own layers, the default the store leads with. By key, the set's name may have changed since)
+    const at = of.lastIndexOf(' / '), want = at < 0 ? '' : variantKey(of.slice(at + 3));
+    if (!want) return vs[0] || null;
+    return vs.find((v) => variantKey(v.name) === want) || null;
+  };
+}
+
 /* library, drawn: specs as figma.json holds them (compact or full). known: the fields the library's snapshot recorded
-   anywhere (knownOf), so one an older plugin never recorded is not a row; null, every field. */
+   anywhere (knownOf), so one an older plugin never recorded is not a row; null, every field. mainOf: an instance's main
+   (mainsIn), so one side's unrecorded layers are its main's where the other side recorded them (openInsides). */
 /* The set layouts the drawing repeats (to-figma placeVariants, which, sent to the plugin as text, cannot import this). */
 export const DRAWN_LAYOUTS = ['HORIZONTAL', 'VERTICAL'];
-export function geometry(library, drawn, { known = null, tolerance = TOLERANCE } = {}) {
+export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, mainOf = null } = {}) {
   const rows = [];
   const row = (at, l, d, why) => rows.push({ at, library: l ?? null, drawn: d ?? null, ...(why && { why }) });
   // (a loose vector the walk recorded an outline for and no paths, past its cap: the drawing had only its box to draw)
@@ -72,9 +113,11 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE }
   };
   const paths = (v) => { const m = new Map(); layerPaths(v, (node, p) => { m.set(p, node); }); return m; };
   const at = (vk, p) => `${vk}/${p.split(' > ').map(seg).join('/')}`;
-  const lv = resolve(library).variants || [], dv = resolve(drawn).variants || [];
+  const copy = (vs) => (mainOf ? JSON.parse(JSON.stringify(vs)) : vs);
+  const lv = copy(resolve(library).variants || []), dv = copy(resolve(drawn).variants || []);
   // (by their axes, as every reader pairs them: spec.cjs pairVariants)
   const { pairs, extra } = pairVariants(lv, dv);
+  if (mainOf) for (const [a, b] of pairs) if (b) openInsides(a, b, mainOf);
   for (const [a, b] of pairs) {
     const vk = seg(variantKey(a.name) || a.name);
     if (!b) { row(vk, { kind: 'variant' }, null); continue; }

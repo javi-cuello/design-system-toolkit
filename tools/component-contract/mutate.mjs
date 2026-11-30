@@ -31,7 +31,7 @@ import { roundTrip, inWordsOf, figmaSide, heldToLibrary } from './to-figma.mjs';
 import { leftToCode } from './eval.mjs';
 import { expand } from './layers.mjs';
 import { contracts } from './official.mjs';
-import { knownOf, seg } from './geometry.mjs';
+import { knownOf, mainsIn, seg } from './geometry.mjs';
 
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -529,7 +529,9 @@ export function runMutations(where, { sample = 10, seed = 1, legs = LEGS, kinds 
   const walk = (() => { try { return fs.readFileSync(path.resolve(HERE, '../../plugins/design-system-snapshot/code.js'), 'utf8'); } catch { return ''; } })();
   const walkVersion = (walk.match(/const VERSION = '([^']+)'/) || [])[1];
   const { compact } = req('../snapshot/spec.cjs');
-  let specs = null;
+  let specs = null, mainOf = null;
+  // (an instance's unrecorded layers its main's, as --verify reads them: geometry's mainsIn over the same store)
+  const mainsOf = () => (mainOf ||= mainsIn(specs ||= Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }).map((x) => [x.folder, x.spec]))));
   const knownFor = (folder, stored) => {
     if (!tokens._meta) return null;
     specs ||= Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }).map((x) => [x.folder, x.spec]));
@@ -556,7 +558,7 @@ export function runMutations(where, { sample = 10, seed = 1, legs = LEGS, kinds 
       let compare, side, apply;
       if (leg === 'figma') {
         side = resolve(copy(input.stored));
-        const ctx = { names, deriveOptions: deriveOptionsFor(folder), mains, known: knownFor(folder, input.stored) };
+        const ctx = { names, deriveOptions: deriveOptionsFor(folder), mains, known: knownFor(folder, input.stored), mainOf: mainsOf() };
         compare = (drawn) => compareFigma(input.held, input.stored, drawn, ctx);
         apply = (kind, rr) => { const m = mutateSpec(side, kind, { rng: rr, catalogue: cat }); return m && { side: m.spec, at: m.at, places: figmaPlaces(input.stored, m.places) }; };
       } else {

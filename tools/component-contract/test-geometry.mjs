@@ -2,7 +2,7 @@
 // geometry.mjs: the drawn set's reading held to the library's stored one, per variant and per layer path. A made-up
 // reading with one change seeded per kind gives exactly its row; identical readings give none; a reading is read the
 // same twice; the walk's rounding is no difference, one step past it is.
-import { geometry, TOLERANCE, knownOf } from './geometry.mjs';
+import { geometry, TOLERANCE, knownOf, mainsIn } from './geometry.mjs';
 import { mechanisms } from './eval.mjs';
 import { createRequire } from 'node:module';
 
@@ -144,5 +144,29 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('a grid set drawn by hand at its size is no row', geometry(one(grid), one({ w: 200, h: 100 })).length === 0, geometry(one(grid), one({ w: 200, h: 100 })));
   ok('…at another size it is one', geometry(one(grid), one({ w: 240, h: 100 })).some((r) => r.at === 'G.set'));
   ok('…and a row or column layout the drawing repeats is still held whole', geometry(one({ ...grid, layout: 'VERTICAL' }), one({ w: 200, h: 100 })).some((r) => r.at === 'G.set')); }
+// an instance's layers are recorded only where something inside it is overridden: one side recorded them (a fill style
+// set again to its own value), the other did not, and its layers are its main's, held layer by layer, never every
+// layer missing (2026-11-30: 2,146 rows in 29 components of three libraries)
+{ const main = { name: '_Head', key: 'kh', variants: [
+    { name: 'Size=lg', type: 'COMPONENT', w: 100, h: 20, children: [{ name: 'Line', type: 'RECTANGLE', w: 80, h: 8, x: 0, y: 6, fills: ['Skeleton'] }, { name: 'Chevron', type: 'INSTANCE', w: 16, h: 16, x: 84, y: 2, instanceOf: 'Chevron', instanceOfKey: 'kc' }] },
+    { name: 'Size=sm', type: 'COMPONENT', w: 100, h: 16, children: [{ name: 'Line', type: 'RECTANGLE', w: 80, h: 6, x: 0, y: 5, fills: ['Skeleton'] }] }] };
+  const placed = (kids) => ({ name: 'Head', type: 'INSTANCE', w: 100, h: 20, instanceOf: '_Head / Size=lg', instanceOfKey: 'kh', ...(kids && { overrides: ['fillStyleId'], children: kids }) });
+  const set = (inst) => ({ name: 'Item', variants: [{ name: 'State=skeleton', type: 'COMPONENT', w: 100, h: 20, children: [inst] }] });
+  const recorded = set(placed(copy(main.variants[0].children))), bare = set(placed(null));
+  const mainOf = mainsIn({ head: main });
+  ok("one side's instance recorded with its layers, the other's not: without the store every layer is a row, as before",
+    geometry(recorded, bare).filter((r) => r.drawn === null && r.library && r.library.kind).length === 2);
+  ok("…with the store, the unrecorded side is its main's layers: no row, either way round", geometry(recorded, bare, { mainOf }).length === 0 && geometry(bare, recorded, { mainOf }).length === 0, geometry(recorded, bare, { mainOf }));
+  const recoloured = set(placed(copy(main.variants[0].children))); recoloured.variants[0].children[0].children[0].fills = ['Brand'];
+  ok('…and an override the other side lacks is the field it changes, not a missing layer',
+    JSON.stringify(geometry(recoloured, bare, { mainOf })) === JSON.stringify([{ at: 'State=skeleton/Head/Line.fills', library: ['Brand'], drawn: ['Skeleton'] }]), geometry(recoloured, bare, { mainOf }));
+  const inputs = JSON.stringify([recorded, bare]); geometry(recorded, bare, { mainOf });
+  ok('…and neither reading is changed by the compare', JSON.stringify([recorded, bare]) === inputs);
+  const unknown = set({ ...placed(null), instanceOf: 'Other / Size=lg', instanceOfKey: 'kx' });
+  ok('…an instance whose main the store does not hold stays as read', geometry(set(placed(copy(main.variants[0].children))), unknown, { mainOf }).some((r) => r.drawn === null && r.library && r.library.kind === 'RECTANGLE'));
+  ok('mainsIn: by key, else by name and variant axes (a page prefix allowed), a single component its own, none unknown',
+    mainOf({ instanceOf: 'Renamed / Size=sm', instanceOfKey: 'kh' }) === mainOf({ instanceOf: 'Page/_Head / Size=sm' }) && mainOf({ instanceOf: '_Head / Size=sm' }).h === 16
+    && mainsIn({ b: { name: 'Badge', default: { name: 'Badge', type: 'COMPONENT', w: 8 }, variants: [{ name: 'Badge, Dot=false', delta: { w: 6 } }] } })({ instanceOf: 'Badge' }).w === 8
+    && mainOf({ instanceOf: 'Nothing / Size=lg' }) === null && mainOf({ instanceOf: '_Head / Size=xl' }) === null && mainOf({}) === null); }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);
