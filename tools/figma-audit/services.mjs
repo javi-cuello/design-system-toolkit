@@ -152,7 +152,7 @@ async function request(svc, route, body) {
    thrown. The one client: to-figma and bin/audit each kept their own, which unwrapped the answer two ways. */
 export async function figmaExec(svc, fileKey, code, timeout = 30000) {
   const j = await call(svc, '/exec', { code, fileKey, timeout });
-  if (j.ok === false) throw new Error('the bridge refused the code');
+  if (j.ok === false) throw new Error(j.error || 'the bridge refused the code');
   const r = j.result;
   if (r && r.success === false) throw new Error(r.error);
   return r && typeof r === 'object' && 'result' in r ? r.result : r;
