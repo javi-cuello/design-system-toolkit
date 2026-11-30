@@ -1564,14 +1564,19 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
   // the sizes a part hugs at in Figma while it holds only layers placed out of its flow (a slot hugging its absolute
   // backdrop, 160 by 160 in no padding): the part says the size, which code draws (hugging, it would be its padding), and
   // this says Figma hugs there, keeping it (figma-fact:empty-hug-keeps-size), so the drawing hugs as the library does.
-  // Beside the parts, as clipFolded is, never on one a reading is compared by; an axis only where every tree that writes
-  // the part a size there was one such (a frame fixed at that size in another variant is fixed)
+  // Beside the parts, as clipFolded is, never on one a reading is compared by: `<id>.<width|height>`, with the
+  // variant-axis combinations it holds at, folded as `invalid` is ([{}] wherever the part is sized there); not at one
+  // where any tree sizes it there without hugging (a status icon's frame fixed at 16 in one status, hugging at 16 in another)
   const heldAt = (f, id) => (HELD.get(f) || new Map()).get(id) || [];
   const sized = (x, ax) => x && x[ax] != null && x[ax] !== 'hug' && x[ax] !== 'fill';
+  const cell = (i) => Object.fromEntries(axes.map((k) => [k, rows[i].when[k]]));
   const hugHeld = {};
-  for (const id of [...new Set(flat.flatMap((f) => [...(HELD.get(f) || new Map()).keys()]))].sort()) {
-    const axes = ['width', 'height'].filter((ax) => flat.some((f) => heldAt(f, id).includes(ax)) && flat.every((f) => !sized(f.anatomy[id], ax) || heldAt(f, id).includes(ax)));
-    if (axes.length) hugHeld[id] = axes;
+  for (const id of [...new Set(flat.flatMap((f) => [...(HELD.get(f) || new Map()).keys()]))].sort()) for (const ax of ['width', 'height']) {
+    const held = new Map(), fixed = new Set();
+    flat.forEach((f, i) => { if (!sized(f.anatomy[id], ax)) return; const c = cell(i); if (heldAt(f, id).includes(ax)) held.set(j(c), c); else fixed.add(j(c)); });
+    const at = [...held].filter(([x]) => !fixed.has(x)).map(([, c]) => c);
+    if (!at.length) continue;
+    hugHeld[`${id}.${ax}`] = !fixed.size && at.length === held.size ? [{}] : fold(at, axes.map((k) => [k, props[k].type === 'boolean' ? [false, true] : props[k].values]));
   }
   if (Object.keys(hugHeld).length) contract.hugHeld = hugHeld;
   // the instances `mains` did not resolve (another library's component, or one whose main threw): no none was said of

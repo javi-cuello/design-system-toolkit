@@ -404,6 +404,14 @@ ok('derive\'s clipFolded loses a prop no longer there from each combination, and
   assert.deepEqual(toContract('Chip', [size], base, fromAnatomy(anatomy, [], {})).clipFolded, { box: [{ size: 'lg' }, {}] });
 });
 
+ok('derive\'s hugHeld follows its part through a rename by its <part>.<axis> key; a removed part takes it', () => {
+  const anatomy = { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', order: 0, layout: { direction: 'row' }, width: 160 } };
+  const base = { hugHeld: { 'box.width': [{}] } };
+  const parts = fromAnatomy(anatomy, [], {});
+  assert.deepEqual(toContract('Chip', [], base, parts.map((p) => (p.name === 'Box' ? { ...p, name: 'Frame' } : p))).hugHeld, { 'frame.width': [{}] });
+  assert.equal(toContract('Chip', [], base, parts.filter((p) => p.name !== 'Box')).hugHeld, undefined);
+});
+
 ok('a part renamed inside a renamed container carries its variants to its own new id', () => {
   const anatomy = { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', order: 0, layout: { direction: 'row' } }, 'box/label': { kind: 'text', parent: 'box', order: 0, content: 'Hi', color: 'C/a' } };
   const size = draft({ name: 'Size', type: 'enum', values: ['sm', 'lg'], default: 'sm' });

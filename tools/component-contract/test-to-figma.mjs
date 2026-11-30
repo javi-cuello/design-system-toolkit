@@ -457,6 +457,9 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
   const h = figmaSide({ ...two, clipFolded: { a: [{ size: 'lg', graphic: 'none' }, { graphic: 'cup' }], b: [{ graphic: 'none' }], c: [{ graphic: 'cup' }] } });
   ok('a folded clip\'s combinations lose a code-only prop as a variant\'s do: its other values go, its default is left out, an emptied one is {}',
     JSON.stringify(h.clipFolded) === '{"a":[{"size":"lg"}],"b":[{}]}', JSON.stringify(h.clipFolded));
+  // (and a hug kept at a size, derive's hugHeld, alike)
+  const hh = figmaSide({ ...two, hugHeld: { 'a.width': [{ size: 'lg', graphic: 'none' }, { graphic: 'cup' }], 'c.height': [{ graphic: 'cup' }] } });
+  ok('…and hugHeld alike', JSON.stringify(hh.hugHeld) === '{"a.width":[{"size":"lg"}]}', JSON.stringify(hh.hugHeld));
   ok('one matcher says whether a combination holds at a point: every key it names alike, none named holds everywhere',
     holdsAt({ size: 'lg' }, { size: 'lg', on: true }) && holdsAt({}, { size: 'sm' }) && !holdsAt({ size: 'lg' }, { size: 'sm' }) && !holdsAt({ on: false }, { on: true })
     && /notDrawn\.some\(\(x\) => holdsAt\(x, w\)\)/.test(fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8')));
@@ -2240,13 +2243,17 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const drawn = async (c) => { const r = await runOffline(pluginCode(c, {}), fakeFigma()); if (r.error) throw new Error(r.error); return { ...r, at: (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1] }; };
   // (2026-11-30: a frame Figma hugs at a size it keeps, holding only a layer placed out of its flow (a slot round its
   // backdrop), was drawn fixed: derive's hugHeld says it hugs there)
-  const slot = (held) => ({ contract: 1, component: 'Card', props: {}, ...(held && { hugHeld: { slot: ['width', 'height'] } }),
+  const slot = (held) => ({ contract: 1, component: 'Card', props: {}, ...(held && { hugHeld: { 'slot.width': [{}], 'slot.height': [{}] } }),
     anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 'hug', height: 'hug' },
       slot: { kind: 'container', parent: 'root', order: 0, layout: { direction: 'row', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 160, height: 160 },
       'slot/backdrop': { kind: 'graphic', parent: 'slot', order: 0, shape: 'rectangle', position: 'absolute', absolute: { x: 0, y: 0 }, width: 160, height: 160 } }, variants: [] });
   const held = (await drawn(slot(true))).at('Slot'), fixed = (await drawn(slot(false))).at('Slot');
   ok('a frame Figma hugs at the size it holds only placed layers at (hugHeld) is drawn hugging at that size; one not held is fixed',
     held.layoutSizingHorizontal === 'HUG' && held.layoutSizingVertical === 'HUG' && held.width === 160 && held.height === 160 && fixed.layoutSizingHorizontal === 'FIXED' && fixed.layoutSizingVertical === 'FIXED', JSON.stringify([held, fixed]));
+  // (at the combinations it holds at only: fixed at the others)
+  const mixed = { ...slot(false), props: { status: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Status' } }, hugHeld: { 'slot.height': [{ status: 'a' }] } };
+  const m = await drawn(mixed), at = (v) => Object.entries(m.shape).find(([k]) => k.endsWith(`Status=${v}/Slot`))[1];
+  ok('…at the combinations derive says it hugs at, fixed at the rest', at('A').layoutSizingVertical === 'HUG' && at('A').layoutSizingHorizontal === 'FIXED' && at('B').layoutSizingVertical === 'FIXED', JSON.stringify(Object.keys(m.shape)));
   // (2026-11-30: a minimum on a layer with no auto layout of its own, in one that has one, was never drawn: an image
   // tile at least 128 wide in a wrapping row; a root with no auto layout cannot hold one, and says so)
   const tiles = await drawn({ contract: 1, component: 'Grid', props: {},

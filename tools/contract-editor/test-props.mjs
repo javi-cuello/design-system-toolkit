@@ -185,6 +185,13 @@ ok('derive\'s clipFolded is checked: a part each, a list of combinations of prop
   assert.deepEqual(contractProblems({ ...c, clipFolded: [] }).map((p) => p.where), ['clipFolded']);
 });
 
+ok('derive\'s hugHeld is checked: a part\'s width or height each, a list of combinations', () => {
+  const c = toContract('Button', [draft({ name: 'Size', type: 'enum', values: ['lg', 'md'], default: 'md' })]);
+  assert.deepEqual(contractProblems({ ...c, anatomy: { root: { kind: 'container' }, i: { kind: 'container', parent: 'root' } }, hugHeld: { 'i.height': [{ size: 'lg' }], 'i.width': [{}] } }), []);
+  const where = contractProblems({ ...c, hugHeld: { i: [{}], 'j.width': [{}], 'root.depth': [{}], 'root.height': [{ size: 'xl' }] } }).map((p) => p.where);
+  for (const w of ['hugHeld.i', 'hugHeld.j.width', 'hugHeld.root.depth', 'hugHeld.root.height[0].size']) assert.ok(where.includes(w), `${w} in ${where}`);
+});
+
 ok('a suggestion is a prop most of the library\'s components with one of these also have', () => {
   const c = (component, ...names) => ({ component, props: Object.fromEntries(names.map((x) => [camel(x), { type: 'string', figma: x }])) });
   const lib = [c('A', 'Has value', 'Value', 'Label'), c('B', 'Has value', 'Value'), c('C', 'Has value', 'Label'), c('D', 'Label', 'Icon'), c('E', 'Icon')];

@@ -1128,10 +1128,10 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // hugs it at that size, never on the part a reading is compared by; a frame fixed at that size says nothing)
   const c = derive(spec(frame([icon]))), fixed = derive(spec({ ...frame([icon]), sizing: 'FIXED/FIXED' }));
   ok('…and the contract says Figma hugs it there (hugHeld), beside the part; a frame fixed at that size is not held',
-    JSON.stringify(c.hugHeld) === '{"icon":["height"]}' && !('hugHeld' in c.anatomy.icon) && fixed.anatomy.icon.height === 16 && !('hugHeld' in fixed), JSON.stringify([c.hugHeld, fixed.hugHeld]));
-  // (a part held in one variant and fixed at a size in another is fixed: which the drawing hugs could not be said)
-  const two = derive({ name: 'S', id: '9:4', props: { Size: ['a', 'b'] }, variants: ['a', 'b'].map((v) => ({ ...spec(v === 'a' ? frame([icon]) : { ...frame([icon], 20), sizing: 'FIXED/FIXED' }).variants[0], name: `Size=${v}` })) });
-  ok('…only where every variant that sizes it is one held', !('hugHeld' in two), JSON.stringify(two.hugHeld)); }
+    JSON.stringify(c.hugHeld) === '{"icon.height":[{}]}' && !('hugHeld' in c.anatomy.icon) && fixed.anatomy.icon.height === 16 && !('hugHeld' in fixed), JSON.stringify([c.hugHeld, fixed.hugHeld]));
+  // (a status icon's frame hugging at 16 in one status and fixed at 16 in another: held at the first only)
+  const two = derive({ name: 'S', id: '9:4', props: { Status: ['a', 'b'], Size: ['s', 'm'] }, variants: ['a', 'b'].flatMap((v) => ['s', 'm'].map((z) => ({ ...spec(v === 'a' ? frame([icon]) : { ...frame([icon]), sizing: 'FIXED/FIXED' }).variants[0], name: `Status=${v}, Size=${z}` }))) });
+  ok('…at the combinations it hugs at, folded: not where it is fixed', JSON.stringify(two.hugHeld) === '{"icon.height":[{"status":"a"}]}', JSON.stringify(two.hugHeld)); }
 { // an empty auto layout that hugs keeps its last size (a dialog's empty content): that is its least; one a boolean
   // fills in its flipped tree holds that layer hidden here, and keeps its size while empty too, as Figma keeps a frame
   // whose layers are all hidden (code draws the layer only while the boolean is on)

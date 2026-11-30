@@ -779,7 +779,7 @@ const ownId = (id, e, off = null) => {
   return last.startsWith(pre) && /^[A-Z]/.test(last.slice(pre.length)) ? [...segs.slice(0, -1), last[pre.length].toLowerCase() + last.slice(pre.length + 1)].join('/') : id;
 };
 
-/* Whether a combination (a contract's `invalid` entry, a `clipFolded` one: props by their values, a key left out any
+/* Whether a combination (a contract's `invalid` entry, a `clipFolded` or `hugHeld` one: props by their values, a key left out any
    value) holds at a point of the grid: every key it names alike. */
 export const holdsAt = (c, at) => Object.entries(c).every(([k, v]) => at[k] === v);
 
@@ -802,8 +802,10 @@ export function figmaSide(contract) {
   const invalid = Array.isArray(contract.invalid) ? contract.invalid.flatMap((x) => (Object.keys(x).some((k) => k in def && x[k] !== def[k]) ? [] : [Object.fromEntries(Object.entries(x).filter(([k]) => !(k in def)))])).filter((x) => Object.keys(x).length) : contract.invalid;
   // and an icon's folded clip (derive's clipFolded): a combination as an invalid one, but one emptied holds everywhere
   const atDefault = (x) => (Object.keys(x).some((k) => k in def && x[k] !== def[k]) ? [] : [Object.fromEntries(Object.entries(x).filter(([k]) => !(k in def)))]);
-  const clipFolded = contract.clipFolded && typeof contract.clipFolded === 'object' ? Object.fromEntries(Object.entries(contract.clipFolded).map(([id, cs]) => [id, (Array.isArray(cs) ? cs : []).flatMap(atDefault)]).filter(([, cs]) => cs.length)) : undefined;
-  return { ...contract, props, variants, ...(invalid !== undefined && { invalid }), ...(clipFolded && { clipFolded }) };
+  // (and a hug kept at a size, derive's hugHeld, alike)
+  const atDefaults = (m) => (m && typeof m === 'object' ? Object.fromEntries(Object.entries(m).map(([id, cs]) => [id, (Array.isArray(cs) ? cs : []).flatMap(atDefault)]).filter(([, cs]) => cs.length)) : undefined);
+  const clipFolded = atDefaults(contract.clipFolded), hugHeld = atDefaults(contract.hugHeld);
+  return { ...contract, props, variants, ...(invalid !== undefined && { invalid }), ...(clipFolded && { clipFolded }), ...(hugHeld && { hugHeld }) };
 }
 
 /* Which of Figma's sizing properties each of a part's own sizes is set by: its width the horizontal one, its height the
@@ -877,8 +879,10 @@ export function plan(contract, { axisOrder = [] } = {}) {
     // derive's ownGlyph folded into it as its own (the contract's clipFolded, at the combinations it holds at): it clips
     const at = { ...w, ...on }, foldedHere = (id) => ((contract.clipFolded || {})[id] || []).some((c) => holdsAt(c, at));
     for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance' && foldedHere(id)) anatomy[id] = { ...e, folded: true };
-    // a size Figma keeps while hugging what it holds out of its flow only (derive's hugHeld): drawn hugging at it
-    for (const [id, e] of Object.entries(anatomy)) if (Array.isArray((contract.hugHeld || {})[id])) anatomy[id] = { ...e, hugHeld: contract.hugHeld[id] };
+    // a size Figma keeps while hugging what it holds out of its flow only (derive's hugHeld, at the combinations it
+    // holds at): drawn hugging at it
+    const heldHere = (id) => ['width', 'height'].filter((ax) => ((contract.hugHeld || {})[`${id}.${ax}`] || []).some((c) => holdsAt(c, at)));
+    for (const [id, e] of Object.entries(anatomy)) { const ax = heldHere(id); if (ax.length) anatomy[id] = { ...e, hugHeld: ax }; }
     for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance' && !e.folded && ((contract.asWalked || {})[id] || []).includes(e.key ? `${e.component}#${e.key}` : e.component)) anatomy[id] = { ...e, walked: true };
     return { name: axes.map((a) => `${a.figma}=${show(a, w[a.key])}`).join(', '), cell: cellOf(w), anatomy: Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, { ...e, name: slotName(e, contract.props || {}) ?? e.name ?? partName(ownId(id, e, offByDefault)) }])) };
   });
