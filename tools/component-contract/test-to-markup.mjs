@@ -677,6 +677,8 @@ ok('a project\'s story types are its Storybook framework\'s, read from its .stor
   && storybookOf({}, 'export default { framework: { options: { builder: { a: 1 } }, name: getAbsolutePath(join("@storybook/nextjs")) } }').name === '@storybook/nextjs'
   && storybookOf({}, 'const u = "http://x"; export default { framework: "@storybook/react-vite" }').name === '@storybook/react-vite'
   && storybookOf({}, 'export default { framework: `@storybook/${f}` }').from === null && /built at run time/.test(storybookOf({}, 'export default { framework: `@storybook/${f}` }').notice)
+  && storybookOf({}, 'module.exports = { "framework": { name: \'@storybook/react-vite\' } };').name === '@storybook/react-vite'
+  && storybookOf({}, 'export default { framework: { options: { tag: "a\\"}" }, name: "@storybook/nextjs" } };').name === '@storybook/nextjs'
   && /no \.storybook\/main/.test(storybookOf({ devDependencies: { '@storybook/nextjs': '9' } }).notice) && /names no framework/.test(storybookOf({ devDependencies: { '@storybook/nextjs': '9' } }, 'export default {}').notice) && /from '@storybook\/react-vite'/.test(toStories(library.Button, 'button', 'react', { library, storybook: '@storybook/react-vite' })));
 
 /* ── a contract written to break out of a comment, and the shapes a review found ── */

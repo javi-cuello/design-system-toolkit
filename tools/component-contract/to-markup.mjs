@@ -1617,6 +1617,8 @@ const closing = (s, i) => {
   }
   return -1;
 };
+// (where the string opened at `i` closes, its escapes honoured; -1 where it does not)
+const stringEnd = (s, i) => { for (let k = i + 1; k < s.length; k++) { if (s[k] === '\\') k++; else if (s[k] === s[i]) return k; } return -1; };
 // (the package name a value at `i` says: a string, the first argument of a call, an object's top-level `name`)
 const nameAt = (s, i) => {
   while (/\s/.test(s[i] || '')) i++;
@@ -1628,14 +1630,14 @@ const nameAt = (s, i) => {
   const end = closing(s, i);
   if (end < 0) return null;
   for (let k = i + 1; k < end; k++) {
-    if ('({['.includes(s[k]) || s[k] === '"' || s[k] === "'" || s[k] === '`') { const e = s[k] === '"' || s[k] === "'" || s[k] === '`' ? s.indexOf(s[k], k + 1) : closing(s, k); if (e < 0) return null; k = e; continue; }
+    if ('({['.includes(s[k]) || s[k] === '"' || s[k] === "'" || s[k] === '`') { const e = '({['.includes(s[k]) ? closing(s, k) : stringEnd(s, k); if (e < 0) return null; k = e; continue; }
     const m = /^name\s*:/.exec(s.slice(k));
     if (m && !/[\w$]/.test(s[k - 1] || '')) return nameAt(s, k + m[0].length);
   }
   return null;
 };
 export function storybookOf(pkg = {}, main = null) {
-  const src = main == null ? '' : uncommented(main), at = /\bframework\s*:/.exec(src), said = at && nameAt(src, at.index + at[0].length);
+  const src = main == null ? '' : uncommented(main), at = /["']?\bframework["']?\s*:/.exec(src), said = at && nameAt(src, at.index + at[0].length);
   if (said) return { name: said, from: '.storybook/main', notice: null };
   const deps = { ...pkg.dependencies, ...pkg.devDependencies }, dep = STORYBOOK.find((x) => deps[x]);
   const why = main == null ? 'no .storybook/main' : `.storybook/main names no framework it can read${at ? ' (one built at run time, or not a name)' : ''}`;
