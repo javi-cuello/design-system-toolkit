@@ -364,3 +364,21 @@ test('a layer\'s place among its parent\'s children (index) is no change of its 
   const moved = store.grade(of([label(0)]), of([{ ...label(2), text: 'Ho' }]));
   assert.ok(rules({ grade: moved }).includes('values-changed:chip'), JSON.stringify(moved.changes));
 });
+
+// 2026-11-30: snapshot 0.100.6 records a blur's bound radius in effectLayers (`bound`) and drops a layer's `collections`
+// for bindings the walk records nowhere (a text's own size, line height or spacing). A first re-snapshot by it, against
+// one an older release took, grades neither as restyled; a blur bound newly under one release still is.
+test('a blur\'s binding first recorded, and a collection the walk stopped naming, are no change of their own', () => {
+  const of = (plugin, blur, collections, text = 'Hi') => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { chip: require('./spec.cjs').compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 40, h: 20, effect: 'literal', effects: ['LAYER_BLUR'], effectLayers: [blur], children: [{ name: 'Label', type: 'TEXT', text, textStyle: 'literal', fontSize: 14, bindings: {}, ...(collections && { collections }) }] }] }) } });
+  const plain = { type: 'LAYER_BLUR', blur: 4 }, bound = { ...plain, bound: { blur: { collection: 'Blur', name: 'Blur/4' } } };
+  const values = (g) => rules({ grade: g }).filter((r) => r.startsWith('values-changed'));
+  const g = store.grade(of('0.100.5', plain, { 'Font/Size': 'Type 1' }), of('0.100.6', bound, null));
+  assert.deepStrictEqual(values(g), [], JSON.stringify(g.changes));
+  // (each alone too)
+  assert.deepStrictEqual(values(store.grade(of('0.100.5', plain, null), of('0.100.6', bound, null))), []);
+  assert.deepStrictEqual(values(store.grade(of('0.100.5', plain, { 'Font/Size': 'Type 1' }), of('0.100.6', plain, null))), []);
+  // …the same blur bound newly between two snapshots of one release is a change
+  assert.ok(values(store.grade(of('0.100.6', plain, null), of('0.100.6', bound, null))).includes('values-changed:chip'));
+  // …and a value beside them still is
+  assert.ok(values(store.grade(of('0.100.5', plain, { 'Font/Size': 'Type 1' }), of('0.100.6', bound, null, 'Ho'))).includes('values-changed:chip'));
+});

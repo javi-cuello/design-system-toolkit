@@ -615,8 +615,18 @@ const recorderOf = (s) => {
 };
 function knownFor(before, after) {
   const was = recorderOf(before);
-  return was && was === recorderOf(after) ? ALL : recordedFields((before && before.specs) || {});
+  // (across releases, the before side's release beside the fields: specNotes' release gates read it, `olderThan`)
+  return was && was === recorderOf(after) ? ALL : Object.assign(recordedFields((before && before.specs) || {}), { release: was || null });
 }
+/* Whether the before side of a pair was taken by a release older than `v`: never where both sides share one (ALL), and
+   always where the release is unknown (unstamped, or a mixed pair). */
+const olderThan = (known, v) => {
+  if (known === ALL) return false;
+  if (!known || !known.release) return true;
+  const a = String(known.release).split('.').map(Number), b = v.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
+  return false;
+};
 
 /** The component names two snapshots' specs know, for resolving nested references. */
 const namesOf = (...sides) => sides.flatMap((s) => Object.values(s || {}).map((x) => x && x.name).filter(Boolean));
@@ -744,7 +754,7 @@ function specNotes(a, b, known = recordedFields({ a }), names = [a && a.name, b 
   // A note is { what, before, after }: the subject, and both values as a
   // reader sees them. A field's name as a designer says it; a four-sided
   // padding that is all 8 is "8"; an enum is words; nothing is "none".
-  const WORDS = { fills: 'fill', strokes: 'stroke', pad: 'padding', gap: 'gap', crossGap: 'gap between wrapped rows', radius: 'corner radius', strokeWeight: 'stroke width', opacity: 'opacity', effects: 'effects', effect: 'effect style', textStyle: 'text style', w: 'width', h: 'height', layout: 'layout', wrap: 'wrapping', align: 'alignment', sizing: 'sizing', textAutoResize: 'text sizing', lineHeight: 'line height', letterSpacing: 'letter spacing', fontSize: 'font size', fontFamily: 'font family', fontStyle: 'font style', textCase: 'text case', textDecoration: 'text decoration', paragraphSpacing: 'paragraph spacing', hidden: 'visibility', clips: 'clipping', minmax: 'min and max size', x: 'position', y: 'position', text: 'text', truncate: 'truncation', maxLines: 'max lines', blendMode: 'blend mode', mask: 'mask', absolute: 'positioning', strokeAlign: 'stroke alignment', smoothing: 'corner smoothing', rotation: 'rotation', dashed: 'dashes', instanceOf: 'instance of' };
+  const WORDS = { fills: 'fill', strokes: 'stroke', pad: 'padding', gap: 'gap', crossGap: 'gap between wrapped rows', radius: 'corner radius', strokeWeight: 'stroke width', opacity: 'opacity', effects: 'effects', effect: 'effect style', textStyle: 'text style', w: 'width', h: 'height', layout: 'layout', wrap: 'wrapping', align: 'alignment', sizing: 'sizing', textAutoResize: 'text sizing', lineHeight: 'line height', letterSpacing: 'letter spacing', fontSize: 'font size', fontFamily: 'font family', fontStyle: 'font style', textCase: 'text case', textDecoration: 'text decoration', paragraphSpacing: 'paragraph spacing', hidden: 'visibility', clips: 'clipping', minmax: 'min and max size', x: 'position', y: 'position', text: 'text', truncate: 'truncation', maxLines: 'max lines', blendMode: 'blend mode', mask: 'mask', absolute: 'positioning', strokeAlign: 'stroke alignment', smoothing: 'corner smoothing', rotation: 'rotation', dashed: 'dashes', instanceOf: 'instance of', collections: 'variable collections' };
   const word = (k) => WORDS[k] || k;
   const show = (v) => {
     if (v === undefined || v === null || v === '') return 'none';
@@ -762,7 +772,14 @@ function specNotes(a, b, known = recordedFields({ a }), names = [a && a.name, b 
   const list = (xs) => xs.join(', ');
   // Node ids and stamps are how the store finds things, not what a designer changed; nor a layer's place among all its
   // parent's children (`index`, 0.83.0), which every layer added before it moves, a hidden one too.
-  const IDS = new Set(['id', 'key', 'instanceOfId', 'instanceOfKey', 'index']);
+  // A bound name's collection (`collections`, 0.96.0) is provenance too: which collection a name came from, read beside
+  // the binding; a binding that moves shows under bindings or the paint (0.100.6 dropped the ones the walk records
+  // nowhere, which graded a first re-snapshot as restyled).
+  const IDS = new Set(['id', 'key', 'instanceOfId', 'instanceOfKey', 'index', 'collections']);
+  // 0.100.6 began recording a blur's bound radius in `effectLayers` (`bound`): from an older release, a blur's binding
+  // arriving where its layer had none is the record said longer, not a change
+  const blurBoundNew = olderThan(known, '0.100.6');
+  const unboundBlurs = (x, y) => (Array.isArray(x) && Array.isArray(y) ? y.map((l, i) => (l && /BLUR/.test(l.type) && l.bound && x[i] && !x[i].bound ? (({ bound: _b, ...r }) => r)(l) : l)) : y);
   const marked = !deprecated(a) && deprecated(b);
   if ((a.name || '') !== (b.name || '')) note('Name', a.name, b.name, null, marked ? 'component-deprecated' : 'component-renamed');
   if ((a.page || '') !== (b.page || '')) note('Page', a.page, b.page, null, marked ? 'component-deprecated' : 'docs');
@@ -830,6 +847,7 @@ function specNotes(a, b, known = recordedFields({ a }), names = [a && a.name, b 
       for (const k of new Set([...Object.keys(rx), ...Object.keys(ry)])) {
         // an instance reference both sides have is the detector's (re-pointed, or its set renamed); one that appears or goes is a value
         if (IDS.has(k) || (k === 'instanceOf' && rx[k] && ry[k]) || j(rx[k]) === j(ry[k])) continue;
+        if (k === 'effectLayers' && blurBoundNew && j(rx[k]) === j(unboundBlurs(rx[k], ry[k]))) continue;
         if (!known.has(k) && rx[k] === undefined) continue;
         // A paint the plugin began to record in more detail — `image` became
         // `IMAGE:FILL` — is the same paint said longer, not a design change.
@@ -907,7 +925,7 @@ function specFields(a, b, ignore = [], known = null) {
   for (const [name, va] of A) {
     const vb = B.get(name); if (!vb) continue;
     // `known` (the grade's): a field the old snapshot never recorded is left out on both sides
-    const drop = (o) => { const c = { ...o }; delete c.index; for (const k of ignore) delete c[k]; if (known) for (const k of Object.keys(c)) if (k !== 'children' && k !== 'bindings' && !known.has(k)) delete c[k]; if (known && c.bindings) c.bindings = Object.fromEntries(Object.entries(c.bindings).filter(([k]) => known.has(`bindings.${k}`))); return c; };
+    const drop = (o) => { const c = { ...o }; delete c.index; delete c.collections; for (const k of ignore) delete c[k]; if (known) for (const k of Object.keys(c)) if (k !== 'children' && k !== 'bindings' && !known.has(k)) delete c[k]; if (known && c.bindings) c.bindings = Object.fromEntries(Object.entries(c.bindings).filter(([k]) => known.has(`bindings.${k}`))); return c; };
     const walk = (tree) => { const paths = [], binds = {}, rest = {}; layerPaths(tree, (n, p) => { paths.push(p); const { children, bindings, ...other } = drop(n); binds[p] = j(bindings); rest[p] = j(other); }); return { paths: paths.sort(), binds, rest }; };
     const wa = walk(va), wb = walk(vb);
     if (j(wa.paths) !== j(wb.paths)) layers = true;
