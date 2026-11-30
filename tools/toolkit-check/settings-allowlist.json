@@ -168,5 +168,15 @@
       "literal": "progress: ['Progress bar', 'Progress']",
       "reason": "component names an HTML element stands for (a <progress>), not the busyStates option of a state axis"
     }
+  ],
+  "tools/component-contract/offline-figma.mjs": [
+    {
+      "literal": "type === 'TEXT' ? 'Text' :",
+      "reason": "Figma's own default name for a new text node, which the stand-in gives as Figma does; not a house value"
+    },
+    {
+      "literal": "/^(?:\\w*Error|Error):\\s*(.+)$/",
+      "reason": "reads a thrown error's message from a child process's output (Error:, TypeError:), not a house value"
+    }
   ]
 }
