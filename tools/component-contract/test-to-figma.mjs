@@ -237,7 +237,11 @@ ok('a component with no axes is one variant, at the grid\'s one cell', one.varia
 // (2026-11-30: two such sets were drawn as plain components, their axis lost)
 {
   const arrow = plan({ contract: 1, component: 'Arrow', props: { dir: { type: 'enum', values: ['default'], default: 'default', figmaValues: ['Default'], figma: 'Dir' } }, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
-  ok('an enum of one value is a set of one variant; no axis, a component', arrow.variants.length === 1 && arrow.variants[0].name === 'Dir=Default' && arrow.asSet === true && one.asSet === false
+  // (one read from code, a story's prop of one option, draws as before: a component)
+  const coded = plan({ contract: 1, component: 'Arrow', code: { from: 'code' }, props: { dir: { type: 'enum', values: ['default'], default: 'default', figma: 'Dir' } }, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
+  const spelt = plan({ contract: 1, component: 'Arrow', props: { dir: { type: 'enum', values: ['default'], default: 'default', figma: 'Dir' } }, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
+  ok('an enum of one value the library spelt is a set of one variant; one read from code or unspelt, and no axis, a component', arrow.variants.length === 1 && arrow.variants[0].name === 'Dir=Default' && arrow.asSet === true && one.asSet === false && coded.asSet === false && spelt.asSet === false
+    && /if \(comps\.length !== 1\) throw err/.test(pluginCode({ contract: 1, component: 'card', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {}))
     && /comps\.length === 1 && !P\.asSet/.test(pluginCode({ contract: 1, component: 'card', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {})));
 }
 ok('and its drawing, a component of its own name, is held to it', verify(one, { variants: [{ variant: 'Divider', layers: { '(root)': { fill: 'C/line' } } }] }).map((r) => r.verdict).join() === 'same');
