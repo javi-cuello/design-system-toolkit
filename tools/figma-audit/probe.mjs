@@ -38,22 +38,38 @@ const step = async (k, f) => { try { out[k] = await f(); } catch (e) { out[k] = 
 // (the bridge runs with documentAccess "dynamic-page": an instance's main is read with getMainComponentAsync, never
 // the mainComponent getter, which throws there)
 const insts = figma.currentPage.findAllWithCriteria({ types: ['INSTANCE'] });
+// One clock for the whole in-file part, which the bridge gives 40 s: reads stop starting at 20 s and imports at 28 s,
+// so one that starts last and waits Figma's 10 s still ends inside it.
+const T0 = Date.now();
+const READS_UNTIL = T0 + 20000, IMPORTS_UNTIL = T0 + 28000;
+// Figma's own words when it cannot fetch a remote component's insides or file from its servers; no other error
+const UNREACHABLE = /unable to establish connection to figma/i;
+// Each instance's main component, asked once and shared by both steps, for at most 200 instances and until 20
+// distinct mains are known (a page of many components never spends its time on lookups); null where it threw.
+const mains = new Map();
+let lookedLate = false;
+{
+  const distinct = new Set();
+  for (const n of insts.slice(0, 200)) {
+    if (distinct.size >= 20) break;
+    if (Date.now() >= READS_UNTIL) { lookedLate = true; break; }
+    let m = null;
+    try { m = await n.getMainComponentAsync(); } catch (e) { m = null; }
+    mains.set(n, m);
+    if (m) distinct.add(m.id || m.key);
+  }
+}
 await step('instances', async () => {
   // the degraded plugin (mode 5) loses every instance's insides, so the first child that reads back passes; in the
   // library's own file only its own components' instances count.
   // A read that returns null is mode 5. A read that throws "Unable to establish connection to Figma" is not: insides
   // that are another library's (even inside the file's own components) are fetched from Figma's servers, and that
-  // fetch failed. Such a read is no strike: other instances are tried, one per main component first, until 25 s of
-  // the in-file check's 40 have gone (each failed fetch waits Figma's 10 s). Any other throw is a strike; three fail.
+  // fetch failed. Such a read is no strike: other children and instances are tried, one per main component first,
+  // until reads stop starting. Any other throw is a strike; three fail.
   const own = typeof OWN !== 'undefined' && OWN;
-  const until = Date.now() + 25000;
-  const unreachable = /unable to establish connection|connection to figma/i;
   const pool = [];
-  for (const n of insts.slice(0, 200)) {
-    if (Date.now() > until) break;
+  for (const [n, m] of mains) {
     if (!n.children || !n.children.length) continue;
-    let m = null;
-    try { m = await n.getMainComponentAsync(); } catch (e) { if (own) continue; }
     if (own && (!m || m.remote)) continue;
     pool.push({ n, main: m && (m.id || m.key) });
   }
@@ -61,20 +77,32 @@ await step('instances', async () => {
   const seen = new Set();
   const lead = pool.filter((x) => !x.main || (!seen.has(x.main) && !!seen.add(x.main)));
   const order = [...lead, ...pool.filter((x) => !lead.includes(x))];
-  let strikes = 0, gone = false, threw = null, fetch = null;
+  let strikes = 0, gone = false, threw = null, offline = null, read = false, late = lookedLate;
   for (const { n } of order) {
-    if (strikes >= 3 || Date.now() > until) break;
-    try {
-      if (await figma.getNodeByIdAsync(n.children[0].id)) return 'ok';
-      gone = true; strikes++;
-    } catch (e) {
-      const msg = String(e && e.message || e);
-      if (unreachable.test(msg)) fetch = fetch || msg; else { threw = threw || msg; strikes++; }
+    if (strikes >= 3) break;
+    // a child that is not an instance first (its insides are this file's, never fetched), then up to three in all
+    const kids = n.children.filter((c) => c.type !== 'INSTANCE').slice(0, 1);
+    for (const c of n.children) if (kids.length < 3 && !kids.includes(c)) kids.push(c);
+    let next = false;
+    for (const c of kids) {
+      if (Date.now() >= READS_UNTIL) { late = true; break; }
+      read = true;
+      try {
+        if (await figma.getNodeByIdAsync(c.id)) return 'ok';
+        gone = true; strikes++; next = true;
+      } catch (e) {
+        const msg = String(e && e.message || e);
+        if (UNREACHABLE.test(msg)) offline = offline || msg; else { threw = threw || msg; strikes++; next = true; }
+      }
+      if (next) break;
     }
+    if (late) break;
   }
   if (gone) return 'gone';
   if (threw) return { error: threw };
-  if (fetch) return { unreachable: fetch };
+  if (offline) return { unreachable: offline };
+  // instances there but no read made before the clock ran out is not "none on this page"
+  if (!read && late) return 'out of time';
   return own ? "none of this file's own on this page" : 'none on this page';
 });
 await step('font', async () => { const t0 = Date.now(); await figma.loadFontAsync({ family: 'Inter', style: 'Regular' }); return Date.now() - t0; });
@@ -82,21 +110,23 @@ await step('library', async () => {
   // the library's own file: the drawing takes its components from the file itself, never asked of a library: to-figma's ownFile
   if (typeof OWN !== 'undefined' && OWN) return "not needed: this is the library's own file, whose components the drawing takes from it";
   // the first library component that imports passes: an old library's instance refusing is not the bridge's fault,
-  // so up to five are tried, and it fails only when every one did
-  let tried = 0, first = null;
+  // so up to five are tried, and it fails only when every one did. An import that cannot reach Figma's servers says
+  // nothing of the bridge (unreachable, a skip); none is started after 28 s (out of time, a skip).
+  let tried = 0, first = null, offline = null;
   const seen = new Set();
-  // (at most 200 instances looked at, so a page of thousands never runs into the timeout read as a stall)
-  for (const n of insts.slice(0, 200)) {
+  // (the mains the instance step looked up, so a page of thousands never runs into the timeout read as a stall)
+  for (const m of mains.values()) {
     if (tried >= 5) break;
+    if (!m || !m.remote || seen.has(m.key)) continue;
+    if (Date.now() >= IMPORTS_UNTIL) { if (!first && !offline) return 'out of time'; break; }
+    seen.add(m.key); tried++;
     try {
-      const m = await n.getMainComponentAsync();
-      if (!m || !m.remote || seen.has(m.key)) continue;
-      seen.add(m.key); tried++;
       const t1 = Date.now();
       await figma.importComponentByKeyAsync(m.key); return Date.now() - t1;
-    } catch (e) { first = first || String(e && e.message || e); }
+    } catch (e) { const msg = String(e && e.message || e); if (UNREACHABLE.test(msg)) offline = offline || msg; else first = first || msg; }
   }
   if (first) throw new Error(tried + ' tried, none imported: ' + first);
+  if (offline) return { unreachable: offline };
   return 'no library instance on this page';
 });
 return out;`;
@@ -129,7 +159,7 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   else if (err(r.instances)) { say('instances', false, `mode 5?: reading a layer inside an instance threw (${r.instances.error}): if it says the node does not exist, restart the plugin`); return out; }
   else if (!say('instances', r.instances !== 'gone', r.instances === 'gone' ? 'mode 5: a layer inside an instance does not exist by its id: the plugin has degraded; restart it (reloading does not fix it)' : r.instances === 'ok' ? 'a layer inside an instance reads back' : `not checked: ${r.instances}`, r.instances !== 'ok' && r.instances !== 'gone')) return out;
   if (err(r.font) || err(r.library)) { say('library', false, `${err(r.font) ? `the font did not load (${r.font.error})` : `a library component did not import (${r.library.error}): unpublished, or this file cannot reach its library`}`); return out; }
-  say('library', true, `font in ${r.font} ms; ${typeof r.library === 'number' ? `a library component imported in ${r.library} ms` : `import not checked: ${r.library}`}`, typeof r.library !== 'number');
+  say('library', true, `font in ${r.font} ms; ${typeof r.library === 'number' ? `a library component imported in ${r.library} ms` : r.library && r.library.unreachable ? `import not checked: could not reach Figma's servers (${r.library.unreachable})` : `import not checked: ${r.library}`}`, typeof r.library !== 'number');
   return out;
 }
 
