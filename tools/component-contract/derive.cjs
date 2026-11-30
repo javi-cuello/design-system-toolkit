@@ -657,6 +657,8 @@ function untakenPlaces(rows, flat, trees, props) {
 }
 
 /* Each walked tree's flat anatomy, as derive() layers them and selfCheck() holds the contract to them. */
+// (the outside icons whose clip ownGlyph folded in, by flat entry: deriveWith's clipFolded)
+const FOLDED = new WeakMap();
 function anatomies(trees, characters, known, L, mains = null, found = null, axes = [], figmaProps = {}, turned = null) {
   const kinds = recordsKinds(trees), flat = trees.map((t) => ({ when: t.when, anatomy: flatten(t.list, characters, known, axes, turned, kinds) }));
   // a boolean only shows and hides: a layer its flipped tree shares with the variant it was flipped from is that
@@ -757,7 +759,7 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
       grew = false;
       for (const f of flat) { const here = new Set(); ownInsides(JSON.parse(JSON.stringify(f.anatomy)), mains, { whole, found: here }); for (const h of here) if (!whole.has(h)) { whole.add(h); grew = true; } }
     }
-    for (const f of flat) { const here = new Set(); ownInsides(f.anatomy, mains, { whole, found: here }); if (found) found.set(JSON.stringify(f.when), [...here]); }
+    for (const f of flat) { const here = new Set(), fo = new Set(); ownInsides(f.anatomy, mains, { whole, found: here, folded: fo }); if (found) found.set(JSON.stringify(f.when), [...here]); if (fo.size) FOLDED.set(f, fo); }
   }
   return flat;
 }
@@ -1039,7 +1041,7 @@ function strokeForm(e, reading) {
   if (e.kind === 'graphic' && (e.width === 0 || e.height === 0) && b.align === 'center') delete b.align;
   return { ...e, border: b };
 }
-function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, found = null, written = writtenBy(mains) } = {}) {
+function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, found = null, folded = null, written = writtenBy(mains) } = {}) {
   ownStyling(anatomy, mains, written);
   // (a nested instance an outer instance's turn kept as drawing another style, stroke, fill or effect than that
   // instance's component draws there: an inner instance's component drawing it alike does not make it that one's, as
@@ -1057,7 +1059,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     // openForeign), so each keeps the place it has in its frame (PLACE_ASIDE), a glyph's point beside its scale, which
     // a share of its frame then says)
     if (!m) {
-      ownGlyph(anatomy, id);
+      if (ownGlyph(anatomy, id) && folded) folded.add(id);
       const asideOf = PLACE_ASIDE.get(anatomy), near = (k) => { for (let up = (anatomy[k] || {}).parent; up; up = (anatomy[up] || {}).parent) if ((anatomy[up] || {}).kind === 'instance') return up; return null; };
       if (asideOf) for (const k of Object.keys(anatomy)) {
         const p = asideOf.get(k), e = anatomy[k];
@@ -1316,8 +1318,12 @@ function placedMatch(M, inner) {
 function ownGlyph(anatomy, id) {
   const inner = Object.keys(anatomy).filter((k) => k.startsWith(id + '/'));
   const g = inner.length === 1 && anatomy[inner[0]];
-  if (!g || g.kind !== 'graphic' || g.parent !== id || !g.constraints || g.constraints.horizontal !== 'scale' || g.constraints.vertical !== 'scale') return;
-  if (anatomy[id].overflow === 'hidden') delete anatomy[id].overflow;
+  if (!g || g.kind !== 'graphic' || g.parent !== id || !g.constraints || g.constraints.horizontal !== 'scale' || g.constraints.vertical !== 'scale') return false;
+  if (anatomy[id].overflow !== 'hidden') return false;
+  delete anatomy[id].overflow;
+  // (said where it folded one: unsaid, an icon as walked is drawn unclipped (to-figma's plan), as one the library leaves
+  // unclipped is, so deriveWith notes this one beside asWalked, clipFolded, never on the part a reading is compared by)
+  return true;
 }
 
 /* An instance's props (`with`, by Figma's names; an enum by Figma's own spelling of its value) as its component's own
@@ -1554,6 +1560,16 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
     const walked = {};
     for (const f of flat) for (const [id, e] of Object.entries(f.anatomy)) if (e && e.kind === 'instance' && e.component && (e.fillStyle === undefined || e.border === undefined)) { const m = mains(e.component, e.key); if (!m || !atProps(m, e.with).root) walked[id] = [...new Set([...(walked[id] || []), walkedAs(e)])].sort(); }
     if (Object.keys(walked).length) contract.asWalked = Object.fromEntries(Object.entries(walked).sort(([a], [b]) => (a < b ? -1 : 1)));
+    // and those of them whose clip ownGlyph folded into the icon, by the combinations it was folded at (the variant
+    // axes, folded as `invalid` is: a key left out is any value; [{}] everywhere), every tree read, a boolean's too (an
+    // icon only a boolean shows): unsaid, to-figma draws an icon as walked unclipped, as one the library left unclipped
+    // is, and this one clips
+    const foldAt = {};
+    flat.forEach((f, i) => { for (const id of FOLDED.get(f) || []) (foldAt[id] = foldAt[id] || []).push(Object.fromEntries(axes.map((k) => [k, rows[i].when[k]]))); });
+    const domains = axes.map((k) => [k, props[k].type === 'boolean' ? [false, true] : props[k].values]);
+    // (folded wherever the icon is drawn: [{}])
+    const everywhere = (id) => flat.every((f) => !(id in f.anatomy) || (FOLDED.get(f) || new Set()).has(id));
+    if (Object.keys(foldAt).length) contract.clipFolded = Object.fromEntries(Object.entries(foldAt).sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, at]) => [id, everywhere(id) ? [{}] : fold([...new Map(at.map((c) => [j(c), c])).values()], domains)]));
   }
   return contract;
 }

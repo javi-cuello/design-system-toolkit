@@ -389,6 +389,21 @@ ok('a renamed instance carries derive\'s asWalked to its new id; a removed one t
   assert.equal(toContract('Chip', [], base, parts.filter((p) => p.name !== 'Box')).asWalked, undefined);
 });
 
+ok('a renamed instance carries derive\'s clipFolded to its new id; a removed one takes it', () => {
+  const anatomy = { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'instance', parent: 'root', order: 0, component: 'Box' } };
+  const base = { asWalked: { box: ['Box'] }, clipFolded: { box: [{}] } };
+  const parts = fromAnatomy(anatomy, [], {});
+  assert.deepEqual(toContract('Chip', [], base, parts.map((p) => (p.name === 'Box' ? { ...p, name: 'Frame' } : p))).clipFolded, { frame: [{}] });
+  assert.equal(toContract('Chip', [], base, parts.filter((p) => p.name !== 'Box')).clipFolded, undefined);
+});
+
+ok('derive\'s clipFolded loses a prop no longer there from each combination, and an entry that is no list is dropped', () => {
+  const anatomy = { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'instance', parent: 'root', order: 0, component: 'Box' }, dot: { kind: 'instance', parent: 'root', order: 1, component: 'Dot' } };
+  const base = { clipFolded: { box: [{ size: 'lg', gone: 'x' }, { gone: 'y' }], dot: 'all' } };
+  const size = draft({ name: 'Size', type: 'enum', values: ['sm', 'lg'], default: 'sm' });
+  assert.deepEqual(toContract('Chip', [size], base, fromAnatomy(anatomy, [], {})).clipFolded, { box: [{ size: 'lg' }, {}] });
+});
+
 ok('a part renamed inside a renamed container carries its variants to its own new id', () => {
   const anatomy = { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', order: 0, layout: { direction: 'row' } }, 'box/label': { kind: 'text', parent: 'box', order: 0, content: 'Hi', color: 'C/a' } };
   const size = draft({ name: 'Size', type: 'enum', values: ['sm', 'lg'], default: 'sm' });

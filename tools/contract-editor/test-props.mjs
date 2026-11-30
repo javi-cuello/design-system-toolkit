@@ -177,6 +177,14 @@ ok('a contract edited by hand is checked before it is read, each problem saying 
   assert.deepEqual(contractProblems([]).map((p) => p.where), ['']);
 });
 
+ok('derive\'s clipFolded is checked: a part each, a list of combinations of props by their values', () => {
+  const c = toContract('Button', [draft({ name: 'Size', type: 'enum', values: ['lg', 'md'], default: 'md' })]);
+  assert.deepEqual(contractProblems({ ...c, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'I' } }, clipFolded: { i: [{ size: 'lg' }, {}] } }), []);
+  const where = contractProblems({ ...c, clipFolded: { i: 'all', j: [{ size: 'xl' }], k: [{ tone: 'x' }], l: [7] } }).map((p) => p.where);
+  for (const w of ['clipFolded.i', 'clipFolded.j', 'clipFolded.j[0].size', 'clipFolded.k[0].tone', 'clipFolded.l[0]']) assert.ok(where.includes(w), `${w} in ${where}`);
+  assert.deepEqual(contractProblems({ ...c, clipFolded: [] }).map((p) => p.where), ['clipFolded']);
+});
+
 ok('a suggestion is a prop most of the library\'s components with one of these also have', () => {
   const c = (component, ...names) => ({ component, props: Object.fromEntries(names.map((x) => [camel(x), { type: 'string', figma: x }])) });
   const lib = [c('A', 'Has value', 'Value', 'Label'), c('B', 'Has value', 'Value'), c('C', 'Has value', 'Label'), c('D', 'Label', 'Icon'), c('E', 'Icon')];

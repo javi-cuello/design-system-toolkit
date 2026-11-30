@@ -8,17 +8,17 @@
  *
  *   node tools/component-contract/test-battery.mjs                    contract → to-code's CSS → Chrome → the authored
  *                                                                      reader and the table (from-code's) → contract
- *   node tools/component-contract/test-battery.mjs --figma <fileKey> --project <label>
- *                                                                      also contract → to-figma → the file → the
+ *   node tools/component-contract/test-battery.mjs --figma <fileKey>   also contract → to-figma → the file → the
  *                                                                      snapshot's walk and derive → contract
  *
- * The browser half skips, saying so, without Chrome; the Figma half runs only when asked, through the project's
- * docs service (it draws into the file it is given: a scratch file).
+ * The browser half skips, saying so, without Chrome; the Figma half runs only when asked, through a running service
+ * the file is connected to (it draws into the file it is given: a scratch file). It belongs to no library: it makes
+ * its own fixtures in the file (FIXTURES: two local text styles and a local colour variable, under Battery), and the
+ * drawing takes them from the file as a drawing in a library's own file does (to-figma's K.ownFile), never by import.
+ * Every run first holds FIXTURES to a fake figma (fixturesSelfTest).
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { toCss } from './to-code.mjs';
@@ -28,11 +28,93 @@ import { tokenNames } from './to-code.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const req = createRequire(import.meta.url);
 const argv = process.argv.slice(2);
-const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
+// a flag's value; a flag given with none (at the end, or followed by another flag) is refused, never read as absent
+const opt = (k) => {
+  const i = argv.indexOf(k);
+  if (i < 0) return null;
+  if (argv[i + 1] == null || argv[i + 1].startsWith('--')) { console.error(`${k} takes a value: test-battery.mjs [--figma <scratch fileKey>]`); process.exit(2); }
+  return argv[i + 1];
+};
+
+/* ---- the fixtures ---- */
+// what the text cases are drawn with, the same names on both paths: in Figma, local to the scratch file (FIXTURES)
+export const FIXTURE_SPEC = {
+  styles: [
+    { name: 'Battery/Body', font: { family: 'Inter', style: 'Regular' }, fontSize: 14, lineHeight: 20 },
+    { name: 'Battery/Label', font: { family: 'Inter', style: 'Medium' }, fontSize: 12, lineHeight: 16 },
+  ],
+  colour: { collection: 'Battery', name: 'Battery/Text', value: { r: 0.12, g: 0.14, b: 0.16, a: 1 }, scopes: ['TEXT_FILL'] },
+};
+const NAMES = { styles: FIXTURE_SPEC.styles.map((s) => s.name), colour: FIXTURE_SPEC.colour.name };
+
+/* Run in the scratch file (through the bridge, or against a fake `figma` in the self-test): each fixture found by its
+   name, made where missing and set back to the spec where it drifted (the colour's scopes too), so a second run changes
+   nothing. Its keys, the local ones, are what the drawing binds by (the file holds them: K.ownFile takes them from it);
+   `made` and `set` say what this run changed. Refused, changing nothing: while a drawing runs in the file (BEFORE's
+   rule: a token beating within the minute), where another variable holds the colour's name (any type, any
+   collection: the walk is told no name is shared), and where another style holds a text style's name (a second text
+   style of it, or a colour, effect or grid style: the walk records a text's style by its name). */
+export const FIXTURES = async (spec) => {
+  const beat = +figma.root.getPluginData('to-figma-beat') || 0, running = +figma.root.getPluginData('to-figma-running') || 0;
+  if (running && Date.now() - Math.max(beat, running) < 60000) return { refused: `another drawing is still running in this file (last heard ${Math.round((Date.now() - Math.max(beat, running)) / 1000)} s ago); wait for it` };
+  const c = spec.colour;
+  const cols = await figma.variables.getLocalVariableCollectionsAsync();
+  let col = cols.find((x) => x.name === c.collection);
+  const named = (await figma.variables.getLocalVariablesAsync()).filter((x) => x.name === c.name);
+  const clash = named.filter((x) => !(col && x.variableCollectionId === col.id && x.resolvedType === 'COLOR'));
+  if (clash.length) return { refused: `${clash.length} other variable(s) named ${c.name} in this file (${clash.map((x) => `${x.resolvedType} in ${(cols.find((k) => k.id === x.variableCollectionId) || { name: 'another collection' }).name}`).join(', ')}); the battery's colour must be the only one of its name` };
+  const local = await figma.getLocalTextStylesAsync();
+  const others = [...await figma.getLocalPaintStylesAsync(), ...await figma.getLocalEffectStylesAsync(), ...await figma.getLocalGridStylesAsync()];
+  const styleClash = spec.styles.map((s) => ({ name: s.name, text: local.filter((x) => x.name === s.name).length, other: others.filter((x) => x.name === s.name).map((x) => x.type) })).filter((x) => x.text > 1 || x.other.length);
+  if (styleClash.length) return { refused: `${styleClash.map((x) => `${x.name} is held by ${[x.text > 1 && `${x.text} text styles`, ...x.other.map((t) => `a ${t} style`)].filter(Boolean).join(' and ')}`).join('; ')} in this file; each of the battery's text styles must be the only style of its name` };
+  const out = { styles: {}, vars: {}, made: [], set: [] };
+  for (const s of spec.styles) {
+    let st = local.find((x) => x.name === s.name);
+    if (!st) { st = figma.createTextStyle(); st.name = s.name; out.made.push(s.name); }
+    const f = st.fontName, lh = st.lineHeight;
+    if (!(f && f.family === s.font.family && f.style === s.font.style && st.fontSize === s.fontSize && lh && lh.unit === 'PIXELS' && lh.value === s.lineHeight)) {
+      await figma.loadFontAsync(s.font);
+      st.fontName = s.font; st.fontSize = s.fontSize; st.lineHeight = { unit: 'PIXELS', value: s.lineHeight };
+      if (!out.made.includes(s.name)) out.set.push(s.name);
+    }
+    out.styles[s.name] = st.key;
+  }
+  if (!col) { col = figma.variables.createVariableCollection(c.collection); out.made.push(c.collection); }
+  let v = named[0];
+  if (!v) { v = figma.variables.createVariable(c.name, col, 'COLOR'); out.made.push(c.name); }
+  const now = v.valuesByMode[col.defaultModeId];
+  const drifted = !(now && typeof now === 'object' && 'r' in now && ['r', 'g', 'b', 'a'].every((k) => Math.abs((now[k] ?? 1) - c.value[k]) < 1 / 512));
+  if (drifted) v.setValueForMode(col.defaultModeId, c.value);
+  const scoped = [...(v.scopes || [])].sort().join() === [...c.scopes].sort().join();
+  if (!scoped) v.scopes = [...c.scopes];
+  if ((drifted || !scoped) && !out.made.includes(c.name)) out.set.push(c.name);
+  out.vars[c.name] = v.key;
+  return out;
+};
+
+/* Every file a registered project uses, by key: the files its routing block names (its libraries, tokens and icons
+   sources, screens), and each components library's own, its tokens source (sourceLibrary) and its draw scratch file
+   (draw.scratch). The battery writes fixtures into none of them. `P` is projects.cjs, handed in by the self-test. */
+export function projectFiles(P = req('../snapshot/projects.cjs')) {
+  const out = new Map();
+  for (const pr of P.projects().list) {
+    const keys = Object.values(pr.files || {}).flat().map((f) => f && f.key);
+    for (const [k, lib] of Object.entries(P.auditContext(pr.doc).libraries || {})) keys.push(k, lib.sourceLibrary, (lib.draw || {}).scratch);
+    for (const k of keys) if (typeof k === 'string' && k) out.set(k, pr.name);
+  }
+  return out;
+}
+
+/* The keys a drawing of the battery takes, from what FIXTURES returned: the file's own (ownFile), nothing else to
+   import, and the colour's own value where its variable cannot be bound. */
+export const batteryKeys = (fx, spec = FIXTURE_SPEC) => {
+  const hex = '#' + ['r', 'g', 'b'].map((k) => Math.round(spec.colour.value[k] * 255).toString(16).padStart(2, '0')).join('');
+  return { ownFile: true, styles: { ...fx.styles }, vars: { ...fx.vars }, values: { [spec.colour.name]: hex }, icons: {}, iconContainer: null, fillStyles: {}, fillStyleColours: {}, held: {}, effects: {}, modes: {}, variants: {}, textVars: {} };
+};
 
 /* ---- the cases ---- */
-// the text styles and the colour a text case is drawn with: made-up names in the browser, the project's own in Figma
-export function battery({ styles = ['Body/md', 'Label/sm'], colour = 'Text/strong' } = {}) {
+// the text styles and the colour a text case is drawn with (FIXTURE_SPEC's)
+export function battery({ styles = NAMES.styles, colour = NAMES.colour } = {}) {
   const A = {};
   let k = 0;
   const part = (id, e) => { A[id] = { kind: 'container', ...e }; };
@@ -87,7 +169,6 @@ export function battery({ styles = ['Body/md', 'Label/sm'], colour = 'Text/stron
   return { contract: { contract: 1, component: 'Battery', props: {}, anatomy: A, variants: [] }, label, covers };
 }
 
-const NAMES = { styles: ['Body/md', 'Label/sm'], colour: 'Text/strong' };
 const { contract, label, covers } = battery(NAMES);
 const A = contract.anatomy;
 const cases = Object.keys(label);
@@ -99,14 +180,12 @@ const report = (side, rows) => {
   for (const c of bad) console.log(`  not the same — ${label[c]}\n    ${rows[c].join('\n    ')}`);
   // the battery's own box, its props, its name: nothing a case owns, and still a difference, never dropped
   for (const c of other) console.log(`  not the same — ${c}\n    ${rows[c].join('\n    ')}`);
-  failedCases.push(...bad);
-  return bad.length + other.length;
+  return { failed: bad.length + other.length, bad };
 };
-const failedCases = [];
 /* Coverage: of every capability Figma and CSS can say for a component (capabilities.json, read from Figma's plugin
    API reference and MDN), the share the battery holds, a capability counted only where every case holding it came
-   back the same on each path run. */
-function coverage(paths) {
+   back the same on the path run, said once per path. */
+function coverage(paths, failedCases) {
   const caps = JSON.parse(fs.readFileSync(path.join(HERE, 'capabilities.json'), 'utf8'));
   const known = new Set(caps.map((r) => r.id));
   const unknown = [...new Set(Object.values(covers).flat())].filter((x) => !known.has(x));
@@ -199,49 +278,149 @@ async function browserSide() {
 }
 
 /* ---- contract → Figma → contract ---- */
-async function figmaSide(into, project) {
-  const P = req('../snapshot/projects.cjs');
-  const where = P.layout(null, project);
-  // the cases drawn with the project's own text styles and a text colour of its own (a scoped one, else the first)
-  const tokens = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8'));
-  const colours = Object.values(tokens.collections || {}).flatMap((c) => Object.keys(c.keys || {}));
-  // (the styles its components use most, among those its library publishes)
-  const { contracts } = await import('./official.mjs');
-  const used = {};
-  for (const { contract: c } of contracts(where)) for (const a of [c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})]) for (const e of Object.values(a)) if (e && typeof e.typography === 'string') used[e.typography] = (used[e.typography] || 0) + 1;
-  const names = { styles: (tokens.textStyles || []).filter((t) => t.key && used[t.name]).sort((a, b) => used[b.name] - used[a.name]).slice(0, 2).map((t) => t.name), colour: colours.find((k) => /text/i.test(k) && /strong|primary|default/i.test(k)) || colours.find((k) => /text/i.test(k)) };
-  if (names.styles.length < 2 || !names.colour) throw new Error(`${project}: no two text styles and a text colour to draw the text cases with`);
-  const { contract } = battery(names);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'battery-'));
-  const file = path.join(dir, 'battery.json');
-  fs.writeFileSync(file, JSON.stringify(contract));
-  try { execFileSync('node', [path.join(HERE, 'to-figma.mjs'), file, '--run', '--project', project, '--into', into], { stdio: 'pipe', cwd: path.join(HERE, '../..') }); }
-  finally { fs.rmSync(dir, { recursive: true, force: true }); }
-  const { serviceFor, figmaExec } = await import('../figma-audit/services.mjs');
-  const svc = serviceFor(where.audit);
-  // the one this run drew: to-figma draws a component on the page of its name, replacing the last drawing there
-  const setId = await figmaExec(svc, into, `await figma.loadAllPagesAsync(); const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(contract.component)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(contract.component)}); return s ? s.id : null;`, 30000);
-  if (!setId) throw new Error(`Battery: not found drawn in ${into}`);
+async function figmaSide(into) {
+  // a file a project uses (its library, a source, its scratch file) is refused before the bridge is asked anything: an
+  // unclaimed library file would otherwise take the battery's styles and variable
+  const used = projectFiles().get(into);
+  if (used) throw new Error(`refused: ${into} is a file project ${used} uses; run the battery in a scratch file of its own`);
+  const { connectedService, figmaExec } = await import('../figma-audit/services.mjs');
+  const svc = await connectedService([into]);
+  if (!svc) throw new Error(`${into}: no running service of this checkout has the file connected; open it in Figma with the Desktop Bridge plugin running`);
+  const exec = (code, timeout) => figmaExec(svc, into, code, timeout);
+  const { drawRun, drawingPage, houseSettings, roundTrip } = await import('./to-figma.mjs');
+  // a file a project claims is refused before anything is made in it (drawRun asks again, and claims nothing)
+  const owner = await exec("return figma.root.getPluginData('round-trip-project') || null;", 30000);
+  if (owner) throw new Error(`refused: ${into} is ${owner}'s scratch file; run the battery in a scratch file of its own`);
+  const fx = await exec(`return (${FIXTURES.toString()})(${JSON.stringify(FIXTURE_SPEC)});`, 60000);
+  if (fx.refused) throw new Error(`refused: ${fx.refused}`);
+  if (fx.made.length || fx.set.length) console.log(`fixtures in ${into}: ${[fx.made.length && `made ${fx.made.join(', ')}`, fx.set.length && `set back to the spec ${fx.set.join(', ')}`].filter(Boolean).join('; ')}`);
+  // drawn as the runner draws (drawRun, its one path), with the house's settings and the file's own keys, on the page a
+  // drawing in a library's own file takes
+  const house = houseSettings();
+  const { res, p, ms, notes } = await drawRun(exec, contract, batteryKeys(fx), { into, project: null, own: true, axisOrder: house.axisOrder || [], sizeAxis: house.sizeAxis || null });
+  const name = p.name, page = drawingPage(name, true);
+  for (const x of notes) console.log(`note: ${x}`);
+  const missing = res.missing || [];
+  console.log(`${name}: drawn into ${into} in ${(ms / 1000).toFixed(1)}s; ${missing.length ? `not bound: ${missing.join(', ')}` : 'every value bound'}`);
+  // the one this run drew, as its page records it
+  const setId = await exec(`await figma.loadAllPagesAsync(); const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(page)}); const rec = pg && JSON.parse(pg.getPluginData('drawings') || '{"by":{}}'); return (rec && rec.by[${JSON.stringify(name)}]) || null;`, 30000);
+  if (!setId) throw new Error(`${name}: not found drawn in ${into}`);
   const walk = fs.readFileSync(path.join(HERE, '../../plugins/design-system-snapshot/code.js'), 'utf8');
-  const live = await figmaExec(svc, into, `const SCOPE = ${JSON.stringify([setId])};\n${walk}\nreturn __headless();`, 180000);
+  // (no name the battery binds is held by two collections: SHARED empty, so the walk reads no tokens of the file's)
+  const live = await exec(`const SCOPE = ${JSON.stringify([setId])}; const SHARED = [];\n${walk}\nreturn __headless();`, 180000);
+  const comp = ((live && live.components) || []).find((x) => x.id === setId);
+  if (!comp) throw new Error(`${name}: the walk did not read ${setId} in ${into}`);
+  // the walk names a set after its page where the two differ (Page/Set): the drawing page's prefix taken off, as the
+  // runner's --verify does
+  if (comp.name === `${page}/${name}`) comp.name = name;
   const { compact } = req('../snapshot/spec.cjs');
   const { derive } = req('./derive.cjs');
-  const now = derive(compact(live.components.find((x) => x.id === setId)), [], P.deriveOptions(P.auditContext(where.doc), into, P.tokensOf(where.paths)));
-  const { roundTrip } = await import('./to-figma.mjs');
+  // derived under the house defaults, as a component no project stores is
+  const now = derive(compact(comp), [], {});
   const rows = {};
   for (const r of roundTrip(contract, now).rows) (rows[caseOf(r.at)] = rows[caseOf(r.at)] || []).push(`${r.at}: wrote ${JSON.stringify(r.library)}, read ${JSON.stringify(r.drawn)}`);
   return report('contract → Figma → contract', rows);
 }
 
+/* ---- the self-test: FIXTURES against a fake figma ---- */
+export async function fixturesSelfTest() {
+  // a file as FIXTURES reads it: its plugin data, text styles, collections and variables; `calls` what changed it
+  const file = () => {
+    let n = 0;
+    const data = {}, styles = [], otherStyles = [], cols = [], vars = [], calls = [];
+    const figma = {
+      root: { getPluginData: (k) => data[k] || '', setPluginData: (k, v) => { data[k] = v; } },
+      getLocalTextStylesAsync: async () => [...styles],
+      getLocalPaintStylesAsync: async () => otherStyles.filter((s) => s.type === 'PAINT'),
+      getLocalEffectStylesAsync: async () => otherStyles.filter((s) => s.type === 'EFFECT'),
+      getLocalGridStylesAsync: async () => otherStyles.filter((s) => s.type === 'GRID'),
+      createTextStyle: () => { const s = { key: `S${++n}`, name: '', fontName: { family: 'Inter', style: 'Regular' }, fontSize: 12, lineHeight: { unit: 'AUTO' } }; styles.push(s); calls.push('createTextStyle'); return s; },
+      loadFontAsync: async (font) => { calls.push(`loadFont ${font.family} ${font.style}`); },
+      variables: {
+        getLocalVariableCollectionsAsync: async () => [...cols],
+        createVariableCollection: (name) => { const c = { id: `C${++n}`, name, defaultModeId: `M${n}` }; cols.push(c); calls.push('createVariableCollection'); return c; },
+        getLocalVariablesAsync: async (type) => vars.filter((v) => !type || v.resolvedType === type),
+        // (the collection itself, never its id: the id form is deprecated under dynamic-page)
+        createVariable: (name, col, type) => {
+          if (!col || typeof col !== 'object') throw new Error('createVariable takes the collection, not its id');
+          let scopes = ['ALL_SCOPES'];
+          const v = { key: `V${++n}`, name, variableCollectionId: col.id, resolvedType: type, valuesByMode: {}, setValueForMode(m, x) { this.valuesByMode[m] = x; calls.push('setValueForMode'); },
+            get scopes() { return scopes; }, set scopes(x) { scopes = x; calls.push('scopes'); } };
+          vars.push(v); calls.push('createVariable'); return v;
+        },
+      },
+    };
+    return { figma, data, styles, otherStyles, cols, vars, calls };
+  };
+  const fails = [];
+  const ok = (cond, what) => { if (!cond) fails.push(what); };
+  const run = (f) => { globalThis.figma = f.figma; return FIXTURES(FIXTURE_SPEC); };
+  const C = FIXTURE_SPEC.colour;
+  try {
+    const f = file();
+    const a = await run(f);
+    ok(!a.refused && a.made.join() === [...NAMES.styles, C.collection, C.name].join() && !a.set.length, `an empty file: every fixture made (made ${a.made}; set ${a.set}; ${a.refused || ''})`);
+    ok(FIXTURE_SPEC.styles.every((s, i) => f.styles[i].name === s.name && f.styles[i].fontSize === s.fontSize && f.styles[i].lineHeight.value === s.lineHeight && f.styles[i].fontName.style === s.font.style), 'each style as the spec says');
+    ok(f.calls.includes('loadFont Inter Medium'), "a style's font loaded before it is set");
+    const mine = f.vars[0];
+    ok(a.vars[C.name] === mine.key && mine.valuesByMode[f.cols[0].defaultModeId] === C.value && mine.scopes.join() === 'TEXT_FILL', `the colour at the spec, scoped to text fills (${mine.scopes})`);
+    const before = f.calls.length;
+    const b = await run(f);
+    ok(!b.made.length && !b.set.length && f.calls.length === before, `a second run changes nothing (made ${b.made}; set ${b.set}; ${f.calls.length - before} call(s))`);
+    ok(JSON.stringify(b.styles) === JSON.stringify(a.styles) && JSON.stringify(b.vars) === JSON.stringify(a.vars), 'a second run returns the same keys');
+    // drifted: set back, by the same fixture
+    f.styles[0].fontSize = 99; mine.valuesByMode[f.cols[0].defaultModeId] = { r: 1, g: 0, b: 0, a: 1 }; mine.scopes = ['ALL_SCOPES'];
+    const c = await run(f);
+    ok(c.set.join() === [NAMES.styles[0], C.name].join() && !c.made.length && f.styles[0].fontSize === FIXTURE_SPEC.styles[0].fontSize && mine.valuesByMode[f.cols[0].defaultModeId].r === C.value.r && mine.scopes.join() === 'TEXT_FILL' && f.styles.length === 2 && f.vars.length === 1, `a drifted fixture set back, nothing made (set ${c.set}; made ${c.made}; scopes ${mine.scopes})`);
+    const k = batteryKeys(c);
+    ok(k.ownFile === true && k.styles[NAMES.styles[1]] === a.styles[NAMES.styles[1]] && k.vars[C.name] === mine.key && k.values[C.name] === '#1f2429', `the keys are the file's own (${JSON.stringify(k.values)})`);
+    // the colour's name held by another variable, of any type in any collection: refused, nothing made
+    for (const [type, colId] of [['FLOAT', 'elsewhere'], ['COLOR', 'elsewhere'], ['STRING', null]]) {
+      const g = file();
+      if (!colId) g.cols.push({ id: 'B', name: C.collection, defaultModeId: 'm' });
+      g.vars.push({ key: 'X', name: C.name, variableCollectionId: colId || 'B', resolvedType: type, valuesByMode: {} });
+      const r = await run(g);
+      ok(r.refused && /other variable/.test(r.refused) && !g.calls.length, `a ${type} of the colour's name in ${colId ? 'another' : 'its own'} collection refused, nothing made (${r.refused || `made ${r.made}`})`);
+    }
+    // a text style's name held by another style: a second text style of it, or a colour, effect or grid style; refused, nothing made
+    for (const [what, put] of [['two text styles', (g) => g.styles.push({ key: 'T1', name: NAMES.styles[0] }, { key: 'T2', name: NAMES.styles[0] })],
+      ...['PAINT', 'EFFECT', 'GRID'].map((t) => [`a ${t} style`, (g) => g.otherStyles.push({ key: 'O', type: t, name: NAMES.styles[1] })])]) {
+      const g = file(); put(g);
+      const r = await run(g);
+      ok(r.refused && /must be the only style of its name/.test(r.refused) && !g.calls.length && !g.vars.length, `${what} of a text style's name refused, nothing made (${r.refused || `made ${r.made}`})`);
+    }
+    // and one text style of the name, the battery's own from an earlier run, is reused, never a clash
+    const once = file(); once.styles.push({ key: 'T1', name: NAMES.styles[0], fontName: { ...FIXTURE_SPEC.styles[0].font }, fontSize: 14, lineHeight: { unit: 'PIXELS', value: 20 } });
+    const ro = await run(once);
+    ok(!ro.refused && ro.styles[NAMES.styles[0]] === 'T1' && !ro.made.includes(NAMES.styles[0]), `the battery's own text style reused (${ro.refused || ro.made})`);
+    // the files projects use, from their routing and their libraries' settings (a made-up registry)
+    const P = { projects: () => ({ list: [{ name: 'alpha', doc: 'a.md', files: { library: [{ key: 'LIB' }, { key: 'TOK', roles: ['tokens'] }], screens: { key: 'SCR' } } }, { name: 'beta', doc: 'b.md', files: {} }] }),
+      auditContext: (doc) => ({ libraries: doc === 'a.md' ? { LIB: { sourceLibrary: 'TOK', draw: { scratch: 'SCRATCH' } } } : { OWN: { sourceLibrary: null } } }) };
+    const pf = projectFiles(P);
+    ok(['LIB', 'TOK', 'SCR', 'SCRATCH'].every((k) => pf.get(k) === 'alpha') && pf.get('OWN') === 'beta' && !pf.has('FREE') && pf.size === 5, `every file a project uses is known, by project (${JSON.stringify([...pf])})`);
+    // a drawing running in the file: refused before anything is read or made; a stale one (silent past the minute) is not
+    const h = file();
+    h.data['to-figma-running'] = String(Date.now() - 5000); h.data['to-figma-beat'] = String(Date.now() - 1000);
+    const r = await run(h);
+    ok(r.refused && /still running/.test(r.refused) && !h.calls.length, `a running drawing refused (${r.refused || `made ${r.made}`})`);
+    h.data['to-figma-running'] = String(Date.now() - 300000); h.data['to-figma-beat'] = String(Date.now() - 120000);
+    ok(!(await run(h)).refused, 'a stalled drawing is no refusal');
+    // the cases bind the fixtures alone: no style or colour FIXTURES does not make
+    const used = new Set(Object.values(contract.anatomy).flatMap((e) => [e.typography, e.color]).filter(Boolean));
+    ok([...used].sort().join() === [...NAMES.styles, C.name].sort().join(), `the cases bind the fixtures alone (${[...used].join(', ')})`);
+  } finally { delete globalThis.figma; }
+  console.log(`fixtures against a fake figma: ${fails.length ? `${fails.length} failed` : 'pass'}`);
+  for (const x of fails) console.log(`  failed: ${x}`);
+  return fails.length;
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
-  let failed = 0;
+  if (argv.includes('--project')) { console.error('usage: test-battery.mjs [--figma <scratch fileKey>] — the Figma half takes no project: it makes its own fixtures in the file'); process.exit(2); }
+  const into = opt('--figma');
+  let failed = await fixturesSelfTest();
   const b = await browserSide();
-  if (b === null && !opt('--figma')) process.exit(77);
-  failed += b || 0;
-  if (opt('--figma')) {
-    if (!opt('--project')) { console.error('usage: test-battery.mjs [--figma <fileKey> --project <label>]'); process.exit(2); }
-    failed += await figmaSide(opt('--figma'), opt('--project'));
-  }
-  coverage(b !== null && opt('--figma') ? 'both paths' : opt('--figma') ? 'the Figma path' : 'the browser path');
+  if (b === null && !into) process.exit(failed ? 1 : 77);
+  if (b) { failed += b.failed; coverage('the browser path', b.bad); }
+  if (into) { const f = await figmaSide(into); failed += f.failed; coverage('the Figma path', f.bad); }
   process.exit(failed ? 1 : 0);
 }

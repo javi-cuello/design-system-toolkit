@@ -882,6 +882,18 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const a = icon(); ownGlyph(a, 'i');
   const clipped = icon(); clipped.i.overflow = 'hidden'; ownGlyph(clipped, 'i');
   ok('an icon\'s frame clipping its glyph is the icon\'s own, left out', !('overflow' in clipped.i));
+  ok('ownGlyph says where it folded a clip in, and leaves no mark on the part', ownGlyph(icon(), 'i') === false && (() => { const x = icon(); x.i.overflow = 'hidden'; return ownGlyph(x, 'i') === true && !('clipFolded' in x.i); })() && !('clipFolded' in clipped.i));
+  { // an outside icon whose clip is folded in at some variants only (one size's icon clipping, the others not): said beside
+    // asWalked, by the combinations it holds at (clipFolded), never on the part, so the contract rebuilds every variant
+    const tree = (size, clips) => ({ name: `Size=${size}`, type: 'COMPONENT', layout: 'HORIZONTAL', children: [
+      { name: 'I', type: 'INSTANCE', instanceOf: 'Icon/house', w: 20, h: 20, sizing: 'FIXED/FIXED', ...(clips && { clips: true }), children: [{ name: 'V', type: 'VECTOR', x: 2, y: 1, w: 16.67, h: 17.5, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: ['C/icon'] }] }] });
+    const split = { name: 'Fab', props: { Size: ['Small', 'Medium', 'Large'] }, variants: [tree('Small', false), tree('Medium', true), tree('Large', false)] };
+    const sc = derive(split, [], { mains: () => null }), all = { ...split, variants: ['Small', 'Medium', 'Large'].map((z) => tree(z, true)) }, ac = derive(all, [], { mains: () => null });
+    const none = { ...split, variants: ['Small', 'Medium', 'Large'].map((z) => tree(z, false)) }, nc = derive(none, [], { mains: () => null });
+    ok('an icon\'s clip folded in at one size is said beside asWalked at that size, on no part, and the contract rebuilds every variant',
+      JSON.stringify(sc.clipFolded) === JSON.stringify({ i: [{ size: 'medium' }] }) && !JSON.stringify([sc.anatomy, sc.variants]).includes('clipFolded') && selfCheck(split, sc, [], { mains: () => null }).length === 0
+      && JSON.stringify(ac.clipFolded) === JSON.stringify({ i: [{}] }) && !('clipFolded' in nc), JSON.stringify([sc.clipFolded, ac.clipFolded, nc.clipFolded]));
+  }
   const fixed = icon(); fixed['i/v'].constraints = { horizontal: 'min', vertical: 'min' }; ownGlyph(fixed, 'i');
   { const wrap = derive({ name: 'Wrap', props: {}, variants: [{ name: 'Wrap', type: 'COMPONENT', layout: 'HORIZONTAL', children: [
       { name: 'I', type: 'INSTANCE', instanceOf: 'Icon/house', w: 20, h: 20, sizing: 'FIXED/FIXED', children: [{ name: 'V', type: 'VECTOR', x: 2, y: 1, w: 16.67, h: 17.5, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: ['C/icon'] }] }] }] }, [], { mains: () => null }).anatomy;

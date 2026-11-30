@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, textVarsOf } from './to-figma.mjs';
+import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, textVarsOf, drawRun, shownInside, holdsAt } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 let n = 0;
@@ -452,6 +452,14 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
   const g = figmaSide({ ...two, variants: [{ when: { graphic: 'none' }, set: { 'root.radius': 'R/1' } }], invalid: [{ size: 'lg', graphic: 'none' }, { graphic: 'cup' }] });
   ok('a variant naming only its default holds everywhere; a combination not drawn loses it, or goes with its other values',
     g.variants.length === 1 && JSON.stringify(g.variants[0].when) === '{}' && JSON.stringify(g.invalid) === '[{"size":"lg"}]');
+  // an icon's folded clip (derive's clipFolded) likewise: a combination at a code-only prop's other value goes, one at
+  // its default loses it, and one left with nothing holds everywhere
+  const h = figmaSide({ ...two, clipFolded: { a: [{ size: 'lg', graphic: 'none' }, { graphic: 'cup' }], b: [{ graphic: 'none' }], c: [{ graphic: 'cup' }] } });
+  ok('a folded clip\'s combinations lose a code-only prop as a variant\'s do: its other values go, its default is left out, an emptied one is {}',
+    JSON.stringify(h.clipFolded) === '{"a":[{"size":"lg"}],"b":[{}]}', JSON.stringify(h.clipFolded));
+  ok('one matcher says whether a combination holds at a point: every key it names alike, none named holds everywhere',
+    holdsAt({ size: 'lg' }, { size: 'lg', on: true }) && holdsAt({}, { size: 'sm' }) && !holdsAt({ size: 'lg' }, { size: 'sm' }) && !holdsAt({ on: false }, { on: true })
+    && /notDrawn\.some\(\(x\) => holdsAt\(x, w\)\)/.test(fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8')));
   ok('only a contract read from code recolours an instance', plan(two).fromCode === false && plan({ ...two, code: { from: 'code' } }).fromCode === true);
 }
 
@@ -531,7 +539,7 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
   const nested = { type: 'FRAME', parent: placed, boundVariables: { itemSpacing: alias('V:nested') }, fills: [], strokes: [] };
   // (modeVars: what the component's own frames bind for the mode; padOnPlaced: the padding bound on the placed instance
   // itself, as its main component in another library binds it, and not on the component)
-  const stand = (ownFile, modeVars = ['V:mode'], padOnPlaced = false) => {
+  const stand = (ownFile, modeVars = ['V:mode'], padOnPlaced = false, modes = true) => {
     comp.boundVariables = padOnPlaced ? {} : { paddingLeft: alias('V:pad') };
     placed.boundVariables = padOnPlaced ? { paddingLeft: alias('V:pad') } : {};
     const own = modeVars.map((id) => ({ type: 'FRAME', parent: comp, boundVariables: { itemSpacing: alias(id) }, fills: [], strokes: [] }));
@@ -543,9 +551,10 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
       loadFontAsync: async () => { root.setPluginData('to-figma-running', 'stop'); },
       variables: { getLocalVariablesAsync: async () => [], getVariableByIdAsync: async (id) => byId[id] || null,
         importVariableByKeyAsync: async (k) => { calls.push(`import ${k}`); throw new Error('hidden from publishing'); },
-        getVariableCollectionByIdAsync: async (id) => { calls.push(`collection ${id}`); return { id, name: collections[id], modes: [{ name: 'Dark', modeId: 'm2' }] }; } } };
+        // (a collection's name read is said `collection`, the collection read for it; its variables, read for a key, `members`)
+        getVariableCollectionByIdAsync: async (id) => ({ id, get name() { calls.push(`collection ${id}`); return collections[id]; }, get variableIds() { calls.push(`members ${id}`); return Object.values(byId).filter((x) => x.variableCollectionId === id).map((x) => x.id); }, modes: [{ name: 'Dark', modeId: 'm2' }] }) } };
     return pluginCode({ contract: 1, component: 'Chip', props: {}, anatomy: { root: { kind: 'container', modes: { tone: 'dark' }, layout: { direction: 'row', padding: { start: 'Space/150' }, gap: 'Space/other' } } }, variants: [] },
-      { ownFile, vars: { 'Space/150': 'k-snapshot', 'Space/other': 'k-other' }, values: { 'Space/150': 12 }, modes: { tone: [{ collection: 'Tone', key: 'k-mode-snapshot', name: 'Tone/fg', names: { dark: 'Dark' } }] } });
+      { ownFile, vars: { 'Space/150': 'k-snapshot', 'Space/other': 'k-other' }, values: { 'Space/150': 12 }, ...(modes && { modes: { tone: [{ collection: 'Tone', key: 'k-mode-snapshot', name: 'Tone/fg', names: { dark: 'Dark' } }] } }) });
   };
   const quiet = globalThis.setTimeout;
   globalThis.setTimeout = (f, ms) => { const t = quiet(f, ms); if (t && t.unref) t.unref(); return t; };
@@ -570,6 +579,31 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     calls.length = 0;
     await run('const __token = 1;\n' + stand(false)).catch(() => null);
     ok('…in another file, the snapshot key is imported as before', calls.includes('import k-snapshot') && calls.includes('import k-mode-snapshot'));
+    // a variable key the component's own layers leave wanted, held by a collection its layers reach (another variable of
+    // it bound, or a mode set on it): taken from there, never imported (an import Figma's servers never answered failed
+    // the drawing on every try, the variable in the file all along); one none of them holds is imported as before
+    byId['V:other'] = v('V:other', 'k-other', 'Space/other', 'C:space');
+    calls.length = 0;
+    await run('const __token = 1;\n' + stand(true)).catch(() => null);
+    ok('in the library\'s own file, a variable key its component leaves wanted is taken from a collection its layers reach, never imported; the rest as before',
+      !calls.includes('import k-other') && !calls.includes('import k-snapshot') && calls.includes('collection C:tone') && !calls.includes('collection C:nested') && calls.includes('members C:space'), calls);
+    // every variable key settled by the component's own layers (a name bound there, whose snapshot key is another's, is
+    // settled by that binding): no collection's variables are read, not even a placed instance's insides' (C:nested)
+    calls.length = 0;
+    await run('const __token = 1;\n' + stand(true, ['V:mode', 'V:other'], false, false)).catch(() => null);
+    ok('…with no variable key left wanted, no collection it reaches is read for one, a placed instance\'s inside the least',
+      !calls.some((c) => c.startsWith('members ')) && !calls.includes('import k-snapshot') && !calls.includes('import k-other'), calls);
+    delete byId['V:other'];
+    calls.length = 0;
+    await run('const __token = 1;\n' + stand(true)).catch(() => null);
+    ok('…a key none of those collections holds is still imported', calls.includes('import k-other'), calls);
+    // a mode's variable no layer binds (hidden from publishing), its collection reached by the modes the component sets
+    calls.length = 0;
+    comp.explicitVariableModes = { 'C:toneA': 'm2' };
+    await run('const __token = 1;\n' + stand(true, ['V:elsewhere'])).catch(() => null);
+    delete comp.explicitVariableModes;
+    ok('…a mode\'s variable no layer binds, of a collection the component sets modes on, is taken from that collection, its key never imported',
+      !calls.includes('import k-mode-snapshot'), calls);
     // a name two collections hold, the part saying which (the walk's `collections`): that collection's variable, the
     // component's own taken from the file by its collection's name, never the first by name nor the held one's key imported
     byId['V:pad2'] = v('V:pad2', 'k-held', 'Space/150', 'C:size'); collections['C:size'] = 'Size'; collections['C:space'] = 'Space';
@@ -694,6 +728,28 @@ delete globalThis.figma;
   ok('an instance as walked is planned so, as that component alone, and its unsaid clip is turned off; one not walked keeps its main\'s',
     walkedPlan({ i: ['Icons/dot#k1'] }).walked === true && walkedPlan({ i: ['Icons/dot#k2'] }).walked === undefined && walkedPlan(null).walked === undefined
     && afterI(true, { walked: true }) === false && afterI(true, {}) === true && afterI(false, { walked: true, overflow: 'hidden' }) === true && after(true, { walked: true }) === true);
+  // an icon as walked whose one glyph scales with it: where derive's ownGlyph folded its clip into the icon as its own
+  // (the contract's clipFolded, beside asWalked, at the combinations it holds at) it is drawn clipping; where the library
+  // left it unclipped, not (a radio's icon its library draws unclipped, drawn clipped when the shape alone was asked)
+  const glyphPlan = (folded, size = 'small') => plan({ contract: 1, component: 'Row', props: { size: { type: 'enum', values: ['small', 'medium'], default: 'small', figma: 'Size' } },
+    anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icons/dot', key: 'k1' },
+      'i/v': { kind: 'graphic', parent: 'i', width: 10, height: 6, constraints: { horizontal: 'scale', vertical: 'scale' } } }, variants: [], asWalked: { i: ['Icons/dot#k1'] }, ...(folded && { clipFolded: { i: folded } }) }).variants.find((v) => v.name === `Size=${size === 'small' ? 'Small' : 'Medium'}`).anatomy.i;
+  ok('a glyphed icon as walked the library left unclipped is drawn unclipped', glyphPlan(null).walked === true && afterI(true, glyphPlan(null)) === false);
+  ok('a glyphed icon as walked whose clip ownGlyph folded in is drawn clipping, its clip set on', afterI(false, glyphPlan([{}])) === true && afterI(true, glyphPlan([{}])) === true);
+  // and the drawing read back: an icon whose main clips, drawn unclipped, reads as its clip stopped (`overflow: visible`,
+  // a row against the contract's none); drawn clipping as its folded clip says, it reads nothing (a toggletip's icon)
+  { const { createRequire } = await import('node:module');
+    const { derive, mainsFrom } = createRequire(import.meta.url)('./derive.cjs');
+    const icon = { name: 'Icons/dot', id: '9:5', props: {}, variants: [{ name: 'Icons/dot', type: 'COMPONENT', sizing: 'FIXED/FIXED', w: 20, h: 20, clips: true, children: [] }] };
+    const readBack = (clips) => derive({ name: 'Row', id: '9:6', props: {}, variants: [{ name: 'Row', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
+      { name: 'I', type: 'INSTANCE', instanceOf: 'Icons/dot', w: 20, h: 20, sizing: 'FIXED/FIXED', ...(clips && { clips: true }), children: [] }] }] }, ['Icons/dot'], { mains: mainsFrom({ 'Icons/dot': icon }) }).anatomy.i.overflow;
+    ok('a folded icon drawn as planned reads back with no overflow row; drawn unclipped it read back visible',
+      readBack(afterI(false, glyphPlan([{}]))) === undefined && readBack(afterI(true, { walked: true })) === 'visible'); }
+  ok('a clip folded in at one size only is drawn there, and not at the others', afterI(false, glyphPlan([{ size: 'medium' }], 'medium')) === true && afterI(true, glyphPlan([{ size: 'medium' }], 'small')) === false);
+  // the note is the contract's, never a part's: a contract with it and one without read back the same, no rows
+  { const base = { contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icons/dot', key: 'k1', width: 20, height: 20 } }, variants: [], asWalked: { i: ['Icons/dot#k1'] } };
+    const noted = { ...base, clipFolded: { i: [{}] } };
+    ok('a contract with the clip note and one without round-trip to no rows', roundTrip(noted, base).rows.length === 0 && roundTrip(base, noted).rows.length === 0 && roundTrip(noted, noted).rows.length === 0); }
   // a reading from code states its clip too, though no other look of it is applied (lookOver skipped for it)
   ok('a reading from code sets a placed layer\'s and a placed instance\'s clip, and nothing more of its look',
     src.includes("if (e.kind !== 'text' && P.fromCode) clipOver(n, e);\n    if (e.kind !== 'text' && !P.fromCode) await lookOver(n, e);")
@@ -728,6 +784,24 @@ delete globalThis.figma;
     && (set.length = 0, await after({ opacity: 0.3799999952316284 }, { opacity: 0.38 }), await after({ boundVariables: { opacity: { id: 'V:dis' } } }, { opacity: 'Opacity/disabled' }), set.length === 0)
     && (await after({ opacity: 0.333 }, { opacity: 0.33 })).opacity === 0.333 && (await after({ opacity: 0.5 }, {})).opacity === 0.5 && (await after({ opacity: 0.5 }, { opacity: 0.38 })).opacity === 0.38
     && /const override = async \(n, e\) => \{[\s\S]{0,2000}?await opacityOver\(n, e\);\n\s*blendLook\(n, e\);/.test(src));
+}
+{
+  // a layer the contract keeps inside a placed instance was shown where it was read (the walk skips a hidden one
+  // there), so it is shown in the drawing though its component hides it: a slider's handle shows its state layer,
+  // hidden in the handle's own component, and the drawing left it hidden (2026-11-30: 240 rows of one component, and
+  // as many in another library)
+  const node = (visible, refuse = false) => { let v = visible; return { name: 'State-layer', get visible() { return v; }, set visible(x) { if (refuse) throw new Error('locked'); v = x; } }; };
+  const booleans = [{ key: 'showDot', figma: 'Show dot', default: false }, { key: 'showIcon', figma: 'Show icon', default: true }];
+  const run = (n, e) => { const missing = new Set(); shownInside(n, e, booleans, missing); return { visible: n.visible, missing: [...missing] }; };
+  const hiddenShown = run(node(false), { kind: 'graphic' }), shownStays = run(node(true), { kind: 'graphic' });
+  const offByDefault = run(node(true), { kind: 'graphic', shownBy: 'Show dot', shownKey: 'showDot' }), onByDefault = run(node(false), { kind: 'graphic', shownBy: 'Show icon', shownKey: 'showIcon' });
+  const refused = run(node(false, true), { kind: 'graphic', name: 'State-layer' });
+  ok('a layer kept inside a placed instance is shown where its component hides it; one a boolean shows takes that boolean\'s default; one Figma will not show is said',
+    hiddenShown.visible === true && shownStays.visible === true && offByDefault.visible === false && onByDefault.visible === true
+    && refused.visible === false && /State-layer \(its visibility: locked\)/.test(refused.missing[0] || '') && !hiddenShown.missing.length,
+    { hiddenShown, offByDefault, onByDefault, refused });
+  // (and the drawing runs it on each such layer, before its overrides)
+  ok('…the drawing runs it on each layer it finds inside an instance', pluginCode(chipContract, {}).includes('const shownInside = ') && /nodes\[id\] = at;\n\s*shownInside\(at, e, P\.booleans, missing\);\n\s*await override\(at, e\);/.test(fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8')));
 }
 
 // a drawing compared with the component it was derived from, field by field: what it named otherwise or left out
@@ -1354,7 +1428,7 @@ delete globalThis.figma;
   // in the library's own file a drawing's page is marked as the round trip's, never the library's own page of that name
   const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
   ok('in the library\'s own file the keys of what other libraries lent are taken from the copies its own component uses, never a drawing\'s',
-    src.includes("await listing('what its own component takes from other libraries'") && src.includes("(n.name === P.name || P.name.endsWith('/' + n.name)) && !drawnPage(n)") && !src.includes('}, 30000);')
+    src.includes("await listing('what its own component takes from other libraries'") && src.includes("(n.name === P.name || P.name.endsWith('/' + n.name)) && !drawnPageOf(n)") && !src.includes('}, 30000);')
     && src.includes('ownKeys.set(x.key, x); want.delete(x.key);') && src.includes('for (const id of styleIdsOf(n)) styleIds.add(id);') && src.includes('if (++walked > LAYERS) throw') && !/until|Date\.now\(\) >/.test(src.slice(src.indexOf('if (K.ownFile) {'), src.indexOf('const lib = K.vars'))));
   ok('a variable at the top of its collection is a variable where the project names it, a literal never',
     (() => { const v = varNamer(['layer-hover (contextual)']); return v('layer-hover (contextual)') && v('Colour/Primary') && !v('#808080') && !v('16px (1rem)') && !varNamer()('layer-hover (contextual)'); })()
@@ -1376,7 +1450,7 @@ delete globalThis.figma;
     // a rectangle stays one at no width or height, both before a box of no width or height is taken for a vector line
     const at = (s) => src.indexOf(s), zero = at("else if (e.kind === 'graphic' && (e.width === 0 || e.height === 0))");
     ok('a line is drawn as Figma\'s line and a rectangle as one at any size, before a zero-size box becomes a vector; a line is only ever sized along its length',
-      zero > 0 && at("e.shape === 'line') { n = figma.createLine(); n.strokes = []; n.resize(px(e.width) || 1, 0); }") > 0 && at("e.shape === 'line') { n = figma.createLine()") < zero
+      zero > 0 && at("e.shape === 'line' && !ids.some((x) => variant.anatomy[x].parent === id)) { n = figma.createLine(); n.strokes = []; n.resize(px(e.width) || 1, 0); }") > 0 && at("e.shape === 'line' && !ids.some((x) => variant.anatomy[x].parent === id)) { n = figma.createLine()") < zero
       && at("e.shape === 'rectangle') n = figma.createRectangle();") > 0 && at("e.shape === 'rectangle') n = figma.createRectangle();") < zero
       && src.includes("n.type !== 'VECTOR' && n.type !== 'LINE') n.resize(") && src.includes("if (n.type === 'LINE') { if (w > 0 && Math.abs(w - n.width) > 0.01) n.resize(w, 0); }")); }
   ok('a graphic with paths of its own is drawn with them, a dot round as given and not its box, whatever its corners or size; one with parts is not',
@@ -1413,7 +1487,7 @@ delete globalThis.figma;
     src.includes('if (comp && comp.name === `${pageName}/${p.name}`) comp.name = p.name;'));
   ok('a drawing in the library\'s own file goes on a page of its own, which every reader of the drawing asks for',
     drawingPage('Button', true) === 'Round trip · Button' && drawingPage('Button', false) === 'Button'
-    && src.includes('before: BEFORE(pageName, token)') && src.includes('${JSON.stringify(pageName)});')
+    && src.includes('before: BEFORE(drawingPage(p.name, own), token)') && src.includes('own: !!libKey && into === libKey, patch: target') && src.includes('${JSON.stringify(pageName)});')
     && !/children\.find\(\(x\) => x\.name === \$\{JSON\.stringify\(p\.name\)\}\)/.test(src)
     && /DRAWN\(spec\.name, drawingPage\(spec\.name, own\)\)/.test(fs.readFileSync(new URL('./looks.mjs', import.meta.url), 'utf8')));
 }
@@ -1496,6 +1570,24 @@ delete globalThis.figma;
       ok('the one lookup finds each name at its first layer, as each component\'s own did', once.styles.Body === 'kBody1' && once.icons['Icon/x'] === 'kx1' && once.fillStyles['Brand/red'] === 'kRed1' && once.sets.Button === 'kButton1' && once.vars['Colour/a'] === 'kva');
       ok('a component wanting what the run did not look up is not given the run\'s keys', !covers(lookupWants(wants.slice(0, 2)), wants[3]) && covers(lookupWants(wants), wants[1]));
     }
+  } finally { globalThis.figma = saved; }
+}
+
+// a set of a wanted name on a page the drawings record is a drawing, never the library's: the lookup leaves it out (a
+// drawing's key, taken at a run's start, was gone once that component was drawn again, and its import never answered)
+{
+  const page = (drawings, name = 'Radio') => ({ type: 'PAGE', name, getPluginData: (k) => (k === 'drawings' && drawings ? '{"by":{}}' : '') });
+  // (a page of drawings by its record, or by the round trip's name alone, its record not written yet)
+  const nodes = [{ type: 'COMPONENT_SET', name: 'Radio', key: 'kDrawn', parent: page(true) }, { type: 'COMPONENT_SET', name: 'Toggle', key: 'kNamed', parent: page(false, 'Round trip · Toggle') },
+    { type: 'COMPONENT_SET', name: 'Banner', key: 'kBanner', parent: { type: 'FRAME', parent: page(false) } }];
+  const saved = globalThis.figma;
+  globalThis.figma = { loadAllPagesAsync: async () => {}, root: { findAll: () => [], findAllWithCriteria: ({ types }) => nodes.filter((x) => types.includes(x.type)) } };
+  try {
+    const found = await LOOKUP({ styles: [], fillStyles: [], icons: [], vars: [], components: ['Radio', 'Toggle', 'Banner'], swaps: ['Radio', 'Toggle', 'Banner'], container: 'Radio' });
+    ok('the lookup never takes a set from a page of drawings, by its record or its name, as a component\'s set, a swap\'s or the Icon container; one elsewhere is taken as before',
+      !('Radio' in found.sets) && !('Toggle' in found.sets) && found.sets.Banner === 'kBanner' && !('Radio' in found.swaps) && !('Toggle' in found.swaps) && found.swaps.Banner === 'kBanner' && found.iconContainer === null, found);
+    const other = await LOOKUP({ styles: [], fillStyles: [], icons: [], vars: [], components: [], swaps: [], container: 'Banner' });
+    ok('…an Icon container elsewhere is taken as before', other.iconContainer === 'kBanner', other);
   } finally { globalThis.figma = saved; }
 }
 
@@ -1658,5 +1750,70 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…one with no key and none bound in its collection, and one whose scopes name no text field, are each said', unkeyed.some((x) => /^Size\/unkeyed \(of Type: no key/.test(x)) && unkeyed.some((x) => /^Shade\/x \(bound on Label: its scopes name no one text field/.test(x)), unkeyed);
     const bare = await drawn('Body/S', { textVars: false });
     ok('…code printed with no text variables handed in says each it leaves unbound, never its colour', bare.some((x) => /^Font Family\/Heading on Label \(no text variables handed in/.test(x)) && !bare.some((x) => /^Ink\/fg on/.test(x)), bare);
+    // a line the library drew as Figma's line (a divider): drawn with the contract's stroke, weight, align, dash and cap,
+    // and no fill; a line has no corners, smoothing or clip, so none is set on it
+    let line = null, lines = 0;
+    figma.createLine = () => { lines++; return (line = mk('LINE', { strokeWeight: 1, strokeAlign: 'CENTER', strokeCap: 'NONE', dashPattern: [], topLeftRadius: 0, cornerSmoothing: 0, clipsContent: false })); };
+    ownFile(false);
+    const rule = (part) => ({ contract: 1, component: 'Rule', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, line: { kind: 'graphic', parent: 'root', name: 'Line', shape: 'line', width: 120, ...part } }, variants: [] });
+    await run('const __token = 1;\n' + pluginCode(rule({ background: '#00ff00', radius: 4, smoothing: 0.6, overflow: 'hidden', border: { color: '#ff0000', width: 2, align: 'inside', dash: [6, 2], cap: 'round' } }), {}));
+    const s = line && line.strokes[0];
+    ok('a contract line part is drawn as Figma\'s line with its stroke, weight, align, dash and cap, and no fill; its corners, smoothing and clip untouched',
+      !!s && s.type === 'SOLID' && Math.round(s.color.r * 255) === 255 && s.color.g === 0 && line.strokeWeight === 2 && line.strokeAlign === 'INSIDE'
+      && JSON.stringify(line.dashPattern) === '[6,2]' && line.strokeCap === 'ROUND' && line.fills.length === 0 && line.width === 120 && line.height === 0
+      && line.topLeftRadius === 0 && line.cornerSmoothing === 0 && line.clipsContent === false,
+      line && { strokes: line.strokes, weight: line.strokeWeight, align: line.strokeAlign, dash: line.dashPattern, cap: line.strokeCap, fills: line.fills, w: line.width, h: line.height, r: line.topLeftRadius, sm: line.cornerSmoothing, clip: line.clipsContent });
+    // (a line read from code with a bottom border only: its one weight is that side's, never the top's 0)
+    for (const w of [1, 3]) {
+      line = null;
+      await run('const __token = 1;\n' + pluginCode(rule({ border: { color: '#ff0000', width: [0, 0, w, 0] } }), {}));
+      ok(`…a line whose border has one side only takes that side's weight (${w})`, !!line && line.strokeWeight === w && line.strokes.length === 1, line && { weight: line.strokeWeight, strokes: line.strokes });
+    }
+    lines = 0; figma.createVector = () => mk('VECTOR');
+    const held = rule({ border: { color: '#ff0000', width: 1 } });
+    held.anatomy.dot = { kind: 'graphic', parent: 'line', name: 'Dot', width: 4, height: 4 };
+    await run('const __token = 1;\n' + pluginCode(held, {}));
+    ok('…a line part that holds parts is not drawn as Figma\'s line, which holds none', lines === 0, lines);
   } finally { globalThis.figma = saved; } }
+
+// drawRun: the one runner (--run, --patch, the battery), against a file that answers as the bridge does
+{
+  const file = ({ owner = null, draw = () => ({ set: 'S1', missing: [] }) } = {}) => {
+    const f = { owner, sent: [], drawn: null, released: null };
+    f.exec = async (code) => {
+      f.sent.push(code);
+      if (code.startsWith('figma.skipInvisibleInstanceChildren = false;')) { f.drawn = code; return draw(); }
+      if (code === 'return 1') return 1;
+      const back = /=== '(\d+)'\) figma\.root\.setPluginData\('to-figma-running', ''\)/.exec(code);
+      if (back) { f.released = back[1]; return 1; }
+      if (code.includes("getPluginData('round-trip-project')")) { const was = f.owner; if (!was && code.includes('setPluginData')) f.owner = /setPluginData\('round-trip-project', "([^"]*)"\)/.exec(code)[1]; return was; }
+      throw new Error(`unexpected code: ${code.slice(0, 80)}`);
+    };
+    return f;
+  };
+  const refusal = (pr) => pr.then(() => null, (e) => e.message);
+  const a = file();
+  const r = await drawRun(a.exec, contract, {}, { into: 'F', project: 'one', own: true, axisOrder: ['Feedback'] });
+  ok('drawRun: an unclaimed file is claimed for the project, drawn on the drawing page own says, the plan and its notes handed back',
+    a.owner === 'one' && a.drawn.includes(`__page = figma.root.children.find((p) => p.name === ${JSON.stringify(drawingPage(p.name, true))})`) && r.res.set === 'S1' && r.p.name === p.name && Array.isArray(r.notes) && typeof r.ms === 'number');
+  const b = file({ owner: 'two' });
+  ok("drawRun: another project's file is refused, nothing drawn", /^refused: F is two's scratch file/.test(await refusal(drawRun(b.exec, contract, {}, { into: 'F', project: 'one' }))) && !b.drawn && b.owner === 'two');
+  const c = file();
+  await drawRun(c.exec, contract, {}, { into: 'F' });
+  const d = file({ owner: 'one' });
+  ok('drawRun: with no project, an unclaimed file stays unclaimed and is drawn on the bare page; a claimed one refused',
+    c.owner === null && c.drawn.includes(`__page = figma.root.children.find((p) => p.name === ${JSON.stringify(p.name)})`) && /^refused: F is one's scratch file/.test(await refusal(drawRun(d.exec, contract, {}, { into: 'F' }))) && !d.drawn);
+  const e = file({ draw: () => { throw new Error('the plugin timed out'); } });
+  const lost = await refusal(drawRun(e.exec, contract, {}, { into: 'F', project: 'one' }));
+  ok('drawRun: a drawing that times out has its own token taken back, and the failure thrown', lost === 'the plugin timed out' && e.released && e.drawn.includes(`const __token = ${e.released};`), lost);
+  const g = file({ draw: () => ({ refused: 'another drawing is still running in this file' }) });
+  ok("drawRun: the drawing's own refusal thrown as one", (await refusal(drawRun(g.exec, contract, {}, { into: 'F', project: 'one' }))) === 'refused: another drawing is still running in this file');
+  const h = file({ owner: 'two' });
+  await drawRun(h.exec, contract, {}, { into: 'F', project: 'one', patch: '1:2' });
+  const pt = file({ draw: () => { throw new Error('the plugin timed out'); } });
+  const ptLost = await refusal(drawRun(pt.exec, contract, {}, { into: 'F', project: 'one', patch: '1:2' }));
+  ok("drawRun: an update in place that times out keeps its token (PATCH_BEFORE's own, never taken back from here), the failure thrown",
+    ptLost === 'the plugin timed out' && pt.released === null && !pt.sent.some((x) => x.includes("setPluginData('to-figma-running', ''); return 1;")), ptLost);
+  ok('drawRun: an update in place is neither claimed nor placed on a page: the set by its id', h.owner === 'two' && h.drawn.includes(PATCH_BEFORE('1:2')) && !h.sent.some((x) => x.includes("getPluginData('round-trip-project')")));
+}
 console.log(`${n}/${n} passed`);

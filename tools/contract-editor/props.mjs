@@ -219,6 +219,15 @@ export function toContract(component, drafts, base = {}, parts = null) {
     const walked = Object.fromEntries(Object.entries(rest.asWalked).map(([at, c]) => [renamed(at), c]).filter(([at]) => !anatomy || at in anatomy || !read.has(at)));
     if (Object.keys(walked).length) rest.asWalked = walked; else delete rest.asWalked;
   }
+  // and the icons whose clip derive folded in (derive.cjs clipFolded) likewise, their combinations by the props' new keys;
+  // a prop no longer there left out of each (any value: the clip folded at more, never at a value that is gone), and an
+  // entry that is no list dropped
+  if (rest.clipFolded && typeof rest.clipFolded === 'object') {
+    const folded = Object.fromEntries(Object.entries(rest.clipFolded).filter(([, cs]) => Array.isArray(cs))
+      .map(([at, cs]) => [renamed(at), cs.filter((x) => x && typeof x === 'object' && !Array.isArray(x)).map((x) => Object.fromEntries(Object.entries(rekey(x)).filter(([k]) => k in props)))])
+      .filter(([at]) => !anatomy || at in anatomy || !read.has(at)));
+    if (Object.keys(folded).length) rest.clipFolded = folded; else delete rest.clipFolded;
+  }
   // a new contract says it has no variants and no invalid combinations yet; one opened keeps what it had
   return { contract: 1, component: component.trim(), props, anatomy: {}, ...(Object.keys(base).length ? {} : { variants: [], invalid: [] }), ...rest, ...(anatomy && (Object.keys(anatomy).length > 1 || JSON.stringify(anatomy.root) !== BARE) ? { anatomy } : {}) };
 }
@@ -370,6 +379,23 @@ export function contractProblems(c) {
     for (const [id, e] of Object.entries(v.add && typeof v.add === 'object' ? v.add : {})) if (!e || typeof e !== 'object' || Array.isArray(e) || !partKinds().includes(e.kind)) say(`${at}.add.${id}`, 'is not a part: an object with a kind.');
     if (v.remove != null && !Array.isArray(v.remove)) say(`${at}.remove`, 'is a list.');
   });
+  // derive's clipFolded: a part each (this anatomy's or one a variant adds), with a list of combinations, each props by
+  // their values
+  const drawn = new Set([...Object.keys(a), ...(Array.isArray(c.variants) ? c.variants : []).flatMap((v) => Object.keys((v && typeof v.add === 'object' && v.add) || {}))]);
+  if (c.clipFolded != null && (typeof c.clipFolded !== 'object' || Array.isArray(c.clipFolded))) say('clipFolded', 'is an object: a part each, with the combinations its clip is folded at.');
+  else for (const [id, cs] of Object.entries(c.clipFolded || {})) {
+    const at = `clipFolded.${id}`;
+    if (!drawn.has(id)) say(at, 'names a part that is neither in the anatomy nor added by a variant.');
+    if (!Array.isArray(cs)) { say(at, 'is a list of combinations.'); continue; }
+    cs.forEach((x, i) => {
+      if (!x || typeof x !== 'object' || Array.isArray(x)) { say(`${at}[${i}]`, 'is a combination: props by their values.'); return; }
+      for (const [k, v] of Object.entries(x)) {
+        const p = (c.props || {})[k];
+        if (!p) { say(`${at}[${i}].${k}`, `"${k}" is not a prop.`); continue; }
+        if (!(p.type === 'boolean' ? [true, false] : p.values || []).includes(v)) say(`${at}[${i}].${k}`, `"${v}" is not a value of ${k}.`);
+      }
+    });
+  }
   // a condition names a part this anatomy or a variant draws, and props by their values
   const added = new Set((Array.isArray(c.variants) ? c.variants : []).flatMap((v) => Object.keys((v && typeof v.add === 'object' && v.add) || {})));
   for (const [id, cond] of Object.entries(c.when && typeof c.when === 'object' ? c.when : {})) {

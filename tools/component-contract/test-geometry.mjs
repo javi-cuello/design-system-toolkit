@@ -205,5 +205,30 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const noisy = set(inst(['reactions', 'visible'], [{ name: 'Text', type: 'TEXT', w: 40, h: 20, x: 20, y: 0, text: 'Row' }]));
   ok('…unknown too where the drawing overrides a hidden layer beside a field the library never touched', geometry(lib, noisy, { mainOf, libraryRelease: '0.100.5' }).length === 0, geometry(lib, noisy, { mainOf, libraryRelease: '0.100.5' }));
   ok('…and a library walked by no recorded release is older than 0.101.0', geometry(lib, hidden, { mainOf, libraryRelease: null }).length === 0); }
+// an instance inside an instance is recorded against the enclosing main's copy of it, not against its own main: Figma
+// lists its overrides relative to that copy. The drawing's nested icon, unoverridden there, is bare; the library's,
+// recoloured, recorded; the icon's own main is no component the store holds, the enclosing one is, and records it:
+// the bare side's layers are that copy's, never every layer missing (2026-11-30)
+{ const glyph = (fills) => ({ name: 'Glyph', type: 'VECTOR', w: 12, h: 9, x: 3, y: 4, fills });
+  const icon = (kids, extra = {}) => ({ name: 'Icon', type: 'INSTANCE', w: 18, h: 18, x: 0, y: 0, instanceOf: 'Icons/check', instanceOfKey: 'ki', props: {}, ...extra, ...(kids && { overrides: ['fillStyleId'], children: kids }) });
+  const main = { name: '_Segment', key: 'ks', variants: [{ name: 'Selected=True', type: 'COMPONENT', w: 100, h: 40, children: [{ name: 'Box', type: 'FRAME', w: 100, h: 40, x: 0, y: 0, index: 0, children: [icon([glyph(['On container'])])] }] }] };
+  const segment = (inner) => ({ name: 'Start', type: 'INSTANCE', w: 104, h: 40, instanceOf: '_Segment / Selected=True', instanceOfKey: 'ks', props: {}, overrides: ['width'], children: [{ name: 'Box', type: 'FRAME', w: 104, h: 40, x: 0, y: 0, children: [inner] }] });
+  const set = (inst) => ({ name: 'Group', variants: [{ name: 'Size=md', type: 'COMPONENT', w: 104, h: 40, children: [inst] }] });
+  const mainOf = mainsIn({ s: main });
+  const lib = set(segment(icon([glyph(['On container'])]))), drawn = set(segment(icon(null)));
+  ok('a nested instance bare on one side, its own main not held: its layers are the enclosing main\'s copy, no row', geometry(lib, drawn, { mainOf }).length === 0 && geometry(drawn, lib, { mainOf }).length === 0, geometry(lib, drawn, { mainOf }));
+  const recoloured = set(segment(icon([glyph(['Brand'])])));
+  ok('…and the library\'s override past that copy is the field it changes', JSON.stringify(geometry(recoloured, drawn, { mainOf })) === JSON.stringify([{ at: 'Size=md/Start/Box/Icon/Glyph.fills', library: ['Brand'], drawn: ['On container'] }]), geometry(recoloured, drawn, { mainOf }));
+  const swapped = set(segment(icon(null, { instanceOf: 'Icons/close', instanceOfKey: 'kx' })));
+  ok('…a nested instance swapped for another main is not the enclosing copy: as read', geometry(lib, swapped, { mainOf }).some((r) => r.at === 'Size=md/Start/Box/Icon/Glyph' && r.drawn === null));
+  // review: a variant swap within the icon's own set keeps its key's set but not its name; a bare instance's own props
+  // are no override the walk records: neither is the enclosing copy, so its layers stay as read
+  const variantSwap = set(segment(icon(null, { instanceOf: 'Icons / Glyph=close', instanceOfKey: 'ki' })));
+  const libV = set(segment(icon([glyph(['On container'])], { instanceOf: 'Icons / Glyph=check' })));
+  const mainV = { ...main, variants: [{ ...main.variants[0], children: [{ ...main.variants[0].children[0], children: [icon([glyph(['On container'])], { instanceOf: 'Icons / Glyph=check' })] }] }] };
+  ok('…a variant swapped within the icon\'s set is not the enclosing copy: as read', geometry(libV, variantSwap, { mainOf: mainsIn({ s: mainV }) }).some((r) => r.at === 'Size=md/Start/Box/Icon/Glyph' && r.drawn === null));
+  const textSet = set(segment(icon(null, { props: { Label: 'Wrong' } })));
+  ok('…nor one at other props (a text set on it): as read', geometry(lib, textSet, { mainOf }).some((r) => r.at === 'Size=md/Start/Box/Icon/Glyph' && r.drawn === null));
+  ok('…and without the store, as before', geometry(lib, drawn).some((r) => r.at === 'Size=md/Start/Box/Icon/Glyph' && r.drawn === null)); }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);

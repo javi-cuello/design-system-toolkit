@@ -1115,11 +1115,13 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       if (!d.ok && /refused: \S+ is \S+'s scratch file/.test(d.out)) { fs.unlinkSync(file); if (last) fs.writeFileSync(reading(folder), last); console.log(`${folder}: ${d.out.trim().split('\n').pop()}`); process.exitCode = 1; return; }
       // a library import (a component, icon, style, variable or image) unanswered, which fails the drawing (to-figma's
       // unansweredOf; a font that never loads is the machine's, and stays a row of the reading)
-      if (unansweredOf(d.out.split(/, |: |\n/)).length) {
+      const silent = unansweredOf(d.out.split(/, |: |\n/));
+      if (silent.length) {
         fs.unlinkSync(file);
         if (last) { fs.writeFileSync(reading(folder), last); noteTaken(where.projectDir, 'figma', folder, contract, true); }
         unanswered.push(folder);
-        console.log(`${folder}: an import went unanswered, ${last ? 'its last reading kept' : 'no reading yet'}${retry ? '; drawn again after the rest' : ''}`);
+        // (what went unanswered said: a run that keeps failing names the import to look at)
+        console.log(`${folder}: an import went unanswered, ${last ? 'its last reading kept' : 'no reading yet'}${retry ? '; drawn again after the rest' : ''}: ${silent.join(', ')}`);
         if (!retry) process.exitCode = 1;
         continue;
       }

@@ -68,16 +68,28 @@ const asInside = (n) => { const { paths: _p, index: _i, ...rest } = n; return re
 // recorded)
 export const OWN_ONLY = new Set(['componentProperties', 'name', 'visible']);
 const touchesOwn = (n) => Array.isArray(n.overrides) && n.overrides.some((o) => String(o).split(',').some((f) => OWN_ONLY.has(f)));
-export function openInsides(x, y, mainOf, older = { x: false, y: false }) {
-  const fill = (n) => { const m = mainOf(n); if (m && Array.isArray(m.children)) n.children = m.children.map(asInside); };
+// An instance inside an instance is recorded against the enclosing main's copy of it, not against its own main: Figma
+// lists a nested instance's overrides relative to that copy (a library's nested icon recoloured records only the fill,
+// the main's own copy its size and name too). So a bare nested instance is that copy's layers where the copy is of the
+// same main and recorded, else its own main's (`at`: each side's copy in the enclosing main, null outside one; a copy
+// itself bare goes to the instance's own main, the enclosing main's own context unread). Every icon whose main is no
+// component the store holds read as missing inside an instance whose main is (2026-11-30: some 830 rows in 8 components).
+// (the same main is the same variant by name, by key too where both have one, at the same props: a bare instance's own
+// props are no override the walk records, so a variant swapped in the set, or a text or swap set, is not the copy)
+const propsOf = (x) => JSON.stringify(Object.entries(x.props || {}).sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0)));
+const sameMain = (a, n) => !!a && a.type === 'INSTANCE' && !!a.instanceOf && a.instanceOf === n.instanceOf && (!a.instanceOfKey || !n.instanceOfKey || a.instanceOfKey === n.instanceOfKey) && propsOf(a) === propsOf(n);
+const baseOf = (n, at, mainOf) => (n.type !== 'INSTANCE' ? at : sameMain(at, n) && Array.isArray(at.children) ? at : mainOf(n));
+const named = (n) => { const seen = new Map(); return new Map((n.children || []).map((c) => { const k = seen.get(c.name) || 0; seen.set(c.name, k + 1); return [`${c.name}#${k}`, c]; })); };
+export function openInsides(x, y, mainOf, older = { x: false, y: false }, at = { x: null, y: null }) {
+  const bx = baseOf(x, at.x, mainOf), by = baseOf(y, at.y, mainOf);
+  const fill = (n, m) => { if (m && Array.isArray(m.children)) n.children = m.children.map(asInside); };
   if (x.type === 'INSTANCE' && y.type === 'INSTANCE') {
-    const bare = Array.isArray(x.children) && !Array.isArray(y.children) ? ['y', y, x] : Array.isArray(y.children) && !Array.isArray(x.children) ? ['x', x, y] : null;
+    const bare = Array.isArray(x.children) && !Array.isArray(y.children) ? ['y', y, x, by] : Array.isArray(y.children) && !Array.isArray(x.children) ? ['x', x, y, bx] : null;
     if (bare && older[bare[0]] && touchesOwn(bare[2])) { delete x.children; delete y.children; return; }
-    if (bare) fill(bare[1]);
+    if (bare) fill(bare[1], bare[3]);
   }
-  const named = (n) => { const seen = new Map(); return new Map((n.children || []).map((c) => { const k = seen.get(c.name) || 0; seen.set(c.name, k + 1); return [`${c.name}#${k}`, c]; })); };
-  const ys = named(y);
-  for (const [k, c] of named(x)) if (ys.has(k)) openInsides(c, ys.get(k), mainOf, older);
+  const ys = named(y), mx = bx ? named(bx) : null, my = by ? named(by) : null;
+  for (const [k, c] of named(x)) if (ys.has(k)) openInsides(c, ys.get(k), mainOf, older, { x: (mx && mx.get(k)) || null, y: (my && my.get(k)) || null });
 }
 /* The release that walked a library file, as its tokens record it (knownOf's own reading): the file's, else the whole
    snapshot's. */
