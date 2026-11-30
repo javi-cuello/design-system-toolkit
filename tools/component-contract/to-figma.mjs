@@ -1768,11 +1768,32 @@ export function arrangementOf(stored, names) {
   return { set: stored.set, places };
 }
 
-/* Each variant at its place, in a set laid out by hand at the library's size: the plugin's own, written into its code. */
+/* Each variant at its place, in a set laid out by hand at the library's size: the plugin's own, written into its code.
+   A set the library lays out itself (the walk records its auto layout beside its size, snapshot 0.102.0) is laid out so,
+   its variants in the order their places give along it, at its size and sizing, and a variant whose root fills fills
+   it: by hand, a FILL variant could only be drawn FIXED (two components, 2026-11-30). */
 export const placeVariants = (set, comps, size) => {
-  set.layoutMode = 'NONE';
-  for (const c of comps) { c.node.x = c.place.x; c.node.y = c.place.y; }
+  if (size.layout !== 'HORIZONTAL' && size.layout !== 'VERTICAL') {
+    set.layoutMode = 'NONE';
+    for (const c of comps) { c.node.x = c.place.x; c.node.y = c.place.y; }
+    set.resizeWithoutConstraints(size.w, size.h);
+    return;
+  }
+  set.layoutMode = size.layout;
+  const [t, r, b, l] = size.pad || [0, 0, 0, 0];
+  set.paddingTop = t; set.paddingRight = r; set.paddingBottom = b; set.paddingLeft = l;
+  set.itemSpacing = typeof size.gap === 'number' ? size.gap : 0;
+  set.layoutWrap = size.wrap ? 'WRAP' : 'NO_WRAP';
+  if (size.wrap && typeof size.crossGap === 'number') set.counterAxisSpacing = size.crossGap;
+  if (size.align) { const [main, cross] = size.align.split('/'); set.primaryAxisAlignItems = main; set.counterAxisAlignItems = cross; }
+  if (size.firstOnTop) set.itemReverseZIndex = true;
+  // (along the layout: a row by x, a column by y, a wrapping row line by line)
+  const along = (c) => (size.layout === 'HORIZONTAL' ? [size.wrap ? c.place.y : 0, c.place.x] : [0, c.place.y]);
+  [...comps].sort((p, q) => along(p)[0] - along(q)[0] || along(p)[1] - along(q)[1]).forEach((c, i) => set.insertChild(i, c.node));
   set.resizeWithoutConstraints(size.w, size.h);
+  const [h, v] = String(size.sizing || 'FIXED/FIXED').split('/');
+  set.layoutSizingHorizontal = h === 'HUG' ? 'HUG' : 'FIXED'; set.layoutSizingVertical = v === 'HUG' ? 'HUG' : 'FIXED';
+  for (const c of comps) { if (c.anatomy.root.width === 'fill') c.node.layoutSizingHorizontal = 'FILL'; if (c.anatomy.root.height === 'fill') c.node.layoutSizingVertical = 'FILL'; }
 };
 
 /* The instances whose insides a contract keeps whole: derive lists an instance's layers that equal its component's

@@ -236,6 +236,27 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   ok("each variant's place in its set is recorded, and the set's size", JSON.stringify(got.variants.map((x) => x.place)) === '[{"x":149,"y":1042},{"x":740,"y":60}]' && JSON.stringify(got.set) === '{"w":794,"h":1300}');
   ok("…beside the variant's own box, never as its x and y (a layer's place in its parent, which readers add up)", !("x" in got.variants[0]) && !("y" in got.variants[0]));
 }
+// 0.102.0: a set's own auto layout, where it has one, beside its size: a variant that fills its set fills that layout's
+// room, which a drawing laid out by hand could not give it (two components drew a FILL variant FIXED)
+{
+  const v = (name, y) => ({ type: "COMPONENT", name, id: "6:" + y, x: 0, y, width: 200, height: 40, layoutSizingHorizontal: "FILL", layoutSizingVertical: "HUG", children: [], componentPropertyDefinitions: {} });
+  const set = { type: "COMPONENT_SET", name: "List", id: "6:0", width: 240, height: 120, layoutMode: "VERTICAL", paddingTop: 20, paddingRight: 20, paddingBottom: 20, paddingLeft: 20, itemSpacing: 0, layoutWrap: "NO_WRAP",
+    primaryAxisAlignItems: "MIN", counterAxisAlignItems: "MIN", layoutSizingHorizontal: "FIXED", layoutSizingVertical: "HUG", children: [v("Type=A", 20), v("Type=B", 60)],
+    componentPropertyDefinitions: { Type: { type: "VARIANT", defaultValue: "A", variantOptions: ["A", "B"] } } };
+  for (const c of set.children) c.parent = set;
+  const p = { type: "PAGE", name: "List", children: [set] }; set.parent = p; p.findAll = (f) => p.children.filter(f);
+  figma.root = { children: [p] };
+  const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  ok("a set's own auto layout is recorded beside its size, as a frame's is", JSON.stringify(got.set) === '{"w":240,"h":120,"layout":"VERTICAL","pad":[20,20,20,20],"gap":0,"wrap":false,"align":"MIN/MIN","sizing":"FIXED/HUG"}', JSON.stringify(got.set));
+}
+// 0.102.0: a turn the walk's rounding reads as none is none: a float left over from a turn and back recorded rotation 0
+// and a visual box (130 rows in four components)
+{
+  const turnedBy = (r) => ({ ...box("Mark", "FRAME"), rotation: r, absoluteBoundingBox: { x: 5, y: 5, width: 10, height: 10 }, parent: { absoluteBoundingBox: { x: 0, y: 0, width: 40, height: 40 } } });
+  const nearly = await walk(turnedBy(1e-14), 1), real = await walk(turnedBy(90), 1);
+  ok("a rotation that rounds to none records no rotation and no visual box", !("rotation" in nearly) && !("visual" in nearly), JSON.stringify(nearly));
+  ok("…and a real one records both", real.rotation === 90 && !!real.visual);
+}
 // 0.73.0: a scratch page's components are trials, not the library; a snapshot took two as components
 {
   const pageOf = (name, comp) => { const p = { type: "PAGE", name, children: [] }; if (comp) { comp.parent = p; p.children.push(comp); } p.findAll = (f) => p.children.filter(f); return p; };

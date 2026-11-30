@@ -1,2 +1,2 @@
-{ "name": "audit-lite", "version": "0.17.17", "private": true,
+{ "name": "audit-lite", "version": "0.17.18", "private": true,
   "devDependencies": { "@figma/plugin-typings": "1.142.0" } }

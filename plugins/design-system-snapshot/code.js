@@ -1,4 +1,4 @@
-// Design system snapshot — v0.101.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.102.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -141,6 +141,8 @@ const unescaped = (t) => t.replace(/&(lt|gt|amp|quot|#39);/g, (m, e) => ({ lt: '
 const clean = (v) => (typeof v === 'symbol' ? 'mixed' : v);
 /** @param {unknown} v */
 const round = (v) => (typeof v === 'number' ? +v.toFixed(2) : v);
+/** A layer's rotation at the walk's rounding, 0 where that reads none. @param {any} n */
+const turned = (n) => ('rotation' in n && typeof n.rotation === 'number' ? round(n.rotation) + 0 : 0);
 // the most characters of path data a vector's `paths` keep: a dot or a chevron, never a glyph's kilobytes
 const PATHS_CAP = 1000;
 /** FNV-1a, eight hex digits: a short, stable name for a long string (a vector's paths). @param {string} s */
@@ -1007,7 +1009,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.101.0';
+const VERSION = '0.102.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1126,6 +1128,25 @@ const kidsOf = (n, f = figma) => {
    skipInvisibleInstanceChildren) is not, rather than stopping the snapshot; any other failure still stops it. */
 /** @param {SceneNode} c */
 const isShown = (c) => { try { return c.visible !== false; } catch (e) { if (!/not exist/.test(message(e))) throw e; } };
+/** A frame's auto layout as the walk records it, on a layer or on a component set (0.102.0), none where it has none.
+    @param {any} n @returns {Record<string, unknown>} */
+function autoLayout(n) {
+  /** @type {Record<string, unknown>} */ const o = {};
+  if (!('layoutMode' in n) || n.layoutMode === 'NONE') return o;
+  o.layout = n.layoutMode; o.pad = [n.paddingTop, n.paddingRight, n.paddingBottom, n.paddingLeft];
+  o.gap = clean(n.itemSpacing); o.wrap = n.layoutWrap === 'WRAP';
+  // the spacing between wrapped lines, where Figma sets one apart from
+  // itemSpacing; listed as recorded under `gap` until 0.49.0, which it
+  // never was. Null is "the same as items", and is recorded as that value:
+  // left out, a reader had nothing to hold a wrapped row's line spacing to,
+  // and the unrecorded check skips a null (review of 2 October 2026,
+  // round 3, S14).
+  if (o.wrap) o.crossGap = typeof n.counterAxisSpacing === 'number' ? clean(n.counterAxisSpacing) : o.gap;
+  // canvas stacking, first on top: which of two overlapping children paints over the other (0.62.0)
+  if (n.itemReverseZIndex) o.firstOnTop = true;
+  o.align = n.primaryAxisAlignItems + '/' + n.counterAxisAlignItems;
+  return o;
+}
 /** @param {SceneNode} n @param {number} depth @param {number} [at] its place among all its parent's children, none inside an instance @param {boolean} [inInstance] @returns {Promise<Record<string, unknown>>} */
 async function walk(n, depth, at, inInstance = false) {
   /** @type {Record<string, unknown>} */
@@ -1161,25 +1182,14 @@ async function walk(n, depth, at, inInstance = false) {
         if (deg) o.fillRotation = deg;
       }
     }
-    if ('rotation' in n && n.rotation && n.absoluteBoundingBox && n.parent && 'absoluteBoundingBox' in n.parent && n.parent.absoluteBoundingBox) {
+    // (a turn the walk's rounding reads as none is none: a float's 1e-14 left over from a turn and back recorded
+    // rotation 0 and a visual box, 2026-11-30)
+    if (turned(n) && n.absoluteBoundingBox && n.parent && 'absoluteBoundingBox' in n.parent && n.parent.absoluteBoundingBox) {
       const b = n.absoluteBoundingBox, p = n.parent.absoluteBoundingBox;
       o.visual = { x: round(b.x - p.x), y: round(b.y - p.y), w: round(b.width), h: round(b.height) };
     }
   }
-  if ('layoutMode' in n && n.layoutMode !== 'NONE') {
-    o.layout = n.layoutMode; o.pad = [n.paddingTop, n.paddingRight, n.paddingBottom, n.paddingLeft];
-    o.gap = clean(n.itemSpacing); o.wrap = n.layoutWrap === 'WRAP';
-    // the spacing between wrapped lines, where Figma sets one apart from
-    // itemSpacing; listed as recorded under `gap` until 0.49.0, which it
-    // never was. Null is "the same as items", and is recorded as that value:
-    // left out, a reader had nothing to hold a wrapped row's line spacing to,
-    // and the unrecorded check skips a null (review of 2 October 2026,
-    // round 3, S14).
-    if (o.wrap) o.crossGap = typeof n.counterAxisSpacing === 'number' ? clean(n.counterAxisSpacing) : o.gap;
-    // canvas stacking, first on top: which of two overlapping children paints over the other (0.62.0)
-    if (n.itemReverseZIndex) o.firstOnTop = true;
-    o.align = n.primaryAxisAlignItems + '/' + n.counterAxisAlignItems;
-  }
+  Object.assign(o, autoLayout(n));
   if ('layoutSizingHorizontal' in n) o.sizing = n.layoutSizingHorizontal + '/' + n.layoutSizingVertical;
   if ('layoutPositioning' in n && n.layoutPositioning === 'ABSOLUTE') o.absolute = true;
   // how a layer no auto layout places follows its parent's size (a focus ring stretched round its button, a spinner
@@ -1257,8 +1267,8 @@ async function walk(n, depth, at, inInstance = false) {
       // stylesheet says it (scaleY(-1))
       o.flip = Math.abs(deg) === 180 ? 'y' : 'x';
       if (deg && Math.abs(deg) !== 180) o.rotation = deg;
-    } else if ('rotation' in n && n.rotation) o.rotation = round(n.rotation);
-  } else if ('rotation' in n && n.rotation) o.rotation = round(n.rotation);
+    } else if (turned(n)) o.rotation = turned(n);
+  } else if (turned(n)) o.rotation = turned(n);
   if ('fills' in n && Array.isArray(n.fills) && n.fills.length) { const f = await paintNames(n.fills); if (f.length) o.fills = f; }
   if ('fillStyleId' in n) { const fs = await styleName(clean(n.fillStyleId)); if (fs) o.fillStyle = fs; }
   if ('strokes' in n && Array.isArray(n.strokes) && n.strokes.length) {
@@ -2105,7 +2115,9 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       // without slots is not mistaken for a snapshot that cannot see them.
       const base = { name: display, id: s.id, page: page.name, description, props, variants };
       // the set's size, with its variants' places above
-      if (s.type === 'COMPONENT_SET') base.set = { w: round(s.width), h: round(s.height) };
+      // and its own auto layout where it has one (0.102.0): a variant filling its set fills that layout's room, which a
+      // drawing of the set laid out by hand cannot give it
+      if (s.type === 'COMPONENT_SET') { const al = autoLayout(s); base.set = { w: round(s.width), h: round(s.height), ...al, ...(al.layout && 'layoutSizingHorizontal' in s && { sizing: s.layoutSizingHorizontal + '/' + s.layoutSizingVertical }) }; }
       if (Object.keys(slots).length) base.slots = slots;
       if (Object.keys(links).length) base.links = links;
       // which variant Figma treats as the default, so a contract's defaults are Figma's

@@ -1,6 +1,12 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.102.0] - 2026-11-30
+### Changed
+- **A component set's own auto layout is recorded beside its size** (`set`: `layout`, `pad`, `gap`, `wrap`, `crossGap`, `align`, `firstOnTop` and `sizing`, the walk's fields for a frame, by one function), where it has one. A variant that fills its set fills that layout's room, and a drawing of the set laid out by hand could only draw it FIXED (to-figma now lays out a set the library lays out itself).
+### Fixed
+- **A rotation the walk's rounding reads as none is not recorded**, nor the visual box that goes with one: a float left over from a turn and back recorded `rotation: 0` and a box, which no drawing reproduces (130 rows in four components of the round trip).
+
 ## [0.101.0] - 2026-11-30
 ### Changed
 - **A layer hidden, renamed or set to other props inside an instance walks the instance's layers**, as any other override inside it does: the instance's own props, name and visibility, recorded on it already, still walk nothing. Before, such an instance was read as its main's, every layer shown, so a drawing that hid layers inside an instance read the same as one that did not (the round trip's geometry, 2026-11-30). A library snapshotted again records the layers of each instance overridden that way, where it recorded none before.

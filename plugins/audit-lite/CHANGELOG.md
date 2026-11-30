@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.18] - 2026-11-30
+### Changed
+- Carries snapshot 0.102.0: a component set's own auto layout recorded beside its size, and a rotation that rounds to none not recorded.
+
 ## [0.17.17] - 2026-11-30
 ### Changed
 - Carries snapshot 0.101.0: a layer hidden, renamed or set to other props inside an instance walks the instance's layers.

@@ -205,6 +205,17 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
   ok('…and the drawing puts each variant at its place in a set laid out by hand, at the library\'s size',
     set.layoutMode === 'NONE' && comps[1].node.x === 300 && comps[1].node.y === 100 && set.width === 420 && set.height === 160
     && /const placeVariants = /.test(code));
+  // a set the library lays out itself (snapshot 0.102.0 records its auto layout): laid out so, its variants in the
+  // order of their places along it, a variant whose root fills filling it (2026-11-30: drawn by hand, FILL came back FIXED)
+  {
+    const kids = [];
+    const auto = { layoutMode: 'NONE', width: 0, height: 0, resizeWithoutConstraints(w, h) { this.width = w; this.height = h; }, insertChild(i, n) { kids.splice(i, 0, n); } };
+    const lower = { node: { name: 'B' }, place: { x: 20, y: 60 }, anatomy: { root: { width: 'fill' } } }, upper = { node: { name: 'A' }, place: { x: 20, y: 20 }, anatomy: { root: { width: 'fill' } } };
+    placeVariants(auto, [lower, upper], { w: 240, h: 120, layout: 'VERTICAL', pad: [20, 20, 20, 20], gap: 0, wrap: false, align: 'MIN/MIN', sizing: 'FIXED/HUG' });
+    ok('a set the library lays out itself is drawn in that layout, its variants in order, a filling variant FILL',
+      auto.layoutMode === 'VERTICAL' && auto.paddingLeft === 20 && auto.itemSpacing === 0 && auto.layoutSizingHorizontal === 'FIXED' && auto.layoutSizingVertical === 'HUG' && auto.width === 240
+      && kids.map((n) => n.name).join() === 'A,B' && lower.node.layoutSizingHorizontal === 'FILL' && upper.node.layoutSizingHorizontal === 'FILL' && !('x' in lower.node));
+  }
   ok('a spec whose variants cannot be read gives no arrangement: the grid draws them all',
     arrangementOf({ set: { w: 1, h: 1 }, get variants() { throw new Error('a broken delta'); } }, names) === null);
   // the walk records no fill, stroke or corner of a set (only its size): the set's own look is the drawing's, in either
