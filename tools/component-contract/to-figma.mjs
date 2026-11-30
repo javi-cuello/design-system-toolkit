@@ -1696,9 +1696,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     else if (e.swapProps && n.type === 'INSTANCE') missing.add(`${e.name}'s swap (${e.swapProps.map((k) => ((P.swaps || []).find((x) => x.key === k) || {}).figma || k).join(' or ')}: no default is its component)`);
     // a slot's default contents are the person's to replace, and Figma exposes none of them
     const inSlot = (x) => { for (let up = x.parent; up && up.type !== 'COMPONENT'; up = up.parent) if (up.type === 'SLOT') return true; return false; };
-    // Figma exposes one only where its component's props reference its layers, and has no call that asks: one with
-    // props beyond its variants is offered, and one Figma refuses could be exposed in no file
-    if (n.type === 'INSTANCE' && !inSlot(n) && Object.values(n.componentProperties).some((x) => x.type !== 'VARIANT')) { try { n.isExposedInstance = true; } catch { /* its props reference none of its layers */ } }
+    // exposed as the contract says (derive keeps the walk's `exposed`): the library's own API, whatever props the
+    // instance has (an icon with none, exposed, is listed so). A reading from code says none, so there one with props
+    // beyond its variants is offered; one Figma refuses could be exposed in no file
+    const exposes = (e, props, fromCode) => (fromCode ? Object.values(props).some((x) => x.type !== 'VARIANT') : e.exposed === true);
+    if (n.type === 'INSTANCE' && !inSlot(n) && exposes(e, n.componentProperties, P.fromCode)) { try { n.isExposedInstance = true; } catch { /* its props reference none of its layers */ } }
   }
   // the set at the page's origin, where it is looked for
   set.x = 0; set.y = 0;

@@ -539,6 +539,19 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
 }
 delete globalThis.figma;
 {
+  // a nested instance is exposed as the contract says, the library's API: one the walk read exposed (an icon with no
+  // props among them), and no other; only a reading from code, which says none, offers the ones with props of their own
+  const planned = plan({ contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Icon', exposed: true }, b: { kind: 'instance', parent: 'root', component: 'Box' } }, variants: [] }).variants[0].anatomy;
+  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+  const line = src.split('\n').find((l) => /^\s*const exposes = \(e, props, fromCode\) =>/.test(l));
+  const exposes = line && new Function(`${line.trim()} return exposes;`)();
+  const none = {}, own = { 'Label#1:0': { type: 'TEXT' } }, axes = { Size: { type: 'VARIANT' } };
+  ok('a nested instance is exposed where the contract says, with or without props, and nowhere else; from code, where it has props beyond its variants',
+    !!exposes && planned.a.exposed === true && exposes(planned.a, none, false) === true && exposes(planned.b, own, false) === false
+    && exposes({}, own, true) === true && exposes({}, axes, true) === false && exposes({ exposed: true }, none, true) === false
+    && src.includes('exposes(e, n.componentProperties, P.fromCode)'));
+}
+{
   // an instance that stops its component's clip (rules.mjs UNCLIPPED, `visible`) reaches the drawing as said, where the
   // placed layer's look sets clipsContent to whether the contract says hidden: false for visible
   const drawnB = plan({ contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Box', overflow: 'visible' } }, variants: [] }).variants[0].anatomy.b;
