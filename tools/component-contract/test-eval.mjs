@@ -19,7 +19,7 @@ let n = 0;
 const HERE_W = path.dirname(new URL(import.meta.url).pathname);
 const seenGaps = new Set();
 const leftToCode = (...a) => { const g = gapOf(...a), yes = leftToCode0(...a); return (at, row) => { const r = g(at, row); if (r) seenGaps.add(r); if (!!r !== yes(at, row)) throw new Error(`gapOf and leftToCode disagree at ${at}`); return !!r; }; };
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+const ok = (name, cond, why) => { n++; if (!cond && why) console.error(why); assert.ok(cond, name); console.log('ok', name); };
 // a fixture's self and second readings fingerprinted as current (taken.json), so a reading is not stale for want of one:
 // a stale reading is never the same (isSame)
 const fresh = (home, c, folder = 'tag') => { fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true }); fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { [folder]: { hash: hashOf(c) } }, second: { [folder]: { hash: hashOf(c) } } })); };
@@ -1441,7 +1441,7 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
   for (const f of ['badge', 'panel', 'note', 'card']) { fs.mkdirSync(path.join(ph, 'snapshot', 'components', f), { recursive: true }); fs.writeFileSync(path.join(ph, 'snapshot', 'components', f, 'contract.json'), JSON.stringify({ ...c, component: f })); }
   const doc = (settings) => fs.writeFileSync(path.join(ph, 'design-system-context.md'), '# acme\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify(settings) + '\n```\n');
   doc({ libraries: {} });
-  const was = { root: process.env.TOOLKIT_PROJECTS_ROOT, lock: process.env.TOOLKIT_LOCK_DIR }, log = console.log, said = [];
+  const was = { root: process.env.TOOLKIT_PROJECTS_ROOT, lock: process.env.TOOLKIT_LOCK_DIR, chrome: process.env.CHROME }, log = console.log, said = [];
   const lockDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-browser-lock-'));
   process.env.TOOLKIT_PROJECTS_ROOT = root; process.env.TOOLKIT_LOCK_DIR = lockDir;
   try {
@@ -1456,19 +1456,23 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
     fs.mkdirSync(path.join(ph, 'parity'), { recursive: true }); fs.writeFileSync(path.join(ph, 'parity', 'mappings.json'), '{}');
     doc({ libraries: { KEYA: { code: { repo: root, components: 'src', parity: { host: { kind: 'storybook', dir: '../../sb', tag: 'v1' }, tiers: ['Light'], mappings: { components: { json: 'parity/mappings.json' } } } } } } });
     const run = async () => { said.length = 0; console.log = (l) => said.push(l); await readSelf(at, 'acme', ['badge', 'panel', 'note', 'card'], false, { browser: true }); console.log = log; return said; };
+    // (judged before a browser is opened: with no Chrome to start, the verdict is still the index's; a loaded machine
+    // once said a browser's failure here instead, 2026-11-30)
+    process.env.CHROME = path.join(root, 'no-chrome');
     index([]);
     ok('an index with no stories is the run broken: exit 2, three in a row stop it, no refusal counted',
       (await run()).filter((l) => /not read — .*holds no stories/.test(l)).length === 3 && said.some((l) => /three failures in a row: stopped/.test(l)) && !said.some((l) => /refused as findings/.test(l)), said.join('\n'));
     index([['kit-other--default', 'Kit/Other']]);
     ok('an index whose titles meet no component\'s name is the run broken, never four findings',
       (await run()).filter((l) => /not read — .*no component's name meets any story title/.test(l)).length === 3 && said.some((l) => /three failures in a row: stopped/.test(l)), said.join('\n'));
+    if (was.chrome === undefined) delete process.env.CHROME; else process.env.CHROME = was.chrome;
     // one title met (Panel, under two titles), the rest not: each a finding, refused with its kind; every one read, none stops
     index([['kit-other--default', 'Kit/Other'], ['kit-panel--default', 'Kit/Panel'], ['kit-old-panel--default', 'Kit/Old/Panel']]);
     ok('components refused as findings (from-code exit 3) are said with why and kind and never stop the run, however many share a kind; the refusals counted on their own line',
       (await run()).filter((l) => /not read — .*\[refused: story-not-found\]/.test(l)).length === 4 && said.filter((l) => /no story title is named for/.test(l)).length === 3
       && said.some((l) => /^panel: not read — .*more than one title/.test(l)) && !said.some((l) => /stopped/.test(l)) && said.at(-1) === '4 of 4 refused as findings (exit 3): story-not-found 4', said.join('\n'));
   } finally {
-    console.log = log; process.exitCode = 0; for (const [k, v] of [['TOOLKIT_PROJECTS_ROOT', was.root], ['TOOLKIT_LOCK_DIR', was.lock]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    console.log = log; process.exitCode = 0; for (const [k, v] of [['TOOLKIT_PROJECTS_ROOT', was.root], ['TOOLKIT_LOCK_DIR', was.lock], ['CHROME', was.chrome]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
     // (what this block made in the temp folder, removed: each run left three folders behind)
     for (const d of [home, root, lockDir]) fs.rmSync(d, { recursive: true, force: true });
   }

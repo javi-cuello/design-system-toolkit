@@ -1184,11 +1184,6 @@ export async function openLibrary(label, { rebuild = false } = {}) {
   const out = project.storybookOut;
   if (rebuild && P.host.dir) console.log(`--rebuild is ignored: ${label} reads a build pinned on disk (host.dir), which the run never builds`);
   if (rebuild && !P.host.dir) fs.rmSync(path.join(out, '.parity-hash'), { force: true });
-  let S;
-  try { S = await session(project, { app: false }); } catch (e) { fail(`${label}: ${e.message.split('\n')[0]}, so the audit and the docs site keep the last good run`); }
-  const tab = await S.acquire();
-  // the project's parity folder, beside its audit and site: parity's own, not the design audit's
-  const show = (story, args, m) => showStory(S.PAGE, tab, story, args, m, map.mode);
   // a component's entry: the person's, else derived (its story found by its name, findStory; its props joined when its
   // story's argTypes are read, effectiveProps), so only the exceptions are written by hand, each with why
   // each exception owes its why, and a component whose story is not found by its name alone is refused: both are
@@ -1212,6 +1207,14 @@ export async function openLibrary(label, { rebuild = false } = {}) {
     if (folders.length >= 2 && !folders.some(met)) fail(`${label}: no component's name meets any story title in ${out}: the build is not this library's, or the mapping must name each storyId`);
     return (stories = entries);
   };
+  // a build pinned on disk is judged before a browser is opened: the verdict is the index's alone, never a Chrome that
+  // came up slowly or not at all (a loaded machine said a browser's failure where the index held no stories, 2026-11-30)
+  if (P.host.dir && fs.existsSync(path.join(out, 'index.json'))) storiesOf();
+  let S;
+  try { S = await session(project, { app: false }); } catch (e) { fail(`${label}: ${e.message.split('\n')[0]}, so the audit and the docs site keep the last good run`); }
+  const tab = await S.acquire();
+  // the project's parity folder, beside its audit and site: parity's own, not the design audit's
+  const show = (story, args, m) => showStory(S.PAGE, tab, story, args, m, map.mode);
   const entryOf = (folder) => {
     const said = project.targets.find((t) => t.folder === folder);
     if (said) { const unsaid = exceptionsUnsaid(said.mapping); if (unsaid.length) refuse(`${folder}: the mapping's exception(s) ${unsaid.join(', ')} say no why: write one for each in its \`why\``, 'unsaid-why'); }
