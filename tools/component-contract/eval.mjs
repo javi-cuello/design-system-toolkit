@@ -60,7 +60,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
-import { roundTrip, drawSettings, restKey, unansweredIn, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings } from './to-figma.mjs';
+import { roundTrip, drawSettings, restKey, unansweredFrom, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
@@ -1231,9 +1231,9 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       // reading goes back and the run stops at once
       if (!d.ok && /refused: \S+ is \S+'s scratch file/.test(d.out)) { fs.unlinkSync(file); if (last) fs.writeFileSync(reading(folder), last); console.log(`${folder}: ${d.out.trim().split('\n').pop()}`); process.exitCode = 1; return; }
       // a library import (a component, icon, style, variable or image) unanswered, which fails the drawing (to-figma's
-      // unansweredIn; a font that never loads is the machine's, and stays a row of the reading, as a read Figma, busy,
-      // left unanswered does)
-      const silent = unansweredIn(d.out);
+      // or a read of the file's own Figma, busy, left unanswered: the runner's `unanswered:` line, unansweredFrom; a font
+      // that never loads is the machine's, and stays a row of the reading)
+      const silent = unansweredFrom(d.out);
       if (silent.length) {
         fs.unlinkSync(file);
         if (last) { fs.writeFileSync(reading(folder), last); noteTaken(where.projectDir, 'figma', folder, contract, true); }

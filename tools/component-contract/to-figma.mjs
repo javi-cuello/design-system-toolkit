@@ -963,27 +963,32 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // a call to Figma that can wait, bounded by its kind (WAITS): a library's import 8 s and one retry; a read of what the
   // file holds (a main component, a node, a collection, a style, a page) one wait of a minute, its silence Figma busy,
   // which no retry helps; a font half a minute. Its answer returned, its failure thrown as Figma threw it, its silence
-  // said in `missing` (an import's `(no answer)` refuses the drawing, AFTER; a local read's or a font's does not) and
-  // thrown as `silent`, never taken for an answer (a font left unanswered, taken as loaded, threw "unloaded font")
+  // said in `missing` and thrown as `silent`, never taken for an answer (a font left unanswered, taken as loaded, threw
+  // "unloaded font"): an import's `(no answer)` refuses the drawing (AFTER), a font's is a row of the reading, and a read
+  // of the file's own stops the drawing at once (`busy`, the breaker): nothing after it waits its minute again, the
+  // drawing is refused, and the last good one stays, never one drawn from part of the file's answers
   // (its timer cleared once it answers: a drawing makes thousands of these calls)
   const WAITS = { import: { ms: 8000, tries: 2, said: 'no answer' }, local: { ms: 60000, tries: 1, said: 'no answer: Figma busy' }, font: { ms: 30000, tries: 1, said: 'no answer' } };
+  let busy = null;
+  const busyError = () => Object.assign(new Error(`Figma busy: refused at ${busy.at}`), { busy: busy.row });
   const answer = async (what, f, kind = 'import') => {
     if (gone()) throw new Error('this drawing was given up on; it stopped');
+    if (busy) throw busyError();
     const w = WAITS[kind];
     for (let i = 0; i < w.tries; i++) {
       step(what, true);
       let t; const r = await Promise.race([Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), new Promise((res) => { t = setTimeout(() => res(null), w.ms); })]); clearTimeout(t);
       if (r && 'v' in r) return r.v; if (r) throw r.e;
     }
+    if (kind === 'local') { if (!busy) busy = { row: `${what} (${w.said})`, at: [doing.variant, doing.part, what].filter(Boolean).join(' › ') }; throw busyError(); }
     missing.add(`${what} (${w.said})`);
     throw Object.assign(new Error(`${what}: Figma gave no answer`), { silent: true });
   };
-  // a read of the file's own: its silence or its failure taken as nothing (silence said); a drawing given up on stops
-  const read = (what, f) => answer(what, f, 'local').catch((e) => { if (gone()) throw e; return null; });
-  // a read whose failure is the drawing's, as before it was bounded: its silence alone taken as nothing
-  const quiet = (what, f) => answer(what, f, 'local').catch((e) => { if (e && e.silent && !gone()) return null; throw e; });
+  // a read of the file's own whose failure is nothing: said as a row and taken as null (its silence, the breaker, and a
+  // drawing given up on stop the drawing)
+  const read = (what, f) => answer(what, f, 'local').catch((e) => { if (gone() || (e && e.busy)) throw e; missing.add(`${what} (${String(e && e.message || e)})`); return null; });
   // one whose failure is said too, and taken as null, as its silence is
-  const tried = (what, f, kind = 'import') => answer(what, f, kind).catch((e) => { if (gone()) throw e; if (!(e && e.silent)) missing.add(`${what} (${String(e && e.message || e)})`); return null; });
+  const tried = (what, f, kind = 'import') => answer(what, f, kind).catch((e) => { if (gone() || (e && e.busy)) throw e; if (!(e && e.silent)) missing.add(`${what} (${String(e && e.message || e)})`); return null; });
   // a main imported once per key, its answer kept: each instance asking again made a key that would not answer cost
   // sixteen seconds per instance, and a side navigation of many items outran the drawing's time
   const mains = new Map();
@@ -1146,7 +1151,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // the one the snapshot's key names first, then the one bound alone, then any, so two copies of a library each with a
   // collection of that name set the modes on the copy the variables come from)
   const ofCollection = async (m) => { const vs = [...(boundAll.get(m.name) || new Map()).values()], pick = bound.get(m.name); for (const v of [...vs.filter((x) => x.key === m.key), ...(pick ? [pick] : []), ...vs]) { const c = await collectionOf(m.name, v); if (c && c.name === m.collection) return c; } return null; };
-  await Promise.all(modeSets.filter((m) => m.key).map(async (m) => { const c = await ofCollection(m); if (c) { cols[m.key] = c; return; } const v = await tried(`a variable of ${m.collection}`, () => own(m.key, () => figma.variables.importVariableByKeyAsync(m.key))); cols[m.key] = v ? await quiet(`the collection of ${m.collection}`, () => figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId)) : null; }));
+  await Promise.all(modeSets.filter((m) => m.key).map(async (m) => { const c = await ofCollection(m); if (c) { cols[m.key] = c; return; } const v = await tried(`a variable of ${m.collection}`, () => own(m.key, () => figma.variables.importVariableByKeyAsync(m.key))); cols[m.key] = v ? await answer(`the collection of ${m.collection}`, () => figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId), 'local') : null; }));
   // (each collection on its own, a failure said and the rest still set; a layer that cannot hold a mode, said)
   const setModes = (n, e, id) => {
     if (!('setExplicitVariableModeForCollection' in n)) { missing.add(`${e.name || id} (its modes: a ${n.type} holds none)`); return; }
@@ -1243,7 +1248,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const family = m[5].startsWith('"') ? JSON.parse(m[5]) : m[5], italic = !!m[4];
     if (!listed) listed = (await tried('the fonts Figma lists', () => figma.listAvailableFontsAsync())) || [];
     const fontName = faceFor(listed, family, m[3], italic, P.weights);
-    if (fontName && await answer(`font of ${t}`, () => figma.loadFontAsync(fontName), 'font').then(() => true, (e) => { if (gone()) throw e; return false; })) literals[t] = { fontName, size: +m[1], lineHeight: +m[2] };
+    if (fontName && await answer(`font of ${t}`, () => figma.loadFontAsync(fontName), 'font').then(() => true, (e) => { if (gone() || (e && e.busy)) throw e; return false; })) literals[t] = { fontName, size: +m[1], lineHeight: +m[2] };
     if (!literals[t]) missing.add(`${t} (no face of ${family} for ${m[3]}${italic ? ' italic' : ''} loads)`);
   }
   // a text's style is applied at the end, all at once (it is the one call per layer left)
@@ -1286,7 +1291,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // a swap names the component by its last name ("x" for Icon/x): set to that component's variant at the one now in
       // place (a 16 for a 16), even where the variant drawn hides it
       if (defs[key].type === 'INSTANCE_SWAP') {
-        const cur = await quiet(`the component ${k} swaps in now`, () => figma.getNodeByIdAsync(defs[key].value));
+        const cur = await answer(`the component ${k} swaps in now`, () => figma.getNodeByIdAsync(defs[key].value), 'local');
         const curName = cur && (cur.parent && cur.parent.type === 'COMPONENT_SET' ? cur.parent.name : cur.name);
         const is = (name) => name === String(v) || String(name).endsWith('/' + v);
         if (is(curName)) continue;
@@ -1330,7 +1335,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     return Object.keys(mine).length ? mine : { [e.component]: e.key };
   };
   const swapTo = async (n, e) => {
-    const main = await quiet(`the main component of ${n.name}`, () => n.getMainComponentAsync());
+    const main = await answer(`the main component of ${n.name}`, () => n.getMainComponentAsync(), 'local');
     const owner = main && (main.parent && main.parent.type === 'COMPONENT_SET' ? main.parent : main);
     // the one it should be by key where both say one (two libraries' Buttons share a name), else by name
     if (owner && (e.key && owner.key ? owner.key === e.key : owner.name === e.component)) return;
@@ -1455,7 +1460,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const recolour = (n, paint) => { for (const v of 'findAll' in n ? n.findAll((x) => x.type === 'VECTOR') : n.type === 'VECTOR' ? [n] : []) { if (v.strokes.length) v.strokes = [paint]; else v.fills = [paint]; } };
   const comps = [];
   for (const [vi, variant] of P.variants.entries()) {
-    doing.variant = `variant ${vi + 1} of ${P.variants.length} (${variant.name})`; doing.part = ''; step();
+    doing.variant = `variant ${vi + 1} of ${P.variants.length} (${variant.name})`; doing.part = ''; step('', true);
     const nodes = {};
     // the parts that are an instance's own layers, and, by the layer each is in, those of its layers the contract
     // lists: one it does not list was hidden where it was read (a snapshot skips hidden layers inside an instance)
@@ -1738,7 +1743,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     held = null;
     comps.push({ node: nodes.root, anatomy: variant.anatomy, nodes, inner, cell: variant.cell, place: variant.place, order: variant.order });
   }
-  doing.variant = 'the set'; doing.part = ''; step('text, effect and colour styles');
+  doing.variant = 'the set'; doing.part = ''; step('text, effect and colour styles', true);
   await Promise.all([...toStyle.map(([n, st, t]) => tried(t, () => n.setTextStyleIdAsync(st.id))), ...toEffect.map(([n, st, t]) => tried(t, () => n.setEffectStyleIdAsync(st.id))), ...toFill.map(([n, st, t]) => tried(t, () => n.setFillStyleIdAsync(st.id)))]);
   // where it stands in its parent: pinned to the end or bottom, from there; centred, as code read it (centred within
   // 0.75 px), at the centre; a Figma contract's layer where it sat. Set again once the set is built: a parent that
@@ -1778,7 +1783,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   for (const [n, up] of toCentre) { n.x = Math.round((up.width - n.width) / 2); n.y = Math.round((up.height - n.height) / 2); }
   // one variant is a component, unless the library gave the contract an axis: its enum of one value is its set of one
   // variant (P.asSet: spelt by the library, not read from code), drawn as a set; one Figma refuses to combine stays a component, and is said
-  step('combineAsVariants');
+  step('combineAsVariants', true);
   let single = comps.length === 1 && !P.asSet, set = single ? comps[0].node : null;
   if (!set) try { set = figma.combineAsVariants(comps.map((c) => c.node), page); } catch (err) { if (comps.length !== 1) throw err; single = true; set = comps[0].node; missing.add(`the set of one variant (${String(err.message || err).split('\n')[0]}): drawn as a component`); }
   set.name = P.name;
@@ -1799,7 +1804,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (was) n[other] = was;
   } };
   if (single) fitRoom(set, comps[0].anatomy.root);
-  step('placing the variants');
+  step('placing the variants', true);
   if (!single && P.setSize) {
     for (const c of comps) fitRoom(c.node, c.anatomy.root);
     placeVariants(set, comps, P.setSize);
@@ -1842,8 +1847,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // each instance swap property, its default the component of the first instance it may swap that no property before
   // it has: Figma swaps a linked instance to its property's default, so each size's icon has its own (Icon (16), (20))
   const mainOf = new Map(), defaults = new Map();
-  for (const c of comps) for (const [id, e] of Object.entries(c.anatomy)) if (e.swapProps && !c.inner.has(id) && c.nodes[id].type === 'INSTANCE') mainOf.set(c.nodes[id], ((await quiet(`the main component of ${c.nodes[id].name}`, () => c.nodes[id].getMainComponentAsync())) || {}).id);
-  step('its properties');
+  for (const c of comps) for (const [id, e] of Object.entries(c.anatomy)) if (e.swapProps && !c.inner.has(id) && c.nodes[id].type === 'INSTANCE') mainOf.set(c.nodes[id], ((await answer(`the main component of ${c.nodes[id].name}`, () => c.nodes[id].getMainComponentAsync(), 'local')) || {}).id);
+  step('its properties', true);
   makeProps(P, set, comps, mainOf, refs, defaults, missing);
   // each slot's property, made with its layer, given the slot's settings and description
   for (const sl of P.slots || []) {
@@ -1859,7 +1864,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const edit = { ...(sl.settings ? { slotSettings: sl.settings } : {}), ...(sl.description ? { description: sl.description } : {}), ...(preferred.length ? { preferredValues: preferred } : {}) };
     if (Object.keys(edit).length) set.editComponentProperty(key, edit);
   }
-  step('linking layers to its properties');
+  step('linking layers to its properties', true);
   for (const c of comps) for (const [id, e] of Object.entries(c.anatomy)) {
     // a layer inside an instance is the other component's: Figma links none of them to this one's props
     if (c.inner.has(id)) continue;
@@ -1885,7 +1890,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   page.selection = [set];
   // (every place read, then every one set: a size read after each write lays the set out again for each, and a set of
   // 120 variants places hundreds. A part placed out of the flow moves nothing its parent's size reads)
-  step('placing parts at their points');
+  step('placing parts at their points', true);
   for (const [n, [x, y]] of toPlace.filter(([n, e]) => e.absolute && !n.removed).map(([n, e]) => [n, placeOf(n, e)])) { n.x = x; n.y = y; }
   return { set: set.id, parts: comps.map((c) => c.node.id), variants: comps.length, layout, props: Object.keys(set.componentPropertyDefinitions), missing: [...missing] };
 };
@@ -2010,7 +2015,7 @@ const shownInside = ${shownInside.toString()};
 const keyMatches = ${keyMatches.toString()};
 const sizingAxes = ${sizingAxes.toString()};
 const placeVariants = ${placeVariants.toString()};
-let __res; try { __res = await (${RUNTIME.toString()})(P, ${JSON.stringify(keys)}${before ? ', __page, typeof __given !== \'undefined\' ? __given : [], typeof __started !== \'undefined\' ? __started : globalThis.__drawingStarted' : ''});\n${after}} catch (e) { ${failed} throw e; }\nreturn __res;`;
+let __res; try { __res = await (${RUNTIME.toString()})(P, ${JSON.stringify(keys)}${before ? ', __page, typeof __given !== \'undefined\' ? __given : [], typeof __started !== \'undefined\' ? __started : globalThis.__drawingStarted' : ''});\n${after}} catch (e) { ${failed} if (e && e.busy) return { refused: e.message, unanswered: [e.busy] }; throw e; }\nreturn __res;`;
 }
 
 /* The names a plan needs keys for: its text styles and icons. */
@@ -2248,7 +2253,9 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
     const cs = d.type === 'COMPONENT' ? [d] : d.findAll((x) => x.type === 'COMPONENT');
     for (let i = 0; i < cs.length; i += 20) {
       __step('the instances of ' + d.name + ', ' + (i + 1) + ' to ' + Math.min(i + 20, cs.length) + ' of ' + cs.length);
-      let t; const n = await Promise.race([Promise.all(cs.slice(i, i + 20).map((c) => c.getInstancesAsync().then((xs) => xs.length))), new Promise((r) => { t = setTimeout(() => r(null), 60000); })]); clearTimeout(t);
+      // (the beat kept while it waits, so no other drawing takes the file for a stalled one; a refusal is no answer)
+      const beat = setInterval(() => { if (figma.root.getPluginData('to-figma-running') === String(__token)) figma.root.setPluginData('to-figma-beat', String(Date.now())); }, 10000);
+      let t; const n = await Promise.race([Promise.all(cs.slice(i, i + 20).map((c) => c.getInstancesAsync().then((xs) => xs.length))).catch(() => null), new Promise((r) => { t = setTimeout(() => r(null), 60000); })]); clearTimeout(t); clearInterval(beat);
       if (!n) return null;
       if (n.some((x) => x > 0)) return true;
     }
@@ -2268,9 +2275,13 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
   for (const id of __rec.all.filter((x) => !Object.values(__rec.by).includes(x))) { const n = await figma.getNodeByIdAsync(id); if (n) n.remove(); }
   __rec.all = __rec.all.filter((x) => Object.values(__rec.by).includes(x) || /^(kept|unsure):/.test(x));
   // a superseded drawing whose use Figma left unanswered (unsure:): asked again, removed once it has no instances, kept
-  // for good once it has, so superseded drawings never pile up
+  // for good once it has, so superseded drawings never pile up; the first batch Figma leaves silent ends the asking for
+  // this run (one wait at most), and a run a newer one took over from while it waited changes nothing
+  const __lost = () => figma.root.getPluginData('to-figma-running') !== String(__token);
   for (const x of __rec.all.filter((y) => y.startsWith('unsure:'))) {
     const n = await figma.getNodeByIdAsync(x.slice(7)), used = n ? await __inUse(n) : false;
+    if (__lost()) return { refused: 'a newer drawing began while this one asked about its superseded drawings; nothing was changed' };
+    if (used === null) break;
     if (used === false) { if (n) n.remove(); __rec.all = __rec.all.filter((y) => y !== x); }
     else if (used) __rec.all = __rec.all.map((y) => (y === x ? 'kept:' + x.slice(7) : y));
   }
@@ -2283,6 +2294,7 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
     __other.push(n);
   }
   if (__other.length) { __release(); return { refused: 'the ' + __page.name + ' page holds something this tool did not draw: ' + __other.map((n) => n.name).slice(0, 5).join(', ') }; }
+  if (__lost()) return { refused: 'a newer drawing began while this one read its page; nothing was changed' };
   __page.setPluginData('drawings', JSON.stringify(__rec));
   // each node the drawing makes, recorded as it is made, so a run that fails partway is cleared by the next
   const __given = [];
@@ -2297,16 +2309,17 @@ export const FAILED = "if (figma.root.getPluginData('to-figma-running') === Stri
    never loads is the machine's, and stays a row of the reading, as a read of the file's own that Figma, busy, left
    unanswered (`(no answer: Figma busy)`) does. One such import fails the drawing (AFTER), and eval.mjs
    keeps the last reading and draws it again. */
-export const unansweredOf = (missing) => missing.filter((m) => /\(no answer/.test(m) && !/\(no answer: Figma busy\)/.test(m) && !/^font of /.test(m.trim()));
-/* The same, of a run's printed output (eval.mjs): its rows cut at a comma or a colon, never one inside a row's own
-   parentheses (`(no answer: Figma busy)`). */
-export const unansweredIn = (out) => unansweredOf(String(out).split(/, |: (?![^()]*\))|\n/));
+export const unansweredOf = (missing) => missing.filter((m) => /\(no answer/.test(m) && !/^font of /.test(m.trim()));
+/* What a run refused for silence printed (the runner's one `unanswered: <JSON array>` line), read by eval.mjs: the rows
+   as data, never cut from prose, where a layer's name holds commas and colons. None printed, none. */
+export const UNANSWERED = 'unanswered: ';
+export const unansweredFrom = (out) => { const l = String(out).split('\n').reverse().find((x) => x.startsWith(UNANSWERED)); try { const a = l ? JSON.parse(l.slice(UNANSWERED.length)) : []; return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
 export const AFTER = (name) => `{
   if (figma.root.getPluginData('to-figma-running') !== String(__token)) { const mine = await figma.getNodeByIdAsync(__res.set); if (mine) mine.remove(); return { refused: 'a newer drawing began while this one was stalled; this one was discarded' }; }
   // an import left unanswered drew its values unbound: the drawing is removed, never kept partial (the last one stays)
   const __silent = (${unansweredOf})(__res.missing || []);
   // (and what it made but never placed swept as a failed run's is, FAILED, which records the page and frees the token)
-  if (__silent.length) { const mine = await figma.getNodeByIdAsync(__res.set); if (mine) mine.remove(); __rec.all = __rec.all.filter((x) => x !== __res.set && !__res.parts.includes(x)); ${FAILED} return { refused: 'an import went unanswered, so the drawing was removed rather than kept with it unbound: ' + __silent.join(', ') }; }
+  if (__silent.length) { const mine = await figma.getNodeByIdAsync(__res.set); if (mine) mine.remove(); __rec.all = __rec.all.filter((x) => x !== __res.set && !__res.parts.includes(x)); ${FAILED} return { refused: 'an import went unanswered, so the drawing was removed rather than kept with it unbound: ' + __silent.join(', '), unanswered: __silent }; }
   __step('the last drawing, replaced');
   const old = __rec.by[${JSON.stringify(name)}] && await figma.getNodeByIdAsync(__rec.by[${JSON.stringify(name)}]);
   if (old) {
@@ -2604,7 +2617,7 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
     }
     throw e;
   } finally { drawing = false; await awake; }
-  if (res && res.refused) throw new Error(`refused: ${res.refused}`);
+  if (res && res.refused) throw Object.assign(new Error(`refused: ${res.refused}`), res.unanswered ? { unanswered: res.unanswered } : {});
   // a prop or value Figma cannot draw: the library's combinations at it stay a difference, said by the caller
   return { res, p, ms: Date.now() - t0, notes: [...p.notDrawn.map((x) => `not drawn: ${x}`), ...p.unplaced] };
 }
@@ -3059,6 +3072,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const { res, ms, notes } = await drawRun((code, timeout) => exec(code, into, timeout), c, keys, { into, project: label, own: !!libKey && into === libKey, patch: target, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom, arrangement }).catch((e) => {
     if (target && !/^refused:/.test(e.message)) console.error(`failed: ${e.message.split('\n')[0]}${/version history|given up on/.test(e.message) ? '' : `; the library set may have been changed partway: restore the version named Before the contract editor updated ${p.name} from the version history`}`);
     else console.error(e.message);
+    if (e.unanswered) console.log(`${UNANSWERED}${JSON.stringify(e.unanswered)}`);
     process.exit(1);
   });
   for (const x of notes) console.log(`note: ${x}`);
