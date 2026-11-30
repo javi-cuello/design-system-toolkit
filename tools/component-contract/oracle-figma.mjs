@@ -291,7 +291,11 @@ const swapName = (ctx, id) => { const c = ctx.components[id]; if (!c) return UNN
 const instanceProps = (ctx, n, full = false) => Object.fromEntries(Object.entries(n.componentProperties || {}).map(([k, p]) => [full ? k : bare(k), p.type === 'INSTANCE_SWAP' && typeof p.value === 'string' ? swapName(ctx, p.value) : p.value && typeof p.value === 'object' ? UNNAMED : p.value]));
 // REST's names for an overridden field where the plugin API's differ
 const OVERRIDE_NAME = { preserveRatio: 'constrainProportions', transitionNodeID: 'reactions', transitionDuration: 'reactions', transitionEasing: 'reactions' };
-const overridesOf = (n) => (n.overrides || []).filter((ov) => ov.overriddenFields.some((f) => !['componentProperties', 'name', 'visible'].includes(f)));
+// (the overrides that open an instance, as the walk that stored it reads them: since 0.101.0 its own props, name and
+// visibility alone open nothing, while on a layer inside it they do; before, those fields opened nothing anywhere.
+// `walk`: the stored walk's release, none the newest)
+const OWN_ONLY = ['componentProperties', 'name', 'visible'];
+const overridesOf = (n, walk = null) => (n.overrides || []).filter((ov) => ov.overriddenFields.some((f) => ((!walk || atLeast(walk, '0.101.0')) && ov.id !== n.id) || !OWN_ONLY.includes(f)));
 
 /*
  * One REST node in the stored walk's words (plugins/design-system-snapshot walk()), read from Figma's JSON: the fields
@@ -391,7 +395,7 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
     if (m && m.key) o.instanceOfKey = m.key;
     if (m) o.instanceOfId = m.id;
     o.props = instanceProps(ctx, n);
-    const ov = overridesOf(n);
+    const ov = overridesOf(n, ctx.walk);
     if (ov.length && depth < 12) {
       // REST names a style override inheritFillStyleId where the plugin API says fillStyleId
       // the plugin API's `textStyleId` alone is REST's `inheritTextStyleId,text`
@@ -490,7 +494,9 @@ export function compareSpec(component, setNode, spec, ctx) {
   const meta = isSet ? ctx.componentSets[setNode.id] : ctx.components[setNode.id];
   if (meta) t.check(null, 'description', 'description', meta.description || '', spec.description || '', (a, b) => plainText(a) === plainText(b));
   else t.skip('description: the set is not in the response');
-  if (isSet && setNode.size) t.check(null, 'set', 'set', { w: r2(setNode.size.x), h: r2(setNode.size.y) }, spec.set);
+  // (the set's size; its own auto layout, which the walk records beside it since 0.102.0, is a frame's layout the
+  // variants' own checks hold, never this size's)
+  if (isSet && setNode.size) t.check(null, 'set', 'set', { w: r2(setNode.size.x), h: r2(setNode.size.y) }, spec.set && { w: spec.set.w, h: spec.set.h });
   // (as the walk that stored it read them: 0.90.0 on, into instances and per layer, 0.90.2 on only for keys no outer layer takes; the file's stamp, else a store's
   // single stamp from before files were stamped; none at all is the newest)
   const links = linksOf(variants, !ctx.walk || atLeast(ctx.walk, '0.90.0') ? new Set(Object.keys(defs)) : null, !ctx.walk || atLeast(ctx.walk, '0.90.2'));
@@ -784,13 +790,13 @@ export function addressParts(flat, variant, propIds, { sameVersion = true } = {}
 
 /* REST layers no part took, by their path in Figma's tree, inside an instance only where the walk goes (an instance
    that overrides something, every one around it too) */
-function untaken(variant, taken) {
+function untaken(variant, taken, release = null) {
   const out = [];
   const walk = (n, at, open) => {
     for (const c of (n.children || []).filter((x) => x.visible !== false)) {
       const p = at ? `${at} > ${c.name}` : c.name;
       if (open && !taken.has(c)) out.push({ path: p, node: c });
-      const opens = c.type !== 'INSTANCE' || overridesOf(c).length > 0;
+      const opens = c.type !== 'INSTANCE' || overridesOf(c, release).length > 0;
       walk(c, p, open && opens);
       // (an instance the walk leaves shut whose only overrides show layers: those layers, which its host says)
       if (open && !opens) {
@@ -961,7 +967,7 @@ export function compareContract(component, setNode, contract, ctx) {
     };
     // the fields any instance around a layer (itself included) lists as overridden on it, in REST's names
     const shownHere = (n) => { for (let q = n; q && q !== v; q = parentOf.get(q)) if (q.type === 'INSTANCE' && (q.overrides || []).some((o) => o.id === n.id && (o.overriddenFields || []).includes('visible'))) return true; return false; };
-    const overriddenHere = (n) => { const out = new Set(); for (let q = n; q && q !== v; q = parentOf.get(q)) if (q.type === 'INSTANCE') for (const o of overridesOf(q)) if (o.id === n.id) for (const f of o.overriddenFields) if (!OVERRIDE_IGNORED.has(f)) out.add(f); return out; };
+    const overriddenHere = (n) => { const out = new Set(); for (let q = n; q && q !== v; q = parentOf.get(q)) if (q.type === 'INSTANCE') for (const o of overridesOf(q, ctx.walk)) if (o.id === n.id) for (const f of o.overriddenFields) if (!OVERRIDE_IGNORED.has(f)) out.add(f); return out; };
     // a field left to a main said elsewhere: skipped, named, unless an instance overrides it here (a field REST names
     // that no contract field maps to keeps every field a row) or it is the placed instance's own place
     const aside = (vname, id, a, b, away) => {
@@ -1034,7 +1040,7 @@ export function compareContract(component, setNode, contract, ctx) {
       fields(v.name, id, n, a, b, part, says ? constrained(n, parent, says.geo, part) : null);
     }
     // a layer Figma draws that no part is: inside an instance whose main's contract says it, held to that; else a row
-    for (const { path: p, node } of untaken(v, taken)) {
+    for (const { path: p, node } of untaken(v, taken, ctx.walk)) {
       const { said, whole, unspelt, turned: mainTurned, geo, away } = inInstance(node) ? mainSays(node) : { said: null, whole: true };
       if (unspelt) { t.skip(SPELL); continue; }
       if (!said && away && away.inside && !away.overridden.size && !away.shown) { t.skip(away.why); continue; }

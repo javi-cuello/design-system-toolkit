@@ -134,6 +134,14 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
   // a prototype link overridden: REST's transition fields, the plugin API's reactions
   const inst = { name: 'I', type: 'INSTANCE', componentId: 'C:9', size: { x: 1, y: 1 }, relativeTransform: T(0, 0), overrides: [{ id: 'a', overriddenFields: ['transitionNodeID', 'transitionDuration', 'width'] }], children: [] };
   assert.deepEqual(restWalk(inst, ctx).overrides, ['reactions,width']);
+  // 0.101.0: a layer hidden, renamed or re-propped inside an instance opens it, as the walk reads it; the instance's own
+  // such fields do not; a walk before 0.101.0 opened neither
+  { const kid = { id: 'I:9;1', name: 'K', type: 'FRAME', size: { x: 1, y: 1 }, relativeTransform: T(0, 0) };
+    const host = (ovs) => ({ id: 'I:9', name: 'H', type: 'INSTANCE', componentId: 'C:9', size: { x: 1, y: 1 }, relativeTransform: T(0, 0), overrides: ovs, children: [kid] });
+    const inner = restWalk(host([{ id: 'I:9;1', overriddenFields: ['visible'] }]), ctx);
+    assert.ok(Array.isArray(inner.children) && inner.children.length === 1, 'an inner visibility override opens the instance');
+    assert.ok(!('children' in restWalk(host([{ id: 'I:9', overriddenFields: ['componentProperties', 'visible'] }]), ctx)), 'its own props and visibility do not');
+    assert.ok(!('children' in restWalk(host([{ id: 'I:9;1', overriddenFields: ['visible'] }]), { ...ctx, walk: '0.100.5' })), 'a walk before 0.101.0 opened neither'); }
   // a swap to a component the response does not name is held by neither side
   const unnamed = restWalk({ ...inst, componentProperties: { 'Icon#1:1': { type: 'INSTANCE_SWAP', value: '99:99' } } }, ctx);
   assert.equal(unnamed.props.Icon, UNNAMED);
@@ -204,6 +212,8 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   const sp = compareSpec('chip', setNode, storedFull(), ctx);
   assert.deepEqual(sp.rows, [], 'a spec that says what Figma says has no row');
   assert.ok(sp.checked > 20, 'and its fields were checked, each counted');
+  // 0.102.0: a set's own auto layout recorded beside its size is not held to REST's size alone
+  { const s = storedFull(); if (s.set) { s.set = { ...s.set, layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 0, wrap: false, align: 'MIN/MIN' }; assert.deepEqual(compareSpec('chip', setNode, s, ctx).rows, [], 'a set\'s recorded layout is no row against its size'); } else assert.fail('the fixture records no set size'); }
   const cp = compareContract('chip', setNode, contract(), ctx);
   assert.deepEqual(cp.rows, [], 'a contract that says what Figma says has no row');
   assert.ok(cp.checked > 10, 'and its fields were checked, each counted');
