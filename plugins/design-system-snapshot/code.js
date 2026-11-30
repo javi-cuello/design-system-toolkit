@@ -155,9 +155,9 @@ async function collectionOf(cid) {
   // (a lookup Figma never answers is given up, as a variable's is (`answered`), counted and never asked again this run:
   // one waited for with no limit could hang the walk)
   if (!(cid in colCache)) {
-    const mine = (await ownCollections().catch(() => new Map())).get(cid);
+    const mine = (await ownCollections().catch(() => new Map())).get(cid), skip = timedOut > 2;
     const got = mine || await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).catch(() => null);
-    if (got === MISSED) { gaveUp(cid, 'collection'); missed.add(cid); colCache[cid] = null; } else colCache[cid] = got;
+    if (got === MISSED) { gaveUp(cid, 'collection', skip); missed.add(cid); colCache[cid] = null; } else colCache[cid] = got;
   }
   return colCache[cid];
 }
@@ -260,8 +260,8 @@ const gaveUp = (/** @type {string} */ id, /** @type {string} */ kind, notAsked =
 // A list is given a longer wait (a large library lists thousands), and one Figma never answers is a lookup given up on,
 // counted (the store refuses the run: what the lists feed, the tokens and the names collections share, would be
 // short) while each id is asked by id as before. A list's miss is a strike like any other (`timedOut`); one met after the
-// third was never asked, and its entry says so (`notAsked`). One that fails is thrown to a reader of the whole list; a
-// lookup of one id takes it as no list and asks by id (`.catch`).
+// third was never asked, and its entry says so (`notAsked`), as every lookup's does. One that fails is thrown to a
+// reader of the whole list; a lookup of one id takes it as no list and asks by id (`.catch`).
 const LIST_WAIT = 30000;
 /** @type {Promise<Map<string, any>> | null} */ let ownVars = null, ownCols = null;
 const ownOf = (/** @type {string} */ what, /** @type {() => Promise<{ id: string }[]>} */ list) => {
@@ -298,9 +298,9 @@ async function variable(id) {
   if (id in varCache) return varCache[id];
   const mine = (await ownVariables().catch(() => new Map())).get(id);
   if (mine) return (varCache[id] = mine);
-  const got = await answered(() => figma.variables.getVariableByIdAsync(id));
+  const skip = timedOut > 2, got = await answered(() => figma.variables.getVariableByIdAsync(id));
   // (one never read is counted once and never asked again: read as none for the rest of the run)
-  if (got === MISSED) { gaveUp(id, 'variable'); missed.add(id); return (varCache[id] = null); }
+  if (got === MISSED) { gaveUp(id, 'variable', skip); missed.add(id); return (varCache[id] = null); }
   return (varCache[id] = got);
 }
 /** @param {unknown} id */
@@ -835,7 +835,8 @@ async function collectTokens() {
     const v = await variable(i).catch(() => null);
     // (each collection asked once, and one never answered counted once)
     const cid = v && v.remote ? v.variableCollectionId : null;
-    if (cid && !cols.has(cid)) cols.set(cid, await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (gaveUp(cid, 'collection'), null) : x), () => null));
+    const skip = timedOut > 2;
+    if (cid && !cols.has(cid)) cols.set(cid, await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (gaveUp(cid, 'collection', skip), null) : x), () => null));
     const c = cid ? cols.get(cid) : null;
     // (two of them under one name, one library's collection and another's: each kept, their variables joined below)
     if (c && !here.has(c.name) && !(others.get(c.name) || []).some((x) => x.id === c.id)) others.set(c.name, [...(others.get(c.name) || []), c]);
@@ -1901,8 +1902,8 @@ async function preferredName(/** @type {any} */ x) {
   try {
     // (an import Figma leaves unanswered is a lookup given up on, as a variable's: counted in `unanswered`, so the
     // store refuses the snapshot rather than keep a null it cannot tell from a key that names nothing)
-    const node = /** @type {any} */ (await answered(() => x && x.type === 'COMPONENT_SET' ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)));
-    if (node === MISSED) gaveUp(key, 'component');
+    const skip = timedOut > 2, node = /** @type {any} */ (await answered(() => x && x.type === 'COMPONENT_SET' ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)));
+    if (node === MISSED) gaveUp(key, 'component', skip);
     else name = node ? (node.type === 'COMPONENT' && node.parent && node.parent.type === 'COMPONENT_SET' ? node.parent.name : node.name) : null;
   } catch (e) { name = null; }
   prefNames.set(key, name);
@@ -2352,7 +2353,7 @@ async function namesShared() {
     const cid = v && v.remote ? v.variableCollectionId : null;
     if (!cid || seen.has(cid)) continue;
     seen.add(cid);
-    const got = await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (gaveUp(cid, 'collection'), null) : x), () => null);
+    const skip = timedOut > 2, got = await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (gaveUp(cid, 'collection', skip), null) : x), () => null);
     if (got && !here.has(got.name)) await take(got);
   }
   return sharedOf(byName);

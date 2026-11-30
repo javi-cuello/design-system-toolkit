@@ -546,12 +546,12 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     variables: { getLocalVariablesAsync: async () => (calls.vars++, Object.values(vars)), getLocalVariableCollectionsAsync: async () => (calls.cols++, [one, two]), getVariableByIdAsync: async (id) => (calls.byId++, vars[id] || null), getVariableCollectionByIdAsync: async (id) => (calls.byId++, ({ c1: one, c2: two })[id] || null) },
     getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
   const c = vm.createContext({ figma: ff, console, setTimeout, clearTimeout });
-  const { collectTokens: tokens, walk: w, variable: v, collectionOf: co } = vm.runInContext(src + "\n;({ collectTokens, walk, variable, collectionOf })", c);
+  const { collectTokens: tokens, walk: w, variable: v, collectionOf: co, namesShared: ns } = vm.runInContext(src + "\n;({ collectTokens, walk, variable, collectionOf, namesShared })", c);
   const layer = { ...box("Pill", "FRAME"), strokes: [{ type: "SOLID", visible: true, opacity: 1, color: { r: 0, g: 0, b: 0 }, boundVariables: { color: { type: "VARIABLE_ALIAS", id: "v2" } } }], strokeWeight: 1 };
   await tokens();
   const got = await w(layer, 0);
-  await v("v1"); await co("c2");
-  ok("a run reads each of the file's own lists once, for the tokens, a layer's collections and each lookup, and asks none of its own by id", calls.vars === 1 && calls.cols === 1 && calls.byId === 0 && got.collections && got.collections["pill-edge"] === "Shades 2", JSON.stringify({ calls, collections: got.collections }));
+  await v("v1"); await co("c2"); await ns();
+  ok("a run reads each of the file's own lists once, for the tokens, a layer's collections, the names collections share and each lookup, and asks none of its own by id", calls.vars === 1 && calls.cols === 1 && calls.byId === 0 && got.collections && got.collections["pill-edge"] === "Shades 2", JSON.stringify({ calls, collections: got.collections }));
   // (a variable added since: the next run's list holds it)
   vars.v3 = { id: "v3", name: "added", key: "k3", scopes: [], variableCollectionId: "c1", valuesByMode: { m: 3 } };
   await tokens(); await w(layer, 0); const added = await v("v3"); await v("v1");
@@ -638,6 +638,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a variable Figma never returns reads as none, and the run goes on", got.every((x) => x === null));
   ok("…and after three unanswered the rest are not asked", asked === 3);
   ok("…and the count the tokens record is every lookup left unread, the ones never asked too", vm.runInContext("unanswered", vctx) === 5);
+  ok("…each listed, the two never asked marked so", JSON.stringify(vm.runInContext("unread", vctx).map((x) => [x.id, !!x.notAsked])) === '[["a",false],["b",false],["c",false],["d",true],["e",true]]', JSON.stringify(vm.runInContext("unread", vctx)));
   await v("a");
   ok("…each counted once and not asked again in the run", vm.runInContext("unanswered", vctx) === 5 && asked === 3);
   vm.runInContext("freshLookups()", vctx); await v("a");
@@ -648,6 +649,21 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const named = await vm.runInContext("preferredName", vctx)({ type: "COMPONENT", key: "far" });
   ok("a component import Figma never answers names nothing and is counted unanswered, never stored as a plain null", named === null && vm.runInContext("unanswered", vctx) === 1);
   delete fw.importComponentByKeyAsync;
+  {
+    // a collection, a scoped run's collection and a component met after the third strike are marked never asked too
+    vm.runInContext("freshLookups(); timedOut = 3", vctx);
+    fw.variables.getVariableCollectionByIdAsync = () => new Promise(() => {}); fw.importComponentByKeyAsync = () => new Promise(() => {});
+    await vm.runInContext("collectionOf", vctx)("c:x");
+    await vm.runInContext("preferredName", vctx)({ type: "COMPONENT", key: "far-later" });
+    ok("…and the list, a collection and a component import met after the third strike are listed as never asked", JSON.stringify(vm.runInContext("unread", vctx).map((x) => [x.kind, !!x.notAsked])) === '[["list",true],["collection",true],["component",true]]', JSON.stringify(vm.runInContext("unread", vctx)));
+    // (a scoped run's names collections share: another library's variable, read, whose collection is met after the third)
+    vm.runInContext("freshLookups(); timedOut = 3; boundIds = new Set(['Lib/v:1']); varCache['Lib/v:1'] = { id: 'Lib/v:1', name: 'edge', remote: true, variableCollectionId: 'Lib/c:1' }", vctx);
+    await vm.runInContext("namesShared()", vctx);
+    ok("…and so is another library's collection a scoped run's shared names meet after it", vm.runInContext("unread", vctx).some((x) => x.id === "Lib/c:1" && x.kind === "collection" && x.notAsked), JSON.stringify(vm.runInContext("unread", vctx)));
+    vm.runInContext("boundIds = null; delete varCache['Lib/v:1']", vctx);
+    delete fw.variables.getVariableCollectionByIdAsync; delete fw.importComponentByKeyAsync;
+    vm.runInContext("freshLookups()", vctx);
+  }
   // 2026-11-30: each one given up on is named with where it was needed, so the store's refusal names them
   vm.runInContext("freshLookups(); lookingAt = 'Buttons / Button'", vctx);
   await v("far");
