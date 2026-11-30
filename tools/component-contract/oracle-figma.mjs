@@ -287,7 +287,8 @@ function mainOf(ctx, n) {
 // a swap whose component the response does not name is not checkable
 export const UNNAMED = '@unnamed';
 const swapName = (ctx, id) => { const c = ctx.components[id]; if (!c) return UNNAMED; const s = c.componentSetId && ctx.componentSets[c.componentSetId]; return s ? s.name : c.name; };
-const instanceProps = (ctx, n) => Object.fromEntries(Object.entries(n.componentProperties || {}).map(([k, p]) => [bare(k), p.type === 'INSTANCE_SWAP' && typeof p.value === 'string' ? swapName(ctx, p.value) : p.value && typeof p.value === 'object' ? UNNAMED : p.value]));
+// (`full`: by each property's full key, so two of one name, Title the boolean and Title the words, are two values)
+const instanceProps = (ctx, n, full = false) => Object.fromEntries(Object.entries(n.componentProperties || {}).map(([k, p]) => [full ? k : bare(k), p.type === 'INSTANCE_SWAP' && typeof p.value === 'string' ? swapName(ctx, p.value) : p.value && typeof p.value === 'object' ? UNNAMED : p.value]));
 // REST's names for an overridden field where the plugin API's differ
 const OVERRIDE_NAME = { preserveRatio: 'constrainProportions', transitionNodeID: 'reactions', transitionDuration: 'reactions', transitionEasing: 'reactions' };
 const overridesOf = (n) => (n.overrides || []).filter((ov) => ov.overriddenFields.some((f) => !['componentProperties', 'name', 'visible'].includes(f)));
@@ -802,15 +803,17 @@ function untaken(variant, taken) {
   return out;
 }
 
-/* Each Figma property's contract prop, by the property's full key: the prop of its name and type, else of its name
-   (a type that differs is then a row), each prop taken once and in order, so two of one name are two props. */
+/* Each Figma property's contract prop, by the property's full key: the prop of its name, type and default, else of
+   its name and type, else of its name (a type that differs is then a row), each prop taken once and in order, so two
+   of one name are two props. `defs` a set's definitions or an instance's componentProperties (no default: by order). */
 const PROP_KIND = { VARIANT: ['enum', 'boolean'], BOOLEAN: ['boolean'], TEXT: ['string'], INSTANCE_SWAP: ['instance'], SLOT: ['slot'] };
 export function propsOfDefs(defs, cprops) {
   const out = {}, used = new Set();
-  const pick = (k, typed) => Object.entries(cprops).find(([id, p]) => !used.has(id) && p.figma === bare(k) && (!typed || (PROP_KIND[defs[k].type] || []).includes(p.type)));
-  for (const typed of [true, false]) for (const k of Object.keys(defs)) {
+  const sameDefault = (d, p) => d.defaultValue !== undefined && (String(d.defaultValue) === String(p.default) || (p.figmaValues && p.values && p.figmaValues[p.values.indexOf(p.default)] === d.defaultValue));
+  const pick = (k, typed, dflt) => Object.entries(cprops).find(([id, p]) => !used.has(id) && p.figma === bare(k) && (!typed || (PROP_KIND[defs[k].type] || []).includes(p.type)) && (!dflt || sameDefault(defs[k], p)));
+  for (const [typed, dflt] of [[true, true], [true, false], [false, false]]) for (const k of Object.keys(defs)) {
     if (out[k]) continue;
-    const hit = pick(k, typed);
+    const hit = pick(k, typed, dflt);
     if (hit) { out[k] = hit[0]; used.add(hit[0]); }
   }
   return out;
@@ -883,8 +886,9 @@ export function compareContract(component, setNode, contract, ctx) {
     const m = mainOf(ctx, inst), main = m && ctx.mains ? ctx.mains(m.key, m.owner) : null;
     let x = null;
     if (main) {
-      const ip = Object.fromEntries(Object.entries(main.props || {}).map(([id, p]) => [p.figma, id]));
-      const when = whenOfProps(main, ip, instanceProps(ctx, inst));
+      // (each of the instance's properties the main's prop of its name and type, by its full key: propsOfDefs)
+      const ip = propsOfDefs(inst.componentProperties || {}, main.props || {});
+      const when = whenOfProps(main, ip, instanceProps(ctx, inst, true));
       if (!when) { expansions.set(inst, UNSPELT); return UNSPELT; }
       const mflat = expand(main, when);
       const { found } = addressParts(mflat, inst, ip, { sameVersion: false });

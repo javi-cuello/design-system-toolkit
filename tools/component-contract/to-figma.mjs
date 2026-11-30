@@ -867,12 +867,17 @@ export function plan(contract, { axisOrder = [] } = {}) {
 }
 
 /* An instance's property a contract's `with` sets, by its name and the value's type: two of one name (Title the
-   boolean, Title the words) are told apart by what the value is. Inlined into the plugin. Tested by test-to-figma.mjs. */
+   boolean, Title the words) are told apart by what the value is; a number is words. An instance's properties carry no
+   variant options, so a variant is taken by its options where they are given, else as the one property of its name;
+   of several of one name none fits, none is (undefined, said by the caller). Inlined into the plugin. Tested by
+   test-to-figma.mjs. */
 export function propKeyFor(defs, name, v) {
   const named = Object.keys(defs).filter((x) => bareProp(x) === name);
+  if (named.length === 1) return named[0];
   const yesNo = typeof v === 'boolean' || /^(true|false)$/i.test(String(v));
-  const fits = (d) => d.type === 'BOOLEAN' ? yesNo : d.type === 'VARIANT' ? (d.variantOptions || []).some((o) => o === String(v) || (yesNo && o.toLowerCase() === String(v).toLowerCase())) : (d.type === 'TEXT' || d.type === 'INSTANCE_SWAP') && typeof v === 'string' && !(yesNo && named.some((x) => defs[x].type === 'BOOLEAN'));
-  return named.find((x) => fits(defs[x])) || named[0];
+  const words = (typeof v === 'string' || typeof v === 'number') && !(yesNo && named.some((x) => defs[x].type === 'BOOLEAN'));
+  const fits = (d) => d.type === 'BOOLEAN' ? yesNo : d.type === 'VARIANT' ? (d.variantOptions || []).some((o) => o === String(v) || (yesNo && o.toLowerCase() === String(v).toLowerCase())) : (d.type === 'TEXT' || d.type === 'INSTANCE_SWAP') && words;
+  return named.find((x) => fits(defs[x]));
 }
 
 /* A set's text, boolean and swap properties, made in the plan's order and kept by the contract key (`refs`), never by
@@ -1161,7 +1166,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const defs = n.componentProperties;
     for (const [k, v] of Object.entries(e.with || {})) {
       const key = propKeyFor(defs, k, v);
-      if (!key) continue;
+      if (!key) { if (Object.keys(defs).filter((x) => bareProp(x) === k).length > 1) missing.add(`${e.component} ${k}=${v} (two properties of that name, neither of its value's type)`); continue; }
       // a swap names the component by its last name ("x" for Icon/x): set to that component's variant at the one now in
       // place (a 16 for a 16), even where the variant drawn hides it
       if (defs[key].type === 'INSTANCE_SWAP') {

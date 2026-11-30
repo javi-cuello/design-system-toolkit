@@ -90,9 +90,11 @@ ok('two props of one name are two properties, each layer linked to its own by ke
 }
 // a nested instance's `with`, by the property's name and the value's type
 {
-  const defs = { 'Title#1:1': { type: 'TEXT' }, 'Title#1:2': { type: 'BOOLEAN' }, Size: { type: 'VARIANT', variantOptions: ['Small', 'Large'] } };
-  ok('propKeyFor: a yes-or-no sets the boolean of its name, words the text of it',
-    propKeyFor(defs, 'Title', false) === 'Title#1:2' && propKeyFor(defs, 'Title', 'True') === 'Title#1:2' && propKeyFor(defs, 'Title', 'Hello') === 'Title#1:1' && propKeyFor(defs, 'Size', 'Large') === 'Size' && propKeyFor(defs, 'Gone', 1) === undefined);
+  // (an instance's componentProperties, as the plugin reads them: a type and a value, no variant options)
+  const defs = { 'Title#1:2': { type: 'BOOLEAN', value: true }, 'Title#1:1': { type: 'TEXT', value: 'x' }, Size: { type: 'VARIANT', value: 'Small' }, 'Mark#2:1': { type: 'BOOLEAN', value: true }, 'Mark#2:2': { type: 'BOOLEAN', value: false } };
+  ok('propKeyFor: a yes-or-no sets the boolean of its name, words or a number the text; a variant alone of its name is it; of several none fits, none',
+    propKeyFor(defs, 'Title', false) === 'Title#1:2' && propKeyFor(defs, 'Title', 'True') === 'Title#1:2' && propKeyFor(defs, 'Title', 'Hello') === 'Title#1:1' && propKeyFor(defs, 'Title', 3) === 'Title#1:1'
+    && propKeyFor(defs, 'Size', 'Large') === 'Size' && propKeyFor(defs, 'Mark', 'Hello') === undefined && propKeyFor(defs, 'Gone', 1) === undefined);
 }
 // a layer a boolean on by default shows keeps its prefix, though another boolean of its name is off by default
 {

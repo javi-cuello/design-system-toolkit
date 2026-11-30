@@ -214,6 +214,8 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     assert.deepEqual(compareContract('chip', twinSet, twin, ctx).rows, [], 'two props of one name: each its own property, no row');
     const { 'Title#2:2': _, ...lone } = twinSet.componentPropertyDefinitions;
     assert.ok(compareContract('chip', { ...twinSet, componentPropertyDefinitions: lone }, twin, ctx).rows.some((x) => JSON.stringify(x).includes('props.title_2')), 'a twin Figma lacks is said missing');
+    // two of one name and type: told apart by their defaults before their order
+    assert.deepEqual(propsOfDefs({ 'Title#2:1': { type: 'TEXT', defaultValue: 'B' }, 'Title#2:2': { type: 'TEXT', defaultValue: 'A' } }, { title: { type: 'string', default: 'A', figma: 'Title' }, title_2: { type: 'string', default: 'B', figma: 'Title' } }), { 'Title#2:1': 'title_2', 'Title#2:2': 'title' });
     assert.deepEqual(propsOfDefs({ 'Title#2:1': { type: 'BOOLEAN' }, 'Title#2:2': { type: 'TEXT' } }, { title_2: { type: 'string', figma: 'Title' }, title: { type: 'boolean', figma: 'Title' } }), { 'Title#2:1': 'title', 'Title#2:2': 'title_2' });
     // a layer's reference resolves by its full key: the visible link to Title#2:1 is the boolean's, not the words'
     const flat = { root: {}, titleIcon: { kind: 'container', parent: 'root' } };
@@ -424,6 +426,11 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const mains = (key) => (key === 'kset-icon' ? icon() : null);
     const r = compareContract('chip', set, host, { ...ctx, mains });
     assert.deepEqual(r.rows, [], 'the main\'s own contract, at the instance\'s props, says what Figma draws');
+    // a placed instance with two properties of one name (Tint the words, Tint the boolean): each value its own prop's,
+    // by its full key, never folded into one name (the words would be lost, the note's Go read as the default)
+    { const twinSet = structuredClone(set); for (const v of twinSet.children) { const i = v.children.at(-1); i.componentProperties = { ...i.componentProperties, 'Tint#7:1': { type: 'BOOLEAN', value: false } }; }
+      const twinMain = icon(); twinMain.props.tintOn = { type: 'boolean', default: true, figma: 'Tint' };
+      assert.deepEqual(compareContract('chip', twinSet, host, { ...ctx, mains: (key) => (key === 'kset-icon' ? twinMain : null) }).rows.filter((x) => x.kind !== 'contract:with'), [], 'twin props of a placed instance: each value its own (the host\'s with, keyed by name, holds one)'); }
     const plain = compareContract('chip', set, host, ctx);
     assert.ok(r.checked > plain.checked, 'the insides are checked, not skipped');
     // a vector the main's contract says is rounded per vertex (mixed), REST silent: a skip, never a row
