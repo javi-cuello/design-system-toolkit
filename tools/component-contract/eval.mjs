@@ -36,7 +36,7 @@
  * today's (selfInputs: the reader's code, the generator, tokens, settings, the browser, fonts and system), and any
  * reading taken under another Chrome major than the one installed (Chrome 158 read flex-start as flow-start; from-code
  * records it as `chrome`). A reading taken before its inputs or its Chrome were recorded shows as stale until it is read
- * again: the label only, never a count. A Figma reading drawn from another stored figma.json, walk VERSION or drawing code than
+ * again. A stale reading is never the same and not measured in the headline (`stale N`); its rows stay in the counts. A Figma reading drawn from another stored figma.json, walk VERSION or drawing code than
  * today's is stale too (figmaInputs). A component is the same on a leg (isSame) only with no row, none left to code, no
  * combination predicted instead of read (from-code's `unread`, said `N combinations predicted, not read`) and none cut. --twice reads the self leg twice and fails where a reading
  * differs: a measure is trusted only where it repeats. --second goes round the self leg again from what the first came
@@ -778,9 +778,11 @@ export function measure(where, only = [], now = {}) {
 }
 
 /* A reading the same, one definition on every leg: measured, no row, no row left to code (what code is left to say is
-   not shown the same), no combination predicted instead of read, none cut, and nothing it was not compared on (a Figma
-   reading with no geometry). */
-export const isSame = (x) => !!x.rows && !x.rows.length && !x.lacks && !(x.left && x.left.length) && !x.predicted && !x.cut && !x.skippedCombinations;
+   not shown the same), no combination predicted instead of read, none cut, nothing it was not compared on (a Figma
+   reading with no geometry), and not stale: a reading of other inputs than today's measures something else, so it is
+   said `stale N` in the headline and never counted the same (2026-11-30: every Figma reading was stale and 31 counted
+   the same). */
+export const isSame = (x) => !!x.rows && !x.rows.length && !x.stale && !x.lacks && !(x.left && x.left.length) && !x.predicted && !x.cut && !x.skippedCombinations;
 /* The same but for the combinations the person's mapping skips, each with its why: said beside, never counted the same. */
 export const isSameApartFromSkipped = (x) => !!x.skippedCombinations && isSame({ ...x, skippedCombinations: 0 });
 /* The same strictly: the same, and no field guessed from the design (`assisted`, the guesses of from-code's tags, tagsOf;
@@ -791,14 +793,14 @@ export const isStrict = (x) => isSame(x) && !!x.assisted && !Object.keys(x.assis
 /* A weaker tier, said beside the same and never instead: the same, or held back only by rows left to code inside or on a
    component another library holds (inside-foreign, foreign-own), which the markup marks and does not draw. */
 const FOREIGN = new Set(['inside-foreign', 'foreign-own']);
-export const isSameApartFromForeign = (x) => !!x.rows && !x.rows.length && !x.lacks && !x.predicted && !x.cut && (x.left || []).every((r) => FOREIGN.has(r.gap));
+export const isSameApartFromForeign = (x) => !!x.rows && !x.rows.length && !x.stale && !x.lacks && !x.predicted && !x.cut && (x.left || []).every((r) => FOREIGN.has(r.gap));
 /* A third tier, beside the other two: held back only by what the library itself holds back, another library's insides
    and an override no prop of the placed component carries (one on an instance it exposes is ours, exposed-unforwarded,
    and holds a component out of this tier), and a prop a placed component declares and binds to nothing (unbound-prop).
    The user's ruling, 2026-11-26: what Figma allows and no code can express is counted apart, never among the toolkit's
    differences. */
 const LIBRARY = new Set([...FOREIGN, 'unexposed-override', 'unbound-prop']);
-export const isSameApartFromLibrary = (x) => !!x.rows && !x.rows.length && !x.lacks && !x.predicted && !x.cut && (x.left || []).every((r) => LIBRARY.has(r.gap));
+export const isSameApartFromLibrary = (x) => !!x.rows && !x.rows.length && !x.stale && !x.lacks && !x.predicted && !x.cut && (x.left || []).every((r) => LIBRARY.has(r.gap));
 /* A component's strict count: its rows, its rows left to code and its fields guessed from the design. */
 const assistedFields = (x) => Object.values(x.assisted || {}).reduce((a, l) => a + l.length, 0);
 const strictCount = (x) => x.rows.length + (x.left || []).length + assistedFields(x);
@@ -925,7 +927,7 @@ export function report(label, { legs }, fields, byCause) {
     // what inside-foreign and foreign-own excuse, so a library's skew towards one shows)
     // (with no library to hold them to, none is counted: said so)
     const fo = m.filter(([, x]) => x.foreign), foreign = fo.some(([, x]) => x.foreign.none) ? '; another library\'s instances not counted (no library)' : fo.length ? `; another library's instances ${fo.reduce((a, [, x]) => a + x.foreign.open, 0)} drawn open, ${fo.reduce((a, [, x]) => a + x.foreign.closed, 0)} left closed` : '';
-    console.log(`${label} ${leg}: ${m.filter(([, x]) => isSame(x)).length} of ${all} the same; strictly ${m.length && untagged === m.length ? 'not known' : m.filter(([, x]) => isStrict(x)).length}${byRule.length ? ` (${byRule.join(', ')})` : ''}${unscored.length ? `; not scored: ${unscored.join(', ')}` : ''}${identifiedNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length} of ${all}; ${nc} causes, ${rows.length} differing rows${m.some(([, x]) => x.left && x.left.length) ? `; ${m.reduce((a, [, x]) => a + (x.left || []).length, 0)} rows left to code (${byGap})` : ''}${foreign}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; ${old.length} stale (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
+    console.log(`${label} ${leg}: ${m.filter(([, x]) => isSame(x)).length} of ${all} the same; strictly ${m.length && untagged === m.length ? 'not known' : m.filter(([, x]) => isStrict(x)).length}${byRule.length ? ` (${byRule.join(', ')})` : ''}${unscored.length ? `; not scored: ${unscored.join(', ')}` : ''}${identifiedNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length - old.length} of ${all}; ${nc} causes, ${rows.length} differing rows${m.some(([, x]) => x.left && x.left.length) ? `; ${m.reduce((a, [, x]) => a + (x.left || []).length, 0)} rows left to code (${byGap})` : ''}${foreign}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; stale ${old.length}, not measured (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
     for (const [c, x] of m) if (x.cut) console.log(`  ${c}: ${x.cut} combination(s) past the first ${x.combinations} not compared`);
     // (the code leg's combinations its mapping did not render, never rows; the design axes no code prop was joined to)
     const sk = m.filter(([, x]) => x.skippedCombinations), un = m.filter(([, x]) => x.unmatched);

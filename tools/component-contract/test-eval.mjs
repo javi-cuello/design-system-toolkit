@@ -20,6 +20,9 @@ const HERE_W = path.dirname(new URL(import.meta.url).pathname);
 const seenGaps = new Set();
 const leftToCode = (...a) => { const g = gapOf(...a), yes = leftToCode0(...a); return (at, row) => { const r = g(at, row); if (r) seenGaps.add(r); if (!!r !== yes(at, row)) throw new Error(`gapOf and leftToCode disagree at ${at}`); return !!r; }; };
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+// a fixture's self and second readings fingerprinted as current (taken.json), so a reading is not stale for want of one:
+// a stale reading is never the same (isSame)
+const fresh = (home, c, folder = 'tag') => { fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true }); fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { [folder]: { hash: hashOf(c) } }, second: { [folder]: { hash: hashOf(c) } } })); };
 
 ok('a field is said without its element, so one cause in many elements is one line', fieldOf('content/icon.border.width') === '*.border.width' && fieldOf('props') === 'props' && fieldOf('root.shadow.0.color') === '*.shadow.N.color');
 { // (review 2026-11-27) the icons a project's code draws open are read from its reading, never assumed none: another
@@ -97,6 +100,12 @@ ok('a component measured since the accept is held until accepted; one that came 
   fs.writeFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), JSON.stringify({ rows: [], geometry: [], combinations: 1 }));
   m = measure(where);
   ok('a reading of today\'s contract is current; one kept from an earlier drawing is stale', !m.legs.self.tag.stale && /kept from an earlier drawing/.test(m.legs.figma.tag.stale));
+  // a stale reading measures other inputs than today's: never the same, not measured in the headline, said `stale N`
+  // (2026-11-30: every Figma reading was stale and 31 counted the same)
+  { const said = []; const log = console.log; console.log = (l) => said.push(l);
+    try { (await import('./eval.mjs')).report('lib', { legs: { figma: m.legs.figma } }); } finally { console.log = log; }
+    ok('a stale reading with no row is not the same: the headline counts it stale, not measured', !isSame(m.legs.figma.tag) && !isSame({ rows: [], stale: 'x' }) && isSame({ rows: [] })
+      && said.some((l) => /^lib figma: 0 of 1 the same;.*measured 0 of 1;.*; stale 1, not measured \(kept from an earlier drawing/.test(l)), said); }
   // the Figma leg's geometry rows are its rows too: a drawing the contract compare calls the same is not, with one
   const geo = { at: 'Size=md/Label.x', library: 36, drawn: 44 };
   fs.writeFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), JSON.stringify({ rows: [], geometry: [geo], combinations: 1 }));
@@ -609,6 +618,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   fs.writeFileSync(path.join(home, 'parity', 'from-code', 'tag.json'), JSON.stringify({ of: hashOf(c), unread: 4, asFigma: c }));
   fs.writeFileSync(path.join(home, 'round-trip', 'self', 'from-code', 'tag.json'), JSON.stringify({ selfCheck: 'every render rebuilt, 9 combination(s) of four props or more among them: 7 predicted by the layers, 2 kept as layers of their own, each from one read; 713 of five props or more left unread, no three or more of their props building a layer together', asFigma: c }));
   fs.writeFileSync(path.join(home, 'round-trip', 'self2', 'from-code', 'tag.json'), JSON.stringify({ unread: 0, asFigma: c }));
+  fresh(home, c);
   const m = measure(where);
   ok('a reading that left combinations unread is predicted, not the same; one that read them all is the same',
     m.legs.browser.tag.predicted === 4 && !isSame(m.legs.browser.tag) && m.legs.self.tag.predicted === 713 && !isSame(m.legs.self.tag) && !m.legs.second.tag.predicted && isSame(m.legs.second.tag));
@@ -949,6 +959,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   fs.writeFileSync(path.join(home, 'parity', 'from-code', 'tag.json'), JSON.stringify({ of: hashOf(c), unread: 0, asFigma: c }));
   fs.writeFileSync(path.join(home, 'round-trip', 'self', 'from-code', 'tag.json'), JSON.stringify({ unread: 0, assisted: { 'component-name': ['component'] }, asFigma: c }));
   fs.writeFileSync(path.join(home, 'round-trip', 'self2', 'from-code', 'tag.json'), JSON.stringify({ unread: 0, assisted: {}, asFigma: c }));
+  fresh(home, c);
   const m = measure(where);
   ok('measure: a stored reading without `assisted` is untagged, one with it carries its tags',
     m.legs.browser.tag.untagged === true && !isStrict(m.legs.browser.tag) && isSame(m.legs.browser.tag)
@@ -961,6 +972,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   fs.writeFileSync(path.join(comps, 'contract.json'), JSON.stringify(c));
   fs.mkdirSync(path.join(home, 'round-trip', 'self', 'from-code'), { recursive: true });
   fs.writeFileSync(path.join(home, 'round-trip', 'self', 'from-code', 'tag.json'), JSON.stringify({ unread: 0, assisted: {}, declared: ['component-name'], asFigma: c }));
+  fresh(home, c);
   const m = measure({ projectDir: home, paths: { components: path.join(home, 'components') } });
   ok('measure: what the code declares (its module\'s label) is carried as declared, kept out of assisted; the verdict counts it as identified',
     JSON.stringify(m.legs.self.tag.declared) === JSON.stringify(['component-name']) && isStrict(m.legs.self.tag)
@@ -983,6 +995,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   write('round-trip/self/from-code/bar.json', { unread: 0, assisted: {}, asFigma: { ...bar, anatomy: { ...bar.anatomy, ind: { kind: 'instance', parent: 'root', component: 'Indicator' } } } });
   const where = { projectDir: home, paths: { components: path.join(home, 'components') } };
   write('components/indicator/figma.json', { name: 'Indicator', props: { Label: 'TEXT' }, default: tree(true), variants: [] });
+  fresh(home, bar, 'bar');
   const m = measure(where, ['bar']).legs.self.bar;
   write('components/indicator/figma.json', { name: 'Indicator', props: { Label: 'TEXT' }, default: tree(false), variants: [] });
   const old = measure(where, ['bar']).legs.self.bar;
