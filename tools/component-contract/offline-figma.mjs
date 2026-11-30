@@ -16,7 +16,8 @@
  * names it (`Figma-shape: <library>/<component>[, …]: <why>`). eval.mjs --projects … --offline-figma [--check] runs it.
  *
  * What it cannot see, by construction: where Figma's auto layout puts and sizes things (a width it computes is never
- * written), what a placed instance holds inside (its main is a stub with no layers, so an override on its insides is
+ * written; a hugging auto layout is re-hugged round the sizes its flow's layers have, with no text measured, no fill
+ * laid out and no wrap, so only a size the drawing also writes, or a point it places from one, says it), what a placed instance holds inside (its main is a stub with no layers, so an override on its insides is
  * not drawn here and a failure to find one is said in `missing` only), fonts (every font loads), the library file's
  * own keys (what the snapshot does not key is taken as found under a made-up key, as the live lookup mostly finds it),
  * and the drawing in the library's own file (ownFile is off). A change only those reach still needs the live redraw.
@@ -117,6 +118,23 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
   const pd = {};
   const nodes = [];
   const all = (n) => [n, ...(n.children || []).flatMap(all)];
+  // (a horizontal or vertical auto layout that hugs takes the size of what its flow holds, as Figma's does, when a layer
+  // joins its flow or one in it is resized, and when it is set to hug: its layers' sizes along its direction with its
+  // gaps, the largest across, its padding round both; one whose flow holds nothing keeps the size it has, and a layer
+  // placed absolutely leaves it as it stands (figma-facts.json hug-follows-flow-child, empty-hug-keeps-size). A wrap is
+  // not acted out; the size it reaches is never written by the drawing, so a shape says it only where the drawing set
+  // the size too. Its own parent follows where it is in that parent's flow)
+  const rehug = (p) => {
+    if (!p || !/^(HORIZONTAL|VERTICAL)$/.test(p.layoutMode || '') || p.layoutWrap === 'WRAP') return;
+    const kids = (p.children || []).filter((c) => c.layoutPositioning !== 'ABSOLUTE' && c.visible !== false);
+    if (!kids.length) return;
+    const row = p.layoutMode === 'HORIZONTAL', along = (c) => (row ? c.width : c.height), across = (c) => (row ? c.height : c.width);
+    const main = kids.reduce((x, c) => x + along(c), 0) + (p.itemSpacing || 0) * (kids.length - 1) + (row ? p.paddingLeft + p.paddingRight : p.paddingTop + p.paddingBottom);
+    const cross = Math.max(...kids.map(across)) + (row ? p.paddingTop + p.paddingBottom : p.paddingLeft + p.paddingRight);
+    let moved = false;
+    for (const [side, k, v] of [['layoutSizingHorizontal', 'width', row ? main : cross], ['layoutSizingVertical', 'height', row ? cross : main]]) if (p[side] === 'HUG' && Math.abs(p[k] - v) > 0.001) { p.__set(k, v); moved = true; }
+    if (moved && p.parent && p.layoutPositioning !== 'ABSOLUTE') rehug(p.parent);
+  };
   const mk = (type, init = {}) => {
     const sets = SET_OF[type] || { props: new Set(), methods: new Set(), readonly: new Set() };
     const written = new Set(), data = { calls: [] };
@@ -158,6 +176,9 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       }
       for (const x of ALSO[k] || []) if (sets.props.has(x) && typeof v === 'number') vals[x] = v;
       if (!SKIP.has(k)) written.add(k);
+      // (set to hug, it takes what its flow holds; a layer back in its parent's flow, its parent does)
+      if (flows() && (v === 'HUG' || v === 'AUTO') && /^(layoutSizing(Horizontal|Vertical)|(primary|counter)AxisSizingMode)$/.test(k)) rehug(proxy);
+      if (k === 'layoutPositioning' && v === 'AUTO') rehug(vals.parent);
     };
     // (a resize fixes the axis whose size it changes, as Figma's does: an auto layout's mode on that axis turns fixed
     // (figma-facts.json resize-pins-fixed-sizing; the live leg reads a hugging width kept where only the height was
@@ -173,10 +194,11 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
         if (flows()) fix((vals.layoutMode === 'VERTICAL') === (side === 'layoutSizingVertical') ? 'primaryAxisSizingMode' : 'counterAxisSizingMode', 'FIXED');
         if ((flows() || type === 'TEXT') && vals[side] === 'HUG') fix(side, 'FIXED');
       }
+      if ((dw || dh) && vals.layoutPositioning !== 'ABSOLUTE') rehug(vals.parent);
     };
     const impl = {
-      appendChild(c) { detach(c); c.__set('parent', proxy); vals.children.push(c); },
-      insertChild(i, c) { detach(c); c.__set('parent', proxy); vals.children.splice(i, 0, c); },
+      appendChild(c) { const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.push(c); if (was && was !== proxy) rehug(was); rehug(proxy); },
+      insertChild(i, c) { const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.splice(i, 0, c); if (was && was !== proxy) rehug(was); rehug(proxy); },
       appendChildAt(c, i) { impl.insertChild(i, c); },
       remove() { vals.removed = true; detach(proxy); vals.parent = null; },
       resize(w, h) { sized(w, h); }, resizeWithoutConstraints(w, h) { sized(w, h); },

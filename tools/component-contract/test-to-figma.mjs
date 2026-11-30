@@ -2246,10 +2246,16 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const slot = (held) => ({ contract: 1, component: 'Card', props: {}, ...(held && { hugHeld: { 'slot.width': [{}], 'slot.height': [{}] } }),
     anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 'hug', height: 'hug' },
       slot: { kind: 'container', parent: 'root', order: 0, layout: { direction: 'row', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 160, height: 160 },
-      'slot/backdrop': { kind: 'graphic', parent: 'slot', order: 0, shape: 'rectangle', position: 'absolute', absolute: { x: 0, y: 0 }, width: 160, height: 160 } }, variants: [] });
+      'slot/backdrop': { kind: 'graphic', parent: 'slot', order: 0, shape: 'rectangle', position: 'absolute', absolute: { x: 0, y: 0 }, width: 10, height: 10 } }, variants: [] });
   const held = (await drawn(slot(true))).at('Slot'), fixed = (await drawn(slot(false))).at('Slot');
-  ok('a frame Figma hugs at the size it holds only placed layers at (hugHeld) is drawn hugging at that size; one not held is fixed',
+  // (2026-12-01, review: hugging from the start, it took its backdrop's 10 as that joined its flow, and kept it once the
+  // backdrop was placed absolutely; the stand-in re-hugs as Figma does, so the backdrop here is smaller than the hug)
+  ok('a frame Figma hugs at the size it holds only placed layers at (hugHeld) is drawn hugging at that size, its smaller placed layer not taken; one not held is fixed',
     held.layoutSizingHorizontal === 'HUG' && held.layoutSizingVertical === 'HUG' && held.width === 160 && held.height === 160 && fixed.layoutSizingHorizontal === 'FIXED' && fixed.layoutSizingVertical === 'FIXED', JSON.stringify([held, fixed]));
+  // (a held size bound to a token: hugging at the token's value, unbound, as a hug has no size of its own to bind)
+  const tok = slot(true); tok.anatomy.slot = { ...tok.anatomy.slot, width: 'Size/160', height: 'Size/160' };
+  const t = await runOffline(pluginCode(tok, { values: { 'Size/160': 160 } }), fakeFigma()), ts = Object.entries(t.shape).find(([k]) => k.endsWith('/Slot'))[1];
+  ok('…a held size a token gives too: hugging at its value', ts.layoutSizingHorizontal === 'HUG' && ts.layoutSizingVertical === 'HUG' && ts.width === 160 && ts.height === 160 && !(ts.bound || {}).width, JSON.stringify(ts));
   // (at the combinations it holds at only: fixed at the others)
   const mixed = { ...slot(false), props: { status: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Status' } }, hugHeld: { 'slot.height': [{ status: 'a' }] } };
   const m = await drawn(mixed), at = (v) => Object.entries(m.shape).find(([k]) => k.endsWith(`Status=${v}/Slot`))[1];

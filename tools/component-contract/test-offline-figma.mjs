@@ -128,6 +128,22 @@ try {
   ok('…a member read-only where it is declared so, and a generic\'s or a signature\'s own lines no member', JSON.stringify(nodeSetsFrom('interface FrameNode { readonly width: number\n get<\n  T,\n >(\n  x: T,\n ): Array<\n  Pick<T, \'a\'>\n >\n on: (e: number) => void }').FRAME) === '{"props":["on","width"],"methods":["get"],"readonly":["width"]}');
 }
 
+// a hugging auto layout re-hugs as Figma's does (the bridge probe of 2026-12-01, figma-facts.json hug-follows-flow-child):
+// set to hug empty it keeps its 160; a child joining its flow at 24 makes it 24, and that child placed absolutely leaves it
+{
+  const { figma } = fakeFigma();
+  const f = figma.createFrame(); f.layoutMode = 'VERTICAL'; f.resize(160, 160); f.primaryAxisSizingMode = 'AUTO'; f.counterAxisSizingMode = 'AUTO';
+  const empty = [f.width, f.height];
+  const r = figma.createRectangle(); f.appendChild(r); r.resize(24, 24);
+  const flowing = [f.width, f.height];
+  r.layoutPositioning = 'ABSOLUTE'; r.resize(10, 10);
+  ok('the stand-in re-hugs a hugging auto layout as Figma does: empty it keeps its size, a child in its flow sizes it, one placed absolutely leaves it',
+    JSON.stringify([empty, flowing, [f.width, f.height]]) === '[[160,160],[24,24],[24,24]]', JSON.stringify([empty, flowing, [f.width, f.height]]));
+  const g = figma.createFrame(); g.layoutMode = 'HORIZONTAL'; g.itemSpacing = 4; g.paddingLeft = 2; g.paddingRight = 2; g.paddingTop = 1; g.paddingBottom = 1; g.layoutSizingHorizontal = 'HUG'; g.layoutSizingVertical = 'HUG';
+  for (const [w, h] of [[10, 20], [30, 6]]) { const x = figma.createRectangle(); g.appendChild(x); x.resize(w, h); }
+  ok('…its flow along its direction with its gaps and padding, the largest across', g.width === 48 && g.height === 22, JSON.stringify([g.width, g.height]));
+}
+
 // a radius the drawing asks for before it writes reaches the shape; each child's place among its siblings is kept
 {
   const draw = (order) => runOffline(`const c = figma.createComponent(); c.name = 'C'; const r = figma.createRectangle(); r.name = 'R'; const t = figma.createText(); t.name = 'T';

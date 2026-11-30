@@ -38,6 +38,20 @@
       "on": "2026-12-01"
     },
     {
+      "id": "hug-follows-flow-child",
+      "fact": "A hugging auto-layout frame takes the size of a layer added to its flow or resized in it, and keeps that size once the layer is placed absolutely.",
+      "status": "checked",
+      "source": "probe through the bridge: a frame set to hug while empty stays 160 by 160; one child appended in its flow and resized to 24 by 24 makes it 24 by 24; that child set ABSOLUTE leaves it 24 by 24; no script kept",
+      "on": "2026-12-01"
+    },
+    {
+      "id": "min-kept-when-absolute",
+      "fact": "A minimum size set on an auto layout's child stays once that child is placed absolutely.",
+      "status": "checked",
+      "source": "probe through the bridge: minWidth 50 set on an auto layout's child reads 50 after the child is set ABSOLUTE; no script kept",
+      "on": "2026-12-01"
+    },
+    {
       "id": "hidden-children-keep-size",
       "fact": "An auto-layout frame that hugs its contents keeps its size when every child it holds is hidden.",
       "status": "believed",

@@ -1268,6 +1268,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // set while the parent was still shrinking to hug what it holds stretched the part past nothing, and Figma
   // flipped it (a focus ring mirrored, off its box)
   const toPlace = [];
+  // a size Figma hugs at while holding only layers placed out of its flow (derive's hugHeld): drawn fixed at it while
+  // its layers are added (a hugging frame takes the size of a layer in its flow, and keeps it once that layer is placed
+  // absolutely: figma-fact:hug-follows-flow-child), then hugging again once they are all placed, before they are sized
+  // to it (figma-fact:empty-hug-keeps-size): [node, its size's field, the size, its sizing property]
+  const toHold = [];
   // an icon's colour: its strokes where it is drawn in strokes, else its fills
   // an instance's own props as the contract sets them (a feedback message's Danger, a label's words), by Figma's names;
   // a swap is said by the part inside it, which swapTo draws
@@ -1713,7 +1718,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (id !== 'root' && n.parent !== nodes[e.parent]) { step('appendChild'); nodes[e.parent].appendChild(n); }
       // its bounds where it has no auto layout of its own but sits in one (an image tile at least 128 wide in a wrapping
       // row): Figma takes a minimum or maximum on an auto layout and on its direct children only (plugin-api.d.ts,
-      // DimensionAndPositionMixin.minWidth: "Applicable only to auto-layout frames and their direct children"), so set once it is placed; an auto layout and an instance set
+      // DimensionAndPositionMixin.minWidth: "Applicable only to auto-layout frames and their direct children"), so set once it is placed
+      // (and kept once it is placed absolutely after, figma-fact:min-kept-when-absolute); an auto layout and an instance set
       // theirs above. One with neither (a root drawn with no auto layout) cannot hold one, and says so
       const bounds = ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'].filter((f) => e[f] != null);
       if (bounds.length && !e.layout && n.type !== 'INSTANCE' && 'minWidth' in n) {
@@ -1730,9 +1736,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         if (sz === 'fill') { if (id !== 'root' && flows(nodes[e.parent]) && !e.absolute && e.position !== 'absolute') n[axis] = SIZE.fill; }
         else if (sz === 'hug') { if (flows(n) || n.type === 'TEXT') n[axis] = SIZE.hug; }
         // a number in an auto layout, which would hug what it holds: fixed at that size
-        // (one Figma hugs at that size, holding only layers placed out of its flow (derive's hugHeld), hugs again after:
-        // with nothing in its flow it keeps the size it has, figma-fact:empty-hug-keeps-size)
-        else if (typeof sz === 'number' && flows(n)) { n[axis] = 'FIXED'; n.resize(k === 'width' ? px(sz) : n.width, k === 'height' ? px(sz) : n.height); if ((e.hugHeld || []).includes(k)) n[axis] = SIZE.hug; }
+        // (one Figma hugs at that size, holding only layers placed out of its flow (derive's hugHeld), a token's value
+        // too, unbound: fixed until its layers are placed, then hugging, toHold)
+        else if ((e.hugHeld || []).includes(k) && flows(n) && (typeof sz === 'number' || typeof (K.values || {})[sz] === 'number')) {
+          const at = typeof sz === 'number' ? px(sz) : K.values[sz];
+          n[axis] = 'FIXED'; n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); toHold.push([n, k, at, axis]);
+        }
+        else if (typeof sz === 'number' && flows(n)) { n[axis] = 'FIXED'; n.resize(k === 'width' ? px(sz) : n.width, k === 'height' ? px(sz) : n.height); }
         // an instance at another size than its component's (a 16 icon drawn at 12): resized, its layers following
         else if (typeof sz === 'number' && n.type === 'INSTANCE' && Math.abs(n[k] - sz) > 0.01) n.resize(k === 'width' ? px(sz) : n.width, k === 'height' ? px(sz) : n.height);
         else if (typeof sz === 'string') { const v = await V(sz); const raw = (K.values || {})[sz]; if (v) n.setBoundVariable(k, v); else if (typeof raw === 'number') { n.resize(k === 'width' ? raw : n.width, k === 'height' ? raw : n.height); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize = e.autoResize.toUpperCase(); } }
@@ -1779,6 +1789,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     return [e.flip === 'x' && !e.rotation ? x + n.width : x, e.flip === 'y' && !e.rotation ? y + n.height : y];
   };
   const at_ = (n, e) => { const [x, y] = placeOf(n, e); n.x = x; n.y = y; };
+  // (sized again first: a frame fixed holds it, but nothing else may have moved it since)
+  for (const [n, k, at, axis] of toHold) { if (Math.abs(n[k] - at) > 0.01) n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); n[axis] = SIZE.hug; }
   for (const [n, e] of toPlace) {
     if (e.absolute) {
       // its size: stretched, its parent's less both offsets; else its own
