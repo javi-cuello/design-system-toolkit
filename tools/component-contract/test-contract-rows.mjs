@@ -70,11 +70,14 @@ eq(props.map((p) => p.name), rows.map((r) => r[0]), 'propsOf lists the props in 
       showA: { type: 'boolean', default: true, figma: 'Show A', shows: ['wrapA'] },
       showB: { type: 'boolean', default: true, figma: 'Show B', shows: ['wrapB'] },
       tip: { type: 'string', figma: 'Tip', sets: ['wrapA/tip', 'wrapA/tip2'] },
+      cross: { type: 'string', figma: 'Cross', sets: ['px', 'py'] },
     },
     anatomy: { root: { kind: 'container' }, body: { kind: 'container', parent: 'root', order: 0 }, wrapA: { kind: 'container', parent: 'root', order: 5 }, wrapB: { kind: 'container', parent: 'root', order: 6 } },
     variants: [
       { when: { size: 's', kind: 'letters' }, add: { 'body/box': { kind: 'container', parent: 'body', order: 0 }, 'body/box/letters': { kind: 'text', parent: 'body/box', order: 0 } } },
       { when: { kind: 'letters' }, add: { 'body/letters': { kind: 'text', parent: 'body', order: 1 } } },
+      { when: { size: 's', kind: 'letters' }, add: { px: { kind: 'text', parent: 'root', order: 7 } } },
+      { when: { size: 'l', kind: 'picture' }, add: { py: { kind: 'text', parent: 'root', order: 8 } } },
       { when: { extra: 'mark' }, add: { mark: { kind: 'instance', parent: 'root', order: 1 } } },
       { when: { extra: 'action' }, add: { action: { kind: 'instance', parent: 'root', order: 2 } } },
       { when: { size: 'l' }, add: { caption: { kind: 'text', parent: 'root', order: 3 }, aside: { kind: 'text', parent: 'root', order: 4 } } },
@@ -87,6 +90,8 @@ eq(props.map((p) => p.name), rows.map((r) => r[0]), 'propsOf lists the props in 
       mark: { size: ['m', 'l'], extra: ['mark'] },
       action: { size: ['m', 'l'], extra: ['action'] },
       caption: { size: ['l'] },
+      px: { size: ['s'], kind: ['letters'] },
+      py: { size: ['l'], kind: ['picture'] },
     },
   };
   const out = Object.fromEntries(rowsOf(c, { name: 'Badge', props: {} }).map((r) => [r.values[0], r]));
@@ -98,9 +103,11 @@ eq(props.map((p) => p.name), rows.map((r) => r[0]), 'propsOf lists the props in 
   eq(out.Note.values[3], '-', 'parts shown by different booleans: no gate is noted');
   eq(out.Note.evidence.gatedBy, undefined, 'and the evidence names no gate');
   eq(out.Tip.values[3], 'Only for show a=true', 'parts all shown by one boolean keep it as the gate');
+  eq(out.Cross.values[3], '-', 'parts whose union per axis would name a combination neither is drawn in (s with a picture): no note, never an inexact one');
+  eq(out.Cross.evidence.when, undefined, 'and the evidence carries no when');
 }
 
-// A live walk's rows are the snapshot's:the same component, walked as the plugin walks it, gives the
+// A live walk's rows are the snapshot's: the same component, walked as the plugin walks it, gives the
 // rows read from what the snapshot writes for it (store.cjs writeLibrary's figma.json and contract.json)
 {
   const { createRequire } = await import('node:module');

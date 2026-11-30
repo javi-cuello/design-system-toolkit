@@ -66,7 +66,13 @@ Two signals combine, both read off each part the prop drives, along that part's 
 - the innermost other boolean whose `shows` holds that part or an ancestor, such as `left icon=true`
 - the contract's `when` on the part or its nearest ancestor. It gives the props' values the part is drawn under, exactly, such as `size=small`. Several values are joined by `or`.
 
-A prop that drives several parts is drawn wherever any of them is, so its note holds only what every part needs. A boolean is noted only when it gates every part. A part with no `when` leaves no `when` in the note. Otherwise only the axes every part's `when` constrains are kept, each with the union of their values, and an axis whose union is every option is dropped: a text bound at one path under `size=xs, content=initials` and another under `size=sm or md, content=initials` is noted `content=initials` (where xs, sm and md are every size).
+A prop that drives several parts is drawn wherever any of them is. So its note holds only what every part needs:
+
+- A boolean is noted only when it gates every part.
+- A part with no `when` leaves no `when` in the note.
+- Otherwise the note keeps the axes every part constrains, each with the union of their values.
+- An axis whose union is every option is dropped. Text bound under `size=xs` and again under `size=sm or md`, both with `content=initials`, is noted `content=initials`.
+- The merged note must still be exact. Say one part is drawn under `size=s, kind=letters` and another under `size=l, kind=picture`. The union would name `s` with a picture, which draws neither, so there is no note.
 
 Conditions are capped at two.
 

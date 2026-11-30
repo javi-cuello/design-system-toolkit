@@ -152,7 +152,7 @@ export function rowsOf(contract, spec) {
       const gate = conds.every((c) => c.gate && c.gate === conds[0].gate) ? conds[0].gate : null;
       if (gate) { out.gate = byKey[gate].figma; ev.gatedBy = byKey[gate].figma; }
       if (conds.every((c) => c.when)) {
-        const all = (q) => (byKey[q].type === 'enum' ? byKey[q].values : byKey[q].type === 'boolean' ? [true, false] : null);
+        const all = (q) => (byKey[q].type === 'enum' ? byKey[q].values : byKey[q].type === 'boolean' ? [false, true] : null);
         const w = {};
         for (const q of Object.keys(conds[0].when)) {
           if (!byKey[q] || q === gate || !conds.every((c) => q in c.when)) continue;
@@ -164,7 +164,21 @@ export function rowsOf(contract, spec) {
           const order = options ? options.map(String) : [];
           w[q] = [...seen].sort(([a], [b]) => (order.indexOf(a) - order.indexOf(b))).map(([, v]) => v);
         }
-        if (Object.keys(w).length) {
+        // the note is exact or absent: the union per axis is the product of the parts' values, which can name a
+        // combination no part is drawn in (one part at s with letters, another at l with a picture: s with a picture
+        // draws neither). Checked over every combination of the axes any part constrains; one it cannot list, none
+        const exact = (() => {
+          const axes = [...new Set(conds.flatMap((c) => Object.keys(c.when)))].filter((q) => byKey[q] && q !== gate);
+          const lists = axes.map((q) => all(q));
+          if (lists.some((l) => !l) || lists.reduce((n, l) => n * l.length, 1) > 4096) return false;
+          const has = (cond, q, v) => !(q in cond) || [].concat(cond[q]).map(String).includes(String(v));
+          const walk = (i, at) => {
+            if (i === axes.length) return conds.some((c) => axes.every((q) => has(c.when, q, at[q]))) === axes.every((q) => has(w, q, at[q]));
+            return lists[i].every((v) => walk(i + 1, { ...at, [axes[i]]: v }));
+          };
+          return walk(0, {});
+        })();
+        if (Object.keys(w).length && exact) {
           out.when = {};
           for (const [q, vals] of Object.entries(w)) out.when[byKey[q].figma] = vals.map((v) => String(spell(byKey[q], v, spec)));
           ev.when = w;
