@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt } from './mcp.mjs';
+import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun } from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -238,5 +238,22 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     await hooks.SIGINT();
     ok('onInterrupt: Ctrl-C removes the temporary page, then exits', events.join() === 'cleanup,exit 130');
     off(); ok('…and is removed once the run is done', !hooks.SIGINT); }
+}
+{ // serviceForRun: the library's own service if one runs, else one started for the run, its file waited for
+  const fake = () => { const ev = []; return { ev, start: async () => { ev.push('start'); return { port: 9229, data: '/tmp/x', stop: async () => ev.push('stop') }; } }; };
+  const own = { port: 9225, data: '/p/audit' };
+  let f = fake(), r = await serviceForRun({ find: () => own, start: f.start, files: async () => [], fileKey: 'K' });
+  await r.stop();
+  ok('serviceForRun: the library\'s own service is used, nothing started or stopped', r.svc === own && f.ev.length === 0);
+  f = fake(); let polls = 0;
+  r = await serviceForRun({ find: () => null, start: f.start, files: async () => (++polls >= 3 ? ['K'] : []), fileKey: 'K', sleep: async () => {} });
+  ok('…none running: one started, its port and folder handed on, once the file connects', f.ev.join() === 'start' && r.svc.port === 9229 && r.svc.data === '/tmp/x' && polls === 3);
+  await r.stop(); ok('…and stopped by the run', f.ev.join() === 'start,stop');
+  f = fake(); let t = 0, err = null;
+  try { await serviceForRun({ find: () => null, start: f.start, files: async () => [], fileKey: 'K', wait: 3, now: () => t++, sleep: async () => {} }); } catch (e) { err = e; }
+  ok('…a file that never connects: the started service stopped once, the error naming the file', err && /K did not connect/.test(err.message) && f.ev.join() === 'start,stop');
+  err = null;
+  try { await serviceForRun({ find: () => null, start: async () => { throw new Error('no free port'); }, files: async () => [], fileKey: 'K' }); } catch (e) { err = e; }
+  ok('…a service that cannot start: said, nothing to stop', err && /none could be started for the run: no free port/.test(err.message));
 }
 console.log(`${n} passed`);

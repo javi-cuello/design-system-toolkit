@@ -512,6 +512,24 @@ async function main(argv) {
 
 /* `bridge <project>`: the run in parts through the project's docs service, which holds the Desktop Bridge, with the
    library file open in Figma; then collect's read and delivery, and the temporary page removed. */
+/* The service a bridge run uses: the library's docs service (find), else one started for this run alone (start: as
+   eval.mjs --draw starts one, the bridge only, on a free port of the plugin's range), the file then waited for, a minute,
+   to connect to it (files(svc) → the file keys connected). Resolves { svc, stop } (stop ends a started one, a no-op
+   otherwise); throws with what to do, having stopped what it started. */
+export async function serviceForRun({ find, start, files, fileKey, say = () => {}, wait = 60000, poll = 1000, now = () => Date.now(), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
+  const found = find();
+  if (found) return { svc: found, stop: async () => {} };
+  let started;
+  try { started = await start(); } catch (e) { throw new Error(`no docs service for the library, and none could be started for the run: ${e.message}`); }
+  const svc = { port: started.port, data: started.data };
+  say(started.port);
+  for (const t0 = now(); ; await sleep(poll)) {
+    let have = []; try { have = await files(svc); } catch { /* not answering yet */ }
+    if (have.includes(fileKey)) return { svc, stop: () => started.stop() };
+    if (now() - t0 >= wait) { await started.stop(); throw new Error(`${fileKey} did not connect within ${wait / 1000} s: open it in Figma and run the Desktop Bridge plugin in it`); }
+  }
+}
+
 async function bridge(name, flag) {
   const contract = require('./projects.cjs');
   const { deliver } = require('./deliver.cjs');
@@ -525,23 +543,17 @@ async function bridge(name, flag) {
   const where = contract.layout(null, contract.labelOf(project.home));
   if (where.error) { console.error(where.error); process.exit(2); }
   const { serviceFor, figmaExec, statusOf, running } = await import('../figma-audit/services.mjs');
-  // no docs service for the library: one started for this run alone, as eval.mjs --draw starts one (the bridge only, on a
-  // free port of the plugin's range, stopped at the end), and the file waited for, a minute, to connect to it
-  let svc = serviceFor(where.audit), started = null;
-  if (!svc) {
-    const { startService, claimedPorts } = await import('../component-contract/eval.mjs');
-    try { started = await startService({ log: path.join((await import('node:os')).tmpdir(), `bridge-service-${process.pid}.log`), claimed: claimedPorts(contract, running), sweepList: running }); } catch (e) { console.error(`${name}: no docs service for ${where.audit}, and none could be started for the run: ${e.message}`); process.exit(2); }
-    svc = { port: started.port, data: started.data };
-    console.error(`${name}: no docs service for ${where.audit}: one started for this run on port ${started.port}, waiting for the file to connect (run the Desktop Bridge plugin in it)`);
-    const t0 = Date.now();
-    for (;;) {
-      let have = []; try { have = ((await statusOf(svc)).files || []).map((f) => f.fileKey); } catch { /* not answering yet */ }
-      if (have.includes(fileKey)) break;
-      if (Date.now() - t0 >= 60000) { console.error(`${name}: ${fileKey} did not connect within 60 s: open it in Figma and run the Desktop Bridge plugin in it`); await started.stop(); process.exit(2); }
-      await new Promise((ok) => setTimeout(ok, 1000));
-    }
-  }
-  const stopStarted = () => (started ? started.stop() : null);
+  // no docs service for the library: one started for this run alone (serviceForRun)
+  const log = path.join((await import('node:os')).tmpdir(), `bridge-service-${process.pid}.log`);
+  let svc, stopStarted;
+  try {
+    ({ svc, stop: stopStarted } = await serviceForRun({
+      find: () => serviceFor(where.audit), fileKey,
+      start: async () => { const { startService, claimedPorts } = await import('../component-contract/eval.mjs'); return startService({ log, claimed: claimedPorts(contract, running), sweepList: running }); },
+      files: async (s) => ((await statusOf(s)).files || []).map((f) => f.fileKey),
+      say: (port) => console.error(`${name}: no docs service for ${where.audit}: one started for this run on port ${port}, waiting for the file to connect (run the Desktop Bridge plugin in it; its log: ${log})`),
+    }));
+  } catch (e) { console.error(`${name}: ${e.message}`); process.exit(2); }
   // (a part took up to 132 s in the cloud, 2026-11-25: ten minutes a call)
   const exec = async (code, what, timeout = 600000) => { const t = Date.now(); const r = await figmaExec(svc, fileKey, code, timeout); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
   const cleanup = () => exec(CLEANUP, 'cleanup').catch((e) => console.error(`the temporary page was not removed (${e.message}): pass \`node mcp.mjs cleanup\` to the file`));
