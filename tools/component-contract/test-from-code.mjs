@@ -678,9 +678,9 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     two({ position: 'absolute', zIndex: '1' }, { zIndex: '4' }) === '{"lifted":true,"z":4}' && two({ position: 'absolute' }, { position: 'fixed' }) === '{"out":true}' && two({ position: 'relative' }, {}) === '{"lifted":true}'
     && said({ style: { display: 'contents', position: 'absolute', zIndex: '9' }, children: [], parentElement: { style: { display: 'flex' } } }) === '{}');
   // (third review: an absolute box beside one in the flow lifts the part, as the positioned paint; a box with no z is
-  // at level 0, so a negative z beside it says nothing, and stands where both are negative)
-  ok('a host with an absolute child and a static one is lifted; a z of -1 beside a box at level 0 says nothing, -1 and -3 say -1',
-    two({ position: 'absolute' }, {}) === '{"lifted":true}' && two({ position: 'absolute', zIndex: '-1' }, {}) === '{"lifted":true}'
+  // at level 0, so a negative z beside it says nothing and lifts nothing, and stands where both are negative)
+  ok('a host with an absolute child and a static one is lifted; a z of -1 beside a box at level 0 says nothing and is not lifted, -1 and -3 say -1',
+    two({ position: 'absolute' }, {}) === '{"lifted":true}' && two({ position: 'absolute', zIndex: '-1' }, {}) === '{}'
     && two({ position: 'absolute', zIndex: '-1' }, { position: 'relative', zIndex: '-3' }) === '{"lifted":true,"z":-1}', JSON.stringify([two({ position: 'absolute' }, {}), two({ position: 'absolute', zIndex: '-1' }, {})]));
   const ids = (xs) => order(xs).map((e) => e.id).join();
   ok('an absolute child written between two others with a CSS order paints over both, its order read from no declaration',

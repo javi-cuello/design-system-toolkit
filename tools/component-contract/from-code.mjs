@@ -237,9 +237,10 @@ export function stackOf(n, style, liftsAlone, boxes) {
   if (!bs.length) return {};
   const laid = !!up && /flex|grid/.test(style(up).display);
   const outOf = (b) => b.position === 'absolute' || b.position === 'fixed';
-  const out = bs.every(outOf), lifted = !out && bs.some((b) => outOf(b) || liftsAlone((p) => b[p.replace(/-([a-z])/g, (_, x) => x.toUpperCase())]));
   const zs = bs.map((b) => (b.zIndex && b.zIndex !== 'auto' && (outOf(b) || (!!b.position && b.position !== 'static') || laid) ? +b.zIndex : NaN));
   const said = zs.filter(Number.isFinite), every = said.length === zs.length, z = every ? Math.max(...said) : Math.max(0, ...said);
+  // (a box at a negative z paints under level 0, so it lifts the part only where every box is under it)
+  const out = bs.every(outOf), lifted = !out && bs.some((b, i) => (every || !(zs[i] < 0)) && (outOf(b) || liftsAlone((p) => b[p.replace(/-([a-z])/g, (_, x) => x.toUpperCase())])));
   return { ...(out && { out: true }), ...(lifted && { lifted: true }), ...(said.length && (every || z > 0) && { z }) };
 }
 

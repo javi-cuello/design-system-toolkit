@@ -90,8 +90,8 @@ ok('React: a busy state keeps the button focusable and refuses its action, and i
   const busyOf = (t) => propsOf(library.Button, library, undefined, t).find((x) => x.key === 'state').busy.join();
   ok('a busy value is the one the settings name busy, in any case; a project\'s own list replaces the house\'s',
     busyOf(HOUSE) === 'loading' && busyOf({ ...HOUSE, busyStates: ['LOADING'] }) === 'loading' && busyOf({ ...HOUSE, busyStates: ['Spinning'] }) === '' && busyOf({ ...HOUSE, busyStates: undefined }) === ''
-    // (review: none named, none busy; one name alone is a list of one; a name in another script, or with an accent or
-    // compatibility form, by its letters; a value that is no list or name refused by name; an empty word never busy)
+    // (review: none named, none busy; one name alone is a list of one; a name in another script, or in a compatibility
+    // form, by its NFKC letters, marks kept; a value that is no list or name refused by name; an empty word never busy)
     && busyOf({ ...HOUSE, busyStates: [] }) === '' && busyOf({ ...HOUSE, busyStates: 'Loading' }) === 'loading' && busyOf({ ...HOUSE, busyStates: ['', '—'] }) === ''
     // (third review: a state value of punctuation alone is never busy, whatever the list holds; a mark that makes
     // another word is kept, so लोड is not लाड, nor ド ト)
