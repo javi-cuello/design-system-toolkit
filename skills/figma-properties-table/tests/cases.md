@@ -1,6 +1,6 @@
 # Eval cases — figma-properties-table (v1.15.3)
 
-**Walked: 2026-11-30 for 1.15.3** — A11: `node tools/component-contract/test-contract-rows.mjs` 28 passed (7 of the 8 new several-parts assertions failed first; after review, the inexact-union case added, failing first); `node tests/test-properties-table.js` 54 passed.
+**Walked: 2026-11-30 for 1.15.3** — A11: `node tools/component-contract/test-contract-rows.mjs` 28 passed (7 of the 8 new several-parts assertions failed first; after review, the inexact-union case added, failing first; the single-part case added after the second review, failing first); `node tests/test-properties-table.js` 54 passed.
 
 **Walked: 2026-11-24 for 1.15.2** — A11: `node tools/component-contract/test-contract-rows.mjs` 17 passed (the new lower-case axis case failed first); `node tests/test-properties-table.js` 54 passed.
 

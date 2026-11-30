@@ -169,7 +169,9 @@ export function rowsOf(contract, spec) {
         // draws neither). Checked over every combination of the axes any part constrains, drawn or not (stricter than
         // derive, which proves a part's own `when` over the drawn variants only: a merge exact only there is left out);
         // one it cannot list, none. Parts that all carry one `when` are exact as they stand, and so is a single part
-        const same = conds.every((c) => JSON.stringify(c.when) === JSON.stringify(conds[0].when));
+        // (compared normalised: keys sorted, each value list as sorted strings)
+        const norm = (w) => JSON.stringify(Object.keys(w).sort().map((q) => [q, [].concat(w[q]).map(String).sort()]));
+        const same = conds.every((c) => norm(c.when) === norm(conds[0].when));
         const exact = same || (() => {
           const axes = [...new Set(conds.flatMap((c) => Object.keys(c.when)))].filter((q) => byKey[q] && q !== gate);
           const lists = axes.map((q) => all(q));
