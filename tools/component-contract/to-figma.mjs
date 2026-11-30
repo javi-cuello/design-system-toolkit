@@ -1540,9 +1540,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           // (a fill only under a parent with auto layout, a hug only on an auto layout or a text, as the size pass above
           // asks: Figma refuses either elsewhere, which would stop the variant; else the axis as it was)
           const said = SIZE[e[k]], fits = (v) => (v === 'FILL' ? flowing(n.parent) : v === 'HUG' ? flowing(n) || n.type === 'TEXT' : true);
-          // (an axis sized here that Figma hugs at that size (derive's hugHeld) hugs again: an instance's layers are
-          // placed already, so it keeps the size, figma-fact:empty-hug-keeps-size, as toHold does for a part drawn here)
-          const want = (k === 'width' ? w : h) != null ? ((e.hugHeld || []).includes(k) && flowing(n) ? 'HUG' : null) : said && fits(said) ? said : was[axis];
+          // (an axis sized here that Figma hugs at that size, derive's hugHeld, stays fixed: it hugs once the layers
+          // the drawing hides are hidden, heldInside)
+          const want = (k === 'width' ? w : h) != null ? null : said && fits(said) ? said : was[axis];
           if (want && n[axis] !== want) n[axis] = want;
         }
       }
@@ -1560,6 +1560,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // instances there, and a layer found before is gone; found again by its name and number below its parent
     const alive = (n) => { try { return !!n && !n.removed && (!('children' in n) || Array.isArray(n.children)); } catch { return false; } };
     const nthOf = (id) => +((/_(\d+)$/.exec(id.split('/').pop()) || [])[1] || 1) - 1;
+    // a layer inside a placed instance Figma hugs at the size the design gives it (derive's hugHeld): [id, its size's
+    // field], hugging only once the layers this drawing hides are hidden (a hug takes a layer in its flow that still
+    // shows, figma-fact:hug-follows-flow-child; with none, it keeps its size, figma-fact:empty-hug-keeps-size)
+    const heldInside = [];
     const live = (id) => {
       if (!inner.has(id) || alive(nodes[id])) return nodes[id];
       const e = variant.anatomy[id], up = live(e.parent);
@@ -1594,6 +1598,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // (its nearest instance above, one drawn open: the plan's `open`, the contract's)
         let host = e.parent; while (host && variant.anatomy[host] && variant.anatomy[host].kind !== 'instance') host = variant.anatomy[host].parent;
         await override(at, e, !!host && !!(variant.anatomy[host] || {}).open);
+        for (const k of e.hugHeld || []) heldInside.push([id, k]);
         if (e.modes) setModes(at, e, id);
         continue;
       }
@@ -1846,6 +1851,17 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // base under its skeleton): each of its layers hidden
     for (const w of variant.whole || []) if (!levels.has(w) && nodes[w] && nodes[w].type === 'INSTANCE' && !ids.some((x) => variant.anatomy[x].parent === w)) for (const c of live(w).children) c.visible = false;
     await setLaterModes(live);
+    // (found again, as setting props may have rebuilt it; sized first, as toHold, though only its hug is overridden; one
+    // with no auto layout of its own, or a layer in its flow still showing, stays fixed at that size, said)
+    for (const [id, k] of heldInside) {
+      const n = live(id), e = variant.anatomy[id], axis = k === 'width' ? 'layoutSizingHorizontal' : 'layoutSizingVertical';
+      const at = typeof e[k] === 'number' ? px(e[k]) : (K.values || {})[e[k]];
+      if (!n || !(axis in n) || typeof at !== 'number') continue;
+      if (!n.layoutMode || n.layoutMode === 'NONE') { missing.add(`${e.name || id}'s ${k} hugging (no auto layout of its own: Figma hugs none there; drawn fixed)`); continue; }
+      if ((n.children || []).some((x) => x.visible !== false && x.layoutPositioning !== 'ABSOLUTE')) { missing.add(`${e.name || id}'s ${k} hugging (a layer in its flow still shows, which it would take: drawn fixed)`); continue; }
+      if (Math.abs(n[k] - at) > 0.01) { const other = k === 'width' ? 'layoutSizingVertical' : 'layoutSizingHorizontal', was = n[other]; n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); if (n[other] !== was) n[other] = was; }
+      n[axis] = SIZE.hug;
+    }
     // placed out of the flow with no point given (a focus ring round its box), or none recorded (placeUnrecorded, said in
     // the plan's notes): centred on its parent, above the rest
     for (const id of ids) {

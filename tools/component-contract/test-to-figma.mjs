@@ -2287,7 +2287,10 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     // (Figma's refusals: a fill only under an auto layout parent, a hug only on an auto layout or a text)
     const flows = (x) => !!x && !!x.layoutMode && x.layoutMode !== 'NONE';
     return new Proxy(t, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : undefined),
-      set: (o, k, v) => { if (/^layoutSizing/.test(k) && ((v === 'FILL' && !flows(o.parent)) || (v === 'HUG' && !flows(o) && o.type !== 'TEXT'))) throw new Error(`${k} ${v} refused on ${o.name}`); o[k] = v; return true; } });
+      set: (o, k, v) => { if (/^layoutSizing/.test(k) && ((v === 'FILL' && !flows(o.parent)) || (v === 'HUG' && !flows(o) && o.type !== 'TEXT'))) throw new Error(`${k} ${v} refused on ${o.name}`); o[k] = v;
+        // (and hugs what shows in its flow, figma-fact:hug-follows-flow-child; with nothing there it keeps its size)
+        if (/^layoutSizing/.test(k) && v === 'HUG' && o.type !== 'TEXT') { const f = k.endsWith('Horizontal') ? 'width' : 'height', kids = o.children.filter((x) => x.visible !== false && x.layoutPositioning !== 'ABSOLUTE'); if (kids.length) o[f] = Math.max(...kids.map((x) => x[f])); }
+        return true; } });
   };
   const paint = (extra = {}) => ({ type: 'SOLID', color: { r: 0, g: 0, b: 0 }, ...extra });
   // the variables the main binds, each of a collection: a mode's collections are reached through them
@@ -2298,7 +2301,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     mk('FRAME', { name: 'Hug', layoutMode: 'HORIZONTAL', width: 16, height: 16, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }),
     mk('FRAME', { name: 'Scaled', width: 16, height: 16 }), mk('FRAME', { name: 'Filler', width: 16, height: 16 }), mk('TEXT', { name: 'Words', width: 16, height: 16 }), mk('LINE', { name: 'Rule', width: 16, height: 0 }), mk('FRAME', { name: 'Turned', width: 16, height: 16, rotation: 90 }),
     mk('VECTOR', { name: 'Glyph', fills: [paint()] }), mk('VECTOR', { name: 'Unseen', fills: [paint({ visible: false })] }), mk('VECTOR', { name: 'Stated', fills: [paint()] }), mk('VECTOR', { name: 'Unlisted', fills: [paint()] }),
-    mk('FRAME', { name: 'Held', layoutMode: 'HORIZONTAL', width: 16, height: 16, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' })];
+    (() => { const h = mk('FRAME', { name: 'Held', layoutMode: 'HORIZONTAL', width: 16, height: 16, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }); h.appendChild(mk('FRAME', { name: 'Kid', width: 8, height: 8 })); h.appendChild(mk('FRAME', { name: 'Dot', layoutPositioning: 'ABSOLUTE' })); return h; })(),
+    mk('FRAME', { name: 'Flat', width: 16, height: 16 }), mk('FRAME', { name: 'Snug', layoutMode: 'HORIZONTAL', width: 30, height: 16 })];
   host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host' }); i.getMainComponentAsync = async () => host; for (const l of layers()) i.appendChild(l); return (lastHost.inst = i); };
   base.createInstance = () => { const i = mk('INSTANCE', { name: 'Base' }); i.getMainComponentAsync = async () => base; i.appendChild(mk('FRAME', { name: 'A' })); i.appendChild(mk('VECTOR', { name: 'Glyph', fills: [paint()] })); i.appendChild(mk('VECTOR', { name: 'B', fills: [paint()] })); return (lastBase.inst = i); };
   const saved = globalThis.figma;
@@ -2310,12 +2314,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       getVariableCollectionByIdAsync: async (id) => collections[id] || null, setBoundVariableForPaint: (p) => p, createVariableAlias: () => ({}) } };
   const setMain = () => { host.children.length = 0; host.appendChild(mk('VECTOR', { name: 'Glyph', fills: binds.map((c) => paint({ boundVariables: { color: { type: 'VARIABLE_ALIAS', id: `V:${c}` } } })) })); };
   const col = (id, name, ...modes) => ({ id, name, modes: modes.map((m) => ({ name: m, modeId: `${id}:${m}` })) });
-  const c = { contract: 1, component: 'Row', props: {}, open: { i: ['Host#k-host'] }, hugHeld: { 'i/held.width': [{}] }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } },
+  const c = { contract: 1, component: 'Row', props: {}, open: { i: ['Host#k-host'] }, hugHeld: { 'i/held.width': [{}], 'i/flat.width': [{}], 'i/snug.width': [{}] }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } },
     i: { kind: 'instance', parent: 'root', component: 'Host', key: 'k-host', order: 0 },
     'i/pad': { kind: 'container', parent: 'i', name: 'Pad', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 2.5, start: 0 } }, order: 0 },
     'i/ring': { kind: 'container', parent: 'i', name: 'Ring', width: 24, height: 24, order: 1 },
     'i/hug': { kind: 'container', parent: 'i', name: 'Hug', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 30, height: 'hug', order: 2 },
     'i/held': { kind: 'container', parent: 'i', name: 'Held', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 30, height: 'hug', order: 11 },
+    'i/held/dot': { kind: 'container', parent: 'i/held', name: 'Dot', position: 'absolute', order: 0 },
+    'i/flat': { kind: 'container', parent: 'i', name: 'Flat', width: 30, height: 16, order: 12 },
+    'i/snug': { kind: 'container', parent: 'i', name: 'Snug', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 30, height: 16, order: 13 },
     'i/filler': { kind: 'container', parent: 'i', name: 'Filler', width: 'fill', height: 24, order: 10 },
     'i/scaled': { kind: 'container', parent: 'i', name: 'Scaled', width: 24, height: 24, constraints: { horizontal: 'scale', vertical: 'scale' }, order: 3 },
     'i/words': { kind: 'text', parent: 'i', name: 'Words', width: 24, height: 24, order: 4 },
@@ -2327,13 +2334,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const name = plan(c).variants[0].name.split(',').map((x) => x.trim()).sort().join(', ');
   const drawn = async (contract, keys = {}, opts = {}) => { modesSet.length = 0; ids = 0; setMain(); return run('const __token = 1;\n' + pluginCode(contract, { variants: { Host: { Host: 'k-host' }, Base: { Base: 'k-base' } }, ...keys }, opts)); };
   try {
-    await drawn(c, {}, { whole: { [name]: ['j'] } });
+    const first = await drawn(c, {}, { whole: { [name]: ['j'] } });
     ok('a frame inside a placed instance takes the padding the design gives it there, 2.5 drawn 2.5', lastHost.find('Pad').paddingBottom === 2.5, lastHost.find('Pad').paddingBottom);
     ok('…and a layer the design sizes there is drawn at that size, its component\'s 16 resized to 24', lastHost.find('Ring').width === 24 && lastHost.find('Ring').height === 24, [lastHost.find('Ring').width, lastHost.find('Ring').height]);
     const hug = lastHost.find('Hug');
     ok('…a resize there sizes only the axis the contract gives a number: the one it says hugs is said so again', hug.width === 30 && hug.height === 16 && hug.layoutSizingHorizontal === 'FIXED' && hug.layoutSizingVertical === 'HUG', [hug.width, hug.height, hug.layoutSizingHorizontal, hug.layoutSizingVertical]);
-    const held = lastHost.find('Held');
-    ok('…one Figma hugs at the size the design gives it there (derive\'s hugHeld) hugs again once resized, at that size', held.width === 30 && held.layoutSizingHorizontal === 'HUG' && held.layoutSizingVertical === 'HUG', [held.width, held.layoutSizingHorizontal, held.layoutSizingVertical]);
+    const held = lastHost.find('Held'), flat = lastHost.find('Flat'), snug = lastHost.find('Snug');
+    ok('…one Figma hugs at the size the design gives it there (derive\'s hugHeld), a layer in its flow still showing: fixed at that size, said', held.width === 30 && held.layoutSizingHorizontal === 'FIXED' && first.missing.some((x) => /^Held's width hugging \(a layer in its flow still shows/.test(x)), [held.width, held.layoutSizingHorizontal, first.missing]);
+    ok('…one with no auto layout of its own is never hugged, said', flat.width === 30 && flat.layoutSizingHorizontal === 'FIXED' && first.missing.some((x) => /^Flat's width hugging \(no auto layout/.test(x)), [flat.width, flat.layoutSizingHorizontal, first.missing]);
+    ok('…one at that size already hugs, its hug the only override', snug.width === 30 && snug.layoutSizingHorizontal === 'HUG', [snug.width, snug.layoutSizingHorizontal]);
     const filler = lastHost.find('Filler');
     ok('…a fill said back only under a parent with auto layout: under one without, the axis as it was, and the variant drawn', filler.height === 24 && filler.layoutSizingHorizontal === 'FIXED', [filler.height, filler.layoutSizingHorizontal]);
     ok('…and a text, a line, a turned layer and an axis its constraints scale are not resized', ['Words', 'Rule', 'Turned', 'Scaled'].every((x) => lastHost.find(x).width === 16), ['Words', 'Rule', 'Turned', 'Scaled'].map((x) => lastHost.find(x).width));
@@ -2342,6 +2351,10 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…one there that states a fill keeps one, and one not listed is not touched', lastHost.find('Stated').fills.length === 1 && lastHost.find('Unlisted').fills.length === 1);
     ok('…a layer of a held instance (not open) that states no fill keeps its component\'s', lastBase.find('Glyph').fills.length === 1);
     ok('…an instance kept whole that lists nothing inside has every layer it does not list hidden', lastBase.find('A').visible === false && lastBase.find('B').visible === false && lastBase.find('Glyph').visible === true);
+    // (kept whole, its unlisted layer in its flow hidden first: then hugging, at the size, not that layer's)
+    await drawn(c, {}, { whole: { [name]: ['i', 'j'] } });
+    const heldWhole = lastHost.find('Held');
+    ok('…hugging once the layers the drawing hides are hidden, its size kept, not its hidden layer\'s', heldWhole.width === 30 && heldWhole.layoutSizingHorizontal === 'HUG' && heldWhole.layoutSizingVertical === 'HUG' && heldWhole.children.find((x) => x.name === 'Kid').visible === false, [heldWhole.width, heldWhole.layoutSizingHorizontal, heldWhole.layoutSizingVertical]);
     await drawn({ ...c, open: {} }, {}, { whole: { [name]: [] } });
     ok('…not open, no fill is cleared; without whole, nothing hidden', lastHost.find('Glyph').fills.length === 1 && lastBase.find('A').visible === true);
     // a mode: through the variables the instance's main binds, by the collection the tokens name exactly, else (none named) by
