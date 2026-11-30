@@ -32,10 +32,10 @@
     },
     {
       "id": "empty-hug-keeps-size",
-      "fact": "An auto-layout frame that hugs its contents keeps the size it last had once it holds nothing.",
-      "status": "believed",
-      "source": "a source file's empty slot at 172 px, the size it had before it was emptied",
-      "settles": "empty a hugging frame through the bridge and read its size"
+      "fact": "An auto-layout frame that hugs its contents keeps the size it last had once it holds nothing, or only layers placed absolutely.",
+      "status": "checked",
+      "source": "probe through the bridge: a vertical auto-layout frame holding only an absolute 10 by 10 child, resized to 16 by 16 and then set to primary and counter AUTO, stays 16 by 16, and an empty one stays 16 by 16 too; no script kept. Earlier: a source file's empty slot at 172 px, the size it had before it was emptied",
+      "on": "2026-12-01"
     },
     {
       "id": "hidden-children-keep-size",
