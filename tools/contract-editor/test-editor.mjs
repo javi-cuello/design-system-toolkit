@@ -12,6 +12,7 @@ import { existsSync, writeFileSync, mkdtempSync, rmSync, readdirSync, cpSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { findChrome, launch, newPage, attach, navigate, viewport, screenshot, waitFor } from '../shared/cdp.mjs';
 import { suggest, fromContract } from './props.mjs';
 import { partName, fromAnatomy } from './anatomy.mjs';
@@ -36,6 +37,14 @@ if (ARGV.includes('--fixtures') && !ARGV.includes('--project')) {
   const block = (tag, v) => '```json ' + tag + '\n' + JSON.stringify(v, null, 2) + '\n```\n';
   writeFileSync(join(home, 'design-system-context.md'), '# Sample\n\n' + block('snapshot-routing', { files: { library: { key: 'SAMPLEKEY000000', id: 'fsample', roles: ['components', 'tokens'] } } }) + '\n' + block('audit-settings', { libraries: { SAMPLEKEY000000: {} } }));
   ARGV.push('--project', 'sample');
+}
+// a registered project with no stored components has no library for the --project checks to read: a skip, as bin/check's
+// library_or_skip says, never a 30-second wait on a Library tab that rightly shows none
+if (!sampleRoot && ARGV.includes('--project') && !ARGV.includes('--snapshot')) {
+  const label = ARGV[ARGV.indexOf('--project') + 1];
+  const where = createRequire(import.meta.url)('../snapshot/projects.cjs').layout(undefined, label);
+  const dir = where && !where.error && where.paths && where.paths.components;
+  if (where && !where.error && where.design !== 'none' && !(typeof dir === 'string' && existsSync(dir) && readdirSync(dir).length)) { console.log(`skip: ${label} has no stored library yet`); process.exit(77); }
 }
 const server = spawn(process.execPath, [fileURLToPath(new URL('./serve.mjs', import.meta.url)), '--port', '0', '--no-router', ...ARGV.slice(2).filter((a) => a !== '--fixtures')], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, TOOLKIT_UNCLAIMED: unclaimedDir, ...(sampleRoot ? { TOOLKIT_PROJECTS_ROOT: sampleRoot } : {}) } });
 // however this process ends, the server ends with it: one left running holds the caller's output open, and bin/check waits on it for ever
