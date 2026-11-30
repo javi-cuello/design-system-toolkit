@@ -52,7 +52,7 @@ import { turnedParts } from './to-code.mjs';
 import { CLEARED, UNCLIPPED, UNBLENDED, faceWeight } from './rules.mjs';
 
 const require = createRequire(import.meta.url);
-const { resolve: resolveSpec, layerPaths } = require('../snapshot/spec.cjs');
+const { resolve: resolveSpec, layerPaths, versionLess } = require('../snapshot/spec.cjs');
 const { variantValues: valuesOf } = require('../shared/names.js');
 
 /* ---------------------------------------------------------------- the mapping */
@@ -295,7 +295,7 @@ const OVERRIDE_NAME = { preserveRatio: 'constrainProportions', transitionNodeID:
 // visibility alone open nothing, while on a layer inside it they do; before, those fields opened nothing anywhere.
 // `walk`: the stored walk's release, none the newest)
 const OWN_ONLY = ['componentProperties', 'name', 'visible'];
-const overridesOf = (n, walk = null) => (n.overrides || []).filter((ov) => ov.overriddenFields.some((f) => ((!walk || atLeast(walk, '0.101.0')) && ov.id !== n.id) || !OWN_ONLY.includes(f)));
+const overridesOf = (n, walk = null) => (n.overrides || []).filter((ov) => ov.overriddenFields.some((f) => ((!walk || !versionLess(walk, '0.101.0')) && ov.id !== n.id) || !OWN_ONLY.includes(f)));
 
 /*
  * One REST node in the stored walk's words (plugins/design-system-snapshot walk()), read from Figma's JSON: the fields
@@ -364,7 +364,7 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
   const es = styleName(ctx, n, 'effect');
   // (an effect with no style only where one draws, as the walk records it from 0.99.1 on; an earlier walk wrote the word
   // for hidden ones too, so a store it took is read so; no walk stamped is the newest)
-  const shownFx = (n.effects || []).some((e) => e.visible !== false), oldFx = !!ctx.walk && !atLeast(ctx.walk, '0.99.1');
+  const shownFx = (n.effects || []).some((e) => e.visible !== false), oldFx = !!ctx.walk && versionLess(ctx.walk, '0.99.1');
   if (es) o.effect = es; else if (shownFx || (oldFx && (n.effects || []).length)) o.effect = 'literal';
   if ((n.effects || []).length) {
     const kinds = n.effects.filter((e) => e.visible !== false).map((e) => e.type + (e.blurType === 'PROGRESSIVE' ? '_PROGRESSIVE' : '') + ((e.type === 'INNER_SHADOW' || e.type === 'DROP_SHADOW') && e.spread ? ':spread' : ''));
@@ -499,7 +499,7 @@ export function compareSpec(component, setNode, spec, ctx) {
   if (isSet && setNode.size) t.check(null, 'set', 'set', { w: r2(setNode.size.x), h: r2(setNode.size.y) }, spec.set && { w: spec.set.w, h: spec.set.h });
   // (as the walk that stored it read them: 0.90.0 on, into instances and per layer, 0.90.2 on only for keys no outer layer takes; the file's stamp, else a store's
   // single stamp from before files were stamped; none at all is the newest)
-  const links = linksOf(variants, !ctx.walk || atLeast(ctx.walk, '0.90.0') ? new Set(Object.keys(defs)) : null, !ctx.walk || atLeast(ctx.walk, '0.90.2'));
+  const links = linksOf(variants, !ctx.walk || !versionLess(ctx.walk, '0.90.0') ? new Set(Object.keys(defs)) : null, !ctx.walk || !versionLess(ctx.walk, '0.90.2'));
   for (const k of new Set([...Object.keys(links), ...Object.keys(spec.links || {})])) t.check(null, `links.${k}`, 'links', links[k], (spec.links || {})[k]);
   // variant by variant
   const stored = new Map((spec.variants || []).map((v) => [v.name, v]));
@@ -556,7 +556,6 @@ function diffTree(walked, stored, restRoot, t) {
 }
 const parentPath = (p) => (p.includes(' > ') ? p.slice(0, p.lastIndexOf(' > ')) : '$root');
 
-const atLeast = (v, w) => { const a = String(v).split('.').map(Number), b = w.split('.').map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; return true; };
 
 /* The plugin's propLinks, read off REST: which layers each property drives, hidden ones counted. From walk 0.90.0 on
    (`keys`, the set's own property keys) it also reads inside placed instances, a reference there being the set's only by

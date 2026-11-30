@@ -2,7 +2,7 @@
 // geometry.mjs: the drawn set's reading held to the library's stored one, per variant and per layer path. A made-up
 // reading with one change seeded per kind gives exactly its row; identical readings give none; a reading is read the
 // same twice; the walk's rounding is no difference, one step past it is.
-import { geometry, TOLERANCE, knownOf, mainsIn, below } from './geometry.mjs';
+import { geometry, TOLERANCE, knownOf, mainsIn } from './geometry.mjs';
 import { mechanisms } from './eval.mjs';
 import { createRequire } from 'node:module';
 
@@ -202,6 +202,8 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('…walked by 0.101.0 on, the hidden layer is a difference', geometry(lib, hidden, { mainOf, libraryRelease: '0.101.0' }).some((r) => r.at.endsWith('/Icon') && r.drawn === null));
   const recoloured = set(inst(['fills'], [{ name: 'Icon', type: 'FRAME', w: 16, h: 16, x: 0, y: 2, fills: ['Brand'] }, { name: 'Text', type: 'TEXT', w: 40, h: 20, x: 20, y: 0, text: 'Row' }]));
   ok('…and an override any release records is held to the main on an older library too', geometry(lib, recoloured, { mainOf, libraryRelease: '0.100.5' }).some((r) => r.at.endsWith('/Icon.fills')));
-  ok('below: by number, none below any', below('0.100.5', '0.101.0') && !below('0.101.0', '0.101.0') && !below('0.102.0', '0.101.0') && below(null, '0.101.0') && below('0.9.9', '0.10.0')); }
+  const noisy = set(inst(['reactions', 'visible'], [{ name: 'Text', type: 'TEXT', w: 40, h: 20, x: 20, y: 0, text: 'Row' }]));
+  ok('…unknown too where the drawing overrides a hidden layer beside a field the library never touched', geometry(lib, noisy, { mainOf, libraryRelease: '0.100.5' }).length === 0, geometry(lib, noisy, { mainOf, libraryRelease: '0.100.5' }));
+  ok('…and a library walked by no recorded release is older than 0.101.0', geometry(lib, hidden, { mainOf, libraryRelease: null }).length === 0); }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);

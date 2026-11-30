@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 import { near } from '../parity/schema.mjs';
 
 const req = createRequire(import.meta.url);
-const { resolve, layerPaths, boxOnly, variantKey, pairVariants } = req('../snapshot/spec.cjs');
+const { resolve, layerPaths, boxOnly, variantKey, pairVariants, versionLess } = req('../snapshot/spec.cjs');
 const { knownFor } = req('../snapshot/store.cjs');
 
 /* The walk keeps two decimals (code.js round()): one value read twice can land a step apart across a rounding edge. */
@@ -62,23 +62,23 @@ export const knownOf = (tokens, specs, walkVersion, { file = null, fileOf = null
 // which it records only outside one, code.js walk's inInstance)
 const asInside = (n) => { const { paths: _p, index: _i, ...rest } = n; return rest.children ? { ...rest, children: rest.children.map(asInside) } : rest; };
 // (a side walked before 0.101.0, `older`, recorded no layers for an instance whose overrides were only of props, names
-// or visibility, on any of its layers: where the other side's were only those, the older side's layers are unknown, not
-// its main's, and neither side's are compared there, as knownOf leaves out a field an older release never recorded)
+// or visibility, on any of its layers: where the other side overrides any of those, the older side's layers are unknown,
+// not its main's (whatever else the other side overrides: a field the library never touched, a prototype link, may be
+// the drawing's alone), and neither side's are compared there, as knownOf leaves out a field an older release never
+// recorded)
 export const OWN_ONLY = new Set(['componentProperties', 'name', 'visible']);
-const onlyOwn = (n) => Array.isArray(n.overrides) && n.overrides.length > 0 && n.overrides.every((o) => String(o).split(',').every((f) => OWN_ONLY.has(f)));
+const touchesOwn = (n) => Array.isArray(n.overrides) && n.overrides.some((o) => String(o).split(',').some((f) => OWN_ONLY.has(f)));
 export function openInsides(x, y, mainOf, older = { x: false, y: false }) {
   const fill = (n) => { const m = mainOf(n); if (m && Array.isArray(m.children)) n.children = m.children.map(asInside); };
   if (x.type === 'INSTANCE' && y.type === 'INSTANCE') {
     const bare = Array.isArray(x.children) && !Array.isArray(y.children) ? ['y', y, x] : Array.isArray(y.children) && !Array.isArray(x.children) ? ['x', x, y] : null;
-    if (bare && older[bare[0]] && onlyOwn(bare[2])) { delete x.children; delete y.children; return; }
+    if (bare && older[bare[0]] && touchesOwn(bare[2])) { delete x.children; delete y.children; return; }
     if (bare) fill(bare[1]);
   }
   const named = (n) => { const seen = new Map(); return new Map((n.children || []).map((c) => { const k = seen.get(c.name) || 0; seen.set(c.name, k + 1); return [`${c.name}#${k}`, c]; })); };
   const ys = named(y);
   for (const [k, c] of named(x)) if (ys.has(k)) openInsides(c, ys.get(k), mainOf, older);
 }
-/* Whether a release (`0.100.5`) is below another; none (a snapshot from before releases were recorded) is below any. */
-export const below = (v, than) => { if (!v) return true; const a = String(v).split('.').map(Number), b = String(than).split('.').map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0); return false; };
 /* The release that walked a library file, as its tokens record it (knownOf's own reading): the file's, else the whole
    snapshot's. */
 export const releaseOf = (tokens, file = null) => { const m = (tokens && tokens._meta) || {}; const own = file && m.sources && m.sources[file]; return (own ? own.plugin : m.plugin) || null; };
@@ -160,7 +160,7 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
   const lv = copy(resolve(library).variants || []), dv = copy(resolve(drawn).variants || []);
   // (by their axes, as every reader pairs them: spec.cjs pairVariants)
   const { pairs, extra } = pairVariants(lv, dv);
-  const older = { x: libraryRelease !== undefined && below(libraryRelease, '0.101.0'), y: false };
+  const older = { x: libraryRelease !== undefined && (!libraryRelease || versionLess(libraryRelease, '0.101.0')), y: false };
   if (mainOf) for (const [a, b] of pairs) if (b) openInsides(a, b, mainOf, older);
   for (const [a, b] of pairs) {
     const vk = seg(variantKey(a.name) || a.name);

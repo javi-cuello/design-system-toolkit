@@ -185,4 +185,12 @@ function pairVariants(library, drawn, nameOf = (v) => v.name) {
   return { pairs, extra: drawn.filter((b) => !met.has(b)) };
 }
 
-module.exports = { compact, resolve, slug, sameShape, layerPaths, repeatOf, boxOnly, variantKey, pairVariants };
+/* Whether a plugin release (`0.100.5`) is older than another, by number: the one comparator every release gate reads
+   (the store's grade, the Figma leg's geometry, the REST twin). */
+const versionLess = (r, v) => {
+  const a = String(r).split('.').map(Number), b = String(v).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
+  return false;
+};
+
+module.exports = { versionLess, compact, resolve, slug, sameShape, layerPaths, repeatOf, boxOnly, variantKey, pairVariants };

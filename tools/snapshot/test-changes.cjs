@@ -427,3 +427,24 @@ test('a walk release\'s first arrivals are no change; after it, they are', () =>
   const moved = store.diff(of('0.102.0', [plain], laid), of('0.102.0', [plain], { ...laid, gap: 8 }));
   assert.ok(moved.components.changed.includes('chip') && JSON.stringify(moved.components.detail.chip).includes('"what":"Set"'), JSON.stringify(moved.components));
 });
+
+// 2026-11-30 (review): the arrivals are gated on the earlier side's release as knownFor reads it (olderThan): never
+// between two snapshots one release took, and in a snapshot two files fed by that component's own file where the
+// index names it, else the oldest file's; a mixed pair is not read as a snapshot from before releases were recorded
+test('a walk release\'s arrivals: none between one release\'s snapshots, a mixed pair by the component\'s file', () => {
+  const { compact } = require('./spec.cjs');
+  const spec = (kids) => compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 40, h: 20, children: kids }] });
+  const one = (plugin, kids) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { chip: spec(kids) } });
+  const nought = { name: 'Mark', type: 'FRAME', w: 8, h: 8, rotation: 0, visual: { x: 0, y: 0, w: 8, h: 8 } };
+  const g = store.grade(one('0.101.0', [nought]), one('0.101.0', [nought]));
+  assert.strictEqual(g.level, null, JSON.stringify(g.changes));
+  const mixed = (stamps, kids, index = true) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin: stamps.b, sources: { a: { plugin: stamps.a }, b: { plugin: stamps.b } } } }, specs: { chip: spec(kids) }, ...(index && { index: { components: { chip: { name: 'Chip', file: 'b' } } } }) });
+  const glyph = (visible) => ({ name: 'Glyph', type: 'VECTOR', w: 16, h: 16, ...(visible === false && { visible: false }) });
+  const opened = (kids) => ({ name: 'Icon', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Icon', props: {}, overrides: ['visible'], children: kids });
+  const same = store.grade(mixed({ a: '0.101.0', b: '0.102.0' }, [opened([glyph()])]), mixed({ a: '0.101.0', b: '0.102.0' }, [opened([glyph()])]));
+  assert.strictEqual(same.level, null, `no layer removed invented: ${JSON.stringify(same.changes)}`);
+  const hid = store.diff(mixed({ a: '0.100.5', b: '0.101.0' }, [opened([glyph(), { name: 'Dot', type: 'FRAME', w: 2, h: 2 }])]), mixed({ a: '0.100.5', b: '0.101.0' }, [opened([glyph()])]));
+  assert.ok(hid.components.changed.includes('chip'), `a real change in the newer file's component is said: ${JSON.stringify(hid.components)}`);
+  const unnamed = store.diff(mixed({ a: '0.100.5', b: '0.101.0' }, [{ name: 'Icon', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Icon', props: {} }], false), mixed({ a: '0.100.5', b: '0.101.0' }, [opened([glyph()])], false));
+  assert.ok(!unnamed.components.changed.includes('chip'), `with no index, the oldest file's release: ${JSON.stringify(unnamed.components)}`);
+});
