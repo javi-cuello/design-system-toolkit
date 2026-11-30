@@ -642,9 +642,6 @@ export function combinationsToRead(keys, valuesOf, draws = null, from = 4) {
   return out;
 }
 
-/* A combination's key, its [prop, value] pairs in one order. */
-export const comboKey = (list) => list.map(([k, v]) => `${k}=${String(v)}`).sort().join('&');
-
 /* Reads the combinations combinationsToRead gave, fewest props first, every one: the round trip compares every
    combination the design draws, and one left to the layers was a guess it counts as not the same (eval.mjs isSame),
    even where no three of its props build a layer together (a library's checkbox left 1,360 so). `readOne(list)` reads it.
