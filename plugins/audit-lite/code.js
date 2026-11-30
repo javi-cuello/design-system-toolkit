@@ -1562,7 +1562,7 @@ let unanswered = 0, timedOut = 0;
 // Each one given up on, by its id (a component's by its key) and where it was needed (`lookingAt`: the page and set the
 // walk was reading; none outside the walk), so a refusal names them: the count alone took a live read of the run's
 // temporary page to trace (2026-11-30).
-/** @type {{ id: string, kind: string, at?: string }[]} */ let unread = [];
+/** @type {{ id: string, kind: string, at?: string, notAsked?: boolean }[]} */ let unread = [];
 /** @type {string | null} */ let lookingAt = null;
 const gaveUp = (/** @type {string} */ id, /** @type {string} */ kind, notAsked = false) => { unanswered++; unread.push({ id, kind, ...(lookingAt && { at: lookingAt }), ...(notAsked && { notAsked }) }); };
 // The file's own variables and collections, each list read in one call a run, so only another library's is asked by
