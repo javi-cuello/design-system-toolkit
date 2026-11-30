@@ -168,5 +168,27 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
     mainOf({ instanceOf: 'Renamed / Size=sm', instanceOfKey: 'kh' }) === mainOf({ instanceOf: 'Page/_Head / Size=sm' }) && mainOf({ instanceOf: '_Head / Size=sm' }).h === 16
     && mainsIn({ b: { name: 'Badge', default: { name: 'Badge', type: 'COMPONENT', w: 8 }, variants: [{ name: 'Badge, Dot=false', delta: { w: 6 } }] } })({ instanceOf: 'Badge' }).w === 8
     && mainOf({ instanceOf: 'Nothing / Size=lg' }) === null && mainOf({ instanceOf: '_Head / Size=xl' }) === null && mainOf({}) === null); }
+// review of the above: the main's layers as the walk reads them inside an instance (no vector paths, no index); the
+// instance's own props choose the main's layers (a boolean flipped, a text or swap the main does not show); a name two
+// files share is no answer
+{ const glyph = { name: 'Glyph', type: 'VECTOR', w: 16, h: 16, x: 0, y: 0, index: 0, outline: 'o1', paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 16 16' }] };
+  const main = { name: '_Close', key: 'kq', props: { Close: 'BOOLEAN', Label: 'TEXT' }, variants: [
+    { name: 'Size=lg', type: 'COMPONENT', w: 40, h: 16, children: [glyph, { name: 'Label', type: 'TEXT', w: 20, h: 16, x: 20, y: 0, index: 1, text: 'Close' }] },
+    { name: 'Size=lg, Close=False', type: 'COMPONENT', w: 20, h: 16, children: [{ name: 'Label', type: 'TEXT', w: 20, h: 16, x: 0, y: 0, index: 1, text: 'Close' }] }] };
+  const inside = (kids) => kids.map(({ paths: _p, index: _i, ...rest }) => rest);
+  const inst = (props, kids) => ({ name: 'Q', type: 'INSTANCE', w: 40, h: 16, instanceOf: '_Close / Size=lg', instanceOfKey: 'kq', props, ...(kids && { overrides: ['locked'], children: kids }) });
+  const set = (i) => ({ name: 'Bar', variants: [{ name: 'Tone=on', type: 'COMPONENT', w: 40, h: 16, children: [i] }] });
+  const mainOf = mainsIn({ q: main });
+  const on = { Close: true, Label: 'Close' }, off = { Close: false, Label: 'Close' };
+  ok('a main\'s vector filled in is read as inside an instance, its paths and place unrecorded: no row',
+    geometry(set(inst(on, inside(main.variants[0].children))), set(inst(on, null)), { mainOf }).length === 0, geometry(set(inst(on, inside(main.variants[0].children))), set(inst(on, null)), { mainOf }));
+  ok('a boolean the instance holds at the store\'s flip takes the flip\'s layers: no extra layer',
+    geometry(set(inst(off, inside(main.variants[1].children))), set(inst(off, null)), { mainOf }).length === 0, geometry(set(inst(off, inside(main.variants[1].children))), set(inst(off, null)), { mainOf }));
+  ok('a text the main does not show, a boolean never flipped, or two flips at once: no main', mainOf(inst({ Close: true, Label: 'Dismiss' })) === null
+    && mainsIn({ q: { ...main, props: { ...main.props, Other: 'BOOLEAN' } } })(inst({ ...on, Other: false })) === null
+    && mainsIn({ q: { ...main, props: { ...main.props, Dot: 'BOOLEAN' }, variants: [...main.variants, { name: 'Size=lg, Dot=True', type: 'COMPONENT' }] } })(inst({ ...off, Dot: true })) === null);
+  const twin = { ...main, key: 'kz' };
+  ok('a name two files hold, with no key that tells them apart, is no main', mainsIn({ a: main, b: twin })({ instanceOf: '_Close / Size=lg', props: on }) === null
+    && mainsIn({ a: main, b: twin })({ instanceOf: '_Close / Size=lg', instanceOfKey: 'kz', props: on }) !== null); }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);

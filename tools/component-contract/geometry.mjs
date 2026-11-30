@@ -57,8 +57,11 @@ export const knownOf = (tokens, specs, walkVersion, { file = null, fileOf = null
    rows in 29 components of three libraries). Where one side recorded an instance's layers and the other did not, the
    other's are its main's (`mainOf(node)`: the main's own variant as the store holds it, or null), so both are held
    layer by layer; where no main is found, as before. Paired by the walk's own names (layerPaths: a repeat is #2). */
+// (the main's layers as the walk reads them inside an instance: no vector's paths and no place among hidden siblings,
+// which it records only outside one, code.js walk's inInstance)
+const asInside = (n) => { const { paths: _p, index: _i, ...rest } = n; return rest.children ? { ...rest, children: rest.children.map(asInside) } : rest; };
 export function openInsides(x, y, mainOf) {
-  const fill = (n) => { const m = mainOf(n); if (m && Array.isArray(m.children)) n.children = JSON.parse(JSON.stringify(m.children)); };
+  const fill = (n) => { const m = mainOf(n); if (m && Array.isArray(m.children)) n.children = m.children.map(asInside); };
   if (x.type === 'INSTANCE' && y.type === 'INSTANCE') {
     if (Array.isArray(x.children) && !Array.isArray(y.children)) fill(y);
     else if (Array.isArray(y.children) && !Array.isArray(x.children)) fill(x);
@@ -69,8 +72,12 @@ export function openInsides(x, y, mainOf) {
 }
 
 /* An instance's main as a store holds it (`specs`: { folder: spec }, compact or full): the component of its key, else
-   of its name (the walk's `Set / Variant`, a page's prefix on the set's name allowed), and of that the variant its
-   name gives (by its axes, as variants pair), or a single component's own. null where the store holds none. */
+   of its name (the walk's `Set / Variant`, a page's prefix on the set's name allowed; two of the longest such name, one
+   in each of two files, are no answer), and of that the variant its name gives (by its axes, as variants pair), or a
+   single component's own, at the instance's props (`props`, as the walk records them): a boolean at the value the
+   store walked it flipped to takes that flip's variant (`…, Close=False`), and one the store never flipped, two
+   flipped at once, or a text or swap whose value the main's layers do not show is no answer, since the main's layers
+   are not that instance's. null where the store holds none. */
 export function mainsIn(specs) {
   const all = Object.values(specs || {}).filter((x) => x && x.name).map((x) => ({ spec: x, name: x.name, key: x.key || null }));
   const cache = new Map();
@@ -78,15 +85,37 @@ export function mainsIn(specs) {
   return (n) => {
     const of = String(n.instanceOf || '');
     if (!of) return null;
+    const named = all.filter((x) => of === x.name || of.startsWith(`${x.name} / `) || of.endsWith(`/${x.name}`) || of.includes(`/${x.name} / `)).sort((a, b) => b.name.length - a.name.length);
     const hit = all.find((x) => x.key && n.instanceOfKey && x.key === n.instanceOfKey)
-      || all.filter((x) => of === x.name || of.startsWith(`${x.name} / `) || of.endsWith(`/${x.name}`) || of.includes(`/${x.name} / `)).sort((a, b) => b.name.length - a.name.length)[0];
+      || (named.length > 1 && named[1].name.length === named[0].name.length ? null : named[0]);
     if (!hit) return null;
     const vs = variantsOf(hit);
     // (the variant is what follows the set's name, its axes after the last ` / `; a name with none is a single
     // component's: its own layers, the default the store leads with. By key, the set's name may have changed since)
-    const at = of.lastIndexOf(' / '), want = at < 0 ? '' : variantKey(of.slice(at + 3));
-    if (!want) return vs[0] || null;
-    return vs.find((v) => variantKey(v.name) === want) || null;
+    const at = of.lastIndexOf(' / '), axes = at < 0 ? '' : variantKey(of.slice(at + 3));
+    const types = hit.spec.props || {}, props = n.props || {}, flips = [];
+    const word = (v) => (v === true ? 'True' : v === false ? 'False' : String(v));
+    for (const [k, t] of Object.entries(types)) {
+      if (t !== 'BOOLEAN' || !(k in props)) continue;
+      // (the value the store walked it flipped to, read from a flip's name: the other is its default)
+      const flip = vs.map((v) => variantKey(v.name).split(', ').find((a) => a.startsWith(`${k}=`))).find(Boolean);
+      if (!flip) return null;
+      if (flip.toLowerCase() === `${k}=${word(props[k])}`.toLowerCase()) flips.push(flip);
+    }
+    if (flips.length > 1) return null;
+    const want = [axes, ...flips].filter(Boolean).join(', ');
+    const main = !want ? vs[0] || null : vs.find((v) => variantKey(v.name) === variantKey(want)) || null;
+    if (!main) return null;
+    // (a text or a swap at a value the main's layers do not show: its layers are not the main's)
+    const shown = [];
+    const walk = (x) => { if (x.type === 'TEXT' && x.text != null) shown.push(String(x.text)); if (x.instanceOf) shown.push(String(x.instanceOf)); for (const c of x.children || []) walk(c); };
+    walk(main);
+    for (const [k, t] of Object.entries(types)) {
+      if ((t !== 'TEXT' && t !== 'INSTANCE_SWAP') || !(k in props) || props[k] == null) continue;
+      const v = String(props[k]);
+      if (!shown.some((x) => (t === 'TEXT' ? x === v : x === v || x.startsWith(`${v} / `) || x.endsWith(`/${v}`) || x.includes(`/${v} / `)))) return null;
+    }
+    return main;
   };
 }
 
