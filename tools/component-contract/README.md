@@ -105,6 +105,7 @@ Each module's full job is in its header comment and in the [modules](REFERENCE.m
 The round trip judges the machinery; components are only references. Every finding becomes a pipeline fix, tested on a made-up contract. A fix found on one library is measured on every library before it lands, with no rise anywhere.
 
 - One measure command, from a pinned worktree: `eval.mjs --projects <label,label…>`. Re-read only what moved (`eval --changed`).
+- Each `--projects` run appends one line per library and leg to the projects root's `round-trip-rounds.jsonl`: the toolkit's commit, the date, same, strictly, measured, stale, the strict rule's `definition` version and the top mechanisms. It is the round-to-round trend, committed with the libraries' readings it was measured on, as `accepted.json` is. Compare two lines only when their `definition` is the same; a change to `INPUTS`, `COMPLEMENT`, the guess rule or the verdicts bumps `DEFINITION.version` in `eval.mjs`, and `test-eval.mjs` fails until it does.
 - Rank causes across all three libraries, the biggest shared one first; read refusals before rows, and rank by components flipped.
 - At most four fixes per review batch. Before a push, re-measure the touched libraries and the projects that use the pipeline against their per-component baselines.
 - Brief a fixer with the principle. The reader inverts the writer's own function. Every side loads settings from `librarySettingsFor`. One function produces what is written and what is hashed.

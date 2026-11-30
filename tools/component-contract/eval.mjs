@@ -44,7 +44,8 @@
  * there is the translation not settling, a cause the first leg's count cannot show. --projects runs, per project in turn,
  * each leg on its panel (--jobs 4 unless said) and then --diff, each its own eval.mjs, each measuring leg taking and
  * letting go the lock, logged `== HH:MM <args>` and `== rc N` (to --log, appended, read from the folder run in, else the terminal),
- * stopping after three failures in a row (rc 2 or more) and ending `== done HH:MM`; run under a lock holder, the steps
+ * stopping after three failures in a row (rc 2 or more) and ending `== done HH:MM`; each diff step appends the rounds
+ * ledger (round-trip-rounds.jsonl at the projects root, roundLines); run under a lock holder, the steps
  * stay under its lock. It exits 2 on a usage error, an unknown label or a --log it cannot write (before any step), 1 where a step
  * ended with rc 2 or more, else 0.
  */
@@ -637,6 +638,13 @@ const tagsOf = (r, leg) => (r && r.assisted && typeof r.assisted === 'object' ? 
 /* The readings whose name or keys the code declares (from-code's `declared`, its modules' labels), said apart from the
    assisted: identity the code states, never measured. Tested by test-eval.mjs. */
 export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared && x.declared.length).length; return k ? `; ${k} identified by the code's own label` : ''; };
+
+/* The strict rule's version, recorded on every line of the rounds ledger (roundLines), so a trend never compares two
+   numbers measured by different rules. `hash` is of what defines it (definitionSource): the inputs, the complement, the
+   guess rule and the two verdicts; test-eval.mjs fails when they change and the hash does not, so a change to any of
+   them bumps `version` and records the new hash in the same commit. */
+export const DEFINITION = { version: 1, hash: '1a38d5d1fd9e047c2b7d5703120b532c40df7e20' };
+export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), code: [partAt, fits, assistClass, classified, isSame, isStrict].map(String) });
 
 /* The components whose stored contract.json is missing, or not what derive.cjs makes of their spec today (check-specs' own test),
    of `only` (folder names) when given: derive runs on those alone, not the whole store. */
@@ -1281,6 +1289,25 @@ async function readTwice(where, label, only, opts) {
   return differ.length || process.exitCode ? 1 : 0;
 }
 
+/* The rounds ledger: each --projects run appends, per library, one line per leg it measured to the projects root's
+   round-trip-rounds.jsonl, the trend of the Aim across rounds kept beside the libraries it measured (committed with
+   them, as accepted.json is). A line: { commit (the toolkit's), date, library, leg, same, strictly (null where no
+   reading is tagged), measured (not stale), stale, of (components on the leg), definition (DEFINITION.version),
+   mechanisms (the top five by roundMechanisms: key, strict, same, components) }. Pure: lines from a measure. */
+export const roundsFile = (projectDir) => path.join(path.resolve(projectDir, '..', '..'), 'round-trip-rounds.jsonl');
+export function roundLines(label, { legs }, { commit, date, top = 5 }) {
+  return Object.entries(legs).flatMap(([leg, cs]) => {
+    const m = Object.values(cs).filter((x) => x.rows);
+    if (!m.length) return [];
+    const fresh = m.filter((x) => !x.stale), tagged = m.some((x) => !x.untagged);
+    const by = Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows && !x.stale).map(([c, x]) => [c, mechanismEntries(x)]).filter(([, e]) => e.length));
+    return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION.version,
+      mechanisms: mechanisms(by).slice(0, top).map((g) => ({ key: g.key, strict: g.finishes, same: g.finishesSame, components: g.components })) }];
+  });
+}
+/* The toolkit's commit a round was measured on, or null outside a checkout. */
+const toolkitCommit = () => { try { return execFileSync('git', ['-C', HERE, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
+
 /* Every project's panel measured in turn (--projects): per project each leg (--self, then --second) and then --diff, each
    its own eval.mjs process, so each measuring leg takes the lock and lets it go, and a queued bin/land gets in between. Each
    step is logged `== HH:MM <args>` before and `== rc N` after; three failures in a row (rc 2 or more) stop the run.
@@ -1289,7 +1316,7 @@ export async function runAll(projects, legs, { run, say, jobs = 4, now = () => n
   const hhmm = () => now().toTimeString().slice(0, 5);
   let fails = 0, failed = false;
   for (const p of projects) {
-    for (const args of [...legs.map((l) => ['--project', p, `--${l}`, '--panel', '--jobs', String(jobs)]), ['--project', p, '--panel', '--diff']]) {
+    for (const args of [...legs.map((l) => ['--project', p, `--${l}`, '--panel', '--jobs', String(jobs)]), ['--project', p, '--panel', '--diff', '--round']]) {
       say(`== ${hhmm()} ${args.join(' ')}`);
       const rc = await run(args);
       say(`== rc ${rc}`);
@@ -1374,7 +1401,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   const label = opt('--project'), into = opt('--draw'), self = flag('--self'), keepUnchanged = flag('--keep-unchanged');
   const browser = flag('--browser');
-  const fields = flag('--fields'), check = flag('--check'), accept = flag('--accept'), showDiff = flag('--diff'), panel = flag('--panel'), byCause = flag('--causes'), twice = flag('--twice'), second = flag('--second');
+  const round = flag('--round'), fields = flag('--fields'), check = flag('--check'), accept = flag('--accept'), showDiff = flag('--diff'), panel = flag('--panel'), byCause = flag('--causes'), twice = flag('--twice'), second = flag('--second');
   const makeAt = argv.indexOf('--make-panel'), makePanel = makeAt >= 0 ? argv.splice(makeAt, 2)[1] : null;
   if (makeAt >= 0 && !/^[1-9]\d*$/.test(makePanel || '')) { console.error('--make-panel takes the panel\'s size, a whole number (30)'); process.exit(2); }
   const opts = { changed: flag('--changed'), jobs: Math.max(1, +(opt('--jobs') || 1)) };
@@ -1443,6 +1470,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (host && host.dir) { const { tag, index } = (await import('../parity/project.mjs')).pinnedBuild(host, where.doc); today.built = { tag, index }; } }
   const m = measure(where, panel ? argv : [], today);
   report(label, m, fields, byCause);
+  // (a round of --projects: one ledger line per leg, measured as the report above measures it)
+  if (round) { const lines = roundLines(label, m, { commit: toolkitCommit(), date: new Date().toISOString() }); fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: ${lines.length} line(s) appended to ${roundsFile(where.projectDir)}`); }
   // (its own process: mutate.mjs imports this module, which is still running here). Under --check a kind caught under
   // mutate.mjs's floor fails the check (rc 1); a run that died, or ended with no status, fails it as an error (rc 2)
   const mutated = mutate && mutateVerdict(spawnSync(process.execPath, [path.join(HERE, 'mutate.mjs'), '--project', label, '--sample', String(mutate.sample), '--seed', String(mutate.seed), ...(check ? ['--check'] : [])], { stdio: 'inherit' }).status, check);

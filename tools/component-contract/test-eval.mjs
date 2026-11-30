@@ -531,7 +531,7 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
 {
   const go = async (projects, legs, rcs = () => 0) => { const ran = [], log = []; const rc = await runAll(projects, legs, { run: (a) => { ran.push(a.join(' ')); return rcs(ran.length); }, say: (l) => log.push(l), now: () => new Date(2026, 10, 20, 9, 5) }); return { ran, log, rc }; };
   const a = await go(['lib-a', 'lib-c'], ['self', 'second']);
-  ok('runAll: per project, self then second on the panel, then its diff, project by project', JSON.stringify(a.ran) === JSON.stringify(['--project lib-a --self --panel --jobs 4', '--project lib-a --second --panel --jobs 4', '--project lib-a --panel --diff', '--project lib-c --self --panel --jobs 4', '--project lib-c --second --panel --jobs 4', '--project lib-c --panel --diff']) && a.rc === 0);
+  ok('runAll: per project, self then second on the panel, then its diff, project by project', JSON.stringify(a.ran) === JSON.stringify(['--project lib-a --self --panel --jobs 4', '--project lib-a --second --panel --jobs 4', '--project lib-a --panel --diff --round', '--project lib-c --self --panel --jobs 4', '--project lib-c --second --panel --jobs 4', '--project lib-c --panel --diff --round']) && a.rc === 0);
   ok('runAll: each step logged before with its time and args, after with its rc, and the end with its time', a.log[0] === '== 09:05 --project lib-a --self --panel --jobs 4' && a.log[1] === '== rc 0' && a.log.at(-1) === '== done 09:05' && a.log.length === 13);
   const b = await go(['lib-a', 'lib-b', 'lib-c'], ['self'], (i) => (i === 1 ? 2 : i === 2 ? 1 : 3));
   ok('runAll: three failures in a row (rc 2 or more) stop the run; rc 1 is not a failure and resets the count', b.rc === 1 && b.ran.length === 5 && b.log.at(-1) === '== three failures in a row: stopped' && !b.log.some((l) => /done/.test(l)));
@@ -597,6 +597,23 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     'c:p': [{ at: 'props', library: 'a', drawn: 'b' }, { at: 'box.fills.0.color', library: 'x/y', drawn: 'x/z' }] });
   assert.deepStrictEqual(g.map((x) => [x.key, x.finishes, x.components, x.rows]), [['absolute.x | num → num', 1, 2, 2], ['name | word → word', 1, 1, 1], ['element | el:text → none', 0, 1, 1], ['props | word → word', 0, 1, 1], ['fills.N.color | token → token', 0, 1, 1]]);
   assert.match(g[0].examples[0], /^a:x: icon\.absolute\.x -2 \| 10$/); n++;
+}
+
+{ // the rounds ledger: one line per library and leg, the strict rule's version on each, which moves with its definition
+  const { roundLines, roundsFile, DEFINITION, definitionSource } = await import('./eval.mjs');
+  const { createHash } = await import('node:crypto');
+  ok('DEFINITION: the strict rule\'s hash is the one recorded; a change to INPUTS, COMPLEMENT, the guess rule or the verdicts bumps its version and records the new hash',
+    createHash('sha1').update(definitionSource()).digest('hex') === DEFINITION.hash, `now ${createHash('sha1').update(definitionSource()).digest('hex')}: bump DEFINITION.version and record this hash`);
+  ok('DEFINITION: the source holds the inputs, the complement and the guess rule', /design-room/.test(definitionSource()) && /design-shape/.test(definitionSource()) && /function assistClass/.test(definitionSource()));
+  const legs = { self: { a: { rows: [], assisted: {} }, b: { rows: [], assisted: { 'text-align': ['t'] } }, c: { rows: [{ at: 'name', library: 'x', drawn: 'y' }], assisted: {} }, d: { rows: [], assisted: {}, stale: 'its inputs changed since' }, e: { skipped: 'not read' } },
+    figma: { a: { rows: [], untagged: true, combinations: 1 } }, browser: { a: { skipped: 'no reading' } } };
+  const l = roundLines('lib', { legs }, { commit: 'c0', date: '2026-11-30T00:00:00.000Z' });
+  const self = l.find((x) => x.leg === 'self'), fig = l.find((x) => x.leg === 'figma');
+  ok('roundLines: one line per leg measured, none for a leg with no reading', l.length === 2 && !l.some((x) => x.leg === 'browser'));
+  ok('roundLines: same, strictly, measured (not stale), stale, of, the definition and the commit', self.same === 2 && self.strictly === 1 && self.measured === 3 && self.stale === 1 && self.of === 5 && self.definition === DEFINITION.version && self.commit === 'c0' && self.library === 'lib', self);
+  ok('roundLines: the top mechanisms, rows and guesses alike, over the readings not stale; strictly null where no reading is tagged',
+    self.mechanisms.map((g) => g.key).sort().join() === 'assisted: text-align,name | word → word' && self.mechanisms.find((g) => g.key === 'name | word → word').same === 1 && fig.strictly === null && fig.same === 1, l);
+  ok('roundsFile: the projects root\'s round-trip-rounds.jsonl', roundsFile('/r/lib/figma-design-system') === '/r/round-trip-rounds.jsonl');
 }
 
 { // a row left to code and a field guessed are mechanisms too (2026-11-30: gaps held 15 components out of the same and
