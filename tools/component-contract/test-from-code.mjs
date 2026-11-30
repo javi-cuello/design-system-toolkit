@@ -1511,7 +1511,14 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const flag = { name: 'hasValue', on: true, value: 'value', sample: 'Value' };
   const f = selfPlan({ hasValue: true, value: '' }, { c, own: own('Save'), flag, entry: { flag: 'Has value' } });
   ok('the has-value flag is folded into its input\'s value, its sample where none is given, and the design\'s combination keeps it', f.args.value === 'Value' && !('hasValue' in f.args) && f.combo['Has value'] === true);
-  ok('an arg left undefined is told from one not given', planLabel(plan({ x: undefined })) !== planLabel(plan({}))); }
+  ok('an arg left undefined is told from one not given', planLabel(plan({ x: undefined })) !== planLabel(plan({})));
+  // the render through the cache: kept by its plan's label (never the combination asked), drawn from that same plan
+  const { cachedRender } = await import('./from-code.mjs');
+  const reset = [], drawn = [];
+  const rec = { reset: async (label, renderIt) => { reset.push(label); await renderIt(); } };
+  const planOf = (x) => plan(x, { own: own('Send') });
+  await cachedRender(rec, planOf, async (p) => { drawn.push(p); })(all);
+  ok('a cached render is kept by planLabel(planOf(all)), not by the combination asked, and draws that plan', reset.length === 1 && reset[0] === planLabel(planOf(all)) && reset[0] !== before(all) && drawn.length === 1 && JSON.stringify(drawn[0]) === JSON.stringify(planOf(all))); }
 { const { customProperties, reachedTokens } = await import('./site.mjs');
   // several on a line, a string holding `;`, a comment holding `}` and a var(), brackets holding `;`, the last with no `;`
   const css = ':root { --a: 1px; --s: "x;y"; /* } var(--gone) */ --f: fn(a;b) ; color: red; --last: var(--a) }\n@media screen { [data-t="d"] { --a: 2px;--b:var( --c , var(--d));} }';

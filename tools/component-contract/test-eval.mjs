@@ -467,7 +467,9 @@ ok('a panel\'s check and diff hold only its own components', JSON.stringify(scop
 ok('a panel\'s accept replaces its own components and keeps every other\'s', JSON.stringify(merged({ self: { a: 1, b: 2 } }, { self: { a: 5 }, second: { a: 0 } }, ['a'])) === '{"self":{"b":2,"a":5},"second":{"a":0}}');
 // the read cache's hits and misses over a leg, summed from each reading's own line, so they reach the --log
 {
-  const said = (h, m, k, l) => `x: 3 props\nread cache: ${h} answers kept, ${m} combination(s) asked of the page, ${k} answer(s) newly kept; Chrome ${l ? 'launched' : 'not launched'}\n`;
+  const { cacheSaid } = await import('./from-code.mjs');
+  // (each reading's line as from-code writes it, a prune among them)
+  const said = (h, m, k, l) => `x: 3 props\n${cacheSaid({ hits: h, misses: m, kept: k, launched: l, pruned: l && { files: 2, bytes: 3e6 } })}\n`;
   ok('cacheLine: one line for a leg, its readings\' hits, misses and launches summed', cacheLine([said(10, 0, 0, false), said(5, 2, 7, true), 'broke before the cache\n'], 'lib-a self') === 'lib-a self read cache: 15 hits, 2 misses (combinations asked of the page), 7 answers newly kept; Chrome launched by 1 of 2 readings');
   ok('cacheLine: none where no reading said one (the cache off, nothing read)', cacheLine(['x: 3 props\n'], 'lib-a self') === null && cacheLine([], 'lib-a self') === null);
 }

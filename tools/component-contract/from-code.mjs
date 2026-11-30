@@ -2286,6 +2286,17 @@ export function selfPlan(all, { c, own, flag = null, entry = null, pseudoOf = {}
 /* A planned render as the read cache keeps it: what reaches the page (args, the state forced, the components forced with
    it), an arg left undefined said so (the render tells it from one not given only by its value). */
 export const planLabel = ({ args, at, also }) => JSON.stringify([args, at, also], (k, v) => (v === undefined ? '\u0000undefined' : v));
+/* A self render through the read cache (`rec`, read-cache.mjs recorder): planned once (`planOf`), kept by its plan's
+   label, and drawn from that same plan on a miss. Tested by test-from-code.mjs. */
+export const cachedRender = (rec, planOf, draw) => (all) => { const plan = planOf(all); return rec.reset(planLabel(plan), () => draw(plan)); };
+
+/* The read cache's line for one reading (a recorder's stats), and its numbers read back from a reading's output, or null
+   where it says none: one format, which eval.mjs sums over a leg (cacheLine). */
+export const cacheSaid = (c) => `read cache: ${c.hits} answers kept, ${c.misses} combination(s) asked of the page, ${c.kept} answer(s) newly kept; Chrome ${c.launched ? 'launched' : 'not launched'}${c.pruned ? `; pruned ${c.pruned.files} file(s), ${(c.pruned.bytes / 1e6).toFixed(1)} MB` : ''}`;
+export function cacheStatsOf(output) {
+  const m = /^read cache: (\d+) answers kept, (\d+) combination\(s\) asked of the page, (\d+) answer\(s\) newly kept; Chrome (launched|not launched)/m.exec(output || '');
+  return m && { hits: +m[1], misses: +m[2], kept: +m[3], launched: m[4] === 'launched' };
+}
 
 export async function openSource(label, name, { rebuild, codeOnly, self, second } = {}) {
   // (the round trip's legs read against a design, the one a code-only read has none of)
@@ -2852,7 +2863,7 @@ async function selfSource(project, name, { second = false } = {}) {
   const rec = recorder({ key, live, pool: (o) => Array.isArray(o.cssProperties) });
   const draw = src.draw, close = src.close;
   // each render kept by what it draws (selfPlan), so a contract change that alters it misses
-  src.render = (all) => { const plan = planOf(all); return rec.reset(planLabel(plan), () => draw(plan)); };
+  src.render = cachedRender(rec, planOf, draw);
   src.tab = { evaluate: (expr) => rec.step('eval', expr, (t) => t.evaluate(expr)), send: (method, params) => rec.send(method, params) };
   src.cache = rec;
   src.close = async () => { await rec.close(); await close(); };
@@ -4931,7 +4942,7 @@ async function main() {
     // what the run could not read as asked reaches whoever ran it, not only the file
     for (const x of notes) console.log(`  note: ${x}`);
   } finally {
-    if (L.cache) { const c = L.cache.stats; console.log(`read cache: ${c.hits} answers kept, ${c.misses} combination(s) asked of the page, ${c.kept} answer(s) newly kept; Chrome ${c.launched ? 'launched' : 'not launched'}${c.pruned ? `; pruned ${c.pruned.files} file(s), ${(c.pruned.bytes / 1e6).toFixed(1)} MB` : ''}`); }
+    if (L.cache) console.log(cacheSaid(L.cache.stats));
     L.close();
   }
 }

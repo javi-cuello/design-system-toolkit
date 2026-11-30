@@ -67,7 +67,7 @@ import { importClosure } from '../shared/import-closure.mjs';
 import { closureOf, facesOf } from './site.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { lockDir } from '../shared/lock.mjs';
-import { readerCode as fromCodeReader } from './from-code.mjs';
+import { readerCode as fromCodeReader, cacheStatsOf } from './from-code.mjs';
 import { toDtcgSnapshot } from '../tokens/from-snapshot.mjs';
 export { importClosure, closureOf };
 
@@ -1139,13 +1139,14 @@ export function closureHashes(library, own, shared, only = []) {
 
 /* The read cache's line for a run, summed from each reading's output (from-code's `read cache: …` line): answers kept
    (hits), combinations asked of the page (misses), answers newly kept and readings that launched Chrome, over the
-   readings that said one; null where none did (the cache off, nothing read). Tested by test-eval.mjs. */
+   readings that said one (from-code cacheStatsOf, the one reader of its cacheSaid); null where none did (the cache off,
+   nothing read). Tested by test-eval.mjs. */
 export function cacheLine(outputs, what) {
   const t = { n: 0, hits: 0, misses: 0, kept: 0, launched: 0 };
   for (const o of outputs) {
-    const m = /^read cache: (\d+) answers kept, (\d+) combination\(s\) asked of the page, (\d+) answer\(s\) newly kept; Chrome (launched|not launched)/m.exec(o);
-    if (!m) continue;
-    t.n++; t.hits += +m[1]; t.misses += +m[2]; t.kept += +m[3]; if (m[4] === 'launched') t.launched++;
+    const s = cacheStatsOf(o);
+    if (!s) continue;
+    t.n++; t.hits += s.hits; t.misses += s.misses; t.kept += s.kept; if (s.launched) t.launched++;
   }
   return t.n ? `${what} read cache: ${t.hits} hits, ${t.misses} misses (combinations asked of the page), ${t.kept} answers newly kept; Chrome launched by ${t.launched} of ${t.n} readings` : null;
 }
