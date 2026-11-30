@@ -332,6 +332,13 @@
      "who": "agent",
      "text": "Dev Mode annotations on variants carrying spec detail prose cannot hold — a cursor rule, a timing, an ARIA role",
      "status": "backlog"
+    },
+    {
+     "tier": "review",
+     "who": "scanner",
+     "text": "A Dev Mode annotation is not copied from a sibling: the same note, whitespace and case aside, on layers of two or more differently named components",
+     "status": "scanner",
+     "note": "audit.js annotations|copied|, full runs only; a set's variants are one component, so a note repeated across them is not raised; an instance's own notes count, since an instance does not inherit its main component's. Description duplicates are figma-component-descriptions' verify.js."
     }
    ]
   },

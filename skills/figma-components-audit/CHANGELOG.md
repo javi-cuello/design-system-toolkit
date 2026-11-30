@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.56.0 (2026-11-30): scanner/audit.js raises a Dev Mode note copied from a sibling: the same annotation text, whitespace and case aside, on layers of two or more differently named components is one review per component, naming the others (rule `annotations`, bucket 3, full runs only; a set's variants are one component). scanner-checks.md §3.11 corrected: the node walk does read annotations. A143.
 - 2.55.0 (2026-11-26): references/scan-and-probes.md names the Figma Console 2.0 enable call before its first non-core bridge tool, toolsets `docs`, for the annotation tools (`inspect` for `figma_get_file_data`) (skill-standard §A clause J).
 - 2.54.2 (2026-11-26): deleting a hidden layer is breaking unless no instance shows it (conventions §10); a visibility-only axis made a boolean orphans its deleted variants' instances (§3); both in judgment-protocol's kind-1 list. A142.
 - 2.54.1 (2026-11-24): scripts/probes.js `resolveInMode`: an alias into a collection with no mode of that name reads its default mode in Figma (`defaultModeId`), not its first. Case A10 updated.

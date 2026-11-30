@@ -62,6 +62,7 @@ In reports, label GRID findings "grid row-gap" and "grid column-gap". Tell the m
 | Collection identity by name | Names are not unique across libraries. Compare `key`. |
 | `instance.mainComponent` | Throws under dynamic-page access. Use `getMainComponentAsync()`. |
 | A finding on *every* component | Almost certainly a broken check or a house pattern. Investigate before reporting. |
+| An instance's annotations as its main component's | Figma keeps a note on the layer it was written on; an instance does not inherit them. A note on an instance node is that instance's own, so the copied-note check counts it (§3.11). |
 | Indexing `fills`, `strokes` or `effects` | On a text node with per-character styling it is `figma.mixed`. Indexing it **throws mid-walk and loses every finding already collected**: silent under-reporting, no error surfaced. Check `Array.isArray` first, always. |
 | A property no layer references means unused | Variant axes are resolved at the set level, so **no layer ever references one**. Slot properties fail the same way, being filled by presence in the tree. Filter out both `VARIANT` and `SLOT` (§3.10c). |
 | Treating `BOOLEAN_OPERATION` as a `GROUP` | It reports as its own type and is legitimate inside icons. Never widen a GROUP check to "any non-frame container". |
@@ -593,7 +594,13 @@ Candidate only. It compares each pair of variants differing on exactly one axis.
 
 ## 3.11 Variant annotations
 
-Not a `figma_execute` script. Annotations are read through the dedicated MCP tools (`figma_get_annotations`, `figma_get_annotation_categories`), not the plugin API's node walk. Check presence per state-bearing variant. Judgment-protocol §4 decides whether absence is a real gap (spec detail with nowhere else to live) or correctly empty (a purely visual variant).
+**Presence** is not a `figma_execute` script. Annotations are read through the dedicated MCP tools (`figma_get_annotations`, `figma_get_annotation_categories`). Check presence per state-bearing variant. Judgment-protocol §4 decides whether absence is a real gap (spec detail with nowhere else to live) or correctly empty (a purely visual variant).
+
+**A note copied from a sibling** is the scanner's: `scanner/audit.js`, rule family `annotations`, key `annotations|copied|<hash of the note>`. The walk reads each node's own `annotations` (`labelMarkdown`, else `label`), as the accessibility name check does. A note whose text, whitespace and case aside, sits on layers of two or more differently named components is one review per component, naming the others. A real run found a donut chart's value-table note pasted onto a bar chart's legend frames and then onto a shared legend part, and nothing caught it.
+
+- **Not flagged:** the same note across one set's variants (they are one component), a note with no text (properties only), and any targeted run, since the components left out could hold the twin. The family is claimed in `ran` only on a full run, so a targeted run never closes its rows.
+- **Bucket 3, Decide:** which component the note describes is the maintainer's call. A note two components truly share is recorded as a ruling.
+- Description duplicates are not this check's: figma-component-descriptions' `verify.js` owns them.
 
 ## 3.12 Right to left (opt-in, figma-standard rule 50)
 

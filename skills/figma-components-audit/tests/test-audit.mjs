@@ -53,9 +53,9 @@ expect("a full scan's measures count the walk, and the file facts pass through",
     autoNamed: 0, layers: 574, named: 574, frames: 514, staticFrames: 0, framesAuto: 514, guidable: 0, guided: 0, contrastTotal: 0, contrastPass: 0, coverage: 100,
     collections: 1, variables: 1, modes: "Expanded/Collapsed", pages: 12, textStyles: 0, effectStyles: 0 });
 expect("the return shape is the scanner's", Object.keys(r), ["audited", "measures", "ran", "at"]);
-expect("a run says which rule families it could exercise", r.ran, ["naming", "structure", "properties", "metadata", "tokens", "accessibility", "states", "schema"]);
+expect("a run says which rule families it could exercise", r.ran, ["naming", "structure", "properties", "metadata", "tokens", "accessibility", "states", "schema", "annotations"]);
 r = await run(fresh(), { tokens: { componentPages: FX.settings.tokens.componentPages }, scales: {} });
-expect("without a state axis or a recorded scale, the state and order checks are not claimed", r.ran, ["naming", "structure", "properties", "metadata", "tokens", "accessibility"]);
+expect("without a state axis or a recorded scale, the state and order checks are not claimed", r.ran, ["naming", "structure", "properties", "metadata", "tokens", "accessibility", "annotations"]);
 
 // ---- Scope ------------------------------------------------------------
 r = await run(fresh(), { targets: ["Chip", "Progress bar"] });
@@ -878,6 +878,44 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("a targeted run raises no page-name row: the page is the file's, not the set's", keyed(r, null, /^naming\|page-ws/).length, 0);
   expect("nor a size-shared review: a few sets are no majority", keyed(r, null, /^schema\|size-shared\|/).length, 0);
   expect("and the page-name row is the full run's", keyed(await run(fx), null, /^naming\|page-ws/).length, 1);
+}
+
+// ---- A Dev Mode note copied from a sibling component (A143) -----------------
+{
+  const NOTE = "Value table: one row per slice, its value and share.";
+  const copied = (r) => keyed(r, null, /^annotations\|copied\|/);
+  let fx = fresh();
+  const cta = find(fx, "Button - CTA"), menu = find(fx, "Menu button");
+  cta.children[0].children[0].annotations = [{ label: NOTE, categoryId: "dev" }];
+  menu.children[0].annotations = [{ labelMarkdown: "  value TABLE: one row per slice,\n its value and share. " }];
+  let r = await run(fx);
+  const got = copied(r);
+  expect("the same note, whitespace and case aside, on two components is one review on each", got.map((x) => x.split(" | ").slice(0, 2).join(" | ")),
+    ["Button - CTA | review annotations", "Menu button | review annotations"]);
+  expect("each names the other component and the layer", [/is also on Menu button/.test(got[0]), /on "[^"]+" is also on Button - CTA|on the variant frame is also on Button - CTA/.test(got[1])], [true, true]);
+  expect("both rows carry one key, so the note is one subject", new Set(r.audited.flatMap((e) => e.candidates.filter((c) => /^annotations\|/.test(c.key)).map((c) => c.key))).size, 1);
+  expect("and its rule lands in Decide", JSON.parse(readFileSync(join(here, "..", "scanner", "buckets.json"), "utf8")).b3.includes("annotations"), true);
+  // a third component with the note: each row names both others
+  const third = find(fx, "Chip"); third.children[0].annotations = [{ label: NOTE }];
+  expect("a note on three components names the two others on each", copied(await run(fx)).filter((x) => x.startsWith("Chip |"))[0].includes("is also on Button - CTA, Menu button"), true);
+  // negatives
+  fx = fresh();
+  for (const v of find(fx, "Button - CTA").children) v.annotations = [{ label: NOTE }];
+  expect("the same note across one set's variants is not raised: they are one component", copied(await run(fx)).length, 0);
+  fx = fresh();
+  find(fx, "Button - CTA").children[0].annotations = [{ label: "", properties: [{ type: "width" }] }];
+  find(fx, "Menu button").children[0].annotations = [{ label: "", properties: [{ type: "width" }] }];
+  expect("a note with no text (properties only) is not compared", copied(await run(fx)).length, 0);
+  fx = fresh();
+  find(fx, "Button - CTA").children[0].annotations = [{ label: NOTE }];
+  find(fx, "Menu button").children[0].annotations = [{ label: "Value table: one row per item." }];
+  expect("two different notes are not a copy", copied(await run(fx)).length, 0);
+  fx = fresh();
+  find(fx, "Button - CTA").children[0].annotations = [{ label: NOTE }];
+  find(fx, "Menu button").children[0].annotations = [{ label: NOTE }];
+  r = await run(fx, { targets: ["Button - CTA", "Menu button"] });
+  expect("a targeted run raises none, even with both components in scope", copied(r).length, 0);
+  expect("and does not claim the family, so it closes no row", r.ran.includes("annotations"), false);
 }
 
 console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");

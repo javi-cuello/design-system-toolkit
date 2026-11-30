@@ -35,7 +35,8 @@
     "Metadata": {
       "weight": 10,
       "rules": [
-        "metadata"
+        "metadata",
+        "annotations"
       ],
       "catalogue": "Metadata"
     },

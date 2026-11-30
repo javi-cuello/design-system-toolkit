@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.19] - 2026-11-30
+### Changed
+- Carries figma-components-audit 2.56.0: a Dev Mode note copied from a sibling component is a review on each component that carries it.
+
 ## [0.17.18] - 2026-11-30
 ### Changed
 - Carries snapshot 0.102.0: a component set's own auto layout recorded beside its size, and a rotation that rounds to none not recorded.

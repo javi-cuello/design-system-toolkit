@@ -50,6 +50,15 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   const RADIUS=scaleOf("radius");
   const SIZING=scaleOf("sizing");
   const sizeSeen={}; // size name -> [{set, height}], compared across sets after the walk
+  // Dev Mode notes, compared across components after the walk: a note's text, whitespace and case aside ->
+  // { text, by: Map(component name -> { ids, paths }) }. Keyed by name, so a set's variants are one component.
+  const noteSeen=new Map();
+  const noteKey=a=>String((a&&(a.labelMarkdown||a.label))||"").replace(/\s+/g," ").trim().toLowerCase();
+  const notesAt=(n,set,at)=>{ if(!Array.isArray(n.annotations)) return;
+    for(const a of n.annotations){ const k=noteKey(a); if(!k) continue;
+      const e=noteSeen.get(k)||(noteSeen.set(k,{text:String(a.labelMarkdown||a.label).replace(/\s+/g," ").trim(),by:new Map()}),noteSeen.get(k));
+      const w=e.by.get(set.name)||(e.by.set(set.name,{ids:new Set(),paths:new Set()}),e.by.get(set.name));
+      w.ids.add(set.id); w.paths.add(at); } };
   // The collection KEYS a binding may come from — discovery's `allowedKeys`,
   // a list or the object FCA.discover returns. Names are not unique across
   // libraries, so only the key can tell a leaked binding from a good one.
@@ -138,6 +147,8 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   const ran=["naming","structure","properties","metadata","tokens","accessibility"];
   if(SREST) ran.push("states");
   if(typeof SCALES!=="undefined"&&SCALES&&Object.keys(SCALES).length) ran.push("schema");
+  // A note is compared across the library, so only a full run can say no component shares it.
+  if(all) ran.push("annotations");
   const b=(n,k)=>n.boundVariables&&n.boundVariables[k];
   // Measures accumulate as the walk goes. They are only RETURNED on a full scan:
   // a targeted re-audit of three sets counts three sets, and writing that over a
@@ -292,6 +303,8 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         // and never its wording, so the row writer finds the same row after
         // a check is reworded or a measurement in the text moves.
         const at=path||"/";
+        // its own notes only: an instance does not inherit its main component's (Figma keeps a note on the layer it was written on)
+        notesAt(n,set,at);
         if(n.type==="GROUP") F.push({sev:"warning",rule:"structure",key:"structure|group|"+at,text:'"'+n.name+'" is a group, so it cannot hold auto layout, padding or a fill, and it resizes by scaling what it holds',
           advice:"Replace the group with a frame (Frame selection, \u2325\u2318G) and give the frame auto layout."});
         // figma-standard rule 34: a layer some sibling variant shows (a focus ring, a spinner) is variant-driven.
@@ -482,6 +495,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         const own=solid(n), surface=own&&own.color&&def(own.opacity,1)===1&&def(n.opacity,1)===1&&n.type!=="TEXT"?own.color:bg;
         for(const c of n.children||[]) shade(c,path+"/"+c.name,surface);
       };
+      if(set.type==="COMPONENT_SET") notesAt(set,set,"the component set");
       for(const v of vs){ curV=v.name;
         // Its disabled axis True, in any case ("true" happens), from the settings.
         curDisabled=!!(TOK.disabledAxis&&(v.name||"").split(",").some(x=>x.trim().toLowerCase()===(TOK.disabledAxis+"=true").toLowerCase()));
@@ -1158,6 +1172,18 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         text:TOK.sizeAxis+"="+o+" is "+x.h+"px here and "+others+", so components of one size do not line up side by side",
         advice:common!==null?"Make it "+common+"px, or record why this component differs.":"Agree one height for "+TOK.sizeAxis+"="+o+" and draw each component at it."}); }
   }
+  // A Dev Mode note copied from a sibling component (the same text on layers of two or more differently
+  // named components) shows one component's spec on another. One review per component per note, naming the
+  // others; which side owns it is the maintainer's call. Across the library only, as above.
+  if(all) for(const [k,e] of noteSeen){ if(e.by.size<2) continue;
+    let h=5381; for(let i=0;i<k.length;i++) h=((h*33)^k.charCodeAt(i))>>>0;
+    const quote=e.text.length>80?e.text.slice(0,79)+"\u2026":e.text;
+    for(const [name,w] of e.by){ const others=[...e.by.keys()].filter(x=>x!==name);
+      const paths=[...w.paths], on=paths[0]==="/"?"the variant frame":paths[0]==="the component set"?paths[0]:'"'+paths[0].replace(/^\//,"")+'"';
+      for(const id of w.ids){ const z=out.find(x=>x.id===id); if(!z) continue;
+        z.candidates.push({sev:"review",rule:"annotations",key:"annotations|copied|"+h.toString(36),
+          text:'The Dev Mode note "'+quote+'" on '+on+(paths.length>1?" and "+(paths.length-1)+" other layer"+(paths.length===2?"":"s"):"")+" is also on "+others.join(", ")+", so a developer reading one component is handed another's spec",
+          advice:"Keep the note on the component it describes and rewrite or remove it here, or record why "+(others.length===1?"both components share":"these components share")+" it."}); } } }
   let measures=null;
   if(skipped===0){
     const colls=file.collections;
