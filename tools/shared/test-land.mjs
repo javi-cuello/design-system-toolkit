@@ -188,7 +188,9 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
 
 // (n) a waiter whose branch another holder lands ends then, not when the lock comes free (2026-11-22: an hour after)
 { const D = wt('n7'); fs.writeFileSync(path.join(D, 'n7.txt'), 'n7\n'); git(D, 'add', '.'); git(D, 'commit', '-qm', 'n7');
-  const other = spawn(process.execPath, [path.join(HERE, 'lock.mjs'), '--run', 'another land', '--', 'sleep', '60'], { stdio: 'ignore', env: process.env, detached: true });
+  // (it holds the lock far longer than the case can take on a loaded machine, and is stopped below; 2026-11-30: a
+  // 60 s holder ended first under load, so the kill threw ESRCH and hid which assertion failed)
+  const other = spawn(process.execPath, [path.join(HERE, 'lock.mjs'), '--run', 'another land', '--', 'sleep', '600'], { stdio: 'ignore', env: process.env, detached: true });
   // wait on the lock itself (the holder note of earlier cases is still there)
   const held = () => spawnSync(process.execPath, [path.join(HERE, 'lock.mjs'), '--who'], { encoding: 'utf8', env: process.env }).stdout.includes('another land');
   for (let i = 0; i < 100 && !held(); i++) await new Promise((r) => setTimeout(r, 100));
@@ -199,7 +201,7 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
     fs.rmSync(path.join(q, 'worktree-n7'), { force: true });
     fs.writeFileSync(path.join(q, '.outcomes', `worktree-n7@${sha}`), JSON.stringify({ outcome: 'landed', at: Date.now() })); }, 1000);
   r = await quiet(() => land(D));
-  const alive = other.exitCode === null; process.kill(-other.pid); // its sleep too
+  const alive = other.exitCode === null; try { process.kill(-other.pid); } catch {} // its sleep too (gone already: said by `alive`)
   assert.equal(r.code, 0, r.out);
   assert.ok(alive, 'the other holder still held the lock');
   assert.ok(Date.now() - t0 < 10000, `ended within seconds of being landed: ${Date.now() - t0} ms`);
