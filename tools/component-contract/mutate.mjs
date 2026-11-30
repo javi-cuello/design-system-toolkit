@@ -300,19 +300,15 @@ export function mutateContract(c, kind, { rng: r, catalogue: cat, reaches = () =
     v.remove = [...new Set([...(v.remove || []), ...descendants(base, id)])];
     return { contract: out, at: `${id} hidden at ${JSON.stringify(v.when || {})}`, places: [{ el: id, subtree: true }] };
   }
-  // (alone, on whichever contract it is given; runMutations applies it to the side held, renameIdentity)
   if (kind === 'identity') return renameIdentity(c, r);
   throw new Error(`no mutation kind ${kind}`);
 }
 
-/* A design-side rename of an identity (the kind `identity`): the component's name, one prop's Figma name, or a placed
-   instance's key, picked by the seed among those the contract has. Unlike every other kind it changes the side held,
-   the design, not the side that came back: { contract (a copy), at, places, follow(reading, declared) }, or null. The
-   self legs' markup is generated from the design, and its module's label (to-markup's `export const figma`: the name,
-   the key, the props' design names) is what from-code reads those fields from (the reading's `declared`), so on those
-   legs a rename reaches the reading through the label: `follow` applies it to a reading on each field the reading
-   declares, and the compare then shows whether anything but the echo would catch a wrong identity. A project's code is
-   not generated from the design, so on the browser leg the reading keeps its name. */
+/* An identity renamed (the kind `identity`): the component's name, one prop's design name, or a placed instance's key,
+   picked by the seed among those the contract has, applied like every other kind to the side that came back: a reading
+   whose identity is not the design's. On the self legs that identity is what from-code reads off the module label
+   to-markup writes (`declared`), so a catch there proves the label is written and read back faithfully, no more.
+   { contract (a copy), at, places }, or null. */
 export function renameIdentity(c, r) {
   const props = Object.entries(c.props || {}).filter(([, q]) => q && q.only !== 'code').map(([k]) => k).sort();
   const keyed = [...elementsOf(c)].filter(([, e]) => e && e.kind === 'instance' && typeof e.key === 'string').map(([id]) => id).sort();
@@ -323,19 +319,16 @@ export function renameIdentity(c, r) {
   if (target === 'name') {
     const was = c.component, to = `${was} (renamed)`;
     out.component = to;
-    return { contract: out, at: `name: ${JSON.stringify(was)} → ${JSON.stringify(to)}`, places: [{ el: 'name', field: '' }],
-      follow: (x, declared = []) => (declared.includes('component-name') ? { ...copy(x), component: to } : x) };
+    return { contract: out, at: `name: ${JSON.stringify(was)} → ${JSON.stringify(to)}`, places: [{ el: 'name', field: '' }] };
   }
   if (target === 'prop') {
     const k = pick(r, props), was = c.props[k].figma || k, to = `${was} (renamed)`;
     out.props[k] = { ...out.props[k], figma: to };
-    return { contract: out, at: `props.${k}: design name ${JSON.stringify(was)} → ${JSON.stringify(to)}`, places: [{ el: 'props', field: '' }],
-      follow: (x, declared = []) => { if (!declared.includes('prop-names')) return x; const y = copy(x); for (const [j, q] of Object.entries(y.props || {})) if (q && (q.figma || j) === was) q.figma = to; return y; } };
+    return { contract: out, at: `props.${k}: design name ${JSON.stringify(was)} → ${JSON.stringify(to)}`, places: [{ el: 'props', field: '' }] };
   }
   const id = pick(r, keyed), was = elementsOf(c).get(id).key, to = `${was}-renamed`;
   for (const s of sites(out, id, ['key'])) s.put(to);
-  return { contract: out, at: `${id}.key: ${JSON.stringify(was)} → ${JSON.stringify(to)}`, places: [{ el: id, field: 'key' }],
-    follow: (x, declared = []) => { if (!declared.includes('placed-key')) return x; const y = copy(x); for (const e of [...Object.values(y.anatomy || {}), ...(y.variants || []).flatMap((v) => Object.values(v.add || {}))]) if (e && e.kind === 'instance' && e.key === was) e.key = to; return y; } };
+  return { contract: out, at: `${id}.key: ${JSON.stringify(was)} → ${JSON.stringify(to)}`, places: [{ el: id, field: 'key' }] };
 }
 
 /* ---- a stored figma.json (the drawing as the walk reads it) ---- */
@@ -538,8 +531,8 @@ export function runMutations(where, { sample = 10, seed = 1, legs = LEGS, kinds 
   const selfDir = path.join(home, 'round-trip', 'self', 'from-code');
   const inputs = {
     browser: (folder) => { const x = read(path.join(home, 'parity', 'from-code', `${folder}.json`)); return x && x.asFigma && { reading: x.asFigma }; },
-    self: (folder) => { const x = read(path.join(selfDir, `${folder}.json`)); return x && x.asFigma && { reading: x.asFigma, declared: x.declared || [] }; },
-    second: (folder) => { const a = read(path.join(selfDir, `${folder}.json`)), b = read(path.join(home, 'round-trip', 'self2', 'from-code', `${folder}.json`)); return a && a.asFigma && b && b.asFigma && { first: a.asFigma, reading: b.asFigma, declared: b.declared || [] }; },
+    self: (folder) => { const x = read(path.join(selfDir, `${folder}.json`)); return x && x.asFigma && { reading: x.asFigma }; },
+    second: (folder) => { const a = read(path.join(selfDir, `${folder}.json`)), b = read(path.join(home, 'round-trip', 'self2', 'from-code', `${folder}.json`)); return a && a.asFigma && b && b.asFigma && { first: a.asFigma, reading: b.asFigma }; },
     // (the library's own contract.json, as --verify holds the drawing to it, beside its figma.json)
     figma: (folder) => { const s = read(path.join(where.paths.components, folder, 'figma.json')), c = read(path.join(where.paths.components, folder, 'contract.json')); return s && c && { stored: s, held: c }; },
   };
@@ -562,21 +555,14 @@ export function runMutations(where, { sample = 10, seed = 1, legs = LEGS, kinds 
       } else {
         const opts = { mains, settings: settingsOf(folder), split: leg !== 'browser', contract, tokens, spec: read(path.join(where.paths.components, folder, 'figma.json')), ...(leg === 'second' && { ownSheet: false, pointerFrom: contract }) };
         const held = leg === 'second' ? { ...input.first, invalid: contract.invalid } : contract;
-        // (an identity renamed changes the side held: the design, or for the second leg the first reading; the official
-        // contract stays what is left to code is judged by, but on the self leg, where the renamed design is it)
-        compare = (reading, h = held) => compareContract(h, reading, h === held || leg === 'second' ? opts : { ...opts, contract: h });
+        compare = (reading) => compareContract(held, reading, opts);
         const reaches = reachesOf(held, input.reading);
-        // (a mutation that changes no combination compared is drawn again, up to four times, then said dropped)
+        // (a mutation that changes no combination compared is drawn again, up to four times, then said dropped; an identity
+        // is no combination's, so it is never dropped)
         side = input.reading;
         apply = (kind, rr) => {
-          if (kind === 'identity') {
-            const m = renameIdentity(held, rr);
-            if (!m) return null;
-            const followed = leg === 'browser' ? side : m.follow(side, input.declared);
-            return { held: m.contract, side: followed, at: `${m.at}${followed !== side ? ' (the label carries it to the reading)' : ''}`, places: m.places };
-          }
           let any = false;
-          for (let i = 0; i < 4; i++) { const m = mutateContract(side, kind, { rng: rr, catalogue: cat, reaches }); if (!m) break; any = true; if (reachesAny(side, m.contract, reaches.combos)) return { side: m.contract, at: m.at, places: m.places }; }
+          for (let i = 0; i < 4; i++) { const m = mutateContract(side, kind, { rng: rr, catalogue: cat, reaches }); if (!m) break; any = true; if (kind === 'identity' || reachesAny(side, m.contract, reaches.combos)) return { side: m.contract, at: m.at, places: m.places }; }
           return any ? 'dropped' : null;
         };
       }
@@ -587,7 +573,7 @@ export function runMutations(where, { sample = 10, seed = 1, legs = LEGS, kinds 
         try { m = apply(kind, rng(seed ^ hash(`${folder}\0${kind}`))); } catch (e) { out.push({ leg, folder, kind, outcome: 'error', why: `the mutation threw: ${e.message}` }); continue; }
         if (!m || m === 'dropped') { out.push({ leg, folder, kind, outcome: m || 'none' }); continue; }
         let now;
-        try { now = m.held ? compare(m.side, m.held) : compare(m.side); } catch (e) { out.push({ leg, folder, kind, at: m.at, outcome: 'error', why: `the compare threw: ${e.message}` }); continue; }
+        try { now = compare(m.side); } catch (e) { out.push({ leg, folder, kind, at: m.at, outcome: 'error', why: `the compare threw: ${e.message}` }); continue; }
         const outcome = caughtAt(base.rows, now.rows, m.places) ? 'caught' : caughtAt(base.left, now.left, m.places) ? 'left' : 'missed';
         out.push({ leg, folder, kind, at: m.at, outcome });
       }

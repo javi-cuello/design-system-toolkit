@@ -189,9 +189,9 @@ ok('(c) a contract held to itself is no row', lib.every(({ contract }) => compar
   ok('(h) a bound width steps to the next token, its binding with it', zv && zv.w === 32 && zv.bindings.w === 'Size/32', zv);
 }
 
-// (m) identity: a rename on the design side. The self legs' label carries it to the reading on each field the reading
-// declares, so the compare sees nothing there: the run says whether anything but the echo catches a wrong identity. A
-// project's code (the browser leg) keeps its name, and a field the reading does not declare keeps it too: both caught
+// (m) identity: a renamed name, prop design name or placed key, applied like every other kind to the side that came
+// back, never to the design as well (applied to both, no leg could catch it: 2026-11-30, a first cut did, and the self
+// leg's 3 of 30 measured nothing)
 {
   const c = { contract: 1, component: 'Chip', props: { size: { type: 'enum', values: ['sm', 'md'], default: 'sm', figma: 'Size' } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon', key: 'k1' } }, variants: [] };
   const seen = new Set();
@@ -200,9 +200,7 @@ ok('(c) a contract held to itself is no row', lib.every(({ contract }) => compar
     const kind = m.at.startsWith('name') ? 'name' : m.at.startsWith('props') ? 'prop' : 'key';
     if (seen.has(kind)) continue;
     seen.add(kind);
-    const base = compareContract(c, c).rows;
-    const kept = compareContract(m.contract, c).rows, echoed = compareContract(m.contract, m.follow(c, ['component-name', 'prop-names', 'placed-key'])).rows;
-    ok(`(m) identity ${kind}: a reading that keeps the old one is caught at its place; one the label carries it to is no row`, JSON.stringify(c) !== JSON.stringify(m.contract) && caughtAt(base, kept, m.places) && !caughtAt(base, echoed, m.places) && m.follow(c, []) === c, { at: m.at, kept: kept.map((r) => r.at), echoed: echoed.map((r) => r.at) });
+    ok(`(m) identity ${kind}: a reading with another identity is caught at its place`, JSON.stringify(c) !== JSON.stringify(m.contract) && caughtAt(compareContract(c, c).rows, compareContract(c, m.contract).rows, m.places), m.at);
   }
   ok('(m) identity: the name, a prop\'s design name and a placed key are each drawn by some seed', seen.size === 3, [...seen]);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mutate-id-'));
@@ -210,13 +208,9 @@ ok('(c) a contract held to itself is no row', lib.every(({ contract }) => compar
     const where = { projectDir: home, paths: { components: path.join(home, 'components'), tokens: path.join(SAMPLE, 'tokens.json') } };
     fs.mkdirSync(path.join(home, 'components', 'chip'), { recursive: true }); fs.writeFileSync(path.join(home, 'components', 'chip', 'contract.json'), JSON.stringify(c));
     for (const d of ['round-trip/self/from-code', 'parity/from-code']) fs.mkdirSync(path.join(home, d), { recursive: true });
-    fs.writeFileSync(path.join(home, 'round-trip', 'self', 'from-code', 'chip.json'), JSON.stringify({ asFigma: c, declared: ['component-name', 'placed-key', 'prop-names'] }));
-    fs.writeFileSync(path.join(home, 'parity', 'from-code', 'chip.json'), JSON.stringify({ asFigma: c, declared: ['component-name', 'placed-key', 'prop-names'] }));
+    for (const f of ['round-trip/self/from-code/chip.json', 'parity/from-code/chip.json']) fs.writeFileSync(path.join(home, f), JSON.stringify({ asFigma: c, declared: ['component-name', 'placed-key', 'prop-names'] }));
     const r = runMutations(where, { sample: 1, seed: 1, legs: ['browser', 'self'], kinds: ['identity'] });
-    const at = (leg) => r.find((x) => x.leg === leg && x.kind === 'identity');
-    ok('(m) the run renames on the design side: the self leg, whose label echoes it, passes it unseen; the browser leg catches it', at('self').outcome === 'missed' && /the label carries it/.test(at('self').at) && at('browser').outcome === 'caught' && !/the label/.test(at('browser').at), r);
-    fs.writeFileSync(path.join(home, 'round-trip', 'self', 'from-code', 'chip.json'), JSON.stringify({ asFigma: c, declared: [] }));
-    ok('(m) a self reading that declares nothing keeps the old identity: caught', runMutations(where, { sample: 1, seed: 1, legs: ['self'], kinds: ['identity'] }).find((x) => x.kind === 'identity').outcome === 'caught');
+    ok('(m) the run applies it to the reading alone, on every leg, the design held unchanged: caught, never dropped as reaching no combination', ['browser', 'self'].every((leg) => (r.find((x) => x.leg === leg && x.kind === 'identity') || {}).outcome === 'caught'), r);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
 
