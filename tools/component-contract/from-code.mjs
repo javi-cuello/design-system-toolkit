@@ -945,6 +945,16 @@ export function heldBy(token, vars, table, kept, slugs = null) {
   return cols.find((c) => { const r = tokenProperty(token, c, kept, slugs); return !!r.css && (vars || []).includes(r.css); }) || null;
 }
 
+/* What tok keeps of a token read for a part's field (`field`, `<id>.<field>`, as tok is asked for it): [field, token,
+   collection] where heldBy names one, else null; and heldOn, which gives part `id` (its reading `x`) the collections
+   read for its own fields, of the tokens it still says, as its `collections`. */
+export const heldRead = (field, token, vars, table, kept, slugs = null) => { const c = heldBy(token, vars, table, kept, slugs); return c ? [field, token, c] : null; };
+export function heldOn(id, x, heldAt) {
+  const held = heldAt.filter(([at, t]) => at.startsWith(`${id}.`) && Object.entries(x).some(([k, v]) => k !== 'collections' && JSON.stringify(v).includes(JSON.stringify(t))));
+  if (held.length) x.collections = { ...(x.collections || {}), ...Object.fromEntries(held.map(([, t, c]) => [t, c])) };
+  return x;
+}
+
 /* Whether a custom property is a token's: the name the toolkit's own code
    gives it (tools/tokens/names.mjs cssName), or one that ends in the token's
    words, whole (`--ds-color-background-primary` for Color/Background/Primary; never `--xprimary` for Primary). */
@@ -3369,7 +3379,8 @@ async function main() {
     const room = typeof fr.width === 'number' ? fr.width : fr.width === 'fill' && fr.canvas && typeof fr.canvas.width === 'number' ? fr.canvas.width : null;
     if (room) notes.push(`read in a room ${room} wide, the width Figma draws the component at`);
     const { ownStyling, ownInsides, normalForm, byComponentName, placedAs, placedMatch, wholeHosts } = req('./derive.cjs');
-    const mainOf = byComponentName([...official.values()]);
+    // (holding a placed instance to the library's token build, as derive does: derive's writtenOf over its prefixedTokens)
+    const mainOf = byComponentName([...official.values()], { written: req('./derive.cjs').writtenOf((settings && settings.prefixedTokens) || []) });
     // the instances the design keeps whole (one hides a layer no prop shows): there it keeps layers equal to its component's,
     // which a partial cut would drop (derive's wholeHosts, the one roundTrip fills by)
     const wholeIn = wholeHosts(figmaContract, mainOf);
@@ -4021,6 +4032,8 @@ async function main() {
       // (`guess` false: only a token the code's own var names, never one found by value: a box 320 wide is no token)
       const tok = async (kind, v, at, css = [], from = null, guess = true) => {
         let r = null;
+        // (the part's field it is read for, `<id>.<field>`: the css loop below names its own `at`, a selector)
+        const field = at;
         // (`from`: the part whose css says it, or the selector of its box where that is not the part's own element)
         const el = from || at.slice(0, at.lastIndexOf('.'));
         // (`background:base`: the colour layer at the bottom of a layered background, the last of its layers, written
@@ -4032,7 +4045,7 @@ async function main() {
         const dirs = new Map();
         const rtlOf = async (at) => { if (!dirs.has(at)) dirs.set(at, await call(L.tab, ([q]) => { const n = document.querySelector(q); return !!n && getComputedStyle(n).direction === 'rtl'; }, [at])); return dirs.get(at); };
         const varsOf = async (at, p) => (shorthandOf(p) ? authoredSideVars(L.tab, at, p, await rtlOf(at), styles) : authoredVars(L.tab, at, p, styles));
-        for (const p of css) { const [prop, part] = p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const vars = part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? ((insetStrokeVars(await authoredValue(L.tab, at, prop, styles), { outside: /-out$/.test(part) }) || {})[part.replace(/-out$/, '')] || []) : await varsOf(at, p); if (vars.length) { const got = designTokenFor(kind, v, table, under, judge, offered, vars), col = (table.find((t) => t[0] === got.token) || [])[3] || ''; if (got.token && vars.some((x) => x === cssName(col, got.token) || writtenAs(x, got.token, col))) { r = got; const c = heldBy(got.token, vars, table, prefixed, (settings && settings.collectionSlugs) || null); if (c) heldAt.push([at, got.token, c]); break; } } }
+        for (const p of css) { const [prop, part] = p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const vars = part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? ((insetStrokeVars(await authoredValue(L.tab, at, prop, styles), { outside: /-out$/.test(part) }) || {})[part.replace(/-out$/, '')] || []) : await varsOf(at, p); if (vars.length) { const got = designTokenFor(kind, v, table, under, judge, offered, vars), col = (table.find((t) => t[0] === got.token) || [])[3] || ''; if (got.token && vars.some((x) => x === cssName(col, got.token) || writtenAs(x, got.token, col))) { r = got; const h = heldRead(field, got.token, vars, table, prefixed, (settings && settings.collectionSlugs) || null); if (h) heldAt.push(h); break; } } }
         // (the toolkit's own rendering names every token it draws with, var() for var(): a value it wrote raw is the design's
         // raw value, never a token guessed by value, which a project's compiled code may need)
         // (unless nothing was offered to name a var by: a focus ring's corner, which to-code writes as a calc() of one)
@@ -4276,8 +4289,7 @@ async function main() {
         // (two props holding the same words, a value's and a suffix's "Label": the one the design has set this layer first)
         if (x.kind === 'text') { const k = boundText(x.content, id, props, args, figmaContract, joinedProps); if (k && figmaContract && k !== boundText(x.content, id, props, args, null, joinedProps)) A.add('design-bound-text', `anatomy.${id}.content`); if (k) x.content = `{${k}}`; }
         // (and the collections its tokens were read from, where the build writes them per collection: heldBy)
-        const held = heldAt.filter(([at, t]) => at.startsWith(`${id}.`) && Object.values(x).some((v) => JSON.stringify(v).includes(JSON.stringify(t))));
-        if (held.length) x.collections = { ...(x.collections || {}), ...Object.fromEntries(held.map(([, t, c]) => [t, c])) };
+        heldOn(id, x, heldAt);
         anatomy[id] = x;
       }
       // (as the design's own ring layer where it draws one: ringKeyOf)
@@ -4318,7 +4330,7 @@ async function main() {
         const { M } = placedAs(anatomy, hid, hm, mainOf), match = placedMatch(M, inner);
         for (const [rel, e] of Object.entries(inner)) if (match[rel] && M[match[rel]].kind === e.kind) A.take('placed-main-token', { anatomy: { [`${hid}/${rel}`]: e } }, () => zeroTokens(e, M[match[rel]], L.value, { fill: true }));
       }
-      readCleared(anatomy, mainOf, L.value); normalForm(anatomy); colourKept(A, anatomy, mainOf, { partial: true, whole: wholeIn, coloured: colouredOf, reading: true, written: req('./derive.cjs').writtenOf((settings && settings.prefixedTokens) || []) });
+      readCleared(anatomy, mainOf, L.value); normalForm(anatomy); colourKept(A, anatomy, mainOf, { partial: true, whole: wholeIn, coloured: colouredOf, reading: true });
       Object.defineProperty(anatomy, 'drawn', { value: drawn });
       return anatomy;
     };

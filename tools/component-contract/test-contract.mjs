@@ -1416,6 +1416,13 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // (and derive takes the build's names from its options, as deriveOptions gives them)
   const spec = (cols) => ({ name: 'Host', props: {}, variants: [{ name: 'Host', type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'Dialog', type: 'INSTANCE', instanceOf: 'Dialog', fills: ['surface/overlay'], collections: cols }] }] });
   const hostOver = (prefixedTokens) => (derive(spec({ 'surface/overlay': 'New color' }), ['Dialog'], { mains: byComponentName([held]), ...(prefixedTokens && { prefixedTokens }) }).anatomy.dialog || {}).background;
+  // (mains that carry the library's build, byComponentName's `written`, hold every helper handed them to it, outside
+  // derive too: ownStyling and ownInsides here, placedAs and wholeIn through them)
+  const carried = byComponentName([held], { written: perCol });
+  ok('…mains that carry the library\'s build hold any reading handed them to it, outside derive as within',
+    ownStyling({ d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', collections: { 'surface/overlay': 'New color' } } }, carried).d.background === 'surface/overlay'
+    && (() => { const a = { d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', collections: { 'surface/overlay': 'New color' } } }; ownInsides(a, carried); return a.d.background === 'surface/overlay'; })()
+    && (() => { const a = { d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', collections: { 'surface/overlay': 'New color' } } }; ownInsides(a, byComponentName([held])); return a.d.background === undefined; })());
   ok('…derive holds a reading to the build its options name (prefixedTokens), and to none without',
     hostOver(['color\0surface.overlay', 'new-color\0surface.overlay']) === 'surface/overlay' && hostOver(null) === undefined);
 }

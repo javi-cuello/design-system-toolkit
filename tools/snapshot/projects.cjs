@@ -1018,6 +1018,9 @@ function saidOnce(line) { if (!SAID.has(line)) { SAID.add(line); console.warn(li
 const houseSaid = (what) => saidOnce(`settings: ${what}, so the house's settings are taken; route it in the context document's snapshot-routing and audit-settings`);
 /** A layout's stored DTCG files, the token build's input (`dtcg/` beside its tokens.json), or null. */
 const dtcgOf = (paths) => (paths && paths.tokens ? path.join(path.dirname(paths.tokens), 'dtcg') : null);
+/** The names the token build writes per collection, from a layout's stored DTCG files (`dtcg`, dtcgOf): the build's own
+ *  keys (tools/tokens/names.mjs prefixedIn), sorted; empty with no files. Read here alone, for every reader. */
+const prefixedOf = (dtcg) => (dtcg && fs.existsSync(dtcg) ? [...require('../tokens/names.mjs').prefixedIn(dtcg)].sort() : []);
 function deriveOptions(ctx, fileKey, tokens = null, dtcg = null) {
   const lib = (((ctx && ctx.libraries) || {})[fileKey]);
   if (ctx && !lib) houseSaid(`${fileKey ? `library ${fileKey}` : 'a component the store index does not hold'} has no components library in ${ctx.file}`);
@@ -1028,7 +1031,7 @@ function deriveOptions(ctx, fileKey, tokens = null, dtcg = null) {
   // (and the library's settings whole, `settings`, which derive records for its contract: recordSettings)
   // (and the names the token build writes per collection, `prefixedTokens` (tools/tokens/names.mjs prefixedIn): only
   // there is a placed instance's binding from another collection than its component's an override code carries)
-  const prefixed = dtcg && fs.existsSync(dtcg) ? [...require('../tokens/names.mjs').prefixedIn(dtcg)].sort() : [];
+  const prefixed = prefixedOf(dtcg);
   return Object.fromEntries([['stateAxis', t.stateAxis], ['pointerStates', t.pointerStates], ['modeAxes', axes.length ? axes : undefined], ['settings', lib ? t : undefined], ['prefixedTokens', prefixed.length ? prefixed : undefined]].filter(([, v]) => v !== undefined));
 }
 /** A layout's stored tokens file, or null. */
@@ -1054,7 +1057,7 @@ function deriveOptionsFor(componentsDir, projectsDir) {
     let tokens = null;
     try { tokens = JSON.parse(fs.readFileSync(path.join(componentsDir, '..', 'tokens.json'), 'utf8')); } catch { /* none */ }
     const axes = tokens ? require('../tokens/modes.cjs').axesOfTokens(tokens) : [];
-    const dtcg = path.join(componentsDir, '..', 'dtcg'), prefixed = fs.existsSync(dtcg) ? [...require('../tokens/names.mjs').prefixedIn(dtcg)].sort() : [];
+    const prefixed = prefixedOf(dtcgOf({ tokens: path.join(componentsDir, '..', 'tokens.json') }));
     const base = { ...(axes.length && { modeAxes: axes }), ...(prefixed.length && { prefixedTokens: prefixed }) };
     let mains = null;
     return () => ({ ...base, mains: (mains = mains || mainsIn(componentsDir, () => base)) });
@@ -1137,7 +1140,7 @@ function librarySettingsFor(componentsDir, projectsDir) {
   // (and the names the token build writes with their collection, `prefixedTokens` (tools/tokens/names.mjs prefixedIn):
   // a binding to one is named by the collection its contract records; only where there are any, so no other
   // project's settings move)
-  const prefixedTokens = of && of.dtcg ? [...require('../tokens/names.mjs').prefixedIn(of.dtcg)].sort() : [];
+  const prefixedTokens = of ? prefixedOf(of.dtcg) : [];
   // (with each collection the build numbered, `collectionSlugs` (names.mjs slugsOf), so a binding's recorded collection
   // is named as the build named it)
   let collectionSlugs = {};
@@ -1269,7 +1272,7 @@ function auditRecords(where) {
   return list.map((l, i) => ({ ...l, path: single && i === 0 ? legacy : path.join(where.audit, `${l.key}.json`) }));
 }
 
-module.exports = { dtcgOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under };
+module.exports = { dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes    → <label><TAB><home>

@@ -1064,6 +1064,25 @@ test('a store no project registers is re-derived as the store wrote it: its inst
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('a delivery derives under the token build stored beside it, as a re-derive does: another collection\'s binding the build writes per collection is kept', async () => {
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url);
+  const store = req('./store.cjs'), { checkSpecs } = req('./check-specs.cjs'), { dtcgOf } = req('./projects.cjs');
+  const { writeDtcg } = await import('../tokens/from-snapshot.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'held-'));
+  const P = store.paths(dir);
+  // (two collections hold one name at other values: the build writes it per collection)
+  const collections = { Color: { modes: ['Light'], values: { Light: { 'surface/overlay': '#ffffff' } }, alias: {} }, 'New color': { modes: ['Light'], values: { Light: { 'surface/overlay': '#000000' } }, alias: {} } };
+  writeDtcg({ collections }, dtcgOf(P));
+  const dialog = { name: 'Dialog', id: '1:1', page: 'A', props: {}, variants: [{ name: 'Dialog', type: 'COMPONENT', w: 10, h: 10, fills: ['surface/overlay'], collections: { 'surface/overlay': 'Color' } }] };
+  const host = { name: 'Host', id: '2:2', page: 'A', props: {}, variants: [{ name: 'Host', type: 'COMPONENT', w: 20, h: 20, layout: 'VERTICAL', children: [{ name: 'Dialog', type: 'INSTANCE', instanceOf: 'Dialog', w: 10, h: 10, fills: ['surface/overlay'], collections: { 'surface/overlay': 'New color' } }] }] };
+  store.writeLibrary(lib('L', { tokens: { collections }, components: [dialog, host] }), P);
+  const stored = JSON.parse(fs.readFileSync(path.join(P.components, 'host', 'contract.json'), 'utf8'));
+  assert.equal((stored.anatomy.dialog || {}).background, 'surface/overlay', 'the placed dialog\'s fill from the other collection is its own override');
+  assert.deepEqual(checkSpecs(P.components).bad, [], 'and a re-derive from the store, and its self-check, make the same contract');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('tokens: a same-named collection or style from another source is warned of, never one from this file under another identity', async () => {
   const { createRequire } = await import('node:module');
   const store = createRequire(import.meta.url)('./store.cjs');

@@ -49,7 +49,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 import * as gates from './gates.mjs';
 import { samePath } from '../shared/real-path.mjs';
 import { variantValues } from '../shared/names.js';
-import { prefixedIn, slugsOf } from '../tokens/names.mjs';
+import { slugsOf } from '../tokens/names.mjs';
 
 /* The command line, closed: a flag nobody reads is refused, because
    `--acept` ran an unscoped full run and accepted nothing, in silence. */
@@ -160,7 +160,7 @@ const mapped = new Set(), drawn = new Set();
    rather than guessed from its name (adapt.mjs, propType). */
 const propTypes = new Map([...project.library].map(([name, spec]) => [name, spec.props || {}]));
 // the names the token build writes with their collection, from the DTCG files it stores beside the snapshot
-const prefixed = project.paths && project.paths.tokens ? prefixedIn(path.join(path.dirname(project.paths.tokens), 'dtcg')) : null;
+const prefixed = project.paths && project.paths.tokens ? (({ prefixedOf, dtcgOf }) => new Set(prefixedOf(dtcgOf(project.paths))))(createRequire(import.meta.url)('../snapshot/projects.cjs')) : null;
 const slugs = slugsOf(project.snapshot);
 for (const t of targets) {
   const m = t.mapping;

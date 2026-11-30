@@ -73,7 +73,7 @@ export function officials(where) {
   const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
   const settingsOf = where && where.paths && where.paths.components ? P.librarySettingsFor(where.paths.components) : null;
   const recorded = (o, folder) => (o && folder && settingsOf ? P.recordSettings(o, settingsOf(folder)) : o);
-  return { source, dir, fileOf, of: (c, folder = null) => { const o = spelt(of(c)); return recorded(o && c && o !== c ? { ...o, figma: c.figma } : o, folder); }, all };
+  return { source, dir, fileOf, settingsOf, of: (c, folder = null) => { const o = spelt(of(c)); return recorded(o && c && o !== c ? { ...o, figma: c.figma } : o, folder); }, all };
 }
 
 /* Figma's readings, one per component folder that has one. */
@@ -97,12 +97,14 @@ export function inOneSpelling(c) {
 }
 
 export function contracts(where) {
-  const { of, source } = officials(where);
+  const { of, source, settingsOf } = officials(where);
   const out = readings(where).map((r) => ({ folder: r.folder, contract: of(r.contract, r.folder) }));
   // a contract stored by hand is held to the rest as derive holds a reading: a placed instance's own styling is its component's
   if (source === 'contract') {
-    const { ownStyling, byComponentName } = createRequire(import.meta.url)('./derive.cjs');
-    const mainOf = byComponentName(out.map((x) => x.contract));
+    const { ownStyling, byComponentName, writtenOf } = createRequire(import.meta.url)('./derive.cjs');
+    // (under the library's token build, as derive holds a reading: the names it writes per collection, its settings')
+    const prefixed = [...new Set(out.flatMap((x) => ((settingsOf && settingsOf(x.folder)) || {}).prefixedTokens || []))].sort();
+    const mainOf = byComponentName(out.map((x) => x.contract), { written: writtenOf(prefixed) });
     // a base instance a variant sets anything on (its props, a radius) is left whole: held to its component at the base's
     // props alone, a value equal there and not under the variant's would be lost (derive cuts per combination instead)
     for (const x of out) {

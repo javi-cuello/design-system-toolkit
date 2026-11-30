@@ -68,7 +68,7 @@ export async function tokenBuild(repo, { check = false, quiet = false } = {}) {
 
   // built beside first, then compared (--check) or written in place: a refused build writes nothing, where it once
   // left new DTCG files over the stylesheets they no longer built
-  const STORED = join(dirname(P.tokens), 'dtcg');
+  const STORED = require_('../snapshot/projects.cjs').dtcgOf(P);
   const dtcg = mkdtempSync(join(tmpdir(), 'dtcg-'));
   const tree = (root) => {
     const found = new Map();

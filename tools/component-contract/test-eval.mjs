@@ -941,6 +941,11 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const a = figmaInputs(where);
   fs.writeFileSync(path.join(comps, 'figma.json'), JSON.stringify({ name: 'Tag', w: 12 }));
   const b = figmaInputs(where);
+  // (a token build whose names per collection changed moves the settings' hash: what a read-back keeps of a placed
+  // instance's binding from another collection hangs on them; a library with none hashes as before)
+  { const at = (prefixedTokens) => figmaInputs(where, [], undefined, () => ({ ...(prefixedTokens && { prefixedTokens }) })).tag.settings;
+    ok('figmaInputs: the names the token build writes per collection move the settings\' hash; none, as before',
+      at(['color\0a.b']) !== at(['color\0a.c']) && at(null) === at(undefined) && at(null) === figmaInputs(where, [], undefined, () => ({})).tag.settings); }
   ok('figmaInputs: the spec, the walk\'s version and the code, each its own hash; a spec that moved moves only its own',
     /^[0-9a-f]{40}$/.test(a.tag.spec) && /^[0-9a-f]{40}$/.test(a.tag.code) && typeof a.tag.walk === 'string' && a.tag.walk.length > 0 && a.tag.spec !== b.tag.spec && a.tag.code === b.tag.code && a.tag.walk === b.tag.walk);
   // the drawing and its geometry read the whole store (the tokens, every component's figma.json, the index): `store`

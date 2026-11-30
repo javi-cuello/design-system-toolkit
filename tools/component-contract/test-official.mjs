@@ -58,6 +58,20 @@ try {
   ok('switching back is refused while Figma is behind, naming what would be lost', refused.refused && /Badge/.test(refused.said) && fs.existsSync(o.dir));
   switchTo('acme', 'figma', { confirm: true });
   ok('confirmed, it drops the official files and the setting', !fs.existsSync(o.dir) && !/"source"/.test(fs.readFileSync(doc, 'utf8')) && officials(where()).source === 'figma');
+
+  // a contract stored by hand is held to its component under the library's token build, as derive holds a reading: a
+  // placed instance's fill from another collection the build writes per collection stays its own
+  const KEY3 = 'c'.repeat(40), KEY4 = 'd'.repeat(40);
+  put('dialog', { contract: 1, component: 'Dialog', figma: { name: 'Dialog', key: KEY3, id: '3:3' }, props: {}, anatomy: { root: { kind: 'container', background: 'surface/overlay', collections: { 'surface/overlay': 'Color' } } }, variants: [] });
+  put('host', { contract: 1, component: 'Host', figma: { name: 'Host', key: KEY4, id: '4:4' }, props: {}, anatomy: { root: { kind: 'container' }, dialog: { kind: 'instance', parent: 'root', component: 'Dialog', background: 'surface/overlay', collections: { 'surface/overlay': 'New color' } } }, variants: [] });
+  switchTo('acme', 'contract');
+  const hostFill = () => contracts(where()).find((x) => x.folder === 'host').contract.anatomy.dialog.background;
+  const unbuilt = hostFill();
+  const { writeDtcg } = await import('../tokens/from-snapshot.mjs');
+  writeDtcg({ collections: { Color: { modes: ['Light'], values: { Light: { 'surface/overlay': '#ffffff' } }, alias: {} }, 'New color': { modes: ['Light'], values: { Light: { 'surface/overlay': '#000000' } }, alias: {} } } },
+    createRequire(import.meta.url)('../snapshot/projects.cjs').dtcgOf(where().paths));
+  ok('a contract stored by hand holds a placed instance\'s fill from another collection under the library\'s build: kept where it writes the name per collection, the component\'s with none',
+    hostFill() === 'surface/overlay' && unbuilt === undefined);
 } finally {
   if (before === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = before;
   fs.rmSync(root, { recursive: true, force: true });

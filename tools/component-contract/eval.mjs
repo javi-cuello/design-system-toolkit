@@ -1046,8 +1046,9 @@ export function figmaInputs(where, only = [], settings = drawSettings(), deriveO
   const store = s.digest('hex');
   // (and the project's settings the drawing takes, to-figma's drawSettings, with the state axis and pointer states its
   // read-back is derived under, its own library's (deriveOptionsFor, as to-figma --verify derives it); its mode axes
-  // come from the tokens, in the store's hash)
-  const set = (f) => { const o = deriveOf(f) || {}; return sha(JSON.stringify([settings, o.stateAxis ?? null, o.pointerStates ?? null])); };
+  // come from the tokens, in the store's hash; and the names the token build writes per collection, which decide what a
+  // placed instance's binding from another collection keeps: a build that changes them moves the read-back)
+  const set = (f) => { const o = deriveOf(f) || {}; return sha(JSON.stringify([settings, o.stateAxis ?? null, o.pointerStates ?? null, ...(o.prefixedTokens ? [o.prefixedTokens] : [])])); };
   return Object.fromEntries(folders.filter((f) => !only.length || only.includes(f)).map((f) => [f, { spec: spec(f), store, walk, code, settings: set(f) }]));
 }
 

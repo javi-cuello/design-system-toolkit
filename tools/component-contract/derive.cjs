@@ -809,9 +809,14 @@ const sorted = (v) => JSON.stringify(v, (_, w) => (w && typeof w === 'object' &&
 // prefixedIn): set for one derive, which is synchronous, so one library's never reaches another's; null where no build is
 // known, every name then one token
 let WRITTEN = null;
+// (fn run under a build's names, `prefixed`: derive's and selfCheck's, each a whole synchronous run)
+const underBuild = (prefixed, fn) => { const was = WRITTEN; WRITTEN = writtenOf(prefixed); try { return fn(); } finally { WRITTEN = was; } };
 const writtenOf = (prefixed) => { if (!prefixed || !prefixed.length) return null; const { perCollection } = require('../tokens/names.mjs'), kept = new Set(prefixed); return (n) => perCollection(n, kept); };
 // one rule for every reading of a contract: derive's (Figma), from-code's (code)
-function ownStyling(anatomy, mains, written = WRITTEN) {
+// (a library's mains carry its build, `mains.written` (byComponentName's `written`), so every helper handed them, a
+// reading's placedAs and wholeIn as much as derive's, holds an instance to one rule; else the derive under way's)
+const writtenBy = (mains) => (mains && mains.written) || WRITTEN;
+function ownStyling(anatomy, mains, written = writtenBy(mains)) {
   for (const e of Object.values(anatomy)) {
     const m = e && e.kind === 'instance' && e.component && mains(e.component, e.key);
     if (!m) continue;
@@ -1017,7 +1022,7 @@ function strokeForm(e, reading) {
   if (e.kind === 'graphic' && (e.width === 0 || e.height === 0) && b.align === 'center') delete b.align;
   return { ...e, border: b };
 }
-function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, found = null, written = WRITTEN } = {}) {
+function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, found = null, written = writtenBy(mains) } = {}) {
   ownStyling(anatomy, mains, written);
   // (a nested instance an outer instance's turn kept as drawing another style, stroke, fill or effect than that
   // instance's component draws there: an inner instance's component drawing it alike does not make it that one's, as
@@ -1335,7 +1340,7 @@ function atProps(m, withProps = {}) {
    to its stored spec. */
 /* A library's components by name, as every reader looks one up: its whole name in any case, and none where two share
    a name (a web and a mobile Button). `contracts` is a list of contracts. */
-function byComponentName(contracts) {
+function byComponentName(contracts, { written = null } = {}) {
   const low = (x) => String(x).toLowerCase(), count = {};
   for (const c of contracts) count[low(c.component)] = (count[low(c.component)] || 0) + 1;
   const by = new Map(contracts.filter((c) => count[low(c.component)] === 1).map((c) => [low(c.component), c]));
@@ -1344,6 +1349,9 @@ function byComponentName(contracts) {
   const found = (name, key = null) => (key && byKey.get(key)) || [by.get(low(name)) || null].filter((c) => c && keyMatches(c.figma && c.figma.key, key))[0] || null;
   // whether the snapshot recorded what props drive (its links, plugin 0.50.0 on): some text or swap of the library says so
   found.linked = contracts.some((c) => Object.values(c.props || {}).some((q) => (q.sets || []).length || (q.swaps || []).length));
+  // (and the library's token build, the names it writes per collection, as a test (writtenOf): ownStyling's rule for a
+  // binding from another collection, wherever these mains are handed)
+  if (written) found.written = written;
   return found;
 }
 function mainsFrom(specs, known = [], optionsOf = () => ({})) {
@@ -1377,15 +1385,13 @@ function derive(stored, known = [], options = {}) {
   // rule for the contract, the code and the drawing): found on the contract said without the swap, then said again
   // (each read under its library's settings, where deriveOptions gives them: projects.cjs recordSettings)
   const recorded = (c) => (options.settings ? require('../snapshot/projects.cjs').recordSettings(c, options.settings) : c);
-  const was = WRITTEN;
-  WRITTEN = writtenOf(options.prefixedTokens);
-  try {
+  return underBuild(options.prefixedTokens, () => {
     const first = recorded(deriveWith(stored, known, options, null));
     const turned = turnedOf(first);
     const out = turned.size ? recorded(deriveWith(stored, known, options, turned)) : first;
     if (!options.mains) RAW.add(out);
     return out;
-  } finally { WRITTEN = was; }
+  });
 }
 const turnedOf = (contract) => require('./to-code.mjs').turnedParts(contract);
 function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, modeAxes = [] } = {}, turned = null) {
@@ -1537,6 +1543,9 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
 /* Every stored variant, rebuilt from the contract and compared with the
    anatomy the snapshot draws: [] when the contract carries all of it. */
 function selfCheck(stored, contract, known = [], options = {}) {
+  return underBuild(options.prefixedTokens, () => selfChecked(stored, contract, known, options));
+}
+function selfChecked(stored, contract, known, options) {
   contract = contract || derive(stored, known, options);
   const { spec, trees, characters } = read(stored);
   const figmaProps = spec.props || {};

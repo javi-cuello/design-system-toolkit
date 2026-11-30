@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { heldBy, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf } from './from-code.mjs';
+import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -146,7 +146,21 @@ ok('the token the code wrote wins over the field\'s guess, where it holds the va
   ok('…and it reads back the collection it was written from, as the walk records it; a name the build writes once says none',
     heldBy('border/default', [prop('Legacy')], tt, kept, slugsOf(t)) === 'Legacy' && heldBy('border/default', [prop('Theme')], keyed, kept, slugsOf(t)) === 'Theme'
     && heldBy('border/default', ['--border-default'], tt, kept, slugsOf(t)) === null && heldBy('border/default', [prop('Theme')], tt, new Set(), slugsOf(t)) === null
-    && keyed.every((r) => typeof r[3] === 'string')); }
+    && keyed.every((r) => typeof r[3] === 'string'));
+  // (end to end, as the reading runs it: tok's record for a part's field, `<id>.<field>`, given to the part, then held to
+  // its component as derive holds the design, under the library's build that the mains carry: the override kept)
+  { const fs = await import('node:fs'), src = fs.readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+    const { ownStyling, byComponentName, writtenOf } = createRequire(import.meta.url)('./derive.cjs');
+    const main = { component: 'Dialog', anatomy: { root: { kind: 'container', background: 'border/default', collections: { 'border/default': 'Theme' } } }, variants: [], props: {} };
+    const read = (heldAt, written) => { const x = heldOn('dlg', { kind: 'instance', component: 'Dialog', background: 'border/default' }, heldAt); return ownStyling({ dlg: x }, byComponentName([main], { written })).dlg; };
+    const rec = heldRead('dlg.background', 'border/default', [prop('Legacy')], tt, kept, slugsOf(t)), build = writtenOf([...kept]);
+    ok('a reading gives a part the collection its token was read from, and holds it to its component under the library\'s build: another collection\'s fill is kept, as derive keeps it',
+      read([rec], build).background === 'border/default' && read([rec], build).collections['border/default'] === 'Legacy'
+      && read([heldRead('dlg.background', 'border/default', [prop('Theme')], tt, kept, slugsOf(t))], build).background === undefined
+      && read([rec], null).background === undefined);
+    ok('…recorded by the part\'s field it was read for, never the selector the css was read at',
+      read([['[data-contract-id="dlg"]', 'border/default', 'Legacy']], build).collections === undefined
+      && /const field = at;/.test(src) && /heldRead\(field, got\.token/.test(src)); } }
 { const raw = [{ id: 'root', kind: 'container' }, { id: 'pin', kind: 'instance', parent: 'root' }, { id: 'mark', kind: 'graphic', parent: 'pin' },
     { id: 'box', kind: 'container', parent: 'pin', layout: { direction: 'row' } }, { id: 'dot', kind: 'graphic', parent: 'box' }, { id: 'free', kind: 'graphic', parent: 'root' }];
   ok('a part inside a placed component, in a box with no auto layout, has no place read (the design writes none); in flow or outside one, it does',
