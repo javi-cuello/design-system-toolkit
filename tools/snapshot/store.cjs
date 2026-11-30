@@ -722,16 +722,24 @@ function gradeOf(changes) {
  *   0.102.0  a rotation the walk's rounding reads as none, and its visual box (the earlier walk recorded `rotation: 0`):
  *            taken out of the earlier spec; and a component set's auto layout beside its size: out of the later spec.
  * Gated on the earlier side's release (olderThan, never where both sides share one): per component the release of the
- * file it came from where the snapshot's index says which (`before.index`), else the oldest of its files'.
+ * file it came from where the snapshot's index says which (`index`), else the oldest of its files', and only where the
+ * later side's is at or past the release (arrivedFor).
  * Returns the two spec maps, each component touched in its full form (resolved) on both sides, so the two compare. */
 const OWN_ONLY = ['componentProperties', 'name', 'visible'];
 const SET_SIZE = ['w', 'h'];
-const olderFor = (known, before, folder, v) => {
-  if (known === ALL) return false;
-  const m = (before && before.tokens && before.tokens._meta) || {};
-  const file = before && before.index && before.index.components && (before.index.components[folder] || {}).file;
+// (the release that walked one component's file on one side: its own file's stamp where that side's index names the file,
+// else the oldest stamp of the side's files; null where none is stamped)
+const releaseFor = (side, folder) => {
+  const m = (side && side.tokens && side.tokens._meta) || {};
+  const file = side && side.index && side.index.components && (side.index.components[folder] || {}).file;
   const own = file && m.sources && m.sources[file] && m.sources[file].plugin;
-  return own ? versionLess(own, v) : olderThan(known, v);
+  return own || oldestOf(side);
+};
+// (a step holds where the earlier side's walk is older than the release that began recording it and the later side's
+// is not: between two walks both older, or both at or past it, nothing arrived)
+const arrivedFor = (before, after, folder, v) => {
+  const was = releaseFor(before, folder), now = releaseFor(after, folder);
+  return (!was || versionLess(was, v)) && !!now && !versionLess(now, v);
 };
 function alignReleases(before, after, known = knownFor(before, after)) {
   const sb = (before && before.specs) || {}, sa = (after && after.specs) || {};
@@ -741,7 +749,7 @@ function alignReleases(before, after, known = knownFor(before, after)) {
   const A = { ...sb }, B = { ...sa };
   for (const k of Object.keys(sa)) {
     if (!sb[k]) continue;
-    const ins = olderFor(known, before, k, '0.101.0'), turn = olderFor(known, before, k, '0.102.0');
+    const ins = arrivedFor(before, after, k, '0.101.0'), turn = arrivedFor(before, after, k, '0.102.0');
     if (!ins && !turn) continue;
     const x = full(sb[k]), y = full(sa[k]);
     if (!x || !y) continue;
@@ -1197,6 +1205,8 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
 
   const tokensBefore = readJson(P.tokens, null);
   const index = readJson(P.index, { components: {} });
+  // (as it stood before this write: which file each component came from, for its earlier release; alignReleases)
+  const indexBefore = JSON.parse(JSON.stringify(index));
   /*
    * A record under an identity no routed file claims belongs to a file that
    * moved: duplicated to a new key, its stamped id carried along. `files` is
@@ -1398,7 +1408,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
 
   // What moved: logged by name for the docs and the tracker, and graded.
   // (the index beside the earlier side: which file each component came from, for its release, alignReleases)
-  const before = { tokens: tokensBefore, specs: specsBefore, index }, after = { tokens, specs: specsAfter };
+  const before = { tokens: tokensBefore, specs: specsBefore, index: indexBefore }, after = { tokens, specs: specsAfter, index };
   // The file is logged by IDENTITY, never by the name it had that day: a
   // rename otherwise splits one file's history into two (projects.cjs,
   // "ONE FILE, ONE IDENTITY"), and a reader names it at the point it reads.

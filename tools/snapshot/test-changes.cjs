@@ -445,6 +445,31 @@ test('a walk release\'s arrivals: none between one release\'s snapshots, a mixed
   assert.strictEqual(same.level, null, `no layer removed invented: ${JSON.stringify(same.changes)}`);
   const hid = store.diff(mixed({ a: '0.100.5', b: '0.101.0' }, [opened([glyph(), { name: 'Dot', type: 'FRAME', w: 2, h: 2 }])]), mixed({ a: '0.100.5', b: '0.101.0' }, [opened([glyph()])]));
   assert.ok(hid.components.changed.includes('chip'), `a real change in the newer file's component is said: ${JSON.stringify(hid.components)}`);
-  const unnamed = store.diff(mixed({ a: '0.100.5', b: '0.101.0' }, [{ name: 'Icon', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Icon', props: {} }], false), mixed({ a: '0.100.5', b: '0.101.0' }, [opened([glyph()])], false));
-  assert.ok(!unnamed.components.changed.includes('chip'), `with no index, the oldest file's release: ${JSON.stringify(unnamed.components)}`);
+  const unnamed = store.diff(mixed({ a: '0.100.5', b: '0.101.0' }, [{ name: 'Icon', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Icon', props: {} }], false), mixed({ a: '0.101.0', b: '0.101.0' }, [opened([glyph()])], false));
+  assert.ok(!unnamed.components.changed.includes('chip'), `with no index, each side's oldest file's release: ${JSON.stringify(unnamed.components)}`);
+  const still = store.diff(mixed({ a: '0.100.5', b: '0.101.0' }, [{ name: 'Icon', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Icon', props: {} }], false), mixed({ a: '0.100.5', b: '0.101.0' }, [opened([glyph()])], false));
+  assert.ok(still.components.changed.includes('chip'), `…and where the later side's oldest is older too, nothing is taken for an arrival: ${JSON.stringify(still.components)}`);
+});
+
+// 2026-11-30 (third review): a step holds only where the component's file was walked before the release on the earlier
+// side and at or past it on the later; and the live write reads the earlier side's file from the index as it stood
+// before the write, so a component moved to another file is gated by the file it came from
+test('a walk release\'s arrival: both sides\' releases read, and a moved component by the file it came from', () => {
+  const { compact } = require('./spec.cjs');
+  const nought = { name: 'Mark', type: 'FRAME', w: 8, h: 8, rotation: 0, visual: { x: 0, y: 0, w: 8, h: 8 } };
+  const side = (sources) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin: sources.b, sources: Object.fromEntries(Object.entries(sources).map(([f, plugin]) => [f, { plugin }])) } }, specs: { chip: compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 40, h: 20, children: [nought] }] }) }, index: { components: { chip: { name: 'Chip', file: 'a' } } } });
+  const g = store.grade(side({ a: '0.101.0', b: '0.100.5' }), side({ a: '0.101.0', b: '0.101.0' }));
+  assert.strictEqual(g.level, null, `one release on the component's file both sides: ${JSON.stringify(g.changes)}`);
+  const P = store.paths(fs.mkdtempSync(path.join(os.tmpdir(), 'moved-')));
+  const lib = (id, plugin, components) => ({ tokens: { ...TOKENS, _meta: { file: `UI ${id}`, fileId: id, snapshot: '2026-09-18', plugin }, collections: {} }, components, icons: [], iconSets: [] });
+  const bare = { name: 'Icon', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Icon', props: {} };
+  const opened = { ...bare, overrides: ['visible'], children: [{ name: 'Glyph', type: 'VECTOR', w: 16, h: 16 }] };
+  const chip = (kid) => ({ name: 'Chip', id: '1:1', page: 'A', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 40, h: 20, children: [kid] }] });
+  const tag = { name: 'Tag', id: '2:2', page: 'B', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 40, h: 20 }] };
+  const files = [['A'], ['B']];
+  store.writeLibrary(lib('A', '0.100.5', [chip(bare)]), P, { ids: ['A'], files });
+  store.writeLibrary(lib('B', '0.101.0', [tag]), P, { ids: ['B'], files });
+  store.writeLibrary(lib('B', '0.101.0', [tag, chip(opened)]), P, { ids: ['B'], files });
+  const last = JSON.parse(fs.readFileSync(P.changes, 'utf8')).at(-1);
+  assert.ok(!(last.components.changed || []).includes('chip'), `a component moved from a 0.100.5 file to a 0.101.0 one gains no layer: ${JSON.stringify(last.components)}`);
 });
