@@ -805,8 +805,13 @@ function normalForm(anatomy) {
 
 // a value as JSON with every object's keys in order: two readings write a layout's fields in different orders
 const sorted = (v) => JSON.stringify(v, (_, w) => (w && typeof w === 'object' && !Array.isArray(w) ? Object.fromEntries(Object.entries(w).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : w));
+// the names the token build writes per collection, as a test (names.mjs perCollection over options.prefixedTokens,
+// prefixedIn): set for one derive, which is synchronous, so one library's never reaches another's; null where no build is
+// known, every name then one token
+let WRITTEN = null;
+const writtenOf = (prefixed) => { if (!prefixed || !prefixed.length) return null; const { perCollection } = require('../tokens/names.mjs'), kept = new Set(prefixed); return (n) => perCollection(n, kept); };
 // one rule for every reading of a contract: derive's (Figma), from-code's (code)
-function ownStyling(anatomy, mains) {
+function ownStyling(anatomy, mains, written = WRITTEN) {
   for (const e of Object.values(anatomy)) {
     const m = e && e.kind === 'instance' && e.component && mains(e.component, e.key);
     if (!m) continue;
@@ -815,9 +820,12 @@ function ownStyling(anatomy, mains) {
     const one = (f, v) => (f === 'layout' && v && typeof v === 'object' && !v.padding ? { ...v, padding: { top: 0, end: 0, bottom: 0, start: 0 } } : v);
     // (a stroke stays said beside a shadow cleared: to-code writes both in one box-shadow, so `none` alone would drop it)
     // (a value bound to a name the two hold from different collections (snapshot 0.96.0 `collections`) is another
-    // variable of that name, the instance's own override: a fill rebound to another collection's surface stays said)
+    // variable of that name, the instance's own override, where the token build writes the name per collection
+    // (`written`), so code carries it: a fill rebound to another collection's surface stays said. A name held at one value
+    // everywhere is one token, code's alike either way, and the rule is the name's. `collections` is per layer, not per
+    // field: a layer that binds the name from several (a list) cannot say which field took which, so the name's rule too)
     const words = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(words) : []);
-    const sameHolding = (f) => words(e[f]).every((t) => { const a = (e.collections || {})[t], b = (root.collections || {})[t]; return a === undefined || b === undefined || sorted(a) === sorted(b); });
+    const sameHolding = (f) => words(e[f]).every((t) => { const a = (e.collections || {})[t], b = (root.collections || {})[t]; return a === undefined || b === undefined || Array.isArray(a) || Array.isArray(b) || !(written && written(t)) || a === b; });
     if (root) for (const f of OWN) if (e[f] !== undefined && !(f === 'border' && e.shadow === CLEARED) && sorted(one(f, e[f])) === sorted(one(f, root[f])) && sameHolding(f)) delete e[f];
     // (a size kept only while empty goes with the size: one the instance no longer states is its component's)
     if (Array.isArray(e.whileEmpty)) { const kept = e.whileEmpty.filter((f) => e[f] !== undefined); if (kept.length) e.whileEmpty = kept; else delete e.whileEmpty; }
@@ -1009,8 +1017,8 @@ function strokeForm(e, reading) {
   if (e.kind === 'graphic' && (e.width === 0 || e.height === 0) && b.align === 'center') delete b.align;
   return { ...e, border: b };
 }
-function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, found = null } = {}) {
-  ownStyling(anatomy, mains);
+function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, found = null, written = WRITTEN } = {}) {
+  ownStyling(anatomy, mains, written);
   // (a nested instance an outer instance's turn kept as drawing another style, stroke, fill or effect than that
   // instance's component draws there: an inner instance's component drawing it alike does not make it that one's, as
   // the outer component's word is said over the inner's (a host restoring a style its placed component cleared on a
@@ -1369,11 +1377,15 @@ function derive(stored, known = [], options = {}) {
   // rule for the contract, the code and the drawing): found on the contract said without the swap, then said again
   // (each read under its library's settings, where deriveOptions gives them: projects.cjs recordSettings)
   const recorded = (c) => (options.settings ? require('../snapshot/projects.cjs').recordSettings(c, options.settings) : c);
-  const first = recorded(deriveWith(stored, known, options, null));
-  const turned = turnedOf(first);
-  const out = turned.size ? recorded(deriveWith(stored, known, options, turned)) : first;
-  if (!options.mains) RAW.add(out);
-  return out;
+  const was = WRITTEN;
+  WRITTEN = writtenOf(options.prefixedTokens);
+  try {
+    const first = recorded(deriveWith(stored, known, options, null));
+    const turned = turnedOf(first);
+    const out = turned.size ? recorded(deriveWith(stored, known, options, turned)) : first;
+    if (!options.mains) RAW.add(out);
+    return out;
+  } finally { WRITTEN = was; }
 }
 const turnedOf = (contract) => require('./to-code.mjs').turnedParts(contract);
 function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, modeAxes = [] } = {}, turned = null) {
@@ -1633,4 +1645,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { dims, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows };
+module.exports = { writtenOf, dims, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows };

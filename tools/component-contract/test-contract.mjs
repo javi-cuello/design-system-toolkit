@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { derive, expand, selfCheck, flipPoint, bridge, fold, mainsFrom, ownStyling, normalForm, ownGlyph, byComponentName, ownInsides, placedAs } = require('./derive.cjs');
+const { derive, expand, selfCheck, flipPoint, bridge, fold, mainsFrom, ownStyling, writtenOf, normalForm, ownGlyph, byComponentName, ownInsides, placedAs } = require('./derive.cjs');
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 
@@ -1398,12 +1398,26 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const main = { component: 'Chip', anatomy: { root: { kind: 'container', background: 'Schemes/Error', fillStyle: 'Sys/error' } }, variants: [], props: {} };
   const placed = ownStyling({ chip: { kind: 'instance', component: 'Chip', background: 'Schemes/Error', fillStyle: 'Sys/error' } }, byComponentName([main]));
   ok('…and a placed instance whose style is its component\'s own leaves it to the component', placed.chip.fillStyle === undefined && placed.chip.background === undefined);
-  // a fill rebound to the same name from another collection (snapshot 0.96.0 `collections`) is the instance's own override:
-  // said, never left to the component; the same collection, or one side saying none, is the component's
+  // a fill rebound to the same name from another collection (snapshot 0.96.0 `collections`) is the instance's own override
+  // where the token build writes the name per collection (prefixedTokens: code carries it): said, never left to the
+  // component; the same collection, or one side saying none, is the component's
   const held = { component: 'Dialog', anatomy: { root: { kind: 'container', background: 'surface/overlay', collections: { 'surface/overlay': 'Color' } } }, variants: [], props: {} };
-  const over = (cols) => ownStyling({ d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', ...(cols && { collections: cols }) } }, byComponentName([held])).d.background;
+  const perCol = writtenOf(['color\0surface.overlay', 'new-color\0surface.overlay']);
+  const over = (cols, written = perCol, root = held) => ownStyling({ d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', ...(cols && { collections: cols }) } }, byComponentName([root]), written).d.background;
   ok('a placed instance\'s fill bound to its component\'s name from another collection is said; from the same, or unsaid, it is the component\'s',
     over({ 'surface/overlay': 'New color' }) === 'surface/overlay' && over({ 'surface/overlay': 'Color' }) === undefined && over(null) === undefined);
+  // (a name the build writes once, held at one value everywhere, is one token: code draws the two alike, so the name's rule)
+  ok('…a name the token build writes once (no build known, or not among those it writes per collection) is the component\'s, whatever the collection',
+    over({ 'surface/overlay': 'New color' }, null) === undefined && over({ 'surface/overlay': 'New color' }, writtenOf(['color\0other.name'])) === undefined);
+  // (a layer that binds the name from several collections says no field's: the name's rule, either side)
+  const listed = { ...held, anatomy: { root: { ...held.anatomy.root, collections: { 'surface/overlay': ['Color', 'New color'] } } } };
+  ok('…a list of collections on either side says no field\'s: the name\'s rule, the component\'s',
+    over({ 'surface/overlay': ['Color', 'New color'] }) === undefined && over({ 'surface/overlay': 'New color' }, perCol, listed) === undefined);
+  // (and derive takes the build's names from its options, as deriveOptions gives them)
+  const spec = (cols) => ({ name: 'Host', props: {}, variants: [{ name: 'Host', type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'Dialog', type: 'INSTANCE', instanceOf: 'Dialog', fills: ['surface/overlay'], collections: cols }] }] });
+  const hostOver = (prefixedTokens) => (derive(spec({ 'surface/overlay': 'New color' }), ['Dialog'], { mains: byComponentName([held]), ...(prefixedTokens && { prefixedTokens }) }).anatomy.dialog || {}).background;
+  ok('…derive holds a reading to the build its options name (prefixedTokens), and to none without',
+    hostOver(['color\0surface.overlay', 'new-color\0surface.overlay']) === 'surface/overlay' && hostOver(null) === undefined);
 }
 // a reading's placed layer kept for another field whose modes are its component's part's leaves them out, as the walk does;
 // an override of them stays

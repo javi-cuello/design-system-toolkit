@@ -602,6 +602,38 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
   } finally { globalThis.setTimeout = quiet; }
 }
 delete globalThis.figma;
+{ // a placed instance whose fill the walk bound from another collection holding the same name, drawn in the library's
+  // own file: its paint is bound to that collection's variable, never the first by name (a stand-in for Figma's file
+  // that draws the set as far as its parts, every paint bound recorded)
+  const painted = [];
+  const drawHeld = async (collections) => {
+    let ids = 0; painted.length = 0;
+    const node = (type, extra = {}) => new Proxy({ id: `N:${++ids}`, type, name: type, children: [], fills: [], strokes: [], effects: [], removed: false, layoutMode: 'NONE', width: 10, height: 10, x: 0, y: 0, ...data(),
+      appendChild(c) { c.parent = this; this.children.push(c); }, insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); }, remove() { this.removed = true; }, resize(w, h) { this.width = w; this.height = h; },
+      findAll: () => [], findAllWithCriteria: () => [], findOne: () => null, setBoundVariable() {}, ...extra },
+    { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^(set|get|reset|swap|clear)[A-Z]/.test(k) ? () => undefined : undefined) });
+    const v = (id, key, col) => ({ id, key, name: 'Surface/x', variableCollectionId: col, remote: false, resolvedType: 'COLOR', valuesByMode: {} });
+    const vars = { 'V:a': v('V:a', 'k-a', 'C:a'), 'V:b': v('V:b', 'k-b', 'C:b') }, cols = { 'C:a': 'Brand', 'C:b': 'Size' };
+    const tag = node('COMPONENT', { name: 'Tag', key: 'tagkey', createInstance: () => node('INSTANCE', { name: 'Tag', mainComponent: tag, componentProperties: {}, getMainComponentAsync: async () => tag }) });
+    const pg = node('PAGE', { name: 'Chip' }), rt = { children: [pg], ...data(), findAllWithCriteria: () => [], findAll: () => [] };
+    rt.setPluginData('to-figma-running', '1');
+    globalThis.figma = { root: rt, currentPage: pg, mixed: Symbol('mixed'), loadAllPagesAsync: async () => {}, getNodeByIdAsync: async () => null, setCurrentPageAsync: async () => {},
+      getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getStyleByIdAsync: async () => null, loadFontAsync: async () => {},
+      createComponent: () => node('COMPONENT'), createFrame: () => node('FRAME'), createText: () => node('TEXT', { fontName: { family: 'X', style: 'R' } }), createPage: () => node('PAGE'), combineAsVariants: (ns) => node('COMPONENT_SET', { children: ns }),
+      importComponentByKeyAsync: async (k) => { if (k === 'tagkey') return tag; throw new Error('no'); }, importComponentSetByKeyAsync: async () => { throw new Error('no'); },
+      variables: { getLocalVariablesAsync: async () => Object.values(vars), getVariableByIdAsync: async (id) => vars[id] || null, importVariableByKeyAsync: async (k) => { painted.push(`import ${k}`); throw new Error('no'); },
+        getVariableCollectionByIdAsync: async (id) => ({ id, name: cols[id], modes: [] }), setBoundVariableForPaint: (p, f, x) => { painted.push(x.id); return { ...p, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: x.id } } }; } } };
+    const c = { contract: 1, component: 'Chip', props: {}, anatomy: { root: { kind: 'container' }, tag: { kind: 'instance', parent: 'root', component: 'Tag', background: 'Surface/x', ...(collections && { collections: { 'Surface/x': collections } }) } }, variants: [] };
+    const keys = { ownFile: true, vars: { 'Surface/x': 'k-a' }, variants: { Tag: 'tagkey' }, values: { 'Surface/x': '#ff0000' }, ...(typeof collections === 'string' && { held: { [`${collections}\0Surface/x`]: 'k-b' } }) };
+    await run('const __token = 1;\n' + pluginCode(c, keys)).catch(() => null);
+    return [...painted];
+  };
+  ok('a placed instance whose fill was bound from another collection holding its name binds that collection\'s variable, taken from the file, never the first by name',
+    JSON.stringify(await drawHeld('Size')) === '["V:b"]');
+  ok('…one that says no collection, or a list of them, binds the name\'s own', JSON.stringify(await drawHeld(null)) === '["V:a"]' && JSON.stringify(await drawHeld(['Brand', 'Size'])) === '["V:a"]');
+  ok('…a list is said, never bound silently by the name', /if \(held && Array\.isArray\(held\[n\]\)\) missing\.add\(/.test(pluginCode(chipContract, {})));
+  delete globalThis.figma;
+}
 {
   // a nested instance is exposed as the contract says, the library's API: one the walk read exposed (an icon with no
   // props among them), and no other; only a reading from code, which says none, offers the ones with props of their own

@@ -38,6 +38,10 @@ export const slugsOf = (snapshot, renamed = false) => {
   return renamed ? Object.fromEntries(Object.entries(out).filter(([n, s]) => n.includes('\0') || s !== DTCG.slug(n))) : out;
 };
 
+/** Whether the build writes a variable name once per collection that holds it (`kept`, prefixedIn): only then is another
+ *  collection's variable of the name another custom property; one held at the same values everywhere is one token. */
+export const perCollection = (name, kept) => { const rest = DTCG.pathFor('', name).slice(1).join('.'); return !!kept && [...kept].some((k) => k.slice(k.indexOf('\0') + 1) === rest); };
+
 /** A binding's custom property, from its name and the collection its spec recorded (contract `collections`), under
  *  what the build prefixed: { css } or { missing }. A name the build writes per collection with no single collection
  *  recorded is missing, never its bare name, which the build no longer writes, nor a guessed collection. The
@@ -47,8 +51,7 @@ export function tokenProperty(name, collection, kept, slugs = null) {
   const at = slugs && typeof collection === 'string' ? slugs[`${collection}\0${name}`] : null, copy = at && typeof at === 'object' ? at : null;
   if (copy) name = copy.name;
   const rest = DTCG.pathFor('', name).slice(1).join('.');
-  const split = kept && [...kept].some((k) => k.slice(k.indexOf('\0') + 1) === rest);
-  if (!split) return { css: cssName('', name) };
+  if (!perCollection(name, kept)) return { css: cssName('', name) };
   if (typeof collection !== 'string') return { missing: Array.isArray(collection) ? `bound from ${collection.join(' and ')}` : 'no collection recorded' };
   // (only a collection the build writes it from: one it does not is said, never given the bare name)
   const slug = copy ? copy.slug : (slugs && slugs[collection]) || DTCG.slug(collection);

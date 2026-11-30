@@ -1044,7 +1044,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const ofHolding = async (c, n) => { for (const v of (boundAll.get(n) || new Map()).values()) { const col = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId).catch(() => null); if (col && col.name === c) return v; } return null; };
   await Promise.all(Object.entries(K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || await Promise.race([own(key, () => figma.variables.importVariableByKeyAsync(key)).catch(() => null), new Promise((r) => setTimeout(() => r(null), 8000))]); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
   let held = null;
-  const V = async (n) => { if (typeof n !== 'string' || !(n.includes('/') || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (!vars[n]) missing.add(n); return vars[n] || null; };
+  // (a part that binds the name from several collections (a list) cannot say which field took which: bound by its name, said)
+  const V = async (n) => { if (typeof n !== 'string' || !(n.includes('/') || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.add(`${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.add(n); return vars[n] || null; };
   // a layer's variable modes, set on every collection of its axis (K.modes: { axis: [{ collection, key, names }] },
   // `key` one variable of that collection, imported to reach it; `names` its modes by the contract's spelling)
   const cols = {};
