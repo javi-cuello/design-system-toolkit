@@ -8,8 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { offlineRun, compareLibrary, shapeDiff, acceptedFile, offlineFile, fakeFigma, runOffline } from './offline-figma.mjs';
-import { lostOf, refusedLoss, figmaRoundLines } from './eval.mjs';
+import { offlineRun, compareLibrary, shapeDiff, acceptedFile, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, readAccepted, perLine } from './offline-figma.mjs';
+import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, counts } from './eval.mjs';
 import * as T from './to-figma.mjs';
 
 let n = 0;
@@ -78,7 +78,6 @@ try {
 } finally {
   if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was;
   if (wasRoots === undefined) delete process.env.TOOLKIT_ROUND_TRIP_ROOTS; else process.env.TOOLKIT_ROUND_TRIP_ROOTS = wasRoots;
-  fs.rmSync(root, { recursive: true, force: true });
 }
 
 // the stand-in on its own: a Figma line is made with Figma's default stroke, kept in the shape unless the drawing clears it
@@ -99,7 +98,7 @@ try {
   ok('…a leg not measured in this run is left as it is', lostOf({ self: { z: 0 } }, { figma: {} }).length === 0);
   ok('an accept with a loss not named is refused, naming each; named with --lose, it goes through', /b \(1 differing row\(s\)\)/.test(refusedLoss(lost, ['d']) || '') && !/ d \(/.test(refusedLoss(lost, ['d'])) && refusedLoss(lost, ['b', 'd']) === null);
   const src = fs.readFileSync(path.join(HERE, 'eval.mjs'), 'utf8');
-  ok('…eval.mjs refuses its accept on it and its check says each lost one', /refusedLoss\(lostOf\(/.test(src) && /lost: \$\{l\.leg\} \$\{l\.component\}/.test(src) && /opt\('--lose'\)/.test(src));
+  ok('…eval.mjs refuses its accept on it and its check says each lost one', /acceptOutcome\(was, readJson\(causesFile\)/.test(src) && /checkOutcome\(was, now, m\.legs\)/.test(src) && /opt\('--lose'\)/.test(src));
 }
 
 // the Figma leg's count goes to the rounds ledger with the toolkit's commit, at a draw's end and at an accept
@@ -111,4 +110,96 @@ try {
   const src = fs.readFileSync(path.join(HERE, 'eval.mjs'), 'utf8');
   ok('…eval.mjs writes one after a --draw and at an --accept', /at: 'draw'/.test(src) && /at: 'accept'/.test(src));
 }
+// the stand-in's nodes have their type's properties as Figma's typings declare them: what a drawing asks of a node
+// before it writes (a radius, a per-side weight, a cap) it writes here as there; what a type lacks it refuses
+{
+  const { figma } = fakeFigma();
+  const by = { FRAME: figma.createFrame(), COMPONENT: figma.createComponent(), RECTANGLE: figma.createRectangle(), TEXT: figma.createText(), LINE: figma.createLine(), VECTOR: figma.createVector(), ELLIPSE: figma.createEllipse() };
+  by.INSTANCE = by.COMPONENT.createInstance();
+  const boxy = ['FRAME', 'COMPONENT', 'INSTANCE', 'RECTANGLE'];
+  const corner = ['cornerRadius', 'topLeftRadius', 'strokeTopWeight', 'strokeLeftWeight', 'strokeAlign', 'dashPattern', 'strokeCap', 'cornerSmoothing'];
+  ok('frames, components, instances and rectangles have corner radii, per-side weights, stroke align, dashes, cap and smoothing', boxy.every((t) => corner.every((k) => k in by[t])), boxy.map((t) => [t, corner.filter((k) => !(k in by[t]))]));
+  ok('…every scene node has layoutSizing*', Object.values(by).every((n) => 'layoutSizingHorizontal' in n && 'layoutSizingVertical' in n));
+  ok('…a text, a line and a vector have no children, layoutMode or clipsContent', ['TEXT', 'LINE', 'VECTOR'].every((t) => !('children' in by[t]) && !('layoutMode' in by[t]) && !('clipsContent' in by[t])) && by.TEXT.children === undefined);
+  let refused = null; try { by.TEXT.layoutMode = 'HORIZONTAL'; } catch (e) { refused = e.message; }
+  ok('…a property its type lacks refuses a write, as Figma\'s does', /not extensible/.test(refused || ''), refused);
+  const sets = JSON.parse(fs.readFileSync(path.join(HERE, 'figma-nodes.json'), 'utf8'));
+  // (the typings as a checkout installs them: this one's plugins, or the main checkout's where this is a worktree)
+  const roots = [path.resolve(HERE, '..', '..')];
+  const common = spawnSync('git', ['-C', HERE, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).stdout.trim();
+  if (common) roots.push(path.dirname(path.resolve(HERE, common)));
+  // (each install found, with its version; the one of the file's version held to it)
+  const found = roots.flatMap((r) => { try { return fs.readdirSync(path.join(r, 'plugins')).map((p) => path.join(r, 'plugins', p, 'node_modules', '@figma', 'plugin-typings', 'plugin-api.d.ts')); } catch { return []; } })
+    .filter((f) => fs.existsSync(f)).map((f) => ({ f, version: JSON.parse(fs.readFileSync(path.join(path.dirname(f), 'package.json'), 'utf8')).version }));
+  const same = found.find((x) => x.version === sets.typings);
+  if (same) ok(`figma-nodes.json is what the plugin typings ${same.version} declare, node type by node type`, fs.readFileSync(path.join(HERE, 'figma-nodes.json'), 'utf8') === nodeSetsJson(fs.readFileSync(same.f, 'utf8'), same.version));
+  else console.log(`skip: figma-nodes.json (typings ${sets.typings}) not held to the typings: ${found.length ? `installed ${found.map((x) => x.version).join(', ')}; node offline-figma.mjs --node-sets ${found[0].f}` : 'none installed here'}`);
+  ok('…the generator reads a mixin\'s members through every interface that extends it', JSON.stringify(nodeSetsFrom('interface AMixin { a: number\n f(): void }\ninterface FrameNode extends AMixin, BMixin { readonly type: \'FRAME\' }\ninterface BMixin { b?: string }').FRAME) === '{"props":["a","b","type"],"methods":["f"]}');
+}
+
+// a radius the drawing asks for before it writes reaches the shape; each child's place among its siblings is kept
+{
+  const draw = (order) => runOffline(`const c = figma.createComponent(); c.name = 'C'; const r = figma.createRectangle(); r.name = 'R'; const t = figma.createText(); t.name = 'T';
+    for (const n of ${JSON.stringify(order)}.map((x) => (x === 'R' ? r : t))) c.appendChild(n);
+    if ('topLeftRadius' in r) r.topLeftRadius = 4; if ('strokeCap' in r) r.strokeCap = 'ROUND'; return { set: c.id, missing: [] };`, fakeFigma());
+  const a = await draw(['R', 'T']), b = await draw(['T', 'R']);
+  ok('a radius and a cap written where the node has them are in the shape', a.shape && a.shape['C/R'].topLeftRadius === 4 && a.shape['C/R'].strokeCap === 'ROUND', a);
+  ok('…and each child\'s index: the same children in another order is a change', a.shape['C/R'].index === 0 && shapeDiff(a, b).some((r) => r.at === 'C/R' && r.field === 'index'), shapeDiff(a, b));
+}
+
+// a set's props with their defaults and options; a stubbed call kept with its arguments; an unknown one, or a FILL or HUG
+// Figma refuses, throws
+{
+  const r = await runOffline(`const s = figma.combineAsVariants(['Size=S', 'Size=L'].map((n) => { const c = figma.createComponent(); c.name = n; return c; }), figma.currentPage); s.name = 'Set';
+    s.addComponentProperty('Label', 'TEXT', 'Hi'); const t = figma.createText(); s.children[0].appendChild(t); t.setRangeFills(0, 1, []); return { set: s.id, missing: [] };`, fakeFigma());
+  ok('a set records each prop\'s type, default and options', JSON.stringify((r.shape || {}).Set?.defs) === '{"Label":{"defaultValue":"Hi","type":"TEXT"},"Size":{"defaultValue":"S","type":"VARIANT","variantOptions":["S","L"]}}', r);
+  ok('…a stubbed call is kept in the shape with its arguments', JSON.stringify((r.shape || {})['Set/Size=S/Text']?.calls) === '["setRangeFills(0, 1, [])"]', r);
+  const { figma } = fakeFigma();
+  const f = figma.createFrame(), kid = figma.createFrame();
+  f.appendChild(kid);
+  const thrown = (fn) => { try { fn(); return null; } catch (e) { return e.message; } };
+  ok('…a method the stand-in does not act out throws, naming it', /does not act out FRAME\.rescale/.test(thrown(() => f.rescale(2)) || ''));
+  ok('…a FILL where the parent has no auto layout throws, as in Figma; in one with it, it holds', /FILL can only be set/.test(thrown(() => { kid.layoutSizingHorizontal = 'FILL'; }) || '') && thrown(() => { f.layoutMode = 'VERTICAL'; kid.layoutSizingHorizontal = 'FILL'; }) === null);
+  ok('…a HUG on a frame with no auto layout throws', /HUG can only be set/.test(thrown(() => { figma.createFrame().layoutSizingVertical = 'HUG'; }) || ''));
+}
+
+// the accepted copy records the commit it was accepted at and is written whole; a land skips one this checkout's
+// history does not hold, naming it; an accept under a temp root never writes this machine's own registry
+{
+  const r2 = fs.mkdtempSync(path.join(os.tmpdir(), 'offline-figma-commit-'));
+  const h2 = path.join(r2, 'q', 'figma-design-system');
+  fs.cpSync(path.dirname(path.dirname(comps)), h2, { recursive: true });
+  const home2 = fs.mkdtempSync(path.join(os.tmpdir(), 'offline-figma-home-'));
+  const env2 = { ...process.env, TOOLKIT_PROJECTS_ROOT: r2, HOME: home2 };
+  delete env2.TOOLKIT_ROUND_TRIP_ROOTS;
+  const acc = spawnSync(process.execPath, [path.join(HERE, 'eval.mjs'), '--projects', 'q', '--offline-figma', '--accept'], { encoding: 'utf8', env: env2 });
+  const head = spawnSync('git', ['-C', HERE, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
+  const kept = acc.status === 0 && readAccepted(h2);
+  ok('an accept records the toolkit commit it was made at, the components beside it, and leaves no temp file', kept && kept.commit === head && !!kept.components.rule && !fs.readdirSync(path.join(h2, 'round-trip')).some((f) => f.endsWith('.tmp')), acc.stdout + acc.stderr);
+  ok('…made under a temp projects root, it writes nothing into this machine\'s registry', !fs.existsSync(path.join(home2, '.toolkit', 'round-trip-roots')));
+  const reg = path.join(r2, 'roots');
+  fs.writeFileSync(reg, `${r2}\n`);
+  const at = (commit) => { fs.writeFileSync(acceptedFile(h2), perLine(kept.components, commit)); return spawnSync(process.execPath, [path.join(HERE, 'offline-figma.mjs'), '--check-registered'], { encoding: 'utf8', env: { ...env2, TOOLKIT_PROJECTS_ROOT: path.join(r2, 'none'), TOOLKIT_ROUND_TRIP_ROOTS: reg } }); };
+  const foreign = at('0123456789abcdef0123456789abcdef01234567');
+  ok('a land\'s check skips a copy accepted at a commit not in this checkout\'s history, naming it, never a red', foreign.status === 77 && /skip: q's accepted offline drawing was accepted at 012345678/.test(foreign.stdout), foreign.stdout + foreign.stderr);
+  ok('…one accepted at this commit is checked', at(head).status === 0);
+  fs.rmSync(r2, { recursive: true, force: true }); fs.rmSync(home2, { recursive: true, force: true });
+}
+
+// --lose gives up a component by name, dropping its accepted value where it is stale or not measured, so the next check
+// passes; one gone from the library leaves the accepted counts
+{
+  const was = { figma: { a: 0, b: 0, c: 0, gone: 0 } };
+  const legs = { figma: { a: { rows: [] }, b: { rows: [], stale: 'its spec moved' }, c: {} } };
+  const store = ['a', 'b', 'c'];
+  const no = acceptOutcome(was, {}, counts(legs), {}, legs, { store, only: ['a', 'b', 'c'] });
+  ok('an accept with a stale and an unmeasured loss unnamed is refused, naming both', /figma b \(stale/.test(no.refused || '') && /figma c \(not measured\)/.test(no.refused || ''), no);
+  const yes = acceptOutcome(was, {}, counts(legs), {}, legs, { store, only: ['a', 'b', 'c'], lose: ['b', 'c'] });
+  ok('…named, it goes through with no --accept-stale, their accepted values dropped and the gone one with them', !yes.refused && JSON.stringify(yes.counts.figma) === '{"a":0}' && yes.given.length === 2, yes);
+  const then = checkOutcome(yes.counts, counts(legs), legs);
+  ok('…and the check after it passes: nothing given up is said lost again', !then.fail, then.lines);
+  const before = checkOutcome(was, counts(legs), legs);
+  ok('…where before it the same check fails, each loss named', before.fail && before.lines.filter((l) => /lost: /.test(l)).length === 3, before.lines);
+}
+fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

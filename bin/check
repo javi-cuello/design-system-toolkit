@@ -401,7 +401,9 @@ s_project_list() {
 # every library holding an accepted offline drawing, under the projects root and each root an accept registered, held
 # to it. The live leg needs a redraw through a bridge (about 45 minutes), so no land measured it: on 2026-11-30 two
 # landed changes cut it from 28 of 90 to 9 of 90 unseen. A change to the drawing is accepted by name, its diff printed
-# here: eval.mjs --projects <labels> --offline-figma --accept.
+# here: eval.mjs --projects <labels> --offline-figma --accept. Its scope: each library's panel only, and the libraries
+# are this machine's data, outside the toolkit: a machine with none accepted skips, and a copy accepted at a commit
+# this checkout's history does not hold (another branch's) is a skip that names it, never a red.
 s_offline_figma() {
     step "the Figma leg's drawing, offline, as accepted"
     OUT=$(node tools/component-contract/offline-figma.mjs --check-registered 2>&1)

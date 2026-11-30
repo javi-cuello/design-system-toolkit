@@ -45,6 +45,7 @@ node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms 
 node tools/component-contract/eval.mjs --projects <label,label…> --draw --keep-unchanged --log <file>   # each panel into its draw.scratch, one service for the run
 node tools/component-contract/eval.mjs --projects <label,label…> --offline-figma [--check | --accept]   # the Figma leg's drawing in Node, no Figma
 node tools/component-contract/offline-figma.mjs --check-registered   # every accepted library's, as bin/check runs it
+node tools/component-contract/offline-figma.mjs --node-sets <plugin-api.d.ts>   # the stand-in's node types, made again from the plugin typings
 node tools/component-contract/eval.mjs --project <label> --mutate [--sample 10] [--seed 1] [--check]
 node tools/component-contract/eval.mjs --project <label> --browser [--jobs N] [components…]
 

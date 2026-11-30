@@ -1005,6 +1005,40 @@ export function refusedLoss(lost, named = []) {
   const unnamed = lost.filter((l) => !named.includes(l.component));
   return unnamed.length ? `${unnamed.length} component(s) accepted as the same are not now: ${unnamed.map((l) => `${l.leg} ${l.component} (${l.why})`).join(', ')}; name each one this accept gives up with --lose <component>, or read it again` : null;
 }
+/* What an --accept writes, or why it refuses: { refused } or { counts, causes, given, kept }. `was`/`wasCauses` the
+   accepted files, `now`/`nowCauses` this measure's (counts, causesOf), `legs` the measure's. A component accepted as the
+   same that is not now is given up only by name (`lose`, lostOf): one stale or not measured that is named has its accepted
+   value dropped, never kept, and needs no --accept-stale; a stale one not named still does. `only` a panel's components,
+   every other's kept; `store` every component the library holds now: one gone from it leaves both files. */
+export function acceptOutcome(was, wasCauses, now, nowCauses, legs, { only = null, lose = [], acceptStale = false, store = null } = {}) {
+  const lost = lostOf(only ? scoped(was, only) : was, legs);
+  const refused = refusedLoss(lost, lose);
+  if (refused) return { refused };
+  const stale = Object.fromEntries(Object.entries(staleOf(legs)).map(([l, cs]) => [l, cs.filter((c) => !lose.includes(c))]).filter(([, cs]) => cs.length));
+  const nStale = Object.values(stale).reduce((a, l) => a + l.length, 0);
+  if (nStale && !acceptStale) return { refused: `${nStale} stale reading(s) (${Object.entries(stale).map(([l, cs]) => `${l}: ${cs.slice(0, 3).join(', ')}${cs.length > 3 ? ', …' : ''}`).join('; ')}): read them again, or --accept-stale to accept the rest and keep their accepted counts` };
+  const given = lost.filter((l) => lose.includes(l.component));
+  const dropped = given.filter((l) => !/differing|no longer/.test(l.why));
+  const settle = (x) => {
+    for (const { leg, component } of dropped) for (const k of Object.keys(x)) if (k === leg || k.startsWith(`${leg} `)) { const { [component]: _, ...rest } = x[k]; x[k] = rest; }
+    if (store) for (const k of Object.keys(x)) x[k] = Object.fromEntries(Object.entries(x[k] || {}).filter(([c]) => store.includes(c)));
+    return x;
+  };
+  return { counts: settle(accepting(was, now, legs, only)), causes: settle(accepting(wasCauses, nowCauses, legs, only)), given, kept: keptUnmeasured(was, legs) };
+}
+/* What a --check says against the accepted counts, and whether it fails: { lines, fail }. Each component accepted as the
+   same that is not now is said as lost, a stale one too; any loss or rise fails. */
+export function checkOutcome(was, now, legs) {
+  const lines = unaccepted(now, was).map((u) => `  ${u}`);
+  const lost = lostOf(was, legs);
+  for (const l of lost) lines.push(`  lost: ${l.leg} ${l.component}, accepted as the same, now ${l.why}`);
+  const bad = worse(now, was);
+  for (const b of bad) lines.push(`  rose: ${b}`);
+  if (bad.length) lines.push('a count rose against the accepted one: fix what the rows say, or accept with a reason in the commit');
+  else if (lost.length) lines.push('a component accepted as the same is not now: read it again, or accept naming it with --lose');
+  return { lines, fail: !!(bad.length || lost.length) };
+}
+
 /* The Figma leg's ledger line(s) for a measure (roundLines, its leg alone), marked with what wrote it (`at`: draw or
    accept), so a fall in the leg can be bisected by the toolkit commit each was measured on. */
 export const figmaRoundLines = (label, m, { commit, date, at }) => roundLines(label, { legs: { figma: (m.legs || {}).figma || {} } }, { commit, date }).map((l) => ({ ...l, at }));
@@ -1940,35 +1974,29 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const stale = staleOf(m.legs), nStale = Object.values(stale).reduce((a, l) => a + l.length, 0);
   if (accept) {
     // a stale reading is not measured: accepted, its count would drop out of accepted.json unseen. Refused, unless asked
-    // for, and then each keeps its accepted value
-    // a component accepted as the same that is not now (differing, stale or not measured) is given up only by name
-    { const refused = refusedLoss(lostOf(panel ? scoped(readJson(file), argv) : readJson(file), m.legs), lose); if (refused) { console.error(`refused: ${refused}`); process.exit(2); } }
-    if (nStale && !acceptStale) { console.error(`${nStale} stale reading(s) (${Object.entries(stale).map(([l, cs]) => `${l}: ${cs.slice(0, 3).join(', ')}${cs.length > 3 ? ', …' : ''}`).join('; ')}): read them again, or --accept-stale to accept the rest and keep their accepted counts`); process.exit(2); }
+    // for or named given up (--lose); a component accepted as the same that is not now is given up only by name; a
+    // panel's accept replaces its own components' counts and keeps every other's; one gone from the library leaves
+    // (acceptOutcome)
+    const was = readJson(file);
+    const out = acceptOutcome(was, readJson(causesFile), now, causesOf(m.legs), m.legs, { only: panel ? argv : null, lose, acceptStale, store: contracts(where).map(({ folder }) => folder) });
+    if (out.refused) { console.error(`refused: ${out.refused}`); process.exit(2); }
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    // a panel's accept replaces its own components' counts and keeps every other's; a reading stale or not measured now
-    // keeps its accepted count and causes (accepting)
-    const was = readJson(file), kept = keptUnmeasured(was, m.legs);
-    fs.writeFileSync(file, JSON.stringify(accepting(was, now, m.legs, panel ? argv : null), null, 2) + '\n');
-    fs.writeFileSync(causesFile, JSON.stringify(accepting(readJson(causesFile), causesOf(m.legs), m.legs, panel ? argv : null), null, 2) + '\n');
+    fs.writeFileSync(file, JSON.stringify(out.counts, null, 2) + '\n');
+    fs.writeFileSync(causesFile, JSON.stringify(out.causes, null, 2) + '\n');
     console.log(`accepted: ${path.relative(process.cwd(), file)}`);
-    for (const l of lostOf(panel ? scoped(was, argv) : was, m.legs)) console.log(`  given up as the same: ${l.leg} ${l.component} (${l.why})`);
+    for (const l of out.given) console.log(`  given up as the same: ${l.leg} ${l.component} (${l.why})`);
     // (and the Figma leg's count as accepted, a ledger line of its own: the round's line, where this run wrote one, already is)
     if (!round) { const lines = figmaRoundLines(label, m, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'accept' }); if (lines.length) { fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: the Figma leg as accepted, appended to ${roundsFile(where.projectDir)}`); } }
-    if (Object.keys(kept).length) console.log(`kept ${Object.values(kept).reduce((a, n) => a + n, 0)} accepted count(s) not measured now (${Object.entries(kept).map(([l, n]) => `${l} ${n}`).join(', ')}): read them to replace them`);
+    if (Object.keys(out.kept).length) console.log(`kept ${Object.values(out.kept).reduce((a, n) => a + n, 0)} accepted count(s) not measured now (${Object.entries(out.kept).map(([l, n]) => `${l} ${n}`).join(', ')}): read them to replace them`);
   } else if (check) {
     if (!fs.existsSync(file)) { console.log(`no accepted counts at ${file}: run with --accept once`); process.exit(1); }
     // a check that measured nothing has not passed: the project reads its components first, or rules the gate out
     if (!Object.values(now).some((cs) => Object.keys(cs).length)) { console.log(nStale ? `nothing measured: every reading is stale (${nStale}): read them again` : 'nothing measured: no component has a reading from code or from Figma'); process.exit(1); }
     if (nStale) console.log(`  ${nStale} stale reading(s) not measured: each is a reading gone against its accept until it is read again`);
     const was = panel ? scoped(JSON.parse(fs.readFileSync(file, 'utf8')), argv) : JSON.parse(fs.readFileSync(file, 'utf8'));
-    for (const u of unaccepted(now, was)) console.log(`  ${u}`);
-    // (each component accepted as the same that is not now, a stale one included: a loss, said by name)
-    const lost = lostOf(was, m.legs);
-    for (const l of lost) console.log(`  lost: ${l.leg} ${l.component}, accepted as the same, now ${l.why}`);
-    if (lost.length && !worse(now, was).length) { console.log('a component accepted as the same is not now: read it again, or accept naming it with --lose'); process.exit(1); }
-    const bad = worse(now, was);
-    for (const b of bad) console.log(`  rose: ${b}`);
-    if (bad.length) { console.log('a count rose against the accepted one: fix what the rows say, or accept with a reason in the commit'); process.exit(1); }
+    const { lines, fail } = checkOutcome(was, now, m.legs);
+    for (const l of lines) console.log(l);
+    if (fail) process.exit(1);
     if (mutated) process.exit(1);
   }
 }
