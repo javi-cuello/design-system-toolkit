@@ -66,6 +66,7 @@ import { importClosure } from '../shared/import-closure.mjs';
 import { closureOf, facesOf } from './site.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { lockDir } from '../shared/lock.mjs';
+import { readerCode as fromCodeReader } from './from-code.mjs';
 import { toDtcgSnapshot } from '../tokens/from-snapshot.mjs';
 export { importClosure, closureOf };
 
@@ -654,7 +655,8 @@ export async function staleTokens(repo) {
 }
 
 /* Every leg for one project: { home, legs: { browser, self, figma } }, each leg { <component>: { rows, combinations, cut? } | { skipped } }.
-   `now` is what a self reading is read from today ({ inputs: selfInputs, reader: readerCode, chrome: chromeMajor }); a
+   `now` is what a reading is read from today ({ inputs: selfInputs, reader: readerCode, chrome: chromeMajor, browserReader:
+   from-code's whole readerCode }); a
    field left out is not checked. */
 // The names a run was given that the library lacks: one a panel lists is said (a panel shrinks out loud), one typed
 // refuses the run. Pure, for its test.
@@ -705,6 +707,9 @@ export function measure(where, only = [], now = {}) {
   const builtMoved = (was) => (!now.built ? null : !was ? 'taken before its build was recorded' : was.tag !== now.built.tag ? `read from the build of ${was.tag}, ${now.built.tag} pinned now` : was.index !== now.built.index ? 'its build\'s stories changed since' : null);
   // a reading from code taken under another Chrome major, or before its Chrome was recorded, is stale
   const browserMoved = (was) => (!now.chrome ? null : !was ? 'taken before its Chrome was recorded' : was !== now.chrome ? `taken under Chrome ${was}, ${now.chrome} installed now` : null);
+  // a reading from code read by other reader code than today's (from-code's `reader`, its whole import closure), or before
+  // its reader was recorded, is stale: as the self leg's, the code that read it is part of what it measures
+  const readerMoved = (was) => (!now.browserReader ? null : !was ? 'read before its reader\'s code was recorded' : was !== now.browserReader ? 'read by other reader code than today\'s' : null);
   // a self or second reading read from other inputs than today's, or under another Chrome major, is stale too
   const moved = (t, key) => ((t.chrome && browserMoved(t.chrome)) || (!key ? null : !t.inputs ? 'taken before its inputs were recorded' : t.inputs === key ? null : 'its inputs changed since'));
   // a self or second reading read by other reader code than today's, or whose last read failed (the file an older
@@ -748,7 +753,7 @@ export function measure(where, only = [], now = {}) {
       const r0 = roundTrip(lib, code.asFigma, { mains, layoutUnit: true, opened: openedIn(code.asFigma, library) });
       const old = causeless(code.unoffered);
       const r = { ...r0, rows: [...r0.rows, ...(old ? [] : unofferedRows(contract, code.unoffered))] };
-      const st = failedCode ? `its last read failed (${failedCode}): this one is older` : !code.of ? 'taken before readings were fingerprinted' : code.of !== hashOf(contract) ? 'its contract changed since' : old ? 'taken before each value it was not driven to carried its cause' : builtMoved(code.built) || browserMoved(code.chrome);
+      const st = failedCode ? `its last read failed (${failedCode}): this one is older` : !code.of ? 'taken before readings were fingerprinted' : code.of !== hashOf(contract) ? 'its contract changed since' : old ? 'taken before each value it was not driven to carried its cause' : builtMoved(code.built) || browserMoved(code.chrome) || readerMoved(code.reader);
       legs.browser[folder] = { rows: r.rows, ...tagsOf(code, 'browser'), combinations: r.combinations, ...predicted(code), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }),
         ...(Object.keys(code.skipped || {}).length && { skippedCombinations: (roundTrip(skippedAsInvalid(contract, code.skipped), code.asFigma, { limit: 0 }).invalid || 0) - (roundTrip(contract, code.asFigma, { limit: 0 }).invalid || 0) }),
         ...((code.unmatched || []).length && { unmatched: code.unmatched }) }; }
@@ -1075,12 +1080,7 @@ export function figmaInputs(where, only = [], settings = drawSettings(), deriveO
    to-code's, whose output selfInputs hashes instead (each component's markup, sheet, mapping, parts and props, and what every
    page shares: the base sheet, the DOM helper, the pointer states), so a change to either moves only the components
    whose markup or sheet it changes, and a change to a tool the reading never runs (the editor, a test) moves none. */
-function readerCode() {
-  const tools = path.join(HERE, '..'), h = createHash('sha1');
-  const skip = new Set(['to-markup.mjs', 'to-code.mjs'].map((f) => path.join(HERE, f)));
-  for (const f of importClosure([path.join(HERE, 'from-code.mjs')], skip)) h.update(path.relative(tools, f)).update('\0').update(fs.readFileSync(f)).update('\0');
-  return h.digest('hex');
-}
+const readerCode = () => fromCodeReader(['to-markup.mjs', 'to-code.mjs']);
 
 /* What a reading takes of one component's drawing. */
 export const drawingInputs = ({ markup, sheet, mapping, parts }) => [markup, sheet, JSON.stringify(mapping), JSON.stringify(parts)];
@@ -1132,6 +1132,7 @@ const secondKey = (inputs, first) => createHash('sha1').update(`${inputs}\0${fir
    checked by it even where the self leg's inputs cannot be computed (said, then left out). */
 export async function todayOf(label, where, only = [], log = console.log) {
   const today = { chrome: chromeMajor() };
+  try { today.browserReader = fromCodeReader(); } catch (e) { log(`warning: the browser leg's reader not checked (${String(e.message).split('\n')[0]}): a reading by other code is not said stale`); }
   try { today.figma = figmaInputs(where, only, drawSettings(libraryOf(label))); } catch (e) { log(`warning: the Figma leg's inputs not checked (${String(e.message).split('\n')[0]}): a reading drawn from other ones is not said stale`); }
   try { Object.assign(today, { inputs: await selfInputs(label, where, only), reader: readerCode() }); } catch (e) { today.selfUnchecked = String(e.message).split('\n')[0]; log(`warning: the self leg's inputs not checked (${today.selfUnchecked}): every self and second reading is said stale`); }
   return today;

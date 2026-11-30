@@ -66,6 +66,18 @@ const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.
 const req = createRequire(import.meta.url);
 const { expand, variantDefaults, atProps, propsAt } = req('./derive.cjs');
 import { recorder, pageKey, pageCode, cacheOff } from './read-cache.mjs';
+import { importClosure } from '../shared/import-closure.mjs';
+import { createHash } from 'node:crypto';
+
+/* The reader's own code, as one hash: every file a reading runs through (this module and what it imports), less the
+   ones named in `skip` (file names in this folder). A browser reading carries it whole (`reader`), so eval.mjs says one
+   read by other code than today's stale, as it says a self reading's (where to-markup and to-code are skipped: their
+   output is hashed instead). */
+export function readerCode(skip = []) {
+  const here = path.dirname(fileURLToPath(import.meta.url)), tools = path.join(here, '..'), h = createHash('sha1');
+  for (const f of importClosure([path.join(here, 'from-code.mjs')], new Set(skip.map((x) => path.join(here, x))))) h.update(path.relative(tools, f)).update('\0').update(fs.readFileSync(f)).update('\0');
+  return h.digest('hex');
+}
 
 /* ---- pure parts ---- */
 
@@ -4728,7 +4740,7 @@ async function main() {
     const propsCompare = figmaContract ? compareProps(figmaContract, side.map, side.code, side.framework, side.fw || {}) : [];
     // a check that read nothing the layers were not built from cannot fail: said, not passed
     const heldOut = readBeyond;
-    const report = { at: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), ...(figmaContract && { of: (await import('./official.mjs')).hashOf(figmaContract) }), chrome: (await import('../shared/cdp.mjs')).chromeMajor(),
+    const report = { at: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), ...(figmaContract && { of: (await import('./official.mjs')).hashOf(figmaContract) }), chrome: (await import('../shared/cdp.mjs')).chromeMajor(), ...(!L.self && { reader: readerCode() }),
       // (the combinations left unread, as a number: none now, every one the design draws is read; eval.mjs holds any predicted)
       unread: 0, selfCheck: bad.length ? { notRebuilt: bad } : heldOut ? `every render rebuilt, ${heldOut} combination(s) of four props or more among them, each read: ${heldOut - fourLayers} rebuilt by the layers, ${fourLayers} kept as layers of their own, each from one read` : 'every render rebuilt, but fewer than four props vary: nothing was left unread to check the layers against',
       ...(notes.length && { notes }), ties, compare, propsCompare, structure, renamed: shaped.renamed,

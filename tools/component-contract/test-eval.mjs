@@ -66,7 +66,7 @@ ok('a component measured since the accept is held until accepted; one that came 
     ok('a Chrome that does not answer its version in time is none, never a hang', v === '' && Date.now() - t0 < 2500);
     fs.rmSync(path.dirname(slow), { recursive: true, force: true }); }
   { const said = [], t = await todayOf('no-such-project', { projectDir: os.tmpdir(), paths: {} }, [], (l) => said.push(l));
-    ok('the installed Chrome is read though the self leg\'s inputs cannot be: the browser leg stays checked, and why they could not be is kept for measure', Object.hasOwn(t, 'chrome') && !t.inputs && /inputs not checked/.test(said[0] || '') && typeof t.selfUnchecked === 'string' && t.selfUnchecked.length > 0); }
+    ok('the installed Chrome and the browser leg\'s reader are read though the self leg\'s inputs cannot be: the browser leg stays checked, and why they could not be is kept for measure', Object.hasOwn(t, 'chrome') && /^[0-9a-f]{40}$/.test(t.browserReader) && !t.inputs && /inputs not checked/.test(said[0] || '') && typeof t.selfUnchecked === 'string' && t.selfUnchecked.length > 0); }
   ok('a Chrome major read from its version line, none from none', chromeMajor('Google Chrome 158.0.8127.37\n') === 158 && chromeMajor('') === null);
   ok('and a change all share moves every one', Object.keys(before).every((f) => closureHashes(lib, { a: '1', b: '1', c: '1', d: '1' }, 't')[f] !== before[f]));
 }
@@ -90,6 +90,12 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('a reading from code taken before its Chrome was recorded is stale once the installed one is known', /before its Chrome was recorded/.test(measure(where, [], { chrome: 158 }).legs.browser.tag.stale));
   fs.writeFileSync(path.join(home, 'parity', 'from-code', 'tag.json'), JSON.stringify({ of: hashOf(c), chrome: 158, asFigma: c }));
   ok('a reading from code under the installed Chrome is current; under another major, stale', !measure(where, [], { chrome: 158 }).legs.browser.tag.stale && /taken under Chrome 158, 159 installed now/.test(measure(where, [], { chrome: 159 }).legs.browser.tag.stale));
+  // the reader's code is part of what a reading from code measures, as the self leg's: one read by other code is stale
+  ok('a reading from code taken before its reader was recorded is stale once today\'s reader is known', /before its reader's code was recorded/.test(measure(where, [], { chrome: 158, browserReader: 'r1' }).legs.browser.tag.stale));
+  fs.writeFileSync(path.join(home, 'parity', 'from-code', 'tag.json'), JSON.stringify({ of: hashOf(c), chrome: 158, reader: 'r1', asFigma: c }));
+  ok('a reading from code by today\'s reader is current; by other reader code, stale', !measure(where, [], { chrome: 158, browserReader: 'r1' }).legs.browser.tag.stale && measure(where, [], { chrome: 158, browserReader: 'r2' }).legs.browser.tag.stale === 'read by other reader code than today\'s');
+  { const { readerCode } = await import('./from-code.mjs');
+    ok('from-code\'s reader hash covers its whole import closure, and skipping the generators gives the self leg\'s', /^[0-9a-f]{40}$/.test(readerCode()) && readerCode() === readerCode() && readerCode(['to-markup.mjs', 'to-code.mjs']) !== readerCode()); }
   // the self leg: a reading with no fingerprint, or of another contract, is measured and said stale; one of today's is not
   const selfDir = path.join(home, 'round-trip', 'self', 'from-code');
   fs.mkdirSync(selfDir, { recursive: true });
