@@ -60,7 +60,7 @@ The Figma leg's geometry: `to-figma.mjs --verify` keeps the snapshot walk's read
 
 ### `oracle-figma.mjs`
 
-Inside a placed instance whose main has a contract, the main's expansion at the instance's values is held to Figma, each instance property paired with the main's prop of its name, type and default by its full key (`propsOfDefs`); the limit: the host contract's `with` is keyed by Figma name, so of two same-named props on a nested instance it holds one, and the other's value is a `contract:with` row.
+Inside a placed instance whose main has a contract, the main's expansion at the instance's values is held to Figma, each instance property paired with the main's prop of its name and type by its full key, then in order (an instance's properties carry no default) (`propsOfDefs`); the limit: the host contract's `with` is keyed by Figma name, so of two same-named props on a nested instance it holds one, and the other's value is a `contract:with` row.
 
 ### `oracle-dom.mjs`
 

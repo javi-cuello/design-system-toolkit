@@ -868,7 +868,7 @@ export function plan(contract, { axisOrder = [] } = {}) {
 
 /* An instance's property a contract's `with` sets, by its name and the value's type: two of one name (Title the
    boolean, Title the words) are told apart by what the value is; a number is words. An instance's properties carry no
-   variant options, so a variant is taken by its options where they are given, else as the one property of its name;
+   variant options, so in the plugin a variant is taken only as the one property of its name;
    of several of one name none fits, none is (undefined, said by the caller). Inlined into the plugin. Tested by
    test-to-figma.mjs. */
 export function propKeyFor(defs, name, v) {
