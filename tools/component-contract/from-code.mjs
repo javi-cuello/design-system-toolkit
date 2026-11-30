@@ -1077,12 +1077,12 @@ export function propNames(props, said = {}) {
 }
 
 /* Each prop keyed as its declared name keys it, where the code names it in its own words: the name its module's label
-   says for the argument (a yes-or-no, a text: as propNames reads it) or the one axis its mapping gives an enum (as
+   says for the argument (a yes-or-no: as propNames reads it) or the one axis its mapping gives an enum (as
    axisNames reads it), turned into a key by the rule derive keys every Figma name by (layers.mjs propIds, over every
    prop's name). The toolkit's markup renames an argument off an HTML attribute's name or a reserved word (to-markup's
    propsOf: Type as typeOption, delete as deleteOption) and its label and mapping still say the design's name, so the
    reading is keyed `type`, as the design is, from the code alone. A prop whose key that already is, a swap, the
-   pointer state, a name that camel-cases as another prop's does (said, or the one it falls back to), and a key another
+   pointer state, a text or a swap, a name that camel-cases as another prop's does (said, or the one it falls back to), and a key another
    prop holds are left. Renamed in props and every variant's `when`; the prop takes the name. Declared, never
    assisted: what joinedPropKeys takes from the design, read from the code instead. Changes `reading` in place; true
    where any was keyed. Tested by test-from-code.mjs. */
@@ -1092,7 +1092,9 @@ export function declaredKeys(reading, said = {}, axes = null) {
   const probe = Object.fromEntries(Object.entries(props).map(([k, p]) => [k, { ...p }]));
   axisNames(probe, axes);
   const nameOf = (k, p) => {
-    if (!p || !p.code || p.role === 'interaction' || p.type === 'swap' || p.type === 'instance') return null;
+    // (a yes-or-no and an enum alone, the kinds joinedPropKeys joins: a text is named in its layer's words, {key}, which
+    // design-prop-for-words keys)
+    if (!p || !p.code || p.role === 'interaction' || (p.type !== 'boolean' && p.type !== 'enum')) return null;
     if (p.type === 'enum') return probe[k].figma || null;
     const n = Object.hasOwn(said || {}, p.code) ? said[p.code] : null;
     return typeof n === 'string' && n ? n : null;

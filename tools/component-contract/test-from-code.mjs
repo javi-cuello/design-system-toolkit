@@ -351,8 +351,11 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('declaredKeys: a module and a mapping that say nothing key nothing', declaredKeys(unsaid, {}, null) === false && Object.keys(unsaid.props).join() === 'typeOption,titleOption,label,state');
   const held = read(); held.props.title = { type: 'string', code: 'title' };
   ok('declaredKeys: a key another prop already holds is left', declaredKeys(held, { titleOption: 'Title' }, null) === false && 'titleOption' in held.props, JSON.stringify(held.props));
-  const both = read();
-  ok('declaredKeys: a name two props say keys neither', declaredKeys(both, { titleOption: 'Title', label: 'Title' }, null) === false && 'titleOption' in both.props && 'label' in both.props, JSON.stringify(both.props));
+  const words = read(); words.props.captionOption = { type: 'string', code: 'captionOption' }; words.anatomy = { caption: { kind: 'text', content: '{captionOption}' } };
+  declaredKeys(words, { captionOption: 'Caption' }, null);
+  ok('declaredKeys: a text is left, as its layer names it by key ({captionOption}): design-prop-for-words keys it', 'captionOption' in words.props && !('caption' in words.props), JSON.stringify(words.props));
+  const both = read(); both.props.heading = { type: 'boolean', default: false, code: 'heading' };
+  ok('declaredKeys: a name two props say keys neither', declaredKeys(both, { titleOption: 'Title', heading: 'Title' }, null) === false && 'titleOption' in both.props && 'heading' in both.props, JSON.stringify(both.props));
 }
 
 {
