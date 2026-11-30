@@ -188,6 +188,21 @@ const PORT = Number(arg("--port", 9231));
 const DATA_ARG = resolve(arg("--data", join(HERE, "audit.json")));
 const LEGACY = DATA_ARG.endsWith(".json") && basename(DATA_ARG) === "audit.json";
 const AUDIT_DIR = LEGACY || DATA_ARG.endsWith(".json") ? dirname(DATA_ARG) : DATA_ARG;
+/*
+ * A run's service (--transient) ends however it is ended (its run's IPC channel closing, SIGTERM, SIGINT, SIGHUP) through
+ * process.exit, and on exit removes the scratch folder its run made for it, so a run that died by a signal, or was
+ * killed outright, leaves none behind. Only a folder that is plainly such a scratch, `<temp>/eval-draw-bridge-<random>/audit`
+ * by its real path, is ever removed: never a folder a project's records are in.
+ */
+if (TRANSIENT) {
+  const { tmpdir } = await import("node:os");
+  const { realpathSync, rmSync } = await import("node:fs");
+  let real = null, tmp = null;
+  try { real = realpathSync(AUDIT_DIR); tmp = realpathSync(tmpdir()); } catch { /* not there: nothing to remove */ }
+  const ours = real && tmp && dirname(dirname(real)) === tmp && /^eval-draw-bridge-[^/\\]+$/.test(basename(dirname(real))) && basename(real) === "audit";
+  if (ours) process.on("exit", () => { try { rmSync(dirname(real), { recursive: true, force: true }); } catch { /* gone */ } });
+  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => process.exit(0));
+}
 /** The record file for a library key, or the legacy single record. */
 const recordFor = (lib) => {
   if (LEGACY) return DATA_ARG;
@@ -1428,9 +1443,10 @@ const plugged = () => [...plugins.values()].some((e) => !e.socket.destroyed);
  * three projects' ports held so that day). Held here, the MCP moves to a port of its own. Found held at start, this
  * still serves 127.0.0.1, says the holder in the log and on /status, and takes [::1] when it comes free.
  */
-// FIGMA_AUDIT_TEST_HOST6, beside FIGMA_AUDIT_TEST_PORT only: an address this machine lacks, so a test sees what a
+// FIGMA_AUDIT_TEST_HOST6=100::1, beside FIGMA_AUDIT_TEST_PORT only and no other value: an address no machine has (the
+// discard prefix), so a test sees what a
 // machine with no IPv6 loopback does (EADDRNOTAVAIL: loopback6Off, never a clash)
-const HOST6 = (process.env.FIGMA_AUDIT_TEST_PORT === "1" && process.env.FIGMA_AUDIT_TEST_HOST6) || "::1";
+const HOST6 = process.env.FIGMA_AUDIT_TEST_PORT === "1" && process.env.FIGMA_AUDIT_TEST_HOST6 === "100::1" ? "100::1" : "::1";
 const server6 = createServer();
 for (const ev of ["request", "upgrade"]) for (const fn of server.listeners(ev)) server6.on(ev, fn);
 server6.requestTimeout = 0;

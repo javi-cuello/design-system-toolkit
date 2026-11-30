@@ -593,28 +593,57 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   ok('a transient service is the bridge only: it says so, and starts no docs site, filing, code audit or Storybook', /transient: the bridge only/.test(said) && !/docs site|code audit|storybook|breaking|consistency/i.test(said), said);
   fs.rmSync(dir, { recursive: true, force: true });
 }
-// (review of 2c0d45e65) the run's service ends with the run however the run ends: killed outright, its service is not
-// left holding a bridge port
+// (reviews of 2c0d45e65 and f754fe7fb) the run's service ends with the run however the run ends, and its scratch folder
+// goes with it: killed outright (SIGKILL: the service sees its IPC channel close and removes the folder itself), or
+// ended by a signal (SIGTERM: the --draw main's handlers exit, so the run's own exit handlers stop and tidy)
 {
   const { running } = await import('../figma-audit/services.mjs');
   const { freePort } = await import('../shared/free-port.mjs');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-orphan-'));
-  fs.mkdirSync(path.join(dir, 'audit'));
-  const script = path.join(dir, 'run.mjs');
-  fs.writeFileSync(script, `const { startService } = await import(${JSON.stringify(new URL('./eval.mjs', import.meta.url).href)});\nconst s = await startService({ ports: [${await freePort()}] });\nconsole.log('port ' + s.port);\nsetInterval(() => {}, 1000);\n`);
   const { spawn } = await import('node:child_process');
-  const run = spawn(process.execPath, [script], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, FIGMA_AUDIT_TEST_PORT: '1', ANTHROPIC_API_KEY: '', TOOLKIT_PROJECTS_ROOT: path.join(dir, 'none') } }); // projects-path: none
-  let text = '';
-  run.stdout.on('data', (d) => { text += d; });
-  for (let i = 0; i < 300 && !/port \d+/.test(text); i++) await new Promise((r) => setTimeout(r, 100));
-  const port = (text.match(/port (\d+)/) || [])[1];
-  const up = !!port && running().some((x) => String(x.port) === port);
-  run.kill('SIGKILL');
-  let gone = false;
-  for (let i = 0; i < 100 && !gone; i++) { await new Promise((r) => setTimeout(r, 100)); gone = !running().some((x) => String(x.port) === port); }
-  ok('the run killed outright (SIGKILL), its service exits with it: no orphan holds the port', up && gone, text);
-  if (!gone) for (const x of running().filter((y) => String(y.port) === port)) try { process.kill(x.pid); } catch { /* gone */ }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-orphan-'));
+  const evalUrl = JSON.stringify(new URL('./eval.mjs', import.meta.url).href);
+  for (const [sig, handlers] of [['SIGKILL', false], ['SIGTERM', true]]) {
+    const script = path.join(dir, `run-${sig}.mjs`);
+    fs.writeFileSync(script, `const { startService, exitOnSignals } = await import(${evalUrl});\n${handlers ? 'exitOnSignals();\n' : ''}const s = await startService({ ports: [${await freePort()}] });\nconsole.log('port ' + s.port + ' data ' + s.data);\nsetInterval(() => {}, 1000);\n`);
+    const run = spawn(process.execPath, [script], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, FIGMA_AUDIT_TEST_PORT: '1', ANTHROPIC_API_KEY: '', TOOLKIT_PROJECTS_ROOT: path.join(dir, 'none') } }); // projects-path: none
+    let text = '';
+    run.stdout.on('data', (d) => { text += d; });
+    for (let i = 0; i < 300 && !/port \d+ data \S+/.test(text); i++) await new Promise((r) => setTimeout(r, 100));
+    const [, port, data] = text.match(/port (\d+) data (\S+)/) || [];
+    const up = !!port && running().some((x) => String(x.port) === port) && fs.existsSync(data);
+    run.kill(sig);
+    let gone = false;
+    for (let i = 0; i < 100 && !gone; i++) { await new Promise((r) => setTimeout(r, 100)); gone = !running().some((x) => String(x.port) === port) && !fs.existsSync(path.dirname(data)); }
+    ok(`the run ended by ${sig}: its service exits with it and its scratch folder is removed, no orphan holding the port or the folder`, up && gone, text);
+    if (!gone) { for (const x of running().filter((y) => String(y.port) === port)) try { process.kill(x.pid); } catch { /* gone */ } if (data) fs.rmSync(path.dirname(data), { recursive: true, force: true }); }
+  }
   fs.rmSync(dir, { recursive: true, force: true });
+}
+// (review of f754fe7fb) the scratch folders a killed run left are swept as the next starts, but never one a running
+// service serves from; and a transient service removes only a folder that is plainly a run's scratch
+{
+  const { sweepScratch } = await import('./eval.mjs');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-sweep-'));
+  for (const n of ['eval-draw-bridge-left', 'eval-draw-bridge-live', 'other']) fs.mkdirSync(path.join(tmp, n, 'audit'), { recursive: true });
+  sweepScratch(tmp, () => [{ data: path.join(tmp, 'eval-draw-bridge-live', 'audit') }]);
+  ok('sweepScratch: a run\'s scratch folder no running service serves from is removed; one in use, and any other folder, kept', !fs.existsSync(path.join(tmp, 'eval-draw-bridge-left')) && fs.existsSync(path.join(tmp, 'eval-draw-bridge-live')) && fs.existsSync(path.join(tmp, 'other')));
+  fs.rmSync(tmp, { recursive: true, force: true });
+  const { freePort } = await import('../shared/free-port.mjs');
+  const { spawn } = await import('node:child_process');
+  const serverPath = new URL('../figma-audit/server.mjs', import.meta.url).pathname;
+  const ends = async (data) => {
+    const port = await freePort();
+    const c = spawn(process.execPath, [serverPath, '--data', data, '--port', String(port), '--transient'], { stdio: 'ignore', env: { ...process.env, FIGMA_AUDIT_TEST_PORT: '1', ANTHROPIC_API_KEY: '', TOOLKIT_PROJECTS_ROOT: path.join(os.tmpdir(), 'eval-none') } }); // projects-path: none
+    for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${port}/health`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+    const exited = new Promise((r) => c.on('exit', r));
+    c.kill('SIGTERM');
+    await exited;
+  };
+  const ours = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-bridge-')), theirs = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-not-a-run-'));
+  fs.mkdirSync(path.join(ours, 'audit')); fs.mkdirSync(path.join(theirs, 'audit'));
+  await ends(path.join(ours, 'audit')); await ends(path.join(theirs, 'audit'));
+  ok('a transient service ended by SIGTERM removes its run\'s scratch folder, and never a folder that is not one', !fs.existsSync(ours) && fs.existsSync(path.join(theirs, 'audit')));
+  fs.rmSync(ours, { recursive: true, force: true }); fs.rmSync(theirs, { recursive: true, force: true });
 }
 // (review of 2c0d45e65) the port a run's service takes: never one a registered project claims, and one lost in a race
 // (an exit before it answers, as EADDRINUSE does; [::1] held by a console MCP) let go and the next tried
@@ -673,6 +702,11 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   let off;
   try { off = (await statuses(p1, (st) => !!st.loopback6Off)).at(-1); } finally { a.kill(); }
   ok('server.mjs: [::1] not served for want of the address (EADDRNOTAVAIL) is loopback6Off, not a clash', off && /EADDRNOTAVAIL/.test(off.loopback6Off || '') && off.loopback6Clash === null, JSON.stringify(off));
+  // (review of f754fe7fb) the seam takes that one address and no other: any other value binds [::1] as ever
+  const p3 = await freePort(), e = serve(p3, { FIGMA_AUDIT_TEST_HOST6: 'fe80::1' });
+  let other;
+  try { other = (await statuses(p3, (st) => !!st.data, 8000)); await new Promise((ok) => setTimeout(ok, 300)); other = (await statuses(p3, (st) => !!st.data, 2000)).at(-1); } finally { e.kill(); }
+  ok('server.mjs: FIGMA_AUDIT_TEST_HOST6 other than 100::1 is ignored: [::1] is served as ever', other && other.loopback6Off == null, JSON.stringify(other));
   const p2 = await freePort(), holder = net.createServer();
   await new Promise((ok, no) => holder.once('error', no).listen(p2, '::1', ok)).catch(() => null);
   if (!holder.listening) console.log('skip: no IPv6 loopback here, so a clash on [::1] is not tried');

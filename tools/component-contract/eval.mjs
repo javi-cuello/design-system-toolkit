@@ -1352,13 +1352,17 @@ export async function drawAll(targets, { start, files, run, say, extra = [], wai
    exit), and its output goes to `log`. A port lost in a race is let go and the next tried, as onFreePort does: the
    service exiting before it answers (a console MCP bound it first: EADDRINUSE), or answering with [::1] held by
    another (`loopback6Clash`, where the plugin's `localhost` would reach that one). At most `tries` ports. Resolves with
-   { port, stop, data } once it answers /status for its folder; stop() ends it and removes the folder. `free`, `spawn` and
-   `status` are the tests'. */
-export async function startService({ log = null, ports = Array.from({ length: 10 }, (_, i) => 9223 + i), claimed = new Set(), free = null, spawn = spawnChild, status = null, tries = 3, timeout = 30000, poll = 250, settle = 500, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) } = {}) {
+   { port, stop, data } once it answers /status for its folder; stop() ends it and removes the folder. `free`, `spawn`,
+   `status` and `sweepList` (the running services, for the sweep) are the tests'. */
+export async function startService({ sweepList = null, log = null, ports = Array.from({ length: 10 }, (_, i) => 9223 + i), claimed = new Set(), free = null, spawn = spawnChild, status = null, tries = 3, timeout = 30000, poll = 250, settle = 500, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) } = {}) {
   const isFree = free || (await import('../shared/free-port.mjs')).isFree;
   const { statusOf } = await import('../figma-audit/services.mjs'), { samePath } = await import('../shared/real-path.mjs');
   const ask = status || ((port) => statusOf({ port }));
-  const scratch = fs.mkdtempSync(path.join((await import('node:os')).tmpdir(), 'eval-draw-bridge-')), auditDir = path.join(scratch, 'audit');
+  const tmp = (await import('node:os')).tmpdir();
+  // (scratch folders an earlier run left, killed before its service could remove its own, swept first: any no running
+  // service serves from)
+  sweepScratch(tmp, sweepList || (await import('../figma-audit/services.mjs')).running);
+  const scratch = fs.mkdtempSync(path.join(tmp, 'eval-draw-bridge-')), auditDir = path.join(scratch, 'audit');
   fs.mkdirSync(auditDir);
   const tidy = () => fs.rmSync(scratch, { recursive: true, force: true });
   process.on('exit', tidy);
@@ -1400,6 +1404,38 @@ export async function startService({ log = null, ports = Array.from({ length: 10
   }
   done();
   throw new Error(`${lost.length ? `${lost.join('; ')}; ` : ''}no other port of ${ports[0]}–${ports.at(-1)} is free and unclaimed (a console MCP per Claude session, a service per project): close a session that holds one${log ? ` (the service's log: ${log})` : ''}`);
+}
+
+/* The run's scratch folders (`<temp>/eval-draw-bridge-*`) no running service serves from, removed: a run killed before its
+   service could tidy left one. list() → the running services ({ data }). */
+export function sweepScratch(tmp, list) {
+  let names = [];
+  try { names = fs.readdirSync(tmp).filter((n) => /^eval-draw-bridge-/.test(n)); } catch { return; }
+  if (!names.length) return;
+  let used = [];
+  try { used = list().map((x) => { try { return fs.realpathSync(x.data); } catch { return x.data; } }); } catch { return; }
+  for (const n of names) {
+    let real; try { real = fs.realpathSync(path.join(tmp, n)); } catch { continue; }
+    if (!used.some((d) => d === real || d.startsWith(real + path.sep))) fs.rmSync(real, { recursive: true, force: true });
+  }
+}
+
+/* A step of --projects … --draw, run without blocking (drawAll awaits it): the signal handlers stay live while a draw
+   runs, and `current` is the step running, for them to stop. */
+export const asyncStepRunner = (fd, spawn = spawnChild) => {
+  const r = (args, env = null) => new Promise((ok) => {
+    const c = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { cwd: path.resolve(HERE, '../..'), stdio: ['ignore', fd ?? 'inherit', fd ?? 'inherit'], ...(env && { env: { ...process.env, ...env } }) });
+    r.current = c;
+    c.on('exit', (code) => { r.current = null; ok(code ?? 2); });
+    c.on('error', () => { r.current = null; ok(2); });
+  });
+  return r;
+};
+
+/* SIGINT, SIGTERM and SIGHUP end the run through process.exit, so its exit handlers stop the service and remove its
+   folder (without a handler a signal ends node with no 'exit'), the step running stopped first. */
+export function exitOnSignals(run = null, proc = process) {
+  for (const [sig, n] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]]) proc.on(sig, () => { try { if (run && run.current) run.current.kill('SIGTERM'); } catch { /* gone */ } proc.exit(128 + n); });
 }
 
 /* The ports a run's service must not take: every registered project's, under this run's projects root and the default
@@ -1514,7 +1550,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const serviceLog = path.join((await import('node:os')).tmpdir(), `eval-draw-service-${process.pid}.log`);
     say(`== the service's log: ${serviceLog}`);
     const { running } = await import('../figma-audit/services.mjs');
-    process.exit(await drawAll(t.targets, { start: () => startService({ log: serviceLog, claimed: claimedPorts(projects, running) }), files: async (port) => ((await statusOf({ port })).files || []).map((f) => f.fileKey), run: stepRunner(fd), say, extra: keep ? ['--keep-unchanged'] : [] }));
+    const step = asyncStepRunner(fd);
+    exitOnSignals(step);
+    process.exit(await drawAll(t.targets, { start: () => startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }), files: async (port) => ((await statusOf({ port })).files || []).map((f) => f.fileKey), run: step, say, extra: keep ? ['--keep-unchanged'] : [] }));
   }
   if (all) {
     // no lock here: each measuring leg is its own eval.mjs, which takes it, so it is let go between steps
