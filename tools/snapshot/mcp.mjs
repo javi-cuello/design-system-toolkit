@@ -402,7 +402,7 @@ const TIMED_OUT = /plugin_timeout|timed out/i;
    call (`globalThis.__RUN`). A call that timed out may still be running in Figma: its holder is waited for, the page read every
    `every` ms (each read given `poll` ms) until `within` ms have passed by the clock; none, and the page is kept (a
    cleanup would pull it from under a part still writing), the error saying so (`kept`). */
-export async function bridged(exec, settings = {}, { within = 600000, every = 15000, poll = 20000, sleep = wait, now = Date.now, run = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` } = {}) {
+export async function bridged(exec, settings = {}, { within = 600000, every = 15000, poll = 20000, sleep = wait, now = Date.now, run = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, guard = '' } = {}) {
   const plan = await exec(planCode(settings), 'the plan');
   const holders = [];
   const late = async (tag, call) => {
@@ -417,7 +417,7 @@ export async function bridged(exec, settings = {}, { within = 600000, every = 15
     for (const c of calls(plan, settings)) {
       const tag = `${run} ${c.call}`;
       let r;
-      try { r = await exec(`globalThis.__RUN = ${JSON.stringify(tag)};\ntry {\n${c.code}\n} finally { delete globalThis.__RUN; }`, c.call); } catch (e) {
+      try { r = await exec(`${guard}globalThis.__RUN = ${JSON.stringify(tag)};\ntry {\n${c.code}\n} finally { delete globalThis.__RUN; }`, c.call); } catch (e) {
         if (!TIMED_OUT.test(e.message)) throw e;
         const id = await late(tag, c.call);
         if (!id) throw Object.assign(new Error(`${c.call} outlasted the bridge and left no holder in ${Math.round(within / 1000)} s; it may still be writing, so the temporary page is kept: once Figma is idle, pass \`node mcp.mjs cleanup\` to the file`), { kept: true });
@@ -522,13 +522,16 @@ if (r && Date.now() - Math.max(b, r) < 60000) return { refused: 'another drawing
 figma.root.setPluginData('to-figma-running', '${token}'); figma.root.setPluginData('to-figma-beat', String(Date.now())); return { ok: true };`;
 export const BEAT = (token) => `if (figma.root.getPluginData('to-figma-running') === '${token}') figma.root.setPluginData('to-figma-beat', String(Date.now())); return 1;`;
 export const RELEASE = (token) => `if (figma.root.getPluginData('to-figma-running') === '${token}') figma.root.setPluginData('to-figma-running', ''); return 1;`;
+// each part, first: still this run's file (a drawing that took it after a minute's silence stops the snapshot), and a beat
+export const HOLDS = (token) => `if (figma.root.getPluginData('to-figma-running') !== '${token}') throw new Error('a drawing took this file while the snapshot was silent; run it again');\nfigma.root.setPluginData('to-figma-beat', String(Date.now()));\n`;
 export async function claimFile(exec, { token = Date.now(), every = 15000 } = {}) {
   const r = await exec(CLAIM(token), 'the file');
   if (!r || !r.ok) throw new Error((r && r.refused) || 'the file could not be claimed');
   let on = true;
   const timer = setInterval(() => { if (on) exec(BEAT(token), 'beat', 10000).catch(() => {}); }, every);
   timer.unref?.();
-  return async () => { on = false; clearInterval(timer); await exec(RELEASE(token), 'release', 10000).catch(() => {}); };
+  const release = async () => { on = false; clearInterval(timer); await exec(RELEASE(token), 'release', 10000).catch(() => {}); };
+  return Object.assign(release, { token });
 }
 
 /* The service a bridge run uses: the library's docs service (find), else one started for this run alone (start: as
@@ -579,11 +582,13 @@ async function bridge(name, flag) {
   // (a part took up to 132 s in the cloud, 2026-11-25: ten minutes a call)
   const exec = async (code, what, timeout = 600000) => { const t = Date.now(); const r = await figmaExec(svc, fileKey, code, timeout); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
   let release = async () => {};
-  try { release = await claimFile(exec); } catch (e) { await stopStarted(); console.error(`${name}: ${e.message}`); process.exit(2); }
+  // (quiet: the claim, its beat and its release are not logged)
+  try { release = await claimFile((code, what, t = 600000) => figmaExec(svc, fileKey, code, t)); } catch (e) { await stopStarted(); console.error(`${name}: ${e.message}`); process.exit(2); }
   const cleanup = () => exec(CLEANUP, 'cleanup').catch((e) => console.error(`the temporary page was not removed (${e.message}): pass \`node mcp.mjs cleanup\` to the file`)).then(release);
   const off = onInterrupt(cleanup);
   let holders;
-  try { holders = await bridged(exec, contract.fileSettings([project], [fileKey])); } catch (e) { await release(); throw e; }
+  // a part that may still be writing (e.kept) keeps the file held: the unbeaten claim lapses in a minute
+  try { holders = await bridged(exec, contract.fileSettings([project], [fileKey]), { guard: HOLDS(release.token) }); } catch (e) { if (!e.kept) await release(); await stopStarted(); throw e; }
   let payload;
   try { payload = await readSettled(() => read(fileKey, holders, token)); } catch (e) {
     // (the page is kept: what the parts wrote is still there to read)

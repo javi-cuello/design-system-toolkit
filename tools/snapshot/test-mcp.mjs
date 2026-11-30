@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE } from './mcp.mjs';
+import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS } from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -292,8 +292,12 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ok('claimFile: a free file is claimed under the run\'s token, beat at once', pd['to-figma-running'] === '111' && +pd['to-figma-beat'] > 0);
   let said = null; try { await claimFile(exec, { token: 222, every: 1e9 }); } catch (e) { said = e.message; }
   ok('…a second run while the first beats is refused, said to wait', /still running in this file.*wait for it/.test(said || '') && pd['to-figma-running'] === '111');
-  run(BEAT(222)); const b = pd['to-figma-beat']; run(BEAT(111));
-  ok('…only the holder\'s beat counts', pd['to-figma-running'] === '111' && +pd['to-figma-beat'] >= +b);
+  pd['to-figma-beat'] = '1'; run(BEAT(222));
+  ok('…another run\'s beat changes nothing', pd['to-figma-beat'] === '1');
+  run(BEAT(111)); ok('…the holder\'s beat counts', +pd['to-figma-beat'] > 1);
+  let threw = null; try { run(HOLDS(222)); } catch (e) { threw = e.message; }
+  ok('…a part of a run that lost the file stops before writing', /took this file/.test(threw || ''));
+  pd['to-figma-beat'] = '1'; run(HOLDS(111)); ok('…a part of the holder beats as it starts', +pd['to-figma-beat'] > 1);
   await release();
   ok('…released, the file is free again', pd['to-figma-running'] === '');
   pd['to-figma-running'] = String(Date.now() - 120000); pd['to-figma-beat'] = String(Date.now() - 120000);
@@ -303,5 +307,19 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ok('…a release never clears a newer run\'s claim', pd['to-figma-running'] === '999');
   pd['to-figma-running'] = String(Date.now()); pd['to-figma-beat'] = String(Date.now());
   ok('…the drawing\'s own marker, set by a drawing, refuses a snapshot', (run(CLAIM(444)) || {}).refused !== undefined && run(RELEASE(444)) === 1);
+  // the drawing reads the same keys and the same minute (to-figma's BEFORE): a rename there fails here
+  const { BEFORE } = await import('../component-contract/to-figma.mjs');
+  const before = BEFORE('X');
+  ok('…to-figma\'s own claim reads the same marker, beat and minute', before.includes("getPluginData('to-figma-running')") && before.includes("getPluginData('to-figma-beat')") && before.includes('< 60000') && CLAIM(1).includes('< 60000'));
+  // the beat fires while held and never after release
+  pd['to-figma-running'] = ''; const calls = [];
+  const rel = await claimFile(async (code) => { calls.push(code); return run(code); }, { token: 555, every: 10 });
+  await new Promise((r) => setTimeout(r, 45)); await rel(); const n0 = calls.length;
+  await new Promise((r) => setTimeout(r, 40));
+  ok('…the beat runs while held and stops at release', calls.filter((c) => c === BEAT(555)).length >= 2 && calls.length === n0 && rel.token === 555);
+  // bridged puts the guard first in every part
+  const sent = [];
+  await bridged(async (code, what) => { sent.push(code); if (what === 'the plan') return plan; return { holder: '1:1' }; }, {}, { guard: '/*G*/' });
+  ok('bridged: each part begins with the guard it is given', sent.length > 2 && sent.slice(1).every((c) => c.startsWith('/*G*/')));
 }
 console.log(`${n} passed`);
