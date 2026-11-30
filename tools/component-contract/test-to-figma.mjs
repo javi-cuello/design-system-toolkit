@@ -571,6 +571,42 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     const kept = JSON.parse(root.children.find((p) => p.name === 'Chip').getPluginData('drawings'));
     ok('…a run a newer one took over from while it asked changes nothing: refused, no drawing removed, the record as it was',
       lost !== 'held' && /a newer drawing began/.test(lost.refused || '') && !gone.length && kept.all.includes('unsure:2:1') && kept.all.includes('unsure:3:1'), { lost, gone, kept });
+    globalThis.setInterval = quietI;
+    // every read before the drawing is bounded: one Figma leaves unanswered refuses the drawing as Figma busy, naming
+    // it, the token given back and nothing changed (the record's drawings, a failed one's sweep, the page's instances)
+    const pageOf = () => root.children.find((p) => p.name === 'Chip');
+    reset();
+    await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '2:2'); __page.setPluginData('drawings', JSON.stringify(__rec)); return 1;`));
+    root.setPluginData('to-figma-running', '');
+    figma.getNodeByIdAsync = () => new Promise(() => {});
+    const recSilent = await next();
+    ok('…a record Figma never says the drawings of refuses the drawing, Figma busy, its token given back, nothing removed',
+      recSilent !== 'held' && /^Figma busy: refused at its page's record of drawings/.test(recSilent.refused || '') && JSON.stringify(recSilent.unanswered) === '["its page\'s record of drawings (no answer: Figma busy)"]'
+      && root.getPluginData('to-figma-running') === '' && !gone.length, recSilent);
+    // (2:2 a drawing that failed partway: answered once for the record, silent for its sweep)
+    let asks = 0; figma.getNodeByIdAsync = (id) => (++asks > 2 ? new Promise(() => {}) : Promise.resolve(node(id)));
+    const sweepSilent = await next();
+    ok('…so too the sweep of a drawing that failed partway', sweepSilent !== 'held' && /^Figma busy: refused at a drawing that failed partway/.test(sweepSilent.refused || '') && !gone.length, sweepSilent);
+    root.setPluginData('to-figma-running', '');
+    asks = 0; figma.getNodeByIdAsync = (id) => { if (++asks > 2) root.setPluginData('to-figma-running', 'newer'); return Promise.resolve(node(id)); };
+    const sweepLost = await next();
+    ok('…and a sweep a newer drawing took the file during removes nothing', sweepLost !== 'held' && /a newer drawing began/.test(sweepLost.refused || '') && !gone.length, sweepLost);
+    root.setPluginData('to-figma-running', '');
+    reset();
+    await held(run(BEFORE('Chip') + 'return 1;'));
+    root.setPluginData('to-figma-running', '');
+    pageOf().children.push({ id: '7:7', type: 'INSTANCE', name: 'Placed', getMainComponentAsync: () => new Promise(() => {}) }, { id: '7:8', type: 'INSTANCE', name: 'Other', getMainComponentAsync: () => Promise.reject(new Error('gone')) });
+    const otherSilent = await next();
+    ok("…and the main components of the page's instances, asked at once (one refused never failing its siblings)",
+      otherSilent !== 'held' && /^Figma busy: refused at the components of the instances on its page/.test(otherSilent.refused || '') && root.getPluginData('to-figma-running') === '', otherSilent);
+    pageOf().children.length = 0;
+    // a drawing refused as Figma busy takes what it made and did not finish with it, the page's drawing kept
+    reset();
+    const dropped = await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); for (const id of ['5:5', '5:6']) { __started(id); __given.push(id); } await __drop(); ${FAILED} return JSON.parse(__page.getPluginData('drawings'));`));
+    ok('…a drawing refused as Figma busy removes the parts it made and never finished, the earlier drawing kept and still recorded',
+      dropped !== 'held' && gone.includes('5:5') && gone.includes('5:6') && !gone.includes('1:1') && JSON.stringify(dropped.all) === '["1:1"]', { dropped, gone });
+    const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+    ok("…and the drawing's own catch does so before it records the page (FAILED)", src.includes("catch (e) { if (e && e.busy && typeof __drop !== 'undefined') await __drop(); ${failed}"));
   } finally { globalThis.setTimeout = quietT; globalThis.setInterval = quietI; }
 }
 { // a drawing in the library's own file: its component binds a variable of another library, hidden from publishing, whose
@@ -682,13 +718,15 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     const failed = await run('const __token = 1;\n' + big).then(() => null, (e) => e);
     comp.findAll = short;
     ok('…a component past the scan\'s bound on layers fails the drawing, naming the bound', failed && /100000 layers/.test(failed.message) && !calls.length);
-    // a listing Figma never answers fails the drawing, naming it, rather than going on without it
+    // a listing Figma never answers refuses the drawing through the breaker, Figma busy, naming it, rather than going
+    // on without it: a refusal that carries the unanswered row, as any read of the file's own left unanswered does
     const hung = stand(true);
     figma.variables.getLocalVariablesAsync = () => new Promise(() => {});
     globalThis.setTimeout = (f, ms) => quiet(f, ms >= 60000 ? 0 : ms);
-    const stalled = await run('const __token = 1;\n' + hung).then(() => null, (e) => e);
+    const stalled = await run('const __token = 1;\n' + hung).then((r) => r, (e) => e);
     globalThis.setTimeout = (f, ms) => { const t = quiet(f, ms); if (t && t.unref) t.unref(); return t; };
-    ok('…a listing Figma never answers fails the drawing, naming the listing', stalled && /this file's variables/.test(stalled.message) && /no answer/.test(stalled.message));
+    ok('…a listing Figma never answers refuses the drawing as Figma busy, naming the listing, its row carried as unanswered',
+      stalled && /^Figma busy: refused at .*this file's variables/.test(stalled.refused) && JSON.stringify(stalled.unanswered) === JSON.stringify(["this file's variables (no answer: Figma busy)"]), stalled);
     // the stall bound is on each answer, never the whole scan: a big component in a slow Figma, every answer well inside
     // the bound and the scan as a whole past it, still draws with what it binds (the bound scaled to 100 ms, each
     // batch of answers 40 ms, four batches)
@@ -698,11 +736,11 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     const later = (v) => new Promise((r) => quiet(() => r(v), 40));
     figma.variables.getVariableByIdAsync = (id) => later(byId[id] || null);
     globalThis.setTimeout = (f, ms) => quiet(f, ms >= 60000 ? 100 : ms);
-    const slowRun = await run('const __token = 1;\n' + slow).then(() => null, (e) => e);
+    const slowRun = await run('const __token = 1;\n' + slow).then((r) => (r && r.refused ? r : null), (e) => e);
     globalThis.setTimeout = (f, ms) => { const t = quiet(f, ms); if (t && t.unref) t.unref(); return t; };
     comp.findAll = narrow;
     ok('…the stall bound is on each answer, never the scan as a whole: a slow Figma with a big component still binds by name',
-      !(slowRun && /no answer/.test(slowRun.message)) && !calls.includes('import k-snapshot') && calls.includes('collection C:tone'));
+      !(slowRun && /no answer|busy/.test(slowRun.message || slowRun.refused)) && !calls.includes('import k-snapshot') && calls.includes('collection C:tone'));
   } finally { globalThis.setTimeout = quiet; }
 }
 delete globalThis.figma;
@@ -903,7 +941,7 @@ delete globalThis.figma;
   const at = [...code.matchAll(/figma\.(?:variables\.)?import\w+ByKeyAsync\(/g)].map((m) => m.index);
   const unowned = at.filter((i) => !/own\([^\n]*$/.test(code.slice(Math.max(0, i - 160), i)));
   const block = code.slice(code.indexOf('if (K.ownFile) {'), code.indexOf('const lib = K.vars'));
-  ok('a listing of the file that stalls or fails is never a token unbound (it is not under tried, so no patch is refused): it stops the drawing, naming itself', block.length > 0 && !block.includes('tried(') && block.includes('setTimeout'));
+  ok('a listing of the file that stalls or fails is never a token unbound (it is not under tried, so no patch is refused): it stops the drawing, naming itself, its silence the breaker\'s (a read of the file\'s own)', block.length > 0 && !block.includes('tried(') && block.includes("answer(what, f, 'local')"));
   ok('every import by key is asked of the open file first, and the file is listed only when it is the library', at.length > 0 && !unowned.length && /if \(K\.ownFile\) \{/.test(code) && code.includes('getLocalVariablesAsync'));
 }
 
@@ -1884,7 +1922,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // where): each is bounded by its kind, its silence said; and the drawing says where it is as it goes
   const { unansweredFrom } = await import('./to-figma.mjs');
   const CALL = /\.(getMainComponentAsync|getNodeByIdAsync|loadAsync|getVariableCollectionByIdAsync|getStyleByIdAsync|loadFontAsync|import\w*ByKeyAsync|getInstancesAsync|set\w*StyleIdAsync|listAvailableFontsAsync|getVariableByIdAsync|getLocal\w*Async)\(|\b(either|imp)\(/;
-  const BOUND = /\b(answer|tried|read|quiet|answered|settle|listing)\(|Promise\.race\(/;
+  const BOUND = /\b(answer|tried|read|answered|settle|listing)\(|Promise\.race\(/;
   const body = pluginCode({ contract: 1, component: 'C', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
   const loose = body.slice(body.indexOf('const missing = new Set()')).split('\n').filter((l) => CALL.test(l) && !BOUND.test(l) && !/^\s*const (either|imp) = /.test(l)).map((l) => l.trim().slice(0, 100));
   ok("every call the drawing waits on Figma for is bounded (answer, tried, read, quiet, a race), and the two helpers that wrap an import are only ever called under one", !loose.length, loose);
@@ -1925,8 +1963,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const waited = (re) => waits.filter(([, s]) => re.test(s || '')).map(([ms]) => ms).join();
   try {
     iconsSilent = true; waits.length = 0;
-    const busy = await draw('Hi');
+    // (each 10 s beat ticked once as it is set, and each one counted till it is cleared)
+    const quietI = globalThis.setInterval, quietC = globalThis.clearInterval, beats = new Set();
+    let beaten = 0;
+    globalThis.setInterval = (f, ms) => { const h = quietI(f, 1e9); h.unref(); if (ms === 10000) { beats.add(h); pd['to-figma-beat'] = '0'; f(); if (pd['to-figma-beat'] !== '0') beaten++; } return h; };
+    globalThis.clearInterval = (h) => { beats.delete(h); quietC(h); };
+    const busy = await draw('Hi').finally(() => { globalThis.setInterval = quietI; globalThis.clearInterval = quietC; });
     iconsSilent = false;
+    ok('…while a read of the file\'s own waits its minute, the beat is kept (so no other drawing takes the file for a stalled one), and cleared once it settles',
+      beaten > 0 && beats.size === 0, { beaten, left: beats.size });
     ok('…a read of the file\'s own Figma never answers (the main component of a placed instance) refuses the drawing, naming where, after one wait of a minute: the last good drawing stays',
       busy !== 'held' && /^Figma busy: refused at variant 1 of 1 .*› cell\/icon › the main component of Icon$/.test(busy.refused || '') && JSON.stringify(busy.unanswered) === '["the main component of Icon (no answer: Figma busy)"]', { busy, waits });
     ok('…the breaker: the next read, of the second icon, is never waited on a minute more', waited(/the main component of Icon$/) === '60000', waits);

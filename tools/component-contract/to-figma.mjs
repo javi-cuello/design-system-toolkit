@@ -977,7 +977,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const w = WAITS[kind];
     for (let i = 0; i < w.tries; i++) {
       step(what, true);
-      let t; const r = await Promise.race([Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), new Promise((res) => { t = setTimeout(() => res(null), w.ms); })]); clearTimeout(t);
+      // (a read of the file's own keeps the beat while it waits its minute, so no other drawing takes the file for a
+      // stalled one; a drawing given up on beats no more)
+      const beat = kind === 'local' ? setInterval(() => { if (!gone()) figma.root.setPluginData('to-figma-beat', String(Date.now())); }, 10000) : null;
+      let t; const r = await Promise.race([Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), new Promise((res) => { t = setTimeout(() => res(null), w.ms); })]); clearTimeout(t); clearInterval(beat);
       if (r && 'v' in r) return r.v; if (r) throw r.e;
     }
     if (kind === 'local') { if (!busy) busy = { row: `${what} (${w.said})`, at: [doing.variant, doing.part, what].filter(Boolean).join(' › ') }; throw busyError(); }
@@ -1023,12 +1026,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const keep = (xs) => { for (const x of xs || []) if (x && x.key) ownKeys.set(x.key, x); };
     // not under `tried`: a listing is never a token unbound, which refuses a patch. Each runs to its end: one cut short at
     // a time drew with what it had reached, which a slower machine reached less of (two copies of a variable, a mode's
-    // collection, chosen by machine speed). One that fails, or that Figma leaves unanswered for a minute, stops the
-    // drawing and names itself. The beat is kept and a given-up drawing still stops. (`whole` false: a listing made of
+    // collection, chosen by machine speed). One that fails stops the drawing and names itself; one Figma leaves
+    // unanswered for a minute is a read of the file's own (answer, 'local'): the breaker refuses the drawing, Figma busy,
+    // and the last good one stays. The beat is kept and a given-up drawing still stops. (`whole` false: a listing made of
     // many calls, each batch bound on its own, never the whole: a big component in a slow Figma is no stall)
-    const STALL = 60000;
-    const answered = (what, p) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error(`${what}: Figma gave no answer in ${STALL / 1000} s, so the drawing stopped rather than bind from part of it`)), STALL); Promise.resolve(p).then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); no(new Error(`${what} failed: ${e && e.message || e}`)); }); });
-    const listing = async (what, f, whole = true) => { if (gone()) throw new Error('this drawing was given up on; it stopped'); figma.root.setPluginData('to-figma-step', `${new Date().toISOString().slice(11, 19)} ${what}`); figma.root.setPluginData('to-figma-beat', String(Date.now())); keep(await (whole ? answered(what, Promise.resolve().then(f)) : f())); };
+    const answered = (what, f) => answer(what, f, 'local').catch((e) => { if (gone() || (e && e.busy)) throw e; throw new Error(`${what} failed: ${e && e.message || e}`); });
+    const listing = async (what, f, whole = true) => { if (gone()) throw new Error('this drawing was given up on; it stopped'); step(what, true); keep(await (whole ? answered(what, f) : f())); };
     await listing("this file's components", () => figma.root.findAllWithCriteria({ types: ['COMPONENT', 'COMPONENT_SET'] }));
     await listing("this file's text styles", () => figma.getLocalTextStylesAsync());
     await listing("this file's effect styles", () => figma.getLocalEffectStylesAsync());
@@ -1077,7 +1080,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           for (const id of Object.keys(n.explicitVariableModes || {})) colIds.add(id);
         } catch { /* a layer inside another library's instance can need Figma's servers to read: skipped */ }
       }
-      const settle = async (what, xs, get, stop = keysDone) => { for (let k = 0; k < xs.length && !stop(); k += 100) { figma.root.setPluginData('to-figma-step', `${new Date().toISOString().slice(11, 19)} ${what}`); figma.root.setPluginData('to-figma-beat', String(Date.now())); for (const x of await answered(what, Promise.all(xs.slice(k, k + 100).map((v) => get(v).catch(() => null))))) for (const y of [].concat(x || [])) take(y); } };
+      const settle = async (what, xs, get, stop = keysDone) => { for (let k = 0; k < xs.length && !stop(); k += 100) { for (const x of await answered(what, () => Promise.all(xs.slice(k, k + 100).map((v) => get(v).catch(() => null))))) for (const y of [].concat(x || [])) take(y); } };
       await settle("its own component's styles", [...styleIds], async (id) => { const st = await figma.getStyleByIdAsync(id); if (st && typeof st.fontName === 'symbol' && textFont.has(id)) lentFont.set(st.key, textFont.get(id)); return st; });
       await settle("its own component's variables", [...varIds], async (id) => { const v = await figma.variables.getVariableByIdAsync(id); takeBound(v); if (v) colIds.add(v.variableCollectionId); return v; }, () => false);
       for (const [n, xs] of seen) { const vs = [...xs.values()], one = vs.length === 1 ? vs[0] : vs.find((v) => v.key === (K.vars || {})[n]); if (one) bound.set(n, one); }
@@ -1090,7 +1093,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const varKeys = new Set([...Object.entries(K.vars || {}).filter(([n]) => !bound.has(n)).map(([, k]) => k), ...Object.values(K.held || {}), ...Object.values(K.modes || {}).flat().map((m) => m.key), ...Object.values(K.textVars || {}).map((t) => t.key)]);
       const varsDone = () => ![...want].some((k) => varKeys.has(k));
       if (!varsDone() && colIds.size) {
-        const cols = await answered('the collections its component reaches', Promise.all([...colIds].map((id) => figma.variables.getVariableCollectionByIdAsync(id).catch(() => null))));
+        const cols = await answered('the collections its component reaches', () => Promise.all([...colIds].map((id) => figma.variables.getVariableCollectionByIdAsync(id).catch(() => null))));
         const ids = [...new Set(cols.flatMap((c) => (c && c.variableIds) || []))].filter((id) => !varIds.has(id));
         await settle("the variables of the collections its component reaches", ids, (id) => figma.variables.getVariableByIdAsync(id), varsDone);
       }
@@ -2015,7 +2018,7 @@ const shownInside = ${shownInside.toString()};
 const keyMatches = ${keyMatches.toString()};
 const sizingAxes = ${sizingAxes.toString()};
 const placeVariants = ${placeVariants.toString()};
-let __res; try { __res = await (${RUNTIME.toString()})(P, ${JSON.stringify(keys)}${before ? ', __page, typeof __given !== \'undefined\' ? __given : [], typeof __started !== \'undefined\' ? __started : globalThis.__drawingStarted' : ''});\n${after}} catch (e) { ${failed} if (e && e.busy) return { refused: e.message, unanswered: [e.busy] }; throw e; }\nreturn __res;`;
+let __res; try { __res = await (${RUNTIME.toString()})(P, ${JSON.stringify(keys)}${before ? ', __page, typeof __given !== \'undefined\' ? __given : [], typeof __started !== \'undefined\' ? __started : globalThis.__drawingStarted' : ''});\n${after}} catch (e) { if (e && e.busy && typeof __drop !== 'undefined') await __drop(); ${failed} if (e && e.busy) return { refused: e.message, unanswered: [e.busy] }; throw e; }\nreturn __res;`;
 }
 
 /* The names a plan needs keys for: its text styles and icons. */
@@ -2247,39 +2250,54 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
   // where it is, for the runner (the drawing's own steps follow, RUNTIME's step)
   const __step = (what) => { figma.root.setPluginData('to-figma-step', new Date().toISOString().slice(11, 19) + ' ' + what); figma.root.setPluginData('to-figma-beat', String(Date.now())); };
   __step('its page and its record, before the drawing');
+  // a read of the file's own before the drawing, a minute at most, the beat kept while it waits (so no other drawing
+  // takes the file for a stalled one): its answer, or __SILENT; a refusal is null
+  const __SILENT = {};
+  const __within = async (p) => {
+    const beat = setInterval(() => { if (figma.root.getPluginData('to-figma-running') === String(__token)) figma.root.setPluginData('to-figma-beat', String(Date.now())); }, 10000);
+    let t; const r = await Promise.race([Promise.resolve(p).catch(() => null), new Promise((res) => { t = setTimeout(() => res(__SILENT), 60000); })]); clearTimeout(t); clearInterval(beat);
+    return r;
+  };
+  // each node of a list, asked at once and bounded as one (one refused is null, never its siblings' failure)
+  const __nodes = (ids) => __within(Promise.all(ids.map((id) => figma.getNodeByIdAsync(id).catch(() => null))));
+  // one left unanswered refuses the drawing, Figma busy, as a read of the drawing's does (RUNTIME's breaker): nothing
+  // was changed, and the runner's unanswered line says what
+  const __release = () => { if (figma.root.getPluginData('to-figma-running') === String(__token)) figma.root.setPluginData('to-figma-running', ''); };
+  const __busy = (what) => { __release(); return { refused: 'Figma busy: refused at ' + what + '; nothing was changed', unanswered: [what + ' (no answer: Figma busy)'] }; };
   // whether a drawing is in use: its components' instances asked twenty at a time, each batch a minute at most; true,
-  // false, or null where Figma left a batch unanswered (and the drawing is then neither removed nor taken as used)
+  // false, or null where Figma left a batch unanswered or refused it (the drawing is then neither removed nor taken as used)
   const __inUse = async (d) => {
     const cs = d.type === 'COMPONENT' ? [d] : d.findAll((x) => x.type === 'COMPONENT');
     for (let i = 0; i < cs.length; i += 20) {
       __step('the instances of ' + d.name + ', ' + (i + 1) + ' to ' + Math.min(i + 20, cs.length) + ' of ' + cs.length);
-      // (the beat kept while it waits, so no other drawing takes the file for a stalled one; a refusal is no answer)
-      const beat = setInterval(() => { if (figma.root.getPluginData('to-figma-running') === String(__token)) figma.root.setPluginData('to-figma-beat', String(Date.now())); }, 10000);
-      let t; const n = await Promise.race([Promise.all(cs.slice(i, i + 20).map((c) => c.getInstancesAsync().then((xs) => xs.length))).catch(() => null), new Promise((r) => { t = setTimeout(() => r(null), 60000); })]); clearTimeout(t); clearInterval(beat);
-      if (!n) return null;
+      const n = await __within(Promise.all(cs.slice(i, i + 20).map((c) => c.getInstancesAsync().then((xs) => xs.length))));
+      if (!n || n === __SILENT) return null;
       if (n.some((x) => x > 0)) return true;
     }
     return false;
   };
-  const __release = () => { if (figma.root.getPluginData('to-figma-running') === String(__token)) figma.root.setPluginData('to-figma-running', ''); };
   // each component on a page of its own name, put after the last page whose name comes before it
   let __page = figma.root.children.find((p) => p.name === ${JSON.stringify(name)});
   if (!__page) { __page = figma.createPage(); __page.name = ${JSON.stringify(name)}; const __before = figma.root.children.filter((p) => p !== __page && p.name.localeCompare(${JSON.stringify(name)}, 'en') < 0 /* the locale pinned, as compareNames (tools/shared/output.mjs) pins it: this runs in Figma, which cannot import it */).pop(); figma.root.insertChild(__before ? figma.root.children.indexOf(__before) + 1 : 0, __page); }
   await figma.setCurrentPageAsync(__page);
   const __rec = JSON.parse(__page.getPluginData('drawings') || '{"by":{},"all":[]}');
+  const __lost = () => figma.root.getPluginData('to-figma-running') !== String(__token);
   // the record holds only drawings that still exist, once each
-  const __exists = async (x) => !!(await figma.getNodeByIdAsync(x.replace(/^(kept|unsure):/, '')));
-  __rec.all = [...new Set(__rec.all)]; { const keep = []; for (const x of __rec.all) if (await __exists(x)) keep.push(x); __rec.all = keep; }
+  __rec.all = [...new Set(__rec.all)];
+  __step('its record, the drawings it names');
+  { const ns = await __nodes(__rec.all.map((x) => x.replace(/^(kept|unsure):/, ''))); if (ns === __SILENT) return __busy("its page's record of drawings"); __rec.all = __rec.all.filter((x, i) => ns && ns[i]); }
   for (const [k, v] of Object.entries(__rec.by)) if (!__rec.all.includes(v)) delete __rec.by[k];
   // a drawing that failed partway: recorded when it began, finished by none, so cleared
-  for (const id of __rec.all.filter((x) => !Object.values(__rec.by).includes(x))) { const n = await figma.getNodeByIdAsync(id); if (n) n.remove(); }
+  { const ids = __rec.all.filter((x) => !Object.values(__rec.by).includes(x) && !/^(kept|unsure):/.test(x)), ns = await __nodes(ids);
+    if (ns === __SILENT) return __busy('a drawing that failed partway');
+    if (__lost()) return { refused: 'a newer drawing began while this one cleared a failed one; nothing was changed' };
+    for (const n of ns || []) if (n && !n.removed) n.remove(); }
   __rec.all = __rec.all.filter((x) => Object.values(__rec.by).includes(x) || /^(kept|unsure):/.test(x));
   // a superseded drawing whose use Figma left unanswered (unsure:): asked again, removed once it has no instances, kept
   // for good once it has, so superseded drawings never pile up; the first batch Figma leaves silent ends the asking for
   // this run (one wait at most), and a run a newer one took over from while it waited changes nothing
-  const __lost = () => figma.root.getPluginData('to-figma-running') !== String(__token);
   for (const x of __rec.all.filter((y) => y.startsWith('unsure:'))) {
-    const n = await figma.getNodeByIdAsync(x.slice(7)), used = n ? await __inUse(n) : false;
+    const n = await __within(figma.getNodeByIdAsync(x.slice(7))), used = n === __SILENT ? null : n ? await __inUse(n) : false;
     if (__lost()) return { refused: 'a newer drawing began while this one asked about its superseded drawings; nothing was changed' };
     if (used === null) break;
     if (used === false) { if (n) n.remove(); __rec.all = __rec.all.filter((y) => y !== x); }
@@ -2288,11 +2306,14 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
   // an instance of one of this tool's drawings, placed to look at it, is a person's and stays; anything else refuses
   const __mine = (id) => __rec.all.includes(id) || __rec.all.includes('kept:' + id) || __rec.all.includes('unsure:' + id);
   const __other = [];
-  for (const n of __page.children) {
-    if (__mine(n.id)) continue;
-    if (n.type === 'INSTANCE') { const mc = await n.getMainComponentAsync(); let a = mc; while (a && a.parent && a.parent.type !== 'PAGE') a = a.parent; if (a && __mine(a.id)) continue; }
-    __other.push(n);
-  }
+  { const xs = __page.children.filter((n) => !__mine(n.id)), ins = xs.filter((n) => n.type === 'INSTANCE');
+    __step('what else its page holds');
+    const mcs = await __within(Promise.all(ins.map((n) => n.getMainComponentAsync().catch(() => null))));
+    if (mcs === __SILENT) return __busy('the components of the instances on its page');
+    for (const n of xs) {
+      if (n.type === 'INSTANCE') { let a = (mcs || [])[ins.indexOf(n)]; while (a && a.parent && a.parent.type !== 'PAGE') a = a.parent; if (a && __mine(a.id)) continue; }
+      __other.push(n);
+    } }
   if (__other.length) { __release(); return { refused: 'the ' + __page.name + ' page holds something this tool did not draw: ' + __other.map((n) => n.name).slice(0, 5).join(', ') }; }
   if (__lost()) return { refused: 'a newer drawing began while this one read its page; nothing was changed' };
   __page.setPluginData('drawings', JSON.stringify(__rec));
@@ -2301,14 +2322,23 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
   const __started = (id) => { if (figma.root.getPluginData('to-figma-running') !== String(__token)) return; __rec.all.push(id); __page.setPluginData('drawings', JSON.stringify(__rec)); };
   // what the page held before this run: a part made but never placed when the run fails is left on the page, so cleared
   const __pre = new Set(__page.children.map((n) => n.id));
+  // a drawing refused as Figma busy: what this run made and did not finish removed now, not left for the next run to
+  // sweep (asked a minute at most; unanswered, it stays recorded, and the next run's sweep clears it)
+  const __drop = async () => {
+    if (__lost()) return;
+    const by = Object.values(__rec.by), xs = __given.filter((id) => !by.includes(id)), ns = await __nodes(xs);
+    if (!ns || ns === __SILENT || __lost()) return;
+    for (const n of ns) if (n && !n.removed) n.remove();
+    __rec.all = __rec.all.filter((x) => !xs.includes(x));
+  };
 `;
 /* A run that throws: what it made and never placed is cleared, its record kept, the token given back; a run a newer
    one took over from touches nothing, the page and the record being that run's now. */
 export const FAILED = "if (figma.root.getPluginData('to-figma-running') === String(__token)) { __page.setPluginData('drawings', JSON.stringify(__rec)); for (const n of [...__page.children]) if (!__pre.has(n.id) && !__rec.all.includes(n.id)) n.remove(); __release(); } else for (const id of __given) { const n = await figma.getNodeByIdAsync(id); if (n && !n.removed) n.remove(); }";
 /* What of a drawing's `missing` is an import Figma left unanswered (tried's `(no answer)`), a font's aside: a font that
-   never loads is the machine's, and stays a row of the reading, as a read of the file's own that Figma, busy, left
-   unanswered (`(no answer: Figma busy)`) does. One such import fails the drawing (AFTER), and eval.mjs
-   keeps the last reading and draws it again. */
+   never loads is the machine's, and stays a row of the reading. One such import fails the drawing (AFTER), and eval.mjs
+   keeps the last reading and draws it again. (A read of the file's own left unanswered, `(no answer: Figma busy)`,
+   never reaches `missing`: the breaker refuses the drawing at once, and the refusal carries the row.) */
 export const unansweredOf = (missing) => missing.filter((m) => /\(no answer/.test(m) && !/^font of /.test(m.trim()));
 /* What a run refused for silence printed (the runner's one `unanswered: <JSON array>` line), read by eval.mjs: the rows
    as data, never cut from prose, where a layer's name holds commas and colons. None printed, none. */
@@ -3072,8 +3102,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const { res, ms, notes } = await drawRun((code, timeout) => exec(code, into, timeout), c, keys, { into, project: label, own: !!libKey && into === libKey, patch: target, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom, arrangement }).catch((e) => {
     if (target && !/^refused:/.test(e.message)) console.error(`failed: ${e.message.split('\n')[0]}${/version history|given up on/.test(e.message) ? '' : `; the library set may have been changed partway: restore the version named Before the contract editor updated ${p.name} from the version history`}`);
     else console.error(e.message);
-    if (e.unanswered) console.log(`${UNANSWERED}${JSON.stringify(e.unanswered)}`);
-    process.exit(1);
+    // (both written, then the exit: a pipe on macOS is written later, and an exit at once can cut the line)
+    return new Promise(() => process.stderr.write('', () => process.stdout.write(e.unanswered ? `${UNANSWERED}${JSON.stringify(e.unanswered)}\n` : '', () => process.exit(1))));
   });
   for (const x of notes) console.log(`note: ${x}`);
   // (and as lines eval.mjs draw records with the reading, said once: a lookup unanswered makes it stale, what it did not

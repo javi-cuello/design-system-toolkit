@@ -1213,7 +1213,13 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       && fs.readFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), 'utf8') === before && taken().figma.tag.kept === true, said);
     // (unanswered again when drawn again, the run fails: its exit code said, then put back for this file's own)
     ok('…and unanswered the second time too, the run exits failed', process.exitCode === 1); process.exitCode = 0;
-    ok('…each time naming what went unanswered, so a run says which import to look at', said.filter((l) => /^tag: an import went unanswered.*: Space\/150 \(no answer\)$/.test(l)).length === 2, said); }
+    ok('…each time naming what went unanswered, so a run says which import to look at', said.filter((l) => /^tag: an import went unanswered.*: Space\/150 \(no answer\)$/.test(l)).length === 2, said);
+    // a read of the file's own Figma, busy, left unanswered: said as Figma busy, never as an import, with the step it was refused at
+    const busy = (args) => (args.includes('--run') && args[args.indexOf('--folder') + 1] === 'tag' ? (calls.push(args), { ok: false, out: 'refused: Figma busy: refused at Size=Large › label › its text style\nunanswered: ["its text style (no answer: Figma busy)"]\n' }) : fake(args));
+    said = go({ run: busy }); process.exitCode = 0;
+    ok('draw: a drawing refused as Figma busy is said as that, never as an import, with the step it was refused at',
+      said.some((l) => /^tag: Figma busy \(a read of the file's own went unanswered\), its last reading kept.*: its text style \(no answer: Figma busy\)$/.test(l)) && !said.some((l) => /^tag: an import went unanswered/.test(l))
+      && said.includes('tag: refused at Size=Large › label › its text style'), said); }
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true });
 }

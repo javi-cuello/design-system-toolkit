@@ -1238,8 +1238,11 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
         fs.unlinkSync(file);
         if (last) { fs.writeFileSync(reading(folder), last); noteTaken(where.projectDir, 'figma', folder, contract, true); }
         unanswered.push(folder);
-        // (what went unanswered said: a run that keeps failing names the import to look at)
-        console.log(`${folder}: an import went unanswered, ${last ? 'its last reading kept' : 'no reading yet'}${retry ? '; drawn again after the rest' : ''}: ${silent.join(', ')}`);
+        // (what went unanswered said: a run that keeps failing names the import to look at; a read of the file's own,
+        // Figma busy, said as that, with the step the drawing was refused at)
+        const busy = silent.every((x) => /\(no answer: Figma busy\)/.test(x)), at = (d.out.match(/Figma busy: refused at ([^\n]*)/) || [])[1];
+        console.log(`${folder}: ${busy ? "Figma busy (a read of the file's own went unanswered)" : 'an import went unanswered'}, ${last ? 'its last reading kept' : 'no reading yet'}${retry ? '; drawn again after the rest' : ''}: ${silent.join(', ')}`);
+        if (at) console.log(`${folder}: refused at ${at}`);
         if (!retry) process.exitCode = 1;
         continue;
       }
