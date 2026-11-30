@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun } from './mcp.mjs';
+import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE } from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -283,5 +283,25 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   try { await Promise.race([statusOf({ port: mute.address().port }, { timeout: 200 }), new Promise((_, no) => setTimeout(() => no(new Error('hung')), 2000).unref())]); } catch (e) { said = e.message; }
   mute.close();
   ok('statusOf with a timeout gives up on a service that takes the connection and never answers', /no answer/.test(said || '') && Date.now() - t0 < 2000);
+}
+{ // claimFile: one run at a time in a file, on the drawing's own marker
+  const pd = {}; const figma = { root: { getPluginData: (k) => pd[k] || '', setPluginData: (k, v) => { pd[k] = v; } } };
+  const run = (code) => new Function('figma', code)(figma);
+  const exec = async (code) => run(code);
+  const release = await claimFile(exec, { token: 111, every: 1e9 });
+  ok('claimFile: a free file is claimed under the run\'s token, beat at once', pd['to-figma-running'] === '111' && +pd['to-figma-beat'] > 0);
+  let said = null; try { await claimFile(exec, { token: 222, every: 1e9 }); } catch (e) { said = e.message; }
+  ok('…a second run while the first beats is refused, said to wait', /still running in this file.*wait for it/.test(said || '') && pd['to-figma-running'] === '111');
+  run(BEAT(222)); const b = pd['to-figma-beat']; run(BEAT(111));
+  ok('…only the holder\'s beat counts', pd['to-figma-running'] === '111' && +pd['to-figma-beat'] >= +b);
+  await release();
+  ok('…released, the file is free again', pd['to-figma-running'] === '');
+  pd['to-figma-running'] = String(Date.now() - 120000); pd['to-figma-beat'] = String(Date.now() - 120000);
+  const r2 = await claimFile(exec, { token: 333, every: 1e9 });
+  ok('…a run silent past a minute is taken as stalled and the file claimed', pd['to-figma-running'] === '333');
+  pd['to-figma-running'] = '999'; await r2();
+  ok('…a release never clears a newer run\'s claim', pd['to-figma-running'] === '999');
+  pd['to-figma-running'] = String(Date.now()); pd['to-figma-beat'] = String(Date.now());
+  ok('…the drawing\'s own marker, set by a drawing, refuses a snapshot', (run(CLAIM(444)) || {}).refused !== undefined && run(RELEASE(444)) === 1);
 }
 console.log(`${n} passed`);

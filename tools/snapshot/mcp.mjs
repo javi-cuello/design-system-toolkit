@@ -512,6 +512,25 @@ async function main(argv) {
 
 /* `bridge <project>`: the run in parts through the project's docs service, which holds the Desktop Bridge, with the
    library file open in Figma; then collect's read and delivery, and the temporary page removed. */
+/* One run at a time in a file: the snapshot takes the drawing's own marker (to-figma's root plugin data
+   'to-figma-running', its beat in 'to-figma-beat'), so a drawing and a snapshot in one file wait for each other rather
+   than one removing the page the other writes (2026-11-30: a draw begun mid-snapshot took its holder away). A run is
+   alive while it beats; one silent a minute is stalled, as to-figma reads it. exec(code, what) → the code's return.
+   Resolves release(), or throws with the refusal; the beat every `every` ms until released. */
+export const CLAIM = (token) => `const b = +figma.root.getPluginData('to-figma-beat') || 0, r = +figma.root.getPluginData('to-figma-running') || 0;
+if (r && Date.now() - Math.max(b, r) < 60000) return { refused: 'another drawing or snapshot is still running in this file (last heard ' + Math.round((Date.now() - Math.max(b, r)) / 1000) + ' s ago); wait for it' };
+figma.root.setPluginData('to-figma-running', '${token}'); figma.root.setPluginData('to-figma-beat', String(Date.now())); return { ok: true };`;
+export const BEAT = (token) => `if (figma.root.getPluginData('to-figma-running') === '${token}') figma.root.setPluginData('to-figma-beat', String(Date.now())); return 1;`;
+export const RELEASE = (token) => `if (figma.root.getPluginData('to-figma-running') === '${token}') figma.root.setPluginData('to-figma-running', ''); return 1;`;
+export async function claimFile(exec, { token = Date.now(), every = 15000 } = {}) {
+  const r = await exec(CLAIM(token), 'the file');
+  if (!r || !r.ok) throw new Error((r && r.refused) || 'the file could not be claimed');
+  let on = true;
+  const timer = setInterval(() => { if (on) exec(BEAT(token), 'beat', 10000).catch(() => {}); }, every);
+  timer.unref?.();
+  return async () => { on = false; clearInterval(timer); await exec(RELEASE(token), 'release', 10000).catch(() => {}); };
+}
+
 /* The service a bridge run uses: the library's docs service (find), else one started for this run alone (start: as
    eval.mjs --draw starts one, the bridge only, on a free port of the plugin's range), the file then waited for, a minute,
    to connect to it (files(svc) → the file keys connected). Resolves { svc, stop } (stop ends a started one, a no-op
@@ -559,12 +578,16 @@ async function bridge(name, flag) {
   } catch (e) { console.error(`${name}: ${e.message}`); process.exit(2); }
   // (a part took up to 132 s in the cloud, 2026-11-25: ten minutes a call)
   const exec = async (code, what, timeout = 600000) => { const t = Date.now(); const r = await figmaExec(svc, fileKey, code, timeout); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
-  const cleanup = () => exec(CLEANUP, 'cleanup').catch((e) => console.error(`the temporary page was not removed (${e.message}): pass \`node mcp.mjs cleanup\` to the file`));
+  let release = async () => {};
+  try { release = await claimFile(exec); } catch (e) { await stopStarted(); console.error(`${name}: ${e.message}`); process.exit(2); }
+  const cleanup = () => exec(CLEANUP, 'cleanup').catch((e) => console.error(`the temporary page was not removed (${e.message}): pass \`node mcp.mjs cleanup\` to the file`)).then(release);
   const off = onInterrupt(cleanup);
-  const holders = await bridged(exec, contract.fileSettings([project], [fileKey]));
+  let holders;
+  try { holders = await bridged(exec, contract.fileSettings([project], [fileKey])); } catch (e) { await release(); throw e; }
   let payload;
   try { payload = await readSettled(() => read(fileKey, holders, token)); } catch (e) {
     // (the page is kept: what the parts wrote is still there to read)
+    await release();
     await stopStarted();
     console.error(`${e.message}\nThe temporary page is kept. Read it later: node tools/snapshot/mcp.mjs collect ${name} ${holders.join(' ')}${flag('--file') ? ` --file ${flag('--file')}` : ''}`);
     process.exit(1);
