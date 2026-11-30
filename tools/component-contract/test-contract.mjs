@@ -309,6 +309,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       { name: 'Bar', type: 'INSTANCE', instanceOf: 'Bar', layout: 'VERTICAL', w: 44, h: 354, children: [track({})] }] }] }).anatomy['bar/track'];
     ok('a quarter turn code draws no wrapper for (out of the flow in another variant, inside a placed instance) keeps Figma\'s words in every variant',
       twoC.anatomy.track.width === 169 && twoC.anatomy.track.height === 'fill' && selfCheck(two, twoC).length === 0 && inside && inside.width === 169 && inside.height === 'fill'); }
+  { // a divider drawn as Figma's line (no height, turned to stand up) is a line, as an ellipse and a rectangle are said
+    const spec = { name: 'D', props: {}, variants: [{ name: 'D', type: 'COMPONENT', layout: 'HORIZONTAL', w: 40, h: 20, children: [
+      { name: 'Rule', type: 'LINE', w: 20, h: 0, rotation: -90, sizing: 'FIXED/FIXED', strokes: ['C/edge'] }, { name: 'Box', type: 'RECTANGLE', w: 0, h: 20, sizing: 'FIXED/FIXED' }] }] };
+    const D = derive(spec);
+    ok('a line is a line, its length its width, turned as it is; a rectangle of no width stays a rectangle', D.anatomy.rule.shape === 'line' && D.anatomy.rule.width === 20 && D.anatomy.rule.height === 0
+      && D.anatomy.rule.rotation === -90 && D.anatomy.box.shape === 'rectangle' && selfCheck(spec, D).length === 0, JSON.stringify(D.anatomy)); }
   ok('a corner bound to a token is said by it at 0, and an opacity by its token', A1.root.radius === 'R/0' && A1.root.opacity === 'O/half');
   ok('a stroke a side, each bound side by its token and the others by their width, drawn on its centre and taking room', JSON.stringify(A1.box.border.width) === '["S/1",0,"S/1",0]' && A1.box.border.align === 'center' && A1.box.border.inLayout === true);
   ok('a rectangle is one, turned as it is, following its parent as it does, and a weight bound with no stroke painted is no stroke (nothing draws it)', A1['free/ring'].constraints.horizontal === 'stretch' && A1['free/ring'].constraints.vertical === 'center' && A1['free/ring'].shape === 'rectangle' && A1['free/ring'].rotation === 45 && A1['free/ring'].border === undefined);

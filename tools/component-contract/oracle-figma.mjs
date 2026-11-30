@@ -667,6 +667,7 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
   if (p.flip) e.flip = p.flip;
   if (n.type === 'RECTANGLE') e.shape = 'rectangle';
   if (n.type === 'ELLIPSE') e.shape = 'ellipse';
+  if (n.type === 'LINE') e.shape = 'line';
   if (n.type === 'ELLIPSE' && n.arcData) {
     const a = n.arcData, deg = (r) => Math.round((r * 180) / Math.PI * 100) / 100;
     if (a.innerRadius || Math.abs(a.endingAngle - a.startingAngle - 2 * Math.PI) > 1e-6) e.arc = { start: deg(a.startingAngle), end: deg(a.endingAngle), inner: Math.round(a.innerRadius * 1000) / 1000 };

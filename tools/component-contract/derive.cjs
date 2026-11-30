@@ -174,8 +174,10 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   if (n.mask) e.mask = true;
   if (n.smoothing) e.smoothing = n.smoothing;
   if (n.clips) e.overflow = 'hidden';
-  // a shape the library drew as one rather than a box: an ellipse (a badge's dot), a rectangle (a focus ring)
+  // a shape the library drew as one rather than a box: an ellipse (a badge's dot), a rectangle (a focus ring), a line
+  // (a divider: Figma's line, no height, turned to stand up; the walk records no path for it)
   if (n.type === 'ELLIPSE') e.shape = 'ellipse';
+  if (n.type === 'LINE') e.shape = 'line';
   // part of a circle or a ring, in degrees (snapshot 0.62.0 on): a progress indicator at 50% is half of one
   if (n.arc) e.arc = { ...n.arc };
   // a vector's own outline (snapshot 0.86.0 on), Figma's paths, so a drawing draws the dot and not its box

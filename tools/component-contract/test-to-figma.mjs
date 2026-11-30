@@ -597,6 +597,14 @@ delete globalThis.figma;
   ok('an instance said unclipped is planned so, and its clip set off where it clips; hidden sets it on; unsaid leaves it',
     drawnB.overflow === 'visible' && !!clipOver && after(true, { overflow: 'visible' }) === false && after(false, { overflow: 'hidden' }) === true && after(true, {}) === true
     && /clipOver\(n, e\);\n\s*const lookOver|lookOver = async \(n, e\) => \{[\s\S]{0,4000}?clipOver\(n, e\);/.test(src));
+  // an instance whose styling stays as walked (asWalked: its main not resolved), as that component, is planned so, and its
+  // unsaid clip is none (the library's icon whose clip an override turned off, drawn clipping as its main does)
+  const walkedPlan = (asWalked) => plan({ contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Icons/dot', key: 'k1' } }, variants: [], ...(asWalked && { asWalked }) }).variants[0].anatomy.i;
+  const inst = (c) => ({ type: 'INSTANCE', name: 'I', clipsContent: c });
+  const afterI = (c, e) => { const n = inst(c); clipOver(n, e); return n.clipsContent; };
+  ok('an instance as walked is planned so, as that component alone, and its unsaid clip is turned off; one not walked keeps its main\'s',
+    walkedPlan({ i: ['Icons/dot#k1'] }).walked === true && walkedPlan({ i: ['Icons/dot#k2'] }).walked === undefined && walkedPlan(null).walked === undefined
+    && afterI(true, { walked: true }) === false && afterI(true, {}) === true && afterI(false, { walked: true, overflow: 'hidden' }) === true && after(true, { walked: true }) === true);
   // a reading from code states its clip too, though no other look of it is applied (lookOver skipped for it)
   ok('a reading from code sets a placed layer\'s and a placed instance\'s clip, and nothing more of its look',
     src.includes("if (e.kind !== 'text' && P.fromCode) clipOver(n, e);\n    if (e.kind !== 'text' && !P.fromCode) await lookOver(n, e);")
@@ -1261,6 +1269,13 @@ delete globalThis.figma;
   ok('a Figma contract\'s graphic with no shape, parts, icon or corners is a vector, never a frame (one read from code stays a frame); no vector keeps Figma\'s own stroke; a line a stretch sizes is drawn that long',
     src.includes("else if (e.kind === 'graphic' && !P.fromCode && !e.asset && e.radius == null && !e.full && !ids.some((x) => variant.anatomy[x].parent === id)) {") && (src.match(/n = figma\.createVector\(\); n\.strokes = \[\];/g) || []).length === 3
     && src.includes("const along = e.height === 0 ? (c.horizontal === 'stretch' && at.end != null ? w : null)"));
+  { // a line the library drew as Figma's line is drawn as one (its length its width, no height, never resized to a box), and
+    // a rectangle stays one at no width or height, both before a box of no width or height is taken for a vector line
+    const at = (s) => src.indexOf(s), zero = at("else if (e.kind === 'graphic' && (e.width === 0 || e.height === 0))");
+    ok('a line is drawn as Figma\'s line and a rectangle as one at any size, before a zero-size box becomes a vector; a line is only ever sized along its length',
+      zero > 0 && at("e.shape === 'line') { n = figma.createLine(); n.strokes = []; n.resize(px(e.width) || 1, 0); }") > 0 && at("e.shape === 'line') { n = figma.createLine()") < zero
+      && at("e.shape === 'rectangle') n = figma.createRectangle();") > 0 && at("e.shape === 'rectangle') n = figma.createRectangle();") < zero
+      && src.includes("n.type !== 'VECTOR' && n.type !== 'LINE') n.resize(") && src.includes("if (n.type === 'LINE') { if (w > 0 && Math.abs(w - n.width) > 0.01) n.resize(w, 0); }")); }
   ok('a graphic with paths of its own is drawn with them, a dot round as given and not its box, whatever its corners or size; one with parts is not',
     plan({ contract: 1, component: 'dot', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'graphic', parent: 'root', width: 8, height: 8, paths: [{ windingRule: 'NONE', data: 'M 8 4 C 8 6.21 6.21 8 4 8 Z' }] } }, variants: [] }, {}).variants[0].anatomy.dot.paths[0].data === 'M 8 4 C 8 6.21 6.21 8 4 8 Z'
     && src.includes("else if (e.kind === 'graphic' && e.paths && !ids.some((x) => variant.anatomy[x].parent === id)) { n = figma.createVector(); n.strokes = []; n.vectorPaths = e.paths; }")

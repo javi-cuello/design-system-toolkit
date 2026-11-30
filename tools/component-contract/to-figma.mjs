@@ -860,6 +860,9 @@ export function plan(contract, { axisOrder = [] } = {}) {
     for (const e of Object.values(anatomy)) if (e.kind === 'graphic' && !e.asset && swap) e.asset = swap.default;
     for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance') { const by = e.swappedBy ? swaps.filter((x) => x.key === e.swappedBy) : swaps.filter((x) => x.parts.includes(id)); if (by.length) anatomy[id] = { ...e, swapProps: by.map((x) => x.key) }; }
     for (const e of Object.values(anatomy)) if (e.kind === 'text') { const t = text.find((x) => e.content === `{${x.key}}`); if (t) { e.text = t.figma; e.textKey = t.key; } }
+    // an instance whose styling stays as walked (derive's asWalked: its main not resolved), as that component: its unsaid
+    // clip is none, as the walk records a clip wherever one is (the drawing clears its main's)
+    for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance' && ((contract.asWalked || {})[id] || []).includes(e.key ? `${e.component}#${e.key}` : e.component)) anatomy[id] = { ...e, walked: true };
     return { name: axes.map((a) => `${a.figma}=${show(a, w[a.key])}`).join(', '), cell: cellOf(w), anatomy: Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, { ...e, name: slotName(e, contract.props || {}) ?? e.name ?? partName(ownId(id, e, offByDefault)) }])) };
   });
   const slots = Object.values(contract.props || {}).filter((p) => p.type === 'slot' && p.figma).map((p) => ({ figma: p.figma, settings: p.settings || null, description: p.description || '', preferred: p.preferred || [] }));
@@ -1269,9 +1272,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // shadow and whether it clips, each only where it differs from what the layer already has. A stroke's colour alone
   // left the main's weight (a 2 px focus read back 1, one bottom side read back all four)
   const sameNum = async (n, f, t) => { const v = await V(t); if (v) return !!(n.boundVariables && n.boundVariables[f] && n.boundVariables[f].id === v.id); const raw = typeof t === 'number' ? t : K.values && K.values[t]; return raw == null || n[f] === raw; };
+  // (an instance as walked (plan's `walked`) that says none does not clip: the walk records every clip)
   // whether a placed layer clips, where the contract says (hidden, or UNCLIPPED's visible) and it differs: a reading from
   // code states it too, as it read it
-  const clipOver = (n, e) => { if (e.overflow != null && 'clipsContent' in n && n.clipsContent !== (e.overflow === 'hidden')) n.clipsContent = e.overflow === 'hidden'; };
+  const clipOver = (n, e) => { const want = e.overflow != null ? e.overflow === 'hidden' : e.walked && n.type === 'INSTANCE' ? false : null; if (want != null && 'clipsContent' in n && n.clipsContent !== want) n.clipsContent = want; };
   // a kept layer's opacity where the design sets one there (a disabled state's glyph at 0.38, inside its icon): set where
   // it differs, as its other looks are, a value written again standing as an override the design never made; unsaid, its
   // component's stands (a token's percent compared as num draws it, a fraction; compared at the two decimals the walk
@@ -1448,9 +1452,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // a shape no icon names: a line (no width or no height, a divider) is Figma's vector, an ellipse its ellipse
       // (a vector is made with a black stroke of its own: taken off, so only the contract's border strokes it; a line a
       // stretch sizes is given its length once placed)
+      // a line the library drew as Figma's line (derive's shape) is one, its length its width, no height; a rectangle
+      // stays one whatever its size (a hairline frame edge), before a box of no width or height is taken for a line
+      else if (e.kind === 'graphic' && e.shape === 'line') { n = figma.createLine(); n.strokes = []; n.resize(px(e.width) || 1, 0); }
+      else if (e.kind === 'graphic' && e.shape === 'rectangle') n = figma.createRectangle();
       else if (e.kind === 'graphic' && (e.width === 0 || e.height === 0)) { const len = px(e.width === 0 ? e.height : e.width) || 1; n = figma.createVector(); n.strokes = []; n.vectorPaths = [{ windingRule: 'NONE', data: e.width === 0 ? `M 0 0 L 0 ${len}` : `M 0 0 L ${len} 0` }]; }
       else if (e.kind === 'graphic' && e.shape === 'ellipse') { n = figma.createEllipse(); if (e.arc) n.arcData = { startingAngle: (e.arc.start * Math.PI) / 180, endingAngle: (e.arc.end * Math.PI) / 180, innerRadius: e.arc.inner || 0 }; }
-      else if (e.kind === 'graphic' && e.shape === 'rectangle') n = figma.createRectangle();
       // any other graphic that holds no part (a glyph's path, a line a rotation stands up) is a vector too, never a frame,
       // which reads back as a container: its box as its path, or a line where it has a length one way only. A Figma
       // contract's only, with no icon or corners: a code reading's mark or an icon with no container stays a box
@@ -1510,7 +1517,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           n.layoutMode = 'HORIZONTAL'; n.primaryAxisSizingMode = 'AUTO'; n.counterAxisSizingMode = 'AUTO'; n.counterAxisAlignItems = 'CENTER';
         // a line's length is its path's, and it has no width to give
         // (a box that fills one way still takes its length the other: the fill is set with the parent's layout)
-        } else if ((px(e.width) || px(e.height)) && n.type !== 'VECTOR') n.resize(px(e.width) || n.width, px(e.height) || px(e.width) || n.height);
+        } else if ((px(e.width) || px(e.height)) && n.type !== 'VECTOR' && n.type !== 'LINE') n.resize(px(e.width) || n.width, px(e.height) || px(e.width) || n.height);
         // a vector drawn with its own paths at a size that is not theirs (a variant's larger dot): sized to it, which
         // scales its paths
         else if (n.type === 'VECTOR' && e.paths && px(e.width) > 0 && px(e.height) > 0 && (Math.abs(px(e.width) - n.width) > 0.01 || Math.abs(px(e.height) - n.height) > 0.01)) n.resize(px(e.width), px(e.height));
@@ -1602,7 +1609,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const h = c.vertical === 'stretch' && at.bottom != null ? up.height - at.y - at.bottom : typeof e.height === 'number' ? e.height : n.height;
       // (resize sets a text's resizing to fixed: said again after, as where it is first sized)
       // (a vector with its own paths too, which the resize scales; a line or a box drawn as a path keeps its path)
-      if ('resize' in n && (n.type !== 'VECTOR' || (e.paths && w > 0 && h > 0)) && (Math.abs(w - n.width) > 0.01 || Math.abs(h - n.height) > 0.01)) { n.resize(px(w), px(h)); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize = e.autoResize.toUpperCase(); }
+      // (a line has no height: its length alone, its width)
+      if (n.type === 'LINE') { if (w > 0 && Math.abs(w - n.width) > 0.01) n.resize(w, 0); }
+      else if ('resize' in n && (n.type !== 'VECTOR' || (e.paths && w > 0 && h > 0)) && (Math.abs(w - n.width) > 0.01 || Math.abs(h - n.height) > 0.01)) { n.resize(px(w), px(h)); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize = e.autoResize.toUpperCase(); }
       // a line unturned that stretches along its length: its path that long (a divider across its box, drawn 1 px long
       // and read back 159 px short of its end)
       else if (n.type === 'VECTOR' && !e.rotation && (e.height === 0 || e.width === 0)) {
