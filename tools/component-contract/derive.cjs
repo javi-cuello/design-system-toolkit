@@ -768,7 +768,15 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
       grew = false;
       for (const f of flat) { const here = new Set(); ownInsides(JSON.parse(JSON.stringify(f.anatomy)), mains, { whole, found: here }); for (const h of here) if (!whole.has(h)) { whole.add(h); grew = true; } }
     }
-    for (const f of flat) { const here = new Set(), fo = new Set(); ownInsides(f.anatomy, mains, { whole, found: here, folded: fo }); if (found) found.set(JSON.stringify(f.when), [...here]); if (fo.size) FOLDED.set(f, fo); }
+    // (and, for `found` alone, an instance walked with no layer showing, `emptied`: its every layer hidden there, which no
+    // layer of the contract can say, so the drawing hides them all; never a reason to keep it whole elsewhere, which would
+    // move the contract)
+    // (the walk opens an instance only where something in it is overridden, and then records an empty list where
+    // nothing in it shows; one it did not open has no list: design-system-snapshot code.js)
+    for (const [i, f] of flat.entries()) {
+      const emptied = new Set(trees[i].list.filter(({ node }) => node && node.type === 'INSTANCE' && Array.isArray(node.children) && !node.children.length).map(({ segs }) => idOf(segs)));
+      const here = new Set(), fo = new Set(); ownInsides(f.anatomy, mains, { whole, found: here, folded: fo, emptied }); if (found) found.set(JSON.stringify(f.when), [...here]); if (fo.size) FOLDED.set(f, fo);
+    }
   }
   return flat;
 }
@@ -1050,7 +1058,7 @@ function strokeForm(e, reading) {
   if (e.kind === 'graphic' && (e.width === 0 || e.height === 0) && b.align === 'center') delete b.align;
   return { ...e, border: b };
 }
-function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, found = null, folded = null, written = writtenBy(mains) } = {}) {
+function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, found = null, folded = null, emptied = null, written = writtenBy(mains) } = {}) {
   ownStyling(anatomy, mains, written);
   // (a nested instance an outer instance's turn kept as drawing another style, stroke, fill or effect than that
   // instance's component draws there: an inner instance's component drawing it alike does not make it that one's, as
@@ -1068,6 +1076,8 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     // openForeign), so each keeps the place it has in its frame (PLACE_ASIDE), a glyph's point beside its scale, which
     // a share of its frame then says)
     if (!m) {
+      // (one walked with nothing showing in it, `emptied`: it hides every layer it has, said in `found` alone)
+      if (found && emptied && emptied.has(id) && !partial && !Object.keys(anatomy).some((k) => k.startsWith(id + '/'))) found.add(id);
       if (ownGlyph(anatomy, id) && folded) folded.add(id);
       const asideOf = PLACE_ASIDE.get(anatomy), near = (k) => { for (let up = (anatomy[k] || {}).parent; up; up = (anatomy[up] || {}).parent) if ((anatomy[up] || {}).kind === 'instance') return up; return null; };
       if (asideOf) for (const k of Object.keys(anatomy)) {
@@ -1083,7 +1093,9 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     const { M, swapped } = placedAs(anatomy, id, m, mains);
     const SHAPE_OF = new Set(['width', 'height', 'constraints']);
     const inner = Object.keys(anatomy).filter((k) => k.startsWith(id + '/'));
-    if (!inner.length) continue;
+    // (one walked with nothing showing in it, `emptied`, that its component draws layers in: it hides them all, said in
+    // `found` alone, as nothing is listed here to keep)
+    if (!inner.length) { if (found && emptied && emptied.has(id) && !partial && Object.keys(M).some((mk) => mk !== 'root')) found.add(id); continue; }
     // a layer of the component the instance does not draw (hidden: the walk records what shows) is an override no
     // layer here can say: the instance is kept whole. A layer inside a nested instance this one draws is not hidden: that
     // instance's insides are its own component's (left out above, as an icon's glyph is), not missing; unless the walk

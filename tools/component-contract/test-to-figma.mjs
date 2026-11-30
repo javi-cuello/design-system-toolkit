@@ -986,7 +986,7 @@ delete globalThis.figma;
     && after('RECTANGLE', 'DARKEN', { blend: 'normal' }) === 'NORMAL' && after('TEXT', 'MULTIPLY', { blend: 'normal' }) === 'NORMAL'
     && after('FRAME', 'PASS_THROUGH', { blend: 'normal' }) === 'PASS_THROUGH' && after('VECTOR', 'NORMAL', { blend: 'normal' }) === 'NORMAL' && after('FRAME', 'DARKEN', {}) === 'DARKEN'
     && after('FRAME', 'PASS_THROUGH', { blend: 'multiply' }) === 'MULTIPLY'
-    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?blendLook\(n, e\);/.test(src) && src.includes("if (e.opacity != null) await num(n, 'opacity', e.opacity);\n      blendLook(n, e);")
+    && /const override = async \(n, e, openHost = false\) => \{[\s\S]{0,3000}?blendLook\(n, e\);/.test(src) && src.includes("if (e.opacity != null) await num(n, 'opacity', e.opacity);\n      blendLook(n, e);")
     && src.includes('const blendLook = ${blendLook.toString()};'));
 }
 {
@@ -1002,7 +1002,7 @@ delete globalThis.figma;
     && (await after({}, { opacity: 'Opacity/disabled' })).boundVariables.opacity.id === 'V:dis'
     && (set.length = 0, await after({ opacity: 0.3799999952316284 }, { opacity: 0.38 }), await after({ boundVariables: { opacity: { id: 'V:dis' } } }, { opacity: 'Opacity/disabled' }), set.length === 0)
     && (await after({ opacity: 0.333 }, { opacity: 0.33 })).opacity === 0.333 && (await after({ opacity: 0.5 }, {})).opacity === 0.5 && (await after({ opacity: 0.5 }, { opacity: 0.38 })).opacity === 0.38
-    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?await opacityOver\(n, e\);\n\s*blendLook\(n, e\);/.test(src));
+    && /const override = async \(n, e, openHost = false\) => \{[\s\S]{0,3000}?await opacityOver\(n, e\);\n\s*blendLook\(n, e\);/.test(src));
 }
 {
   // a layer the contract keeps inside a placed instance was shown where it was read (the walk skips a hidden one
@@ -1020,7 +1020,7 @@ delete globalThis.figma;
     && refused.visible === false && /State-layer \(its visibility: locked\)/.test(refused.missing[0] || '') && !hiddenShown.missing.length,
     { hiddenShown, offByDefault, onByDefault, refused });
   // (and the drawing runs it on each such layer, before its overrides)
-  ok('…the drawing runs it on each layer it finds inside an instance', pluginCode(chipContract, {}).includes('const shownInside = ') && /nodes\[id\] = at;\n\s*shownInside\(at, e, P\.booleans, missing\);\n\s*await override\(at, e\);/.test(fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8')));
+  ok('…the drawing runs it on each layer it finds inside an instance', pluginCode(chipContract, {}).includes('const shownInside = ') && /nodes\[id\] = at;\n\s*shownInside\(at, e, P\.booleans, missing\);\n[^\n]*\n[^\n]*\n\s*await override\(at, e, /.test(fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8')));
 }
 
 // a drawing compared with the component it was derived from, field by field: what it named otherwise or left out
@@ -2269,4 +2269,54 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   ok('a minimum and maximum on a layer an auto layout holds are drawn; a root with no auto layout says it cannot hold one',
     tiles.at('Tile').minWidth === 128 && tiles.at('Tile').maxWidth === 370 && !tiles.missing.length && bare.missing.some((m) => /minWidth \(no auto layout holds it/.test(m)), JSON.stringify([tiles.at('Tile'), tiles.missing, bare.missing]));
 }
+{ // overrides on a placed instance's own layers, drawn as the library makes them: a frame's padding there, a layer's size,
+  // a glyph's fill an instance of a component the library does not hold clears, every layer of an instance walked with
+  // none showing hidden, and a variable mode whose collection no key reaches set through what the instance binds
+  const pd = { 'to-figma-running': '1' }, modesSet = [];
+  let ids = 0;
+  const mk = (type, extra = {}) => {
+    const t = { type, id: `n${++ids}`, name: '', visible: true, children: [], parent: null, boundVariables: {}, fills: [], strokes: [], effects: [], layoutMode: 'NONE', width: 10, height: 10,
+      paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, itemSpacing: 0, primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN', componentProperties: {}, componentPropertyDefinitions: {}, variantProperties: {}, ...extra,
+      appendChild(c) { c.parent = this; this.children.push(c); }, insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); }, resize(w, h) { this.width = w; this.height = h; },
+      setBoundVariable() {}, setExplicitVariableModeForCollection(c, m) { modesSet.push(`${this.name} ${c.name} ${m}`); }, remove() {},
+      getPluginData: () => '', setPluginData() {}, findAll(f = () => true) { const out = []; const w = (x) => { for (const c of x.children) { if (f(c)) out.push(c); w(c); } }; w(this); return out; }, findAllWithCriteria: () => [], findOne: () => null };
+    return new Proxy(t, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : undefined) });
+  };
+  const alias = { type: 'VARIABLE_ALIAS', id: 'V:helper' };
+  const host = mk('COMPONENT', { name: 'Host', key: 'k-host' }), base = mk('COMPONENT', { name: 'Base', key: 'k-base' });
+  // (the main binds the helper's colour on its glyph, which the drawing clears on the instance)
+  host.appendChild(mk('VECTOR', { name: 'Glyph', fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 }, boundVariables: { color: alias } }] }));
+  host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host' }); i.getMainComponentAsync = async () => host;
+    i.appendChild(mk('FRAME', { name: 'Pad', layoutMode: 'HORIZONTAL', paddingBottom: 2 })); i.appendChild(mk('FRAME', { name: 'Ring', width: 16, height: 16 }));
+    i.appendChild(mk('VECTOR', { name: 'Glyph', fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 }, boundVariables: { color: alias } }] })); return i; };
+  base.createInstance = () => { const i = mk('INSTANCE', { name: 'Base' }); i.getMainComponentAsync = async () => base; i.appendChild(mk('FRAME', { name: 'A' })); i.appendChild(mk('TEXT', { name: 'B' })); return i; };
+  const lastHost = { inst: null, find: (n) => lastHost.inst.children.find((x) => x.name === n) }, lastBase = { inst: null };
+  { const h = host.createInstance, b = base.createInstance; host.createInstance = () => (lastHost.inst = h()); base.createInstance = () => (lastBase.inst = b()); }
+  const saved = globalThis.figma;
+  globalThis.figma = { root: { children: [], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { pd[k] = v; } }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
+    createText: () => mk('TEXT'), createComponent: () => mk('COMPONENT'), createFrame: () => mk('FRAME'), combineAsVariants: (cs) => { const s = mk('COMPONENT_SET'); cs.forEach((c) => s.appendChild(c)); return s; },
+    loadFontAsync: async () => {}, listAvailableFontsAsync: async () => [], getStyleByIdAsync: async () => null, importStyleByKeyAsync: async () => null,
+    importComponentByKeyAsync: async (k) => (k === 'k-base' ? base : host), importComponentSetByKeyAsync: async () => { throw new Error('a component, not a set'); },
+    variables: { importVariableByKeyAsync: async () => { throw new Error('hidden from publishing'); }, getVariableByIdAsync: async (id) => (id === 'V:helper' ? { id, key: 'k-h', name: 'icon', variableCollectionId: 'C:h' } : null),
+      getVariableCollectionByIdAsync: async (id) => (id === 'C:h' ? { id, name: 'Colour helper', modes: [{ name: 'Default', modeId: 'm-default' }, { name: 'Link', modeId: 'm-link' }] } : null), setBoundVariableForPaint: (p) => p, createVariableAlias: () => ({}) } };
+  const c = { contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } },
+    i: { kind: 'instance', parent: 'root', component: 'Host', key: 'k-host', order: 0, modes: { 'colour-helper': 'link' } },
+    'i/pad': { kind: 'container', parent: 'i', name: 'Pad', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 2.5, start: 0 } }, order: 0 },
+    'i/ring': { kind: 'container', parent: 'i', name: 'Ring', width: 24, height: 24, order: 1 },
+    'i/glyph': { kind: 'graphic', parent: 'i', name: 'Glyph', order: 2 },
+    j: { kind: 'instance', parent: 'root', component: 'Base', key: 'k-base', order: 1 } }, variants: [] };
+  const name = plan(c).variants[0].name;
+  // (Base is the library's own, Host another library's: drawn open)
+  const mains = (n) => (n === 'Base' ? { contract: 1, component: 'Base', props: {}, anatomy: { root: { kind: 'container' }, a: { kind: 'container', parent: 'root' } }, variants: [] } : null);
+  const drawn = async (opts) => { modesSet.length = 0; ids = 0; const out = await run('const __token = 1;\n' + pluginCode(c, { variants: { Host: { Host: 'k-host' }, Base: { Base: 'k-base' } } }, opts)); return out; };
+  try {
+    const out = await drawn({ mains, whole: { [name.split(',').map((x) => x.trim()).sort().join(', ')]: ['j'] } });
+    ok('a frame inside a placed instance takes the padding the design gives it there, 2.5 drawn 2.5', lastHost.find('Pad').paddingBottom === 2.5, lastHost.find('Pad').paddingBottom);
+    ok('…and a layer the design sizes there is drawn at that size, its component\'s 16 resized to 24', lastHost.find('Ring').width === 24 && lastHost.find('Ring').height === 24, [lastHost.find('Ring').width, lastHost.find('Ring').height]);
+    ok('…a glyph of an instance drawn open that states no fill has its component\'s fill cleared', lastHost.find('Glyph').fills.length === 0, lastHost.find('Glyph').fills);
+    ok('…an instance walked with nothing showing (derive\'s found) has every layer hidden', lastBase.inst.children.every((x) => x.visible === false), lastBase.inst.children.map((x) => x.visible));
+    ok('…a mode whose collection no key reaches is set through a variable the instance binds inside, by its name as the contract spells it', modesSet.some((x) => / Colour helper m-link$/.test(x)), [modesSet, out.missing]);
+    await drawn({});
+    ok('…without the library\'s components told, nothing is hidden, nor any fill cleared', lastBase.inst.children.every((x) => x.visible === true) && lastHost.find('Glyph').fills.length === 1);
+  } finally { globalThis.figma = saved; } }
 console.log(`${n}/${n} passed`);

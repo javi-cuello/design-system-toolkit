@@ -693,6 +693,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const at = (w) => [...f2].find(([k]) => JSON.parse(k).Wide === (w ? "True" : "False"))?.[1] || [];
   ok('found lists the instance kept whole in the variant that hides a layer, and not in the one that shows them all',
     at(true).includes('pill') && !at(false).includes('pill'));
+  // an instance the walk opened and found nothing showing in (an empty list) hides every layer its component has: found
+  // says it, of a component the library holds or not, the contract unchanged; one it never opened (no list) hides none
+  const emptied = (kids, held = true) => { const f = new Map(), c = derive({ ...bar, variants: [{ ...bar.variants[0], children: [{ ...bar.variants[0].children[0], overrides: ['opacity', 'visible'], children: kids }] }] }, ['Pill'], { mains: mainsFrom(held ? { Pill: pill } : {}), found: f }); return { c, ids: [...f.values()].flat() }; };
+  ok('found lists an instance walked with nothing showing, its component\'s or another library\'s, and none walked unopened; the contract lists nothing inside either way',
+    emptied([]).ids.includes('pill') && emptied([], false).ids.includes('pill') && !emptied(undefined).ids.includes('pill') && !Object.keys(emptied([]).c.anatomy).some((k) => k.startsWith('pill/')), [emptied([]).ids, emptied([], false).ids, emptied(undefined).ids]);
   // a layer kept whole that stops its component's clip says so (`visible`), as one cut to its overrides does
   const boxed = { ...pill, variants: [{ ...pill.variants[0], children: [dot, { name: 'Box', type: 'FRAME', sizing: 'FIXED/FIXED', w: 4, h: 4, clips: true }, text] }] };
   const unclipped = { name: 'Box', type: 'FRAME', sizing: 'FIXED/FIXED', w: 4, h: 4 };
