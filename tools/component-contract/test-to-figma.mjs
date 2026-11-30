@@ -543,13 +543,19 @@ delete globalThis.figma;
   // props among them), and no other; only a reading from code, which says none, offers the ones with props of their own
   const planned = plan({ contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container' }, a: { kind: 'instance', parent: 'root', component: 'Icon', exposed: true }, b: { kind: 'instance', parent: 'root', component: 'Box' } }, variants: [] }).variants[0].anatomy;
   const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
-  const line = src.split('\n').find((l) => /^\s*const exposes = \(e, props, fromCode\) =>/.test(l));
+  const line = src.split('\n').find((l) => /^\s*const exposes = \(e, props, walked\) =>/.test(l));
   const exposes = line && new Function(`${line.trim()} return exposes;`)();
   const none = {}, own = { 'Label#1:0': { type: 'TEXT' } }, axes = { Size: { type: 'VARIANT' } };
   ok('a nested instance is exposed where the contract says, with or without props, and nowhere else; from code, where it has props beyond its variants',
-    !!exposes && planned.a.exposed === true && exposes(planned.a, none, false) === true && exposes(planned.b, own, false) === false
-    && exposes({}, own, true) === true && exposes({}, axes, true) === false && exposes({ exposed: true }, none, true) === false
-    && src.includes('exposes(e, n.componentProperties, P.fromCode)'));
+    !!exposes && planned.a.exposed === true && exposes(planned.a, none, true) === true && exposes(planned.b, own, true) === false
+    && exposes({}, own, false) === true && exposes({}, axes, false) === false && exposes({ exposed: true }, none, false) === false
+    && src.includes('exposes(e, n.componentProperties, P.walked)'));
+  // (review: a contract made in the editor, with a key but no walked node, or read from code says no exposure, so the
+  // props rule holds there; only one read from a walk is drawn as it says)
+  const walkedOf = (extra) => plan({ contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container' } }, variants: [], ...extra }).walked;
+  ok('a contract is drawn exposed as it says only where it was read from a walk: not one made in the editor, nor one read from code',
+    walkedOf({ figma: { name: 'Row', key: 'k', id: '1:2' } }) === true && walkedOf({ figma: { key: 'k' } }) === false && walkedOf({}) === false
+    && walkedOf({ figma: { name: 'Row', key: 'k', id: '1:2' }, code: { from: 'code' } }) === false);
 }
 {
   // an instance that stops its component's clip (rules.mjs UNCLIPPED, `visible`) reaches the drawing as said, where the

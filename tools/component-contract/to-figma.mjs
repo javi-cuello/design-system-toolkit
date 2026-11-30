@@ -493,7 +493,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // a placed instance's key is which component it is, compared only where both sides hold one (a reading from code
     // may hold none): two that differ are two components of one name
     if (/^[^.]+\.key$/.test(at) && (a == null || b == null)) return;
-    // whether a nested instance is exposed is the Figma component's API, which no drawing or reading from code holds:
+    // whether a nested instance is exposed is the Figma component's API, which a reading from code does not hold:
     // never compared
     if (/^[^.]+\.exposed$/.test(at)) return;
     // which collection a bound name came from (snapshot 0.96.0) is how code names the token, read from the library's own
@@ -863,7 +863,7 @@ export function plan(contract, { axisOrder = [] } = {}) {
     return { name: axes.map((a) => `${a.figma}=${show(a, w[a.key])}`).join(', '), cell: cellOf(w), anatomy: Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, { ...e, name: slotName(e, contract.props || {}) ?? e.name ?? partName(ownId(id, e, offByDefault)) }])) };
   });
   const slots = Object.values(contract.props || {}).filter((p) => p.type === 'slot' && p.figma).map((p) => ({ figma: p.figma, settings: p.settings || null, description: p.description || '', preferred: p.preferred || [] }));
-  return { name: /^[a-z][A-Za-z0-9-]*$/.test(contract.component) ? sentence(contract.component) : contract.component, slots, axes: axes.map((a) => a.figma), booleans: booleans.map((b) => ({ key: b.key, figma: b.figma, default: b.default })), swaps: swaps.map((x) => ({ key: x.key, figma: x.figma })), text: text.map((t) => ({ key: t.key, figma: t.figma, default: t.default })), unplaced: variants.flatMap((v) => Object.entries(v.anatomy).filter(([, e]) => e.placeUnrecorded).map(([id]) => `${id} at ${v.name}: no point recorded (placeUnrecorded), drawn centred in its parent`)), notDrawn: Object.keys(props).filter((k) => gone(k).length).map((k) => (whole(k) ? `${props[k].figma || k} (it takes the whole component away)` : `${props[k].figma || k}=${gone(k).join(', ')} (takes the whole component away)`)), order: Object.entries(props).filter(([, p]) => p.figma).map(([k]) => k), fromCode: (contract.code || {}).from === 'code', align: ALIGN_DATA.toFigma, size: Object.fromEntries(SIZE_ROWS), cleared: CLEARED, rows: Math.max(rowKeys.length, 1), cols: last ? last.values.length : 1, variants };
+  return { name: /^[a-z][A-Za-z0-9-]*$/.test(contract.component) ? sentence(contract.component) : contract.component, slots, axes: axes.map((a) => a.figma), booleans: booleans.map((b) => ({ key: b.key, figma: b.figma, default: b.default })), swaps: swaps.map((x) => ({ key: x.key, figma: x.figma })), text: text.map((t) => ({ key: t.key, figma: t.figma, default: t.default })), unplaced: variants.flatMap((v) => Object.entries(v.anatomy).filter(([, e]) => e.placeUnrecorded).map(([id]) => `${id} at ${v.name}: no point recorded (placeUnrecorded), drawn centred in its parent`)), notDrawn: Object.keys(props).filter((k) => gone(k).length).map((k) => (whole(k) ? `${props[k].figma || k} (it takes the whole component away)` : `${props[k].figma || k}=${gone(k).join(', ')} (takes the whole component away)`)), order: Object.entries(props).filter(([, p]) => p.figma).map(([k]) => k), fromCode: (contract.code || {}).from === 'code', walked: !!(contract.figma && contract.figma.id) && (contract.code || {}).from !== 'code', align: ALIGN_DATA.toFigma, size: Object.fromEntries(SIZE_ROWS), cleared: CLEARED, rows: Math.max(rowKeys.length, 1), cols: last ? last.values.length : 1, variants };
 }
 
 /* An instance's property a contract's `with` sets, by its name and the value's type: two of one name (Title the
@@ -1696,11 +1696,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     else if (e.swapProps && n.type === 'INSTANCE') missing.add(`${e.name}'s swap (${e.swapProps.map((k) => ((P.swaps || []).find((x) => x.key === k) || {}).figma || k).join(' or ')}: no default is its component)`);
     // a slot's default contents are the person's to replace, and Figma exposes none of them
     const inSlot = (x) => { for (let up = x.parent; up && up.type !== 'COMPONENT'; up = up.parent) if (up.type === 'SLOT') return true; return false; };
-    // exposed as the contract says (derive keeps the walk's `exposed`): the library's own API, whatever props the
-    // instance has (an icon with none, exposed, is listed so). A reading from code says none, so there one with props
-    // beyond its variants is offered; one Figma refuses could be exposed in no file
-    const exposes = (e, props, fromCode) => (fromCode ? Object.values(props).some((x) => x.type !== 'VARIANT') : e.exposed === true);
-    if (n.type === 'INSTANCE' && !inSlot(n) && exposes(e, n.componentProperties, P.fromCode)) { try { n.isExposedInstance = true; } catch { /* its props reference none of its layers */ } }
+    // exposed as the contract says where it was read from a walk (`walked`: derive keeps the walk's `exposed`): the
+    // library's own API, whatever props the instance has (an icon with none, exposed, is listed so). A contract that
+    // says none (one read from code, or made in the editor) offers one with props beyond its variants; one Figma
+    // refuses could be exposed in no file
+    const exposes = (e, props, walked) => (walked ? e.exposed === true : Object.values(props).some((x) => x.type !== 'VARIANT'));
+    if (n.type === 'INSTANCE' && !inSlot(n) && exposes(e, n.componentProperties, P.walked)) { try { n.isExposedInstance = true; } catch { /* its props reference none of its layers */ } }
   }
   // the set at the page's origin, where it is looked for
   set.x = 0; set.y = 0;
