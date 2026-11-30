@@ -1088,19 +1088,19 @@ export function joinedNames(props, design, map = {}) {
 
 /* The design name each prop answers to where the code's module says it (to-markup's `export const figma`, its `props` by
    argument, read by codeFigma): a prop not yet named takes it, an enum (named by its values) and a swap (by the layers
-   it shows) left, as joinedNames leaves them, and a name another prop holds left too. Identity the code states, as Code
+   it shows) left, as joinedNames leaves them. A name another prop already holds is taken too: Figma tells two
+   properties of one name apart by their ids (a second Title, title_2, beside title), and the label says it, so the
+   declared name wins over the convention's; asFigma keeps it, as it is no join. Identity the code states, as Code
    Connect's: the reading's declared, never assisted. Changes props in place; true where any was named. Tested by
    test-from-code.mjs. */
 export function propNames(props, said = {}) {
-  // (and the convention's name of every other prop, which an unnamed one falls back to in asFigma, as joinedNames holds them)
-  const held = new Set(Object.entries(props).flatMap(([k, p]) => [p.figma, p.showName, p.showName && `${p.showName} swap`, p.swapName, sentence(k)]).filter(Boolean));
   let named = false;
-  for (const [k, p] of Object.entries(props)) {
+  for (const p of Object.values(props)) {
     // (an argument the module says is a design swap, `{ instance, swaps }`, is named only by propSwaps, where the reading
     // bears it out)
     const name = p.code && Object.hasOwn(said || {}, p.code) ? said[p.code] : null;
-    if (p.figma || p.type === 'enum' || p.type === 'swap' || typeof name !== 'string' || !name || (held.has(name) && name !== sentence(k))) continue;
-    p.figma = name; held.add(name); JOINED.add(p); named = true;
+    if (p.figma || p.type === 'enum' || p.type === 'swap' || typeof name !== 'string' || !name) continue;
+    p.figma = name; named = true;
   }
   return named;
 }

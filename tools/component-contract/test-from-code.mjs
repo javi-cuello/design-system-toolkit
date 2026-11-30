@@ -317,14 +317,19 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   const props = { label: { type: 'string', code: 'label' }, isBold: { type: 'boolean', default: false, code: 'isBold' }, size: { type: 'enum', values: ['s', 'm'], default: 's', code: 'size' }, icon: { type: 'swap', code: 'icon', shows: ['icon'], showName: 'Show icon' }, hasIcon: { type: 'boolean', default: false, code: 'hasIcon' }, extra: { type: 'boolean', default: false, code: 'extra' } };
   const said = codeFigma('export const figma = {"component":"Lozenge","props":{"label":"✏️ label","isBold":"isBold","size":"Size","icon":"Icon","hasIcon":"Show icon"}};').props;
   const named = propNames(props, said);
-  ok('propNames: a text and a yes-or-no take the names the code\'s module says; an enum, a swap, a name another prop holds and an unsaid prop are left',
-    named && props.label.figma === '✏️ label' && props.isBold.figma === 'isBold' && !props.size.figma && !props.icon.figma && !props.hasIcon.figma && !props.extra.figma);
+  ok('propNames: a text and a yes-or-no take the names the code\'s module says, one another prop also holds among them; an enum, a swap and an unsaid prop are left',
+    named && props.label.figma === '✏️ label' && props.isBold.figma === 'isBold' && !props.size.figma && !props.icon.figma && props.hasIcon.figma === 'Show icon' && !props.extra.figma);
   const A = assistsOf();
   A.take('joined-names', { props }, () => joinedNames(props, { label: { type: 'string', figma: '✏️ label' }, bold: { type: 'boolean', figma: 'isBold' } }, { label: 'label', bold: 'isBold' }));
   ok('propNames: what the module said leaves joinedNames nothing to take from the design', !Object.keys(A.out()).length);
   // a name another prop is drawn under by convention is held, as joinedNames holds it: an unnamed `label` is Label
   const clash = { label: { type: 'string', code: 'label' }, caption: { type: 'string', code: 'caption' } };
-  ok('propNames: a name another prop takes by convention is not taken', propNames(clash, { caption: 'Label' }) === false && !clash.caption.figma);
+  ok('propNames: a name another prop takes by convention is taken all the same: the label says it, and Figma tells two of one name apart by id', propNames(clash, { caption: 'Label' }) === true && clash.caption.figma === 'Label');
+  // and kept by asFigma, as no join: a second Title (title_2) beside title, both drawn Title
+  const twin = { title: { type: 'boolean', default: true, code: 'title' }, title_2: { type: 'boolean', default: true, code: 'title_2' } };
+  propNames(twin, { title: 'Title', title_2: 'Title' });
+  const drawn = asFigma({ component: 'X', props: twin, anatomy: { root: { kind: 'container' } }, variants: [] }).contract.props;
+  ok('propNames: two props the label names alike both keep the name through asFigma', drawn.title.figma === 'Title' && drawn.title_2.figma === 'Title', JSON.stringify(drawn));
   // a name holding U+2028 or U+2029, which JSON.stringify leaves raw, is still read: the label's line ends at a newline only
   const odd = codeFigma(`export function renderX() {}\nexport const figma = ${JSON.stringify({ component: 'X', props: { a: 'A b c' } })};\n`);
   ok('codeFigma: a name holding a line or paragraph separator is read whole; a label on a line ending CRLF too',
@@ -1894,7 +1899,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
       const v = j && j.asFigma.anatomy['chevron/vector'];
       ok('the self leg keys a prop renamed off an HTML attribute\'s name by the contract key its label says: declared prop-keys, nothing assisted by joined-prop; a derive key beside it whose name camel-cases to another\'s (showType, named type) stays, and one derive numbered (a second Title\'s title_2) is read under its own key',
-        r.status === 0 && j && j.asFigma.props.type && j.asFigma.props.type.code === 'typeOption' && j.asFigma.props.title && j.asFigma.props.title.code === 'titleOption' && j.asFigma.props.showType && j.asFigma.props.showType.code === 'showType' && j.asFigma.props.title_2 && j.asFigma.props.title_2.code === 'title_2'
+        r.status === 0 && j && j.asFigma.props.type && j.asFigma.props.type.code === 'typeOption' && j.asFigma.props.title && j.asFigma.props.title.code === 'titleOption' && j.asFigma.props.showType && j.asFigma.props.showType.code === 'showType' && j.asFigma.props.title_2 && j.asFigma.props.title_2.code === 'title_2' && j.asFigma.props.title_2.figma === 'Title'
         && (j.declared || []).includes('prop-keys') && !(j.assisted || {})['joined-prop'],
         JSON.stringify([r.status, j && j.asFigma.props, j && j.declared, j && j.assisted, r.stderr.slice(-400)]));
       ok('the self leg reads a graphic the sheet sizes as a share of its icon at that share (5.7 of 16, not the 5.69 Chrome lays it out at): nothing assisted by design-size',
