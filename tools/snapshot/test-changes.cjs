@@ -407,3 +407,23 @@ test('a mixed pair reads the oldest stamp among its files as its release', () =>
   assert.ok(values(store.grade(of(['0.100.6', '0.101.0'], plain), of(['0.101.0'], bound))).includes('values-changed:chip'));
   assert.deepStrictEqual(values(store.grade(of(['0.100.5', '0.101.0'], plain), of(['0.101.0'], bound))), []);
 });
+
+// 2026-11-30: what a walk release began recording is no change on the first snapshot it takes (alignReleases): an
+// instance's layers for a hidden, renamed or re-propped layer inside it (0.101.0), a rotation that rounds to none no
+// longer recorded and a set's auto layout recorded (0.102.0); a snapshot already taken by those releases still says them
+test('a walk release\'s first arrivals are no change; after it, they are', () => {
+  const { compact } = require('./spec.cjs');
+  const of = (plugin, kids, set) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { chip: compact({ name: 'Chip', id: '1:1', props: {}, ...(set && { set }), variants: [{ name: 'Type=A', type: 'COMPONENT', w: 40, h: 20, children: kids }, { name: 'Type=B', type: 'COMPONENT', w: 40, h: 20, children: kids }] }) } });
+  const bare = { name: 'Icon', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Icon', props: {} };
+  const opened = { ...bare, overrides: ['visible'], children: [{ name: 'Glyph', type: 'VECTOR', w: 16, h: 16 }] };
+  const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('chip'); };
+  assert.ok(quiet(of('0.100.5', [bare]), of('0.101.0', [opened])), 'an instance opened by 0.101.0 is no change from 0.100.5');
+  assert.ok(!quiet(of('0.101.0', [bare]), of('0.101.0', [opened])), 'between two 0.101.0 snapshots it is one');
+  const nought = { name: 'Mark', type: 'FRAME', w: 8, h: 8, rotation: 0, visual: { x: 0, y: 0, w: 8, h: 8 } }, plain = { name: 'Mark', type: 'FRAME', w: 8, h: 8 };
+  assert.ok(quiet(of('0.101.0', [nought]), of('0.102.0', [plain])), 'a rotation 0 no longer recorded by 0.102.0 is no change');
+  assert.ok(!quiet(of('0.102.0', [{ ...plain, rotation: 90 }]), of('0.102.0', [plain])), 'a real rotation gone is one');
+  const laid = { w: 240, h: 120, layout: 'VERTICAL', pad: [20, 20, 20, 20], gap: 0, wrap: false, align: 'MIN/MIN', sizing: 'FIXED/HUG' };
+  assert.ok(quiet(of('0.101.0', [plain], { w: 240, h: 120 }), of('0.102.0', [plain], laid)), 'a set\'s layout first recorded by 0.102.0 is no change');
+  const moved = store.diff(of('0.102.0', [plain], laid), of('0.102.0', [plain], { ...laid, gap: 8 }));
+  assert.ok(moved.components.changed.includes('chip') && JSON.stringify(moved.components.detail.chip).includes('"what":"Set"'), JSON.stringify(moved.components));
+});

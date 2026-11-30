@@ -719,6 +719,43 @@ function gradeOf(changes) {
   return { figma, code, audience, label };
 }
 
+/*
+ * What a walk release began recording, taken out where the earlier snapshot's release did not record it, so its first
+ * arrival is no change (as SINCE does for a field, by release here, since these change what an older walk wrote):
+ *   0.101.0  an instance's layers for an override of props, name or visibility on a layer inside it, and that
+ *            override in its `overrides` (the earlier walk recorded neither): taken out of the later spec;
+ *   0.102.0  a rotation the walk's rounding reads as none, and its visual box (the earlier walk recorded `rotation: 0`):
+ *            taken out of the earlier spec; and a component set's auto layout beside its size: out of the later spec.
+ * `release` is the earlier snapshot's (recorderOf); none (before releases were recorded) is older than every one.
+ * Returns the two spec maps, each component touched in its full form (resolved) on both sides, so the two compare. */
+const OWN_ONLY = ['componentProperties', 'name', 'visible'];
+const belowRelease = (v, than) => { if (!v) return true; const a = String(v).split('.').map(Number), b = String(than).split('.').map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0); return false; };
+const SET_SIZE = ['w', 'h'];
+function alignReleases(sb, sa, release) {
+  const ins = belowRelease(release, '0.101.0'), turn = belowRelease(release, '0.102.0');
+  if (!ins && !turn) return [sb, sa];
+  const tree = (n, f) => { f(n); for (const c of n.children || []) tree(c, f); };
+  const later = (n) => {
+    if (!ins || n.type !== 'INSTANCE' || !Array.isArray(n.overrides)) return;
+    const kept = n.overrides.filter((o) => !String(o).split(',').every((x) => OWN_ONLY.includes(x)));
+    if (kept.length === n.overrides.length) return;
+    if (kept.length) n.overrides = kept; else { delete n.overrides; delete n.children; }
+  };
+  const earlier = (n) => { if (turn && n.rotation === 0) { delete n.rotation; delete n.visual; } };
+  const full = (x) => { try { return JSON.parse(JSON.stringify(resolve(x))); } catch { return null; } };
+  const A = { ...sb }, B = { ...sa };
+  for (const k of Object.keys(sa)) {
+    if (!sb[k]) continue;
+    const x = full(sb[k]), y = full(sa[k]);
+    if (!x || !y) continue;
+    for (const v of x.variants || []) tree(v, earlier);
+    for (const v of y.variants || []) tree(v, later);
+    if (turn && y.set && x.set) y.set = Object.fromEntries(Object.entries(y.set).filter(([f]) => SET_SIZE.includes(f) || f in x.set));
+    A[k] = x; B[k] = y;
+  }
+  return [A, B];
+}
+
 /**
  * What moved between two snapshots, by name: the lists the change log keeps.
  * The docs site's "changed since the last snapshot" and the tracker's
@@ -750,7 +787,7 @@ function diff(before, after) {
    * only for the components that moved, so a 196-component write pays for
    * the few that did.
    */
-  const sb = before.specs || {}, sa = after.specs || {};
+  const [sb, sa] = alignReleases(before.specs || {}, after.specs || {}, recorderOf(before));
   const { pairs, removed, added } = pairComponents(sb, sa);
   const known = knownFor(before, after), names = namesOf(sb, sa);
   const components = { added: added.sort(), removed: removed.sort(), changed: [], renamed: [], fields: {}, detail: {} };
@@ -836,6 +873,8 @@ function specNotes(a, b, known = recordedFields({ a }), names = [a && a.name, b 
       const { preferredNames, ...rest } = v; return [k, rest]; })));
   if (j(a.slots) !== j(recorded(b.slots))) note('Slot settings', '', 'changed');
   if (a.links && b.links && j(a.links) !== j(b.links)) note('Property links', '', 'changed');
+  // the set's size and its own auto layout (0.102.0): a change of either is said, never a component changed with nothing named
+  if (a.set && b.set && j(a.set) !== j(b.set)) note('Set', show(a.set), show(b.set), null, 'values-changed');
   let ra, rb;
   try { ra = resolve(a).variants || []; rb = resolve(b).variants || []; } catch { note('Variants', 'could not be compared', ''); return out; }
   const na = new Set(ra.map((v) => v.name)), nb = new Set(rb.map((v) => v.name));
@@ -988,7 +1027,7 @@ function specFields(a, b, ignore = [], known = null) {
 function grade(before, after) {
   const g = { level: null, figma: null, code: null, changes: [], breaking: [], minor: [], patch: [] };
   if (!before || !before.tokens) return { ...g, level: 'first' };
-  const facts = [...tokenFacts(before.tokens, after.tokens), ...componentFacts(before.specs, after.specs, knownFor(before, after)).facts];
+  const facts = [...tokenFacts(before.tokens, after.tokens), ...componentFacts(...alignReleases(before.specs || {}, after.specs || {}, recorderOf(before)), knownFor(before, after)).facts];
   for (const f of facts) {
     const [figma, code, group, what] = GRADE_RULES[f.rule];
     g.changes.push({ level: higher(figma, code), figma, code, group, rule: f.rule, subject: f.subject, what: f.detail ? `${what} \u2014 ${f.detail}` : what, ...(f.values && f.values.length ? { values: f.values } : {}) });
@@ -1672,4 +1711,4 @@ function iconComponents(tokens) {
   return { icons: out, unplaced };
 }
 
-module.exports = { attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, folderOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };
+module.exports = { alignReleases, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, folderOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };
