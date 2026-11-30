@@ -267,10 +267,18 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     { port: 2, data: '/b', server: '/elsewhere/server.mjs' },
     { port: 3, data: '/c', server: SERVER },
     { port: 4, data: '/d', server: SERVER },
+    { port: 5, data: '/e', server: SERVER, test: true },
   ];
-  const files = { 1: ['K', 'L'], 2: ['K', 'L'], 3: ['K'], 4: ['K', 'L'] };
+  const files = { 1: ['K', 'L'], 2: ['K', 'L'], 3: ['K'], 4: ['K', 'L'], 5: ['K', 'Z'] };
   const status = async (s) => ({ files: files[s.port].map((fileKey) => ({ fileKey })) });
   ok('connectedService: the first of this checkout\'s services holding every file, never a transient one or another checkout\'s', (await connectedService(['K', 'L'], { list, status })).port === 4);
-  ok('…none holding them all: null', (await connectedService(['K', 'Z'], { list, status })) === null);
+  ok('…none holding them all, a test\'s own service never counted: null', (await connectedService(['K', 'Z'], { list, status })) === null);
+  const { statusOf } = await import('../figma-audit/services.mjs');
+  const http = await import('node:http');
+  const mute = http.createServer(() => {}); await new Promise((ok2) => mute.listen(0, '127.0.0.1', ok2));
+  let said = null; const t0 = Date.now();
+  try { await statusOf({ port: mute.address().port }, { timeout: 200 }); } catch (e) { said = e.message; }
+  mute.close();
+  ok('statusOf with a timeout gives up on a service that takes the connection and never answers', /no answer/.test(said || '') && Date.now() - t0 < 2000);
 }
 console.log(`${n} passed`);

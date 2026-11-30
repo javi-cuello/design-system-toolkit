@@ -107,9 +107,11 @@ export function drawServiceFor(auditDir, { env = process.env, list = running } =
 /* A running service of this checkout every one of these files is connected to, or null: the Desktop Bridge plugin dials
    the services running when it starts and never one started after it (2026-11-30: three files connected to every
    running service, none to the one a run started), and /exec routes a call by its file, so a service serving another
-   folder reaches them. A run's own (--transient) is never borrowed. */
-export async function connectedService(fileKeys, { list = running, status = statusOf } = {}) {
-  for (const s of list().filter((x) => x.port && x.data && !x.transient && x.server && samePath(x.server, SERVER))) {
+   folder reaches them. A run's own (--transient) is never borrowed, and one that does not answer /status in 3 s is
+   passed over. */
+export async function connectedService(fileKeys, { list = running, status = (s) => statusOf(s, { timeout: 3000 }) } = {}) {
+  // (never a test's own service either: it ends with its test)
+  for (const s of list().filter((x) => x.port && x.data && !x.transient && !x.test && x.server && samePath(x.server, SERVER))) {
     let have = []; try { have = ((await status(s)).files || []).map((f) => f.fileKey); } catch { continue; }
     if (fileKeys.every((k) => have.includes(k))) return s;
   }
@@ -144,15 +146,17 @@ function vouch(svc, root = ROOT) {
 
 /* A service's /status, asked without vouching for its checkout: whether a plugin is connected is a fact about the port,
    whichever checkout serves it (check-services asks it from a land's own worktree). Read-only. */
-export const statusOf = (svc) => request(svc, '/status');
+export const statusOf = (svc, { timeout = 0 } = {}) => request(svc, '/status', undefined, { timeout });
 
-async function request(svc, route, body) {
+// timeout (ms, 0 for none): a service that takes the connection and never answers is given up on
+async function request(svc, route, body, { timeout = 0 } = {}) {
   const data = body && JSON.stringify(body);
   const text = await new Promise((ok, fail) => {
     const req = http.request({ host: '127.0.0.1', port: svc.port, path: route, method: body ? 'POST' : 'GET', headers: { Origin: `http://127.0.0.1:${svc.port}`, 'Content-Type': 'application/json', ...(data && { 'Content-Length': Buffer.byteLength(data) }) } }, (res) => {
       let t = ''; res.setEncoding('utf8'); res.on('data', (c) => { t += c; }); res.on('end', () => ok(t)); res.on('error', fail);
     });
     req.on('error', fail);
+    if (timeout) req.setTimeout(timeout, () => req.destroy(new Error(`no answer from port ${svc.port} in ${timeout / 1000} s`)));
     req.end(data);
   });
   const j = JSON.parse(text);

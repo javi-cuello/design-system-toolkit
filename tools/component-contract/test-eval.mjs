@@ -525,6 +525,15 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   ok('drawAll: three failures in a row stop the run, and the service is still stopped', e.rc === 1 && e.ran.length === 3 && e.stopped === 1 && e.log.includes('== three failures in a row: stopped'));
   const f = await go({ throwsAt: 1 });
   ok('drawAll: a step that throws still stops the service', f.threw === 'boom' && f.stopped === 1);
+  { const { serviceForDraw } = await import('./eval.mjs');
+    let started = 0, asked;
+    const b = await serviceForDraw(['KA', 'KB'], { connected: async (k) => { asked = k; return { port: 9225, data: '/x/audit' }; }, start: async () => { started++; return { port: 9229, stop: async () => {} }; } });
+    ok('serviceForDraw: a running service every scratch file is connected to is borrowed, nothing started', b.borrowed && b.port === 9225 && started === 0 && asked.join() === 'KA,KB');
+    const n = await serviceForDraw(['KA'], { connected: async () => null, start: async () => { started++; return { port: 9229, stop: async () => {} }; } });
+    ok('…none: one started for the run', !n.borrowed && n.port === 9229 && started === 1);
+    const log = []; let stops = 0;
+    await drawAll([{ label: 'a', scratch: 'KA' }], { start: async () => ({ port: 9225, borrowed: true, stop: async () => { stops++; } }), files: async () => ['KA'], run: () => 0, say: (l) => log.push(l), wait: 10, poll: 5 });
+    ok('drawAll: a borrowed service is said as borrowed and left running, never said stopped', log.some((l) => /borrowed \(left running\)/.test(l)) && !log.some((l) => /stopped/.test(l))); }
   const at = { 'lib-a': { scratch: 'KA', panel: ['x'], audit: '/a/audit' }, 'lib-b': { scratch: 'KB', panel: ['y'], audit: '/b/audit' }, 'no-scratch': { panel: ['x'], audit: '/n/audit' }, 'no-panel': { scratch: 'KN', panel: null, audit: '/p/audit' }, 'same-a': { scratch: 'KA', panel: ['z'], audit: '/s/audit' }, nope: { error: 'no project nope' } };
   const tg = (ls) => drawTargets(ls, (l) => at[l]);
   ok('drawTargets: each library with its scratch file', JSON.stringify(tg(['lib-a', 'lib-b'])) === JSON.stringify({ targets: [{ label: 'lib-a', scratch: 'KA' }, { label: 'lib-b', scratch: 'KB' }] }));

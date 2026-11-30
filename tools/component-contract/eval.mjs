@@ -1320,13 +1320,21 @@ export async function runAll(projects, legs, { run, say, jobs = 4, now = () => n
    not fit; the service is stopped at the end, whatever happened. targets [{ label, scratch }]; start() → { port, stop }
    or throws; files(port) → the file keys connected there; run(args, env) → exit code; say(line) logs. 0 when every draw
    ended 0, 1 otherwise; three failures in a row (rc 2 or more) stop the run. */
+/* drawAll's service: a running one every scratch file is already connected to, borrowed and left running (the plugin
+   never dials one started after it), else one started for the run (startService). → { port, stop, borrowed } */
+export async function serviceForDraw(keys, { connected, start }) {
+  const near = await connected(keys);
+  if (near) return { port: near.port, stop: async () => {}, borrowed: true };
+  return start();
+}
+
 export async function drawAll(targets, { start, files, run, say, extra = [], wait = 60000, poll = 1000, now = () => new Date(), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
   const hhmm = () => now().toTimeString().slice(0, 5);
   let svc;
   try { svc = await start(); } catch (e) { say(`== no service for the run: ${e.message}`); return 1; }
   let failed = false;
   try {
-    say(`== ${hhmm()} a service for the run on port ${svc.port}`);
+    say(svc.borrowed ? `== ${hhmm()} the service on port ${svc.port}, every file already connected to it, borrowed (left running)` : `== ${hhmm()} a service for the run on port ${svc.port}`);
     // every file waited for until it is connected or the wait is out; one still missing then is its draw's probe's to refuse
     const want = targets.map((t) => t.scratch);
     let have = [];
@@ -1348,7 +1356,7 @@ export async function drawAll(targets, { start, files, run, say, extra = [], wai
     }
   } finally {
     await svc.stop();
-    say(`== service on port ${svc.port} stopped`);
+    if (!svc.borrowed) say(`== service on port ${svc.port} stopped`);
   }
   say(`== done ${hhmm()}`);
   return failed ? 1 : 0;
@@ -1581,7 +1589,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // a running service every scratch file is already connected to is used as it is (connectedService): the plugin never
     // dials one started after it
     const { connectedService } = await import('../figma-audit/services.mjs');
-    process.exit(await drawAll(t.targets, { start: async () => { const near = await connectedService(t.targets.map((x) => x.scratch)); return near ? { port: near.port, stop: async () => {} } : startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }); }, files: async (port) => ((await statusOf({ port })).files || []).map((f) => f.fileKey), run: step, say, extra: keep ? ['--keep-unchanged'] : [] }));
+    process.exit(await drawAll(t.targets, { start: () => serviceForDraw(t.targets.map((x) => x.scratch), { connected: connectedService, start: () => startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }) }), files: async (port) => ((await statusOf({ port })).files || []).map((f) => f.fileKey), run: step, say, extra: keep ? ['--keep-unchanged'] : [] }));
   }
   if (all) {
     // no lock here: each measuring leg is its own eval.mjs, which takes it, so it is let go between steps
