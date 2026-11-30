@@ -105,6 +105,10 @@ eq(props.map((p) => p.name), rows.map((r) => r[0]), 'propsOf lists the props in 
   eq(out.Tip.values[3], 'Only for show a=true', 'parts all shown by one boolean keep it as the gate');
   eq(out.Cross.values[3], '-', 'parts whose union per axis would name a combination neither is drawn in (s with a picture): no note, never an inexact one');
   eq(out.Cross.evidence.when, undefined, 'and the evidence carries no when');
+  { const axes = Object.fromEntries('abcde'.split('').map((q) => [q, { type: 'enum', values: ['1', '2', '3', '4', '5', '6'], figma: q.toUpperCase(), axis: true }]));
+    const big = { contract: 1, component: 'Wide', props: { ...axes, solo: { type: 'string', figma: 'Solo', sets: ['only'] } }, anatomy: { root: { kind: 'container' } },
+      variants: [{ when: { a: '1' }, add: { only: { kind: 'text', parent: 'root', order: 0 } } }], invalid: [], when: { only: { a: ['1'], b: ['1'], c: ['1'], d: ['1'], e: ['1'] } } };
+    eq(Object.fromEntries(rowsOf(big, { name: 'Wide', props: {} }).map((r) => [r.values[0], r])).Solo.values[3].startsWith('Only for'), true, 'a single part keeps its note however many combinations its axes make'); }
 }
 
 // A live walk's rows are the snapshot's: the same component, walked as the plugin walks it, gives the

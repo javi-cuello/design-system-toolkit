@@ -1,6 +1,6 @@
 # Changelog — figma-properties-table
 
-- 1.15.3 (2026-11-30): a prop driving several parts is noted with what every part needs, and only where that is exact; it was read off the first part. Case A11 walked.
+- 1.15.3 (2026-11-30): a prop driving several parts is noted with what every part needs, and only where that is exact; it was read off the first part. Source hash unchanged. Case A11 walked.
 - 1.15.2 (2026-11-24): a boolean axis Figma spells in lower case (`false`/`true`) has its default marked in the table, as `False`/`True` already had. Source hash unchanged. Case A11 walked.
 - 1.15.1 (2026-11-24): a False/True axis's options come from the contract's `figmaValues`, which `derive.cjs` now keeps for it where they are not `False`, `True`; the spec is read otherwise. No rule changed; source hash unchanged. Case A11 walked.
 - 1.15.0 (2026-11-21): SKILL.md and references meet skill-standard §A clause I: a lead, seven numbered steps, detail in four references (running, profile, table-rules, review-and-limits). No rule changed; source hash unchanged.

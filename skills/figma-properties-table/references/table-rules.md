@@ -72,7 +72,7 @@ A prop that drives several parts is drawn wherever any of them is. So its note h
 - A part with no `when` leaves no `when` in the note.
 - Otherwise the note keeps the axes every part constrains, each with the union of their values.
 - An axis whose union is every option is dropped. Text bound under `size=xs` and again under `size=sm or md`, both with `content=initials`, is noted `content=initials`.
-- The merged note must still be exact. Say one part is drawn under `size=s, kind=letters` and another under `size=l, kind=picture`. The union would name `s` with a picture, which draws neither, so there is no note.
+- The merged note must still be exact. Say one part is drawn under `size=s, kind=letters` and another under `size=l, kind=picture`. The union would name `s` with a picture, which draws neither, so there is no note. Nor is there one when the combinations are too many to check.
 
 Conditions are capped at two.
 

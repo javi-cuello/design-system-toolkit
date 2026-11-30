@@ -166,8 +166,11 @@ export function rowsOf(contract, spec) {
         }
         // the note is exact or absent: the union per axis is the product of the parts' values, which can name a
         // combination no part is drawn in (one part at s with letters, another at l with a picture: s with a picture
-        // draws neither). Checked over every combination of the axes any part constrains; one it cannot list, none
-        const exact = (() => {
+        // draws neither). Checked over every combination of the axes any part constrains, drawn or not (stricter than
+        // derive, which proves a part's own `when` over the drawn variants only: a merge exact only there is left out);
+        // one it cannot list, none. Parts that all carry one `when` are exact as they stand, and so is a single part
+        const same = conds.every((c) => JSON.stringify(c.when) === JSON.stringify(conds[0].when));
+        const exact = same || (() => {
           const axes = [...new Set(conds.flatMap((c) => Object.keys(c.when)))].filter((q) => byKey[q] && q !== gate);
           const lists = axes.map((q) => all(q));
           if (lists.some((l) => !l) || lists.reduce((n, l) => n * l.length, 1) > 4096) return false;
