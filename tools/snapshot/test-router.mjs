@@ -361,6 +361,12 @@ test('a kept snapshot: the five newest, none past a day, none oversized, never i
     assert.equal(left.length, 5, 'the five newest are kept');
     assert.ok(left.includes(JSON.parse(codes)[6]), 'the one just kept among them');
     assert.deepEqual(JSON.parse(run(`console.log(JSON.stringify(p.unclaimed().map((u) => u.id).sort()))`)), ['f2', 'f3', 'f4', 'f5', 'f6'], 'and the two oldest are the ones gone');
+    // one kept within the file system's clock tick of the others (here: theirs set ahead of the clock) is still the newest
+    const ahead = Date.now() / 1000 + 10;
+    for (const u of fs.readdirSync(at).filter((x) => /^[A-Z0-9]{6}\.json$/.test(x))) fs.utimesSync(path.join(at, u), ahead, ahead);
+    const tied = run(`console.log(p.keepUnclaimed(lib('f7')))`);
+    assert.equal(JSON.parse(run(`console.log(JSON.stringify(p.unclaimed().map((u) => u.code)))`))[0], tied, 'one kept in the same tick as the others is the newest, never the one ordered last');
+    for (const u of fs.readdirSync(at).filter((x) => /^[A-Z0-9]{6}\.json$/.test(x))) { const now = Date.now() / 1000; fs.utimesSync(path.join(at, u), now, now); }
     const one = path.join(at, `${left[0]}.json`), old = (Date.now() - 25 * 3600 * 1000) / 1000;
     fs.utimesSync(one, old, old);
     assert.equal(JSON.parse(run(`console.log(JSON.stringify(p.unclaimed().map((u) => u.code)))`)).length, 4, 'one past a day is not offered');

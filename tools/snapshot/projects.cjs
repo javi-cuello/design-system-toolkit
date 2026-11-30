@@ -608,8 +608,12 @@ function keepUnclaimed(payload, list = projects().list) {
     // snapshot never lies there unlisted (and so unpruned) when its own write fails
     try { fs.writeFileSync(file.replace(/\.json$/, '.meta.json'), JSON.stringify({ id: meta.fileId || meta.fileKey, key: meta.fileKey || null, name: meta.file || null }), { mode: 0o600, flag: 'wx' }); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
     try { fs.writeFileSync(file, text, { mode: 0o600, flag: 'wx' }); } catch (e) { fs.rmSync(file.replace(/\.json$/, '.meta.json'), { force: true }); if (e.code === 'EEXIST') continue; throw e; }
+    // newer than every one kept before it, even within one tick of the file system's clock: the list orders by it, and two
+    // written in one tick tied, so the prune could take a newer one (CI, 2026-11-30)
+    const others = unclaimed().filter((u) => u.file !== file), newest = Math.max(0, ...others.map((u) => u.at));
+    if (fs.statSync(file).mtimeMs <= newest) { const t = (newest + 1) / 1000; fs.utimesSync(file, t, t); }
     // the one just written is never the one pruned, whatever the clock's resolution
-    for (const old of unclaimed().filter((u) => u.file !== file).slice(KEEP - 1)) drop(old.file);
+    for (const old of others.slice(KEEP - 1)) drop(old.file);
     return code;
   }
 }
