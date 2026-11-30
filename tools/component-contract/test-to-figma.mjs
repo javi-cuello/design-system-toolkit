@@ -2271,52 +2271,85 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
 }
 { // overrides on a placed instance's own layers, drawn as the library makes them: a frame's padding there, a layer's size,
   // a glyph's fill an instance of a component the library does not hold clears, every layer of an instance walked with
-  // none showing hidden, and a variable mode whose collection no key reaches set through what the instance binds
+  // none showing hidden, and a variable mode whose collection no key reaches set through what the instance binds; each
+  // guard held by a case that would pass without it
   const pd = { 'to-figma-running': '1' }, modesSet = [];
   let ids = 0;
   const mk = (type, extra = {}) => {
     const t = { type, id: `n${++ids}`, name: '', visible: true, children: [], parent: null, boundVariables: {}, fills: [], strokes: [], effects: [], layoutMode: 'NONE', width: 10, height: 10,
+      layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', rotation: 0,
       paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, itemSpacing: 0, primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN', componentProperties: {}, componentPropertyDefinitions: {}, variantProperties: {}, ...extra,
-      appendChild(c) { c.parent = this; this.children.push(c); }, insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); }, resize(w, h) { this.width = w; this.height = h; },
-      setBoundVariable() {}, setExplicitVariableModeForCollection(c, m) { modesSet.push(`${this.name} ${c.name} ${m}`); }, remove() {},
+      appendChild(c) { c.parent = this; this.children.push(c); }, insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); },
+      // (Figma pins both axes a resize sizes)
+      resize(w, h) { this.width = w; this.height = h; this.layoutSizingHorizontal = 'FIXED'; this.layoutSizingVertical = 'FIXED'; },
+      setBoundVariable() {}, setExplicitVariableModeForCollection(c, m) { modesSet.push(`${c.id} ${m}`); }, remove() {},
       getPluginData: () => '', setPluginData() {}, findAll(f = () => true) { const out = []; const w = (x) => { for (const c of x.children) { if (f(c)) out.push(c); w(c); } }; w(this); return out; }, findAllWithCriteria: () => [], findOne: () => null };
     return new Proxy(t, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : undefined) });
   };
-  const alias = { type: 'VARIABLE_ALIAS', id: 'V:helper' };
+  const paint = (extra = {}) => ({ type: 'SOLID', color: { r: 0, g: 0, b: 0 }, ...extra });
+  // the variables the main binds, each of a collection: a mode's collections are reached through them
+  let binds = [], collections = {};
   const host = mk('COMPONENT', { name: 'Host', key: 'k-host' }), base = mk('COMPONENT', { name: 'Base', key: 'k-base' });
-  // (the main binds the helper's colour on its glyph, which the drawing clears on the instance)
-  host.appendChild(mk('VECTOR', { name: 'Glyph', fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 }, boundVariables: { color: alias } }] }));
-  host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host' }); i.getMainComponentAsync = async () => host;
-    i.appendChild(mk('FRAME', { name: 'Pad', layoutMode: 'HORIZONTAL', paddingBottom: 2 })); i.appendChild(mk('FRAME', { name: 'Ring', width: 16, height: 16 }));
-    i.appendChild(mk('VECTOR', { name: 'Glyph', fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 }, boundVariables: { color: alias } }] })); return i; };
-  base.createInstance = () => { const i = mk('INSTANCE', { name: 'Base' }); i.getMainComponentAsync = async () => base; i.appendChild(mk('FRAME', { name: 'A' })); i.appendChild(mk('TEXT', { name: 'B' })); return i; };
-  const lastHost = { inst: null, find: (n) => lastHost.inst.children.find((x) => x.name === n) }, lastBase = { inst: null };
-  { const h = host.createInstance, b = base.createInstance; host.createInstance = () => (lastHost.inst = h()); base.createInstance = () => (lastBase.inst = b()); }
+  const lastHost = { inst: null, find: (n) => lastHost.inst.children.find((x) => x.name === n) }, lastBase = { inst: null, find: (n) => lastBase.inst.children.find((x) => x.name === n) };
+  const layers = () => [mk('FRAME', { name: 'Pad', layoutMode: 'HORIZONTAL', paddingBottom: 2 }), mk('FRAME', { name: 'Ring', width: 16, height: 16 }),
+    mk('FRAME', { name: 'Hug', layoutMode: 'HORIZONTAL', width: 16, height: 16, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }),
+    mk('FRAME', { name: 'Scaled', width: 16, height: 16 }), mk('TEXT', { name: 'Words', width: 16, height: 16 }), mk('LINE', { name: 'Rule', width: 16, height: 0 }), mk('FRAME', { name: 'Turned', width: 16, height: 16, rotation: 90 }),
+    mk('VECTOR', { name: 'Glyph', fills: [paint()] }), mk('VECTOR', { name: 'Unseen', fills: [paint({ visible: false })] }), mk('VECTOR', { name: 'Stated', fills: [paint()] }), mk('VECTOR', { name: 'Unlisted', fills: [paint()] })];
+  host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host' }); i.getMainComponentAsync = async () => host; for (const l of layers()) i.appendChild(l); return (lastHost.inst = i); };
+  base.createInstance = () => { const i = mk('INSTANCE', { name: 'Base' }); i.getMainComponentAsync = async () => base; i.appendChild(mk('FRAME', { name: 'A' })); i.appendChild(mk('VECTOR', { name: 'Glyph', fills: [paint()] })); i.appendChild(mk('VECTOR', { name: 'B', fills: [paint()] })); return (lastBase.inst = i); };
   const saved = globalThis.figma;
   globalThis.figma = { root: { children: [], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { pd[k] = v; } }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
-    createText: () => mk('TEXT'), createComponent: () => mk('COMPONENT'), createFrame: () => mk('FRAME'), combineAsVariants: (cs) => { const s = mk('COMPONENT_SET'); cs.forEach((c) => s.appendChild(c)); return s; },
+    createText: () => mk('TEXT'), createComponent: () => mk('COMPONENT'), createFrame: () => mk('FRAME'), combineAsVariants: (cs) => { const st = mk('COMPONENT_SET'); cs.forEach((c) => st.appendChild(c)); return st; },
     loadFontAsync: async () => {}, listAvailableFontsAsync: async () => [], getStyleByIdAsync: async () => null, importStyleByKeyAsync: async () => null,
     importComponentByKeyAsync: async (k) => (k === 'k-base' ? base : host), importComponentSetByKeyAsync: async () => { throw new Error('a component, not a set'); },
-    variables: { importVariableByKeyAsync: async () => { throw new Error('hidden from publishing'); }, getVariableByIdAsync: async (id) => (id === 'V:helper' ? { id, key: 'k-h', name: 'icon', variableCollectionId: 'C:h' } : null),
-      getVariableCollectionByIdAsync: async (id) => (id === 'C:h' ? { id, name: 'Colour helper', modes: [{ name: 'Default', modeId: 'm-default' }, { name: 'Link', modeId: 'm-link' }] } : null), setBoundVariableForPaint: (p) => p, createVariableAlias: () => ({}) } };
-  const c = { contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } },
-    i: { kind: 'instance', parent: 'root', component: 'Host', key: 'k-host', order: 0, modes: { 'colour-helper': 'link' } },
+    variables: { importVariableByKeyAsync: async () => { throw new Error('hidden from publishing'); }, getVariableByIdAsync: async (id) => (id.startsWith('V:') ? { id, key: id, name: id, variableCollectionId: id.slice(2) } : null),
+      getVariableCollectionByIdAsync: async (id) => collections[id] || null, setBoundVariableForPaint: (p) => p, createVariableAlias: () => ({}) } };
+  const setMain = () => { host.children.length = 0; host.appendChild(mk('VECTOR', { name: 'Glyph', fills: binds.map((c) => paint({ boundVariables: { color: { type: 'VARIABLE_ALIAS', id: `V:${c}` } } })) })); };
+  const col = (id, name, ...modes) => ({ id, name, modes: modes.map((m) => ({ name: m, modeId: `${id}:${m}` })) });
+  const c = { contract: 1, component: 'Row', props: {}, asWalked: { i: ['Host#k-host'] }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } },
+    i: { kind: 'instance', parent: 'root', component: 'Host', key: 'k-host', order: 0 },
     'i/pad': { kind: 'container', parent: 'i', name: 'Pad', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 2.5, start: 0 } }, order: 0 },
     'i/ring': { kind: 'container', parent: 'i', name: 'Ring', width: 24, height: 24, order: 1 },
-    'i/glyph': { kind: 'graphic', parent: 'i', name: 'Glyph', order: 2 },
-    j: { kind: 'instance', parent: 'root', component: 'Base', key: 'k-base', order: 1 } }, variants: [] };
-  const name = plan(c).variants[0].name;
-  // (Base is the library's own, Host another library's: drawn open)
-  const mains = (n) => (n === 'Base' ? { contract: 1, component: 'Base', props: {}, anatomy: { root: { kind: 'container' }, a: { kind: 'container', parent: 'root' } }, variants: [] } : null);
-  const drawn = async (opts) => { modesSet.length = 0; ids = 0; const out = await run('const __token = 1;\n' + pluginCode(c, { variants: { Host: { Host: 'k-host' }, Base: { Base: 'k-base' } } }, opts)); return out; };
+    'i/hug': { kind: 'container', parent: 'i', name: 'Hug', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 30, height: 'hug', order: 2 },
+    'i/scaled': { kind: 'container', parent: 'i', name: 'Scaled', width: 24, height: 24, constraints: { horizontal: 'scale', vertical: 'scale' }, order: 3 },
+    'i/words': { kind: 'text', parent: 'i', name: 'Words', width: 24, height: 24, order: 4 },
+    'i/rule': { kind: 'graphic', parent: 'i', name: 'Rule', shape: 'line', width: 24, height: 0, order: 5 },
+    'i/turned': { kind: 'container', parent: 'i', name: 'Turned', width: 24, height: 24, rotation: 90, order: 6 },
+    'i/glyph': { kind: 'graphic', parent: 'i', name: 'Glyph', order: 7 }, 'i/unseen': { kind: 'graphic', parent: 'i', name: 'Unseen', order: 8 },
+    'i/stated': { kind: 'graphic', parent: 'i', name: 'Stated', background: '#ff0000', order: 9 },
+    j: { kind: 'instance', parent: 'root', component: 'Base', key: 'k-base', order: 1 }, 'j/glyph': { kind: 'graphic', parent: 'j', name: 'Glyph', order: 0 } }, variants: [] };
+  const name = plan(c).variants[0].name.split(',').map((x) => x.trim()).sort().join(', ');
+  const drawn = async (contract, keys = {}, opts = {}) => { modesSet.length = 0; ids = 0; setMain(); return run('const __token = 1;\n' + pluginCode(contract, { variants: { Host: { Host: 'k-host' }, Base: { Base: 'k-base' } }, ...keys }, opts)); };
   try {
-    const out = await drawn({ mains, whole: { [name.split(',').map((x) => x.trim()).sort().join(', ')]: ['j'] } });
+    await drawn(c, {}, { whole: { [name]: ['j'] } });
     ok('a frame inside a placed instance takes the padding the design gives it there, 2.5 drawn 2.5', lastHost.find('Pad').paddingBottom === 2.5, lastHost.find('Pad').paddingBottom);
     ok('…and a layer the design sizes there is drawn at that size, its component\'s 16 resized to 24', lastHost.find('Ring').width === 24 && lastHost.find('Ring').height === 24, [lastHost.find('Ring').width, lastHost.find('Ring').height]);
-    ok('…a glyph of an instance drawn open that states no fill has its component\'s fill cleared', lastHost.find('Glyph').fills.length === 0, lastHost.find('Glyph').fills);
-    ok('…an instance walked with nothing showing (derive\'s found) has every layer hidden', lastBase.inst.children.every((x) => x.visible === false), lastBase.inst.children.map((x) => x.visible));
-    ok('…a mode whose collection no key reaches is set through a variable the instance binds inside, by its name as the contract spells it', modesSet.some((x) => / Colour helper m-link$/.test(x)), [modesSet, out.missing]);
-    await drawn({});
-    ok('…without the library\'s components told, nothing is hidden, nor any fill cleared', lastBase.inst.children.every((x) => x.visible === true) && lastHost.find('Glyph').fills.length === 1);
-  } finally { globalThis.figma = saved; } }
+    const hug = lastHost.find('Hug');
+    ok('…a resize there sizes only the axis the contract gives a number: the one it says hugs is said so again', hug.width === 30 && hug.height === 16 && hug.layoutSizingHorizontal === 'FIXED' && hug.layoutSizingVertical === 'HUG', [hug.width, hug.height, hug.layoutSizingHorizontal, hug.layoutSizingVertical]);
+    ok('…and a text, a line, a turned layer and an axis its constraints scale are not resized', ['Words', 'Rule', 'Turned', 'Scaled'].every((x) => lastHost.find(x).width === 16), ['Words', 'Rule', 'Turned', 'Scaled'].map((x) => lastHost.find(x).width));
+    ok('…a glyph of an instance drawn open (asWalked) that states no fill has its component\'s fill cleared', lastHost.find('Glyph').fills.length === 0, lastHost.find('Glyph').fills);
+    ok('…a paint the walk dropped as unseen is left as it is', lastHost.find('Unseen').fills.length === 1);
+    ok('…one there that states a fill keeps one, and one not listed is not touched', lastHost.find('Stated').fills.length === 1 && lastHost.find('Unlisted').fills.length === 1);
+    ok('…a layer of a held instance (not asWalked) that states no fill keeps its component\'s', lastBase.find('Glyph').fills.length === 1);
+    ok('…an instance kept whole that lists nothing inside has every layer it does not list hidden', lastBase.find('A').visible === false && lastBase.find('B').visible === false && lastBase.find('Glyph').visible === true);
+    await drawn({ ...c, asWalked: {} }, {}, { whole: { [name]: [] } });
+    ok('…without asWalked, no fill is cleared; without whole, nothing hidden', lastHost.find('Glyph').fills.length === 1 && lastBase.find('A').visible === true);
+    // a mode: through the variables the instance's main binds, by the collection the tokens name exactly, else (none named) by
+    // the contract's spelling; only one collection and one mode answering
+    const moded = (modes) => ({ ...c, anatomy: { ...c.anatomy, i: { ...c.anatomy.i, modes } } });
+    binds = ['C:h']; collections = { 'C:h': col('C:h', 'Colour helper', 'Default', 'Link') };
+    let out = await drawn(moded({ 'colour-helper': 'link' }));
+    ok('a mode no collection of the tokens holds is set through the collection a variable the main binds is of, by the contract\'s spelling', modesSet.includes('C:h C:h:Link'), [modesSet, out.missing]);
+    binds = ['C:h', 'C:x']; collections = { 'C:h': col('C:h', 'Colour helper', 'Default', 'Link'), 'C:x': col('C:x', 'Colour-Helper', 'Link') };
+    out = await drawn(moded({ tone: 'link' }), { modes: { tone: [{ collection: 'Colour helper', names: { link: 'Link' } }] } });
+    ok('…one the tokens name, by that name exactly, though another answers to its spelling', modesSet.join() === 'C:h C:h:Link', [modesSet, out.missing]);
+    out = await drawn(moded({ tone: 'link' }), { modes: { tone: [{ collection: 'Colour Helper!', names: { link: 'Link' } }] } });
+    ok('…and never by its spelling: a name the tokens give that none has is said', !modesSet.length && out.missing.some((x) => /Colour Helper!: link/.test(x)), [modesSet, out.missing]);
+    collections = { 'C:h': col('C:h', 'Colour helper', 'Link'), 'C:x': col('C:x', 'Colour helper', 'Link') };
+    out = await drawn(moded({ tone: 'link' }), { modes: { tone: [{ collection: 'Colour helper', names: { link: 'Link' } }] } });
+    ok('…two collections of that name: neither set, said', !modesSet.length && out.missing.some((x) => /two collections answer to Colour helper/.test(x)), [modesSet, out.missing]);
+    binds = ['C:h']; collections = { 'C:h': col('C:h', 'Colour helper', 'Link', 'link') };
+    out = await drawn(moded({ 'colour-helper': 'link' }));
+    ok('…two modes answering to the contract\'s spelling: neither set, said', !modesSet.length && out.missing.some((x) => /two modes answer to link/.test(x)), [modesSet, out.missing]);
+  } finally { globalThis.figma = saved; binds = []; } }
 console.log(`${n}/${n} passed`);

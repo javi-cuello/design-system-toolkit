@@ -695,9 +695,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     at(true).includes('pill') && !at(false).includes('pill'));
   // an instance the walk opened and found nothing showing in (an empty list) hides every layer its component has: found
   // says it, of a component the library holds or not, the contract unchanged; one it never opened (no list) hides none
-  const emptied = (kids, held = true) => { const f = new Map(), c = derive({ ...bar, variants: [{ ...bar.variants[0], children: [{ ...bar.variants[0].children[0], overrides: ['opacity', 'visible'], children: kids }] }] }, ['Pill'], { mains: mainsFrom(held ? { Pill: pill } : {}), found: f }); return { c, ids: [...f.values()].flat() }; };
+  const emptied = (kids, held = true, overrides = ['opacity', 'locked,visible']) => { const f = new Map(), c = derive({ ...bar, variants: [{ ...bar.variants[0], children: [{ ...bar.variants[0].children[0], overrides, children: kids }] }] }, ['Pill'], { mains: mainsFrom(held ? { Pill: pill } : {}), found: f }); return { c, ids: [...f.values()].flat() }; };
   ok('found lists an instance walked with nothing showing, its component\'s or another library\'s, and none walked unopened; the contract lists nothing inside either way',
     emptied([]).ids.includes('pill') && emptied([], false).ids.includes('pill') && !emptied(undefined).ids.includes('pill') && !Object.keys(emptied([]).c.anatomy).some((k) => k.startsWith('pill/')), [emptied([]).ids, emptied([], false).ids, emptied(undefined).ids]);
+  // (an empty list with no visibility override recorded is no hide: an older walk, or a read that failed, records one too)
+  ok('…but not one whose walk records no visibility override in it', !emptied([], true, ['opacity']).ids.includes('pill') && !emptied([], false, ['height,width']).ids.includes('pill') && !emptied([], true, []).ids.includes('pill'));
   // a layer kept whole that stops its component's clip says so (`visible`), as one cut to its overrides does
   const boxed = { ...pill, variants: [{ ...pill.variants[0], children: [dot, { name: 'Box', type: 'FRAME', sizing: 'FIXED/FIXED', w: 4, h: 4, clips: true }, text] }] };
   const unclipped = { name: 'Box', type: 'FRAME', sizing: 'FIXED/FIXED', w: 4, h: 4 };

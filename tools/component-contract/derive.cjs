@@ -774,7 +774,9 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
     // (the walk opens an instance only where something in it is overridden, and then records an empty list where
     // nothing in it shows; one it did not open has no list: design-system-snapshot code.js)
     for (const [i, f] of flat.entries()) {
-      const emptied = new Set(trees[i].list.filter(({ node }) => node && node.type === 'INSTANCE' && Array.isArray(node.children) && !node.children.length).map(({ segs }) => idOf(segs)));
+      // (an empty list alone is no hide: an older walk, or a read that failed, records one too; only where the walk
+      // recorded a visibility override in it)
+      const emptied = new Set(trees[i].list.filter(({ node }) => node && node.type === 'INSTANCE' && Array.isArray(node.children) && !node.children.length && (node.overrides || []).some((o) => String(o).split(',').includes('visible'))).map(({ segs }) => idOf(segs)));
       const here = new Set(), fo = new Set(); ownInsides(f.anatomy, mains, { whole, found: here, folded: fo, emptied }); if (found) found.set(JSON.stringify(f.when), [...here]); if (fo.size) FOLDED.set(f, fo);
     }
   }
