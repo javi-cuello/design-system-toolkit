@@ -131,13 +131,13 @@ export function mainsIn(specs) {
   };
 }
 
+/* The set layouts the drawing repeats (to-figma placeVariants, which, sent to the plugin as text, cannot import this). */
+export const DRAWN_LAYOUTS = ['HORIZONTAL', 'VERTICAL'];
 /* library, drawn: specs as figma.json holds them (compact or full). known: the fields the library's snapshot recorded
    anywhere (knownOf), so one an older plugin never recorded is not a row; null, every field. mainOf: an instance's main
    (mainsIn), so one side's unrecorded layers are its main's where the other side recorded them (openInsides).
    libraryRelease: the release that walked the library (releaseOf), so what an older walk never recorded is not read as
    absent; unsaid, the walk's own (the drawing is always walked by today's). */
-/* The set layouts the drawing repeats (to-figma placeVariants, which, sent to the plugin as text, cannot import this). */
-export const DRAWN_LAYOUTS = ['HORIZONTAL', 'VERTICAL'];
 export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, mainOf = null, libraryRelease } = {}) {
   const rows = [];
   const row = (at, l, d, why) => rows.push({ at, library: l ?? null, drawn: d ?? null, ...(why && { why }) });
