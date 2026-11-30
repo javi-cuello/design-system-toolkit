@@ -65,13 +65,20 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
   // every unanswered lookup waits Figma's 10 s, so each counts toward the three tries: never 200 waits
   {
     let asked = 0;
-    const slowLookup = () => ({ children: [{ id: 'ok' }], getMainComponentAsync: async () => { asked++; throw new Error(errors.throws); } });
-    assert.deepEqual(await runIn(true, Array.from({ length: 6 }, slowLookup)), { unreachable: errors.throws, unread: true }, 'six unanswered lookups in the own file: unreachable');
-    assert.ok(asked <= 3, `unanswered lookups in the own file wait at most three times (waited ${asked})`);
+    const slowLookup = (kid = 'throws') => () => ({ children: [{ id: kid }], getMainComponentAsync: async () => { asked++; throw new Error(errors.throws); } });
+    assert.deepEqual(await runIn(true, Array.from({ length: 6 }, slowLookup())), { unreachable: errors.throws }, 'six unanswered lookups in the own file: unreachable');
+    assert.ok(asked <= 2, `unanswered lookups in the own file wait at most twice, one try left for a read (waited ${asked})`);
+    // two unanswered lookups leave the third try to a read, which a degraded plugin fails
+    assert.equal(await runIn(true, [lookupFails, lookupFails, inst(false, 'gone')]), 'gone', 'two unanswered lookups, then a null read: mode 5');
     asked = 0;
-    await run2(false, Array.from({ length: 6 }, slowLookup));
-    // (the instance step does not look up mains outside the own file, so every lookup here is the library step's)
+    // (children that read back: the instance step waits on nothing, and does not look up mains outside the own file)
+    assert.deepEqual((await run2(false, Array.from({ length: 6 }, slowLookup('ok')))).library, { unreachable: errors.throws }, 'unanswered lookups in the library step: unreachable');
     assert.ok(asked <= 3, `unanswered lookups in the library step wait at most three times (waited ${asked})`);
+    // one count of waits for both steps: three unanswered reads leave the library step none, so it calls nothing
+    let calls = 0;
+    const spent = await run2(false, [inst(false, 'throws'), inst(false, 'throws'), inst(false, 'throws'), ...[0, 1].map((i) => ({ ...inst(true, 'ok', 'r' + i), getMainComponentAsync: async () => { calls++; return { remote: true, key: 'r' + i }; } }))], () => { calls++; return null; });
+    assert.equal(calls, 0, 'three waits spent by the instance step: the library step makes no call');
+    assert.deepEqual(spent.library, { unreachable: errors.throws }, 'and says unreachable');
     let imported = 0;
     const lib = await run2(false, Array.from({ length: 6 }, (_, i) => inst(true, 'ok', 'k' + i)), () => { imported++; return errors.throws; });
     assert.ok(imported <= 3 && lib.library.unreachable, `unanswered imports wait at most three times (waited ${imported})`);
@@ -95,4 +102,4 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
 { const { IN_FILE } = await import('./probe.mjs'); const AsyncFunction = (async () => {}).constructor; assert.doesNotThrow(() => new AsyncFunction('const OWN = true;\n' + IN_FILE), 'the in-file code parses'); }
 // bin/audit probes through the trivial call only: it draws nothing and imports nothing, so the in-file checks are not run
 assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked') }), { through: 'answers' })).map((x) => x.check), ['service', 'port', 'connected', 'answers'], 'through answers stops after the trivial call');
-console.log('probe: 41 passed');
+console.log('probe: 45 passed');
