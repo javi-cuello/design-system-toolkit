@@ -604,7 +604,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   let asked = 0; const posted = [];
   const fw = { ...figma, root: { name: "Lib", children: [], getPluginData: () => "", setPluginData() {} },
     showUI() {}, ui: { postMessage: (m) => posted.push(m), onmessage: null }, clientStorage: { getAsync: async () => "", setAsync: async () => {} },
-    getNodeByIdAsync: async () => null, variables: { getVariableByIdAsync: () => { asked++; return new Promise(() => {}); } } };
+    getNodeByIdAsync: async () => null, variables: { getVariableByIdAsync: () => { asked++; return new Promise(() => {}); }, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [] } };
   const now = (f) => { f(); return 0; };   // the wait elapses at once
   const vctx = vm.createContext({ figma: fw, console, __html__: "", fetch: () => new Promise(() => {}), setTimeout: now, clearTimeout() {} });
   const v = vm.runInContext(src + "\n;variable", vctx);
@@ -623,6 +623,28 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const named = await vm.runInContext("preferredName", vctx)({ type: "COMPONENT", key: "far" });
   ok("a component import Figma never answers names nothing and is counted unanswered, never stored as a plain null", named === null && vm.runInContext("unanswered", vctx) === 1);
   delete fw.importComponentByKeyAsync;
+  // 2026-11-30: each one given up on is named with where it was needed, so the store's refusal names them
+  vm.runInContext("freshLookups(); lookingAt = 'Buttons / Button'", vctx);
+  await v("far");
+  ok("a lookup given up on is listed by its id, its kind and the page and set the walk was reading", JSON.stringify(vm.runInContext("unread", vctx)) === JSON.stringify([{ id: "far", kind: "variable", at: "Buttons / Button" }]));
+  vm.runInContext("freshLookups()", vctx);
+  ok("…and a new run starts its list afresh", vm.runInContext("unread.length", vctx) === 0 && vm.runInContext("lookingAt", vctx) === null);
+  // 2026-11-30: the file's own variables and collections come from its lists, never asked by id: under load three by id
+  // outlasted the wait and left every lookup after them unread
+  {
+    asked = 0; let colAsked = 0;
+    const mineV = { id: "VariableID:1:2", name: "Schemes/Error", variableCollectionId: "VariableCollectionId:1:1" }, mineC = { id: "VariableCollectionId:1:1", name: "Theme" };
+    Object.assign(fw.variables, { getLocalVariablesAsync: async () => [mineV], getLocalVariableCollectionsAsync: async () => [mineC], getVariableCollectionByIdAsync: () => { colAsked++; return new Promise(() => {}); } });
+    vm.runInContext("freshLookups()", vctx);
+    const [a, b] = await Promise.all([v("VariableID:1:2"), v("VariableID:1:2")]);
+    const c = await vm.runInContext("collectionOf", vctx)("VariableCollectionId:1:1");
+    ok("a variable and a collection of the file's own are read from its lists, never asked by id nor waited for", a === mineV && b === mineV && c === mineC && asked === 0 && colAsked === 0 && vm.runInContext("unanswered", vctx) === 0);
+    await v("VariableID:lib/9:9");
+    ok("…while another library's is still asked by id, waited for and counted", asked === 1 && vm.runInContext("unanswered", vctx) === 1);
+    Object.assign(fw.variables, { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [] });
+    delete fw.variables.getVariableCollectionByIdAsync;
+    vm.runInContext("freshLookups()", vctx);
+  }
   ok("…a library run and a screens run each start so",["async function collectTokens", "async function collectScreens"].every((f) => src.slice(src.indexOf(f), src.indexOf(f) + 300).includes("freshLookups();")));
   ok("…and a wait past a second says so, a step with no count (a bar that runs)", posted.some((m) => m.type === "progress" && /Figma is slow/.test(m.text) && m.total === undefined));
 }
@@ -651,7 +673,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 // under bindings, as a bound number is: a layer one mode hides drew in every mode
 {
   const vars = { vb: { id: "vb", name: "Show/Badge", resolvedType: "BOOLEAN" } };
-  const fv = { variables: { getVariableByIdAsync: async (id) => vars[id] || null, getLocalVariablesAsync: async () => [] }, getStyleByIdAsync: async () => null };
+  const fv = { variables: { getVariableByIdAsync: async (id) => vars[id] || null, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [] }, getStyleByIdAsync: async () => null };
   const w = vm.runInContext(src + "\n;walk", vm.createContext({ figma: fv, console, setTimeout, clearTimeout }));
   const badge = { ...box("Badge", "FRAME"), boundVariables: { visible: { type: "VARIABLE_ALIAS", id: "vb" } } };
   const got = await w(box("Row", "FRAME", [badge]), 0);
@@ -783,7 +805,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 {
   const fast = (f) => setTimeout(f, 0);
   const vars = { "v:h": { id: "v:h", name: "pill-edge", variableCollectionId: "c:hang" } };
-  const fh = { variables: { getVariableByIdAsync: async (id) => vars[id] || null, getLocalVariablesAsync: async () => [], getVariableCollectionByIdAsync: () => new Promise(() => {}) }, getStyleByIdAsync: async () => null };
+  const fh = { variables: { getVariableByIdAsync: async (id) => vars[id] || null, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: () => new Promise(() => {}) }, getStyleByIdAsync: async () => null };
   const c = vm.createContext({ figma: fh, console, setTimeout: fast, clearTimeout });
   const { walk: w, freshLookups: fresh } = vm.runInContext(src + "\n;({ walk, freshLookups })", c);
   fresh(); vm.runInContext('sharedNames = new Set(["pill-edge"])', c);

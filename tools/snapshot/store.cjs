@@ -1171,8 +1171,11 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   // A lookup the plugin gave up on (a library variable, a collection or a component import Figma left unanswered,
   // its `answered`) was read as nothing: kept, its bindings would be stored unbound and its names null, and the next
   // snapshot that is answered would read as the library changing. Refused, nothing written.
+  // Named where the plugin lists them (`unansweredLookups`, 0.103.0): the first five, each with the set that needed it.
   const unanswered = p.tokens._meta.variablesUnanswered;
-  if (unanswered) return { lines: [], refused: `${unanswered} lookup(s) of a library variable, collection or component went unanswered in Figma, so nothing was written: the snapshot would store their bindings unbound. Snapshot again once Figma has loaded the libraries the file uses.` };
+  const listed = Array.isArray(p.tokens._meta.unansweredLookups) ? p.tokens._meta.unansweredLookups : [];
+  const named = listed.slice(0, 5).map((x) => `${x.kind} ${x.id}${x.at ? ` in ${x.at}` : ''}`).join('; ') + (unanswered > 5 && listed.length ? `; and ${unanswered - Math.min(5, listed.length)} more` : '');
+  if (unanswered) return { lines: [], refused: `${unanswered} lookup(s) of a library variable, collection or component went unanswered in Figma${named ? ` (${named})` : ''}, so nothing was written: the snapshot would store their bindings unbound. Snapshot again once Figma has loaded the libraries the file uses.` };
   // and an Auto line height whose font measure was cut (the plugin's lineHeightsTimedOut): its value is a fallback another
   // run that measures in time would not give
   const cut = p.tokens._meta.lineHeightsTimedOut;

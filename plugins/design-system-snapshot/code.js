@@ -1,4 +1,4 @@
-// Design system snapshot — v0.102.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.103.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -155,8 +155,9 @@ async function collectionOf(cid) {
   // (a lookup Figma never answers is given up, as a variable's is (`answered`), counted and never asked again this run:
   // one waited for with no limit could hang the walk)
   if (!(cid in colCache)) {
-    const got = await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).catch(() => null);
-    if (got === MISSED) { unanswered++; missed.add(cid); colCache[cid] = null; } else colCache[cid] = got;
+    const mine = (await (ownCols ||= ownOf(() => figma.variables.getLocalVariableCollectionsAsync()))).get(cid);
+    const got = mine || await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).catch(() => null);
+    if (got === MISSED) { gaveUp(cid, 'collection'); missed.add(cid); colCache[cid] = null; } else colCache[cid] = got;
   }
   return colCache[cid];
 }
@@ -247,9 +248,20 @@ const VARIABLE_WAIT = 5000;
 let unanswered = 0, timedOut = 0;
 /** @type {Set<string>} */ const missed = new Set();
 /** @type {Map<string, any>} */ const cols = new Map();
+// Each one given up on, by its id (a component's by its key) and where it was needed (`lookingAt`: the page and set the
+// walk was reading; none outside the walk), so a refusal names them: the count alone took a live read of the run's
+// temporary page to trace (2026-11-30).
+/** @type {{ id: string, kind: string, at?: string }[]} */ let unread = [];
+/** @type {string | null} */ let lookingAt = null;
+const gaveUp = (/** @type {string} */ id, /** @type {string} */ kind) => { unanswered++; unread.push({ id, kind, ...(lookingAt && { at: lookingAt }) }); };
+// The file's own variables and collections, each list read in one call a run, so only another library's is asked by
+// id and waited for: under load a lookup by id of the file's own outlasted the wait three times in one run in parts
+// (each answered at once when asked later), and the rule above left the 50 after them unread (2026-11-30).
+/** @type {Promise<Map<string, any>> | null} */ let ownVars = null, ownCols = null;
+const ownOf = (/** @type {() => Promise<{ id: string }[]>} */ list) => list().then((xs) => new Map(xs.map((x) => [x.id, x])));
 // Each run (the window stays open between them) asks again what the last gave up on: its three tries are its own.
 function freshLookups() {
-  unanswered = 0; timedOut = 0;
+  unanswered = 0; timedOut = 0; unread = []; lookingAt = null; ownVars = null; ownCols = null;
   for (const id of missed) { delete varCache[id]; delete colCache[id]; }
   missed.clear(); cols.clear(); sharedNames = null;
 }
@@ -270,9 +282,11 @@ async function answered(ask) {
 }
 async function variable(id) {
   if (id in varCache) return varCache[id];
+  const mine = (await (ownVars ||= ownOf(() => figma.variables.getLocalVariablesAsync()))).get(id);
+  if (mine) return (varCache[id] = mine);
   const got = await answered(() => figma.variables.getVariableByIdAsync(id));
   // (one never read is counted once and never asked again: read as none for the rest of the run)
-  if (got === MISSED) { unanswered++; missed.add(id); return (varCache[id] = null); }
+  if (got === MISSED) { gaveUp(id, 'variable'); missed.add(id); return (varCache[id] = null); }
   return (varCache[id] = got);
 }
 /** @param {unknown} id */
@@ -807,7 +821,7 @@ async function collectTokens() {
     const v = await variable(i).catch(() => null);
     // (each collection asked once, and one never answered counted once)
     const cid = v && v.remote ? v.variableCollectionId : null;
-    if (cid && !cols.has(cid)) cols.set(cid, await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (unanswered++, null) : x), () => null));
+    if (cid && !cols.has(cid)) cols.set(cid, await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (gaveUp(cid, 'collection'), null) : x), () => null));
     const c = cid ? cols.get(cid) : null;
     // (two of them under one name, one library's collection and another's: each kept, their variables joined below)
     if (c && !here.has(c.name) && !(others.get(c.name) || []).some((x) => x.id === c.id)) others.set(c.name, [...(others.get(c.name) || []), c]);
@@ -1009,7 +1023,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.102.0';
+const VERSION = '0.103.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1652,6 +1666,7 @@ async function collectLibrary(withIcons, given = null) {
   tokens._meta.unrecorded = [...new Set(unrecordedSeen)].slice(0, 40);
   if (guessed.size) tokens._meta.guessed = [...guessed];
   if (unanswered) tokens._meta.variablesUnanswered = unanswered;
+  if (unread.length) tokens._meta.unansweredLookups = unread.slice(0, 40);
   // The page the icons came from, by name. An icon page's components are
   // exported as SVGs and get no component spec — deliberately, since a spec
   // per glyph would swamp the store and give the docs a page per icon — but
@@ -1870,7 +1885,7 @@ async function preferredName(/** @type {any} */ x) {
     // (an import Figma leaves unanswered is a lookup given up on, as a variable's: counted in `unanswered`, so the
     // store refuses the snapshot rather than keep a null it cannot tell from a key that names nothing)
     const node = /** @type {any} */ (await answered(() => x && x.type === 'COMPONENT_SET' ? figma.importComponentSetByKeyAsync(key) : figma.importComponentByKeyAsync(key)));
-    if (node === MISSED) unanswered++;
+    if (node === MISSED) gaveUp(key, 'component');
     else name = node ? (node.type === 'COMPONENT' && node.parent && node.parent.type === 'COMPONENT_SET' ? node.parent.name : node.name) : null;
   } catch (e) { name = null; }
   prefNames.set(key, name);
@@ -1906,6 +1921,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
     for (const s of list) {
       // (its name too: a large one holds the count a while, and the window says which)
       say(`reading components: ${s.name}`, read++, count);
+      lookingAt = `${page.name} / ${s.name}`;
       /** @type {Record<string, unknown>} */ const props = {};
       let defs;
       try { defs = s.componentPropertyDefinitions; } catch (e) { unreadable.push({ name: s.name, page: page.name, reason: message(e) }); continue; }
@@ -2126,6 +2142,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       components.push(own === display ? base : Object.assign({ name: display, figmaName: own }, base));
     }
   }
+  lookingAt = null;
   return components;
 }
 
@@ -2318,7 +2335,7 @@ async function namesShared() {
     const cid = v && v.remote ? v.variableCollectionId : null;
     if (!cid || seen.has(cid)) continue;
     seen.add(cid);
-    const got = await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (unanswered++, null) : x), () => null);
+    const got = await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).then((x) => (x === MISSED ? (gaveUp(cid, 'collection'), null) : x), () => null);
     if (got && !here.has(got.name)) await take(got);
   }
   return sharedOf(byName);
@@ -2341,6 +2358,6 @@ async function __headless() {
     // read by names alone, never the whole tokens)
     sharedNames = typeof SHARED !== 'undefined' && Array.isArray(SHARED) ? new Set(SHARED) : await namesShared();
     const components = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], scope, pages, section, exclude });
-    return { components, ...(unanswered && { unanswered }), ...(unreadable.length && { unreadable }), fileKey: figma.fileKey || null, fileName: figma.root.name, at: new Date().toISOString() };
+    return { components, ...(unanswered && { unanswered, unread: unread.slice(0, 40) }), ...(unreadable.length && { unreadable }), fileKey: figma.fileKey || null, fileName: figma.root.name, at: new Date().toISOString() };
   } finally { figma.skipInvisibleInstanceChildren = skip; if (scratchPage) { scratchPage.remove(); scratchPage = null; } }
 }

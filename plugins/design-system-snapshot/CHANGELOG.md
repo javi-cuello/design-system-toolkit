@@ -1,6 +1,12 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.103.0] - 2026-11-30
+### Fixed
+- **The file's own variables and collections are read from its lists, never asked by id**: `getLocalVariablesAsync` and `getLocalVariableCollectionsAsync`, once a run each, so only another library's is asked by id and waited for. A run in parts, under load, had three lookups by id of the file's own outlast the five seconds (each answered at once when asked later), and the rule that stops asking after three left every lookup after them unread: 53, and the store refused the snapshot.
+### Added
+- **Each lookup given up on is named** (`tokens._meta.unansweredLookups`: its id, a component's by its key, its kind, and the page and set the walk was reading, the first 40), beside the count; a run in parts joins each call's. The store's refusal names the first five.
+
 ## [0.102.0] - 2026-11-30
 ### Changed
 - **A component set's own auto layout is recorded beside its size** (`set`: `layout`, `pad`, `gap`, `wrap`, `crossGap`, `align`, `firstOnTop` and `sizing`, the walk's fields for a frame, by one function), where it has one. A variant that fills its set fills that layout's room, and a drawing of the set laid out by hand could only draw it FIXED (to-figma now lays out a set the library lays out itself).

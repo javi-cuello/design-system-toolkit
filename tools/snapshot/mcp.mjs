@@ -242,7 +242,7 @@ const tokens = await collectTokens();
 __put('shared', [...sharedNames]); __put('read', Object.values(varCache).filter(Boolean).map((v) => ({ id: v.id, name: v.name, remote: v.remote, variableCollectionId: v.variableCollectionId, valuesByMode: v.valuesByMode })));
 ${LEAVE}
 %ICONS%
-${written(`{ tokens, unanswered, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, ...(Object.keys(iconGroups).length && { iconGroups }), ...(Object.keys(iconDescriptions).length && { iconDescriptions }) }`, ', sets: __payload.sets.length')}}`;
+${written(`{ tokens, unanswered, unread, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, ...(Object.keys(iconGroups).length && { iconGroups }), ...(Object.keys(iconDescriptions).length && { iconDescriptions }) }`, ', sets: __payload.sets.length')}}`;
 const PART = `
 ${HANDOVER}
 ${TAG}
@@ -255,7 +255,7 @@ unrecordedSeen.push = function (...xs) { if (xs.length) __groups.push(xs); retur
 const __names = new Set(__PAGES.map((i) => figma.root.children[i].name));
 const __sets = ${PLANNED}.filter((pg) => __PAGES.includes(pg.index)).flatMap((pg) => pg.sets.filter((s) => !__SCOPE || __SCOPE.includes(s.id)).map((s) => s.id));
 const __components = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [], pages: { test: (n) => __names.has(n) }, scope: new Set(__sets) });
-${written('{ components: __components, sets: __sets, unrecorded: __groups, unreadable, unanswered: unanswered - __from }', ', components: __components.length', LEAVE)}`;
+${written('{ components: __components, sets: __sets, unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread }', ', components: __components.length', LEAVE)}`;
 
 /* The tokens call: the plugin's collectTokens, the icon names by collectLibrary's own expressions, and the sets the
    parts must cover. */
@@ -285,7 +285,7 @@ for (const v of __get('read', [])) varCache[v.id] = v;
 const __groups = [];
 unrecordedSeen.push = function (...xs) { if (xs.length) __groups.push(xs); return Array.prototype.push.apply(this, xs); };
 const __r = await collectLibrary(true, { _meta: {} });
-${written(`{ components: __r.components, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), unrecorded: __groups, unreadable, unanswered: unanswered - __from, icons: __r.icons, graphics: __r.graphics, previews: __r.previews }`, ', components: __payload.components.length')}`;
+${written(`{ components: __r.components, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread, icons: __r.icons, graphics: __r.graphics, previews: __r.previews }`, ', components: __payload.components.length')}`;
 export function componentsCode(settings = {}) { return capped(headless(cut(plugin(), DEAD.components(), true), settings) + '\n' + COMPONENTS, 'components call'); }
 
 /* A whole run, as two calls (one held the plugin and its run in 49 507 of use_figma's 50 000 characters, 2026-11-28,
@@ -347,6 +347,9 @@ export function join(found) {
   // each part says how many it added, from the count the calls before it left: whatever order the parts ran in, none is lost
   const unanswered = parts.reduce((n, p) => n + p.unanswered, head.unanswered);
   if (unanswered) tokens._meta.variablesUnanswered = unanswered;
+  // (and each one given up on, by id and where, as the whole walk lists them: each call lists only its own)
+  const lookups = [head, ...parts].flatMap((p) => p.unread || []);
+  if (lookups.length) tokens._meta.unansweredLookups = lookups.slice(0, 40);
   // as the walk lists them: a set's entry, which says its page, each time; a variant's only when no entry before it has its name
   const unreadable = [];
   for (const x of parts.flatMap((p) => p.unreadable)) if (x.page !== undefined || !unreadable.some((y) => y.name === x.name)) unreadable.push(x);

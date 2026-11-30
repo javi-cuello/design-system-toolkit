@@ -317,7 +317,7 @@ const plugin = ({ fileKey, store = {} }) => {
     loadAllPagesAsync: async () => {}, on: () => {}, notify: (m) => posted.push({ type: 'notify', m }), closePlugin: () => {},
     showUI: (...a) => shown.push(a), ui: { postMessage: (m) => posted.push(m) },
     clientStorage: { getAsync: async (k) => store[k], setAsync: async (k, v) => { store[k] = v; }, deleteAsync: async (k) => { delete store[k]; } },
-    variables: { getLocalVariableCollectionsAsync: async () => [coll], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => (id === 'C:1' ? coll : null) },
+    variables: { getLocalVariablesAsync: async () => Object.values(vars), getLocalVariableCollectionsAsync: async () => [coll], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => (id === 'C:1' ? coll : null) },
     getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null,
     createText: () => { throw new Error('drew'); }, createPage: () => { throw new Error('made a page'); }, createFrame: () => { throw new Error('made a frame'); },
   };
