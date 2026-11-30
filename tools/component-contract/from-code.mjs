@@ -142,13 +142,13 @@ export function opensPlaced(inside, id, mapped) {
 /* A part's CSS order where the browser lays it out by it, else null: the order of the box it renders at, in its own
    parent box (`parent`: that box's contract id), a flex or grid one. A host that draws no box (display: contents, a
    custom element wrapping its control) renders at its control, where to-code writes a placed component's place
-   (`ds-icon-button > button`, its `through`), so the order read is that control's (`own`, ownBoxOf). `style` is
-   getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
-export function cssOrderOf(n, parent, style, own) {
+   (`ds-icon-button > button`, its `through`), so the order read is that control's: the first box laid out in its
+   place (`laid`, laidOutOf). `style` is getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function cssOrderOf(n, parent, style, laid) {
   // (a part in a turn's wrapper, turnOf: laid out by the wrapper where it is a box, else as if it were not there)
   const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
   const up = w ? w.parentElement : n.parentElement, flow = w && style(w).display !== 'contents' ? w : n;
-  const o = +style(own(flow, style)).order;
+  const o = +style(laid(flow, style)[0] || flow).order;
   return o && parent != null && up && up.getAttribute('data-contract-id') === parent && /flex|grid/.test(style(up).display) ? o : null;
 }
 /* The box a placed instance draws, which its own styling is read off: a host that draws none (display: contents, a
@@ -164,6 +164,22 @@ export function ownBoxOf(n, style) {
    no opacity of its own (CSS Display 3 §2.5: it generates no box), where to-code writes this component's override on its
    control. Runs in the page (passed as source); tested by test-from-code.mjs. */
 export function boxOpacity(n, style, box) { return +style(box(n, style)).opacity; }
+/* The boxes the browser lays out in an element's place, for where it is and how big (its geometry, never its styling,
+   which ownBoxOf says): its own; for a host that draws none (display: contents, CSS Display 3 §2.5, whose own rect is
+   0 by 0), the boxes of its children, each the same way, a child not drawn (display: none) left out; none where it holds
+   none. `style` is getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function laidOutOf(n, style) {
+  return style(n).display !== 'contents' ? [n] : [...n.children].flatMap((c) => (style(c).display === 'none' ? [] : laidOutOf(c, style)));
+}
+/* Where an element is drawn, as one rect: the union of the boxes laid out in its place (`laid`, laidOutOf), so a host
+   with one child is that child's and one with several spans them all; null where none is laid out (no geometry to
+   read, left out). Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function laidOutRect(n, style, laid) {
+  const rs = laid(n, style).map((b) => b.getBoundingClientRect());
+  if (!rs.length) return null;
+  const left = Math.min(...rs.map((r) => r.left)), top = Math.min(...rs.map((r) => r.top)), right = Math.max(...rs.map((r) => r.right)), bottom = Math.max(...rs.map((r) => r.bottom));
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
 /* A part turned a quarter is drawn in a wrapper (to-code.mjs turnedParts, `[data-turn]`): its parent is the wrapper's
    (`up`); where the wrapper is a box, the part is turned and the wrapper is what that parent lays out (`flow`, sized on
    the parent's axes), the part placed inside it at its own size; where the wrapper is none (display: contents) the part
@@ -185,7 +201,7 @@ export function wordNodes(n) {
 /* What decides where a part paints among its siblings, as the browser stacks them (CSS 2 Appendix E): `out` where it is
    out of the flow (absolute or fixed: CSS order moves it nowhere, CSS Flexbox 4.1), `lifted` where it paints with
    the positioned in the flow (rules.mjs liftsAlone, passed in: positioned, or a stacking context of its own), and `z`, its z-index where one applies (a positioned box, or a flex or grid item: CSS
-   Flexbox 4.3). Read off the box it renders at (`own`, ownBoxOf), as cssOrderOf. rules.mjs siblingOrder orders by it. Runs in the page
+   Flexbox 4.3). Read off the box it renders at (`boxes`, laidOutOf), as cssOrderOf. rules.mjs siblingOrder orders by it. Runs in the page
    (passed as source); tested by test-from-code.mjs. */
 /* The boxes a box's own words take on the page: each text node's box, run by run, by `range` (a DOM Range), each
    blank or empty one left out; null where none draws. Each its own, so an element between two runs is not taken as
@@ -201,11 +217,11 @@ export function wordsRect(n, range, nodes = wordNodes) {
   }
   return out.length ? out : null;
 }
-export function stackOf(n, style, liftsAlone, own) {
+export function stackOf(n, style, liftsAlone, boxes) {
   // (a part turned in a wrapper that is a box, as turnOf reads it: the wrapper is what its parent lays out and stacks)
   const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
   const turned = !!w && style(w).display !== 'contents', up = w ? w.parentElement : n.parentElement;
-  const b = style(turned ? w : own(n, style));
+  const b = style(turned ? w : boxes(n, style)[0] || n);
   const out = b.position === 'absolute' || b.position === 'fixed', lifted = !out && liftsAlone((p) => b[p.replace(/-([a-z])/g, (_, x) => x.toUpperCase())]);
   const laid = !!up && /flex|grid/.test(style(up).display);
   const z = b.zIndex && b.zIndex !== 'auto' && (out || (!!b.position && b.position !== 'static') || laid) ? +b.zIndex : NaN;
@@ -2941,13 +2957,14 @@ export function emptyRuleOf(n, forms, min, within = null) {
   return { sides, said, matched: hits.map((h) => h.sel), seen, hiddenAll: kids.length > 0 && kids.every((k) => getComputedStyle(k).display === 'none') };
 }
 
-export function insetsIn(doc, unturnSrc, turnSrc, ownSrc) {
-  const { restore } = new Function(`return ${unturnSrc}`)()(doc.documentElement), turnOf = new Function(`return ${turnSrc}`)(), own = new Function(`return ${ownSrc}`)();
-  const boxOf = (n) => own(n, getComputedStyle); // (the box it renders at: ownBoxOf)
+export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
+  const { restore } = new Function(`return ${unturnSrc}`)()(doc.documentElement), turnOf = new Function(`return ${turnSrc}`)(), [laid, laidRect] = new Function(`return ${laidSrc}`)();
+  // (where each is laid out, its parent too: laidOutRect; one with no box laid out says no inset, left out)
+  const rectOf = (n) => laidRect(n, getComputedStyle, laid);
   try {
-    return Object.fromEntries([...doc.querySelectorAll('[data-contract-id]')].map((n) => {
-      const r = boxOf(n).getBoundingClientRect(), p = boxOf(turnOf(n, getComputedStyle).up).getBoundingClientRect(), q = (v) => +v.toFixed(2);
-      return [n.getAttribute('data-contract-id'), { x: q(r.left - p.left), y: q(r.top - p.top), end: q(p.right - r.right), bottom: q(p.bottom - r.bottom) }];
+    return Object.fromEntries([...doc.querySelectorAll('[data-contract-id]')].flatMap((n) => {
+      const r = rectOf(n), p = rectOf(turnOf(n, getComputedStyle).up), q = (v) => +v.toFixed(2);
+      return r && p ? [[n.getAttribute('data-contract-id'), { x: q(r.left - p.left), y: q(r.top - p.top), end: q(p.right - r.right), bottom: q(p.bottom - r.bottom) }]] : [];
     }));
   } finally { restore(); }
 }
@@ -3353,7 +3370,7 @@ async function main() {
       const raw = await call(L.tab, ([sel, others, rootRe, container, named, partRe, modRe, iconRe, cornerSrc, WEIGHT, strokeSrc, marks, climb, shownSel, swapSel, sidesSrc, elementOfLayerSrc, entryIds, modeKeys, unturnSrc, opensPlacedSrc, nameInsideSrc, designNames, cssOrderSrc, cornersSrc, glyphsDrawnSrc, ownLayerSrc, textTypeSrc, wordsSrc, paddingSrc, stackSrc, siblingOrderSrc, liftsSrc, turnSrc, ringsSrc, ownBoxSrc, flowSrc, layerShownSrc, markFillSrc, zeroShown, seeThroughSrc, glyphlessSrc, alignedSrc, wordsRectSrc, MARK_FIELDS, paintedClearSrc, childrenMeetSrc, strokeShapesSrc, mapped, stateModesSrc, stateKeys]) => {
         const corner = new Function(`return ${cornerSrc}`)(), corners = new Function(`return ${cornersSrc}`)();
         const atState = stateKeys ? new Function(`return ${stateModesSrc}`)()(stateKeys.keys) : null;
-        const shadowOnlyRings = new Function(`return ${ringsSrc}`)(), [ownBox, boxOpacity] = new Function(`return ${ownBoxSrc}`)(), childrenMeet = new Function(`return ${childrenMeetSrc}`)(), [lineCap, centreRing] = new Function(`return ${strokeShapesSrc}`)();
+        const shadowOnlyRings = new Function(`return ${ringsSrc}`)(), [ownBox, boxOpacity, laidOut, laidOutRect] = new Function(`return ${ownBoxSrc}`)(), childrenMeet = new Function(`return ${childrenMeetSrc}`)(), [lineCap, centreRing] = new Function(`return ${strokeShapesSrc}`)();
         const insetStroke = new Function(`return ${strokeSrc}`)();
         const sideStrokes = new Function(`return ${sidesSrc}`)(), paddingOf = new Function(`return ${paddingSrc}`)(), flowOf = new Function(`return ${flowSrc}`)();
         // a colour that paints nothing: fully transparent, whatever its channels
@@ -3390,7 +3407,7 @@ async function main() {
           return a * d - b * c < 0 && Math.abs(b) < 1e-6 && Math.abs(c) < 1e-6 ? (a < 0 ? 'x' : 'y') : null;
         };
         const turnOf = new Function(`return ${turnSrc}`)();
-        const cssOrderOf = new Function(`return ${cssOrderSrc}`)(), stackOf = new Function(`return ${stackSrc}`)(), liftsAlone = new Function(`return ${liftsSrc}`)(), placedBy = (n, parent) => { const o = cssOrderOf(n, parent, getComputedStyle, ownBox), st = parent != null ? stackOf(n, getComputedStyle, liftsAlone, ownBox) : {}, r = parent != null && n.getBoundingClientRect(); return { ...(o != null && { cssOrder: o }), ...(Object.keys(st).length && { stack: st }), ...(r && { rect: [r.left, r.top, r.right, r.bottom] }) }; };
+        const cssOrderOf = new Function(`return ${cssOrderSrc}`)(), stackOf = new Function(`return ${stackSrc}`)(), liftsAlone = new Function(`return ${liftsSrc}`)(), placedBy = (n, parent) => { const o = cssOrderOf(n, parent, getComputedStyle, laidOut), st = parent != null ? stackOf(n, getComputedStyle, liftsAlone, laidOut) : {}, r = parent != null && n.getBoundingClientRect(); return { ...(o != null && { cssOrder: o }), ...(Object.keys(st).length && { stack: st }), ...(r && { rect: [r.left, r.top, r.right, r.bottom] }) }; };
         const walk = (n, parent, order, inside = false) => {
           // a turn's wrapper is no part: what it holds is the part, in its place among its siblings
           // (one hidden, a pointer state's copy's the sheet hides at its wrapper, holds nothing drawn)
@@ -3444,8 +3461,8 @@ async function main() {
           // its key and the props it is given, read back as the instance it is (foreignAsInstance)
           if (n.getAttribute('data-component')) { e.foreign = n.getAttribute('data-component'); if (n.getAttribute('data-key')) e.foreignKey = n.getAttribute('data-key'); try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.foreignWith = w; } catch { /* none said */ } }
           // the box it renders at, kept beside the reading (never in it: it moves with content), for sizes the design states
-          // (a host that draws no box, display: contents, renders at its control's: the box in the flow, ownBoxOf)
-          { const r = ownBox(n, getComputedStyle).getBoundingClientRect(); e.box = [px(r.width), px(r.height)]; }
+          // (a host that draws no box, display: contents, renders at the boxes laid out in its place, laidOutRect; none, no box)
+          { const r = laidOutRect(n, getComputedStyle, laidOut); if (r) e.box = [px(r.width), px(r.height)]; }
           // a slot holding only words: its text styles kept aside, for where the design draws a text there
           if (filled && filled[0] != null && !n.children.length) e.asText = { color: s.color, type: typeOf(n, s), textAlign: s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign };
           n.setAttribute('data-contract-id', id);
@@ -3465,12 +3482,7 @@ async function main() {
           if (other && !n.hasAttribute('data-figma-id')) { seen[counted]--; id = `${parent === 'root' ? '' : `${parent}/`}${other[0].toLowerCase()}${other.slice(1).replace(/-(.)/g, (_, c) => c.toUpperCase())}`; seen[id] = (seen[id] || 0) + 1; if (seen[id] > 1) id += seen[id]; }
           if (other) {
             n.setAttribute('data-contract-id', id); up(id);
-            // (its opacity as a box's: kept below only where this component's own rule writes it, INSTANCE_CSS; off the box it
-            // draws, as its styling below: a host that draws none, display: contents, takes none, its control does)
-            const op = boxOpacity(n, getComputedStyle, ownBox);
-            out.push({ id, kind: 'instance', parent, order, ...placedBy(n, parent), ...(op < 1 && { opacity: +op.toFixed(3) }), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }), ...(figmaName && { name: figmaName }), component: others[other], width: px(s.width), height: px(s.height), box: [px(n.getBoundingClientRect().width), px(n.getBoundingClientRect().height)], ...(n.querySelector('img') && { image: true }),
-              // (whether its own children can be drawn over one another as laid out: stackLikeDesign reads it)
-              ...(childrenMeet(ownBox(n, getComputedStyle), getComputedStyle) && { overlap: true }),
+            out.push({ id, kind: 'instance', parent, order, ...placedBy(n, parent), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }), ...(figmaName && { name: figmaName }), component: others[other], width: px(s.width), height: px(s.height), box: [px(n.getBoundingClientRect().width), px(n.getBoundingClientRect().height)], ...(n.querySelector('img') && { image: true }),
               // placed by code at a point over its parent (a loading button's spinner over the content), as a box is
               ...(s.position === 'absolute' && !tn.turned && placed(n)),
               // what its own markup says of its props (data-size="xs", disabled), and its icons' names, for the props it is drawn at
@@ -3508,7 +3520,15 @@ async function main() {
             // outside or centred stroke as one), kept below only so, INSTANCE_CSS, never a ring of a box of its own, ::after)
             // (off the box it draws: a host that draws none, display: contents, draws it through its control, where to-code
             // writes this component's override on it, `> button`)
-            { const ie = out[out.length - 1], bx = ownBox(n, getComputedStyle); boxStyling(ie, bx); if (!ie.border && !ie.outline && !ie.ownOutline) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible') ie.clipless = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = n.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }
+            // (all read off the box it draws, ownBoxOf, decided once the walk is done: whether its one child is a layer read as
+            // its own part is known only then, as the reads after the walk see it, viaControl)
+            { const ie = out[out.length - 1]; afterWalk.push(() => { const bx = ownBox(n, getComputedStyle);
+            // (its opacity as a box's: kept below only where this component's own rule writes it, INSTANCE_CSS; a host that
+            // draws none, display: contents, takes none, its control does)
+            const op = boxOpacity(n, getComputedStyle, ownBox); if (op < 1) ie.opacity = +op.toFixed(3);
+            // (whether its own children can be drawn over one another as laid out: stackLikeDesign reads it)
+            if (childrenMeet(bx, getComputedStyle)) ie.overlap = true;
+            boxStyling(ie, bx); if (!ie.border && !ie.outline && !ie.ownOutline) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible') ie.clipless = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = n.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
             // the layers the mapping names inside it, where the mapping names it too, at any depth of placing (opensPlaced; an
             // unmapped one's code id, avatar2, is not yet the design's, avatar_2, so its overrides could not be told apart)
             // (each at its place among the component's own drawn children, which this reading does not all read)
@@ -3637,7 +3657,8 @@ async function main() {
         };
         // (measured as laid out, each turn kept: unturn)
         const { turned, mirrors, restore } = new Function(`return ${unturnSrc}`)()(root);
-        try { walk(root, null, 0); } finally { restore(); }
+        const afterWalk = [];
+        try { walk(root, null, 0); for (const f of afterWalk) f(); } finally { restore(); }
         // an order counts only the siblings drawn
         const byParent = {}; for (const e of out) if (e.parent != null) (byParent[e.parent] = byParent[e.parent] || []).push(e);
         // (one inside a placed component keeps its place among that component's own, most of which are not read here)
@@ -3660,7 +3681,7 @@ async function main() {
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootSel, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, paintedClear.toString(), childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed]);
+      }, [rootSel, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, paintedClear.toString(), childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed]);
       if (!raw) throw new Error(`${rootSel} drew nothing with ${JSON.stringify(args)}`);
       // a box whose children say by z-index how they stack but not the design's order of them (one in the flow, no CSS
       // order: rules.mjs stackedFirst): its children read as painted, and said so; the box keeps the mark (stackUnknown),
@@ -3793,7 +3814,7 @@ async function main() {
       const shown = await call(L.tab, (src) => { const turnOf = new Function(`return ${src}`)(); return Object.fromEntries([...document.querySelectorAll('[data-contract-id]')].map((n) => { const P = turnOf(n, getComputedStyle).up; return [n.getAttribute('data-contract-id'), [getComputedStyle(n).display, P ? getComputedStyle(P).display : 'block']]; })); }, turnOf.toString());
       // where each part sits in its parent, all four edges measured from the parent's box (as Figma measures x and y),
       // for an offset written as a token and for a point placed() never measured
-      const insets = await call(L.tab, ([src, usrc, tsrc, osrc]) => new Function(`return ${src}`)()(document, usrc, tsrc, osrc), [insetsIn.toString(), unturn.toString(), turnOf.toString(), ownBoxOf.toString()]);
+      const insets = await call(L.tab, ([src, usrc, tsrc, osrc]) => new Function(`return ${src}`)()(document, usrc, tsrc, osrc), [insetsIn.toString(), unturn.toString(), turnOf.toString(), `[${laidOutOf.toString()}, ${laidOutRect.toString()}]`]);
       // (a part with no place of its own inside a placed component, unplacedIn: the walk's place for it is left out too)
       const layoutOf = (u) => (u.kind === 'instance' ? (((mainOf(u.component, u.key) || {}).anatomy || {}).root || {}).layout : u.layout);
       for (const e of raw) if (e.parent != null && unplacedIn(raw, e, layoutOf, mainOf)) { delete e.absolute; if (e.position === 'absolute') delete e.position; }
