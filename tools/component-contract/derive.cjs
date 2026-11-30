@@ -831,7 +831,14 @@ function ownStyling(anatomy, mains, written = writtenBy(mains)) {
     // field: a layer that binds the name from several (a list) cannot say which field took which, so the name's rule too)
     const words = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(words) : []);
     const sameHolding = (f) => words(e[f]).every((t) => { const a = (e.collections || {})[t], b = (root.collections || {})[t]; return a === undefined || b === undefined || Array.isArray(a) || Array.isArray(b) || !(written && written(t)) || a === b; });
-    if (root) for (const f of OWN) if (e[f] !== undefined && !(f === 'border' && e.shadow === CLEARED) && sorted(one(f, e[f])) === sorted(one(f, root[f])) && sameHolding(f)) delete e[f];
+    const gone = [];
+    if (root) for (const f of OWN) if (e[f] !== undefined && !(f === 'border' && e.shadow === CLEARED) && sorted(one(f, e[f])) === sorted(one(f, root[f])) && sameHolding(f)) { gone.push(...words(e[f])); delete e[f]; }
+    // (and the collection a dropped field's name was bound from, where nothing the instance still says names it)
+    if (gone.length && e.collections && typeof e.collections === 'object') {
+      const still = new Set(Object.entries(e).filter(([k]) => k !== 'collections').flatMap(([, v]) => words(v)));
+      for (const t of new Set(gone)) if (!still.has(t)) delete e.collections[t];
+      if (!Object.keys(e.collections).length) delete e.collections;
+    }
     // (a size kept only while empty goes with the size: one the instance no longer states is its component's)
     if (Array.isArray(e.whileEmpty)) { const kept = e.whileEmpty.filter((f) => e[f] !== undefined); if (kept.length) e.whileEmpty = kept; else delete e.whileEmpty; }
   }
@@ -1340,7 +1347,7 @@ function atProps(m, withProps = {}) {
    to its stored spec. */
 /* A library's components by name, as every reader looks one up: its whole name in any case, and none where two share
    a name (a web and a mobile Button). `contracts` is a list of contracts. */
-function byComponentName(contracts, { written = null } = {}) {
+function byComponentName(contracts, { written } = {}) {
   const low = (x) => String(x).toLowerCase(), count = {};
   for (const c of contracts) count[low(c.component)] = (count[low(c.component)] || 0) + 1;
   const by = new Map(contracts.filter((c) => count[low(c.component)] === 1).map((c) => [low(c.component), c]));
@@ -1351,7 +1358,10 @@ function byComponentName(contracts, { written = null } = {}) {
   found.linked = contracts.some((c) => Object.values(c.props || {}).some((q) => (q.sets || []).length || (q.swaps || []).length));
   // (and the library's token build, the names it writes per collection, as a test (writtenOf): ownStyling's rule for a
   // binding from another collection, wherever these mains are handed)
-  if (written) found.written = written;
+  // (unsaid, the build the contracts were read under: the names it writes per collection their library settings record,
+  // projects.cjs librarySettingsFor's prefixedTokens, so every reader that builds mains from loaded contracts is held alike)
+  const recorded = written !== undefined ? written : writtenOf([...new Set(contracts.flatMap((c) => ((c && c[Symbol.for('toolkit.librarySettings')]) || {}).prefixedTokens || []))].sort());
+  if (recorded) found.written = recorded;
   return found;
 }
 function mainsFrom(specs, known = [], optionsOf = () => ({})) {

@@ -1423,6 +1423,19 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     ownStyling({ d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', collections: { 'surface/overlay': 'New color' } } }, carried).d.background === 'surface/overlay'
     && (() => { const a = { d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', collections: { 'surface/overlay': 'New color' } } }; ownInsides(a, carried); return a.d.background === 'surface/overlay'; })()
     && (() => { const a = { d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', collections: { 'surface/overlay': 'New color' } } }; ownInsides(a, byComponentName([held])); return a.d.background === undefined; })());
+  // (mains built from contracts read under a library's settings take its build from them, unsaid: every reader that
+  // loads contracts and builds mains, whatever it passes)
+  const { recordSettings } = require('../snapshot/projects.cjs');
+  const readUnder = recordSettings(JSON.parse(JSON.stringify(held)), { prefixedTokens: ['color\0surface.overlay', 'new-color\0surface.overlay'] });
+  ok('…mains built from contracts read under a library\'s settings hold to the build those settings record, unsaid',
+    ownStyling({ d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', collections: { 'surface/overlay': 'New color' } } }, byComponentName([readUnder])).d.background === 'surface/overlay'
+    && ownStyling({ d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', collections: { 'surface/overlay': 'New color' } } }, byComponentName([readUnder], { written: null })).d.background === undefined);
+  // (a field left to the component takes the collection its name was bound from with it, unless another field still names it)
+  const left = (extra) => ownStyling({ d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', collections: { 'surface/overlay': 'Color', 'other/x': 'Color' }, ...extra } }, byComponentName([held], { written: perCol })).d;
+  ok('…a field left to its component takes its name\'s collection with it; one another field still names, or another name\'s, stays',
+    left({}).background === undefined && JSON.stringify(left({}).collections) === '{"other/x":"Color"}'
+    && left({ color: 'surface/overlay' }).collections['surface/overlay'] === 'Color'
+    && (() => { const d = ownStyling({ d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', collections: { 'surface/overlay': 'Color' } } }, byComponentName([held])).d; return d.collections === undefined && d.background === undefined; })());
   ok('…derive holds a reading to the build its options name (prefixedTokens), and to none without',
     hostOver(['color\0surface.overlay', 'new-color\0surface.overlay']) === 'surface/overlay' && hostOver(null) === undefined);
 }

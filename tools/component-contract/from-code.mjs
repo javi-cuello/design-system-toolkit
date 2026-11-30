@@ -3379,8 +3379,8 @@ async function main() {
     const room = typeof fr.width === 'number' ? fr.width : fr.width === 'fill' && fr.canvas && typeof fr.canvas.width === 'number' ? fr.canvas.width : null;
     if (room) notes.push(`read in a room ${room} wide, the width Figma draws the component at`);
     const { ownStyling, ownInsides, normalForm, byComponentName, placedAs, placedMatch, wholeHosts } = req('./derive.cjs');
-    // (holding a placed instance to the library's token build, as derive does: derive's writtenOf over its prefixedTokens)
-    const mainOf = byComponentName([...official.values()], { written: req('./derive.cjs').writtenOf((settings && settings.prefixedTokens) || []) });
+    // (held to the library's token build its contracts were read under: byComponentName's `written`)
+    const mainOf = byComponentName([...official.values()]);
     // the instances the design keeps whole (one hides a layer no prop shows): there it keeps layers equal to its component's,
     // which a partial cut would drop (derive's wholeHosts, the one roundTrip fills by)
     const wholeIn = wholeHosts(figmaContract, mainOf);
