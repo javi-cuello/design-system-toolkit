@@ -49,7 +49,7 @@ Patterns that hide part of the content until the person asks for it: show more a
 
 **Use when / don't use**
 - [moderate] Whenever a design hides advanced or rare options: one level of disclosure for the secondary set, rarely two, never three.
-- [weak] Not to hide what most people need. Carbon's [disclosures pattern](https://carbondesignsystem.com/patterns/disclosures-pattern/): "Do not hide important information inside of a disclosure."
+- [moderate] Not to hide what most people need. Carbon's [disclosures pattern](https://carbondesignsystem.com/patterns/disclosures-pattern/): "Do not hide important information inside of a disclosure"; NN/g's [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/): "You have to disclose everything that users frequently need up front".
 
 **How**
 - [weak] This section owns disclosure depth; [ux: progressive disclosure](../design/ux.md#progressive-disclosure) keeps the principle.
