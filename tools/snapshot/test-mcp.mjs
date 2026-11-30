@@ -277,7 +277,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const http = await import('node:http');
   const mute = http.createServer(() => {}); await new Promise((ok2) => mute.listen(0, '127.0.0.1', ok2));
   let said = null; const t0 = Date.now();
-  try { await statusOf({ port: mute.address().port }, { timeout: 200 }); } catch (e) { said = e.message; }
+  try { await Promise.race([statusOf({ port: mute.address().port }, { timeout: 200 }), new Promise((_, no) => setTimeout(() => no(new Error('hung')), 2000).unref())]); } catch (e) { said = e.message; }
   mute.close();
   ok('statusOf with a timeout gives up on a service that takes the connection and never answers', /no answer/.test(said || '') && Date.now() - t0 < 2000);
 }

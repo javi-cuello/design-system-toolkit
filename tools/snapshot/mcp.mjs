@@ -553,7 +553,7 @@ async function bridge(name, flag) {
     ({ svc, stop: stopStarted } = await serviceForRun({
       find: () => serviceFor(where.audit), connected: () => connectedService([fileKey]), fileKey,
       start: async () => { const { startService, claimedPorts } = await import('../component-contract/eval.mjs'); return startService({ log, claimed: claimedPorts(contract, running), sweepList: running }); },
-      files: async (s) => ((await statusOf(s)).files || []).map((f) => f.fileKey),
+      files: async (s) => ((await statusOf(s, { timeout: 3000 })).files || []).map((f) => f.fileKey),
       say: (port) => console.error(`${name}: no docs service for ${where.audit}: one started for this run on port ${port}, waiting for the file to connect (run the Desktop Bridge plugin in it; its log: ${log})`),
     }));
   } catch (e) { console.error(`${name}: ${e.message}`); process.exit(2); }

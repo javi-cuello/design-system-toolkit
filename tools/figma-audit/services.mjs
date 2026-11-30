@@ -111,11 +111,10 @@ export function drawServiceFor(auditDir, { env = process.env, list = running } =
    passed over. */
 export async function connectedService(fileKeys, { list = running, status = (s) => statusOf(s, { timeout: 3000 }) } = {}) {
   // (never a test's own service either: it ends with its test)
-  for (const s of list().filter((x) => x.port && x.data && !x.transient && !x.test && x.server && samePath(x.server, SERVER))) {
-    let have = []; try { have = ((await status(s)).files || []).map((f) => f.fileKey); } catch { continue; }
-    if (fileKeys.every((k) => have.includes(k))) return s;
-  }
-  return null;
+  // asked all at once, so a hung one costs its 3 s once; the first in list order holding every file
+  const mine = list().filter((x) => x.port && x.data && !x.transient && !x.test && x.server && samePath(x.server, SERVER));
+  const held = await Promise.all(mine.map(async (s) => { try { return ((await status(s)).files || []).map((f) => f.fileKey); } catch { return []; } }));
+  return mine.find((s, i) => fileKeys.every((k) => held[i].includes(k))) || null;
 }
 
 /* A route of a service called with JSON (GET without a body): its answer, or the `error` it carries thrown, with the

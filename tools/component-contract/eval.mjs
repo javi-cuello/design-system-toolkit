@@ -1317,7 +1317,8 @@ export async function runAll(projects, legs, { run, say, jobs = 4, now = () => n
    (its /health discovery), and /exec routes a call by its file, so one service on one free port serves every library,
    with no service swapped and no plugin rerun between them. Each draw is its own eval.mjs (--project <p> --draw <scratch>
    --panel), told the service by TOOLKIT_BRIDGE_PORT, taking the lock and letting it go, its probe refusing a file that is
-   not fit; the service is stopped at the end, whatever happened. targets [{ label, scratch }]; start() → { port, stop }
+   not fit; the service is stopped at the end, whatever happened, unless borrowed (serviceForDraw), which is left
+   running. targets [{ label, scratch }]; start() → { port, stop, borrowed? }
    or throws; files(port) → the file keys connected there; run(args, env) → exit code; say(line) logs. 0 when every draw
    ended 0, 1 otherwise; three failures in a row (rc 2 or more) stop the run. */
 /* drawAll's service: a running one every scratch file is already connected to, borrowed and left running (the plugin
@@ -1582,14 +1583,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const { statusOf } = await import('../figma-audit/services.mjs');
     // the service's own output, kept apart from any project's folder: what it said when a draw went wrong
     const serviceLog = path.join((await import('node:os')).tmpdir(), `eval-draw-service-${process.pid}.log`);
-    say(`== the service's log: ${serviceLog}`);
     const { running } = await import('../figma-audit/services.mjs');
     const step = asyncStepRunner(fd);
     exitOnSignals(step);
     // a running service every scratch file is already connected to is used as it is (connectedService): the plugin never
     // dials one started after it
     const { connectedService } = await import('../figma-audit/services.mjs');
-    process.exit(await drawAll(t.targets, { start: () => serviceForDraw(t.targets.map((x) => x.scratch), { connected: connectedService, start: () => startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }) }), files: async (port) => ((await statusOf({ port })).files || []).map((f) => f.fileKey), run: step, say, extra: keep ? ['--keep-unchanged'] : [] }));
+    process.exit(await drawAll(t.targets, { start: () => serviceForDraw(t.targets.map((x) => x.scratch), { connected: connectedService, start: () => { say(`== the service's log: ${serviceLog}`); return startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }); } }), files: async (port) => ((await statusOf({ port }, { timeout: 3000 })).files || []).map((f) => f.fileKey), run: step, say, extra: keep ? ['--keep-unchanged'] : [] }));
   }
   if (all) {
     // no lock here: each measuring leg is its own eval.mjs, which takes it, so it is let go between steps
