@@ -53,10 +53,12 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   // Dev Mode notes, compared across components after the walk: a note's text, whitespace and case aside ->
   // { text, by: Map(component name -> { ids, paths }) }. Keyed by name, so a set's variants are one component.
   const noteSeen=new Map();
-  const noteKey=a=>String((a&&(a.labelMarkdown||a.label))||"").replace(/\s+/g," ").trim().toLowerCase();
-  const notesAt=(n,set,at)=>{ if(!Array.isArray(n.annotations)) return;
-    for(const a of n.annotations){ const k=noteKey(a); if(!k) continue;
-      const e=noteSeen.get(k)||(noteSeen.set(k,{text:String(a.labelMarkdown||a.label).replace(/\s+/g," ").trim(),by:new Map()}),noteSeen.get(k));
+  // the plain label first: labelMarkdown carries formatting, so "**Value** table" and "Value table" would differ
+  const noteText=a=>String((a&&(a.label||a.labelMarkdown))||"").replace(/\s+/g," ").trim();
+  const noteKey=a=>noteText(a).toLowerCase();
+  const notesAt=(n,set,at,inherited)=>{ if(!Array.isArray(n.annotations)) return;
+    for(const a of n.annotations){ const k=noteKey(a); if(!k||(inherited&&inherited.has(k))) continue;
+      const e=noteSeen.get(k)||(noteSeen.set(k,{text:noteText(a),by:new Map()}),noteSeen.get(k));
       const w=e.by.get(set.name)||(e.by.set(set.name,{ids:new Set(),paths:new Set()}),e.by.get(set.name));
       w.ids.add(set.id); w.paths.add(at); } };
   // The collection KEYS a binding may come from — discovery's `allowedKeys`,
@@ -303,8 +305,11 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         // and never its wording, so the row writer finds the same row after
         // a check is reworded or a measurement in the text moves.
         const at=path||"/";
-        // its own notes only: an instance does not inherit its main component's (Figma keeps a note on the layer it was written on)
-        notesAt(n,set,at);
+        // its own notes only. Figma keeps a note on the layer it was written on (the snapshot plugin's notesOf, checked
+        // 2026-11-10), but should an instance ever report its main component's, those are skipped, never counted as copies.
+        if(n.type==="INSTANCE"&&Array.isArray(n.annotations)&&n.annotations.length){ const m=await mainOf(n);
+          notesAt(n,set,at,new Set([m,m&&m.parent&&m.parent.type==="COMPONENT_SET"?m.parent:null].filter(Boolean).flatMap(x=>(Array.isArray(x.annotations)?x.annotations:[]).map(noteKey)))); }
+        else notesAt(n,set,at);
         if(n.type==="GROUP") F.push({sev:"warning",rule:"structure",key:"structure|group|"+at,text:'"'+n.name+'" is a group, so it cannot hold auto layout, padding or a fill, and it resizes by scaling what it holds',
           advice:"Replace the group with a frame (Frame selection, \u2325\u2318G) and give the frame auto layout."});
         // figma-standard rule 34: a layer some sibling variant shows (a focus ring, a spinner) is variant-driven.
@@ -1177,7 +1182,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   // others; which side owns it is the maintainer's call. Across the library only, as above.
   if(all) for(const [k,e] of noteSeen){ if(e.by.size<2) continue;
     let h=5381; for(let i=0;i<k.length;i++) h=((h*33)^k.charCodeAt(i))>>>0;
-    const quote=e.text.length>80?e.text.slice(0,79)+"\u2026":e.text;
+    const cp=[...e.text.replace(/"/g,"\u201D")], quote=cp.length>80?cp.slice(0,79).join("")+"\u2026":cp.join("");
     for(const [name,w] of e.by){ const others=[...e.by.keys()].filter(x=>x!==name);
       const paths=[...w.paths], on=paths[0]==="/"?"the variant frame":paths[0]==="the component set"?paths[0]:'"'+paths[0].replace(/^\//,"")+'"';
       for(const id of w.ids){ const z=out.find(x=>x.id===id); if(!z) continue;

@@ -892,19 +892,42 @@ expect("a layer that is the same in every variant still fires when some forget i
   const got = copied(r);
   expect("the same note, whitespace and case aside, on two components is one review on each", got.map((x) => x.split(" | ").slice(0, 2).join(" | ")),
     ["Button - CTA | review annotations", "Menu button | review annotations"]);
-  expect("each names the other component and the layer", [/is also on Menu button/.test(got[0]), /on "[^"]+" is also on Button - CTA|on the variant frame is also on Button - CTA/.test(got[1])], [true, true]);
+  expect("each names the other component and the layer", [/on "[^"]+" is also on Menu button,/.test(got[0]), /on the variant frame is also on Button - CTA,/.test(got[1])], [true, true]);
   expect("both rows carry one key, so the note is one subject", new Set(r.audited.flatMap((e) => e.candidates.filter((c) => /^annotations\|/.test(c.key)).map((c) => c.key))).size, 1);
   expect("and its rule lands in Decide", JSON.parse(readFileSync(join(here, "..", "scanner", "buckets.json"), "utf8")).b3.includes("annotations"), true);
   // a third component with the note: each row names both others
   const third = find(fx, "Chip"); third.children[0].annotations = [{ label: NOTE }];
   expect("a note on three components names the two others on each", copied(await run(fx)).filter((x) => x.startsWith("Chip |"))[0].includes("is also on Button - CTA, Menu button"), true);
+  fx = fresh();
+  find(fx, "Button - CTA").annotations = [{ label: NOTE }];
+  find(fx, "Menu button").children[0].annotations = [{ label: 'Say "hi" ' + NOTE }];
+  find(fx, "Chip").children[0].annotations = [{ label: 'say "HI" ' + NOTE }];
+  const set = copied(await run(fx));
+  expect("a note on the component set itself is compared too", copied(await run((() => { const f = fresh(); find(f, "Button - CTA").annotations = [{ label: NOTE }]; find(f, "Chip").children[0].annotations = [{ label: NOTE }]; return f; })())).some((x) => /^Button - CTA \|.* on the component set is also on Chip,/.test(x)), true);
+  expect("a straight quote in the note is curled, so the quoted note stays one quote", set.some((x) => x.includes("note \"Say \u201Dhi\u201D ")), true);
+  fx = fresh();
+  find(fx, "Button - CTA").children[0].annotations = [{ label: "Value table", labelMarkdown: "**Value** table" }];
+  find(fx, "Menu button").children[0].annotations = [{ label: "Value table", labelMarkdown: "Value table" }];
+  expect("the plain label is compared, not its markdown, so bold text is the same note", copied(await run(fx)).length, 2);
   // negatives
+  fx = fresh();
+  {
+    // an instance reporting its main component's note: the nested part's note, never a copy
+    const main = find(fx, "Chip"), host = find(fx, "Button - CTA").children[0];
+    main.children[0].annotations = [{ label: NOTE }];
+    const inst = leaf("INSTANCE", "Chip", { mainComponent: main.children[0], annotations: [{ label: NOTE }], children: [] });
+    host.children.push(inst);
+    expect("an instance reporting its main component's note is not a copy", copied(await run(fx)).length, 0);
+    inst.annotations = [{ label: "Another spec entirely." }];
+    find(fx, "Menu button").children[0].annotations = [{ label: "another  SPEC entirely." }];
+    expect("but an instance's own note is compared", copied(await run(fx)).length, 2);
+  }
   fx = fresh();
   for (const v of find(fx, "Button - CTA").children) v.annotations = [{ label: NOTE }];
   expect("the same note across one set's variants is not raised: they are one component", copied(await run(fx)).length, 0);
   fx = fresh();
   find(fx, "Button - CTA").children[0].annotations = [{ label: "", properties: [{ type: "width" }] }];
-  find(fx, "Menu button").children[0].annotations = [{ label: "", properties: [{ type: "width" }] }];
+  find(fx, "Menu button").children[0].annotations = [{ properties: [{ type: "width" }] }];
   expect("a note with no text (properties only) is not compared", copied(await run(fx)).length, 0);
   fx = fresh();
   find(fx, "Button - CTA").children[0].annotations = [{ label: NOTE }];
