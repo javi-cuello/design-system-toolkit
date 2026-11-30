@@ -1466,7 +1466,7 @@ async function collectionOf(cid) {
   // (a lookup Figma never answers is given up, as a variable's is (`answered`), counted and never asked again this run:
   // one waited for with no limit could hang the walk)
   if (!(cid in colCache)) {
-    const mine = (await (ownCols ||= ownOf(() => figma.variables.getLocalVariableCollectionsAsync()))).get(cid);
+    const mine = (await ownCollections().catch(() => new Map())).get(cid);
     const got = mine || await answered(() => figma.variables.getVariableCollectionByIdAsync(cid)).catch(() => null);
     if (got === MISSED) { gaveUp(cid, 'collection'); missed.add(cid); colCache[cid] = null; } else colCache[cid] = got;
   }
@@ -1524,7 +1524,7 @@ async function bindingCollections(n) {
   if (!sharedNames) {
     // (counted by collection name, as sharedOf counts the collections the tokens join by name)
     /** @type {Record<string, Set<string>>} */ const at = {};
-    for (const v of await figma.variables.getLocalVariablesAsync()) { const c = await collectionOf(v.variableCollectionId); (at[nameKey(v.name)] ||= new Set()).add(c ? c.name : v.variableCollectionId); }
+    for (const v of (await ownVariables()).values()) { const c = await collectionOf(v.variableCollectionId); (at[nameKey(v.name)] ||= new Set()).add(c ? c.name : v.variableCollectionId); }
     sharedNames = new Set(Object.keys(at).filter((k) => at[k].size > 1));
   }
   // (a paint's binding only where the walk records the paint, as paintNames keeps it: a fill that paints nothing, a
@@ -1568,8 +1568,18 @@ const gaveUp = (/** @type {string} */ id, /** @type {string} */ kind) => { unans
 // The file's own variables and collections, each list read in one call a run, so only another library's is asked by
 // id and waited for: under load a lookup by id of the file's own outlasted the wait three times in one run in parts
 // (each answered at once when asked later), and the rule above left the 50 after them unread (2026-11-30).
+// A list is given a longer wait (a large library lists thousands), and one Figma never answers is a lookup given up on,
+// counted (the store refuses the run: what the lists feed, the tokens and the names collections share, would be
+// short) while each id is asked by id as before. One that fails is thrown to a reader of the whole list; a lookup of
+// one id takes it as no list and asks by id (`.catch`).
+const LIST_WAIT = 30000;
 /** @type {Promise<Map<string, any>> | null} */ let ownVars = null, ownCols = null;
-const ownOf = (/** @type {() => Promise<{ id: string }[]>} */ list) => list().then((xs) => new Map(xs.map((x) => [x.id, x])));
+const ownOf = (/** @type {string} */ what, /** @type {() => Promise<{ id: string }[]>} */ list) => answered(list, LIST_WAIT).then((xs) => {
+  if (xs !== MISSED) return new Map(xs.map((x) => [x.id, x]));
+  gaveUp(what, 'list'); return new Map();
+});
+const ownVariables = () => (ownVars ||= ownOf('local variables', () => figma.variables.getLocalVariablesAsync()));
+const ownCollections = () => (ownCols ||= ownOf('local collections', () => figma.variables.getLocalVariableCollectionsAsync()));
 // Each run (the window stays open between them) asks again what the last gave up on: its three tries are its own.
 function freshLookups() {
   unanswered = 0; timedOut = 0; unread = []; lookingAt = null; ownVars = null; ownCols = null;
@@ -1577,14 +1587,14 @@ function freshLookups() {
   missed.clear(); cols.clear(); sharedNames = null;
 }
 const MISSED = Symbol('missed');
-/** @template T @param {() => Promise<T>} ask @returns {Promise<T | typeof MISSED>} */
-async function answered(ask) {
+/** @template T @param {() => Promise<T>} ask @param {number} [wait] @returns {Promise<T | typeof MISSED>} */
+async function answered(ask, wait = VARIABLE_WAIT) {
   if (timedOut > 2) return MISSED;
   const p = ask();
   // (past a second, the window says so with a bar that runs without a count: the run is waiting, not hung; once it is
   // answered, the step it interrupted is said again)
   let t, slow, waited = false; const L = {}, got = await Promise.race([p, new Promise((r) => {
-    t = setTimeout(() => r(L), VARIABLE_WAIT);
+    t = setTimeout(() => r(L), wait);
     slow = setTimeout(() => { waited = true; if (!HEADLESS) figma.ui.postMessage({ type: 'progress', text: 'Figma is slow' }); }, 1000);
   })]).finally(() => { clearTimeout(t); clearTimeout(slow); });
   if (waited && lastSaid && !HEADLESS && !cancelled) figma.ui.postMessage(lastSaid);
@@ -1593,7 +1603,7 @@ async function answered(ask) {
 }
 async function variable(id) {
   if (id in varCache) return varCache[id];
-  const mine = (await (ownVars ||= ownOf(() => figma.variables.getLocalVariablesAsync()))).get(id);
+  const mine = (await ownVariables().catch(() => new Map())).get(id);
   if (mine) return (varCache[id] = mine);
   const got = await answered(() => figma.variables.getVariableByIdAsync(id));
   // (one never read is counted once and never asked again: read as none for the rest of the run)
@@ -2046,7 +2056,7 @@ function boundVariableIds() { return boundIds || (boundIds = boundOn(storedPages
 async function collectTokens() {
   boundIds = null;   // a run reads the file as it is now: the window stays open between runs
   freshLookups();
-  const collections = await figma.variables.getLocalVariableCollectionsAsync();
+  const collections = [...(await ownCollections()).values()];
   // Every collection under its own name, with its own modes: the payload
   // assumes no collection is called anything in particular (toolkit-standard
   // §D 7). It carried five named lookups until 0.32.0 — a convenience for two

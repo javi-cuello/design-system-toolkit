@@ -605,7 +605,8 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const fw = { ...figma, root: { name: "Lib", children: [], getPluginData: () => "", setPluginData() {} },
     showUI() {}, ui: { postMessage: (m) => posted.push(m), onmessage: null }, clientStorage: { getAsync: async () => "", setAsync: async () => {} },
     getNodeByIdAsync: async () => null, variables: { getVariableByIdAsync: () => { asked++; return new Promise(() => {}); }, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [] } };
-  const now = (f) => { f(); return 0; };   // the wait elapses at once
+  // the wait for one id elapses at once; a list's (LIST_WAIT) never does, as a list Figma answers
+  const now = (f, ms) => { if (ms !== 30000) f(); return 0; };
   const vctx = vm.createContext({ figma: fw, console, __html__: "", fetch: () => new Promise(() => {}), setTimeout: now, clearTimeout() {} });
   const v = vm.runInContext(src + "\n;variable", vctx);
   const got = [];
@@ -641,9 +642,29 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     ok("a variable and a collection of the file's own are read from its lists, never asked by id nor waited for", a === mineV && b === mineV && c === mineC && asked === 0 && colAsked === 0 && vm.runInContext("unanswered", vctx) === 0);
     await v("VariableID:lib/9:9");
     ok("…while another library's is still asked by id, waited for and counted", asked === 1 && vm.runInContext("unanswered", vctx) === 1);
+    // a list that fails: each id is asked by id instead, waited for and counted, while a reader of the whole list is told
+    asked = 0;
+    Object.assign(fw.variables, { getLocalVariablesAsync: async () => { throw new Error("the document is closing"); } });
+    vm.runInContext("freshLookups()", vctx);
+    const failed = await v("VariableID:1:7");
+    ok("a list that fails leaves each id asked by id, waited for and counted", failed === null && asked === 1 && vm.runInContext("unanswered", vctx) === 1, JSON.stringify({ failed, asked, u: vm.runInContext("unread", vctx) }));
+    ok("…while a reader of the whole list is told", await vm.runInContext("ownVariables()", vctx).then(() => false, (e) => /closing/.test(e.message)));
     Object.assign(fw.variables, { getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [] });
     delete fw.variables.getVariableCollectionByIdAsync;
     vm.runInContext("freshLookups()", vctx);
+  }
+  // a list Figma never answers is given its own, longer wait, then given up on and counted, and each id asked by id: the
+  // run never hangs on it
+  {
+    const waits = []; let byId = 0;
+    const mine = { id: "VariableID:1:2", name: "Schemes/Error" };
+    const fl = { ...fw, variables: { getLocalVariablesAsync: () => new Promise(() => {}), getLocalVariableCollectionsAsync: async () => [], getVariableByIdAsync: async (id) => { byId++; return id === mine.id ? mine : null; } } };
+    const lc = vm.createContext({ figma: fl, console, __html__: "", fetch: () => new Promise(() => {}), setTimeout: (f, ms) => { waits.push(ms); if (ms === 30000) f(); return 0; }, clearTimeout() {} });
+    const lv = vm.runInContext(src + "\n;variable", lc);
+    const got = await Promise.race([lv("VariableID:1:2"), new Promise((r) => setTimeout(() => r("hung"), 2000))]);
+    ok("a list Figma never answers is waited for longer than an id, then counted as given up on, and the id asked by id", got === mine && byId === 1 && waits.includes(30000) && waits.includes(5000) && JSON.stringify(vm.runInContext("unread", lc)) === JSON.stringify([{ id: "local variables", kind: "list" }]), JSON.stringify({ got, byId, waits }));
+    await lv("VariableID:1:3");
+    ok("…and asked once a run, not again for each id", waits.filter((w) => w === 30000).length === 1);
   }
   ok("…a library run and a screens run each start so",["async function collectTokens", "async function collectScreens"].every((f) => src.slice(src.indexOf(f), src.indexOf(f) + 300).includes("freshLookups();")));
   ok("…and a wait past a second says so, a step with no count (a bar that runs)", posted.some((m) => m.type === "progress" && /Figma is slow/.test(m.text) && m.total === undefined));
