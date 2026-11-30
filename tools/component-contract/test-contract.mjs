@@ -1436,6 +1436,14 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     left({}).background === undefined && JSON.stringify(left({}).collections) === '{"other/x":"Color"}'
     && left({ color: 'surface/overlay' }).collections['surface/overlay'] === 'Color'
     && (() => { const d = ownStyling({ d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', collections: { 'surface/overlay': 'Color' } } }, byComponentName([held])).d; return d.collections === undefined && d.background === undefined; })());
+  // (a field given back where the placed component clears it and the instance draws its own component's again takes the
+  // collection its name was bound from with it: O places P, which places C and clears its border; O's p/c draws it again)
+  { const C = { component: 'C', props: {}, variants: [], anatomy: { root: { kind: 'container', border: { color: 't', width: 1 }, collections: { t: 'A' } } } };
+    const P = { component: 'P', props: {}, variants: [], anatomy: { root: { kind: 'container' }, c: { kind: 'instance', parent: 'root', component: 'C', name: 'C', border: 'none' } } };
+    const O = { p: { kind: 'instance', component: 'P', name: 'P', parent: 'root' }, 'p/c': { kind: 'instance', component: 'C', name: 'C', parent: 'p', border: { color: 't', width: 1 }, collections: { t: 'A' } } };
+    ownInsides(O, byComponentName([C, P]));
+    ok('…a field given back from its component\'s root, where the placed one clears it, comes with its name\'s collection',
+      JSON.stringify(O['p/c'].border) === '{"color":"t","width":1}' && O['p/c'].collections && O['p/c'].collections.t === 'A'); }
   ok('…derive holds a reading to the build its options name (prefixedTokens), and to none without',
     hostOver(['color\0surface.overlay', 'new-color\0surface.overlay']) === 'surface/overlay' && hostOver(null) === undefined);
 }

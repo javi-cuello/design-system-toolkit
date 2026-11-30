@@ -238,7 +238,10 @@ const tokenFacts = (() => { const seen = new WeakMap(); return (tokens) => {
 export function gapOf(contract, mainOf = null, settings = undefined, { read = null, library = null, specOf = null, settingsOf = null, tokens = null } = {}) {
   // (`tokens`: the snapshot's tokens.json, for what a variable is (tokenFacts): with none, no gap that hangs on one)
   const facts = () => (tokens ? tokenFacts(tokens) : null);
-  const heldAs = (f, el, n) => { const c = (((all[el] || {}).collections) || {})[n]; return !f ? null : c ? (f.at.has(`${c}\0${n}`) ? new Set([f.at.get(`${c}\0${n}`)]) : null) : f.kept.get(n); };
+  // (the collections the part records for the name at any combination: its base and added entries, and each variant's
+  // `<part>.collections` set, which carries one the base leaves to its component (ownStyling), as to-code's collectionsIn)
+  const holdingsOf = (el, n) => [...new Set([(all[el] || {}).collections, ...(contract.variants || []).map((v) => (v.set || {})[`${el}.collections`])].flatMap((cs) => [].concat(((cs && typeof cs === 'object') ? cs : {})[n] ?? [])))];
+  const heldAs = (f, el, n) => { const cs = holdingsOf(el, n); if (!f) return null; if (!cs.length) return f.kept.get(n); const at = cs.map((c) => f.at.get(`${c}\0${n}`)); return at.every(Boolean) ? new Set(at) : null; };
   const oneToken = (el, a, b) => { const f = facts(), ka = heldAs(f, el, a), kb = heldAs(f, el, b); return !!ka && !!kb && new Set([...ka, ...kb]).size === 1; };
   const isBoolean = (n) => { const f = facts(), t = f && f.types.get(n); return !!t && t.size === 1 && t.has('BOOLEAN'); };
   // (`library`: the one the markup was drawn with, { component: contract }; another library's instance it draws open,
@@ -587,7 +590,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved].map(String) });

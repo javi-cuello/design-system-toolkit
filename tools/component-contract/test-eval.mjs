@@ -1198,6 +1198,11 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const sayAt = (col) => gapOf({ ...c, anatomy: { ...c.anatomy, tip: { ...c.anatomy.tip, collections: { '⚠️ Space025': col } } } }, null, undefined, { tokens: two });
   ok('two names of one custom property, the layer saying the collection: held to that collection\'s holding',
     sayAt('Remote')('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === 'one-css-name' && sayAt('Elsewhere')('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === null);
+  // (a collection a variant sets on the layer, `tip.collections`, which carries one the base leaves to its component, is
+  // the layer's holding as much as one its base says)
+  const setAt = (col) => gapOf({ ...c, variants: [...(c.variants || []), { when: { state: 'focus' }, set: { 'tip.collections': { '⚠️ Space025': col } } }] }, null, undefined, { tokens: two });
+  ok('…a collection a variant sets on the layer is its holding too',
+    setAt('Remote')('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === 'one-css-name' && setAt('Elsewhere')('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === null);
   // (modes only pointer states set where the row was found, roundTrip's `pointer`: the gap; modes found apart from them stay a difference)
   const cm = { ...c, variants: [...c.variants, { when: { state: 'focus' }, set: { 'root.modes': { theme: 'a' } } }] }, gm = gapOf(cm);
   ok('variable modes only a pointer state sets are left to code; any other mode row is a difference', gm('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'

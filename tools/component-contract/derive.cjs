@@ -812,6 +812,14 @@ let WRITTEN = null;
 // (fn run under a build's names, `prefixed`: derive's and selfCheck's, each a whole synchronous run)
 const underBuild = (prefixed, fn) => { const was = WRITTEN; WRITTEN = writtenOf(prefixed); try { return fn(); } finally { WRITTEN = was; } };
 const writtenOf = (prefixed) => { if (!prefixed || !prefixed.length) return null; const { perCollection } = require('../tokens/names.mjs'), kept = new Set(prefixed); return (n) => perCollection(n, kept); };
+// the names a field's value says: a string, or every string inside an object (a border's colour)
+const words = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(words) : []);
+// a field given back from a component's root, with the collection each of its names was bound from there (ownStyling
+// drops a field and its collections together; what gives the field back gives both)
+const giveBack = (e, f, R) => {
+  e[f] = R[f];
+  for (const w of words(R[f])) if (R.collections && R.collections[w] !== undefined) e.collections = { ...(e.collections || {}), [w]: R.collections[w] };
+};
 // one rule for every reading of a contract: derive's (Figma), from-code's (code)
 // (a library's mains carry its build, `mains.written` (byComponentName's `written`), so every helper handed them, a
 // reading's placedAs and wholeIn as much as derive's, holds an instance to one rule; else the derive under way's)
@@ -829,7 +837,6 @@ function ownStyling(anatomy, mains, written = writtenBy(mains)) {
     // (`written`), so code carries it: a fill rebound to another collection's surface stays said. A name held at one value
     // everywhere is one token, code's alike either way, and the rule is the name's. `collections` is per layer, not per
     // field: a layer that binds the name from several (a list) cannot say which field took which, so the name's rule too)
-    const words = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(words) : []);
     const sameHolding = (f) => words(e[f]).every((t) => { const a = (e.collections || {})[t], b = (root.collections || {})[t]; return a === undefined || b === undefined || Array.isArray(a) || Array.isArray(b) || !(written && written(t)) || a === b; });
     const gone = [];
     if (root) for (const f of OWN) if (e[f] !== undefined && !(f === 'border' && e.shadow === CLEARED) && sorted(one(f, e[f])) === sorted(one(f, root[f])) && sameHolding(f)) { gone.push(...words(e[f])); delete e[f]; }
@@ -1144,7 +1151,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       if (!reading) for (const k of kept) {
         const e = anatomy[k], mk = match[k.slice(id.length + 1)], x = mk && M[mk];
         const R = x && e && e.kind === 'instance' && e.component && (mains(e.component, e.key) ? atProps(mains(e.component, e.key), e.with).root : null);
-        if (R) for (const f of ['fillStyle', 'border', 'background', 'shadow']) if (x[f] === CLEARED && e[f] === undefined && R[f] !== undefined) e[f] = R[f];
+        if (R) for (const f of ['fillStyle', 'border', 'background', 'shadow']) if (x[f] === CLEARED && e[f] === undefined && R[f] !== undefined) giveBack(e, f, R);
         if (R && x.radius === 0 && e.radius === undefined && cornered(R.radius)) e.radius = R.radius;
       }
     };
