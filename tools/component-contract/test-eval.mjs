@@ -1007,6 +1007,8 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const { derive, byComponentName } = req('./derive.cjs'), { compact } = req('../snapshot/spec.cjs');
   const { packWalked, storeContext, heldInStore } = await import('./to-figma.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-walked-'));
+  // (the machine's measuring state, where a walked drawing's compare is kept, in a folder of its own: TOOLKIT_LOCK_DIR)
+  const lockWas = process.env.TOOLKIT_LOCK_DIR; const lockTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-walked-lock-')); process.env.TOOLKIT_LOCK_DIR = lockTmp;
   const dir = path.join(home, 'components', 'tag'), other = path.join(home, 'components', 'pill');
   for (const d of [dir, other, path.join(home, 'round-trip')]) fs.mkdirSync(d, { recursive: true });
   const spec = (name, w) => ({ name, key: `K-${name}`, props: {}, variants: [{ name, type: 'COMPONENT', layout: 'VERTICAL', w, h: 20, sizing: 'FIXED/FIXED', children: [{ name: 'L', type: 'TEXT', text: 'Hi', textStyle: 'literal', lineHeight: '20', fontSize: 14, fontFamily: 'Inter', fontStyle: 'Regular' }] }] });
@@ -1027,6 +1029,15 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const a = said(fig);
   ok('figma, walked: its rows are the compare run at report time (heldInStore, --verify\'s), never the rows stored beside it',
     !a.stale && JSON.stringify(a.rows) === JSON.stringify(want()) && a.rows.length === 0 && a.combinations === 1, a);
+  // the compare kept between reports, in the machine's measuring state: used while its key holds (here a stand-in row
+  // put in its place shows it was not compared again); a store that moved compares it again (below)
+  { const d = path.join(lockTmp, 'round-trip-figma'), f = fs.existsSync(d) && fs.readdirSync(d).length === 1 && path.join(d, fs.readdirSync(d)[0], 'tag.json');
+    const kept = f && fs.existsSync(f) && JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (kept) fs.writeFileSync(f, JSON.stringify({ ...kept, rt: { ...kept.rt, rows: [{ at: 'kept.row', library: 1, drawn: 2, in: 1 }] } }));
+    const k = said(fig);
+    ok('figma, walked: its compare is kept between reports in the measuring state, and used while its key holds', !!kept && k.rows.length === 1 && k.rows[0].at === 'kept.row', k);
+    ok('figma, walked: none is kept with no inputs of today\'s to key it by: compared every time', said(() => measure(where, [], {})).legs.figma.tag.rows.length === 0);
+    ok('figma, walked: a run that does not ask for the Figma leg does not compare it', said(() => measure(where, [], { figma: today() }, { legs: ['self'] })).legs.figma.tag.skipped === 'the Figma leg was not asked'); }
   ok('figmaInputs: what a drawing would be today is one hash per component, the same twice', /^[0-9a-f]{40}$/.test(today().tag.drawing) && today().tag.drawing === today().tag.drawing && today().tag.drawing !== today().pill.drawing);
   // a re-snapshot that moves the component's own figma.json: measured again, not stale (stale by the old rule)
   fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec('Tag', 44)));
@@ -1042,7 +1053,14 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('figma, walked: one read by another walk is stale, said so', said(() => fig({ figma: { tag: { ...now.tag, walk: 'other' } } })).stale === 'the walk changed since');
   ok('figma, walked: one whose drawing could not be computed today is stale with why', /^what it would draw today could not be computed \(no tokens\)$/.test(said(() => fig({ figma: { tag: { ...now.tag, drawing: undefined, drawingUnchecked: 'no tokens' } } })).stale || ''));
   { const { drawing, ...was } = now.tag; taken({ drawnFrom: was });
-    ok('figma, walked: one drawn before its drawing was recorded is stale, said so', said(fig).stale === 'taken before its drawing was recorded'); taken({ drawnFrom: now.tag }); }
+    ok('figma, walked: one drawn before its drawing was recorded is stale, said so', said(fig).stale === 'taken before its drawing was recorded');
+    taken({ drawnFrom: { ...was, drawingUnchecked: 'no tokens' } });
+    ok('figma, walked: one drawn when what it drew could not be computed is stale, said so', said(fig).stale === 'what it drew could not be computed when it was drawn (no tokens)', said(fig).stale);
+    taken({ drawnFrom: now.tag }); }
+  // a drawing whose lookup in the library file went unanswered drew only what the snapshot keys: stale, said why
+  taken({ drawnFrom: { ...now.tag, lookup: 'the library file did not answer' } });
+  ok('figma, walked: one whose lookup went unanswered is stale, said so', said(fig).stale === 'its lookup in the library file went unanswered (the library file did not answer)', said(fig).stale);
+  taken({ drawnFrom: now.tag });
   // the contract it was drawn from
   fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify({ ...c, anatomy: { ...c.anatomy, root: { ...c.anatomy.root, width: 41 } } }));
   ok('figma, walked: a contract changed since is stale, and moves what it would draw', said(fig).stale === 'its contract changed since' && today().tag.drawing !== now.tag.drawing);
@@ -1058,7 +1076,16 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('figma, stored before: its stored rows and its old staleness, as before', old.rows.length === 1 && old.rows[0].at === 'stored.row' && !old.stale);
   fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec('Tag', 46)));
   ok('figma, stored before: a figma.json moved since is stale', /its stored figma\.json, the stored snapshot changed since/.test(said(fig).stale || ''));
+  taken({ drawnFrom: { ...today().tag, lookup: 'no answer' } });
+  ok('figma, stored before: one whose lookup went unanswered is stale too', said(fig).stale === 'its lookup in the library file went unanswered (no answer)', said(fig).stale);
+  fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true }); }
+
+// the report's own hashing of every drawing says none of the generators' guesses (a reading says its own)
+{ const { quietGuesses } = await import('./eval.mjs');
+  const heard = [], warn = console.warn; console.warn = (l) => heard.push(l);
+  try { await quietGuesses(async () => { console.warn('guess: Tag is drawn in a <button>'); console.warn('settings: other'); }); } finally { console.warn = warn; }
+  ok('quietGuesses: a guess: line is left unsaid, any other said, and console.warn put back', JSON.stringify(heard) === '["settings: other"]' && console.warn === warn, heard); }
 
 // draw --keep-unchanged: a reading that kept its walked drawing is kept while what it would draw and the walk are its
 // last drawing's, whatever else of the store moved (it is measured again at report time)
@@ -1072,13 +1099,13 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec(40))); fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify(derive(compact(spec(40)), ['Tag'])));
   fs.writeFileSync(path.join(home, 'tokens.json'), JSON.stringify({ collections: {} }));
   const where = { projectDir: home, paths: { components: path.join(home, 'components'), tokens: path.join(home, 'tokens.json') } };
-  let walked = true;
+  let walked = true, lookup = '';
   const calls = [];
   const fake = (args) => {
     calls.push(args);
     const folder = args[args.indexOf('--folder') + 1];
     if (args.includes('--lookup')) { fs.writeFileSync(args[args.indexOf('--lookup') + 1], '{}'); return { ok: true, out: 'keys looked up once for 1 component(s) in 1.0s\n' }; } // not-shared: a stand-in writing where the code under test asks, a temp folder
-    if (args.includes('--run')) return { ok: true, out: `${folder}: 1 variants into F; keys looked up: 0 variable(s), 0 style(s), 0 icon(s) in 0.1s; drawn in 1.0s\n` };
+    if (args.includes('--run')) return { ok: true, out: `${lookup}${folder}: 1 variants into F; keys looked up: 0 variable(s), 0 style(s), 0 icon(s) in 0.1s; drawn in 1.0s\n` };
     fs.writeFileSync(path.join(home, 'round-trip', `${folder}.roundtrip.json`), JSON.stringify({ rows: [], combinations: 1, geometry: [], ...(walked && { walked: packWalked(spec(40)) }) }));
     return { ok: true, out: `${folder} as drawn, against the library's own: the same over 1 combination(s), geometry the same\n` };
   };
@@ -1087,6 +1114,11 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec(44)));
   ok('draw: --keep-unchanged keeps a reading that kept its walked drawing when only the store moved', go({ keepUnchanged: true }) === 0, calls);
   ok('draw: …and draws it again under other draw settings', go({ keepUnchanged: true, settings: drawSettings({ libKey: 'L', lib: { tokens: { axisOrder: ['Size'] } } }) }) === 1, calls);
+  // to-figma's lines: a lookup unanswered goes in what it was drawn from, what it did not find beside it
+  lookup = 'lookup unanswered: the library file did not answer\nlookup unfound: components Chip, swaps star\n'; go(); lookup = '';
+  { const t = JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'taken.json'), 'utf8')).figma.tag;
+    ok('draw: a drawing whose lookup went unanswered records it in what it was drawn from, and what was not found beside it', t.drawnFrom.lookup === 'the library file did not answer' && t.unfound === 'components Chip, swaps star', t); }
+  ok('draw: …and --keep-unchanged draws it again; once answered, kept', go({ keepUnchanged: true }) === 1 && go({ keepUnchanged: true }) === 0, calls);
   walked = false; go(); fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(spec(40)));
   ok('draw: one stored before the walked drawing was kept is drawn again when the store moved, as before', go({ keepUnchanged: true }) === 1, calls);
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;

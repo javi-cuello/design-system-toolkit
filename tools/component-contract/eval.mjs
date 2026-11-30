@@ -105,6 +105,9 @@ function noteTaken(home, leg, folder, contract, kept = false, seen = {}) {
    which a project commits: a clock read every run would move both every run. It lives with the machine's measuring
    state (shared/lock.mjs lockDir, beside the read cache), one file per project home: round-trip-times/<project>-<hash>.json. */
 const timesFile = (home) => { const abs = path.resolve(home); return path.join(lockDir(), 'round-trip-times', `${path.basename(path.dirname(abs))}-${createHash('sha1').update(abs).digest('hex').slice(0, 8)}.json`); };
+/* Where the Figma leg's compare of a walked drawing is kept between reports (measure): the machine's measuring state, as
+   timesFile, one folder per project home, one file per component holding its last compare under its key. */
+const figmaCacheDir = (home) => { const abs = path.resolve(home); return path.join(lockDir(), 'round-trip-figma', `${path.basename(path.dirname(abs))}-${createHash('sha1').update(abs).digest('hex').slice(0, 8)}`); };
 export const readTimes = (home) => { try { return JSON.parse(fs.readFileSync(timesFile(home), 'utf8')); } catch { return {}; } };
 function noteTimes(home, leg, folder, when) {
   const t = readTimes(home);
@@ -697,10 +700,10 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '0fdcbd5a82f7fbfbe122641750ec93fac2947946' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '9a803d4374327ac3a0d950374eaf9a36f998face' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
-  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved].map(String) });
+  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered].map(String) });
 
 /* The components whose stored contract.json is missing, or not what derive.cjs makes of their spec today (check-specs' own test),
    of `only` (folder names) when given: derive runs on those alone, not the whole store. */
@@ -748,7 +751,10 @@ export function unknownNames(names, folders, panel = []) {
 const walkVersion = () => { try { return (fs.readFileSync(path.join(HERE, '..', '..', 'plugins', 'design-system-snapshot', 'code.js'), 'utf8').match(/const VERSION = '([^']+)'/) || [])[1]; } catch { return undefined; } };
 /* A Figma reading drawn from another stored figma.json, walk or drawing code than today's (figmaInputs) is stale: why,
    or null. */
+// (a drawing whose lookup in the library file went unanswered drew with only what the snapshot keys: stale whatever moved)
+const unanswered = (was) => (was && was.lookup ? `its lookup in the library file went unanswered (${was.lookup})` : null);
 const drawnMoved = (was, today) => {
+  if (unanswered(was)) return unanswered(was);
   if (!today) return null;
   if (!was) return 'taken before its spec, walk and code were recorded';
   // (what it was drawn before was recorded is said so, never as a change, beside what did change)
@@ -763,7 +769,9 @@ const drawnMoved = (was, today) => {
    the store gives it, the draw settings) or the walk that read it moved: why, or null. A change to the compare, derive,
    geometry or the rest of the store is measured, never stale. */
 const drawingMoved = (was, today) => {
+  if (unanswered(was)) return unanswered(was);
   if (!today) return null;
+  if (was && was.drawing === undefined && was.drawingUnchecked) return `what it drew could not be computed when it was drawn (${was.drawingUnchecked})`;
   if (!was || was.drawing === undefined) return 'taken before its drawing was recorded';
   if (today.drawing === undefined) return `what it would draw today could not be computed (${today.drawingUnchecked || 'not said'})`;
   const changed = [['drawing', 'what it would draw'], ['walk', 'the walk']].filter(([k]) => was[k] !== today[k]).map(([, w]) => w);
@@ -783,7 +791,7 @@ export const unofferedRows = (contract, unoffered) => Object.entries(unoffered |
 // (a reading from before each value carried its cause holds bare values: stale, read again, never given a cause here)
 const causeless = (unoffered) => Object.values(unoffered || {}).some((vs) => vs.some((v) => !v || typeof v !== 'object' || !v.cause));
 
-export function measure(where, only = [], now = {}) {
+export function measure(where, only = [], now = {}, { legs: asked = null } = {}) {
   const home = where.projectDir;
   const readings = path.join(home, 'parity', 'from-code');
   const drawn = path.join(home, 'round-trip');
@@ -830,6 +838,21 @@ export function measure(where, only = [], now = {}) {
   const gaps = { library, specOf: specOfMain, settingsOf, tokens };
   // (what the Figma leg's compare reads of the store, read once and only where a reading kept its walked drawing)
   let figmaCtx = null;
+  // (and a walked drawing's compare kept between reports, under all it reads: the drawing, its contract, every
+  // contract (the mains), the stored snapshot, the read-back settings, the compare's code, the walk and the measuring
+  // rule's version; with no inputs of today's to key it by, compared every time)
+  let allContracts = null;
+  const comparedOnce = (folder, contract, walked, compare) => {
+    const f = now.figma && now.figma[folder];
+    if (!f || !f.store || !f.code) return compare();
+    allContracts ||= createHash('sha1').update(JSON.stringify(contracts(where))).digest('hex');
+    const key = createHash('sha1').update(JSON.stringify([createHash('sha1').update(walked).digest('hex'), hashOf(contract), allContracts, f.store, f.settings, f.code, f.walk, DEFINITION_VERSION])).digest('hex');
+    const file = path.join(figmaCacheDir(home), `${folder}.json`), kept = read(file);
+    if (kept && kept.key === key) return kept;
+    const r = compare();
+    try { fs.mkdirSync(path.dirname(file), { recursive: true }); const tmp = `${file}.${process.pid}`; fs.writeFileSync(tmp, JSON.stringify({ key, rt: { rows: r.rt.rows, combinations: r.rt.combinations, ...(r.rt.cut && { cut: r.rt.cut }) }, geo: r.geo })); fs.renameSync(tmp, file); } catch { /* not kept: compared again next time */ }
+    return r;
+  };
   // (the instances of components the library does not hold: drawn open, compared; left closed, their insides left to code)
   const foreignOf = (contract) => { if (!Object.keys(library).length) return { none: 'no library' }; const all = [contract.anatomy || {}, ...(contract.variants || []).map((v) => v.add || {})].flatMap((A) => Object.entries(A)), opened = foreignOpened(contract, library);
     const ids = new Set(all.filter(([, e]) => e && e.kind === 'instance' && !placedOf(library, e)).map(([id]) => id));
@@ -874,9 +897,11 @@ export function measure(where, only = [], now = {}) {
     // a reading that kept its walked drawing (to-figma --verify's `walked`) is held to the store and the compare as they
     // stand, now (heldInStore, the one compare --verify ran): stale only by what it would draw and the walk
     if (back && back.walked) {
+      // (a run that does not ask for the Figma leg, --mechanisms on the self leg, never compares it)
+      if (asked && !asked.includes('figma')) { legs.figma[folder] = { skipped: 'the Figma leg was not asked' }; continue; }
       const st = stale('figma', folder, contract, true);
       let r;
-      try { figmaCtx ||= storeContext(where, { mains, walkVersion: walkVersion() }); r = heldInStore(figmaCtx, folder, contract, unpackWalked(back.walked)); } catch (e) { legs.figma[folder] = { skipped: `its walked drawing could not be measured (${String(e.message).split('\n')[0]})` }; continue; }
+      try { r = comparedOnce(folder, contract, back.walked, () => { figmaCtx ||= storeContext(where, { mains, walkVersion: walkVersion() }); return heldInStore(figmaCtx, folder, contract, unpackWalked(back.walked)); }); } catch (e) { legs.figma[folder] = { skipped: `its walked drawing could not be measured (${String(e.message).split('\n')[0]})` }; continue; }
       // (no stored figma.json: its geometry not compared, never the same by what it lacks, and not stale by it)
       legs.figma[folder] = { rows: [...r.rt.rows, ...(r.geo || [])], untagged: true, combinations: r.rt.combinations, ...(r.rt.cut && { cut: r.rt.cut }), ...(st && { stale: st }), ...(!r.geo && { lacks: 'geometry' }) };
       continue;
@@ -1170,7 +1195,10 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       console.log(line);
       console.log(`${folder}: ${Object.entries(times).map(([k, x]) => `${k} ${x}s`).join(', ') || 'no times said'}`);
       // (and the run's one lookup, shared by every drawing in it)
-      noteTaken(where.projectDir, 'figma', folder, contract, false, { drawnFrom: from[folder], into });
+      // (a lookup in the library file that went unanswered is what it was drawn from, so the reading is stale by it;
+      // what the lookup did not find is kept beside it: to-figma's own lines)
+      const said = (k) => ((d.out.match(new RegExp(`^lookup ${k}: (.*)$`, 'm')) || [])[1]);
+      noteTaken(where.projectDir, 'figma', folder, contract, false, { drawnFrom: { ...from[folder], ...(said('unanswered') && { lookup: said('unanswered') }) }, into, unfound: said('unfound') });
       noteTimes(where.projectDir, 'figma', folder, { at: new Date().toISOString(), times: { ...times, ...(runLookup != null && { runLookup }) } });
     }
     if (retry && unanswered.length) draw(where, label, into, unanswered, { retry: false, run, looked, settings, runLookup });
@@ -1275,7 +1303,11 @@ const secondKey = (inputs, first) => createHash('sha1').update(`${inputs}\0${fir
 
 /* What a reading is read from today, for measure: the installed Chrome's major, read on its own so the browser leg is
    checked by it even where the self leg's inputs cannot be computed (said, then left out). */
-export async function todayOf(label, where, only = [], log = console.log) {
+/* `f` run with the generators' `guess:` lines left unsaid (projects.cjs saidOnce, to console.warn): hashing what a
+   reading is drawn from draws every component, and its guesses are the reading's to say, not the report's. */
+export const quietGuesses = async (f) => { const warn = console.warn; console.warn = (...a) => { if (!/^guess: /.test(String(a[0]))) warn(...a); }; try { return await f(); } finally { console.warn = warn; } };
+export const todayOf = (label, where, only = [], log = console.log) => quietGuesses(() => todayOfAll(label, where, only, log));
+async function todayOfAll(label, where, only, log) {
   const today = { chrome: chromeMajor() };
   try { today.browserReader = fromCodeReader(); } catch (e) { today.browserUnchecked = String(e.message).split('\n')[0]; log(`warning: the browser leg's reader not checked (${today.browserUnchecked}): every reading from code is said stale`); }
   // (each reading's drawing keyed into the file it was drawn into, as taken.json says)
@@ -1702,7 +1734,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       // (todayOf hashes every drawing: minutes, too slow for a ranking), so the run says so
       const old = staleContracts(w.paths.components, panel);
       if (old.length) console.log(`warning: ${p}: ${old.length} official contract(s) are not what their specs derive now: run ${rewriteHint(w.paths.components)}`);
-      const m = measure(w, panel);
+      const m = measure(w, panel, {}, { legs });
       // (every component asked, a reading skipped among them: one whose last read failed is not measured, and said so)
       for (const l of legs) asked += Object.keys(m.legs[l] || {}).length;
       for (const l of legs) for (const [c, x] of Object.entries(m.legs[l] || {})) if (x.rows && x.stale) stale.push(`${p}:${c}`); else if (x.rows) { by[`${p}:${c}${legs.length > 1 ? ` (${l})` : ''}`] = mechanismEntries(x); if (isSame(x)) same.push(`${p}:${c}`); if (isStrict(x)) strict.push(`${p}:${c}`); if (isSameApartFromForeign(x)) apart.push(`${p}:${c}`); if (isSameApartFromLibrary(x)) held.push(`${p}:${c}`); }

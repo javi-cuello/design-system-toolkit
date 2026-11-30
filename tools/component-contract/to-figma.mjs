@@ -2719,12 +2719,36 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
    token, with the draw settings. It holds the contract, the drawing's own code (pluginCode and the runtime it carries),
    the keys and values the store gives the drawing, the arrangement and the instances kept whole, so a reading is stale
    only when what a drawing would be has moved; the compare (roundTrip, derive of the read-back, geometry) and the store's
-   other fields are measured again at report time (eval.mjs measure). */
-export function drawingKey(c, where, o) {
+   other fields are measured again at report time (eval.mjs measure). The code that asks the library file and merges
+   what it answers into the keys (LOOKUP and what shapes its answer for a drawing, LOOKED_UP) is hashed by its source. */
+export const drawingKey = (c, where, o) => createHash('sha1').update(drawingSource(c, where, o)).digest('hex');
+/* The text drawingKey hashes: the draw settings, the plugin code, and the lookup's code (LOOKED_UP). */
+export function drawingSource(c, where, o) {
   const d = drawingOf(c, where, o);
   const code = pluginCode(c, d.keys, { before: BEFORE(d.pageName, 0), after: AFTER(d.p.name), failed: FAILED, ...d.opts });
-  return createHash('sha1').update(JSON.stringify(o.settings)).update('\0').update(code).digest('hex');
+  return [JSON.stringify(o.settings), code, LOOKED_UP()].join('\0');
 }
+/* What a drawing's keys are given from the library file, merged into those the store gave (drawingOf): its styles,
+   colour styles, icons, the icon container, variables, sets and the swaps no stored instance keys. `keys` changed in
+   place and returned. */
+export function mergeFound(keys, found) {
+  Object.assign(keys.styles, found.styles); Object.assign(keys.fillStyles, found.fillStyles || {}); keys.icons = found.icons; keys.iconContainer = found.iconContainer;
+  Object.assign(keys.vars, found.vars); keys.sets = found.sets;
+  for (const [n, k] of Object.entries(found.swaps || {})) keys.variants[n] ||= { [n]: k };
+  return keys;
+}
+/* The names a drawing wanted from the library file (`missing`, storeKeys) its answer did not hold: [`<list> <name>`].
+   A run's walk stops once it holds the icon container, every style and every icon (keptFor), so a set is unfound there
+   where the library has it too; and a name the library lacks is never found: recorded, not a failed lookup. */
+export function unfoundOf(missing, found) {
+  const has = (o, n) => !!(o && o[n]);
+  return [...['styles', 'fillStyles', 'icons', 'vars'].flatMap((k) => (missing[k] || []).filter((n) => !has(found[k], n)).map((n) => `${k} ${n}`)),
+    ...(missing.components || []).filter((n) => !has(found.sets, n)).map((n) => `components ${n}`),
+    ...(missing.swaps || []).filter((t) => !Object.keys(found.swaps || {}).some((n) => n === t || n.endsWith('/' + t))).map((n) => `swaps ${n}`),
+    ...(missing.container && !found.iconContainer ? [`container ${missing.container}`] : [])];
+}
+/* The source of the code that asks the library file and shapes its answer into a drawing's keys, for drawingKey. */
+const LOOKED_UP = () => [LOOKUP, styleIdsOf, keptFor, covers, lookupWants, mergeFound].map(String).join('\0') + JSON.stringify(LISTS);
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
   // a refused call (a file to reopen, a service gone) is its message, not a stack trace
@@ -2853,7 +2877,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const prepared = drawingOf(c, where, { settings, into, folder, mains: mainsOf, tokenFile, index });
   const { keys, missing } = prepared;
   const tl = Date.now();
-  const notOpen = [];
+  const notOpen = [], unfound = [];
   // the run's one lookup, where it was made for everything this drawing wants (covers); else this drawing's own
   let shared = null;
   if (lookedFile) { try { shared = JSON.parse(fs.readFileSync(lookedFile, 'utf8')); } catch { /* none: looked up here */ } }
@@ -2861,7 +2885,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (libKey) {
     // the rest where the library uses them, in the library file itself, which must be open with the Desktop Bridge
     const found = once ? keptFor(shared.found, missing) : await exec(lookupCode(missing), libKey, 60000).catch((e) => { notOpen.push(`the library file (${libKey}) is not open with the Desktop Bridge, so only what the snapshot names was found: ${e.message.split('\n')[0]}`); return null; });
-    if (found) { Object.assign(keys.styles, found.styles); Object.assign(keys.fillStyles, found.fillStyles || {}); keys.icons = found.icons; keys.iconContainer = found.iconContainer; Object.assign(keys.vars, found.vars); keys.sets = found.sets; for (const [n, k] of Object.entries(found.swaps || {})) keys.variants[n] ||= { [n]: k }; }
+    if (found) { mergeFound(keys, found); unfound.push(...unfoundOf(missing, found)); }
   }
   // a variable the library hides from publishing cannot be imported here: its name, said with why it is not bound
   const hidden = new Set(Object.values(tokenFile.collections || {}).flatMap((col) => col.hidden || []));
@@ -2908,6 +2932,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(1);
   });
   for (const x of [...notOpen, ...notes]) console.log(`note: ${x}`);
+  // (and as lines eval.mjs draw records with the reading: a lookup unanswered makes it stale, what it did not find is
+  // kept beside it)
+  if (notOpen.length) console.log(`lookup unanswered: ${notOpen.join('; ')}`);
+  if (unfound.length) console.log(`lookup unfound: ${unfound.join(', ')}`);
   if (target) {
     const ch = res.changed;
     console.log(`${p.name} updated in place (${res.set}): ${ch.kept} variant(s) kept, ${ch.added} added, ${ch.removed} removed${res.orphaned ? ` (${res.orphaned} instance(s) in this file used a removed one)` : ''}, ${ch.layers} change(s) to layers; props ${res.props.map((k) => bareProp(k)).join(', ')}; ${res.missing.length ? `not bound or not changed: ${res.missing.join(', ')}` : 'every value bound'}; in ${Math.round(ms / 1000)}s`);

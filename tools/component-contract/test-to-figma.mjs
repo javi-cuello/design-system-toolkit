@@ -1866,5 +1866,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   fs.writeFileSync(path.join(home, 'components', 'pill', 'figma.json'), JSON.stringify(spec('Pill', 33)));
   fs.writeFileSync(path.join(home, 'components', 'tag', 'figma.json'), JSON.stringify(spec('Tag', 46)));
   ok('drawingKey: not with a figma.json it draws nothing from (a one-variant set\'s width, another component\'s)', key() === k0);
+  // what shapes a drawing outside its plugin code: the library file's lookup and the merge of its answer into the keys
+  const { drawingSource, mergeFound, unfoundOf, LOOKUP, keptFor, covers, lookupWants } = await import('./to-figma.mjs');
+  const src = quiet(() => drawingSource(tag, where, { settings: S, into: 'F', folder: 'tag', mains, tokenFile: JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')), index: {} }));
+  ok('drawingKey: hashes the source of the lookup and of what merges its answer into the keys', [LOOKUP, styleIdsOf, keptFor, covers, lookupWants, mergeFound].every((f) => src.includes(String(f))));
+  const merged = mergeFound({ styles: { a: 1 }, fillStyles: {}, vars: { v: 1 }, variants: { Star: { Star: 'k0' } }, icons: {} }, { styles: { b: 2 }, fillStyles: { f: 3 }, icons: { i: 4 }, iconContainer: 'C', vars: { w: 5 }, sets: { S: 6 }, swaps: { 'Icons/Star': 'k1', 'Icons/Moon': 'k2' } });
+  ok('mergeFound: the library file\'s answer merged over what the store gave, as the run path merged it',
+    JSON.stringify(merged) === JSON.stringify({ styles: { a: 1, b: 2 }, fillStyles: { f: 3 }, vars: { v: 1, w: 5 }, variants: { Star: { Star: 'k0' }, 'Icons/Star': { 'Icons/Star': 'k1' }, 'Icons/Moon': { 'Icons/Moon': 'k2' } }, icons: { i: 4 }, iconContainer: 'C', sets: { S: 6 } }), merged);
+  ok('unfoundOf: each name the drawing wanted that the answer does not hold, by list',
+    JSON.stringify(unfoundOf({ styles: ['a', 'b'], fillStyles: [], icons: ['i'], vars: ['v'], components: ['S', 'T'], swaps: ['Star', 'Sun'], container: 'C' }, { styles: { a: 1 }, icons: {}, vars: { v: 1 }, sets: { S: 1 }, swaps: { 'Icons/Star': 1 }, iconContainer: null }))
+      === JSON.stringify(['styles b', 'icons i', 'components T', 'swaps Sun', 'container C']));
   fs.rmSync(home, { recursive: true, force: true }); }
 console.log(`${n}/${n} passed`);
