@@ -2426,10 +2426,10 @@ const SIZED = ['fontSize', 'fontFamily', 'fontStyle'];
    the reading itself, before derive drops what it does not keep, held to the stored figma.json (`snap`) layer by layer
    (geometry.mjs), against the fields the library's snapshot records anywhere (`known`), an instance's unrecorded layers
    its main's in the store where the other side recorded them (`mainOf`, geometry's mainsIn). */
-export function heldToLibrary(held, comp, snap, { names, deriveOptions, mains, known, mainOf = null }) {
+export function heldToLibrary(held, comp, snap, { names, deriveOptions, mains, known, mainOf = null, libraryRelease }) {
   const walked = walkedAs(comp, known);
   const now = req('./derive.cjs').derive(req('../snapshot/spec.cjs').compact(walked), names, deriveOptions);
-  return { rt: roundTrip(held, now, { mains }), geo: snap ? geometry(snap, walked, { known, mainOf }) : null };
+  return { rt: roundTrip(held, now, { mains }), geo: snap ? geometry(snap, walked, { known, mainOf, libraryRelease }) : null };
 }
 export function walkedAs(comp, known) {
   if (!known) return comp;
@@ -2549,14 +2549,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         let snap = null; try { snap = JSON.parse(fs.readFileSync(path.join(where.paths.components, folder, 'figma.json'), 'utf8')); } catch { /* none stored: the walk as read */ }
         // what the stored snapshot records, by the store's version gate, read once for both: what the live read keeps, and
         // which fields the geometry holds it to
-        const { knownOf, mainsIn } = await import('./geometry.mjs');
+        const { knownOf, mainsIn, releaseOf } = await import('./geometry.mjs');
         const specs = Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }).map((x) => [x.folder, x.spec]));
         // (per file: the release that recorded this component's own file, over every spec that file recorded)
         const known = snap && knownOf(JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')), { ...specs, [folder]: compact(snap) }, (walk.match(/const VERSION = '([^']+)'/) || [])[1], { file: (index[folder] || {}).file, fileOf: (k) => (index[k] || {}).file });
         // derived under the library's own settings (its stateAxis, pointerStates), as its contract was, never the file
         // drawn into's; the library's components by name, as eval.mjs compares with them: the same rules on every leg
         const { contracts } = await import('./official.mjs');
-        const { rt, geo } = heldToLibrary(held, comp, snap, { names: Object.values(index).map((x) => x.name), deriveOptions: contractRouter.deriveOptionsFor(where.paths.components)(folder), mains: req('./derive.cjs').byComponentName(contracts(where).map(({ contract }) => contract)), known, mainOf: mainsIn(specs) });
+        const { rt, geo } = heldToLibrary(held, comp, snap, { names: Object.values(index).map((x) => x.name), deriveOptions: contractRouter.deriveOptionsFor(where.paths.components)(folder), mains: req('./derive.cjs').byComponentName(contracts(where).map(({ contract }) => contract)), known, mainOf: mainsIn(specs), libraryRelease: releaseOf(JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')), (index[folder] || {}).file) });
         back = rt.rows.length + (geo ? geo.length : 0);
         const rtOut = path.join(path.dirname(report), `${path.basename(report, '.json')}.roundtrip.json`);
         const body = JSON.stringify({ component: p.name, combinations: rt.combinations, ...(rt.invalid && { invalid: rt.invalid }), ...(rt.cut && { cut: rt.cut }), rows: rt.rows, ...(geo && { geometry: geo }) }, null, 2) + '\n';

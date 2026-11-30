@@ -50,8 +50,9 @@ export const knownOf = (tokens, specs, walkVersion, { file = null, fileOf = null
   return knownFor({ tokens: t, specs: s }, { tokens: { _meta: { plugin: walkVersion } } });
 };
 
-/* The walk records an instance's layers only where something inside it is overridden (code.js: an override of its
-   props, name or visibility aside); else the instance is its main component's layers, unrecorded. Two files override
+/* The walk records an instance's layers only where something inside it is overridden (code.js: since snapshot 0.101.0
+   an override of the instance's own props, name or visibility aside; before it, of those on any layer inside it too);
+   else the instance is its main component's layers, unrecorded. Two files override
    differently for one drawing (a library's fill style set again to its own value, a lock, a prototype reaction), so
    one side's instance came with its layers and the other's without, and every layer read as missing (2026-11-30: 2,146
    rows in 29 components of three libraries). Where one side recorded an instance's layers and the other did not, the
@@ -60,16 +61,27 @@ export const knownOf = (tokens, specs, walkVersion, { file = null, fileOf = null
 // (the main's layers as the walk reads them inside an instance: no vector's paths and no place among hidden siblings,
 // which it records only outside one, code.js walk's inInstance)
 const asInside = (n) => { const { paths: _p, index: _i, ...rest } = n; return rest.children ? { ...rest, children: rest.children.map(asInside) } : rest; };
-export function openInsides(x, y, mainOf) {
+// (a side walked before 0.101.0, `older`, recorded no layers for an instance whose overrides were only of props, names
+// or visibility, on any of its layers: where the other side's were only those, the older side's layers are unknown, not
+// its main's, and neither side's are compared there, as knownOf leaves out a field an older release never recorded)
+export const OWN_ONLY = new Set(['componentProperties', 'name', 'visible']);
+const onlyOwn = (n) => Array.isArray(n.overrides) && n.overrides.length > 0 && n.overrides.every((o) => String(o).split(',').every((f) => OWN_ONLY.has(f)));
+export function openInsides(x, y, mainOf, older = { x: false, y: false }) {
   const fill = (n) => { const m = mainOf(n); if (m && Array.isArray(m.children)) n.children = m.children.map(asInside); };
   if (x.type === 'INSTANCE' && y.type === 'INSTANCE') {
-    if (Array.isArray(x.children) && !Array.isArray(y.children)) fill(y);
-    else if (Array.isArray(y.children) && !Array.isArray(x.children)) fill(x);
+    const bare = Array.isArray(x.children) && !Array.isArray(y.children) ? ['y', y, x] : Array.isArray(y.children) && !Array.isArray(x.children) ? ['x', x, y] : null;
+    if (bare && older[bare[0]] && onlyOwn(bare[2])) { delete x.children; delete y.children; return; }
+    if (bare) fill(bare[1]);
   }
   const named = (n) => { const seen = new Map(); return new Map((n.children || []).map((c) => { const k = seen.get(c.name) || 0; seen.set(c.name, k + 1); return [`${c.name}#${k}`, c]; })); };
   const ys = named(y);
-  for (const [k, c] of named(x)) if (ys.has(k)) openInsides(c, ys.get(k), mainOf);
+  for (const [k, c] of named(x)) if (ys.has(k)) openInsides(c, ys.get(k), mainOf, older);
 }
+/* Whether a release (`0.100.5`) is below another; none (a snapshot from before releases were recorded) is below any. */
+export const below = (v, than) => { if (!v) return true; const a = String(v).split('.').map(Number), b = String(than).split('.').map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0); return false; };
+/* The release that walked a library file, as its tokens record it (knownOf's own reading): the file's, else the whole
+   snapshot's. */
+export const releaseOf = (tokens, file = null) => { const m = (tokens && tokens._meta) || {}; const own = file && m.sources && m.sources[file]; return (own ? own.plugin : m.plugin) || null; };
 
 /* An instance's main as a store holds it (`specs`: { folder: spec }, compact or full): the component of its key, else
    of its name (the walk's `Set / Variant`, a page's prefix on the set's name allowed; two of the longest such name, one
@@ -121,10 +133,12 @@ export function mainsIn(specs) {
 
 /* library, drawn: specs as figma.json holds them (compact or full). known: the fields the library's snapshot recorded
    anywhere (knownOf), so one an older plugin never recorded is not a row; null, every field. mainOf: an instance's main
-   (mainsIn), so one side's unrecorded layers are its main's where the other side recorded them (openInsides). */
+   (mainsIn), so one side's unrecorded layers are its main's where the other side recorded them (openInsides).
+   libraryRelease: the release that walked the library (releaseOf), so what an older walk never recorded is not read as
+   absent; unsaid, the walk's own (the drawing is always walked by today's). */
 /* The set layouts the drawing repeats (to-figma placeVariants, which, sent to the plugin as text, cannot import this). */
 export const DRAWN_LAYOUTS = ['HORIZONTAL', 'VERTICAL'];
-export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, mainOf = null } = {}) {
+export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, mainOf = null, libraryRelease } = {}) {
   const rows = [];
   const row = (at, l, d, why) => rows.push({ at, library: l ?? null, drawn: d ?? null, ...(why && { why }) });
   // (a loose vector the walk recorded an outline for and no paths, past its cap: the drawing had only its box to draw)
@@ -146,7 +160,8 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
   const lv = copy(resolve(library).variants || []), dv = copy(resolve(drawn).variants || []);
   // (by their axes, as every reader pairs them: spec.cjs pairVariants)
   const { pairs, extra } = pairVariants(lv, dv);
-  if (mainOf) for (const [a, b] of pairs) if (b) openInsides(a, b, mainOf);
+  const older = { x: libraryRelease !== undefined && below(libraryRelease, '0.101.0'), y: false };
+  if (mainOf) for (const [a, b] of pairs) if (b) openInsides(a, b, mainOf, older);
   for (const [a, b] of pairs) {
     const vk = seg(variantKey(a.name) || a.name);
     if (!b) { row(vk, { kind: 'variant' }, null); continue; }

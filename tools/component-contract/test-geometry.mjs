@@ -2,7 +2,7 @@
 // geometry.mjs: the drawn set's reading held to the library's stored one, per variant and per layer path. A made-up
 // reading with one change seeded per kind gives exactly its row; identical readings give none; a reading is read the
 // same twice; the walk's rounding is no difference, one step past it is.
-import { geometry, TOLERANCE, knownOf, mainsIn } from './geometry.mjs';
+import { geometry, TOLERANCE, knownOf, mainsIn, below } from './geometry.mjs';
 import { mechanisms } from './eval.mjs';
 import { createRequire } from 'node:module';
 
@@ -190,5 +190,18 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const twin = { ...main, key: 'kz' };
   ok('a name two files hold, with no key that tells them apart, is no main', mainsIn({ a: main, b: twin })({ instanceOf: '_Close / Size=lg', props: on }) === null
     && mainsIn({ a: main, b: twin })({ instanceOf: '_Close / Size=lg', instanceOfKey: 'kz', props: on }) !== null); }
+// a library walked before 0.101.0 recorded no layers for an instance whose only overrides were of props, names or
+// visibility on its layers; today's walk of the drawing records them: the library's layers there are unknown, not its
+// main's (a hidden layer read as one only the library has), and neither side's are compared
+{ const main = { name: '_Row', key: 'kr', variants: [{ name: 'Size=md', type: 'COMPONENT', w: 60, h: 20, children: [{ name: 'Icon', type: 'FRAME', w: 16, h: 16, x: 0, y: 2 }, { name: 'Text', type: 'TEXT', w: 40, h: 20, x: 20, y: 0, text: 'Row' }] }] };
+  const inst = (overrides, kids) => ({ name: 'R', type: 'INSTANCE', w: 60, h: 20, instanceOf: '_Row / Size=md', instanceOfKey: 'kr', props: {}, ...(kids && { overrides, children: kids }) });
+  const set = (i) => ({ name: 'List', variants: [{ name: 'Size=md', type: 'COMPONENT', w: 60, h: 20, children: [i] }] });
+  const mainOf = mainsIn({ r: main });
+  const hidden = set(inst(['visible'], [{ name: 'Text', type: 'TEXT', w: 40, h: 20, x: 20, y: 0, text: 'Row' }])), lib = set(inst(null, null));
+  ok('a library walked before 0.101.0, the drawing\'s insides recorded only for a hidden layer: unknown there, no row', geometry(lib, hidden, { mainOf, libraryRelease: '0.100.5' }).length === 0, geometry(lib, hidden, { mainOf, libraryRelease: '0.100.5' }));
+  ok('…walked by 0.101.0 on, the hidden layer is a difference', geometry(lib, hidden, { mainOf, libraryRelease: '0.101.0' }).some((r) => r.at.endsWith('/Icon') && r.drawn === null));
+  const recoloured = set(inst(['fills'], [{ name: 'Icon', type: 'FRAME', w: 16, h: 16, x: 0, y: 2, fills: ['Brand'] }, { name: 'Text', type: 'TEXT', w: 40, h: 20, x: 20, y: 0, text: 'Row' }]));
+  ok('…and an override any release records is held to the main on an older library too', geometry(lib, recoloured, { mainOf, libraryRelease: '0.100.5' }).some((r) => r.at.endsWith('/Icon.fills')));
+  ok('below: by number, none below any', below('0.100.5', '0.101.0') && !below('0.101.0', '0.101.0') && !below('0.102.0', '0.101.0') && below(null, '0.101.0') && below('0.9.9', '0.10.0')); }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);
