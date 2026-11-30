@@ -39,10 +39,10 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
 // back passes (one whose insides are another library's can fail alone), run as Figma runs it
 {
   const { IN_FILE } = await import('./probe.mjs');
-  const inst = (remote, reads) => ({ children: [].concat(reads).map((id) => typeof id === 'string' ? { id } : id), getMainComponentAsync: async () => ({ remote }) });
+  const inst = (remote, reads, key) => ({ children: [].concat(reads).map((id) => typeof id === 'string' ? { id } : id), getMainComponentAsync: async () => ({ remote, key }) });
   const errors = { throws: 'Unable to establish connection to Figma', other: 'node does not exist', near: 'No connection to Figma' };
   const run2 = async (own, insts, importThrows = null) => {
-    const figma = { currentPage: { findAllWithCriteria: () => insts }, getNodeByIdAsync: async (id) => { if (errors[id]) throw new Error(errors[id]); return id === 'ok' ? {} : null; }, loadFontAsync: async () => {}, importComponentByKeyAsync: async () => { if (importThrows) throw new Error(importThrows); } };
+    const figma = { currentPage: { findAllWithCriteria: () => insts }, getNodeByIdAsync: async (id) => { if (errors[id]) throw new Error(errors[id]); return id === 'ok' ? {} : null; }, loadFontAsync: async () => {}, importComponentByKeyAsync: async (key) => { const t = typeof importThrows === 'function' ? importThrows(key) : importThrows; if (t) throw new Error(t); } };
     return new (async () => {}).constructor('figma', (own ? 'const OWN = true;\n' : '') + IN_FILE)(figma);
   };
   const runIn = async (own, insts) => (await run2(own, insts)).instances;
@@ -57,6 +57,15 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
   assert.deepEqual(await runIn(false, [inst(false, 'near')]), { error: errors.near }, 'only Figma\'s own connection error is excused');
   assert.equal(await runIn(false, [inst(false, [{ id: 'throws', type: 'INSTANCE' }, { id: 'ok', type: 'TEXT' }])]), 'ok', 'the first child that is not an instance is the one read');
   assert.deepEqual((await run2(false, [inst(true, 'ok')], errors.throws)).library, { unreachable: errors.throws }, 'an import that cannot reach Figma\'s servers is unreachable');
+  assert.equal(await runIn(false, [inst(false, 'gone'), inst(false, 'other')]), 'gone', 'a null read and another throw: mode 5');
+  // in the own file, a main lookup Figma's servers do not answer is met like a read that met them
+  const lookupFails = { children: [{ id: 'ok' }], getMainComponentAsync: async () => { throw new Error(errors.throws); } };
+  assert.equal(await runIn(true, [lookupFails, inst(false, 'ok')]), 'ok', 'an unanswered lookup is passed over, a later own instance read');
+  assert.deepEqual(await runIn(true, [lookupFails]), { unreachable: errors.throws }, 'only unanswered lookups: unreachable');
+  // the library step: an unreachable import beside a refused one still fails; one followed by a success is the time
+  const byKey = { a: errors.throws, b: 'component not published' };
+  assert.match((await run2(false, [inst(true, 'ok', 'a'), inst(true, 'ok', 'b')], (k) => byKey[k])).library.error || '', /none imported: component not published/, 'an unreachable import beside a refused one still fails');
+  assert.equal(typeof (await run2(false, [inst(true, 'ok', 'a'), inst(true, 'ok', 'c')], (k) => byKey[k])).library, 'number', 'an unreachable import then one that imports: the time');
 }
 // the probe's reading: unreachable insides and imports are skips, never mode 5 or a failure
 {
@@ -70,4 +79,4 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
 { const { IN_FILE } = await import('./probe.mjs'); const AsyncFunction = (async () => {}).constructor; assert.doesNotThrow(() => new AsyncFunction('const OWN = true;\n' + IN_FILE), 'the in-file code parses'); }
 // bin/audit probes through the trivial call only: it draws nothing and imports nothing, so the in-file checks are not run
 assert.deepEqual((await probe('lib', 'F', world({ inFile: new Error('never asked') }), { through: 'answers' })).map((x) => x.check), ['service', 'port', 'connected', 'answers'], 'through answers stops after the trivial call');
-console.log('probe: 31 passed');
+console.log('probe: 36 passed');

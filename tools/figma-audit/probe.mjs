@@ -9,9 +9,11 @@
  *   connected  the file's Desktop Bridge is connected to it (a file switch or another plugin dropped it: mode 1)
  *   answers    a trivial call comes back (a call that hangs with the file connected: mode 1, the plugin stalled)
  *   instances  a layer inside an instance can be read by its id (after hours the plugin degrades and they "do not
- *              exist" on every call: mode 5, restart the plugin; figma_reload_plugin does not fix it)
+ *              exist" on every call: mode 5, restart the plugin; figma_reload_plugin does not fix it; reads that
+ *              only met "Unable to establish connection to Figma", Figma's servers not answering for another
+ *              library's insides, are a skip, never mode 5)
  *   library    a font loads and a library component imports (both hang in a file whose library API stalled: mode 3,
- *              reopen the plugin in that file)
+ *              reopen the plugin in that file; an import that only met that connection error is a skip)
  *
  * A payload bug (mode 2) is what is left when every check passes and one script still fails. A check with nothing to
  * check on the file's current page (no instance, no library instance) is said as skipped, never as passed.
@@ -52,7 +54,8 @@ await step('instances', async () => {
   for (const n of insts.slice(0, 200)) {
     if (tried >= 3) break;
     if (!n.children || !n.children.length) continue;
-    if (own) { const m = await n.getMainComponentAsync(); if (!m || m.remote) continue; }
+    // (a lookup Figma's servers do not answer is met like a read that met them: noted, and the next instance tried)
+    if (own) { let m; try { m = await n.getMainComponentAsync(); } catch (e) { const msg = String(e && e.message || e); if (!offline.test(msg)) throw e; unreached = unreached || msg; continue; } if (!m || m.remote) continue; }
     tried++;
     const c = n.children.find((k) => k.type !== 'INSTANCE') || n.children[0];
     try { if (await figma.getNodeByIdAsync(c.id)) return 'ok'; gone = true; } catch (e) { const msg = String(e && e.message || e); if (offline.test(msg)) unreached = unreached || msg; else threw = threw || msg; }
@@ -111,7 +114,8 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + IN_FILE, 40000), 45000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
   const err = (x) => x && typeof x === 'object' && x.error;
   // insides that only failed to come from Figma's servers say nothing of the plugin, so they warn and the draw goes on:
-  // the draw takes its components from the file itself
+  // the draw takes its components from the file itself, and a connection to Figma's servers that drops mid-draw is
+  // waited out and drawn again by the draw's own retry (component-contract/eval.mjs draw(): "Unable to establish connection")
   if (r.instances && r.instances.unreachable) say('instances', true, `not checked: Figma's servers could not be reached for the insides of this page's instances (${r.instances.unreachable}); this is not the degraded plugin`, true);
   else if (err(r.instances)) { say('instances', false, `mode 5?: reading a layer inside an instance threw (${r.instances.error}): if it says the node does not exist, restart the plugin`); return out; }
   else if (!say('instances', r.instances !== 'gone', r.instances === 'gone' ? 'mode 5: a layer inside an instance does not exist by its id: the plugin has degraded; restart it (reloading does not fix it)' : r.instances === 'ok' ? 'a layer inside an instance reads back' : `not checked: ${r.instances}`, r.instances !== 'ok' && r.instances !== 'gone')) return out;
