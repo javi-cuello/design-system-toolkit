@@ -1364,6 +1364,8 @@ export async function startService({ sweepList = null, log = null, ports = Array
   sweepScratch(tmp, sweepList || (await import('../figma-audit/services.mjs')).running);
   const scratch = fs.mkdtempSync(path.join(tmp, 'eval-draw-bridge-')), auditDir = path.join(scratch, 'audit');
   fs.mkdirSync(auditDir);
+  // (whose run it is: a sweep by another run leaves it while this one lives)
+  fs.writeFileSync(path.join(scratch, 'run.pid'), String(process.pid));
   const tidy = () => fs.rmSync(scratch, { recursive: true, force: true });
   process.on('exit', tidy);
   const done = () => { process.off('exit', tidy); tidy(); };
@@ -1406,36 +1408,49 @@ export async function startService({ sweepList = null, log = null, ports = Array
   throw new Error(`${lost.length ? `${lost.join('; ')}; ` : ''}no other port of ${ports[0]}–${ports.at(-1)} is free and unclaimed (a console MCP per Claude session, a service per project): close a session that holds one${log ? ` (the service's log: ${log})` : ''}`);
 }
 
-/* The run's scratch folders (`<temp>/eval-draw-bridge-*`) no running service serves from, removed: a run killed before its
-   service could tidy left one. list() → the running services ({ data }). */
-export function sweepScratch(tmp, list) {
+/* The run's scratch folders (`<temp>/eval-draw-bridge-*`) an earlier run left, removed as the next starts. Only what is
+   plainly such a folder and plainly left: a real directory (never a symlink, whose target a removal would reach), owned
+   by this user, older than `minAge` (one made a moment ago may not be in the process list yet), whose run's pid marker
+   (`run.pid`) names no live process, and that no running service serves from. The name in `tmp` is removed, never a
+   resolved path, and a removal that fails is passed over: a sweep never fails a run. list() → the running services
+   ({ data }); `now`, `alive` and `rm` are the tests'. */
+export function sweepScratch(tmp, list, { minAge = 60000, now = Date.now(), alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }, rm = fs.rmSync } = {}) {
   let names = [];
   try { names = fs.readdirSync(tmp).filter((n) => /^eval-draw-bridge-/.test(n)); } catch { return; }
   if (!names.length) return;
   let used = [];
   try { used = list().map((x) => { try { return fs.realpathSync(x.data); } catch { return x.data; } }); } catch { return; }
+  const uid = typeof process.getuid === 'function' ? process.getuid() : null;
   for (const n of names) {
-    let real; try { real = fs.realpathSync(path.join(tmp, n)); } catch { continue; }
-    if (!used.some((d) => d === real || d.startsWith(real + path.sep))) fs.rmSync(real, { recursive: true, force: true });
+    const at = path.join(tmp, n);
+    let st; try { st = fs.lstatSync(at); } catch { continue; }
+    if (!st.isDirectory() || st.isSymbolicLink() || (uid != null && st.uid !== uid) || now - st.mtimeMs < minAge) continue;
+    let pid = null; try { pid = Number(fs.readFileSync(path.join(at, 'run.pid'), 'utf8').trim()) || null; } catch { /* no marker */ }
+    if (pid && alive(pid)) continue;
+    let real = at; try { real = fs.realpathSync(at); } catch { /* as named */ }
+    if (used.some((d) => d === real || d.startsWith(real + path.sep))) continue;
+    try { rm(at, { recursive: true, force: true }); } catch { /* left for the next sweep */ }
   }
 }
 
-/* A step of --projects … --draw, run without blocking (drawAll awaits it): the signal handlers stay live while a draw
-   runs, and `current` is the step running, for them to stop. */
+/* A step of --projects … --draw, run without blocking (drawAll awaits it), so the signal handlers stay live while a
+   draw runs. Each step leads a process group of its own (detached), and kill() signals the group: a step's own
+   children (to-figma, run by execFileSync) are stopped with it, never left drawing with the lock let go. */
 export const asyncStepRunner = (fd, spawn = spawnChild) => {
   const r = (args, env = null) => new Promise((ok) => {
-    const c = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { cwd: path.resolve(HERE, '../..'), stdio: ['ignore', fd ?? 'inherit', fd ?? 'inherit'], ...(env && { env: { ...process.env, ...env } }) });
+    const c = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { cwd: path.resolve(HERE, '../..'), stdio: ['ignore', fd ?? 'inherit', fd ?? 'inherit'], detached: true, ...(env && { env: { ...process.env, ...env } }) });
     r.current = c;
     c.on('exit', (code) => { r.current = null; ok(code ?? 2); });
     c.on('error', () => { r.current = null; ok(2); });
   });
+  r.kill = (sig = 'SIGTERM') => { const c = r.current; if (!c) return; try { process.kill(-c.pid, sig); } catch { try { c.kill(sig); } catch { /* gone */ } } };
   return r;
 };
 
 /* SIGINT, SIGTERM and SIGHUP end the run through process.exit, so its exit handlers stop the service and remove its
    folder (without a handler a signal ends node with no 'exit'), the step running stopped first. */
 export function exitOnSignals(run = null, proc = process) {
-  for (const [sig, n] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]]) proc.on(sig, () => { try { if (run && run.current) run.current.kill('SIGTERM'); } catch { /* gone */ } proc.exit(128 + n); });
+  for (const [sig, n] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]]) proc.on(sig, () => { try { if (run && run.kill) run.kill('SIGTERM'); else if (run && run.current) run.current.kill('SIGTERM'); } catch { /* gone */ } proc.exit(128 + n); });
 }
 
 /* The ports a run's service must not take: every registered project's, under this run's projects root and the default

@@ -601,11 +601,13 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   const { freePort } = await import('../shared/free-port.mjs');
   const { spawn } = await import('node:child_process');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-orphan-'));
+  // (a TMPDIR of the test's own: the run's sweep there touches nothing of the machine's, review of 33815cfff)
+  const ownTmp = path.join(dir, 'tmp'); fs.mkdirSync(ownTmp);
   const evalUrl = JSON.stringify(new URL('./eval.mjs', import.meta.url).href);
   for (const [sig, handlers] of [['SIGKILL', false], ['SIGTERM', true]]) {
     const script = path.join(dir, `run-${sig}.mjs`);
     fs.writeFileSync(script, `const { startService, exitOnSignals } = await import(${evalUrl});\n${handlers ? 'exitOnSignals();\n' : ''}const s = await startService({ ports: [${await freePort()}] });\nconsole.log('port ' + s.port + ' data ' + s.data);\nsetInterval(() => {}, 1000);\n`);
-    const run = spawn(process.execPath, [script], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, FIGMA_AUDIT_TEST_PORT: '1', ANTHROPIC_API_KEY: '', TOOLKIT_PROJECTS_ROOT: path.join(dir, 'none') } }); // projects-path: none
+    const run = spawn(process.execPath, [script], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, TMPDIR: ownTmp, FIGMA_AUDIT_TEST_PORT: '1', ANTHROPIC_API_KEY: '', TOOLKIT_PROJECTS_ROOT: path.join(dir, 'none') } }); // projects-path: none
     let text = '';
     run.stdout.on('data', (d) => { text += d; });
     for (let i = 0; i < 300 && !/port \d+ data \S+/.test(text); i++) await new Promise((r) => setTimeout(r, 100));
@@ -619,14 +621,57 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   }
   fs.rmSync(dir, { recursive: true, force: true });
 }
+// (review of 33815cfff) a step of --projects … --draw: run without blocking, its environment the caller's and the run's,
+// an exit with no code or a spawn error a failure (2), and a signal to the run stops the step's whole process group, so
+// a child the step ran (to-figma, by execFileSync) is never left drawing
+{
+  const { asyncStepRunner, exitOnSignals } = await import('./eval.mjs');
+  const { EventEmitter } = await import('node:events');
+  let seen = null;
+  const fake = (how) => (cmd, args, o) => { seen = o; const c = new EventEmitter(); c.pid = 999999; setImmediate(() => (how === 'error' ? c.emit('error', new Error('ENOENT')) : c.emit('exit', how, how == null ? 'SIGKILL' : null))); return c; };
+  const rc0 = await asyncStepRunner(null, fake(0))(['--project', 'p'], { TOOLKIT_BRIDGE_PORT: '9229' });
+  ok('asyncStepRunner: the step\'s environment is the caller\'s and the run\'s, in a process group of its own', rc0 === 0 && seen.env.TOOLKIT_BRIDGE_PORT === '9229' && seen.env.PATH === process.env.PATH && seen.detached === true);
+  ok('asyncStepRunner: an exit with no code (a signal) is 2, and so is a step that could not start', (await asyncStepRunner(null, fake(null))(['x'])) === 2 && (await asyncStepRunner(null, fake('error'))(['x'])) === 2);
+  const { spawn: real } = await import('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-step-group-'));
+  const gpid = path.join(dir, 'grandchild.pid'), step = path.join(dir, 'step.mjs');
+  // the step: a child of its own that runs on (as to-figma under execFileSync), its pid written down
+  fs.writeFileSync(step, `import { spawn } from 'node:child_process'; import fs from 'node:fs';\nconst g = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });\nfs.writeFileSync(${JSON.stringify(gpid)}, String(g.pid));\nsetInterval(() => {}, 1000);\n`);
+  const r = asyncStepRunner(null, (cmd, args, o) => real(process.execPath, [step], o));
+  const done = r(['--project', 'p']);
+  for (let i = 0; i < 100 && !fs.existsSync(gpid); i++) await new Promise((ok) => setTimeout(ok, 50));
+  const g = Number(fs.readFileSync(gpid, 'utf8'));
+  const proc = new EventEmitter(); let code = null; proc.exit = (c) => { code = c; };
+  exitOnSignals(r, proc);
+  proc.emit('SIGTERM');
+  const rc = await done;
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  let gone = false;
+  for (let i = 0; i < 100 && !gone; i++) { gone = !alive(g); if (!gone) await new Promise((ok) => setTimeout(ok, 50)); }
+  ok('a signal to the run stops the step and the child it ran, the run exiting 143', code === 143 && rc === 2 && gone);
+  if (!gone) try { process.kill(g); } catch { /* gone */ }
+  fs.rmSync(dir, { recursive: true, force: true });
+}
 // (review of f754fe7fb) the scratch folders a killed run left are swept as the next starts, but never one a running
 // service serves from; and a transient service removes only a folder that is plainly a run's scratch
 {
   const { sweepScratch } = await import('./eval.mjs');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-sweep-'));
-  for (const n of ['eval-draw-bridge-left', 'eval-draw-bridge-live', 'other']) fs.mkdirSync(path.join(tmp, n, 'audit'), { recursive: true });
+  for (const n of ['eval-draw-bridge-left', 'eval-draw-bridge-live', 'eval-draw-bridge-young', 'eval-draw-bridge-marked', 'other', 'target/keep']) fs.mkdirSync(path.join(tmp, n, 'audit'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, 'eval-draw-bridge-marked', 'run.pid'), String(process.pid));
+  fs.writeFileSync(path.join(tmp, 'eval-draw-bridge-file'), 'not a folder');
+  // (review of 33815cfff) a symlink named like a scratch folder: its target must never be reached
+  fs.symlinkSync(path.join(tmp, 'target'), path.join(tmp, 'eval-draw-bridge-link'));
+  const old = (Date.now() - 3600e3) / 1000;
+  for (const n of ['eval-draw-bridge-left', 'eval-draw-bridge-live', 'eval-draw-bridge-marked']) fs.utimesSync(path.join(tmp, n), old, old);
   sweepScratch(tmp, () => [{ data: path.join(tmp, 'eval-draw-bridge-live', 'audit') }]);
-  ok('sweepScratch: a run\'s scratch folder no running service serves from is removed; one in use, and any other folder, kept', !fs.existsSync(path.join(tmp, 'eval-draw-bridge-left')) && fs.existsSync(path.join(tmp, 'eval-draw-bridge-live')) && fs.existsSync(path.join(tmp, 'other')));
+  const has = (n) => fs.existsSync(path.join(tmp, n));
+  ok('sweepScratch: a run\'s scratch folder no running service serves from is removed; one in use, and any other folder, kept', !has('eval-draw-bridge-left') && has('eval-draw-bridge-live') && has('other'));
+  ok('sweepScratch: a symlink named like one is passed over and its target never touched; a file too', fs.lstatSync(path.join(tmp, 'eval-draw-bridge-link')).isSymbolicLink() && has('target/keep/audit') && has('eval-draw-bridge-file'));
+  ok('sweepScratch: one made under a minute ago, or whose run\'s pid marker names a live process, is kept', has('eval-draw-bridge-young') && has('eval-draw-bridge-marked'));
+  fs.mkdirSync(path.join(tmp, 'eval-draw-bridge-stuck')); fs.utimesSync(path.join(tmp, 'eval-draw-bridge-stuck'), old, old);
+  let threw = null; try { sweepScratch(tmp, () => [], { rm: () => { throw new Error('EACCES'); } }); } catch (e) { threw = e.message; }
+  ok('sweepScratch: a removal that fails is passed over, never failing the run', threw === null && has('eval-draw-bridge-stuck'));
   fs.rmSync(tmp, { recursive: true, force: true });
   const { freePort } = await import('../shared/free-port.mjs');
   const { spawn } = await import('node:child_process');
@@ -703,10 +748,15 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   try { off = (await statuses(p1, (st) => !!st.loopback6Off)).at(-1); } finally { a.kill(); }
   ok('server.mjs: [::1] not served for want of the address (EADDRNOTAVAIL) is loopback6Off, not a clash', off && /EADDRNOTAVAIL/.test(off.loopback6Off || '') && off.loopback6Clash === null, JSON.stringify(off));
   // (review of f754fe7fb) the seam takes that one address and no other: any other value binds [::1] as ever
-  const p3 = await freePort(), e = serve(p3, { FIGMA_AUDIT_TEST_HOST6: 'fe80::1' });
-  let other;
-  try { other = (await statuses(p3, (st) => !!st.data, 8000)); await new Promise((ok) => setTimeout(ok, 300)); other = (await statuses(p3, (st) => !!st.data, 2000)).at(-1); } finally { e.kill(); }
-  ok('server.mjs: FIGMA_AUDIT_TEST_HOST6 other than 100::1 is ignored: [::1] is served as ever', other && other.loopback6Off == null, JSON.stringify(other));
+  // (only where this machine has [::1]: elsewhere the service serves 127.0.0.1 alone whatever the seam says)
+  const has6 = await new Promise((ok) => { const t = net.createServer(); t.once('error', () => ok(false)); t.listen(0, '::1', () => t.close(() => ok(true))); });
+  if (!has6) console.log('skip: no IPv6 loopback here, so the seam\'s other values are not tried');
+  else {
+    const p3 = await freePort(), e = serve(p3, { FIGMA_AUDIT_TEST_HOST6: 'fe80::1' });
+    let other;
+    try { other = (await statuses(p3, (st) => !!st.data, 8000)); await new Promise((ok) => setTimeout(ok, 300)); other = (await statuses(p3, (st) => !!st.data, 2000)).at(-1); } finally { e.kill(); }
+    ok('server.mjs: FIGMA_AUDIT_TEST_HOST6 other than 100::1 is ignored: [::1] is served as ever', other && other.loopback6Off == null, JSON.stringify(other));
+  }
   const p2 = await freePort(), holder = net.createServer();
   await new Promise((ok, no) => holder.once('error', no).listen(p2, '::1', ok)).catch(() => null);
   if (!holder.listening) console.log('skip: no IPv6 loopback here, so a clash on [::1] is not tried');
