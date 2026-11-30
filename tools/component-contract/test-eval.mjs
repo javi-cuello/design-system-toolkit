@@ -1509,4 +1509,6 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
     for (const d of [home, root, lockDir]) fs.rmSync(d, { recursive: true, force: true });
   }
 }
+{ const { accepting: acc } = await import('./eval.mjs');
+  ok('accepting: a leg measure did not build keeps its accepted counts', JSON.stringify(acc({ self: { a: 5 }, figma: { a: 2 }, 'figma left': { a: 1 } }, { self: { a: 0 } }, { self: { a: { rows: [] } } }, null)) === JSON.stringify({ self: { a: 0 }, figma: { a: 2 }, 'figma left': { a: 1 } })); }
 console.log(`${n} passed`);

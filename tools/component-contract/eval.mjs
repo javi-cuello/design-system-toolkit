@@ -862,7 +862,8 @@ export const unmeasuredOf = (legs) => Object.fromEntries(Object.entries(legs).ma
 export const keptOf = (legs) => { const out = staleOf(legs); for (const [leg, l] of Object.entries(unmeasuredOf(legs))) out[leg] = [...(out[leg] || []), ...l]; return out; };
 /* What an accept writes over what was accepted: today's counts (or causes), each reading kept by keptOf holding its
    accepted value, and for a panel every other component's left as it was. */
-export const accepting = (was, now, legs, only) => { const out = keepingStale(was, now, keptOf(legs)); return only ? merged(was, out, only) : out; };
+// (a leg measure did not build at all keeps every accepted count on it, and those derived from it: never dropped unread)
+export const accepting = (was, now, legs, only) => { const out = keepingStale(was, now, keptOf(legs)); for (const [k, v] of Object.entries(was || {})) if (!(k.split(' ')[0] in legs) && !(k in out)) out[k] = v; return only ? merged(was, out, only) : out; };
 /* How many accepted counts an accept keeps for components not measured now, by leg (base legs only). */
 export const keptUnmeasured = (was, legs) => Object.fromEntries(Object.entries(unmeasuredOf(legs)).map(([leg, l]) => [leg, l.filter((c) => ((was || {})[leg] || {})[c] !== undefined).length]).filter(([, n]) => n));
 /* Each component's causes, per leg, as --accept keeps them beside the counts (accepted-causes.json), so --diff can say
