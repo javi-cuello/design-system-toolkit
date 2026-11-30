@@ -19,7 +19,7 @@
  * stores the present ones. A count only falls by a fix: the difference is a battery case first (test-battery.mjs),
  * then a row of the translation table (rules.mjs), then the count drops and is accepted.
  *
- *   node tools/component-contract/eval.mjs --project <label> [--fields] [--check | --accept]
+ *   node tools/component-contract/eval.mjs --project <label> [--fields] [--check | --accept [--lose <component,…>]]   an accept refuses to give up a component accepted as the same unless named (lostOf)
  *   node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [components…]
  *   node tools/component-contract/eval.mjs --project <label> --self [--twice] [components…]
  *   node tools/component-contract/eval.mjs --project <label> --browser [--jobs N] [components…]   the browser leg read from the project's code (from-code)
@@ -31,6 +31,7 @@
  *   node tools/component-contract/eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]
  *   node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top 25] [--near 15]   the panels' rows by mechanism, across libraries, and the components nearest the same: what to fix first
  *   node tools/component-contract/eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library's panel drawn into its draw.scratch, through one service started for the run and stopped after (drawAll)
+ *   node tools/component-contract/eval.mjs --projects <label,label…> --offline-figma [--check | --accept]   the Figma leg's drawing run in Node, no Figma: each panel component's drawn shape held to the accepted copy (offline-figma.mjs)
  *
  * Each leg says how many components came back the same of all, how many were measured, and its rows folded to causes (a
  * part missing or extra is one cause at its root, `causes`); a reading taken of another contract than today's, or kept
@@ -980,6 +981,34 @@ export function worse(now, accepted) {
   return out;
 }
 
+/* The components the accept held as the same that are not now, per base leg: { leg, component, why }. The same as
+   accepted is a count of 0 on the leg, with nothing left to code and nothing predicted beside it; not now is a reading
+   that differs (or is not the same for another reason, isSame's), one stale, or one not measured at all. A stale reading
+   is a loss here too: an accept that keeps its old count hides that nobody knows whether it still holds (2026-11-30: the
+   Figma leg fell from 28 to 9 of 90, and nothing named one of them). */
+export function lostOf(was, legs) {
+  const out = [];
+  for (const [leg, cs] of Object.entries(was || {})) {
+    if (leg.includes(' ') || !(leg in legs)) continue;
+    for (const [c, n] of Object.entries(cs)) {
+      if (n !== 0 || ((was[`${leg} left`] || {})[c] || 0) || ((was[`${leg} predicted`] || {})[c] || 0)) continue;
+      const x = legs[leg][c];
+      if (!x || !x.rows) out.push({ leg, component: c, why: 'not measured' });
+      else if (x.stale) out.push({ leg, component: c, why: `stale (${x.stale})` });
+      else if (!isSame(x)) out.push({ leg, component: c, why: x.rows.length ? `${x.rows.length} differing row(s)` : 'no longer the same' });
+    }
+  }
+  return out;
+}
+/* An accept's refusal over lost components (lostOf): those not named with --lose, each said; none, null. */
+export function refusedLoss(lost, named = []) {
+  const unnamed = lost.filter((l) => !named.includes(l.component));
+  return unnamed.length ? `${unnamed.length} component(s) accepted as the same are not now: ${unnamed.map((l) => `${l.leg} ${l.component} (${l.why})`).join(', ')}; name each one this accept gives up with --lose <component>, or read it again` : null;
+}
+/* The Figma leg's ledger line(s) for a measure (roundLines, its leg alone), marked with what wrote it (`at`: draw or
+   accept), so a fall in the leg can be bisected by the toolkit commit each was measured on. */
+export const figmaRoundLines = (label, m, { commit, date, at }) => roundLines(label, { legs: { figma: (m.legs || {}).figma || {} } }, { commit, date }).map((l) => ({ ...l, at }));
+
 /* A fixed panel of components to measure a library on, so a trend compares the same components run to run: those
    already read from the toolkit's own rendering first (the measure so far stays comparable), then one page at a time
    in a fixed order (by a hash of the page's name), each page's next component by a hash of its folder, every published
@@ -1696,7 +1725,7 @@ export function drawTargets(labels, targetOf) {
   return bad.length || !labels.length ? { error: bad.join('\n') || PROJECTS_USAGE } : { targets };
 }
 
-export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library\'s panel drawn into its draw.scratch, through one service started for the run\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
+export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library\'s panel drawn into its draw.scratch, through one service started for the run\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]   the Figma leg\'s drawing run in Node, held to its accepted copy\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
 /* --projects' options checked before any step runs: every label a project (labelError(p) → why not, or nothing), the
    legs known, jobs a whole number, the log made absolute against cwd. { error } or { projects, legs, jobs, log }. */
 export function projectsOptions({ projects, legs, jobs, log, rest = [] }, { cwd, labelError }) {
@@ -1755,6 +1784,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     for (const [c, gs] of near.slice(0, +(opt('--near') || 15))) console.log(`  ${c}: ${gs.length}, ${sum(gs)} — ${gs.map((g) => g.key).join('; ')}`);
     process.exit(0);
   }
+  if (all && flag('--offline-figma')) {
+    // the Figma leg's drawing run in Node against a stand-in for Figma (offline-figma.mjs): no bridge, no lock, seconds a
+    // library; --check holds each library's drawn shapes to the accepted copy, --accept takes them
+    const check = flag('--check'), accept = flag('--accept');
+    if (argv.length || (check && accept)) { console.error(`${argv.length ? `${argv[0]} is not taken with --offline-figma` : '--check or --accept, not both'}\nusage: eval.mjs --projects <label,label…> --offline-figma [--check | --accept]`); process.exit(2); }
+    const { offlineRun } = await import('./offline-figma.mjs');
+    process.exit(await offlineRun(all.split(',').filter(Boolean), { check, accept, panelOf: readPanel }));
+  }
   if (all && argv.includes('--draw')) {
     // each library's panel into its draw.scratch, through one service started here and stopped at the end (drawAll); no
     // lock here: each draw is its own eval.mjs, which takes it
@@ -1801,11 +1838,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const makeAt = argv.indexOf('--make-panel'), makePanel = makeAt >= 0 ? argv.splice(makeAt, 2)[1] : null;
   if (makeAt >= 0 && !/^[1-9]\d*$/.test(makePanel || '')) { console.error('--make-panel takes the panel\'s size, a whole number (30)'); process.exit(2); }
   const opts = { changed: flag('--changed'), jobs: Math.max(1, +(opt('--jobs') || 1)) };
+  // the components an accept gives up as the same, each named (lostOf): --lose a,b or --lose a --lose b
+  const lose = []; for (let x; (x = opt('--lose')) != null;) lose.push(...x.split(',').map((c) => c.trim()).filter(Boolean));
   // the comparer proven beside the headline (mutate.mjs): a sample's known changes, each leg's share caught
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
   if (round && !showDiff) { console.error('--round is the diff step\'s (eval.mjs --projects passes it): give it with --diff'); process.exit(2); }
-  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check | --accept [--accept-stale]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]'); process.exit(2); }
+  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
   if (makePanel) {
@@ -1854,7 +1893,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (bad) { console.log(`the bridge is not fit to draw (${bad.check}): ${bad.said}`); process.exit(1); }
     for (const h of health.filter((x) => x.skipped)) console.log(`the bridge's ${h.check} check had nothing to check: ${h.said}`);
   }
-  if (into) { draw(where, label, into, argv, { keepUnchanged }); process.exit(); }
+  if (into) {
+    draw(where, label, into, argv, { keepUnchanged });
+    // the leg's count as the run leaves it, a ledger line with the toolkit's commit (figmaRoundLines), so a fall between two
+    // draws is bisected by commit; measured on the Figma leg's own inputs alone (figmaInputs)
+    try {
+      const fm = measure(where, argv, { figma: figmaInputs(where, argv, drawSettings(libraryOf(label))) });
+      const lines = figmaRoundLines(label, fm, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'draw' });
+      fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join(''));
+      for (const l of lines) console.log(`round: the Figma leg after the draw, ${l.same} the same of ${l.of} (${l.stale} stale), appended to ${roundsFile(where.projectDir)}`);
+    } catch (e) { console.log(`round: no ledger line for the Figma leg (${String(e.message).split('\n')[0]})`); }
+    process.exit();
+  }
   if ([self, second, browser].filter(Boolean).length > 1) { console.error('--self, --second and --browser are each a run of their own'); process.exit(2); }
   if (browser && (twice || opts.changed)) { console.error('--browser reads the project\'s code each time: --twice and --changed are the self leg\'s'); process.exit(2); }
   if (browser) { await readSelf(where, label, argv, false, { ...opts, browser: true }); process.exit(); }
@@ -1891,6 +1941,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (accept) {
     // a stale reading is not measured: accepted, its count would drop out of accepted.json unseen. Refused, unless asked
     // for, and then each keeps its accepted value
+    // a component accepted as the same that is not now (differing, stale or not measured) is given up only by name
+    { const refused = refusedLoss(lostOf(panel ? scoped(readJson(file), argv) : readJson(file), m.legs), lose); if (refused) { console.error(`refused: ${refused}`); process.exit(2); } }
     if (nStale && !acceptStale) { console.error(`${nStale} stale reading(s) (${Object.entries(stale).map(([l, cs]) => `${l}: ${cs.slice(0, 3).join(', ')}${cs.length > 3 ? ', …' : ''}`).join('; ')}): read them again, or --accept-stale to accept the rest and keep their accepted counts`); process.exit(2); }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     // a panel's accept replaces its own components' counts and keeps every other's; a reading stale or not measured now
@@ -1899,6 +1951,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     fs.writeFileSync(file, JSON.stringify(accepting(was, now, m.legs, panel ? argv : null), null, 2) + '\n');
     fs.writeFileSync(causesFile, JSON.stringify(accepting(readJson(causesFile), causesOf(m.legs), m.legs, panel ? argv : null), null, 2) + '\n');
     console.log(`accepted: ${path.relative(process.cwd(), file)}`);
+    for (const l of lostOf(panel ? scoped(was, argv) : was, m.legs)) console.log(`  given up as the same: ${l.leg} ${l.component} (${l.why})`);
+    // (and the Figma leg's count as accepted, a ledger line of its own: the round's line, where this run wrote one, already is)
+    if (!round) { const lines = figmaRoundLines(label, m, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'accept' }); if (lines.length) { fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: the Figma leg as accepted, appended to ${roundsFile(where.projectDir)}`); } }
     if (Object.keys(kept).length) console.log(`kept ${Object.values(kept).reduce((a, n) => a + n, 0)} accepted count(s) not measured now (${Object.entries(kept).map(([l, n]) => `${l} ${n}`).join(', ')}): read them to replace them`);
   } else if (check) {
     if (!fs.existsSync(file)) { console.log(`no accepted counts at ${file}: run with --accept once`); process.exit(1); }
@@ -1907,6 +1962,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (nStale) console.log(`  ${nStale} stale reading(s) not measured: each is a reading gone against its accept until it is read again`);
     const was = panel ? scoped(JSON.parse(fs.readFileSync(file, 'utf8')), argv) : JSON.parse(fs.readFileSync(file, 'utf8'));
     for (const u of unaccepted(now, was)) console.log(`  ${u}`);
+    // (each component accepted as the same that is not now, a stale one included: a loss, said by name)
+    const lost = lostOf(was, m.legs);
+    for (const l of lost) console.log(`  lost: ${l.leg} ${l.component}, accepted as the same, now ${l.why}`);
+    if (lost.length && !worse(now, was).length) { console.log('a component accepted as the same is not now: read it again, or accept naming it with --lose'); process.exit(1); }
     const bad = worse(now, was);
     for (const b of bad) console.log(`  rose: ${b}`);
     if (bad.length) { console.log('a count rose against the accepted one: fix what the rows say, or accept with a reason in the commit'); process.exit(1); }

@@ -397,6 +397,20 @@ s_project_list() {
     step "the project list reads"; bad "projects.cjs homes failed: no project's site or specs were checked"
 }
 
+# The round trip's Figma leg, drawn in Node against a stand-in for Figma (tools/component-contract/offline-figma.mjs):
+# every library holding an accepted offline drawing, under the projects root and each root an accept registered, held
+# to it. The live leg needs a redraw through a bridge (about 45 minutes), so no land measured it: on 2026-11-30 two
+# landed changes cut it from 28 of 90 to 9 of 90 unseen. A change to the drawing is accepted by name, its diff printed
+# here: eval.mjs --projects <labels> --offline-figma --accept.
+s_offline_figma() {
+    step "the Figma leg's drawing, offline, as accepted"
+    OUT=$(node tools/component-contract/offline-figma.mjs --check-registered 2>&1)
+    RC=$?
+    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as accepted' | sed 's/^/  /'
+    elif [ $RC -eq 77 ]; then skip "$(printf '%s\n' "$OUT" | grep -m1 '^skip:')"
+    else bad "$(printf '%s\n' "$OUT" | head -60)"; fi
+}
+
 # Every test a skill or tool ships, by discovery: a new suite is covered by
 # existing here, not by being added to a list somebody forgets.
 #
@@ -528,6 +542,7 @@ tools/component-contract/test-figma-facts.mjs                    -
 tools/component-contract/test-from-code.mjs                      chrome,lockdir
 tools/component-contract/test-geometry.mjs                       -
 tools/component-contract/test-looks.mjs                          -
+tools/component-contract/test-offline-figma.mjs                  -
 tools/component-contract/test-official.mjs                       -
 tools/component-contract/test-read-cache.mjs                     -
 tools/component-contract/test-rules.mjs                          -
@@ -708,6 +723,8 @@ EOF
     l chrome,home:downloads s_editor_sample
     l -      s_skills_install
     l -      s_every_skill
+    # reads the projects and ~/.toolkit/round-trip-roots, writes nothing
+    l -      s_offline_figma
     while IFS="$TAB" read -r label home; do
         # no project: the list is empty, and the here-document still gives one empty line
         [ -n "$label" ] && l "chrome,home:downloads,project:$label" s_editor "$label"
