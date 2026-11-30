@@ -1091,17 +1091,20 @@ export function declaredKeys(reading, said = {}, axes = null) {
   // (the enum's axis as axisNames finds it, asked of a copy: the name is set below only where the key moves)
   const probe = Object.fromEntries(Object.entries(props).map(([k, p]) => [k, { ...p }]));
   axisNames(probe, axes);
-  const nameOf = (k, p) => {
-    // (a yes-or-no and an enum alone, the kinds joinedPropKeys joins: a text is named in its layer's words, {key}, which
-    // design-prop-for-words keys)
-    if (!p || !p.code || p.role === 'interaction' || (p.type !== 'boolean' && p.type !== 'enum')) return null;
+  // each prop's name as the code says it: an enum's axis, any other argument's label (a text's and a swap's too)
+  const saidOf = (k, p) => {
+    if (!p || !p.code || p.role === 'interaction') return null;
     if (p.type === 'enum') return probe[k].figma || null;
     const n = Object.hasOwn(said || {}, p.code) ? said[p.code] : null;
     return typeof n === 'string' && n ? n : null;
   };
-  const keys = Object.keys(props), names = keys.map((k) => nameOf(k, props[k]));
-  // (every prop's name, said or the one it falls back to, asFigma's: a name another camel-cases alike keys neither)
-  const all = keys.map((k, i) => names[i] || props[k].figma || sentence(k));
+  const keys = Object.keys(props), saids = keys.map((k) => saidOf(k, props[k]));
+  // (keyed: a yes-or-no and an enum alone, the kinds joinedPropKeys joins; a text is named in its layer's words, {key},
+  // which design-prop-for-words keys)
+  const names = keys.map((k, i) => (props[k].type === 'boolean' || props[k].type === 'enum' ? saids[i] : null));
+  // (every prop's name, said or the one it falls back to, asFigma's: a name another camel-cases alike keys neither, a
+  // text's label among them: a flag's title beside its ↳ ✏️ title)
+  const all = keys.map((k, i) => saids[i] || props[k].figma || sentence(k));
   const ids = propIds(keys.map((k, i) => ({ name: all[i], flag: props[k].type === 'boolean' })));
   const alike = (i) => all.some((n, j) => j !== i && camel(n) === camel(all[i]));
   const to = {};

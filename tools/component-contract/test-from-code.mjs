@@ -354,6 +354,9 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   const words = read(); words.props.captionOption = { type: 'string', code: 'captionOption' }; words.anatomy = { caption: { kind: 'text', content: '{captionOption}' } };
   declaredKeys(words, { captionOption: 'Caption' }, null);
   ok('declaredKeys: a text is left, as its layer names it by key ({captionOption}): design-prop-for-words keys it', 'captionOption' in words.props && !('caption' in words.props), JSON.stringify(words.props));
+  const flag = read(); flag.props.titleText = { type: 'string', code: 'titleText' };
+  declaredKeys(flag, { titleOption: 'title', titleText: '↳ ✏️ title' }, null);
+  ok('declaredKeys: a yes-or-no whose name camel-cases as a text\'s label does (title beside ↳ ✏️ title) is left', 'titleOption' in flag.props && !('title' in flag.props), JSON.stringify(flag.props));
   const both = read(); both.props.heading = { type: 'boolean', default: false, code: 'heading' };
   ok('declaredKeys: a name two props say keys neither', declaredKeys(both, { titleOption: 'Title', heading: 'Title' }, null) === false && 'titleOption' in both.props && 'heading' in both.props, JSON.stringify(both.props));
 }
