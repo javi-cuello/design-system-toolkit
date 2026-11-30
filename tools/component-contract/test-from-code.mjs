@@ -1493,6 +1493,25 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const at = (w, count) => { globalThis.window = w; globalThis.document = { body: { childElementCount: count } }; try { return pageReusable(); } finally { delete globalThis.window; delete globalThis.document; } };
   ok('the self page takes the next render after a forced pointer state without loading again (each reload cost about 1.5 s), and loads again where a read left anything outside its stage or it is not ready',
     at({ ready: true, bodyAt: 1, forced: true }, 1) && !at({ ready: true, bodyAt: 1 }, 2) && !at({ bodyAt: 1 }, 1)); }
+// the read cache keeps a self render by what reaches the page (selfPlan, planLabel), never by the combination asked: a
+// contract change that alters the args or the states forced, at the same combination, misses
+{ const { selfPlan, planLabel } = await import('./from-code.mjs');
+  const c = { props: { label: { type: 'string', default: 'Save' }, state: { type: 'enum', role: 'interaction', values: ['rest', 'hover', 'loading'], default: 'rest', pointer: ['hover'] } } };
+  const own = (d) => [{ name: 'label', key: 'label', type: 'string', default: d }];
+  const pseudoOf = { hover: { on: '.x', pseudo: 'hover' } };
+  const plan = (all, o = {}) => selfPlan(all, { c, own: own('Save'), pseudoOf, stateArg: 'state', ...o });
+  // (the label the cache keyed a render by before: the combination asked, its pointer state and the state arg)
+  const before = (all, stateArg = 'state') => JSON.stringify([all, pseudoOf[all.__state] || null, stateArg]);
+  const all = { __state: 'rest' };
+  ok('a contract whose string default changed renders other words at the same combination, and its label moves (the combination\'s did not)',
+    plan(all).args.label === 'evaS' && planLabel(plan(all)) !== planLabel(plan(all, { own: own('Send') })) && before(all) === before({ ...all }));
+  const hover = { __state: 'hover' }, a = plan(hover, { forwarded: () => [{ selector: '.icon', pseudo: 'hover' }] }), b = plan(hover, { forwarded: () => [] });
+  ok('a placed component forced with the state (forwarded) is in the label: a design that stops forwarding it misses', a.at === pseudoOf.hover && a.also.length === 1 && planLabel(a) !== planLabel(b));
+  ok('a state no pointer reaches is the markup\'s own prop, and the label says it; at rest it is not given', plan({ __state: 'loading' }).args.state === 'loading' && plan({ __state: 'loading' }).at === null && !('state' in plan(all).args));
+  const flag = { name: 'hasValue', on: true, value: 'value', sample: 'Value' };
+  const f = selfPlan({ hasValue: true, value: '' }, { c, own: own('Save'), flag, entry: { flag: 'Has value' } });
+  ok('the has-value flag is folded into its input\'s value, its sample where none is given, and the design\'s combination keeps it', f.args.value === 'Value' && !('hasValue' in f.args) && f.combo['Has value'] === true);
+  ok('an arg left undefined is told from one not given', planLabel(plan({ x: undefined })) !== planLabel(plan({}))); }
 { const { customProperties, reachedTokens } = await import('./site.mjs');
   // several on a line, a string holding `;`, a comment holding `}` and a var(), brackets holding `;`, the last with no `;`
   const css = ':root { --a: 1px; --s: "x;y"; /* } var(--gone) */ --f: fn(a;b) ; color: red; --last: var(--a) }\n@media screen { [data-t="d"] { --a: 2px;--b:var( --c , var(--d));} }';

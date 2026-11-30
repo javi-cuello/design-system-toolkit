@@ -2261,6 +2261,32 @@ export function forwardedAt(c, combo, mainOf, pseudoFor) {
    test-from-code.mjs. */
 export const pageReusable = () => !!window.ready && document.body.childElementCount === window.bodyAt;
 
+/* What a self render draws at `all` (a combination's args, its pointer state as `__state`), from the contract `c` and
+   the markup's props `own` (to-markup's propsOf): `args`, the story's, each string the reading leaves unsaid at its
+   stand-in, a state no pointer reaches as the markup's own prop (`stateArg`), the has-value `flag` folded into its
+   input's value (on, the sample where none is given); `at`, the pointer state forced (`pseudoOf[__state]`), and `also`,
+   the placed components forced with it (`forwarded(combo)`); `combo`, the design's combination it draws. The read cache
+   keeps a render by it (planLabel), never by `all`: a contract change that alters what is drawn (a string's default, a
+   forwarded state) misses. Tested by test-from-code.mjs. */
+export function selfPlan(all, { c, own, flag = null, entry = null, pseudoOf = {}, stateArg = null, forwarded = () => [] }) {
+  const { __state, ...args } = all;
+  for (const x of own) if (x.type === 'string' && args[x.name] === undefined) args[x.name] = standIn(x.default);
+  const combo = Object.fromEntries(own.filter((x) => x.key && args[x.name] !== undefined).map((x) => [x.key, args[x.name]]));
+  if (flag && flag.name in args && entry) combo[entry.flag] = args[flag.name];
+  const pk = Object.keys(c.props || {}).find((k) => c.props[k].role === 'interaction');
+  if (pk && __state !== undefined && __state !== restOf(c)) combo[pk] = __state;
+  const at = pseudoOf[__state] || null, also = at ? forwarded(combo) : [];
+  // a state no pointer reaches is the markup's own prop (state="loading")
+  if (__state !== undefined && __state !== restOf(c) && !at && stateArg) args[stateArg] = __state;
+  // the has-value flag is the input's: on, it holds its value (the sample where none is given); off, it is left as given,
+  // empty unless the mapping's own has-value state gives it one (the story's value starts empty)
+  if (flag && flag.name in args) { if (args[flag.name] === flag.on && !args[flag.value]) args[flag.value] = flag.sample; delete args[flag.name]; }
+  return { __state, args, combo, at, also };
+}
+/* A planned render as the read cache keeps it: what reaches the page (args, the state forced, the components forced with
+   it), an arg left undefined said so (the render tells it from one not given only by its value). */
+export const planLabel = ({ args, at, also }) => JSON.stringify([args, at, also], (k, v) => (v === undefined ? '\u0000undefined' : v));
+
 export async function openSource(label, name, { rebuild, codeOnly, self, second } = {}) {
   // (the round trip's legs read against a design, the one a code-only read has none of)
   if (codeOnly && (self || second)) throw Object.assign(new Error('from-code: --code-only reads a component with no design, and --self and --second read against one: give one of them'), { usage: true });
@@ -2728,15 +2754,9 @@ async function selfSource(project, name, { second = false } = {}) {
   // the design's combination a render at these args draws, and the args with every text the reading leaves unsaid at its
   // stand-in (the markup's own default is the design's): each of the markup's props by its contract key, the has-value
   // flag by its own, the state by the design's value; what forwardedAt and drawnAsOf read
-  const comboOf = (all) => {
-    const { __state, ...args } = all;
-    for (const x of own) if (x.type === 'string' && args[x.name] === undefined) args[x.name] = standIn(x.default);
-    const combo = Object.fromEntries(own.filter((x) => x.key && args[x.name] !== undefined).map((x) => [x.key, args[x.name]]));
-    if (flag && flag.name in args && entry) combo[entry.flag] = args[flag.name];
-    const pk = Object.keys(c.props || {}).find((k) => c.props[k].role === 'interaction');
-    if (pk && __state !== undefined && __state !== restOf(c)) combo[pk] = __state;
-    return { __state, args, combo };
-  };
+  // (selfPlan's: what a render at these args draws, read when it is asked, src.stateArg being set after)
+  const planOf = (all) => selfPlan(all, { c, own, flag, entry, pseudoOf: src.pseudoOf, stateArg: src.stateArg,
+    forwarded: (combo) => forwardedAt(c, combo, forwardMain, forwardPseudo).filter((x) => forwardSel[x.id]).map((x) => ({ selector: forwardSel[x.id], pseudo: x.pseudo })) });
   const tokens = project.snapshot;
   const src = {
     governed: true, self: true, label: project.config.project, tab, lib, repo: project.repo, out: path.join(where.projectDir, 'round-trip', second ? 'self2' : 'self'), mode: tier, tokens,
@@ -2764,21 +2784,17 @@ async function selfSource(project, name, { second = false } = {}) {
     // (and, where this one is at no pointer state, those the design gives one of their own that this one's sheet draws,
     // to-code's drawnAsOf, each with its selector: taken at that state only where the page shows it so, seenAs)
     forwardedOf(all) {
-      const { combo, __state } = comboOf(all);
+      const { combo, __state } = planOf(all);
       if (!src.pseudoOf[__state]) return drawnAsOf(c, { ...variantDefaults(c), ...combo }, forwardMain, settingsOf(c.folder), undefined, forwardPseudo).filter((x) => forwardSel[x.id]).map(({ id, pseudo }) => ({ id, pseudo, selector: forwardSel[id] }));
       return forwardedAt(c, combo, forwardMain, forwardPseudo).filter((x) => forwardSel[x.id]);
     },
     // (those of them the page draws as their pseudo-class does, drawnAsSeen: one question of the rendered page's, kept by
     // the read cache as any other)
     seenAs: (targets) => (src.cache ? src.cache.step('drawn-as', `${drawnAsSeen}\0${JSON.stringify(targets)}`, (t) => drawnAsSeen(t, targets)) : drawnAsSeen(src.tab, targets)),
-    async render(all) {
-      const { __state, args, combo } = comboOf(all);
-      const also = src.pseudoOf[__state] ? forwardedAt(c, combo, forwardMain, forwardPseudo).filter((x) => forwardSel[x.id]).map((x) => ({ selector: forwardSel[x.id], pseudo: x.pseudo })) : [];
-      // a state no pointer reaches is the markup's own prop (state="loading")
-      if (__state !== undefined && __state !== restOf(c) && !src.pseudoOf[__state] && src.stateArg) args[src.stateArg] = __state;
-      // the has-value flag is the input's: on, it holds its value (the sample where none is given); off, it is left as given,
-      // empty unless the mapping's own has-value state gives it one (the story's value starts empty)
-      if (flag && flag.name in args) { if (args[flag.name] === flag.on && !args[flag.value]) args[flag.value] = flag.sample; delete args[flag.name]; }
+    render: (all) => src.draw(planOf(all)),
+    // a render as planned (selfPlan): the args the story is given, the pointer state forced and the placed components
+    // forced with it
+    async draw({ args, at, also }) {
       // a page loaded once serves the next read, unless the last one left anything outside the stage (a popover on the
       // body): then it is loaded again, so nothing a read did reaches the next. A forced pointer state is let go instead
       // of reloading (shared/cdp.mjs releaseStates), before the next render goes in, so no ancestor still held hovered or
@@ -2793,7 +2809,7 @@ async function selfSource(project, name, { second = false } = {}) {
         await call(tab, () => { window.bodyAt = document.body.childElementCount; });
         src.clean = true;
       }
-      if (src.pseudoOf[__state]) src.forced = true;
+      if (at) src.forced = true;
       await call(tab, ([folder, a, theme]) => {
         document.documentElement.setAttribute('data-theme', theme);
         const s = document.createElement('section'); s.setAttribute('data-parity', 'c'); s.style.cssText = 'display:flow-root;inline-size:max-content;padding:24px';
@@ -2806,7 +2822,7 @@ async function selfSource(project, name, { second = false } = {}) {
       { const H = await import('../parity/hosts.mjs'), what = `${name} at ${JSON.stringify(args).slice(0, 120)}`; await H.fontsAnswered(tab, what); await H.imagesAnswered(tab, what);
         if (!(await H.quietUnder(tab, ['#stage']))) throw new H.ReadStopped(what, 'the stage was still changing after 3 s');
         await H.settled(tab, what); }
-      const { missed } = await forceAt(tab, src.pseudoOf[__state], also);
+      const { missed } = await forceAt(tab, at, also);
       // (asked with the state held: a pointer state's rules can set another family)
       const unserved = await facesMissing(tab, container, faces);
       // (a finding about the project's faces, exit 3, not a broken run: fonts are per component, and no number of them stops a run)
@@ -2830,12 +2846,13 @@ async function selfSource(project, name, { second = false } = {}) {
   // the read cache (read-cache.mjs): the page's key, every render a combination of it, and every question put to the
   // page through a tab that answers from it
   const key = pageKey({ files, chrome, env: JSON.stringify(env), system: `${process.platform} ${(await import('node:os')).release()}`,
-    code: (() => { const own = [forceAt, pageReusable, drawnAsSeen, src.render, comboOf, live].map(String).join('\0'); return [pageCode(own), own, JSON.stringify({ name, tier, container, flag })].join('\0'); })() });
+    // (how a render's args are worked out is not here: each render is kept by what it draws, planLabel)
+    code: [pageCode(), forceAt.toString(), pageReusable.toString(), src.draw.toString(), live.toString(), JSON.stringify({ name, tier, container })].join('\0') });
   // (an element's matched styles kept once by their content: every element inherits the tokens' :root rule)
   const rec = recorder({ key, live, pool: (o) => Array.isArray(o.cssProperties) });
-  const render = src.render, close = src.close;
-  // (an arg left undefined said so: the render tells it from one not given only by its value, but the label must not merge them)
-  src.render = (all) => rec.reset(JSON.stringify([all, src.pseudoOf[all.__state] || null, src.stateArg || null], (k, v) => (v === undefined ? '\u0000undefined' : v)), () => render(all));
+  const draw = src.draw, close = src.close;
+  // each render kept by what it draws (selfPlan), so a contract change that alters it misses
+  src.render = (all) => { const plan = planOf(all); return rec.reset(planLabel(plan), () => draw(plan)); };
   src.tab = { evaluate: (expr) => rec.step('eval', expr, (t) => t.evaluate(expr)), send: (method, params) => rec.send(method, params) };
   src.cache = rec;
   src.close = async () => { await rec.close(); await close(); };
