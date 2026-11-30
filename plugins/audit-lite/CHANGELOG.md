@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.17] - 2026-11-30
+### Changed
+- Carries snapshot 0.101.0: a layer hidden, renamed or set to other props inside an instance walks the instance's layers.
+
 ## [0.17.16] - 2026-11-30
 ### Changed
 - Carries snapshot 0.100.6: a layer names the collection only of a binding it records, never a fill that paints nothing, and records a blur's bound radius.

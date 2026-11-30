@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.101.0] - 2026-11-30
+### Changed
+- **A layer hidden, renamed or set to other props inside an instance walks the instance's layers**, as any other override inside it does: the instance's own props, name and visibility, recorded on it already, still walk nothing. Before, such an instance was read as its main's, every layer shown, so a drawing that hid layers inside an instance read the same as one that did not (the round trip's geometry, 2026-11-30). A library snapshotted again records the layers of each instance overridden that way, where it recorded none before.
+
 ## [0.100.6] - 2026-11-30
 ### Fixed
 - **A layer names the collection only of a binding it records** (`collections`): a fill that paints nothing (a Transparent token, clear in every mode) or a hidden paint records no fill, and now no collection either, as `paintNames` keeps them (one predicate, `paintKept`). A layer bound to such a fill read the same as one with the fill removed in every field but this one, so a drawing held to its library differed there alone. A clear stroke, recorded, still records its collection. An effect names its collection only where its values are recorded (`effectLayers`: a visible effect with no effect style), and a text's range fills (`textRangeFills`) are held as its fills, taken as bound only where Figma gives the fills as mixed. A blur's bound radius is recorded (`effectLayers`' `bound.blur`, as a shadow's fields are), so the collection it names has a binding beside it; a layer's own bindings name a collection only for the fields `bindings` records, so a text's bound size, line height or spacing with no text style names none.

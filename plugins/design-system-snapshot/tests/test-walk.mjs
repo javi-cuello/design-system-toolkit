@@ -76,6 +76,18 @@ ok("a path the walk did not reach marks nothing", markSlots({ name: "x", type: "
   ok("an exposed nested instance is recorded as exposed; one not exposed, or an API without the field, records nothing", on.exposed === true && !("exposed" in off) && !("exposed" in none));
 }
 
+// 2026-11-30: an override of a layer's visibility, name or props inside an instance walked nothing, so a layer hidden
+// there was read as its main's, every layer shown (a list item's insides hidden in a drawing); the instance's own
+// props, name and visibility, recorded on it already, still walk nothing
+{
+  const own = (fields, at) => ({ ...box("Item", "INSTANCE", [{ ...box("Check", "INSTANCE"), getMainComponentAsync: async () => null, componentProperties: {}, overrides: [] }, box("Value", "FRAME", [], at !== "inner")]), id: "I:1",
+    getMainComponentAsync: async () => null, componentProperties: {}, overrides: [{ id: at === "inner" ? "I:1;2" : "I:1", overriddenFields: fields }] });
+  const inner = await walk(own(["visible"], "inner"), 1);
+  ok("a layer hidden inside an instance walks its layers, the hidden one dropped", JSON.stringify((inner.children || []).map((c) => c.name)) === '["Check"]');
+  ok("…and so does a layer's props or name changed inside it", Array.isArray((await walk(own(["componentProperties"], "inner"), 1)).children) && Array.isArray((await walk(own(["name"], "inner"), 1)).children));
+  ok("…while the instance's own props, name or visibility walk nothing", !("children" in (await walk(own(["componentProperties", "name", "visible"], "self"), 1))));
+}
+
 // 2026-11-25: an overridden instance Figma had not built yet handed over no children while skipInvisibleInstanceChildren
 // was on (live: [] with it on, its layer with it off, then with it on again), so a placed icon was recorded empty though
 // REST lists its layer. One read with the flag off builds them, the flag put back, the hidden ones still dropped.

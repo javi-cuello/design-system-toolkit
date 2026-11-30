@@ -1,4 +1,4 @@
-// Design system snapshot — v0.100.6 · plugin-standard v1.1.0
+// Design system snapshot — v0.101.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1007,7 +1007,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.100.6';
+const VERSION = '0.101.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1396,8 +1396,13 @@ async function walk(n, depth, at, inInstance = false) {
     try { if (n.isExposedInstance) o.exposed = true; } catch (e) { /* an API without it records nothing */ }
     // an instance is its component's spec — unless something inside it was
     // overridden, in which case the overridden layers are walked so the
-    // override is in the snapshot rather than hidden behind the name
-    const overrides = n.overrides.filter((ov) => ov.overriddenFields.some((f) => !['componentProperties', 'name', 'visible'].includes(f)));
+    // override is in the snapshot rather than hidden behind the name. The
+    // instance's own props, name and visibility are recorded on it already, so
+    // those alone walk nothing; on a layer inside it they are what changed
+    // there: a layer hidden, renamed or set to other props inside an instance
+    // was read as its main's, every layer shown (2026-11-30)
+    const own = ['componentProperties', 'name', 'visible'];
+    const overrides = n.overrides.filter((ov) => ov.overriddenFields.some((f) => ov.id !== n.id || !own.includes(f)));
     // a screen is an instance of a screen component: walked whole, because
     // its layers are the page (a _Default screen with no override had none)
     if ((overrides.length || walkWhole) && depth < 12) {
