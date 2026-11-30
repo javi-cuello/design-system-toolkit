@@ -192,7 +192,7 @@ ok('a contract written here is one to-figma.mjs can plan a drawing of: Push to F
   const label = draft({ name: 'Label', type: 'string', default: 'Tag' });
   const p = plan(toContract('Fresh tag', [size, show, label]));
   assert.equal(p.name, 'Fresh tag');
-  assert.deepEqual([p.axes, p.booleans.map((b) => b.figma), p.text, p.variants.length], [['Size'], ['Show icon'], [{ figma: 'Label', default: 'Tag' }], 2]);
+  assert.deepEqual([p.axes, p.booleans.map((b) => b.figma), p.text.map(({ figma, default: d }) => ({ figma, default: d })), p.variants.length], [['Size'], ['Show icon'], [{ figma: 'Label', default: 'Tag' }], 2]);
   const two = draft({ name: 'State', type: 'enum', values: ['Rest', 'Focus'], default: 'Rest' });
   const withInvalid = { ...toContract('Fresh tag', [size, two]), invalid: [{ size: 'small', state: 'focus' }] };
   assert.equal(plan(withInvalid).variants.length, 3, 'a combination the contract says is not drawn is not drawn');

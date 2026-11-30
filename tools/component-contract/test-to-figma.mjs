@@ -19,7 +19,7 @@ const contract = { contract: 1, component: 'chip',
     { when: { deletable: true }, add: { close: { kind: 'graphic', parent: 'root', order: 2, width: 16, asset: 'x' } }, set: { 'root.layout': { padding: { end: 'Spacing/4' } } } }] };
 const p = plan(contract, { axisOrder: ['Size', 'Role', 'Feedback', 'Disabled', 'State'] });
 ok('a boolean that only shows layers stays a boolean; one that also restyles is a True/False axis; axes after booleans, Feedback in figma-standard rule 1\'s place',
-  JSON.stringify(p.booleans) === '[{"figma":"Icon","default":true}]' && JSON.stringify(p.axes) === '["Deletable","Feedback"]');
+  JSON.stringify(p.booleans.map(({ figma, default: d }) => ({ figma, default: d }))) === '[{"figma":"Icon","default":true}]' && JSON.stringify(p.axes) === '["Deletable","Feedback"]');
 ok('one variant per axis combination, the default first, values as the library writes them',
   p.variants.length === 4 && p.variants[0].name === 'Deletable=False, Feedback=Neutral' && p.variants.some((v) => v.name === 'Deletable=True, Feedback=Danger'));
 const dd = p.variants.find((v) => v.name === 'Deletable=True, Feedback=Danger').anatomy;
@@ -59,7 +59,23 @@ ok('a layer a boolean on by default shows keeps its prefix; one off by default d
 const chipContract = { contract: 1, component: 'chip', props: { showIcon: { type: 'boolean', default: false, figma: 'Show icon', shows: ['icon'] }, icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] }, label: { type: 'string', default: 'Label', figma: 'Label' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figma: 'State' } },
   anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/check' } }, variants: [] };
 const chip = plan(chipContract, {});
-ok('the properties are made in the contract\'s order', JSON.stringify(chip.order) === '["Show icon","Icon","Label","State"]' && /for \(const name of P\.order/.test(pluginCode(chipContract, {})));
+ok('the properties are made in the contract\'s order', JSON.stringify(chip.order) === '["showIcon","icon","label","state"]' && /for \(const key of P\.order/.test(pluginCode(chipContract, {})));
+// two props of one Figma name (Title the boolean, Title the words, keyed title and title_2): two properties, each layer
+// linked to its own by key, and the drawing makes, keys and links them by key, never by the name they share
+const twin = plan({ contract: 1, component: 'card', props: { title: { type: 'boolean', default: true, figma: 'Title', shows: ['heading'] }, title_2: { type: 'string', default: 'Title', figma: 'Title' } },
+  anatomy: { root: { kind: 'container' }, heading: { kind: 'text', parent: 'root', content: '{title_2}' } }, variants: [] }, {});
+const twinCode = pluginCode({ contract: 1, component: 'card', props: { title: { type: 'boolean', default: true, figma: 'Title', shows: ['heading'] }, title_2: { type: 'string', default: 'Title', figma: 'Title' } },
+  anatomy: { root: { kind: 'container' }, heading: { kind: 'text', parent: 'root', content: '{title_2}' } }, variants: [] }, {});
+{
+  const from = twinCode.indexOf('for (const key of P.order'), to = twinCode.indexOf('// each slot\'s property', from);
+  var twinMade = [], twinRefs = {};
+  if (from >= 0 && to > from) new Function('P', 'set', 'refs', 'comps', 'defaults', 'missing', twinCode.slice(from, to))(
+    { ...twin, swaps: twin.swaps }, { addComponentProperty: (n, type) => { twinMade.push([n, type]); return `${n}#${twinMade.length}`; } }, twinRefs, [], new Map(), new Set());
+}
+ok('two props of one name are two properties, each layer linked to its own by key', JSON.stringify(twin.order) === '["title","title_2"]'
+  && twin.booleans.map((b) => b.key).join() === 'title' && twin.text.map((t) => t.key).join() === 'title_2'
+  && twin.variants[0].anatomy.heading.shownKey === 'title' && twin.variants[0].anatomy.heading.textKey === 'title_2'
+  && twinMade.map(([n, type]) => `${n} ${type}`).join() === 'Title BOOLEAN,Title TEXT' && JSON.stringify(Object.keys(twinRefs)) === '["title","title_2"]');
 
 // a button its own boolean shows, in a row another shows: each linked to its own
 const rowed = plan({ contract: 1, component: 'bar', props: { showSecond: { type: 'boolean', default: true, figma: 'Show second', shows: ['row/b'] }, showButtons: { type: 'boolean', default: true, figma: 'Show buttons', shows: ['row'] } },
@@ -78,8 +94,8 @@ const lib = plan(libC, {});
 ok('a name Figma gave is kept, and an option spelt as Figma spells it', lib.name === 'Menu/Item / Default' && lib.variants.map((v) => v.name).join() === 'Size=lg,Size=sm');
 ok('a boolean that only shares a layer with an axis stays a property', lib.booleans.some((b) => b.figma === 'Show icon') && !lib.axes.includes('Show icon'));
 ok('each swap property is drawn, linked to the instance that is its at each value, or to any that lists it where none is named', lib.swaps.map((x) => x.figma).join() === 'Icon (20),Icon (16)'
-  && lib.variants[0].anatomy.icon.swapProps.join() === 'Icon (20)' && lib.variants[1].anatomy.icon.swapProps.join() === 'Icon (16)'
-  && plan({ ...libC, anatomy: { ...libC.anatomy, icon: { ...libC.anatomy.icon, swappedBy: undefined } }, variants: [] }, {}).variants[0].anatomy.icon.swapProps.join() === 'Icon (20),Icon (16)');
+  && lib.variants[0].anatomy.icon.swapProps.join() === 'i20' && lib.variants[1].anatomy.icon.swapProps.join() === 'i16'
+  && plan({ ...libC, anatomy: { ...libC.anatomy, icon: { ...libC.anatomy.icon, swappedBy: undefined } }, variants: [] }, {}).variants[0].anatomy.icon.swapProps.join() === 'i20,i16');
 
 // the keys an instance records in the snapshot: its set's, by variant name, only for the components asked for
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'to-figma-'));
