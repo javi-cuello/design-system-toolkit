@@ -1398,6 +1398,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const main = { component: 'Chip', anatomy: { root: { kind: 'container', background: 'Schemes/Error', fillStyle: 'Sys/error' } }, variants: [], props: {} };
   const placed = ownStyling({ chip: { kind: 'instance', component: 'Chip', background: 'Schemes/Error', fillStyle: 'Sys/error' } }, byComponentName([main]));
   ok('…and a placed instance whose style is its component\'s own leaves it to the component', placed.chip.fillStyle === undefined && placed.chip.background === undefined);
+  // a fill rebound to the same name from another collection (snapshot 0.96.0 `collections`) is the instance's own override:
+  // said, never left to the component; the same collection, or one side saying none, is the component's
+  const held = { component: 'Dialog', anatomy: { root: { kind: 'container', background: 'surface/overlay', collections: { 'surface/overlay': 'Color' } } }, variants: [], props: {} };
+  const over = (cols) => ownStyling({ d: { kind: 'instance', component: 'Dialog', background: 'surface/overlay', ...(cols && { collections: cols }) } }, byComponentName([held])).d.background;
+  ok('a placed instance\'s fill bound to its component\'s name from another collection is said; from the same, or unsaid, it is the component\'s',
+    over({ 'surface/overlay': 'New color' }) === 'surface/overlay' && over({ 'surface/overlay': 'Color' }) === undefined && over(null) === undefined);
 }
 // a reading's placed layer kept for another field whose modes are its component's part's leaves them out, as the walk does;
 // an override of them stays

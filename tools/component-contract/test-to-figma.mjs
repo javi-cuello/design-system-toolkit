@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings } from './to-figma.mjs';
+import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 let n = 0;
@@ -549,6 +549,20 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     calls.length = 0;
     await run('const __token = 1;\n' + stand(false)).catch(() => null);
     ok('…in another file, the snapshot key is imported as before', calls.includes('import k-snapshot') && calls.includes('import k-mode-snapshot'));
+    // a name two collections hold, the part saying which (the walk's `collections`): that collection's variable, the
+    // component's own taken from the file by its collection's name, never the first by name nor the held one's key imported
+    byId['V:pad2'] = v('V:pad2', 'k-held', 'Space/150', 'C:size'); collections['C:size'] = 'Size'; collections['C:space'] = 'Space';
+    const twin = { type: 'FRAME', parent: comp, boundVariables: { itemSpacing: alias('V:pad2') }, fills: [], strokes: [] };
+    const heldCode = (ownFile, more = () => {}) => { const code = stand(ownFile); more(); assert.ok(code.includes('"vars":{"Space/150"')); return code.replace('"vars":{"Space/150"', '"held":{"Size\\u0000Space/150":"k-held"},"vars":{"Space/150"'); };
+    calls.length = 0;
+    const plain = comp.findAll;
+    await run('const __token = 1;\n' + heldCode(true, () => { const was = comp.findAll(); comp.findAll = () => [...was, twin]; })).catch(() => null);
+    comp.findAll = plain;
+    ok('a name two collections hold, bound from the one the part says: in the library\'s own file, the variable of that collection is taken from the file, its key never imported',
+      calls.includes('collection C:size') && !calls.includes('import k-held'));
+    calls.length = 0;
+    await run('const __token = 1;\n' + heldCode(false)).catch(() => null);
+    ok('…in another file, that collection\'s variable is imported by its own key, beside the one by name', calls.includes('import k-held') && calls.includes('import k-snapshot'));
     // the scan walks to its end however slow the machine: a clock that runs ten seconds a call (a slow Figma) draws
     // with the same variable and the same mode's collection as a fast one
     calls.length = 0;
@@ -682,6 +696,20 @@ delete globalThis.figma;
   ok('a visibility a boolean variable binds is looked up, and the drawing binds the layer\'s visible to it',
     needs({ variants: [{ anatomy: { root: { kind: 'container' }, badge: { kind: 'container', parent: 'root', visible: 'Show/Badge' } } }] }).vars.includes('Show/Badge')
     && pluginCode({ component: 'Row', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {}).includes("if (e.visible) await num(n, 'visible', e.visible);"));
+}
+
+{
+  // a name two collections hold: the part's `collections` says which, and its key is that collection's, where the one by
+  // name (the first collection holding it) is another; one the first collection holds, or unsaid, needs nothing more
+  const tokenFile = { collections: { Brand: { keys: { 'Text/inverse': 'k-brand' } }, Color: { keys: { 'Text/inverse': 'k-color', 'Text/plain': 'k-plain' } } } };
+  const want = needs({ variants: [{ anatomy: { root: { kind: 'container', background: 'Text/plain' }, label: { kind: 'text', parent: 'root', color: 'Text/inverse', collections: { 'Text/inverse': 'Color', 'Gone/x': 'Color' } }, other: { kind: 'text', parent: 'root', color: 'Text/inverse', collections: { 'Text/inverse': 'Brand' } } } }] });
+  const keys = storeKeys(want, tokenFile, {});
+  ok('a name two collections hold is bound from the collection the part says: its key is that collection\'s, beside the one by name',
+    keys.vars['Text/inverse'] === 'k-brand' && JSON.stringify(keys.held) === JSON.stringify({ 'Color\0Text/inverse': 'k-color' }));
+  // (in the drawing, each part binds from what it says, drawn whole before the next)
+  const code = pluginCode({ component: 'Chip', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
+  ok('…and the drawing binds the part\'s name from that collection, the name\'s own where it is not reached',
+    /const h = held && typeof held\[n\] === 'string' && heldVars\[`\$\{held\[n\]\}\\0\$\{n\}`\]; if \(h\) return h;/.test(code) && /held = e\.collections \|\| null;/.test(code));
 }
 
 {

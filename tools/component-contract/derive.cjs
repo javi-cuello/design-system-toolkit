@@ -814,7 +814,11 @@ function ownStyling(anatomy, mains) {
     // (a layout with no padding and one of four zeros are one layout: a reading from code says no padding it finds none of)
     const one = (f, v) => (f === 'layout' && v && typeof v === 'object' && !v.padding ? { ...v, padding: { top: 0, end: 0, bottom: 0, start: 0 } } : v);
     // (a stroke stays said beside a shadow cleared: to-code writes both in one box-shadow, so `none` alone would drop it)
-    if (root) for (const f of OWN) if (e[f] !== undefined && !(f === 'border' && e.shadow === CLEARED) && sorted(one(f, e[f])) === sorted(one(f, root[f]))) delete e[f];
+    // (a value bound to a name the two hold from different collections (snapshot 0.96.0 `collections`) is another
+    // variable of that name, the instance's own override: a fill rebound to another collection's surface stays said)
+    const words = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(words) : []);
+    const sameHolding = (f) => words(e[f]).every((t) => { const a = (e.collections || {})[t], b = (root.collections || {})[t]; return a === undefined || b === undefined || sorted(a) === sorted(b); });
+    if (root) for (const f of OWN) if (e[f] !== undefined && !(f === 'border' && e.shadow === CLEARED) && sorted(one(f, e[f])) === sorted(one(f, root[f])) && sameHolding(f)) delete e[f];
     // (a size kept only while empty goes with the size: one the instance no longer states is its component's)
     if (Array.isArray(e.whileEmpty)) { const kept = e.whileEmpty.filter((f) => e[f] !== undefined); if (kept.length) e.whileEmpty = kept; else delete e.whileEmpty; }
   }

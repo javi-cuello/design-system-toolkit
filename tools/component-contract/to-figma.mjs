@@ -1037,7 +1037,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // (one that failed outright is that variable's, not the library's silence)
     silent = vars[n] ? 0 : missing.has(`${n} (no answer)`) ? silent + 1 : 0;
   }
-  const V = async (n) => { if (typeof n !== 'string' || !(n.includes('/') || n in lib)) return null; if (!vars[n]) missing.add(n); return vars[n] || null; };
+  // a name the part being drawn binds from a collection it names (`held`, set per part; K.held: `collection\0name` → key,
+  // where that collection's variable is another than the one by name): that collection's, the component's own first
+  // (the file's, by its collection's name), else imported by its key; one not reached falls back to the name's, said
+  const heldVars = {};
+  const ofHolding = async (c, n) => { for (const v of (boundAll.get(n) || new Map()).values()) { const col = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId).catch(() => null); if (col && col.name === c) return v; } return null; };
+  await Promise.all(Object.entries(K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || await Promise.race([own(key, () => figma.variables.importVariableByKeyAsync(key)).catch(() => null), new Promise((r) => setTimeout(() => r(null), 8000))]); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
+  let held = null;
+  const V = async (n) => { if (typeof n !== 'string' || !(n.includes('/') || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (!vars[n]) missing.add(n); return vars[n] || null; };
   // a layer's variable modes, set on every collection of its axis (K.modes: { axis: [{ collection, key, names }] },
   // `key` one variable of that collection, imported to reach it; `names` its modes by the contract's spelling)
   const cols = {};
@@ -1348,6 +1355,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const ids = Object.keys(variant.anatomy).sort((a, b) => depth(a) - depth(b) || (variant.anatomy[a].order ?? 0) - (variant.anatomy[b].order ?? 0));
     for (const id of ids) {
       const e = variant.anatomy[id];
+      // (the collections its bound names come from, for V: each part drawn whole before the next)
+      held = e.collections || null;
       // a part inside another component's instance is that component's own layer, found by its name (a repeat by
       // its number), so what the contract says of it is an override
       if (id !== 'root' && nodes[e.parent] && (inner.has(e.parent) || nodes[e.parent].type === 'INSTANCE')) {
@@ -1587,6 +1596,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (!up.layoutMode || up.layoutMode === 'NONE') { if (e.placeUnrecorded) toCentre.push([n, up]); continue; }
       up.appendChild(n); n.layoutPositioning = 'ABSOLUTE'; toCentre.push([n, up]);
     }
+    held = null;
     comps.push({ node: nodes.root, anatomy: variant.anatomy, nodes, inner, cell: variant.cell, place: variant.place, order: variant.order });
   }
   await Promise.all([...toStyle.map(([n, st, t]) => tried(t, () => n.setTextStyleIdAsync(st.id))), ...toEffect.map(([n, st, t]) => tried(t, () => n.setEffectStyleIdAsync(st.id))), ...toFill.map(([n, st, t]) => tried(t, () => n.setFillStyleIdAsync(st.id)))]);
@@ -1909,7 +1919,9 @@ export function needs(p, isVar = varNamer()) {
   const els = p.variants.flatMap((v) => Object.values(v.anatomy));
   const vars = new Set();
   for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
-  return { styles: [...new Set(els.map((e) => e.typography).filter(Boolean))], icons: [...new Set(els.map((e) => e.asset).filter(Boolean))], vars: [...vars], components: [...new Set(els.filter((e) => e.kind === 'instance' && e.component).map((e) => e.component))], swaps: [...new Set(els.flatMap((e) => Object.values(e.with || {})).filter((v) => typeof v === 'string'))], effects: [...new Set(els.map((e) => e.shadow).filter((x) => x && x !== CLEARED && !/\(/.test(x)))], fillStyles: [...new Set(els.map((e) => e.fillStyle).filter((x) => x && x !== CLEARED))] };
+  // (and each name a part binds from the collection it says, `collection\0name`: a name two collections hold)
+  const held = [...new Set(els.flatMap((e) => Object.entries(e.collections || {}).filter(([n, c]) => typeof c === 'string' && vars.has(n)).map(([n, c]) => `${c}\0${n}`)))];
+  return { held, styles: [...new Set(els.map((e) => e.typography).filter(Boolean))], icons: [...new Set(els.map((e) => e.asset).filter(Boolean))], vars: [...vars], components: [...new Set(els.filter((e) => e.kind === 'instance' && e.component).map((e) => e.component))], swaps: [...new Set(els.flatMap((e) => Object.values(e.with || {})).filter((v) => typeof v === 'string'))], effects: [...new Set(els.map((e) => e.shadow).filter((x) => x && x !== CLEARED && !/\(/.test(x)))], fillStyles: [...new Set(els.map((e) => e.fillStyle).filter((x) => x && x !== CLEARED))] };
 }
 
 /** Each mode axis's collections, as the drawing sets a layer's mode on them: { axis: [{ collection, key, name, names }] },
@@ -2005,8 +2017,10 @@ export function storeKeys(want, tokenFile, components, container = null) {
   const styles = Object.fromEntries((tokenFile.textStyles || []).filter((x) => x.key && want.styles.includes(x.name)).map((x) => [x.name, x.key]));
   const vars = {};
   for (const col of Object.values(tokenFile.collections || {})) for (const [n, k] of Object.entries(col.keys || {})) if (want.vars.includes(n) && !vars[n]) vars[n] = k;
+  // (a name a part binds from a named collection, where that collection's variable is another than the one by name)
+  const held = Object.fromEntries((want.held || []).map((h) => { const [c, n] = h.split('\0'), k = (((tokenFile.collections || {})[c] || {}).keys || {})[n]; return k && k !== vars[n] ? [h, k] : null; }).filter(Boolean));
   const variants = variantKeys(components, want.components, want.swaps);
-  return { styles, vars, variants, missing: { styles: want.styles.filter((n) => !styles[n]), fillStyles: want.fillStyles, icons: want.icons, container, vars: want.vars.filter((n) => !vars[n]), components: want.components,
+  return { styles, vars, held, variants, missing: { styles: want.styles.filter((n) => !styles[n]), fillStyles: want.fillStyles, icons: want.icons, container, vars: want.vars.filter((n) => !vars[n]), components: want.components,
     swaps: (want.swaps || []).filter((t) => !Object.keys(variants).some((n) => n === t || n.endsWith('/' + t))) } };
 }
 
@@ -2583,6 +2597,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const missing = inStore.missing;
   const tl = Date.now();
   keys.vars = inStore.vars;
+  keys.held = inStore.held;
   // each token's own value, drawn where its variable cannot be bound
   const { valueOf } = req('../snapshot/tokens.cjs');
   // an effect style's key from the snapshot, which has always recorded it
