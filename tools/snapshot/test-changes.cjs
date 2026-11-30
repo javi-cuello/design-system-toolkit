@@ -384,3 +384,26 @@ test('a blur\'s binding first recorded, and a collection the walk stopped naming
   // …and a value beside them still is
   assert.ok(values(store.grade(of('0.100.5', plain, { 'Font/Size': 'Type 1' }), of('0.100.6', bound, null, 'Ho'))).includes('values-changed:chip'));
 });
+
+// …but a name both sides name under different collections is a rebind to a same-named variable: a change, said by name,
+// and the component listed as changed (review of 2026-11-30)
+test('a binding moved to a same-named variable in another collection is a change, said by its name', () => {
+  const of = (collections) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin: '0.100.6' } }, specs: { chip: require('./spec.cjs').compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 40, h: 20, fills: ['Surface/Default'], collections }] }) } });
+  const before = of({ 'Surface/Default': 'Brand A' }), after = of({ 'Surface/Default': 'Brand B' });
+  const g = store.grade(before, after), d = store.diff(before, after);
+  assert.ok(rules({ grade: g }).includes('values-changed:chip'), JSON.stringify(g.changes));
+  assert.ok(d.components.changed.includes('chip'), JSON.stringify(d.components));
+  const n = (d.components.detail.chip || []).find((x) => /variable collections/.test(x.what));
+  assert.ok(n && n.before === 'Surface/Default: Brand A' && n.after === 'Surface/Default: Brand B', JSON.stringify(d.components.detail.chip));
+  assert.ok(d.components.fields.chip.includes('values'), JSON.stringify(d.components.fields.chip));
+});
+
+// …and a snapshot two files fed, each stamped at or after 0.100.6 (a mixed pair): its oldest stamp is its release, so a
+// blur bound newly is still a change; one file older than 0.100.6 makes it the record said longer
+test('a mixed pair reads the oldest stamp among its files as its release', () => {
+  const of = (stamps, blur) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin: stamps[0], sources: Object.fromEntries(stamps.map((p, i) => [`F${i}`, { file: `File ${i}`, plugin: p }])) } }, specs: { chip: require('./spec.cjs').compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 40, h: 20, effect: 'literal', effects: ['LAYER_BLUR'], effectLayers: [blur] }] }) } });
+  const plain = { type: 'LAYER_BLUR', blur: 4 }, bound = { ...plain, bound: { blur: { collection: 'Blur', name: 'Blur/4' } } };
+  const values = (g) => rules({ grade: g }).filter((r) => r.startsWith('values-changed'));
+  assert.ok(values(store.grade(of(['0.100.6', '0.101.0'], plain), of(['0.101.0'], bound))).includes('values-changed:chip'));
+  assert.deepStrictEqual(values(store.grade(of(['0.100.5', '0.101.0'], plain), of(['0.101.0'], bound))), []);
+});

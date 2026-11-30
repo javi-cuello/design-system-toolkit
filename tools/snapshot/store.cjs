@@ -300,13 +300,36 @@ const jsonOf = (x) => JSON.stringify(x === undefined ? null : x);
 const SINCE = ['outline', 'paths'];
 // (those of SINCE a stored spec records on none of its layers: from before that release)
 const unrecordedIn = (x) => { const seen = new Set(); try { for (const v of resolve(x).variants || []) { for (const k of SINCE) if (v[k] !== undefined) seen.add(k); layerPaths(v, (n) => { for (const k of SINCE) if (n[k] !== undefined) seen.add(k); }); } } catch { return []; } return SINCE.filter((k) => !seen.has(k)); };
-// A spec as JSON with each layer's place among all its parent's children (`index`, 0.83.0) left out: every layer added
-// before one moves it, a hidden one too, and it is how a reader orders layers, never a change of its own; nor a bound
-// name's collection (`collections`), provenance as specNotes reads it. And `drop`,
-// the fields of SINCE the stored spec never recorded (unrecordedIn): their first arrival is no change.
-const unplacedJson = (x, drop = []) => {
-  const strip = (n) => { const { index: _i, collections: _c, children, ...rest } = n; for (const k of drop) delete rest[k]; return children ? { ...rest, children: children.map(strip) } : rest; };
-  try { const r = resolve(x); return jsonOf({ ...x, default: null, variants: (r.variants || []).map(strip) }); } catch { return jsonOf(x); }
+/* Two variants' layer trees, copied, each layer's bound names' collections (`collections`, 0.96.0) kept only where the
+   same layer on the other side names a collection for the name too. A name one side alone names is provenance: the
+   walk began naming it, or stopped (0.100.6 dropped those whose binding it records nowhere), with nothing drawn moved. A
+   name both sides name under different collections is a rebind to a same-named variable, a change, and stays. */
+function pairCollections(va, vb) {
+  const x = JSON.parse(JSON.stringify(va)), y = JSON.parse(JSON.stringify(vb));
+  const at = (tree) => { const m = new Map([['', tree]]); layerPaths(tree, (n, p) => { m.set(p, n); }); return m; };
+  const A = at(x), B = at(y);
+  const keep = (n, o) => {
+    if (!n || !n.collections) return;
+    const c = Object.fromEntries(Object.entries(n.collections).filter(([k]) => o && o.collections && k in o.collections));
+    if (Object.keys(c).length) n.collections = c; else delete n.collections;
+  };
+  for (const [p, n] of A) keep(n, B.get(p));
+  for (const [p, n] of B) keep(n, A.get(p));
+  return [x, y];
+}
+// Two specs, the same with each layer's place among all its parent's children (`index`, 0.83.0) left out: every layer
+// added before one moves it, a hidden one too, and it is how a reader orders layers, never a change of its own; and a
+// collection one side alone names (pairCollections). And `drop`, the fields of SINCE the stored spec never recorded
+// (unrecordedIn): their first arrival is no change.
+const samePlaced = (x, y, drop = []) => {
+  const strip = (n) => { const { index: _i, children, ...rest } = n; for (const k of drop) delete rest[k]; return children ? { ...rest, children: children.map(strip) } : rest; };
+  try {
+    const vx = resolve(x).variants || [], vy = resolve(y).variants || [], byName = new Map(vy.map((v) => [v.name, v]));
+    const px = [], py = [];
+    for (const v of vx) { const w = byName.get(v.name); if (w) { const [a, b] = pairCollections(v, w); px.push(a); byName.set(v.name, b); } else px.push(v); }
+    for (const v of vy) py.push(byName.get(v.name));
+    return jsonOf({ ...x, default: null, variants: px.map(strip) }) === jsonOf({ ...y, default: null, variants: py.map(strip) });
+  } catch { return jsonOf(x) === jsonOf(y); }
 };
 const listOf = (xs, n = 6) => `${xs.slice(0, n).join(', ')}${xs.length > n ? ` +${xs.length - n}` : ''}`;
 // Two slash paths that differ in exactly one segment: that segment's pair, or
@@ -614,20 +637,27 @@ const recorderOf = (s) => {
   if (!stamps.length) return m.plugin || null;
   return stamps.length === 1 ? stamps[0] : null;
 };
-function knownFor(before, after) {
-  const was = recorderOf(before);
-  // (across releases, the before side's release beside the fields: specNotes' release gates read it, `olderThan`)
-  return was && was === recorderOf(after) ? ALL : Object.assign(recordedFields((before && before.specs) || {}), { release: was || null });
-}
-/* Whether the before side of a pair was taken by a release older than `v`: never where both sides share one (ALL), and
-   always where the release is unknown (unstamped, or a mixed pair). */
-const olderThan = (known, v) => {
-  if (known === ALL) return false;
-  if (!known || !known.release) return true;
-  const a = String(known.release).split('.').map(Number), b = v.split('.').map(Number);
+const versionLess = (r, v) => {
+  const a = String(r).split('.').map(Number), b = String(v).split('.').map(Number);
   for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
   return false;
 };
+/* The oldest release that took any file of a snapshot (`_meta.sources`' stamps, else `_meta.plugin`), or null where
+   none is stamped: a release gate holds where even the oldest file's release recorded the field. */
+const oldestOf = (s) => {
+  const m = s && s.tokens && s.tokens._meta;
+  if (!m) return null;
+  const stamps = Object.values(m.sources || {}).map((x) => x && x.plugin).filter(Boolean);
+  return (stamps.length ? stamps : [m.plugin].filter(Boolean)).reduce((o, r) => (o === null || versionLess(r, o) ? r : o), null);
+};
+function knownFor(before, after) {
+  const was = recorderOf(before);
+  // (across releases, the before side's oldest release beside the fields: specNotes' release gates read it, `olderThan`)
+  return was && was === recorderOf(after) ? ALL : Object.assign(recordedFields((before && before.specs) || {}), { release: oldestOf(before) });
+}
+/* Whether the before side of a pair was taken by a release older than `v`: never where both sides share one (ALL), and
+   always where no release is stamped. */
+const olderThan = (known, v) => (known === ALL ? false : !known || !known.release ? true : versionLess(known.release, v));
 
 /** The component names two snapshots' specs know, for resolving nested references. */
 const namesOf = (...sides) => sides.flatMap((s) => Object.values(s || {}).map((x) => x && x.name).filter(Boolean));
@@ -732,7 +762,7 @@ function diff(before, after) {
       components.renamed.push({ from: x.name, to: y.name, id: x.id || x.key || null, folder: to, ...(fields.length && { fields, notes }) });
       continue;
     }
-    if (jsonOf(x) === jsonOf(y) || unplacedJson(x, unrecordedIn(x)) === unplacedJson(y, unrecordedIn(x))) continue;
+    if (jsonOf(x) === jsonOf(y) || samePlaced(x, y, unrecordedIn(x))) continue;
     components.changed.push(to);
     components.fields[to] = specFields(x, y);
     components.detail[to] = specNotes(x, y, known, names);
@@ -773,10 +803,7 @@ function specNotes(a, b, known = recordedFields({ a }), names = [a && a.name, b 
   const list = (xs) => xs.join(', ');
   // Node ids and stamps are how the store finds things, not what a designer changed; nor a layer's place among all its
   // parent's children (`index`, 0.83.0), which every layer added before it moves, a hidden one too.
-  // A bound name's collection (`collections`, 0.96.0) is provenance too: which collection a name came from, read beside
-  // the binding; a binding that moves shows under bindings or the paint (0.100.6 dropped the ones the walk records
-  // nowhere, which graded a first re-snapshot as restyled).
-  const IDS = new Set(['id', 'key', 'instanceOfId', 'instanceOfKey', 'index', 'collections']);
+  const IDS = new Set(['id', 'key', 'instanceOfId', 'instanceOfKey', 'index']);
   // 0.100.6 began recording a blur's bound radius in `effectLayers` (`bound`): from an older release, a blur's binding
   // arriving where its layer had none is the record said longer, not a change
   const blurBoundNew = olderThan(known, '0.100.6');
@@ -825,8 +852,10 @@ function specNotes(a, b, known = recordedFields({ a }), names = [a && a.name, b 
   const walk = (tree) => { const at = {}; layerPaths(tree, (n, p) => { at[p] = n; }); at[''] = tree; return at; };
   const seen = new Set();
   // A field the old snapshot never recorded is the plugin's new record (`recordedFields`).
-  for (const [name, va] of A) {
-    const vb = B.get(name); if (!vb) continue;
+  for (const [name, v0] of A) {
+    const v1 = B.get(name); if (!v1) continue;
+    // (a collection one side alone names is provenance; one renamed under the same name is a rebind: pairCollections)
+    const [va, vb] = pairCollections(v0, v1);
     const wa = walk(va), wb = walk(vb);
     for (const p of Object.keys(wa)) {
       if (!(p in wb)) continue;
@@ -849,6 +878,8 @@ function specNotes(a, b, known = recordedFields({ a }), names = [a && a.name, b 
         // an instance reference both sides have is the detector's (re-pointed, or its set renamed); one that appears or goes is a value
         if (IDS.has(k) || (k === 'instanceOf' && rx[k] && ry[k]) || j(rx[k]) === j(ry[k])) continue;
         if (k === 'effectLayers' && blurBoundNew && j(rx[k]) === j(unboundBlurs(rx[k], ry[k]))) continue;
+        // a rebind said by its name: "Surface/Default: Brand A" → "… Brand B" (paired, so both sides hold each name)
+        if (k === 'collections') { const moved = Object.keys(rx[k] || {}).filter((n) => j(rx[k][n]) !== j((ry[k] || {})[n])); values.push({ what: `${label}: ${word(k)}`, before: moved.map((n) => `${n}: ${show(rx[k][n])}`).join(', '), after: moved.map((n) => `${n}: ${show(ry[k][n])}`).join(', '), k }); continue; }
         if (!known.has(k) && rx[k] === undefined) continue;
         // A paint the plugin began to record in more detail — `image` became
         // `IMAGE:FILL` — is the same paint said longer, not a design change.
@@ -923,10 +954,11 @@ function specFields(a, b, ignore = [], known = null) {
   const byName = (vs) => new Map(vs.map((v) => [v.name, v]));
   const A = byName(ra), B = byName(rb);
   let layers = false, bindings = false, values = false;
-  for (const [name, va] of A) {
-    const vb = B.get(name); if (!vb) continue;
+  for (const [name, v0] of A) {
+    const v1 = B.get(name); if (!v1) continue;
+    const [va, vb] = pairCollections(v0, v1);
     // `known` (the grade's): a field the old snapshot never recorded is left out on both sides
-    const drop = (o) => { const c = { ...o }; delete c.index; delete c.collections; for (const k of ignore) delete c[k]; if (known) for (const k of Object.keys(c)) if (k !== 'children' && k !== 'bindings' && !known.has(k)) delete c[k]; if (known && c.bindings) c.bindings = Object.fromEntries(Object.entries(c.bindings).filter(([k]) => known.has(`bindings.${k}`))); return c; };
+    const drop = (o) => { const c = { ...o }; delete c.index; for (const k of ignore) delete c[k]; if (known) for (const k of Object.keys(c)) if (k !== 'children' && k !== 'bindings' && !known.has(k)) delete c[k]; if (known && c.bindings) c.bindings = Object.fromEntries(Object.entries(c.bindings).filter(([k]) => known.has(`bindings.${k}`))); return c; };
     const walk = (tree) => { const paths = [], binds = {}, rest = {}; layerPaths(tree, (n, p) => { paths.push(p); const { children, bindings, ...other } = drop(n); binds[p] = j(bindings); rest[p] = j(other); }); return { paths: paths.sort(), binds, rest }; };
     const wa = walk(va), wb = walk(vb);
     if (j(wa.paths) !== j(wb.paths)) layers = true;
@@ -1177,7 +1209,7 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     // (still written, but not counted changed where only each layer's place among its parent's children moved, or a
     // field of SINCE the stored one never recorded arrived)
     const drop = was ? unrecordedIn(was) : [];
-    if (writeIfChanged(file, text(spec)) && (!was || unplacedJson(was, drop) !== unplacedJson(spec, drop))) changed.push(was ? s : `${s} (new)`);
+    if (writeIfChanged(file, text(spec)) && (!was || !samePlaced(was, spec, drop))) changed.push(was ? s : `${s} (new)`);
     // the contract, derived beside it on every snapshot (tools/component-contract); one
     // that cannot be derived is named and never costs the snapshot
     // one that cannot be derived leaves no old contract behind to be read as current
