@@ -76,8 +76,10 @@ const touchesOwn = (n) => Array.isArray(n.overrides) && n.overrides.some((o) => 
 // component the store holds read as missing inside an instance whose main is (2026-11-30: some 830 rows in 8 components).
 // (the same main is the same variant by name, by key too where both have one, at the same props: a bare instance's own
 // props are no override the walk records, so a variant swapped in the set, or a text or swap set, is not the copy)
-// (a layer a text or a swap prop could set: a text, or an instance, the one a swap replaces or one holding either)
-const settable = (m) => (m.children || []).some((c) => c.type === 'TEXT' || c.type === 'INSTANCE' || settable(c));
+// (a layer a text or a swap prop could set: a text, or an instance, the one a swap replaces or one holding either; a
+// container with no `children` recorded was cut by the walk's depth, its layers unknown, so it may hold either)
+const HOLDS = new Set(['FRAME', 'GROUP', 'COMPONENT', 'COMPONENT_SET', 'SECTION', 'BOOLEAN_OPERATION']);
+const settable = (m) => (m.children || []).some((c) => c.type === 'TEXT' || c.type === 'INSTANCE' || (HOLDS.has(c.type) && !Array.isArray(c.children)) || settable(c));
 const propsOf = (x) => JSON.stringify(Object.entries(x.props || {}).sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0)));
 const sameMain = (a, n) => !!a && a.type === 'INSTANCE' && !!a.instanceOf && a.instanceOf === n.instanceOf && (!a.instanceOfKey || !n.instanceOfKey || a.instanceOfKey === n.instanceOfKey) && propsOf(a) === propsOf(n);
 // A main refused for a text or a swap its layers do not show (mainsIn) still holds the copies of its nested instances,
@@ -117,8 +119,9 @@ export function openInsides(x, y, mainOf, older = { x: false, y: false }, at = {
    its gap a number, its size on a changed axis not its content's (HUG), every layer placed by the layout, unturned and
    unflipped, at most one filling the changed main axis (the rest moved on by its growth, or by the alignment's share
    of it where none fills), and every layer that grows a frame, a rectangle or an instance with no bound of its own,
-   its own layers relaid the same way. Anything else is null: the walk cannot say, and the layers stay at the main's size (2026-11-30:
-   a skeleton's title line 256 wide in its 320 main, 336 in the 400 instance). The main is left as it is. */
+   its own layers relaid the same way, none shrunk below nothing and no group anywhere below. Anything else is null:
+   the walk cannot say, and the layers stay at the main's size (2026-11-30: a skeleton's title line 256 wide in its 320
+   main, 336 in the 400 instance). The main is left as it is. */
 const SHARE = { MIN: 0, CENTER: 0.5, MAX: 1 };
 const BOUNDS = ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
 const step = (v) => Math.round(v * 100) / 100;
@@ -129,6 +132,9 @@ export function relaid(m, w, h) {
   const axis = (c, k) => String(c.sizing || '').split('/')[k === 'w' ? 0 : 1];
   if (['w', 'h'].some((k) => moved(k) && axis(m, k) === 'HUG')) return null;
   if (kids.some((c) => c.absolute || c.rotation || c.visual || c.flip || !c.sizing || typeof c.x !== 'number' || typeof c.y !== 'number')) return null;
+  // (a group anywhere below: its box is its layers', which no layout places)
+  const grouped = (x) => (x.children || []).some((c) => c.type === 'GROUP' || grouped(c));
+  if (grouped(m)) return null;
   const P = m.layout === 'HORIZONTAL' ? 'w' : 'h', C = P === 'w' ? 'h' : 'w';
   const [pa, ca] = String(m.align || '').split('/');
   const fills = moved(P) ? kids.filter((c) => axis(c, P) === 'FILL') : [];
@@ -144,6 +150,7 @@ export function relaid(m, w, h) {
     const n = { ...c, x: step(c.x + by.w), y: step(c.y + by.h) };
     if (grow.w || grow.h) {
       if (!['FRAME', 'RECTANGLE', 'INSTANCE'].includes(c.type) || BOUNDS.some((k) => c[k] != null)) return null;
+      if (c.w + grow.w < 0 || c.h + grow.h < 0) return null;
       n.w = step(c.w + grow.w); n.h = step(c.h + grow.h);
       if (Array.isArray(c.children)) { const inner = relaid(c, n.w, n.h); if (!inner) return null; n.children = inner; }
     }

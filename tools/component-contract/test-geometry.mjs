@@ -234,17 +234,19 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
 // it to set: its layer hidden there, it shows nowhere (a dot badge whose label prop's layer is hidden in its small size)
 { const main = { name: 'Dots', key: 'kd', props: { Label: 'TEXT', Size: ['Large', 'Small'] }, variants: [
     { name: 'Size=Large', type: 'COMPONENT', w: 16, h: 16, children: [{ name: 'Label', type: 'TEXT', w: 8, h: 16, x: 4, y: 0, text: '3' }] },
-    { name: 'Size=Small', type: 'COMPONENT', w: 6, h: 6, children: [{ name: 'Spacer', type: 'FRAME', w: 2, h: 2, x: 2, y: 2 }] }] };
+    { name: 'Size=Small', type: 'COMPONENT', w: 6, h: 6, children: [{ name: 'Spacer', type: 'FRAME', w: 2, h: 2, x: 2, y: 2, children: [] }] }] };
   const inst = (kids, props = { Label: '9', Size: 'Small' }) => ({ name: 'Dot', type: 'INSTANCE', w: 6, h: 6, instanceOf: 'Dots / Size=Small', instanceOfKey: 'kd', props, ...(kids && { overrides: ['height,width'], children: kids }) });
   const set = (i) => ({ name: 'Nav', variants: [{ name: 'State=on', type: 'COMPONENT', w: 40, h: 40, children: [i] }] });
   const mainOf = mainsIn({ d: main });
   ok('a text prop no layer of the main can show: the main is the answer', !!mainOf(inst(null)) && mainOf(inst(null)).w === 6);
-  ok('…so the bare side is its layers: no row', geometry(set(inst([{ name: 'Spacer', type: 'FRAME', w: 2, h: 2, x: 2, y: 2 }])), set(inst(null)), { mainOf }).length === 0,
-    geometry(set(inst([{ name: 'Spacer', type: 'FRAME', w: 2, h: 2, x: 2, y: 2 }])), set(inst(null)), { mainOf }));
-  ok('…and a layer the other side truly draws otherwise is its row', JSON.stringify(geometry(set(inst([{ name: 'Spacer', type: 'FRAME', w: 3, h: 2, x: 2, y: 2 }])), set(inst(null)), { mainOf }))
-    === JSON.stringify([{ at: 'State=on/Dot/Spacer.w', library: 3, drawn: 2 }]), geometry(set(inst([{ name: 'Spacer', type: 'FRAME', w: 3, h: 2, x: 2, y: 2 }])), set(inst(null)), { mainOf }));
+  ok('…so the bare side is its layers: no row', geometry(set(inst([{ name: 'Spacer', type: 'FRAME', w: 2, h: 2, x: 2, y: 2, children: [] }])), set(inst(null)), { mainOf }).length === 0,
+    geometry(set(inst([{ name: 'Spacer', type: 'FRAME', w: 2, h: 2, x: 2, y: 2, children: [] }])), set(inst(null)), { mainOf }));
+  ok('…and a layer the other side truly draws otherwise is its row', JSON.stringify(geometry(set(inst([{ name: 'Spacer', type: 'FRAME', w: 3, h: 2, x: 2, y: 2, children: [] }])), set(inst(null)), { mainOf }))
+    === JSON.stringify([{ at: 'State=on/Dot/Spacer.w', library: 3, drawn: 2 }]), geometry(set(inst([{ name: 'Spacer', type: 'FRAME', w: 3, h: 2, x: 2, y: 2, children: [] }])), set(inst(null)), { mainOf }));
   const withInstance = { ...main, variants: [main.variants[0], { ...main.variants[1], children: [{ name: 'Spacer', type: 'FRAME', w: 2, h: 2, x: 2, y: 2, children: [{ name: 'Glyph', type: 'INSTANCE', w: 2, h: 2, x: 0, y: 0, instanceOf: 'G' }] }] }] };
   ok('…but one holding an instance, where a text could be set, is still no answer', mainsIn({ d: withInstance })(inst(null)) === null);
+  const cut = { ...main, variants: [main.variants[0], { ...main.variants[1], children: [{ name: 'Box', type: 'FRAME', w: 2, h: 2, x: 2, y: 2 }] }] };
+  ok('…nor one holding a frame whose layers the walk cut (no children recorded): it may hold a text', mainsIn({ d: cut })(inst(null)) === null);
   ok('…nor a main whose text shows another value', mainOf({ ...inst(null, { Label: '9', Size: 'Large' }), instanceOf: 'Dots / Size=Large' }) === null); }
 // an instance the store's main is refused for (a swap at a value its layers do not show) still holds copies of its
 // nested instances: a nested instance bare there, the same main at the same props, takes that copy's layers where they
@@ -290,6 +292,10 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('…two layers filling: not computed, the main\'s size as before', geometry(set(inst([{ ...title, x: 16, w: 160 }, { ...title, name: 'Second', x: 192, w: 160 }, { ...chev, x: 368 }])), set(inst(null)), { mainOf: two }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
   const placed = mainsIn({ h: main([{ ...chev, absolute: true }, title]) });
   ok('…a layer flipped: as before', geometry(set(inst([{ ...chev, flip: 'x' }, { ...title, w: 336 }])), set(inst(null)), { mainOf: mainsIn({ h: main([{ ...chev, flip: 'x' }, title]) }) }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
+  ok('…a filling layer that would shrink below nothing: as before', geometry(set(inst([{ ...chev }, { ...title, w: 0 }], 30)), set(inst(null, 30)), { mainOf }).some((r) => r.at === 'State=skeleton/Head/Title.w' && r.drawn === 256));
+  const g = [{ name: 'G', type: 'GROUP', w: 10, h: 10, x: 0, y: 0, children: [] }];
+  const grouped = mainsIn({ h: main([{ ...chev, children: g }, title]) });
+  ok('…a group anywhere below: as before', geometry(set(inst([{ ...chev, children: g }, { ...title, w: 336 }])), set(inst(null)), { mainOf: grouped }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
   ok('…a layer placed by hand: as before', geometry(set(inst([{ ...chev, absolute: true }, { ...title, w: 336 }])), set(inst(null)), { mainOf: placed }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
   const hug = mainsIn({ h: { ...main([chev, title]), variants: [{ ...main([chev, title]).variants[0], sizing: 'HUG/HUG' }] } });
   ok('…a main hugging its content on that axis: as before', geometry(set(inst(at400)), set(inst(null)), { mainOf: hug }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
