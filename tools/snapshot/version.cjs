@@ -16,15 +16,19 @@
  * project's, and the other project recorded `version: null` for want of it.
  */
 const { execSync } = require('child_process');
+const { limited } = require('../shared/figma-rest.cjs');
 
 /* Every read is bounded: with none, a Figma that took the connection and never
    answered held the snapshot, and every delivery queued behind it, for as long
    as the socket lived. `fetch` is read at call time, so a test stands in for Figma. */
 const API = 'https://api.figma.com';
 const TIMEOUT = 30000;
+/* A 429 is sent again after its Retry-After by the shared rule (tools/shared/figma-rest.cjs): read as JSON whatever
+   its status, it was said as Figma's own `err`, with no wait. Each send gets its own time limit. */
 async function get(p, token, timeout = TIMEOUT) {
-  const r = await globalThis.fetch(p.startsWith(`${API}/`) ? p : API + p, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(timeout) })
-    .catch((e) => { throw late(e, timeout); });
+  const url = p.startsWith(`${API}/`) ? p : API + p;
+  const r = await limited(() => globalThis.fetch(url, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(timeout) })
+    .catch((e) => { throw late(e, timeout); }), { what: url.slice(API.length).split('?')[0] });
   // the body is read under the same limit, and running out there is not "not JSON"
   try { return await r.json(); } catch (e) { throw ['TimeoutError', 'AbortError'].includes(e.name) ? late(e, timeout) : new Error('not JSON'); }
 }

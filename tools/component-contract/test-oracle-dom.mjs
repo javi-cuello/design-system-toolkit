@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { combosOf, resolver, textStyleOf, expected, compareOne, comboOfVariant, measureComponent, matches, boxesOf, variantOf, stageOf } from './oracle-dom.mjs';
+import { combosOf, resolver, textStyleOf, expected, compareOne, comboOfVariant, measureComponent, matches, boxesOf, variantOf, stageOf, figmaPixels } from './oracle-dom.mjs';
 import { namer, partSeg } from './to-code.mjs';
 import { expand, variantDefaults } from './layers.mjs';
 import { ELEMENT, projectFaces } from './site.mjs';
@@ -18,6 +18,18 @@ import { findChrome, launch } from '../shared/cdp.mjs';
 
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok', name); };
+
+{ // --pixels' Figma reads: a 429 sent again after its Retry-After by the shared rule, its body let go; the token in the header
+  const sent = [], naps = [], cancelled = [];
+  const answers = { nodes: { '1:1': { document: { id: '1:1', type: 'COMPONENT_SET', children: [{ id: '1:2', name: 'Size=S' }] } } }, images: { '1:2': 'https://img/1' } };
+  const fetch = async (url, init) => { sent.push([url, init.headers['X-Figma-Token']]); return sent.length % 2 ? { status: 429, headers: { get: (k) => (k === 'retry-after' ? '3' : null) }, body: { cancel: async () => { cancelled.push(url); } } } : { status: 200, ok: true, json: async () => answers }; };
+  const px = figmaPixels('K', 'tok', { fetch, sleep: async (ms) => { naps.push(ms); } });
+  ok('figmaPixels: children read after a 429 waited out', JSON.stringify(await px.children('1:1')) === '[{"id":"1:2","name":"Size=S"}]');
+  ok('…images too', (await px.images(['1:2']))['1:2'] === 'https://img/1');
+  ok('…each 429 waited by its Retry-After, its body cancelled, the token in the header', naps.join() === '3500,3500' && cancelled.length === 2 && sent.every(([, t]) => t === 'tok'));
+  const days = figmaPixels('K', 'tok', { fetch: async () => ({ status: 429, headers: { get: (k) => (k === 'retry-after' ? '9000' : null) } }), sleep: async () => {} });
+  ok('…one asking hours is said, naming what it read', await days.images(['1:2', '1:3']).catch((e) => /429 reading the images of 1:2, 1:3: rate limited; Figma asks for 3 h/.test(e.message)));
+}
 
 /* ── the combinations a contract expands to ── */
 {

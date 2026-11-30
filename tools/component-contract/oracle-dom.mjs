@@ -35,6 +35,7 @@ import { WEIGHTS } from '../parity/values.mjs';
 import { launch, pool, navigate, call, waitFor, media, forceState, releaseStates, screenshot } from '../shared/cdp.mjs';
 
 const req = createRequire(import.meta.url);
+const { limited } = req('../shared/figma-rest.cjs');
 
 /* ---------- the contract's side ---------- */
 
@@ -565,6 +566,25 @@ async function pixelsOf({ c, tab, tag, library, pixels }) {
 
 /* ---------- the command ---------- */
 
+/* --pixels' two Figma reads: a set's variants (its children, one level), and their PNGs. A 429 is sent again after
+   its Retry-After by the shared rule (tools/shared/figma-rest.cjs), naming what it read. */
+export function figmaPixels(fileKey, token, { fetch: send = globalThis.fetch, sleep } = {}) {
+  const get = (url, what) => limited(() => send(url, { headers: { 'X-Figma-Token': token } }), { what, sleep });
+  return {
+    children: async (id) => {
+      const r = await get(`https://api.figma.com/v1/files/${fileKey}/nodes?ids=${encodeURIComponent(id)}&depth=1`, id);
+      if (!r.ok) throw new Error(`Figma nodes: ${r.status}`);
+      const doc = (((await r.json()).nodes || {})[id] || {}).document;
+      return !doc ? [] : doc.type === 'COMPONENT_SET' ? (doc.children || []).map((n) => ({ id: n.id, name: n.name })) : [{ id: doc.id, name: doc.name }];
+    },
+    images: async (ids) => {
+      const r = await get(`https://api.figma.com/v1/images/${fileKey}?ids=${encodeURIComponent(ids.join(','))}&format=png&scale=1`, `the images of ${ids.join(', ')}`);
+      if (!r.ok) throw new Error(`Figma images: ${r.status}`);
+      return (await r.json()).images || {};
+    },
+  };
+}
+
 async function main(argv) {
   const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv.splice(i, 2)[1] : null; };
   const flag = (k) => { const i = argv.indexOf(k); if (i >= 0) argv.splice(i, 1); return i >= 0; };
@@ -592,17 +612,7 @@ async function main(argv) {
     pixels = {
       out: images, max: pixelsMax,
       specOf: (f) => { try { return store.readSpec(where.paths.components, f, { compact: true }); } catch { return null; } },
-      children: async (id) => {
-        const r = await fetch(`https://api.figma.com/v1/files/${fileKey}/nodes?ids=${encodeURIComponent(id)}&depth=1`, { headers: { 'X-Figma-Token': token } });
-        if (!r.ok) throw new Error(`Figma nodes: ${r.status}`);
-        const doc = (((await r.json()).nodes || {})[id] || {}).document;
-        return !doc ? [] : doc.type === 'COMPONENT_SET' ? (doc.children || []).map((n) => ({ id: n.id, name: n.name })) : [{ id: doc.id, name: doc.name }];
-      },
-      images: async (ids) => {
-        const r = await fetch(`https://api.figma.com/v1/images/${fileKey}?ids=${encodeURIComponent(ids.join(','))}&format=png&scale=1`, { headers: { 'X-Figma-Token': token } });
-        if (!r.ok) throw new Error(`Figma images: ${r.status}`);
-        return (await r.json()).images || {};
-      },
+      ...figmaPixels(fileKey, token),
     };
   }
   const store = req('../snapshot/store.cjs');

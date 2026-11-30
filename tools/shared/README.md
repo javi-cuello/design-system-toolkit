@@ -38,6 +38,7 @@ node tools/shared/kb-quotes.mjs <page.md> --fresh                  # fetch again
 | `chromes.mjs` | finds the headless Chromes `cdp.mjs` started and kills those whose parent is gone |
 | `free-port.mjs` | a free port for tests |
 | `origin.mjs` | whether a request comes from Figma |
+| `figma-rest.cjs` | the one rule for a Figma REST call that is rate-limited (429) |
 | `real-path.mjs` | a path in its on-disk spelling |
 | `output.mjs` | the same written file for the same input |
 | `import-closure.mjs` | the files a module runs through |

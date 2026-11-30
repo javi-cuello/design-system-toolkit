@@ -782,7 +782,16 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   const fake = async (url, init) => { seen.push([url, init.headers['X-Figma-Token']]); n++; return n === 1 ? { status: 429, headers: { get: (h) => (h === 'retry-after' ? '3' : null) }, json: async () => ({ err: 'Rate limit' }) } : { status: 200, json: async () => ({ ok: true }) }; };
   const get = client(token, { interval: 0, fetch: fake, sleep: async (ms) => { waits.push(ms); }, log: (s) => logs.push(s) });
   assert.deepEqual(await get('/v1/files/K/nodes?ids=1'), { ok: true });
-  assert.deepEqual(waits, [3000], 'a 429 waits its Retry-After');
+  assert.deepEqual(waits, [3500], 'a 429 waits its Retry-After, by the shared rule (half a second over)');
+  const told = (h) => client(token, { interval: 0, fetch: async () => ({ status: 429, headers: { get: (k) => (k === 'retry-after' ? h : null) }, json: async () => ({ err: 'Rate limit' }) }), sleep: async (ms) => { waits.push(ms); } });
+  waits.length = 0;
+  await assert.rejects(told(null)('/v1/x?ids=1'), /429 reading \/v1\/x: rate limited; Figma gave no Retry-After/, 'none: said, never guessed as 60 s');
+  await assert.rejects(told('0x10')('/v1/x'), /an unreadable Retry-After \(0x10\)/);
+  await assert.rejects(told('86400')('/v1/x'), /Figma asks for 24 h/, 'days: said, never waited ten minutes four times');
+  assert.deepEqual(waits, [], 'none of them waited');
+  let k = 0;
+  const ten = client(token, { interval: 0, fetch: async () => (k++ ? { status: 200, json: async () => ({ ok: true }) } : { status: 429, headers: { get: (h) => (h === 'retry-after' ? '600' : null) }, json: async () => ({}) }), sleep: async (ms) => { waits.push(ms); } });
+  assert.deepEqual(await ten('/v1/x'), { ok: true }); assert.deepEqual(waits, [600500], 'up to ten minutes waited: the crawl runs unattended');
   assert.ok(seen.every(([u, t]) => u.startsWith('https://api.figma.com/') && t === token));
   assert.ok(!logs.join(' ').includes(token), 'the token is never logged');
   const bad = client(token, { interval: 0, fetch: async () => { throw new Error('down'); }, sleep: async () => {}, log: (s) => logs.push(s) });

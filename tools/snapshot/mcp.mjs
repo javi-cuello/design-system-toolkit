@@ -33,6 +33,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+const { limited } = require('../shared/figma-rest.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PLUGIN = path.join(HERE, '..', '..', 'plugins', 'design-system-snapshot', 'code.js');
 export const NS = 'toolkit.snapshot';
@@ -457,36 +458,35 @@ export function onInterrupt(cleanup, proc = process) {
   return () => proc.off('SIGINT', hook);
 }
 
-/* A REST call that Figma rate-limits (429) is sent again after the Retry-After it names (seconds), when that is two
-   minutes or less, up to three times; a longer wait is said, with when to try again (Figma's rate-limits page: a 429
-   carries Retry-After in seconds, "typically a minute"; reports of days on a low-tier seat). 2026-11-30: a snapshot's
-   last read was refused with 429 after 31 parts had been written. */
-export async function limited(send, { tries = 3, longest = 120, sleep = wait } = {}) {
-  for (let i = 0; ; i++) {
-    const r = await send();
-    if (r.status !== 429) return r;
-    const h = r.headers.get('retry-after'), after = h == null || h === '' ? NaN : Number(h);
-    if (!Number.isFinite(after) || after > longest || i >= tries) {
-      const why = Number.isFinite(after) ? `Figma asks for ${after > 5400 ? `${Math.round(after / 3600)} h` : `${Math.ceil(after / 60)} min`} before the next call (${r.headers.get('x-figma-rate-limit-type') || 'rate'} limit)` : 'Figma gave no Retry-After';
-      throw new Error(`Figma answered 429: rate limited; ${why}`);
+/* collect reads its holders PER_READ to a call (ids=a,b,c), not one call each: a 31-part run read in 31 calls, in
+   sequence, was what Figma rate-limited (2026-11-30). Four, from what a holder weighs as REST answers it (its text
+   escaped once more inside the JSON): across one large library's 26 parts (a saved payload, 2026-11-27) 1.6 MB at the
+   median and 5 MB at most, so an answer of four is about 6.5 MB, and under 15 MB for the heaviest four; a single holder
+   of 5 MB has been read in one answer. A 31-part run is then read in 8 calls, and the answer stays a few holders' size
+   rather than the whole run's (46 MB there). */
+export const PER_READ = 4;
+
+/* The holders' payloads: one holder is a whole run's; several are the holders of a run in parts, joined. `got`
+   (id → what it held) keeps every holder read whole, so readSettled's next try fetches only the ones still missing;
+   a 429 is waited out by the shared rule (tools/shared/figma-rest.cjs), and says which holders it was reading. */
+export async function read(fileKey, ids, token, { got = new Map(), per = PER_READ, fetch: send = globalThis.fetch, sleep } = {}) {
+  const all = [].concat(ids), want = [...new Set(all)].filter((id) => !got.has(id));
+  let first = null;
+  for (let i = 0; i < want.length; i += per) {
+    const batch = want.slice(i, i + per), list = batch.join(',');
+    const r = await limited(() => send(`https://api.figma.com/v1/files/${fileKey}/nodes?ids=${encodeURIComponent(list)}&plugin_data=shared`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) }), { what: batch.join(', '), sleep });
+    if (!r.ok) throw new Error(`Figma answered ${r.status} reading ${batch.join(', ')}: ${(await r.text()).slice(0, 200)}`);
+    const answer = await r.json();
+    for (const id of batch) {
+      try {
+        const node = (answer.nodes || {})[id];
+        if (!node || !node.document) throw new Error(`${id} is not in the file: run the script again`);
+        got.set(id, { payload: joined(node.document), name: answer.name });
+      } catch (e) { first ||= e; }
     }
-    await sleep(after * 1000 + 500);
   }
-}
-
-async function holder(fileKey, id, token) {
-  const r = await limited(() => fetch(`https://api.figma.com/v1/files/${fileKey}/nodes?ids=${encodeURIComponent(id)}&plugin_data=shared`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) }));
-  if (!r.ok) throw new Error(`Figma answered ${r.status} reading ${id}: ${(await r.text()).slice(0, 200)}`);
-  const answer = await r.json();
-  const node = (answer.nodes || {})[id];
-  if (!node || !node.document) throw new Error(`${id} is not in the file: run the script again`);
-  return { payload: joined(node.document), name: answer.name };
-}
-
-/* One holder is a whole run's; several are the holders of a run in parts, joined. */
-export async function read(fileKey, ids, token) {
-  const found = [];
-  for (const id of [].concat(ids)) found.push(await holder(fileKey, id, token));
+  if (first) throw first;
+  const found = all.map((id) => got.get(id));
   const payload = named(payloadOf(found.map((f) => f.payload)), found[0].name);
   // the file read is the one the payload names, whether or not the cloud gave the run its key
   if (payload.tokens && payload.tokens._meta) payload.tokens._meta.fileKey ||= fileKey;
@@ -607,7 +607,8 @@ async function bridge(name, flag) {
   // a part that may still be writing (e.kept) is not released at once: the unbeaten claim lapses a minute after exit
   try { holders = await bridged(exec, contract.fileSettings([project], [fileKey]), { guard: HOLDS(release.token) }); } catch (e) { if (!e.kept) await release(); await stopStarted(); throw e; }
   let payload;
-  try { payload = await readSettled(() => read(fileKey, holders, token)); } catch (e) {
+  const got = new Map();
+  try { payload = await readSettled(() => read(fileKey, holders, token, { got })); } catch (e) {
     // (the page is kept: what the parts wrote is still there to read)
     await release();
     await stopStarted();

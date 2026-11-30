@@ -52,6 +52,7 @@ import { turnedParts } from './to-code.mjs';
 import { CLEARED, UNCLIPPED, UNBLENDED, faceWeight } from './rules.mjs';
 
 const require = createRequire(import.meta.url);
+const { pause } = require('../shared/figma-rest.cjs');
 const { resolve: resolveSpec, layerPaths, versionLess } = require('../snapshot/spec.cjs');
 const { variantValues: valuesOf } = require('../shared/names.js');
 
@@ -1235,8 +1236,12 @@ const sortKeys = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => 
 const strip = (n) => { delete n.fillGeometry; delete n.strokeGeometry; delete n.vectorNetwork; delete n.interactions; for (const c of n.children || []) strip(c); return n; };
 
 /* A fetch, polite: one at a time, `interval` ms apart, a 429 waiting its Retry-After, a failure retried, four in a row
-   thrown. The token goes in a header to api.figma.com and nowhere else. */
-export function client(token, { interval = 7000, fetch = globalThis.fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => {} } = {}) {
+   thrown. The token goes in a header to api.figma.com and nowhere else. A 429 is judged by the shared rule
+   (tools/shared/figma-rest.cjs: whole seconds only, none or unreadable said, never guessed), with `longest` at ten
+   minutes rather than its two: this crawl runs unattended, one call every seven seconds over many minutes, so a long
+   wait costs nobody watching, where a collect has a person waiting on it. Before, a missing Retry-After was read as
+   60 s and one asking for days was waited ten minutes four times over before the throw. */
+export function client(token, { interval = 7000, longest = 600, fetch = globalThis.fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => {} } = {}) {
   let last = 0;
   return async function get(p) {
     let fails = 0;
@@ -1248,7 +1253,8 @@ export function client(token, { interval = 7000, fetch = globalThis.fetch, sleep
       try { r = await fetch(API + p, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) }); body = await r.json(); } catch (e) { r = { status: 0 }; body = { err: e.message }; }
       if (r.status === 200) return body;
       fails++;
-      const retry = r.status === 429 ? Math.min(+(r.headers && r.headers.get && r.headers.get('retry-after')) || 60, 600) * 1000 : interval * 2;
+      const retry = r.status === 429 ? pause(r, { longest, what: p.split('?')[0] }) : interval * 2;
+      if (retry instanceof Error) throw retry;
       log(`figma: ${p.split('?')[0]} answered ${r.status || 'nothing'} (${(body && (body.err || body.message)) || ''}); waiting ${Math.round(retry / 1000)}s`);
       if (fails >= 4 || (r.status && r.status !== 429 && r.status < 500)) throw new Error(`figma ${p.split('?')[0]}: ${r.status} ${(body && (body.err || body.message)) || ''}`);
       await sleep(retry);

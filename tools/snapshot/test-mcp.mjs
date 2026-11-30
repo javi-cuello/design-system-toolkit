@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, limited } from './mcp.mjs';
+import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ } from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -322,17 +322,26 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   await bridged(async (code, what) => { sent.push(code); if (what === 'the plan') return plan; return { holder: '1:1' }; }, {}, { guard: '/*G*/' });
   ok('bridged: each part begins with the guard it is given', sent.length > 2 && sent.slice(1).every((c) => c.startsWith('/*G*/')));
 }
-{ // limited: a 429 waited out by its Retry-After, up to two minutes and three times
-  const res = (status, h = {}) => ({ status, headers: { get: (k) => h[k] ?? null } });
-  const naps = []; const sleep = async (ms) => { naps.push(ms); };
-  let n429 = 2; const ok1 = await limited(async () => (n429-- > 0 ? res(429, { 'retry-after': '30' }) : res(200)), { sleep });
-  ok('limited: a 429 asking 30 s is sent again after it, until answered', ok1.status === 200 && naps.join() === '30500,30500');
-  const long = await limited(async () => res(429, { 'retry-after': '396749', 'x-figma-rate-limit-type': 'low' }), { sleep }).catch((e) => e.message);
-  ok('…one asking days is not waited for, and says how long and which limit', /110 h .*low limit/.test(long) && naps.length === 2);
-  const none = await limited(async () => res(429), { sleep }).catch((e) => e.message);
-  ok('…one with no Retry-After says so', /no Retry-After/.test(none));
-  naps.length = 0; const ever = await limited(async () => res(429, { 'retry-after': '1' }), { sleep }).catch((e) => e.message);
-  ok('…three retries at most', naps.length === 3 && /429/.test(ever));
-  ok('…any other answer returned as it is', (await limited(async () => res(403), { sleep })).status === 403);
+{ // read: the holders PER_READ to a call through the shared 429 rule, those read kept across readSettled's tries
+  const held = (i) => (i === 0 ? { tokens: { _meta: {} }, sets: Array.from({ length: 30 }, (_, k) => `s${k + 1}`), unanswered: 0, iconSets: [] } : { sets: [`s${i}`], components: [{ name: `c${i}` }], unrecorded: [], unanswered: 0, unreadable: [] });
+  const holderOf = (id, i) => ({ id, sharedPluginData: { [NS]: { n: '1', c0: JSON.stringify(held(i)) } }, children: [] });
+  const ids = Array.from({ length: 31 }, (_, i) => `9:${i}`);
+  const urls = [], naps = []; let absent = new Set(['9:30']), first429 = true;
+  const fetch = async (url) => {
+    urls.push(url);
+    if (first429) { first429 = false; return { status: 429, headers: { get: (k) => (k === 'retry-after' ? '2' : null) }, body: { cancel: async () => {} } }; }
+    const asked = decodeURIComponent(new URL(url).searchParams.get('ids')).split(',');
+    return { status: 200, ok: true, json: async () => ({ name: 'Lib', nodes: Object.fromEntries(asked.filter((id) => !absent.has(id)).map((id) => [id, { document: holderOf(id, ids.indexOf(id)) }])) }) };
+  };
+  const got = new Map(), sleep = async (ms) => { naps.push(ms); };
+  const late = await read('K', ids, 't', { got, fetch, sleep }).catch((e) => e.message);
+  ok('read: a holder not yet there refused by name, the others kept', /9:30 is not in the file/.test(late) && got.size === 30);
+  ok('…31 holders in ceil(31 / PER_READ) calls, after the one 429 waited out by the shared rule', PER_READ === 4 && urls.length === 1 + 8 && naps.join() === '2500');
+  ok('…each call names its holders as ids=a,b,c,d', decodeURIComponent(new URL(urls[1]).searchParams.get('ids')) === '9:0,9:1,9:2,9:3');
+  absent = new Set(); urls.length = 0;
+  const p = await read('K', ids, 't', { got, fetch, sleep });
+  ok('…the next try fetches only the missing holder, and joins all 31', urls.length === 1 && decodeURIComponent(new URL(urls[0]).searchParams.get('ids')) === '9:30' && p.components.length === 30 && p.tokens._meta.file === 'Lib' && p.tokens._meta.fileKey === 'K');
+  const many = await read('K', ['1:1', '1:2'], 't', { fetch: async () => ({ status: 429, headers: { get: (k) => (k === 'retry-after' ? '1' : null) } }), sleep }).catch((e) => e.message);
+  ok('…a 429 that outlasts its tries names the holders it was reading', /^Figma answered 429 reading 1:1, 1:2: rate limited/.test(many));
 }
 console.log(`${n} passed`);

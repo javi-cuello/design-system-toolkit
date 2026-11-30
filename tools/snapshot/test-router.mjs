@@ -752,6 +752,16 @@ test('a named version behind a full page of autosaves is found, and a Figma that
     // a 404 is also a file the token's account cannot open: said, not a bare "Not found"
     globalThis.fetch = async () => ({ json: async () => ({ status: 404, err: 'Not found' }) });
     await assert.rejects(released('KEYS', 'published', 't'), /account cannot open the file/);
+    // a 429 is sent again after its Retry-After (0: half a second), its body let go; then read as any answer
+    const sent = [], cancelled = [];
+    globalThis.fetch = async (url, { signal }) => { sent.push([url, signal]); return sent.length === 1 ? { status: 429, headers: { get: (k) => (k === 'retry-after' ? '0' : null) }, body: { cancel: async () => { cancelled.push(url); } } } : { status: 200, json: async () => ({ versions: [{ id: 'v1', created_at: '2026-11-30T00:00:00Z' }] }) }; };
+    const { newest } = createRequire(import.meta.url)('./version.cjs');
+    assert.deepEqual(await newest('KEYS', 't'), { id: 'v1', at: '2026-11-30T00:00:00Z' });
+    assert.equal(sent.length, 2, 'the 429 sent again'); assert.equal(cancelled.length, 1, "the 429's body cancelled");
+    assert.notEqual(sent[0][1], sent[1][1], 'each send its own time limit');
+    // one that asks for days is said, with the path it read, never waited
+    globalThis.fetch = async () => ({ status: 429, headers: { get: (k) => (k === 'retry-after' ? '86400' : null) } });
+    await assert.rejects(newest('KEYS', 't'), /429 reading \/v1\/files\/KEYS\/versions: rate limited; Figma asks for 24 h/);
   } finally { globalThis.fetch = saved; }
 });
 
