@@ -98,8 +98,12 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     const kids = n.children || [];
     if (n.layout && Array.isArray(n.pad) && kids.length && kids.every((c) => c.absolute)) {
       // (not where its minimum holds that size: it hugs to it, its minimum said, a nav slot 300 wide at its min-width)
-      if (e.width === 'hug' && n.minWidth == null && Math.abs(n.w - (n.pad[1] + n.pad[3])) > 0.5) e.width = b.w ?? n.w;
-      if (e.height === 'hug' && n.minHeight == null && Math.abs(n.h - (n.pad[0] + n.pad[2])) > 0.5) e.height = b.h ?? n.h;
+      const held = [];
+      if (e.width === 'hug' && n.minWidth == null && Math.abs(n.w - (n.pad[1] + n.pad[3])) > 0.5) { e.width = b.w ?? n.w; held.push('width'); }
+      if (e.height === 'hug' && n.minHeight == null && Math.abs(n.h - (n.pad[0] + n.pad[2])) > 0.5) { e.height = b.h ?? n.h; held.push('height'); }
+      // (Figma still hugs there, at that size: said beside the part, never on it, as the contract's hugHeld, so the
+      // drawing hugs where the library does and code, which reads the number, is not compared by it; anatomies moves it)
+      if (held.length) e.hugHeld = held;
     }
     // a component that fills its set: the size the set gives it, a canvas fact, as `invalid` is (a row 420 wide)
     if (!parent && (w === 'FILL' || h === 'FILL')) e.canvas = { ...(w === 'FILL' ? { width: n.w } : {}), ...(h === 'FILL' ? { height: n.h } : {}) };
@@ -659,8 +663,13 @@ function untakenPlaces(rows, flat, trees, props) {
 /* Each walked tree's flat anatomy, as derive() layers them and selfCheck() holds the contract to them. */
 // (the outside icons whose clip ownGlyph folded in, by flat entry: deriveWith's clipFolded)
 const FOLDED = new WeakMap();
+// (the parts that hug in Figma at the size they are written at, by flat entry: deriveWith's hugHeld)
+const HELD = new WeakMap();
 function anatomies(trees, characters, known, L, mains = null, found = null, axes = [], figmaProps = {}, turned = null) {
   const kinds = recordsKinds(trees), flat = trees.map((t) => ({ when: t.when, anatomy: flatten(t.list, characters, known, axes, turned, kinds) }));
+  // (the sizes a part hugs at in Figma while it holds only layers placed out of its flow, element's hugHeld: taken off
+  // the part at once, by flat entry, for deriveWith's contract-level hugHeld)
+  for (const f of flat) { const m = new Map(); for (const [k, x] of Object.entries(f.anatomy)) if (x && x.hugHeld) { m.set(k, x.hugHeld); delete x.hugHeld; } if (m.size) HELD.set(f, m); }
   // a boolean only shows and hides: a layer its flipped tree shares with the variant it was flipped from is that
   // variant's, but for its place (a flip is walked from a detached instance, whose sizes are its own: a root 420 wide)
   // (its place among its siblings, and a part placed at a point its own point in that tree, flipPoint: what a boolean
@@ -1552,6 +1561,19 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
   // a part drawn only under some props' values (an icon at one size only), said once per part
   const when = partConditions(rows, props);
   if (Object.keys(when).length) contract.when = when;
+  // the sizes a part hugs at in Figma while it holds only layers placed out of its flow (a slot hugging its absolute
+  // backdrop, 160 by 160 in no padding): the part says the size, which code draws (hugging, it would be its padding), and
+  // this says Figma hugs there, keeping it (figma-fact:empty-hug-keeps-size), so the drawing hugs as the library does.
+  // Beside the parts, as clipFolded is, never on one a reading is compared by; an axis only where every tree that writes
+  // the part a size there was one such (a frame fixed at that size in another variant is fixed)
+  const heldAt = (f, id) => (HELD.get(f) || new Map()).get(id) || [];
+  const sized = (x, ax) => x && x[ax] != null && x[ax] !== 'hug' && x[ax] !== 'fill';
+  const hugHeld = {};
+  for (const id of [...new Set(flat.flatMap((f) => [...(HELD.get(f) || new Map()).keys()]))].sort()) {
+    const axes = ['width', 'height'].filter((ax) => flat.some((f) => heldAt(f, id).includes(ax)) && flat.every((f) => !sized(f.anatomy[id], ax) || heldAt(f, id).includes(ax)));
+    if (axes.length) hugHeld[id] = axes;
+  }
+  if (Object.keys(hugHeld).length) contract.hugHeld = hugHeld;
   // the instances `mains` did not resolve (another library's component, or one whose main threw): no none was said of
   // them and their styling stays as walked, so a reader placing this component reads their unsaid style as cleared
   // (placedAs); every other instance's none is already said, and an unsaid style there is its component's

@@ -154,6 +154,8 @@ export function battery({ styles = NAMES.styles, colour = NAMES.colour } = {}) {
   id = box('a negative gap beside a placed part', { layout: L('row', { gap: -8 }), width: 'hug', height: 'hug' }, ['negative-gap', 'absolute-in-auto-layout']); filler(id, 0); part(`${id}/p`, { parent: id, order: 1, position: 'absolute', constraints: { horizontal: 'max', vertical: 'min' }, absolute: { x: 50, y: 0, end: 0 }, width: 22, height: 10 }); filler(id, 2);
   id = box('wrap with its own line gap', { layout: L('row', { wrap: true, crossGap: 6 }), width: 100, height: 'hug' }, ['wrap', 'counter-axis-spacing']); for (let i = 0; i < 4; i++) filler(id, i);
   id = box('a minimum and a maximum', { layout: L('row'), width: 'hug', height: 'hug', minWidth: 120, maxWidth: 300 }, ['min-width', 'max-width']); filler(id, 0);
+  // (on a part with no auto layout of its own, held by one: Figma takes it there too, to-figma sets it once placed)
+  id = box('a minimum and a maximum on a part an auto layout holds', { layout: L('row'), width: 200, height: 'hug' }, ['min-width', 'max-width']); part(`${id}/m`, { parent: id, order: 0, width: 'fill', height: 20, minWidth: 40, maxWidth: 160 });
   id = box('padding per side', { layout: L('row', { padding: { top: 1, end: 2, bottom: 3, start: 4 } }), width: 'hug', height: 'hug' }, ['padding']); filler(id, 0);
   // text: its style, colour and alignment, how it resizes (its sizes, rules.mjs), and where it is cut
   // (a text that hugs its width holds more words than its box has room for: it grows on one line on both sides)

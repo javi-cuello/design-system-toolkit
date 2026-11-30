@@ -877,6 +877,8 @@ export function plan(contract, { axisOrder = [] } = {}) {
     // derive's ownGlyph folded into it as its own (the contract's clipFolded, at the combinations it holds at): it clips
     const at = { ...w, ...on }, foldedHere = (id) => ((contract.clipFolded || {})[id] || []).some((c) => holdsAt(c, at));
     for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance' && foldedHere(id)) anatomy[id] = { ...e, folded: true };
+    // a size Figma keeps while hugging what it holds out of its flow only (derive's hugHeld): drawn hugging at it
+    for (const [id, e] of Object.entries(anatomy)) if (Array.isArray((contract.hugHeld || {})[id])) anatomy[id] = { ...e, hugHeld: contract.hugHeld[id] };
     for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance' && !e.folded && ((contract.asWalked || {})[id] || []).includes(e.key ? `${e.component}#${e.key}` : e.component)) anatomy[id] = { ...e, walked: true };
     return { name: axes.map((a) => `${a.figma}=${show(a, w[a.key])}`).join(', '), cell: cellOf(w), anatomy: Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, { ...e, name: slotName(e, contract.props || {}) ?? e.name ?? partName(ownId(id, e, offByDefault)) }])) };
   });
@@ -1705,6 +1707,17 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         else if (e.shadow) { if (effects[e.shadow]) toEffect.push([n, effects[e.shadow], e.shadow]); else missing.add(`shadow ${e.shadow}`); }
       }
       if (id !== 'root' && n.parent !== nodes[e.parent]) { step('appendChild'); nodes[e.parent].appendChild(n); }
+      // its bounds where it has no auto layout of its own but sits in one (an image tile at least 128 wide in a wrapping
+      // row): Figma takes a minimum or maximum on an auto layout and on its direct children only (plugin-api.d.ts,
+      // DimensionAndPositionMixin.minWidth: "Applicable only to auto-layout frames and their direct children"), so set once it is placed; an auto layout and an instance set
+      // theirs above. One with neither (a root drawn with no auto layout) cannot hold one, and says so
+      const bounds = ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'].filter((f) => e[f] != null);
+      if (bounds.length && !e.layout && n.type !== 'INSTANCE' && 'minWidth' in n) {
+        const up = id === 'root' ? null : nodes[e.parent];
+        const flowing = (x) => !!x && 'layoutMode' in x && x.layoutMode !== 'NONE';
+        if (flowing(up) || flowing(n)) { for (const f of bounds) await num(n, f, e[f]); }
+        else missing.add(`${e.name || id}'s ${bounds.join(', ')} (no auto layout holds it or is its own: Figma sets none there)`);
+      }
       // a size said as intent, set once the part has its parent: fill the parent's flow, hug what it holds, a fixed
       // number, or a token's value, bound
       const flows = (x) => x && 'layoutMode' in x && x.layoutMode !== 'NONE';
@@ -1713,7 +1726,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         if (sz === 'fill') { if (id !== 'root' && flows(nodes[e.parent]) && !e.absolute && e.position !== 'absolute') n[axis] = SIZE.fill; }
         else if (sz === 'hug') { if (flows(n) || n.type === 'TEXT') n[axis] = SIZE.hug; }
         // a number in an auto layout, which would hug what it holds: fixed at that size
-        else if (typeof sz === 'number' && flows(n)) { n[axis] = 'FIXED'; n.resize(k === 'width' ? px(sz) : n.width, k === 'height' ? px(sz) : n.height); }
+        // (one Figma hugs at that size, holding only layers placed out of its flow (derive's hugHeld), hugs again after:
+        // with nothing in its flow it keeps the size it has, figma-fact:empty-hug-keeps-size)
+        else if (typeof sz === 'number' && flows(n)) { n[axis] = 'FIXED'; n.resize(k === 'width' ? px(sz) : n.width, k === 'height' ? px(sz) : n.height); if ((e.hugHeld || []).includes(k)) n[axis] = SIZE.hug; }
         // an instance at another size than its component's (a 16 icon drawn at 12): resized, its layers following
         else if (typeof sz === 'number' && n.type === 'INSTANCE' && Math.abs(n[k] - sz) > 0.01) n.resize(k === 'width' ? px(sz) : n.width, k === 'height' ? px(sz) : n.height);
         else if (typeof sz === 'string') { const v = await V(sz); const raw = (K.values || {})[sz]; if (v) n.setBoundVariable(k, v); else if (typeof raw === 'number') { n.resize(k === 'width' ? raw : n.width, k === 'height' ? raw : n.height); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize = e.autoResize.toUpperCase(); } }

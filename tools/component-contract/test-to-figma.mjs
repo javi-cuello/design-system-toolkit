@@ -2235,4 +2235,25 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     JSON.stringify(unfoundOf({ styles: ['a', 'b'], fillStyles: [], icons: ['i'], vars: ['v'], components: ['S', 'T'], swaps: ['Star', 'Sun'], container: 'C' }, { styles: { a: 1 }, icons: {}, vars: { v: 1 }, sets: { S: 1 }, swaps: { 'Icons/Star': 1 }, iconContainer: null }))
       === JSON.stringify(['styles b', 'icons i', 'components T', 'swaps Sun', 'container C']));
   fs.rmSync(home, { recursive: true, force: true }); }
+{ // drawn against the stand-in for Figma (offline-figma.mjs): what the drawing sets on the nodes it makes
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const drawn = async (c) => { const r = await runOffline(pluginCode(c, {}), fakeFigma()); if (r.error) throw new Error(r.error); return { ...r, at: (name) => Object.entries(r.shape).find(([k]) => k.endsWith(`/${name}`))[1] }; };
+  // (2026-11-30: a frame Figma hugs at a size it keeps, holding only a layer placed out of its flow (a slot round its
+  // backdrop), was drawn fixed: derive's hugHeld says it hugs there)
+  const slot = (held) => ({ contract: 1, component: 'Card', props: {}, ...(held && { hugHeld: { slot: ['width', 'height'] } }),
+    anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 'hug', height: 'hug' },
+      slot: { kind: 'container', parent: 'root', order: 0, layout: { direction: 'row', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 160, height: 160 },
+      'slot/backdrop': { kind: 'graphic', parent: 'slot', order: 0, shape: 'rectangle', position: 'absolute', absolute: { x: 0, y: 0 }, width: 160, height: 160 } }, variants: [] });
+  const held = (await drawn(slot(true))).at('Slot'), fixed = (await drawn(slot(false))).at('Slot');
+  ok('a frame Figma hugs at the size it holds only placed layers at (hugHeld) is drawn hugging at that size; one not held is fixed',
+    held.layoutSizingHorizontal === 'HUG' && held.layoutSizingVertical === 'HUG' && held.width === 160 && held.height === 160 && fixed.layoutSizingHorizontal === 'FIXED' && fixed.layoutSizingVertical === 'FIXED', JSON.stringify([held, fixed]));
+  // (2026-11-30: a minimum on a layer with no auto layout of its own, in one that has one, was never drawn: an image
+  // tile at least 128 wide in a wrapping row; a root with no auto layout cannot hold one, and says so)
+  const tiles = await drawn({ contract: 1, component: 'Grid', props: {},
+    anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4, wrap: true }, width: 400, height: 'hug' },
+      tile: { kind: 'container', parent: 'root', order: 0, width: 'fill', height: 176, minWidth: 128, maxWidth: 370 } }, variants: [] });
+  const bare = await drawn({ contract: 1, component: 'Block', props: {}, anatomy: { root: { kind: 'container', width: 96, height: 96, minWidth: 96 } }, variants: [] });
+  ok('a minimum and maximum on a layer an auto layout holds are drawn; a root with no auto layout says it cannot hold one',
+    tiles.at('Tile').minWidth === 128 && tiles.at('Tile').maxWidth === 370 && !tiles.missing.length && bare.missing.some((m) => /minWidth \(no auto layout holds it/.test(m)), JSON.stringify([tiles.at('Tile'), tiles.missing, bare.missing]));
+}
 console.log(`${n}/${n} passed`);

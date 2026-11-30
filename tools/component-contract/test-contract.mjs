@@ -1123,7 +1123,15 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // (2026-11-27: one whose minimum holds that size hugs to it, its minimum said: a nav slot 300 wide at its min-width)
   const slot = { ...frame([icon]), sizing: 'HUG/HUG', w: 300, pad: [0, 0, 0, 0], minWidth: 300 };
   const s = derive(spec(slot)).anatomy.icon;
-  ok('…unless its minimum holds that size: it hugs, its minimum said', s.width === 'hug' && s.minWidth === 300, JSON.stringify([s.width, s.minWidth])); }
+  ok('…unless its minimum holds that size: it hugs, its minimum said', s.width === 'hug' && s.minWidth === 300, JSON.stringify([s.width, s.minWidth]));
+  // (2026-11-30: written as a number, it was drawn fixed where Figma hugs: the contract says beside the part that Figma
+  // hugs it at that size, never on the part a reading is compared by; a frame fixed at that size says nothing)
+  const c = derive(spec(frame([icon]))), fixed = derive(spec({ ...frame([icon]), sizing: 'FIXED/FIXED' }));
+  ok('…and the contract says Figma hugs it there (hugHeld), beside the part; a frame fixed at that size is not held',
+    JSON.stringify(c.hugHeld) === '{"icon":["height"]}' && !('hugHeld' in c.anatomy.icon) && fixed.anatomy.icon.height === 16 && !('hugHeld' in fixed), JSON.stringify([c.hugHeld, fixed.hugHeld]));
+  // (a part held in one variant and fixed at a size in another is fixed: which the drawing hugs could not be said)
+  const two = derive({ name: 'S', id: '9:4', props: { Size: ['a', 'b'] }, variants: ['a', 'b'].map((v) => ({ ...spec(v === 'a' ? frame([icon]) : { ...frame([icon], 20), sizing: 'FIXED/FIXED' }).variants[0], name: `Size=${v}` })) });
+  ok('…only where every variant that sizes it is one held', !('hugHeld' in two), JSON.stringify(two.hugHeld)); }
 { // an empty auto layout that hugs keeps its last size (a dialog's empty content): that is its least; one a boolean
   // fills in its flipped tree holds that layer hidden here, and keeps its size while empty too, as Figma keeps a frame
   // whose layers are all hidden (code draws the layer only while the boolean is on)
