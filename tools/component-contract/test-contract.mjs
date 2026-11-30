@@ -534,6 +534,18 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const setBack = derive(input({}), ['Item'], { mains: im }).anatomy['item/divider'];
   ok('a layer an instance sets back to no blend where its component\'s blends says normal; one that blends as its component\'s is left to it',
     !!setBack && setBack.blend === 'normal' && !('item/divider' in derive(input({ blendMode: 'DARKEN' }), ['Item'], { mains: im }).anatomy));
+  // opacity likewise: the walk records one wherever it is not 1, so an instance at 1 where its component's root is below
+  // it set it back, said 1; and a layer inside an opened instance at 1 where its component's is dimmed (a glyph a library
+  // dims in its icon's main, shown full in a host)
+  const dimBox = { ...box, variants: [{ ...box.variants[0], opacity: 0.38 }] }, dmm = mainsFrom({ Box: dimBox });
+  ok('an instance at 1 where its component\'s root is dimmed says 1; one dimmed as its component says nothing, one dimmed otherwise says its own, nor one whose component is at 1',
+    derive(row({}), ['Box'], { mains: dmm }).anatomy.box.opacity === 1 && derive(row({ opacity: 0.38 }), ['Box'], { mains: dmm }).anatomy.box.opacity === undefined
+    && derive(row({ opacity: 0.5 }), ['Box'], { mains: dmm }).anatomy.box.opacity === 0.5 && derive(row({}), ['Box'], { mains }).anatomy.box.opacity === undefined);
+  const dimItem = { ...item, variants: [{ ...item.variants[0], children: [{ ...item.variants[0].children[0], blendMode: undefined, opacity: 0.38 }] }] }, dim = mainsFrom({ Item: dimItem });
+  const lit = derive(input({ fills: ['Line/strong'] }), ['Item'], { mains: dim }).anatomy['item/divider'];
+  ok('a layer an instance keeps at 1 where its component\'s is dimmed says 1; one kept dimmed says its opacity; one dimmed as its component\'s, nothing else changed, is left to it',
+    !!lit && lit.opacity === 1 && derive(input({ fills: ['Line/strong'], opacity: 0.38 }), ['Item'], { mains: dim }).anatomy['item/divider'].opacity === 0.38
+    && !('item/divider' in derive(input({ opacity: 0.38 }), ['Item'], { mains: dim }).anatomy));
   // a layer inside an opened instance that draws no fill where its component's layer has one: none, else it reads as the component's
   const field = { name: 'Field', id: '9:7', props: {}, variants: [{ name: 'Field', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
     { name: 'Background', type: 'RECTANGLE', w: 40, h: 20, absolute: true, constraints: 'STRETCH/STRETCH', sizing: 'FIXED/FIXED', fills: ['Field/bg'], strokes: ['Line/strong'], strokeSides: [0, 0, 1, 0] }] }] };

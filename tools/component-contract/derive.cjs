@@ -839,9 +839,14 @@ function cleared(anatomy, mains) {
     // (and a blend: the walk records one wherever a layer's mode is not pass-through or normal, so none where its root
     // has one set it back, said `normal` (UNBLENDED, rules.mjs): unsaid, it would be its component's blend)
     if (blends(root.blend) && e.blend === undefined) e.blend = UNBLENDED;
+    // (and an opacity: the walk records one wherever it is not 1, so none where its root is below 1 set it back to 1,
+    // said: unsaid, it would be its component's)
+    if (dims(root.opacity) && e.opacity === undefined) e.opacity = 1;
   }
   return anatomy;
 }
+// an opacity that dims a part: any said but 1 (a bound token's value is not known here, and drawn unbound is not 1)
+const dims = (o) => (typeof o === 'number' && o !== 1) || typeof o === 'string';
 // a blend mode a part draws (normal, UNBLENDED, draws none)
 const blends = (v) => v != null && v !== UNBLENDED;
 // a radius that rounds a corner (0, or four zeros, rounds none)
@@ -1144,6 +1149,13 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
         if (e && x && e.kind !== 'instance' && e.blend === undefined && blends(x.blend)) e.blend = UNBLENDED;
         const R = x && e && e.kind === 'instance' && e.component && x.blend === UNBLENDED && e.blend === undefined && (mains(e.component, e.key) ? atProps(mains(e.component, e.key), e.with).root : null);
         if (R && blends(R.blend)) e.blend = R.blend;
+      }
+      // and an opacity: one kept that is at 1 where its component's part is below it has set it back, said 1 (the walk
+      // records an opacity wherever it is not 1, so none read is 1 drawn); a nested instance's own, its component's root's,
+      // is said by cleared(). Figma's reading only, as the blend
+      if (!reading) for (const k of kept) {
+        const e = anatomy[k], mk = match[k.slice(id.length + 1)], x = mk && M[mk];
+        if (e && x && e.kind !== 'instance' && e.opacity === undefined && dims(x.opacity)) e.opacity = 1;
       }
     };
     // (`found` says where the instance hides a layer, whichever way it came to be kept whole)

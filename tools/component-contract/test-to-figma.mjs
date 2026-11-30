@@ -601,7 +601,7 @@ delete globalThis.figma;
     !!opacityOver && (await after({}, { opacity: 0.38 })).opacity === 0.38 && (await after({}, { opacity: 'Opacity/raw' })).opacity === 0.38
     && (await after({}, { opacity: 'Opacity/disabled' })).boundVariables.opacity.id === 'V:dis'
     && (set.length = 0, await after({ opacity: 0.3799999952316284 }, { opacity: 0.38 }), await after({ boundVariables: { opacity: { id: 'V:dis' } } }, { opacity: 'Opacity/disabled' }), set.length === 0)
-    && (await after({ opacity: 0.5 }, {})).opacity === 0.5 && (await after({ opacity: 0.5 }, { opacity: 0.38 })).opacity === 0.38
+    && (await after({ opacity: 0.333 }, { opacity: 0.33 })).opacity === 0.333 && (await after({ opacity: 0.5 }, {})).opacity === 0.5 && (await after({ opacity: 0.5 }, { opacity: 0.38 })).opacity === 0.38
     && /const override = async \(n, e\) => \{[\s\S]{0,2000}?await opacityOver\(n, e\);\n\s*blendLook\(n, e\);/.test(src));
 }
 

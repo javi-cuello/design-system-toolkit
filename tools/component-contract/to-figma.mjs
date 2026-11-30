@@ -1271,8 +1271,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const clipOver = (n, e) => { if (e.overflow != null && 'clipsContent' in n && n.clipsContent !== (e.overflow === 'hidden')) n.clipsContent = e.overflow === 'hidden'; };
   // a kept layer's opacity where the design sets one there (a disabled state's glyph at 0.38, inside its icon): set where
   // it differs, as its other looks are, a value written again standing as an override the design never made; unsaid, its
-  // component's stands (a token's percent compared as num draws it, a fraction; Figma's own float noise is the same)
-  const opacityOver = async (n, e) => { if (e.opacity == null || !('opacity' in n)) return; const v = await V(e.opacity); const has = v ? !!(n.boundVariables && n.boundVariables.opacity && n.boundVariables.opacity.id === v.id) : Math.abs((typeof e.opacity === 'number' ? e.opacity : ((K.values || {})[e.opacity] ?? NaN) / 100) - n.opacity) < 1e-4; if (!has) await num(n, 'opacity', e.opacity); };
+  // component's stands (a token's percent compared as num draws it, a fraction; compared at the two decimals the walk
+  // records an opacity to, so a part at 0.333 read 0.33 is the same, never overridden to what the library never set)
+  const opacityOver = async (n, e) => { if (e.opacity == null || !('opacity' in n)) return; const v = await V(e.opacity); const at2 = (x) => Math.round(x * 100); const has = v ? !!(n.boundVariables && n.boundVariables.opacity && n.boundVariables.opacity.id === v.id) : at2(typeof e.opacity === 'number' ? e.opacity : ((K.values || {})[e.opacity] ?? NaN) / 100) === at2(n.opacity); if (!has) await num(n, 'opacity', e.opacity); };
   const lookOver = async (n, e) => {
     const b = e.border;
     clearedLook(n, { border: b }, P.cleared);
