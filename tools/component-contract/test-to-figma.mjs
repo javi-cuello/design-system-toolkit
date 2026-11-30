@@ -1796,6 +1796,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const r = await drawRun(a.exec, contract, {}, { into: 'F', project: 'one', own: true, axisOrder: ['Feedback'] });
   ok('drawRun: an unclaimed file is claimed for the project, drawn on the drawing page own says, the plan and its notes handed back',
     a.owner === 'one' && a.drawn.includes(`__page = figma.root.children.find((p) => p.name === ${JSON.stringify(drawingPage(p.name, true))})`) && r.res.set === 'S1' && r.p.name === p.name && Array.isArray(r.notes) && typeof r.ms === 'number');
+  { const { runCode } = await import('./to-figma.mjs'), token = +(/const __token = (\d+);/.exec(a.drawn) || [])[1];
+    ok('drawRun: the code it runs is runCode\'s, the one drawingKey hashes (with the run\'s token)', !!token && a.drawn === runCode(contract, {}, { own: true, token, axisOrder: ['Feedback'] })); }
   const b = file({ owner: 'two' });
   ok("drawRun: another project's file is refused, nothing drawn", /^refused: F is two's scratch file/.test(await refusal(drawRun(b.exec, contract, {}, { into: 'F', project: 'one' }))) && !b.drawn && b.owner === 'two');
   const c = file();
@@ -1867,9 +1869,10 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   fs.writeFileSync(path.join(home, 'components', 'tag', 'figma.json'), JSON.stringify(spec('Tag', 46)));
   ok('drawingKey: not with a figma.json it draws nothing from (a one-variant set\'s width, another component\'s)', key() === k0);
   // what shapes a drawing outside its plugin code: the library file's lookup and the merge of its answer into the keys
-  const { drawingSource, mergeFound, unfoundOf, LOOKUP, keptFor, covers, lookupWants } = await import('./to-figma.mjs');
+  const { drawingSource, mergeFound, unfoundOf, LOOKUP, keptFor, covers, lookupWants, drawRun, runCode } = await import('./to-figma.mjs');
   const src = quiet(() => drawingSource(tag, where, { settings: S, into: 'F', folder: 'tag', mains, tokenFile: JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')), index: {} }));
-  ok('drawingKey: hashes the source of the lookup and of what merges its answer into the keys', [LOOKUP, styleIdsOf, keptFor, covers, lookupWants, mergeFound].every((f) => src.includes(String(f))));
+  ok('drawingKey: hashes the source of the lookup, of what merges its answer into the keys, and of the runner', [LOOKUP, styleIdsOf, keptFor, covers, lookupWants, mergeFound, drawRun].every((f) => src.includes(String(f))));
+  ok('drawingKey: hashes the code drawRun runs, at token 0', src.includes(runCode(tag, quiet(() => drawingOf(tag, where, { settings: S, into: 'F', folder: 'tag', mains, tokenFile: JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')) })).keys, { token: 0, ...quiet(() => drawingOf(tag, where, { settings: S, into: 'F', folder: 'tag', mains, tokenFile: JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')) })).opts })));
   const merged = mergeFound({ styles: { a: 1 }, fillStyles: {}, vars: { v: 1 }, variants: { Star: { Star: 'k0' } }, icons: {} }, { styles: { b: 2 }, fillStyles: { f: 3 }, icons: { i: 4 }, iconContainer: 'C', vars: { w: 5 }, sets: { S: 6 }, swaps: { 'Icons/Star': 'k1', 'Icons/Moon': 'k2' } });
   ok('mergeFound: the library file\'s answer merged over what the store gave, as the run path merged it',
     JSON.stringify(merged) === JSON.stringify({ styles: { a: 1, b: 2 }, fillStyles: { f: 3 }, vars: { v: 1, w: 5 }, variants: { Star: { Star: 'k0' }, 'Icons/Star': { 'Icons/Star': 'k1' }, 'Icons/Moon': { 'Icons/Moon': 'k2' } }, icons: { i: 4 }, iconContainer: 'C', sets: { S: 6 } }), merged);

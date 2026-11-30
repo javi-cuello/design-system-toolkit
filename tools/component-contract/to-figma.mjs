@@ -2463,6 +2463,13 @@ export const houseSettings = () => req('../snapshot/projects.cjs').flatSettings(
    (2026-11-17). The first project to draw claims it and another is refused; with no project, a file any project claims
    is refused and none is taken. An update in place (`patch`, a set id) is neither placed nor claimed. Returns
    { res, p, ms, notes }; throws a refusal (`refused: …`) or the failure. */
+/* The plugin code drawRun runs: an update in place (`patch`, a set id) under PATCH_BEFORE, a new drawing on
+   drawingPage(name, own) under the run's `token`. drawingKey hashes it, with token 0, as what a drawing would be. */
+export function runCode(contract, keys, { own = false, patch = null, token = 0, axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, arrangement = null } = {}) {
+  const p = plan(contract, { axisOrder });
+  return patch ? pluginCode(contract, keys, { before: PATCH_BEFORE(patch), after: PATCH_AFTER, failed: PATCH_FAILED, axisOrder, sizeAxis, imageVariant, mains, whole })
+    : pluginCode(contract, keys, { before: BEFORE(drawingPage(p.name, own), token), after: AFTER(p.name), failed: FAILED, axisOrder, sizeAxis, imageVariant, mains, whole, arrangement });
+}
 export async function drawRun(exec, contract, keys, { into = 'the file', project = null, own = false, patch = null, axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, arrangement = null } = {}) {
   const p = plan(contract, { axisOrder });
   if (!patch) {
@@ -2477,7 +2484,7 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
   const awake = (async () => { while (drawing) { await exec('return 1', 5000).catch(() => {}); await new Promise((r) => setTimeout(r, 2000)); } })();
   // this run's token, chosen here so the runner can take back its own and no other
   const token = Date.now();
-  const code = patch ? pluginCode(contract, keys, { before: PATCH_BEFORE(patch), after: PATCH_AFTER, failed: PATCH_FAILED, axisOrder, sizeAxis, imageVariant, mains, whole }) : pluginCode(contract, keys, { before: BEFORE(drawingPage(p.name, own), token), after: AFTER(p.name), failed: FAILED, axisOrder, sizeAxis, imageVariant, mains, whole, arrangement });
+  const code = runCode(contract, keys, { own, patch, token, axisOrder, sizeAxis, imageVariant, mains, whole, arrangement });
   // nine minutes for either: a drawing of 300 variants that import their graphics outran two in a background Figma, and a
   // run the runner gives up on goes on in Figma, holding the file; one that times out here may still be changing it
   let res;
@@ -2722,10 +2729,12 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
    other fields are measured again at report time (eval.mjs measure). The code that asks the library file and merges
    what it answers into the keys (LOOKUP and what shapes its answer for a drawing, LOOKED_UP) is hashed by its source. */
 export const drawingKey = (c, where, o) => createHash('sha1').update(drawingSource(c, where, o)).digest('hex');
-/* The text drawingKey hashes: the draw settings, the plugin code, and the lookup's code (LOOKED_UP). */
+/* The text drawingKey hashes: the draw settings, the plugin code drawRun runs (runCode), and the source of what shapes
+   a drawing outside that code (LOOKED_UP). */
 export function drawingSource(c, where, o) {
   const d = drawingOf(c, where, o);
-  const code = pluginCode(c, d.keys, { before: BEFORE(d.pageName, 0), after: AFTER(d.p.name), failed: FAILED, ...d.opts });
+  // (the code drawRun runs, as it builds it, with the run's token 0, into the file drawingOf was told)
+  const code = runCode(c, d.keys, { own: d.keys.ownFile, token: 0, ...d.opts });
   return [JSON.stringify(o.settings), code, LOOKED_UP()].join('\0');
 }
 /* What a drawing's keys are given from the library file, merged into those the store gave (drawingOf): its styles,
@@ -2748,7 +2757,9 @@ export function unfoundOf(missing, found) {
     ...(missing.container && !found.iconContainer ? [`container ${missing.container}`] : [])];
 }
 /* The source of the code that asks the library file and shapes its answer into a drawing's keys, for drawingKey. */
-const LOOKED_UP = () => [LOOKUP, styleIdsOf, keptFor, covers, lookupWants, mergeFound].map(String).join('\0') + JSON.stringify(LISTS);
+// (drawRun among them: the claim, the token and what it hands runCode. What plan does, holdsAt among it, and what the
+// drawing runs inside Figma, shownInside among it, are in the plugin code itself, as its data and its text)
+const LOOKED_UP = () => [LOOKUP, styleIdsOf, keptFor, covers, lookupWants, mergeFound, drawRun].map(String).join('\0') + JSON.stringify(LISTS);
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
   // a refused call (a file to reopen, a service gone) is its message, not a stack trace
