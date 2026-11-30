@@ -133,8 +133,8 @@ export function causes(rows, combinations) {
    `element` for a whole part) and the shape of each side (none, a word, a token path, a number, an element's kind), so one
    cause across libraries is one group; an entry that names its own mechanism (`mechanism`: a row left to code by its gap,
    a field guessed from the design by its rule, mechanismEntries) is grouped by it. { key: { components, finishes,
-   finishesSame, rows, examples } }: `finishes` the components whose every entry is in it (fixing it makes them strictly
-   the same), `finishesSame` those whose every entry but the guesses (`assist`) is (fixing it makes them the same), ranked
+   finishesSame, rows, examples } }: `finishes` the components whose every entry is in it, `finishesSame` those whose every entry but the
+   guesses (`assist`) is: exact only where every blocker is an entry, as mechanismEntries makes it, ranked
    by finishes, then finishesSame, then components, then rows, as the goal counts components, not rows. `by` is
    { component: entries }. */
 const shapeOf = (v) => (v == null ? 'none' : Array.isArray(v) ? 'array' : typeof v === 'object' ? (v.kind ? `el:${v.kind}` : 'obj') : typeof v === 'number' ? 'num' : typeof v === 'string' ? (v.includes('/') ? 'token' : 'word') : typeof v);
@@ -157,14 +157,24 @@ export function mechanisms(by) {
   const finishes = (g) => Object.entries(g.per).filter(([c, k]) => k === by[c].length).length;
   // (a guess never holds a component out of the same: fixing a mechanism finishes it to the same where every other entry is in it)
   const finishesSame = (g, key) => Object.keys(g.per).filter((c) => { const hold = by[c].filter((r) => !r.assist); return hold.length && hold.every((r) => mechanismOf(r) === key); }).length;
-  return [...out].map(([key, g]) => ({ key, components: g.components.size, finishes: finishes(g), finishesSame: finishesSame(g, key), rows: g.rows, examples: g.examples })).sort((a, b) => b.finishes - a.finishes || b.finishesSame - a.finishesSame || b.components - a.components || b.rows - a.rows);
+  return [...out].map(([key, g]) => ({ key, components: g.components.size, finishes: finishes(g), finishesSame: finishesSame(g, key), rows: g.rows, examples: g.examples })).sort((a, b) => b.finishes - a.finishes || b.finishesSame - a.finishesSame || b.components - a.components || b.rows - a.rows || byCodePoint(a.key, b.key));
 }
 /* A measured reading's entries for the ranking: its differing rows, each row left to code as `left to code: <gap>`, and
    each field guessed from the design as `assisted: <rule>` (an `assist`: it holds a component out of strictly the same,
    not out of the same), as causesOf's strict causes name them. */
+// (and every other thing that holds a component out of the same, one entry each, so `finishes` is exact: combinations
+// predicted, cut, or skipped by the mapping, a Figma reading's missing geometry; and, out of strictly only, a reading
+// never tagged. A stale reading is never ranked: the callers leave it out)
 export const mechanismEntries = (x) => [...(x.rows || []),
   ...(x.left || []).map((r) => ({ ...r, mechanism: `left to code: ${r.gap}` })),
-  ...Object.entries(x.assisted || {}).flatMap(([rule, l]) => l.map((at) => ({ at, mechanism: `assisted: ${rule}`, assist: true })))];
+  ...Object.entries(x.assisted || {}).flatMap(([rule, l]) => l.map((at) => ({ at, mechanism: `assisted: ${rule}`, assist: true }))),
+  ...(x.predicted ? [{ at: '(reading)', mechanism: 'combinations predicted, not read' }] : []),
+  ...(x.cut ? [{ at: '(reading)', mechanism: 'combinations cut' }] : []),
+  ...(x.skippedCombinations ? [{ at: '(reading)', mechanism: 'combinations the mapping skips' }] : []),
+  ...(x.lacks ? [{ at: '(reading)', mechanism: `lacks ${x.lacks}` }] : []),
+  ...(x.untagged ? [{ at: '(reading)', mechanism: 'untagged, not known strictly', assist: true }] : [])];
+/* The components nearest strictly the same, by how many mechanisms they have left, then their entries, then name. */
+export const nearest = (by) => { const sum = (gs) => gs.reduce((s, g) => s + g.rows, 0); return Object.entries(by).filter(([, r]) => r.length).map(([c, r]) => [c, mechanisms({ [c]: r })]).sort((a, b) => a[1].length - b[1].length || sum(a[1]) - sum(b[1]) || byCodePoint(a[0], b[0])); };
 
 /* What the toolkit's own markup leaves to the code that uses it, by design: a part drawn only at a pointer state inside a
    placed component or a slot (that component's or a caller's: frontend-build's, said as a gap in the markup; one of this
@@ -639,12 +649,17 @@ const tagsOf = (r, leg) => (r && r.assisted && typeof r.assisted === 'object' ? 
    assisted: identity the code states, never measured. Tested by test-eval.mjs. */
 export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared && x.declared.length).length; return k ? `; ${k} identified by the code's own label` : ''; };
 
-/* The strict rule's version, recorded on every line of the rounds ledger (roundLines), so a trend never compares two
-   numbers measured by different rules. `hash` is of what defines it (definitionSource): the inputs, the complement, the
-   guess rule and the two verdicts; test-eval.mjs fails when they change and the hash does not, so a change to any of
-   them bumps `version` and records the new hash in the same commit. */
-export const DEFINITION = { version: 1, hash: '1a38d5d1fd9e047c2b7d5703120b532c40df7e20' };
-export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), code: [partAt, fits, assistClass, classified, isSame, isStrict].map(String) });
+/* The measuring rule's versions, recorded on every line of the rounds ledger (roundLines), so a trend never compares two
+   numbers measured by different rules: { version: hash of definitionSource }. What it hashes, by source text: the inputs
+   and the complement, the guess rule (partAt, fits, assistClass, classified, tagsOf), what is left to code (GAPS, gapOf,
+   leftToCode, splitLeft, the foreign and library tiers), the verdicts (isSame, isStrict and the tiers) and the stale
+   rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
+   no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
+   version's hash distinct, so a change adds a version in the same commit. */
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa' };
+export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
+export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
+  code: [partAt, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved].map(String) });
 
 /* The components whose stored contract.json is missing, or not what derive.cjs makes of their spec today (check-specs' own test),
    of `only` (folder names) when given: derive runs on those alone, not the whole store. */
@@ -732,7 +747,7 @@ export function measure(where, only = [], now = {}) {
   const browserMoved = (was) => (!now.chrome ? null : !was ? 'taken before its Chrome was recorded' : was !== now.chrome ? `taken under Chrome ${was}, ${now.chrome} installed now` : null);
   // a reading from code read by other reader code than today's (from-code's `reader`, its whole import closure), or before
   // its reader was recorded, is stale: as the self leg's, the code that read it is part of what it measures
-  const readerMoved = (was) => (!now.browserReader ? null : !was ? 'read before its reader\'s code was recorded' : was !== now.browserReader ? 'read by other reader code than today\'s' : null);
+  const readerMoved = (was) => (now.browserUnchecked ? `its reader could not be checked today (${now.browserUnchecked})` : !now.browserReader ? null : !was ? 'read before its reader\'s code was recorded' : was !== now.browserReader ? 'read by other reader code than today\'s' : null);
   // a self or second reading read from other inputs than today's, or under another Chrome major, is stale too
   const moved = (t, key) => ((t.chrome && browserMoved(t.chrome)) || (!key ? null : !t.inputs ? 'taken before its inputs were recorded' : t.inputs === key ? null : 'its inputs changed since'));
   // a self or second reading read by other reader code than today's, or whose last read failed (the file an older
@@ -833,20 +848,21 @@ export const isSameApartFromLibrary = (x) => !!x.rows && !x.rows.length && !x.st
 const assistedFields = (x) => Object.values(x.assisted || {}).reduce((a, l) => a + l.length, 0);
 const strictCount = (x) => x.rows.length + (x.left || []).length + assistedFields(x);
 
-/* The counts a measure stands at, and what rose or went against the accepted ones. */
+/* The counts a measure stands at, and what rose or went against the accepted ones. A stale reading is not measured, so it
+   has no count: against an accept it is a reading gone, until it is read again. */
 // (what is left to code is held too, as its own leg: a part that comes to be drawn only at a pointer state moves its rows
 // there, and that rise is said, not hidden)
 export const counts = (legs) => Object.fromEntries(Object.entries(legs).flatMap(([leg, cs]) => {
-  const out = [[leg, Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows).map(([c, x]) => [c, x.rows.length]))]];
+  const out = [[leg, Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows && !x.stale).map(([c, x]) => [c, x.rows.length]))]];
   // (every component the leg splits, 0 included: one whose left rows fall to none is measured, not gone)
-  const left = Object.entries(cs).filter(([, x]) => x.rows && x.left);
+  const left = Object.entries(cs).filter(([, x]) => x.rows && !x.stale && x.left);
   if (left.length) out.push([`${leg} left`, Object.fromEntries(left.map(([c, x]) => [c, x.left.length]))]);
   // (and the combinations predicted, not read: every component that says how many, 0 included, as `left`: one read in
   // full since its accept is a count that fell, never a reading gone)
-  const said = Object.entries(cs).filter(([, x]) => x.rows && typeof x.predicted === 'number');
+  const said = Object.entries(cs).filter(([, x]) => x.rows && !x.stale && typeof x.predicted === 'number');
   if (said.length) out.push([`${leg} predicted`, Object.fromEntries(said.map(([c, x]) => [c, x.predicted]))]);
   // (and the strict count of every tagged reading: rows, rows left to code, fields assisted)
-  const tagged = Object.entries(cs).filter(([, x]) => x.rows && x.assisted);
+  const tagged = Object.entries(cs).filter(([, x]) => x.rows && !x.stale && x.assisted);
   if (tagged.length) out.push([`${leg} strict`, Object.fromEntries(tagged.map(([c, x]) => [c, strictCount(x)]))]);
   return out;
 }));
@@ -892,14 +908,18 @@ export const merged = (whole, part, only) => { const out = scoped(whole, Object.
 // (a file there that does not parse is refused, never taken for no panel: a fixed panel is never silently replaced)
 export const readPanel = (home) => { if (!fs.existsSync(panelFile(home))) return null; let c; try { c = JSON.parse(fs.readFileSync(panelFile(home), 'utf8')).components; } catch (e) { throw new Error(`${panelFile(home)} does not parse (${e.message}): mend it by hand`); } return Array.isArray(c) && c.length ? c : null; };
 
+/* The stale readings of a measure, by leg: { leg: [component] }; and an accept that keeps each one's accepted value (on
+   its leg and every count derived from it, `<leg> left` and the rest) rather than dropping it. */
+export const staleOf = (legs) => Object.fromEntries(Object.entries(legs).map(([leg, cs]) => [leg, Object.entries(cs).filter(([, x]) => x.rows && x.stale).map(([c]) => c)]).filter(([, l]) => l.length));
+export const keepingStale = (was, now, stale) => { const out = { ...now }; for (const [k, prev] of Object.entries(was || {})) { const base = k.split(' ')[0]; for (const c of stale[base] || []) if (prev[c] !== undefined) out[k] = { ...(out[k] || {}), [c]: prev[c] }; } return out; };
 /* Each component's causes, per leg, as --accept keeps them beside the counts (accepted-causes.json), so --diff can say
    which causes a count moved by. { leg: { component: { cause: rows } } } */
 export const causesOf = (legs) => Object.fromEntries(Object.entries(legs).flatMap(([leg, cs]) => {
-  const out = [[leg, Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows).map(([c, x]) => [c, causes(x.rows, x.combinations)]))]];
-  const left = Object.entries(cs).filter(([, x]) => x.rows && x.left);
+  const out = [[leg, Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows && !x.stale).map(([c, x]) => [c, causes(x.rows, x.combinations)]))]];
+  const left = Object.entries(cs).filter(([, x]) => x.rows && !x.stale && x.left);
   if (left.length) out.push([`${leg} left`, Object.fromEntries(left.map(([c, x]) => [c, causes(x.left, x.combinations)]))]);
   // the strict count's causes: the rows', each gap's rows left to code, each rule's fields assisted
-  const tagged = Object.entries(cs).filter(([, x]) => x.rows && x.assisted);
+  const tagged = Object.entries(cs).filter(([, x]) => x.rows && !x.stale && x.assisted);
   const strictOf = (x) => { const o = causes(x.rows, x.combinations); for (const r of x.left || []) o[`left to code: ${r.gap}`] = (o[`left to code: ${r.gap}`] || 0) + 1; for (const [rule, l] of Object.entries(x.assisted || {})) o[`assisted: ${rule}`] = l.length; return o; };
   if (tagged.length) out.push([`${leg} strict`, Object.fromEntries(tagged.map(([c, x]) => [c, strictOf(x)]))]);
   return out;
@@ -936,8 +956,9 @@ export function diff(now, accepted = {}, nowCauses = {}, accCauses = {}) {
 export function report(label, { legs }, fields, byCause) {
   for (const [leg, cs] of Object.entries(legs)) {
     const m = Object.entries(cs).filter(([, x]) => x.rows), skipped = Object.entries(cs).filter(([, x]) => x.skipped);
-    const rows = m.flatMap(([, x]) => x.rows);
-    const all = Object.keys(cs).length, old = m.filter(([, x]) => x.stale), nc = m.reduce((a, [, x]) => a + Object.keys(causes(x.rows, x.combinations)).length, 0);
+    // (the causes, rows and rows left to code the headline counts are the readings not stale: a stale one is not measured)
+    const fresh = m.filter(([, x]) => !x.stale), rows = fresh.flatMap(([, x]) => x.rows);
+    const all = Object.keys(cs).length, old = m.filter(([, x]) => x.stale), nc = fresh.reduce((a, [, x]) => a + Object.keys(causes(x.rows, x.combinations)).length, 0);
     // strict beside assisted: the components the same only with a field taken from the design, by the rule that took it
     // (a component under two rules is said under each), and those read before the tags, never known strictly
     const assisted = {};
@@ -949,13 +970,13 @@ export function report(label, { legs }, fields, byCause) {
     const [nc0, ni] = [fieldsIn('complement'), fieldsIn('input')];
     const unscored = [nc0 && `${nc0} complement field${nc0 === 1 ? '' : 's'}`, ni && `${ni} input echo${ni === 1 ? '' : 'es'}`].filter(Boolean);
     const gaps = {};
-    for (const [, x] of m) for (const r of x.left || []) gaps[r.gap] = (gaps[r.gap] || 0) + 1;
+    for (const [, x] of fresh) for (const r of x.left || []) gaps[r.gap] = (gaps[r.gap] || 0) + 1;
     const byGap = Object.entries(gaps).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([g, k]) => `${g} ${k}`).join(', ');
     // (and the instances of components the library does not hold: those drawn open are compared, those left closed are
     // what inside-foreign and foreign-own excuse, so a library's skew towards one shows)
     // (with no library to hold them to, none is counted: said so)
     const fo = m.filter(([, x]) => x.foreign), foreign = fo.some(([, x]) => x.foreign.none) ? '; another library\'s instances not counted (no library)' : fo.length ? `; another library's instances ${fo.reduce((a, [, x]) => a + x.foreign.open, 0)} drawn open, ${fo.reduce((a, [, x]) => a + x.foreign.closed, 0)} left closed` : '';
-    console.log(`${label} ${leg}: ${m.filter(([, x]) => isSame(x)).length} of ${all} the same; strictly ${m.length && untagged === m.length ? 'not known' : m.filter(([, x]) => isStrict(x)).length}${byRule.length ? ` (${byRule.join(', ')})` : ''}${unscored.length ? `; not scored: ${unscored.join(', ')}` : ''}${identifiedNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length - old.length} of ${all}; ${nc} causes, ${rows.length} differing rows${m.some(([, x]) => x.left && x.left.length) ? `; ${m.reduce((a, [, x]) => a + (x.left || []).length, 0)} rows left to code (${byGap})` : ''}${foreign}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; stale ${old.length}, not measured (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
+    console.log(`${label} ${leg}: ${m.filter(([, x]) => isSame(x)).length} of ${all} the same; strictly ${m.length && untagged === m.length ? 'not known' : m.filter(([, x]) => isStrict(x)).length}${byRule.length ? ` (${byRule.join(', ')})` : ''}${unscored.length ? `; not scored: ${unscored.join(', ')}` : ''}${identifiedNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length - old.length} of ${all}; ${nc} causes, ${rows.length} differing rows${fresh.some(([, x]) => x.left && x.left.length) ? `; ${fresh.reduce((a, [, x]) => a + (x.left || []).length, 0)} rows left to code (${byGap})` : ''}${foreign}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; stale ${old.length}, not measured (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
     for (const [c, x] of m) if (x.cut) console.log(`  ${c}: ${x.cut} combination(s) past the first ${x.combinations} not compared`);
     // (the code leg's combinations its mapping did not render, never rows; the design axes no code prop was joined to)
     const sk = m.filter(([, x]) => x.skippedCombinations), un = m.filter(([, x]) => x.unmatched);
@@ -1155,8 +1176,8 @@ const secondKey = (inputs, first) => createHash('sha1').update(`${inputs}\0${fir
    checked by it even where the self leg's inputs cannot be computed (said, then left out). */
 export async function todayOf(label, where, only = [], log = console.log) {
   const today = { chrome: chromeMajor() };
-  try { today.browserReader = fromCodeReader(); } catch (e) { log(`warning: the browser leg's reader not checked (${String(e.message).split('\n')[0]}): a reading by other code is not said stale`); }
-  try { today.figma = figmaInputs(where, only, drawSettings(libraryOf(label))); } catch (e) { log(`warning: the Figma leg's inputs not checked (${String(e.message).split('\n')[0]}): a reading drawn from other ones is not said stale`); }
+  try { today.browserReader = fromCodeReader(); } catch (e) { today.browserUnchecked = String(e.message).split('\n')[0]; log(`warning: the browser leg's reader not checked (${today.browserUnchecked}): every reading from code is said stale`); }
+  try { today.figma = figmaInputs(where, only, drawSettings(libraryOf(label))); } catch (e) { today.figmaUnchecked = String(e.message).split('\n')[0]; log(`warning: the Figma leg's inputs not checked (${today.figmaUnchecked}): a reading drawn from other ones is not said stale`); }
   try { Object.assign(today, { inputs: await selfInputs(label, where, only), reader: readerCode() }); } catch (e) { today.selfUnchecked = String(e.message).split('\n')[0]; log(`warning: the self leg's inputs not checked (${today.selfUnchecked}): every self and second reading is said stale`); }
   return today;
 }
@@ -1290,19 +1311,20 @@ async function readTwice(where, label, only, opts) {
 }
 
 /* The rounds ledger: each --projects run appends, per library, one line per leg it measured to the projects root's
-   round-trip-rounds.jsonl, the trend of the Aim across rounds kept beside the libraries it measured (committed with
-   them, as accepted.json is). A line: { commit (the toolkit's), date, library, leg, same, strictly (null where no
-   reading is tagged), measured (not stale), stale, of (components on the leg), definition (DEFINITION.version),
+   <home>/round-trip/rounds.jsonl, beside accepted.json and committed with it, the trend of the Aim across rounds. A line: { commit (the toolkit's), date, library, leg, same, strictly (null where no
+   reading is tagged), measured (not stale), stale, of (components on the leg), definition (the strict rule's version),
    mechanisms (the top five by roundMechanisms: key, strict, same, components) }. Pure: lines from a measure. */
-export const roundsFile = (projectDir) => path.join(path.resolve(projectDir, '..', '..'), 'round-trip-rounds.jsonl');
-export function roundLines(label, { legs }, { commit, date, top = 5 }) {
+export const roundsFile = (projectDir) => path.join(projectDir, 'round-trip', 'rounds.jsonl');
+/* The legs today's inputs could not be checked for, with why: { leg: why }. A line for such a leg says so (`unchecked`). */
+export const uncheckedLegs = (today = {}) => ({ ...(today.selfUnchecked && { self: today.selfUnchecked, second: today.selfUnchecked }), ...(today.browserUnchecked && { browser: today.browserUnchecked }), ...(today.figmaUnchecked && { figma: today.figmaUnchecked }) });
+export function roundLines(label, { legs }, { commit, date, top = 5, unchecked = {} }) {
   return Object.entries(legs).flatMap(([leg, cs]) => {
     const m = Object.values(cs).filter((x) => x.rows);
     if (!m.length) return [];
     const fresh = m.filter((x) => !x.stale), tagged = m.some((x) => !x.untagged);
     const by = Object.fromEntries(Object.entries(cs).filter(([, x]) => x.rows && !x.stale).map(([c, x]) => [c, mechanismEntries(x)]).filter(([, e]) => e.length));
-    return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION.version,
-      mechanisms: mechanisms(by).slice(0, top).map((g) => ({ key: g.key, strict: g.finishes, same: g.finishesSame, components: g.components })) }];
+    return [{ commit, date, library: label, leg, same: m.filter(isSame).length, strictly: tagged ? m.filter(isStrict).length : null, measured: fresh.length, stale: m.length - fresh.length, of: Object.keys(cs).length, definition: DEFINITION_VERSION,
+      mechanisms: mechanisms(by).slice(0, top).map((g) => ({ key: g.key, strict: g.finishes, same: g.finishesSame, components: g.components })), ...(unchecked[leg] && { unchecked: [unchecked[leg]] }) }];
   });
 }
 /* The toolkit's commit a round was measured on, or null outside a checkout. */
@@ -1371,10 +1393,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const m = measure(w, panel);
       // (every component asked, a reading skipped among them: one whose last read failed is not measured, and said so)
       for (const l of legs) asked += Object.keys(m.legs[l] || {}).length;
-      for (const l of legs) for (const [c, x] of Object.entries(m.legs[l] || {})) if (x.rows) { by[`${p}:${c}${legs.length > 1 ? ` (${l})` : ''}`] = mechanismEntries(x); if (x.stale) stale.push(`${p}:${c}`); if (isSame(x)) same.push(`${p}:${c}`); if (isStrict(x)) strict.push(`${p}:${c}`); if (isSameApartFromForeign(x)) apart.push(`${p}:${c}`); if (isSameApartFromLibrary(x)) held.push(`${p}:${c}`); }
+      for (const l of legs) for (const [c, x] of Object.entries(m.legs[l] || {})) if (x.rows && x.stale) stale.push(`${p}:${c}`); else if (x.rows) { by[`${p}:${c}${legs.length > 1 ? ` (${l})` : ''}`] = mechanismEntries(x); if (isSame(x)) same.push(`${p}:${c}`); if (isStrict(x)) strict.push(`${p}:${c}`); if (isSameApartFromForeign(x)) apart.push(`${p}:${c}`); if (isSameApartFromLibrary(x)) held.push(`${p}:${c}`); }
     }
     console.log('(readings ranked as stored: a reading whose inputs moved since is not marked here; the report says which)');
-    if (stale.length) console.log(`warning: ${stale.length} stale reading(s) ranked with the rest (${stale.slice(0, 3).join(', ')}${stale.length > 3 ? ', …' : ''}): read them again for a true ranking`);
+    if (stale.length) console.log(`warning: ${stale.length} stale reading(s) left out of the ranking (${stale.slice(0, 3).join(', ')}${stale.length > 3 ? ', …' : ''}): read them again to rank them`);
     const all2 = Object.values(by);
     const n = (k) => all2.reduce((a, r) => a + r.filter(k).length, 0);
     console.log(`${all2.length} of ${asked} measured, ${same.length} the same, ${strict.length} strictly, ${apart.length} the same apart from another library's insides, ${held.length} the same apart from what the library holds back; ${n((r) => !r.mechanism)} rows, ${n((r) => r.mechanism && !r.assist)} left to code, ${n((r) => r.assist)} fields guessed`);
@@ -1383,7 +1405,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // most components carry several mechanisms, so a single one finishes few: the components nearest the same, by how
     // many mechanisms they have left, are what an agent is briefed to finish whole
     const sum = (gs) => gs.reduce((s, g) => s + g.rows, 0);
-    const near = Object.entries(by).filter(([, r]) => r.length).map(([c, r]) => [c, mechanisms({ [c]: r })]).sort((a, b) => a[1].length - b[1].length || sum(a[1]) - sum(b[1]));
+    const near = nearest(by);
     console.log('\nnearest strictly the same (mechanisms left, entries: rows, rows left to code, fields guessed):');
     for (const [c, gs] of near.slice(0, +(opt('--near') || 15))) console.log(`  ${c}: ${gs.length}, ${sum(gs)} — ${gs.map((g) => g.key).join('; ')}`);
     process.exit(0);
@@ -1401,13 +1423,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   const label = opt('--project'), into = opt('--draw'), self = flag('--self'), keepUnchanged = flag('--keep-unchanged');
   const browser = flag('--browser');
-  const round = flag('--round'), fields = flag('--fields'), check = flag('--check'), accept = flag('--accept'), showDiff = flag('--diff'), panel = flag('--panel'), byCause = flag('--causes'), twice = flag('--twice'), second = flag('--second');
+  const acceptStale = flag('--accept-stale'), round = flag('--round'), fields = flag('--fields'), check = flag('--check'), accept = flag('--accept'), showDiff = flag('--diff'), panel = flag('--panel'), byCause = flag('--causes'), twice = flag('--twice'), second = flag('--second');
   const makeAt = argv.indexOf('--make-panel'), makePanel = makeAt >= 0 ? argv.splice(makeAt, 2)[1] : null;
   if (makeAt >= 0 && !/^[1-9]\d*$/.test(makePanel || '')) { console.error('--make-panel takes the panel\'s size, a whole number (30)'); process.exit(2); }
   const opts = { changed: flag('--changed'), jobs: Math.max(1, +(opt('--jobs') || 1)) };
   // the comparer proven beside the headline (mutate.mjs): a sample's known changes, each leg's share caught
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
+  if (round && !showDiff) { console.error('--round is the diff step\'s (eval.mjs --projects passes it): give it with --diff'); process.exit(2); }
   if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff] [--check | --accept] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
@@ -1471,7 +1494,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const m = measure(where, panel ? argv : [], today);
   report(label, m, fields, byCause);
   // (a round of --projects: one ledger line per leg, measured as the report above measures it)
-  if (round) { const lines = roundLines(label, m, { commit: toolkitCommit(), date: new Date().toISOString() }); fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: ${lines.length} line(s) appended to ${roundsFile(where.projectDir)}`); }
+  if (round) { const lines = roundLines(label, m, { commit: toolkitCommit(), date: new Date().toISOString(), unchecked: uncheckedLegs(today) }); fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: ${lines.length} line(s) appended to ${roundsFile(where.projectDir)}`); }
   // (its own process: mutate.mjs imports this module, which is still running here). Under --check a kind caught under
   // mutate.mjs's floor fails the check (rc 1); a run that died, or ended with no status, fails it as an error (rc 2)
   const mutated = mutate && mutateVerdict(spawnSync(process.execPath, [path.join(HERE, 'mutate.mjs'), '--project', label, '--sample', String(mutate.sample), '--seed', String(mutate.seed), ...(check ? ['--check'] : [])], { stdio: 'inherit' }).status, check);
@@ -1489,16 +1512,22 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       for (const l of diff(now, panel ? scoped(was, argv) : was, causesOf(m.legs), panel ? scoped(why, argv) : why || {})) console.log(l);
     }
   }
+  const stale = staleOf(m.legs), nStale = Object.values(stale).reduce((a, l) => a + l.length, 0);
   if (accept) {
+    // a stale reading is not measured: accepted, its count would drop out of accepted.json unseen. Refused, unless asked
+    // for, and then each keeps its accepted value
+    if (nStale && !acceptStale) { console.error(`${nStale} stale reading(s) (${Object.entries(stale).map(([l, cs]) => `${l}: ${cs.slice(0, 3).join(', ')}${cs.length > 3 ? ', …' : ''}`).join('; ')}): read them again, or --accept-stale to accept the rest and keep their accepted counts`); process.exit(2); }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     // a panel's accept replaces its own components' counts and keeps every other's
-    fs.writeFileSync(file, JSON.stringify(panel ? merged(readJson(file), now, argv) : now, null, 2) + '\n');
-    fs.writeFileSync(causesFile, JSON.stringify(panel ? merged(readJson(causesFile), causesOf(m.legs), argv) : causesOf(m.legs), null, 2) + '\n');
+    const nowKept = keepingStale(readJson(file), now, stale), causesKept = keepingStale(readJson(causesFile), causesOf(m.legs), stale);
+    fs.writeFileSync(file, JSON.stringify(panel ? merged(readJson(file), nowKept, argv) : nowKept, null, 2) + '\n');
+    fs.writeFileSync(causesFile, JSON.stringify(panel ? merged(readJson(causesFile), causesKept, argv) : causesKept, null, 2) + '\n');
     console.log(`accepted: ${path.relative(process.cwd(), file)}`);
   } else if (check) {
     if (!fs.existsSync(file)) { console.log(`no accepted counts at ${file}: run with --accept once`); process.exit(1); }
     // a check that measured nothing has not passed: the project reads its components first, or rules the gate out
-    if (!Object.values(now).some((cs) => Object.keys(cs).length)) { console.log('nothing measured: no component has a reading from code or from Figma'); process.exit(1); }
+    if (!Object.values(now).some((cs) => Object.keys(cs).length)) { console.log(nStale ? `nothing measured: every reading is stale (${nStale}): read them again` : 'nothing measured: no component has a reading from code or from Figma'); process.exit(1); }
+    if (nStale) console.log(`  ${nStale} stale reading(s) not measured: each is a reading gone against its accept until it is read again`);
     const was = panel ? scoped(JSON.parse(fs.readFileSync(file, 'utf8')), argv) : JSON.parse(fs.readFileSync(file, 'utf8'));
     for (const u of unaccepted(now, was)) console.log(`  ${u}`);
     const bad = worse(now, was);

@@ -127,9 +127,7 @@ ok('(c) a contract held to itself is no row', lib.every(({ contract }) => compar
   ok('(h) the Figma leg is to-figma\'s own compare, its geometry rows beside its contract rows', JSON.stringify(compareFigma(held, spec, copy(spec), ctx).rows.length) === JSON.stringify(heldToLibrary(held, copy(spec), spec, ctx).rt.rows.length + heldToLibrary(held, copy(spec), spec, ctx).geo.length));
   const base = compareFigma(held, spec, copy(spec), ctx).rows;
   ok('(h) the drawing as stored is no row', base.length === 0, base);
-  // (a design-side rename: the drawing is named from the contract, so the walk follows it; not modelled on the stored spec)
-  ok('(h) identity: no target on the stored drawing, said as none', mutateSpec(spec, 'identity', { rng: rng(4), catalogue: cat }) === null);
-  for (const kind of KINDS.filter((k) => k !== 'identity')) {
+  for (const kind of KINDS) {
     const before = JSON.stringify(spec);
     const m = mutateSpec(spec, kind, { rng: rng(4), catalogue: cat });
     ok(`(h) ${kind}: applies to the drawing and names its place, the stored one untouched`, m && typeof m.at === 'string' && m.places.length && JSON.stringify(spec) === before, m && m.at);
@@ -140,6 +138,14 @@ ok('(c) a contract held to itself is no row', lib.every(({ contract }) => compar
       if (!['order', 'sizing'].includes(kind)) ok(`(h) ${kind}: a contract row at the place counts, by derive's ids`, caughtAt(base.filter((r) => !r.geometry), now.filter((r) => !r.geometry), places), { at: m.at, places, rows: now.filter((r) => !r.geometry).map((r) => r.at) });
     }
   }
+  // identity on the drawing, as on the readings: the set's name and a placed instance's key each caught where renamed
+  { const seen = new Set();
+    for (let seed = 1; seed < 40 && seen.size < 2; seed++) {
+      const m = mutateSpec(spec, 'identity', { rng: rng(seed), catalogue: cat }), t = m.at.startsWith('name') ? 'name' : 'key';
+      if (seen.has(t)) continue; seen.add(t);
+      ok(`(h) identity ${t}: the Figma leg shows a row at the renamed place`, caughtAt(base, compareFigma(held, spec, m.spec, ctx).rows, figmaPlaces(spec, m.places)), m.at);
+    }
+    ok('(h) identity: both the name and a placed key are drawn by some seed', seen.size === 2, [...seen]); }
   const s = { legs: { figma: { kinds: { gap: { n: 10, caught: 10 } }, n: 10, caught: 10, errored: 0, none: 0, dropped: 0 } }, missed: [], errors: [] };
   ok('(h) the Figma leg is said stored only, never a plain rate', /figma \(stored only: the drawer and the walk are untested\) 10 of 10/.test(lines('x', s).join('\n')));
 }

@@ -93,6 +93,7 @@ ok('a component measured since the accept is held until accepted; one that came 
   // the reader's code is part of what a reading from code measures, as the self leg's: one read by other code is stale
   ok('a reading from code taken before its reader was recorded is stale once today\'s reader is known', /before its reader's code was recorded/.test(measure(where, [], { chrome: 158, browserReader: 'r1' }).legs.browser.tag.stale));
   fs.writeFileSync(path.join(home, 'parity', 'from-code', 'tag.json'), JSON.stringify({ of: hashOf(c), chrome: 158, reader: 'r1', asFigma: c }));
+  ok('a reading from code when today\'s reader could not be hashed is stale, as the self leg\'s is', /its reader could not be checked today \(boom\)/.test(measure(where, [], { chrome: 158, browserUnchecked: 'boom' }).legs.browser.tag.stale));
   ok('a reading from code by today\'s reader is current; by other reader code, stale', !measure(where, [], { chrome: 158, browserReader: 'r1' }).legs.browser.tag.stale && measure(where, [], { chrome: 158, browserReader: 'r2' }).legs.browser.tag.stale === 'read by other reader code than today\'s');
   { const { readerCode } = await import('./from-code.mjs');
     ok('from-code\'s reader hash covers its whole import closure, and skipping the generators gives the self leg\'s', /^[0-9a-f]{40}$/.test(readerCode()) && readerCode() === readerCode() && readerCode(['to-markup.mjs', 'to-code.mjs']) !== readerCode()); }
@@ -111,7 +112,10 @@ ok('a component measured since the accept is held until accepted; one that came 
   { const said = []; const log = console.log; console.log = (l) => said.push(l);
     try { (await import('./eval.mjs')).report('lib', { legs: { figma: m.legs.figma } }); } finally { console.log = log; }
     ok('a stale reading with no row is not the same: the headline counts it stale, not measured', !isSame(m.legs.figma.tag) && !isSame({ rows: [], stale: 'x' }) && isSame({ rows: [] })
-      && said.some((l) => /^lib figma: 0 of 1 the same;.*measured 0 of 1;.*; stale 1, not measured \(kept from an earlier drawing/.test(l)), said); }
+      && said.some((l) => /^lib figma: 0 of 1 the same;.*measured 0 of 1;.*; stale 1, not measured \(kept from an earlier drawing/.test(l)), said);
+    const said2 = []; console.log = (l) => said2.push(l);
+    try { (await import('./eval.mjs')).report('lib', { legs: { figma: { tag: { ...m.legs.figma.tag, rows: [{ at: 'name', library: 'a', drawn: 'b' }] } } } }); } finally { console.log = log; }
+    ok('the headline\'s causes and rows count only the readings not stale', said2.some((l) => /; 0 causes, 0 differing rows/.test(l)), said2); }
   // the Figma leg's geometry rows are its rows too: a drawing the contract compare calls the same is not, with one
   const geo = { at: 'Size=md/Label.x', library: 36, drawn: 44 };
   fs.writeFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), JSON.stringify({ rows: [], geometry: [geo], combinations: 1 }));
@@ -124,7 +128,13 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('a reading with no geometry is never the same, whatever its other rows', !isSame(lacking) && isSame({ rows: [] }) && !isSame({ rows: [geo] }) && !isSame({ skipped: 'x' }));
   fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ figma: { tag: { hash: hashOf(c), kept: true } } }));
   ok('a reading with no geometry keeps its other stale reason beside it', /taken before geometry was compared, draw again; kept from an earlier drawing/.test(measure(where).legs.figma.tag.stale), measure(where).legs.figma.tag.stale);
-  ok('its count is its rows, as accepted before geometry was kept', counts({ figma: { tag: lacking } }).figma.tag === 0);
+  // (stale, it has no count: a reading gone against its accept until it is drawn again; read fresh, its rows count)
+  ok('a stale reading has no count; one not stale counts its rows', counts({ figma: { tag: lacking } }).figma.tag === undefined && counts({ figma: { tag: { ...lacking, stale: undefined } } }).figma.tag === 0
+    && worse(counts({ figma: { tag: lacking } }), { figma: { tag: 0 } }).some((w) => /figma tag: accepted at 0, now not measured/.test(w)));
+  { const { staleOf, keepingStale } = await import('./eval.mjs');
+    const legs = { self: { a: { rows: [], stale: 'x' }, b: { rows: [] }, c: { skipped: 'y' } } };
+    ok('--accept-stale: each stale reading keeps its accepted value, on its leg and the counts derived from it', JSON.stringify(staleOf(legs)) === '{"self":["a"]}'
+      && JSON.stringify(keepingStale({ self: { a: 3, b: 9 }, 'self left': { a: 1 }, second: { a: 7 } }, counts(legs), staleOf(legs))) === JSON.stringify({ self: { b: 0, a: 3 }, 'self left': { a: 1 } })); }
   fs.writeFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), JSON.stringify({ rows: [], geometry: [], combinations: 1 }));
   fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf({ ...c, component: 'Old' }) } } }));
   ok('a reading of another contract is stale', /contract changed/.test(measure(where).legs.self.tag.stale));
@@ -595,25 +605,37 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     'b:y': [{ at: 'box/icon.absolute.x', library: 4, drawn: 5 }],
     'b:z': [],
     'c:p': [{ at: 'props', library: 'a', drawn: 'b' }, { at: 'box.fills.0.color', library: 'x/y', drawn: 'x/z' }] });
-  assert.deepStrictEqual(g.map((x) => [x.key, x.finishes, x.components, x.rows]), [['absolute.x | num → num', 1, 2, 2], ['name | word → word', 1, 1, 1], ['element | el:text → none', 0, 1, 1], ['props | word → word', 0, 1, 1], ['fills.N.color | token → token', 0, 1, 1]]);
+  assert.deepStrictEqual(g.map((x) => [x.key, x.finishes, x.components, x.rows]), [['absolute.x | num → num', 1, 2, 2], ['name | word → word', 1, 1, 1], ['element | el:text → none', 0, 1, 1], ['fills.N.color | token → token', 0, 1, 1], ['props | word → word', 0, 1, 1]]);
   assert.match(g[0].examples[0], /^a:x: icon\.absolute\.x -2 \| 10$/); n++;
 }
 
+{ // ties are broken by name, so the ranking and the nearest list never move with the order the readings were read in
+  const { nearest } = await import('./eval.mjs');
+  const by = { 'p:b': [{ at: 'name', library: 'a', drawn: 'b' }], 'p:a': [{ at: 'x.gap', library: 1, drawn: 2 }] };
+  const swapped = Object.fromEntries(Object.entries(by).reverse());
+  ok('mechanisms and nearest: ties in name order, whatever order the input came in', JSON.stringify(mechanisms(by)) === JSON.stringify(mechanisms(swapped)) && mechanisms(by)[0].key === 'gap | num → num'
+    && JSON.stringify(nearest(by)) === JSON.stringify(nearest(swapped)) && nearest(by)[0][0] === 'p:a');
+}
+
 { // the rounds ledger: one line per library and leg, the strict rule's version on each, which moves with its definition
-  const { roundLines, roundsFile, DEFINITION, definitionSource } = await import('./eval.mjs');
+  const { roundLines, roundsFile, DEFINITIONS, DEFINITION_VERSION, definitionSource, uncheckedLegs } = await import('./eval.mjs');
   const { createHash } = await import('node:crypto');
-  ok('DEFINITION: the strict rule\'s hash is the one recorded; a change to INPUTS, COMPLEMENT, the guess rule or the verdicts bumps its version and records the new hash',
-    createHash('sha1').update(definitionSource()).digest('hex') === DEFINITION.hash, `now ${createHash('sha1').update(definitionSource()).digest('hex')}: bump DEFINITION.version and record this hash`);
-  ok('DEFINITION: the source holds the inputs, the complement and the guess rule', /design-room/.test(definitionSource()) && /design-shape/.test(definitionSource()) && /function assistClass/.test(definitionSource()));
+  const today = createHash('sha1').update(definitionSource()).digest('hex');
+  ok('DEFINITIONS: today\'s hash is the highest version\'s; a change to the rule adds a version with its hash', DEFINITIONS[DEFINITION_VERSION] === today, `now ${today}: add version ${DEFINITION_VERSION + 1} with this hash`);
+  ok('DEFINITIONS: every version\'s hash distinct, so a change cannot reuse a version', new Set(Object.values(DEFINITIONS)).size === Object.keys(DEFINITIONS).length);
+  ok('DEFINITIONS: the source holds the inputs, the complement, the guess rule, the gaps and the stale rules', ['design-room', 'design-shape', 'function assistClass', 'function gapOf', 'pointer-only-part', 'browserMoved', 'readerMoved', 'drawnMoved'].every((w) => definitionSource().includes(w)));
   const legs = { self: { a: { rows: [], assisted: {} }, b: { rows: [], assisted: { 'text-align': ['t'] } }, c: { rows: [{ at: 'name', library: 'x', drawn: 'y' }], assisted: {} }, d: { rows: [], assisted: {}, stale: 'its inputs changed since' }, e: { skipped: 'not read' } },
     figma: { a: { rows: [], untagged: true, combinations: 1 } }, browser: { a: { skipped: 'no reading' } } };
   const l = roundLines('lib', { legs }, { commit: 'c0', date: '2026-11-30T00:00:00.000Z' });
   const self = l.find((x) => x.leg === 'self'), fig = l.find((x) => x.leg === 'figma');
   ok('roundLines: one line per leg measured, none for a leg with no reading', l.length === 2 && !l.some((x) => x.leg === 'browser'));
-  ok('roundLines: same, strictly, measured (not stale), stale, of, the definition and the commit', self.same === 2 && self.strictly === 1 && self.measured === 3 && self.stale === 1 && self.of === 5 && self.definition === DEFINITION.version && self.commit === 'c0' && self.library === 'lib', self);
+  ok('roundLines: same, strictly, measured (not stale), stale, of, the definition and the commit', self.same === 2 && self.strictly === 1 && self.measured === 3 && self.stale === 1 && self.of === 5 && self.definition === DEFINITION_VERSION && self.commit === 'c0' && self.library === 'lib', self);
   ok('roundLines: the top mechanisms, rows and guesses alike, over the readings not stale; strictly null where no reading is tagged',
     self.mechanisms.map((g) => g.key).sort().join() === 'assisted: text-align,name | word → word' && self.mechanisms.find((g) => g.key === 'name | word → word').same === 1 && fig.strictly === null && fig.same === 1, l);
-  ok('roundsFile: the projects root\'s round-trip-rounds.jsonl', roundsFile('/r/lib/figma-design-system') === '/r/round-trip-rounds.jsonl');
+  ok('roundsFile: beside accepted.json in the project\'s home, a nested home included', roundsFile('/r/lib/figma-design-system') === '/r/lib/figma-design-system/round-trip/rounds.jsonl' && roundsFile('/r/repo/figma-design-system/sys') === '/r/repo/figma-design-system/sys/round-trip/rounds.jsonl');
+  const u = roundLines('lib', { legs }, { commit: 'c0', date: 'd', unchecked: uncheckedLegs({ selfUnchecked: 'no Chrome', browserUnchecked: 'x' }) });
+  ok('roundLines: a leg whose inputs could not be checked today says so; one checked says nothing', JSON.stringify(u.find((x) => x.leg === 'self').unchecked) === '["no Chrome"]' && !u.find((x) => x.leg === 'figma').unchecked
+    && JSON.stringify(uncheckedLegs({ figmaUnchecked: 'f' })) === '{"figma":"f"}' && JSON.stringify(uncheckedLegs({})) === '{}');
 }
 
 { // a row left to code and a field guessed are mechanisms too (2026-11-30: gaps held 15 components out of the same and
@@ -621,6 +643,11 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   // guess only strictly
   const { mechanismEntries } = await import('./eval.mjs');
   const e = mechanismEntries({ rows: [{ at: 'name', library: 'a', drawn: 'b' }], left: [{ at: 'x.y', gap: 'placed-own-look' }], assisted: { 'text-align': ['anatomy.l.textAlign', 'anatomy.m.textAlign'] } });
+  ok('mechanismEntries: every other blocker is an entry too, so finishes is exact: predicted, cut, skipped, missing geometry; untagged blocks strictly only',
+    mechanismEntries({ rows: [], predicted: 3, cut: 1, skippedCombinations: 2, lacks: 'geometry', untagged: true }).map((r) => `${r.mechanism}${r.assist ? ' (strict)' : ''}`).join() === 'combinations predicted, not read,combinations cut,combinations the mapping skips,lacks geometry,untagged, not known strictly (strict)'
+    && mechanisms({ a: mechanismEntries({ rows: [{ at: 'name', library: 'a', drawn: 'b' }], predicted: 3 }) }).every((g) => g.finishes === 0 && g.finishesSame === 0));
+  { const r = spawnSync(process.execPath, [path.join(HERE_W, 'eval.mjs'), '--project', 'x', '--round'], { encoding: 'utf8' });
+    ok('--round without --diff is refused', r.status === 2 && /--round is the diff step/.test(r.stderr), r.stderr); }
   ok('mechanismEntries: rows, each row left to code by its gap, each field guessed by its rule', e.length === 4 && e[1].mechanism === 'left to code: placed-own-look' && !e[1].assist && e[2].mechanism === 'assisted: text-align' && e[2].assist);
   const g = mechanisms({
     'p:gap': mechanismEntries({ rows: [], left: [{ at: 'a', gap: 'placed-own-look' }] }),

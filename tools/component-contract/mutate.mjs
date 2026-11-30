@@ -153,10 +153,11 @@ const geometryAt = (at) => { const slash = at.indexOf('/'), dot = at.indexOf('.'
 export function figmaPlaces(stored, places) {
   const { ids } = req('./derive.cjs').bridge(stored);
   const geo = (p) => (p ? p.split(' > ').map(seg).join('/') : 'root');
-  return places.flatMap((x) => [
+  // (a place already said in the contract's words, the component's name, passes as it is)
+  return places.flatMap((x) => (x.el ? [x] : [
     ...(x.path ? ids[x.path] || [] : ['root']).map((el) => (x.subtree ? { el, subtree: true } : { el, field: x.field })),
     x.subtree ? { el: geo(x.path), subtree: true, geometry: true } : { el: geo(x.path), field: x.geo, geometry: true },
-  ]);
+  ]));
 }
 
 /* ---- a contract (an official one, or a reading's asFigma) ---- */
@@ -363,9 +364,6 @@ const putStep = (n, k, j, s, bk = k) => {
 
 /* One mutation of `kind` on a stored spec (compact or full): { spec (full), at, places }, or null. */
 export function mutateSpec(stored, kind, { rng: r, catalogue: cat }) {
-  // (a rename on the design side: to-figma names the drawing from the contract and the walk reads that name back, so the
-  // drawing follows by construction; not modelled on the stored figma.json, said as a kind with no target)
-  if (kind === 'identity') return null;
   const spec = resolve(copy(stored));
   const paths = [...new Set(spec.variants.flatMap((v) => [...nodesOf(v).keys()]))].sort();
   // a place by its layer path, the contract's field and the walk's (figmaPlaces says it as each kind of row does)
@@ -379,6 +377,15 @@ export function mutateSpec(stored, kind, { rng: r, catalogue: cat }) {
     }
     return null;
   };
+  if (kind === 'identity') {
+    // the drawing's identity renamed, as the code legs rename the reading's: the set's name, or a placed instance's key
+    // (a prop's name is not: the walk spells it in every variant's name and every layer that references it)
+    const keyed = paths.filter((p) => p && spec.variants.some((v) => { const n = nodesOf(v).get(p); return n && n.type === 'INSTANCE' && typeof n.instanceOfKey === 'string'; }));
+    const target = pick(r, [...(typeof spec.name === 'string' ? ['name'] : []), ...(keyed.length ? ['key'] : [])]);
+    if (target === 'name') { const out = { ...copy(spec), name: `${spec.name} (renamed)` }; return { spec: out, at: `name: ${JSON.stringify(spec.name)} → ${JSON.stringify(out.name)}`, places: [{ el: 'name', field: '' }] }; }
+    if (target === 'key') return first((n) => n.type === 'INSTANCE' && typeof n.instanceOfKey === 'string', (n) => { n.instanceOfKey = `${n.instanceOfKey}-renamed`; return true; }, 'instanceOfKey', 'key');
+    return null;
+  }
   const numeric = (k, j = null, bk = k) => (n) => (j == null ? typeof n[k] === 'number' : Array.isArray(n[k]) && typeof n[k][j] === 'number') && !!boundStep(n, k, j, cat, bk);
   const stepped = (k, j = null, bk = k) => (n) => putStep(n, k, j, boundStep(n, k, j, cat, bk), bk);
   if (kind === 'padding') return first((n) => numeric('pad', 0)(n) && n.layout && n.layout !== 'NONE', stepped('pad', 0), 'pad', 'layout.padding');
