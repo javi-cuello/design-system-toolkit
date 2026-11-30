@@ -187,7 +187,7 @@ export function linesFromCss(own, words = '') {
 /* A text no style names, said by its values in the one form both sides write and read: the snapshot's own word for
    one, `literal`, then `size/lineHeight weight`, in px, a line height of 0 the font's own (Figma's Auto, CSS's
    normal), the weight by its DTCG name (parity/values.mjs WEIGHTS), then ` italic` where it slants, then its family
-   (`literal 14/20 semibold italic IBM Plex Sans`). The word leads because a style's name may be all the rest
+   (`literal 14/20 semibold italic Brand Sans Pro`). The word leads because a style's name may be all the rest
    (`14/20 Regular`): without it that style was taken for values and lost its var(). From Figma, the
    snapshot's own fields (0.82.0 on: fontSize, fontFamily, fontStyle; lineHeight as `16`, `150%` or `auto`); null where
    it holds no size, face or line height, or a weight the table has no name for. A weight code computes that the table has no name

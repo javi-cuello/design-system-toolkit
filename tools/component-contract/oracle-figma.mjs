@@ -700,7 +700,7 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
   return e;
 }
 
-// a literal typography as its parts (`literal 14/20 semibold italic IBM Plex Sans`), else the style's name
+// a literal typography as its parts (`literal 14/20 semibold italic Brand Sans Pro`), else the style's name
 function typeOurs(v) {
   const m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?) ([a-z]+)( italic)?(?: (.+))?$/.exec(String(v));
   if (!m) return v;

@@ -362,7 +362,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const sized = w({ textStyle: 'literal', fontSize: 12, fontFamily: 'Inter', fontStyle: 'Semi Bold', lineHeight: '150%', letterSpacing: '2%' });
   ok('…with its size and face recorded, its typography is its values, size/line height weight in px and its family; a share of that size for letter spacing its px', sized.typography === 'literal 12/18 semibold Inter' && sized.letterSpacing === 0.24 && sized.lineHeight === undefined, JSON.stringify(sized));
   ok('…an Auto line height is the font\'s own, 0, as code reads normal; an italic says so', w({ textStyle: 'literal', fontSize: 14, fontFamily: 'Inter', fontStyle: 'Regular', lineHeight: 'auto' }).typography === 'literal 14/0 regular Inter'
-    && w({ textStyle: 'literal', fontSize: 14, fontFamily: 'IBM Plex Sans', fontStyle: 'Bold Italic', lineHeight: '20' }).typography === 'literal 14/20 bold italic IBM Plex Sans');
+    && w({ textStyle: 'literal', fontSize: 14, fontFamily: 'Brand Sans Pro', fontStyle: 'Bold Italic', lineHeight: '20' }).typography === 'literal 14/20 bold italic Brand Sans Pro');
   const styled = w({ textStyle: 'Body/md', fontSize: 14, fontStyle: 'Regular', lineHeight: '20', letterSpacing: '0.16', textCase: 'UPPER' });
   ok('…a styled text says its style alone: its spacing and case are the style\'s', styled.typography === 'Body/md' && styled.letterSpacing === undefined && styled.textCase === undefined);
   ok('…and words over two lines keep the spacing between their paragraphs', w({ textStyle: 'literal', fontSize: 12, text: 'a\nb', paragraphSpacing: 8 }).paragraphSpacing === 8);

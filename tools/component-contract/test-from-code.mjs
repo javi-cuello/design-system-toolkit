@@ -201,7 +201,7 @@ ok('Figma\'s own scopes, where the snapshot recorded them, decide before the lib
 ok('a translucent token is found by what it draws over the element\'s backdrop, only when none matches exactly',
   designTokenFor('background', 'rgb(238, 238, 238)', table.slice(1), 'rgb(255, 255, 255)', judge, offered).token === 'Color/Background/Neutral/secondary-translucent'
   && designTokenFor('background', 'rgb(238, 238, 238)', table.slice(1), null, null, offered).value === 'rgb(238, 238, 238)');
-const styles = [{ name: 'Web app/Label/Default/sm', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Web app/Label/Quiet/sm', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Mobile app/Label/sm', family: 'Plex Sans', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Web app/Body/sm', family: 'Inter', size: 14, lineHeight: 1.5, weight: 'Regular' }];
+const styles = [{ name: 'Web app/Label/Default/sm', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Web app/Label/Quiet/sm', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Mobile app/Label/sm', family: 'Brand Sans', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Web app/Body/sm', family: 'Inter', size: 14, lineHeight: 1.5, weight: 'Regular' }];
 { // every field a style records: letter spacing, case and decoration
   const full = (x) => ({ letterSpacing: 0, textCase: 'ORIGINAL', textDecoration: 'NONE', ...x });
   const known = styles.map(full);
@@ -225,7 +225,7 @@ const styles = [{ name: 'Web app/Label/Default/sm', family: 'Inter', size: 14, l
 ok('a text style by family, size, line height and weight; two that match are a tie, both reported and the values kept, never one picked',
   JSON.stringify(styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, styles).tie) === '["Web app/Label/Default/sm","Web app/Label/Quiet/sm"]'
   && styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, styles).token === undefined
-  && styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: '"Plex Sans"' }, styles).token === 'Mobile app/Label/sm'
+  && styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: '"Brand Sans"' }, styles).token === 'Mobile app/Label/sm'
   && styleFor({ size: 14, lineHeight: 21, weight: 'regular', family: 'Inter' }, styles).token === 'Web app/Body/sm' && styleFor({ size: 13, lineHeight: 20, weight: 'regular' }, styles).value && !styleFor({ size: 13, lineHeight: 20, weight: 'regular' }, styles).tie);
 ok('what a render changes against the default, as a variant layer: fields set, elements added and removed',
   JSON.stringify(delta({ root: { background: 'A' }, icon: { kind: 'graphic' } }, { root: { background: 'B' }, close: { kind: 'graphic' } }))
@@ -1144,7 +1144,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     && combos.every((w) => fot(code, w, 'free') === false)); }
 { // 2026-11-29: a self leg's Style read as styleOption (style is the story's own word), joined by an arg alone where
   // its values are the design's words (external.mjs effectiveProps since 2a2396396): the prop still takes the design's key,
-  // so stackLikeDesign finds the inline combinations and stacks them as the design does (carbon's text-input, Inline)
+  // so stackLikeDesign finds the inline combinations and stacks them as the design does (a library's text input, Inline)
   const lay = (direction, firstOnTop) => ({ direction, gap: direction === 'row' ? 8 : 0, ...(firstOnTop && { firstOnTop: true }) });
   const design = { props: { style: { type: 'enum', values: ['default', 'inline'], default: 'default', figma: 'Style' } },
     anatomy: { root: { kind: 'container', layout: lay('column', true) }, a: { kind: 'container', parent: 'root' }, b: { kind: 'container', parent: 'root' } },
@@ -2327,7 +2327,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const tab = await attach(await newPage(browser.endpoint));
       const WEIGHT = Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)]));
       const cssOf = (c) => declarations({ kind: 'text', ...c }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] }).decls.map(([p, v]) => `${p}: ${v}`).join('; ');
-      const cases = [{ typography: 'literal 12/18 semibold italic Inter', letterSpacing: 0.16, textCase: 'upper', textDecoration: 'underline' }, { typography: 'literal 14/0 regular IBM Plex Sans', letterSpacing: 0.28, textCase: 'small_caps' },
+      const cases = [{ typography: 'literal 12/18 semibold italic Inter', letterSpacing: 0.16, textCase: 'upper', textDecoration: 'underline' }, { typography: 'literal 14/0 regular Brand Sans Pro', letterSpacing: 0.28, textCase: 'small_caps' },
         { typography: 'literal 14/20 regular sans-serif' }, { typography: 'literal 16/24 bold "serif"' }];
       // (the second written by code in em, as css.mjs never writes a share whose size it knows: the design's px all the same)
       const written = cases.map((c, i) => (i === 1 ? { ...c, letterSpacing: '2%' } : c));
