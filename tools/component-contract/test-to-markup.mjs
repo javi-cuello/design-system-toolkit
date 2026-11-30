@@ -660,7 +660,14 @@ ok('a project\'s story types are its Storybook framework\'s, read from its .stor
   storybookOf({ devDependencies: { '@storybook/nextjs-vite': '9' } }).name === '@storybook/nextjs-vite' && storybookOf({}).name === '@storybook/react' && storybookOf({}).from === null
   && storybookOf({ devDependencies: { '@storybook/nextjs-vite': '9' } }, "const config = { framework: '@storybook/preact-vite', stories: [] };").name === '@storybook/preact-vite'
   && storybookOf({}, 'export default { framework: { name: getAbsolutePath("@storybook/react-vite"), options: {} } };').name === '@storybook/react-vite'
-  && storybookOf({}, 'export default { framework: { name: "@storybook/react-webpack5" } };').from === '.storybook/main' && /from '@storybook\/react-vite'/.test(toStories(library.Button, 'button', 'react', { library, storybook: '@storybook/react-vite' })));
+  && storybookOf({}, 'export default { framework: { name: "@storybook/react-webpack5" } };').from === '.storybook/main' && storybookOf({}, 'export default { framework: { name: "@storybook/react-webpack5" } };').notice === null
+  // (review: comments out first; a name after nested options or inside nested calls; one built at run time is none; a
+  // notice wherever the main file was not what said it)
+  && storybookOf({}, "// framework: '@storybook/vue3-vite',\nexport default { /* framework: 'x' */ framework: '@storybook/react-vite' }").name === '@storybook/react-vite'
+  && storybookOf({}, 'export default { framework: { options: { builder: { a: 1 } }, name: getAbsolutePath(join("@storybook/nextjs")) } }').name === '@storybook/nextjs'
+  && storybookOf({}, 'const u = "http://x"; export default { framework: "@storybook/react-vite" }').name === '@storybook/react-vite'
+  && storybookOf({}, 'export default { framework: `@storybook/${f}` }').from === null && /built at run time/.test(storybookOf({}, 'export default { framework: `@storybook/${f}` }').notice)
+  && /no \.storybook\/main/.test(storybookOf({ devDependencies: { '@storybook/nextjs': '9' } }).notice) && /names no framework/.test(storybookOf({ devDependencies: { '@storybook/nextjs': '9' } }, 'export default {}').notice) && /from '@storybook\/react-vite'/.test(toStories(library.Button, 'button', 'react', { library, storybook: '@storybook/react-vite' })));
 
 /* ── a contract written to break out of a comment, and the shapes a review found ── */
 const OUT = '*/ globalThis.q=1; /*';

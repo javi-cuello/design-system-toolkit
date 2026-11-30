@@ -1579,15 +1579,61 @@ export function namingFault(framework, naming) {
 
 /* Every file one component's folder gets, by name. */
 /* Where a React project's story types come from: its Storybook framework's package (Storybook, *Writing stories in
-   TypeScript*), as its .storybook/main says it (`main`, that file's source: `framework`, a name or { name }, read off the
-   text, never run); else one its package.json names, of the frameworks Storybook ships for React; else the renderer's
-   own, @storybook/react. `from` says which, so a fallback is said, never silent. */
+   TypeScript*), as its .storybook/main says it (`main`, that file's source, or null where it has none: its `framework`,
+   a name, a call around one, or an object whose `name` is either, read off the text with its comments out, never run;
+   a name built at run time, `${…}`, is none); else one its package.json names, of the frameworks Storybook ships for
+   React; else the renderer's own, @storybook/react. `from` says which, and `notice` what was not read where it was looked
+   for, so a fallback is said, never silent. */
 const STORYBOOK = ['@storybook/nextjs-vite', '@storybook/nextjs', '@storybook/react-vite', '@storybook/react-webpack5'];
-export function storybookOf(pkg = {}, main = '') {
-  const said = /\bframework\s*:\s*(?:\{[^}]*?\bname\s*:\s*)?(?:[\w.]+\(\s*)?(['"`])([^'"`]+)\1/.exec(main || '');
-  if (said) return { name: said[2], from: '.storybook/main' };
+// (the source with its comments blanked, strings kept: a `//` inside a string is no comment)
+const uncommented = (src) => {
+  let out = '', q = null;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (q) { out += ch; if (ch === '\\') { out += src[++i] || ''; } else if (ch === q) q = null; continue; }
+    if (ch === '"' || ch === "'" || ch === '`') { q = ch; out += ch; continue; }
+    if (ch === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; out += '\n'; continue; }
+    if (ch === '/' && src[i + 1] === '*') { const e = src.indexOf('*/', i + 2); i = e < 0 ? src.length : e + 1; out += ' '; continue; }
+    out += ch;
+  }
+  return out;
+};
+// (where the bracket opened at `i` closes, strings skipped; -1 where it does not)
+const closing = (s, i) => {
+  let depth = 0, q = null;
+  for (let k = i; k < s.length; k++) {
+    const ch = s[k];
+    if (q) { if (ch === '\\') k++; else if (ch === q) q = null; continue; }
+    if (ch === '"' || ch === "'" || ch === '`') q = ch;
+    else if ('({['.includes(ch)) depth++;
+    else if (')}]'.includes(ch) && --depth === 0) return k;
+  }
+  return -1;
+};
+// (the package name a value at `i` says: a string, the first argument of a call, an object's top-level `name`)
+const nameAt = (s, i) => {
+  while (/\s/.test(s[i] || '')) i++;
+  const q = s[i];
+  if (q === '"' || q === "'" || q === '`') { const m = new RegExp(`^${q}((?:\\\\.|[^${q}\\\\])*)${q}`).exec(s.slice(i)); return m && !m[1].includes('${') ? m[1] : null; }
+  const call = /^[\w$.]+\s*\(/.exec(s.slice(i));
+  if (call) return nameAt(s, i + call[0].length);
+  if (q !== '{') return null;
+  const end = closing(s, i);
+  if (end < 0) return null;
+  for (let k = i + 1; k < end; k++) {
+    if ('({['.includes(s[k]) || s[k] === '"' || s[k] === "'" || s[k] === '`') { const e = s[k] === '"' || s[k] === "'" || s[k] === '`' ? s.indexOf(s[k], k + 1) : closing(s, k); if (e < 0) return null; k = e; continue; }
+    const m = /^name\s*:/.exec(s.slice(k));
+    if (m && !/[\w$]/.test(s[k - 1] || '')) return nameAt(s, k + m[0].length);
+  }
+  return null;
+};
+export function storybookOf(pkg = {}, main = null) {
+  const src = main == null ? '' : uncommented(main), at = /\bframework\s*:/.exec(src), said = at && nameAt(src, at.index + at[0].length);
+  if (said) return { name: said, from: '.storybook/main', notice: null };
   const deps = { ...pkg.dependencies, ...pkg.devDependencies }, dep = STORYBOOK.find((x) => deps[x]);
-  return dep ? { name: dep, from: 'package.json' } : { name: '@storybook/react', from: null };
+  const why = main == null ? 'no .storybook/main' : `.storybook/main names no framework it can read${at ? ' (one built at run time, or not a name)' : ''}`;
+  return dep ? { name: dep, from: 'package.json', notice: `stories typed from ${dep}, which package.json names: ${why}` }
+    : { name: '@storybook/react', from: null, notice: `stories typed from @storybook/react, the renderer's own: ${why}, and package.json names none of ${STORYBOOK.join(', ')}` };
 }
 
 export function filesFor(c, folder, { framework, naming, library = {}, stylesheet = null, platform = null, storybook, settings = HOUSE, settingsOf = null }) {
@@ -1624,7 +1670,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const naming = config.styles && config.styles.naming;
   const pkg = path.join(require('../snapshot/projects.cjs').expand(where.repo), 'package.json');
   const sbMain = ['ts', 'mts', 'js', 'mjs', 'cjs'].map((x) => path.join(path.dirname(pkg), '.storybook', `main.${x}`)).find((f) => fs.existsSync(f));
-  const { name: storybook, from: storybookFrom } = storybookOf(fs.existsSync(pkg) ? JSON.parse(fs.readFileSync(pkg, 'utf8')) : {}, sbMain ? fs.readFileSync(sbMain, 'utf8') : '');
+  const { name: storybook, notice: storybookNotice } = storybookOf(fs.existsSync(pkg) ? JSON.parse(fs.readFileSync(pkg, 'utf8')) : {}, sbMain ? fs.readFileSync(sbMain, 'utf8') : null);
   const dir = where.paths.components;
   const { of } = officials(where);
   const settingsOf = require('../snapshot/projects.cjs').librarySettingsFor(dir);
@@ -1654,5 +1700,5 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
     if (framework === 'web-components' && jobs.length) write(path.join(dir, 'dom.js'), DOM);
   } catch (e) { fail(e.message); }
   console.log(`to-markup: ${wrote} file(s) written, ${kept} kept, ${framework}`);
-  if (framework === 'react' && !storybookFrom) console.log(`to-markup: stories typed from ${storybook}, the renderer's own: no framework in .storybook/main, and package.json names none of ${STORYBOOK.join(', ')}`);
+  if (framework === 'react' && storybookNotice) console.log(`to-markup: ${storybookNotice}`);
 }
