@@ -273,6 +273,9 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const status = async (s) => ({ files: files[s.port].map((fileKey) => ({ fileKey })) });
   ok('connectedService: the first of this checkout\'s services holding every file, never a transient one or another checkout\'s', (await connectedService(['K', 'L'], { list, status })).port === 4);
   ok('…none holding them all, a test\'s own service never counted: null', (await connectedService(['K', 'Z'], { list, status })) === null);
+  const slow = async (x) => { if (x.port === 3) throw new Error('refused'); await new Promise((r) => setTimeout(r, x.port === 4 ? 40 : 0)); return { files: ['K', 'L'].map((fileKey) => ({ fileKey })) }; };
+  const list2 = () => [...list().slice(0, 4), { port: 6, data: '/f', server: SERVER }];
+  ok('…asked all at once, the first in list order holding every file wins, never the first to answer; one refusing skipped', (await connectedService(['K', 'L'], { list: list2, status: slow })).port === 4);
   const { statusOf } = await import('../figma-audit/services.mjs');
   const http = await import('node:http');
   const mute = http.createServer(() => {}); await new Promise((ok2) => mute.listen(0, '127.0.0.1', ok2));
