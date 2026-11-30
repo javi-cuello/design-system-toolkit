@@ -15,10 +15,8 @@
  * worktree, never a working tree, so another session's uncommitted files cannot decide a push. --quick takes no
  * lock. A run is recorded only when the tree was clean before it and unchanged after, and only a green that ran to
  * its end: a red may be a flake a re-run should retry. TOOLKIT_CHECK_FRESH=1 always runs. Ignored files
- * (node_modules) are not in the key. State outside the repo is not either (another project's files, a running
- * dashboard), but for the one step that reads it to decide: the round trip's accepted offline drawings, which
- * s_offline_figma holds the drawing to, are in the key (offline-figma.mjs outsideKey), so a copy accepted, changed or
- * gone since a run is never answered by that run's record.
+ * (node_modules) are not in the key. What it cannot see: state outside the repo (another project's files, a running
+ * dashboard).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,12 +40,10 @@ export function treeKey(repo) {
 // how many steps run at once (--serial, --workers=N) changes no step's result.
 const mode = (args) => (args.includes('--quick') ? 'quick' : 'full');
 const reusable = (args) => !process.env.TOOLKIT_CHECK_FRESH && args.every((a) => a === '--quick' || a === '--no-fix' || a === '--serial' || /^--workers=\d+$/.test(a));
-// (what the record is keyed by outside the tree; null where it cannot be read, which matches only a record that had none)
-const outside = async () => { try { return (await import('../component-contract/offline-figma.mjs')).outsideKey(); } catch { return null; } };
 const read = () => { try { const a = JSON.parse(fs.readFileSync(cacheFile(), 'utf8')); return Array.isArray(a) ? a : []; } catch { return []; } };
-export function lookup(tree, args, now = Date.now(), out = null) {
+export function lookup(tree, args, now = Date.now()) {
   if (!tree) return null;
-  return read().find((e) => e.tree === tree && e.mode === mode(args) && (e.outside ?? null) === out && now - e.at < MAX_AGE) || null;
+  return read().find((e) => e.tree === tree && e.mode === mode(args) && now - e.at < MAX_AGE) || null;
 }
 function store(entry) {
   const all = [entry, ...read().filter((e) => e.mode && !(e.tree === entry.tree && e.mode === entry.mode))].slice(0, 20);
@@ -63,8 +59,7 @@ function replay(e) {
 
 export async function run(repo, args) {
   const can = reusable(args);
-  const out = can ? await outside() : null;
-  let hit = can && lookup(treeKey(repo), args, Date.now(), out);
+  let hit = can && lookup(treeKey(repo), args);
   if (hit) return replay(hit);
   // --quick (under a minute, no suites) takes no lock: it was waiting behind six-minute runs for nothing. Unlocked
   // (no python3) a run is still marked held, or the child bin/check would come back here without end.
@@ -73,7 +68,7 @@ export async function run(repo, args) {
   const let_go = () => { if (!outer) release(); };
   if (!outer && (mode(args) === 'quick' || !(await hold(`bin/check${args.length ? ' ' + args.join(' ') : ''}`, { first: true })))) process.env.TOOLKIT_LOCK_HELD = String(process.pid);
   const before = can ? treeKey(repo) : null;
-  hit = before && lookup(before, args, Date.now(), out);
+  hit = before && lookup(before, args);
   if (hit) { let_go(); return replay(hit); }
   const result = await new Promise((resolve) => {
     let tail = '';
@@ -84,7 +79,7 @@ export async function run(repo, args) {
     c.on('close', (code, signal) => resolve({ code: code ?? 1, signal, tail }));
   });
   // only a green that ran to its end: a red may be a flake that a plain re-run should retry, and a killed run proves nothing
-  if (before && result.code === 0 && !result.signal && treeKey(repo) === before) store({ tree: before, mode: mode(args), outside: out, status: result.code, tail: result.tail, at: Date.now() });
+  if (before && result.code === 0 && !result.signal && treeKey(repo) === before) store({ tree: before, mode: mode(args), status: result.code, tail: result.tail, at: Date.now() });
   let_go();
   return result.code;
 }
@@ -94,7 +89,7 @@ export async function run(repo, args) {
 export async function atCommit(repo, rev) {
   let tree;
   try { tree = execFileSync('git', ['-C', repo, 'rev-parse', `${rev}^{tree}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { console.error(`check-cache: no commit ${rev}`); return 2; }
-  const hit = !process.env.TOOLKIT_CHECK_FRESH && lookup(tree, [], Date.now(), await outside());
+  const hit = !process.env.TOOLKIT_CHECK_FRESH && lookup(tree, []);
   if (hit) return replay(hit);
   const t = temp(repo, rev);
   try { return await run(t.dir, ['--no-fix']); } finally { t.remove(); }

@@ -397,22 +397,22 @@ s_project_list() {
     step "the project list reads"; bad "projects.cjs homes failed: no project's site or specs were checked"
 }
 
-# The round trip's Figma leg, drawn in Node against a stand-in for Figma (tools/component-contract/offline-figma.mjs):
-# every library holding an accepted offline drawing, under the projects root and each root an accept registered, held
-# to it. The live leg needs a redraw through a bridge (about 45 minutes), so no land measured it: on 2026-11-30 two
-# landed changes cut it from 28 of 90 to 9 of 90 unseen. A change to the drawing is accepted by name, its diff printed
-# here: eval.mjs --projects <labels> --offline-figma --accept. Its scope: each library's panel only, and the libraries
-# are this machine's data, outside the toolkit: a machine with none accepted skips. The accepted copy is keyed by
-# content (each drawing file's blob id), not by commit, which a land's replay changes. A drawing that moved is red where
-# the drawing code is as accepted or this change moved it (its code differs from its merge base with origin/main), and a
-# skip naming the library where this change left the code as its base has it: the change that moved it answered for it
-# at its own land. A component whose library inputs moved since the accept is a skip line, never a red. Every skip is
-# printed. The check cache keys its record by the accepted copies too (check-cache.mjs), since they live outside the tree.
+# The round trip's Figma leg, drawn in Node against a stand-in for Figma (tools/component-contract/offline-figma.mjs).
+# The live leg needs a redraw through a bridge (about 45 minutes), so no land measured it: on 2026-11-30 two landed
+# changes cut it from 28 of 90 to 9 of 90 unseen. The gate keeps no copy: for each library with a panel, under the
+# projects root and each root a run registered, it draws the panel under this change's base code (its merge base with
+# origin/main, taken out with git archive) and under the working tree's, with the same library inputs, and is red only
+# where this change moved a shape and no commit since the base says why (a trailer line "Figma-shape: <why>"). Where
+# the drawing code is its base's nothing is drawn: no other session's work and no re-snapshot reaches a land. The
+# base's drawing is cached by its code and the library's inputs, so lands over one base draw it once. A machine with
+# no such library, or a base with no offline drawing, skips, each said. The check cache replays a green by tree: a
+# re-snapshot after it is not seen until the tree changes (the rare case: a change to the drawing code whose shape move
+# only the new snapshot shows).
 s_offline_figma() {
-    step "the Figma leg's drawing, offline, as accepted"
+    step "the Figma leg's drawing, offline, against the base's"
     OUT=$(node tools/component-contract/offline-figma.mjs --check-registered 2>&1)
     RC=$?
-    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as accepted|^skip:' | sed 's/^/  /'
+    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as at the base|is its base|as the change says|^skip:' | sed 's/^/  /'
     elif [ $RC -eq 77 ]; then skip "$(printf '%s\n' "$OUT" | grep '^skip:')"
     else bad "$(printf '%s\n' "$OUT" | head -60)"; fi
 }

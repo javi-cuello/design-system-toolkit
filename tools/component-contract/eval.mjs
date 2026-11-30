@@ -31,7 +31,7 @@
  *   node tools/component-contract/eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]
  *   node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top 25] [--near 15]   the panels' rows by mechanism, across libraries, and the components nearest the same: what to fix first
  *   node tools/component-contract/eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library's panel drawn into its draw.scratch, through one service started for the run and stopped after (drawAll)
- *   node tools/component-contract/eval.mjs --projects <label,label…> --offline-figma [--check | --accept]   the Figma leg's drawing run in Node, no Figma: each panel component's drawn shape held to the accepted copy (offline-figma.mjs)
+ *   node tools/component-contract/eval.mjs --projects <label,label…> --offline-figma [--check]   the Figma leg's drawing run in Node, no Figma: each panel component's drawn shape; --check, the land's gate, red where this change moves one unsaid (offline-figma.mjs)
  *
  * Each leg says how many components came back the same of all, how many were measured, and its rows folded to causes (a
  * part missing or extra is one cause at its root, `causes`); a reading taken of another contract than today's, or kept
@@ -1766,7 +1766,7 @@ export function drawTargets(labels, targetOf) {
   return bad.length || !labels.length ? { error: bad.join('\n') || PROJECTS_USAGE } : { targets };
 }
 
-export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library\'s panel drawn into its draw.scratch, through one service started for the run\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]   the Figma leg\'s drawing run in Node, held to its accepted copy\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
+export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library\'s panel drawn into its draw.scratch, through one service started for the run\n       eval.mjs --projects <label,label…> --offline-figma [--check]   the Figma leg\'s drawing run in Node; --check, the land\'s gate against the base\'s\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
 /* --projects' options checked before any step runs: every label a project (labelError(p) → why not, or nothing), the
    legs known, jobs a whole number, the log made absolute against cwd. { error } or { projects, legs, jobs, log }. */
 export function projectsOptions({ projects, legs, jobs, log, rest = [] }, { cwd, labelError }) {
@@ -1827,12 +1827,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   if (all && flag('--offline-figma')) {
     // the Figma leg's drawing run in Node against a stand-in for Figma (offline-figma.mjs): no bridge, no lock, seconds a
-    // library; --check holds each library's drawn shapes to the accepted copy, --accept takes them
+    // library; --check is the land's gate, each library drawn under this change's base code and under HEAD's
     const check = flag('--check'), accept = flag('--accept');
-    if (argv.length || (check && accept)) { console.error(`${argv.length ? `${argv[0]} is not taken with --offline-figma` : '--check or --accept, not both'}\nusage: eval.mjs --projects <label,label…> --offline-figma [--check | --accept]`); process.exit(2); }
+    if (argv.length || accept) { console.error(`${accept ? '--accept: no copy is kept; a change that moves a shape says why in its commit, Figma-shape: <why>' : `${argv[0]} is not taken with --offline-figma`}\nusage: eval.mjs --projects <label,label…> --offline-figma [--check]`); process.exit(2); }
     const { offlineRun } = await import('./offline-figma.mjs');
-    process.exit(await offlineRun(all.split(',').filter(Boolean), { check, accept, panelOf: readPanel, inputsOf: offlineInputs }));
+    process.exit(await offlineRun(all.split(',').filter(Boolean), { check, panelOf: readPanel, inputsOf: offlineInputs }));
   }
+
   if (all && argv.includes('--draw')) {
     // each library's panel into its draw.scratch, through one service started here and stopped at the end (drawAll); no
     // lock here: each draw is its own eval.mjs, which takes it

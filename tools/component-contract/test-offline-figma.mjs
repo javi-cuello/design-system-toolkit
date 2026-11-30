@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// tools/component-contract/offline-figma.mjs: the Figma leg's drawing run in Node, its drawn shape held to an accepted copy;
-// and eval.mjs's guards beside it: an accept that gives up a component accepted as the same only by name, and the Figma
+// tools/component-contract/offline-figma.mjs: the Figma leg's drawing run in Node, and the land's gate that draws it under
+// a change's base code and its own; and eval.mjs's guards beside it: an accept that gives up a component accepted as the same only by name, and the Figma
 // leg's ledger line.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { offlineRun, compareLibrary, shapeDiff, acceptedFile, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, readAccepted, perLine, codeKey, keyAt, baseOf, blame, outsideKey, drawLibrary } from './offline-figma.mjs';
+import { compareLibrary, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeTrailers, drawLibrary } from './offline-figma.mjs';
 import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, counts } from './eval.mjs';
 import * as T from './to-figma.mjs';
 
@@ -30,7 +30,7 @@ fs.writeFileSync(path.join(comps, 'rule', 'figma.json'), JSON.stringify({ name: 
     { name: 'Divider', type: 'LINE', w: 112, h: 0, x: 8, y: 0, index: 0, sizing: 'FILL/FIXED', strokes: ['#cccccc'], strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' },
     { name: 'Box', type: 'FRAME', w: 20, h: 10, x: 8, y: 4, index: 1, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, wrap: false, align: 'MIN/MIN', sizing: 'FIXED/FIXED', clips: true, fills: ['#ff0000'], children: [] }] }, variants: [] }));
 fs.writeFileSync(path.join(home, 'round-trip', 'panel.json'), JSON.stringify({ components: ['rule'] }));
-// (the roots an accept registers, in a file of the test's own, never this machine's)
+// (the roots a run registers, in a file of the test's own, never this machine's)
 const roots = path.join(root, 'round-trip-roots');
 const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_ROUND_TRIP_ROOTS: roots };
 const was = process.env.TOOLKIT_PROJECTS_ROOT, wasRoots = process.env.TOOLKIT_ROUND_TRIP_ROOTS;
@@ -41,39 +41,24 @@ const say = (l) => said.push(l);
 // to-figma.mjs would leave them (2026-11-30: the lines drawn with no stroke, the clips turned off)
 const changed = (after) => ({ ...T, pluginCode: (...a) => T.pluginCode(...a).replace(/return __res;$/, `{ const s = await figma.getNodeByIdAsync(__res.set); for (const x of s.findAll(() => true)) { ${after} } }\nreturn __res;`) });
 try {
-  // (a) the eval.mjs route: no accepted copy fails the check; an accept takes it; the same drawing then passes
+  // (a) the eval.mjs route: a run draws the panel and writes each shape beside the library's readings
   const cli = (...a) => spawnSync(process.execPath, [path.join(HERE, 'eval.mjs'), '--projects', 'p', '--offline-figma', ...a], { encoding: 'utf8', env });
-  const none = cli('--check');
-  ok('--offline-figma --check with nothing accepted fails, saying how to accept', none.status === 1 && /--offline-figma --accept once/.test(none.stdout), none.stdout + none.stderr);
-  const took = cli('--accept');
-  ok('--offline-figma --accept writes each component\'s drawn shape beside its readings and the accepted copy', took.status === 0 && fs.existsSync(acceptedFile(home)) && fs.existsSync(offlineFile(home, 'rule')), took.stdout + took.stderr);
-  const again = cli('--check');
-  ok('…and a check of the same drawing passes: the stand-in draws the same every time', again.status === 0 && /every offline drawing as accepted/.test(again.stdout), again.stdout + again.stderr);
-  ok('…a stray argument or both modes is a usage error', cli('--check', '--accept').status === 2 && cli('rule').status === 2);
+  const run = cli();
+  ok('--offline-figma draws each panel component, writes its shape beside its readings and registers its root', run.status === 0 && fs.existsSync(offlineFile(home, 'rule')) && fs.readFileSync(roots, 'utf8').trim() === path.resolve(root), run.stdout + run.stderr);
+  ok('…a stray argument, or --accept (no copy is kept), is a usage error', cli('rule').status === 2 && cli('--accept').status === 2);
   const shape = JSON.parse(fs.readFileSync(offlineFile(home, 'rule'), 'utf8')).shape;
   const line = Object.entries(shape).find(([, x]) => x.type === 'LINE'), box = Object.entries(shape).find(([at]) => at.endsWith('/Box'));
   ok('the drawn shape keeps each node by its path, with its type, strokes, clip, auto layout and padding', !!line && 'strokes' in line[1] && !!box && 'clipsContent' in box[1]
     && Object.values(shape).some((x) => x.layoutMode === 'VERTICAL' && x.paddingLeft === 8 && x.itemSpacing === 4), shape);
+  const again = await drawLibrary('p');
+  ok('…and the stand-in draws the same every time', Object.keys(compareLibrary({ rule: JSON.parse(fs.readFileSync(offlineFile(home, 'rule'), 'utf8')) }, again)).length === 0);
 
-  // (b) today's two cuts, made after an accept of a drawing that stroked its lines and clipped: the check fails, naming the
-  // component and each node's change
-  said.length = 0;
-  await offlineRun(['p'], { accept: true, say, toFigma: changed("if (x.type === 'LINE') { x.strokes = [{ type: 'SOLID', color: { r: 0.8, g: 0.8, b: 0.8 } }]; } if (x.type === 'FRAME') x.clipsContent = true;") });
-  said.length = 0;
-  const rc = await offlineRun(['p'], { check: true, say, toFigma: changed("if (x.type === 'LINE') x.strokes = []; if (x.type === 'FRAME') x.clipsContent = false;") });
-  const out = said.join('\n');
-  ok('a line drawn without its stroke fails the check, the line\'s path and its strokes named', rc === 1 && new RegExp(`${line[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} strokes: \\[`).test(out), out);
+  // (b) today's two cuts, a base that stroked its lines and clipped against a head that does neither: each node's change named
+  const at = await drawLibrary('p', { toFigma: changed("if (x.type === 'LINE') { x.strokes = [{ type: 'SOLID', color: { r: 0.8, g: 0.8, b: 0.8 } }]; } if (x.type === 'FRAME') x.clipsContent = true;") });
+  const now = await drawLibrary('p', { toFigma: changed("if (x.type === 'LINE') x.strokes = []; if (x.type === 'FRAME') x.clipsContent = false;") });
+  const out = Object.values(compareLibrary(at, now)).flatMap((rows) => sayRows(rows, 99)).join('\n');
+  ok('a line drawn without its stroke is a change, the line\'s path and its strokes named', new RegExp(`${line[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} strokes: \\[`).test(out), out);
   ok('…and a clip turned off, the node and clipsContent true → false', /\/Box clipsContent: true → false/.test(out), out);
-  ok('…the component is named with its count of changes, and how to accept them', /^ {2}rule: \d+ change\(s\)$/m.test(out) && /--offline-figma --accept/.test(out), out);
-  // (c) the land's check: every registered root's accepted libraries, from a run under another root
-  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'offline-figma-none-'));
-  const land = (r) => spawnSync(process.execPath, [path.join(HERE, 'offline-figma.mjs'), '--check-registered'], { encoding: 'utf8', env: { ...env, TOOLKIT_PROJECTS_ROOT: empty, TOOLKIT_ROUND_TRIP_ROOTS: r } });
-  const landed = land(roots);
-  ok('an accept registers its root, and the land\'s check finds its library there and fails on the change, printing it', fs.readFileSync(roots, 'utf8').trim() === path.resolve(root) && landed.status === 1 && /rule: \d+ change/.test(landed.stdout), landed.stdout + landed.stderr);
-  const nothing = land(path.join(empty, 'none'));
-  ok('…with no library accepted anywhere it is a skip (77), never a pass', nothing.status === 77 && /^skip:/m.test(nothing.stdout), nothing.stdout);
-  fs.rmSync(empty, { recursive: true, force: true });
-  ok('…a component not in the accepted copy is said, never passed', compareLibrary({}, { rule: { shape: {} } }).unaccepted[0] === 'rule');
   ok('…a node gone or new, or a drawing that failed, is a change', shapeDiff({ shape: { a: { type: 'FRAME' } } }, { shape: {} })[0].field === '(node)' && shapeDiff({ shape: {} }, { error: 'boom' })[0].field === 'error');
 } finally {
   if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was;
@@ -123,6 +108,9 @@ try {
   ok('…a text, a line and a vector have no children, layoutMode or clipsContent', ['TEXT', 'LINE', 'VECTOR'].every((t) => !('children' in by[t]) && !('layoutMode' in by[t]) && !('clipsContent' in by[t])) && by.TEXT.children === undefined);
   let refused = null; try { by.TEXT.layoutMode = 'HORIZONTAL'; } catch (e) { refused = e.message; }
   ok('…a property its type lacks refuses a write, as Figma\'s does', /not extensible/.test(refused || ''), refused);
+  let ro = null; try { by.FRAME.width = 10; } catch (e) { ro = e.message; }
+  ok('…a property the typings make read-only (width) refuses the drawing\'s write; resize still sets it', /read only property 'width'/.test(ro || '') && (by.FRAME.resize(10, 10), by.FRAME.width === 10), ro);
+  ok('…a method\'s generic signature over several lines adds no member: a text has no Pick', !('Pick' in by.TEXT) && !JSON.parse(fs.readFileSync(path.join(HERE, 'figma-nodes.json'), 'utf8')).types.TEXT.methods.includes('Pick'));
   const sets = JSON.parse(fs.readFileSync(path.join(HERE, 'figma-nodes.json'), 'utf8'));
   // (the typings as a checkout installs them: this one's plugins, or the main checkout's where this is a worktree)
   const roots = [path.resolve(HERE, '..', '..')];
@@ -136,7 +124,8 @@ try {
   // (an install of another version fails: the file is regenerated from it, never left to drift; none installed is said)
   else if (found.length) ok(`figma-nodes.json (typings ${sets.typings}) is the installed typings' (${found.map((x) => x.version).join(', ')}): node offline-figma.mjs --node-sets ${found[0].f}`, false);
   else console.log(`skip: figma-nodes.json (typings ${sets.typings}) not held to the typings: none installed here`);
-  ok('…the generator reads a mixin\'s members through every interface that extends it', JSON.stringify(nodeSetsFrom('interface AMixin { a: number\n f(): void }\ninterface FrameNode extends AMixin, BMixin { readonly type: \'FRAME\' }\ninterface BMixin { b?: string }').FRAME) === '{"props":["a","b","type"],"methods":["f"]}');
+  ok('…the generator reads a mixin\'s members through every interface that extends it', JSON.stringify(nodeSetsFrom('interface AMixin { a: number\n f(): void }\ninterface FrameNode extends AMixin, BMixin { readonly type: \'FRAME\' }\ninterface BMixin { b?: string }').FRAME) === '{"props":["a","b","type"],"methods":["f"],"readonly":["type"]}');
+  ok('…a member read-only where it is declared so, and a generic\'s or a signature\'s own lines no member', JSON.stringify(nodeSetsFrom('interface FrameNode { readonly width: number\n get<\n  T,\n >(\n  x: T,\n ): Array<\n  Pick<T, \'a\'>\n >\n on: (e: number) => void }').FRAME) === '{"props":["on","width"],"methods":["get"],"readonly":["width"]}');
 }
 
 // a radius the drawing asks for before it writes reaches the shape; each child's place among its siblings is kept
@@ -165,9 +154,7 @@ try {
   ok('…a HUG on a frame with no auto layout throws', /HUG can only be set/.test(thrown(() => { figma.createFrame().layoutSizingVertical = 'HUG'; }) || ''));
 }
 
-// the accepted copy is keyed by content: each drawing file's blob id as the accept read it (a dirty tree's too), and
-// each component's library inputs; a land that did not move the drawing code skips a copy another change outdated, a
-// land that moved it is held to it, and inputs moved since the accept are a stale line, never a red
+// the drawing code by content: each file by its blob id as the working tree holds it, and at a commit
 {
   const g = fs.mkdtempSync(path.join(os.tmpdir(), 'offline-figma-git-'));
   const git = (...a) => spawnSync('git', ['-C', g, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
@@ -179,72 +166,61 @@ try {
   ok('the content key: each file by its path and blob id, as git holds it', clean['draw.mjs'] === git('rev-parse', 'HEAD:draw.mjs').stdout.trim() && Object.keys(clean).length === 2, clean);
   fs.writeFileSync(path.join(g, 'draw.mjs'), 'two\n');
   const dirty = codeKey(g, files);
-  ok('…a dirty file by the content the accept read, not HEAD\'s', dirty['draw.mjs'] === git('hash-object', 'draw.mjs').stdout.trim() && dirty['draw.mjs'] !== clean['draw.mjs']);
+  ok('…a dirty file by the content it holds, not HEAD\'s', dirty['draw.mjs'] === git('hash-object', 'draw.mjs').stdout.trim() && dirty['draw.mjs'] !== clean['draw.mjs']);
   ok('…the same paths at a commit, null where it lacks one', JSON.stringify(keyAt(g, 'HEAD', ['draw.mjs', 'gone.mjs'])) === JSON.stringify({ 'draw.mjs': clean['draw.mjs'], 'gone.mjs': null }));
   git('checkout', '-q', '-b', 'work');
   ok('…the base a change is measured from: where the branch left main', baseOf(g, ['main']) === git('rev-parse', 'main').stdout.trim());
+  git('commit', '-qam', 'two\n\nFigma-shape: the lines lose their stroke on purpose');
+  ok('…and why a change says its shapes move, each Figma-shape trailer since the base', JSON.stringify(shapeTrailers(g, baseOf(g, ['main']))) === '["the lines lose their stroke on purpose"]');
   fs.rmSync(g, { recursive: true, force: true });
-  const A = { 'd.mjs': 'a' }, B = { 'd.mjs': 'b' }, C = { 'd.mjs': 'c' };
-  ok('the rule: the drawing code as accepted, held to it', blame({ accepted: A, now: A, base: A }) === 'held' && blame({ accepted: A, now: A, base: B }) === 'held');
-  ok('…a change that moved the drawing code, held to it until accepted', blame({ accepted: A, now: B, base: A }) === 'held' && blame({ accepted: A, now: C, base: B }) === 'held');
-  ok('…an unrelated change over a drawing another change moved since the accept, a skip', blame({ accepted: A, now: B, base: B }) === 'skip');
-  ok('…no base to measure from, or no key accepted: held', blame({ accepted: A, now: B, base: null }) === 'held' && blame({ accepted: null, now: B, base: A }) === 'held');
-
-  const r2 = fs.mkdtempSync(path.join(os.tmpdir(), 'offline-figma-key-'));
-  const h2 = path.join(r2, 'q', 'figma-design-system');
-  fs.cpSync(path.dirname(path.dirname(comps)), h2, { recursive: true });
-  const home2 = fs.mkdtempSync(path.join(os.tmpdir(), 'offline-figma-home-'));
-  const env2 = { ...process.env, TOOLKIT_PROJECTS_ROOT: r2, HOME: home2 };
-  delete env2.TOOLKIT_ROUND_TRIP_ROOTS;
-  const acc = spawnSync(process.execPath, [path.join(HERE, 'eval.mjs'), '--projects', 'q', '--offline-figma', '--accept'], { encoding: 'utf8', env: env2 });
-  const kept = acc.status === 0 && readAccepted(h2);
-  ok('an accept records the drawing code\'s content key and each component\'s inputs, and leaves no temp file', kept && JSON.stringify(kept.code) === JSON.stringify(codeKey()) && /^[0-9a-f]{40}$/.test(kept.inputs.rule || '')
-    && !!kept.components.rule && !fs.readdirSync(path.join(h2, 'round-trip')).some((f) => f.endsWith('.tmp')), acc.stdout + acc.stderr);
-  ok('…the key holds every file the drawing runs through and figma-nodes.json', ['to-figma.mjs', 'derive.cjs', 'geometry.mjs', 'figma-nodes.json'].every((f) => `tools/component-contract/${f}` in kept.code) && !('tools/component-contract/eval.mjs' in kept.code), Object.keys(kept.code || {}));
-  ok('…made under a temp projects root, it writes nothing into this machine\'s registry', !fs.existsSync(path.join(home2, '.toolkit', 'round-trip-roots')));
-  // (the same drawing moved, judged by the rule: held where the code is as accepted, skipped where another change moved it)
-  const prev = { TOOLKIT_PROJECTS_ROOT: process.env.TOOLKIT_PROJECTS_ROOT };
-  process.env.TOOLKIT_PROJECTS_ROOT = r2;
-  try {
-    const moved = changed("if (x.type === 'LINE') x.strokes = [];");
-    const lines = [];
-    const run = async (code) => { lines.length = 0; return offlineRun(['q'], { check: true, say: (l) => lines.push(l), toFigma: moved, codeOf: () => code }); };
-    const old = { 'tools/component-contract/to-figma.mjs': 'old' }, now = { 'tools/component-contract/to-figma.mjs': 'new' };
-    fs.writeFileSync(acceptedFile(h2), perLine(kept.components, { code: old, inputs: kept.inputs }));
-    ok('a land that did not move the drawing code, over a copy another change outdated, skips it, naming the library', await run({ now, base: now }) === 0 && lines.some((l) => /^skip: q: /.test(l)), lines);
-    ok('…a land that moved it fails on the change', await run({ now, base: old }) === 1 && lines.some((l) => /rule: \d+ change/.test(l)), lines);
-    fs.writeFileSync(acceptedFile(h2), perLine(kept.components, { code: now, inputs: kept.inputs }));
-    ok('…and one whose code is as accepted fails on it too', await run({ now, base: old }) === 1);
-    // (the library's own inputs moved since the accept: a spec changed under the component)
-    const spec = path.join(h2, 'snapshot', 'components', 'rule', 'figma.json');
-    fs.writeFileSync(spec, fs.readFileSync(spec, 'utf8').replace('#ff0000', '#00ff00'));
-    const rc = await run({ now, base: old });
-    ok('…a component whose inputs moved since the accept is a stale line, never a red', rc === 0 && lines.some((l) => /^skip: q: rule: its inputs moved since the accept/.test(l)), lines);
-    // (and the panel: a component added to it since the accept)
-    fs.writeFileSync(path.join(h2, 'round-trip', 'panel.json'), JSON.stringify({ components: ['rule', 'later'] }));
-    ok('…as is one in the panel the accept never drew', await run({ now, base: now }) === 0 && lines.some((l) => /^skip: q: later: /.test(l)), lines);
-  } finally { process.env.TOOLKIT_PROJECTS_ROOT = prev.TOOLKIT_PROJECTS_ROOT; }
-  fs.rmSync(r2, { recursive: true, force: true }); fs.rmSync(home2, { recursive: true, force: true });
 }
 
-// what the check cache keys a run by takes in the accepted copies, which live outside the tree
+// the land's gate, live: the panel drawn under the base's code and under HEAD's, with the same library inputs, in a
+// copy of the toolkit as its own repo. Four lands: an unrelated one, one that touches the drawing code and draws the
+// same, one that moves a shape (red until its commit says why), and a re-snapshot of the library
 {
-  const before = outsideKey();
-  const r3 = fs.mkdtempSync(path.join(os.tmpdir(), 'offline-figma-out-'));
-  const h3 = path.join(r3, 'q', 'figma-design-system');
-  fs.cpSync(path.dirname(path.dirname(comps)), h3, { recursive: true });
-  const reg = path.join(r3, 'roots');
-  fs.writeFileSync(reg, `${r3}\n`);
-  const wasReg = process.env.TOOLKIT_ROUND_TRIP_ROOTS;
-  process.env.TOOLKIT_ROUND_TRIP_ROOTS = reg;
+  const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'offline-figma-land-')));
+  const repo = path.join(R, 'tk');
+  for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE, '..', '..', d), path.join(repo, d), { recursive: true, filter: (s) => !s.includes(`${path.sep}node_modules`) });
+  const git = (...a) => spawnSync('git', ['-C', repo, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
+  git('init', '-q', '-b', 'main'); git('add', '.'); git('commit', '-qm', 'base');
+  git('checkout', '-q', '-b', 'work');
+  const cache = path.join(R, 'cache'), reg = path.join(R, 'roots');
+  const gate = () => spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'offline-figma.mjs'), '--check-registered'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_ROUND_TRIP_ROOTS: reg, TOOLKIT_OFFLINE_FIGMA_CACHE: cache } });
+  const draw = path.join(repo, 'tools', 'component-contract', 'to-figma.mjs');
+  const said = (r) => r.stdout + r.stderr;
+
+  fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'README.md'), '\nA line.\n'); git('commit', '-qam', 'docs');
+  const unrelated = gate();
+  ok('an unrelated land: the drawing code is its base\'s, so nothing is drawn and it passes', unrelated.status === 0 && /the drawing code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache), said(unrelated));
+
+  fs.appendFileSync(draw, '\n// a note the drawing never reads\n'); git('commit', '-qam', 'a note');
+  const same = gate();
+  ok('a land that touches the drawing code and draws the same passes, the base drawn under its own code', same.status === 0 && /p: every offline drawing as at the base \(1, .*the base's drawn\)/.test(same.stdout), said(same));
+  const twice = gate();
+  ok('…and the next land over that base and those inputs reuses the base\'s drawing', twice.status === 0 && /drawing reused/.test(twice.stdout), said(twice));
+
+  const src = fs.readFileSync(draw, 'utf8');
+  ok('(the drawing\'s code ends its run where a change can be put)', /return __res;/.test(src));
+  fs.writeFileSync(draw, src.replace(/return __res;/, "{ const __s = await figma.getNodeByIdAsync(__res.set); for (const x of __s.findAll(() => true)) if (x.type === 'LINE') x.strokes = []; }\\nreturn __res;"));
+  git('commit', '-qam', 'lines unstroked');
+  const moved = gate();
+  ok('a land that moves a shape is red, naming the component and the line\'s strokes, and how to say it is meant', moved.status === 1 && /this change moves 1 component/.test(moved.stdout) && /rule: \d+ change/.test(moved.stdout) && /Divider strokes: \[/.test(moved.stdout) && /Figma-shape: <why>/.test(moved.stdout), said(moved));
+  git('commit', '-q', '--amend', '-m', 'lines unstroked\n\nFigma-shape: a line takes its stroke from its style now');
+  const meant = gate();
+  ok('…and passes once its commit says why, the diff still printed', meant.status === 0 && /as the change says: Figma-shape: a line takes its stroke/.test(meant.stdout) && /Divider strokes/.test(meant.stdout), said(meant));
+
+  git('reset', '-q', '--hard', 'HEAD~1');
+  const spec = path.join(comps, 'rule', 'figma.json'), before = fs.readFileSync(spec, 'utf8');
+  fs.writeFileSync(spec, before.replace('#ff0000', '#00ff00').replace('"w":112', '"w":100'));
   try {
-    const a = outsideKey();
-    fs.writeFileSync(acceptedFile(h3), perLine({ rule: { shape: {} } }, { code: {}, inputs: {} }));
-    const b = outsideKey();
-    fs.writeFileSync(acceptedFile(h3), perLine({ rule: { shape: { x: { type: 'FRAME' } } } }, { code: {}, inputs: {} }));
-    ok('the outside key moves with an accepted copy written or changed under a registered root', typeof before === 'string' && a !== b && b !== outsideKey());
-  } finally { if (wasReg === undefined) delete process.env.TOOLKIT_ROUND_TRIP_ROOTS; else process.env.TOOLKIT_ROUND_TRIP_ROOTS = wasReg; }
-  fs.rmSync(r3, { recursive: true, force: true });
+    const resnap = gate();
+    ok('a re-snapshot of the library under a land that touches the drawing: both drawn with the new inputs, the base drawn again, a pass', resnap.status === 0 && /every offline drawing as at the base \(1, .*the base's drawn\)/.test(resnap.stdout), said(resnap));
+    git('reset', '-q', '--hard', 'HEAD~1');
+    const quiet = gate();
+    ok('…and under an unrelated land, nothing to draw: no stale copy can turn a land red or off', quiet.status === 0 && /the drawing code is its base's/.test(quiet.stdout), said(quiet));
+  } finally { fs.writeFileSync(spec, before); }
+  fs.rmSync(R, { recursive: true, force: true });
 }
 
 // resize does what Figma's does: an auto layout frame's sizing turns fixed, a text's resizing NONE; so a drawing that
@@ -308,7 +284,7 @@ try {
 {
   const src = fs.readFileSync(path.join(HERE, '..', '..', 'bin', 'check'), 'utf8');
   const step = src.slice(src.indexOf('s_offline_figma() {'), src.indexOf('}', src.indexOf('s_offline_figma() {')));
-  ok('bin/check prints every skipped library, not the first', /grep -E 'as accepted\|\^skip:'/.test(step) && /skip "\$\(printf '%s\\n' "\$OUT" \| grep '\^skip:'\)"/.test(step), step);
+  ok('bin/check prints every skipped library, not the first', /grep -E 'as at the base\|is its base\|as the change says\|\^skip:'/.test(step) && /skip "\$\(printf '%s\\n' "\$OUT" \| grep '\^skip:'\)"/.test(step), step);
 }
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

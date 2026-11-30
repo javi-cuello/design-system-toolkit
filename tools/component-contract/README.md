@@ -43,8 +43,9 @@ node tools/component-contract/eval.mjs --project <label> --self --twice --change
 node tools/component-contract/eval.mjs --projects <label,label…> --legs self,second --jobs 4 --log <file>
 node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms --top 25 --near 15
 node tools/component-contract/eval.mjs --projects <label,label…> --draw --keep-unchanged --log <file>   # each panel into its draw.scratch, one service for the run
-node tools/component-contract/eval.mjs --projects <label,label…> --offline-figma [--check | --accept]   # the Figma leg's drawing in Node, no Figma
-node tools/component-contract/offline-figma.mjs --check-registered   # every accepted library's, as bin/check runs it
+node tools/component-contract/eval.mjs --projects <label,label…> --offline-figma [--check]   # the Figma leg's drawing in Node, no Figma; --check against the base's
+node tools/component-contract/offline-figma.mjs --check-registered   # every round-trip library's, as bin/check runs it
+node tools/component-contract/offline-figma.mjs --draw <label> <out.json>   # one library's panel drawn, written as JSON
 node tools/component-contract/offline-figma.mjs --node-sets <plugin-api.d.ts>   # the stand-in's node types, made again from the plugin typings
 node tools/component-contract/eval.mjs --project <label> --mutate [--sample 10] [--seed 1] [--check]
 node tools/component-contract/eval.mjs --project <label> --browser [--jobs N] [components…]
@@ -83,7 +84,7 @@ It reads a project's stored specs and, for the code commands, the project's rend
 | `to-figma.mjs` | draws a contract in Figma as a component set |
 | `looks.mjs` | compares the drawn set with the library by pixels |
 | `geometry.mjs` | holds the drawn set's reading to the library's, layer by layer |
-| `offline-figma.mjs` | runs the drawing against a stand-in for Figma and holds what it draws to an accepted copy |
+| `offline-figma.mjs` | runs the drawing against a stand-in for Figma, under this change's code and its base's |
 | `mutate.mjs` | proves each leg's compare catches known changes (`eval.mjs --mutate`) |
 | `eval.mjs` | runs the whole round trip and scores it |
 | `oracle-figma.mjs` | holds the stored spec and the contract to Figma's REST API, field by field |
@@ -111,7 +112,7 @@ The round trip judges the machinery; components are only references. Every findi
 
 - One measure command, from a pinned worktree: `eval.mjs --projects <label,label…>`. Re-read only what moved (`eval --changed`).
 - Each multi-library run appends one line per leg to each library's `round-trip/rounds.jsonl`, beside its accepted counts (`--diff --round`): the round-to-round trend. Accepting refuses stale readings unless `--accept-stale`. REFERENCE.md says what a line holds and when two compare.
-- Every land checks the Figma leg's drawing without Figma (`--offline-figma`); a change to it is accepted by name. REFERENCE.md says what it cannot see.
+- Every land draws the Figma leg offline (`--offline-figma`); a change moving a shape says why (`Figma-shape: <why>`).
 - Rank causes across all three libraries, the biggest shared one first; read refusals before rows, and rank by components flipped.
 - At most four fixes per review batch. Before a push, re-measure the touched libraries and the projects that use the pipeline against their per-component baselines.
 - Brief a fixer with the principle. The reader inverts the writer's own function. Every side loads settings from `librarySettingsFor`. One function produces what is written and what is hashed.
