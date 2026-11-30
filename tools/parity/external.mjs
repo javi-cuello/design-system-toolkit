@@ -1209,7 +1209,9 @@ export async function openLibrary(label, { rebuild = false } = {}) {
   };
   // a build pinned on disk is judged before a browser is opened: the verdict is the index's alone, never a Chrome that
   // came up slowly or not at all (a loaded machine said a browser's failure where the index held no stories, 2026-11-30)
-  if (P.host.dir && fs.existsSync(path.join(out, 'index.json'))) storiesOf();
+  // (only one stamped with the project's tag: a build of another tag, or none, is said as that by the session)
+  const pinned = P.host.dir ? (await import('./project.mjs')).pinnedBuild(P.host, where.doc) : null;
+  if (pinned && pinned.index && pinned.stamp === pinned.tag) storiesOf();
   let S;
   try { S = await session(project, { app: false }); } catch (e) { fail(`${label}: ${e.message.split('\n')[0]}, so the audit and the docs site keep the last good run`); }
   const tab = await S.acquire();
@@ -1228,7 +1230,7 @@ export async function openLibrary(label, { rebuild = false } = {}) {
     return { ...entry, story: found.id, found: found.how };
   };
   // (the pinned build read, as a reading records it: its tag and its stories' hash)
-  const built = P.host.dir ? (({ tag, index }) => ({ tag, index }))((await import('./project.mjs')).pinnedBuild(P.host, where.doc)) : null;
+  const built = pinned && { tag: pinned.tag, index: pinned.index };
   return { where, ctx, lib, libKey: project.libKey, repo, dir: where.parity, map, tokens, value, textStyle, effectOf, out, page: S.PAGE, show, tab, valueOf, entryOf, built, close: () => S.close() };
 }
 

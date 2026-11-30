@@ -1465,6 +1465,11 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
     index([['kit-other--default', 'Kit/Other']]);
     ok('an index whose titles meet no component\'s name is the run broken, never four findings',
       (await run()).filter((l) => /not read — .*no component's name meets any story title/.test(l)).length === 3 && said.some((l) => /three failures in a row: stopped/.test(l)), said.join('\n'));
+    // (a build of another tag is said as that, never judged by its index: the stamp is checked first)
+    index([]); fs.writeFileSync(path.join(sb, '.parity-tag'), 'v0\n');
+    ok('a build stamped with another tag is said as that, before its index is judged',
+      (await run()).filter((l) => /not read — .*stamped "v0", not the tag v1/.test(l)).length === 3 && !said.some((l) => /holds no stories/.test(l)), said.join('\n'));
+    fs.writeFileSync(path.join(sb, '.parity-tag'), 'v1\n');
     if (was.chrome === undefined) delete process.env.CHROME; else process.env.CHROME = was.chrome;
     // one title met (Panel, under two titles), the rest not: each a finding, refused with its kind; every one read, none stops
     index([['kit-other--default', 'Kit/Other'], ['kit-panel--default', 'Kit/Panel'], ['kit-old-panel--default', 'Kit/Old/Panel']]);
