@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP } from './mcp.mjs';
+import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, HOLDERS, readSettled, onInterrupt } from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -186,7 +186,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
 {
   const plan = [{ index: 0, name: 'Page', sets: [{ id: '1:1', walks: 3 }] }, { index: 1, name: 'Other', sets: [{ id: '2:1', walks: 498 }] }];
   const ran = [];
-  const exec = (fail) => async (code, what) => { ran.push(what); if (code === CLEANUP) return { removed: 1 }; if (/componentSets/.test(code) && what === 'the plan') return plan; if (fail && ran.length === fail) throw new Error('bridge gave up'); return { holder: `H${ran.length}` }; };
+  const exec = (fail) => async (code, what) => { if (code === HOLDERS) return ['H0']; ran.push(what); if (code === CLEANUP) return { removed: 1 }; if (/componentSets/.test(code) && what === 'the plan') return plan; if (fail && ran.length === fail) throw new Error('bridge gave up'); return { holder: `H${ran.length}` }; };
   const holders = await bridged(exec(0));
   ok('bridged: the plan, then the tokens call and each part in order, their holders returned and the page left for the read',
     JSON.stringify(holders) === JSON.stringify(['H2', 'H3', 'H4']) && ran[0] === 'the plan' && ran[1] === 'tokens' && ran.length === 4 && !ran.includes('cleanup'));
@@ -194,7 +194,30 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const failed = await bridged(exec(3)).then(() => null, (e) => e);
   ok('…a call that fails removes the temporary page and stops the run, saying why', failed && /bridge gave up/.test(failed.message) && ran.at(-1) === 'cleanup' && ran.length === 4);
   ran.length = 0;
-  const empty = await bridged(async (code, what) => { ran.push(what); return code === CLEANUP ? {} : what === 'the plan' ? plan : {}; }).then(() => null, (e) => e);
+  const empty = await bridged(async (code, what) => { if (code === HOLDERS) return []; ran.push(what); return code === CLEANUP ? {} : what === 'the plan' ? plan : {}; }).then(() => null, (e) => e);
   ok('…and so does one that leaves no holder', empty && /left no holder/.test(empty.message) && ran.at(-1) === 'cleanup');
+  // a part the bridge gave up on may still be writing: its holder waited for (one already on the page from before is
+  // not it), else the page kept, never cleaned from under it
+  const slow = (lands) => { const seen = []; let polls = 0; return { seen, exec: async (code, what) => { seen.push(what);
+    if (code === HOLDERS) return what === 'holders already there' ? ['OLD'] : ++polls >= lands ? ['OLD', 'LATE'] : ['OLD'];
+    if (code === CLEANUP) return {}; if (what === 'the plan') return plan; if (what === 'tokens') throw new Error('plugin_timeout: the code may still be running'); return { holder: `H${seen.length}` }; } }; };
+  const naps = [], sleep = async (ms) => { naps.push(ms); };
+  const waited = slow(3), got = await bridged(waited.exec, {}, { within: 60000, every: 15000, sleep });
+  ok('…a part that outlasts the bridge is waited for, its holder the new whole one on the page', got[0] === 'LATE' && got.length === 3 && naps.length === 2 && !waited.seen.includes('cleanup'), JSON.stringify({ got, naps, seen: waited.seen }));
+  const never = slow(99), lost = await bridged(never.exec, {}, { within: 30000, every: 15000, sleep }).then(() => null, (e) => e);
+  ok('…one that never leaves one keeps the page, saying how to remove it', lost && lost.kept && /mcp\.mjs cleanup/.test(lost.message) && !never.seen.includes('cleanup'), lost && lost.message);
+  // the REST read right after the last part: Figma's copy may lag the bridge's writes
+  let tries = 0; naps.length = 0;
+  const settled = await readSettled(async () => { if (++tries < 3) throw new Error('1:2 is not in the file: run the script again'); return 'payload'; }, { within: 120000, every: 5000, sleep });
+  ok('readSettled: a holder not yet in Figma\'s copy is read again, longer each time', settled === 'payload' && naps.join() === '5000,10000');
+  const gave = await readSettled(async () => { throw new Error('1:2 is not in the file'); }, { within: 20000, every: 5000, sleep }).then(() => null, (e) => e);
+  const other = await readSettled(async () => { throw new Error('Figma answered 403'); }, { sleep: async () => { throw new Error('slept'); } }).then(() => null, (e) => e);
+  ok('…until the time is up, and any other failure at once', gave && /not in the file/.test(gave.message) && other && /403/.test(other.message));
+  // Ctrl-C: the page removed, then the exit
+  { const hooks = {}, events = []; const proc = { on: (e, f) => { hooks[e] = f; }, off: (e) => { delete hooks[e]; }, exit: (c) => events.push(`exit ${c}`) };
+    const off = onInterrupt(async () => { events.push('cleanup'); }, proc);
+    await hooks.SIGINT();
+    ok('onInterrupt: Ctrl-C removes the temporary page, then exits', events.join() === 'cleanup,exit 130');
+    off(); ok('…and is removed once the run is done', !hooks.SIGINT); }
 }
 console.log(`${n} passed`);

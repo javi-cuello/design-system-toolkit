@@ -61,13 +61,14 @@ export function stripped(source) {
   return out.join('\n').replace(/\/\*\* @[^*]*\*\/ ?/g, '');
 }
 
+const HOLDER = 'Snapshot payload';
 /* The payload, left as ASCII (so a character is a byte) in entries of CHUNK, PER_NODE to a frame, under one holder
    that says how many there are. `expr` is the payload's expression; `extra` adds to what the call returns. */
 const written = (expr, extra = '', after = '') => `
 const __payload = ${expr};
 const __text = JSON.stringify(__payload).replace(/[^ -~]/g, (c) => String.fromCharCode(92) + 'u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 const __holder = figma.createFrame();
-__holder.name = 'Snapshot payload';
+__holder.name = ${JSON.stringify(HOLDER)};
 scratch().appendChild(__holder);
 let __n = 0, __box = null;
 for (let i = 0; i < __text.length; i += ${CHUNK}) {
@@ -376,22 +377,70 @@ export function libraryKey(routed, chosen) {
   return { error: `routes ${keyed.length} library files: name the one the script ran in with --file <key> (${keyed.map((e) => `${e.key}${e.name ? ` ${e.name}` : ''}`).join(', ')})` };
 }
 
+/* The holders on the temporary page that are whole (each says its count last, once every chunk is written). */
+export const HOLDERS = `const p = figma.root.children.find((x) => x.name === ${JSON.stringify(SCRATCH)});
+return p ? p.children.filter((c) => c.name === ${JSON.stringify(HOLDER)} && c.getSharedPluginData(${JSON.stringify(NS)}, 'n')).map((c) => c.id) : [];`;
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
 /* The run in parts through the Desktop Bridge rather than an agent's use_figma calls: the same plan and calls, the same
    holders, read and delivered as collect reads them, so nothing of the walk or its payload differs; only who carries
    each call. `exec(code, what)` runs one body in the library file and returns its value. The holders are returned for
    the REST read; the temporary page is the caller's to remove after it (`CLEANUP`), and is removed here when a call
-   fails, so a failed run leaves nothing in the file. */
-export async function bridged(exec, settings = {}) {
+   fails, so a failed run leaves nothing in the file. A call the bridge gave up on (`plugin_timeout`) may still be
+   running in Figma: its holder is waited for, the page's whole holders read every `every` ms for `within` ms, the
+   first new one taken as its; none, and the page is kept (a cleanup would pull it from under a part still writing),
+   the error saying so (`kept`). */
+export async function bridged(exec, settings = {}, { within = 600000, every = 15000, sleep = wait } = {}) {
+  const before = new Set(await exec(HOLDERS, 'holders already there'));
   const plan = await exec(planCode(settings), 'the plan');
   const holders = [];
+  const late = async (call) => {
+    for (let t = 0; t <= within; t += every) {
+      if (t) await sleep(every);
+      const fresh = (await exec(HOLDERS, `${call}: waiting for its holder`).catch(() => [])).filter((id) => !before.has(id) && !holders.includes(id));
+      if (fresh.length) return fresh[0];
+    }
+    return null;
+  };
   try {
     for (const c of calls(plan, settings)) {
-      const r = await exec(c.code, c.call);
+      let r;
+      try { r = await exec(c.code, c.call); } catch (e) {
+        if (!/plugin_timeout/.test(e.message)) throw e;
+        const id = await late(c.call);
+        if (!id) throw Object.assign(new Error(`${c.call} outlasted the bridge and left no holder in ${Math.round(within / 1000)} s; it may still be writing, so the temporary page is kept: once Figma is idle, pass \`node mcp.mjs cleanup\` to the file`), { kept: true });
+        r = { holder: id };
+      }
       if (!r || !r.holder) throw new Error(`${c.call} left no holder (${JSON.stringify(r).slice(0, 200)})`);
       holders.push(r.holder);
     }
-  } catch (e) { await exec(CLEANUP, 'cleanup').catch(() => {}); throw e; }
+  } catch (e) { if (!e.kept) await exec(CLEANUP, 'cleanup').catch(() => {}); throw e; }
   return holders;
+}
+
+/* collect's read of the holders, tried again while Figma's copy of the file has not caught up with the bridge's writes
+   (a holder written seconds before is not yet there): every `every` ms, longer each time, for `within` ms. */
+export async function readSettled(readIt, { within = 120000, every = 5000, sleep = wait } = {}) {
+  for (let t = 0, step = every; ; t += step, step *= 2) {
+    try { return await readIt(); } catch (e) {
+      if (!/is not in the file|holds no snapshot/.test(e.message) || t + step > within) throw e;
+      await sleep(step);
+    }
+  }
+}
+
+/* Ctrl-C mid-run: the temporary page removed, then the exit; once (a second Ctrl-C exits at once). Returns the hook's
+   remover. */
+export function onInterrupt(cleanup, proc = process) {
+  let once = false;
+  const hook = async () => {
+    if (once) return proc.exit(130);
+    once = true;
+    await cleanup().catch(() => {});
+    proc.exit(130);
+  };
+  proc.on('SIGINT', hook);
+  return () => proc.off('SIGINT', hook);
 }
 
 async function holder(fileKey, id, token) {
@@ -466,9 +515,17 @@ async function bridge(name, flag) {
   if (!svc) { console.error(`${name}: no docs service running for ${where.audit}`); process.exit(2); }
   // (a part took up to 132 s in the cloud, 2026-11-25: ten minutes a call)
   const exec = async (code, what) => { const t = Date.now(); const r = await figmaExec(svc, fileKey, code, 600000); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
+  const cleanup = () => exec(CLEANUP, 'cleanup').catch((e) => console.error(`the temporary page was not removed (${e.message}): pass \`node mcp.mjs cleanup\` to the file`));
+  const off = onInterrupt(cleanup);
   const holders = await bridged(exec, contract.fileSettings([project], [fileKey]));
   let payload;
-  try { payload = await read(fileKey, holders, token); } finally { await exec(CLEANUP, 'cleanup').catch((e) => console.error(`the temporary page was not removed (${e.message}): pass \`node mcp.mjs cleanup\` to the file`)); }
+  try { payload = await readSettled(() => read(fileKey, holders, token)); } catch (e) {
+    // (the page is kept: what the parts wrote is still there to read)
+    console.error(`${e.message}\nThe temporary page is kept. Read it later: node tools/snapshot/mcp.mjs collect ${name} ${holders.join(' ')}${flag('--file') ? ` --file ${flag('--file')}` : ''}`);
+    process.exit(1);
+  }
+  await cleanup();
+  off();
   if (flag('--save')) fs.writeFileSync(flag('--save'), JSON.stringify(payload));
   const r = await deliver(flag('--repo') ? { ...project, repo: path.resolve(flag('--repo')) } : project, 'library', payload);
   console.log(`${name}: ${r.result}${r.why ? ` — ${r.why}` : ''}`);
