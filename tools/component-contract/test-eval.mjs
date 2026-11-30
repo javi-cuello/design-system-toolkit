@@ -1431,7 +1431,8 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
   const doc = (settings) => fs.writeFileSync(path.join(ph, 'design-system-context.md'), '# acme\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify(settings) + '\n```\n');
   doc({ libraries: {} });
   const was = { root: process.env.TOOLKIT_PROJECTS_ROOT, lock: process.env.TOOLKIT_LOCK_DIR }, log = console.log, said = [];
-  process.env.TOOLKIT_PROJECTS_ROOT = root; process.env.TOOLKIT_LOCK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-browser-lock-'));
+  const lockDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-browser-lock-'));
+  process.env.TOOLKIT_PROJECTS_ROOT = root; process.env.TOOLKIT_LOCK_DIR = lockDir;
   try {
     const at = createRequire(import.meta.url)('../snapshot/projects.cjs').layout(null, 'acme');
     console.log = (l) => said.push(l); await readSelf(at, 'acme', ['badge', 'panel', 'note', 'card'], false, { browser: true }); console.log = log;
@@ -1455,6 +1456,10 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
     ok('components refused as findings (from-code exit 3) are said with why and kind and never stop the run, however many share a kind; the refusals counted on their own line',
       (await run()).filter((l) => /not read — .*\[refused: story-not-found\]/.test(l)).length === 4 && said.filter((l) => /no story title is named for/.test(l)).length === 3
       && said.some((l) => /^panel: not read — .*more than one title/.test(l)) && !said.some((l) => /stopped/.test(l)) && said.at(-1) === '4 of 4 refused as findings (exit 3): story-not-found 4', said.join('\n'));
-  } finally { console.log = log; process.exitCode = 0; for (const [k, v] of [['TOOLKIT_PROJECTS_ROOT', was.root], ['TOOLKIT_LOCK_DIR', was.lock]]) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  } finally {
+    console.log = log; process.exitCode = 0; for (const [k, v] of [['TOOLKIT_PROJECTS_ROOT', was.root], ['TOOLKIT_LOCK_DIR', was.lock]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    // (what this block made in the temp folder, removed: each run left three folders behind)
+    for (const d of [home, root, lockDir]) fs.rmSync(d, { recursive: true, force: true });
+  }
 }
 console.log(`${n} passed`);
