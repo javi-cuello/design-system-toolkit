@@ -34,7 +34,7 @@ const { variantValues: valuesOf } = require('../shared/names.js');
 
 const KIND = { TEXT: 'text', INSTANCE: 'instance', SLOT: 'slot', FRAME: 'container', GROUP: 'container', COMPONENT: 'container', COMPONENT_SET: 'container', SECTION: 'container' };
 // alignment and sizing words, from the one table every direction reads
-const { alignFromFigma, sizeFromFigma, typeFromFigma, spacingFromFigma, CLEARED, UNCLIPPED, UNBLENDED } = require('./rules.mjs');
+const { alignFromFigma, sizeFromFigma, typeFromFigma, spacingFromFigma, belowZero, CLEARED, UNCLIPPED, UNBLENDED } = require('./rules.mjs');
 // a long-running process (the snapshot router) reads this file fresh and keeps the rules.mjs it first loaded, which
 // clearing require.cache never reloads: one without these helpers derives as before them, never a throw (store.cjs
 // deletes a contract whose derive threw)
@@ -999,11 +999,11 @@ const emptyless = (e) => { if (!e || !e.whileEmpty) return e; const r = { ...e }
 // asks the same)
 const textGrows = (d) => /^(width_and_height|height)$/.test(d.autoResize || '') || (!d.autoResize && (d.height == null || d.height === 'hug'));
 /* Whether a part's children can overlap, in a component's expanded anatomy `M` or at any variant of its contract `m`:
-   its layout's gap below 0 (read by the number it leads with: -4, a token written -4px (…)), set whole or by a dotted
-   path, or a child placed absolutely. Else which paints on top shows nowhere (from-code's stackLikeDesign holds the
-   same). */
-function overlaps(M, id, m = null) {
-  const below = (g) => g != null && parseFloat(String(g)) < 0;
+   its layout's gap below 0 (rules.mjs belowZero: a token by its value, `names` the settings' belowZero, by default those
+   the contract carries from its library: projects.cjs recordSettings), set whole or by a dotted path, or a child placed
+   absolutely. Else which paints on top shows nowhere (from-code's stackLikeDesign holds the same). */
+function overlaps(M, id, m = null, names = ((m && m[Symbol.for('toolkit.librarySettings')]) || {}).belowZero) {
+  const below = (g) => g != null && belowZero(g, names);
   const out = (c) => !!c && (c.position === 'absolute' || !!c.absolute);
   const kids = (a) => Object.values(a || {}).some((c) => c && c.parent === id && out(c));
   if (below(((M[id] || {}).layout || {}).gap) || kids(M)) return true;
@@ -1674,4 +1674,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { writtenOf, dims, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows };
+module.exports = { writtenOf, dims, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownStyling, OWN, normalForm, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps };

@@ -1131,6 +1131,19 @@ function contractSettings(c) {
   houseSaid(`${(c && c.component) || 'a contract'} was handed in with no library's settings recorded`);
   return (HOUSE_FLAT = HOUSE_FLAT || flatSettings(readHouse(), {}));
 }
+/* Each number token of a snapshot's tokens (its collections' values by mode) with the least and the most it takes across
+   modes, name → [least, most]: what a size or gap bound to it can be. */
+function tokenRangeOf(t) {
+  const out = {};
+  for (const c of Object.values((t && t.collections) || {})) for (const vs of Object.values(c.values || {})) for (const [k, v] of Object.entries(vs || {})) {
+    if (typeof v !== 'number') continue;
+    out[k] = out[k] ? [Math.min(out[k][0], v), Math.max(out[k][1], v)] : [v, v];
+  }
+  return out;
+}
+/* The number tokens a snapshot's tokens give a value below 0 in some mode, sorted: the settings' `belowZero`
+   (rules.mjs belowZero). */
+const belowZeroOf = (t) => Object.entries(tokenRangeOf(t)).filter(([, [least]]) => least < 0).map(([k]) => k).sort();
 function librarySettingsFor(componentsDir, projectsDir) {
   const house = flatSettings(JSON.parse(fs.readFileSync(SETTINGS, 'utf8'))['audit-defaults'] || {}, {});
   const of = storeLibraries(componentsDir, projectsDir);
@@ -1149,7 +1162,11 @@ function librarySettingsFor(componentsDir, projectsDir) {
   // is named as the build named it)
   let collectionSlugs = {};
   if (prefixedTokens.length) try { collectionSlugs = require('../tokens/names.mjs').slugsOf(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8')), true); } catch { /* no snapshot: none numbered */ }
-  const extra = { ...(Object.keys(modeTokens).length && { modeTokens }), ...(prefixedTokens.length && { prefixedTokens }), ...(Object.keys(collectionSlugs).length && { collectionSlugs }) };
+  // (and the number tokens the snapshot gives a value below 0 in some mode, `belowZero` (rules.mjs belowZero): a gap bound
+  // to one can overlap the children it spaces, which a token's name does not say; only where there are any)
+  let belowZero = [];
+  try { belowZero = belowZeroOf(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8'))); } catch { /* no snapshot: none known */ }
+  const extra = { ...(Object.keys(modeTokens).length && { modeTokens }), ...(belowZero.length && { belowZero }), ...(prefixedTokens.length && { prefixedTokens }), ...(Object.keys(collectionSlugs).length && { collectionSlugs }) };
   const withModes = (x) => (!Object.keys(extra).length ? x : memo.get(x) || memo.set(x, { ...x, ...extra }).get(x));
   if (!of) houseSaid(`no project's context document stores ${path.resolve(componentsDir)}`);
   return (folder) => {
@@ -1276,7 +1293,7 @@ function auditRecords(where) {
   return list.map((l, i) => ({ ...l, path: single && i === 0 ? legacy : path.join(where.audit, `${l.key}.json`) }));
 }
 
-module.exports = { dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under };
+module.exports = { dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes    → <label><TAB><home>

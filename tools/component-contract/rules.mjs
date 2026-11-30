@@ -128,7 +128,10 @@ export const heldOpacity = (holder, glyph) => (typeof (glyph || {}).opacity !== 
    CSS has no gap below 0 (a negative gap is invalid, dropped): its synonym is a negative start margin on every child
    after the first (`pullProp`; to-code has every child say it on its own rule, 0 for the first in the flow and a placed part), which `next`, the second child's declarations, gives back as the gap.
    Null where the box does not lay out its children. */
-export const negative = (g) => (typeof g === 'number' ? g < 0 : typeof g === 'string' && /\/-[\d.]/.test(g));
+/* Whether a gap is below 0, which no CSS gap says: a number below 0, or a token whose value the project's token build
+   gives below 0 in some mode (`names`, the settings' `belowZero`: projects.cjs), or one whose name leads with a number
+   below 0 (-4px (…)). A token's name alone is never its value: one called space/negative-100 is read by its value. */
+export const belowZero = (g, names = []) => (typeof g === 'number' ? g < 0 : typeof g === 'string' && ((names || []).includes(g) || parseFloat(g) < 0));
 export const pullProp = (column) => (column ? 'margin-block-start' : 'margin-inline-start');
 export function layoutFromCss(own, next = null) {
   if (!/flex/.test(word(own.display))) return null;

@@ -35,7 +35,7 @@ import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional } from './css.mjs';
-import { negative, heldOpacity, heldGlyph, bareGlyph, siblingOrder, liftsAlone, CLEARED, UNCLIPPED } from './rules.mjs';
+import { belowZero, heldOpacity, heldGlyph, bareGlyph, siblingOrder, liftsAlone, CLEARED, UNCLIPPED } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, glyphColour, glyphCollections, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
@@ -107,6 +107,12 @@ export const tokenNames = {
   // the names for one layer, by the collections it records
   at: (cols) => (cols && writing ? { ...tokenNames, token: (name) => tokenAt(name, cols) } : tokenNames),
 };
+/* The names for a sheet written under settings `t`: tokenNames, with the token names the build gives below 0 in some mode
+   (the settings' belowZero), so css.mjs says a gap bound to one by pull-backs, by its value, never its name (rules.mjs
+   belowZero). `t` a contract's library's settings; a placed component's are those it carries. */
+const CARRIED = Symbol.for('toolkit.librarySettings');
+export const namesFor = (t) => (t && t.belowZero ? { ...tokenNames, belowZero: t.belowZero } : tokenNames);
+const carriedNames = (...xs) => namesFor(xs.map((x) => x && x[CARRIED]).find(Boolean));
 /* Every collection a component's layers record each bound name from: its anatomy's, and its variants' (a change, or a
    layer one adds), name → Set. */
 export function collectionsIn(c) {
@@ -657,8 +663,9 @@ function restacked(c, t = HOUSE, mains = NO_MAINS) {
         // (its layout as the variant draws it: set whole, or a field of it by a dotted path, layout.gap)
         const boxAt = B ? asAt(B) : { ...(c.anatomy[box] || {}), ...(set[`${box}.layout`] && { layout: set[`${box}.layout`] }) };
         const dotted = W ? [] : Object.entries(set).filter(([k]) => k.startsWith(`${box}.layout.`) && !k.slice(box.length + 8).includes('.')).map(([k, x]) => [k.slice(box.length + 8), x]);
-        const L = { ...(boxAt.layout || {}), ...Object.fromEntries(dotted) }, gap = L.gap != null && parseFloat(String(L.gap));
-        if (!here.some((p) => outOf(asAt(p))) && !(gap < 0)) continue;
+        // (a gap by its value, a token's as the token build gives it: rules.mjs belowZero)
+        const L = { ...(boxAt.layout || {}), ...Object.fromEntries(dotted) }, gap = L.gap != null && belowZero(L.gap, t.belowZero);
+        if (!here.some((p) => outOf(asAt(p))) && !gap) continue;
         const at = (p) => (W ? W[p.id].order ?? 0 : set[`${p.id}.order`] ?? (add[p.id] || {}).order ?? orderAt(p) ?? p.e.order ?? 0);
         // (it holds a part out of the flow here, not a ring: positioned, its containing block)
         // (in a copy read whole, what that combination draws: a part another variant adds there too)
@@ -669,11 +676,11 @@ function restacked(c, t = HOUSE, mains = NO_MAINS) {
           if (turnedParts(c).has(p.id) && turnBoxed(asAt(p), B ? asAt(B) : c.anatomy[box])) return true;
           const e = asAt(p), m = e.kind === 'instance' && e.component && mains(e.component, e.key);
           // (a placed component this library holds is placed here, its look its own sheet's: what drawn keeps, PLACED)
-          const own = lifts(declarations(e, { root: false, holds: holds(e.kind), row: true, anchors: e.kind !== 'instance' && anchors(p), box: null, pull: null }, tokenNames).decls.filter(([k]) => !m || PLACED.test(k)));
+          const own = lifts(declarations(e, { root: false, holds: holds(e.kind), row: true, anchors: e.kind !== 'instance' && anchors(p), box: null, pull: null }, namesFor(t)).decls.filter(([k]) => !m || PLACED.test(k)));
           if (!m) return own;
           // (its root as drawn at the props it is placed at, as placedDecls and ownOverride draw it: atProps)
           const A = atProps(m, e.with) || {}, R = A.root || {}, rootAnchors = Object.values(A).some((x) => x && x.parent === 'root' && outOf(x));
-          return either(own, lifts(declarations(R, { root: true, holds: holds(R.kind), row: true, anchors: rootAnchors, box: null, pull: null }, tokenNames).decls));
+          return either(own, lifts(declarations(R, { root: true, holds: holds(R.kind), row: true, anchors: rootAnchors, box: null, pull: null }, namesFor(t)).decls));
         };
         const lift = new Map(here.map((p) => [p.id, outOf(asAt(p)) ? false : lifted(p)]));
         const ranked = [...here].sort((x, y) => at(x) - at(y) || dom.get(x.id) - dom.get(y.id)), want = (L.firstOnTop ? ranked.reverse() : ranked).map((p) => p.id).join();
@@ -885,10 +892,11 @@ export const paintsAny = (c, id) => PAINTS.some((k) => [c.anatomy[id], ...(c.var
 
 // the boxes whose gap is below 0 in the base or any variant (rules.mjs: CSS says it as pull-backs)
 const PULLS = new WeakMap();
-function everPulls(c) {
-  if (PULLS.has(c)) return PULLS.get(c);
+function everPulls(c, below) {
+  const known = PULLS.get(c);
+  if (known && known.below === below) return known.ids;
   const ids = new Set();
-  const look = (id, l) => { if (l && negative(l.gap)) ids.add(id); };
+  const look = (id, l) => { if (l && l.gap != null && belowZero(l.gap, below)) ids.add(id); };
   const kind = (id) => ((c.anatomy || {})[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean) || {}).kind;
   for (const [id, e] of Object.entries(c.anatomy || {})) look(id, e.layout);
   for (const v of c.variants || []) {
@@ -898,7 +906,7 @@ function everPulls(c) {
   }
   // an instance's insides are its own sheet's
   for (const id of [...ids]) if (kind(id) === 'instance') ids.delete(id);
-  PULLS.set(c, ids);
+  PULLS.set(c, { below, ids });
   return ids;
 }
 
@@ -989,7 +997,7 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null) {
   const ctx = (x, par) => ({ root: false, holds: holds(x.kind), row: !par || (par.layout || {}).direction !== 'column', wrap: !!(par && par.layout && par.layout.wrap), anchors: false, box: null, pull: null, words: wordsAt(x) });
   // a nested instance is placed, never restyled here: where it sits and how big (PLACED), as any placed instance
   // (and its own styling over its component's root, drawn whole on both sides: an override set on the nested instance itself)
-  const styled = (x, par) => (x.kind === 'instance' ? placedDecls(x, ctx(x, par), mains, e && e.kind === 'instance' ? e : x) : declarations(x, ctx(x, par), tokenNames).decls);
+  const styled = (x, par) => (x.kind === 'instance' ? placedDecls(x, ctx(x, par), mains, e && e.kind === 'instance' ? e : x) : declarations(x, ctx(x, par), carriedNames(m, c)).decls);
   const theirs = new Map(styled(own, mid ? ownUp[mid.e.parent] : M[own.parent]).map(([p, v]) => [p, v]));
   if (!e) return { mine: [...theirs], theirs, removed: [], changed: [] };
   // the instance lays its insides out as its component's root does, where it states no layout of its own
@@ -1027,13 +1035,13 @@ export function markRoom(e, a, id) {
    sheet draws, never read as an override). */
 function placedDecls(x, ctx, mains, at = x) {
   const m = at.component && mains(at.component, at.key), R = m && atProps(m, at.with).root;
-  const all = declarations(x, ctx, tokenNames).decls, placed = all.filter(([p]) => PLACED.test(p));
+  const all = declarations(x, ctx, carriedNames(m)).decls, placed = all.filter(([p]) => PLACED.test(p));
   // (one the store does not hold, an icon of another library, has no sheet to draw its box: all it states is its own,
   // its layout too, the room about its glyph, as drawn writes it on such a mark)
-  if (!m && at.component && mains && mains !== NO_MAINS) return declarations(x, { ...ctx, holds: true }, tokenNames).decls;
+  if (!m && at.component && mains && mains !== NO_MAINS) return declarations(x, { ...ctx, holds: true }, carriedNames(m)).decls;
   if (!R) return placed;
   const whole = { ...R, ...Object.fromEntries(OWN.filter((f) => x[f] != null).map((f) => [f, x[f]])) };
-  return [...placed, ...declarations(whole, { ...ctx, holds: holds(R.kind), words: wordsOf(m, whole) }, tokenNames).decls.filter(([p]) => !PLACED.test(p))];
+  return [...placed, ...declarations(whole, { ...ctx, holds: holds(R.kind), words: wordsOf(m, whole) }, carriedNames(m)).decls.filter(([p]) => !PLACED.test(p))];
 }
 
 /* An instance's own styling against its component's root at its props: what it writes that the root does not (or
@@ -1042,7 +1050,7 @@ function placedDecls(x, ctx, mains, at = x) {
 function ownOverride(x, ctx, mains) {
   const m = x.component && mains(x.component, x.key), R = m && atProps(m, x.with).root;
   if (!R) return { changed: [], theirs: new Map() };
-  const styled = (y) => new Map(declarations(y, { ...ctx, holds: holds(R.kind), words: wordsOf(m, y) }, tokenNames).decls.filter(([p]) => !PLACED.test(p)));
+  const styled = (y) => new Map(declarations(y, { ...ctx, holds: holds(R.kind), words: wordsOf(m, y) }, carriedNames(m)).decls.filter(([p]) => !PLACED.test(p)));
   const theirs = styled(R), mine = styled({ ...R, ...Object.fromEntries(OWN.filter((f) => x[f] != null).map((f) => [f, x[f]])) });
   return { theirs, changed: [...[...mine].filter(([p, v]) => theirs.get(p) !== v), ...[...theirs.keys()].filter((p) => !mine.has(p)).map((p) => [p, 'unset'])] };
 }
@@ -1181,10 +1189,10 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   }
   // a gap below 0 is said by pull-backs (rules.mjs): each child's start margin on its own rule (an instance's
   // insides are its own sheet's)
-  const pulls = (p) => !!(p && p.kind !== 'instance' && p.layout && negative(p.layout.gap) && p.layout.align !== 'space-between');
+  const pulls = (p) => !!(p && p.kind !== 'instance' && p.layout && p.layout.gap != null && belowZero(p.layout.gap, t.belowZero) && p.layout.align !== 'space-between');
   // a box that pulls in any combination says its pull-back in every one (0 where it does not), so a variant back to a
   // gap of 0 or more unsets it rather than keeping the base's
-  const pulling = everPulls(c);
+  const pulling = everPulls(c, t.belowZero);
   const turned = turnedParts(c);
   const firstInFlow = (pid) => Object.entries(a).filter(([, x]) => x.parent === pid && !(x.position === 'absolute' || x.absolute)).sort((x, y) => (x[1].order ?? 0) - (y[1].order ?? 0))[0]?.[0];
   // a placed component's insides are its own stylesheet's (code-standard rule 5): this one stops at the instance
@@ -1354,7 +1362,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // the padding of an icon's frame) are written here, as a box's, on the mark to-markup leaves for it)
     // (known only where the store was given: with none, every placed component is taken to be held)
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
-    const { decls, unread } = declarations(e, { root: id === 'root', holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), anchors, box, pull, words: wordsOf(c, e) }, tokenNames);
+    const { decls, unread } = declarations(e, { root: id === 'root', holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), anchors, box, pull, words: wordsOf(c, e) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
     // save an override set on the instance itself (derive keeps only what differs from its component's root at its
     // props: a library's toggle fills its toggle item per state): written on the instance, and where the defaults' override
@@ -1367,7 +1375,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       kept.push(...over.changed, ...[...everOverrides(c, id, mains, ictx)].filter((p) => !said.has(p)).map((p) => [p, over.theirs.get(p) ?? 'unset', undefined, true]));
       // (a placeholder a swap takes, a drawing alone the library holds (a Slot), is the mark to-markup leaves for it
       // (swapOf): no sheet of the drawing's own lays that mark out, so the layout the instance states goes on it whole)
-      if (e.layout && isDrawing(mains(e.component, e.key)) && Object.values(c.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(id))) kept.push(...declarations({ layout: e.layout }, { ...ictx, holds: true }, tokenNames).decls);
+      if (e.layout && isDrawing(mains(e.component, e.key)) && Object.values(c.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(id))) kept.push(...declarations({ layout: e.layout }, { ...ictx, holds: true }, namesFor(t)).decls);
     }
     if (sample) kept.push(['inline-size', '100%']);
     // (a button's parts are spans, phrasing inside its <button> (to-markup): a frame of no auto layout, or a mark, in a
@@ -1406,8 +1414,8 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         // (its own minimum and maximum too, on the swapped axis: its own width's are the wrapper's height's; said there, so
         // the zero minimum a fill takes is not written over them)
         const swapped = Object.fromEntries([['width', e.height], ['height', e.width], ['minWidth', e.minHeight], ['maxWidth', e.maxHeight], ['minHeight', e.minWidth], ['maxHeight', e.maxWidth]].filter(([, v]) => v !== undefined));
-        const flow = declarations(swapped, ctx, tokenNames).decls;
-        const length = (v) => declarations({ width: v }, { row: false }, tokenNames).decls.find(([p]) => p === 'inline-size');
+        const flow = declarations(swapped, ctx, namesFor(t)).decls;
+        const length = (v) => declarations({ width: v }, { row: false }, namesFor(t)).decls.find(([p]) => p === 'inline-size');
         out[`${id}::turn`] = { decls: new Map([['display', { v: 'block' }], ['position', { v: 'relative' }], ['container-type', { v: 'size' }], ...flow.map(([p, v, note]) => [p, { v, note }]), ...['order', 'z-index'].filter((p) => own.has(p)).map((p) => [p, own.get(p)])]), unread: [] };
         // (its place among its siblings, order and z-index, is the wrapper's: the wrapper is what the box lays out and, a size
         // container, its own stacking context (css-contain-3 §3), what it stacks)
@@ -1417,13 +1425,13 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       } else out[`${id}::turn`] = { decls: new Map([['display', { v: 'contents' }]]), unread: [] };
     }
     if (slotted) { /* the sample's: above */ } else if (empty.length) {
-      const only = declarations(Object.fromEntries(empty.map((f) => [f, a[id][f]])), { root: false, holds: false, row: true, anchors: false, box: null, pull: null }, tokenNames);
+      const only = declarations(Object.fromEntries(empty.map((f) => [f, a[id][f]])), { root: false, holds: false, row: true, anchors: false, box: null, pull: null }, namesFor(t));
       out[`${slotted ? `${e.parent}/*` : id}::empty`] = { decls: new Map(only.decls.map(([p, v, note]) => [p, { v, note }])), unread: [] };
     } else if (B[id] && (B[id].whileEmpty || []).length) {
       // a combination where the design fills it: the defaults' empty size does not hold, whatever the page leaves in it
       // (a size this combination sets itself is its own minimum, empty or not: written again there, never unset)
       const SIZE = { minWidth: 'min-inline-size', minHeight: 'min-block-size', maxWidth: 'max-inline-size', maxHeight: 'max-block-size' };
-      const own = declarations(Object.fromEntries(B[id].whileEmpty.filter((f) => SIZE[f] && e[f] !== undefined).map((f) => [f, e[f]])), { root: false, holds: false, row: true, anchors: false, box: null, pull: null }, tokenNames).decls;
+      const own = declarations(Object.fromEntries(B[id].whileEmpty.filter((f) => SIZE[f] && e[f] !== undefined).map((f) => [f, e[f]])), { root: false, holds: false, row: true, anchors: false, box: null, pull: null }, namesFor(t)).decls;
       out[`${id}::empty`] = { decls: new Map(B[id].whileEmpty.filter((f) => SIZE[f]).map((f) => { const o = own.find(([p]) => p === SIZE[f]); return o ? [SIZE[f], { v: o[1], note: o[2] }] : [SIZE[f], { v: 'unset' }]; })), unread: [] };
     }
   }
@@ -1539,7 +1547,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const value = at(true)[entry.value], placeholder = at(false)[entry.placeholder];
     const put = (key, e, keep) => {
       if (!e) return;
-      const { decls, unread } = declarations(strip(e), { holds: false, row: box }, tokenNames);
+      const { decls, unread } = declarations(strip(e), { holds: false, row: box }, namesFor(t));
       out[key] = { decls: new Map(decls.filter(([p]) => keep(p)).map(([p, v, note]) => [p, { v, note }])), unread };
     };
     put(entry.input, value, () => true);

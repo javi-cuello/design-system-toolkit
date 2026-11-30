@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf } from './from-code.mjs';
+import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, metOf } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -1263,7 +1263,25 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   stackLikeDesign(more, { ...design, variants: [{ when: { on: true }, add: { tip: { kind: 'instance', parent: 'root', component: 'Tip', layout: { ...lay, align: 'start', firstOnTop: true } } } }] }, (t) => t, byComponentName([tip]));
   ok('a placed instance stacked first on top by the design alone takes it where its children are drawn apart; not where they meet, nor where the override changes more',
     JSON.stringify(at(apart)) === JSON.stringify({ ...lay, firstOnTop: true }) && at(met) === undefined && at(more) === undefined, JSON.stringify([at(apart), at(met), at(more)]));
+  // 2026-11-30: its tags say what it took: the layout whole for the instance (no layout of the code's there), so a guess
+  const was = read(false), now = structuredClone(was); stackLikeDesign(now, design, (t) => t, byComponentName([tip]));
+  ok('stackPaths: a layout the code has none of, taken whole on a layer of its own, is tagged as the layout', JSON.stringify(stackPaths(was, now)) === JSON.stringify(['variants.1.set.tip.layout']), JSON.stringify(stackPaths(was, now)));
 }
+{ // 2026-11-30: the boxes the page drew with children meeting, at the base, in a variant's addition or set by one, are
+  // kept beside the reading (met) once the field is taken out, so eval.mjs's complement holds none of them
+  ok('metOf: every box a reading held as drawn meeting, wherever it was said, once each, sorted',
+    JSON.stringify(metOf({ anatomy: { root: { overlap: true }, a: {} }, variants: [{ when: {}, add: { pop: { overlap: true } } }, { when: {}, set: { 'a.overlap': true, 'b.overlap': false } }, { when: {}, set: { 'root.overlap': true } }] })) === JSON.stringify(['a', 'pop', 'root'])); }
+{ // 2026-11-30: …and the stacking alone where the code draws the layout but for it: at the base, and on a layer stackLikeDesign
+  // adds for a combination that wants otherwise (each layout that layer sets, never the layer as one path), so eval.mjs's
+  // complement can tell the stacking taken from a layout taken
+  const lay = (first) => ({ direction: 'row', gap: 0, ...(first && { firstOnTop: true }) });
+  const design = { props: { size: { type: 'enum', values: ['md', 'sm', 'lg'], default: 'md' } },
+    anatomy: { root: { kind: 'container', layout: lay(true) }, a: { kind: 'container', parent: 'root' }, b: { kind: 'container', parent: 'root' } },
+    variants: [{ when: { size: 'sm' }, set: { 'root.layout': lay(false) } }] };
+  const was = { props: structuredClone(design.props), anatomy: { root: { kind: 'container', layout: lay(false) }, a: { kind: 'container', parent: 'root' }, b: { kind: 'container', parent: 'root' } }, variants: [] };
+  const now = structuredClone(was); stackLikeDesign(now, design, (t) => t);
+  ok('stackPaths: the stacking taken alone is tagged as that field, at the base and on a layer added for it',
+    JSON.stringify(stackPaths(was, now)) === JSON.stringify(['anatomy.root.layout.firstOnTop', 'variants.0.set.root.layout.firstOnTop']) && !!now.anatomy.root.layout.firstOnTop && !now.variants[0].set['root.layout'].firstOnTop, JSON.stringify([stackPaths(was, now), now.variants])); }
 { // a child placed absolutely can overlap the rest, though the design places it so too: its stacking is the code's as
   // read (by z-index or paint), never the design's copied, so a background painted over its text is a row
   const design = { props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } }, text: { kind: 'text', parent: 'root', order: 0 }, bg: { kind: 'graphic', parent: 'root', order: 1, position: 'absolute' } }, variants: [] };
@@ -1942,6 +1960,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
         r.status === 0 && j && j.asFigma.props.isBold && j.asFigma.props.isBold.figma === 'isBold' && (j.declared || []).includes('prop-names') && !(j.assisted || {})['joined-names']
         && !Object.values(j.assisted || {}).flat().some((f) => /^props\.isBold\.figma$/.test(f)),
         JSON.stringify([r.status, j && j.asFigma.props, j && j.declared, j && j.assisted, r.stderr.slice(-300)]));
+      // (and says which boxes the page drew meeting, none here, as an empty list: a reading without one never said, so
+      // eval.mjs takes its stacking as a guess; review of 2026-11-30)
+      ok('a reading says the boxes the page drew meeting always, none as an empty list', !!j && Array.isArray(j.met) && j.met.length === 0, JSON.stringify(j && j.met));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }

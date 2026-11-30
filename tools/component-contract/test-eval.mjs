@@ -11,7 +11,7 @@ import { drawSettings } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
 import { chromeMajor, chromeVersion } from '../shared/cdp.mjs';
-import { selfDrawn, siteFiles, drawnAll, GENERATOR } from './site.mjs';
+import { selfDrawn, siteFiles, drawnAll, GENERATOR, withoutComments } from './site.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 let n = 0;
@@ -1133,6 +1133,59 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && assistClass('design-shape', 'anatomy.bar.shape', withSet(vec, { 'bar.background': 'Bg/z', 'root.background': 'Bg/y' }), 'self') === 'complement'
     && assistClass('design-shape', 'anatomy.mark.shape', withSet(vec, { 'mark.shape': 'rectangle' }), 'self') === 'guess'
     && assistClass('design-shape', 'anatomy.ba.shape', vec, 'self') === 'guess' && assistClass('design-shape', 'anatomy.root/bar.shape', vec, 'self') === 'guess');
+  // the stacking alone taken for a box whose children cannot meet, in the reading and in the design the page was drawn
+  // from, at the base or a variant layer, is the complement on the self and second legs; a layout taken whole, a box that
+  // can overlap (a gap below 0, a gap token below 0, a child placed absolutely, in any variant, on either side), one a
+  // child draws past (a shadow, a stroke outside or centred, an outline, a turn, something placed absolutely below it),
+  // one the page drew meeting (`met`), a placed instance's, none read, no design given, or the browser leg's, are guesses
+  { const box = (o = {}) => ({ props: { on: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: o.root ?? 4, firstOnTop: true } }, a: { kind: 'container', parent: 'root', ...o.a }, b: { kind: 'container', parent: 'root', ...o.b }, ...o.more,
+      tip: { kind: 'instance', parent: 'root', component: 'Tip', layout: { direction: 'row', firstOnTop: true } } }, variants: [{ when: { on: true }, set: { 'root.layout': { direction: 'row', gap: o.gap ?? 4, firstOnTop: true }, ...o.set } }] });
+    const r = 'stack-like-design', f = 'anatomy.root.layout.firstOnTop', v = 'variants.0.set.root.layout.firstOnTop', D = { design: box(), met: [] };
+    const at = (o, ctx = D, path = f, leg = 'self') => assistClass(r, path, box(o), leg, ctx);
+    ok('classes: stack-like-design\'s stacking alone, for a box whose children cannot meet in the reading or the design, is the complement on the self and second legs, at the base and at a variant layer',
+      at({}) === 'complement' && at({}, D, v, 'second') === 'complement' && at({}, D, f, 'browser') === 'guess' && assistClass(r, f, box(), 'self') === 'guess' && assistClass(r, f, null, 'self', D) === 'guess');
+    ok('…a layout taken whole, a box that can overlap in any variant (a gap below 0, a child placed absolutely), a placed instance\'s, are guesses',
+      at({}, D, 'variants.0.set.root.layout') === 'guess' && at({ gap: -4 }, D, v) === 'guess' && at({ b: { position: 'absolute' } }) === 'guess'
+      && at({ set: { 'b.position': 'absolute' } }) === 'guess' && at({}, D, 'anatomy.tip.layout.firstOnTop') === 'guess');
+    ok('…and so where the design overlaps though the reading does not: to-code restacks by the design\'s',
+      at({}, { design: box({ gap: -4 }) }) === 'guess' && at({}, { design: box({ b: { position: 'absolute' } }) }) === 'guess' && at({}, { design: { ...box(), anatomy: { x: { kind: 'container' } } } }) === 'guess');
+    ok('…where a child draws past its own box (a shadow, a stroke outside or centred, set whole or by its field, an outline, a turn, something placed absolutely below it), on either side',
+      at({ a: { shadow: 'Shadow/raised' } }) === 'guess' && at({}, { design: box({ a: { shadow: { layers: [] } } }) }) === 'guess' && at({ a: { border: { color: 'B/x', width: 1, align: 'outside' } } }) === 'guess'
+      && at({ set: { 'a.border.align': 'center' } }) === 'guess' && at({ a: { outline: { width: 2 } } }) === 'guess' && at({ set: { 'b.rotation': 45 } }) === 'guess'
+      && at({ more: { dot: { kind: 'container', parent: 'a', position: 'absolute' } } }) === 'guess' && at({ a: { border: { color: 'B/x', width: 1 } }, more: { dot: { kind: 'container', parent: 'a' } } }) === 'complement');
+    ok('…where the page drew the box\'s children meeting (met), or its gap is a token the build gives below 0',
+      at({}, { ...D, met: ['root'] }) === 'guess' && at({}, { ...D, met: ['a'] }) === 'complement' && at({ root: 'space/negative-100' }, { ...D, design: box({ root: 'space/negative-100' }), belowZero: ['space/negative-100'] }) === 'guess'
+      && at({ root: 'space/negative-100' }, { ...D, design: box({ root: 'space/negative-100' }), belowZero: [] }) === 'complement');
+    // review of 2026-11-30: a reading that never said which boxes the page drew meeting is unknown, so a guess; on the
+    // second leg the page was drawn from the first reading, held as well as the official contract
+    ok('…where the reading never said which boxes met (no met), and where either design given as a list overlaps',
+      at({}, { design: box() }) === 'guess' && at({}, { ...D, design: [box(), box()] }, v, 'second') === 'complement'
+      && at({}, { ...D, design: [box({ gap: -4 }), box()] }, v, 'second') === 'guess' && at({}, { ...D, design: [box(), box({ b: { position: 'absolute' } })] }, v, 'second') === 'guess');
+    // (and where a box below a child spills into another child: a grandchild larger than its fixed-size unclipped parent,
+    // or a nested gap below 0; clipped, or fitting, it does not)
+    const kid = (o) => ({ kind: 'container', parent: 'a', ...o });
+    ok('…where a box below it can spill: a grandchild larger than its fixed-size unclipped parent, a nested gap below 0, a child of unknown size; not clipped or fitting',
+      at({ a: { width: 16, height: 16, layout: { direction: 'row', gap: 0 } }, more: { dot: kid({ width: 24, height: 8 }) } }) === 'guess'
+      && at({ a: { layout: { direction: 'row', gap: -4 } }, more: { x: kid({ width: 8, height: 8 }), y: kid({ width: 8, height: 8 }) } }) === 'guess'
+      && at({}, { ...D, design: box({ a: { width: 16, height: 16, layout: { direction: 'row', gap: 0 } }, more: { dot: kid({ width: 24, height: 8 }) } }) }) === 'guess'
+      && at({ a: { width: 16, height: 16, layout: { direction: 'row', gap: 0 } }, more: { dot: kid({ width: 'hug', height: 8 }) } }) === 'guess'
+      && at({ a: { width: 16, height: 16, layout: { direction: 'row', gap: 0, padding: { start: 4, end: 4 } } }, more: { x: kid({ width: 8, height: 8 }), y: kid({ width: 4, height: 8 }) } }) === 'guess'
+      && at({ a: { width: 16, height: 16, overflow: 'hidden', layout: { direction: 'row', gap: -4 } }, more: { dot: kid({ width: 24, height: 8 }) } }) === 'complement'
+      && at({ a: { width: 16, height: 16, layout: { direction: 'row', gap: 0, padding: { start: 4, end: 4 } } }, more: { x: kid({ width: 4, height: 8 }), y: kid({ width: 'fill', height: 16 }) } }) === 'complement');
+    // (a padding, gap or size bound to a token is its value, the most the build gives it across modes for what the box
+    // holds and the least for the box; a token with no known value can pass any; review of 2026-11-30)
+    const T = { ...D, tokens: { 'space/pad': [2, 6], 'space/gap': [0, 4], 'size/box': [12, 16], 'size/dot': [8, 10] } };
+    const tok = (pad, gap, w = 16, dw = 4) => at({ a: { width: w, height: 16, layout: { direction: 'row', gap, padding: { start: pad, end: pad } } }, more: { x: kid({ width: dw, height: 8 }), y: kid({ width: 4, height: 8 }) } }, T);
+    ok('…a padding, gap or size bound to a token passes by the value the build gives it across modes; one of no known value can pass any',
+      tok('space/pad', 0) === 'guess' && tok(0, 'space/gap', 10) === 'guess' && tok(0, 'space/unknown') === 'guess' && tok('space/unknown', 0) === 'guess'
+      && tok(0, 0, 'size/box', 'size/dot') === 'guess' && tok(0, 0, 'size/unknown') === 'guess'
+      && tok(0, 'space/gap') === 'complement' && tok(0, 0, 'size/box') === 'complement' && tok(0, 0, 16, 'size/dot') === 'complement' && tok(2, 0, 16, 'size/dot') === 'guess');
+    // (a box that fills its parent is shrunk by CSS below what it holds, so its room is unknown: a root 50 wide holding a
+    // fill box of 40 beside one of 20; a fill child, or a fill box holding nothing that takes room, still fits; review of
+    // 2026-11-30)
+    const fillBox = (w, kidW) => at({ a: { width: w, height: 8, layout: { direction: 'row', gap: 0 } }, b: { width: 20, height: 8 }, more: { x: kid({ width: kidW, height: 8 }) } });
+    ok('…where a box that fills its parent holds content of a size, its room unknown; a fill child, or nothing that takes room, fits',
+      fillBox('fill', 40) === 'guess' && fillBox('fill', 'fill') === 'complement' && fillBox(48, 40) === 'complement'); }
   const cl = classified({ 'design-room': ['anatomy.root.canvas.width', 'anatomy.root.width'], 'design-shape': ['anatomy.bar.kind', 'anatomy.bar.shape'] }, vec, 'self');
   ok('classified: the guesses stay assisted, the complement and input echoes set apart by rule',
     isDeepStrictEqual(cl, { assisted: { 'design-room': ['anatomy.root.width'], 'design-shape': ['anatomy.bar.kind'] }, complement: { 'design-shape': ['anatomy.bar.shape'] }, input: { 'design-room': ['anatomy.root.canvas.width'] } }));
@@ -1153,13 +1206,30 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && assistClass('one-paragraph-spacing', 'variants.0.set.label.paragraphSpacing', withSet(words({}), { 'label.paragraphSpacing': 8 }), 'self') === 'complement'
     && assistClass('one-paragraph-spacing', 'variants.0.add.label.listSpacing', { ...words({}), variants: [{ when: { tone: 'b' }, add: { label: { kind: 'text', parent: 'root', content: 'Hi', listSpacing: 8 } } }] }, 'second') === 'complement'
     && assistClass('one-paragraph-spacing', 'anatomy.label.paragraphSpacing', withSet(words({}), { 'label.content': 'a\nb' }), 'self') === 'guess' && assistClass('one-paragraph-spacing', 'anatomy.label.letterSpacing', words({}), 'self') === 'guess');
-  const draw = (c) => { const d = selfDrawn(c, { library: { [c.component]: c }, mains: () => null, settings: {} }); return [d.markup, d.sheet, JSON.stringify(d.mapping)]; };
+  // (the sheet as the browser takes it: a comment draws nothing, css.mjs's note of what CSS cannot say included; taken out
+  // by site.mjs withoutComments, which steps over strings)
+  const css = (x) => withoutComments(x).split('\n').filter((l) => l.trim()).join('\n');
+  const draw = (c) => { const d = selfDrawn(c, { library: { [c.component]: c }, mains: () => null, settings: {} }); return [d.markup, css(d.sheet), JSON.stringify(d.mapping)]; };
+  // (the sheet whole, its comments too, for a control a page draws only as a note: css.mjs's word on what CSS cannot say)
+  const raw = (c) => selfDrawn(c, { library: { [c.component]: c }, mains: () => null, settings: {} }).sheet;
   const { changedPaths } = await import('./from-code.mjs');
   const WITNESSES = {
     // a rectangle and a pathless vector draw the same page (and the control: an ellipse would not)
-    'design-shape shape': () => (isDeepStrictEqual(draw(rect), draw(vec)) && draw(rect)[1] !== draw(bar('ellipse'))[1] ? [rect, vec] : null),
+    'design-shape shape': () => (isDeepStrictEqual(draw(rect), draw(vec)) && draw(rect)[1] !== draw(bar('ellipse'))[1] ? [[rect, vec]] : null),
     // (2026-11-30) a one-paragraph text drawn with and without its spacing between paragraphs, the same page
-    ...Object.fromEntries(['paragraphSpacing', 'listSpacing'].map((f) => [`one-paragraph-spacing ${f}`, () => { const [a, b] = [words({ [f]: 8 }), words({})]; return isDeepStrictEqual(draw(a), draw(b)) && !isDeepStrictEqual(draw(words({ [f]: 8, content: 'a\nb' })), draw(words({ content: 'a\nb' }))) ? [a, b] : null; }])),
+    ...Object.fromEntries(['paragraphSpacing', 'listSpacing'].map((f) => [`one-paragraph-spacing ${f}`, () => { const [a, b] = [words({ [f]: 8 }), words({})]; return isDeepStrictEqual(draw(a), draw(b)) && raw(words({ [f]: 8, content: 'a\nb' })) !== raw(words({ content: 'a\nb' })) ? [[a, b]] : null; }])),
+    // a box whose children cannot overlap, stacked first on top or not, two children or (a variant taking one away) one,
+    // draws the same page, and so where only a variant layer stacks it (and the control: the same box with a gap below 0,
+    // or a child placed absolutely, restacks)
+    'stack-like-design layout.firstOnTop': () => {
+      const lay = (top, gap) => ({ direction: 'column', gap, ...(top && { firstOnTop: true }) });
+      const pile = (top, gap = 4, abs = false, inLayer = null) => ({ contract: 1, component: 'Pile', folder: 'pile', props: { label: { type: 'boolean', default: true }, dense: { type: 'boolean', default: false } },
+        anatomy: { root: { kind: 'container', layout: lay(inLayer == null && top, gap) }, a: { kind: 'container', parent: 'root', order: 0, width: 8, height: 8, background: 'Bg/x' },
+          b: { kind: 'container', parent: 'root', order: 1, width: 8, height: 8, background: 'Bg/y', ...(abs && { position: 'absolute' }) } },
+        variants: [{ when: { label: false }, remove: ['a'] }, ...(inLayer != null ? [{ when: { dense: true }, set: { 'root.layout': lay(inLayer, 2) } }] : [])] });
+      const pairs = [[pile(true), pile(false)], [pile(false, 4, false, true), pile(false, 4, false, false)]];
+      return pairs.every(([x, y]) => isDeepStrictEqual(draw(x), draw(y))) && draw(pile(true, -4))[1] !== draw(pile(false, -4))[1] && draw(pile(true, 4, true))[1] !== draw(pile(false, 4, true))[1] ? pairs : null;
+    },
   };
   // (a line, Figma's LINE, draws the same sheet, element and React markup as the box with no shape: the line's own
   // witness, under the same entry, as asShape names a rectangle a line where the design draws one)
@@ -1171,8 +1241,9 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       moved.length > 0 && moved.every((p) => p.split('.').at(-1) === 'shape') && isDeepStrictEqual(draw(line), draw(none)) && react(line) === react(none)
       && assistClass('design-shape', 'anatomy.bar.shape', line, 'self') === 'complement' && assistClass('design-shape', 'anatomy.bar.shape', rule('rectangle'), 'self') === 'guess'); }
   for (const e of COMPLEMENT) {
-    const w = WITNESSES[`${e.rule} ${e.field}`], pair = typeof w === 'function' ? w() : null, moved = pair ? changedPaths(pair[0], pair[1]) : [];
-    ok(`complement ${e.rule} ${e.field}: its witness exists, passes, and varies only that field`, !!pair && moved.length > 0 && moved.every((p) => p.split('.').at(-1) === e.field) && isDeepStrictEqual(draw(pair[0]), draw(pair[1])));
+    // (each of its pairs)
+    const w = WITNESSES[`${e.rule} ${e.field}`], pairs = (typeof w === 'function' ? w() : null) || [];
+    ok(`complement ${e.rule} ${e.field}: its witness exists, passes, and each pair varies only that field`, pairs.length > 0 && pairs.every((pair) => { const moved = changedPaths(pair[0], pair[1]); return moved.length > 0 && moved.every((p) => p === e.field || p.endsWith(`.${e.field}`)) && isDeepStrictEqual(draw(pair[0]), draw(pair[1])); }));
   }
   // (and why an empty frame with no layout and no clip is no complement: the toolkit's markup carries it, a div where a
   // drawing is an aria-hidden span, so the self leg reads it from the page; its sheet and mapping are the rectangle's)

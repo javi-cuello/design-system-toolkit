@@ -168,6 +168,11 @@ export function selfSiteFiles(library, folder, { tokensCss = '', settingsOf = ()
   return siteFiles(library, { tokensCss: reachedTokens(tokensCss, Object.values(bare).join('\n')), settingsOf, only, faces });
 }
 
+/* A sheet's text with its comments taken out (a space each), a Sass line comment too where `sass`, in one pass that steps
+   over strings and url()s, so a comment's marks inside one are kept. */
+export function withoutComments(text, sass = false) {
+  return text.replace(new RegExp(String.raw`"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|url\(\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^)]*)\s*\)|\/\*[\s\S]*?\*\/${sass ? '|\\/\\/[^\\n]*' : ''}`, 'gi'), (m) => (m.startsWith('/*') ? ' ' : m.startsWith('//') ? '' : m));
+}
 /* The project's own faces, served to the page from the project and never from the machine (code-standard 35): every
    @font-face rule in its stylesheets (snapshot.config.json's paths.stylesheets, where the docs site takes them too),
    each url() read from beside its sheet (a root-relative one from `publicDir`, paths.public) and served under fonts/ by
@@ -179,9 +184,7 @@ export function projectFaces(stylesheets = [], { root = null, publicDir = null }
   const files = {};
   let css = '';
   for (const sheet of stylesheets) {
-    // (comments, a Sass line comment too, taken out in one pass that steps over strings and url()s)
-    const sass = /\.s[ac]ss$/i.test(sheet);
-    const text = fs.readFileSync(sheet, 'utf8').replace(new RegExp(String.raw`"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|url\(\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^)]*)\s*\)|\/\*[\s\S]*?\*\/${sass ? '|\\/\\/[^\\n]*' : ''}`, 'gi'), (m) => (m.startsWith('/*') ? ' ' : m.startsWith('//') ? '' : m));
+    const text = withoutComments(fs.readFileSync(sheet, 'utf8'), /\.s[ac]ss$/i.test(sheet));
     const rules = [...text.matchAll(/@font-face\s*\{[^}]*\}/g)].map(([r]) => r);
     if (!rules.length && /@(import|use|forward)\b/.test(text)) throw new Error(`${sheet}: holds no @font-face of its own and imports another sheet, which is not followed: list the sheet that holds the faces in paths.stylesheets`);
     for (const rule of rules) {

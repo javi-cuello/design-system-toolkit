@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches } from './layers.mjs';
 import { parseColour } from '../parity/values.mjs';
-import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, negative, sameAsRead } from './rules.mjs';
+import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, belowZero, sameAsRead } from './rules.mjs';
 import { variantValues } from '../shared/names.js';
 import { turnedParts } from './to-code.mjs';
 import { geometry } from './geometry.mjs';
@@ -471,8 +471,11 @@ export function inWordsOf(library, drawn) {
 // stroke's, an outline's offset or a shadow's width (roundTrip holds such a number a browser read to its two decimals: sameAsRead)
 const PX_FIELD = /(^|\.)(radius|topLeft|topRight|bottomRight|bottomLeft|width|height|minWidth|maxWidth|minHeight|maxHeight|gap|crossGap|offset|top|end|bottom|start|x|y|blur|spread|weight)$/;
 
-export function roundTrip(library, drawn, { limit = Infinity, mains = null, layoutUnit = false, pointerFrom = null, whens = false, opened = null } = {}) {
+export function roundTrip(library, drawn, { limit = Infinity, mains = null, layoutUnit = false, pointerFrom = null, whens = false, opened = null, belowZero: below = undefined } = {}) {
   const design = library.code?.from !== 'code';
+  // (the gap tokens below 0, rules.mjs belowZero: as given, else the settings the library or the contract the pointer
+  // states come from carries; a reading parsed from JSON, the second leg's library, carries none)
+  const belowNames = below ?? ([library, pointerFrom].map((x) => x && x[Symbol.for('toolkit.librarySettings')]).find(Boolean) || {}).belowZero;
   library = figmaSide(library); drawn = figmaSide(drawn);
   const rows = new Map();
   let adds = 0; // every row added, a repeat too (diff reads it to tell whether a component differed)
@@ -679,7 +682,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       const A2 = loose.length || open.length ? ownInPlaced(theirsIn, A, mains, here) : A;
       // (each side's layers inside a placed instance at their component's own modes, said as the walk says them: none)
       const a = same(ownModes(A2, mains)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole), mains)), a, layoutUnit);
-      if (layoutUnit) lone(a, b);
+      if (layoutUnit) lone(a, b, belowNames);
       return [unswapped(pinned(ranked(a, b), b, design), b), unswapped(pinned(ranked(b, a), a), a)];
     };
     diff(...sidesOf(A, listedWholeAt[i]), '');
@@ -704,15 +707,15 @@ function spread(x) {
    second child's pull back (rules.mjs), which has no child to say it on: no value of either side there. Both sides at
    once, as the other reads it back as no pull (0); only against a reading from code (`layoutUnit`), as Figma stores
    such a gap. Tested by test-to-figma.mjs. */
-function lone(a, b) {
+function lone(a, b, names) {
   const flow = (x) => { const n = {}; for (const e of Object.values(x)) if (e && e.parent && !(e.position === 'absolute' || e.absolute || e.placeUnrecorded)) n[e.parent] = (n[e.parent] || 0) + 1; return n; };
   const fa = flow(a), fb = flow(b);
   for (const [id, e] of Object.entries(a)) {
     // (not a slot, whose callers put more children in at run time, nor a placed component, whose children its component
     // draws and this contract lists only where overridden; and only where the code's side says no gap of its own)
-    if (!(e && e.layout && e.kind !== 'slot' && e.kind !== 'instance' && negative(e.layout.gap) && (fa[id] || 0) < 2 && (fb[id] || 0) < 2)) continue;
+    if (!(e && e.layout && e.kind !== 'slot' && e.kind !== 'instance' && e.layout.gap != null && belowZero(e.layout.gap, names) && (fa[id] || 0) < 2 && (fb[id] || 0) < 2)) continue;
     const g = b[id] && b[id].layout && b[id].layout.gap;
-    if (g != null && g !== 0 && !negative(g)) continue;
+    if (g != null && g !== 0 && !belowZero(g, names)) continue;
     for (const x of [a, b]) if (x[id] && x[id].layout && 'gap' in x[id].layout) { const { gap: _, ...l } = x[id].layout; x[id] = { ...x[id], layout: l }; }
   }
 }

@@ -212,6 +212,33 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
   ok('an overlapping group stacked first on top says it by z-index, the first highest; last on top, or apart, says none',
     /z-index: 3;/.test(rule(top, '.ds-pile > .ds-pile__a')) && /z-index: 1;/.test(rule(top, '.ds-pile > .ds-pile__c')) && /isolation: isolate/.test(rule(top, '.ds-pile')) && !/firstOnTop/.test(top)
     && !/z-index/.test(css(-4, false)) && !/z-index/.test(css(4, true)));
+  // 2026-11-30: a gap bound to a token is read by its value, the token build's (settings belowZero), never by its name:
+  // one below 0 restacks the group as a number would, its name saying no number (space/negative-100); one the build does
+  // not give below 0 does not; and derive's overlaps reads it the same way, by the names given or the contract's library's
+  { const neg = 'space/negative-100', own = { ...HOUSE, belowZero: [neg] }, tok = toCss(pile(neg, true), 'pile', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: own });
+    const { overlaps } = createRequire(import.meta.url)('./derive.cjs');
+    ok('a gap token the token build gives below 0 restacks the group by its value, its name saying none; not one it does not, nor by default',
+      /z-index: 3;/.test(rule(tok, '.ds-pile > .ds-pile__a')) && !/z-index/.test(toCss(pile(neg, true), 'pile', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: { ...HOUSE, belowZero: [] } }))
+      && overlaps({}, 'root', pile(neg, true), [neg]) && !overlaps({}, 'root', pile(neg, true), []) && !overlaps({}, 'root', pile(neg, true)), tok);
+    // (and the sheet says that gap as a number below 0 is said: no gap line, which CSS drops as invalid, but each child
+    // after the first pulling back by it, the first by 0; review of 2026-11-30)
+    const sheet = (names) => toCss(pile(neg, false), 'pile', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: { ...HOUSE, belowZero: names } });
+    const pulled = sheet([neg]), spaced = sheet([]);
+    ok('a gap token the token build gives below 0 is said by pull-backs, never a gap line; one it does not by a gap line',
+      !/\bgap:/.test(rule(pulled, '.ds-pile')) && /margin-inline-start: var\(--space-negative-100\)/.test(rule(pulled, '.ds-pile > .ds-pile__b')) && /margin-inline-start: 0;/.test(rule(pulled, '.ds-pile > .ds-pile__a'))
+      && /\bgap: var\(--space-negative-100\)/.test(rule(spaced, '.ds-pile')) && !/margin-inline-start/.test(spaced), pulled);
+    // (and from the settings handed in alone, never a module's state: the CLI's self-check reads the rules outside the
+    // token-name wrapper, so they are the same in it and out; review of 2026-11-30)
+    { const { withTokenNames } = await import('./to-code.mjs'), own2 = { ...HOUSE, belowZero: [neg], prefixedTokens: [] }, c2 = pile(neg, false);
+      const flat = (r) => JSON.stringify(r, (k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
+      const out = flat(rulesOf(c2, undefined, own2)), inside = flat(withTokenNames(c2, own2, () => rulesOf(c2, undefined, own2)).out);
+      ok('rulesOf gives the same rules inside the token-name wrapper and outside it, a gap token below 0 as pull-backs either way',
+        out === inside && !/"gap"/.test(out) && /margin-inline-start/.test(out), out.slice(0, 400)); }
+    const { belowZeroOf, tokenRangeOf } = createRequire(import.meta.url)('../snapshot/projects.cjs');
+    ok('tokenRangeOf: each number token\'s least and most across modes, a colour never',
+      JSON.stringify(tokenRangeOf({ collections: { a: { values: { light: { 'space/100': 8, 'c/x': '#000' }, dense: { 'space/100': 4 } } }, b: { values: { one: { 'size/x': -2 } } } } })) === JSON.stringify({ 'space/100': [4, 8], 'size/x': [-2, -2] }));
+    ok('the settings\' belowZero: the number tokens a snapshot gives below 0 in some mode, by name, a colour or a positive one never',
+      JSON.stringify(belowZeroOf({ collections: { a: { values: { light: { [neg]: -4, 'space/100': 8, 'c/x': '#000' }, dense: { 'space/050': -2, 'space/100': 4 } } } } })) === JSON.stringify(['space/050', neg])); }
   // (a variant that sets only the gap, by a dotted path, makes the group overlap there: said so too)
   const tight = { ...pile(4, true), props: { tight: { type: 'boolean', default: false, figma: 'Tight' } }, variants: [{ when: { tight: true }, set: { 'root.layout.gap': -4 } }] };
   ok('a gap a variant sets below 0 by a dotted path restacks the group as a whole layout would', /z-index: 3;/.test(toCss(tight, 'pile', { naming: { kind: 'class', prefix: 'ds-', part: '__' } })));

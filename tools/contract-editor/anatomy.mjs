@@ -331,6 +331,8 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
   // the sketch's values: a token by its first mode's value (its dark one on a dark page), a number in px, a text style
   // by its fields resolved; the translation itself is the contract's one (component-contract/css.mjs), as to-code's is
   const names = {
+    // (and the lengths below 0 in either scheme, rules.mjs belowZero: a gap bound to one is no CSS gap, by its value)
+    belowZero: (tokens.lengths || []).filter((t) => t.value < 0 || t.dark < 0).map((t) => t.name),
     token: (name) => value('colours', name) ?? value('shadows', name) ?? px(name),
     number: (n) => `${+n.toFixed(4)}px`,
     textStyle: (name) => {

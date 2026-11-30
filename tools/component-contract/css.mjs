@@ -22,7 +22,7 @@
 
 const SIDES = ['top', 'end', 'bottom', 'start'];
 import { shadowOrder } from '../parity/values.mjs';
-import { alignToCss, centreOffset, share, negative, pullProp, fillCss, gradientCss, rawColour as raw, smoothingToCss, pathsToCss, pathsToMask, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { alignToCss, centreOffset, share, belowZero, pullProp, fillCss, gradientCss, rawColour as raw, smoothingToCss, pathsToCss, pathsToMask, blendToCss, typeOfValue, familyToCss, looksLikeValue, spacingToCss, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign',
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
@@ -53,6 +53,8 @@ export const shareable = (whole, offset, own) => typeof whole === 'number' && wh
 
 export function declarations(e, { root = false, holds = false, row = true, wrap = false, anchors = false, box = null, pull = null, words = null } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
+  // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
+  const below = names && names.belowZero;
   if (names && names.at && e && e.collections) names = names.at(e.collections);
   const decls = [], unread = [];
   const put = (prop, value, note) => { if (value !== undefined && value !== null && !/\bundefined\b/.test(String(value))) decls.push(note ? [prop, value, note] : [prop, value]); };
@@ -71,7 +73,7 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
     if (l.wrap) put('flex-wrap', 'wrap');
     // spaced between, Figma sets the gap aside (its auto spacing); CSS would add it to the space
     // a gap below 0 CSS cannot say: each child after the first pulls back by it (`pull`, rules.mjs)
-    if (l.gap !== undefined && l.align !== 'space-between' && !negative(l.gap)) put('gap', len(l.gap), literal(l.gap));
+    if (l.gap !== undefined && l.align !== 'space-between' && !belowZero(l.gap, below)) put('gap', len(l.gap), literal(l.gap));
     if (l.crossGap !== undefined) put(l.direction === 'column' ? 'column-gap' : 'row-gap', len(l.crossGap), literal(l.crossGap));
     const pad = l.padding || {};
     if (SIDES.some((s) => pad[s] !== undefined)) {

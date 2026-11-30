@@ -2027,6 +2027,38 @@ export function stackLikeDesign(code, design, value, mains = null) {
   return code;
 }
 
+/* The boxes a reading held with children the page drew meeting (`overlap`, at its base, in a variant's addition, or set
+   by a variant), sorted: kept beside the reading as `met` once the field is taken out, for eval.mjs's complement, which
+   holds none of them. Tested by test-from-code.mjs. */
+export function metOf(c) {
+  const vs = c.variants || [];
+  return [...new Set([...Object.entries(c.anatomy || {}), ...vs.flatMap((v) => Object.entries(v.add || {}))].filter(([, e]) => e && e.overlap).map(([id]) => id)
+    .concat(vs.flatMap((v) => Object.entries(v.set || {}).filter(([k, x]) => k.endsWith('.overlap') && x).map(([k]) => k.slice(0, -'.overlap'.length)))))].sort();
+}
+
+/* The paths stackLikeDesign changed in a reading, `was` before and `now` after, said as finely as the change is: a layer
+   it adds (`variants.<n>`) by each layout it sets (`variants.<n>.set.<id>.layout`), and a layout it sets whole where it
+   is the code's own there but for its stacking, by that one field (`….layout.firstOnTop`), so eval.mjs's complement can
+   tell the stacking it took from a layout it took. Tested by test-from-code.mjs. */
+export function stackPaths(was, now) {
+  const D = variantDefaults(was), out = [];
+  const plain = (l) => JSON.stringify(Object.entries(l || {}).filter(([k]) => k !== 'firstOnTop').sort(([x], [y]) => (x < y ? -1 : 1)));
+  // (a layout set at a layer: the field alone where the code draws that layout there but for its stacking)
+  const said = (at, layer, k) => { const had = expand(was, { ...D, ...(layer.when || {}) })[k.slice(0, -'.layout'.length)];
+    return had && had.layout && plain(had.layout) === plain(layer.set[k]) ? `${at}.firstOnTop` : at; };
+  for (const at of changedPaths(was, now)) {
+    const added = /^variants\.(\d+)$/.exec(at), layer = added && !(was.variants || [])[+added[1]] && now.variants[+added[1]];
+    // (a layer it adds holding layouts alone: each layout it sets)
+    if (layer && Object.keys(layer).every((k) => k === 'when' || k === 'set') && Object.keys(layer.set || {}).length && Object.keys(layer.set).every((k) => k.endsWith('.layout'))) {
+      for (const k of Object.keys(layer.set)) out.push(said(`${at}.set.${k}`, layer, k));
+      continue;
+    }
+    const set = /^variants\.(\d+)\.set\.(.+\.layout)$/.exec(at);
+    out.push(set ? said(at, now.variants[+set[1]], set[2]) : at);
+  }
+  return out;
+}
+
 /* What a render changes against the default one, as a variant layer's set/add/remove. A field the default has and
    this render lacks (a tertiary button's fill and shadow) is set to null: left undefined, JSON dropped it and the
    drawing kept the default's. */
@@ -4862,9 +4894,8 @@ async function main() {
       }
       });
       // stacking first on top, as the design does, at each combination, where the children cannot overlap
-      A.take('stack-like-design', fromCode, () => {
-      stackLikeDesign(fromCode, figmaContract, L.value, mainOf);
-      });
+      // (tagged by stackPaths: a layout the code draws but for its stacking, by that one field)
+      { const was = JSON.parse(JSON.stringify(fromCode)); stackLikeDesign(fromCode, figmaContract, L.value, mainOf); A.add('stack-like-design', ...stackPaths(was, JSON.parse(JSON.stringify(fromCode)))); }
       // an opacity the code writes raw (0.5 when disabled) takes the design's opacity token that holds it, where exactly
       // one the design uses does (its tokens hold percentages: 50 is 0.5, never 0.5%)
       const opacities = new Set();
@@ -4936,7 +4967,9 @@ async function main() {
     // a variant's change of it, none)
     for (const e of [...Object.values(fromCode.anatomy), ...fromCode.variants.flatMap((v) => Object.values(v.add || {}))]) if (e) delete e.iconSize;
     for (const v of fromCode.variants) for (const k of Object.keys(v.set || {})) if (k.endsWith('.iconSize')) delete v.set[k];
-    // (whether a box's children were drawn overlapping is stackLikeDesign's to read, no field of the drawing)
+    // (whether a box's children were drawn overlapping is stackLikeDesign's to read, no field of the drawing; the boxes it
+    // held so at any combination kept beside the reading, `met`, for eval.mjs's complement, which holds none of them)
+    const met = metOf(fromCode);
     for (const e of [...Object.values(fromCode.anatomy), ...fromCode.variants.flatMap((v) => Object.values(v.add || {}))]) if (e) delete e.overlap;
     for (const v of fromCode.variants) for (const k of Object.keys(v.set || {})) if (k.endsWith('.overlap')) delete v.set[k];
     // in the house's Figma conventions; its props against Figma's as the code audit judges them (one comparison, compareProps)
@@ -4983,7 +5016,7 @@ async function main() {
       unread: 0, selfCheck: bad.length ? { notRebuilt: bad } : heldOut ? `every render rebuilt, ${heldOut} combination(s) of four props or more among them, each read: ${heldOut - fourLayers} rebuilt by the layers, ${fourLayers} kept as layers of their own, each from one read` : 'every render rebuilt, but fewer than four props vary: nothing was left unread to check the layers against',
       ...(notes.length && { notes }), ties, compare, propsCompare, structure, renamed: shaped.renamed,
       // (every field taken from the design, by rule: eval.mjs counts a component holding one the same only as assisted)
-      assisted: A.out(), declared: [...declared].sort(), contract: fromCode, asFigma: shaped.contract,
+      assisted: A.out(), declared: [...declared].sort(), met, contract: fromCode, asFigma: shaped.contract,
       // (a compared library's joins as read, the person's exceptions among them; each design prop no join reached, listed and
       // never guessed; and every design value not rendered, by prop: eval.mjs leaves those combinations uncounted)
       ...(figmaContract && !L.governed && joinsOf(figmaContract, (side.map || {}).props, fromCode, L.m || {})), ...(L.built && { built: L.built }) };

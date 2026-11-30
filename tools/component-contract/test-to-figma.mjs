@@ -283,6 +283,14 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     const box = (w) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, mark: { kind: 'graphic', parent: 'root', width: w, height: 7.23 } }, variants: [] });
     const m = (a, b, o = { layoutUnit: true }) => roundTrip(box(a), box(b), o).rows.length;
     ok('a size within a browser\'s layout unit of the design\'s is the same size where a browser read it; one further is not, nor between Figma\'s own', m(8.65, 8.64) === 0 && m(8.65, 8.62) === 1 && m(8.65, 8.64, {}) === 1 && m('hug', 8.64) === 1);
+    // (review of 2026-11-30: a gap below 0 on a box with one child in the flow draws nothing, a token's by its value; the
+    // second leg's library is a reading parsed from JSON, which carries no settings: the names given, or the pointer
+    // states' contract's, say it)
+    { const one = (gap) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', ...(gap !== undefined && { gap }) } }, a: { kind: 'graphic', parent: 'root', width: 8, height: 8 } }, variants: [] });
+      const rows = (o) => roundTrip(JSON.parse(JSON.stringify(one('space/neg'))), one(undefined), { layoutUnit: true, ...o }).rows.filter((r) => /gap/.test(r.at)).length;
+      const from = Object.assign(one(), { [Symbol.for('toolkit.librarySettings')]: { belowZero: ['space/neg'] } });
+      ok('a lone gap token below 0 on a plain-JSON library is no row by the names given or the pointer states\' contract\'s; unknown, it is one',
+        rows({ belowZero: ['space/neg'] }) === 0 && rows({ pointerFrom: from }) === 0 && rows({}) === 1); }
     // 2026-11-26: whether a nested instance is exposed is the Figma component's API, which no drawing or reading holds
     const sw = (x) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, sw: { kind: 'instance', parent: 'root', component: 'Switch', ...x } }, variants: [] });
     ok('an exposed nested instance is never a row against a side that does not say it', roundTrip(sw({ exposed: true }), sw({})).rows.length === 0 && roundTrip(sw({ exposed: true }), sw({}), { layoutUnit: true }).rows.length === 0);
