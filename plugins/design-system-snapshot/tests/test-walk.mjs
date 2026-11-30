@@ -657,6 +657,19 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const [f, h, s] = [await walk(filled, 0), await walk(hid, 0), await walk(clearStroke, 0)];
   ok("a fill that paints nothing, or a hidden one, records neither the fill nor its binding's collection; a clear stroke records both",
     !("fills" in f) && !("collections" in f) && !("fills" in h) && !("collections" in h) && s.strokes[0] === "transparent" && JSON.stringify(s.collections) === JSON.stringify({ transparent: "Shades 2" }), JSON.stringify([f.collections, h.collections, s.collections]));
+  // …and likewise an effect: a hidden one, or one under an effect style (whose layers are not recorded), names no
+  // collection; a visible one recorded by its values does. A text's range fills are its fills: a clear one names none
+  const shadow = (visible) => ({ type: "DROP_SHADOW", visible, color: { r: 0, g: 0, b: 0, a: 1 }, offset: { x: 0, y: 1 }, radius: 2, spread: 0, blendMode: "NORMAL", boundVariables: { color: alias("v:b") } });
+  const fx = (visible, style) => ({ ...layer, strokes: [], effects: [shadow(visible)], ...(style && { effectStyleId: "S:1" }), boundVariables: { ...layer.boundVariables, effects: [alias("v:b")] } });
+  const wasStyle = figma.getStyleByIdAsync;
+  figma.getStyleByIdAsync = async (id) => (id === "S:1" ? { id, name: "Elevation/1", type: "EFFECT" } : wasStyle ? wasStyle(id) : null);
+  const [hiddenFx, styledFx, shownFx] = [await walk(fx(false), 0), await walk(fx(true, true), 0), await walk(fx(true), 0)];
+  figma.getStyleByIdAsync = wasStyle;
+  const ranged = { ...layer, strokes: [], fills: [clearFill], boundVariables: { ...layer.boundVariables, textRangeFills: [alias("v:t")] } };
+  const r = await walk(ranged, 0);
+  ok("…an effect hidden or under a style names no collection, a visible one recorded by its values does; a clear text range fill names none",
+    !("collections" in hiddenFx) && !("collections" in styledFx) && JSON.stringify(shownFx.collections) === JSON.stringify({ "Pill Edge": "Shades 2" }) && !("collections" in r),
+    JSON.stringify([hiddenFx.collections, styledFx.collections, shownFx.collections, r.collections]));
   Object.assign(figma.variables, was);
   freshLookups();
 }

@@ -215,13 +215,17 @@ async function bindingCollections(n) {
   }
   // (a paint's binding only where the walk records the paint, as paintNames keeps it: a fill that paints nothing, a
   // Transparent token's, records no fill, so its collection is not recorded either; a stroke, kept whatever it paints,
-  // is; a list Figma gives as mixed (a text's ranges) is taken as bound)
-  const { fills, strokes, ...own } = (n.boundVariables || {});
-  const ids = aliasesOn({ boundVariables: own, effects: n.effects }, new Set());
-  for (const [kind, all, listed] of [['fills', false, fills], ['strokes', true, strokes]]) {
+  // is; a list Figma gives as mixed (a text's ranges, `textRangeFills`) is taken as bound, and a text's range fills
+  // are its fills where those are one list)
+  const { fills, strokes, effects, textRangeFills, ...own } = (n.boundVariables || {});
+  const ids = aliasesOn({ boundVariables: own }, new Set());
+  for (const [kind, all, listed] of [['fills', false, [fills, textRangeFills]], ['strokes', true, [strokes]]]) {
     if (!Array.isArray(n[kind])) { aliasesOn({ boundVariables: listed }, ids); continue; }
     for (const p of n[kind]) { const k = await paintKept(p, all); if (k.kept && k.bound) ids.add(k.bound.id); }
   }
+  // (an effect's only where its values are recorded, effectLayers': a visible one, with no effect style, whose own
+  // layers the walk leaves unrecorded)
+  if (!('effectStyleId' in n && n.effectStyleId) && Array.isArray(n.effects)) aliasesOn({ effects: n.effects.filter((x) => x.visible !== false) }, ids);
   /** @type {Record<string, any>} */ const o = {};
   for (const id of ids) {
     const v = await variable(id), c = v && sharedNames.has(nameKey(v.name)) && await collectionOf(v.variableCollectionId);
