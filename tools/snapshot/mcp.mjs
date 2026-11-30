@@ -516,9 +516,12 @@ async function main(argv) {
    eval.mjs --draw starts one, the bridge only, on a free port of the plugin's range), the file then waited for, a minute,
    to connect to it (files(svc) → the file keys connected). Resolves { svc, stop } (stop ends a started one, a no-op
    otherwise); throws with what to do, having stopped what it started. */
-export async function serviceForRun({ find, start, files, fileKey, say = () => {}, wait = 60000, poll = 1000, now = () => Date.now(), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
+export async function serviceForRun({ find, connected = async () => null, start, files, fileKey, say = () => {}, wait = 60000, poll = 1000, now = () => Date.now(), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
   const found = find();
   if (found) return { svc: found, stop: async () => {} };
+  // else a running one the file is already connected to (connectedService), before one the plugin would not dial
+  const near = await connected();
+  if (near) return { svc: near, stop: async () => {} };
   let started;
   try { started = await start(); } catch (e) { throw new Error(`no docs service for the library, and none could be started for the run: ${e.message}`); }
   const svc = { port: started.port, data: started.data };
@@ -542,13 +545,13 @@ async function bridge(name, flag) {
   if (!token) { console.error('no Figma token: bin/set-key figma'); process.exit(2); }
   const where = contract.layout(null, contract.labelOf(project.home));
   if (where.error) { console.error(where.error); process.exit(2); }
-  const { serviceFor, figmaExec, statusOf, running } = await import('../figma-audit/services.mjs');
+  const { serviceFor, figmaExec, statusOf, running, connectedService } = await import('../figma-audit/services.mjs');
   // no docs service for the library: one started for this run alone (serviceForRun)
   const log = path.join((await import('node:os')).tmpdir(), `bridge-service-${process.pid}.log`);
   let svc, stopStarted;
   try {
     ({ svc, stop: stopStarted } = await serviceForRun({
-      find: () => serviceFor(where.audit), fileKey,
+      find: () => serviceFor(where.audit), connected: () => connectedService([fileKey]), fileKey,
       start: async () => { const { startService, claimedPorts } = await import('../component-contract/eval.mjs'); return startService({ log, claimed: claimedPorts(contract, running), sweepList: running }); },
       files: async (s) => ((await statusOf(s)).files || []).map((f) => f.fileKey),
       say: (port) => console.error(`${name}: no docs service for ${where.audit}: one started for this run on port ${port}, waiting for the file to connect (run the Desktop Bridge plugin in it; its log: ${log})`),

@@ -255,5 +255,22 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   err = null;
   try { await serviceForRun({ find: () => null, start: async () => { throw new Error('no free port'); }, files: async () => [], fileKey: 'K' }); } catch (e) { err = e; }
   ok('…a service that cannot start: said, nothing to stop', err && /none could be started for the run: no free port/.test(err.message));
+  f = fake(); const near = { port: 9225, data: '/other/audit' };
+  r = await serviceForRun({ find: () => null, connected: async () => near, start: f.start, files: async () => [], fileKey: 'K' });
+  ok('…none of its own but one the file is connected to: that one, nothing started (the plugin never dials a new one)', r.svc === near && f.ev.length === 0);
+}
+{ // connectedService: a running service of this checkout every file is connected to, never a run's own
+  const { connectedService } = await import('../figma-audit/services.mjs');
+  const SERVER = new URL('../figma-audit/server.mjs', import.meta.url).pathname;
+  const list = () => [
+    { port: 1, data: '/a', server: SERVER, transient: true },
+    { port: 2, data: '/b', server: '/elsewhere/server.mjs' },
+    { port: 3, data: '/c', server: SERVER },
+    { port: 4, data: '/d', server: SERVER },
+  ];
+  const files = { 1: ['K', 'L'], 2: ['K', 'L'], 3: ['K'], 4: ['K', 'L'] };
+  const status = async (s) => ({ files: files[s.port].map((fileKey) => ({ fileKey })) });
+  ok('connectedService: the first of this checkout\'s services holding every file, never a transient one or another checkout\'s', (await connectedService(['K', 'L'], { list, status })).port === 4);
+  ok('…none holding them all: null', (await connectedService(['K', 'Z'], { list, status })) === null);
 }
 console.log(`${n} passed`);

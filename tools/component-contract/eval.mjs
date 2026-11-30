@@ -1578,7 +1578,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const { running } = await import('../figma-audit/services.mjs');
     const step = asyncStepRunner(fd);
     exitOnSignals(step);
-    process.exit(await drawAll(t.targets, { start: () => startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }), files: async (port) => ((await statusOf({ port })).files || []).map((f) => f.fileKey), run: step, say, extra: keep ? ['--keep-unchanged'] : [] }));
+    // a running service every scratch file is already connected to is used as it is (connectedService): the plugin never
+    // dials one started after it
+    const { connectedService } = await import('../figma-audit/services.mjs');
+    process.exit(await drawAll(t.targets, { start: async () => { const near = await connectedService(t.targets.map((x) => x.scratch)); return near ? { port: near.port, stop: async () => {} } : startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }); }, files: async (port) => ((await statusOf({ port })).files || []).map((f) => f.fileKey), run: step, say, extra: keep ? ['--keep-unchanged'] : [] }));
   }
   if (all) {
     // no lock here: each measuring leg is its own eval.mjs, which takes it, so it is let go between steps

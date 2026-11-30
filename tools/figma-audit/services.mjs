@@ -104,6 +104,18 @@ export function drawServiceFor(auditDir, { env = process.env, list = running } =
   return on.find((x) => x.server && samePath(x.server, SERVER)) || on[0] || null;
 }
 
+/* A running service of this checkout every one of these files is connected to, or null: the Desktop Bridge plugin dials
+   the services running when it starts and never one started after it (2026-11-30: three files connected to every
+   running service, none to the one a run started), and /exec routes a call by its file, so a service serving another
+   folder reaches them. A run's own (--transient) is never borrowed. */
+export async function connectedService(fileKeys, { list = running, status = statusOf } = {}) {
+  for (const s of list().filter((x) => x.port && x.data && !x.transient && x.server && samePath(x.server, SERVER))) {
+    let have = []; try { have = ((await status(s)).files || []).map((f) => f.fileKey); } catch { continue; }
+    if (fileKeys.every((k) => have.includes(k))) return s;
+  }
+  return null;
+}
+
 /* A route of a service called with JSON (GET without a body): its answer, or the `error` it carries thrown, with the
    `hint` beside it on the same line (a file to reopen), since a caller prints the message and nothing else. */
 // node:http, not fetch: fetch gives up on an answer after five minutes (undici's headersTimeout), and a drawing or an
