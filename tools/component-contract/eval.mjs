@@ -59,7 +59,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
-import { roundTrip, drawSettings, restKey, unansweredOf, drawingKey, storeContext, heldInStore, unpackWalked } from './to-figma.mjs';
+import { roundTrip, drawSettings, restKey, unansweredOf, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
@@ -700,7 +700,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '9a803d4374327ac3a0d950374eaf9a36f998face' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered].map(String) });
@@ -839,13 +839,14 @@ export function measure(where, only = [], now = {}, { legs: asked = null } = {})
   // (what the Figma leg's compare reads of the store, read once and only where a reading kept its walked drawing)
   let figmaCtx = null;
   // (and a walked drawing's compare kept between reports, under all it reads: the drawing, its contract, every
-  // contract (the mains), the stored snapshot, the read-back settings, the compare's code, the walk and the measuring
+  // contract (the mains) and the house's settings, the stored snapshot, the read-back settings, the compare's code, the walk and the measuring
   // rule's version; with no inputs of today's to key it by, compared every time)
   let allContracts = null;
   const comparedOnce = (folder, contract, walked, compare) => {
     const f = now.figma && now.figma[folder];
     if (!f || !f.store || !f.code) return compare();
-    allContracts ||= createHash('sha1').update(JSON.stringify(contracts(where))).digest('hex');
+    // (the house's settings too: a contract with none of its library's is read under them)
+    allContracts ||= createHash('sha1').update(JSON.stringify([contracts(where), houseSettings()])).digest('hex');
     const key = createHash('sha1').update(JSON.stringify([createHash('sha1').update(walked).digest('hex'), hashOf(contract), allContracts, f.store, f.settings, f.code, f.walk, DEFINITION_VERSION])).digest('hex');
     const file = path.join(figmaCacheDir(home), `${folder}.json`), kept = read(file);
     if (kept && kept.key === key) return kept;

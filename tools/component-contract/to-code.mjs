@@ -950,7 +950,10 @@ const TURNED = new WeakMap();
 const sizedTurn = (v) => v === 'fill' || typeof v === 'number' || (typeof v === 'string' && v !== 'hug');
 export const turnBoxed = (e, up) => quarter(e.rotation) && !!(up && up.layout && up.layout.direction) && sizedTurn(e.width) && sizedTurn(e.height);
 export function turnedParts(c) {
-  if (TURNED.has(c)) return TURNED.get(c);
+  // (kept per contract under the settings it was read with, as entryOf keeps its answer: settings recorded on it since
+  // are read again)
+  const t = settingsOfContract(c);
+  if (TURNED.has(c) && TURNED.get(c).t === t) return TURNED.get(c).out;
   const all = allOf(c), ids = new Set(), out = new Set();
   for (const a of [c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})]) for (const [id, e] of Object.entries(a)) if (e && quarter(e.rotation)) ids.add(id);
   for (const v of c.variants || []) for (const [k, x] of Object.entries(v.set || {})) { const m = /^(.+)\.rotation$/.exec(k); if (m && quarter(x)) ids.add(m[1]); }
@@ -964,7 +967,7 @@ export function turnedParts(c) {
     for (let p = all[id].parent; p && all[p]; p = all[p].parent) if (all[p].kind === 'instance' || all[p].kind === 'slot') { held = true; break; }
     if (!held) out.add(id);
   }
-  TURNED.set(c, out);
+  TURNED.set(c, { t, out });
   return out;
 }
 

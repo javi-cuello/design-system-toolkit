@@ -1869,9 +1869,26 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   fs.writeFileSync(path.join(home, 'components', 'tag', 'figma.json'), JSON.stringify(spec('Tag', 46)));
   ok('drawingKey: not with a figma.json it draws nothing from (a one-variant set\'s width, another component\'s)', key() === k0);
   // what shapes a drawing outside its plugin code: the library file's lookup and the merge of its answer into the keys
-  const { drawingSource, mergeFound, unfoundOf, LOOKUP, keptFor, covers, lookupWants, drawRun, runCode } = await import('./to-figma.mjs');
+  const { drawingSource, mergeFound, unfoundOf, LOOKUP, keptFor, covers, lookupWants, drawRun, runCode, houseSettings } = await import('./to-figma.mjs');
   const src = quiet(() => drawingSource(tag, where, { settings: S, into: 'F', folder: 'tag', mains, tokenFile: JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')), index: {} }));
   ok('drawingKey: hashes the source of the lookup, of what merges its answer into the keys, and of the runner', [LOOKUP, styleIdsOf, keptFor, covers, lookupWants, mergeFound, drawRun].every((f) => src.includes(String(f))));
+  ok('drawingKey: hashes the house\'s settings, which a contract with none of its library\'s is read under', src.includes(JSON.stringify(houseSettings())));
+  { // a contract read from a file carries no library settings (a symbol JSON drops): --run gives it its library's
+    // (withLibrarySettings), so to-code's conventions read in the drawing are the ones drawingKey hashed. Here the
+    // library names its text entry's props, the house would guess them by name and find none
+    const { recordSettings } = req('../snapshot/projects.cjs');
+    const { turnedParts } = await import('./to-code.mjs');
+    const { withLibrarySettings } = await import('./to-figma.mjs');
+    const entry = () => ({ contract: 1, component: 'Field', props: { hint: { type: 'text', figma: 'Hint', default: 'Search', sets: ['hintText'] }, typed: { type: 'text', figma: 'Typed', default: '', sets: ['valueText'] }, filled: { type: 'boolean', figma: 'Filled', default: false } },
+      anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root', order: 0 }, hintText: { kind: 'text', parent: 'box', order: 0, content: '{hint}' } },
+      variants: [{ when: { filled: true }, add: { valueText: { kind: 'text', parent: 'box', order: 0, content: '{typed}', rotation: 90 } }, remove: ['hintText'] }] });
+    const lib = { ...houseSettings(), textEntry: { placeholder: 'Hint', value: 'Typed' } };
+    const official = recordSettings(entry(), lib), read = JSON.parse(JSON.stringify(official));
+    const code = (x) => quiet(() => runCode(x, {}, { token: 0 }));
+    ok('withLibrarySettings: the library\'s text entry, which the house would not find, decides what turns',
+      turnedParts(official).size === 0 && quiet(() => turnedParts(read)).size === 1 && code(read) !== code(official));
+    ok('withLibrarySettings: a contract read from a file, given its folder\'s library settings, draws as its official one does',
+      code(withLibrarySettings(read, 'field', (f) => (f === 'field' ? lib : null))) === code(official) && withLibrarySettings(entry(), null, () => lib) && code(withLibrarySettings(entry(), null, () => lib)) !== code(official)); }
   ok('drawingKey: hashes the code drawRun runs, at token 0', src.includes(runCode(tag, quiet(() => drawingOf(tag, where, { settings: S, into: 'F', folder: 'tag', mains, tokenFile: JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')) })).keys, { token: 0, ...quiet(() => drawingOf(tag, where, { settings: S, into: 'F', folder: 'tag', mains, tokenFile: JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8')) })).opts })));
   const merged = mergeFound({ styles: { a: 1 }, fillStyles: {}, vars: { v: 1 }, variants: { Star: { Star: 'k0' } }, icons: {} }, { styles: { b: 2 }, fillStyles: { f: 3 }, icons: { i: 4 }, iconContainer: 'C', vars: { w: 5 }, sets: { S: 6 }, swaps: { 'Icons/Star': 'k1', 'Icons/Moon': 'k2' } });
   ok('mergeFound: the library file\'s answer merged over what the store gave, as the run path merged it',

@@ -2735,8 +2735,12 @@ export function drawingSource(c, where, o) {
   const d = drawingOf(c, where, o);
   // (the code drawRun runs, as it builds it, with the run's token 0, into the file drawingOf was told)
   const code = runCode(c, d.keys, { own: d.keys.ownFile, token: 0, ...d.opts });
-  return [JSON.stringify(o.settings), code, LOOKED_UP()].join('\0');
+  // (and the house's settings, which a contract with none of its library's is read under)
+  return [JSON.stringify(o.settings), JSON.stringify(houseSettings()), code, LOOKED_UP()].join('\0');
 }
+/* A contract read from a file, given the settings of the library its folder is in (projects.cjs librarySettingsFor, as
+   official.mjs records them), so the drawing reads its conventions as eval.mjs keys it; none with no folder. */
+export const withLibrarySettings = (c, folder, settingsOf) => (folder ? req('../snapshot/projects.cjs').recordSettings(c, settingsOf(folder)) : c);
 /* What a drawing's keys are given from the library file, merged into those the store gave (drawingOf): its styles,
    colour styles, icons, the icon container, variables, sets and the swaps no stored instance keys. `keys` changed in
    place and returned. */
@@ -2878,30 +2882,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // not bound is a failure too: a drawing is held to its contract, and a value it could not bind is not held
     process.exit(n('differs') + n('not drawn') + n('not bound') + back ? 1 : 0);
   }
-  // the library's components by name, and its component of this name: its folder, the arrangement and the instances
-  // kept whole read from it
-  const mainsOf = req('./derive.cjs').byComponentName((await import('./official.mjs')).contracts(where).map(({ contract }) => contract));
-  let index = {}; try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index */ }
-  const folder = libraryFolder || entryOf(index, p.name, { key: (c.figma || {}).key, keyAt });
-  // what the snapshot keys (storeKeys) and gives the drawing (drawingOf, the one preparation eval.mjs keys a reading
-  // by); the rest looked up where the library uses them
-  const prepared = drawingOf(c, where, { settings, into, folder, mains: mainsOf, tokenFile, index });
-  const { keys, missing } = prepared;
-  const tl = Date.now();
-  const notOpen = [], unfound = [];
-  // the run's one lookup, where it was made for everything this drawing wants (covers); else this drawing's own
-  let shared = null;
-  if (lookedFile) { try { shared = JSON.parse(fs.readFileSync(lookedFile, 'utf8')); } catch { /* none: looked up here */ } }
-  const once = !!(libKey && shared && shared.found && shared.wants && covers(shared.wants, missing));
-  if (libKey) {
-    // the rest where the library uses them, in the library file itself, which must be open with the Desktop Bridge
-    const found = once ? keptFor(shared.found, missing) : await exec(lookupCode(missing), libKey, 60000).catch((e) => { notOpen.push(`the library file (${libKey}) is not open with the Desktop Bridge, so only what the snapshot names was found: ${e.message.split('\n')[0]}`); return null; });
-    if (found) { mergeFound(keys, found); unfound.push(...unfoundOf(missing, found)); }
-  }
-  // a variable the library hides from publishing cannot be imported here: its name, said with why it is not bound
-  const hidden = new Set(Object.values(tokenFile.collections || {}).flatMap((col) => col.hidden || []));
-  const looked = ((Date.now() - tl) / 1000).toFixed(1);
-  if (process.env.DEBUG) console.error('keys', JSON.stringify(keys));
   if (target && baseFile) {
     // the library's component as it is now, read by the snapshot's own walk (the shape the snapshot stores) and its
     // contract derived as the snapshot derives it: a draft made before someone changed the component would undo
@@ -2934,6 +2914,34 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       process.exit(1);
     }
   }
+  // (the drawing prepared, and the library file asked, once the update's base is known to hold)
+  // the library's components by name, and its component of this name: its folder, the arrangement and the instances
+  // kept whole read from it
+  const mainsOf = req('./derive.cjs').byComponentName((await import('./official.mjs')).contracts(where).map(({ contract }) => contract));
+  let index = {}; try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index */ }
+  const folder = libraryFolder || entryOf(index, p.name, { key: (c.figma || {}).key, keyAt });
+  // (drawn under its library's settings, as eval.mjs keys it: read from a file, the contract carries none, and to-code's
+  // conventions (a text entry, what turns) would take the house's)
+  withLibrarySettings(c, folder, contractRouter.librarySettingsFor(where.paths.components));
+  // what the snapshot keys (storeKeys) and gives the drawing (drawingOf, the one preparation eval.mjs keys a reading
+  // by); the rest looked up where the library uses them
+  const prepared = drawingOf(c, where, { settings, into, folder, mains: mainsOf, tokenFile, index });
+  const { keys, missing } = prepared;
+  const tl = Date.now();
+  const notOpen = [], unfound = [];
+  // the run's one lookup, where it was made for everything this drawing wants (covers); else this drawing's own
+  let shared = null;
+  if (lookedFile) { try { shared = JSON.parse(fs.readFileSync(lookedFile, 'utf8')); } catch { /* none: looked up here */ } }
+  const once = !!(libKey && shared && shared.found && shared.wants && covers(shared.wants, missing));
+  if (libKey) {
+    // the rest where the library uses them, in the library file itself, which must be open with the Desktop Bridge
+    const found = once ? keptFor(shared.found, missing) : await exec(lookupCode(missing), libKey, 60000).catch((e) => { notOpen.push(`the library file (${libKey}) is not open with the Desktop Bridge, so only what the snapshot names was found: ${e.message.split('\n')[0]}`); return null; });
+    if (found) { mergeFound(keys, found); unfound.push(...unfoundOf(missing, found)); }
+  }
+  // a variable the library hides from publishing cannot be imported here: its name, said with why it is not bound
+  const hidden = new Set(Object.values(tokenFile.collections || {}).flatMap((col) => col.hidden || []));
+  const looked = ((Date.now() - tl) / 1000).toFixed(1);
+  if (process.env.DEBUG) console.error('keys', JSON.stringify(keys));
   // the instances the library's own spec keeps whole, and a new drawing takes the library's arrangement of the set
   // (drawingOf; an update in place keeps the set's own)
   const { whole: wholeFrom, arrangement: arranged } = prepared.opts, arrangement = target ? null : arranged;
@@ -2942,9 +2950,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     else console.error(e.message);
     process.exit(1);
   });
-  for (const x of [...notOpen, ...notes]) console.log(`note: ${x}`);
-  // (and as lines eval.mjs draw records with the reading: a lookup unanswered makes it stale, what it did not find is
-  // kept beside it)
+  for (const x of notes) console.log(`note: ${x}`);
+  // (and as lines eval.mjs draw records with the reading, said once: a lookup unanswered makes it stale, what it did not
+  // find is kept beside it)
   if (notOpen.length) console.log(`lookup unanswered: ${notOpen.join('; ')}`);
   if (unfound.length) console.log(`lookup unfound: ${unfound.join(', ')}`);
   if (target) {
