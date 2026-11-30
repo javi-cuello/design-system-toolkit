@@ -7,7 +7,7 @@
  *   node tools/claude-hooks/hooks.mjs start   SessionStart: what the session inherits
  *   node tools/claude-hooks/hooks.mjs stop    Stop: what it leaves open, kept for the next prompt
  *   node tools/claude-hooks/hooks.mjs prompt  UserPromptSubmit: hands over what stop kept
- *   (start and prompt also move the session a /clear left to the Trash: clear-prune.mjs)
+ *   (start and prompt also move the session a /clear left to the Trash, and start a same-named stub: clear-prune.mjs)
  *   node tools/claude-hooks/hooks.mjs edit    PreToolUse: an area's rules, once, beside its first change,
  *                                             and the knowledge pages an interface file is built from;
  *                                             the plan gate (gates.mjs) before full-size work
@@ -177,6 +177,7 @@ if (mode === 'edit') {
    (clear-prune.mjs). At prompt too: the new transcript may not name its parent yet when start runs. */
 if (mode === 'start' || mode === 'prompt') {
   try { (await import('./clear-prune.mjs')).pruneParent(payload.transcript_path); } catch { /* tried again next prompt */ }
+  if (mode === 'start') try { (await import('./clear-prune.mjs')).pruneStubs(payload.transcript_path); } catch { /* tried again next start */ }
 }
 
 const pendingFile = () => path.join(stateDir(), `toolkit-pending-${payload.session_id || 'none'}`);

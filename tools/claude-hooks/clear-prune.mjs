@@ -13,7 +13,7 @@
  *
  * Once a session: a marker in the state folder ends it, so a later prompt never
  * rereads a large transcript, and a session restored from the Trash by hand
- * stays restored. A parent still open in another terminal that writes again
+ * stays restored. pruneStubs, at start, takes a same-named stub a /clear left unprompted. A parent still open in another terminal that writes again
  * leaves an untitled stub behind: not handled. TOOLKIT_TRASH moves the Trash (tests).
  */
 import fs from 'node:fs';
@@ -63,13 +63,47 @@ export function pruneParent(transcript) {
   let text;
   try { text = ends(file); } catch { return null; }
   if (last(text, 'custom-title')?.customTitle !== title) return null;
+  return trash(dir, parent, title);
+}
+
+// a session's folder (subagents, tool results), then its transcript, into the Trash under its name
+function trash(dir, id, title) {
   const label = title.replace(/[^\w .-]/g, '').replace(/^\.+/, '').slice(0, 60);
-  let trash = path.join(process.env.TOOLKIT_TRASH || path.join(os.homedir(), '.Trash'), `${label} ${parent}`.trim());
-  if (fs.existsSync(trash)) trash += ` ${Date.now()}`; // an earlier copy in the Trash is never overwritten
-  fs.mkdirSync(trash, { recursive: true });
+  let to = path.join(process.env.TOOLKIT_TRASH || path.join(os.homedir(), '.Trash'), `${label} ${id}`.trim());
+  if (fs.existsSync(to)) to += ` ${Date.now()}`; // an earlier copy in the Trash is never overwritten
+  fs.mkdirSync(to, { recursive: true });
   // the folder first: a failed move leaves the transcript, and the session in the picker, whole
-  const folder = path.join(dir, parent);
-  if (fs.existsSync(folder)) fs.renameSync(folder, path.join(trash, parent));
-  fs.renameSync(file, path.join(trash, `${parent}.jsonl`));
-  return trash;
+  const folder = path.join(dir, id);
+  if (fs.existsSync(folder)) fs.renameSync(folder, path.join(to, id));
+  fs.renameSync(path.join(dir, `${id}.jsonl`), path.join(to, `${id}.jsonl`));
+  return to;
+}
+
+const NAMING = new Set(['custom-title', 'agent-name']);
+
+/* A /clear followed by /resume, before any prompt, leaves the new session as a stub: its name and
+   nothing else, listed in the picker beside the one resumed (2026-11-30). At a session's
+   start, a same-named sibling with no other record goes to the Trash; it holds nothing to lose.
+   Returns where each went. */
+export function pruneStubs(transcript) {
+  if (!transcript) return [];
+  const self = path.basename(transcript, '.jsonl');
+  const dir = path.dirname(transcript);
+  let title;
+  try { title = last(ends(transcript), 'custom-title')?.customTitle; } catch { return []; }
+  if (!title) return [];
+  const moved = [];
+  for (const name of fs.readdirSync(dir)) {
+    const id = name.slice(0, -'.jsonl'.length);
+    if (!name.endsWith('.jsonl') || !UUID.test(id) || id === self) continue;
+    const file = path.join(dir, name);
+    try {
+      if (fs.statSync(file).size > 4096) continue;
+      const records = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+      if (!records.length || !records.every((r) => NAMING.has(r.type))) continue;
+      if (records.filter((r) => r.type === 'custom-title').at(-1)?.customTitle !== title) continue;
+      moved.push(trash(dir, id, title));
+    } catch { /* a torn or unreadable file: left alone */ }
+  }
+  return moved;
 }
