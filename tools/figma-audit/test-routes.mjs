@@ -52,7 +52,7 @@ const ask = (method, p, { host = `localhost:${PORT}`, origin, body, accept } = {
   const req = http.request({ host: "127.0.0.1", port: PORT, method, path: p, headers }, (res) => {
     let text = "";
     res.on("data", (c) => { text += c; });
-    res.on("end", () => { let json = null; try { json = JSON.parse(text); } catch {} resolve({ code: res.statusCode, text, json }); });
+    res.on("end", () => { let json = null; try { json = JSON.parse(text); } catch {} resolve({ code: res.statusCode, text, json, headers: res.headers }); });
   });
   req.on("error", reject);
   req.end(body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body));
@@ -80,6 +80,9 @@ try {
   const health = await ask("GET", "/health", { origin: "null" });
   ok("the plugin's health probe is answered from its sandbox origin, and says which service this is",
     health.code === 200 && health.json.status === "ok" && health.json.service === "figma-console-mcp" && health.json.port === PORT);
+  // the plugin's fetch from its null origin reads the answer only with this header: without it every probe failed, and a
+  // plugin already running never found a service restarted after it (2026-11-30: four files stranded all evening)
+  ok("the health probe may be read from the plugin's sandbox origin", health.headers["access-control-allow-origin"] === "*", JSON.stringify(health.headers));
 
   // what it says
   const st = (await ask("GET", "/status")).json;

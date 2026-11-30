@@ -859,10 +859,14 @@ const server = createServer(held(async (req, res) => {
     }
     // The plugin's discovery loop probes /health before opening a socket, every 10 s while it holds a connection and
     // every 3 s while it holds none, and dials only a port whose answer has the console MCP's shape: `status` "ok", a
-    // `version` string and `clients`. Without the last two a plugin already running never dialled a service started
-    // after it, only its launch scan did, so every service started later meant rerunning the plugin in each file.
-    if (url.pathname === "/health")
+    // `version` string and `clients`, read by a fetch from its sandbox's null origin, so only with
+    // Access-Control-Allow-Origin (the console MCP sends `*`; this says only status, port, pid and a count). Without
+    // them a plugin already running never dialled a service started or restarted after it, only its launch scan did,
+    // so every restart meant rerunning the plugin in each file (2026-11-30: four files stranded all evening).
+    if (url.pathname === "/health") {
+      res.setHeader("Access-Control-Allow-Origin", "*");
       return json(res, 200, { status: "ok", service: "figma-console-mcp", version: "dashboard-1", serverVersion: "dashboard-1", clients: [...plugins.values()].filter((e) => !e.socket.destroyed).length, port: PORT, pid: process.pid });
+    }
 
     // Which checkout this service runs and which folder it serves: a client finds a service by its --data, then
     // asks this before anything else, and refuses one running another checkout's code (services.mjs, call).
