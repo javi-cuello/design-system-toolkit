@@ -61,9 +61,9 @@ const placedFolder = (placed) => require('../snapshot/store.cjs').folderOf(place
 // (code-standard rule 18; knowledge/code/react.md, *Icon-only needs a name, by type*)
 const iconOnlyOf = (c) => !!controlOf(c) && ![...partsOf(c).values()].some((x) => x.e.kind === 'text' && !x.inside && !x.slotted);
 const at = (c, id) => (c.anatomy || {})[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
-// a value a busy state is: the control stays focusable and refuses the action (knowledge/code/react.md, *The native
-// element first*)
-const BUSY = /^(loading|pending|busy|progress|submitting|saving)$/i;
+// the values a busy state is, by the settings' busyStates, in any case or spelling: the control stays focusable and
+// refuses the action (knowledge/code/react.md, *The native element first*)
+const busyIn = (settings) => { const said = new Set((settings.busyStates || []).map((v) => String(v).toLowerCase().replace(/[^a-z0-9]/g, ''))); return (v) => said.has(String(v).toLowerCase().replace(/[^a-z0-9]/g, '')); };
 // a prop spelt as an HTML or ARIA attribute says something else to a reader and to the element it reaches
 // (code-standard rules 9 and 10): Role is a variant
 // and the names the generated code binds itself: a prop spelt as one would be bound twice, or hide the helper
@@ -90,7 +90,7 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
     const base = { key, p, name: key };
     if (p.role === 'interaction') {
       const own = (p.values || []).filter((v) => !(p.pointer || []).includes(v));
-      if (own.length > 1) out.push({ ...base, type: 'enum', values: own, default: p.default, attr: true, busy: own.filter((v) => BUSY.test(v)) });
+      if (own.length > 1) out.push({ ...base, type: 'enum', values: own, default: p.default, attr: true, busy: own.filter(busyIn(settings)) });
       continue;
     }
     if (entry && key === entry.flag) continue;

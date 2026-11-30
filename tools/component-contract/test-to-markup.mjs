@@ -86,6 +86,10 @@ ok('React: the caller\'s class joins the component\'s, never replaces it', /clas
 ok('React: a value is the attribute the sheet keys on; a yes-or-no "true" or "false", as the sheet reads either default', /data-size=\{size\}/.test(button) && /data-show-icon=\{String\(showIcon\)\}/.test(button));
 ok('React: Role is appearance, its hook still the sheet\'s data-role (code-standard rule 9)', /appearance\?: "primary" \| "secondary";/.test(button) && /data-role=\{appearance\}/.test(button) && !/\brole\?:/.test(button));
 ok('React: a busy state keeps the button focusable and refuses its action, and is a gap to announce', /aria-disabled=\{state === "loading" \|\| undefined\}/.test(button) && /onClick=\{state === "loading" \? undefined : onClick\}/.test(button) && /frontend-build: state: say it in the page's status region/.test(button) && !/ disabled=\{state/.test(button));
+{ // which value is busy is the settings' busyStates (the house's Loading among them), in any case: a project names its own
+  const busyOf = (t) => propsOf(library.Button, library, undefined, t).find((x) => x.key === 'state').busy.join();
+  ok('a busy value is the one the settings name busy, in any case; a project\'s own list replaces the house\'s',
+    busyOf(HOUSE) === 'loading' && busyOf({ ...HOUSE, busyStates: ['LOADING'] }) === 'loading' && busyOf({ ...HOUSE, busyStates: ['Spinning'] }) === '' && busyOf({ ...HOUSE, busyStates: undefined }) === ''); }
 ok('React: a pointer state is the browser\'s, so State offers only what the product sets', /state\?: "rest" \| "loading";/.test(button));
 ok('React: a part a later layer takes away is drawn where its own layer adds it and the other does not', /\{showIcon && !\(state === "loading"\) && \(/.test(button) && /\{state === "loading" && \(/.test(button));
 ok('React: a placed component is imported and given its values by its own names', /import \{ IconContainer \} from '\.\.\/icon-container\/icon-container';/.test(button) && /<IconContainer className="ds-button__spinner" icon="loader-circle" size="16" \/>/.test(button));

@@ -162,5 +162,11 @@
       "literal": "/©|copyright/i",
       "reason": "the mark of an author notice, which the personal-detail check skips on purpose: a fixed sign of the notice, not a house value"
     }
+  ],
+  "tools/system-mcp/validate.mjs": [
+    {
+      "literal": "progress: ['Progress bar', 'Progress']",
+      "reason": "component names an HTML element stands for (a <progress>), not the busyStates option of a state axis"
+    }
   ]
 }

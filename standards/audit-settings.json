@@ -35,6 +35,14 @@
         "Press"
       ],
       "disabledAxis": "Disabled",
+      "busyStates": [
+        "Loading",
+        "Pending",
+        "Busy",
+        "Progress",
+        "Submitting",
+        "Saving"
+      ],
       "focusState": "Focus",
       "pseudoClasses": {
         "Focus": ":focus-visible",
@@ -287,6 +295,7 @@
       "pointerStates": "the state-axis options a browser or platform supplies (focus, hover, press), which code forces rather than takes as a prop (figma-standard rule 4)",
       "disabledAxis": "the variant axis that sits immediately before the state axis (figma-standard rule 1)",
       "focusState": "the state-axis option for keyboard focus, which every interactive component has (figma-standard rule 39)",
+      "busyStates": "the state-axis options that mean busy: the control stays focusable and refuses its action there (figma-standard rule 4; read by to-markup)",
       "pseudoClasses": "the CSS pseudo-class that draws each pointer state, keyed by its state-axis option: code takes these states from the browser, never as a prop (figma-standard rule 4; read by tools/component-contract/to-code.mjs for the stylesheet and to-markup.mjs for the parity mapping)",
       "firstAxis": "the axis every component set leads with, where a project fixes one (project)",
       "sizeAxis": "name of the size variant property (figma-standard rule 6)",
