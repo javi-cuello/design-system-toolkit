@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { declarations, borderBox } from './css.mjs';
 import { entryProps, combinations, condition, tokenNames, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
-import { partName, figmaWord, camel, placedOf, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn } from './layers.mjs';
+import { partName, figmaWord, camel, argId, placedOf, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn } from './layers.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
 const require = createRequire(import.meta.url);
@@ -96,7 +96,8 @@ export function propsOf(c, library = {}, lang = JS, settings = HOUSE) {
   const out = [];
   for (const [key, p] of Object.entries(c.props || {})) {
     if (!IDENT.test(key)) throw new Error(`${c.component}: ${str(key)} is not a name code can use`);
-    const base = { key, p, name: key };
+    // (each argument named as a reader keys it back, argId: a prop's id is its own name)
+    const base = { key, p, name: argId(key) };
     if (p.role === 'interaction') {
       const own = (p.values || []).filter((v) => !(p.pointer || []).includes(v));
       if (own.length > 1) out.push({ ...base, type: 'enum', values: own, default: p.default, attr: true, busy: own.filter(busyIn(settings)) });

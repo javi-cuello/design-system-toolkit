@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
+import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
 import { sharedNames, discover } from '../tokens/build-tokens.mjs';
 import { createRequire } from 'node:module';
@@ -355,6 +356,17 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('declaredKeys: a key another prop already holds is left', declaredKeys(held, { titleOption: 'title' }) === false && 'titleOption' in held.props, JSON.stringify(held.props));
   const both = read();
   ok('declaredKeys: a key two arguments say keys neither', declaredKeys(both, { typeOption: 'kind', titleOption: 'kind' }) === false && 'typeOption' in both.props && 'titleOption' in both.props, JSON.stringify(both.props));
+}
+
+{
+  // 2026-11-30: an argument is keyed by the prop id it names (argId), the one transform to-markup names arguments by: an
+  // id propIds numbers (a second Title's title_2) comes back as itself, never title2, which joinedPropKeys then took
+  // from the design
+  const ids = propIds([{ name: 'Title', flag: false }, { name: 'Title', flag: false }, { name: 'Label', flag: true }, { name: '↳ ✏️ label', flag: false }]);
+  ok('argId: every id propIds gives is its own argument\'s key (title, title_2, showLabel, label)',
+    JSON.stringify(ids) === '["title","title_2","showLabel","label"]' && ids.every((x) => argId(x) === x), JSON.stringify(ids));
+  ok('argId: an argument not yet an id is camel-cased, as before (is-open, Is open, aria_label)',
+    argId('is-open') === 'isOpen' && argId('Is open') === 'isOpen' && argId('aria_label') === 'ariaLabel' && argId('_x') === 'x');
 }
 
 {
@@ -1870,19 +1882,19 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
     put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
     put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    put(path.join(comps, 'fold', 'contract.json'), { contract: 1, component: 'Fold', props: { title: { type: 'boolean', default: true, figma: 'Title', shows: ['bar'] }, showType: { type: 'boolean', default: true, figma: 'type', shows: ['chevron'] }, type: { type: 'enum', values: ['plain', 'loud'], default: 'plain', axis: true, figmaValues: ['Plain', 'Loud'], figma: 'Type' } },
+    put(path.join(comps, 'fold', 'contract.json'), { contract: 1, component: 'Fold', props: { title: { type: 'boolean', default: true, figma: 'Title', shows: ['bar'] }, showType: { type: 'boolean', default: true, figma: 'type', shows: ['chevron'] }, title_2: { type: 'boolean', default: true, figma: 'Title', shows: ['chevron'] }, type: { type: 'enum', values: ['plain', 'loud'], default: 'plain', axis: true, figmaValues: ['Plain', 'Loud'], figma: 'Type' } },
       anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 16, background: '#000000' }, bar: { kind: 'container', parent: 'root', order: 0, width: 8, height: 16, background: '#00ff00' },
         chevron: { kind: 'container', parent: 'root', order: 1, width: 16, height: 16 }, 'chevron/vector': { kind: 'graphic', parent: 'chevron', order: 0, width: 10, height: 5.7, absolute: { x: 3, y: 5.3 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#ffffff' } },
       variants: [{ when: { type: 'loud' }, set: { 'root.background': '#ff0000' } }] });
-    put(path.join(comps, 'fold', 'figma.json'), { name: 'Fold', id: '1:1', page: 'P', description: '', props: { 'Title#1:0': { type: 'BOOLEAN', default: true }, 'type#2:0': { type: 'BOOLEAN', default: true }, Type: { type: 'VARIANT', values: ['Plain', 'Loud'], default: 'Plain' } }, key: 'k1', default: { name: 'Type=Plain', type: 'COMPONENT', w: 40, h: 16, sizing: 'FIXED/FIXED', children: [{ name: 'Bar', type: 'FRAME', w: 8, h: 16 }, { name: 'Chevron', type: 'FRAME', w: 16, h: 16, children: [{ name: 'Vector', type: 'VECTOR', w: 10, h: 5.7 }] }] }, variants: [{ name: 'Type=Plain' }, { name: 'Type=Loud' }] });
+    put(path.join(comps, 'fold', 'figma.json'), { name: 'Fold', id: '1:1', page: 'P', description: '', props: { 'Title#1:0': { type: 'BOOLEAN', default: true }, 'type#2:0': { type: 'BOOLEAN', default: true }, 'Title#3:0': { type: 'BOOLEAN', default: true }, Type: { type: 'VARIANT', values: ['Plain', 'Loud'], default: 'Plain' } }, key: 'k1', default: { name: 'Type=Plain', type: 'COMPONENT', w: 40, h: 16, sizing: 'FIXED/FIXED', children: [{ name: 'Bar', type: 'FRAME', w: 8, h: 16 }, { name: 'Chevron', type: 'FRAME', w: 16, h: 16, children: [{ name: 'Vector', type: 'VECTOR', w: 10, h: 5.7 }] }] }, variants: [{ name: 'Type=Plain' }, { name: 'Type=Loud' }] });
     if (!fs.existsSync(findChrome())) ok('Chrome is here to key a renamed prop and size a shared graphic in (none found: install Chrome, the toolkit\'s one browser)', false);
     else {
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'fold', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'fold.json');
       const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
       const v = j && j.asFigma.anatomy['chevron/vector'];
-      ok('the self leg keys a prop renamed off an HTML attribute\'s name by the contract key its label says: declared prop-keys, nothing assisted by joined-prop; a derive key beside it whose name camel-cases to another\'s (showType, named type) stays',
-        r.status === 0 && j && j.asFigma.props.type && j.asFigma.props.type.code === 'typeOption' && j.asFigma.props.title && j.asFigma.props.title.code === 'titleOption' && j.asFigma.props.showType && j.asFigma.props.showType.code === 'showType'
+      ok('the self leg keys a prop renamed off an HTML attribute\'s name by the contract key its label says: declared prop-keys, nothing assisted by joined-prop; a derive key beside it whose name camel-cases to another\'s (showType, named type) stays, and one derive numbered (a second Title\'s title_2) is read under its own key',
+        r.status === 0 && j && j.asFigma.props.type && j.asFigma.props.type.code === 'typeOption' && j.asFigma.props.title && j.asFigma.props.title.code === 'titleOption' && j.asFigma.props.showType && j.asFigma.props.showType.code === 'showType' && j.asFigma.props.title_2 && j.asFigma.props.title_2.code === 'title_2'
         && (j.declared || []).includes('prop-keys') && !(j.assisted || {})['joined-prop'],
         JSON.stringify([r.status, j && j.asFigma.props, j && j.declared, j && j.assisted, r.stderr.slice(-400)]));
       ok('the self leg reads a graphic the sheet sizes as a share of its icon at that share (5.7 of 16, not the 5.69 Chrome lays it out at): nothing assisted by design-size',

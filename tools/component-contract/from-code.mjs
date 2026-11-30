@@ -46,7 +46,7 @@ import { fileURLToPath } from 'node:url';
 import { forField, usedGroups } from '../contract-editor/anatomy.mjs';
 import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, insetStrokeVars, splitTop, shorthandOf, sidePiece } from '../parity/values.mjs';
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
-import { camel, sentence, partName, kebab, swapsOf, swapIn } from './layers.mjs';
+import { camel, argId, sentence, partName, kebab, swapsOf, swapIn } from './layers.mjs';
 import { ringOf, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY } from './to-code.mjs';
 import { swapKeysOf } from './to-markup.mjs';
 import { inWordsOf } from './to-figma.mjs';
@@ -3237,17 +3237,18 @@ async function main() {
     const story = await L.api();
     nullable = new Set(Object.entries(story.argTypes).filter(([, a]) => (a.options || []).includes(null)).map(([k]) => k));
     const props = {};
+    // (each keyed by the prop id its argument names, argId: the one transform to-markup's names agree with)
     for (const [k, a] of Object.entries(story.argTypes)) {
       const start = story.args[k];
       // required as the source says it (the docgen's), for the props a contract holds
       const must = a.required ? { required: true } : {};
-      if (a.options && a.options.length) props[camel(k)] = { type: 'enum', values: a.options.map(String), default: String(a.default ?? start ?? a.options[0]), code: k, ...must, ...(a.default == null && { undeclared: true }) };
-      else if (a.control === 'boolean' || a.type === 'boolean') props[camel(k)] = { type: 'boolean', default: a.default === true || (a.default == null && start === true), code: k, ...must };
+      if (a.options && a.options.length) props[argId(k)] = { type: 'enum', values: a.options.map(String), default: String(a.default ?? start ?? a.options[0]), code: k, ...must, ...(a.default == null && { undeclared: true }) };
+      else if (a.control === 'boolean' || a.type === 'boolean') props[argId(k)] = { type: 'boolean', default: a.default === true || (a.default == null && start === true), code: k, ...must };
       // (its sample, the words that bind a text to it: the story's, else its own default where the story starts it empty)
-      else if ((a.control === 'text' || a.type === 'string') && typeof start === 'string') props[camel(k)] = { type: 'string', code: k, sample: start || (typeof a.default === 'string' ? a.default : start), ...must };
-      else if (a.control === 'number' || a.type === 'number') props[camel(k)] = { type: 'number', code: k, ...((a.default ?? start) != null && { default: a.default ?? start }), ...must };
+      else if ((a.control === 'text' || a.type === 'string') && typeof start === 'string') props[argId(k)] = { type: 'string', code: k, sample: start || (typeof a.default === 'string' ? a.default : start), ...must };
+      else if (a.control === 'number' || a.type === 'number') props[argId(k)] = { type: 'number', code: k, ...((a.default ?? start) != null && { default: a.default ?? start }), ...must };
       // content a caller passes (a ReactNode, a snippet, a template): a slot, found where a stand-in for it lands
-      else if (isSlot(a, (L.lib.codeProfile || {}).slotTypes)) props[camel(k)] = slotProp(k, a, must);
+      else if (isSlot(a, (L.lib.codeProfile || {}).slotTypes)) props[argId(k)] = slotProp(k, a, must);
     }
     if (story.declared) notes.push('the props are the ones the mapping declares (`controls`): the host does not say them, so they are taken as stated, not read');
     // the pointer states the mapping says how to force: a State prop of the contract's own kind (role
