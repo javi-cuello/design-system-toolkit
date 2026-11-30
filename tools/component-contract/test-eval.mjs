@@ -1210,7 +1210,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     // than its own in-layout border, a graphic's too: review of 2026-11-30)
     const lone = (x) => at({ a: { width: 4, height: 36, layout: { direction: 'row', wrap: true } }, more: { x: kid({ kind: 'graphic', width: 'fill', height: 16, ...x }) } });
     ok('…a spread wrapping row whose lines the gap spaces in another form: a guess',
-      halves({ width: 'hug', layout: { direction: 'row', gap: 8, wrap: true, align: 'space-between' } }, { 'a.layout.align': 'start' }) === 'guess');
+      halves({ width: 'hug', layout: { direction: 'row', gap: 8, wrap: true, align: 'space-between' } }, { 'a.layout': { direction: 'row', wrap: true, align: 'start' } }) === 'guess');
     ok('…a fill child, a graphic too, wider than its box by its own in-layout border or padding: a guess',
       lone({ border: { color: '#000', width: 6, inLayout: true } }) === 'guess' && lone({}) === 'complement'
       && lone({ border: { color: '#000', width: 6, inLayout: true, align: 'inside' }, layout: { padding: { start: 0, end: 0 } } }) === 'guess'
@@ -1222,11 +1222,16 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     const bw = (w) => at({ a: { width: 16, height: 16, layout: { direction: 'row', gap: 0 } }, more: { x: kid({ width: 'fill', height: 8, border: { color: '#000', width: w, inLayout: true } }) } }, { ...D, tokens: { bw: [1, 1] } });
     ok('…a fill child\'s border width bound to a token passes by its most; one of no known value can pass any',
       bw('bw') === 'complement' && bw('bw/unknown') === 'guess' && bw(20) === 'guess');
-    // (a variant's set of a field inside the border or padding, merged onto the part's own: review of 2026-11-30)
-    const inset = (set) => at({ a: { width: 16, height: 16, border: { color: '#000', width: 1, inLayout: true }, layout: { direction: 'row', gap: 0 } }, more: { x: kid({ width: 13, height: 8 }) }, set });
-    ok('…a variant\'s set of the border\'s width or one padding, on the part\'s own border and padding: a guess where it no longer fits',
-      inset({}) === 'complement' && inset({ 'a.border.width': 4 }) === 'guess' && inset({ 'a.layout.padding.start': 2 }) === 'guess'
-      && inset({ 'a.layout.padding.start': 1 }) === 'complement'); }
+    // (a variant's set of a field inside the border or layout is of no known shape, whatever the variants stacked or the
+    // order of the keys; a whole set is measured: review of 2026-11-30)
+    const base = { width: 16, height: 16, border: { color: '#000', width: 1, inLayout: true }, layout: { direction: 'row', gap: 0 } };
+    const inset = (set, more = []) => { const c = box({ a: base, more: { x: kid({ width: 13, height: 8 }) }, set }); c.variants.push(...more); return assistClass(r, f, c, 'self', D); };
+    const whole = { 'a.border': { color: '#000', width: 1, inLayout: true } };
+    ok('…a variant\'s set inside the border or layout, alone, across variants or in either key order: a guess; a whole set measured',
+      inset({}) === 'complement' && inset(whole) === 'complement' && inset({ 'a.border': { color: '#000', width: 4, inLayout: true } }) === 'guess'
+      && inset({ 'a.border.width': 4 }) === 'guess' && inset({ 'a.layout.padding.start': 1 }) === 'guess'
+      && inset(whole, [{ when: { big: true }, set: { 'a.border.width': 4 } }]) === 'guess'
+      && inset({ 'a.border.width': 4, ...whole }) === 'guess' && inset({ ...whole, 'a.border.width': 4 }) === 'guess'); }
   const cl = classified({ 'design-room': ['anatomy.root.canvas.width', 'anatomy.root.width'], 'design-shape': ['anatomy.bar.kind', 'anatomy.bar.shape'] }, vec, 'self');
   ok('classified: the guesses stay assisted, the complement and input echoes set apart by rule',
     isDeepStrictEqual(cl, { assisted: { 'design-room': ['anatomy.root.width'], 'design-shape': ['anatomy.bar.kind'] }, complement: { 'design-shape': ['anatomy.bar.shape'] }, input: { 'design-room': ['anatomy.root.canvas.width'] } }));
