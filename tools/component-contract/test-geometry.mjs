@@ -230,5 +230,72 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const textSet = set(segment(icon(null, { props: { Label: 'Wrong' } })));
   ok('…nor one at other props (a text set on it): as read', geometry(lib, textSet, { mainOf }).some((r) => r.at === 'Size=md/Start/Box/Icon/Glyph' && r.drawn === null));
   ok('…and without the store, as before', geometry(lib, drawn).some((r) => r.at === 'Size=md/Start/Box/Icon/Glyph' && r.drawn === null)); }
+// a text or swap whose value the main's layers do not show is no answer, unless they hold no text and no instance for
+// it to set: its layer hidden there, it shows nowhere (a dot badge whose label prop's layer is hidden in its small size)
+{ const main = { name: 'Dots', key: 'kd', props: { Label: 'TEXT', Size: ['Large', 'Small'] }, variants: [
+    { name: 'Size=Large', type: 'COMPONENT', w: 16, h: 16, children: [{ name: 'Label', type: 'TEXT', w: 8, h: 16, x: 4, y: 0, text: '3' }] },
+    { name: 'Size=Small', type: 'COMPONENT', w: 6, h: 6, children: [{ name: 'Spacer', type: 'FRAME', w: 2, h: 2, x: 2, y: 2 }] }] };
+  const inst = (kids, props = { Label: '9', Size: 'Small' }) => ({ name: 'Dot', type: 'INSTANCE', w: 6, h: 6, instanceOf: 'Dots / Size=Small', instanceOfKey: 'kd', props, ...(kids && { overrides: ['height,width'], children: kids }) });
+  const set = (i) => ({ name: 'Nav', variants: [{ name: 'State=on', type: 'COMPONENT', w: 40, h: 40, children: [i] }] });
+  const mainOf = mainsIn({ d: main });
+  ok('a text prop no layer of the main can show: the main is the answer', !!mainOf(inst(null)) && mainOf(inst(null)).w === 6);
+  ok('…so the bare side is its layers: no row', geometry(set(inst([{ name: 'Spacer', type: 'FRAME', w: 2, h: 2, x: 2, y: 2 }])), set(inst(null)), { mainOf }).length === 0,
+    geometry(set(inst([{ name: 'Spacer', type: 'FRAME', w: 2, h: 2, x: 2, y: 2 }])), set(inst(null)), { mainOf }));
+  ok('…and a layer the other side truly draws otherwise is its row', JSON.stringify(geometry(set(inst([{ name: 'Spacer', type: 'FRAME', w: 3, h: 2, x: 2, y: 2 }])), set(inst(null)), { mainOf }))
+    === JSON.stringify([{ at: 'State=on/Dot/Spacer.w', library: 3, drawn: 2 }]), geometry(set(inst([{ name: 'Spacer', type: 'FRAME', w: 3, h: 2, x: 2, y: 2 }])), set(inst(null)), { mainOf }));
+  const withInstance = { ...main, variants: [main.variants[0], { ...main.variants[1], children: [{ name: 'Spacer', type: 'FRAME', w: 2, h: 2, x: 2, y: 2, children: [{ name: 'Glyph', type: 'INSTANCE', w: 2, h: 2, x: 0, y: 0, instanceOf: 'G' }] }] }] };
+  ok('…but one holding an instance, where a text could be set, is still no answer', mainsIn({ d: withInstance })(inst(null)) === null);
+  ok('…nor a main whose text shows another value', mainOf({ ...inst(null, { Label: '9', Size: 'Large' }), instanceOf: 'Dots / Size=Large' }) === null); }
+// an instance the store's main is refused for (a swap at a value its layers do not show) still holds copies of its
+// nested instances: a nested instance bare there, the same main at the same props, takes that copy's layers where they
+// hold nothing a text or a swap could set; its own main no component the store holds (2026-11-30)
+{ const glyph = (fills) => ({ name: 'glyph', type: 'VECTOR', w: 12, h: 9, x: 3, y: 4, fills });
+  const check = (kids, extra = {}) => ({ name: 'Selected icon', type: 'INSTANCE', w: 18, h: 18, x: 12, y: 5, instanceOf: 'Icons/check', instanceOfKey: 'kc', props: {}, ...extra, ...(kids && { overrides: ['fillStyleId'], children: kids }) });
+  const label = { name: 'label', type: 'TEXT', w: 35, h: 20, x: 38, y: 4, text: 'Label' };
+  const main = { name: 'Seg', key: 'kg', props: { Icon: 'INSTANCE_SWAP', 'Label text': 'TEXT', Configuration: ['Label only', 'Label & icon'] }, variants: [
+    { name: 'Configuration=Label only', type: 'COMPONENT', w: 100, h: 28, children: [{ name: 'layer', type: 'FRAME', w: 100, h: 28, x: 0, y: 0, children: [check([glyph(['On'])]), label] }] }] };
+  const seg = (inner) => ({ name: 'Start', type: 'INSTANCE', w: 100, h: 28, instanceOf: 'Seg / Configuration=Label only', instanceOfKey: 'kg', props: { Icon: 'stars', 'Label text': 'Label', Configuration: 'Label only' }, overrides: ['name'], children: [{ name: 'layer', type: 'FRAME', w: 100, h: 28, x: 0, y: 0, children: [inner, label] }] });
+  const set = (i) => ({ name: 'Group', variants: [{ name: 'Size=md', type: 'COMPONENT', w: 100, h: 28, children: [i] }] });
+  const mainOf = mainsIn({ g: main });
+  ok('an enclosing instance whose swap the main does not show: no main for it', mainOf(seg(check(null))) === null);
+  ok('…its nested bare instance is that main\'s copy where it holds no text or instance: no row', geometry(set(seg(check([glyph(['On'])]))), set(seg(check(null))), { mainOf }).length === 0,
+    geometry(set(seg(check([glyph(['On'])]))), set(seg(check(null))), { mainOf }));
+  ok('…and the other side\'s override past that copy is its row', JSON.stringify(geometry(set(seg(check([glyph(['Brand'])]))), set(seg(check(null))), { mainOf }))
+    === JSON.stringify([{ at: 'Size=md/Start/layer/Selected icon/glyph.fills', library: ['Brand'], drawn: ['On'] }]), geometry(set(seg(check([glyph(['Brand'])]))), set(seg(check(null))), { mainOf }));
+  const texty = { ...main, variants: [{ ...main.variants[0], children: [{ ...main.variants[0].children[0], children: [check([glyph(['On']), { ...label, name: 'badge' }]), label] }] }] };
+  ok('…a copy holding a text, which the unshown prop could set: as read', geometry(set(seg(check([glyph(['On']), { ...label, name: 'badge' }]))), set(seg(check(null))), { mainOf: mainsIn({ g: texty }) }).some((r) => r.at.endsWith('/Selected icon/glyph') && r.drawn === null));
+  ok('…a nested instance of another main: as read', geometry(set(seg(check([glyph(['On'])]))), set(seg(check(null, { instanceOf: 'Icons/close', instanceOfKey: 'kx' }))), { mainOf }).some((r) => r.drawn === null && r.at.endsWith('/glyph')));
+  ok('…and without the store, as before', geometry(set(seg(check([glyph(['On'])]))), set(seg(check(null)))).some((r) => r.drawn === null && r.at.endsWith('/glyph'))); }
+// a bare instance at another size than its main (or the enclosing main's copy): the main's layers laid out again at the
+// instance's size where auto layout fixes them exactly (one row or column, at most one child filling it, nothing placed
+// by hand), else as before, at the main's size (2026-11-30: a skeleton title 256 wide in a 320 main, 336 in a 400 one)
+{ const chev = { name: 'Chevron', type: 'INSTANCE', w: 16, h: 16, x: 16, y: 16, sizing: 'FIXED/FIXED', instanceOf: 'Chevron', props: {} };
+  const title = { name: 'Title', type: 'RECTANGLE', w: 256, h: 10, x: 48, y: 19, sizing: 'FILL/FIXED' };
+  const box = { layout: 'HORIZONTAL', pad: [16, 16, 16, 16], gap: 16, wrap: false, align: 'MIN/CENTER' };
+  const main = (kids, extra = {}) => ({ name: '_Head', key: 'kh', props: { Side: ['Left', 'Right'] }, variants: [{ name: 'Side=Left', type: 'COMPONENT', w: 320, h: 48, ...box, sizing: 'FIXED/HUG', children: kids, ...extra }] });
+  const inst = (kids, w = 400) => ({ name: 'Head', type: 'INSTANCE', w, h: 48, ...box, sizing: 'FILL/HUG', instanceOf: '_Head / Side=Left', instanceOfKey: 'kh', props: { Side: 'Left' }, ...(kids && { overrides: ['fillStyleId'], children: kids }) });
+  const set = (i) => ({ name: 'Item', variants: [{ name: 'State=skeleton', type: 'COMPONENT', w: 400, h: 48, children: [i] }] });
+  const at400 = [{ ...chev }, { ...title, w: 336 }];
+  const mainOf = mainsIn({ h: main([chev, title]) });
+  ok('a bare instance resized from its main: the filling layer at the instance\'s size, no row', geometry(set(inst(at400)), set(inst(null)), { mainOf }).length === 0, geometry(set(inst(at400)), set(inst(null)), { mainOf }));
+  const right = mainsIn({ h: main([{ ...title, x: 16 }, { ...chev, x: 288 }]) });
+  ok('…and a layer after it moved on by the growth', geometry(set(inst([{ ...title, x: 16, w: 336 }, { ...chev, x: 368 }])), set(inst(null)), { mainOf: right }).length === 0,
+    geometry(set(inst([{ ...title, x: 16, w: 336 }, { ...chev, x: 368 }])), set(inst(null)), { mainOf: right }));
+  ok('…the other side truly otherwise: its row', JSON.stringify(geometry(set(inst([{ ...chev }, { ...title, w: 300 }])), set(inst(null)), { mainOf }))
+    === JSON.stringify([{ at: 'State=skeleton/Head/Title.w', library: 300, drawn: 336 }]), geometry(set(inst([{ ...chev }, { ...title, w: 300 }])), set(inst(null)), { mainOf }));
+  const centred = mainsIn({ h: main([{ ...chev, x: 152 }], { align: 'CENTER/CENTER' }) });
+  const cinst = (kids) => ({ ...inst(kids), align: 'CENTER/CENTER' });
+  ok('…nothing filling, a centred row: moved by half the growth', geometry(set(cinst([{ ...chev, x: 192 }])), set(cinst(null)), { mainOf: centred }).length === 0, geometry(set(cinst([{ ...chev, x: 192 }])), set(cinst(null)), { mainOf: centred }));
+  const two = mainsIn({ h: main([{ ...title, x: 16, w: 120 }, { ...title, name: 'Second', x: 152, w: 120 }, { ...chev, x: 288 }]) });
+  ok('…two layers filling: not computed, the main\'s size as before', geometry(set(inst([{ ...title, x: 16, w: 160 }, { ...title, name: 'Second', x: 192, w: 160 }, { ...chev, x: 368 }])), set(inst(null)), { mainOf: two }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
+  const placed = mainsIn({ h: main([{ ...chev, absolute: true }, title]) });
+  ok('…a layer flipped: as before', geometry(set(inst([{ ...chev, flip: 'x' }, { ...title, w: 336 }])), set(inst(null)), { mainOf: mainsIn({ h: main([{ ...chev, flip: 'x' }, title]) }) }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
+  ok('…a layer placed by hand: as before', geometry(set(inst([{ ...chev, absolute: true }, { ...title, w: 336 }])), set(inst(null)), { mainOf: placed }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
+  const hug = mainsIn({ h: { ...main([chev, title]), variants: [{ ...main([chev, title]).variants[0], sizing: 'HUG/HUG' }] } });
+  ok('…a main hugging its content on that axis: as before', geometry(set(inst(at400)), set(inst(null)), { mainOf: hug }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
+  const texty = mainsIn({ h: main([chev, { ...title, type: 'TEXT', text: 'T' }]) });
+  ok('…a text filling it, whose height would reflow: as before', geometry(set(inst([{ ...chev }, { ...title, type: 'TEXT', text: 'T', w: 336 }])), set(inst(null)), { mainOf: texty }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
+  const inputs = JSON.stringify(main([chev, title])); geometry(set(inst(at400)), set(inst(null)), { mainOf });
+  ok('…and the store\'s main is not changed by it', JSON.stringify(mainOf(inst(null))) === JSON.stringify(main([chev, title]).variants[0]) && inputs === JSON.stringify(main([chev, title]))); }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);

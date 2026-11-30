@@ -76,20 +76,80 @@ const touchesOwn = (n) => Array.isArray(n.overrides) && n.overrides.some((o) => 
 // component the store holds read as missing inside an instance whose main is (2026-11-30: some 830 rows in 8 components).
 // (the same main is the same variant by name, by key too where both have one, at the same props: a bare instance's own
 // props are no override the walk records, so a variant swapped in the set, or a text or swap set, is not the copy)
+// (a layer a text or a swap prop could set: a text, or an instance, the one a swap replaces or one holding either)
+const settable = (m) => (m.children || []).some((c) => c.type === 'TEXT' || c.type === 'INSTANCE' || settable(c));
 const propsOf = (x) => JSON.stringify(Object.entries(x.props || {}).sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0)));
 const sameMain = (a, n) => !!a && a.type === 'INSTANCE' && !!a.instanceOf && a.instanceOf === n.instanceOf && (!a.instanceOfKey || !n.instanceOfKey || a.instanceOfKey === n.instanceOfKey) && propsOf(a) === propsOf(n);
-const baseOf = (n, at, mainOf) => (n.type !== 'INSTANCE' ? at : sameMain(at, n) && Array.isArray(at.children) ? at : mainOf(n));
+// A main refused for a text or a swap its layers do not show (mainsIn) still holds the copies of its nested instances,
+// and a nested instance bare there is that copy's layers where the copy holds no text and no instance, nothing such a
+// prop could set (a check icon in a segment whose icon swap is set to a glyph its main hides; the icon's own main no
+// component the store holds). Each side's base is `{ node, loose }`: loose under a refused main, `refused` the main
+// itself, whose own layers are never filled in.
+const baseOf = (n, at, mainOf) => {
+  if (n.type !== 'INSTANCE') return at;
+  if (at && sameMain(at.node, n) && Array.isArray(at.node.children) && !(at.loose && settable(at.node))) return at;
+  const m = mainOf(n);
+  if (m) return { node: m, loose: false };
+  const c = mainOf.copies && mainOf.copies(n);
+  return c ? { node: c, loose: true, refused: true } : null;
+};
 const named = (n) => { const seen = new Map(); return new Map((n.children || []).map((c) => { const k = seen.get(c.name) || 0; seen.set(c.name, k + 1); return [`${c.name}#${k}`, c]; })); };
+// (an instance's own layout, recorded on it, the same as its base's: what relaying its layers takes as given)
+const LAID = ['layout', 'pad', 'gap', 'wrap', 'align'];
 export function openInsides(x, y, mainOf, older = { x: false, y: false }, at = { x: null, y: null }) {
   const bx = baseOf(x, at.x, mainOf), by = baseOf(y, at.y, mainOf);
-  const fill = (n, m) => { if (m && Array.isArray(m.children)) n.children = m.children.map(asInside); };
+  // (at the instance's own size where the base was another: relaid, else at the base's, as the walk could not say)
+  const fill = (n, b) => {
+    if (!b || b.refused || !Array.isArray(b.node.children)) return;
+    const m = b.node, same = LAID.every((k) => n[k] === undefined || JSON.stringify(n[k]) === JSON.stringify(m[k]));
+    n.children = ((same && typeof n.w === 'number' && typeof n.h === 'number' && relaid(m, n.w, n.h)) || m.children).map(asInside);
+  };
   if (x.type === 'INSTANCE' && y.type === 'INSTANCE') {
     const bare = Array.isArray(x.children) && !Array.isArray(y.children) ? ['y', y, x, by] : Array.isArray(y.children) && !Array.isArray(x.children) ? ['x', x, y, bx] : null;
     if (bare && older[bare[0]] && touchesOwn(bare[2])) { delete x.children; delete y.children; return; }
     if (bare) fill(bare[1], bare[3]);
   }
-  const ys = named(y), mx = bx ? named(bx) : null, my = by ? named(by) : null;
-  for (const [k, c] of named(x)) if (ys.has(k)) openInsides(c, ys.get(k), mainOf, older, { x: (mx && mx.get(k)) || null, y: (my && my.get(k)) || null });
+  const ys = named(y), mx = bx ? named(bx.node) : null, my = by ? named(by.node) : null;
+  const copy = (m, b, k) => { const c = m && m.get(k); return c ? { node: c, loose: b.loose } : null; };
+  for (const [k, c] of named(x)) if (ys.has(k)) openInsides(c, ys.get(k), mainOf, older, { x: copy(mx, bx, k), y: copy(my, by, k) });
+}
+/* A main's layers at an instance's other size, where its auto layout fixes them exactly: a row or a column, unwrapped,
+   its gap a number, its size on a changed axis not its content's (HUG), every layer placed by the layout, unturned and
+   unflipped, at most one filling the changed main axis (the rest moved on by its growth, or by the alignment's share
+   of it where none fills), and every layer that grows a frame, a rectangle or an instance with no bound of its own,
+   its own layers relaid the same way. Anything else is null: the walk cannot say, and the layers stay at the main's size (2026-11-30:
+   a skeleton's title line 256 wide in its 320 main, 336 in the 400 instance). The main is left as it is. */
+const SHARE = { MIN: 0, CENTER: 0.5, MAX: 1 };
+const BOUNDS = ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
+const step = (v) => Math.round(v * 100) / 100;
+export function relaid(m, w, h) {
+  const kids = m.children || [], d = { w: w - m.w, h: h - m.h }, moved = (k) => !near(d[k], 0, TOLERANCE + 1e-9);
+  if ((!moved('w') && !moved('h')) || !kids.length) return kids;
+  if ((m.layout !== 'HORIZONTAL' && m.layout !== 'VERTICAL') || m.wrap || typeof m.gap !== 'number') return null;
+  const axis = (c, k) => String(c.sizing || '').split('/')[k === 'w' ? 0 : 1];
+  if (['w', 'h'].some((k) => moved(k) && axis(m, k) === 'HUG')) return null;
+  if (kids.some((c) => c.absolute || c.rotation || c.visual || c.flip || !c.sizing || typeof c.x !== 'number' || typeof c.y !== 'number')) return null;
+  const P = m.layout === 'HORIZONTAL' ? 'w' : 'h', C = P === 'w' ? 'h' : 'w';
+  const [pa, ca] = String(m.align || '').split('/');
+  const fills = moved(P) ? kids.filter((c) => axis(c, P) === 'FILL') : [];
+  if (fills.length > 1 || (moved(P) && !fills.length && !(pa in SHARE))) return null;
+  if (moved(C) && kids.some((c) => axis(c, C) !== 'FILL') && !(ca in SHARE)) return null;
+  const out = [];
+  let past = false;
+  for (const c of kids) {
+    const grow = { w: 0, h: 0 }, by = { w: 0, h: 0 };
+    if (moved(P)) { if (c === fills[0]) grow[P] = d[P]; else by[P] = fills.length ? (past ? d[P] : 0) : d[P] * SHARE[pa]; }
+    if (c === fills[0]) past = true;
+    if (moved(C)) { if (axis(c, C) === 'FILL') grow[C] = d[C]; else by[C] = d[C] * SHARE[ca]; }
+    const n = { ...c, x: step(c.x + by.w), y: step(c.y + by.h) };
+    if (grow.w || grow.h) {
+      if (!['FRAME', 'RECTANGLE', 'INSTANCE'].includes(c.type) || BOUNDS.some((k) => c[k] != null)) return null;
+      n.w = step(c.w + grow.w); n.h = step(c.h + grow.h);
+      if (Array.isArray(c.children)) { const inner = relaid(c, n.w, n.h); if (!inner) return null; n.children = inner; }
+    }
+    out.push(n);
+  }
+  return out;
 }
 /* The release that walked a library file, as its tokens record it (knownOf's own reading): the file's, else the whole
    snapshot's. */
@@ -101,12 +161,14 @@ export const releaseOf = (tokens, file = null) => { const m = (tokens && tokens.
    single component's own, at the instance's props (`props`, as the walk records them): a boolean at the value the
    store walked it flipped to takes that flip's variant (`…, Close=False`), and one the store never flipped, two
    flipped at once, or a text or swap whose value the main's layers do not show is no answer, since the main's layers
-   are not that instance's. null where the store holds none. */
+   are not that instance's, unless they hold no text and no instance it could set (its layer hidden there: a dot badge's
+   label). null where the store holds none. Its `copies` is the variant even so, for its nested instances (baseOf). */
 export function mainsIn(specs) {
   const all = Object.values(specs || {}).filter((x) => x && x.name).map((x) => ({ spec: x, name: x.name, key: x.key || null }));
   const cache = new Map();
   const variantsOf = (x) => { if (!cache.has(x.spec)) cache.set(x.spec, resolve(x.spec).variants || []); return cache.get(x.spec); };
-  return (n) => {
+  // (the variant the instance's name and booleans pick, and whether a text or a swap it sets shows nowhere in it)
+  const pick = (n) => {
     const of = String(n.instanceOf || '');
     if (!of) return null;
     const named = all.filter((x) => of === x.name || of.startsWith(`${x.name} / `) || of.endsWith(`/${x.name}`) || of.includes(`/${x.name} / `)).sort((a, b) => b.name.length - a.name.length);
@@ -134,13 +196,15 @@ export function mainsIn(specs) {
     const shown = [];
     const walk = (x) => { if (x.type === 'TEXT' && x.text != null) shown.push(String(x.text)); if (x.instanceOf) shown.push(String(x.instanceOf)); for (const c of x.children || []) walk(c); };
     walk(main);
-    for (const [k, t] of Object.entries(types)) {
-      if ((t !== 'TEXT' && t !== 'INSTANCE_SWAP') || !(k in props) || props[k] == null) continue;
-      const v = String(props[k]);
-      if (!shown.some((x) => (t === 'TEXT' ? x === v : x === v || x.startsWith(`${v} / `) || x.endsWith(`/${v}`) || x.includes(`/${v} / `)))) return null;
-    }
-    return main;
+    // (unless its layers hold no text and no instance for it to set: the prop's layer hidden there, it shows nowhere)
+    const unshown = settable(main) && Object.entries(types).some(([k, t]) => (t === 'TEXT' || t === 'INSTANCE_SWAP') && k in props && props[k] != null
+      && !shown.some((x) => { const v = String(props[k]); return t === 'TEXT' ? x === v : x === v || x.startsWith(`${v} / `) || x.endsWith(`/${v}`) || x.includes(`/${v} / `); }));
+    return { main, unshown };
   };
+  // (`copies`: the variant even where a text or a swap is unshown, read only for its nested instances' copies, baseOf)
+  const mainOf = (n) => { const p = pick(n); return p && !p.unshown ? p.main : null; };
+  mainOf.copies = (n) => { const p = pick(n); return p ? p.main : null; };
+  return mainOf;
 }
 
 /* The set layouts the drawing repeats (to-figma placeVariants, which, sent to the plugin as text, cannot import this). */
