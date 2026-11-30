@@ -89,7 +89,13 @@ ok('React: a busy state keeps the button focusable and refuses its action, and i
 { // which value is busy is the settings' busyStates (the house's Loading among them), in any case: a project names its own
   const busyOf = (t) => propsOf(library.Button, library, undefined, t).find((x) => x.key === 'state').busy.join();
   ok('a busy value is the one the settings name busy, in any case; a project\'s own list replaces the house\'s',
-    busyOf(HOUSE) === 'loading' && busyOf({ ...HOUSE, busyStates: ['LOADING'] }) === 'loading' && busyOf({ ...HOUSE, busyStates: ['Spinning'] }) === '' && busyOf({ ...HOUSE, busyStates: undefined }) === ''); }
+    busyOf(HOUSE) === 'loading' && busyOf({ ...HOUSE, busyStates: ['LOADING'] }) === 'loading' && busyOf({ ...HOUSE, busyStates: ['Spinning'] }) === '' && busyOf({ ...HOUSE, busyStates: undefined }) === ''
+    // (review: none named, none busy; one name alone is a list of one; a name in another script, or with an accent or
+    // compatibility form, by its letters; a value that is no list or name refused by name; an empty word never busy)
+    && busyOf({ ...HOUSE, busyStates: [] }) === '' && busyOf({ ...HOUSE, busyStates: 'Loading' }) === 'loading' && busyOf({ ...HOUSE, busyStates: ['', '—'] }) === ''
+    && ((c) => propsOf(c, {}, undefined, { ...HOUSE, busyStates: ['Загрузка'] }).find((x) => x.key === 'state').busy.join())({ ...library.Button, props: { ...library.Button.props, state: { ...library.Button.props.state, values: ['rest', 'загрузка'] } } }) === 'загрузка'
+    && ((c) => propsOf(c, {}, undefined, { ...HOUSE, busyStates: ['ＬＯＡＤＩＮＧ'] }).find((x) => x.key === 'state').busy.join())(library.Button) === 'loading'
+    && /variants\.busyStates is 7/.test((() => { try { busyOf({ ...HOUSE, busyStates: 7 }); return ''; } catch (e) { return e.message; } })())); }
 ok('React: a pointer state is the browser\'s, so State offers only what the product sets', /state\?: "rest" \| "loading";/.test(button));
 ok('React: a part a later layer takes away is drawn where its own layer adds it and the other does not', /\{showIcon && !\(state === "loading"\) && \(/.test(button) && /\{state === "loading" && \(/.test(button));
 ok('React: a placed component is imported and given its values by its own names', /import \{ IconContainer \} from '\.\.\/icon-container\/icon-container';/.test(button) && /<IconContainer className="ds-button__spinner" icon="loader-circle" size="16" \/>/.test(button));
