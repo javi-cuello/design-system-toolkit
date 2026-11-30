@@ -377,6 +377,8 @@ test('a blur\'s binding first recorded, and a collection the walk stopped naming
   // (each alone too)
   assert.deepStrictEqual(values(store.grade(of('0.100.5', plain, null), of('0.100.6', bound, null))), []);
   assert.deepStrictEqual(values(store.grade(of('0.100.5', plain, { 'Font/Size': 'Type 1' }), of('0.100.6', plain, null))), []);
+  // (a component whose only change is a collection no longer named is not listed as changed: nothing to show)
+  assert.ok(!store.diff(of('0.100.5', plain, { 'Font/Size': 'Type 1' }), of('0.100.6', plain, null)).components.changed.includes('chip'));
   // …the same blur bound newly between two snapshots of one release is a change
   assert.ok(values(store.grade(of('0.100.6', plain, null), of('0.100.6', bound, null))).includes('values-changed:chip'));
   // …and a value beside them still is

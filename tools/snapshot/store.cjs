@@ -301,10 +301,11 @@ const SINCE = ['outline', 'paths'];
 // (those of SINCE a stored spec records on none of its layers: from before that release)
 const unrecordedIn = (x) => { const seen = new Set(); try { for (const v of resolve(x).variants || []) { for (const k of SINCE) if (v[k] !== undefined) seen.add(k); layerPaths(v, (n) => { for (const k of SINCE) if (n[k] !== undefined) seen.add(k); }); } } catch { return []; } return SINCE.filter((k) => !seen.has(k)); };
 // A spec as JSON with each layer's place among all its parent's children (`index`, 0.83.0) left out: every layer added
-// before one moves it, a hidden one too, and it is how a reader orders layers, never a change of its own. And `drop`,
+// before one moves it, a hidden one too, and it is how a reader orders layers, never a change of its own; nor a bound
+// name's collection (`collections`), provenance as specNotes reads it. And `drop`,
 // the fields of SINCE the stored spec never recorded (unrecordedIn): their first arrival is no change.
 const unplacedJson = (x, drop = []) => {
-  const strip = (n) => { const { index: _i, children, ...rest } = n; for (const k of drop) delete rest[k]; return children ? { ...rest, children: children.map(strip) } : rest; };
+  const strip = (n) => { const { index: _i, collections: _c, children, ...rest } = n; for (const k of drop) delete rest[k]; return children ? { ...rest, children: children.map(strip) } : rest; };
   try { const r = resolve(x); return jsonOf({ ...x, default: null, variants: (r.variants || []).map(strip) }); } catch { return jsonOf(x); }
 };
 const listOf = (xs, n = 6) => `${xs.slice(0, n).join(', ')}${xs.length > n ? ` +${xs.length - n}` : ''}`;
