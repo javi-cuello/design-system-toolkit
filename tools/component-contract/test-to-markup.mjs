@@ -656,7 +656,11 @@ ok('a part a pointer state takes away stays, a gap saying so', /chevron-down/.te
   ok('a base part no variant removes is no pointer-shown gap', !/Icon is also drawn at a pointer state/.test(kept)); }
 ok('every placed component the markup draws is imported, and only those', /import \{ IconButton \}/.test(stepper) && /import \{ Field \}/.test(stepper) && (stepper.match(/^import \{/gm) || []).length === 2);
 ok('a component with no props of its own has no empty type for them', /export type NoteProps = ComponentPropsWithRef<"span">;/.test(toReact({ component: 'Note', props: {}, anatomy: { root: { kind: 'container' } } }, 'note', { naming: CLASS, library: {} })) && !/type Own = \{\s*\};/.test(toReact({ component: 'Note', props: {}, anatomy: { root: { kind: 'container' } } }, 'note', { naming: CLASS, library: {} })));
-ok('a project\'s story types are its Storybook framework\'s, read from its package.json', storybookOf({ devDependencies: { '@storybook/nextjs-vite': '9' } }) === '@storybook/nextjs-vite' && storybookOf({}) === '@storybook/react' && /from '@storybook\/react-vite'/.test(toStories(library.Button, 'button', 'react', { library, storybook: '@storybook/react-vite' })));
+ok('a project\'s story types are its Storybook framework\'s, read from its .storybook/main, else its package.json, else the renderer\'s own, said so',
+  storybookOf({ devDependencies: { '@storybook/nextjs-vite': '9' } }).name === '@storybook/nextjs-vite' && storybookOf({}).name === '@storybook/react' && storybookOf({}).from === null
+  && storybookOf({ devDependencies: { '@storybook/nextjs-vite': '9' } }, "const config = { framework: '@storybook/preact-vite', stories: [] };").name === '@storybook/preact-vite'
+  && storybookOf({}, 'export default { framework: { name: getAbsolutePath("@storybook/react-vite"), options: {} } };').name === '@storybook/react-vite'
+  && storybookOf({}, 'export default { framework: { name: "@storybook/react-webpack5" } };').from === '.storybook/main' && /from '@storybook\/react-vite'/.test(toStories(library.Button, 'button', 'react', { library, storybook: '@storybook/react-vite' })));
 
 /* ── a contract written to break out of a comment, and the shapes a review found ── */
 const OUT = '*/ globalThis.q=1; /*';

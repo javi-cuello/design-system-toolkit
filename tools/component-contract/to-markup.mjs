@@ -1579,11 +1579,15 @@ export function namingFault(framework, naming) {
 
 /* Every file one component's folder gets, by name. */
 /* Where a React project's story types come from: its Storybook framework's package (Storybook, *Writing stories in
-   TypeScript*), read from its package.json; the renderer's own where it names none. */
+   TypeScript*), as its .storybook/main says it (`main`, that file's source: `framework`, a name or { name }, read off the
+   text, never run); else one its package.json names, of the frameworks Storybook ships for React; else the renderer's
+   own, @storybook/react. `from` says which, so a fallback is said, never silent. */
 const STORYBOOK = ['@storybook/nextjs-vite', '@storybook/nextjs', '@storybook/react-vite', '@storybook/react-webpack5'];
-export function storybookOf(pkg = {}) {
-  const deps = { ...pkg.dependencies, ...pkg.devDependencies };
-  return STORYBOOK.find((x) => deps[x]) || '@storybook/react';
+export function storybookOf(pkg = {}, main = '') {
+  const said = /\bframework\s*:\s*(?:\{[^}]*?\bname\s*:\s*)?(?:[\w.]+\(\s*)?(['"`])([^'"`]+)\1/.exec(main || '');
+  if (said) return { name: said[2], from: '.storybook/main' };
+  const deps = { ...pkg.dependencies, ...pkg.devDependencies }, dep = STORYBOOK.find((x) => deps[x]);
+  return dep ? { name: dep, from: 'package.json' } : { name: '@storybook/react', from: null };
 }
 
 export function filesFor(c, folder, { framework, naming, library = {}, stylesheet = null, platform = null, storybook, settings = HOUSE, settingsOf = null }) {
@@ -1619,7 +1623,8 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   if (!FRAMEWORKS.includes(framework)) fail(`name the framework: --framework ${FRAMEWORKS.join('|')}, or "framework" in snapshot.config.json`);
   const naming = config.styles && config.styles.naming;
   const pkg = path.join(require('../snapshot/projects.cjs').expand(where.repo), 'package.json');
-  const storybook = storybookOf(fs.existsSync(pkg) ? JSON.parse(fs.readFileSync(pkg, 'utf8')) : {});
+  const sbMain = ['ts', 'mts', 'js', 'mjs', 'cjs'].map((x) => path.join(path.dirname(pkg), '.storybook', `main.${x}`)).find((f) => fs.existsSync(f));
+  const { name: storybook, from: storybookFrom } = storybookOf(fs.existsSync(pkg) ? JSON.parse(fs.readFileSync(pkg, 'utf8')) : {}, sbMain ? fs.readFileSync(sbMain, 'utf8') : '');
   const dir = where.paths.components;
   const { of } = officials(where);
   const settingsOf = require('../snapshot/projects.cjs').librarySettingsFor(dir);
@@ -1649,4 +1654,5 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
     if (framework === 'web-components' && jobs.length) write(path.join(dir, 'dom.js'), DOM);
   } catch (e) { fail(e.message); }
   console.log(`to-markup: ${wrote} file(s) written, ${kept} kept, ${framework}`);
+  if (framework === 'react' && !storybookFrom) console.log(`to-markup: stories typed from ${storybook}, the renderer's own: no framework in .storybook/main, and package.json names none of ${STORYBOOK.join(', ')}`);
 }
