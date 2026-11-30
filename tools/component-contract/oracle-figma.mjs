@@ -1249,14 +1249,17 @@ export function client(token, { interval = 7000, longest = 600, fetch = globalTh
       const wait = last + interval - Date.now();
       if (wait > 0) await sleep(wait);
       last = Date.now();
-      let r, body;
-      try { r = await fetch(API + p, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) }); body = await r.json(); } catch (e) { r = { status: 0 }; body = { err: e.message }; }
-      if (r.status === 200) return body;
+      // (the status and headers kept apart from the body: a 429 whose body is not JSON keeps its Retry-After)
+      let r, body, status = 0;
+      try { r = await fetch(API + p, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) }); status = r.status; } catch (e) { r = { status: 0 }; body = { err: e.message }; }
+      if (status) try { body = await r.json(); } catch (e) { body = { err: e.message }; if (status === 200) status = 0; }
+      if (status === 200) return body;
       fails++;
-      const retry = r.status === 429 ? pause(r, { longest, what: p.split('?')[0] }) : interval * 2;
-      if (retry instanceof Error) throw retry;
-      log(`figma: ${p.split('?')[0]} answered ${r.status || 'nothing'} (${(body && (body.err || body.message)) || ''}); waiting ${Math.round(retry / 1000)}s`);
-      if (fails >= 4 || (r.status && r.status !== 429 && r.status < 500)) throw new Error(`figma ${p.split('?')[0]}: ${r.status} ${(body && (body.err || body.message)) || ''}`);
+      const retry = status === 429 ? pause(r, { longest, what: p.split('?')[0] }) : interval * 2;
+      const said = `figma: ${p.split('?')[0]} answered ${status || 'nothing'} (${(body && (body.err || body.message)) || ''})`;
+      if (retry instanceof Error) { log(`${said}; ${retry.message}`); throw retry; }
+      log(`${said}; waiting ${Math.round(retry / 1000)}s`);
+      if (fails >= 4 || (status && status !== 429 && status < 500)) throw new Error(`figma ${p.split('?')[0]}: ${status} ${(body && (body.err || body.message)) || ''}`);
       await sleep(retry);
     }
   };

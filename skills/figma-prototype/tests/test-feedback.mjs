@@ -3,7 +3,7 @@
 // Run: node --test skills/figma-prototype/tests/test-feedback.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openThreads, kinds } from '../scripts/figma-feedback.mjs';
+import { openThreads, kinds, send } from '../scripts/figma-feedback.mjs';
 
 const c = (id, message, at, more = {}) => ({ id, message, created_at: at, user: { handle: 'Javi' }, resolved_at: null, client_meta: { node_id: '74:62150', node_offset: { x: 1, y: 1 } }, ...more });
 
@@ -56,4 +56,14 @@ test('kinds counts the log by area and by level, largest first, and lists every 
   assert.deepEqual(k.routed[0], ['frame', 2]);
   assert.deepEqual(k.notes.visual, ['a header action nobody asked for', 'drop the badge']);
   assert.deepEqual(kinds([]).notes, {});
+});
+
+test('a call Figma rate-limits is sent again after its Retry-After, by the shared rule, and one asking hours is said', async () => {
+  const sent = [], naps = [];
+  const f = async (url, init) => { sent.push([url, init.method, init.headers['X-Figma-Token']]); return sent.length === 1 ? { status: 429, headers: { get: (k) => (k === 'retry-after' ? '2' : null) } } : { status: 200, ok: true }; };
+  const r = await send('files/K/comments', 'tok', { method: 'POST', body: '{}' }, { fetch: f, sleep: async (ms) => { naps.push(ms); } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(naps, [2500]);
+  assert.deepEqual(sent.map(([u, m, t]) => [u, m, t]), [['https://api.figma.com/v1/files/K/comments', 'POST', 'tok'], ['https://api.figma.com/v1/files/K/comments', 'POST', 'tok']]);
+  await assert.rejects(send('files/K/comments', 'tok', {}, { fetch: async () => ({ status: 429, headers: { get: (k) => (k === 'retry-after' ? '7200' : null) } }), sleep: async () => {} }), /429 reading files\/K\/comments: rate limited; Figma asks for 2 h/);
 });

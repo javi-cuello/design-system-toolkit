@@ -341,6 +341,20 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   absent = new Set(); urls.length = 0;
   const p = await read('K', ids, 't', { got, fetch, sleep });
   ok('…the next try fetches only the missing holder, and joins all 31', urls.length === 1 && decodeURIComponent(new URL(urls[0]).searchParams.get('ids')) === '9:30' && p.components.length === 30 && p.tokens._meta.file === 'Lib' && p.tokens._meta.fileKey === 'K');
+  // a duplicate id is fetched once, and still handed to join twice, which refuses it as it always did
+  urls.length = 0;
+  const twice = await read('K', [...ids, '9:5'], 't', { fetch, sleep }).catch((e) => e.message);
+  const asked = urls.flatMap((u) => decodeURIComponent(new URL(u).searchParams.get('ids')).split(','));
+  ok('…a duplicate id fetched once, and refused by join as collected twice', asked.length === 31 && asked.filter((id) => id === '9:5').length === 1 && /walked more than once/.test(twice));
+  // a mixed batch: one holder not whole yet ("holds no snapshot"), its batch-mates kept, the next try asks for it alone
+  let half = true; urls.length = 0;
+  const mixed = async (url) => { urls.push(url); const a = decodeURIComponent(new URL(url).searchParams.get('ids')).split(','); return { status: 200, ok: true, json: async () => ({ name: 'Lib', nodes: Object.fromEntries(a.map((id) => [id, { document: id === '9:2' && half ? { id, sharedPluginData: { [NS]: {} }, children: [] } : holderOf(id, ids.indexOf(id)) }])) }) }; };
+  const kept = new Map();
+  const notYet = await read('K', ids, 't', { got: kept, fetch: mixed, sleep }).catch((e) => e.message);
+  ok('…a mixed batch: the holder not yet whole refused by name, its batch-mates kept', /9:2 holds no snapshot/.test(notYet) && kept.size === 30 && !kept.has('9:2') && kept.has('9:3'));
+  half = false; urls.length = 0;
+  const whole = await read('K', ids, 't', { got: kept, fetch: mixed, sleep });
+  ok('…and the next try asks for it alone', urls.length === 1 && decodeURIComponent(new URL(urls[0]).searchParams.get('ids')) === '9:2' && whole.components.length === 30);
   const many = await read('K', ['1:1', '1:2'], 't', { fetch: async () => ({ status: 429, headers: { get: (k) => (k === 'retry-after' ? '1' : null) } }), sleep }).catch((e) => e.message);
   ok('…a 429 that outlasts its tries names the holders it was reading', /^Figma answered 429 reading 1:1, 1:2: rate limited/.test(many));
 }

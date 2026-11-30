@@ -762,6 +762,12 @@ test('a named version behind a full page of autosaves is found, and a Figma that
     // one that asks for days is said, with the path it read, never waited
     globalThis.fetch = async () => ({ status: 429, headers: { get: (k) => (k === 'retry-after' ? '86400' : null) } });
     await assert.rejects(newest('KEYS', 't'), /429 reading \/v1\/files\/KEYS\/versions: rate limited; Figma asks for 24 h/);
+    // a tight budget, since deliveries queue behind it: 31 s asked is said, not waited; one retry, then said
+    const n429 = []; globalThis.fetch = async (url) => { n429.push(url); return { status: 429, headers: { get: (k) => (k === 'retry-after' ? String(n429.length === 1 ? 31 : 0) : null) } }; };
+    await assert.rejects(newest('KEYS', 't'), /Figma asks for 1 min/); assert.equal(n429.length, 1, 'over 30 s: never waited');
+    n429.length = 1; globalThis.fetch = async (url) => { n429.push(url); return { status: 429, headers: { get: (k) => (k === 'retry-after' ? '0' : null) } }; };
+    n429.length = 0;
+    await assert.rejects(newest('KEYS', 't'), /still after 1 waits/); assert.equal(n429.length, 2, 'one retry, two sends');
   } finally { globalThis.fetch = saved; }
 });
 
