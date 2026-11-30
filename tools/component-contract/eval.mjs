@@ -69,6 +69,7 @@ import { importClosure } from '../shared/import-closure.mjs';
 import { closureOf, facesOf } from './site.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { belowZero } from './rules.mjs';
+import { borderBox } from './css.mjs';
 import { lockDir } from '../shared/lock.mjs';
 import { readerCode as fromCodeReader, cacheStatsOf } from './from-code.mjs';
 import { toDtcgSnapshot } from '../tokens/from-snapshot.mjs';
@@ -593,9 +594,10 @@ function stillApart(c, id, names, tokens = {}) {
     const pad = (k) => Math.max(0, ...L.map((l) => ((l.padding || {})[k] == null ? 0 : most(l.padding[k]))));
     const gap = Math.max(0, ...L.map((l) => (l.gap == null ? 0 : most(l.gap))));
     // (it wraps in some form, or in every one; between its lines the cross gap, else the gap, as css.mjs writes the gap
-    // shorthand, which spaces the lines too, where it writes one: not spread apart, not below 0)
+    // shorthand, which spaces the lines too: counted whatever the form's align, the most it can take, a gap below 0 having
+    // returned above)
     const wraps = L.some((l) => l.wrap), allWrap = L.length > 0 && L.every((l) => l.wrap);
-    const lineGap = (l) => (l.crossGap != null ? l.crossGap : l.gap != null && l.align !== 'space-between' && !belowZero(l.gap, names) ? l.gap : 0);
+    const lineGap = (l) => l.crossGap ?? l.gap ?? 0;
     const crossGap = Math.max(0, ...L.map((l) => most(lineGap(l))));
     const MIN = { width: 'minWidth', height: 'minHeight' }, MAX = { width: 'maxWidth', height: 'maxHeight' };
     // (the most its children take along `field`: summed along the flow with the gaps between them, the largest across
@@ -604,7 +606,12 @@ function stillApart(c, id, names, tokens = {}) {
     // the most it can take; along it, the widest child)
     const content = (field, along) => {
       // (a fill child in a wrapping box is given no min of 0 there, so its least is its content's, unknown; a graphic's none)
-      const filled = (k) => { const m = takes(k, MIN[field]); return m.length ? Math.max(0, ...m.map(most)) : wraps && (all[k] || {}).kind !== 'graphic' ? Infinity : 0; };
+      // (and never less than its own in-layout border and padding along `field`, css.mjs borderBox, a graphic's too; a
+      // border of no known number can take any)
+      const [a, b] = field === 'width' ? ['start', 'end'] : ['top', 'bottom'];
+      const inner = (k) => Math.max(0, ...takes(k, 'border').filter((x) => typeof x === 'object').map((x) => { const w = borderBox({ border: x }); return w[a] == null || w[b] == null ? Infinity : w[a] + w[b]; }))
+        + Math.max(0, ...takes(k, 'layout').filter((l) => typeof l === 'object').map((l) => [a, b].reduce((t, x) => t + ((l.padding || {})[x] == null ? 0 : most(l.padding[x])), 0)));
+      const filled = (k) => { const m = takes(k, MIN[field]); return Math.max(inner(k), m.length ? Math.max(0, ...m.map(most)) : wraps && (all[k] || {}).kind !== 'graphic' ? Infinity : 0); };
       const each = kids.map((k) => Math.max(0, ...takes(k, field).map((x) => (x === 'fill' ? filled(k) : most(x)))));
       const sum = (g) => each.reduce((x, y) => x + y, 0) + g * (kids.length - 1);
       // (along it, the widest child only where every form wraps; across it, the lines stacked where any does)
@@ -678,10 +685,10 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'c5259358b7ee33bb830e13ced626b6b7eb22d021' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: '0d46d7652f1e5e3e9b60d3a93f6ead00fc5cdc51' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
-  code: [partAt, stillApart, belowZero, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved].map(String) });
+  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved].map(String) });
 
 /* The components whose stored contract.json is missing, or not what derive.cjs makes of their spec today (check-specs' own test),
    of `only` (folder names) when given: derive runs on those alone, not the whole store. */
