@@ -128,6 +128,9 @@ ok('the preview resolves each token to its value, fills the words, and draws the
   const pulled = preview([r, { ...content, layout: { ...content.layout, gap: 'Spacing/pull' } }, icon, label], [], below).children[0];
   assert.equal(pulled.style.gap, undefined, 'a gap token below 0 is drawn as no gap');
   assert.deepEqual(pulled.children.map((x) => x.style.marginInlineStart), ['0', '-4px'], 'each child after the first pulls back by it, as to-code draws it');
+  // (the first one shown at the defaults takes 0: an icon off by default, drawn first, pulls back too; review of 2026-11-30)
+  const hid = preview([r, { ...content, layout: { ...content.layout, gap: 'Spacing/pull' } }, { ...icon, shownBy: show.uid }, label], [show], below).children[0];
+  assert.deepEqual(hid.children.map((x) => x.style.marginInlineStart), ['-4px', '0'], 'the first child shown at the defaults takes 0, one hidden by default pulls back');
 });
 
 ok('a text style whose Auto line height the snapshot could not measure sets no line height', () => {

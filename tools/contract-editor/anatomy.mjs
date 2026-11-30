@@ -379,7 +379,10 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
       // (a gap below 0, which no CSS gap says, as to-code draws it: each child in the flow after the first pulls back by it)
       const L = e.layout || {}, pulls = L.gap != null && L.align !== 'space-between' && belowZero(L.gap, names.belowZero);
       const outOf = (x) => { const a = anatomy[id[x.uid]] || {}; return a.position === 'absolute' || !!a.absolute; };
-      const first = kids.find((x) => !outOf(x));
+      // (the first the component draws at its defaults: one its on/off prop hides by default is drawn here marked, but
+      // to-code draws it only where shown, after another, so it pulls back too)
+      const off = (x) => { const d = prop(x.shownBy); return !!d && d.type === 'boolean' && !d.default; };
+      const first = kids.find((x) => !outOf(x) && !off(x)) || kids.find((x) => !outOf(x));
       out.children = kids.map((x) => node(x, L.direction !== 'column', !pulls || outOf(x) ? null : x === first ? 0 : L.gap)).filter(Boolean);
     }
     if (p.kind === 'text') {

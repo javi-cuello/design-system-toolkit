@@ -1196,7 +1196,16 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       && two({ height: 16, maxWidth: 20, layout: { direction: 'row', gap: 0 } }) === 'complement'
       && two({ width: 16, height: 16, layout: { direction: 'row', gap: 0 } }, { width: 'fill', minWidth: 12 }) === 'guess'
       && two({ width: 24, height: 16, layout: { direction: 'row', gap: 0 } }, { width: 'fill', minWidth: 'size/min' }) === 'guess'
-      && two({ width: 24, height: 16, layout: { direction: 'row', gap: 0 } }, { width: 'fill', minWidth: 12 }) === 'complement'); }
+      && two({ width: 24, height: 16, layout: { direction: 'row', gap: 0 } }, { width: 'fill', minWidth: 12 }) === 'complement');
+    // (between a wrapping row's lines the gap when no cross gap is said, as the gap shorthand spaces them; the widest child
+    // along it only where every form wraps; a fill child in a wrapping box, no graphic, of unknown size; review of 2026-11-30)
+    const halves = (a, set = {}, x = {}) => at({ a: { width: 100, height: 36, ...a }, more: { x: kid({ width: 50, height: 16, ...x }), y: kid({ width: 50, height: 16 }) }, set });
+    ok('…a wrapping row\'s lines spaced by its gap, a form that does not wrap, a fill child of unknown size in a wrapping row: each a guess',
+      halves({ layout: { direction: 'row', gap: 8, wrap: true } }) === 'guess' && halves({ height: 40, layout: { direction: 'row', gap: 8, wrap: true } }) === 'complement'
+      && halves({ layout: { direction: 'row', gap: 8, wrap: true, crossGap: 0 } }) === 'complement'
+      && halves({ height: 40, layout: { direction: 'row', gap: 8 } }, { 'a.layout': { direction: 'row', gap: 8, wrap: true } }) === 'guess'
+      && halves({ height: 40, layout: { direction: 'row', gap: 8, wrap: true } }, {}, { width: 'fill' }) === 'guess'
+      && halves({ height: 40, layout: { direction: 'row', gap: 8, wrap: true } }, {}, { kind: 'graphic', width: 'fill' }) === 'complement'); }
   const cl = classified({ 'design-room': ['anatomy.root.canvas.width', 'anatomy.root.width'], 'design-shape': ['anatomy.bar.kind', 'anatomy.bar.shape'] }, vec, 'self');
   ok('classified: the guesses stay assisted, the complement and input echoes set apart by rule',
     isDeepStrictEqual(cl, { assisted: { 'design-room': ['anatomy.root.width'], 'design-shape': ['anatomy.bar.kind'] }, complement: { 'design-shape': ['anatomy.bar.shape'] }, input: { 'design-room': ['anatomy.root.canvas.width'] } }));

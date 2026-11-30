@@ -250,6 +250,21 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
     { const { restacked } = await import('./to-code.mjs'), pl = pile(neg, true);
       ok('restacked answers by the settings given: a gap token below 0 under settings that say so, none under settings that do not, whichever came first',
         restacked(pl, { ...HOUSE, belowZero: [neg] }).has('root') && !restacked(pl, { ...HOUSE }).has('root') && !restacked(pile(neg, true), { ...HOUSE }).has('root') && restacked(pl, { ...HOUSE, belowZero: [neg] }).has('root')); }
+    // (an instance the library does not hold, inside a placed component, overridden here: said by that placed component's
+    // library's settings, whose sheet it sits in; and what a placed part's override ever changes, by the settings asked
+    // under, never the first answer kept; review of 2026-11-30)
+    { const { everInside } = await import('./to-code.mjs'), naming = { kind: 'class', prefix: 'ds-', part: '__' };
+      const stack = { contract: 1, component: 'Stack', folder: 'stack', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, g: { kind: 'instance', parent: 'root', order: 0, component: 'Ghost', key: 'g', layout: { direction: 'row', gap: 4 } } }, variants: [] };
+      const host = () => ({ contract: 1, component: 'Host', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, inst: { kind: 'instance', parent: 'root', order: 0, component: 'Stack', key: 'k' }, 'inst/g': { kind: 'instance', parent: 'inst', order: 0, component: 'Ghost', key: 'g', layout: { direction: 'row', gap: neg } } }, variants: [] });
+      const mains = (theirs) => Object.assign((q) => (q === 'Stack' ? stack : null), { settingsOf: () => theirs });
+      const css = (theirs, mine) => toCss(host(), 'host', { naming, mains: mains(theirs), settings: mine });
+      ok('an unheld instance inside a placed component, overridden, says its gap by the placed component\'s library\'s settings',
+        !/gap: var/.test(css({ ...HOUSE, belowZero: [neg] }, { ...HOUSE })) && /gap: var/.test(css({ ...HOUSE }, { ...HOUSE, belowZero: [neg] })));
+      const boxed = { ...stack, anatomy: { root: stack.anatomy.root, box: { kind: 'container', parent: 'root', order: 0, layout: { direction: 'row', gap: neg } }, a: { kind: 'graphic', parent: 'box', order: 0, width: 8, height: 8 } } };
+      const over = { contract: 1, component: 'Host', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, inst: { kind: 'instance', parent: 'root', order: 0, component: 'Stack', key: 'k' }, 'inst/box': { kind: 'container', parent: 'inst', order: 0, layout: { direction: 'row', gap: -4 } } }, variants: [] };
+      const m2 = (q) => (q === 'Stack' ? boxed : null);
+      ok('what a placed part\'s override ever changes is answered per settings: the same contract under two, each its own',
+        [...everInside(over, 'inst/box', m2, { ...HOUSE, belowZero: [neg] })].length === 0 && [...everInside(over, 'inst/box', m2, { ...HOUSE })].includes('gap')); }
     const { belowZeroOf, tokenRangeOf } = createRequire(import.meta.url)('../snapshot/projects.cjs');
     ok('tokenRangeOf: each number token\'s least and most across modes, a colour never',
       JSON.stringify(tokenRangeOf({ collections: { a: { values: { light: { 'space/100': 8, 'c/x': '#000' }, dense: { 'space/100': 4 } } }, b: { values: { one: { 'size/x': -2 } } } } })) === JSON.stringify({ 'space/100': [4, 8], 'size/x': [-2, -2] }));

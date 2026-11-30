@@ -998,7 +998,7 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   const ctx = (x, par) => ({ root: false, holds: holds(x.kind), row: !par || (par.layout || {}).direction !== 'column', wrap: !!(par && par.layout && par.layout.wrap), anchors: false, box: null, pull: null, words: wordsAt(x) });
   // a nested instance is placed, never restyled here: where it sits and how big (PLACED), as any placed instance
   // (and its own styling over its component's root, drawn whole on both sides: an override set on the nested instance itself)
-  const styled = (x, par) => (x.kind === 'instance' ? placedDecls(x, ctx(x, par), mains, e && e.kind === 'instance' ? e : x, t) : declarations(x, ctx(x, par), namesFor(placedSettings(m, mains, t))).decls);
+  const styled = (x, par) => (x.kind === 'instance' ? placedDecls(x, ctx(x, par), mains, e && e.kind === 'instance' ? e : x, placedSettings(m, mains, t)) : declarations(x, ctx(x, par), namesFor(placedSettings(m, mains, t))).decls);
   const theirs = new Map(styled(own, mid ? ownUp[mid.e.parent] : M[own.parent]).map(([p, v]) => [p, v]));
   if (!e) return { mine: [...theirs], theirs, removed: [], changed: [] };
   // the instance lays its insides out as its component's root does, where it states no layout of its own
@@ -1064,9 +1064,11 @@ function ownOverride(x, ctx, mains, t = HOUSE) {
 /* The properties any combination overrides on a part inside a placed component (its own differing from the
    component's there): at the defaults and at each variant that adds or sets the part. */
 const EVER_IN = new WeakMap();
-function everInside(c, id, mains, t = HOUSE) {
+export function everInside(c, id, mains, t = HOUSE) {
+  // (per library and per settings, as restacked: a gap token's value is the settings')
   const byLib = EVER_IN.get(c) || new WeakMap(); EVER_IN.set(c, byLib);
-  const memo = byLib.get(mains) || new Map(); byLib.set(mains, memo);
+  const bySet = byLib.get(mains) || new Map(); byLib.set(mains, bySet);
+  const memo = bySet.get(t) || new Map(); bySet.set(t, memo);
   if (memo.has(id)) return memo.get(id);
   const ps = new Set(), d = variantDefaults(c), B = expand(c, d);
   for (const when of [d, ...(c.variants || []).filter((v) => (v.add || {})[id] || Object.keys(v.set || {}).some((k) => k.startsWith(`${id}.`))).map((v) => ({ ...d, ...v.when }))]) {
@@ -1080,10 +1082,11 @@ function everInside(c, id, mains, t = HOUSE) {
   return ps;
 }
 const EVER = new WeakMap();
-function everOverrides(c, id, mains, ctx, t = HOUSE) {
+export function everOverrides(c, id, mains, ctx, t = HOUSE) {
   // (per library too: the same contract read against another set of mains overrides otherwise)
   const byLib = EVER.get(c) || new WeakMap(); EVER.set(c, byLib);
-  const memo = byLib.get(mains) || new Map(); byLib.set(mains, memo);
+  const bySet = byLib.get(mains) || new Map(); byLib.set(mains, bySet);
+  const memo = bySet.get(t) || new Map(); bySet.set(t, memo);
   if (memo.has(id)) return memo.get(id);
   const ps = new Set(), d = variantDefaults(c);
   for (const when of [d, ...(c.variants || []).filter((v) => (v.add || {})[id] || Object.keys(v.set || {}).some((k) => k.startsWith(`${id}.`))).map((v) => ({ ...d, ...v.when }))]) {
