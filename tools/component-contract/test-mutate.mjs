@@ -9,7 +9,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { KINDS, rng, catalogueOf, mutateContract, mutateSpec, compareContract, compareFigma, runMutations, summary, lines, reachesOf, reachesAny, caughtAt, atPlace, numberStep, belowFloor, FLOOR, figmaPlaces } from './mutate.mjs';
+import { KINDS, rng, catalogueOf, mutateContract, mutateSpec, compareContract, compareFigma, runMutations, summary, lines, reachesOf, reachesAny, caughtAt, atPlace, numberStep, belowFloor, FLOOR, figmaPlaces, renameIdentity } from './mutate.mjs';
 import { measure, mutateVerdict } from './eval.mjs';
 import { heldToLibrary } from './to-figma.mjs';
 
@@ -127,7 +127,9 @@ ok('(c) a contract held to itself is no row', lib.every(({ contract }) => compar
   ok('(h) the Figma leg is to-figma\'s own compare, its geometry rows beside its contract rows', JSON.stringify(compareFigma(held, spec, copy(spec), ctx).rows.length) === JSON.stringify(heldToLibrary(held, copy(spec), spec, ctx).rt.rows.length + heldToLibrary(held, copy(spec), spec, ctx).geo.length));
   const base = compareFigma(held, spec, copy(spec), ctx).rows;
   ok('(h) the drawing as stored is no row', base.length === 0, base);
-  for (const kind of KINDS) {
+  // (a design-side rename: the drawing is named from the contract, so the walk follows it; not modelled on the stored spec)
+  ok('(h) identity: no target on the stored drawing, said as none', mutateSpec(spec, 'identity', { rng: rng(4), catalogue: cat }) === null);
+  for (const kind of KINDS.filter((k) => k !== 'identity')) {
     const before = JSON.stringify(spec);
     const m = mutateSpec(spec, kind, { rng: rng(4), catalogue: cat });
     ok(`(h) ${kind}: applies to the drawing and names its place, the stored one untouched`, m && typeof m.at === 'string' && m.places.length && JSON.stringify(spec) === before, m && m.at);
@@ -185,6 +187,37 @@ ok('(c) a contract held to itself is no row', lib.every(({ contract }) => compar
   const sv = st && st.spec.variants[0], zv = sz && sz.spec.variants[0];
   ok('(h) a bound stroke steps one side to the next token, as padding does, its binding with it', sv && JSON.stringify(sv.strokeSides) === '[2,1,1,1]' && JSON.stringify(sv.bindings.strokeWeight) === JSON.stringify(['Border/2', 'Border/1', 'Border/1', 'Border/1']), sv);
   ok('(h) a bound width steps to the next token, its binding with it', zv && zv.w === 32 && zv.bindings.w === 'Size/32', zv);
+}
+
+// (m) identity: a rename on the design side. The self legs' label carries it to the reading on each field the reading
+// declares, so the compare sees nothing there: the run says whether anything but the echo catches a wrong identity. A
+// project's code (the browser leg) keeps its name, and a field the reading does not declare keeps it too: both caught
+{
+  const c = { contract: 1, component: 'Chip', props: { size: { type: 'enum', values: ['sm', 'md'], default: 'sm', figma: 'Size' } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon', key: 'k1' } }, variants: [] };
+  const seen = new Set();
+  for (let seed = 1; seed < 40 && seen.size < 3; seed++) {
+    const m = renameIdentity(c, rng(seed));
+    const kind = m.at.startsWith('name') ? 'name' : m.at.startsWith('props') ? 'prop' : 'key';
+    if (seen.has(kind)) continue;
+    seen.add(kind);
+    const base = compareContract(c, c).rows;
+    const kept = compareContract(m.contract, c).rows, echoed = compareContract(m.contract, m.follow(c, ['component-name', 'prop-names', 'placed-key'])).rows;
+    ok(`(m) identity ${kind}: a reading that keeps the old one is caught at its place; one the label carries it to is no row`, JSON.stringify(c) !== JSON.stringify(m.contract) && caughtAt(base, kept, m.places) && !caughtAt(base, echoed, m.places) && m.follow(c, []) === c, { at: m.at, kept: kept.map((r) => r.at), echoed: echoed.map((r) => r.at) });
+  }
+  ok('(m) identity: the name, a prop\'s design name and a placed key are each drawn by some seed', seen.size === 3, [...seen]);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mutate-id-'));
+  try {
+    const where = { projectDir: home, paths: { components: path.join(home, 'components'), tokens: path.join(SAMPLE, 'tokens.json') } };
+    fs.mkdirSync(path.join(home, 'components', 'chip'), { recursive: true }); fs.writeFileSync(path.join(home, 'components', 'chip', 'contract.json'), JSON.stringify(c));
+    for (const d of ['round-trip/self/from-code', 'parity/from-code']) fs.mkdirSync(path.join(home, d), { recursive: true });
+    fs.writeFileSync(path.join(home, 'round-trip', 'self', 'from-code', 'chip.json'), JSON.stringify({ asFigma: c, declared: ['component-name', 'placed-key', 'prop-names'] }));
+    fs.writeFileSync(path.join(home, 'parity', 'from-code', 'chip.json'), JSON.stringify({ asFigma: c, declared: ['component-name', 'placed-key', 'prop-names'] }));
+    const r = runMutations(where, { sample: 1, seed: 1, legs: ['browser', 'self'], kinds: ['identity'] });
+    const at = (leg) => r.find((x) => x.leg === leg && x.kind === 'identity');
+    ok('(m) the run renames on the design side: the self leg, whose label echoes it, passes it unseen; the browser leg catches it', at('self').outcome === 'missed' && /the label carries it/.test(at('self').at) && at('browser').outcome === 'caught' && !/the label/.test(at('browser').at), r);
+    fs.writeFileSync(path.join(home, 'round-trip', 'self', 'from-code', 'chip.json'), JSON.stringify({ asFigma: c, declared: [] }));
+    ok('(m) a self reading that declares nothing keeps the old identity: caught', runMutations(where, { sample: 1, seed: 1, legs: ['self'], kinds: ['identity'] }).find((x) => x.kind === 'identity').outcome === 'caught');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
 
 // (j) the floor --check holds: a kind under it where it applied often enough, none where it applied too rarely to say
