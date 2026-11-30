@@ -31,6 +31,7 @@ node tools/snapshot/mcp.mjs script                            # snapshot through
 node tools/snapshot/mcp.mjs parts [<plan.json>]               # a large library: the plan, then the calls it sizes
 node tools/snapshot/mcp.mjs collect <project> <holder id>… [--file <key>] [--repo <dir>] [--save <file>]
 node tools/snapshot/mcp.mjs cleanup
+node tools/snapshot/mcp.mjs bridge <project> [--file <key>] [--repo <dir>] [--save <file>]   # the run in parts through the Desktop Bridge, delivered: one command
 node tools/snapshot/deliver.cjs <project> library <payload.json>   # re-run a failed write from its kept payload
 node tools/snapshot/deliver.cjs <project> --pin                    # re-read the release stamps
 node tools/snapshot/deliver.cjs <project> --pinned                 # is what is stored at the release?

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT } from './mcp.mjs';
+import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP } from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -180,5 +180,21 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   assert.throws(() => payloadOf([head]), /no part walked 2 planned sets/); n++; console.log('ok a tokens holder collected alone is refused, never delivered as a whole run');
   assert.throws(() => payloadOf([a]), /0 of the holders hold the tokens/); n++; console.log('ok a part holder collected alone is refused, never delivered as a whole run');
   ok('one whole run\'s holder is delivered as it is', payloadOf([{ tokens: {}, components: [] }]).components.length === 0);
+}
+// 2026-11-30: the run in parts through the Desktop Bridge: the plan, then each call of it in order, each holder kept
+// for the REST read; a call that leaves no holder, or fails, removes the temporary page and stops the run
+{
+  const plan = [{ index: 0, name: 'Page', sets: [{ id: '1:1', walks: 3 }] }, { index: 1, name: 'Other', sets: [{ id: '2:1', walks: 498 }] }];
+  const ran = [];
+  const exec = (fail) => async (code, what) => { ran.push(what); if (code === CLEANUP) return { removed: 1 }; if (/componentSets/.test(code) && what === 'the plan') return plan; if (fail && ran.length === fail) throw new Error('bridge gave up'); return { holder: `H${ran.length}` }; };
+  const holders = await bridged(exec(0));
+  ok('bridged: the plan, then the tokens call and each part in order, their holders returned and the page left for the read',
+    JSON.stringify(holders) === JSON.stringify(['H2', 'H3', 'H4']) && ran[0] === 'the plan' && ran[1] === 'tokens' && ran.length === 4 && !ran.includes('cleanup'));
+  ran.length = 0;
+  const failed = await bridged(exec(3)).then(() => null, (e) => e);
+  ok('…a call that fails removes the temporary page and stops the run, saying why', failed && /bridge gave up/.test(failed.message) && ran.at(-1) === 'cleanup' && ran.length === 4);
+  ran.length = 0;
+  const empty = await bridged(async (code, what) => { ran.push(what); return code === CLEANUP ? {} : what === 'the plan' ? plan : {}; }).then(() => null, (e) => e);
+  ok('…and so does one that leaves no holder', empty && /left no holder/.test(empty.message) && ran.at(-1) === 'cleanup');
 }
 console.log(`${n} passed`);

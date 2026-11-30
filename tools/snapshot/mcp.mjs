@@ -11,6 +11,8 @@
  *       [--repo <dir>]                           #   into a copy of the project's repo instead: the equality proof
  *       [--save <file>]                          #   and keep the payload as a file
  *   node mcp.mjs cleanup                         # the code that removes the temporary page afterwards
+ *   node mcp.mjs bridge <project>                # the run in parts made through the project's Desktop Bridge (its docs
+ *       [--file <key>] [--repo <dir>] [--save <file>]  #   service), collected, delivered and cleaned up: one command
  *
  * The payload is the plugin's own: this serves plugins/design-system-snapshot/code.js, which falls back where
  * use_figma differs (loading pages, placing a node in a font the cloud lacks, measuring a line in one), never a copy
@@ -374,6 +376,24 @@ export function libraryKey(routed, chosen) {
   return { error: `routes ${keyed.length} library files: name the one the script ran in with --file <key> (${keyed.map((e) => `${e.key}${e.name ? ` ${e.name}` : ''}`).join(', ')})` };
 }
 
+/* The run in parts through the Desktop Bridge rather than an agent's use_figma calls: the same plan and calls, the same
+   holders, read and delivered as collect reads them, so nothing of the walk or its payload differs; only who carries
+   each call. `exec(code, what)` runs one body in the library file and returns its value. The holders are returned for
+   the REST read; the temporary page is the caller's to remove after it (`CLEANUP`), and is removed here when a call
+   fails, so a failed run leaves nothing in the file. */
+export async function bridged(exec, settings = {}) {
+  const plan = await exec(planCode(settings), 'the plan');
+  const holders = [];
+  try {
+    for (const c of calls(plan, settings)) {
+      const r = await exec(c.code, c.call);
+      if (!r || !r.holder) throw new Error(`${c.call} left no holder (${JSON.stringify(r).slice(0, 200)})`);
+      holders.push(r.holder);
+    }
+  } catch (e) { await exec(CLEANUP, 'cleanup').catch(() => {}); throw e; }
+  return holders;
+}
+
 async function holder(fileKey, id, token) {
   const r = await fetch(`https://api.figma.com/v1/files/${fileKey}/nodes?ids=${encodeURIComponent(id)}&plugin_data=shared`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) });
   if (!r.ok) throw new Error(`Figma answered ${r.status} reading ${id}: ${(await r.text()).slice(0, 200)}`);
@@ -408,7 +428,8 @@ async function main(argv) {
   if (cmd === 'script') return process.stdout.write(JSON.stringify(scriptCalls(settingsOf()), null, 1) + '\n');
   if (cmd === 'cleanup') return process.stdout.write(CLEANUP + '\n');
   if (cmd === 'parts') return process.stdout.write(name ? JSON.stringify(calls(JSON.parse(fs.readFileSync(name, 'utf8')), settingsOf()), null, 1) + '\n' : planCode(settingsOf()) + '\n');
-  if (cmd !== 'collect' || !name || !ids.length) { console.error('usage: mcp.mjs script (two calls, as JSON) | parts [<plan.json>] [--project <name> [--file <key>]] | collect <project> <holder id>… [--file <key>] [--repo <dir>] [--save <file>] | cleanup'); process.exit(2); }
+  if (cmd === 'bridge') return bridge(name, flag);
+  if (cmd !== 'collect' || !name || !ids.length) { console.error('usage: mcp.mjs script (two calls, as JSON) | parts [<plan.json>] [--project <name> [--file <key>]] | collect <project> <holder id>… [--file <key>] [--repo <dir>] [--save <file>] | cleanup | bridge <project> [--file <key>] [--repo <dir>] [--save <file>]'); process.exit(2); }
   const contract = require('./projects.cjs');
   const { deliver } = require('./deliver.cjs');
   const { tokenFor } = require('./version.cjs');
@@ -423,6 +444,34 @@ async function main(argv) {
   const r = await deliver(flag('--repo') ? { ...project, repo: path.resolve(flag('--repo')) } : project, 'library', payload);
   console.log(`${name}: ${r.result}${r.why ? ` — ${r.why}` : ''}`);
   console.log('Then remove the temporary page: pass `node mcp.mjs cleanup` to use_figma.');
+  process.exit(r.result === 'written' ? 0 : 1);
+}
+
+/* `bridge <project>`: the run in parts through the project's docs service, which holds the Desktop Bridge, with the
+   library file open in Figma; then collect's read and delivery, and the temporary page removed. */
+async function bridge(name, flag) {
+  const contract = require('./projects.cjs');
+  const { deliver } = require('./deliver.cjs');
+  const { tokenFor } = require('./version.cjs');
+  const project = name && contract.projects().list.find((p) => p.name === name);
+  if (!project) { console.error(name ? `no project called ${name}` : 'usage: mcp.mjs bridge <project> [--file <key>] [--repo <dir>] [--save <file>]'); process.exit(2); }
+  const { key: fileKey, error } = libraryKey(contract.entries(project.files.library), flag('--file'));
+  if (error) { console.error(`${name}: ${error}`); process.exit(2); }
+  const token = tokenFor(project.repo, {});
+  if (!token) { console.error('no Figma token: bin/set-key figma'); process.exit(2); }
+  const where = contract.layout(null, contract.labelOf(project.home));
+  if (where.error) { console.error(where.error); process.exit(2); }
+  const { serviceFor, figmaExec } = await import('../figma-audit/services.mjs');
+  const svc = serviceFor(where.audit);
+  if (!svc) { console.error(`${name}: no docs service running for ${where.audit}`); process.exit(2); }
+  // (a part took up to 132 s in the cloud, 2026-11-25: ten minutes a call)
+  const exec = async (code, what) => { const t = Date.now(); const r = await figmaExec(svc, fileKey, code, 600000); console.error(`${what}: ${Math.round((Date.now() - t) / 1000)} s`); return r; };
+  const holders = await bridged(exec, contract.fileSettings([project], [fileKey]));
+  let payload;
+  try { payload = await read(fileKey, holders, token); } finally { await exec(CLEANUP, 'cleanup').catch((e) => console.error(`the temporary page was not removed (${e.message}): pass \`node mcp.mjs cleanup\` to the file`)); }
+  if (flag('--save')) fs.writeFileSync(flag('--save'), JSON.stringify(payload));
+  const r = await deliver(flag('--repo') ? { ...project, repo: path.resolve(flag('--repo')) } : project, 'library', payload);
+  console.log(`${name}: ${r.result}${r.why ? ` — ${r.why}` : ''}`);
   process.exit(r.result === 'written' ? 0 : 1);
 }
 
