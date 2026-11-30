@@ -79,6 +79,23 @@ ok('two props of one name are two properties, each layer linked to its own by ke
     made.join() === 'Title BOOLEAN true,Icon INSTANCE_SWAP M:1,Title TEXT Hello' && JSON.stringify(refs) === '{"title":"Title#1","icon":"Icon#2","title_2":"Title#3"}' && defaults.get('icon') === 'M:1' && !missing.size
     && pluginCode({ contract: 1, component: 'card', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {}).includes('makeProps(P, set, comps, mainOf, refs, defaults, missing)'));
 }
+// several swaps, each the one of its own instance, all of one component (a row of three buttons): each is made, its
+// default that component, though another swap's already is (2026-11-30: the second and third were dropped as undrawn)
+{
+  const made = [], set = { addComponentProperty: (n, type, d) => { made.push(`${n} ${type} ${d}`); return `${n}#${made.length}`; } };
+  const b1 = { type: 'INSTANCE' }, b2 = { type: 'INSTANCE' }, b3 = { type: 'INSTANCE' }, i1 = { type: 'INSTANCE' }, i2 = { type: 'INSTANCE' };
+  const comps = [{ anatomy: { b1: { swapProps: ['s1'] }, b2: { swapProps: ['s2'] } }, nodes: { b1, b2 } }, { anatomy: { b1: { swapProps: ['s1'] }, b2: { swapProps: ['s2'] }, b3: { swapProps: ['s3'] } }, nodes: { b1, b2, b3 } }];
+  const P = { order: ['s1', 's2', 's3'], booleans: [], text: [], swaps: [{ key: 's1', figma: 'B 1' }, { key: 's2', figma: 'B 2' }, { key: 's3', figma: 'B 3' }] };
+  const refs = {}, defaults = new Map(), missing = new Set();
+  makeProps(P, set, comps, new Map([[b1, 'M:1'], [b2, 'M:1'], [b3, 'M:1']]), refs, defaults, missing);
+  // one instance several swaps may swap (no size named) still gives each its own component where it can
+  const made2 = [], set2 = { addComponentProperty: (n, type, d) => { made2.push(`${n} ${d}`); return n; } }, d2 = new Map(), m2 = new Set();
+  makeProps({ order: ['a', 'b'], booleans: [], text: [], swaps: [{ key: 'a', figma: 'A' }, { key: 'b', figma: 'B' }] }, set2,
+    [{ anatomy: { i: { swapProps: ['a', 'b'] } }, nodes: { i: i1 } }, { anatomy: { i: { swapProps: ['a', 'b'] } }, nodes: { i: i2 } }], new Map([[i1, 'M:20'], [i2, 'M:16']]), {}, d2, m2);
+  ok('makeProps: each swap of its own instance is made, all of one component; one instance several may swap, each its own',
+    made.join() === 'B 1 INSTANCE_SWAP M:1,B 2 INSTANCE_SWAP M:1,B 3 INSTANCE_SWAP M:1' && !missing.size && ['s1', 's2', 's3'].every((k) => defaults.get(k) === 'M:1')
+    && made2.join() === 'A M:20,B M:16' && !m2.size, JSON.stringify([made, [...missing], made2]));
+}
 // an update in place pairs each drawn property with one of the library's of its name and type, once
 {
   const lib = { 'Title#1:1': { type: 'BOOLEAN' }, 'Title#1:2': { type: 'TEXT' }, 'Old#1:3': { type: 'TEXT' }, Size: { type: 'VARIANT' } };
@@ -216,6 +233,13 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
 // a component with no axes is one variant: drawn as a component, read back as one
 const one = plan({ contract: 1, component: 'divider', props: {}, anatomy: { root: { kind: 'container', background: 'C/line' } }, variants: [] }, {});
 ok('a component with no axes is one variant, at the grid\'s one cell', one.variants.length === 1 && one.rows === 1 && one.cols === 1 && JSON.stringify(one.variants[0].cell) === '[0,0]');
+// a library's set of one variant (an enum of one value) is drawn as a set; a component with no axis stays one
+// (2026-11-30: two such sets were drawn as plain components, their axis lost)
+{
+  const arrow = plan({ contract: 1, component: 'Arrow', props: { dir: { type: 'enum', values: ['default'], default: 'default', figmaValues: ['Default'], figma: 'Dir' } }, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
+  ok('an enum of one value is a set of one variant; no axis, a component', arrow.variants.length === 1 && arrow.variants[0].name === 'Dir=Default' && arrow.asSet === true && one.asSet === false
+    && /comps\.length === 1 && !P\.asSet/.test(pluginCode({ contract: 1, component: 'card', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {})));
+}
 ok('and its drawing, a component of its own name, is held to it', verify(one, { variants: [{ variant: 'Divider', layers: { '(root)': { fill: 'C/line' } } }] }).map((r) => r.verdict).join() === 'same');
 
 // a prop the contract says is code's alone is no axis of the drawing: its other values' variants go

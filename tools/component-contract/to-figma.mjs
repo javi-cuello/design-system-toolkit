@@ -863,7 +863,7 @@ export function plan(contract, { axisOrder = [] } = {}) {
     return { name: axes.map((a) => `${a.figma}=${show(a, w[a.key])}`).join(', '), cell: cellOf(w), anatomy: Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, { ...e, name: slotName(e, contract.props || {}) ?? e.name ?? partName(ownId(id, e, offByDefault)) }])) };
   });
   const slots = Object.values(contract.props || {}).filter((p) => p.type === 'slot' && p.figma).map((p) => ({ figma: p.figma, settings: p.settings || null, description: p.description || '', preferred: p.preferred || [] }));
-  return { name: /^[a-z][A-Za-z0-9-]*$/.test(contract.component) ? sentence(contract.component) : contract.component, slots, axes: axes.map((a) => a.figma), booleans: booleans.map((b) => ({ key: b.key, figma: b.figma, default: b.default })), swaps: swaps.map((x) => ({ key: x.key, figma: x.figma })), text: text.map((t) => ({ key: t.key, figma: t.figma, default: t.default })), unplaced: variants.flatMap((v) => Object.entries(v.anatomy).filter(([, e]) => e.placeUnrecorded).map(([id]) => `${id} at ${v.name}: no point recorded (placeUnrecorded), drawn centred in its parent`)), notDrawn: Object.keys(props).filter((k) => gone(k).length).map((k) => (whole(k) ? `${props[k].figma || k} (it takes the whole component away)` : `${props[k].figma || k}=${gone(k).join(', ')} (takes the whole component away)`)), order: Object.entries(props).filter(([, p]) => p.figma).map(([k]) => k), fromCode: (contract.code || {}).from === 'code', walked: !!(contract.figma && contract.figma.id) && (contract.code || {}).from !== 'code', align: ALIGN_DATA.toFigma, size: Object.fromEntries(SIZE_ROWS), cleared: CLEARED, rows: Math.max(rowKeys.length, 1), cols: last ? last.values.length : 1, variants };
+  return { name: /^[a-z][A-Za-z0-9-]*$/.test(contract.component) ? sentence(contract.component) : contract.component, slots, axes: axes.map((a) => a.figma), asSet: axes.length > 0, booleans: booleans.map((b) => ({ key: b.key, figma: b.figma, default: b.default })), swaps: swaps.map((x) => ({ key: x.key, figma: x.figma })), text: text.map((t) => ({ key: t.key, figma: t.figma, default: t.default })), unplaced: variants.flatMap((v) => Object.entries(v.anatomy).filter(([, e]) => e.placeUnrecorded).map(([id]) => `${id} at ${v.name}: no point recorded (placeUnrecorded), drawn centred in its parent`)), notDrawn: Object.keys(props).filter((k) => gone(k).length).map((k) => (whole(k) ? `${props[k].figma || k} (it takes the whole component away)` : `${props[k].figma || k}=${gone(k).join(', ')} (takes the whole component away)`)), order: Object.entries(props).filter(([, p]) => p.figma).map(([k]) => k), fromCode: (contract.code || {}).from === 'code', walked: !!(contract.figma && contract.figma.id) && (contract.code || {}).from !== 'code', align: ALIGN_DATA.toFigma, size: Object.fromEntries(SIZE_ROWS), cleared: CLEARED, rows: Math.max(rowKeys.length, 1), cols: last ? last.values.length : 1, variants };
 }
 
 /* An instance's property a contract's `with` sets, by its name and the value's type: two of one name (Title the
@@ -882,7 +882,8 @@ export function propKeyFor(defs, name, v) {
 
 /* A set's text, boolean and swap properties, made in the plan's order and kept by the contract key (`refs`), never by
    name: two props of one name are two properties. A swap's default is the component of the first instance it may swap
-   that no swap before it has (`mainOf`: each instance's main's id). Inlined into the plugin. Tested by
+   that no swap before it has (`mainOf`: each instance's main's id), or, none left, of the first that is its alone
+   (several swaps of one component's instances, each its own). Inlined into the plugin. Tested by
    test-to-figma.mjs. */
 export function makeProps(P, set, comps, mainOf, refs, defaults, missing) {
   for (const key of P.order || []) {
@@ -890,8 +891,10 @@ export function makeProps(P, set, comps, mainOf, refs, defaults, missing) {
     if (t) refs[t.key] = set.addComponentProperty(t.figma, 'TEXT', t.default || t.figma);
     else if (b) refs[b.key] = set.addComponentProperty(b.figma, 'BOOLEAN', b.default);
     else if (sw) {
-      const taken = new Set(defaults.values());
-      const first = comps.flatMap((c) => Object.entries(c.anatomy).map(([id, e]) => [c.nodes[id], e])).find(([n, e]) => e.swapProps && e.swapProps.includes(sw.key) && mainOf.get(n) && !taken.has(mainOf.get(n)));
+      // where every component it may take is another's default already, an instance this swap alone may swap is still
+      // its own (three buttons of one component, each its own swap: 2026-11-30, the second and third were dropped)
+      const taken = new Set(defaults.values()), placed = comps.flatMap((c) => Object.entries(c.anatomy).map(([id, e]) => [c.nodes[id], e])).filter(([n, e]) => e.swapProps && e.swapProps.includes(sw.key) && mainOf.get(n));
+      const first = placed.find(([n]) => !taken.has(mainOf.get(n))) || placed.find(([, e]) => e.swapProps.length === 1);
       if (first) { defaults.set(sw.key, mainOf.get(first[0])); refs[sw.key] = set.addComponentProperty(sw.figma, 'INSTANCE_SWAP', mainOf.get(first[0])); } else missing.add(`${sw.figma} (no instance of it drawn)`);
     }
   }
@@ -1613,9 +1616,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (e.constraints && 'constraints' in n) n.constraints = { horizontal: (e.constraints.horizontal || 'min').toUpperCase(), vertical: (e.constraints.vertical || 'min').toUpperCase() };
   }
   for (const [n, up] of toCentre) { n.x = Math.round((up.width - n.width) / 2); n.y = Math.round((up.height - n.height) / 2); }
-  // one variant is a component, never a set of one
-  const single = comps.length === 1;
-  const set = single ? comps[0].node : figma.combineAsVariants(comps.map((c) => c.node), page);
+  // one variant is a component, unless the contract has an axis: an enum of one value is the library's set of one
+  // variant (P.asSet), drawn as a set; one Figma refuses to combine stays a component, and is said
+  let single = comps.length === 1 && !P.asSet, set = single ? comps[0].node : null;
+  if (!set) try { set = figma.combineAsVariants(comps.map((c) => c.node), page); } catch (err) { if (comps.length > 1) throw err; single = true; set = comps[0].node; missing.add(`the set of one variant (${String(err.message || err).split('\n')[0]}): drawn as a component`); }
   set.name = P.name;
   mine(set.id);
   // the library's own arrangement where its stored spec records one for every variant (placeVariants); else the grid
