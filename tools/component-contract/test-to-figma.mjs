@@ -244,7 +244,7 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
   const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
   // the drawing's own stroke on a set takes no room: counted in an auto layout set's layout, every variant sat 1 in and
   // each hugging side grew by 2 (2026-11-30); the walk records no stroke of a set, so none of the library's to follow
-  ok('a set\'s stroke is drawn outside its layout', /set\.strokes = \[[^\n]*set\.strokesIncludedInLayout = false/.test(src));
+  ok('a set\'s stroke is drawn outside its layout, said only of a set in auto layout (Figma refuses it on one without)', /set\.strokes = \[[^\n]*if \(set\.layoutMode !== 'NONE'\) set\.strokesIncludedInLayout = false/.test(src));
   ok('…and the set drawn at the library\'s places is styled as the grid\'s is', /\n  if \(!single\) \{ set\.fills = \[\];/.test(src) && (src.match(/set\.dashPattern = /g) || []).length === 1); }
 // a False/True axis the library spells its own way (lower case, true first): derived, drawn and placed by that
 // spelling, so the drawn names find the library's places

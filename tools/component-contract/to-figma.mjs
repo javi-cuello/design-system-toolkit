@@ -1774,8 +1774,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   }
   }
   // a set's own look, in either arrangement: the walk records none of a set's fills, strokes or corners (its size only);
-  // its stroke the drawing's, outside the layout, so a variant sits where the library's does and a hug is the library's
-  if (!single) { set.fills = []; set.strokes = [{ type: 'SOLID', color: { r: 0.59, g: 0.28, b: 1 } }]; set.strokesIncludedInLayout = false; set.dashPattern = [10, 5]; set.cornerRadius = 5; }
+  // its stroke the drawing's, outside the layout, so a variant sits where the library's does and a hug is the library's;
+  // said only of a set in auto layout, as Figma refuses it on one without (2026-11-30: every set arranged as the library's
+  // threw, and went undrawn)
+  if (!single) { set.fills = []; set.strokes = [{ type: 'SOLID', color: { r: 0.59, g: 0.28, b: 1 } }]; if (set.layoutMode !== 'NONE') set.strokesIncludedInLayout = false; set.dashPattern = [10, 5]; set.cornerRadius = 5; }
   // properties in the contract's order, which the panel keeps (figma-standard rules 1 and 5: a boolean, then what it
   // reveals); a variant axis is placed by Figma, and only a drag in its panel moves one
   const refs = {};
