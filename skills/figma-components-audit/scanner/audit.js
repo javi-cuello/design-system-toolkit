@@ -1182,7 +1182,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   // others; which side owns it is the maintainer's call. Across the library only, as above.
   if(all) for(const [k,e] of noteSeen){ if(e.by.size<2) continue;
     let h=5381; for(let i=0;i<k.length;i++) h=((h*33)^k.charCodeAt(i))>>>0;
-    const cp=[...e.text.replace(/"/g,"\u201D")], quote=cp.length>80?cp.slice(0,79).join("")+"\u2026":cp.join("");
+    const cp=[...e.text.replace(/"([^"]*)"/g,"\u201C$1\u201D").replace(/"/g,"\u201D")], quote=cp.length>80?cp.slice(0,79).join("")+"\u2026":cp.join("");
     for(const [name,w] of e.by){ const others=[...e.by.keys()].filter(x=>x!==name);
       const paths=[...w.paths], on=paths[0]==="/"?"the variant frame":paths[0]==="the component set"?paths[0]:'"'+paths[0].replace(/^\//,"")+'"';
       for(const id of w.ids){ const z=out.find(x=>x.id===id); if(!z) continue;

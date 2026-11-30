@@ -904,7 +904,7 @@ expect("a layer that is the same in every variant still fires when some forget i
   find(fx, "Chip").children[0].annotations = [{ label: 'say "HI" ' + NOTE }];
   const set = copied(await run(fx));
   expect("a note on the component set itself is compared too", copied(await run((() => { const f = fresh(); find(f, "Button - CTA").annotations = [{ label: NOTE }]; find(f, "Chip").children[0].annotations = [{ label: NOTE }]; return f; })())).some((x) => /^Button - CTA \|.* on the component set is also on Chip,/.test(x)), true);
-  expect("a straight quote in the note is curled, so the quoted note stays one quote", set.some((x) => x.includes("note \"Say \u201Dhi\u201D ")), true);
+  expect("a straight quote in the note is curled, so the quoted note stays one quote", set.some((x) => x.includes("note \"Say \u201Chi\u201D ")), true);
   fx = fresh();
   find(fx, "Button - CTA").children[0].annotations = [{ label: "Value table", labelMarkdown: "**Value** table" }];
   find(fx, "Menu button").children[0].annotations = [{ label: "Value table", labelMarkdown: "Value table" }];
@@ -918,6 +918,9 @@ expect("a layer that is the same in every variant still fires when some forget i
     const inst = leaf("INSTANCE", "Chip", { mainComponent: main.children[0], annotations: [{ label: NOTE }], children: [] });
     host.children.push(inst);
     expect("an instance reporting its main component's note is not a copy", copied(await run(fx)).length, 0);
+    main.children[0].annotations = [];
+    inst.mainComponent = Object.assign({}, main.children[0], { parent: { type: "COMPONENT_SET", annotations: [{ label: NOTE }] } });
+    expect("nor one reporting its main's set's note", copied(await run(fx)).length, 0);
     inst.annotations = [{ label: "Another spec entirely." }];
     find(fx, "Menu button").children[0].annotations = [{ label: "another  SPEC entirely." }];
     expect("but an instance's own note is compared", copied(await run(fx)).length, 2);
