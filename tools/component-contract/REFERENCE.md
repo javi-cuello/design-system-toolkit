@@ -154,3 +154,9 @@ On every component stored on 2026-10-05 — 419, across four projects — every 
 ## Tests
 
 Each module's `test-<module>.mjs` is named in its section above; `bin/check` runs every one by discovery.
+
+## The rounds ledger
+
+Each `--projects` run appends one line per leg to each library's `round-trip/rounds.jsonl`, beside `accepted.json` and committed with it. A line holds the toolkit's commit, the date, same, strictly, measured, stale, the measuring rule's `definition` version, the top mechanisms, and `unchecked` where today's inputs for that leg could not be checked.
+
+Compare two lines only when their `definition` is the same. A change to what counts (the inputs, the complement, the guess rule, the gaps, the verdicts or the stale rules) adds a version to `DEFINITIONS` in `eval.mjs`, and `test-eval.mjs` fails until it does.
