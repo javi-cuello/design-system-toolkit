@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { recorder, pageKey, pageCodeFiles, cacheOff, prune } from './read-cache.mjs';
+import { recorder, pageKey, pageCodeFiles, cacheOff, prune, codeOf, statementsOf } from './read-cache.mjs';
 import { authoredWidth } from '../parity/external.mjs';
 
 let n = 0;
@@ -116,6 +116,36 @@ const run = async (p, key, fn = walker, { args = ['#a'] } = {}) => {
   ok('the page key moves with each of its inputs', ['files', 'chrome', 'system', 'code'].every((k) => pageKey({ ...base, [k]: k === 'files' ? { 'index.html': 'b' } : 'x' }) !== pageKey(base)) && pageKey(base) === pageKey({ ...base }));
   const files = pageCodeFiles().map((f) => path.basename(f));
   ok('the node code in the page key is the code that drives Chrome (cdp.mjs), not the reader\'s interpretation (derive.cjs, from-code.mjs)', files.includes('cdp.mjs') && !files.includes('derive.cjs') && !files.includes('from-code.mjs'));
+}
+
+// the node code in the page key: the statements of the page-driving modules the reading reaches, by name, never a
+// whole file, so an edit to a function no reading runs keeps every kept answer, and one to a function it runs moves them
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'page-code-'));
+  const real = fs.readFileSync(pageCodeFiles().find((f) => path.basename(f) === 'cdp.mjs'), 'utf8');
+  const cdp = path.join(tmp, 'cdp.mjs');
+  const seed = 'launch pool media call navigate waitFor forceState releaseStates';
+  const keyWith = (src) => { fs.writeFileSync(cdp, src); return codeOf(seed, [cdp], tmp); };
+  const base = keyWith(real);
+  const edit = (fn, line) => { const at = real.indexOf(`export async function ${fn}(`); assert.ok(at >= 0, fn); const brace = real.indexOf('{\n', at) + 2; return `${real.slice(0, brace)}${line}\n${real.slice(brace)}`; };
+  ok('a comment in a function no reading runs (screenshot) keeps the page code', keyWith(edit('screenshot', '  // a note')) === base);
+  ok('a comment between functions keeps it', keyWith(real.replace('export async function screenshot(', '/* a note */\nexport async function screenshot(')) === base);
+  ok('an edit to a function a reading runs (forceState) moves it', keyWith(edit('forceState', '  await null;')) !== base);
+  ok('and to one it reaches only through another (attach, through pool)', keyWith(edit('attach', '  await null;')) !== base);
+  ok('and to a constant one names (the launch flags)', keyWith(real.replace("'--mute-audio',", "'--mute-audio', '--x',")) !== base);
+  // a template whose lines start in the first column like a declaration is one statement with its function
+  const tpl = 'export function f() {\n  return `\nconst x = 1;\n/* in the page */\n`;\n}\nexport function g() { return 2; }\n';
+  const sts = statementsOf(tpl);
+  ok('a template that runs past a cut is kept whole with its function', sts.length === 2 && sts[0].names[0] === 'f' && sts[0].text.includes('/* in the page */'));
+  fs.writeFileSync(cdp, tpl);
+  const f1 = codeOf('f', [cdp], tmp);
+  fs.writeFileSync(cdp, tpl.replace('/* in the page */', '/* in the page, changed */'));
+  ok('and an edit inside it moves the code of what names it', codeOf('f', [cdp], tmp) !== f1 && codeOf('g', [cdp], tmp) === (fs.writeFileSync(cdp, tpl), codeOf('g', [cdp], tmp)));
+  // a module that does not split into statements that compile alone is kept whole
+  ok('a module that does not split is one statement, always kept', statementsOf('await go();\nexport function f() {}\n').length === 1 && statementsOf('await go();\n')[0].always);
+  ok('every name a declaration binds is found by (a second declarator, a destructuring), a keyword never', statementsOf('const a = 1, b = 2;\n')[0].names.includes('b') && statementsOf('const { c, d } = x;\n')[0].names.includes('d') && !statementsOf('const { c } = x;\n')[0].names.includes('const'));
+  ok('the real modules split (none kept whole)', pageCodeFiles().every((f) => statementsOf(fs.readFileSync(f, 'utf8')).length > 1));
+  fs.rmSync(tmp, { recursive: true, force: true });
 }
 
 // the matched styles a read asks of an element come through the cache where one is given, never from the tab

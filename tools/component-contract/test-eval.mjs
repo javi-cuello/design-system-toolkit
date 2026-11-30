@@ -6,7 +6,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified } from './eval.mjs';
+import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine } from './eval.mjs';
 import { drawSettings } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
@@ -465,12 +465,18 @@ ok('a component measured since the accept is held until accepted; one that came 
 }
 ok('a panel\'s check and diff hold only its own components', JSON.stringify(scoped({ self: { a: 1, b: 2 }, figma: { b: 3 } }, ['a'])) === '{"self":{"a":1},"figma":{}}');
 ok('a panel\'s accept replaces its own components and keeps every other\'s', JSON.stringify(merged({ self: { a: 1, b: 2 } }, { self: { a: 5 }, second: { a: 0 } }, ['a'])) === '{"self":{"b":2,"a":5},"second":{"a":0}}');
+// the read cache's hits and misses over a leg, summed from each reading's own line, so they reach the --log
+{
+  const said = (h, m, k, l) => `x: 3 props\nread cache: ${h} answers kept, ${m} combination(s) asked of the page, ${k} answer(s) newly kept; Chrome ${l ? 'launched' : 'not launched'}\n`;
+  ok('cacheLine: one line for a leg, its readings\' hits, misses and launches summed', cacheLine([said(10, 0, 0, false), said(5, 2, 7, true), 'broke before the cache\n'], 'lib-a self') === 'lib-a self read cache: 15 hits, 2 misses (combinations asked of the page), 7 answers newly kept; Chrome launched by 1 of 2 readings');
+  ok('cacheLine: none where no reading said one (the cache off, nothing read)', cacheLine(['x: 3 props\n'], 'lib-a self') === null && cacheLine([], 'lib-a self') === null);
+}
 // --projects: the steps as child runs, stubbed (a real one measures and takes the lock)
 {
   const go = async (projects, legs, rcs = () => 0) => { const ran = [], log = []; const rc = await runAll(projects, legs, { run: (a) => { ran.push(a.join(' ')); return rcs(ran.length); }, say: (l) => log.push(l), now: () => new Date(2026, 10, 20, 9, 5) }); return { ran, log, rc }; };
   const a = await go(['lib-a', 'lib-c'], ['self', 'second']);
-  ok('runAll: per project, self then second on the panel, then its diff, project by project', JSON.stringify(a.ran) === JSON.stringify(['--project lib-a --self --panel --jobs 4', '--project lib-a --second --panel --jobs 4', '--project lib-a --panel --diff --round', '--project lib-c --self --panel --jobs 4', '--project lib-c --second --panel --jobs 4', '--project lib-c --panel --diff --round']) && a.rc === 0);
-  ok('runAll: each step logged before with its time and args, after with its rc, and the end with its time', a.log[0] === '== 09:05 --project lib-a --self --panel --jobs 4' && a.log[1] === '== rc 0' && a.log.at(-1) === '== done 09:05' && a.log.length === 13);
+  ok('runAll: per project, self then second on the panel, each reading only what changed (--changed), then its diff, project by project', JSON.stringify(a.ran) === JSON.stringify(['--project lib-a --self --panel --changed --jobs 4', '--project lib-a --second --panel --changed --jobs 4', '--project lib-a --panel --diff --round', '--project lib-c --self --panel --changed --jobs 4', '--project lib-c --second --panel --changed --jobs 4', '--project lib-c --panel --diff --round']) && a.rc === 0);
+  ok('runAll: each step logged before with its time and args, after with its rc, and the end with its time', a.log[0] === '== 09:05 --project lib-a --self --panel --changed --jobs 4' && a.log[1] === '== rc 0' && a.log.at(-1) === '== done 09:05' && a.log.length === 13);
   const b = await go(['lib-a', 'lib-b', 'lib-c'], ['self'], (i) => (i === 1 ? 2 : i === 2 ? 1 : 3));
   ok('runAll: three failures in a row (rc 2 or more) stop the run; rc 1 is not a failure and resets the count', b.rc === 1 && b.ran.length === 5 && b.log.at(-1) === '== three failures in a row: stopped' && !b.log.some((l) => /done/.test(l)));
   const c = await go(['lib-a', 'lib-b'], ['self'], (i) => (i === 1 ? 2 : 0));

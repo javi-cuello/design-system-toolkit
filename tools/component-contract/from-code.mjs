@@ -2604,7 +2604,7 @@ async function selfSource(project, name, { second = false } = {}) {
   const { rootPattern } = await import('../parity/pair.mjs');
   const { contracts } = await import('./official.mjs');
   const { propsOf } = await import('./to-markup.mjs');
-  const { selfSiteFiles, serveSite, selfMapping, facesOf, facesMissing, fontNames } = await import('./site.mjs');
+  const { selfSiteFiles, serveSite, selfMapping, facesOf, facesMissing } = await import('./site.mjs');
   const { launch, pool, navigate, call, waitFor, media } = await import('../shared/cdp.mjs');
   const { schemeOf } = await import('../parity/hosts.mjs');
   const { valueOf } = req('../snapshot/tokens.cjs');
@@ -2830,7 +2830,7 @@ async function selfSource(project, name, { second = false } = {}) {
   // the read cache (read-cache.mjs): the page's key, every render a combination of it, and every question put to the
   // page through a tab that answers from it
   const key = pageKey({ files, chrome, env: JSON.stringify(env), system: `${process.platform} ${(await import('node:os')).release()}`,
-    code: [pageCode(), serveSite.toString(), facesMissing.toString(), fontNames.toString(), forceAt.toString(), pageReusable.toString(), src.render.toString(), comboOf.toString(), live.toString(), JSON.stringify({ name, tier, container, flag })].join('\0') });
+    code: (() => { const own = [forceAt, pageReusable, drawnAsSeen, src.render, comboOf, live].map(String).join('\0'); return [pageCode(own), own, JSON.stringify({ name, tier, container, flag })].join('\0'); })() });
   // (an element's matched styles kept once by their content: every element inherits the tokens' :root rule)
   const rec = recorder({ key, live, pool: (o) => Array.isArray(o.cssProperties) });
   const render = src.render, close = src.close;

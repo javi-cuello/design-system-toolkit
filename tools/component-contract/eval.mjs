@@ -1137,6 +1137,19 @@ export function closureHashes(library, own, shared, only = []) {
   return Object.fromEntries(Object.keys(byFolder).filter((f) => !only.length || only.includes(f)).map((f) => [f, hash([shared, ...[...closureOf(library, [f])].sort().map((g) => `${g}:${own[g]}`)])]));
 }
 
+/* The read cache's line for a run, summed from each reading's output (from-code's `read cache: …` line): answers kept
+   (hits), combinations asked of the page (misses), answers newly kept and readings that launched Chrome, over the
+   readings that said one; null where none did (the cache off, nothing read). Tested by test-eval.mjs. */
+export function cacheLine(outputs, what) {
+  const t = { n: 0, hits: 0, misses: 0, kept: 0, launched: 0 };
+  for (const o of outputs) {
+    const m = /^read cache: (\d+) answers kept, (\d+) combination\(s\) asked of the page, (\d+) answer\(s\) newly kept; Chrome (launched|not launched)/m.exec(o);
+    if (!m) continue;
+    t.n++; t.hits += +m[1]; t.misses += +m[2]; t.kept += +m[3]; if (m[4] === 'launched') t.launched++;
+  }
+  return t.n ? `${what} read cache: ${t.hits} hits, ${t.misses} misses (combinations asked of the page), ${t.kept} answers newly kept; Chrome launched by ${t.launched} of ${t.n} readings` : null;
+}
+
 /* contract → to-markup and to-code → Chrome → from-code's walk → contract, per component (from-code --self), `jobs` at a
    time (each its own browser), stopping after three failures in a row. Each reading is noted with the hash of what it
    was read from (selfInputs); `changed` reads only the components whose hash moved since their last reading (the second
@@ -1161,10 +1174,11 @@ export async function readSelf(where, label, only, second = false, { changed = f
   }
   // (each component's refusal by its kind, from-code's `[refused: kind]`, or null where it was read or broke the run)
   let fails = 0, stopped = false;
-  const outcomes = [];
+  const outcomes = [], cached = [];
   const one = ({ folder, contract }) => new Promise((done) => {
     execFile('node', [path.join(HERE, 'from-code.mjs'), '--project', label, folder, ...(browser ? [] : [second ? '--second' : '--self'])], { encoding: 'utf8', maxBuffer: 64 << 20 }, (e, stdout, stderr) => {
       const ok = !e, out = ok ? stdout : `${stdout || ''}${stderr || ''}`;
+      cached.push(stdout || '');
       // its own summary line, else the last line that is not a stack frame (what went wrong)
       const lines = out.trim().split('\n').reverse();
       // (a refusal's kind from whichever line says it, the last first, and that line is the one shown: it need not be the
@@ -1213,6 +1227,8 @@ export async function readSelf(where, label, only, second = false, { changed = f
       running++; try { await one(queue.shift()); } finally { running--; }
     }
   }));
+  // what the read cache answered over the run, one line (each reading says its own on a stdout no one sees)
+  { const l = cacheLine(cached, `${label} ${leg}`); if (l) console.log(l); }
   // the run's refusals, its own line: findings about components, never counted as the run broken
   const refused = outcomes.filter(Boolean);
   if (refused.length) { const by = {}; for (const k of refused) by[k] = (by[k] || 0) + 1; console.log(`${refused.length} of ${outcomes.length} refused as findings (exit 3): ${Object.entries(by).sort((a, b) => b[1] - a[1] || byCodePoint(a[0], b[0])).map(([k, n]) => `${k} ${n}`).join(', ')}`); }
@@ -1259,7 +1275,7 @@ export function roundLines(label, { legs }, { commit, date, top = 5, unchecked =
 /* The toolkit's commit a round was measured on, or null outside a checkout. */
 const toolkitCommit = () => { try { return execFileSync('git', ['-C', HERE, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
 
-/* Every project's panel measured in turn (--projects): per project each leg (--self, then --second) and then --diff, each
+/* Every project's panel measured in turn (--projects): per project each leg (--self, then --second, each --changed) and then --diff, each
    its own eval.mjs process, so each measuring leg takes the lock and lets it go, and a queued bin/land gets in between. Each
    step is logged `== HH:MM <args>` before and `== rc N` after; three failures in a row (rc 2 or more) stop the run.
    run(args) → its exit code; say(line) logs. Returns 1 when any step returned 2 or more (stopped or not), else 0. */
@@ -1267,7 +1283,9 @@ export async function runAll(projects, legs, { run, say, jobs = 4, now = () => n
   const hhmm = () => now().toTimeString().slice(0, 5);
   let fails = 0, failed = false;
   for (const p of projects) {
-    for (const args of [...legs.map((l) => ['--project', p, `--${l}`, '--panel', '--jobs', String(jobs)]), ['--project', p, '--panel', '--diff', '--round']]) {
+    // (each leg --changed: a component whose inputs, the reader's code among them, are its last reading's keeps that
+    // reading, the same one --twice holds a second read to)
+    for (const args of [...legs.map((l) => ['--project', p, `--${l}`, '--panel', '--changed', '--jobs', String(jobs)]), ['--project', p, '--panel', '--diff', '--round']]) {
       say(`== ${hhmm()} ${args.join(' ')}`);
       const rc = await run(args);
       say(`== rc ${rc}`);
