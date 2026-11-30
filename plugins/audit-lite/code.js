@@ -1528,7 +1528,10 @@ async function bindingCollections(n) {
   // Transparent token's, records no fill, so its collection is not recorded either; a stroke, kept whatever it paints,
   // is; a list Figma gives as mixed (a text's ranges, `textRangeFills`) is taken as bound, and a text's range fills
   // are its fills where those are one list)
-  const { fills, strokes, effects, textRangeFills, ...own } = (n.boundVariables || {});
+  // (a layer's own: only the fields numberBindings records, NUMBER_FIELDS; a text's bound size, line height or spacing,
+  // with no text style, records no binding, so names no collection)
+  const { fills, strokes, effects, textRangeFills, ...rest } = (n.boundVariables || {});
+  const own = Object.fromEntries(Object.entries(rest).filter(([k]) => NUMBER_FIELDS.has(k)));
   const ids = aliasesOn({ boundVariables: own }, new Set());
   for (const [kind, all, listed] of [['fills', false, [fills, textRangeFills]], ['strokes', true, [strokes]]]) {
     if (!Array.isArray(n[kind])) { aliasesOn({ boundVariables: listed }, ids); continue; }
@@ -1587,22 +1590,28 @@ async function styleName(id) {
   const s = await figma.getStyleByIdAsync(id);
   return s ? s.name : null;
 }
+/* The fields of a layer's own bindings numberBindings records: one owner for bindingCollections too. */
+const PAD_FIELDS = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'];
+const RADIUS_FIELDS = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'];
+const STROKE_FIELDS = ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'];
+const SIZE_FIELDS = ['minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'width', 'height'];
+const NUMBER_FIELDS = new Set([...PAD_FIELDS, 'itemSpacing', 'counterAxisSpacing', ...RADIUS_FIELDS, ...STROKE_FIELDS, 'strokeWeight', 'opacity', ...SIZE_FIELDS, 'visible']);
 /** @param {SceneNode} n */
 async function numberBindings(n) {
   const bv = /** @type {Record<string, {id: string} | undefined>} */ (('boundVariables' in n && n.boundVariables) || {});
   const name = async (/** @type {string} */ k) => { const b = bv[k]; if (!b || !('id' in b)) return null; const v = await variable(b.id); return v ? v.name : null; };
   const four = async (/** @type {string[]} */ keys) => { const r = await Promise.all(keys.map(name)); return r.some(Boolean) ? r : null; };
   /** @type {Record<string, unknown>} */ const out = {};
-  const pad = await four(['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']); if (pad) out.pad = pad;
+  const pad = await four(PAD_FIELDS); if (pad) out.pad = pad;
   const gap = await name('itemSpacing'); if (gap) out.gap = gap;
   const crossGap = await name('counterAxisSpacing'); if (crossGap) out.crossGap = crossGap;
-  const radius = await four(['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius']);
+  const radius = await four(RADIUS_FIELDS);
   if (radius) out.radius = radius.every((r) => r === radius[0]) ? radius[0] : radius;
-  const stroke = await four(['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight']);
+  const stroke = await four(STROKE_FIELDS);
   const strokeOne = await name('strokeWeight');
   if (stroke || strokeOne) out.strokeWeight = stroke ? stroke.map((w) => w || strokeOne) : [strokeOne, strokeOne, strokeOne, strokeOne];
   const opacity = await name('opacity'); if (opacity) out.opacity = opacity;
-  for (const k of ['minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'width', 'height']) { const v = await name(k); if (v) out[k === 'width' ? 'w' : k === 'height' ? 'h' : k] = v; }
+  for (const k of SIZE_FIELDS) { const v = await name(k); if (v) out[k === 'width' ? 'w' : k === 'height' ? 'h' : k] = v; }
   // a boolean variable that shows or hides the layer, per mode (VariableBindableNodeField 'visible'): never read, so a
   // layer a mode hides drew in every mode (0.95.0)
   const visible = await name('visible'); if (visible) out.visible = visible;
@@ -1881,19 +1890,22 @@ const GRADIENTS = new Set(['GRADIENT_LINEAR', 'GRADIENT_RADIAL', 'GRADIENT_ANGUL
  * draw or compare them.
  */
 async function effectLayer(x) {
-  if (x.type === 'LAYER_BLUR' || x.type === 'BACKGROUND_BLUR') return { type: x.type, blur: x.radius, ...(x.blurType === 'PROGRESSIVE' && { blurType: 'PROGRESSIVE' }) };
-  if (x.type !== 'DROP_SHADOW' && x.type !== 'INNER_SHADOW') return { type: x.type };
+  const blur = x.type === 'LAYER_BLUR' || x.type === 'BACKGROUND_BLUR';
+  if (!blur && x.type !== 'DROP_SHADOW' && x.type !== 'INNER_SHADOW') return { type: x.type };
   // The variables each field is bound to, as for a text style: the token export kept a shadow's references and the
-  // snapshot sent only its resolved values, so a shadow built from the snapshot lost its tier.
+  // snapshot sent only its resolved values, so a shadow built from the snapshot lost its tier. A blur's radius likewise
+  // (`bound.blur`, 0.100.6: bindingCollections named its collection while no field recorded the binding)
   /** @type {Record<string, {collection: string | null, name: string}>} */ const bound = {};
   const bv = /** @type {Record<string, {id: string} | undefined>} */ (x.boundVariables || {});
-  for (const [field, key] of [['color', 'color'], ['x', 'offsetX'], ['y', 'offsetY'], ['blur', 'radius'], ['spread', 'spread']]) {
+  for (const [field, key] of blur ? [['blur', 'radius']] : [['color', 'color'], ['x', 'offsetX'], ['y', 'offsetY'], ['blur', 'radius'], ['spread', 'spread']]) {
     const v = bv[key] ? await variable(/** @type {{id: string}} */ (bv[key]).id) : null;
     if (!v) continue;
     const c = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId);
     bound[field] = { collection: c ? c.name : null, name: v.name };
   }
-  return { type: x.type, x: x.offset.x, y: x.offset.y, blur: x.radius, spread: x.spread || 0, color: colour(x.color), ...(Object.keys(bound).length && { bound }) };
+  const b = Object.keys(bound).length ? { bound } : {};
+  if (blur) return { type: x.type, blur: x.radius, ...(x.blurType === 'PROGRESSIVE' && { blurType: 'PROGRESSIVE' }), ...b };
+  return { type: x.type, x: x.offset.x, y: x.offset.y, blur: x.radius, spread: x.spread || 0, color: colour(x.color), ...b };
 }
 
 // (`all`: a style's own paints, or a stroke's, a clear one included: the style is a token whatever it paints, and a

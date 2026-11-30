@@ -670,6 +670,19 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…an effect hidden or under a style names no collection, a visible one recorded by its values does; a clear text range fill names none",
     !("collections" in hiddenFx) && !("collections" in styledFx) && JSON.stringify(shownFx.collections) === JSON.stringify({ "Pill Edge": "Shades 2" }) && !("collections" in r),
     JSON.stringify([hiddenFx.collections, styledFx.collections, shownFx.collections, r.collections]));
+  // …a blur's bound radius is recorded (`bound.blur`), as a shadow's fields are, so the collection it names is
+  const blurFx = await walk({ ...layer, strokes: [], effects: [{ type: "LAYER_BLUR", visible: true, radius: 4, boundVariables: { radius: alias("v:b") } }], boundVariables: { ...layer.boundVariables, effects: [alias("v:b")] } }, 0);
+  ok("…a visible blur with no style whose radius is bound records the binding with its collection, and names that collection",
+    JSON.stringify(blurFx.effectLayers) === JSON.stringify([{ type: "LAYER_BLUR", blur: 4, bound: { blur: { collection: "Shades 2", name: "Pill Edge" } } }]) && JSON.stringify(blurFx.collections) === JSON.stringify({ "Pill Edge": "Shades 2" }),
+    JSON.stringify([blurFx.effectLayers, blurFx.collections]));
+  // …a text's own size, line height or spacing bound with no text style records no binding, so names no collection
+  const typed = await walk({ ...layer, strokes: [], boundVariables: { ...layer.boundVariables, fontSize: [alias("v:b")], lineHeight: [alias("v:b")], letterSpacing: [alias("v:b")] } }, 0);
+  ok("…a bound field numberBindings does not record (a text's size, line height, spacing) names no collection", !("collections" in typed), JSON.stringify(typed.collections));
+  // …and a text's fills Figma gives as mixed are its range fills: a bound one names its collection
+  figma.mixed = Symbol("mixed");
+  const mixedText = await walk({ ...layer, strokes: [], fills: figma.mixed, boundVariables: { ...layer.boundVariables, textRangeFills: [alias("v:b")] } }, 0);
+  delete figma.mixed;
+  ok("…a text whose fills are mixed names the collection of its bound range fills", JSON.stringify(mixedText.collections) === JSON.stringify({ "Pill Edge": "Shades 2" }), JSON.stringify(mixedText.collections));
   Object.assign(figma.variables, was);
   freshLookups();
 }
