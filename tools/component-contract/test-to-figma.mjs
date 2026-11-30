@@ -210,11 +210,22 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
   {
     const kids = [];
     const auto = { layoutMode: 'NONE', width: 0, height: 0, resizeWithoutConstraints(w, h) { this.width = w; this.height = h; }, insertChild(i, n) { kids.splice(i, 0, n); } };
-    const lower = { node: { name: 'B' }, place: { x: 20, y: 60 }, anatomy: { root: { width: 'fill' } } }, upper = { node: { name: 'A' }, place: { x: 20, y: 20 }, anatomy: { root: { width: 'fill' } } };
+    const lower = { node: { name: 'B' }, place: { x: 20, y: 60 }, order: 1, anatomy: { root: { width: 'fill' } } }, upper = { node: { name: 'A' }, place: { x: 20, y: 20 }, order: 0, anatomy: { root: { width: 'fill' } } };
     placeVariants(auto, [lower, upper], { w: 240, h: 120, layout: 'VERTICAL', pad: [20, 20, 20, 20], gap: 0, wrap: false, align: 'MIN/MIN', sizing: 'FIXED/HUG' });
     ok('a set the library lays out itself is drawn in that layout, its variants in order, a filling variant FILL',
       auto.layoutMode === 'VERTICAL' && auto.paddingLeft === 20 && auto.itemSpacing === 0 && auto.layoutSizingHorizontal === 'FIXED' && auto.layoutSizingVertical === 'HUG' && auto.width === 240
       && kids.map((n) => n.name).join() === 'A,B' && lower.node.layoutSizingHorizontal === 'FILL' && upper.node.layoutSizingHorizontal === 'FILL' && !('x' in lower.node));
+  }
+  // …in the set's own order, as the walk read its children, never by place: a wrapping row centred puts a short last
+  // line's first variant right of the line above's first (by y then x it read in order here, by chance; reversed, not)
+  {
+    const kids = [];
+    const auto = { layoutMode: 'NONE', resizeWithoutConstraints() {}, insertChild(i, n) { kids.splice(i, 0, n); } };
+    const v = (name, x, y, order) => ({ node: { name }, place: { x, y }, order, anatomy: { root: {} } });
+    placeVariants(auto, [v('C', 70, 60, 0), v('A', 20, 20, 1), v('B', 120, 20, 2)], { w: 240, h: 100, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, wrap: true, crossGap: 0, align: 'CENTER/MIN', sizing: 'FIXED/HUG' });
+    ok('an auto layout set\'s variants go in the set\'s own order, not their places\'', kids.map((n) => n.name).join() === 'C,A,B', kids.map((n) => n.name));
+    const ordered = arrangementOf({ set: { w: 1, h: 1 }, variants: [{ name: 'A=Q, B=R', type: 'COMPONENT', place: { x: 0, y: 0 } }, { name: 'A=P, B=R', type: 'COMPONENT', place: { x: 50, y: 0 } }] }, ['A=P, B=R', 'A=Q, B=R']);
+    ok('…the order read from the stored set\'s variants', ordered && ordered.order['A=Q, B=R'] === 0 && ordered.order['A=P, B=R'] === 1, ordered);
   }
   ok('a spec whose variants cannot be read gives no arrangement: the grid draws them all',
     arrangementOf({ set: { w: 1, h: 1 }, get variants() { throw new Error('a broken delta'); } }, names) === null);

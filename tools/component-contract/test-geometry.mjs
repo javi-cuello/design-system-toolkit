@@ -138,5 +138,11 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   lib.variants[0].children[0].overrides = ['fills,height,name,width', 'fillStyleId,fills,fontSize'];
   drawn.variants[0].children[0].overrides = ['height,name,width'];
   ok('an instance\'s overrides list is bookkeeping, no row', geometry(lib, drawn).length === 0, geometry(lib, drawn)); }
+// a set the library lays out as a grid is drawn by hand at its size (placeVariants): its size held, its layout not
+{ const one = (set) => ({ name: 'G', set, variants: [{ name: 'A=p', type: 'COMPONENT', w: 10, h: 10 }] });
+  const grid = { w: 200, h: 100, layout: 'GRID', pad: [0, 0, 0, 0], gap: 0, wrap: false, align: 'MIN/MIN' };
+  ok('a grid set drawn by hand at its size is no row', geometry(one(grid), one({ w: 200, h: 100 })).length === 0, geometry(one(grid), one({ w: 200, h: 100 })));
+  ok('…at another size it is one', geometry(one(grid), one({ w: 240, h: 100 })).some((r) => r.at === 'G.set'));
+  ok('…and a row or column layout the drawing repeats is still held whole', geometry(one({ ...grid, layout: 'VERTICAL' }), one({ w: 200, h: 100 })).some((r) => r.at === 'G.set')); }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);

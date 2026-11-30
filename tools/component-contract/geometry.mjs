@@ -52,6 +52,8 @@ export const knownOf = (tokens, specs, walkVersion, { file = null, fileOf = null
 
 /* library, drawn: specs as figma.json holds them (compact or full). known: the fields the library's snapshot recorded
    anywhere (knownOf), so one an older plugin never recorded is not a row; null, every field. */
+/* The set layouts the drawing repeats (to-figma placeVariants, which, sent to the plugin as text, cannot import this). */
+export const DRAWN_LAYOUTS = ['HORIZONTAL', 'VERTICAL'];
 export function geometry(library, drawn, { known = null, tolerance = TOLERANCE } = {}) {
   const rows = [];
   const row = (at, l, d, why) => rows.push({ at, library: l ?? null, drawn: d ?? null, ...(why && { why }) });
@@ -85,6 +87,10 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE }
   }
   for (const b of extra) row(seg(variantKey(b.name) || b.name), null, { kind: 'variant' });
   // (an older snapshot never recorded the set's size: nothing to hold the drawing to)
-  if (library.set && !same(library.set, drawn.set, tolerance)) row(`${seg(library.name)}.set`, library.set, drawn.set);
+  // (a set laid out in a mode the drawing does not lay out, a grid, is placed by hand at its size (to-figma placeVariants):
+  // its size is held, its layout the drawing never claims to repeat)
+  const held = library.set && !DRAWN_LAYOUTS.includes(library.set.layout) && library.set.layout ? { w: library.set.w, h: library.set.h } : library.set;
+  const got = held !== library.set && drawn.set ? { w: drawn.set.w, h: drawn.set.h } : drawn.set;
+  if (held && !same(held, got, tolerance)) row(`${seg(library.name)}.set`, held, got);
   return rows;
 }

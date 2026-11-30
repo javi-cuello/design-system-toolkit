@@ -1587,7 +1587,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (!up.layoutMode || up.layoutMode === 'NONE') { if (e.placeUnrecorded) toCentre.push([n, up]); continue; }
       up.appendChild(n); n.layoutPositioning = 'ABSOLUTE'; toCentre.push([n, up]);
     }
-    comps.push({ node: nodes.root, anatomy: variant.anatomy, nodes, inner, cell: variant.cell, place: variant.place });
+    comps.push({ node: nodes.root, anatomy: variant.anatomy, nodes, inner, cell: variant.cell, place: variant.place, order: variant.order });
   }
   await Promise.all([...toStyle.map(([n, st, t]) => tried(t, () => n.setTextStyleIdAsync(st.id))), ...toEffect.map(([n, st, t]) => tried(t, () => n.setEffectStyleIdAsync(st.id))), ...toFill.map(([n, st, t]) => tried(t, () => n.setFillStyleIdAsync(st.id)))]);
   // where it stands in its parent: pinned to the end or bottom, from there; centred, as code read it (centred within
@@ -1761,18 +1761,21 @@ export function arrangementOf(stored, names) {
   const axes = (n) => String(n).split(',').map((x) => x.trim()).filter((x) => x.includes('=')).sort().join(', ');
   // (a spec whose variants cannot be read, a broken delta, places nothing)
   let vs; try { vs = req('../snapshot/spec.cjs').resolve(stored).variants || []; } catch { return null; }
-  const at = new Map();
-  for (const v of vs) if (v.place) at.set(axes(v.name), v.place);
-  const places = {};
-  for (const n of names) { const pl = at.get(axes(n)); if (!pl) return null; places[n] = pl; }
-  return { set: stored.set, places };
+  // (and each variant's place among the set's own (the walk's order, the set's children): an auto layout set lays its
+  // variants out in that order, whatever their places read as)
+  const at = new Map(), nth = new Map();
+  vs.forEach((v, i) => { if (v.place) { at.set(axes(v.name), v.place); nth.set(axes(v.name), i); } });
+  const places = {}, order = {};
+  for (const n of names) { const pl = at.get(axes(n)); if (!pl) return null; places[n] = pl; order[n] = nth.get(axes(n)); }
+  return { set: stored.set, places, order };
 }
 
 /* Each variant at its place, in a set laid out by hand at the library's size: the plugin's own, written into its code.
    A set the library lays out itself (the walk records its auto layout beside its size, snapshot 0.102.0) is laid out so,
-   its variants in the order their places give along it, at its size and sizing, and a variant whose root fills fills
+   its variants in the set's own order (arrangementOf's `order`), at its size and sizing, and a variant whose root fills fills
    it: by hand, a FILL variant could only be drawn FIXED (two components, 2026-11-30). */
 export const placeVariants = (set, comps, size) => {
+  // (the layouts DRAWN_LAYOUTS names; any other, a grid, placed by hand at its size)
   if (size.layout !== 'HORIZONTAL' && size.layout !== 'VERTICAL') {
     set.layoutMode = 'NONE';
     for (const c of comps) { c.node.x = c.place.x; c.node.y = c.place.y; }
@@ -1787,9 +1790,9 @@ export const placeVariants = (set, comps, size) => {
   if (size.wrap && typeof size.crossGap === 'number') set.counterAxisSpacing = size.crossGap;
   if (size.align) { const [main, cross] = size.align.split('/'); set.primaryAxisAlignItems = main; set.counterAxisAlignItems = cross; }
   if (size.firstOnTop) set.itemReverseZIndex = true;
-  // (along the layout: a row by x, a column by y, a wrapping row line by line)
-  const along = (c) => (size.layout === 'HORIZONTAL' ? [size.wrap ? c.place.y : 0, c.place.x] : [0, c.place.y]);
-  [...comps].sort((p, q) => along(p)[0] - along(q)[0] || along(p)[1] - along(q)[1]).forEach((c, i) => set.insertChild(i, c.node));
+  // (in the set's own order, as the walk read its children: by place, a wrapping row centred or packed to its end read
+  // out of order)
+  [...comps].sort((p, q) => (p.order ?? 0) - (q.order ?? 0)).forEach((c, i) => set.insertChild(i, c.node));
   set.resizeWithoutConstraints(size.w, size.h);
   const [h, v] = String(size.sizing || 'FIXED/FIXED').split('/');
   set.layoutSizingHorizontal = h === 'HUG' ? 'HUG' : 'FIXED'; set.layoutSizingVertical = v === 'HUG' ? 'HUG' : 'FIXED';
@@ -1823,7 +1826,7 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
   const ref = (e) => { const j = JSON.stringify(e); if (!at.has(j)) { at.set(j, table.length); table.push(e); } return at.get(j); };
   // the size axis by the library's settings' name (sizeAxis), carried to the drawing; none named, no variant is picked by size
   // (and the variant a placed component takes where the code shows an image, `Axis=Option`, where the settings say)
-  const packed = { ...p, weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name] }), ...(whole && whole[norm(v.name)] ? { whole: whole[norm(v.name)] } : mains && { whole: keptWhole(v.anatomy, mains) }), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(e)])) })) };
+  const packed = { ...p, weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...(whole && whole[norm(v.name)] ? { whole: whole[norm(v.name)] } : mains && { whole: keptWhole(v.anatomy, mains) }), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(e)])) })) };
   // a layer hidden inside an instance is one to draw and match too: the snapshot's walk, run in the same plugin
   // before (the update's live read, the audit), leaves Figma skipping them
   return `figma.skipInvisibleInstanceChildren = false;\n${before}const P = ${JSON.stringify(packed)}; for (const v of P.variants) for (const id in v.anatomy) v.anatomy[id] = P.elements[v.anatomy[id]];\nconst parseColour = ${parseColour.toString()};
