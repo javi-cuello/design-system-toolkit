@@ -765,8 +765,10 @@ function chained(key, fn) {
 // site that has silently stopped rebuilding looks exactly like a site with
 // nothing to say — one real log held 127 build failures that nothing reported.
 let lastBuildError = null;
-// what holds this port on [::1] in this service's place, or null: said on /status (the listen below)
-let loopback6Clash = null;
+// what holds this port on [::1] in this service's place, or null: said on /status (the listen below); only another
+// process holding it (EADDRINUSE), set the moment the bind fails and named once lsof says who. [::1] not served for any
+// other reason (no IPv6 loopback on this machine) is `loopback6Off`: no other process answers the plugin there
+let loopback6Clash = null, loopback6Off = null;
 
 // --------------------------------------------------------------------- http
 // Buffers, not string concatenation: a multi-byte character split across two
@@ -865,7 +867,7 @@ const server = createServer(held(async (req, res) => {
         plugin: files.length > 0,
         files,                                   // every library currently open
         file: files[0] || null,                  // kept for the page's simple case
-        data: AUDIT_DIR, claude: !!ANTHROPIC_KEY, buildError: lastBuildError, loopback6Clash,
+        data: AUDIT_DIR, claude: !!ANTHROPIC_KEY, buildError: lastBuildError, loopback6Clash, loopback6Off, transient: TRANSIENT,
         // whether a supervisor brings it back when it restarts itself (check-services' judge, a plugin-held stale service)
         supervised: selfRestart.supervised()
       });
@@ -879,6 +881,10 @@ const server = createServer(held(async (req, res) => {
     // this directory had its own copy, the page's audit checked seven rule
     // families while the skill defined about twenty-five: two different tools
     // wearing the same button, and no error anywhere to say which one you got.
+    // a run's service (--transient) is the bridge and nothing else: what a draw asks (above, and /exec) is answered, and
+    // every other route refused, so nothing found by its folder can read or file a project's records through it
+    if (TRANSIENT && url.pathname !== "/exec") return json(res, 403, { error: "transient", hint: "this is a run's service, the bridge only (eval.mjs --projects … --draw): ask the project's own service" });
+
     if (url.pathname === "/scripts") {
       const [sweep, audit, judge, fix, buckets, checks, scoring, measures, foundations, walker, links, snapshot, pairing, stages] = await Promise.all([
         readFile(join(SCANNER, "sweep.js"), "utf8"),
@@ -1422,13 +1428,18 @@ const plugged = () => [...plugins.values()].some((e) => !e.socket.destroyed);
  * three projects' ports held so that day). Held here, the MCP moves to a port of its own. Found held at start, this
  * still serves 127.0.0.1, says the holder in the log and on /status, and takes [::1] when it comes free.
  */
+// FIGMA_AUDIT_TEST_HOST6, beside FIGMA_AUDIT_TEST_PORT only: an address this machine lacks, so a test sees what a
+// machine with no IPv6 loopback does (EADDRNOTAVAIL: loopback6Off, never a clash)
+const HOST6 = (process.env.FIGMA_AUDIT_TEST_PORT === "1" && process.env.FIGMA_AUDIT_TEST_HOST6) || "::1";
 const server6 = createServer();
 for (const ev of ["request", "upgrade"]) for (const fn of server.listeners(ev)) server6.on(ev, fn);
 server6.requestTimeout = 0;
 server6.headersTimeout = 60000;
 server6.on("error", (e) => {
   // no IPv6 loopback on this machine, or no right to it: said on /status and in the log, not tried again
-  if (e.code !== "EADDRINUSE") { loopback6Clash = `[::1]:${PORT} is not served (${e.code || e.message}); 127.0.0.1 only`; return console.error(loopback6Clash); }
+  if (e.code !== "EADDRINUSE") { loopback6Off = `[::1]:${PORT} is not served (${e.code || e.message}); 127.0.0.1 only`; return console.error(loopback6Off); }
+  // said at once, before lsof answers: a /status asked meanwhile (a run's startService) must already see the clash
+  if (!loopback6Clash) loopback6Clash = `[::1]:${PORT} is held by another process (naming it), and the Desktop Bridge dials it first`;
   // the holder read each time, without blocking (lsof can take seconds), and said in the log when it changes
   execFile("lsof", ["-nP", `-iTCP@[::1]:${PORT}`, "-sTCP:LISTEN"], { encoding: "utf8", timeout: 3000 }, (_, out) => {
     const who = String(out || "").trim().split("\n").slice(1).map((l) => l.split(/\s+/).slice(0, 2).join(" ")).join(", ");
@@ -1437,7 +1448,7 @@ server6.on("error", (e) => {
     loopback6Clash = said;
   });
   // not once the service has closed for a restart (stale-self closes both): it would take requests while it waits to exit
-  setTimeout(() => { if (server.listening) server6.listen(PORT, "::1"); }, 30000).unref();
+  setTimeout(() => { if (server.listening) server6.listen(PORT, HOST6); }, 30000).unref();
 });
 server6.on("listening", () => {
   // a retry that bound as the service closed for a restart lets go again
@@ -1449,7 +1460,7 @@ server6.on("listening", () => {
 const selfRestart = restartWhenStale(boundBy(HERE), { servers: [server, server6], busy: () => pending.size > 0 || plugged(), ...(TRANSIENT && { supervised: false }) });
 server.listen(PORT, "127.0.0.1", () => {
   // [::1] once 127.0.0.1 is held: an older copy of this service holding both is 127.0.0.1's clash, said there
-  server6.listen(PORT, "::1");
+  server6.listen(PORT, HOST6);
   console.log("figma audit      http://127.0.0.1:" + PORT + (TRANSIENT ? " (transient: the bridge only, no site, no filing, nothing watched)" : ""));
   console.log("records          " + AUDIT_DIR + (LEGACY ? " (single record: audit.json)" : "/<library>.json"));
   console.log("claude           " + (ANTHROPIC_KEY ? "enabled"

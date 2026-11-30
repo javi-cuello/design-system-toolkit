@@ -1344,17 +1344,25 @@ export async function drawAll(targets, { start, files, run, say, extra = [], wai
 }
 
 /* A service started for a run (drawAll's start): this checkout's server.mjs, --transient (the bridge only: no site, no
-   filing, nothing watched), serving `auditDir` on a port of `ports` (the bridge's range) that no registered project
+   filing, nothing watched, every route but the drawing's refused), serving a scratch folder of its own (an empty
+   `audit` in the system temp folder, removed when it stops), never a project's records, since a draw needs only the
+   bridge; on a port of `ports` (the bridge's range) that no registered project
    claims (`claimed`: one mid-restart has nothing listening for a few seconds) and that is free on every interface. It is
    started over an IPC channel, so it exits when this process does, however it ends (server.mjs's parent-disconnect
    exit), and its output goes to `log`. A port lost in a race is let go and the next tried, as onFreePort does: the
    service exiting before it answers (a console MCP bound it first: EADDRINUSE), or answering with [::1] held by
    another (`loopback6Clash`, where the plugin's `localhost` would reach that one). At most `tries` ports. Resolves with
-   { port, stop } once it answers /status for that folder; stop() ends it. `free`, `spawn` and `status` are the tests'. */
-export async function startService(auditDir, { log = null, ports = Array.from({ length: 10 }, (_, i) => 9223 + i), claimed = new Set(), free = null, spawn = spawnChild, status = null, tries = 3, timeout = 30000, poll = 250, settle = 500, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) } = {}) {
+   { port, stop, data } once it answers /status for its folder; stop() ends it and removes the folder. `free`, `spawn` and
+   `status` are the tests'. */
+export async function startService({ log = null, ports = Array.from({ length: 10 }, (_, i) => 9223 + i), claimed = new Set(), free = null, spawn = spawnChild, status = null, tries = 3, timeout = 30000, poll = 250, settle = 500, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) } = {}) {
   const isFree = free || (await import('../shared/free-port.mjs')).isFree;
   const { statusOf } = await import('../figma-audit/services.mjs'), { samePath } = await import('../shared/real-path.mjs');
   const ask = status || ((port) => statusOf({ port }));
+  const scratch = fs.mkdtempSync(path.join((await import('node:os')).tmpdir(), 'eval-draw-bridge-')), auditDir = path.join(scratch, 'audit');
+  fs.mkdirSync(auditDir);
+  const tidy = () => fs.rmSync(scratch, { recursive: true, force: true });
+  process.on('exit', tidy);
+  const done = () => { process.off('exit', tidy); tidy(); };
   const lost = [];
   for (const port of ports.filter((p) => !claimed.has(Number(p)))) {
     if (lost.length >= tries) break;
@@ -1383,13 +1391,14 @@ export async function startService(auditDir, { log = null, ports = Array.from({ 
         // (the IPC channel left referenced would keep this process alive after its work: the child ends with it anyway)
         if (child.channel && child.channel.unref) child.channel.unref();
         if (child.unref) child.unref();
-        return { port, stop };
+        return { port, data: auditDir, stop: async () => { await stop(); done(); } };
       }
-      if (Date.now() - t0 >= timeout) { await stop(); throw new Error(`the service on port ${port} did not answer in ${timeout / 1000} s${log ? `: see ${log}` : ''}`); }
+      if (Date.now() - t0 >= timeout) { await stop(); done(); throw new Error(`the service on port ${port} did not answer in ${timeout / 1000} s${log ? `: see ${log}` : ''}`); }
     }
     await stop();
     lost.push(why);
   }
+  done();
   throw new Error(`${lost.length ? `${lost.join('; ')}; ` : ''}no other port of ${ports[0]}–${ports.at(-1)} is free and unclaimed (a console MCP per Claude session, a service per project): close a session that holds one${log ? ` (the service's log: ${log})` : ''}`);
 }
 
@@ -1408,22 +1417,19 @@ export function claimedPorts(projects = req('../snapshot/projects.cjs'), list = 
 }
 
 /* --projects … --draw's libraries: each project's draw.scratch and panel, or why one cannot be drawn. targetOf(label) →
-   { scratch, panel, audit } or { error }. { targets: [{ label, scratch }], audit } (the first one's audit folder, which
-   the run's service serves) or { error }. */
+   { scratch, panel } or { error }. { targets: [{ label, scratch }] } or { error }. */
 export function drawTargets(labels, targetOf) {
   const bad = [], targets = [];
-  let audit = null;
   for (const label of labels) {
     const t = targetOf(label);
     if (t.error) { bad.push(t.error); continue; }
     if (!t.scratch) { bad.push(`${label}: no draw.scratch in its library settings: name the file it draws into there`); continue; }
     if (!t.panel) { bad.push(`${label}: no panel to draw: make one with eval.mjs --project ${label} --make-panel 30`); continue; }
     targets.push({ label, scratch: t.scratch });
-    audit ??= t.audit;
   }
   const dup = targets.find((t, i) => targets.findIndex((u) => u.scratch === t.scratch) !== i);
   if (dup) bad.push(`${dup.label}: its draw.scratch ${dup.scratch} is another library's in this run too`);
-  return bad.length || !labels.length ? { error: bad.join('\n') || PROJECTS_USAGE } : { targets, audit };
+  return bad.length || !labels.length ? { error: bad.join('\n') || PROJECTS_USAGE } : { targets };
 }
 
 export const PROJECTS_USAGE = 'usage: eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library\'s panel drawn into its draw.scratch, through one service started for the run\n       (--log is read from the folder run in; the steps run from the toolkit\'s root, under a lock holder\'s lock if run under one)\n       exits 2 on a usage error, an unknown label or a --log it cannot write, 1 where a step ended with rc 2 or more';
@@ -1496,7 +1502,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const w = projects.layout(null, label);
       if (w.error) return { error: w.error };
       let panel; try { panel = readPanel(w.projectDir); } catch (e) { return { error: `${label}: ${e.message}` }; }
-      return { scratch: ((libraryOf(label).lib || {}).draw || {}).scratch, panel, audit: w.audit };
+      return { scratch: ((libraryOf(label).lib || {}).draw || {}).scratch, panel };
     });
     if (t.error) { console.error(t.error); process.exit(2); }
     const opened = log ? openLog(path.resolve(process.cwd(), log)) : { fd: null };
@@ -1508,7 +1514,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const serviceLog = path.join((await import('node:os')).tmpdir(), `eval-draw-service-${process.pid}.log`);
     say(`== the service's log: ${serviceLog}`);
     const { running } = await import('../figma-audit/services.mjs');
-    process.exit(await drawAll(t.targets, { start: () => startService(t.audit, { log: serviceLog, claimed: claimedPorts(projects, running) }), files: async (port) => ((await statusOf({ port })).files || []).map((f) => f.fileKey), run: stepRunner(fd), say, extra: keep ? ['--keep-unchanged'] : [] }));
+    process.exit(await drawAll(t.targets, { start: () => startService({ log: serviceLog, claimed: claimedPorts(projects, running) }), files: async (port) => ((await statusOf({ port })).files || []).map((f) => f.fileKey), run: stepRunner(fd), say, extra: keep ? ['--keep-unchanged'] : [] }));
   }
   if (all) {
     // no lock here: each measuring leg is its own eval.mjs, which takes it, so it is let go between steps

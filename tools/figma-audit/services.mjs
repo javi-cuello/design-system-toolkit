@@ -87,7 +87,8 @@ export function running() {
    Two on one folder (the main checkout's and a worktree's): this checkout's first, then one whose script could not be
    read, then another's, which call() refuses naming both; taking the first listed refused a worktree its own. */
 export function pick(services, auditDir, server = SERVER) {
-  const on = services.filter((x) => x.data && x.port && samePath(x.data, auditDir));
+  // (never a run's service, --transient: the bridge only, refusing every route but the drawing's)
+  const on = services.filter((x) => x.data && x.port && !x.transient && samePath(x.data, auditDir));
   return on.find((x) => x.server && samePath(x.server, server)) || on.find((x) => !x.server) || on[0] || null;
 }
 export const serviceFor = (auditDir) => pick(running(), auditDir);

@@ -527,7 +527,7 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   ok('drawAll: a step that throws still stops the service', f.threw === 'boom' && f.stopped === 1);
   const at = { 'lib-a': { scratch: 'KA', panel: ['x'], audit: '/a/audit' }, 'lib-b': { scratch: 'KB', panel: ['y'], audit: '/b/audit' }, 'no-scratch': { panel: ['x'], audit: '/n/audit' }, 'no-panel': { scratch: 'KN', panel: null, audit: '/p/audit' }, 'same-a': { scratch: 'KA', panel: ['z'], audit: '/s/audit' }, nope: { error: 'no project nope' } };
   const tg = (ls) => drawTargets(ls, (l) => at[l]);
-  ok('drawTargets: each library with its scratch file, the service serving the first one\'s folder', JSON.stringify(tg(['lib-a', 'lib-b'])) === JSON.stringify({ targets: [{ label: 'lib-a', scratch: 'KA' }, { label: 'lib-b', scratch: 'KB' }], audit: '/a/audit' }));
+  ok('drawTargets: each library with its scratch file', JSON.stringify(tg(['lib-a', 'lib-b'])) === JSON.stringify({ targets: [{ label: 'lib-a', scratch: 'KA' }, { label: 'lib-b', scratch: 'KB' }] }));
   ok('drawTargets: no project, no draw.scratch, no panel and two libraries on one file are each refused with its fix, before anything starts',
     /no project nope/.test(tg(['nope']).error) && /no-scratch: no draw.scratch/.test(tg(['no-scratch']).error) && /no-panel: no panel to draw: make one with eval.mjs --project no-panel --make-panel 30/.test(tg(['no-panel']).error) && /same-a: its draw.scratch KA is another library's/.test(tg(['lib-a', 'same-a']).error) && /usage/.test(tg([]).error));
   { let seen; stepRunner(null, (cmd, args, o) => { seen = o; return { status: 0 }; })(['--project', 'p'], { TOOLKIT_BRIDGE_PORT: '9229' });
@@ -551,9 +551,16 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   Object.assign(process.env, { FIGMA_AUDIT_TEST_PORT: '1', ANTHROPIC_API_KEY: '', TOOLKIT_PROJECTS_ROOT: path.join(dir, 'none') }); // projects-path: none
   let svc = null, sock = null;
   try {
-    svc = await startService(path.join(dir, 'audit'), { ports: [await freePort()], log: path.join(dir, 'service.log') });
+    svc = await startService({ ports: [await freePort()], log: path.join(dir, 'service.log') });
     const mine = running().find((x) => String(x.port) === String(svc.port));
-    ok('startService: a server.mjs of this checkout serving the folder, marked a run\'s so the dashboards check leaves it out', mine && mine.transient === true && fs.realpathSync(mine.data) === fs.realpathSync(path.join(dir, 'audit')));
+    ok('startService: a server.mjs of this checkout, marked a run\'s so the dashboards check leaves it out', mine && mine.transient === true && fs.realpathSync(mine.data) === fs.realpathSync(svc.data));
+    // (re-review of 4f2afd5d9) it serves an empty scratch folder of its own, never a project's records, refuses every route
+    // but the drawing's, and no project's own lookup finds it
+    ok('startService: the service serves an empty scratch folder of its own in the system temp folder', fs.realpathSync(svc.data).startsWith(fs.realpathSync(os.tmpdir())) && fs.readdirSync(svc.data).length === 0);
+    const base = `http://127.0.0.1:${svc.port}`, asked = async (m, route, body) => (await fetch(base + route, { method: m, headers: { origin: base, 'content-type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) })).status;
+    ok('a transient service refuses every route that reads or writes a record (rows, data, ruling, patch, claude, audit-stored, context)', (await asked('POST', '/rows', { owner: 'x', findings: [] })) === 403 && (await asked('GET', '/data')) === 403 && (await asked('PUT', '/data', {})) === 403 && (await asked('POST', '/ruling', {})) === 403 && (await asked('POST', '/patch', {})) === 403 && (await asked('POST', '/claude', {})) === 403 && (await asked('POST', '/audit-stored', { fileKey: 'K' })) === 403 && (await asked('GET', '/context')) === 403 && (await asked('GET', '/status')) === 200);
+    const { serviceFor } = await import('../figma-audit/services.mjs');
+    ok('a project\'s own lookup (serviceFor) never finds a transient service, even on its folder', serviceFor(svc.data) === null);
     ok('drawServiceFor: with TOOLKIT_BRIDGE_PORT, any project\'s draw finds the run\'s service by its port; without, only its own', drawServiceFor('/another/project/audit', { env: { TOOLKIT_BRIDGE_PORT: String(svc.port) } })?.pid === mine.pid && drawServiceFor('/another/project/audit', { env: {} }) === null);
     const health = await (await fetch(`http://127.0.0.1:${svc.port}/health`, { headers: { origin: 'null' } })).json();
     ok('/health has the shape the plugin\'s discovery loop dials (status ok, a version string, clients), so a running plugin finds a service started after it', health.status === 'ok' && typeof health.version === 'string' && health.clients === 0);
@@ -579,7 +586,7 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     if (svc) await svc.stop();
     for (const [k, v] of [['FIGMA_AUDIT_TEST_PORT', was.seam], ['ANTHROPIC_API_KEY', was.key], ['TOOLKIT_PROJECTS_ROOT', was.root]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
-  ok('stop(): the run\'s service is gone', svc && !running().some((x) => String(x.port) === String(svc.port)));
+  ok('stop(): the run\'s service is gone, and its scratch folder removed', svc && !running().some((x) => String(x.port) === String(svc.port)) && !fs.existsSync(path.dirname(svc.data)));
   // (review of 2c0d45e65) the bridge only: no docs site built or published, no record filed, no code audit or Storybook
   // kept, nothing watched, from what may be a worktree's unlanded code
   const said = fs.readFileSync(path.join(dir, 'service.log'), 'utf8');
@@ -594,7 +601,7 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-orphan-'));
   fs.mkdirSync(path.join(dir, 'audit'));
   const script = path.join(dir, 'run.mjs');
-  fs.writeFileSync(script, `const { startService } = await import(${JSON.stringify(new URL('./eval.mjs', import.meta.url).href)});\nconst s = await startService(${JSON.stringify(path.join(dir, 'audit'))}, { ports: [${await freePort()}] });\nconsole.log('port ' + s.port);\nsetInterval(() => {}, 1000);\n`);
+  fs.writeFileSync(script, `const { startService } = await import(${JSON.stringify(new URL('./eval.mjs', import.meta.url).href)});\nconst s = await startService({ ports: [${await freePort()}] });\nconsole.log('port ' + s.port);\nsetInterval(() => {}, 1000);\n`);
   const { spawn } = await import('node:child_process');
   const run = spawn(process.execPath, [script], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, FIGMA_AUDIT_TEST_PORT: '1', ANTHROPIC_API_KEY: '', TOOLKIT_PROJECTS_ROOT: path.join(dir, 'none') } }); // projects-path: none
   let text = '';
@@ -614,19 +621,19 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
 {
   const { startService, claimedPorts } = await import('./eval.mjs');
   const { EventEmitter } = await import('node:events');
-  const audit = path.join(os.tmpdir(), 'eval-start-fake', 'audit');
   const go = async (plan, o = {}) => {
-    const spawned = [], killed = [];
+    const spawned = [], killed = [], data = {};
     const spawn = (cmd, args, opt) => {
       const port = +args[args.indexOf('--port') + 1], c = new EventEmitter();
+      data[port] = args[args.indexOf('--data') + 1];
       spawned.push({ port, stdio: opt.stdio, transient: args.includes('--transient') });
       c.kill = () => { killed.push(port); setImmediate(() => c.emit('exit', null, 'SIGTERM')); };
       if (plan[port] === 'exits') setImmediate(() => c.emit('exit', 1, null));
       return c;
     };
-    const status = async (port) => (plan[port] === 'exits' ? Promise.reject(new Error('refused')) : { data: audit, loopback6Clash: plan[port] === 'clash' ? '[::1] held by pid 9' : null });
+    const status = async (port) => (plan[port] === 'exits' ? Promise.reject(new Error('refused')) : { data: data[port], loopback6Clash: plan[port] === 'clash' ? '[::1] held by pid 9' : null, loopback6Off: plan[port] === 'no-ipv6' ? '[::1] is not served (EADDRNOTAVAIL)' : null });
     let r = null, err = null;
-    try { r = await startService(audit, { ports: [9223, 9224, 9225, 9226], free: async () => true, spawn, status, poll: 1, settle: 1, sleep: (ms) => new Promise((ok) => setTimeout(ok, Math.min(ms, 2))), ...o }); } catch (e) { err = e.message; }
+    try { r = await startService({ ports: [9223, 9224, 9225, 9226], free: async () => true, spawn, status, poll: 1, settle: 1, sleep: (ms) => new Promise((ok) => setTimeout(ok, Math.min(ms, 2))), ...o }); } catch (e) { err = e.message; }
     return { r, err, spawned, killed };
   };
   const a = await go({}, { claimed: new Set([9223, 9224]) });
@@ -644,6 +651,39 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   const cl = claimedPorts(projects, () => [{ port: '9227' }, { port: '9300', test: true }]);
   ok('claimedPorts: the ports the projects claim under the run\'s root and the default one, and every running service\'s but a test\'s; the root put back', [...cl].sort().join() === '9227,9229,9231' && process.env.TOOLKIT_PROJECTS_ROOT === '/scratch-root');
   if (wasRoot === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = wasRoot;
+}
+// (re-review of 4f2afd5d9) [::1] in another's hands is a clash, said the moment the bind fails; [::1] not served for any
+// other reason (no IPv6 loopback) is loopback6Off, never a clash, so a run on such a machine loses no port to it
+{
+  const { startService } = await import('./eval.mjs');
+  const { EventEmitter } = await import('node:events');
+  let data = null;
+  const spawn = (cmd, args) => { data = args[args.indexOf('--data') + 1]; const c = new EventEmitter(); c.kill = () => setImmediate(() => c.emit('exit', null, 'SIGTERM')); return c; };
+  const r = await startService({ ports: [9223, 9224], free: async () => true, spawn, status: async () => ({ data, loopback6Clash: null, loopback6Off: '[::1]:9223 is not served (EADDRNOTAVAIL); 127.0.0.1 only' }), poll: 1, settle: 1 });
+  ok('startService: no IPv6 loopback (loopback6Off) is no lost race: the first port is kept', r.port === 9223);
+  await r.stop();
+  const { freePort } = await import('../shared/free-port.mjs');
+  const { spawn: run } = await import('node:child_process');
+  const net = await import('node:net');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-loopback6-'));
+  fs.mkdirSync(path.join(dir, 'audit'));
+  const serve = (port, extra = {}) => run(process.execPath, [new URL('../figma-audit/server.mjs', import.meta.url).pathname, '--data', path.join(dir, 'audit'), '--port', String(port), '--transient'], { stdio: 'ignore', env: { ...process.env, FIGMA_AUDIT_TEST_PORT: '1', ANTHROPIC_API_KEY: '', TOOLKIT_PROJECTS_ROOT: path.join(dir, 'none'), ...extra } }); // projects-path: none
+  const statuses = async (port, until, ms = 8000) => { const seen = []; for (const t0 = Date.now(); Date.now() - t0 < ms; await new Promise((ok) => setTimeout(ok, 5))) { try { const st = await (await fetch(`http://127.0.0.1:${port}/status`)).json(); seen.push(st); if (until(st)) break; } catch { /* not up */ } } return seen; };
+  const p1 = await freePort(), a = serve(p1, { FIGMA_AUDIT_TEST_HOST6: '100::1' });
+  let off;
+  try { off = (await statuses(p1, (st) => !!st.loopback6Off)).at(-1); } finally { a.kill(); }
+  ok('server.mjs: [::1] not served for want of the address (EADDRNOTAVAIL) is loopback6Off, not a clash', off && /EADDRNOTAVAIL/.test(off.loopback6Off || '') && off.loopback6Clash === null, JSON.stringify(off));
+  const p2 = await freePort(), holder = net.createServer();
+  await new Promise((ok, no) => holder.once('error', no).listen(p2, '::1', ok)).catch(() => null);
+  if (!holder.listening) console.log('skip: no IPv6 loopback here, so a clash on [::1] is not tried');
+  else {
+    const b = serve(p2);
+    let seen;
+    try { seen = await statuses(p2, (st) => !!st.loopback6Clash && !/naming it/.test(st.loopback6Clash)); } finally { b.kill(); holder.close(); }
+    const first = seen.find((st) => st.data);
+    ok('server.mjs: [::1] held by another is a clash from the first answer, before lsof names the holder', first && !!first.loopback6Clash && seen.some((st) => /naming it/.test(st.loopback6Clash || '') || /is held by/.test(st.loopback6Clash || '')), JSON.stringify(seen.slice(0, 3)));
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
 }
 // a library whose focus state is two words: its ring is compared, not left, and the self leg's inputs are drawn as it writes them
 {

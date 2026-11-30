@@ -74,7 +74,8 @@ export function judge(found, wanted, newest) {
  * pid 1; the run starts it over an IPC channel, so it should exit with its parent, and this catches one that did not)
  * or started more than `maxAge` ago (no draw run lasts that long). `ppidOf` and `now` are the test's.
  */
-export const strayRuns = (found, { ppidOf, now = Date.now(), maxAge = 6 * 3600e3 }) => found.filter((r) => r.transient && !r.test).flatMap((r) => {
+// (its --data is a scratch folder in the system temp folder, so it reads as a test's too: it is judged here all the same)
+export const strayRuns = (found, { ppidOf, now = Date.now(), maxAge = 6 * 3600e3 }) => found.filter((r) => r.transient).flatMap((r) => {
   const ppid = ppidOf(r.pid), old = r.started instanceof Date && !isNaN(r.started) && now - r.started > maxAge;
   return ppid === 1 || old ? [`port ${r.port || '?'} serves ${r.data}: a run's service (--transient, pid ${r.pid}) ${ppid === 1 ? 'whose run has ended' : `started over ${maxAge / 3600e3} h ago`}; stop it: kill ${r.pid}`] : [];
 });

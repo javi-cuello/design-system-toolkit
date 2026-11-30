@@ -132,7 +132,8 @@ ok('a start time ps did not give is not read as stale', undated.bad.length === 0
   const now = new Date('2026-11-30T12:00:00Z').getTime(), at = (h) => new Date(now - h * 3600e3);
   const runs = [{ pid: 1, transient: true, port: '9229', data: '/r/a', started: at(1) }, { pid: 2, transient: true, port: '9230', data: '/r/b', started: at(1) }, { pid: 3, transient: true, port: '9224', data: '/r/c', started: at(7) }, { pid: 4, port: '9231', data: '/r/d', started: at(9) }, { pid: 5, transient: true, test: true, port: '9300', data: '/tmp/e', started: at(9) }];
   const stray = strayRuns(runs, { ppidOf: (pid) => (pid === 2 ? 1 : 500), now });
-  ok('a run\'s service whose parent is gone, or older than six hours, is a failure naming the pid to stop; one whose run lives, a dashboard and a test\'s are not', stray.length === 2 && /port 9230 .*pid 2\) whose run has ended; stop it: kill 2/.test(stray[0]) && /port 9224 .*started over 6 h ago; stop it: kill 3/.test(stray[1]), stray.join('\n'));
+  // (re-review of 4f2afd5d9) a run's service serves a scratch folder in the temp folder, so it reads as a test's: judged all the same
+  ok('a run\'s service whose parent is gone, or older than six hours, is a failure naming the pid to stop, its scratch folder in the temp folder or not; one whose run lives and a dashboard are not', stray.length === 3 && /port 9300 .*kill 5/.test(stray[2]) && /port 9230 .*pid 2\) whose run has ended; stop it: kill 2/.test(stray[0]) && /port 9224 .*started over 6 h ago; stop it: kill 3/.test(stray[1]), stray.join('\n'));
   ok('the folder is asked only of a process given a relative path', !asked.includes('101') && !asked.includes('108') && asked.includes('107'));
 }
 
