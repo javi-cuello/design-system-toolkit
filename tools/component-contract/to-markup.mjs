@@ -1619,7 +1619,8 @@ const closing = (s, i) => {
   }
   return -1;
 };
-// (where the string opened at `i` closes, its escapes honoured; -1 where it does not)
+// (where the string opened at `i` closes, its escapes honoured; -1 where it does not. A template literal ends at its
+// next backtick, one inside a `${…}` too: a main whose framework is built in one is not read, and says so)
 const stringEnd = (s, i) => { for (let k = i + 1; k < s.length; k++) { if (s[k] === '\\') k++; else if (s[k] === s[i]) return k; } return -1; };
 // (the package name a value at `i` says: a string, the first argument of a call, an object's top-level `name`)
 const nameAt = (s, i) => {
@@ -1632,9 +1633,10 @@ const nameAt = (s, i) => {
   const end = closing(s, i);
   if (end < 0) return null;
   for (let k = i + 1; k < end; k++) {
+    // (a name key, quoted or bare, before a string is skipped as a value)
+    const named = /^(["']?)name\1\s*:/.exec(s.slice(k));
+    if (named && !/[\w$]/.test(s[k - 1] || '')) return nameAt(s, k + named[0].length);
     if ('({['.includes(s[k]) || s[k] === '"' || s[k] === "'" || s[k] === '`') { const e = '({['.includes(s[k]) ? closing(s, k) : stringEnd(s, k); if (e < 0) return null; k = e; continue; }
-    const m = /^name\s*:/.exec(s.slice(k));
-    if (m && !/[\w$]/.test(s[k - 1] || '')) return nameAt(s, k + m[0].length);
   }
   return null;
 };
