@@ -142,13 +142,17 @@ export function opensPlaced(inside, id, mapped) {
 /* A part's CSS order where the browser lays it out by it, else null: the order of the box it renders at, in its own
    parent box (`parent`: that box's contract id), a flex or grid one. A host that draws no box (display: contents, a
    custom element wrapping its control) renders at its control, where to-code writes a placed component's place
-   (`ds-icon-button > button`, its `through`), so the order read is that control's: the first box laid out in its
-   place (`laid`, laidOutOf). `style` is getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
+   (`ds-icon-button > button`, its `through`), so the order read is that control's: the boxes laid out in its place
+   (`laid`, laidOutOf). Where there are several (a host with two children), the least of their orders: the part sits
+   where its first box is laid out. None laid out, none. `style` is getComputedStyle. Runs in the page (passed as
+   source); tested by test-from-code.mjs. */
 export function cssOrderOf(n, parent, style, laid) {
   // (a part in a turn's wrapper, turnOf: laid out by the wrapper where it is a box, else as if it were not there)
   const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
   const up = w ? w.parentElement : n.parentElement, flow = w && style(w).display !== 'contents' ? w : n;
-  const o = +style(laid(flow, style)[0] || flow).order;
+  const bs = laid(flow, style);
+  if (!bs.length) return null;
+  const o = Math.min(...bs.map((b) => +style(b).order || 0));
   return o && parent != null && up && up.getAttribute('data-contract-id') === parent && /flex|grid/.test(style(up).display) ? o : null;
 }
 /* The box a placed instance draws, which its own styling is read off: a host that draws none (display: contents, a
@@ -166,10 +170,12 @@ export function ownBoxOf(n, style) {
 export function boxOpacity(n, style, box) { return +style(box(n, style)).opacity; }
 /* The boxes the browser lays out in an element's place, for where it is and how big (its geometry, never its styling,
    which ownBoxOf says): its own; for a host that draws none (display: contents, CSS Display 3 §2.5, whose own rect is
-   0 by 0), the boxes of its children, each the same way, a child not drawn (display: none) left out; none where it holds
-   none. `style` is getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
+   0 by 0), the boxes of its children, a child that is such a host itself the same way, one that draws no box left out
+   (no client rects, as childrenMeet takes them); none where it holds none. `style` is getComputedStyle. Runs in the
+   page (passed as source); tested by test-from-code.mjs. */
 export function laidOutOf(n, style) {
-  return style(n).display !== 'contents' ? [n] : [...n.children].flatMap((c) => (style(c).display === 'none' ? [] : laidOutOf(c, style)));
+  if (style(n).display !== 'contents') return [n];
+  return [...n.children].flatMap((c) => (style(c).display === 'contents' ? laidOutOf(c, style) : c.getClientRects().length ? [c] : []));
 }
 /* Where an element is drawn, as one rect: the union of the boxes laid out in its place (`laid`, laidOutOf), so a host
    with one child is that child's and one with several spans them all; null where none is laid out (no geometry to
@@ -198,11 +204,6 @@ export function wordNodes(n) {
   return [...n.childNodes].flatMap((x) => (shown(x) ? [...x.childNodes] : x.nodeType === 1 && x.hasAttribute && x.hasAttribute('data-words') ? [] : [x]));
 }
 
-/* What decides where a part paints among its siblings, as the browser stacks them (CSS 2 Appendix E): `out` where it is
-   out of the flow (absolute or fixed: CSS order moves it nowhere, CSS Flexbox 4.1), `lifted` where it paints with
-   the positioned in the flow (rules.mjs liftsAlone, passed in: positioned, or a stacking context of its own), and `z`, its z-index where one applies (a positioned box, or a flex or grid item: CSS
-   Flexbox 4.3). Read off the box it renders at (`boxes`, laidOutOf), as cssOrderOf. rules.mjs siblingOrder orders by it. Runs in the page
-   (passed as source); tested by test-from-code.mjs. */
 /* The boxes a box's own words take on the page: each text node's box, run by run, by `range` (a DOM Range), each
    blank or empty one left out; null where none draws. Each its own, so an element between two runs is not taken as
    covered, and a sibling a margin pulls over one is seen to overlap (the page's overlap, stackLikeDesign). Runs in the
@@ -217,15 +218,25 @@ export function wordsRect(n, range, nodes = wordNodes) {
   }
   return out.length ? out : null;
 }
+/* What decides where a part paints among its siblings, as the browser stacks them (CSS 2 Appendix E): `out` where it is
+   out of the flow (absolute or fixed: CSS order moves it nowhere, CSS Flexbox 4.1), `lifted` where it paints with
+   the positioned in the flow (rules.mjs liftsAlone, passed in: positioned, or a stacking context of its own), and `z`,
+   its z-index where one applies (a positioned box, or a flex or grid item: CSS Flexbox 4.3). Read off the boxes laid out
+   in its place (`boxes`, laidOutOf), as cssOrderOf; where there are several (a host with two children), `out` only where
+   every one is out, `lifted` where any is, and the greatest z: the part paints no lower than its highest box. None laid
+   out, nothing said. rules.mjs siblingOrder orders by it. Runs in the page (passed as source); tested by
+   test-from-code.mjs. */
 export function stackOf(n, style, liftsAlone, boxes) {
   // (a part turned in a wrapper that is a box, as turnOf reads it: the wrapper is what its parent lays out and stacks)
   const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
   const turned = !!w && style(w).display !== 'contents', up = w ? w.parentElement : n.parentElement;
-  const b = style(turned ? w : boxes(n, style)[0] || n);
-  const out = b.position === 'absolute' || b.position === 'fixed', lifted = !out && liftsAlone((p) => b[p.replace(/-([a-z])/g, (_, x) => x.toUpperCase())]);
+  const bs = (turned ? [w] : boxes(n, style)).map((x) => style(x));
+  if (!bs.length) return {};
   const laid = !!up && /flex|grid/.test(style(up).display);
-  const z = b.zIndex && b.zIndex !== 'auto' && (out || (!!b.position && b.position !== 'static') || laid) ? +b.zIndex : NaN;
-  return { ...(out && { out: true }), ...(lifted && { lifted: true }), ...(Number.isFinite(z) && { z }) };
+  const outOf = (b) => b.position === 'absolute' || b.position === 'fixed';
+  const out = bs.every(outOf), lifted = !out && bs.some((b) => !outOf(b) && liftsAlone((p) => b[p.replace(/-([a-z])/g, (_, x) => x.toUpperCase())]));
+  const zs = bs.map((b) => (b.zIndex && b.zIndex !== 'auto' && (outOf(b) || (!!b.position && b.position !== 'static') || laid) ? +b.zIndex : NaN)).filter(Number.isFinite);
+  return { ...(out && { out: true }), ...(lifted && { lifted: true }), ...(zs.length && { z: Math.max(...zs) }) };
 }
 
 /* An element's own words as it draws them, from its text nodes (an element child's words are that child's, but for the
@@ -3391,7 +3402,9 @@ async function main() {
         // where code placed a box over its parent, and, where it sits at its parent's centre on an axis (inset 50% and a
         // translate back, a spinner over a button), that it is centred there, as Figma's constraint says it
         const placed = (n) => {
-          const pr = turnOf(n, getComputedStyle).up.getBoundingClientRect(), r = n.getBoundingClientRect();
+          // (each where it is laid out, laidOutRect: a host that draws no box at its children's; none laid out, no point)
+          const pr = laidOutRect(turnOf(n, getComputedStyle).up, getComputedStyle, laidOut), r = laidOutRect(n, getComputedStyle, laidOut);
+          if (!pr || !r) return {};
           // (a box as wide as its parent fills it on that axis, which says nothing of centring)
           const mid = (a, b, c, d) => Math.abs((a + b / 2) - (c + d / 2)) < 0.75 && Math.abs(b - d) >= 0.75;
           const h = mid(r.left, r.width, pr.left, pr.width), v = mid(r.top, r.height, pr.top, pr.height);
@@ -3407,7 +3420,7 @@ async function main() {
           return a * d - b * c < 0 && Math.abs(b) < 1e-6 && Math.abs(c) < 1e-6 ? (a < 0 ? 'x' : 'y') : null;
         };
         const turnOf = new Function(`return ${turnSrc}`)();
-        const cssOrderOf = new Function(`return ${cssOrderSrc}`)(), stackOf = new Function(`return ${stackSrc}`)(), liftsAlone = new Function(`return ${liftsSrc}`)(), placedBy = (n, parent) => { const o = cssOrderOf(n, parent, getComputedStyle, laidOut), st = parent != null ? stackOf(n, getComputedStyle, liftsAlone, laidOut) : {}, r = parent != null && n.getBoundingClientRect(); return { ...(o != null && { cssOrder: o }), ...(Object.keys(st).length && { stack: st }), ...(r && { rect: [r.left, r.top, r.right, r.bottom] }) }; };
+        const cssOrderOf = new Function(`return ${cssOrderSrc}`)(), stackOf = new Function(`return ${stackSrc}`)(), liftsAlone = new Function(`return ${liftsSrc}`)(), placedBy = (n, parent) => { const o = cssOrderOf(n, parent, getComputedStyle, laidOut), st = parent != null ? stackOf(n, getComputedStyle, liftsAlone, laidOut) : {}, r = parent != null && laidOutRect(n, getComputedStyle, laidOut); return { ...(o != null && { cssOrder: o }), ...(Object.keys(st).length && { stack: st }), ...(r && { rect: [r.left, r.top, r.right, r.bottom] }) }; };
         const walk = (n, parent, order, inside = false) => {
           // a turn's wrapper is no part: what it holds is the part, in its place among its siblings
           // (one hidden, a pointer state's copy's the sheet hides at its wrapper, holds nothing drawn)
@@ -3482,7 +3495,7 @@ async function main() {
           if (other && !n.hasAttribute('data-figma-id')) { seen[counted]--; id = `${parent === 'root' ? '' : `${parent}/`}${other[0].toLowerCase()}${other.slice(1).replace(/-(.)/g, (_, c) => c.toUpperCase())}`; seen[id] = (seen[id] || 0) + 1; if (seen[id] > 1) id += seen[id]; }
           if (other) {
             n.setAttribute('data-contract-id', id); up(id);
-            out.push({ id, kind: 'instance', parent, order, ...placedBy(n, parent), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }), ...(figmaName && { name: figmaName }), component: others[other], width: px(s.width), height: px(s.height), box: [px(n.getBoundingClientRect().width), px(n.getBoundingClientRect().height)], ...(n.querySelector('img') && { image: true }),
+            out.push({ id, kind: 'instance', parent, order, ...placedBy(n, parent), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }), ...(figmaName && { name: figmaName }), component: others[other], width: px(s.width), height: px(s.height), ...((r) => r && { box: [px(r.width), px(r.height)] })(laidOutRect(n, getComputedStyle, laidOut)), ...(n.querySelector('img') && { image: true }),
               // placed by code at a point over its parent (a loading button's spinner over the content), as a box is
               ...(s.position === 'absolute' && !tn.turned && placed(n)),
               // what its own markup says of its props (data-size="xs", disabled), and its icons' names, for the props it is drawn at

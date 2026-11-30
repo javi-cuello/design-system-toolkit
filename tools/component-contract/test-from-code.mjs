@@ -592,13 +592,17 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   const order = new Function(`return ${cssOrderOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)();
   const inPage = (n, parent, style) => order(n, parent, style, laid);
   const row = { display: 'flex', getAttribute: () => 'layer' };
-  const button = { style: { display: 'inline-flex', order: '2' }, hasAttribute: () => false };
+  const button = { style: { display: 'inline-flex', order: '2' }, hasAttribute: () => false, getClientRects: () => [1] };
   const host = { style: { display: 'contents', order: '0' }, firstElementChild: button, children: [button], childElementCount: 1, parentElement: { ...row, style: row } };
   const style = (n) => n.style || n;
   ok('a host that draws no box takes its control\'s CSS order; a box its own, and none outside a flex or grid parent',
     inPage(host, 'layer', style) === 2 && inPage({ style: { display: 'block', order: '3' }, parentElement: host.parentElement }, 'layer', style) === 3
     && inPage({ style: { display: 'block', order: '3' }, parentElement: { display: 'block', getAttribute: () => 'layer' } }, 'layer', style) === null
-    && ((c) => inPage({ ...host, firstElementChild: c, children: [c] }, 'layer', style) === null)({ style: { order: '0' }, hasAttribute: () => false }));
+    && ((c) => inPage({ ...host, firstElementChild: c, children: [c] }, 'layer', style) === null)({ style: { order: '0' }, hasAttribute: () => false, getClientRects: () => [1] }));
+  // (review of 2026-11-30: a host with two children laid out at different orders sits at the least; one with none laid out has none, never its own)
+  const kid = (o) => ({ style: { display: 'block', order: o }, getClientRects: () => [1] });
+  ok('a contents host with two children at orders 3 and 1 takes 1, whichever comes first; one with none laid out has no order',
+    inPage({ ...host, children: [kid('3'), kid('1')] }, 'layer', style) === 1 && inPage({ ...host, style: { display: 'contents', order: '5' }, children: [] }, 'layer', style) === null);
 }
 
 // a placed instance's own styling is read off the box it draws: a host that draws none (display: contents) draws it
@@ -628,13 +632,15 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
 {
   const { laidOutOf, laidOutRect } = await import('./from-code.mjs');
   const laid = new Function(`return ${laidOutOf.toString()}`)(), rect = new Function(`return ${laidOutRect.toString()}`)();
-  const box = (l, t, r, b, extra = {}) => ({ style: { display: 'block' }, children: [], getBoundingClientRect: () => ({ left: l, top: t, right: r, bottom: b }), ...extra });
+  const box = (l, t, r, b, extra = {}) => ({ style: { display: 'block' }, children: [], getClientRects: () => [1], getBoundingClientRect: () => ({ left: l, top: t, right: r, bottom: b }), ...extra });
   const host = (kids) => ({ style: { display: 'contents' }, children: kids, getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0 }) });
   const style = (n) => n.style, at = (n) => JSON.stringify(rect(n, style, laid));
   ok('a contents host with two children is where both are laid out, their union; with a part for its one child, that child\'s; with none, no rect',
     at(host([box(10, 4, 30, 20), box(40, 0, 60, 16)])) === '{"left":10,"top":0,"right":60,"bottom":20,"width":50,"height":20}'
     && at(host([box(10, 4, 30, 20, { hasAttribute: (k) => k === 'data-contract-id' })])) === '{"left":10,"top":4,"right":30,"bottom":20,"width":20,"height":16}'
-    && rect(host([]), style, laid) === null && rect(host([{ ...box(1, 1, 2, 2), style: { display: 'none' } }]), style, laid) === null
+    && rect(host([]), style, laid) === null && rect(host([{ ...box(1, 1, 2, 2), style: { display: 'none' }, getClientRects: () => [] }]), style, laid) === null
+    // (a child that is a contents host itself is its children's; one that draws no box, no client rects, is left out)
+    && at(host([host([box(0, 0, 10, 10), box(20, 0, 30, 10)]), box(40, 0, 50, 10, { getClientRects: () => [] })])) === '{"left":0,"top":0,"right":30,"bottom":10,"width":30,"height":10}'
     && at(box(1, 2, 5, 9)) === '{"left":1,"top":2,"right":5,"bottom":9,"width":4,"height":7}');
 }
 
@@ -662,7 +668,12 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   ok('a part turned in a wrapper stacks as its wrapper does, in the flow; one whose wrapper draws no box as itself',
     said(turnedKid({})) === '{"lifted":true,"z":2}' && said(turnedKid({ display: 'contents', position: 'static', zIndex: 'auto' })) === '{"out":true}');
   ok('a host that draws no box stacks as its control does',
-    ((c) => said({ style: { display: 'contents', position: 'static', zIndex: 'auto' }, firstElementChild: c, children: [c], childElementCount: 1, parentElement: { style: { display: 'flex' } } }))({ style: { display: 'block', position: 'absolute', zIndex: '3' }, hasAttribute: () => false }) === '{"out":true,"z":3}');
+    ((c) => said({ style: { display: 'contents', position: 'static', zIndex: 'auto' }, firstElementChild: c, children: [c], childElementCount: 1, parentElement: { style: { display: 'flex' } } }))({ style: { display: 'block', position: 'absolute', zIndex: '3' }, hasAttribute: () => false, getClientRects: () => [1] }) === '{"out":true,"z":3}');
+  // (review of 2026-11-30: two children that differ: out only where both are, lifted where either is, the greater z; none laid out, nothing)
+  const two = (a, b) => said({ style: { display: 'contents', position: 'static', zIndex: 'auto' }, children: [a, b].map((st) => ({ style: { display: 'block', position: 'static', zIndex: 'auto', ...st }, getClientRects: () => [1] })), parentElement: { style: { display: 'flex' } } });
+  ok('a host with two children stacks out only where both are out, lifted where one is, at the greater z; with none laid out, it says nothing',
+    two({ position: 'absolute', zIndex: '1' }, { zIndex: '4' }) === '{"z":4}' && two({ position: 'absolute' }, { position: 'fixed' }) === '{"out":true}' && two({ position: 'relative' }, {}) === '{"lifted":true}'
+    && said({ style: { display: 'contents', position: 'absolute', zIndex: '9' }, children: [], parentElement: { style: { display: 'flex' } } }) === '{}');
   const ids = (xs) => order(xs).map((e) => e.id).join();
   ok('an absolute child written between two others with a CSS order paints over both, its order read from no declaration',
     ids([{ id: 'a' }, { id: 'abs', cssOrder: 1, stack: { out: true } }, { id: 'b', cssOrder: 2 }]) === 'a,b,abs');
@@ -2334,6 +2345,39 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     const hid = selfRead(centredGroupSpec(), ':root { --x: 0; }\nds-panel [data-part="lead"], ds-panel [data-part="trail"] { display: none !important; }\n');
     ok('…and a group whose code hides every part it holds reads no size while empty: a row on its minimum, and a note',
       hid.r.status === 0 && !!hid.rows && hid.rows.some((x) => x.at === 'group.minWidth') && hid.notes.some((x) => /^group: every element it holds drawn as none/.test(x)), JSON.stringify([hid.r.status, hid.rows, hid.notes, hid.r.stderr.slice(-400)]));
+  }
+}
+// review of 2026-11-30: a placed instance its code draws as a contents host with two children, read by the whole walk
+// on the self page: it is ranked among its siblings by where its children are laid out (the least of their CSS orders,
+// 1, before a sibling at 2), never by its first child's alone (3, after it), nor its own box, which it has none of
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const { derive, mainsFrom } = createRequire(import.meta.url)('./derive.cjs');
+  const box = (name, w, h, x, y) => ({ name, type: 'FRAME', w, h, x, y, sizing: 'FIXED/FIXED', fills: ['#888888'] });
+  const chip = { name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Chip', type: 'COMPONENT', w: 48, h: 24, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', children: [box('A', 24, 24, 0, 0), box('B', 24, 24, 24, 0)] }] };
+  const panel = { name: 'Panel', id: '2:1', props: {}, variants: [{ name: 'Panel', type: 'COMPONENT', w: 120, h: 40, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [
+    { name: 'Chip', type: 'INSTANCE', instanceOf: 'Chip', x: 0, y: 0, w: 48, h: 24, sizing: 'HUG/HUG' }, box('Tail', 16, 16, 48, 0)] }] };
+  const contentsRead = (css) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'contents-host-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+    const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+    try {
+      put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+      put(path.join(repo, 'styles', '_tokens.scss'), `:root { --x: 0; }\n${css}`);
+      put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+      put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+      const cc = derive(chip), pc = derive(panel, ['Chip'], { mains: mainsFrom({ Chip: cc }) });
+      put(path.join(comps, 'chip', 'contract.json'), cc); put(path.join(comps, 'chip', 'figma.json'), chip);
+      put(path.join(comps, 'panel', 'contract.json'), pc); put(path.join(comps, 'panel', 'figma.json'), panel);
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'panel', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'panel.json');
+      return { r, got: fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).asFigma : null };
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  };
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a contents host in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const { r, got } = contentsRead('[data-part="chip"] { display: contents !important; } [data-part="chip"] [data-part="a"] { order: 3; } [data-part="chip"] [data-part="b"] { order: 1; } [data-part="tail"] { order: 2; }');
+    ok('a placed instance drawn as a contents host with two children is ranked by the least order its children are laid out at: before a sibling at 2',
+      r.status === 0 && !!got && got.anatomy.chip.order === 0 && got.anatomy.tail.order === 1, JSON.stringify([r.status, got && got.anatomy, r.stderr.slice(-400)]));
   }
 }
 // 2026-11-22: a text with no style goes round as itself: css.mjs writes its values, spacing, case and decoration, and
