@@ -617,8 +617,9 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     let gone = false;
     for (let i = 0; i < 100 && !gone; i++) { await new Promise((r) => setTimeout(r, 100)); gone = !running().some((x) => String(x.port) === port) && !fs.existsSync(path.dirname(data)); }
     ok(`the run ended by ${sig}: its service exits with it and its scratch folder is removed, no orphan holding the port or the folder`, up && gone, text);
-    if (!gone) { for (const x of running().filter((y) => String(y.port) === port)) try { process.kill(x.pid); } catch { /* gone */ } if (data) fs.rmSync(path.dirname(data), { recursive: true, force: true }); }
+    if (!gone) for (const x of running().filter((y) => String(y.port) === port)) try { process.kill(x.pid); } catch { /* gone */ }
   }
+  // (a scratch folder left by a failed case is under ownTmp, inside dir: removed with it)
   fs.rmSync(dir, { recursive: true, force: true });
 }
 // (review of 33815cfff) a step of --projects … --draw: run without blocking, its environment the caller's and the run's,
