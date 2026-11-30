@@ -588,16 +588,17 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
 // a placed component's place is written on the control its host wraps (to-code's `ds-icon-button > button`): its CSS
 // order is read there, as the browser lays it out (a library's text field: a trailing icon after the input's box)
 {
-  const { cssOrderOf } = await import('./from-code.mjs');
-  const inPage = new Function(`return ${cssOrderOf.toString()}`)();
+  const { cssOrderOf, ownBoxOf } = await import('./from-code.mjs');
+  const order = new Function(`return ${cssOrderOf.toString()}`)(), own = new Function(`return ${ownBoxOf.toString()}`)();
+  const inPage = (n, parent, style) => order(n, parent, style, own);
   const row = { display: 'flex', getAttribute: () => 'layer' };
-  const button = { style: { display: 'inline-flex', order: '2' } };
-  const host = { style: { display: 'contents', order: '0' }, firstElementChild: button, parentElement: { ...row, style: row } };
+  const button = { style: { display: 'inline-flex', order: '2' }, hasAttribute: () => false };
+  const host = { style: { display: 'contents', order: '0' }, firstElementChild: button, childElementCount: 1, parentElement: { ...row, style: row } };
   const style = (n) => n.style || n;
   ok('a host that draws no box takes its control\'s CSS order; a box its own, and none outside a flex or grid parent',
     inPage(host, 'layer', style) === 2 && inPage({ style: { display: 'block', order: '3' }, parentElement: host.parentElement }, 'layer', style) === 3
     && inPage({ style: { display: 'block', order: '3' }, parentElement: { display: 'block', getAttribute: () => 'layer' } }, 'layer', style) === null
-    && inPage({ ...host, firstElementChild: { style: { order: '0' } } }, 'layer', style) === null);
+    && inPage({ ...host, firstElementChild: { style: { order: '0' }, hasAttribute: () => false } }, 'layer', style) === null);
 }
 
 // a placed instance's own styling is read off the box it draws: a host that draws none (display: contents) draws it
@@ -625,8 +626,8 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
 // flex or grid item (CSS Flexbox 4.1, 4.3), and an absolute child paints over the box's unpositioned children, in markup
 // order among the positioned, a z-index over all (CSS 2 Appendix E); the children in the flow keep their laid-out order
 {
-  const { stackOf } = await import('./from-code.mjs'), { siblingOrder, liftsAlone } = await import('./rules.mjs');
-  const stack = new Function(`return ${stackOf.toString()}`)(), order = new Function(`return ${siblingOrder.toString()}`)(), lifts = new Function(`return ${liftsAlone.toString()}`)();
+  const { stackOf, ownBoxOf } = await import('./from-code.mjs'), { siblingOrder, liftsAlone } = await import('./rules.mjs');
+  const stackIn = new Function(`return ${stackOf.toString()}`)(), own = new Function(`return ${ownBoxOf.toString()}`)(), stack = (n, style, lifts) => stackIn(n, style, lifts, own), order = new Function(`return ${siblingOrder.toString()}`)(), lifts = new Function(`return ${liftsAlone.toString()}`)();
   const style = (n) => n.style || n;
   const kid = (st) => ({ style: { display: 'block', position: 'static', zIndex: 'auto', ...st }, parentElement: { style: { display: 'flex' } } });
   const said = (n) => JSON.stringify(stack(n, style, lifts));
@@ -645,7 +646,7 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   ok('a part turned in a wrapper stacks as its wrapper does, in the flow; one whose wrapper draws no box as itself',
     said(turnedKid({})) === '{"lifted":true,"z":2}' && said(turnedKid({ display: 'contents', position: 'static', zIndex: 'auto' })) === '{"out":true}');
   ok('a host that draws no box stacks as its control does',
-    said({ style: { display: 'contents', position: 'static', zIndex: 'auto' }, firstElementChild: { style: { display: 'block', position: 'absolute', zIndex: '3' } }, parentElement: { style: { display: 'flex' } } }) === '{"out":true,"z":3}');
+    said({ style: { display: 'contents', position: 'static', zIndex: 'auto' }, firstElementChild: { style: { display: 'block', position: 'absolute', zIndex: '3' }, hasAttribute: () => false }, childElementCount: 1, parentElement: { style: { display: 'flex' } } }) === '{"out":true,"z":3}');
   const ids = (xs) => order(xs).map((e) => e.id).join();
   ok('an absolute child written between two others with a CSS order paints over both, its order read from no declaration',
     ids([{ id: 'a' }, { id: 'abs', cssOrder: 1, stack: { out: true } }, { id: 'b', cssOrder: 2 }]) === 'a,b,abs');
@@ -662,8 +663,8 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
 // wrapper is a box (the part turned) the wrapper is what the parent lays out, its order the wrapper's; where it is none
 // (display: contents) the part is laid out as if the wrapper were not there
 {
-  const { cssOrderOf, turnOf } = await import('./from-code.mjs');
-  const order = new Function(`return ${cssOrderOf.toString()}`)(), turn = new Function(`return ${turnOf.toString()}`)();
+  const { cssOrderOf, turnOf, ownBoxOf } = await import('./from-code.mjs');
+  const orderIn = new Function(`return ${cssOrderOf.toString()}`)(), own = new Function(`return ${ownBoxOf.toString()}`)(), order = (n, parent, style) => orderIn(n, parent, style, own), turn = new Function(`return ${turnOf.toString()}`)();
   const style = (n) => n.style || n;
   const row = { display: 'flex', getAttribute: () => 'layer', hasAttribute: () => false };
   const box = (display, o) => ({ style: { display, order: o }, parentElement: row, hasAttribute: (a) => a === 'data-turn', getAttribute: () => null });
@@ -2176,9 +2177,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       ok('…a mirror set aside on a box moved by a share of it keeps the box where it drew it, its z move kept', moved[0] === moved[1] && moved[2], JSON.stringify(moved));
       // a placed button whose host draws no box (display: contents) sits where its <button> does, pinned to its parent's
       // end: measured by that box, never the host's, which has none (a notification's close button read unplaced)
-      const { insetsIn, turnOf } = await import('./from-code.mjs');
+      const { insetsIn, turnOf, ownBoxOf } = await import('./from-code.mjs');
       await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><div data-contract-id="box" style="position: relative; width: 120px; height: 48px; display: flex"><x-b data-contract-id="b" style="display: contents"><button style="position: absolute; right: 0; top: 0; width: 48px; height: 48px; padding: 0; border: 0"></button></x-b></div>' });
-      const at = await call(tab, ([src, usrc, tsrc]) => new Function(`return ${src}`)()(document, usrc, tsrc), [insetsIn.toString(), unturn.toString(), turnOf.toString()]);
+      const at = await call(tab, ([src, usrc, tsrc, osrc]) => new Function(`return ${src}`)()(document, usrc, tsrc, osrc), [insetsIn.toString(), unturn.toString(), turnOf.toString(), ownBoxOf.toString()]);
       ok('a host that draws no box is measured where its control sits in the parent', JSON.stringify(at.b) === '{"x":72,"y":0,"end":0,"bottom":0}', JSON.stringify(at));
     } finally { await browser.close(); }
   }

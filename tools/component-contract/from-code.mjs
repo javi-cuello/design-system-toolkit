@@ -142,13 +142,13 @@ export function opensPlaced(inside, id, mapped) {
 /* A part's CSS order where the browser lays it out by it, else null: the order of the box it renders at, in its own
    parent box (`parent`: that box's contract id), a flex or grid one. A host that draws no box (display: contents, a
    custom element wrapping its control) renders at its control, where to-code writes a placed component's place
-   (`ds-icon-button > button`, its `through`), so the order read is that control's. `style` is getComputedStyle. Runs in
-   the page (passed as source); tested by test-from-code.mjs. */
-export function cssOrderOf(n, parent, style) {
+   (`ds-icon-button > button`, its `through`), so the order read is that control's (`own`, ownBoxOf). `style` is
+   getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function cssOrderOf(n, parent, style, own) {
   // (a part in a turn's wrapper, turnOf: laid out by the wrapper where it is a box, else as if it were not there)
   const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
   const up = w ? w.parentElement : n.parentElement, flow = w && style(w).display !== 'contents' ? w : n;
-  const s = style(flow), box = s.display === 'contents' && flow.firstElementChild ? flow.firstElementChild : flow, o = +style(box).order;
+  const o = +style(own(flow, style)).order;
   return o && parent != null && up && up.getAttribute('data-contract-id') === parent && /flex|grid/.test(style(up).display) ? o : null;
 }
 /* The box a placed instance draws, which its own styling is read off: a host that draws none (display: contents, a
@@ -185,7 +185,7 @@ export function wordNodes(n) {
 /* What decides where a part paints among its siblings, as the browser stacks them (CSS 2 Appendix E): `out` where it is
    out of the flow (absolute or fixed: CSS order moves it nowhere, CSS Flexbox 4.1), `lifted` where it paints with
    the positioned in the flow (rules.mjs liftsAlone, passed in: positioned, or a stacking context of its own), and `z`, its z-index where one applies (a positioned box, or a flex or grid item: CSS
-   Flexbox 4.3). Read off the box it renders at, as cssOrderOf. rules.mjs siblingOrder orders by it. Runs in the page
+   Flexbox 4.3). Read off the box it renders at (`own`, ownBoxOf), as cssOrderOf. rules.mjs siblingOrder orders by it. Runs in the page
    (passed as source); tested by test-from-code.mjs. */
 /* The boxes a box's own words take on the page: each text node's box, run by run, by `range` (a DOM Range), each
    blank or empty one left out; null where none draws. Each its own, so an element between two runs is not taken as
@@ -201,11 +201,11 @@ export function wordsRect(n, range, nodes = wordNodes) {
   }
   return out.length ? out : null;
 }
-export function stackOf(n, style, liftsAlone) {
+export function stackOf(n, style, liftsAlone, own) {
   // (a part turned in a wrapper that is a box, as turnOf reads it: the wrapper is what its parent lays out and stacks)
   const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
   const turned = !!w && style(w).display !== 'contents', up = w ? w.parentElement : n.parentElement;
-  const s = style(n), b = style(turned ? w : s.display === 'contents' && n.firstElementChild ? n.firstElementChild : n);
+  const b = style(turned ? w : own(n, style));
   const out = b.position === 'absolute' || b.position === 'fixed', lifted = !out && liftsAlone((p) => b[p.replace(/-([a-z])/g, (_, x) => x.toUpperCase())]);
   const laid = !!up && /flex|grid/.test(style(up).display);
   const z = b.zIndex && b.zIndex !== 'auto' && (out || (!!b.position && b.position !== 'static') || laid) ? +b.zIndex : NaN;
@@ -2941,9 +2941,9 @@ export function emptyRuleOf(n, forms, min, within = null) {
   return { sides, said, matched: hits.map((h) => h.sel), seen, hiddenAll: kids.length > 0 && kids.every((k) => getComputedStyle(k).display === 'none') };
 }
 
-export function insetsIn(doc, unturnSrc, turnSrc) {
-  const { restore } = new Function(`return ${unturnSrc}`)()(doc.documentElement), turnOf = new Function(`return ${turnSrc}`)();
-  const boxOf = (n) => (getComputedStyle(n).display === 'contents' && n.firstElementChild ? n.firstElementChild : n);
+export function insetsIn(doc, unturnSrc, turnSrc, ownSrc) {
+  const { restore } = new Function(`return ${unturnSrc}`)()(doc.documentElement), turnOf = new Function(`return ${turnSrc}`)(), own = new Function(`return ${ownSrc}`)();
+  const boxOf = (n) => own(n, getComputedStyle); // (the box it renders at: ownBoxOf)
   try {
     return Object.fromEntries([...doc.querySelectorAll('[data-contract-id]')].map((n) => {
       const r = boxOf(n).getBoundingClientRect(), p = boxOf(turnOf(n, getComputedStyle).up).getBoundingClientRect(), q = (v) => +v.toFixed(2);
@@ -3390,7 +3390,7 @@ async function main() {
           return a * d - b * c < 0 && Math.abs(b) < 1e-6 && Math.abs(c) < 1e-6 ? (a < 0 ? 'x' : 'y') : null;
         };
         const turnOf = new Function(`return ${turnSrc}`)();
-        const cssOrderOf = new Function(`return ${cssOrderSrc}`)(), stackOf = new Function(`return ${stackSrc}`)(), liftsAlone = new Function(`return ${liftsSrc}`)(), placedBy = (n, parent) => { const o = cssOrderOf(n, parent, getComputedStyle), st = parent != null ? stackOf(n, getComputedStyle, liftsAlone) : {}, r = parent != null && n.getBoundingClientRect(); return { ...(o != null && { cssOrder: o }), ...(Object.keys(st).length && { stack: st }), ...(r && { rect: [r.left, r.top, r.right, r.bottom] }) }; };
+        const cssOrderOf = new Function(`return ${cssOrderSrc}`)(), stackOf = new Function(`return ${stackSrc}`)(), liftsAlone = new Function(`return ${liftsSrc}`)(), placedBy = (n, parent) => { const o = cssOrderOf(n, parent, getComputedStyle, ownBox), st = parent != null ? stackOf(n, getComputedStyle, liftsAlone, ownBox) : {}, r = parent != null && n.getBoundingClientRect(); return { ...(o != null && { cssOrder: o }), ...(Object.keys(st).length && { stack: st }), ...(r && { rect: [r.left, r.top, r.right, r.bottom] }) }; };
         const walk = (n, parent, order, inside = false) => {
           // a turn's wrapper is no part: what it holds is the part, in its place among its siblings
           // (one hidden, a pointer state's copy's the sheet hides at its wrapper, holds nothing drawn)
@@ -3444,8 +3444,8 @@ async function main() {
           // its key and the props it is given, read back as the instance it is (foreignAsInstance)
           if (n.getAttribute('data-component')) { e.foreign = n.getAttribute('data-component'); if (n.getAttribute('data-key')) e.foreignKey = n.getAttribute('data-key'); try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.foreignWith = w; } catch { /* none said */ } }
           // the box it renders at, kept beside the reading (never in it: it moves with content), for sizes the design states
-          // (a host that draws no box, display: contents, renders at its control's: the box in the flow)
-          { const b = s.display === 'contents' && n.firstElementChild ? n.firstElementChild : n, r = b.getBoundingClientRect(); e.box = [px(r.width), px(r.height)]; }
+          // (a host that draws no box, display: contents, renders at its control's: the box in the flow, ownBoxOf)
+          { const r = ownBox(n, getComputedStyle).getBoundingClientRect(); e.box = [px(r.width), px(r.height)]; }
           // a slot holding only words: its text styles kept aside, for where the design draws a text there
           if (filled && filled[0] != null && !n.children.length) e.asText = { color: s.color, type: typeOf(n, s), textAlign: s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign };
           n.setAttribute('data-contract-id', id);
@@ -3676,7 +3676,8 @@ async function main() {
       // (through the read cache, where the reading has one: read-cache.mjs; fetchLevels' source is part of the question)
       const styles = L.cache ? Object.assign(new Map(), { through: (sel, f) => L.cache.step('levels', `${fetchLevels}\0${sel}`, f) }) : new Map();
       // the element each part's own styling is written on: a placed instance whose host draws no box (display: contents),
-      // its control (ownBoxOf, where boxStyling read it; to-code writes its override there), else the part itself
+      // its control (ownBoxOf, where boxStyling read it; to-code writes its override there), else the part itself; its
+      // place in its parent's flow, its sizes and its bounds are read there too
       const viaControl = new Set(await call(L.tab, ([ids, src]) => { const own = new Function(`return ${src}`)(); return ids.filter((id) => { const n = document.querySelector(`[data-contract-id="${id}"]`); return !!n && own(n, getComputedStyle) !== n; }); }, [raw.filter((e) => e.kind === 'instance').map((e) => e.id), ownBoxOf.toString()]));
       const styledAt = (id) => boxSelector(id, viaControl.has(id) ? 'contents' : null);
       // a whole computed border may be a floored one (1.5px reads 1px): the cascade's, as the code audit reads it
@@ -3716,9 +3717,7 @@ async function main() {
       const viaVar = new Set();
       // the icon marks (the walk's `mark`), kept here and off the reading
       const mark = new Set(raw.filter((e) => e.mark).map((e) => e.id)); for (const e of raw) delete e.mark;
-      // (a placed instance's too, on the box in its parent's flow: a host that draws none, display: contents, through its
-      // control, by the one rule, ownBoxOf, as viaControl holds it)
-      const boxOf = async (e) => boxSelector(e.id, e.kind === 'instance' && viaControl.has(e.id) ? 'contents' : null);
+      // (a placed instance's too, on the box in its parent's flow: styledAt)
       // the parts turned a quarter (turnOf): laid out by their wrapper, which the parent lays out, never by a place of their
       // own; their minimum and maximum are the wrapper's, on the swapped axis (to-code writes them so)
       const turnedIds = new Set(await call(L.tab, () => [...document.querySelectorAll('[data-contract-turn]')].map((n) => n.getAttribute('data-contract-turn'))));
@@ -3737,7 +3736,7 @@ async function main() {
       const byId = new Map(raw.map((x) => [x.id, x]));
       const insideInstance = (e) => { for (let p = byId.get(e.parent); p; p = byId.get(p.parent)) if (p.kind === 'instance') return true; return false; };
       // (a mark's minimum over its content box is its glyph's room, which keeps it hugging: to-code markRoom; no minimum)
-      for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = turnedHere ? flowSelector(e.id, turnedIds) : await boxOf(e); const room = mark.has(e.id) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of BOUND_CSS) {
+      for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = turnedHere ? flowSelector(e.id, turnedIds) : styledAt(e.id); const room = mark.has(e.id) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of BOUND_CSS) {
         if (room && side.startsWith('min')) continue;
         const field = turnedHere ? SWAP[side] : side;
         const { own, v } = await authoredLength(q, css);
@@ -3756,7 +3755,7 @@ async function main() {
       // own rule already says, or one no such rule writes, is not. Where every element it holds is drawn as none, the rule
       // cannot apply (the box still holds them), so it is not read: the minimum the design keeps there is missing, a row.
       // What it cannot weigh, and an empty-only rule no part's box matches, are notes
-      const sheetEmpty = await call(L.tab, ([src, forms, within]) => new Function(`return ${src}`)()(null, forms, {}, within), [emptyRuleOf.toString(), EMPTY_FORMS, await boxOf(raw.find((e) => e.id === 'root') || { id: 'root' })]);
+      const sheetEmpty = await call(L.tab, ([src, forms, within]) => new Function(`return ${src}`)()(null, forms, {}, within), [emptyRuleOf.toString(), EMPTY_FORMS, styledAt('root')]);
       for (const why of sheetEmpty.said) if (!notes.includes(why)) notes.push(why);
       if (sheetEmpty.rules.length) {
         const MIN = Object.fromEntries(['minWidth', 'minHeight'].map((f) => [f, BOUND_CSS.filter(([, side]) => side === f).map(([css]) => css)]));
@@ -3764,7 +3763,7 @@ async function main() {
         // (every part's box asked which rules name it, so one no part's box matches is said; only a container's or a
         // slot's sizes read)
         for (const e of raw) {
-          const got = await call(L.tab, ([src, q, forms, min]) => { const n = document.querySelector(q); return n ? { ...new Function(`return ${src}`)()(n, forms, min), empty: !n.firstElementChild } : null; }, [emptyRuleOf.toString(), await boxOf(e), EMPTY_FORMS, MIN]);
+          const got = await call(L.tab, ([src, q, forms, min]) => { const n = document.querySelector(q); return n ? { ...new Function(`return ${src}`)()(n, forms, min), empty: !n.firstElementChild } : null; }, [emptyRuleOf.toString(), styledAt(e.id), EMPTY_FORMS, MIN]);
           if (!got) continue;
           for (const x of got.seen) held.add(x);
           // (nor a part inside a placed instance: its component's rules size it there, as derive keeps none for it)
@@ -3794,7 +3793,7 @@ async function main() {
       const shown = await call(L.tab, (src) => { const turnOf = new Function(`return ${src}`)(); return Object.fromEntries([...document.querySelectorAll('[data-contract-id]')].map((n) => { const P = turnOf(n, getComputedStyle).up; return [n.getAttribute('data-contract-id'), [getComputedStyle(n).display, P ? getComputedStyle(P).display : 'block']]; })); }, turnOf.toString());
       // where each part sits in its parent, all four edges measured from the parent's box (as Figma measures x and y),
       // for an offset written as a token and for a point placed() never measured
-      const insets = await call(L.tab, ([src, usrc, tsrc]) => new Function(`return ${src}`)()(document, usrc, tsrc), [insetsIn.toString(), unturn.toString(), turnOf.toString()]);
+      const insets = await call(L.tab, ([src, usrc, tsrc, osrc]) => new Function(`return ${src}`)()(document, usrc, tsrc, osrc), [insetsIn.toString(), unturn.toString(), turnOf.toString(), ownBoxOf.toString()]);
       // (a part with no place of its own inside a placed component, unplacedIn: the walk's place for it is left out too)
       const layoutOf = (u) => (u.kind === 'instance' ? (((mainOf(u.component, u.key) || {}).anatomy || {}).root || {}).layout : u.layout);
       for (const e of raw) if (e.parent != null && unplacedIn(raw, e, layoutOf, mainOf)) { delete e.absolute; if (e.position === 'absolute') delete e.position; }
@@ -4013,10 +4012,10 @@ async function main() {
         if (x.kind === 'instance') for (const [f, css] of Object.entries(INSTANCE_CSS)) {
           if (x[f] === undefined) continue;
           let mine = false;
-          for (const p of css) { const at = await boxOf({ id, kind: x.kind }), sel = await authoredSelector(L.tab, at, p, styles); if (instanceWrites(f, sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), at, '[data-contract-id="root"]'), sel ? null : await authoredValue(L.tab, at, p, styles))) { mine = true; break; } }
+          for (const p of css) { const at = styledAt(id), sel = await authoredSelector(L.tab, at, p, styles); if (instanceWrites(f, sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), at, '[data-contract-id="root"]'), sel ? null : await authoredValue(L.tab, at, p, styles))) { mine = true; break; } }
           // (an outline on it that is a focus ring is no override: on the toolkit's own page, one written through its ring knob
           // (ringKnobbed, its own naming); on a project's code, whose names are its own, any outline of a focused render)
-          if (mine && f === 'ownOutline' && outlineIsRing(L.self, focused, L.self ? [await authoredValue(L.tab, await boxOf({ id, kind: x.kind }), 'outline', styles), await authoredValue(L.tab, await boxOf({ id, kind: x.kind }), 'outline-color', styles)] : [])) mine = false;
+          if (mine && f === 'ownOutline' && outlineIsRing(L.self, focused, L.self ? [await authoredValue(L.tab, styledAt(id), 'outline', styles), await authoredValue(L.tab, styledAt(id), 'outline-color', styles)] : [])) mine = false;
           if (!mine) delete x[f];
         }
         // (a drawing the code says is one, by its own markup, is read so first, a rectangle by its structure: drawnShape;
