@@ -8,6 +8,8 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 - [weak] A filter chip for a small facet of values that may hold together, an input chip for values the person entered; a single choice is a segmented control. The cases are [*Filter chips*](#filter-chips), [*Choice chips*](#choice-chips) and [*Input chips and tag entry*](#input-chips-and-tag-entry).
 - [contested] One component or several. MUI ships one `Chip` that turns removable when `onDelete` is set ([Chip types](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Chip/Chip.d.ts)); Material Web ships four elements, `md-assist-chip`, `md-filter-chip`, `md-input-chip` and `md-suggestion-chip` ([Material chips](https://github.com/material-components/material-web/blob/main/docs/components/chip.md)); Carbon four tags, `Tag`, `DismissibleTag`, `SelectableTag` and `OperationalTag` ([Carbon tag source](https://github.com/carbon-design-system/carbon/tree/main/packages/react/src/components/Tag)). The toolkit's research finds the element changing between a toggle and a value with a remove button, and only the look changing among the rest ([when to split or merge a component](../../../research/components-and-naming/when-to-split-or-merge-a-component.md#component-or-value)).
 
+- [weak] **Assist and suggestion chips act; they choose nothing.** Material: "Does the chip represent an action (assist chip) or filter results (filter chip)?", and "Suggestion chips help narrow a user's intent by presenting dynamically generated suggestions" ([MDC chips](https://raw.githubusercontent.com/material-components/material-components-android/master/docs/components/Chip.md)). Carbon's and Atlassian's tags label, filter or remove and none acts ([Carbon tag](https://raw.githubusercontent.com/carbon-design-system/carbon-website/main/src/pages/components/tag/usage.mdx); [Atlassian tag](https://atlassian.design/components/tag/usage)), so an action chip is Material's alone; it is built as a button.
+
 **Anatomy**
 - [moderate] A container with a label and, optionally, a leading icon or avatar, a check when selected, or a trailing remove button: MUI (`label`, `icon`, `avatar`, `deleteIcon`), Material Web (icons, and an `avatar` on input chips) and Carbon (`renderIcon`, a close button on `DismissibleTag`).
 - [weak] Chips come in a set with a name: Material says chips "should always appear in a set".
@@ -16,7 +18,7 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 ## Filter chips
 
 **Use when / don't use**
-- [weak] Use for a small, flat facet where several values may hold at once and seeing them all helps: tags, platforms, a handful of categories ([Material chips](https://github.com/material-components/material-web/blob/main/docs/components/chip.md): filter chips are "tags or descriptive words" that narrow content).
+- [moderate] Use for a small, flat facet where several values may hold at once and seeing them all helps: tags, platforms, a handful of categories ([Material chips](https://github.com/material-components/material-web/blob/main/docs/components/chip.md): filter chips are "tags or descriptive words" that narrow content); Carbon's selectable tags "are frequently used as selections that filter data in the context of a page" ([Carbon tag](https://raw.githubusercontent.com/carbon-design-system/carbon-website/main/src/pages/components/tag/usage.mdx)). Material sends a multi-select of more than five to chips rather than segmented buttons: "For more complex choices, or more than five items, use chips" ([Android segmented button](https://developer.android.com/develop/ui/compose/components/segmented-button)).
 - [required] Past four values in one facet, use a menu with counts instead (design-standard rule 4); a row of chips that wraps is the failure that rule was written from.
 - [weak] Don't use filter chips where the screen already has a filter bar for the same list ([filtering: filter bar, sidebar or filter dialog](../patterns/filtering.md#filter-bar-sidebar-or-filter-dialog)); one list, one filter control.
 - [weak] Applied filters shown back as removable chips are a different job, [filtering's](../patterns/filtering.md#applied-filters-and-clear-all).
@@ -53,7 +55,7 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 ## Choice chips
 
 **Use when / don't use**
-- [weak] A set where exactly one holds ("Daily", "Weekly", "Monthly"). That is a [segmented control](segmented-control.md#segmented-control); calling it chips does not change what it is.
+- [weak] A set where exactly one holds ("Daily", "Weekly", "Monthly"). Applying at once, it is a [segmented control](segmented-control.md#segmented-control); saved with a form, it is radios drawn as chips ([interaction: *Choosing a control for a choice*](../design/interaction.md#choosing-a-control-for-a-choice)). Calling it chips does not change what it is.
 - [weak] Carbon lets selectable tags stand in for form controls in a form made only of tags ([Carbon tag](https://carbondesignsystem.com/components/tag/usage/)).
 - [required] Don't use choice chips for more than four options (design-standard rule 4) or where "none" is a valid answer without a "None" option.
 
@@ -73,7 +75,7 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 **Build**
 - [strong] *Elements:* a `fieldset` and `legend` with `input type="radio"` and `label`s styled as segments (WCAG 1.3.1).
 - [required] *ARIA and keyboard:* native radio keyboard (arrows move the selection within the group; one Tab stop), the same as the [APG radio group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/) describes for custom builds.
-- [strong] *States:* `checked`; never `aria-pressed` on single-choice segments.
+- [strong] *States:* `checked`; a choice chip in a form is never a pressed button, which sends nothing with the form ([interaction: *Choosing a control for a choice*](../design/interaction.md#choosing-a-control-for-a-choice)). A single choice that applies at once is the segmented control's build, where pressed buttons are one of two contested options.
 - [required] *Rules:* code-standard rule 9, code-standard rule 20, code-standard rule 16 (native controls follow the theme).
 - [weak] *Detail:* [code: forms markup](../../code/html-semantics.md#forms-markup), [code: selection controls past the native set](../../code/accessibility.md#selection-controls-past-the-native-set).
 

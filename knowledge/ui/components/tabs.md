@@ -5,7 +5,7 @@ Tabs switch between views of one context without leaving it: a row of labels ove
 ## Overview
 
 **Use when / don't use**
-- [contested] Two components share the look and never the markup: link tabs, which change the address, and panel tabs, which swap a panel on the page ([tabs](#tabs); the split is weighed in [*In code*](#in-code)). Primer ships them apart, as `UnderlineNav` (links with `aria-current`) and `UnderlinePanels` (a `tablist`) ([UnderlineNav item source](https://github.com/primer/react/blob/main/packages/react/src/UnderlineNav/UnderlineNavItem.tsx), [UnderlinePanels source](https://github.com/primer/react/blob/main/packages/react/src/experimental/UnderlinePanels/UnderlinePanels.tsx)).
+- [contested] Two components share the look and never the markup: link tabs, which change the address, and panel tabs, which swap a panel on the page ([tabs](#tabs); the split is weighed in [*In code*](#in-code)). Primer ships them apart, as `UnderlineNav` (links with `aria-current`) and `UnderlinePanels` (a `tablist`), and its TabNav "is always a set of links" ([Primer tab nav](https://raw.githubusercontent.com/primer/design/main/content/components/tab-nav.mdx)); Atlassian instead says "Don't use tabs to navigate to different pages" ([Atlassian tabs](https://atlassian.design/components/tabs/usage)) and GOV.UK "do not use the tabs component as a form of page navigation" ([GOV.UK tabs source](https://raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/tabs/index.md)) ([UnderlineNav item source](https://github.com/primer/react/blob/main/packages/react/src/UnderlineNav/UnderlineNavItem.tsx), [UnderlinePanels source](https://github.com/primer/react/blob/main/packages/react/src/experimental/UnderlinePanels/UnderlinePanels.tsx)).
 - [contested] A switch inside a tab, a toolbar or an inspector is a [segmented control](segmented-control.md), never a second row of tabs ([tabs](#tabs)).
 
 **Anatomy**
@@ -16,7 +16,7 @@ Tabs switch between views of one context without leaving it: a row of labels ove
 
 **Use when / don't use**
 - [strong] Use to switch between views of one context: different, independent content the reader does not need side by side ([Atlassian tabs](https://atlassian.design/components/tabs/usage), [Carbon tabs](https://carbondesignsystem.com/components/tabs/usage/)). Design-standard rule 3 owns this.
-- [moderate] Don't use them to filter one list (that is the filter bar under them), for steps in a process, for content the reader must compare across tabs, or for reading in order ([GOV.UK tabs](https://design-system.service.gov.uk/components/tabs/)).
+- [strong] Don't use them to filter one list or to show the same content another way (that is the filter bar, or a segmented control), for steps in a process, for content the reader must compare across tabs, or for reading in order ([GOV.UK tabs](https://design-system.service.gov.uk/components/tabs/)). Carbon: "When toggling between different formats of the same content or filtering the same content, use content switcher instead" ([Carbon tabs](https://raw.githubusercontent.com/carbon-design-system/carbon-website/main/src/pages/components/tabs/usage.mdx)); Primer's link tabs carry "discrete content with a unique URL, not just different formats to view the same content" ([Primer underline nav](https://raw.githubusercontent.com/primer/design/main/content/components/underline-nav.mdx)).
 - [weak] Don't use them as a second global navigation bar.
 
 **How**

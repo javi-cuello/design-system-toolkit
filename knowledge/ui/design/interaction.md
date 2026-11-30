@@ -334,6 +334,38 @@ The fundamentals of the design standard's Interaction area: what happens between
 - [weak] **Radios**: a value saved with a form; **checkboxes**: several values at once; which value control by option count is [selection: choosing the control](../patterns/selection.md#choosing-the-control).
 - [required] Order and narrow facets as design-standard rule 6 sets out ([filtering: faceted narrowing and order](../patterns/filtering.md#faceted-narrowing-and-order)).
 
+**The row-of-choices map.** Controls that all look like a row of choices, told apart by what the choice does. Each row's detail and sources are on the page it links.
+
+| Control | Does | Picks | Items | Joined | Applies | Element |
+|---|---|---|---|---|---|---|
+| [Link tabs](../components/tabs.md#tabs) | goes to another address | the current one | few, one row | a row | navigates | `nav` of links, `aria-current` |
+| [Panel tabs](../components/tabs.md#tabs) | swaps panels of one context | one | few, one row | a row | at once | `tablist`, `tab`, `tabpanel` |
+| [Segmented control](../components/segmented-control.md#segmented-control) | switches a view or mode | one (contested) | two to five | joined | at once | group of pressed buttons, or radios |
+| [Toggle-button group](../patterns/actions.md#toolbars-and-bulk-actions) | turns options on or off | one or many | few | joined | at once | group of pressed buttons |
+| [Button group](../patterns/actions.md#button-groups-and-order) | runs actions | none | two to three | separate or connected | acts | buttons, or a `toolbar` |
+| [Split button](../components/button.md#split-buttons-and-overflow-menus) | runs a default, offers others | none | one plus a menu | joined | acts | button and menu button |
+| [Filter chips](../components/chip.md#filter-chips) | narrows a list | many | a few | separate | at once | checkboxes or pressed buttons |
+| [Choice chips](../components/chip.md#choice-chips) | sets one value | one | a few | separate | at once or with the form | radios |
+| [Input chips](../components/chip.md#input-chips-and-tag-entry) | shows values entered | none | any | separate | with the field | values with a remove button |
+| [Assist and suggestion chips](../components/chip.md#overview) | acts or suggests | none | a few | separate | acts | buttons |
+| [Radios or checkboxes styled as segments, chips or tiles](../patterns/selection.md#choosing-the-control) | sets a value the form saves | one or many | as radios or checkboxes | either | with the form | `input` in a `fieldset` |
+
+| What the choice does | Control |
+|---|---|
+| Goes to another page or address | link tabs |
+| Shows another panel of the same context | panel tabs |
+| Shows the same content another way, one way at a time | segmented control |
+| Narrows a list by several values | filter chips, or a menu past the limit |
+| Turns several options on or off at once (bold, italic) | toggle-button group |
+| Runs an action | a button, a button group or a toolbar; one default with alternatives, a split button |
+| Sets a value saved with the form | radios (one) or checkboxes (many), drawn as segments, chips or tiles if wanted |
+| Turns one thing on or off now | a switch, or a toggle button in a toolbar |
+
+- [strong] **Tabs show other content; a segmented control shows the same content another way.** Carbon: "When toggling between different formats of the same content or filtering the same content, use content switcher instead" ([Carbon tabs](https://raw.githubusercontent.com/carbon-design-system/carbon-website/main/src/pages/components/tabs/usage.mdx)); Primer's link tabs each carry "discrete content with a unique URL, not just different formats to view the same content" ([Primer underline nav](https://raw.githubusercontent.com/primer/design/main/content/components/underline-nav.mdx)); Apple: "Consider a segmented control to switch between closely related subviews", and "For switching between completely separate sections of an app", a tab bar ([Apple segmented controls](https://developer.apple.com/tutorials/data/design/human-interface-guidelines/segmented-controls.json)).
+- [strong] **A value saved with a form is radios or checkboxes, however they are drawn.** Primer: a segmented control applies at once, "except radio group selections need to be explicitly saved via form submission" ([Primer segmented control](https://raw.githubusercontent.com/primer/design/main/content/components/segmented-control.mdx)); Carbon's selectable tiles: "These behaviors are based on radio button and checkbox components" ([Carbon tile accessibility](https://raw.githubusercontent.com/carbon-design-system/carbon-website/main/src/pages/components/tile/accessibility.mdx)); Polaris: "To build a group of radio buttons or checkboxes with a custom layout, use the radio button component or checkbox component" ([Polaris choice list](https://raw.githubusercontent.com/Shopify/polaris/main/polaris.shopify.com/content/components/selection-and-input/choice-list.mdx)).
+- [required] **A pressed button holds no value the form sends.** A `type="button"` button "has no default behavior, and does nothing when pressed by default" ([MDN button](https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/html/reference/elements/button/index.md)); a checked radio adds its entry, "the form's data includes an entry in the form `contact=value`" ([MDN radio](https://raw.githubusercontent.com/mdn/content/main/files/en-us/web/html/reference/elements/input/radio/index.md)).
+- [strong] **Several values held at once, in a form, are checkboxes:** a weekday picker is one, whether drawn as a joined row or as separate chips. Material's own accessibility example draws weekdays as filter chips, `<md-filter-chip label="Mon" aria-label="Monday">` ([Material chips](https://raw.githubusercontent.com/material-components/material-web/main/docs/components/chip.md)); recurrence editors draw them as a joined row of toggles ([calendar events: *Repeating entries*](../patterns/calendar-events.md#repeating-entries-and-booked-ranges)). Joined or separate is the look; the checkbox is the element (the item above).
+
 **Cases**
 - A filter of 12 values → a menu with counts; segmented past four wraps (design-standard rule 4).
 - Three severity levels → segmented; a menu hides three choices (design-standard rule 4).
@@ -350,7 +382,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 
 **Check:** *Script*: tools/ui-check/check.mjs: design-standard rules 3, 4 and 12; it could also check roles, arrow keys, and counts against rows. *Judgement*: content or view, and is a menu of four or fewer right here?
 
-**Sources:** [eBay](https://playbook.ebay.com/design-system/components/segmented-button) (two to four), [Anvil](https://anvil.servicetitan.com/docs/web/patterns/filters.md), [Primer](https://github.com/primer/design/blob/main/content/components/segmented-control.mdx) (up to five), [Carbon tabs](https://carbondesignsystem.com/components/tabs/usage/). The toolkit takes four, with design-standard rule 4; Carbon's search-left table loses to design-standard rule 3. This section owns the segment-or-menu limit; the count of options for value controls is [selection: choosing the control](../patterns/selection.md#choosing-the-control).
+**Sources:** the map's rows rest on the pages they link, each with its own sources; Carbon, Primer, Apple, Polaris, Material and MDN as linked above. [eBay](https://playbook.ebay.com/design-system/components/segmented-button) (two to four), [Anvil](https://anvil.servicetitan.com/docs/web/patterns/filters.md), [Primer](https://github.com/primer/design/blob/main/content/components/segmented-control.mdx) (up to five), [Carbon tabs](https://carbondesignsystem.com/components/tabs/usage/). The toolkit takes four, with design-standard rule 4; Carbon's search-left table loses to design-standard rule 3. This section owns the segment-or-menu limit; the count of options for value controls is [selection: choosing the control](../patterns/selection.md#choosing-the-control).
 
 ## Keyboard parity and shortcuts
 

@@ -18,6 +18,7 @@ Two questions decide almost every case: **how many values can hold at once**, an
 | one of about 6–15 | either | select (a menu) | a list too long to scan as radios; [NN/g](https://www.nngroup.com/articles/listbox-dropdown/) accepts either control from 5 to 15 |
 | one of very many, or a value the person already knows | either | combobox with autocomplete, or a plain text field | scrolling a long list is slower than typing ([NN/g dropdowns, Li 2017](https://www.nngroup.com/articles/drop-down-menus/); [Baymard](https://baymard.com/blog/drop-down-usability)) |
 | any of a few | with a form | checkboxes | every option and its state visible |
+| any of a few short values in one row (weekdays) | with a form | checkboxes drawn as a row of toggles or chips | a pressed button sends nothing with the form ([interaction: the row-of-choices map](../design/interaction.md#choosing-a-control-for-a-choice)) |
 | any of many | either | multi-select: a combobox that adds input chips, or a filtered checkbox list | a select cannot show several picks ([NN/g](https://www.nngroup.com/articles/listbox-dropdown/): "Dropdown lists do not support multiselect") |
 | on or off, taking effect now | at once | switch | a switch promises immediacy ([NN/g, Kendrick 2018](https://www.nngroup.com/articles/toggle-switch-guidelines/)) |
 | on or off, saved with a form | with a form | a single checkbox | a checkbox promises a submit ([NN/g, Nielsen 2004](https://www.nngroup.com/articles/checkboxes-vs-radio-buttons/), guideline 12) |
