@@ -61,10 +61,12 @@ const placedFolder = (placed) => require('../snapshot/store.cjs').folderOf(place
 // (code-standard rule 18; knowledge/code/react.md, *Icon-only needs a name, by type*)
 const iconOnlyOf = (c) => !!controlOf(c) && ![...partsOf(c).values()].some((x) => x.e.kind === 'text' && !x.inside && !x.slotted);
 const at = (c, id) => (c.anatomy || {})[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
-// the values a busy state is, by the settings' busyStates, in any case, spacing or script (letters and digits compared,
-// compatibility-decomposed): the control stays focusable and refuses the action (knowledge/code/react.md, *The native
-// element first*). A list, or one name, taken as a list of one; anything else is refused by name
-const wordKey = (v) => String(v).normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+// the values a busy state is, by the settings' busyStates, in any case or spacing, in any script (letters, their marks
+// and digits compared, in compatibility form, NFKC: a full-width name is its letters, and a mark that makes another
+// word, a vowel sign or a voicing mark, is kept): the control stays focusable and refuses the action
+// (knowledge/code/react.md, *The native element first*). A list, or one name, taken as a list of one; anything else is
+// refused by name
+const wordKey = (v) => String(v).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
 const busyIn = (settings) => {
   const b = settings.busyStates ?? [];
   if (typeof b !== 'string' && !Array.isArray(b)) throw new Error(`audit-settings variants.busyStates is ${JSON.stringify(b)}: give a list of state names`);

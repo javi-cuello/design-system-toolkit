@@ -93,6 +93,10 @@ ok('React: a busy state keeps the button focusable and refuses its action, and i
     // (review: none named, none busy; one name alone is a list of one; a name in another script, or with an accent or
     // compatibility form, by its letters; a value that is no list or name refused by name; an empty word never busy)
     && busyOf({ ...HOUSE, busyStates: [] }) === '' && busyOf({ ...HOUSE, busyStates: 'Loading' }) === 'loading' && busyOf({ ...HOUSE, busyStates: ['', '—'] }) === ''
+    // (third review: a state value of punctuation alone is never busy, whatever the list holds; a mark that makes
+    // another word is kept, so लोड is not लाड, nor ド ト)
+    && ((vals, b) => propsOf({ ...library.Button, props: { ...library.Button.props, state: { ...library.Button.props.state, values: vals } } }, {}, undefined, { ...HOUSE, busyStates: b }).find((x) => x.key === 'state').busy.join())(['rest', '—'], ['—', 'Loading']) === ''
+    && ((vals, b) => propsOf({ ...library.Button, props: { ...library.Button.props, state: { ...library.Button.props.state, values: vals } } }, {}, undefined, { ...HOUSE, busyStates: b }).find((x) => x.key === 'state').busy.join())(['rest', 'लाड', 'ト'], ['लोड', 'ド']) === ''
     && ((c) => propsOf(c, {}, undefined, { ...HOUSE, busyStates: ['Загрузка'] }).find((x) => x.key === 'state').busy.join())({ ...library.Button, props: { ...library.Button.props, state: { ...library.Button.props.state, values: ['rest', 'загрузка'] } } }) === 'загрузка'
     && ((c) => propsOf(c, {}, undefined, { ...HOUSE, busyStates: ['ＬＯＡＤＩＮＧ'] }).find((x) => x.key === 'state').busy.join())(library.Button) === 'loading'
     && /variants\.busyStates is 7/.test((() => { try { busyOf({ ...HOUSE, busyStates: 7 }); return ''; } catch (e) { return e.message; } })())); }
