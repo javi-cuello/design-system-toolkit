@@ -4,9 +4,8 @@
  *
  * A reading renders a combination, then asks the page questions (the walk, a computed style, an element's matched
  * rules). Each answer is kept under a chain: the page's key (pageKey: every file the page is served, its faces among
- * them, the Chrome major, the system, the locale and time zone pinned, and the node code that drives Chrome, by the statements
- * a reading reaches, not whole files: pageCode), the render (its args, the pointer
- * state it forces and the render's own source), and every question asked since that render, in order, each by its
+ * them, the Chrome major, the system, the locale and time zone pinned, and the node code that drives Chrome), the render (what reaches the page: its args as
+ * worked out, the pointer states it forces, from-code planLabel; and the render's own source), and every question asked since that render, in order, each by its
  * whole text (a page function travels as its source and its arguments, the walker's sources among them). A question
  * changed anywhere misses, and so does every one after it in that combination: the page is launched (lazily: a
  * reading whose every answer is kept never launches Chrome), the combination rendered and its earlier questions asked
@@ -21,7 +20,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import vm from 'node:vm';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { lockDir } from '../shared/lock.mjs';
@@ -45,72 +43,12 @@ export function firstDiff(a, b, at = '') {
 export const cacheOff = () => /^(off|0|no|false)$/i.test(process.env.TOOLKIT_READ_CACHE || '');
 export const cacheDir = () => path.join(lockDir(), 'read-cache');
 
-/* The modules whose node code shapes what the page answers beyond the files it is served: how Chrome is launched (its
-   flags, the window), how a function is evaluated in it, how a pointer state is forced and a page navigated (cdp.mjs),
-   how a render is waited on (hosts.mjs), how the page is served and its faces checked (site.mjs). Of each, only the
-   statements a reading reaches are in the key (pageCode): an edit to one it never runs keeps every answer. The
-   reader's interpretation is not among them: its questions carry their own source. */
+/* The node code that shapes what the page answers beyond the files it is served: how Chrome is launched (its flags, the
+   window), how a function is evaluated in it, how a pointer state is forced and a page navigated (cdp.mjs); how every
+   render is waited on, its fonts, pictures, DOM and animations settled (hosts.mjs); how the page is served and its
+   faces checked (site.mjs). Each whole. The reader's interpretation is not among them: its questions carry their own
+   source. */
 export const pageCodeFiles = () => [path.join(HERE, '..', 'shared', 'cdp.mjs'), path.join(HERE, '..', 'parity', 'hosts.mjs'), path.join(HERE, 'site.mjs')];
-
-const KEYWORDS = new Set('await async break case catch class const continue default delete do else export extends false finally for from function if import in instanceof let new null of return static super switch this throw true try typeof undefined var void while with yield as'.split(' '));
-const COMMENTS = /^(\s*(\/\*[\s\S]*?\*\/|\/\/[^\n]*))*\s*/;
-const compiles = (text) => { try { new vm.Script(text.replace(/\bimport\.meta\b/g, '({})')); return true; } catch { return false; } };
-
-/* A module's top-level statements, in order: each { names, text, always }, `names` the bindings it makes, read off its
-   own text (a function's or class's name; a const's or let's every `name =` in it, and a destructuring's every word; an
-   import's or re-export's every word; never a keyword), `always` one with no name to be found by (an expression, a bare
-   import): kept whenever its module is. Cut at the lines that start a declaration or a comment in the first column, a
-   comment alone dropped. A piece that does not compile alone (a template or a comment that runs past the cut) takes the
-   next ones until it does, so no token crosses a cut. A module that will not split so is one statement, always kept: a
-   miss, never a stale answer. Tested by test-read-cache.mjs. */
-export function statementsOf(source) {
-  const chunks = [];
-  const starts = /^(export\s|export\{|import[\s{*]|const\s|let\s|var\s|function[\s*]|async\s+function\s|class\s|\/\*|\/\/)/;
-  for (const l of source.split('\n')) { if (!chunks.length || starts.test(l)) chunks.push([l]); else chunks.at(-1).push(l); }
-  const whole = [{ names: [], text: source, always: true }];
-  const out = [];
-  for (let i = 0; i < chunks.length; i++) {
-    let text = chunks[i].join('\n');
-    const lead = () => text.replace(COMMENTS, '');
-    if (!lead()) continue;
-    if (/^(import\b|export\s*(\{[^}]*\}|\*(\s+as\s+[\w$]+)?)\s*from\b)/.test(lead())) {
-      const m = /^(?:import|export)\b([^'"]*?)\bfrom\s*['"][^'"]+['"]\s*;?\s*$/.exec(lead()) || /^import\s*['"][^'"]+['"]\s*;?\s*$/.exec(lead());
-      if (!m) return whole;
-      const names = (m[1] || '').match(/[\w$]+/g) || [];
-      out.push({ names, text, always: !names.length });
-      continue;
-    }
-    const body = () => lead().replace(/^export\s+(default\s+)?/, '');
-    while (!compiles(body()) && i + 1 < chunks.length) text += `\n${chunks[++i].join('\n')}`;
-    if (!compiles(body())) return whole;
-    const b = body();
-    let m;
-    if ((m = /^(?:async\s+)?function\s*\*?\s*([\w$]+)/.exec(b)) || (m = /^class\s+([\w$]+)/.exec(b))) out.push({ names: [m[1]], text, always: false });
-    else if (/^(const|let|var)\s*[{[]/.test(b) || /^export\s*\{/.test(lead())) out.push({ names: b.match(/[\w$]+/g), text, always: false });
-    else if (/^(const|let|var)\s+[\w$]/.test(b)) out.push({ names: [...new Set([...b.matchAll(/([\w$]+)\s*=(?![=>])/g)].map((x) => x[1]))], text, always: false });
-    else out.push({ names: [], text, always: true });
-  }
-  for (const x of out) x.names = x.names.filter((n) => !KEYWORDS.has(n));
-  return out;
-}
-
-/* The code a seed reaches in `files`: every top-level statement a word of the seed (source text) names, then every one
-   those name in turn, to a fixed point; as text, each file under its path from `root`, its statements in file order. A
-   name is matched by its word anywhere, a comment's included: more is kept than runs, never less. Only `files` are
-   read: what they import from elsewhere is the caller's to name. */
-export function codeOf(seed, files, root) {
-  const mods = files.map((f) => [f, statementsOf(fs.readFileSync(f, 'utf8')), new Set()]), words = new Set();
-  const take = (text) => { for (const w of text.match(/[\w$]+/g) || []) words.add(w); };
-  take(seed);
-  for (let moved = true; moved;) {
-    moved = false;
-    for (const [, sts, kept] of mods) for (const [i, s] of sts.entries()) {
-      if (kept.has(i) || !(s.always || s.names.some((n) => words.has(n)))) continue;
-      kept.add(i); moved = true; take(s.text);
-    }
-  }
-  return mods.map(([f, sts, kept]) => `${path.relative(root, f)}\0${[...kept].sort((a, b) => a - b).map((i) => sts[i].text).join('\n')}`).join('\0');
-}
 
 /* A page's key: its served files (a font's by its bytes), the Chrome it runs in (its major: a release within one lays
    text out alike, an assumption, not measured), the system, the locale and time zone it is pinned to (`env`) and the
@@ -152,9 +90,7 @@ function pruneDaily(dir) {
   try { fs.writeFileSync(stamp, ''); } catch { /* read-only: pruned again next run */ }
   return gone;
 }
-/* The page-driving code a reading runs through, from `seed`: the source of the reader's own functions that drive the
-   page (its render, its launch, what they call), whose words name what they reach in pageCodeFiles (codeOf). */
-export const pageCode = (seed) => codeOf(seed, pageCodeFiles(), path.join(HERE, '..'));
+export const pageCode = () => pageCodeFiles().map((f) => `${path.basename(f)}\0${fs.readFileSync(f, 'utf8')}`).join('\0');
 
 /* One reading's questions and their kept answers. `key` is the page's (pageKey), `live` launches the page and returns
    its tab (called at the first miss only). reset(label, render) starts a combination (`label` says what is rendered,
