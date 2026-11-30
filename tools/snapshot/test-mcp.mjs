@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS } from './mcp.mjs';
+import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, limited } from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -321,5 +321,18 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const sent = [];
   await bridged(async (code, what) => { sent.push(code); if (what === 'the plan') return plan; return { holder: '1:1' }; }, {}, { guard: '/*G*/' });
   ok('bridged: each part begins with the guard it is given', sent.length > 2 && sent.slice(1).every((c) => c.startsWith('/*G*/')));
+}
+{ // limited: a 429 waited out by its Retry-After, up to two minutes and three times
+  const res = (status, h = {}) => ({ status, headers: { get: (k) => h[k] ?? null } });
+  const naps = []; const sleep = async (ms) => { naps.push(ms); };
+  let n429 = 2; const ok1 = await limited(async () => (n429-- > 0 ? res(429, { 'retry-after': '30' }) : res(200)), { sleep });
+  ok('limited: a 429 asking 30 s is sent again after it, until answered', ok1.status === 200 && naps.join() === '30500,30500');
+  const long = await limited(async () => res(429, { 'retry-after': '396749', 'x-figma-rate-limit-type': 'low' }), { sleep }).catch((e) => e.message);
+  ok('…one asking days is not waited for, and says how long and which limit', /110 h .*low limit/.test(long) && naps.length === 2);
+  const none = await limited(async () => res(429), { sleep }).catch((e) => e.message);
+  ok('…one with no Retry-After says so', /no Retry-After/.test(none));
+  naps.length = 0; const ever = await limited(async () => res(429, { 'retry-after': '1' }), { sleep }).catch((e) => e.message);
+  ok('…three retries at most', naps.length === 3 && /429/.test(ever));
+  ok('…any other answer returned as it is', (await limited(async () => res(403), { sleep })).status === 403);
 }
 console.log(`${n} passed`);

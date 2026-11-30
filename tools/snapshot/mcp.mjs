@@ -457,8 +457,25 @@ export function onInterrupt(cleanup, proc = process) {
   return () => proc.off('SIGINT', hook);
 }
 
+/* A REST call that Figma rate-limits (429) is sent again after the Retry-After it names (seconds), when that is two
+   minutes or less, up to three times; a longer wait is said, with when to try again (Figma's rate-limits page: a 429
+   carries Retry-After in seconds, "typically a minute"; reports of days on a low-tier seat). 2026-11-30: a snapshot's
+   last read was refused with 429 after 31 parts had been written. */
+export async function limited(send, { tries = 3, longest = 120, sleep = wait } = {}) {
+  for (let i = 0; ; i++) {
+    const r = await send();
+    if (r.status !== 429) return r;
+    const h = r.headers.get('retry-after'), after = h == null || h === '' ? NaN : Number(h);
+    if (!Number.isFinite(after) || after > longest || i >= tries) {
+      const why = Number.isFinite(after) ? `Figma asks for ${after > 5400 ? `${Math.round(after / 3600)} h` : `${Math.ceil(after / 60)} min`} before the next call (${r.headers.get('x-figma-rate-limit-type') || 'rate'} limit)` : 'Figma gave no Retry-After';
+      throw new Error(`Figma answered 429: rate limited; ${why}`);
+    }
+    await sleep(after * 1000 + 500);
+  }
+}
+
 async function holder(fileKey, id, token) {
-  const r = await fetch(`https://api.figma.com/v1/files/${fileKey}/nodes?ids=${encodeURIComponent(id)}&plugin_data=shared`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) });
+  const r = await limited(() => fetch(`https://api.figma.com/v1/files/${fileKey}/nodes?ids=${encodeURIComponent(id)}&plugin_data=shared`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(120000) }));
   if (!r.ok) throw new Error(`Figma answered ${r.status} reading ${id}: ${(await r.text()).slice(0, 200)}`);
   const answer = await r.json();
   const node = (answer.nodes || {})[id];
