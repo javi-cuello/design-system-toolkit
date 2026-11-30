@@ -141,16 +141,34 @@ export function rowsOf(contract, spec) {
     const first = drives[k].map((id) => treeKey(parts, id)).sort(before)[0];
     if (first) {
       out.at = first.flat();
-      const path = chain(parts, drives[k][0]);
-      // the innermost other boolean that shows a part on the way down
-      const gate = path.slice().reverse().map((id) => shownBy.get(id)).find((g) => g && g !== k);
+      // Each driven part's condition, read along its own chain: the innermost other boolean that shows it
+      // (or an ancestor), and the `when` on it or its nearest ancestor. The prop is drawn wherever any of
+      // its parts is, so the note holds only what every part needs: a gate all share, and the axes every
+      // part's `when` constrains, each with the union of their values, dropped when that union is every option.
+      const conds = drives[k].map((id) => {
+        const up = chain(parts, id).reverse();
+        return { gate: up.map((x) => shownBy.get(x)).find((g) => g && g !== k) || null, when: up.map((x) => contract.when?.[x]).find(Boolean) || null };
+      });
+      const gate = conds.every((c) => c.gate && c.gate === conds[0].gate) ? conds[0].gate : null;
       if (gate) { out.gate = byKey[gate].figma; ev.gatedBy = byKey[gate].figma; }
-      // the part (or its nearest ancestor) drawn only under some props' values
-      const w = path.slice().reverse().map((id) => contract.when?.[id]).find(Boolean);
-      if (w) {
-        out.when = {};
-        for (const [q, vals] of Object.entries(w)) if (byKey[q] && q !== gate) out.when[byKey[q].figma] = [].concat(vals).map((v) => String(spell(byKey[q], v, spec)));
-        ev.when = w;
+      if (conds.every((c) => c.when)) {
+        const all = (q) => (byKey[q].type === 'enum' ? byKey[q].values : byKey[q].type === 'boolean' ? [true, false] : null);
+        const w = {};
+        for (const q of Object.keys(conds[0].when)) {
+          if (!byKey[q] || q === gate || !conds.every((c) => q in c.when)) continue;
+          const seen = new Map();
+          for (const c of conds) for (const v of [].concat(c.when[q])) if (!seen.has(String(v))) seen.set(String(v), v);
+          const options = all(q);
+          if (options && options.every((o) => seen.has(String(o)))) continue;
+          // in the axis's own order where it has one, else as first met
+          const order = options ? options.map(String) : [];
+          w[q] = [...seen].sort(([a], [b]) => (order.indexOf(a) - order.indexOf(b))).map(([, v]) => v);
+        }
+        if (Object.keys(w).length) {
+          out.when = {};
+          for (const [q, vals] of Object.entries(w)) out.when[byKey[q].figma] = vals.map((v) => String(spell(byKey[q], v, spec)));
+          ev.when = w;
+        }
       }
     }
     out.evidence = ev;

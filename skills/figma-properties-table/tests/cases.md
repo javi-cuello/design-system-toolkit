@@ -1,4 +1,6 @@
-# Eval cases — figma-properties-table (v1.15.2)
+# Eval cases — figma-properties-table (v1.15.3)
+
+**Walked: 2026-11-30 for 1.15.3** — A11: `node tools/component-contract/test-contract-rows.mjs` 25 passed (7 of the 8 new several-parts assertions failed first); `node tests/test-properties-table.js` 54 passed.
 
 **Walked: 2026-11-24 for 1.15.2** — A11: `node tools/component-contract/test-contract-rows.mjs` 17 passed (the new lower-case axis case failed first); `node tests/test-properties-table.js` 54 passed.
 
@@ -131,8 +133,8 @@ Runs: node tests/test-properties-table.js — "A10: PT.plan skips a page whose c
 
 ## A11 · One reader: the live rows are the snapshot's rows
 Fixture: a Button contract with a False/True axis declared True first, an enum spelled `Large` / `Icon only`, a boolean that shows an icon whose swap it gates, a text drawn only at one size (`when`), a slot, and a boolean that drives no part; and a Tag walked as the snapshot plugin walks it, recorded both by the snapshot (`store.cjs` `writeLibrary`) and by a live read (`rowsFromWalk`).
-Assert: axes first in declared order, the rest in layer order, the boolean that drives nothing last; the True/False axis keeps True first (never reordered); the enum in Figma's spelling; the swap noted `Only for left icon=true` and the text `Only for size=icon only`; the docs site's `propsOf` in the same order. The Tag's live rows equal the rows read from what the snapshot stored for it.
-Runs: node tools/component-contract/test-contract-rows.mjs — "variant axes first in declared order, then the rest in layer order, then those driving no layer", "a boolean property is False then True, its default marked", "a slot found through its part", "propsOf: a False/True axis as Figma has it", "propsOf lists the props in the Properties table's order", "a live walk's rows equal the rows read from what the snapshot stores for it", "a component no contract can be derived for is named, not dropped silently"
+Assert: axes first in declared order, the rest in layer order, the boolean that drives nothing last; the True/False axis keeps True first (never reordered); the enum in Figma's spelling; the swap noted `Only for left icon=true` and the text `Only for size=icon only`; a prop driving several parts noted with only what every part needs (a gate shared by all, the axes all constrain with their values united, one covering every option dropped, none when a part has none); the docs site's `propsOf` in the same order. The Tag's live rows equal the rows read from what the snapshot stored for it.
+Runs: node tools/component-contract/test-contract-rows.mjs — "variant axes first in declared order, then the rest in layer order, then those driving no layer", "a boolean property is False then True, its default marked", "a slot found through its part", "a text bound at two paths: only the axis both constrain, its sizes covering every option dropped", "a part drawn everywhere leaves no note, however narrow its sibling is", "parts shown by different booleans: no gate is noted", "propsOf: a False/True axis as Figma has it", "propsOf lists the props in the Properties table's order", "a live walk's rows equal the rows read from what the snapshot stores for it", "a component no contract can be derived for is named, not dropped silently"
 
 ## A12 · The script runs through the installed symlink — WALKED 2026-10-22 (the skill runs `contract-rows.mjs --live` again from 1.14.0)
 Fixture: `tools/component-contract/contract-rows.mjs` run by a path through a symlink to its folder, as a linked toolkit runs it, with no arguments.

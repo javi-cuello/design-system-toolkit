@@ -55,7 +55,52 @@ eq(props.find((p) => p.name === 'Left icon'), { name: 'Left icon', type: 'BOOLEA
 eq(props.find((p) => p.name === 'Icon swap'), { name: 'Icon swap', type: 'INSTANCE_SWAP', values: [], default: undefined }, 'propsOf: a swap has no default in the contract');
 eq(props.map((p) => p.name), rows.map((r) => r[0]), 'propsOf lists the props in the Properties table\'s order');
 
-// A live walk's rows are the snapshot's: the same component, walked as the plugin walks it, gives the
+// A prop driving several parts: its note holds only what every part needs, each part read along its own chain
+{
+  const c = {
+    contract: 1, component: 'Badge', figma: { name: 'Badge', key: 'kb', id: '3:1' },
+    props: {
+      size: { type: 'enum', values: ['s', 'm', 'l'], default: 'm', figma: 'Size', axis: true },
+      kind: { type: 'enum', values: ['picture', 'letters'], default: 'picture', figma: 'Kind', axis: true },
+      extra: { type: 'enum', values: ['mark', 'action'], default: 'mark', figma: 'Extra', axis: true },
+      letters: { type: 'string', default: 'AB', figma: 'Letters', sets: ['body/box/letters', 'body/letters'] },
+      showExtra: { type: 'boolean', default: true, figma: 'Show extra', shows: ['mark', 'action'] },
+      caption: { type: 'string', figma: 'Caption', sets: ['caption', 'aside'] },
+      note: { type: 'string', figma: 'Note', sets: ['wrapA/note', 'wrapB/note'] },
+      showA: { type: 'boolean', default: true, figma: 'Show A', shows: ['wrapA'] },
+      showB: { type: 'boolean', default: true, figma: 'Show B', shows: ['wrapB'] },
+      tip: { type: 'string', figma: 'Tip', sets: ['wrapA/tip', 'wrapA/tip2'] },
+    },
+    anatomy: { root: { kind: 'container' }, body: { kind: 'container', parent: 'root', order: 0 }, wrapA: { kind: 'container', parent: 'root', order: 5 }, wrapB: { kind: 'container', parent: 'root', order: 6 } },
+    variants: [
+      { when: { size: 's', kind: 'letters' }, add: { 'body/box': { kind: 'container', parent: 'body', order: 0 }, 'body/box/letters': { kind: 'text', parent: 'body/box', order: 0 } } },
+      { when: { kind: 'letters' }, add: { 'body/letters': { kind: 'text', parent: 'body', order: 1 } } },
+      { when: { extra: 'mark' }, add: { mark: { kind: 'instance', parent: 'root', order: 1 } } },
+      { when: { extra: 'action' }, add: { action: { kind: 'instance', parent: 'root', order: 2 } } },
+      { when: { size: 'l' }, add: { caption: { kind: 'text', parent: 'root', order: 3 }, aside: { kind: 'text', parent: 'root', order: 4 } } },
+      { when: {}, add: { 'wrapA/note': { kind: 'text', parent: 'wrapA', order: 0 }, 'wrapB/note': { kind: 'text', parent: 'wrapB', order: 0 }, 'wrapA/tip': { kind: 'text', parent: 'wrapA', order: 1 }, 'wrapA/tip2': { kind: 'text', parent: 'wrapA', order: 2 } } },
+    ],
+    invalid: [],
+    when: {
+      'body/box': { size: ['s'], kind: ['letters'] },
+      'body/letters': { size: ['m', 'l'], kind: ['letters'] },
+      mark: { size: ['m', 'l'], extra: ['mark'] },
+      action: { size: ['m', 'l'], extra: ['action'] },
+      caption: { size: ['l'] },
+    },
+  };
+  const out = Object.fromEntries(rowsOf(c, { name: 'Badge', props: {} }).map((r) => [r.values[0], r]));
+  eq(out.Letters.values[3], 'Only for kind=letters', 'a text bound at two paths: only the axis both constrain, its sizes covering every option dropped');
+  eq(out.Letters.evidence.when, { kind: ['letters'] }, 'the evidence says the merged condition the note was built from');
+  eq(out['Show extra'].values[3], 'Only for size=m or l', 'a boolean showing two parts: the axis whose union is every option is dropped');
+  eq(out.Caption.values[3], '-', 'a part drawn everywhere leaves no note, however narrow its sibling is');
+  eq(out.Caption.evidence.when, undefined, 'and the evidence carries no when');
+  eq(out.Note.values[3], '-', 'parts shown by different booleans: no gate is noted');
+  eq(out.Note.evidence.gatedBy, undefined, 'and the evidence names no gate');
+  eq(out.Tip.values[3], 'Only for show a=true', 'parts all shown by one boolean keep it as the gate');
+}
+
+// A live walk's rows are the snapshot's:the same component, walked as the plugin walks it, gives the
 // rows read from what the snapshot writes for it (store.cjs writeLibrary's figma.json and contract.json)
 {
   const { createRequire } = await import('node:module');

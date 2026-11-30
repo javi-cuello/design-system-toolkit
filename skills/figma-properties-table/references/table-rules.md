@@ -61,14 +61,16 @@ A page whose table is in its empty state has no row to clone. Switching it to th
 
 Notes are derived from the contract, never from property names. Names mislead often enough to matter: `Placeholder text` is governed by `value=false`. A `Label text` may be governed by `type=default` with nothing in the name to say so.
 
-Two signals combine, both read off the part the prop drives:
+Two signals combine, both read off each part the prop drives, along that part's own chain of ancestors:
 
 - the innermost other boolean whose `shows` holds that part or an ancestor, such as `left icon=true`
 - the contract's `when` on the part or its nearest ancestor. It gives the props' values the part is drawn under, exactly, such as `size=small`. Several values are joined by `or`.
 
+A prop that drives several parts is drawn wherever any of them is, so its note holds only what every part needs. A boolean is noted only when it gates every part. A part with no `when` leaves no `when` in the note. Otherwise only the axes every part's `when` constrains are kept, each with the union of their values, and an axis whose union is every option is dropped: a text bound at one path under `size=xs, content=initials` and another under `size=sm or md, content=initials` is noted `content=initials` (where xs, sm and md are every size).
+
 Conditions are capped at two.
 
-`contract-rows.mjs` returns evidence with each note: the parts, the gating boolean, the `when`. So a derived condition can be checked rather than trusted. Report derived notes when summarising. A condition the contract's `when` does not write (one that is not exact) is not noted.
+`contract-rows.mjs` returns evidence with each note: the parts, the gating boolean, the `when` the note was built from (merged across the parts). So a derived condition can be checked rather than trusted. Report derived notes when summarising. A condition the contract's `when` does not write (one that is not exact) is not noted.
 
 The notes engine's tie-breaks are a pure function, so they are reproducible: prefer non-default, cap at two, fall back to `-`. The thresholds were chosen, not read off the file.
 
