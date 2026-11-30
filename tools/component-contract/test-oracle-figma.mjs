@@ -430,7 +430,11 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     // by its full key, never folded into one name (the words would be lost, the note's Go read as the default)
     { const twinSet = structuredClone(set); for (const v of twinSet.children) { const i = v.children.at(-1); i.componentProperties = { ...i.componentProperties, 'Tint#7:1': { type: 'BOOLEAN', value: false } }; }
       const twinMain = icon(); twinMain.props.tintOn = { type: 'boolean', default: true, figma: 'Tint' };
-      assert.deepEqual(compareContract('chip', twinSet, host, { ...ctx, mains: (key) => (key === 'kset-icon' ? twinMain : null) }).rows.filter((x) => x.kind !== 'contract:with'), [], 'twin props of a placed instance: each value its own (the host\'s with, keyed by name, holds one)'); }
+      // the limit: the host contract's `with` is keyed by Figma name, so it holds one of two same-named props; the other's
+      // value (Tint false) against the one it holds ('Go') is a contract:with row, and nothing else is
+      const rows = compareContract('chip', twinSet, host, { ...ctx, mains: (key) => (key === 'kset-icon' ? twinMain : null) }).rows;
+      assert.deepEqual(rows.filter((x) => x.kind !== 'contract:with'), [], 'twin props of a placed instance: each value its own');
+      assert.ok(rows.some((x) => x.kind === 'contract:with' && x.figma.Tint === false && x.ours.Tint === 'Go'), 'the host\'s with, keyed by name, holds one of the two: a row'); }
     const plain = compareContract('chip', set, host, ctx);
     assert.ok(r.checked > plain.checked, 'the insides are checked, not skipped');
     // a vector the main's contract says is rounded per vertex (mixed), REST silent: a skip, never a row
