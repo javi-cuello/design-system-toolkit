@@ -1489,4 +1489,14 @@ else {
   const L = toParity(host, 'box', { naming: ELEMENT, library: { Tip: tip, Box: host }, framework: 'web-components' }).layers, k = Object.keys(L).find((x) => / > V$/.test(x));
   ok('the glyph of an icon its held component draws open is mapped under that component, never skipped', !!k && typeof L[k] === 'string', JSON.stringify(L));
 }
+// (review of 2026-11-30: what is drawn inside a placed instance, an override of its part or a layer added there, says a
+// gap token below 0 as the settings it is given say, by its value: no gap line)
+{ const inner = { contract: 1, component: 'Inner', folder: 'inner', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', order: 0, layout: { direction: 'row', gap: 4 } }, x: { kind: 'graphic', parent: 'box', order: 0, width: 8, height: 8 }, y: { kind: 'graphic', parent: 'box', order: 1, width: 8, height: 8 } }, variants: [] };
+  const mainOf = (q) => (q === 'Inner' ? inner : null), below = { ...HOUSE, belowZero: ['space/neg'] };
+  const a = { root: { kind: 'container', layout: { direction: 'row' } }, in: { kind: 'instance', parent: 'root', order: 0, component: 'Inner', key: 'i' },
+    'in/box': { kind: 'container', parent: 'in', order: 0, layout: { direction: 'row', gap: 'space/neg' } }, 'in/x': { kind: 'graphic', parent: 'in/box', order: 0, width: 8, height: 8 }, 'in/y': { kind: 'graphic', parent: 'in/box', order: 1, width: 8, height: 8 } };
+  const b = { ...a, 'in/box': { ...a['in/box'], layout: { direction: 'row', gap: 4 } }, 'in/extra': { kind: 'container', parent: 'in', order: 1, width: 8, height: 8, layout: { direction: 'row', gap: 'space/neg' } } };
+  const said = (x, settings) => JSON.stringify(insideOf(x, 'in', mainOf, { sheet: false, settings }));
+  ok('insideOf: an override of a placed part, and a layer added there, say a gap token below 0 by the settings given: no gap line; unknown, a gap line',
+    !/gap: var/.test(said(a, below)) && !/gap: var/.test(said(b, below)) && /gap: var\(--space-neg\)/.test(said(a, HOUSE)) && /gap: var\(--space-neg\)/.test(said(b, HOUSE))); }
 console.log(`${n} passed`);

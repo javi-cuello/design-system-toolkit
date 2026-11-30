@@ -1185,7 +1185,18 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     // 2026-11-30)
     const fillBox = (w, kidW) => at({ a: { width: w, height: 8, layout: { direction: 'row', gap: 0 } }, b: { width: 20, height: 8 }, more: { x: kid({ width: kidW, height: 8 }) } });
     ok('…where a box that fills its parent holds content of a size, its room unknown; a fill child, or nothing that takes room, fits',
-      fillBox('fill', 40) === 'guess' && fillBox('fill', 'fill') === 'complement' && fillBox(48, 40) === 'complement'); }
+      fillBox('fill', 40) === 'guess' && fillBox('fill', 'fill') === 'complement' && fillBox(48, 40) === 'complement');
+    // (a wrapping row's lines stack across it: every child on a line of its own is the most it can take; a max is room
+    // too, a token's by its least; a fill child takes its min, a token's by its most; review of 2026-11-30)
+    const two = (a, x = {}, y = {}) => at({ a: { ...a }, more: { x: kid({ width: 8, height: 10, ...x }), y: kid({ width: 8, height: 10, ...y }) } }, { ...T, tokens: { ...T.tokens, 'size/cap': [10, 20], 'size/min': [12, 24] } });
+    const wrapRow = (h) => ({ width: 16, height: h, layout: { direction: 'row', gap: 0, wrap: true, crossGap: 2 } });
+    ok('…a wrapping row\'s stacked lines past its fixed height, a max its children pass, a fill child\'s min past its box: each a guess; room enough, apart',
+      two(wrapRow(16)) === 'guess' && two(wrapRow(22)) === 'complement'
+      && two({ height: 16, maxWidth: 12, layout: { direction: 'row', gap: 0 } }) === 'guess' && two({ height: 16, maxWidth: 'size/cap', layout: { direction: 'row', gap: 0 } }) === 'guess'
+      && two({ height: 16, maxWidth: 20, layout: { direction: 'row', gap: 0 } }) === 'complement'
+      && two({ width: 16, height: 16, layout: { direction: 'row', gap: 0 } }, { width: 'fill', minWidth: 12 }) === 'guess'
+      && two({ width: 24, height: 16, layout: { direction: 'row', gap: 0 } }, { width: 'fill', minWidth: 'size/min' }) === 'guess'
+      && two({ width: 24, height: 16, layout: { direction: 'row', gap: 0 } }, { width: 'fill', minWidth: 12 }) === 'complement'); }
   const cl = classified({ 'design-room': ['anatomy.root.canvas.width', 'anatomy.root.width'], 'design-shape': ['anatomy.bar.kind', 'anatomy.bar.shape'] }, vec, 'self');
   ok('classified: the guesses stay assisted, the complement and input echoes set apart by rule',
     isDeepStrictEqual(cl, { assisted: { 'design-room': ['anatomy.root.width'], 'design-shape': ['anatomy.bar.kind'] }, complement: { 'design-shape': ['anatomy.bar.shape'] }, input: { 'design-room': ['anatomy.root.canvas.width'] } }));

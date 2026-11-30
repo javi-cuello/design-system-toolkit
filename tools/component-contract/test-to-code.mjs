@@ -234,6 +234,22 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
       const out = flat(rulesOf(c2, undefined, own2)), inside = flat(withTokenNames(c2, own2, () => rulesOf(c2, undefined, own2)).out);
       ok('rulesOf gives the same rules inside the token-name wrapper and outside it, a gap token below 0 as pull-backs either way',
         out === inside && !/"gap"/.test(out) && /margin-inline-start/.test(out), out.slice(0, 400)); }
+    // (a placed component's override says the gap by its own library's settings (placedSettings), an instance the library
+    // does not hold by this sheet's; review of 2026-11-30)
+    { const stack = { contract: 1, component: 'Stack', folder: 'stack', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 } }, a: { kind: 'graphic', parent: 'root', order: 0, width: 8, height: 8 }, b: { kind: 'graphic', parent: 'root', order: 1, width: 8, height: 8 } }, variants: [] };
+      const host = (comp) => ({ contract: 1, component: 'Host', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, inst: { kind: 'instance', parent: 'root', order: 0, component: comp, key: 'k', layout: { direction: 'row', gap: neg } } }, variants: [] });
+      const mains = (theirs) => Object.assign((q) => (q === 'Stack' ? stack : null), { settingsOf: () => theirs });
+      const naming = { kind: 'class', prefix: 'ds-', part: '__' };
+      const placed = (theirs) => toCss(host('Stack'), 'host', { naming, mains: mains(theirs), settings: { ...HOUSE } });
+      const unheld = (mine) => toCss(host('Ghost'), 'host', { naming, mains: mains(HOUSE), settings: mine });
+      ok('a placed component\'s override says a gap token below 0 by that component\'s library\'s settings, an unheld instance by the sheet\'s: no gap line',
+        !/gap: var\(--space-negative-100\)/.test(placed({ ...HOUSE, belowZero: [neg] })) && /gap: var\(--space-negative-100\)/.test(placed({ ...HOUSE }))
+        && !/gap: var\(--space-negative-100\)/.test(unheld({ ...HOUSE, belowZero: [neg] })) && /gap: var\(--space-negative-100\)/.test(unheld({ ...HOUSE })), placed({ ...HOUSE }) + unheld({ ...HOUSE })); }
+    // (which boxes a sheet restacks, by the settings it is drawn under: the same contract under another library's
+    // settings is restacked by those, never by the first answer kept; a placed component's by its own, placedSettings)
+    { const { restacked } = await import('./to-code.mjs'), pl = pile(neg, true);
+      ok('restacked answers by the settings given: a gap token below 0 under settings that say so, none under settings that do not, whichever came first',
+        restacked(pl, { ...HOUSE, belowZero: [neg] }).has('root') && !restacked(pl, { ...HOUSE }).has('root') && !restacked(pile(neg, true), { ...HOUSE }).has('root') && restacked(pl, { ...HOUSE, belowZero: [neg] }).has('root')); }
     const { belowZeroOf, tokenRangeOf } = createRequire(import.meta.url)('../snapshot/projects.cjs');
     ok('tokenRangeOf: each number token\'s least and most across modes, a colour never',
       JSON.stringify(tokenRangeOf({ collections: { a: { values: { light: { 'space/100': 8, 'c/x': '#000' }, dense: { 'space/100': 4 } } }, b: { values: { one: { 'size/x': -2 } } } } })) === JSON.stringify({ 'space/100': [4, 8], 'size/x': [-2, -2] }));

@@ -125,7 +125,9 @@ ok('the preview resolves each token to its value, fills the words, and draws the
   assert.deepEqual(preview([r, { ...content, background: 'Colour/Missing' }], [], tokens).children[0].style.background, undefined, 'a token not in the snapshot stays unset');
   // (a gap bound to a length below 0 is no CSS gap, by the token's value, never its name; review of 2026-11-30)
   const below = { ...tokens, lengths: [...tokens.lengths, { name: 'Spacing/pull', value: -4 }] };
-  assert.equal(preview([r, { ...content, layout: { ...content.layout, gap: 'Spacing/pull' } }], [], below).children[0].style.gap, undefined, 'a gap token below 0 is drawn as no gap');
+  const pulled = preview([r, { ...content, layout: { ...content.layout, gap: 'Spacing/pull' } }, icon, label], [], below).children[0];
+  assert.equal(pulled.style.gap, undefined, 'a gap token below 0 is drawn as no gap');
+  assert.deepEqual(pulled.children.map((x) => x.style.marginInlineStart), ['0', '-4px'], 'each child after the first pulls back by it, as to-code draws it');
 });
 
 ok('a text style whose Auto line height the snapshot could not measure sets no line height', () => {

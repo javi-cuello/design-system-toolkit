@@ -471,7 +471,7 @@ export function mutateSpec(stored, kind, { rng: r, catalogue: cat }) {
    invalid combinations), `contract`: the official one, for what is left to code; `tokens`, the snapshot's tokens, as
    measure() gives gapOf them. */
 export function compareContract(held, reading, { mains = null, settings, split = false, contract = held, pointerFrom = null, tokens = null } = {}) {
-  const r = roundTrip(held, reading, { mains, layoutUnit: true, whens: split, ...(pointerFrom && { pointerFrom }) });
+  const r = roundTrip(held, reading, { mains, layoutUnit: true, whens: split, belowZero: settings && settings.belowZero, ...(pointerFrom && { pointerFrom }) });
   if (!split) return { rows: r.rows, left: [] };
   const isLeft = leftToCode(contract, mains, settings, { tokens });
   return { rows: r.rows.filter((x) => !isLeft(x.at, x)), left: r.rows.filter((x) => isLeft(x.at, x)) };

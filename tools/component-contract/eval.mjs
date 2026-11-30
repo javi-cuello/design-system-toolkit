@@ -592,16 +592,22 @@ function stillApart(c, id, names, tokens = {}) {
     const row = L.some((l) => l.direction !== 'column'), col = L.some((l) => l.direction === 'column');
     const pad = (k) => Math.max(0, ...L.map((l) => ((l.padding || {})[k] == null ? 0 : most(l.padding[k]))));
     const gap = Math.max(0, ...L.map((l) => (l.gap == null ? 0 : most(l.gap))));
-    const wraps = L.some((l) => l.wrap);
-    // (the most its children take along `field`: summed along the flow with the gaps between them, the largest across it)
+    const wraps = L.some((l) => l.wrap), crossGap = Math.max(0, ...L.map((l) => (l.crossGap == null ? 0 : most(l.crossGap))));
+    const MIN = { width: 'minWidth', height: 'minHeight' }, MAX = { width: 'maxWidth', height: 'maxHeight' };
+    // (the most its children take along `field`: summed along the flow with the gaps between them, the largest across
+    // it; a child that fills takes its least size, its min (a token by its most), else none. A wrapping row's lines
+    // stack across it, and which children share a line is not known here: across it, every child on a line of its own,
+    // the most it can take; along it, the widest child)
     const content = (field, along) => {
-      const each = kids.map((k) => Math.max(0, ...takes(k, field).filter((x) => x !== 'fill').map(most)));
-      return along && !wraps ? each.reduce((x, y) => x + y, 0) + gap * (kids.length - 1) : Math.max(0, ...each);
+      const each = kids.map((k) => Math.max(0, ...takes(k, field).map((x) => (x === 'fill' ? Math.max(0, ...takes(k, MIN[field]).map(most)) : most(x)))));
+      const sum = (g) => each.reduce((x, y) => x + y, 0) + g * (kids.length - 1);
+      return along ? (wraps ? Math.max(0, ...each) : sum(gap)) : wraps ? sum(crossGap) : Math.max(0, ...each);
     };
-    // (the room the box gives: a fixed size, a token's least; one that fills its parent is shrunk by CSS below what
-    // it holds (flex 1 1 0, min-size 0), so its room is unknown; one that hugs is as large as what it holds)
+    // (the room the box gives: a fixed size, a token's least, and a max (a token's least) where it has one; one that fills
+    // its parent is shrunk by CSS below what it holds (flex 1 1 0, min-size 0), so its room is unknown; one that hugs
+    // is as large as what it holds, up to its max)
     const fits = (field, along, a, b) => {
-      const fixed = takes(pid, field).filter((x) => x !== 'hug');
+      const fixed = [...takes(pid, field).filter((x) => x !== 'hug'), ...takes(pid, MAX[field])];
       if (!fixed.length) return true;
       const need = content(field, along) + pad(a) + pad(b), room = fixed.map((x) => (x === 'fill' ? null : least(x)));
       return need <= 0.5 || (!room.includes(null) && need <= Math.min(...room) + 0.5);
@@ -665,7 +671,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: '195a2c3732c60de3c75dc57450c8da33660c4893' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: '8b4843db39e7058fafde62ce53a614670611bdb2' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, stillApart, belowZero, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved].map(String) });

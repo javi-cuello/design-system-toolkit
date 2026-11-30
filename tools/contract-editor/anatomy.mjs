@@ -12,7 +12,7 @@
 import { camel } from './props.mjs';
 import { partName, propKey } from '../component-contract/layers.mjs';
 import { declarations, holds } from '../component-contract/css.mjs';
-import { fillCss, rawColour } from '../component-contract/rules.mjs';
+import { fillCss, rawColour, belowZero } from '../component-contract/rules.mjs';
 import { figmaWeight } from '../parity/values.mjs';
 
 export const KINDS = [
@@ -348,7 +348,7 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
   const styleOf = (e, at) => { const d = declarations(e, at, names); return Object.defineProperty(Object.fromEntries(d.decls.map(([p, v]) => [PHYSICAL[p] || p.replace(/-([a-z])/g, (_, c) => c.toUpperCase()), v])), 'unsaid', { value: d.unread }); };
   // a colour as css.mjs says it: one with no variable as itself, a name its token's value
   const paint = (f) => (rawColour(f) ? f : names.token(f));
-  const node = (p, row) => {
+  const node = (p, row, pull = null) => {
     const shownBy = prop(p.shownBy);
     const e = anatomy[p.uid === 'root' ? 'root' : id[p.uid]] || {};
     const kids = parts.filter((x) => x.parent === p.uid);
@@ -357,7 +357,7 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
     // (the parent's size where it is a number, as to-code passes it: what a centred part keeps its offset from)
     const up = p.uid === 'root' ? null : anatomy[p.parent === 'root' ? 'root' : id[p.parent]] || null;
     const box = up ? { width: typeof up.width === 'number' ? up.width : null, height: typeof up.height === 'number' ? up.height : null } : null;
-    const style = styleOf(e, { root: p.uid === 'root', holds: holds(p.kind), row, anchors: true, box });
+    const style = styleOf(e, { root: p.uid === 'root', holds: holds(p.kind), row, anchors: true, box, pull });
     let near;
     // a fill code cannot say exactly before the box is drawn (a diagonal on a hugging box) is sketched with each side it has
     // no size for taken as 100, through the same translation, and said to be near
@@ -376,7 +376,11 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
     if (typeof opacity === 'number') style.opacity = String(opacity > 1 ? opacity / 100 : opacity); else delete style.opacity;
     if (holds(p.kind)) {
       if (!style.alignItems) style.alignItems = 'flex-start';
-      out.children = kids.map((x) => node(x, (e.layout || {}).direction !== 'column')).filter(Boolean);
+      // (a gap below 0, which no CSS gap says, as to-code draws it: each child in the flow after the first pulls back by it)
+      const L = e.layout || {}, pulls = L.gap != null && L.align !== 'space-between' && belowZero(L.gap, names.belowZero);
+      const outOf = (x) => { const a = anatomy[id[x.uid]] || {}; return a.position === 'absolute' || !!a.absolute; };
+      const first = kids.find((x) => !outOf(x));
+      out.children = kids.map((x) => node(x, L.direction !== 'column', !pulls || outOf(x) ? null : x === first ? 0 : L.gap)).filter(Boolean);
     }
     if (p.kind === 'text') {
       const d = prop(p.textProp);

@@ -54,6 +54,11 @@ for (const kind of KINDS) {
   ok(`(c) ${kind}: the contract compare shows a row at the mutated place`, caught.length > 0 && !missed.length, { caught, missed });
 }
 ok('(c) a contract held to itself is no row', lib.every(({ contract }) => compareContract(contract, contract, { mains }).rows.length === 0));
+// (review of 2026-11-30: a lone gap token below 0 draws nothing, by the settings' belowZero handed in, as the round trip
+// takes it; with none known it is a row)
+{ const one = (gap) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', ...(gap !== undefined && { gap }) } }, a: { kind: 'graphic', parent: 'root', width: 8, height: 8 } }, variants: [] });
+  const gaps = (settings) => compareContract(one('space/neg'), one(undefined), { settings }).rows.filter((r) => /gap/.test(r.at)).length;
+  ok('(c) compareContract takes the settings\' gap tokens below 0: a lone one is no row; unknown, a row', gaps({ belowZero: ['space/neg'] }) === 0 && gaps(undefined) === 1); }
 
 // (d) a caught mutation is a new row at its own place: a component already red, or red elsewhere, is no catch
 {

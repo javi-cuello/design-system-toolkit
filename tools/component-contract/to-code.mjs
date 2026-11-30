@@ -109,10 +109,8 @@ export const tokenNames = {
 };
 /* The names for a sheet written under settings `t`: tokenNames, with the token names the build gives below 0 in some mode
    (the settings' belowZero), so css.mjs says a gap bound to one by pull-backs, by its value, never its name (rules.mjs
-   belowZero). `t` a contract's library's settings; a placed component's are those it carries. */
-const CARRIED = Symbol.for('toolkit.librarySettings');
+   belowZero). `t` a contract's library's settings; a placed component's are its own library's (placedSettings). */
 export const namesFor = (t) => (t && t.belowZero ? { ...tokenNames, belowZero: t.belowZero } : tokenNames);
-const carriedNames = (...xs) => namesFor(xs.map((x) => x && x[CARRIED]).find(Boolean));
 /* Every collection a component's layers record each bound name from: its anatomy's, and its variants' (a change, or a
    layer one adds), name → Set. */
 export function collectionsIn(c) {
@@ -621,10 +619,13 @@ function reordered(c) {
    child of the box says its place by z-index (drawn), the box isolated. Compared per variant, as beforeOf; a ring the
    markup holds no element for, and a box inside a placed component or a slot, aside. `mains` as drawn's. */
 const RESTACKED = new WeakMap();
-function restacked(c, t = HOUSE, mains = NO_MAINS) {
+export function restacked(c, t = HOUSE, mains = NO_MAINS) {
   if (!RESTACKED.has(c)) RESTACKED.set(c, new Map());
-  const memo = RESTACKED.get(c);
-  if (!memo.has(mains)) {
+  // (per set of mains and per settings: a gap token's value is the settings' belowZero)
+  const byMains = RESTACKED.get(c);
+  if (!byMains.has(mains)) byMains.set(mains, new Map());
+  const memo = byMains.get(mains);
+  if (!memo.has(t)) {
     const boxes = new Set(), parts = partsOf(c, t), kids = childrenOf(parts);
     const outOf = (e) => e.position === 'absolute' || !!e.absolute;
     // (every combination the sheet draws, whole, as expand draws it (combinations, as selfCheck walks them): each once)
@@ -680,7 +681,7 @@ function restacked(c, t = HOUSE, mains = NO_MAINS) {
           if (!m) return own;
           // (its root as drawn at the props it is placed at, as placedDecls and ownOverride draw it: atProps)
           const A = atProps(m, e.with) || {}, R = A.root || {}, rootAnchors = Object.values(A).some((x) => x && x.parent === 'root' && outOf(x));
-          return either(own, lifts(declarations(R, { root: true, holds: holds(R.kind), row: true, anchors: rootAnchors, box: null, pull: null }, namesFor(t)).decls));
+          return either(own, lifts(declarations(R, { root: true, holds: holds(R.kind), row: true, anchors: rootAnchors, box: null, pull: null }, namesFor(placedSettings(m, mains, t))).decls));
         };
         const lift = new Map(here.map((p) => [p.id, outOf(asAt(p)) ? false : lifted(p)]));
         const ranked = [...here].sort((x, y) => at(x) - at(y) || dom.get(x.id) - dom.get(y.id)), want = (L.firstOnTop ? ranked.reverse() : ranked).map((p) => p.id).join();
@@ -692,9 +693,9 @@ function restacked(c, t = HOUSE, mains = NO_MAINS) {
       }
     }
     }
-    memo.set(mains, boxes);
+    memo.set(t, boxes);
   }
-  return memo.get(mains);
+  return memo.get(t);
 }
 
 /* The native control a component is, by its name: a button's parts are held in a <button>. The contract names no
@@ -976,7 +977,7 @@ const wordsOf = (contract, x) => {
 
 /* A layer inside a placed instance against its component's own part at the instance's props: the declarations each
    writes, what differs, and what the component draws that the instance takes away; null where no part matches. */
-function overrideOf(a, host, rel, m, mains, B = a, c = null) {
+function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   if (!a[host]) return null;
   // the component as placed (swaps applied, as derive compares it); a layer derive dropped here (equal to the
   // component's) is matched by its name at the defaults (B), and draws as the component does
@@ -997,7 +998,7 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null) {
   const ctx = (x, par) => ({ root: false, holds: holds(x.kind), row: !par || (par.layout || {}).direction !== 'column', wrap: !!(par && par.layout && par.layout.wrap), anchors: false, box: null, pull: null, words: wordsAt(x) });
   // a nested instance is placed, never restyled here: where it sits and how big (PLACED), as any placed instance
   // (and its own styling over its component's root, drawn whole on both sides: an override set on the nested instance itself)
-  const styled = (x, par) => (x.kind === 'instance' ? placedDecls(x, ctx(x, par), mains, e && e.kind === 'instance' ? e : x) : declarations(x, ctx(x, par), carriedNames(m, c)).decls);
+  const styled = (x, par) => (x.kind === 'instance' ? placedDecls(x, ctx(x, par), mains, e && e.kind === 'instance' ? e : x, t) : declarations(x, ctx(x, par), namesFor(placedSettings(m, mains, t))).decls);
   const theirs = new Map(styled(own, mid ? ownUp[mid.e.parent] : M[own.parent]).map(([p, v]) => [p, v]));
   if (!e) return { mine: [...theirs], theirs, removed: [], changed: [] };
   // the instance lays its insides out as its component's root does, where it states no layout of its own
@@ -1033,24 +1034,25 @@ export function markRoom(e, a, id) {
    PLACED where the library does not hold the component. `ctx` is the instance's own (where it sits); `at`, the instance
    whose component and props give the root (the record compared with, so a nested instance's other props, which its own
    sheet draws, never read as an override). */
-function placedDecls(x, ctx, mains, at = x) {
+function placedDecls(x, ctx, mains, at = x, t = HOUSE) {
   const m = at.component && mains(at.component, at.key), R = m && atProps(m, at.with).root;
-  const all = declarations(x, ctx, carriedNames(m)).decls, placed = all.filter(([p]) => PLACED.test(p));
+  // (the instance's own box in the sheet it is placed by, `t`'s; its component's root by that component's library's)
+  const all = declarations(x, ctx, namesFor(t)).decls, placed = all.filter(([p]) => PLACED.test(p));
   // (one the store does not hold, an icon of another library, has no sheet to draw its box: all it states is its own,
   // its layout too, the room about its glyph, as drawn writes it on such a mark)
-  if (!m && at.component && mains && mains !== NO_MAINS) return declarations(x, { ...ctx, holds: true }, carriedNames(m)).decls;
+  if (!m && at.component && mains && mains !== NO_MAINS) return declarations(x, { ...ctx, holds: true }, namesFor(t)).decls;
   if (!R) return placed;
   const whole = { ...R, ...Object.fromEntries(OWN.filter((f) => x[f] != null).map((f) => [f, x[f]])) };
-  return [...placed, ...declarations(whole, { ...ctx, holds: holds(R.kind), words: wordsOf(m, whole) }, carriedNames(m)).decls.filter(([p]) => !PLACED.test(p))];
+  return [...placed, ...declarations(whole, { ...ctx, holds: holds(R.kind), words: wordsOf(m, whole) }, namesFor(placedSettings(m, mains, t))).decls.filter(([p]) => !PLACED.test(p))];
 }
 
 /* An instance's own styling against its component's root at its props: what it writes that the root does not (or
    unsets), each beside the root's own value (`theirs`), so a combination where the instance no longer overrides a
    property the base rule writes says the component's own value. */
-function ownOverride(x, ctx, mains) {
+function ownOverride(x, ctx, mains, t = HOUSE) {
   const m = x.component && mains(x.component, x.key), R = m && atProps(m, x.with).root;
   if (!R) return { changed: [], theirs: new Map() };
-  const styled = (y) => new Map(declarations(y, { ...ctx, holds: holds(R.kind), words: wordsOf(m, y) }, carriedNames(m)).decls.filter(([p]) => !PLACED.test(p)));
+  const styled = (y) => new Map(declarations(y, { ...ctx, holds: holds(R.kind), words: wordsOf(m, y) }, namesFor(placedSettings(m, mains, t))).decls.filter(([p]) => !PLACED.test(p)));
   const theirs = styled(R), mine = styled({ ...R, ...Object.fromEntries(OWN.filter((f) => x[f] != null).map((f) => [f, x[f]])) });
   return { theirs, changed: [...[...mine].filter(([p, v]) => theirs.get(p) !== v), ...[...theirs.keys()].filter((p) => !mine.has(p)).map((p) => [p, 'unset'])] };
 }
@@ -1062,14 +1064,14 @@ function ownOverride(x, ctx, mains) {
 /* The properties any combination overrides on a part inside a placed component (its own differing from the
    component's there): at the defaults and at each variant that adds or sets the part. */
 const EVER_IN = new WeakMap();
-function everInside(c, id, mains) {
+function everInside(c, id, mains, t = HOUSE) {
   const byLib = EVER_IN.get(c) || new WeakMap(); EVER_IN.set(c, byLib);
   const memo = byLib.get(mains) || new Map(); byLib.set(mains, memo);
   if (memo.has(id)) return memo.get(id);
   const ps = new Set(), d = variantDefaults(c), B = expand(c, d);
   for (const when of [d, ...(c.variants || []).filter((v) => (v.add || {})[id] || Object.keys(v.set || {}).some((k) => k.startsWith(`${id}.`))).map((v) => ({ ...d, ...v.when }))]) {
     const a = expand(c, when), host = a[id] && hostThrough(a, id, mains, true), m = host && a[host].component && mains(a[host].component, a[host].key);
-    const over = m && overrideOf(a, host, id.slice(host.length + 1), m, mains, B, c);
+    const over = m && overrideOf(a, host, id.slice(host.length + 1), m, mains, B, c, t);
     if (over) for (const [p, v] of over.mine) if (over.theirs.get(p) !== v) ps.add(p);
     // (and what it takes away, unset there: a fixed size unsets the fill's flex, which a later fill says again)
     if (over) for (const p of over.removed) ps.add(p);
@@ -1078,7 +1080,7 @@ function everInside(c, id, mains) {
   return ps;
 }
 const EVER = new WeakMap();
-function everOverrides(c, id, mains, ctx) {
+function everOverrides(c, id, mains, ctx, t = HOUSE) {
   // (per library too: the same contract read against another set of mains overrides otherwise)
   const byLib = EVER.get(c) || new WeakMap(); EVER.set(c, byLib);
   const memo = byLib.get(mains) || new Map(); byLib.set(mains, memo);
@@ -1086,7 +1088,7 @@ function everOverrides(c, id, mains, ctx) {
   const ps = new Set(), d = variantDefaults(c);
   for (const when of [d, ...(c.variants || []).filter((v) => (v.add || {})[id] || Object.keys(v.set || {}).some((k) => k.startsWith(`${id}.`))).map((v) => ({ ...d, ...v.when }))]) {
     const x = expand(c, when)[id];
-    if (x && x.kind === 'instance') for (const [p] of ownOverride(x, ctx, mains).changed) ps.add(p);
+    if (x && x.kind === 'instance') for (const [p] of ownOverride(x, ctx, mains, t).changed) ps.add(p);
   }
   memo.set(id, ps);
   return ps;
@@ -1221,7 +1223,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // a placed instance this component puts in a placed component's slot (its fill) is placed as any of its own: its
       // own styling over its component's root at its props written on it (ownOverride), the slot's selector its way in
       if (e.kind === 'instance' && (a[e.parent] || {}).kind === 'slot' && hostOf(a, e.parent) && mains(e.component, e.key) && !copyOf(c, id)) {
-        const par = a[e.parent], over = ownOverride(e, { root: false, holds: holds(e.kind), row: (par.layout || {}).direction !== 'column', wrap: !!(par.layout && par.layout.wrap), anchors: false, box: null, pull: null }, mains);
+        const par = a[e.parent], over = ownOverride(e, { root: false, holds: holds(e.kind), row: (par.layout || {}).direction !== 'column', wrap: !!(par.layout && par.layout.wrap), anchors: false, box: null, pull: null }, mains, t);
         if (over.changed.length) out[id] = { decls: new Map(over.changed.map(([p, v]) => [p, { v }])), unread: [] };
         continue;
       }
@@ -1239,11 +1241,11 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // a numbered copy takes its first's class and place (nth-child), and its first's rule styles every copy: an
       // override on one of them is said, not written on all
       if (copyOf(c, host) || Object.keys(a).some((k) => k !== host && copyOf(c, k) === host)) { out[id] = { decls: new Map(), unread: [`an override on ${rel}, inside one of several copies of ${a[host].component}`] }; continue; }
-      const over = overrideOf(a, host, rel, m, mains, a, c);
+      const over = overrideOf(a, host, rel, m, mains, a, c, t);
       if (!over) { out[id] = { decls: new Map(), unread: [`an override on ${rel}, a layer ${a[host].component} has under no such name (renamed in the instance, or gone)`] }; continue; }
       // what differs here, and what differs at the defaults (the base rule writes it, so every combination says it: where
       // it no longer differs, the placed component's own value, not the base's override)
-      const at = B[id] && overrideOf(B, host, rel, m, mains, B, c), base = new Set(at ? at.changed.map(([p]) => p) : []);
+      const at = B[id] && overrideOf(B, host, rel, m, mains, B, c, t), base = new Set(at ? at.changed.map(([p]) => p) : []);
       // what the component declares that the instance does not goes back to what an undeclared property is (unset)
       // (and what the defaults override that neither draws here, a fill the base sets and this combination takes away
       // where the component has none: unset, or the base's override would stand)
@@ -1252,13 +1254,13 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // (and the component's own value, given, where any combination overrides that property otherwise, a variant's add
       // among them: a rule before this one that does is answered with that value, never left to the cascade's unset,
       // which would undo the component's own; elsewhere nothing is written)
-      const ever = everInside(c, id, mains);
+      const ever = everInside(c, id, mains, t);
       // (where a combination leaves a box that component restacks with one child in the flow or none, each child says its
       // place in the design by order at every combination, as that component's own sheet does where it draws so
       // (loneSomewhere): the reference a reading has for which way its z-index counts)
       const heldOrder = (A) => {
         const x = A[id], P = x && A[x.parent];
-        if (!P || !P.layout || !restacked(m, t, mains).has(x.parent === host ? 'root' : x.parent.slice(host.length + 1))) return null;
+        if (!P || !P.layout || !restacked(m, placedSettings(m, mains, t), mains).has(x.parent === host ? 'root' : x.parent.slice(host.length + 1))) return null;
         return loneSomewhere(c, x.parent) ? String(rankIn(A, id) + 1) : null;
       };
       const ord = heldOrder(a), ordAt = B[id] ? heldOrder(B) : null, order = ord ? [['order', ord]] : ordAt ? [['order', 'unset']] : [];
@@ -1369,10 +1371,10 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // no longer holds, the component's own value, as an override inside one is
     if (e.kind === 'instance' && !unheld && !slotted) {
       const ictx = { root: false, holds: holds(e.kind), row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), anchors: false, box: null, pull: null };
-      const over = ownOverride(e, ictx, mains), said = new Set(over.changed.map(([p]) => p));
+      const over = ownOverride(e, ictx, mains, t), said = new Set(over.changed.map(([p]) => p));
       // (the component's own value said only where a rule before this one sets it otherwise, `given`: elsewhere nothing,
       // so the component's own sheet, its pointer states included, holds there)
-      kept.push(...over.changed, ...[...everOverrides(c, id, mains, ictx)].filter((p) => !said.has(p)).map((p) => [p, over.theirs.get(p) ?? 'unset', undefined, true]));
+      kept.push(...over.changed, ...[...everOverrides(c, id, mains, ictx, t)].filter((p) => !said.has(p)).map((p) => [p, over.theirs.get(p) ?? 'unset', undefined, true]));
       // (a placeholder a swap takes, a drawing alone the library holds (a Slot), is the mark to-markup leaves for it
       // (swapOf): no sheet of the drawing's own lays that mark out, so the layout the instance states goes on it whole)
       if (e.layout && isDrawing(mains(e.component, e.key)) && Object.values(c.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(id))) kept.push(...declarations({ layout: e.layout }, { ...ictx, holds: true }, namesFor(t)).decls);
@@ -1455,7 +1457,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // (where a variant places another component there, the part is that one's own drawing: nothing of the base's
     // override holds, as a part it records there says nothing either, above)
     if (ALL[host].component !== at[host].component) { out[id] = { decls: new Map(), unread: [] }; continue; }
-    const now = overrideOf(at, host, id.slice(host.length + 1), m, mains, ALL, c);
+    const now = overrideOf(at, host, id.slice(host.length + 1), m, mains, ALL, c, t);
     if (now) out[id] = { decls: new Map([...now.theirs].map(([p, v]) => [p, { v, given: true }])), unread: [] };
     // (an icon's colour too: back to the one the placed component draws it in, not unset, which would inherit)
     const own = now && ALL[id].kind === 'instance' && placedGlyph({ ...ALL, [host]: at[host] || ALL[host] }, host, id.slice(host.length + 1), m, mains);
