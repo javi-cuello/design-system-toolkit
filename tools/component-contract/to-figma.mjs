@@ -1213,7 +1213,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const modes = cs[0].modes.filter((x) => (m ? x.name === m.names[val] : loose(x.name) === loose(val)));
       if (!modes.length) { missing.add(said); continue; }
       if (modes.length > 1) { fail(`two modes answer to ${val}`); continue; }
-      try { n.setExplicitVariableModeForCollection(cs[0], modes[0].modeId); missing.delete(said); } catch (x) { fail(x.message); }
+      // (a failure another variant said in the same words stays: nothing set here takes one back)
+      try { n.setExplicitVariableModeForCollection(cs[0], modes[0].modeId); } catch (x) { fail(x.message); }
     }
   };
   // unbound, a value is drawn as the token's own value from the snapshot (K.values), never grey or square:

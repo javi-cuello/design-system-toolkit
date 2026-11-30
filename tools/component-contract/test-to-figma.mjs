@@ -2281,7 +2281,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, itemSpacing: 0, primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN', componentProperties: {}, componentPropertyDefinitions: {}, variantProperties: {}, ...extra,
       appendChild(c) { c.parent = this; this.children.push(c); }, insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); },
       // (Figma pins both axes a resize sizes)
-      resize(w, h) { this.width = w; this.height = h; this.layoutSizingHorizontal = 'FIXED'; this.layoutSizingVertical = 'FIXED'; },
+      resize(w, h) { this.width = w; this.height = h; this.layoutSizingHorizontal = 'FIXED'; this.layoutSizingVertical = 'FIXED'; }, resizeWithoutConstraints(w, h) { this.width = w; this.height = h; },
       setBoundVariable() {}, setExplicitVariableModeForCollection(c, m) { modesSet.push(`${c.id} ${m}`); }, remove() {},
       getPluginData: () => '', setPluginData() {}, findAll(f = () => true) { const out = []; const w = (x) => { for (const c of x.children) { if (f(c)) out.push(c); w(c); } }; w(this); return out; }, findAllWithCriteria: () => [], findOne: () => null };
     return new Proxy(t, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : undefined) });
@@ -2351,5 +2351,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     binds = ['C:h']; collections = { 'C:h': col('C:h', 'Colour helper', 'Link', 'link') };
     out = await drawn(moded({ 'colour-helper': 'link' }));
     ok('…two modes answering to the contract\'s spelling: neither set, said', !modesSet.length && out.missing.some((x) => /two modes answer to link/.test(x)), [modesSet, out.missing]);
+    // two variants that say one failure in the same words, the second's mode set: the first's failure stays said
+    binds = ['C:h']; collections = { 'C:h': col('C:h', 'Colour helper', 'Link') };
+    const twoWays = { contract: 1, component: 'Row', props: { tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' } },
+      anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, i: { kind: 'instance', parent: 'root', component: 'Base', key: 'k-base', name: 'I', order: 0, modes: { 'colour-helper': 'link' } } },
+      variants: [{ when: { tone: 'b' }, set: { 'i.component': 'Host', 'i.key': 'k-host' } }] };
+    out = await drawn(twoWays);
+    ok('…a mode set in one variant leaves another variant\'s failure said in the same words', modesSet.length === 1 && out.missing.some((x) => /^I \(its colour-helper mode link: no collection the tokens hold/.test(x)), [modesSet, out.missing]);
   } finally { globalThis.figma = saved; binds = []; } }
 console.log(`${n}/${n} passed`);
