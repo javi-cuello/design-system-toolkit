@@ -644,6 +644,19 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a binding to a name two collections hold, as the build keys it (a case or punctuation split too), records its collection beside the name; one a single collection holds records none",
     w.strokes[0] === "Pill Edge" && JSON.stringify(w.collections) === JSON.stringify({ "Pill Edge": "Shades 2" }) && w.bindings.gap === "Spacing/8");
   ok("…and a layer binding no such name carries no collections", !("collections" in await walk({ ...layer, strokes: [] }, 0)));
+  // 0.100.6: a fill that paints nothing (a Transparent token, clear in every mode) records no fill, so no collection
+  // either, as the layer bound to it reads the same as one with the fill removed; hidden likewise; a clear stroke is
+  // recorded, so its collection is
+  vars["v:t"] = { id: "v:t", name: "Transparent", variableCollectionId: "c:1", valuesByMode: { m: { r: 1, g: 1, b: 1, a: 0 } } };
+  vars["v:u"] = { id: "v:u", name: "transparent", variableCollectionId: "c:2", valuesByMode: { m: { r: 1, g: 1, b: 1, a: 0 } } };
+  freshLookups();
+  const clearFill = { type: "SOLID", visible: true, opacity: 1, color: { r: 1, g: 1, b: 1 }, boundVariables: { color: alias("v:t") } };
+  const filled = { ...layer, strokes: [], fills: [clearFill], boundVariables: { ...layer.boundVariables, fills: [alias("v:t")] } };
+  const hid = { ...layer, strokes: [], fills: [{ ...layer.strokes[0], visible: false }], boundVariables: { ...layer.boundVariables, fills: [alias("v:b")] } };
+  const clearStroke = { ...layer, strokes: [{ ...clearFill, boundVariables: { color: alias("v:u") } }], boundVariables: { ...layer.boundVariables, strokes: [alias("v:u")] } };
+  const [f, h, s] = [await walk(filled, 0), await walk(hid, 0), await walk(clearStroke, 0)];
+  ok("a fill that paints nothing, or a hidden one, records neither the fill nor its binding's collection; a clear stroke records both",
+    !("fills" in f) && !("collections" in f) && !("fills" in h) && !("collections" in h) && s.strokes[0] === "transparent" && JSON.stringify(s.collections) === JSON.stringify({ transparent: "Shades 2" }), JSON.stringify([f.collections, h.collections, s.collections]));
   Object.assign(figma.variables, was);
   freshLookups();
 }

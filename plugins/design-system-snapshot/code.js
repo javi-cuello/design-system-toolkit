@@ -1,4 +1,4 @@
-// Design system snapshot — v0.100.5 · plugin-standard v1.1.0
+// Design system snapshot — v0.100.6 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -213,8 +213,17 @@ async function bindingCollections(n) {
     for (const v of await figma.variables.getLocalVariablesAsync()) { const c = await collectionOf(v.variableCollectionId); (at[nameKey(v.name)] ||= new Set()).add(c ? c.name : v.variableCollectionId); }
     sharedNames = new Set(Object.keys(at).filter((k) => at[k].size > 1));
   }
+  // (a paint's binding only where the walk records the paint, as paintNames keeps it: a fill that paints nothing, a
+  // Transparent token's, records no fill, so its collection is not recorded either; a stroke, kept whatever it paints,
+  // is; a list Figma gives as mixed (a text's ranges) is taken as bound)
+  const { fills, strokes, ...own } = (n.boundVariables || {});
+  const ids = aliasesOn({ boundVariables: own, effects: n.effects }, new Set());
+  for (const [kind, all, listed] of [['fills', false, fills], ['strokes', true, strokes]]) {
+    if (!Array.isArray(n[kind])) { aliasesOn({ boundVariables: listed }, ids); continue; }
+    for (const p of n[kind]) { const k = await paintKept(p, all); if (k.kept && k.bound) ids.add(k.bound.id); }
+  }
   /** @type {Record<string, any>} */ const o = {};
-  for (const id of aliasesOn(n, new Set())) {
+  for (const id of ids) {
     const v = await variable(id), c = v && sharedNames.has(nameKey(v.name)) && await collectionOf(v.variableCollectionId);
     if (c) o[v.name] = o[v.name] && o[v.name] !== c.name ? [...new Set([].concat(o[v.name], c.name))].sort() : c.name;
   }
@@ -574,18 +583,27 @@ async function effectLayer(x) {
 
 // (`all`: a style's own paints, or a stroke's, a clear one included: the style is a token whatever it paints, and a
 // stroke takes its room in the layout whatever it paints)
+/* Whether a paint is recorded, and the variable its colour binds (null where none, or one Figma does not answer):
+   { kept, bound, v }. A hidden paint never is; and, but for `all`, one that paints nothing is none: at no opacity, or
+   bound to a colour clear in every mode (a Transparent token on an icon's frame, which a reader took for a fill to
+   draw). Clear: under half an 8-bit step, which a screen draws as 0 (Figma stores one library's Transparent at
+   0.00001). paintNames records what it keeps, and bindingCollections the collection of what it keeps, so a layer never
+   names the collection of a binding it records nowhere (0.100.6).
+   @param {any} p @param {boolean} all */
+async function paintKept(p, all) {
+  const clear = (/** @type {number} */ a) => a < 0.5 / 255;
+  if (p.visible === false || (!all && clear(p.opacity))) return { kept: false, bound: null, v: null };
+  const bound = (p.boundVariables && p.boundVariables.color) || null;
+  const v = bound && await variable(bound.id);
+  if (!all && v && Object.values(v.valuesByMode).every((c) => c && typeof c === 'object' && 'a' in c && clear(c.a))) return { kept: false, bound, v };
+  return { kept: true, bound, v: v || null };
+}
 async function paintNames(paints, all = false) {
   if (!Array.isArray(paints)) return 'mixed';
   const out = [];
   for (const p of paints) {
-    // a paint that paints nothing is none: at no opacity, or bound to a colour clear in every mode (a Transparent token
-    // on an icon's frame, which a reader took for a fill to draw). Clear: under half an 8-bit step, which a screen draws
-    // as 0 (Figma stores one library's Transparent at 0.00001)
-    const clear = (a) => a < 0.5 / 255;
-    if (p.visible === false || (!all && clear(p.opacity))) continue;
-    const bound = p.boundVariables && p.boundVariables.color;
-    const v = bound && await variable(bound.id);
-    if (!all && v && Object.values(v.valuesByMode).every((c) => c && typeof c === 'object' && 'a' in c && clear(c.a))) continue;
+    const { kept, bound, v } = await paintKept(p, all);
+    if (!kept) continue;
     if (bound) out.push(v ? v.name : bound.id);
     else if (p.type === 'SOLID') out.push(colour(p.color, p.opacity));
     else if (GRADIENTS.has(p.type)) out.push(await gradient(p));
@@ -973,7 +991,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.100.5';
+const VERSION = '0.100.6';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

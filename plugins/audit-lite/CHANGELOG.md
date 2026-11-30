@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.16] - 2026-11-30
+### Changed
+- Carries snapshot 0.100.6: a layer names the collection only of a binding it records, never a fill that paints nothing.
+
 ## [0.17.15] - 2026-11-29
 ### Changed
 - Carries snapshot 0.100.5: a text style records its case and decoration.

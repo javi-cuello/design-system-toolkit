@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.100.6] - 2026-11-30
+### Fixed
+- **A layer names the collection only of a binding it records** (`collections`): a fill that paints nothing (a Transparent token, clear in every mode) or a hidden paint records no fill, and now no collection either, as `paintNames` keeps them (one predicate, `paintKept`). A layer bound to such a fill read the same as one with the fill removed in every field but this one, so a drawing held to its library differed there alone. A clear stroke, recorded, still records its collection.
+
 ## [0.100.5] - 2026-11-29
 ### Fixed
 - **The name key's joiner and selector patterns are built from code points**, not `\u` escapes: a headless run's tool call decodes escapes in the source (tools/snapshot/test-mcp.mjs).
