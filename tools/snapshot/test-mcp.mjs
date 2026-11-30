@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ } from './mcp.mjs';
 
 let n = 0;
@@ -163,6 +164,18 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     globalThis.figma.variables.getVariableByIdAsync = real;
     const f = tmp.children.find((x) => x.name === 'handover missed'), back = handed(tmp, 'missed');
     ok('a list handed over past one entry\'s 100 kB goes in several, each under it, and comes back whole', Number(f.getSharedPluginData(NS, 'n')) >= 2 && Object.values(f.sharedPluginData[NS]).every((e) => e.length <= CHUNK) && many.every((id) => back.includes(id)), `${f.getSharedPluginData(NS, 'n')} entries, ${back.length} ids`);
+  }
+  { // end to end: a whole run whose list of the file's own variables Figma never answers is refused by the store, which
+    // names the list, and its walk still ran (each id asked by id)
+    const real = globalThis.figma.variables.getLocalVariablesAsync;
+    globalThis.figma.variables.getLocalVariablesAsync = () => new Promise(() => {});
+    const [first, second] = scriptCalls(), t = (await run(first.code)).holder, c = (await run(second.code)).holder;
+    globalThis.figma.variables.getLocalVariablesAsync = real;
+    const at = (id) => joined(asRest(tmp.children.find((h) => h.id === id)));
+    const p = join([at(t), at(c)]);
+    const { writeLibrary } = createRequire(import.meta.url)('./store.cjs');
+    const r = writeLibrary(p, {});
+    ok('a run whose list of the file\'s own variables Figma never answers is refused by the store, which names the list', r.refused && /went unanswered in Figma \(.*list local variables/.test(r.refused) && p.components.length > 0, r.refused || JSON.stringify(r).slice(0, 300));
   }
   globalThis.setTimeout = realTimeout;
   delete globalThis.figma;

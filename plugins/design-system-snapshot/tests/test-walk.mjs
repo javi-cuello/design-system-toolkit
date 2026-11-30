@@ -534,6 +534,30 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…and an alias into a collection without the mode reads its default mode", t.collections.Theme.values.Alt.Fg === 2 && t.collections.Theme.values.Base.Fg === 2);
 }
 
+// 0.103.0: the file's own lists are read once a run, by the tokens, the names collections share, a layer's collections
+// and each lookup alike; a new run reads them again
+{
+  const coll = (id, variableIds) => ({ id, name: id === "c1" ? "Shades" : "Shades 2", modes: [{ name: "Base", modeId: "m" }], defaultModeId: "m", variableIds, isExtension: false });
+  const one = coll("c1", ["v1"]), two = coll("c2", ["v2"]);
+  const vars = { v1: { id: "v1", name: "pill-edge", key: "k1", scopes: [], variableCollectionId: "c1", valuesByMode: { m: 1 } }, v2: { id: "v2", name: "pill-edge", key: "k2", scopes: [], variableCollectionId: "c2", valuesByMode: { m: 2 } } };
+  const calls = { vars: 0, cols: 0, byId: 0 };
+  const page = { type: "PAGE", name: "Page", children: [], findAll: () => [], findAllWithCriteria: () => [] };
+  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: () => [] }, fileKey: "K",
+    variables: { getLocalVariablesAsync: async () => (calls.vars++, Object.values(vars)), getLocalVariableCollectionsAsync: async () => (calls.cols++, [one, two]), getVariableByIdAsync: async (id) => (calls.byId++, vars[id] || null), getVariableCollectionByIdAsync: async (id) => (calls.byId++, ({ c1: one, c2: two })[id] || null) },
+    getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: async () => null };
+  const c = vm.createContext({ figma: ff, console, setTimeout, clearTimeout });
+  const { collectTokens: tokens, walk: w, variable: v, collectionOf: co } = vm.runInContext(src + "\n;({ collectTokens, walk, variable, collectionOf })", c);
+  const layer = { ...box("Pill", "FRAME"), strokes: [{ type: "SOLID", visible: true, opacity: 1, color: { r: 0, g: 0, b: 0 }, boundVariables: { color: { type: "VARIABLE_ALIAS", id: "v2" } } }], strokeWeight: 1 };
+  await tokens();
+  const got = await w(layer, 0);
+  await v("v1"); await co("c2");
+  ok("a run reads each of the file's own lists once, for the tokens, a layer's collections and each lookup, and asks none of its own by id", calls.vars === 1 && calls.cols === 1 && calls.byId === 0 && got.collections && got.collections["pill-edge"] === "Shades 2", JSON.stringify({ calls, collections: got.collections }));
+  // (a variable added since: the next run's list holds it)
+  vars.v3 = { id: "v3", name: "added", key: "k3", scopes: [], variableCollectionId: "c1", valuesByMode: { m: 3 } };
+  await tokens(); await w(layer, 0); const added = await v("v3"); await v("v1");
+  ok("…and a new run reads them again, once each, a variable added since among its own", calls.vars === 2 && calls.cols === 2 && calls.byId === 0 && added === vars.v3, JSON.stringify(calls));
+}
+
 // 0.91.0: two other libraries' collections under one name are both kept, their variables joined by mode name, the
 // first's kept where both name one; and an effect style another library gives the components is recorded as remote
 {
@@ -665,6 +689,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     ok("a list Figma never answers is waited for longer than an id, then counted as given up on, and the id asked by id", got === mine && byId === 1 && waits.includes(30000) && waits.includes(5000) && JSON.stringify(vm.runInContext("unread", lc)) === JSON.stringify([{ id: "local variables", kind: "list" }]), JSON.stringify({ got, byId, waits }));
     await lv("VariableID:1:3");
     ok("…and asked once a run, not again for each id", waits.filter((w) => w === 30000).length === 1);
+    vm.runInContext("freshLookups(); timedOut = 3", lc);
+    await lv("VariableID:1:9");
+    ok("…and a list met after the third strike is never asked, and its entry says so", waits.filter((w) => w === 30000).length === 1 && JSON.stringify(vm.runInContext("unread", lc)[0]) === JSON.stringify({ id: "local variables", kind: "list", notAsked: true }), JSON.stringify(vm.runInContext("unread", lc)));
   }
   ok("…a library run and a screens run each start so",["async function collectTokens", "async function collectScreens"].every((f) => src.slice(src.indexOf(f), src.indexOf(f) + 300).includes("freshLookups();")));
   ok("…and a wait past a second says so, a step with no count (a bar that runs)", posted.some((m) => m.type === "progress" && /Figma is slow/.test(m.text) && m.total === undefined));

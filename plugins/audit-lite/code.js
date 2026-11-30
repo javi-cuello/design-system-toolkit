@@ -1564,20 +1564,24 @@ let unanswered = 0, timedOut = 0;
 // temporary page to trace (2026-11-30).
 /** @type {{ id: string, kind: string, at?: string }[]} */ let unread = [];
 /** @type {string | null} */ let lookingAt = null;
-const gaveUp = (/** @type {string} */ id, /** @type {string} */ kind) => { unanswered++; unread.push({ id, kind, ...(lookingAt && { at: lookingAt }) }); };
+const gaveUp = (/** @type {string} */ id, /** @type {string} */ kind, notAsked = false) => { unanswered++; unread.push({ id, kind, ...(lookingAt && { at: lookingAt }), ...(notAsked && { notAsked }) }); };
 // The file's own variables and collections, each list read in one call a run, so only another library's is asked by
 // id and waited for: under load a lookup by id of the file's own outlasted the wait three times in one run in parts
 // (each answered at once when asked later), and the rule above left the 50 after them unread (2026-11-30).
 // A list is given a longer wait (a large library lists thousands), and one Figma never answers is a lookup given up on,
 // counted (the store refuses the run: what the lists feed, the tokens and the names collections share, would be
-// short) while each id is asked by id as before. One that fails is thrown to a reader of the whole list; a lookup of
-// one id takes it as no list and asks by id (`.catch`).
+// short) while each id is asked by id as before. A list's miss is a strike like any other (`timedOut`); one met after the
+// third was never asked, and its entry says so (`notAsked`). One that fails is thrown to a reader of the whole list; a
+// lookup of one id takes it as no list and asks by id (`.catch`).
 const LIST_WAIT = 30000;
 /** @type {Promise<Map<string, any>> | null} */ let ownVars = null, ownCols = null;
-const ownOf = (/** @type {string} */ what, /** @type {() => Promise<{ id: string }[]>} */ list) => answered(list, LIST_WAIT).then((xs) => {
-  if (xs !== MISSED) return new Map(xs.map((x) => [x.id, x]));
-  gaveUp(what, 'list'); return new Map();
-});
+const ownOf = (/** @type {string} */ what, /** @type {() => Promise<{ id: string }[]>} */ list) => {
+  const skipped = timedOut > 2;
+  return answered(list, LIST_WAIT).then((xs) => {
+    if (xs !== MISSED) return new Map(xs.map((x) => [x.id, x]));
+    gaveUp(what, 'list', skipped); return new Map();
+  });
+};
 const ownVariables = () => (ownVars ||= ownOf('local variables', () => figma.variables.getLocalVariablesAsync()));
 const ownCollections = () => (ownCols ||= ownOf('local collections', () => figma.variables.getLocalVariableCollectionsAsync()));
 // Each run (the window stays open between them) asks again what the last gave up on: its three tries are its own.
@@ -3073,6 +3077,9 @@ function unrecorded(n, o) {
  * file. A screens file marks its frames; a components file does not.
  */
 async function detect() {
+  // (asked afresh, not the run's shared list (ownCollections): it runs on opening and between runs, outside any run's
+  // freshLookups, so a shared list could be the last run's, from before a collection was added or removed, and a list
+  // it read would be dropped by the run's freshLookups anyway)
   const collections = await figma.variables.getLocalVariableCollectionsAsync();
   if (collections.length > 0) return 'library';
   await loadPages();
@@ -3649,7 +3656,7 @@ async function collectFacts() {
 async function namesShared() {
   /** @type {Record<string, { values: Record<string, Record<string, number>> }>} */ const byName = {};
   const take = async (c) => { const into = ((byName[c.name] ||= { values: { names: {} } }).values.names); for (const id of c.variableIds) { const v = await variable(id); if (v) into[v.name] = 1; } };
-  const local = await figma.variables.getLocalVariableCollectionsAsync(), here = new Set(local.map((c) => c.name)), seen = new Set();
+  const local = [...(await ownCollections()).values()], here = new Set(local.map((c) => c.name)), seen = new Set();
   for (const c of local) await take(c);
   for (const i of boundVariableIds()) {
     const v = await variable(i).catch(() => null);

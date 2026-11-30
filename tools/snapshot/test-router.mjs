@@ -827,11 +827,11 @@ test('a snapshot with a lookup Figma left unanswered is refused, and nothing is 
     const res = await post('/library', lib('IDA', { tokens: { _meta: { file: 'UI library', fileId: 'IDA', snapshot: '2026-09-18', variablesUnanswered: 2 } } }));
     assert.equal(res.status, 409);
     assert.match(await res.text(), /2 lookup\(s\).*went unanswered.*nothing was written/);
-    // named where the plugin lists them, with the set that needed each, the rest counted
-    const many = Array.from({ length: 7 }, (_, i) => ({ id: `VariableID:1:${i}`, kind: 'variable', ...(i === 0 && { at: 'Buttons / Button' }) }));
+    // named where the plugin lists them, with the set that needed each, one never asked said so, the rest counted
+    const many = Array.from({ length: 7 }, (_, i) => ({ id: `VariableID:1:${i}`, kind: 'variable', ...(i === 0 && { at: 'Buttons / Button' }), ...(i === 1 && { notAsked: true }) }));
     const named = await post('/library', lib('IDA', { tokens: { _meta: { file: 'UI library', fileId: 'IDA', snapshot: '2026-09-18', variablesUnanswered: 9, unansweredLookups: many } } }));
     assert.equal(named.status, 409);
-    assert.match(await named.text(), /9 lookup\(s\).*unanswered in Figma \(variable VariableID:1:0 in Buttons \/ Button; variable VariableID:1:1;.*VariableID:1:4; and 4 more\)/);
+    assert.match(await named.text(), /9 lookup\(s\).*unanswered in Figma \(variable VariableID:1:0 in Buttons \/ Button; variable VariableID:1:1 \(not asked\);.*VariableID:1:4; and 4 more\)/);
   });
   assert.equal(fs.existsSync(made[0].log), false, 'no step ran');
   assert.equal(fs.existsSync(path.join(made[0].repo, 'tokens.json')), false, 'and nothing was written');
