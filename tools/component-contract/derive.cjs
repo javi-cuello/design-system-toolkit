@@ -1499,9 +1499,35 @@ function derive(stored, known = [], options = {}) {
   });
 }
 const turnedOf = (contract) => require('./to-code.mjs').turnedParts(contract);
-function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, modeAxes = [] } = {}, turned = null) {
+/* Which component each placed instance's swap puts in, by key, as the walk found it (derive's `swapKeys`, filled for a
+   drawing, never the contract: a reading from code names a swap by its component alone). A swap's value is its
+   component's last name ("settings" for Icons/settings), which two components of a library can share; the instance
+   swapped in below the placed one carries the key of the one the design put there. Into `out` (a Map): the part's id →
+   { prop: { value: key } }, a value whose layers below name two keys, or whose part takes two keys for it across the
+   variants, null (no key known: the drawing falls back to the name). */
+function swapKeysOf(trees, known, out) {
+  for (const t of trees) for (const { node, segs } of t.list) {
+    if (!node || node.type !== 'INSTANCE' || !node.props || !(node.children || []).length) continue;
+    const below = [];
+    const look = (n) => { for (const c of n.children || []) { if (c.type === 'INSTANCE' && typeof c.instanceOf === 'string' && c.instanceOfKey) below.push([nameOf(c.instanceOf, known), c.instanceOfKey]); look(c); } };
+    look(node);
+    if (!below.length) continue;
+    const id = idOf(segs), mine = out.get(id) || {};
+    for (const [k, v] of Object.entries(node.props)) {
+      if (typeof v !== 'string' || !v) continue;
+      const keys = [...new Set(below.filter(([n]) => n === v || n.endsWith(`/${v}`)).map(([, key]) => key))];
+      if (!keys.length) continue;
+      const byValue = mine[k] || (mine[k] = {}), key = keys.length === 1 ? keys[0] : null;
+      byValue[v] = v in byValue && byValue[v] !== key ? null : key;
+    }
+    if (Object.keys(mine).length) out.set(id, mine);
+  }
+  return out;
+}
+function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, swapKeys = null, modeAxes = [] } = {}, turned = null) {
   const pointer = new Set(pointerStates.map(kebab));
   const { spec, trees, hides, characters } = read(stored);
+  if (swapKeys) swapKeysOf(trees, known, swapKeys);
   const figmaProps = spec.props || {};
   const L = spec.links || {};
   const flat = anatomies(trees, characters, known, L, mains, found, modeAxes, figmaProps, turned);

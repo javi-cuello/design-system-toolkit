@@ -1009,8 +1009,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // only a published one. Filled below, one kind at a time and each under `tried`, before any import is asked
   const ownKeys = new Map();
   // a lent text style's copy can withhold its font (a symbol where the font is) until its library answers: the font
-  // of a text that uses it, by the style's key
-  const lentFont = new Map(), fontOf = (st) => (typeof st.fontName === 'symbol' ? lentFont.get(st.key) || null : st.fontName);
+  // of a text that uses it, by the style's key, else the font the snapshot recorded for it (K.styleFonts, styleFontsOf);
+  // neither, none, which the loading below says
+  const lentFont = new Map(), fontOf = (st) => (typeof st.fontName === 'symbol' ? lentFont.get(st.key) || (K.styleFonts || {})[st.key] || null : st.fontName);
   const own = (key, f) => (ownKeys.has(key) ? Promise.resolve(ownKeys.get(key)) : f());
   // a key is a set's or a component's: both asked at once, the first that answers taken (asked one after the other, a
   // set import given a component's key was seen never to answer, neither resolving nor failing, and held the drawing)
@@ -1289,7 +1290,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     ...Object.entries(K.effects || {}).map(async ([name, key]) => { effects[name] = await tried(name, () => own(key, () => figma.importStyleByKeyAsync(key))); }),
     ...fillNames.map(async (t) => { const key = K.fillStyles && K.fillStyles[t]; if (key) fillStyles[key] = await tried(t, () => own(key, () => figma.importStyleByKeyAsync(key))); }),
   ]);
-  await Promise.all(Object.values(styles).filter(Boolean).map(async (st) => { const f = fontOf(st); fonts[JSON.stringify(f)] = !!f && await tried(`font of ${st.name}`, () => figma.loadFontAsync(f), 'font') !== null; }));
+  await Promise.all(Object.values(styles).filter(Boolean).map(async (st) => {
+    const f = fontOf(st);
+    // (a font withheld and found nowhere: said, never drawn silently in the font a new text is made in)
+    if (!f) { missing.add(`font of ${st.name} (its copy withholds its font, and neither a text using it nor the snapshot's tokens name one)`); fonts.null = false; return; }
+    fonts[JSON.stringify(f)] = await tried(`font of ${st.name}`, () => figma.loadFontAsync(f), 'font') !== null;
+  }));
   // a text no style names, by its values (rules.mjs typeValue: `literal 14/20 semibold italic Glyphic Sans`): its
   // family's face for that weight, as Figma lists the faces it has (listAvailableFontsAsync, faceFor); none listed, or
   // none that loads, is the text's typography not drawn
@@ -1353,10 +1359,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const cur = await answer(`the component ${k} swaps in now`, () => figma.getNodeByIdAsync(defs[key].value), 'local');
         const curName = cur && (cur.parent && cur.parent.type === 'COMPONENT_SET' ? cur.parent.name : cur.name);
         const is = (name) => name === String(v) || String(name).endsWith('/' + v);
-        if (is(curName)) continue;
-        const cname = Object.keys(K.variants || {}).find(is);
+        // (by the key the library's walk found it by, where it found one (e.withKeys): two components of a library can
+        // share a last name, and the first by name was another's; by name only where no key is recorded)
+        const byKey = (e.withKeys || {})[k];
+        if (byKey ? !!cur && (cur.key === byKey || (!!cur.parent && cur.parent.type === 'COMPONENT_SET' && cur.parent.key === byKey)) : is(curName)) continue;
+        const cname = byKey ? String(v) : Object.keys(K.variants || {}).find(is);
         if (!cname) { missing.add(`${k}=${v} (not found in the library)`); continue; }
-        const first = Object.values(K.variants[cname])[0];
+        const first = byKey || Object.values(K.variants[cname])[0];
         const got = await tried(`${cname}`, () => either(first));
         const same = (c) => cur && cur.variantProperties && c.variantProperties && Object.entries(cur.variantProperties).every(([pk, pv]) => c.variantProperties[pk] === pv);
         const to = got && got.type === 'COMPONENT_SET' ? got.children.find(same) || got.defaultVariant : got;
@@ -2184,12 +2193,23 @@ export function imageOptionOf(k, options, given) {
 export function pluginCode(contract, keys, { before = '', after = '', failed = '', axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, arrangement = null } = {}) {
   const p = plan(contract, { axisOrder }), table = [], at = new Map();
   // the library's arrangement (arrangementOf) only where it places every variant drawn: else the grid places them all
-  const placed = arrangement && p.variants.length > 1 && p.variants.every((v) => arrangement.places[v.name]) ? arrangement : null;
+  // (a set of one variant too, which the library spells as a set (P.asSet): its one variant at its place, the set at its
+  // size; a single component has no set to arrange)
+  const placed = arrangement && (p.variants.length > 1 || p.asSet) && p.variants.every((v) => arrangement.places[v.name]) ? arrangement : null;
   const norm = (n) => String(n).split(',').map((x) => x.trim()).sort().join(', ');
   const ref = (e) => { const j = JSON.stringify(e); if (!at.has(j)) { at.set(j, table.length); table.push(e); } return at.get(j); };
+  // each swap's component by key where the library's walk found it (derive's swapKeys, given as keys.swapKeys: the part's
+  // id → { prop: { value: key } }), on the part as `withKeys`, { prop: key }; the rest of the keys go to the drawing as given
+  const { swapKeys = null, ...K } = keys || {};
+  const keyed = (id, e) => {
+    const s = swapKeys && swapKeys[id];
+    if (!s || !e.with) return e;
+    const w = Object.fromEntries(Object.entries(e.with).map(([k, v]) => [k, typeof v === 'string' && s[k] ? s[k][v] : null]).filter(([, key]) => key));
+    return Object.keys(w).length ? { ...e, withKeys: w } : e;
+  };
   // the size axis by the library's settings' name (sizeAxis), carried to the drawing; none named, no variant is picked by size
   // (and the variant a placed component takes where the code shows an image, `Axis=Option`, where the settings say)
-  const packed = { ...p, weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...(whole && whole[norm(v.name)] ? { whole: whole[norm(v.name)] } : mains && { whole: keptWhole(v.anatomy, mains) }), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(e)])) })) };
+  const packed = { ...p, weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...(whole && whole[norm(v.name)] ? { whole: whole[norm(v.name)] } : mains && { whole: keptWhole(v.anatomy, mains) }), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(keyed(id, e))])) })) };
   // a layer hidden inside an instance is one to draw and match too: the snapshot's walk, run in the same plugin
   // before (the update's live read, the audit), leaves Figma skipping them
   return `figma.skipInvisibleInstanceChildren = false;\n${before}const P = ${JSON.stringify(packed)}; for (const v of P.variants) for (const id in v.anatomy) v.anatomy[id] = P.elements[v.anatomy[id]];\nconst parseColour = ${parseColour.toString()};
@@ -2209,7 +2229,7 @@ const shownInside = ${shownInside.toString()};
 const keyMatches = ${keyMatches.toString()};
 const sizingAxes = ${sizingAxes.toString()};
 const placeVariants = ${placeVariants.toString()};
-let __res; try { __res = await (${RUNTIME.toString()})(P, ${JSON.stringify(keys)}${before ? ', __page, typeof __given !== \'undefined\' ? __given : [], typeof __started !== \'undefined\' ? __started : globalThis.__drawingStarted' : ''});\n${after}} catch (e) { if (e && e.busy && typeof __drop !== 'undefined') await __drop(); ${failed} if (e && e.busy) return { refused: e.message, unanswered: [e.busy] }; throw e; }\nreturn __res;`;
+let __res; try { __res = await (${RUNTIME.toString()})(P, ${JSON.stringify(K)}${before ? ', __page, typeof __given !== \'undefined\' ? __given : [], typeof __started !== \'undefined\' ? __started : globalThis.__drawingStarted' : ''});\n${after}} catch (e) { if (e && e.busy && typeof __drop !== 'undefined') await __drop(); ${failed} if (e && e.busy) return { refused: e.message, unanswered: [e.busy] }; throw e; }\nreturn __res;`;
 }
 
 /* The names a plan needs keys for: its text styles and icons. */
@@ -2284,6 +2304,15 @@ export function styleColours(tokenFile, names) {
   const modes = (n) => { const vs = Object.values((tokenFile && tokenFile.collections) || {}).flatMap((col) => Object.values(col.values || {}).filter((m) => m && Object.hasOwn(m, n)).map((m) => m[n])); return vs.length ? vs : [n]; };
   return Object.fromEntries(((tokenFile && tokenFile.paintStyles) || []).filter((x) => names.includes(x.name))
     .map((x) => [x.name, (x.paints || []).map((q) => (q.type === 'SOLID' ? q.color : q.type === 'IMAGE' ? 'IMAGE' : q)).filter((c) => !(typeof c === 'string' && modes(c).every(clear)))]));
+}
+
+/* Each wanted text style's font as the snapshot records it (tokens textStyles: its family, and its face as `weight`,
+   Figma's fontName.style), by the style's key: the font the drawing loads where a lent style's copy withholds its own (a
+   symbol where the font is) and no text using it says one. { key: { family, style } }; a style recorded with no family is
+   left out, so the drawing says it rather than guess. */
+export function styleFontsOf(tokenFile, names) {
+  return Object.fromEntries(((tokenFile && tokenFile.textStyles) || []).filter((x) => x.key && names.includes(x.name) && typeof x.family === 'string' && x.family && typeof x.weight === 'string' && x.weight)
+    .map((x) => [x.key, { family: x.family, style: x.weight }]));
 }
 
 /* A text with no style that binds its typography to variables on the layer (a family, a weight: snapshot 0.96.0's
@@ -3069,6 +3098,8 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   // a colour style's key, looked up where the library uses it (the snapshot records none); its colour from the snapshot
   keys.fillStyles = {};
   keys.fillStyleColours = styleColours(tokenFile, want.fillStyles);
+  // each text style's font as the snapshot recorded it, for a lent copy that withholds its own
+  keys.styleFonts = styleFontsOf(tokenFile, want.styles);
   keys.vars = inStore.vars;
   keys.held = inStore.held;
   // each token's own value, drawn where its variable cannot be bound
@@ -3086,12 +3117,14 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   const read = (f) => { try { return folder && JSON.parse(fs.readFileSync(path.join(where.paths.components, folder, f), 'utf8')); } catch { return null; } };
   // the instances the library's own spec keeps whole (a layer hidden in them), as derive found them reading it: where
   // the component has a spec, the drawing hides what the contract does not list there and nowhere else
+  // (and, with them, the component each placed instance's swap puts in by key, as derive found it in the walk: keys.swapKeys)
   const whole = (() => {
     const stored = read('figma.json'), own = read('contract.json');
     // only for the library's own contract: another (a report from code) names its parts its own way
     if (!stored || !own || JSON.stringify(own) !== JSON.stringify(c)) return null;
-    const found = new Map();
-    try { req('./derive.cjs').derive(stored, Object.values(index).map((x) => x.name), { ...deriveOptions(folder), found }); } catch { return null; }
+    const found = new Map(), swapKeys = new Map();
+    try { req('./derive.cjs').derive(stored, Object.values(index).map((x) => x.name), { ...deriveOptions(folder), found, swapKeys }); } catch { return null; }
+    if (swapKeys.size) keys.swapKeys = Object.fromEntries(swapKeys);
     // by the variant's name as the plan gives it (Breakpoint=md, State=Initial)
     return Object.fromEntries([...found].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), ids]));
   })();

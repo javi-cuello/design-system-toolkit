@@ -387,21 +387,23 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
   for (const folder of panel) {
     if (!folders.includes(folder)) { out[folder] = { error: 'no stored figma.json' }; continue; }
     let c;
-    const found = new Map();
-    try { c = of(derive.derive(specOf(folder), knownNames, { ...optionsOf(folder), found }), folder); } catch (e) { out[folder] = { error: `no contract derived: ${e.message.split('\n')[0]}` }; continue; }
+    const found = new Map(), swapKeys = new Map();
+    try { c = of(derive.derive(specOf(folder), knownNames, { ...optionsOf(folder), found, swapKeys }), folder); } catch (e) { out[folder] = { error: `no contract derived: ${e.message.split('\n')[0]}` }; continue; }
     const p = T.plan(c, { axisOrder: settings.axisOrder }), want = T.needs(p, isVar);
     const inStore = T.storeKeys(want, tokenFile, dir, settings.iconContainer);
     const m = inStore.missing;
     const made = (kind, n) => `${kind}:${n}`;
     const keys = { styles: { ...inStore.styles, ...Object.fromEntries(m.styles.map((n) => [n, made('style', n)])) }, icons: Object.fromEntries(m.icons.map((n) => [n, made('icon', n)])),
       iconContainer: m.container ? made('set', m.container) : null, fillStyles: Object.fromEntries((m.fillStyles || []).map((n) => [n, made('fill', n)])),
-      fillStyleColours: T.styleColours(tokenFile, want.fillStyles), vars: { ...inStore.vars, ...Object.fromEntries(m.vars.map((n) => [n, made('var', n)])) }, held: inStore.held,
+      fillStyleColours: T.styleColours(tokenFile, want.fillStyles), styleFonts: T.styleFontsOf(tokenFile, want.styles), vars: { ...inStore.vars, ...Object.fromEntries(m.vars.map((n) => [n, made('var', n)])) }, held: inStore.held,
       effects: Object.fromEntries((tokenFile.effects || []).filter((fx) => fx.key && want.effects.includes(fx.name)).map((fx) => [fx.name, fx.key])),
       values: Object.fromEntries(want.vars.map((n) => [n, req('../snapshot/tokens.cjs').valueOf(tokenFile, n, settings.mode)]).filter(([, v]) => v != null)),
       ownFile: false, modes: T.modeSets(tokenFile, { ownFile: false }), variants: inStore.variants,
       sets: Object.fromEntries((m.components || []).filter((n) => !inStore.variants[n]).map((n) => [n, made('set', n)])) };
     for (const t of m.swaps || []) keys.variants[t] ||= { [t]: made('set', t) };
     if (T.textVarsOf) keys.textVars = T.textVarsOf(p, tokenFile);
+    // (each swap's component by the key the walk found it by, imported as that key's component, named by the swap's value)
+    if (swapKeys.size) keys.swapKeys = Object.fromEntries(swapKeys);
     if (JSON.stringify(c).includes('"IMAGE:')) { const byKey = T.keyedNames(dir); keys.image = Object.keys(byKey).find((k) => byKey[k] === c.component) || null; }
     // what each key names, so a shape says a style or a variable by its name
     const names = {};
