@@ -261,7 +261,8 @@ if (mode === 'start') {
     plans = g.openPlans(payload.session_id);
     // the review-round gate refuses only where the edit hook sees Agent calls
     const cwd = payload.cwd || process.cwd();
-    hookGap = g.reviewHookGap([path.join(os.homedir(), '.claude', 'settings.json'), path.join(cwd, '.claude', 'settings.json'), path.join(cwd, '.claude', 'settings.local.json')]);
+    const root = (spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).stdout || '').trim() || cwd;
+    hookGap = g.reviewHookGap([path.join(os.homedir(), '.claude', 'settings.json'), path.join(root, '.claude', 'settings.json'), path.join(root, '.claude', 'settings.local.json')]);
   } catch (e) { plans = []; console.log(`The gates did not load (${e.message}): plans left open are not listed.`); }
   plans = plans.map((p) => `  - "${p.title}", last changed ${p.at.toISOString().slice(0, 16).replace('T', ' ')}: ${p.path}${p.live ? ' (its session acted within the hour and may still hold it: ask before moving it)' : ''}`);
   const planNote = plans.length ? `\nPlans still open (no "Status: done"): read each; take one up by moving it to this session's plan (mv <it> ${planPath(payload.session_id)}) and carrying on, revise it, or mark it "Status: done". One untouched for two weeks is not listed.\n${plans.join('\n')}` : '';
