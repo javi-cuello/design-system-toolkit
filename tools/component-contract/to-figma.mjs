@@ -596,8 +596,8 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     const layered = [...atC.filter((v) => !v.combination), ...stackedCombos(atC.filter((v) => v.combination))];
     // (a set touches the row where one names the other or holds it: `icon.modes` a row at `icon.modes.theme`)
     const touches = (v, at) => Object.keys(v.set || {}).some((k) => k === at || at.startsWith(`${k}.`) || k.startsWith(`${at}.`));
-    // (the anatomy without each last variant, once per combination; a combination skipped lets a second matching one in,
-    // which two combinations matching one set of props would need: named, not met)
+    // (the anatomy without each last variant, once per combination; the combination entries that hold stack, the more
+    // specific last, as expand applies them)
     const withoutOf = new Map();
     let hereFolded = null, restSide = null;
     // (the value at rest, the design's side made as the rows' is, sidesOf below, from the rest's anatomy against this

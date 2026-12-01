@@ -15,7 +15,7 @@
  * already draw.
  */
 
-import { variantDefaults as defaults, expand } from '../component-contract/layers.mjs';
+import { variantDefaults as defaults, expand, stacked } from '../component-contract/layers.mjs';
 
 export { defaults, expand };
 
@@ -55,8 +55,9 @@ export function offDefault(contract, values = {}) {
   return Object.fromEntries(Object.entries(values).filter(([k, v]) => k in props && v !== undefined && v !== d[k]));
 }
 
-/* The layer an edit at these values is written to: the combination's own where the contract lists whole
-   combinations, else the one holding exactly the values off their defaults. Null at the defaults. */
+/* The layer an edit at these values is written to: the combination entry naming every prop at these values where
+   there is one (the most specific there, drawn last as entries stack), else the one holding exactly the values off
+   their defaults. Null at the defaults. */
 export function layerFor(contract, values = {}) {
   const off = offDefault(contract, values);
   if (!Object.keys(off).length) return null;
@@ -126,7 +127,7 @@ function setFieldOnly(contract, values, id, field, value) {
   layer.set = { ...(layer.set || {}) };
   if (same(value, under)) delete layer.set[key]; else layer.set[key] = value ?? null;
   if (!Object.keys(layer.set).length) delete layer.set;
-  return vs.filter((v) => v.set || v.add || v.remove || v.combination);
+  return vs.filter((v) => v.set || v.add || v.remove);
 }
 
 /* Whether a field differs at these values from the component's defaults, and whether the combination's own
@@ -137,7 +138,9 @@ export function changed(contract, values, id, field) {
   if (same(here, base)) return null;
   const layer = writesTo(contract, values, `${id}.${field}`);
   const own = !!(layer && layer.set && `${id}.${field}` in layer.set);
-  const by = own ? layer.when : ((contract.variants || []).filter((v) => !v.combination && draws(v, `${id}.${field}`) && holds(v.when, { ...defaults(contract), ...values })).pop() || {}).when || null;
+  // (else the last that draws it here, as expand applies them: the layers, then the combination entries stacked)
+  const vs = contract.variants || [], full = { ...defaults(contract), ...values };
+  const by = own ? layer.when : ([...vs.filter((v) => !v.combination), ...stacked(vs.filter((v) => v.combination))].filter((v) => draws(v, `${id}.${field}`) && holds(v.when, full)).pop() || {}).when || null;
   return { own, by };
 }
 
@@ -156,12 +159,13 @@ export function variantKeys(contract) {
    that is no variant, an instance or a code-only prop is left out, so the part stays gone whatever they are set to;
    so is a prop with no default, which expand() never has a value for. */
 const atDefaults = (contract) => { const d = defaults(contract); return Object.fromEntries(variantKeys(contract).filter((k) => k in d).map((k) => [k, d[k]])); };
-/* the layer that takes parts out at these values: the combination's own, or at the defaults the whole combination
-   expand() draws there, whichever props it names (a prop made a variant since leaves it as it was) */
+/* the layer that takes parts out at these values: the combination's own, or at the defaults the most specific
+   combination entry that holds there, drawn last as entries stack, whichever props it names (a prop made a variant
+   since leaves it as it was) */
 function removing(contract, values) {
   if (Object.keys(offDefault(contract, values)).length) return layerFor(contract, values);
   const d = defaults(contract);
-  return ((contract && contract.variants) || []).find((v) => v.combination && holds(v.when, d)) || null;
+  return stacked(((contract && contract.variants) || []).filter((v) => v.combination && holds(v.when, d))).pop() || null;
 }
 
 /* A part taken out at these values, with the parts inside it: written to the combination's own layer (made where there
@@ -184,7 +188,7 @@ export function removeAt(contract, values, id) {
   }
   for (const f of ['set', 'add']) if (layer[f] && !Object.keys(layer[f]).length) delete layer[f];
   if (layer.remove && !layer.remove.length) delete layer.remove;
-  return vs.filter((v) => v.set || v.add || v.remove || v.combination);
+  return vs.filter((v) => v.set || v.add || v.remove);
 }
 
 /* A part these values' own layer removes, put back; null where another layer removes it, which is changed there. */

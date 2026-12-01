@@ -1195,6 +1195,11 @@ else {
   const combo = { ...lib.Row, variants: [{ when: { on: true }, set: { 'check.with': { Selected: 'False', Tone: 'Loud' } } }, { when: { size: 'l' }, combination: true, set: { 'root.opacity': 0.5 } }, { when: { size: 'l', on: true }, combination: true, set: { 'check.with': { Selected: 'True', Tone: 'Loud' } } }] };
   const rc = toReact(combo, 'row', { naming: CLASS, library: { ...lib, Row: combo } });
   ok('a combination that holds and states nothing on a placed component leaves it to a more specific one that does', /selected=\{\(size === "l" && on\) \? true : false\}/.test(rc), rc);
+  // a more specific combination that adds the instance again with no `with` draws it at its own defaults there, never
+  // at what a less specific one gives it (the add replaces the part whole)
+  const readd = { ...lib.Row, variants: [{ when: { size: 'l' }, combination: true, set: { 'check.with': { Selected: 'True', Tone: 'Loud' } } }, { when: { size: 'l', on: true }, combination: true, add: { check: { ...lib.Row.anatomy.check, with: undefined } } }] };
+  const rr = toReact(readd, 'row', { naming: CLASS, library: { ...lib, Row: readd } });
+  ok('a more specific combination that adds a placed component again with no with gives it its defaults there', /tone=\{\(size === "l" && on\) \? undefined : \(\(size === "l"\) \? "loud" : "plain"\)\}/.test(rr), (rr.match(/tone=\{[^}]*\}/) || [rr])[0]);
   // a layer's with replaces the one before it whole: what it leaves out is the placed component's default there
   const cleared = { ...lib.Row, variants: [{ when: { size: 'l' }, set: { 'check.with': { Selected: 'False', Tone: 'Loud' } } }, { when: { on: true }, set: { 'check.with': { Selected: 'True' } } }] };
   ok('a later layer\'s with that leaves a prop out gives that prop back to the placed component\'s default', /tone=\{on \? undefined : \(\(size === "l"\) \? "loud" : "plain"\)\}/.test(toReact(cleared, 'row', { naming: CLASS, library: { ...lib, Row: cleared } })));

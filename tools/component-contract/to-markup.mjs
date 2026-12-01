@@ -490,7 +490,7 @@ function detachedWhere(c, n, id, { settings, mains, library }) {
   let out = '';
   for (let up = (at(c, id) || {}).parent; up && up !== 'root'; up = (at(c, up) || {}).parent) {
     if ((at(c, up) || {}).kind !== 'instance' || !detaches(c, up)) continue;
-    const kinds = (c.variants || []).filter((v) => !pointerWords(c, v.when) && (v.set || {})[`${up}.kind`]), byOrder = [...kinds.filter((v) => !v.combination), ...kinds.filter((v) => v.combination)];
+    const kinds = (c.variants || []).filter((v) => !pointerWords(c, v.when) && (v.set || {})[`${up}.kind`]), byOrder = [...kinds.filter((v) => !v.combination), ...stacked(kinds.filter((v) => v.combination))];
     const first = byOrder.findIndex((v) => v.set[`${up}.kind`] !== 'instance');
     out += `:is(${byOrder.filter((v) => v.set[`${up}.kind`] !== 'instance').map((v) => whenSel(v.when) || '*').join(', ')})` + byOrder.slice(first + 1).filter((v) => v.set[`${up}.kind`] === 'instance').map((v) => `:not(${whenSel(v.when)})`).join('');
   }
@@ -580,7 +580,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     // (adds count where any add names the part otherwise or any variant renames it: an add after a rename gives back
     // its own name there)
     const vs = c.variants || [], addNamed = vs.some((v) => (v.add && v.add[id] && (v.add[id].name ?? '') !== (nm ?? '')) || (v.set && `${id}.name` in v.set));
-    const sets = [...vs.filter((v) => !v.combination), ...vs.filter((v) => v.combination)].filter((v) => (v.set && `${id}.name` in v.set) || (addNamed && v.add && v.add[id]));
+    const sets = [...vs.filter((v) => !v.combination), ...stacked(vs.filter((v) => v.combination))].filter((v) => (v.set && `${id}.name` in v.set) || (addNamed && v.add && v.add[id]));
     const code = byVariant(sets, (v) => lang.str((v.set && `${id}.name` in v.set ? v.set[`${id}.name`] : v.add[id].name) || ''), lang.str(nm || ''));
     return code ? [['data-figma-name', { code }]] : nm ? [['data-figma-name', { lit: nm }]] : [];
   };
@@ -602,7 +602,7 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
   const foreignAttrs = (id, copy = null) => {
     const e = ((parts.get(id) || {}).e) || {}, ck = copy && copy !== 'rest' && copied.get(id).key;
     const atCopy = (v) => (pointerWords(c, v.when) && !(ck && ck in (v.when || {})) ? null : atCopyOf(ck, copy)(v));
-    const vs = c.variants || [], order = [...vs.filter((v) => !v.combination), ...vs.filter((v) => v.combination)].map(atCopy).filter(Boolean);
+    const vs = c.variants || [], order = [...vs.filter((v) => !v.combination), ...stacked(vs.filter((v) => v.combination))].map(atCopy).filter(Boolean);
     const at = (v, f) => (v.set && `${id}.${f}` in v.set ? { x: v.set[`${id}.${f}`] } : v.add && v.add[id] ? { x: v.add[id][f] } : null);
     if (!e.foreign) return [];
     const attr = (f, name, say) => {
@@ -669,9 +669,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     // appearance: each variant's own, the modes its add gives, none where it gives none)
     const own = (v) => id !== 'root' && !((parts.get(id) || {}).base) && (v.add || {})[id] && !pointerWords(c, v.when);
     const apart = (c.variants || []).some((v) => own(v) && !MODES.sameModes(v.add[id].modes, e.modes));
-    const sets = (c.variants || []).filter((v) => (v.set && `${id}.modes` in v.set) || (apart && own(v)))
-      .map((v) => (v.set && `${id}.modes` in v.set ? v : { ...v, set: { [`${id}.modes`]: v.add[id].modes || {} } }))
-      .sort((x, y) => !!x.combination - !!y.combination);
+    const named = (c.variants || []).filter((v) => (v.set && `${id}.modes` in v.set) || (apart && own(v)))
+      .map((v) => (v.set && `${id}.modes` in v.set ? v : { ...v, set: { [`${id}.modes`]: v.add[id].modes || {} } }));
+    const sets = [...named.filter((v) => !v.combination), ...stacked(named.filter((v) => v.combination))];
     // (modes a pointer state sets, a card's at focus: the markup's attributes, which no pointer state changes; the sheet
     // sets them there where the token build declares each (to-code's pointerModesOf), else a gap)
     if (sets.some((v) => pointerWords(c, v.when)) && !pointerModesOf(c, settings).has(id)) gaps.push(`${partName(id)}'s variable modes change at a pointer state: frontend-build's to add, or the design's to drop`);
@@ -865,9 +865,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       // an instance a variant detaches (Figma's detach: a frame of its own with the layers listed under it, a field's
       // menu at read-only): that frame, its layers drawn as this component's own, where the variant holds; the placed
       // component elsewhere
-      // (each variant that sets its kind, in the order expand applies them, a combination last: a narrower one that sets it
+      // (each variant that sets its kind, in the order expand applies them, the combinations last as they stack: a narrower one that sets it
       // back to an instance places the component again there)
-      const kinds = (c.variants || []).filter((v) => !pointerWords(c, v.when) && (v.set || {})[`${id}.kind`]), byOrder = [...kinds.filter((v) => !v.combination), ...kinds.filter((v) => v.combination)];
+      const kinds = (c.variants || []).filter((v) => !pointerWords(c, v.when) && (v.set || {})[`${id}.kind`]), byOrder = [...kinds.filter((v) => !v.combination), ...stacked(kinds.filter((v) => v.combination))];
       const detach = byOrder.filter((v) => v.set[`${id}.kind`] !== 'instance').map((v) => testOf(v.when || {})).filter(Boolean);
       if (!detach.length) return instanceOut(when);
       const wrap = (x) => (/^!?[\w$]+$/.test(x) ? x : `(${x})`);
@@ -960,8 +960,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       // (a layer's `with` replaces the one before it whole, as expand applies it: a prop it leaves out is the placed
       // component's default there)
       const stated = (v) => {
-        // (a variant that sets it to null draws the instance at its own defaults: every prop the base gives it, unset)
-        if ((v.set || {})[`${id}.with`] === null) return { when: v.when || {}, w: {}, sets: new Set(Object.keys(e.with || {})) };
+        // (a variant that sets it to null draws the instance at its own defaults: every prop the base gives it, unset; so
+        // does one that adds it again with no `with`, as the add replaces the part whole)
+        if ((v.set || {})[`${id}.with`] === null || ((v.add || {})[id] && !(v.add[id].with && typeof v.add[id].with === 'object') && !(`${id}.with` in (v.set || {})))) return { when: v.when || {}, w: {}, sets: new Set(Object.keys(e.with || {})) };
         const whole = (v.set || {})[`${id}.with`] ?? ((v.add || {})[id] || {}).with;
         if (!whole || typeof whole !== 'object') return { when: v.when || {}, w: {}, sets: new Set() };
         return { when: v.when || {}, w: whole, sets: new Set([...Object.keys(e.with || {}), ...Object.keys(whole)]) };
