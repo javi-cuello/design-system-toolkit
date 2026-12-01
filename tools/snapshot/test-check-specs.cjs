@@ -64,6 +64,22 @@ write(broken, 'button', c, { contractOf: () => null });
 const b = checkSpecs(broken).bad;
 ok('a spec the writer would not have written (its round trip differs) is named', b.some((x) => /does not reproduce the file|second round trip/.test(x)), JSON.stringify(b));
 
+// two variants of one name (a size drawn twice under one name, each padded its own): said by name, the library's to
+// rename, never only as a variant the contract cannot rebuild
+// (in the stored shape, as the snapshot walk records one: the variants placed side by side in the set)
+const padded = (p, x) => ({ name: 'Size=md', type: 'COMPONENT', w: 40, h: 24, layout: 'HORIZONTAL', pad: [4, p, 4, p], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', place: { x, y: 20 }, children: [] });
+const dupSpec = compact({ name: 'Button', props: { Size: ['md'] }, variants: [padded(12, 20), padded(16, 80)] });
+const dup = folder('dup');
+write(dup, 'button', dupSpec);
+const d = checkSpecs(dup).bad;
+ok('two variants of one name are said by that name as the library\'s to rename', d.some((x) => /2 variants named "Size=md" \(at 20,20 and 80,20\).*the library's to rename one/.test(x)), JSON.stringify(d));
+
+// a stale contract beside a spec whose contract cannot rebuild: both said, neither hiding the other
+const both = folder('both');
+write(both, 'button', dupSpec, { contractOf: (s) => ({ ...contract.derive(s, [s.name], {}), name: 'Old name' }) });
+const bb = checkSpecs(both).bad;
+ok('a stale contract and a contract that cannot rebuild are both said', bb.some((x) => /contract\.json is not what the spec derives/.test(x)) && bb.some((x) => /does not rebuild/.test(x)), JSON.stringify(bb));
+
 // the command: nothing to check is a failure, never "0 specs" and a pass
 const cli = (dir) => spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), dir], { encoding: 'utf8' });
 ok('the command passes a clean folder and says how much it read', cli(good).status === 0 && /^1 specs, 2 variants/.test(cli(good).stdout));

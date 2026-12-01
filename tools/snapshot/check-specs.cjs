@@ -57,7 +57,17 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
     try { derived = contract.derive(onDisk, known, optionsOf(d)); } catch (e) { bad.push(`${d}: no contract can be derived — ${e.message}`); continue; }
     if (!fs.existsSync(cf)) bad.push(`${d}: no contract.json beside the spec — snapshot again, or node tools/component-contract/write.cjs`);
     else if (!same(JSON.parse(fs.readFileSync(cf, 'utf8')), derived)) bad.push(`${d}: contract.json is not what the spec derives — snapshot again, or node tools/component-contract/write.cjs`);
-    else if (!contracts) { const off = contract.selfCheck(onDisk, derived, known, optionsOf(d)); if (off.length) bad.push(`${d}: the contract does not rebuild ${off.length} variant(s), first ${off[0]}`); }
+    // (and whether what the spec derives rebuilds every variant, whatever the file beside it holds: a stale file never
+    // hides a contract that cannot rebuild, 2026-12-01)
+    if (!contracts) {
+      // two variants of one name are one combination of props, which Figma marks as conflicting and a contract keyed by
+      // props holds once: said by name and place, the library's to rename, before what it leaves the contract unable to rebuild
+      const at = (v) => (v.place ? `${v.place.x},${v.place.y}` : `#${resolved.variants.indexOf(v) + 1}`);
+      const byName = new Map();
+      for (const v of resolved.variants) byName.set(v.name, [...(byName.get(v.name) || []), v]);
+      for (const [name, vs] of byName) if (vs.length > 1) bad.push(`${d}: ${vs.length} variants named "${name}" (at ${vs.map(at).join(' and ')}): Figma marks their props as conflicting and a contract holds one; the library's to rename one`);
+      const off = contract.selfCheck(onDisk, derived, known, optionsOf(d)); if (off.length) bad.push(`${d}: the contract does not rebuild ${off.length} variant(s), first ${off[0]}`);
+    }
   }
   return { specs, variants, full, bad };
 }
