@@ -2162,6 +2162,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     await draw('Hi').finally(() => { perVariant = false; });
     ok('…a prop at its value only before the variant changed is compared after it, and set', JSON.stringify(sets) === '["Size","Show+Label"]', sets);
     sets.length = 0;
+    await draw('', {}, { Show: false });
+    ok('…a variant that changes with nothing else to set: one call', JSON.stringify(sets) === '["Size"]', sets);
+    // (a swap the contract gives before the variant: the variant set first, so the swap's component is chosen against it)
+    sets.length = 0;
+    await draw('Hi', { cell: { kind: 'instance', parent: 'root', name: 'Cell', component: 'Cell', key: 'k-cell', with: { Icon: 'Cell', Size: 'M' } } });
+    ok('…a swap given before the variant is set after it', JSON.stringify(sets) === '["Size","Icon"]', sets);
+    sets.length = 0;
     const refused = await draw('Hi', {}, { Icon: 'Cell' });
     ok('…a swap Figma refuses is said with its prop, and the drawing goes on', refused !== 'held' && !(refused instanceof Error) && refused.missing.includes('Cell Icon=Cell (not a preferred instance)'), refused);
     sets.length = 0;

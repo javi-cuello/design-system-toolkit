@@ -354,9 +354,9 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const inst = (kids) => ({ name: 'I', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Icon', instanceOfKey: 'ki', props: {}, ...(kids && { overrides: ['fills,name'], children: kids }) });
   const set = (i) => ({ name: 'Row', variants: [{ name: 'Row', type: 'COMPONENT', w: 16, h: 16, children: [i] }] });
   const mainOf = mainsIn({ i: main }), was = JSON.stringify(main);
-  const kept = openedAs(set(inst(null)), set(inst([glyph(['Red'])])), mainOf, '0.100.0');
+  const kept = openedAs(set(inst(null)), set(inst([glyph(['Red'])])), mainOf);
   ok('openedAs: a drawing\'s override under an older library\'s bare instance keeps its layers', JSON.stringify(kept.variants[0].children[0].children) === JSON.stringify([glyph(['Red'])]), kept);
-  const filled = openedAs(set(inst([glyph(['Red'])])), set(inst(null)), mainOf, '0.100.0');
+  const filled = openedAs(set(inst([glyph(['Red'])])), set(inst(null)), mainOf);
   filled.variants[0].children[0].children[0].fills.push('Mutated');
   ok('…a bare one under the library\'s recorded layers is filled from its main, a copy', filled.variants[0].children[0].children[0].name === 'Glyph' && JSON.stringify(main) === was); }
 // a store walked before 0.90.2 records no link for a prop only a nested layer takes: a prop its links leave out drives a

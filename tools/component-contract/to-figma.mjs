@@ -1359,11 +1359,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const differs = (list) => { const at = now(); return list.filter(([key, [, , val]]) => !at[key] || at[key].value !== val); };
     const flush = () => {
       const all = Object.entries(props); props = {};
-      const variants = differs(all.filter(([key]) => defs[key].type === 'VARIANT'));
-      if (variants.length) set(variants);
-      set(differs(variants.length ? all.filter(([key]) => defs[key].type !== 'VARIANT') : all));
+      // (two calls only where a variant changes and something else is set beside it: each call rebuilds the instance)
+      const variants = differs(all.filter(([key]) => defs[key].type === 'VARIANT')), rest = all.filter(([key]) => defs[key].type !== 'VARIANT');
+      if (variants.length && rest.length) { set(variants); set(differs(rest)); } else set(differs(all));
     };
-    for (const [k, v] of Object.entries(e.with || {})) {
+    // (its variant first, so a swap's component is chosen against the variant it lands in: an icon's size)
+    const given = Object.entries(e.with || {}), variantOf = ([k, v]) => { const key = propKeyFor(defs, k, v); return !!key && defs[key].type === 'VARIANT'; };
+    for (const [k, v] of [...given.filter(variantOf), ...given.filter((x) => !variantOf(x))]) {
       const key = propKeyFor(defs, k, v);
       if (!key) { if (Object.keys(defs).filter((x) => bareProp(x) === k).length > 1) missing.add(`${e.component} ${k}=${v} (two properties of that name, neither of its value's type)`); continue; }
       // a swap names the component by its last name ("x" for Icon/x), and by the key the library's walk found it by where
@@ -1389,7 +1391,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const got = await tried(`${cname}`, () => either(first));
         const same = (c) => cur && cur.variantProperties && c.variantProperties && Object.entries(cur.variantProperties).every(([pk, pv]) => c.variantProperties[pk] === pv);
         const to = got && got.type === 'COMPONENT_SET' ? got.children.find(same) || got.defaultVariant : got;
-        if (to) { flush(); step(`setProperties on ${n.name}`); try { n.setProperties({ [key]: to.id }); } catch (err) { missing.add(`${e.component} ${k}=${v} (${err.message})`); } } else missing.add(`${k}=${v} (its key would not import)`);
+        if (to) { step(`setProperties on ${n.name}`); try { n.setProperties({ [key]: to.id }); } catch (err) { missing.add(`${e.component} ${k}=${v} (${err.message})`); } } else missing.add(`${k}=${v} (its key would not import)`);
         continue;
       }
       // (a boolean word as the axis spells it: a reading says True where the design's axis says true; the same value)
