@@ -60,7 +60,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
-import { roundTrip, drawSettings, restKey, unansweredFrom, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings } from './to-figma.mjs';
+import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
@@ -1184,7 +1184,10 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   // a drawing an import went unanswered in measures the library's silence, not the translation: its last reading stays,
   // and it is drawn once more after the rest
   const unanswered = [];
-  const failed = (folder, what, out) => { console.log(`${folder}: ${what} — ${out.trim().split('\n').pop()}`); process.exitCode = 1; if (++fails < 3) return false; console.log('three failures in a row: stopped'); process.exitCode = 1; return true; };
+  // (and refusals where Figma answered neither the read nor the read after it, to-figma's NOT_ANSWERING, counted apart:
+  // three in a row stop the run, the retry pass stops at the first; a frozen Figma cost some 140 s a component, unstopped)
+  let deaf = 0;
+  const failed = (folder, what, out) => { deaf = 0; console.log(`${folder}: ${what} — ${out.trim().split('\n').pop()}`); process.exitCode = 1; if (++fails < 3) return false; console.log('three failures in a row: stopped'); process.exitCode = 1; return true; };
   // a component Figma never publishes (`_`, `.`) is placed from its own page in the scratch file, so it is drawn before
   // the components that place it: a modal drawn first placed its dialog as it was before this run
   const unpublished = (c) => /^[_.]/.test(c.component || '');
@@ -1237,9 +1240,12 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       // or a read of the file's own Figma, busy, left unanswered: the runner's `unanswered:` line, unansweredFrom; a font
       // that never loads is the machine's, and stays a row of the reading)
       // (and so too a read of --verify's left unanswered: the drawing's read back, its set found, its walk; busyRead)
-      const silenced = (out) => {
+      // → false (none unanswered), true (refused, drawn again after the rest) or 'stop' (Figma not answering, as above).
+      // A refusal is no failure of the component's, so it ends a run of failures (fails); `verify`, refused reading back
+      const silenced = (out, verify = false) => {
         const silent = unansweredFrom(out);
         if (!silent.length) return false;
+        fails = 0;
         if (last) { fs.writeFileSync(reading(folder), last); noteTaken(where.projectDir, 'figma', folder, contract, true); }
         unanswered.push(folder);
         // (what went unanswered said: a run that keeps failing names the import to look at; a read of the file's own,
@@ -1247,10 +1253,15 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
         const busy = silent.every((x) => /\(no answer: Figma busy\)/.test(x)), at = (out.match(/Figma busy: refused at ([^\n]*)/) || [])[1];
         console.log(`${folder}: ${busy ? "Figma busy (a read of the file's own went unanswered)" : 'an import went unanswered'}, ${last ? 'its last reading kept' : 'no reading yet'}${retry ? '; drawn again after the rest' : ''}: ${silent.join(', ')}`);
         if (at) console.log(`${folder}: refused at ${at}`);
+        // (refused reading back: the new drawing is on its page, unread, and the reading measured is the last one, stale)
+        if (verify) console.log(`${folder}: the new drawing stays on its page, unread; ${last ? 'its last reading kept, marked stale' : 'no reading yet'}`);
         if (!retry) process.exitCode = 1;
-        return true;
+        if (!new RegExp(NOT_ANSWERING).test(out)) { deaf = 0; return true; }
+        if (!retry) { console.log(`${NOT_ANSWERING}: the retry pass stopped`); return 'stop'; }
+        if (++deaf < 3) return true;
+        console.log(`${NOT_ANSWERING} three times in a row: stopped`); process.exitCode = 1; return 'stop';
       };
-      if (silenced(d.out)) { fs.unlinkSync(file); continue; }
+      { const s = silenced(d.out); if (s) { fs.unlinkSync(file); if (s === 'stop') return; continue; } }
       if (!d.ok) { fs.unlinkSync(file); if (failed(folder, 'not drawn', d.out)) return; continue; }
       // to-figma's own line, with its lookup and drawing times
       const drew = d.out.split('\n').find((l) => /keys looked up: /.test(l));
@@ -1259,8 +1270,8 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       fs.unlinkSync(file);
       fs.rmSync(path.join(dir, `${folder}.drawn.json`), { force: true });
       const line = v.out.split('\n').find((l) => /against the library's own/.test(l));
-      if (!line) { if (silenced(v.out)) continue; if (failed(folder, 'not read back', v.out)) return; continue; }
-      fails = 0;
+      if (!line) { const s = silenced(v.out, true); if (s === 'stop') return; if (s) continue; if (failed(folder, 'not read back', v.out)) return; continue; }
+      fails = 0; deaf = 0;
       const dt = (drew || '').match(/ in ([\d.]+)s(?: \([^)]*\))?; drawn in ([\d.]+)s/), vt = v.out.match(/timed: readback ([\d.]+)s, geometry ([\d.]+)s/);
       const times = { ...(dt && { lookup: +dt[1], draw: +dt[2] }), ...(vt && { readback: +vt[1], geometry: +vt[2] }) };
       console.log(line);

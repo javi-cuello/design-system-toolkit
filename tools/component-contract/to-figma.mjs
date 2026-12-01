@@ -3048,25 +3048,37 @@ export function stalledAt(heard, startedAt, silentMs, now = Date.now(), token = 
   if (!what || !beat || beat < startedAt) return `Where it stopped: it said no step of its own, so before its first (the file's pages loaded, the claim checked)${busy}.`;
   return `Where it stopped: ${what} (its last step, said ${Math.round((now - beat) / 1000)} s before it was given up on)${busy}.`;
 }
+/* What a refusal says where Figma answered neither the read nor the read of where the file stood after it: eval.mjs
+   stops after three in a row, and its retry pass at the first (a frozen Figma cost some 140 s a component, unstopped). */
+export const NOT_ANSWERING = 'Figma not answering';
+/* What the file held when read once more after a read went unanswered (`heard`, HEARD's answer, null where that went
+   unanswered too), said after a refusal: Figma not answering, or a drawing still holding the file named with its last
+   step in the words eval.mjs waits out (`still running in this file`); a step no run holds is a finished run's: none. */
+const heldBy = (heard, now) => {
+  if (!Array.isArray(heard)) return `; ${NOT_ANSWERING}: the read of where the file stood went unanswered too`;
+  const [step, beat, running] = heard;
+  return running ? `; another drawing is still running in this file, last at ${step || 'no step'} (${Math.round((now - (beat || +running)) / 1000)} s before)` : '';
+};
 /* The drawing's first read, the file's owner, left unanswered: refused as Figma busy, nothing changed, with the row
-   eval.mjs draws again after the rest, and where it stopped said: before its first step, and what the file held when read
-   once more (`heard`, HEARD's answer, null where that went unanswered too): a drawing still holding it is named with
-   its last step, a step no run holds being a finished run's. */
+   eval.mjs draws again after the rest, and where it stopped said: before its first step, and what the file held (heldBy). */
 export function ownerSilent(heard, now = Date.now()) {
   const what = "the scratch file's owner, before the drawing";
-  const [step, beat, running] = Array.isArray(heard) ? heard : [];
-  const held = !Array.isArray(heard) ? "; Figma left the read of where the file stood unanswered too"
-    : running ? `; the file was held by another drawing, last at ${step || 'no step'} (${Math.round((now - (beat || +running)) / 1000)} s before)` : '';
-  return Object.assign(new Error(`refused: Figma busy: refused at ${what}; nothing was changed. Where it stopped: at its first read of the file, before any step of its own${held}.`), { unanswered: [`${what} (no answer: Figma busy)`] });
+  return Object.assign(new Error(`refused: Figma busy: refused at ${what}; nothing was changed. Where it stopped: at its first read of the file, before any step of its own${heldBy(heard, now)}.`), { unanswered: [`${what} (no answer: Figma busy)`] });
 }
-/* A read of --verify's (`what`: the drawing read back, the drawn set found, the walk of it), through exec(code, ms):
-   left unanswered, refused as Figma busy with the row eval.mjs draws again after the rest, its last reading kept, and
-   which read stopped said; never a bare plugin_timeout counted as a component not read back (the same silence as
-   ownerSilent's, after a large drawing's readback, 2026-12-01). Any other failure is thrown as it was. */
-export const busyRead = (exec, what) => (code, ms) => exec(code, ms).catch((e) => {
-  if (!/timed out|plugin_timeout/i.test(e.message)) throw e;
-  throw Object.assign(new Error(`refused: Figma busy: refused at ${what}, reading the drawing back; nothing was changed. Where it stopped: ${what}, unanswered in ${Math.round(ms / 1000)} s.`), { unanswered: [`${what} (no answer: Figma busy)`] });
-});
+/* A read of --verify's (`what`: the drawing read back, the drawn set found, the walk of it), through exec(code, ms),
+   timed out: where the file stands read once, bounded (HEARD, a read that does not wait). Unanswered too, or a drawing
+   holding the file, it was Figma busy: refused with the row eval.mjs keeps the last reading for and draws again after
+   the rest, which read stopped said (the silence after a large drawing's readback, 2026-12-01). Answered with the file
+   free, the read itself outran its time: thrown as that (`outran`), a failure read back, so a read too slow for its
+   bound is named, never taken for a busy Figma on every run. Any other failure is thrown as it was. */
+export const busyRead = (exec, what, now = Date.now) => async (code, ms) => {
+  try { return await exec(code, ms); } catch (e) {
+    if (!/timed out|plugin_timeout/i.test(e.message)) throw e;
+    const heard = await exec(HEARD, 10000).catch(() => null), s = Math.round(ms / 1000);
+    if (Array.isArray(heard) && !heard[2]) throw Object.assign(new Error(`${what} outran its ${s} s: Figma answered a read at once after it, with no drawing holding the file, so the read is too slow for its time, not Figma busy`), { outran: true });
+    throw Object.assign(new Error(`refused: Figma busy: refused at ${what}, reading the drawing back; nothing was changed. Where it stopped: ${what}, unanswered in ${s} s${heldBy(heard, now())}.`), { unanswered: [`${what} (no answer: Figma busy)`] });
+  }
+};
 export async function drawRun(exec, contract, keys, { into = 'the file', project = null, own = false, patch = null, axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, arrangement = null } = {}) {
   const p = plan(contract, { axisOrder });
   if (!patch) {
@@ -3451,7 +3463,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // each step timed: the reads in Figma, and the derive, compare and geometry in Node
     let tr = Date.now(), readMs = 0, geoMs = 0;
     // (each read bounded: one Figma leaves unanswered refused as Figma busy, its row printed for eval.mjs, busyRead)
-    const read = (what) => { const r = busyRead((code, ms) => exec(code, into, ms), what); return (code, ms) => r(code, ms).catch((e) => { if (!e.unanswered) throw e; return new Promise(() => process.stderr.write(`${e.message}\n`, () => process.stdout.write(`${UNANSWERED}${JSON.stringify(e.unanswered)}\n`, () => process.exit(1)))); }); };
+    const read = (what) => { const r = busyRead((code, ms) => exec(code, into, ms), what); return (code, ms) => r(code, ms).catch((e) => { if (!e.unanswered && !e.outran) throw e; return new Promise(() => process.stderr.write(`${e.message}\n`, () => process.stdout.write(e.unanswered ? `${UNANSWERED}${JSON.stringify(e.unanswered)}\n` : '', () => process.exit(1)))); }); };
     const drawn = await read('the drawing read back')(`return (${READBACK.toString()})(${JSON.stringify(p.name)}, ${JSON.stringify(target)}, ${JSON.stringify(pageName)});`, 60000);
     readMs += Date.now() - tr;
     if (drawn.missing) { console.error(drawn.missing); process.exit(1); }

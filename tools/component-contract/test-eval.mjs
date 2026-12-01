@@ -1233,7 +1233,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     said = go({ run: owner }); process.exitCode = 0;
     ok("draw: a drawing whose first read, the file's owner, went unanswered is Figma busy, drawn again after the rest, where it stopped said",
       said.some((l) => /^tag: Figma busy \(a read of the file's own went unanswered\), its last reading kept; drawn again after the rest: the scratch file's owner, before the drawing \(no answer: Figma busy\)$/.test(l))
-      && said.some((l) => /^tag: refused at the scratch file's owner, before the drawing; nothing was changed\. Where it stopped: at its first read of the file, before any step of its own; Figma left the read/.test(l))
+      && said.some((l) => /^tag: refused at the scratch file's owner, before the drawing; nothing was changed\. Where it stopped: at its first read of the file, before any step of its own; Figma not answering: the read/.test(l))
       && runs().filter((f) => f === 'tag').length === 2 && !said.some((l) => /not drawn|plugin_timeout/.test(l)), said);
     // a read of --verify's left unanswered (to-figma's busyRead, as its runner prints it): the last reading kept, drawn
     // again after the rest, which read said; never counted as not read back
@@ -1245,7 +1245,34 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       said.some((l) => /^tag: Figma busy \(a read of the file's own went unanswered\), its last reading kept; drawn again after the rest: the snapshot's walk of the drawn set \(no answer: Figma busy\)$/.test(l))
       && said.some((l) => /^tag: refused at the snapshot's walk of the drawn set, reading the drawing back/.test(l))
       && runs().filter((f) => f === 'tag').length === 2 && !said.some((l) => /not read back|plugin_timeout/.test(l))
-      && fs.readFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), 'utf8') === kept && taken().figma.tag.kept === true, said); }
+      && fs.readFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), 'utf8') === kept && taken().figma.tag.kept === true, said);
+    ok('…and says the new drawing stays on its page, unread, its last reading kept, marked stale',
+      said.includes('tag: the new drawing stays on its page, unread; its last reading kept, marked stale') && /^kept from an earlier drawing/.test(measure(where, [], { figma: figmaInputs(where, [], S) }).legs.figma.tag.stale || ''), said);
+    // the nth drawing of a pass answered as `outs` says (a --run's output, or null for the fake's own)
+    const nth = (outs) => { let i = 0; return (args) => { if (!args.includes('--run')) return fake(args); const o = outs[i++]; return o == null ? fake(args) : (calls.push(args), o); }; };
+    const deaf = ownerSilent(null), deafOut = { ok: false, out: `${UNANSWERED}${JSON.stringify(deaf.unanswered)}\n${deaf.message}\n` };
+    const busyOut = { ok: false, out: 'refused: Figma busy: refused at x\nunanswered: ["x (no answer: Figma busy)"]\n' }, failOut = { ok: false, out: 'it broke\n' };
+    // Figma not answering (neither the read nor the read of where the file stood): three in a row stop the run, no retry
+    // pass after (a frozen Figma cost some 140 s a component, unstopped)
+    said = go({ run: nth([deafOut, deafOut, deafOut, deafOut]) }); const stopped = process.exitCode; process.exitCode = 0;
+    ok('draw: three refusals in a row where Figma was not answering stop the run, with no retry pass',
+      said.includes('Figma not answering three times in a row: stopped') && runs().length === 3 && stopped === 1, { said, runs: runs() });
+    said = go({ run: nth([deafOut, deafOut, busyOut, deafOut, null, null, null, null]) }); process.exitCode = 0;
+    ok('…a refusal with Figma answering ends the run of them', !said.some((l) => /three times in a row/.test(l)), said);
+    // the retry pass stops at its first: Figma not answering then is not answering still
+    said = go({ run: nth([deafOut, deafOut, null, null, deafOut, null]) }); process.exitCode = 0;
+    ok("draw: the retry pass stops at its first refusal where Figma was not answering, the rest not drawn again",
+      said.includes('Figma not answering: the retry pass stopped') && runs().length === 5, { said, runs: runs() });
+    // a refusal is no failure of the component's: it ends a run of failures, so failure, refusal, two failures go on
+    said = go({ run: nth([failOut, busyOut, failOut, failOut]) }); process.exitCode = 0;
+    ok('draw: a refusal for silence ends a run of failures, so three failures with one between are not three in a row',
+      !said.includes('three failures in a row: stopped') && runs().length >= 4, said);
+    // a read that outran its time with Figma answering at once (busyRead's `outran`): not read back, a failure, never busy
+    const slow = await busyRead(async (code) => { if (code.includes('to-figma-step')) return ['', 0, '']; throw new Error('plugin_timeout'); }, "the snapshot's walk of the drawn set")('w', 120000).then(() => null, (x) => x);
+    const slowRun = (args) => (args.includes('--verify') && args[args.indexOf('--folder') + 1] === 'tag' ? (calls.push(args), { ok: false, out: `${slow.message}\n` }) : fake(args));
+    said = go({ run: slowRun }); process.exitCode = 0;
+    ok('draw: a --verify read that outran its time is not read back, its cause said, drawn once, never Figma busy',
+      said.includes(`tag: not read back — ${slow.message}`) && runs().filter((f) => f === 'tag').length === 1 && !said.some((l) => /^tag: Figma busy/.test(l)), said); }
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true });
 }

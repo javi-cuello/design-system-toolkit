@@ -2052,19 +2052,28 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       o.waited === 60000 && !o.drawn && e && /^refused: Figma busy: refused at the scratch file's owner, before the drawing; nothing was changed\. Where it stopped: at its first read of the file, before any step of its own\.$/.test(e.message)
       && JSON.stringify(e.unanswered) === JSON.stringify(["the scratch file's owner, before the drawing (no answer: Figma busy)"]) && o.sent.at(-1) === HEARD, e && e.message);
     const held = await refusal(drawRun(file({ ownerAnswers: false, heard: () => ['06:00:00 variant 3 of 840', Date.now() - 5000, '123'] }).exec, contract, {}, { into: 'F', project: 'one' }));
-    ok("…a file another drawing still holds is said, with that drawing's last step", /Where it stopped: at its first read of the file, before any step of its own; the file was held by another drawing, last at 06:00:00 variant 3 of 840 \(5 s before\)\.$/.test(held), held);
+    // (in the words eval.mjs waits out, `still running in this file`, as it waits out the drawing's own refusal)
+    ok("…a file another drawing still holds is said, with that drawing's last step, in the words the runner waits out", /Where it stopped: at its first read of the file, before any step of its own; another drawing is still running in this file, last at 06:00:00 variant 3 of 840 \(5 s before\)\.$/.test(held), held);
     const deaf = await refusal(drawRun(file({ ownerAnswers: false, heard: () => { throw new Error('plugin_timeout'); } }).exec, contract, {}, { into: 'F', project: 'one' }));
-    ok('…and a read back left unanswered too is said so, never a step guessed', /before any step of its own; Figma left the read of where the file stood unanswered too\.$/.test(deaf), deaf);
+    ok('…and a read back left unanswered too is said so, Figma not answering, never a step guessed', /before any step of its own; Figma not answering: the read of where the file stood went unanswered too\.$/.test(deaf), deaf);
     const other = await refusal(drawRun(async () => { throw new Error('the bridge refused the code'); }, contract, {}, { into: 'F', project: 'one' }));
     ok('…a failure that is no silence is thrown as it was', other === 'the bridge refused the code', other); }
   // --verify's reads (the drawing read back, its set found, its walk), left unanswered: Figma busy, which read said, the
   // row handed on for eval.mjs to draw it again; never a bare plugin_timeout
+  // (where the file stands read once after a timeout, bounded: unanswered too, or a drawing holding it, Figma busy; answered
+  // with the file free, the read itself outran its time, said as that, a failure, never busy on every run)
   { const { busyRead } = await import('./to-figma.mjs');
-    let asked = null;
-    const silent = await busyRead(async (code, ms) => { asked = [code, ms]; throw new Error('plugin_timeout: The code may still be running in Figma'); }, "the snapshot's walk of the drawn set")('walk', 120000).then(() => null, (x) => x);
-    ok("busyRead: a --verify read left unanswered is refused as Figma busy, naming the read, its row handed on",
-      JSON.stringify(asked) === '["walk",120000]' && silent && silent.message === "refused: Figma busy: refused at the snapshot's walk of the drawn set, reading the drawing back; nothing was changed. Where it stopped: the snapshot's walk of the drawn set, unanswered in 120 s."
-      && JSON.stringify(silent.unanswered) === JSON.stringify(["the snapshot's walk of the drawn set (no answer: Figma busy)"]), silent && silent.message);
+    const asked = [], timeout = () => { throw new Error('plugin_timeout: The code may still be running in Figma'); };
+    const silent = await busyRead(async (code, ms) => { asked.push([code, ms]); timeout(); }, "the snapshot's walk of the drawn set")('walk', 120000).then(() => null, (x) => x);
+    ok("busyRead: a --verify read left unanswered, and where the file stands too, is refused as Figma busy, not answering, naming the read, its row handed on",
+      JSON.stringify(asked) === JSON.stringify([['walk', 120000], [HEARD, 10000]]) && silent && silent.message === "refused: Figma busy: refused at the snapshot's walk of the drawn set, reading the drawing back; nothing was changed. Where it stopped: the snapshot's walk of the drawn set, unanswered in 120 s; Figma not answering: the read of where the file stood went unanswered too."
+      && JSON.stringify(silent.unanswered) === JSON.stringify(["the snapshot's walk of the drawn set (no answer: Figma busy)"]) && !silent.outran, silent && silent.message);
+    const held = await busyRead(async (code) => { if (code === HEARD) return ['06:00:00 variant 3 of 840', 1000, '123']; timeout(); }, 'the drawn set, found on its page', () => 6000)('find', 60000).then(() => null, (x) => x);
+    ok('…a drawing holding the file is Figma busy too, that drawing named with its last step',
+      held && held.unanswered && /unanswered in 60 s; another drawing is still running in this file, last at 06:00:00 variant 3 of 840 \(5 s before\)\.$/.test(held.message), held && held.message);
+    const slow = await busyRead(async (code) => { if (code === HEARD) return ['05:00:00 done', 1000, '']; timeout(); }, "the snapshot's walk of the drawn set")('walk', 120000).then(() => null, (x) => x);
+    ok('…Figma answering at once with the file free: the read outran its time, said as that, no row, never busy',
+      slow && slow.outran && !slow.unanswered && slow.message === "the snapshot's walk of the drawn set outran its 120 s: Figma answered a read at once after it, with no drawing holding the file, so the read is too slow for its time, not Figma busy", slow && slow.message);
     const other = await busyRead(async () => { throw new Error('the bridge refused the code'); }, 'x')('c', 1000).then(() => null, (x) => x);
     ok('…any other failure thrown as it was, with no row', other && other.message === 'the bridge refused the code' && !other.unanswered, other && other.message);
     ok('…and an answer handed back as it came', (await busyRead(async () => 7, 'x')('c', 1000)) === 7); }
