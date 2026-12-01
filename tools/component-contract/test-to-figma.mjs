@@ -2020,14 +2020,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
 {
   const { HEARD, stalledAt } = await import('./to-figma.mjs');
   // (`heard`: where the drawing says it is, as HEARD reads it, the keep-alive's question)
-  const file = ({ owner = null, draw = () => ({ set: 'S1', missing: [] }), heard = () => ['', 0] } = {}) => {
-    const f = { owner, sent: [], drawn: null, released: null };
-    f.exec = async (code) => {
+  const file = ({ owner = null, draw = () => ({ set: 'S1', missing: [] }), heard = () => ['', 0], ownerAnswers = true } = {}) => {
+    const f = { owner, sent: [], drawn: null, released: null, waited: null };
+    f.exec = async (code, timeout) => {
       f.sent.push(code);
       if (code.startsWith('figma.skipInvisibleInstanceChildren = false;')) { f.drawn = code; return draw(); }
       if (code === HEARD) return heard();
       const back = /=== '(\d+)'\) figma\.root\.setPluginData\('to-figma-running', ''\)/.exec(code);
       if (back) { f.released = back[1]; return code.endsWith(HEARD) ? heard() : 1; }
+      if (code.includes("getPluginData('round-trip-project')") && !ownerAnswers) { f.waited = timeout; throw new Error('plugin_timeout: The code may still be running in Figma and its writes may still land: read what it changed before running it again.'); }
       if (code.includes("getPluginData('round-trip-project')")) { const was = f.owner; if (!was && code.includes('setPluginData')) f.owner = /setPluginData\('round-trip-project', "([^"]*)"\)/.exec(code)[1]; return was; }
       throw new Error(`unexpected code: ${code.slice(0, 80)}`);
     };
@@ -2042,6 +2043,20 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('drawRun: the code it runs is runCode\'s, the one drawingKey hashes (with the run\'s token)', !!token && a.drawn === runCode(contract, {}, { own: true, token, axisOrder: ['Feedback'] })); }
   const b = file({ owner: 'two' });
   ok("drawRun: another project's file is refused, nothing drawn", /^refused: F is two's scratch file/.test(await refusal(drawRun(b.exec, contract, {}, { into: 'F', project: 'one' }))) && !b.drawn && b.owner === 'two');
+  // the drawing's first read, the file's owner, left unanswered (an 840-variant drawing's readback left Figma busy past
+  // its thirty seconds, and the next component failed with no step named): a minute, as any read of the file's own, then
+  // refused as Figma busy with the row eval.mjs draws again after the rest, and where the file stood read back, bounded
+  { const o = file({ ownerAnswers: false, heard: () => ['05:16:37 the instances of X, 21 to 24 of 24', Date.now() - 4000, ''] });
+    const e = await drawRun(o.exec, contract, {}, { into: 'F', project: 'one' }).then(() => null, (x) => x);
+    ok('drawRun: an owner read left unanswered waits a minute, then is refused as Figma busy, nothing drawn, its row handed on',
+      o.waited === 60000 && !o.drawn && e && /^refused: Figma busy: refused at the scratch file's owner, before the drawing; nothing was changed\. Where it stopped: at its first read of the file, before any step of its own\.$/.test(e.message)
+      && JSON.stringify(e.unanswered) === JSON.stringify(["the scratch file's owner, before the drawing (no answer: Figma busy)"]) && o.sent.at(-1) === HEARD, e && e.message);
+    const held = await refusal(drawRun(file({ ownerAnswers: false, heard: () => ['06:00:00 variant 3 of 840', Date.now() - 5000, '123'] }).exec, contract, {}, { into: 'F', project: 'one' }));
+    ok("…a file another drawing still holds is said, with that drawing's last step", /Where it stopped: at its first read of the file, before any step of its own; the file was held by another drawing, last at 06:00:00 variant 3 of 840 \(5 s before\)\.$/.test(held), held);
+    const deaf = await refusal(drawRun(file({ ownerAnswers: false, heard: () => { throw new Error('plugin_timeout'); } }).exec, contract, {}, { into: 'F', project: 'one' }));
+    ok('…and a read back left unanswered too is said so, never a step guessed', /before any step of its own; Figma left the read of where the file stood unanswered too\.$/.test(deaf), deaf);
+    const other = await refusal(drawRun(async () => { throw new Error('the bridge refused the code'); }, contract, {}, { into: 'F', project: 'one' }));
+    ok('…a failure that is no silence is thrown as it was', other === 'the bridge refused the code', other); }
   const c = file();
   await drawRun(c.exec, contract, {}, { into: 'F' });
   const d = file({ owner: 'one' });

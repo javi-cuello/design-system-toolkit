@@ -3048,10 +3048,28 @@ export function stalledAt(heard, startedAt, silentMs, now = Date.now(), token = 
   if (!what || !beat || beat < startedAt) return `Where it stopped: it said no step of its own, so before its first (the file's pages loaded, the claim checked)${busy}.`;
   return `Where it stopped: ${what} (its last step, said ${Math.round((now - beat) / 1000)} s before it was given up on)${busy}.`;
 }
+/* The drawing's first read, the file's owner, left unanswered: refused as Figma busy, nothing changed, with the row
+   eval.mjs draws again after the rest, and where it stopped said: before its first step, and what the file held when read
+   once more (`heard`, HEARD's answer, null where that went unanswered too): a drawing still holding it is named with
+   its last step, a step no run holds being a finished run's. */
+export function ownerSilent(heard, now = Date.now()) {
+  const what = "the scratch file's owner, before the drawing";
+  const [step, beat, running] = Array.isArray(heard) ? heard : [];
+  const held = !Array.isArray(heard) ? "; Figma left the read of where the file stood unanswered too"
+    : running ? `; the file was held by another drawing, last at ${step || 'no step'} (${Math.round((now - (beat || +running)) / 1000)} s before)` : '';
+  return Object.assign(new Error(`refused: Figma busy: refused at ${what}; nothing was changed. Where it stopped: at its first read of the file, before any step of its own${held}.`), { unanswered: [`${what} (no answer: Figma busy)`] });
+}
 export async function drawRun(exec, contract, keys, { into = 'the file', project = null, own = false, patch = null, axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, arrangement = null } = {}) {
   const p = plan(contract, { axisOrder });
   if (!patch) {
-    const owner = await exec(project ? `const p = figma.root.getPluginData('round-trip-project'); if (!p) figma.root.setPluginData('round-trip-project', ${JSON.stringify(project)}); return p || null;` : "return figma.root.getPluginData('round-trip-project') || null;", 30000);
+    // the file's owner, the drawing's first read of the file's own: a minute, as any such read (RUNTIME's `local`), its
+    // silence Figma busy, refused with nothing changed and the row eval.mjs draws again after the rest, where the file
+    // stands read once more, bounded (ownerSilent). Thirty seconds with no step named failed the component drawn after
+    // an 840-variant one, Figma still busy for 35 s after that drawing's readback (2026-12-01)
+    const owner = await exec(project ? `const p = figma.root.getPluginData('round-trip-project'); if (!p) figma.root.setPluginData('round-trip-project', ${JSON.stringify(project)}); return p || null;` : "return figma.root.getPluginData('round-trip-project') || null;", 60000).catch(async (e) => {
+      if (!/timed out|plugin_timeout/i.test(e.message)) throw e;
+      throw ownerSilent(await exec(HEARD, 10000).catch(() => null));
+    });
     if (owner && owner !== project) throw new Error(`refused: ${into} is ${owner}'s scratch file; draw ${project || p.name} into a file of its own (a private component is placed from the file's own page by name, so two projects in one file mix their parts)`);
   }
   const t0 = Date.now();
