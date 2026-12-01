@@ -1,4 +1,5 @@
-/* What a library's stored file holds that Figma itself will not draw again (eval.mjs's library tier, `stored-*` gaps).
+/* What a library's stored file holds that no drawing from its contract gives (eval.mjs's library tier, `stored-*`
+   gaps): what Figma itself will not draw again, and what draws nothing that a contract could say.
    Each predicate reads the library's stored spec (snapshot `figma.json`) and its contract alone, and holds only where a
    probed Figma fact says no drawing through the plugin API can give the library's value, and the drawing gave the
    value Figma gives instead. A row it excuses is counted apart, beside the count, never in it (eval.mjs LIBRARY). */
@@ -9,6 +10,7 @@ const { resolve, layerPaths, variantKey } = createRequire(import.meta.url)('../s
 export const STORED_GAPS = {
   'stored-below-padding': 'an empty auto layout frame fixed on an axis smaller than its padding, which Figma draws at its padding\'s size whatever the order (figma-fact:fixed-size-clamped-to-padding): the library\'s stored size, not one a drawing can give',
   'stored-line-room': 'room of at most a 1 px stroke that a hugging frame including strokes in layout keeps for its unturned centre-stroked lines, which no frame drawn through the plugin API gives (figma-fact:line-stroke-room-not-drawable): the library\'s stored layout',
+  'stored-unstroked-dash': 'a dash pattern stored on a layer with no stroke: it draws nothing, so the contract, which says what a layer draws, holds none and the drawing sets none (the user\'s ruling, 2026-11-26: what Figma allows and no code can express is counted apart)',
   'stored-slot-link': 'a text inside a slot linked to a text property, which Figma refuses on a slot\'s sublayer and drops on a move into one (figma-fact:slot-sublayer-refuses-links, figma-fact:slot-property-on-frame-drops-links), so the drawing holds the property\'s default words',
 };
 
@@ -44,6 +46,8 @@ export function storedGap(spec, contract) {
       // (a frame including strokes, every layer of it a centre-stroked line along the other axis: drawn with no room)
       if (field === 'h' && lineRoom(n) && row.drawn === 0 && row.library > 0 && row.library <= ROOM) return 'stored-line-room';
     }
+    // (a dash on a layer stroking nothing, drawn without it)
+    if (p && field === 'dashed' && row.drawn === null && Array.isArray(p.node.dashed) && !(p.node.strokes || []).length) return 'stored-unstroked-dash';
     if (p && field === 'y' && p.node.type === 'LINE' && p.node.strokeAlign === 'CENTER') {
       const parent = p.up.at(-1);
       if (parent && lineRoom(parent) && !(Array.isArray(parent.pad) && parent.pad[0]) && row.drawn === 0 && row.library > 0 && row.library <= ROOM) return 'stored-line-room';

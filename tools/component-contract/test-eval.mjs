@@ -1771,6 +1771,9 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('stored-slot-link: a text a property sets, inside a slot, drawn with its default words, is the library\'s; outside a slot, or with other words, ours',
     sg('s/t.content', { library: '{title}', drawn: 'Title' }) === 'stored-slot-link' && sg('u.content', { library: '{title}', drawn: 'Title' }) === null && sg('s/t.content', { library: 'Title', drawn: 'Other' }) === null
     && sg('s/t.content', { library: '{title}', drawn: 'Other words' }) === null);
+  const dash = storedGap(spec([{ name: 'Bg', type: 'RECTANGLE', dashed: [1, 2], fills: ['c'] }, { name: 'Edge', type: 'RECTANGLE', dashed: [1, 2], strokes: ['c'] }]), { anatomy: {} });
+  ok('stored-unstroked-dash: a dash on a layer with no stroke, drawn without it, is the library\'s; on a stroked layer, ours',
+    dash('State=A/Bg.dashed', { library: [1, 2], drawn: null }) === 'stored-unstroked-dash' && dash('State=A/Edge.dashed', { library: [1, 2], drawn: null }) === null);
   ok('a reading with no stored spec excuses nothing', storedGap(null, c)('label.height', { library: 8, drawn: 20 }) === null);
 }
 ok('every gap id is met by a fixture', Object.keys(GAPS).every((g) => seenGaps.has(g)), [...Object.keys(GAPS)].filter((g) => !seenGaps.has(g)));
