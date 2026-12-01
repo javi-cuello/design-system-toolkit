@@ -365,7 +365,8 @@ export function fontNames(buf) {
    traced to the served @font-face rules (grouping rules and imported sheets included) of the node's stack whose file
    (`faces.files`, or a data: source, by fontNames) is that font, a variable one by its PostScript name and the axis
    values Chrome appends (`<name>_wght…`, seen in Chrome on macOS 2026-11-29), or at a named instance with no PostScript
-   name of its own, its subfamily with spaces as hyphens (`<name>_Semi-Bold`, probed 2026-12-01), and their weight, style and stretch held
+   name of its own, its subfamily with spaces as hyphens (`<name>_Semi-Bold`, macOS; Linux gives `<name>` alone,
+   2026-12-01), and their weight, style and stretch held
    to the text's: its element's, and each a ::first-line or ::first-letter of it or an ancestor sets otherwise. None
    of them fitting is a face the browser made up; some fitting and some not, none traced, or a file of no known names
    beside another, is refused as not known. A stack that starts with a generic family is named. Not seen: a served face
@@ -451,7 +452,8 @@ export async function facesMissing(tab, sel, faces) {
   const fits = (r, cs) => { const [lo, hi] = span(r.weight, (x) => (x === 'normal' ? 400 : x === 'bold' ? 700 : +x)), [a, b] = span(r.stretch, pct), w = +cs['font-weight'], st = pct(cs['font-stretch']); return w >= lo && w <= hi && slants(r.style, cs['font-style']) && st >= a && st <= b; };
   // (a file's PostScript name as Chrome gives it, a variable one's with the axis values it was drawn at after a `_`, or
   // at a named instance with no PostScript name of its own, that instance's subfamily, fontNames; spaces as hyphens is
-  // probed, other punctuation and Linux's FreeType are not, and a name unmatched is refused as not known, never passed)
+  // probed on macOS, where Chrome names it so; on Linux it gives the face's own PostScript name, matched plainly (CI,
+  // 2026-12-01); other punctuation is not probed, and a name unmatched is refused as not known, never passed)
   const drawnAt = (n, rest) => n.axes.some((t) => rest.startsWith(t)) || [...n.instances].some((x) => rest === x.trim().replace(/\s+/g, '-'));
   const is = (f, n) => (f.postScriptName ? [...n.ps].some((p) => f.postScriptName === p || (f.postScriptName.startsWith(`${p}_`) && drawnAt(n, f.postScriptName.slice(p.length + 1)))) : n.family.has(f.familyName));
   // (a font in a style: null where no served face of the stack is that font, else whether one fits and why not)

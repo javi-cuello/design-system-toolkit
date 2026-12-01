@@ -198,7 +198,10 @@ else {
     // PostScript name, `_`, and the instance's subfamily with hyphens, as Inter 3 at 600 is Inter_Semi-Bold, 2026-12-01)
     m = await draw('<span style="font-weight:600;font-family:\'Synthetic Inst\'">ab</span>');
     { const named = (await fontsOf('#stage span')).map((f) => f.postScriptName);
-      ok('a variable face drawn at a named instance with no PostScript name of its own is the served face, Chrome naming it by the instance\'s subfamily', m.length === 0 && named.includes('SyntheticInst-400_Semi-Bold'), JSON.stringify([m, named])); }
+      // (macOS names it by the instance's subfamily; Linux by the face's own PostScript name, seen in the toolkit's CI
+      // 2026-12-01: either is the served face)
+      const want = process.platform === 'darwin' ? 'SyntheticInst-400_Semi-Bold' : 'SyntheticInst-400';
+      ok(`a variable face drawn at a named instance with no PostScript name of its own is the served face, Chrome naming it ${want}`, m.length === 0 && named.includes(want), JSON.stringify([m, named])); }
     m = await draw('<span style="font-family:\'Synthetic Subset\'">é</span>');
     ok('an accented letter a subset face cannot draw is named with the machine\'s face that drew it', said(m, /^.+: not a face the project serves, drew \d+ glyphs? in span "e\u0301", asked for /), JSON.stringify(m));
     m = await draw('<span style="font-family:\'Synthetic Wide\'">a❤️</span>');
