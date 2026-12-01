@@ -203,6 +203,8 @@ try {
   ok('…one with a placeholder why, or naming no component, excuses nothing and is said', refused.length === 2 && /p\/box: <why> \(no why/.test(refused.join('\n')) && /lose their stroke \(name each/.test(refused.join('\n')), refused);
   const held = shapeExcuses(g, baseOf(g, ['main']), (lib) => (lib === 'p' ? ['chip'] : []));
   ok('…and one naming a held-out component excuses nothing and is said: it is measured, never fixed by name', !held.excused.has('p/rule') && !held.excused.has('p/chip') && /p\/chip: held-out components are measured, never fixed by name/.test(held.refused.join('\n')), held.refused);
+  const unread = shapeExcuses(g, baseOf(g, ['main']), () => { throw new Error('does not parse'); });
+  ok('…and where a library\'s held-out set cannot be read, its trailer is refused, never taken as excusing', !unread.excused.size && /held-out set unreadable: does not parse/.test(unread.refused.join('\n')), unread.refused);
   fs.rmSync(g, { recursive: true, force: true });
 }
 

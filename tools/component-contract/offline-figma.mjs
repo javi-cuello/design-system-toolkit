@@ -514,7 +514,7 @@ const sameKey = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSO
    with no component named, or a why that is empty or a placeholder, excuses nothing and is said. */
 const PLACEHOLDER = /^(<.*>|\.+|-+|why|todo|tbd|tk|fixme|xxx|placeholder|n\/?a|none|see above|\?+)$/i;
 export function shapeExcuses(repo, base, heldOutOf = () => []) {
-  const excused = new Map(), refused = [];
+  const excused = new Map(), refused = [], sets = new Map();
   let out = '';
   try { out = git(repo, 'log', '--format=%(trailers:key=Figma-shape,valueonly,unfold)%x00', `${base}..HEAD`); } catch { /* none */ }
   for (const v of out.split(/[\0\n]/).map((x) => x.trim()).filter(Boolean)) {
@@ -524,7 +524,11 @@ export function shapeExcuses(repo, base, heldOutOf = () => []) {
     if (!names.length || !names.every((x) => /^[^/\s]+\/[^/\s]+$/.test(x))) { refused.push(`Figma-shape: ${v} (name each as <library>/<component>, then a colon and why)`); continue; }
     if (!why || why.length < 4 || PLACEHOLDER.test(why)) { refused.push(`Figma-shape: ${v} (no why: say why the shape moves)`); continue; }
     // (a held-out component is measured, never fixed by name: panel.mjs readHeldOut)
-    const held = names.filter((x) => { const [lib, c] = x.split('/'); try { return (heldOutOf(lib) || []).includes(c); } catch { return false; } });
+    // (each library's set read once; one that cannot be read refuses its trailer, never excuses a name it may hold)
+    const setOf = (lib) => { if (!sets.has(lib)) { try { sets.set(lib, heldOutOf(lib) || []); } catch (e) { sets.set(lib, e); } } return sets.get(lib); };
+    const unread = names.map((x) => x.split('/')[0]).find((lib) => setOf(lib) instanceof Error);
+    if (unread) { refused.push(`Figma-shape: ${v} (${unread}'s held-out set unreadable: ${setOf(unread).message})`); continue; }
+    const held = names.filter((x) => { const [lib, c] = x.split('/'); return setOf(lib).includes(c); });
     if (held.length) { refused.push(`Figma-shape: ${v} (${held.join(', ')}: held-out components are measured, never fixed by name)`); continue; }
     for (const n of names) excused.set(n, why);
   }

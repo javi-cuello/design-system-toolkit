@@ -753,10 +753,13 @@ export async function staleTokens(repo) {
    field left out is not checked. */
 // The names a run was given that the library lacks: one a panel lists is said (a panel shrinks out loud), one typed
 // refuses the run. Pure, for its test.
-export function unknownNames(names, folders, panel = []) {
+export function unknownNames(names, folders, panel = [], held = []) {
   const have = new Set(folders), missing = names.filter((x) => !have.has(x));
-  return { said: missing.filter((c) => panel.includes(c)).map((c) => `panel: ${c} is not in the library now`), refused: missing.filter((c) => !panel.includes(c)) };
+  return { said: missing.filter((c) => panel.includes(c) || held.includes(c)).map((c) => `${panel.includes(c) ? 'panel' : 'held-out'}: ${c} is not in the library now`), refused: missing.filter((c) => !panel.includes(c) && !held.includes(c)) };
 }
+/* What a report or an accept measures: the panel's names where one is given, else the whole library less its held-out
+   set (never accepted, so never gated on), [] (every component) where there is none. */
+export const reportScope = (panelNames, folders, held = []) => (panelNames ? panelNames : held.length ? folders.filter((c) => !held.includes(c)) : []);
 
 /* The snapshot walk's VERSION, the reader of every Figma reading; undefined with no walk. */
 const walkVersion = () => { try { return (fs.readFileSync(path.join(HERE, '..', '..', 'plugins', 'design-system-snapshot', 'code.js'), 'utf8').match(/const VERSION = '([^']+)'/) || [])[1]; } catch { return undefined; } };
@@ -1915,6 +1918,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const lose = []; for (let x; (x = opt('--lose')) != null;) lose.push(...x.split(',').map((c) => c.trim()).filter(Boolean));
   // the comparer proven beside the headline (mutate.mjs): a sample's known changes, each leg's share caught
   if (heldOut && (accept || check)) { console.error('the held-out set is reported, never accepted or checked: run --accept or --check without --held-out'); process.exit(2); }
+  if (heldOut && !(into && panel)) { console.error('--held-out is a draw\'s, beside --panel (--draw <scratch> --panel --held-out): its readings are reported on their own line there, never in a report or an accept'); process.exit(2); }
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
   if (round && !showDiff) { console.error('--round is the diff step\'s (eval.mjs --projects passes it): give it with --diff'); process.exit(2); }
@@ -1952,12 +1956,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     argv.push(...p.filter((c) => !argv.includes(c)));
   }
   // (a library with no held-out set draws its panel alone, and says so: drawAll passes --held-out to every library)
-  const held = heldOut ? readHeldOut(where.projectDir) : null;
-  if (heldOut && !held) console.log(`${label}: no held-out set (${heldOutFile(where.projectDir)}): the panel alone; make one with --make-held-out 10`);
+  // (one that does not read is said and the panel drawn alone: a held-out file never stops the panel's draw)
+  let held = null;
+  if (heldOut) { try { held = readHeldOut(where.projectDir); } catch (e) { console.log(`${label}: held-out set refused (${e.message}): the panel alone`); } }
+  if (heldOut && !held && fs.existsSync(heldOutFile(where.projectDir)) === false) console.log(`${label}: no held-out set (${heldOutFile(where.projectDir)}): the panel alone; make one with --make-held-out 10`);
   if (held) argv.push(...held.filter((c) => !argv.includes(c)));
   // a panel shrinks only out loud; a name typed that the library has not refuses, since a run that matched nothing
   // drew and measured nothing and still ended 0 (2026-11-23: thirty names passed as one word)
-  { const { said, refused } = unknownNames(argv, contracts(where).map(({ folder }) => folder), [...(panel ? readPanel(where.projectDir) : []), ...(held || [])]);
+  { const { said, refused } = unknownNames(argv, contracts(where).map(({ folder }) => folder), panel ? readPanel(where.projectDir) : [], held || []);
     for (const line of said) console.log(line);
     if (refused.length) { console.error(`no such component: ${refused.join(', ')} (one folder name per argument)`); process.exit(2); } }
   // the official contracts as today's derive.cjs writes them: one written by an older derive (a change to it since, the
@@ -1986,7 +1992,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (into) {
     draw(where, label, into, argv, { keepUnchanged });
     // the leg's count as the run leaves it, a ledger line with the toolkit's commit (figmaRoundLines), so a fall between two
-    // draws is bisected by commit; measured on the Figma leg's own inputs alone (figmaInputs)
+    // draws is bisected by commit; measured on the Figma leg's own inputs alone, as the report reads them (figmaToday)
     try {
       // (the held-out set measured apart: its own line, `set: held-out`, its counts alone, no component named in it)
       const own = held ? argv.filter((c) => !held.includes(c)) : argv, apart = held ? argv.filter((c) => held.includes(c)) : [];
@@ -2004,11 +2010,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (self) { await readSelf(where, label, argv, false, opts); process.exit(); }
   if (second) { await readSelf(where, label, argv, true, opts); process.exit(); }
   // what a self reading is read from today, so one read from other inputs or under another Chrome is said stale
-  const today = await todayOf(label, where, panel ? argv : []);
+  // (a report or accept of the whole library leaves its held-out set out, said: those readings are watched on the draw's
+  // line of their own, never accepted nor gated on)
+  let heldAll = []; try { heldAll = readHeldOut(where.projectDir) || []; } catch (e) { console.log(`${label}: held-out set unreadable (${e.message}): none left out`); }
+  const scope = reportScope(panel ? argv : null, contracts(where).map(({ folder }) => folder), heldAll);
+  if (!panel && heldAll.length) console.log(`${label}: the held-out set's ${heldAll.length} left out of this report`);
+  const today = await todayOf(label, where, scope);
   // (the build a compared library's code is read from, pinned on disk: a reading of another is stale)
   { const host = ((libraryOf(label).lib || {}).code || {}).parity?.host;
     if (host && host.dir) { const { tag, index } = (await import('../parity/project.mjs')).pinnedBuild(host, where.doc); today.built = { tag, index }; } }
-  const m = measure(where, panel ? argv : [], today);
+  const m = measure(where, scope, today);
   report(label, m, fields, byCause);
   // (a round of --projects: one ledger line per leg, measured as the report above measures it)
   if (round) { const lines = roundLines(label, m, { commit: toolkitCommit(), date: new Date().toISOString(), unchecked: uncheckedLegs(today) }); fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: ${lines.length} line(s) appended to ${roundsFile(where.projectDir)}`); }
@@ -2036,7 +2047,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // panel's accept replaces its own components' counts and keeps every other's; one gone from the library leaves
     // (acceptOutcome)
     const was = readJson(file);
-    const out = acceptOutcome(was, readJson(causesFile), now, causesOf(m.legs), m.legs, { only: panel ? argv : null, lose, acceptStale, store: contracts(where).map(({ folder }) => folder) });
+    const out = acceptOutcome(was, readJson(causesFile), now, causesOf(m.legs), m.legs, { only: panel ? argv : heldAll.length ? scope : null, lose, acceptStale, store: contracts(where).map(({ folder }) => folder) });
     if (out.refused) { console.error(`refused: ${out.refused}`); process.exit(2); }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(out.counts, null, 2) + '\n');
