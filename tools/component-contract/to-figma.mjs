@@ -1531,8 +1531,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // read it as an override (set there by hand), and one left unset reads back as no override, so as the part gone
   // a layer's colour style, as the library paints it: set once the layer is painted (the style's paints are the colour
   // already drawn), all at once at the end with the text styles; one whose key was not found is said, not dropped
+  // (a layer that already carries the style, as a placed instance's component gives it: nothing to set, and its colour
+  // never painted over it, which would strip the style; a time picker's Select menu, its style a variable-bound
+  // transparent the walk reads as its literal white)
+  const styledAs = (n, e) => { const key = e.fillStyle && K.fillStyles && K.fillStyles[e.fillStyle], st = key && fillStyles[key]; return !!st && 'fillStyleId' in n && n.fillStyleId === st.id; };
   const styleFill = (n, e, paint) => {
-    if (!e.fillStyle || !('fillStyleId' in n)) return;
+    if (!e.fillStyle || !('fillStyleId' in n) || styledAs(n, e)) return;
     // (an instance that clears its component's colour style: detached, with the others at the end)
     { const c = clearedLook(n, { fillStyle: e.fillStyle }, P.cleared); if (c.detach) toFill.push([n, { id: '' }, 'clearing a colour style']); if (c.handled.fill) return; }
     const rec = K.fillStyleColours && K.fillStyleColours[e.fillStyle];
@@ -1904,7 +1908,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (P.fromCode && e.kind === 'instance' && typeof e.background === 'string' && e.background !== P.cleared && n.type === 'INSTANCE' && !(Array.isArray(n.fills) && n.fills.some((f) => f.visible !== false && (f.opacity ?? 1) > 0))) recolour(n, await solid(e.background));
       // a Figma contract's placed instance: its own fill, stroke, corners, shadow and clipping, where the design overrides
       // them (derive keeps on an instance only what differs from its component: ownStyling)
-      if (!P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') { await paintIf(n, 'fills', e.background); styleFill(n, e, e.background); await lookOver(n, e); }
+      if (!P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') { if (!styledAs(n, e)) await paintIf(n, 'fills', e.background); styleFill(n, e, e.background); await lookOver(n, e); }
       else if (P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') clipOver(n, e);
       if (e.rotation) n.rotation = e.rotation;
       // a placed instance's own bounds (a dialog's modal at most 556 wide): a frame drawn here takes them with its layout
