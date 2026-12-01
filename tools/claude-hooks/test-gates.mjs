@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { planGate, stopGate, shellWrites, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, methodGaps, methodTerms } from './gates.mjs';
+import { planGate, stopGate, shellWrites, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, methodGaps, methodTerms, reviewedTrees, reviewHookGap } from './gates.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = fs.realpathSync(path.resolve(HERE, '../..'));
@@ -298,34 +298,84 @@ test('review gate: a turn with full-size edits since the last review is blocked;
   fixed.clean();
 });
 
-test('review rounds: a third review of one tree is refused until its prompt names the root cause the findings share', () => {
-  const W = (t) => path.join(TOOLKIT, '.claude/worktrees', t);
-  const on = (t, id, extra = '') => withId(review({ prompt: `Review the diff in ${W(t)}${extra}` }), id);
-  const third = (t, extra = '') => ({ id: `next-${t}`, name: 'Agent', input: { description: 'Review the fix', subagent_type: 'Explore', prompt: `Review the diff in ${W(t)}${extra}` } });
+test('review rounds: the review that opens a tree\'s third round is refused until its prompt names the root cause the findings share', () => {
+  // two repos of their own, each with worktree folders, so a tree is one that exists
+  const mk = (name) => {
+    const r = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name)));
+    spawnSync('git', ['init', '-q', r]); spawnSync('git', ['-C', r, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x']);
+    for (const t of ['w1', 'w2', 'w3']) fs.mkdirSync(path.join(r, '.claude/worktrees', t), { recursive: true });
+    return r;
+  };
+  const R = mk('rounds-a-'), R2 = mk('rounds-b-'), RS = [R, R2];
+  const W = (t, r = R) => path.join(r, '.claude/worktrees', t);
+  let clock = Date.now() - 3600 * 1000;
+  const at = (rec) => ({ ...rec, timestamp: new Date(clock += 1000).toISOString() });
+  const ed = (t, lines = 5, r = R) => at({ type: 'assistant', cwd: r, message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: path.join(W(t, r), 'a.mjs'), old_string: 'a', new_string: Array(lines).fill('b').join('\n') } }] } });
+  const rv = (id, prompt) => at(withId(review({ prompt }), id));
+  const on = (t, id, extra = '') => rv(id, `Review the diff in ${W(t)}${extra}`);
+  const next = (prompt, id = 'next') => ({ id, name: 'Agent', input: { description: 'Review the fix', subagent_type: 'Explore', prompt } });
   const ROOT = '\nRoot cause: both findings came from deriving the slot twice; the derive now has one owner.';
-  const s = session([user('fix it'), edit('.claude/worktrees/w1/a.mjs', 5), on('w1', 'r1'), edit('.claude/worktrees/w1/a.mjs', 5), on('w1', 'r2'), edit('.claude/worktrees/w1/a.mjs', 5)]);
-  assert.match(String(planGate(s.id, s.file, REPOS, third('w1'), TOOLKIT)), /^Third review of w1:[\s\S]*Root cause:/, 'two rounds, then a third without a root cause: refused');
-  assert.match(String(planGate(s.id, s.file, REPOS, third('w1', '\nRoot cause: tbd'), TOOLKIT)), /^Third review/, 'a placeholder is not a root cause');
-  assert.equal(planGate(s.id, s.file, REPOS, third('w1', ROOT), TOOLKIT), null, 'with its root cause named, the third review runs');
-  assert.equal(planGate(s.id, s.file, REPOS, { ...third('w1'), id: 'by-branch', input: { ...third('w1').input, prompt: 'Review branch worktree-w2' } }, TOOLKIT), null, 'another tree has its own rounds');
+  const gate = (s, prompt, cwd = R) => planGate(s.id, s.file, RS, next(prompt), cwd);
+
+  // three reviewers in parallel are one round; only a review after new edits opens the next
+  const par = session([user('fix it'), ed('w1'), on('w1', 'p1'), on('w1', 'p2'), on('w1', 'p3'), ed('w1')]);
+  assert.equal(gate(par, `Review ${W('w1')}`), null, 'three parallel reviewers, then edits: the next is round 2, not a fourth review');
+  par.clean();
+  const three = session([user('fix it'), ed('w1'), on('w1', 'p1'), on('w1', 'p2'), on('w1', 'p3'), ed('w1'), on('w1', 'q1'), on('w1', 'q2')]);
+  assert.equal(gate(three, `Review ${W('w1')}`), null, 'a parallel reviewer of round 2, with no edit since, joins it');
+  three.clean();
+  const s = session([user('fix it'), ed('w1'), on('w1', 'p1'), on('w1', 'p2'), on('w1', 'p3'), ed('w1'), on('w1', 'q1'), ed('w1')]);
+  assert.match(String(gate(s, `Review ${W('w1')}`)), /^Third review round of w1:[\s\S]*Root cause:/, 'two rounds, edits, then a third without a root cause: refused');
+  assert.match(String(gate(s, `Review ${W('w1')}\nRoot cause: tbd`)), /^Third review round/, 'a placeholder is not a root cause');
+  assert.equal(gate(s, `Review ${W('w1')}${ROOT}`), null, 'with its root cause named, the third round runs');
+  assert.equal(gate(s, `Review ${W('w2')}`), null, 'another tree has its own rounds');
+  assert.equal(gate(s, `Review ${W('w1', R2)}`), null, 'one name in another repo is another tree');
+  assert.match(String(gate(s, 'Review branch worktree-w1')), /^Third review round of w1:/, 'a tree named by its branch is the same tree');
   s.clean();
-  const two = session([user('fix it'), on('w1', 'a1'), on('w2', 'a2'), withId(review({ prompt: 'Review branch worktree-w1 and its fix' }), 'a3')]);
-  assert.match(String(planGate(two.id, two.file, REPOS, third('w1'), TOOLKIT)), /^Third review of w1:/, 'a tree named by its branch is the same tree');
-  assert.equal(planGate(two.id, two.file, REPOS, third('w2'), TOOLKIT), null, "reviews of different trees don't add up");
-  two.clean();
-  const unnamed = session([user('fix it'), edit('.claude/worktrees/w3/a.mjs', 5), withId(review(), 'u1'), edit('.claude/worktrees/w3/a.mjs', 5), withId(review(), 'u2'), edit('.claude/worktrees/w3/a.mjs', 5)]);
-  assert.match(String(planGate(unnamed.id, unnamed.file, REPOS, { id: 'u3', name: 'Agent', input: { description: 'Review it', subagent_type: 'Explore', prompt: 'Review this diff' } }, TOOLKIT)), /^Third review of w3:/, "a review naming no tree counts against the worktree its work is in");
-  unnamed.clean();
-  const main = session([user('fix it'), edit('a.mjs', 5), withId(review(), 'm1'), edit('a.mjs', 5), withId(review(), 'm2'), edit('a.mjs', 5)]);
-  assert.equal(planGate(main.id, main.file, REPOS, { id: 'm3', name: 'Agent', input: { description: 'Review it', subagent_type: 'Explore', prompt: 'Review this diff' } }, TOOLKIT), null, 'work in a main checkout is not counted');
+
+  // only trees that exist: an English word is no tree; a branch git lists is one wherever its folder is
+  spawnSync('git', ['-C', R, 'worktree', 'add', '-q', '-b', 'worktree-wb', path.join(R, 'wb')]);
+  const bare = { since: { files: {} }, treeEdited: {}, rounds: {} };
+  assert.deepEqual(reviewedTrees(bare, next('a worktree-isolated agent reviews it'), RS), [], 'a word is not a tree');
+  assert.deepEqual(reviewedTrees({ ...bare, treeEdited: { [W('w1')]: new Date().toISOString() } }, next('Review branch worktree-w1'), RS), [W('w1')], 'a branch whose folder is in two repos is the one edited since its last round');
+  assert.deepEqual(reviewedTrees(bare, next('Review branch worktree-wb'), RS), [path.join(R, 'wb')], 'a branch git worktree list shows');
+  assert.deepEqual(reviewedTrees(bare, next(`Review ${W('w9')}`), RS), [], 'a folder that is not there is no tree');
+
+  // several named: only those edited since their last round; one named for comparison is not counted
+  const cmp = session([user('fix it'), ed('w1'), on('w1', 'c1'), ed('w1'), on('w1', 'c2'), ed('w1')]);
+  assert.match(String(gate(cmp, `Review ${W('w1')}; compare with ${W('w2')}, which is not part of it`)), /^Third review round of w1:/, 'the edited tree is the one reviewed');
+  assert.equal(planGate(cmp.id, cmp.file, RS, next(`Review ${W('w2')} against ${W('w1')}${ROOT}`, 'cmp'), R), null);
+  fs.appendFileSync(cmp.file, JSON.stringify(at(withId(review({ prompt: `Review ${W('w2')} against ${W('w1')}${ROOT}` }), 'cmp'))) + '\n');
+  assert.deepEqual(Object.keys(advance(cmp.id, cmp.file, RS).rounds), [W('w1')], 'the tree named only for comparison has no round');
+  cmp.clean();
+
+  // none named: the worktrees its work is in, never a subagent's tree it never named
+  const since = { since: { files: { [path.join(W('w3'), 'a.mjs')]: 5 } }, treeEdited: {}, rounds: {} };
+  assert.deepEqual(reviewedTrees(since, next('Review this diff'), RS), [W('w3')], "a review naming no tree counts against its work's worktree");
+  assert.deepEqual(reviewedTrees({ ...since, agentTrees: [W('w3')] }, next('Review this diff'), RS), [], "but not against a subagent's tree");
+  const edMain = () => at({ type: 'assistant', cwd: R, message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: path.join(R, 'a.mjs'), old_string: 'a', new_string: 'b' } }] } });
+  const main = session([user('fix it'), edMain(), rv('m1', 'Review this diff'), edMain(), rv('m2', 'Review this diff'), edMain()]);
+  assert.equal(gate(main, 'Review this diff'), null, 'work in a main checkout is not counted');
   main.clean();
-  // with no hook on the call (an older matcher), the third review runs but is never counted as one
-  const ran = session([user('fix it'), edit('.claude/worktrees/w1/a.mjs', 200), on('w1', 'k1'), edit('.claude/worktrees/w1/a.mjs', 200), on('w1', 'k2'), edit('.claude/worktrees/w1/a.mjs', 200), on('w1', 'k3')]);
-  assert.match(String(stopGate(ran.id, ran.file, REPOS, DONE, W('w1'))), /^Not done yet[\s\S]*A review launched on w1 was not counted: Third review/, 'refused in the transcript: still owed, and why said');
+
+  // with no hook on the call (an older matcher), the third round runs but is never counted as a review
+  const ran = session([user('fix it'), ed('w1', 200), on('w1', 'k1'), ed('w1', 200), on('w1', 'k2'), ed('w1', 200), on('w1', 'k3')]);
+  assert.match(String(stopGate(ran.id, ran.file, RS, DONE, W('w1'))), /^Not done yet[\s\S]*A review launched on w1 was not counted: Third review round/, 'refused in the transcript: still owed, and why said');
   ran.clean();
-  const fixed = session([user('fix it'), edit('.claude/worktrees/w1/a.mjs', 200), on('w1', 'k1'), edit('.claude/worktrees/w1/a.mjs', 200), on('w1', 'k2'), edit('.claude/worktrees/w1/a.mjs', 200), on('w1', 'k3', ROOT)]);
-  assert.doesNotMatch(String(stopGate(fixed.id, fixed.file, REPOS, DONE, W('w1'))), /^Not done yet/, 'named, it counts');
+  const fixed = session([user('fix it'), ed('w1', 200), on('w1', 'k1'), ed('w1', 200), on('w1', 'k2'), ed('w1', 200), on('w1', 'k3', ROOT)]);
+  assert.doesNotMatch(String(stopGate(fixed.id, fixed.file, RS, DONE, W('w1'))), /^Not done yet/, 'named, it counts');
   fixed.clean();
+  for (const r of RS) fs.rmSync(r, { recursive: true, force: true });
+});
+
+test('the start hook says when the edit hook does not see Agent calls, so the review-round gate cannot refuse', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-'));
+  const put = (name, matcher) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify({ hooks: { PreToolUse: [{ matcher, hooks: [{ type: 'command', command: 'node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs edit' }] }] } })); return f; };
+  assert.match(reviewHookGap([put('a.json', 'Edit|Write|MultiEdit|NotebookEdit|Bash')]), /leaves out Agent/);
+  assert.equal(reviewHookGap([put('b.json', 'Edit|Write|MultiEdit|NotebookEdit|Bash|Agent|Task|Skill|Workflow')]), '');
+  assert.equal(reviewHookGap([put('c.json', 'Bash'), put('d.json', 'Agent')]), '', 'one settings file that matches is enough');
+  assert.equal(reviewHookGap([path.join(d, 'none.json')]), '', 'no edit hook installed: nothing to say');
+  fs.rmSync(d, { recursive: true, force: true });
 });
 
 test('feedback gate: a turn that ran a review ends with the toolkit question answered', () => {

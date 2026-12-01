@@ -1,7 +1,7 @@
 /*
  * tools/claude-hooks/gates.mjs — the steps of the loop that were written down
  * and skipped: a plan before full-size work, an independent review after it
- * (and before a push), a root cause named before a third review of one tree,
+ * (and before a push), a root cause named before a tree's third review round,
  * and, at its end, the toolkit question answered and
  * what stays open named (toolkit-standard §D 13).
  *
@@ -102,7 +102,7 @@ const VERSION = 4;
 // A state of a version listed here is carried forward; any other is read afresh, from the
 // transcript's start, which on a long session outlasts the hook's timeout (2026-11-01 review).
 const CARRIES = [3, VERSION];
-const fresh = () => ({ version: VERSION, closedAt: '', turnStart: '', offsets: {}, total: empty(), since: empty(), docs: [], turnEdited: false, owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewedAt: '', wrote: {}, rounds: {}, rootless: [] });
+const fresh = () => ({ version: VERSION, closedAt: '', turnStart: '', offsets: {}, total: empty(), since: empty(), docs: [], turnEdited: false, owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewedAt: '', wrote: {}, rounds: {}, treeEdited: {}, rootless: [] });
 // Read afresh, the work a closed plan already ended stays ended: its edits are not counted again.
 const closedBefore = (session) => { try { const pre = path.basename(planPath(session)).replace(/\.md$/, '-'); return fs.readdirSync(stateDir()).map((f) => f.startsWith(pre) && Number(f.slice(pre.length).replace(/\.done\.md$/, ''))).filter(Boolean).reduce((a, b) => Math.max(a, b), 0); } catch { return 0; } };
 const load = (session) => {
@@ -127,30 +127,82 @@ export function isReview(c) {
 
 /* Review rounds, per reviewed tree. One fix went through four review rounds, each finding a new Medium or High in the
    same area and each answered with another patch, before the session stepped back and fixed the design flaw two layers
-   down: rounds 3 and 4 were wasted (2026-12-01). So the third review of a tree is refused, and never counted as a
-   review, until its prompt carries a "Root cause:" line: what the earlier rounds' findings share, and why the change
-   now addresses it. Refused rather than said, as every gate here: a note beside the call is read and passed, as the
-   rounds' own findings were. A tree is a worktree, named in the review's input by its folder (.claude/worktrees/<name>)
-   or its branch (worktree-<name>), the innermost where one sits inside another; a review naming none counts against the worktrees its work since the last review is
-   in, and work in a main checkout is not counted (unrelated pieces there in one day would add up). A tree's rounds
-   lapse a day after its last. */
+   down: rounds 3 and 4 were wasted (2026-12-01). So the review that would open a tree's third round is refused, and
+   never counted as a review, until its prompt carries a "Root cause:" line: what the earlier rounds' findings share,
+   and why the change now addresses it. Refused rather than said, as every gate here: a note beside the call is read and
+   passed, as the rounds' own findings were.
+   A round is the reviews launched with no edit to the tree between them: parallel reviewers are one round, and only a
+   review after new edits in the tree opens the next. A tree is a worktree that exists (a .claude/worktrees/<name>
+   folder in a repo, or a branch worktree-<name> that git worktree list shows), keyed by its path, so one name in two
+   repos is two trees. A review counts against the tree its input names (the innermost, where one sits inside
+   another), and, where it names several, only those edited since their last round, so a tree named for comparison
+   is not counted. A review naming none counts against the worktrees its work since the last review is in, a
+   subagent's tree left out. Work in a main checkout is not counted (unrelated pieces there in one day would add up).
+   A tree's rounds lapse a day after its last review. */
 export const ROUNDS = 2;
 const DAY = 24 * 3600 * 1000;
 const ROOT_CAUSE = /^[ \t>*_#-]*root cause[ \t*_]*:[ \t*_]*\S.{30,}/im;
-const TREE = /\.claude\/worktrees\/([\w.-]*[\w-])(?![\w.-]*\/\.claude\/worktrees\/)|(?<![\w/.-])worktree-(?!sessions\.json)([\w.-]*[\w-])/g;
-export function reviewedTrees(st, c, repos) {
-  const names = [...JSON.stringify(c.input || {}).matchAll(TREE)].map((m) => m[1] || m[2]);
-  if (names.length) return [...new Set(names)];
-  return [...new Set(Object.keys(st.since.files).map((f) => where(f, repos)?.worktree).filter(Boolean))];
+const TREE = /\.claude\/worktrees\/([\w.-]*[\w-])(?![\w.-]*\/\.claude\/worktrees\/)|(?<![\w/.-])worktree-([\w.-]*[\w-])/g;
+// the worktrees git lists for a repo, by branch: a branch named in a prompt is a tree only if one is checked out
+function branches(repo) {
+  const g = spawnSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' });
+  const out = {};
+  for (const b of (g.stdout || '').split('\n\n')) { const w = b.match(/^worktree (.+)$/m), r = b.match(/^branch refs\/heads\/(.+)$/m); if (w && r) out[r[1]] = realPath(w[1]); }
+  return out;
 }
-// the trees this review would be the third round of, its prompt naming no root cause
+// a tree edited since its last round (or ever, before its first)
+const fresher = (st, key) => !!st.treeEdited[key] && (!st.rounds[key] || st.treeEdited[key] > st.rounds[key].last);
+export function reviewedTrees(st, c, repos) {
+  const said = JSON.stringify(c.input || {});
+  const roots = repos.map(realPath), keys = new Set();
+  let listed = null;
+  for (const m of said.matchAll(TREE)) {
+    const name = m[1] || m[2];
+    const there = roots.map((r) => path.join(r, '.claude', 'worktrees', name)).filter((d) => fs.existsSync(d));
+    if (m[1]) { const exact = there.filter((d) => said.includes(d)); for (const d of exact.length ? exact : there) keys.add(d); continue; }
+    if (there.length) { for (const d of there) keys.add(d); continue; }
+    listed ||= Object.assign({}, ...roots.map(branches));
+    if (listed[`worktree-${name}`]) keys.add(listed[`worktree-${name}`]);
+  }
+  if (keys.size > 1) return [...keys].filter((k) => fresher(st, k));
+  if (keys.size) return [...keys];
+  // none named: the worktrees its work is in, never a subagent's tree it did not name
+  return [...new Set(Object.keys(st.since.files).filter((f) => !agentsTree(st, f, repos)).map((f) => { const w = where(f, repos); return w?.worktree && w.repo; }).filter(Boolean))];
+}
+// the trees whose third (or later) round this review would open, its prompt naming no root cause
 export function rootless(st, c, trees) {
   if (ROOT_CAUSE.test(Object.values(c.input || {}).filter((v) => typeof v === 'string').join('\n'))) return [];
-  return trees.filter((t) => (st.rounds[t] || []).filter((r) => !c.id || r.id !== c.id).length >= ROUNDS);
+  return trees.filter((t) => { const r = st.rounds[t]; return r && r.n >= ROUNDS && !(c.id && r.ids.includes(c.id)) && fresher(st, t); });
 }
-export const rootCause = (trees) => `Third review of ${trees.join(', ')}: ${ROUNDS} rounds already reviewed it, and a defect each round finds anew in the same area is the sign of a flaw beneath the patches (toolkit-standard §D 13). `
+// a credited review joins its trees' open round, or opens the next where the tree was edited since
+function countRound(st, c, trees, at) {
+  for (const t of trees) {
+    const r = st.rounds[t];
+    if (r && c.id && r.ids.includes(c.id)) continue;
+    if (!r || fresher(st, t)) st.rounds[t] = { n: (r?.n || 0) + 1, last: at, ids: [c.id || ''] };
+    else { r.ids.push(c.id || ''); if (at > r.last) r.last = at; }
+  }
+}
+const markEdited = (st, f, at, repos) => { const w = where(f, repos); if (w?.worktree && !(st.treeEdited[w.repo] >= at)) st.treeEdited[w.repo] = at; };
+const shown = (keys) => [...new Set(keys.map((k) => path.basename(k)))].join(', ');
+export const rootCause = (trees) => `Third review round of ${shown(trees)}: ${ROUNDS} rounds already reviewed it, each followed by more edits, and a defect each round finds anew in the same area is the sign of a flaw beneath the patches (toolkit-standard §D 13). `
   + 'Before this review, step back: name the root cause the findings share (a design flaw, not a patch), test a different design if the findings point to one, and put a line "Root cause: <what the findings share, and why the change now addresses it>" in this review\'s prompt. Until then the review is refused and never counted as one.';
-const rootNote = (st) => (st.rootless.length ? ` A review launched on ${[...new Set(st.rootless.flatMap((r) => r.trees))].join(', ')} was not counted: ${rootCause([...new Set(st.rootless.flatMap((r) => r.trees))])}` : '');
+const rootNote = (st) => (st.rootless.length ? ` A review launched on ${shown(st.rootless.flatMap((r) => r.trees))} was not counted: ${rootCause(st.rootless.flatMap((r) => r.trees))}` : '');
+/* For the start hook: the gate refuses a review only where the edit hook sees Agent calls; elsewhere it can only leave
+   the review uncounted. Says so when a settings file runs hooks.mjs edit and none of them matches Agent. */
+export function reviewHookGap(files) {
+  let found = false;
+  for (const f of files) {
+    let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { continue; }
+    for (const e of j?.hooks?.PreToolUse || []) {
+      if (!(e.hooks || []).some((h) => /hooks\.mjs"?\s+edit\b/.test(h.command || ''))) continue;
+      found = true;
+      let ok; try { ok = !e.matcher || e.matcher === '*' || new RegExp(`^(?:${e.matcher})$`).test('Agent'); } catch { ok = false; }
+      if (ok) return '';
+    }
+  }
+  return found ? 'The edit hook\'s PreToolUse matcher leaves out Agent, so a third review round without a "Root cause:" line is not refused, only left uncounted (gates.mjs rootless). Add Agent|Task|Skill|Workflow to its matcher, as tools/claude-hooks/README.md (Install) shows.' : '';
+}
 
 const lineCount = (s) => (s ? String(s).split('\n').length : 0);
 /* Lines a rewrite changes: those in one version and not the other. */
@@ -338,6 +390,7 @@ function scriptWrites(st, win, repos) {
     try { t = fs.statSync(file).mtimeMs; } catch { try { t = fs.statSync(path.dirname(file)).mtimeMs; } catch { continue; } } // deleted: its folder changed
     // from the snapshot taken as the call began (a Write in the same message lands before it), else the call's record
     if (t < (before ? before.at : win.start - 1000) || t > win.end) continue;
+    markEdited(st, file, new Date(t).toISOString(), repos);
     // kept across closes, bookkeeping included: the Stop hook's own-uncommitted check reads it (scriptWritten)
     // (a subagent's script in a worktree it writes is the agent's: never the session's to commit, gated at its landing)
     const agents = win.sub && agentsDir(st, file, repos);
@@ -585,9 +638,9 @@ function record(st, line, repos, sub) {
     if (c.type !== 'tool_use' || st.denied.includes(c.id)) continue;
     // a subagent's own reviews are not the session's; its edits are
     if (!sub && isReview(c)) {
-      const trees = reviewedTrees(st, c, repos), held = rootless(st, c, trees), at = Date.parse(rec.timestamp) || Date.now();
-      if (held.length) { if (!st.rootless.some((r) => c.id && r.id === c.id)) st.rootless.push({ id: c.id || '', trees: held, at }); continue; }
-      for (const t of trees) { const r = (st.rounds[t] ||= []); if (!c.id || !r.some((x) => x.id === c.id)) r.push({ id: c.id || '', at }); }
+      const trees = reviewedTrees(st, c, repos), held = rootless(st, c, trees), stamp = rec.timestamp || new Date().toISOString();
+      if (held.length) { if (!st.rootless.some((r) => c.id && r.id === c.id)) st.rootless.push({ id: c.id || '', trees: held, at: Date.parse(stamp) }); continue; }
+      countRound(st, c, trees, stamp);
       st.rootless = st.rootless.filter((r) => !r.trees.some((t) => trees.includes(t))); // a review with its root cause clears the one refused
       if (size(sessionsOwn(st, st.since, repos)).full) st.owed = true;
       // an agent's tree the review never named keeps its lines: they are still owed a review before its branch lands
@@ -599,6 +652,8 @@ function record(st, line, repos, sub) {
       if (c.id) st.reviewing.push({ id: c.id, at: Date.parse(rec.timestamp) || Date.now() });
       continue;
     }
+    // an edit in a worktree opens its next review round (a subagent's too, whenever its file is read)
+    for (const f of writes(c, rec.cwd || process.cwd())) markEdited(st, f, rec.timestamp || new Date().toISOString(), repos);
     // a shell call's own code may write anything: its span is checked on disk when its result is in
     // the repo's own check, run in that repo: a run elsewhere is that repo's
     // a subagent's run counts as the session's (a background agent that spans turns ran it), except in its own
@@ -649,7 +704,8 @@ export function advance(session, transcript, repos, st = load(session, repos)) {
   restored(st, repos);
   // a review that never reported back (killed with its session) stops being waited on after a day
   st.reviewing = st.reviewing.filter((r) => Date.now() - r.at < 24 * 3600 * 1000);
-  for (const [t, r] of Object.entries(st.rounds)) if (Date.now() - Math.max(...r.map((x) => x.at)) > DAY) delete st.rounds[t];
+  for (const [t, r] of Object.entries(st.rounds)) if (!(Date.now() - Date.parse(r.last) < DAY)) delete st.rounds[t];
+  for (const [t, at] of Object.entries(st.treeEdited)) if (!(Date.now() - Date.parse(at) < DAY)) delete st.treeEdited[t];
   st.rootless = st.rootless.filter((r) => Date.now() - r.at < DAY);
   for (const [id, sh] of Object.entries(st.shell)) if (Date.now() - sh.start > 24 * 3600 * 1000) { delete st.shell[id]; delete st.pre[id]; }
   for (const [id, p] of Object.entries(st.pre)) if (!st.shell[id] && Date.now() - p.at > 24 * 3600 * 1000) delete st.pre[id];
@@ -844,7 +900,7 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   // a third review of one tree waits for its root cause (the call may be in the transcript already, judged the same way)
   if (!sub && isReview(call)) {
     const was = st.rootless.find((r) => call.id && r.id === call.id);
-    const counted = call.id && Object.values(st.rounds).some((r) => r.some((x) => x.id === call.id));
+    const counted = call.id && Object.values(st.rounds).some((r) => r.ids.includes(call.id));
     const held = was ? was.trees : counted ? [] : rootless(st, call, reviewedTrees(st, call, repos));
     if (held.length) { if (call.id) st.denied.push(call.id); st.rootless = st.rootless.filter((r) => r !== was); save(session, st); return rootCause(held); }
   }

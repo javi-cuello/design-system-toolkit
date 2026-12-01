@@ -11,7 +11,7 @@
  *   node tools/claude-hooks/hooks.mjs edit    PreToolUse: an area's rules, once, beside its first change,
  *                                             and the knowledge pages an interface file is built from;
  *                                             the plan gate (gates.mjs) before full-size work, and the
- *                                             root cause before a third review of one tree
+ *                                             root cause before a tree's third review round
  *
  * All act only inside the toolkit or a registered project repo. `start` hands
  * the open items (bin/closing --brief, 0.4 s) to the session as context, with
@@ -254,15 +254,18 @@ if (mode === 'start') {
   try { const { stale } = await import('./standards-read.mjs'); for (const f of stale()) fs.rmSync(f, { force: true }); } catch { /* swept at the next start */ }
   // a plan another session left open is work in flight: taken up, revised or marked done, never left to lapse
   // (a gate that will not load costs this note, never the start: the session still hears the rest)
-  let plans = [], planPath = () => '';
+  let plans = [], planPath = () => '', hookGap = '';
   try {
     const g = await import('./gates.mjs');
     g.sweepState(); planPath = g.planPath;
     plans = g.openPlans(payload.session_id);
+    // the review-round gate refuses only where the edit hook sees Agent calls
+    const cwd = payload.cwd || process.cwd();
+    hookGap = g.reviewHookGap([path.join(os.homedir(), '.claude', 'settings.json'), path.join(cwd, '.claude', 'settings.json'), path.join(cwd, '.claude', 'settings.local.json')]);
   } catch (e) { plans = []; console.log(`The gates did not load (${e.message}): plans left open are not listed.`); }
   plans = plans.map((p) => `  - "${p.title}", last changed ${p.at.toISOString().slice(0, 16).replace('T', ' ')}: ${p.path}${p.live ? ' (its session acted within the hour and may still hold it: ask before moving it)' : ''}`);
   const planNote = plans.length ? `\nPlans still open (no "Status: done"): read each; take one up by moving it to this session's plan (mv <it> ${planPath(payload.session_id)}) and carrying on, revise it, or mark it "Status: done". One untouched for two weeks is not listed.\n${plans.join('\n')}` : '';
-  console.log(`The toolkit's loop (toolkit-standard §D 13) is not optional. Before the work: read the standard that governs it and run the repo's check. Every project commit carries a "Toolkit:" trailer naming where its lesson went, or "none — <why>"; one that touches interface files also a "Knowledge:" trailer naming the knowledge pages it followed, or "none — <why>".${open ? `\nInherited, open now:\n${items}` : '\nNothing the closing pass can see is open.'}${planNote}`);
+  console.log(`The toolkit's loop (toolkit-standard §D 13) is not optional. Before the work: read the standard that governs it and run the repo's check. Every project commit carries a "Toolkit:" trailer naming where its lesson went, or "none — <why>"; one that touches interface files also a "Knowledge:" trailer naming the knowledge pages it followed, or "none — <why>".${open ? `\nInherited, open now:\n${items}` : '\nNothing the closing pass can see is open.'}${planNote}${hookGap ? `\n${hookGap}` : ''}`);
   process.exit(0);
 }
 

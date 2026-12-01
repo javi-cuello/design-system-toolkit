@@ -30,7 +30,7 @@ Small work that is committed as it goes never meets a gate. Full-size work is me
 | The first write to a component without its knowledge page | opening the page |
 | The end of a turn with full-size work | a fresh review |
 | A push before that review | the review, reported |
-| A third review of one worktree | a `Root cause:` line in its prompt |
+| A third review round of one worktree | a `Root cause:` line in its prompt |
 | The end of reviewed work | the plan updated with its end lines |
 
 Each gate in full is under [Full-size work](REFERENCE.md#full-size-work).
