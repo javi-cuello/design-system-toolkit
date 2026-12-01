@@ -247,6 +247,29 @@ export function alerts(repo, ask = (args) => execFileSync('gh', args, { cwd: rep
   return { open: rows.length, by };
 }
 
+/* Main's CI, read through gh: its check failed on every push for eight hours (2026-11-30 22:43 to 2026-12-01 06:23)
+   while each land's local check was green, and nothing at a turn's end said so. The newest completed run on main is
+   read; red is said with since when and how many runs in a row, so a failure is seen on the next turn, never by its
+   emails. gh absent, signed out, offline or slow is said as not read, never as green. `ask` is the gh call, given by
+   the test. */
+export function ciMain(repo, ask = (args) => execFileSync('gh', args, { cwd: repo, encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'pipe'] })) {
+  let runs;
+  try { runs = JSON.parse(ask(['run', 'list', '--branch', 'main', '--status', 'completed', '--limit', '60', '--json', 'conclusion,headSha,createdAt,workflowName'])); }
+  catch (e) { return { unread: String((e && (e.stderr || e.message)) || e).trim().split('\n')[0].slice(0, 120) }; }
+  if (!runs.length) return { none: true };
+  // each workflow on its own: runs of another (a code scan) interleave, and its green must never hide this one's red
+  const red = (r) => r.conclusion === 'failure' || r.conclusion === 'timed_out' || r.conclusion === 'startup_failure';
+  const by = new Map();
+  for (const r of runs) { if (!by.has(r.workflowName)) by.set(r.workflowName, []); by.get(r.workflowName).push(r); }
+  const reds = [];
+  for (const [workflow, rs] of by) {
+    if (!red(rs[0])) continue;
+    let n = 0; while (n < rs.length && red(rs[n])) n++;
+    reds.push({ workflow, red: n, since: rs[n - 1].createdAt, sha: rs[0].headSha.slice(0, 8), more: n === rs.length });
+  }
+  return reds.length ? { reds } : { green: true };
+}
+
 if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) && process.argv.includes('--queue')) {
   const contract = createRequire(import.meta.url)('../snapshot/projects.cjs');
   const repos = [['toolkit', TOOLKIT], ...contract.repos().filter((r) => fs.existsSync(r.dir)).map((r) => [r.name, r.dir])];
@@ -330,6 +353,12 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
       for (const l of c.items) flag(l);
     }
     if (name === 'toolkit') for (const b of reviewBranches(repo)) flag(`review branch ${b.branch} was held, not merged (${b.commits} commit(s); its last message says why): the next owed bin/review run redoes it, unless a person has committed on it, which keeps it theirs; nothing is owed here unless that reason is yours to fix`);
+    // main's CI, on the brief pass too (4 s at most): a red seen only in its emails went eight hours unread
+    if (name === 'toolkit') {
+      const c = ciMain(repo);
+      if (c.unread) say(`  (main's CI not read: ${c.unread})`);
+      else for (const r of c.reds || []) flag(`main's CI is red: ${r.workflow} failed on ${r.red}${r.more ? '+' : ''} push(es) in a row since ${r.since.slice(0, 16).replace('T', ' ')} UTC, last on ${r.sha}: read the failing step (gh run view --log-failed) and fix it before the next land`);
+    }
     // not on the Stop hook's brief pass, which has 20 s and runs every turn: a network call there can cost 5 of them
     if (name === 'toolkit' && !BRIEF) {
       const a = alerts(repo);

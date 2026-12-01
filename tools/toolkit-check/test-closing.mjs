@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { facing, repoState, tracedCases, pluginsChanged, stillNamed, sessionsOwed } from './closing.mjs';
+import { facing, repoState, tracedCases, pluginsChanged, stillNamed, sessionsOwed, ciMain } from './closing.mjs';
 import { folderName } from '../memory-check/check.mjs';
 
 assert.deepEqual(facing(['site/templates/home.php', 'assets/design-system/base/_layout.sass', 'public/fonts/Inter.woff2', 'src/design-system/button/button.scss',
@@ -75,4 +75,13 @@ assert.deepEqual(pluginsChanged(['plugins/design-system-snapshot/code.js', 'plug
     assert.ok(sessionsOwed(path.join(proj, 'gone'), { root }).unread, 'a folder that cannot be read is said as not read');
   } finally { fs.rmSync(proj, { recursive: true, force: true }); fs.rmSync(root, { recursive: true, force: true }); }
 }
-console.log('test-closing: 16 assertions passed');
+{ // main's CI: red said with how many runs in a row and since when; green, none and unread each said as what they are
+  const run = (conclusion, createdAt, sha, workflowName = 'check') => ({ conclusion, createdAt, headSha: sha.padEnd(40, '0'), workflowName });
+  const ask = (runs) => () => JSON.stringify(runs);
+  const red = ciMain('.', ask([run('success', '2026-12-01T06:23:46Z', 'a2027484', 'scan'), run('failure', '2026-12-01T06:23:45Z', 'a2027484'), run('success', '2026-12-01T05:00:00Z', 'c', 'scan'), run('failure', '2026-11-30T22:43:04Z', '5e198cc8'), run('success', '2026-11-30T21:47:14Z', '8d372641')]));
+  assert.deepEqual(red, { reds: [{ workflow: 'check', red: 2, since: '2026-11-30T22:43:04Z', sha: 'a2027484', more: false }] }, 'a red workflow is said with its count and first red run, another workflow\'s green runs between never hiding it');
+  assert.deepEqual(ciMain('.', ask([run('success', '2026-12-01T07:00:00Z', 'b')])), { green: true }, 'a green newest run is green');
+  assert.deepEqual(ciMain('.', ask([])), { none: true }, 'no run is none, never green');
+  assert.ok(ciMain('.', () => { throw new Error('gh: not logged in'); }).unread, 'gh unreadable is said as not read, never as green');
+}
+console.log('test-closing: 20 assertions passed');
