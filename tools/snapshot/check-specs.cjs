@@ -68,7 +68,11 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
     // (and whether what the spec derives rebuilds every variant, whatever the file beside it holds: a stale file never
     // hides a contract that cannot rebuild, 2026-12-01)
     if (!contracts) {
-      const off = contract.selfCheck(onDisk, derived, known, optionsOf(d)); if (off.length) bad.push(`${d}: the contract does not rebuild ${off.length} variant(s), first ${off[0]}`);
+      // (a combination no walked tree measures, selfCheck's `unmeasured: ` lines, said on a line of its own: a failure,
+      // never counted among the variants the contract does not rebuild)
+      const all = contract.selfCheck(onDisk, derived, known, optionsOf(d)), gap = all.filter((x) => x.startsWith('unmeasured: ')), off = all.filter((x) => !x.startsWith('unmeasured: '));
+      if (off.length) bad.push(`${d}: the contract does not rebuild ${off.length} variant(s), first ${off[0]}`);
+      if (gap.length) bad.push(`${d}: unmeasured: ${gap.length} combination(s) no walked tree measures, first ${gap[0].slice('unmeasured: '.length)}`);
     }
   }
   return { specs, variants, full, bad };

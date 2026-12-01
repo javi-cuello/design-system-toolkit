@@ -86,6 +86,21 @@ write(both, 'button', dupSpec, { contractOf: (s) => ({ ...contract.derive(s, [s.
 const bb = checkSpecs(both).bad;
 ok('a stale contract and a contract that cannot rebuild are both said', bb.some((x) => /contract\.json is not what the spec derives/.test(x)) && bb.some((x) => /does not rebuild/.test(x)), JSON.stringify(bb));
 
+// a combination no walked tree measures (lg draws A but walks no tree with it off, where md's two booleans move the mark
+// together): said on an unmeasured line of its own, a failure, never counted as a variant the contract does not rebuild
+const fixed = (name, kids) => ({ name, type: 'COMPONENT', w: 200, h: 100, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: kids });
+const cell = (name, x) => ({ name, type: 'FRAME', w: 10, h: 10, x, y: 0, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' });
+const markAt = (x) => ({ ...cell('Mark', x), y: 50, absolute: true, constraints: 'MIN/MIN' });
+const tree = (name, off, x) => fixed(name, [...['A', 'B'].filter((l) => l !== off).map((l, i) => cell(l, i * 10)), markAt(x)]);
+const gapSpec = compact({ name: 'Bar', props: { 'Show a': 'BOOLEAN', 'Show b': 'BOOLEAN', Size: ['md', 'lg'] },
+  links: { 'Show a': { kind: 'visible', layers: [['A']] }, 'Show b': { kind: 'visible', layers: [['B']] } },
+  variants: [tree('Size=md', null, 100), tree('Size=md, Show a=False', 'A', 90), tree('Size=md, Show b=False', 'B', 80), tree('Size=lg', null, 100), tree('Size=lg, Show b=False', 'B', 80)] });
+const gaps = folder('gaps');
+write(gaps, 'bar', gapSpec, { contractOf: (x) => contract.derive(x, [x.name], {}) });
+const g = checkSpecs(gaps).bad;
+ok('a combination no walked tree measures is said on an unmeasured line, not counted as a variant not rebuilt',
+  g.some((x) => /^bar: unmeasured: 1 combination\(s\) no walked tree measures, first .*mark, no tree flips showA/.test(x)) && !g.some((x) => /does not rebuild/.test(x)), JSON.stringify(g));
+
 // the command: nothing to check is a failure, never "0 specs" and a pass
 const cli = (dir) => spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), dir], { encoding: 'utf8' });
 ok('the command passes a clean folder and says how much it read', cli(good).status === 0 && /^1 specs, 2 variants/.test(cli(good).stdout));

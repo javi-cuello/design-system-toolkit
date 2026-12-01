@@ -632,9 +632,10 @@ const heldIn = (flat, trees, i, k) => new Set(flat.filter((_, g) => (trees[g].fr
    figma-fact:emptied-instance-takes-main-size): the variant's own point (`absolute`); anywhere else no point is
    recorded (`absolute` null: placeUnrecorded). Each `{ at, k, absolute }`, `at` the whole combination; derive writes
    them, selfCheck holds the contract to them. */
-// (the combinations untakenPlaces could not hold a variant to, by its result: selfCheck says them)
+// (the combinations untakenPlaces could not hold a variant to, by its result, where asked for with the spec's links and
+// props, as selfCheck asks and derive, which writes nothing of them, does not)
 const UNMEASURED = new WeakMap();
-function untakenPlaces(rows, flat, trees, props, L = {}) {
+function untakenPlaces(rows, flat, trees, props, { L = null, figmaProps = {} } = {}) {
   const out = [], own = (i) => trees[i].from == null || trees[i].from < 0;
   const flags = Object.keys(props).filter((p) => props[p].type === 'boolean' && !props[p].axis);
   rows.forEach((r, i) => {
@@ -667,12 +668,16 @@ function untakenPlaces(rows, flat, trees, props, L = {}) {
   // (the variant's own entries by variant and part, and by set of booleans: looked up, never scanned, per set and part)
   const sets = [...new Map(out.map((u) => [j(u.flags), u.flags])).values()], more = [], unmeasured = [];
   // (a boolean drives a variant where its link says it does, snapshot 0.61.0 on, by the variants it names or each of its
-  // layers' variants; with no such list, where the variant draws a layer it shows)
+  // layers' variants; with no such list, where the variant draws a layer it shows. Its link found by the prop's id, as
+  // every reader names props: propId)
   const drives = (p, i) => {
-    const l = (Object.entries(L).find(([k, x]) => x.kind === 'visible' && (props[p].figma ? k === props[p].figma : camel(k) === p)) || [])[1];
+    const l = (Object.entries(L).find(([k, x]) => x.kind === 'visible' && propId(figmaProps, k) === p) || [])[1];
     const named = l && (l.variants || (l.layerVariants && l.layerVariants.flat()));
     return named ? named.includes(trees[i].tree.name) : (props[p].shows || []).some((id) => id in rows[i].anatomy);
   };
+  // (the parts each set concerns: those of the entries above it was made for)
+  const concerns = new Map();
+  for (const u of out) { const key = j(u.flags); concerns.set(key, (concerns.get(key) || new Set()).add(u.k)); }
   const ownOf = new Map(), exact = new Set();
   for (const u of out) { const ik = `${u.i}|${u.k}`; ownOf.set(ik, [...(ownOf.get(ik) || []), u]); exact.add(`${ik}|${j(u.flags)}`); }
   rows.forEach((r, i) => {
@@ -683,10 +688,14 @@ function untakenPlaces(rows, flat, trees, props, L = {}) {
     if (!placed.length) return;
     for (const S of sets) {
       const at = { ...r.when, ...S };
-      // (a boolean of the set this variant draws a layer of, but walks no tree flipped for: where its parts stand there
-      // is unmeasured, said, never taken as held)
+      // (a boolean of the set that drives this variant, but that it walks no tree flipped for: where each part the set
+      // concerns stands there is unmeasured, said with those booleans alone, never taken as held)
       const missing = Object.keys(S).filter((p) => !flipOf.has(p));
-      if (missing.length) { if (missing.some((p) => drives(p, i))) unmeasured.push({ at, i, missing }); continue; }
+      if (missing.length) {
+        const driving = L ? missing.filter((p) => drives(p, i)) : [];
+        if (driving.length) for (const [k] of placed) if (concerns.get(j(S)).has(k)) unmeasured.push({ at, i, k, missing: driving });
+        continue;
+      }
       for (const [k, x] of placed) {
         const ik = `${i}|${k}`;
         if (exact.has(`${ik}|${j(S)}`)) continue;
@@ -703,7 +712,7 @@ function untakenPlaces(rows, flat, trees, props, L = {}) {
   out.push(...more);
   // (fewer booleans first, as the contract's layers are applied in order: a larger set's entry comes after a smaller's)
   const sorted = out.sort((a, b) => a.size - b.size);
-  UNMEASURED.set(sorted, unmeasured);
+  if (L) UNMEASURED.set(sorted, unmeasured);
   return sorted;
 }
 
@@ -1593,7 +1602,7 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
   // keeps that frame at its component's size), else placeUnrecorded, never a point composed from the trees
   // (each combination expanded once while the contract stands: many parts share one, and every write clears it)
   const expanded = new Map(), expandAt = (at) => { const key = j(at); if (!expanded.has(key)) expanded.set(key, expand(contract, at)); return expanded.get(key); };
-  for (const { at, k, absolute } of untakenPlaces(rows, flat, trees, props, L)) {
+  for (const { at, k, absolute } of untakenPlaces(rows, flat, trees, props)) {
     const now = expandAt(at)[k] || {};
     if (absolute ? j(now.absolute) === j(absolute) && !now.placeUnrecorded : now.placeUnrecorded && now.absolute == null) continue;
     // (said at its variant's axis values and the booleans off-default there, never at those booleans alone, which would
@@ -1693,12 +1702,13 @@ function selfChecked(stored, contract, known, options) {
   // (and the combinations no tree draws: where a part stands where untakenPlaces says, and, at each set of booleans it
   // names, in every other variant where no such entry is its own, a part placed at a point stands as one of that
   // variant's own trees places it, never as another variant's entry says)
-  const untaken = untakenPlaces(rows, flat, trees, contract.props || {}, spec.links || {}), place = (e) => j([e.absolute ?? null, !!e.placeUnrecorded]);
+  const untaken = untakenPlaces(rows, flat, trees, contract.props || {}, { L: spec.links || {}, figmaProps }), place = (e) => j([e.absolute ?? null, !!e.placeUnrecorded]);
   // (the contract stands here: each combination expanded once)
   const expanded = new Map(), expandAt = (at) => { const key = j(at); if (!expanded.has(key)) expanded.set(key, expand(contract, at)); return expanded.get(key); };
   const own = new Set(untaken.map((u) => `${u.i}|${u.k}|${j(u.flags)}`));
   // (a set of booleans whose parts' places a variant walks no tree for: unmeasured, never passed)
-  for (const { at, missing } of UNMEASURED.get(untaken) || []) bad.push(`${j(at)}: unmeasured, no tree flips ${missing.join(', ')} in this variant`);
+  // (on lines of their own, `unmeasured: `, which a reader counts apart from the variants the contract does not rebuild)
+  for (const { at, k, missing } of UNMEASURED.get(untaken) || []) bad.push(`unmeasured: ${j(at)}: ${k}, no tree flips ${missing.join(', ')} in this variant`);
   for (const { at, k, absolute } of untaken) {
     const e = expandAt(at)[k] || {};
     if (absolute ? j(e.absolute) !== j(absolute) || e.placeUnrecorded : !e.placeUnrecorded || e.absolute != null) bad.push(`${j(at)}: ${k}.${absolute ? 'absolute' : 'placeUnrecorded'}`);

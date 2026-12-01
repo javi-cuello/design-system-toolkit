@@ -1255,7 +1255,24 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // name it is unmeasured, said by selfCheck, never passed as held
   const thin = { ...spec, variants: spec.variants.filter((v) => v.name !== 'Size=lg, Show a=False') };
   const said = selfCheck(thin, derive(thin));
-  ok('a set of booleans a variant draws but walks no tree for one of is said unmeasured', said.some((b) => /"size":"lg".*unmeasured, no tree flips showA in this variant/.test(b)), JSON.stringify(said)); }
+  ok('a set of booleans a variant draws but walks no tree for one of is said unmeasured', said.some((b) => /^unmeasured: .*"size":"lg".*: mark, no tree flips showA in this variant/.test(b)), JSON.stringify(said));
+  // said for the parts the set concerns alone (a pin placed at a point no boolean moves is not), and with the booleans
+  // that drive the variant alone: lg walks no tree for c either, but c's link names md only, so c drives md alone
+  const pinned = (t) => ({ ...t, children: [...t.children, { ...box('Pin', 150), y: 80, absolute: true, constraints: 'MIN/MIN' }] });
+  const narrow = { ...spec, links: { ...spec.links, 'Show c': { ...spec.links['Show c'], variants: ['Size=md'] } },
+    variants: spec.variants.filter((v) => !['Size=lg, Show a=False', 'Size=lg, Show c=False'].includes(v.name)).map(pinned) };
+  const told = selfCheck(narrow, derive(narrow)).filter((b) => b.startsWith('unmeasured: '));
+  ok('unmeasured is said for the parts a set concerns, naming only the booleans that drive the variant',
+    told.length > 0 && told.every((b) => /: mark, no tree flips showA in this variant$/.test(b)), JSON.stringify(told));
+  // the link found by the prop's id as every reader names it (propId), where two names camel-case alike and the
+  // contract carries no Figma name: `Show a` and `Show A`, ids showShowA and showShowA_2; the first drives md alone
+  const twin = (n) => n.replace(/Show b/g, 'Show A');
+  const alike = { ...spec, props: { 'Show a': 'BOOLEAN', 'Show A': 'BOOLEAN', 'Show c': 'BOOLEAN', Size: ['md', 'lg'] },
+    links: { 'Show a': { ...spec.links['Show a'], variants: ['Size=md'] }, 'Show A': spec.links['Show b'], 'Show c': spec.links['Show c'] },
+    variants: spec.variants.filter((v) => v.name !== 'Size=lg, Show a=False').map((v) => ({ ...v, name: twin(v.name) })) };
+  const bare = derive(alike); for (const q of Object.values(bare.props)) delete q.figma;
+  const twinSaid = selfCheck(alike, bare);
+  ok('a boolean\'s link is found by its prop id, where two names camel-case alike', 'showShowA' in bare.props && !twinSaid.some((b) => /unmeasured/.test(b)), JSON.stringify([Object.keys(bare.props), twinSaid])); }
 { // a part placed at a point in a frame that hugs inside a fixed root (a badge pinned to the end of a chip, which narrows
   // from 60 to 40 when its icon hides): the root kept its size, so the copy is the variant there and the frame's change
   // is the boolean's: the tree's point stands
