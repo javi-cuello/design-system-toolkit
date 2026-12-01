@@ -1221,6 +1221,9 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       if (!reading) for (const k of kept) {
         const e = anatomy[k], mk = match[k.slice(id.length + 1)], x = mk && M[mk];
         if (e && x && e.kind !== 'instance' && e.background === undefined && paintOf(x.background)) e.background = CLEARED;
+        // (and a layer that draws no colour style where its component's part has one: the instance detached it, its
+        // fills set by hand, a time picker's option text; unsaid, a drawing keeps the part's style there)
+        if (e && x && e.kind !== 'instance' && e.fillStyle === undefined && typeof x.fillStyle === 'string' && x.fillStyle !== CLEARED) e.fillStyle = CLEARED;
         // and a nested instance that draws no colour style where its component's part has one (its fills replaced, the
         // style with them): its own component's root's style is what it draws where it says none, so only where that
         // root has none either (the walk records an instance's own style wherever it has one)

@@ -570,6 +570,18 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const same = derive(form({ fills: ['Field/bg'], strokes: ['Line/subtle'], strokeSides: [0, 0, 1, 0] }), ['Field'], { mains: fm }).anatomy['field/background'];
   ok('a layer an instance overrides that draws no fill where its component\'s has one says none; one that keeps it says its own',
     !!inner && inner.background === 'none' && !!same && same.background === 'Field/bg');
+  // 2026-12-01: and a text inside it whose colour style the instance detached (its fills set by hand, the style with
+  // them): none, or the drawing keeps its component's style there (a time picker's option text, 76 rows). One that keeps
+  // the style says nothing of it
+  const label = { name: 'Field', id: '9:9', props: {}, variants: [{ name: 'Field', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
+    { name: 'Value', type: 'TEXT', w: 40, h: 20, sizing: 'FIXED/FIXED', fills: ['Text/primary'], fillStyle: 'Text/$primary', text: 'Pick' }] }] };
+  const labelled = (own) => ({ name: 'Form', id: '9:10', props: {}, variants: [{ name: 'Form', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
+    { name: 'Field', type: 'INSTANCE', instanceOf: 'Field', layout: 'HORIZONTAL', sizing: 'HUG/HUG', overrides: ['characters,fillStyleId,fills'], children: [
+      { name: 'Value', type: 'TEXT', w: 40, h: 20, sizing: 'FIXED/FIXED', fills: ['Text/primary'], text: 'AM', ...own }] }] }] });
+  const lm = mainsFrom({ Field: label });
+  const detached = derive(labelled({}), ['Field'], { mains: lm }).anatomy['field/value'], kept2 = derive(labelled({ fillStyle: 'Text/$primary' }), ['Field'], { mains: lm }).anatomy['field/value'];
+  ok('a text inside an instance whose colour style the instance detached says none; one that keeps it says nothing of it',
+    !!detached && detached.fillStyle === 'none' && (!kept2 || kept2.fillStyle !== 'none'), [detached, kept2]);
   // placed inside another component that clears it, a Box drawn with its style and stroke again says them: unsaid, they
   // would be the clearing component's none
   const holder = { name: 'Holder', id: '9:7', props: {}, variants: [{ name: 'Holder', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
