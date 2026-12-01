@@ -31,7 +31,7 @@ import { roundTrip, inWordsOf, figmaSide, heldToLibrary } from './to-figma.mjs';
 import { leftToCode } from './eval.mjs';
 import { expand } from './layers.mjs';
 import { contracts } from './official.mjs';
-import { knownOf, mainsIn, releaseOf, seg } from './geometry.mjs';
+import { knownOf, mainsIn, releaseOf, seg, oldestRelease } from './geometry.mjs';
 
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -531,7 +531,7 @@ export function runMutations(where, { sample = 10, seed = 1, legs = LEGS, kinds 
   const { compact } = req('../snapshot/spec.cjs');
   let specs = null, mainOf = null;
   // (an instance's unrecorded layers its main's, as --verify reads them: geometry's mainsIn over the same store)
-  const mainsOf = () => (mainOf ||= mainsIn(specs ||= Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }).map((x) => [x.folder, x.spec]))));
+  const mainsOf = () => (mainOf ||= mainsIn(specs ||= Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }).map((x) => [x.folder, x.spec])), { release: oldestRelease(tokens) }));
   const knownFor = (folder, stored) => {
     if (!tokens._meta) return null;
     specs ||= Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }).map((x) => [x.folder, x.spec]));

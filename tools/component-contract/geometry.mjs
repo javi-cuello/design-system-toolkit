@@ -171,6 +171,13 @@ export function relaid(m, w, h, pad = m.pad) {
 }
 /* The release that walked a library file, as its tokens record it (knownOf's own reading): the file's, else the whole
    snapshot's. */
+/* The oldest release that walked any file of the store (a main may be in any of them), as mainsIn's `release`; null
+   where one says none. */
+export const oldestRelease = (tokens) => {
+  const m = (tokens && tokens._meta) || {}, all = [m.plugin, ...Object.values(m.sources || {}).map((x) => x && x.plugin)];
+  if (all.slice(1).some((r) => !r) || (!m.sources && !m.plugin)) return null;
+  return all.filter(Boolean).reduce((a, b) => (versionLess(b, a) ? b : a), all.filter(Boolean)[0] || null);
+};
 export const releaseOf = (tokens, file = null) => { const m = (tokens && tokens._meta) || {}; const own = file && m.sources && m.sources[file]; return (own ? own.plugin : m.plugin) || null; };
 
 /* An instance's main as a store holds it (`specs`: { folder: spec }, compact or full): the component of its key, else
@@ -180,8 +187,9 @@ export const releaseOf = (tokens, file = null) => { const m = (tokens && tokens.
    store walked it flipped to takes that flip's variant (`…, Close=False`), and one the store never flipped, two
    flipped at once, or a text or swap whose value the main's layers do not show is no answer, since the main's layers
    are not that instance's, unless they hold no text and no instance it could set (its layer hidden there: a dot badge's
-   label). null where the store holds none. Its `copies` is the variant even so, for its nested instances (baseOf). */
-export function mainsIn(specs) {
+   label). null where the store holds none. Its `copies` is the variant even so, for its nested instances (baseOf).
+   `release`: the walk's release that took the store (releaseOf), which decides what a link left out says. */
+export function mainsIn(specs, { release = null } = {}) {
   const all = Object.values(specs || {}).filter((x) => x && x.name).map((x) => ({ spec: x, name: x.name, key: x.key || null }));
   const cache = new Map();
   const variantsOf = (x) => { if (!cache.has(x.spec)) cache.set(x.spec, resolve(x.spec).variants || []); return cache.get(x.spec); };
@@ -220,8 +228,11 @@ export function mainsIn(specs) {
     // drives a layer in the main's variant: a field's value prop in its empty state, whose placeholder is a layer of its
     // own, sets nothing there, 2026-12-01)
     // (a variant the store walked a boolean flipped in names one more axis than the set's own: its axes include them)
+    // (a prop the links leave out drives none only where the store was walked by 0.90.2 on, which reads a prop only a
+    // nested layer takes; before it, or at no known release, it may drive one: review of 2026-12-01)
     const links = hit.spec.links || {}, linked = Object.keys(links).length > 0, mine = new Set(variantKey(main.name).split(', '));
-    const drives = (k) => !linked || (!!links[k] && (!Array.isArray(links[k].variants) || links[k].variants.some((v) => variantKey(v).split(', ').every((a) => mine.has(a)))));
+    const unlinkedDrive = !release || versionLess(release, '0.90.2');
+    const drives = (k) => !linked || (!links[k] ? unlinkedDrive : !Array.isArray(links[k].variants) || links[k].variants.some((v) => variantKey(v).split(', ').every((a) => mine.has(a))));
     const off = Object.entries(types).filter(([k, t]) => SETTERS.has(t) && k in props && props[k] != null && drives(k) && settable(main, new Set([t]))
       && !shown.some((x) => { const v = String(props[k]); return t === 'TEXT' ? x === v : x === v || x.startsWith(`${v} / `) || x.endsWith(`/${v}`) || x.includes(`/${v} / `); }));
     const unshown = new Set(off.map(([, t]) => t));
@@ -241,9 +252,9 @@ export function mainsIn(specs) {
     if (p.unshown.has('INSTANCE_SWAP')) return null;
     const mine = new Set(variantKey(p.main.name).split(', ')), here = (vs) => !Array.isArray(vs) || vs.some((v) => variantKey(v).split(', ').every((a) => mine.has(a)));
     const copy = JSON.parse(JSON.stringify(p.main));
-    // (a layer by its path of names, `name[2]` the second shown of that name, as the walk's propLinks writes it; one not
+    // (a layer by its path of names, `name[2]` the second shown of that name, a hidden one not counted, as the walk's propLinks writes it; one not
     // found is hidden there, where it sets nothing)
-    const find = (segs) => segs.reduce((x, s) => { if (!x) return null; const m = /^(.*)\[(\d+)\]$/.exec(s), name = m ? m[1] : s, i = m ? +m[2] - 1 : 0; return (x.children || []).filter((c) => c.name === name)[i] || null; }, copy);
+    const find = (segs) => segs.reduce((x, s) => { if (!x) return null; const m = /^(.*)\[(\d+)\]$/.exec(s), name = m ? m[1] : s, i = m ? +m[2] - 1 : 0; return (x.children || []).filter((c) => c.name === name && c.visible !== false)[i] || null; }, copy);
     for (const [k] of p.off) {
       const l = p.links[k];
       if (!l || l.kind !== 'characters' || !Array.isArray(l.layers)) return null;
@@ -257,15 +268,17 @@ export function mainsIn(specs) {
    figma.json) recorded the layers of and the drawing left bare opened from its main, as geometry opens it (openInsides),
    so the contract compare derives both sides from layers alike (2026-12-01: a radio's icon, recorded in the library for
    an override of its padding, compared by its layers on one side alone). `mainOf` mainsIn's (its `withText` where it has
-   one: the instance's text props applied); `libraryRelease` as geometry takes it. A copy, resolved; both left as given. */
-export function openedAs(library, drawn, mainOf, libraryRelease) {
+   one: the instance's text props applied). Only the drawing's bare instances are filled: its recorded layers are never
+   taken away, whatever release walked the library (geometry's own `older` rule would delete them, hiding the drawing's
+   overrides). A deep copy, resolved; both left as given, the store's mains too. */
+export function openedAs(library, drawn, mainOf) {
   const d = JSON.parse(JSON.stringify(resolve(drawn)));
   if (!mainOf || !library) return d;
   const fill = Object.assign((n) => (mainOf.withText || mainOf)(n), mainOf);
   const lv = JSON.parse(JSON.stringify(resolve(library).variants || []));
-  const older = { x: libraryRelease !== undefined && (!libraryRelease || versionLess(libraryRelease, '0.101.0')), y: false };
-  for (const [a, b] of pairVariants(lv, d.variants || []).pairs) if (b) openInsides(a, b, fill, older);
-  return d;
+  for (const [a, b] of pairVariants(lv, d.variants || []).pairs) if (b) openInsides(a, b, fill, { x: false, y: false });
+  // (the layers filled in are the store's mains' own objects: copied, so nothing that reads the result reaches them)
+  return JSON.parse(JSON.stringify(d));
 }
 
 /* The set layouts the drawing repeats (to-figma placeVariants, which, sent to the plugin as text, cannot import this). */

@@ -2,7 +2,7 @@
 // geometry.mjs: the drawn set's reading held to the library's stored one, per variant and per layer path. A made-up
 // reading with one change seeded per kind gives exactly its row; identical readings give none; a reading is read the
 // same twice; the walk's rounding is no difference, one step past it is.
-import { geometry, TOLERANCE, knownOf, mainsIn } from './geometry.mjs';
+import { geometry, TOLERANCE, knownOf, mainsIn, openedAs } from './geometry.mjs';
 import { mechanisms } from './eval.mjs';
 import { createRequire } from 'node:module';
 
@@ -346,5 +346,29 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('…a gap of its own: as before, at the main\'s', geometry(set({ ...gapped, children: [{ ...chev }, { ...title, x: 40 }], overrides: ['itemSpacing'] }), set(gapped), { mainOf }).some((r) => r.at === 'State=skeleton/Head/Title.x'));
   const inputs = JSON.stringify(main([chev, title])); geometry(set(inst(at400)), set(inst(null)), { mainOf });
   ok('…and the store\'s main is not changed by it', JSON.stringify(mainOf(inst(null))) === JSON.stringify(main([chev, title]).variants[0]) && inputs === JSON.stringify(main([chev, title]))); }
+// openedAs, the contract compare's opening: only the drawing's bare instances are filled, never its recorded layers taken
+// away, whatever release walked the library (review of 2026-12-01: an older library's bare instance deleted the
+// drawing's override); the result a copy, the store's main untouched
+{ const glyph = (fills) => ({ name: 'Glyph', type: 'VECTOR', w: 12, h: 12, x: 2, y: 2, fills });
+  const main = { name: 'Icon', key: 'ki', variants: [{ name: 'Icon', type: 'COMPONENT', w: 16, h: 16, children: [glyph(['Grey'])] }] };
+  const inst = (kids) => ({ name: 'I', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Icon', instanceOfKey: 'ki', props: {}, ...(kids && { overrides: ['fills,name'], children: kids }) });
+  const set = (i) => ({ name: 'Row', variants: [{ name: 'Row', type: 'COMPONENT', w: 16, h: 16, children: [i] }] });
+  const mainOf = mainsIn({ i: main }), was = JSON.stringify(main);
+  const kept = openedAs(set(inst(null)), set(inst([glyph(['Red'])])), mainOf, '0.100.0');
+  ok('openedAs: a drawing\'s override under an older library\'s bare instance keeps its layers', JSON.stringify(kept.variants[0].children[0].children) === JSON.stringify([glyph(['Red'])]), kept);
+  const filled = openedAs(set(inst([glyph(['Red'])])), set(inst(null)), mainOf, '0.100.0');
+  filled.variants[0].children[0].children[0].fills.push('Mutated');
+  ok('…a bare one under the library\'s recorded layers is filled from its main, a copy', filled.variants[0].children[0].children[0].name === 'Glyph' && JSON.stringify(main) === was); }
+// a store walked before 0.90.2 records no link for a prop only a nested layer takes: a prop its links leave out drives a
+// layer there, as before; from 0.90.2 on it drives none (review of 2026-12-01)
+{ const main = { name: 'Field', key: 'kf', props: { Value: 'TEXT', Hint: 'TEXT' }, links: { Hint: { kind: 'characters', layers: [['Hint']] } },
+    variants: [{ name: 'Field', type: 'COMPONENT', w: 100, h: 20, children: [{ name: 'Text', type: 'TEXT', w: 60, h: 20, x: 0, y: 0, text: 'Search' }] }] };
+  const inst = { name: 'F', type: 'INSTANCE', w: 100, h: 20, instanceOf: 'Field', instanceOfKey: 'kf', props: { Value: 'Typed' } };
+  ok('a prop the links leave out, on a store before 0.90.2 or of no known release: it drives a layer, no answer', mainsIn({ f: main }, { release: '0.90.1' })(inst) === null && mainsIn({ f: main })(inst) === null);
+  ok('…on one walked by 0.90.2 on: it drives none, the main is the answer', !!mainsIn({ f: main }, { release: '0.90.2' })(inst));
+  // (withText finds a linked layer as propLinks numbers it: `name[n]` the nth shown of that name, a hidden one skipped)
+  const two = { ...main, links: { Value: { kind: 'characters', layers: [['Text']] } }, variants: [{ ...main.variants[0], children: [{ ...main.variants[0].children[0], visible: false, text: 'Hidden' }, main.variants[0].children[0]] }] };
+  const got = mainsIn({ f: two }).withText(inst);
+  ok('withText: the linked layer is the first shown of its name, a hidden one before it left as it is', got && got.children[0].text === 'Hidden' && got.children[1].text === 'Typed', got); }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);

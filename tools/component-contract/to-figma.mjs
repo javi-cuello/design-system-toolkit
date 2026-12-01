@@ -42,7 +42,7 @@ import { parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, belowZero, sameAsRead } from './rules.mjs';
 import { variantValues } from '../shared/names.js';
 import { turnedParts } from './to-code.mjs';
-import { geometry, knownOf, mainsIn, releaseOf, openedAs } from './geometry.mjs';
+import { geometry, knownOf, mainsIn, releaseOf, openedAs, oldestRelease } from './geometry.mjs';
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
@@ -3055,7 +3055,7 @@ const SIZED = ['fontSize', 'fontFamily', 'fontStyle'];
    at the instance's text props before it is derived, 2026-12-01). */
 export function heldToLibrary(held, comp, snap, { names, deriveOptions, mains, known, mainOf = null, libraryRelease }) {
   const walked = walkedAs(comp, known);
-  const read = mainOf && snap ? openedAs(snap, walked, mainOf, libraryRelease) : walked;
+  const read = mainOf && snap ? openedAs(snap, walked, mainOf) : walked;
   const now = req('./derive.cjs').derive(req('../snapshot/spec.cjs').compact(read), names, deriveOptions);
   return { rt: roundTrip(held, now, { mains }), geo: snap ? geometry(snap, walked, { known, mainOf, libraryRelease }) : null };
 }
@@ -3082,7 +3082,7 @@ export function storeContext(where, { mains, walkVersion }) {
   let specs = null, keyed = null, mainOf = null;
   const specsOf = () => (specs ||= Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }).map((x) => [x.folder, x.spec])));
   return { where, tokens, index, names: Object.values(index).map((x) => x.name), mains, walkVersion, specsOf,
-    keyed: () => (keyed ||= keyedNames(where.paths.components)), mainOf: () => (mainOf ||= mainsIn(specsOf())),
+    keyed: () => (keyed ||= keyedNames(where.paths.components)), mainOf: () => (mainOf ||= mainsIn(specsOf(), { release: oldestRelease(tokens) })),
     deriveOptions: req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components) };
 }
 /* The walked drawing of `folder` (`comp`, as --verify read it, before its instances are named by key) held to the
