@@ -528,10 +528,11 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
   // removes it once it has no instances, so superseded drawings never pile up; its components asked twenty at a time
   const quietT = globalThis.setTimeout, quietI = globalThis.setInterval, gone = [], asked = new Set();
   let inFlight = 0, most = 0, answers = false, onAsk = () => {};
-  // (each drawing's 45 components; `answers`: true, false (never), 'partly' (every other one never), 'refused')
+  // (each drawing's 45 components; `answers`: true, false (never), 'partly' (every other one never), 'refused', 'used'
+  // (one instance each), or a function of the drawing's id giving one of those)
   const ask = (id, i) => { inFlight++; most = Math.max(most, inFlight); asked.add(id); onAsk();
-    const a = answers === 'partly' ? i % 2 === 0 : answers;
-    return a === 'refused' ? Promise.reject(new Error('not loaded')) : a ? Promise.resolve([]).finally(() => inFlight--) : new Promise(() => {}); };
+    const how = typeof answers === 'function' ? answers(id) : answers, a = how === 'partly' ? i % 2 === 0 : how;
+    return a === 'refused' ? Promise.reject(new Error('not loaded')) : a ? Promise.resolve(a === 'used' ? [{}] : []).finally(() => inFlight--) : new Promise(() => {}); };
   const node = (id) => ({ id, type: 'COMPONENT_SET', name: 'Chip', y: 0, height: 10, removed: false, findAll: (f) => Array.from({ length: 45 }, (_, i) => ({ type: 'COMPONENT', id: `${id}/c${i}`, getInstancesAsync: () => ask(id, i) })).filter(f), remove() { gone.push(id); } });
   // (the timer holds the process until the race settles, so a run that hangs is 'held', an assertion, never a hang)
   const held = (p) => { let t; return Promise.race([p, new Promise((r) => { t = quietT(() => r('held'), 3000); })]).finally(() => clearTimeout(t)); };
@@ -618,11 +619,13 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     ok('…a read Figma refuses keeps the drawing recorded: the last drawing, a failed one and an unsure one, none removed',
       rejected !== 'held' && !rejected.refused && JSON.stringify(rejected.all) === '["1:1","2:2","unsure:3:3"]' && rejected.by.Chip === '1:1' && !gone.length, { rejected, gone });
     // AFTER's read of the last drawing bounded: unanswered or refused, the drawing is refused, Figma busy, the new set
-    // removed and the last drawing still the one recorded (left beside it unrenamed, a lookup by name took either)
-    const replaced = () => held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '9:9'); const __res = { set: '9:9', parts: [], missing: [] }; ${AFTER('Chip')}`));
-    for (const [how, read] of [['unanswered', () => new Promise(() => {})], ['refused', () => Promise.reject(new Error('not loaded'))]]) {
-      reset();
-      figma.getNodeByIdAsync = async (id) => (id === '1:1' ? read() : /^(kept|unsure):/.test(id) ? null : node(id));
+    // removed and the last drawing still the one recorded (left beside it unrenamed, a lookup by name took either); the
+    // set, on the page, removed by FAILED's page sweep, so a set Figma leaves silent too is removed all the same
+    const replaced = () => held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '9:9'); __page.children.push(globalThis.__set); const __res = { set: '9:9', parts: ['9:10'], missing: [] }; ${AFTER('Chip')}`));
+    const never = () => new Promise(() => {});
+    for (const [how, read, setRead] of [['unanswered', never], ['refused', () => Promise.reject(new Error('not loaded'))], ['unanswered, and the set\'s own read silent too', never, never]]) {
+      reset(); globalThis.__set = node('9:9');
+      figma.getNodeByIdAsync = async (id) => (id === '1:1' ? read() : id === '9:9' && setRead ? setRead() : /^(kept|unsure):/.test(id) ? null : node(id));
       const r = await replaced(), rec = JSON.parse(pageOf().getPluginData('drawings'));
       ok(`…AFTER's read of the last drawing ${how}: refused, Figma busy, the new set removed, the last drawing kept as the one recorded`,
         r !== 'held' && (r || {}).refused === 'Figma busy: refused at the last drawing' && JSON.stringify((r || {}).unanswered) === '["the last drawing (no answer: Figma busy)"]'
@@ -637,13 +640,13 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     reset();
     const lostAnswered = await held(run(BEFORE('Chip') + `__given.push('5:5', '5:6'); figma.root.setPluginData('to-figma-running', 'newer'); ${FAILED} return 1;`));
     ok('…and Figma answering, the parts it made are removed', lostAnswered === 1 && gone.join() === '5:5,5:6', { lostAnswered, gone });
-    // AFTER in a run a newer one took over from, its set left unanswered: what it made swept as FAILED sweeps
+    // AFTER in a run a newer one took over from: everything it made swept as FAILED sweeps, the set asked once
     reset();
     let setAsks = 0;
-    figma.getNodeByIdAsync = async (id) => (id === '9:9' && ++setAsks === 1 ? new Promise(() => {}) : /^(kept|unsure):/.test(id) ? null : node(id));
+    figma.getNodeByIdAsync = async (id) => { if (id === '9:9') setAsks++; return /^(kept|unsure):/.test(id) ? null : node(id); };
     const lostSet = await held(run(BEFORE('Chip') + `__given.push('9:9', '9:10'); figma.root.setPluginData('to-figma-running', 'newer'); const __res = { set: '9:9', parts: ['9:10'], missing: [] }; ${AFTER('Chip')}`));
-    ok("…AFTER in a run a newer one took over, its set unanswered: what it made is swept, as FAILED sweeps",
-      lostSet !== 'held' && /a newer drawing began/.test(lostSet.refused || '') && gone.includes('9:9') && gone.includes('9:10'), { lostSet, gone });
+    ok("…AFTER in a run a newer one took over: what it made is swept whole, as FAILED sweeps, the set read once",
+      lostSet !== 'held' && /a newer drawing began/.test((lostSet || {}).refused || '') && gone.includes('9:9') && gone.includes('9:10') && setAsks === 1, { lostSet, gone, setAsks });
     root.setPluginData('to-figma-running', '');
     // a failed drawing's sweep: one answered removed, one gone forgotten, one refused kept recorded
     reset();
@@ -669,6 +672,20 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     const skipped = await next();
     ok('…an unsure drawing whose read Figma refuses is skipped, kept unsure, and the next one still asked',
       skipped !== 'held' && skipped.all.includes('unsure:2:1') && !skipped.all.some((x) => x.endsWith('3:1')) && gone.includes('3:1') && !gone.includes('2:1'), { skipped, gone });
+    // an unsure drawing whose instances Figma refuses to count is skipped the same, the next one still asked
+    reset();
+    await held(run(BEFORE('Chip') + `__rec.all.push('unsure:2:1', 'unsure:3:1'); __page.setPluginData('drawings', JSON.stringify(__rec)); return 1;`));
+    root.setPluginData('to-figma-running', '');
+    answers = (id) => (id === '2:1' ? 'refused' : true); fresh();
+    const uncounted = await next();
+    ok('…an unsure drawing whose instances Figma refuses to count is skipped, kept unsure, and the next one still asked',
+      uncounted !== 'held' && uncounted.all.includes('unsure:2:1') && !uncounted.all.some((x) => x.endsWith('3:1')) && gone.includes('3:1') && !gone.includes('2:1'), { uncounted, gone });
+    // a superseded drawing's tag recorded once, though the record already holds it
+    reset();
+    answers = 'used'; fresh();
+    const tagged = await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', 'kept:1:1'); const __res = { set: '9:9', parts: [], missing: [] }; ${AFTER('Chip')} return JSON.parse(__page.getPluginData('drawings'));`));
+    ok('…a superseded drawing\'s tag is recorded once, though the record already held it', tagged !== 'held' && JSON.stringify(tagged.all) === '["kept:1:1","9:9"]' && tagged.by.Chip === '9:9', tagged);
+    answers = true;
   } finally { globalThis.setTimeout = quietT; globalThis.setInterval = quietI; }
 }
 { // a drawing in the library's own file: its component binds a variable of another library, hidden from publishing, whose
