@@ -651,6 +651,21 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
         { takenOver, gone, name: last.name, counts, rec: pageOf().getPluginData('drawings') });
       root.setPluginData('to-figma-running', ''); onAsk = () => {}; answers = true;
     }
+    // a read before the drawing Figma leaves silent while a newer run took the file: refused as a newer drawing, never
+    // Figma busy, the token the newer run's
+    reset();
+    await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); __page.setPluginData('drawings', JSON.stringify(__rec)); return 1;`));
+    root.setPluginData('to-figma-running', '');
+    figma.getNodeByIdAsync = () => { root.setPluginData('to-figma-running', 'newer'); return new Promise(() => {}); };
+    const busyLost = await next();
+    ok('…a read before the drawing left silent while a newer run took the file: refused as a newer drawing, never Figma busy',
+      busyLost !== 'held' && /^a newer drawing began/.test((busyLost || {}).refused || '') && !(busyLost || {}).unanswered && root.getPluginData('to-figma-running') === 'newer', busyLost);
+    root.setPluginData('to-figma-running', '');
+    // a drawing's use asked after a newer run took the file is null, never false: a run taken over removes nothing
+    reset(); answers = true; fresh(); globalThis.__n = node('1:1');
+    const inUseLost = await held(run(BEFORE('Chip') + `figma.root.setPluginData('to-figma-running', 'newer'); return await __inUse(globalThis.__n);`));
+    ok('…a drawing\'s use asked once a newer run took the file is null, never false (which would remove it)', inUseLost === null && !asked.size, { inUseLost, asked: [...asked] });
+    root.setPluginData('to-figma-running', '');
     // a run a newer one took over writes no step of its own: the step is the newer run's
     reset();
     const stepped = await held(run(BEFORE('Chip') + `figma.root.setPluginData('to-figma-running', 'newer'); figma.root.setPluginData('to-figma-step', 'theirs'); __step('mine'); return figma.root.getPluginData('to-figma-step');`));
@@ -2017,6 +2032,19 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   ok('drawRun: a drawing that outruns its time says where it stopped: the variant, the part and the call it last said', named.startsWith('Execution timed out after 540000ms Where it stopped: ' + step + ' (its last step, said '), named);
   const before = await refusal(drawRun(file({ draw: () => { throw new Error('Execution timed out after 540000ms'); }, heard: () => ['09:00:00 an earlier run', 1] }).exec, contract, {}, { into: 'F', project: 'one' }));
   ok("…a step said before this run began is an earlier run's: this one said none, so it stopped before its first", /Where it stopped: it said no step of its own, so before its first/.test(before), before);
+  // a file another run took over holds that run's token and step: said taken over, never the newer run's step as this one's
+  const timedOut = () => { throw new Error('Execution timed out after 540000ms'); }, tokenOf = (f) => +(/const __token = (\d+);/.exec(f.drawn) || [])[1];
+  const newer = file({ draw: timedOut, heard: () => ['23:10:04 the newer run\'s step', Date.now(), String(tokenOf(newer) + 1)] });
+  const taken = await refusal(drawRun(newer.exec, contract, {}, { into: 'F', project: 'one' }));
+  ok('…a drawing taken over by a newer run is said so, never with the newer run\'s step as its own', /Where it stopped: it was taken over by a newer run/.test(taken) && !/the newer run's step \(its last step/.test(taken), taken);
+  const earlier = file({ draw: timedOut, heard: () => ['23:10:04 the earlier run\'s step', Date.now(), String(tokenOf(earlier) - 1)] });
+  const held0 = await refusal(drawRun(earlier.exec, contract, {}, { into: 'F', project: 'one' }));
+  ok('…a file an earlier run still held (its token before this one\'s) is said so, never taken over, never its step', /Where it stopped: an earlier run still held the file; this one never began\.$/.test(held0) && !/step/.test(held0.split('Where it stopped:')[1]), held0);
+  const inPlace = await refusal(drawRun(file({ draw: timedOut, heard: () => ['23:10:04 its own step', Date.now(), '1'] }).exec, contract, {}, { into: 'F', project: 'one', patch: '1:2' }));
+  ok('…an update in place, whose token is its own, never says taken over or held: it names its step', /Where it stopped: 23:10:04 its own step \(its last step/.test(inPlace), inPlace);
+  ok('…its own token, or none (taken back as it was given up on), still names its step; an update in place, with a token of its own, is never said taken over',
+    /^Where it stopped: 10:00:00 x \(its last step/.test(stalledAt(['10:00:00 x', 1000, '5'], 500, 0, 3000, 5)) && /^Where it stopped: 10:00:00 x \(its last step/.test(stalledAt(['10:00:00 x', 1000, ''], 500, 0, 3000, 5))
+    && /^Where it stopped: 10:00:00 x \(its last step/.test(stalledAt(['10:00:00 x', 1000, '9'], 500, 0, 3000, null)));
   ok('…Figma silent while it ran is said: busy in calls that do not wait, not waiting on one; the seconds since its step said',
     stalledAt(['10:00:00 variant 1 of 2 (A=1) › root', 1000], 500, 30000, 3000) === 'Where it stopped: 10:00:00 variant 1 of 2 (A=1) › root (its last step, said 2 s before it was given up on); Figma answered nothing in its last 30 s, so it was busy in calls that do not wait, not waiting on one.'
     && !/busy/.test(stalledAt(['10:00:00 x', 1000], 500, 7000, 3000)));

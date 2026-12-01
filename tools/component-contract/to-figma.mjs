@@ -2266,10 +2266,13 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
   // one left unanswered refuses the drawing, Figma busy, as a read of the drawing's does (RUNTIME's breaker): nothing
   // was changed, and the runner's unanswered line says what
   const __release = () => { if (figma.root.getPluginData('to-figma-running') === String(__token)) figma.root.setPluginData('to-figma-running', ''); };
-  const __busy = (what) => { __release(); return { refused: 'Figma busy: refused at ' + what, unanswered: [what + ' (no answer: Figma busy)'] }; };
+  // (a run a newer one took over while it waited is refused as that, never as Figma busy: the token is the newer run's;
+  // one this run gave back itself, FAILED's, is no newer run)
+  const __busy = (what) => { const by = figma.root.getPluginData('to-figma-running'); if (by && by !== String(__token)) return { refused: 'a newer drawing began while this one waited on Figma; nothing was changed' }; __release(); return { refused: 'Figma busy: refused at ' + what, unanswered: [what + ' (no answer: Figma busy)'] }; };
   // whether a drawing is in use: its components' instances asked twenty at a time, each batch a minute at most; true,
-  // false, null where Figma left a batch unanswered, undefined where it refused one (the drawing is then neither removed
-  // nor taken as used: a silence ends the asking for the run, a refusal only this drawing's)
+  // false, null where Figma left a batch unanswered or a newer run took the file over (never false: a run taken over
+  // removes nothing), undefined where Figma refused one (the drawing is then neither removed nor taken as used: a
+  // silence or a loss ends the asking for the run, a refusal only this drawing's)
   const __inUse = async (d) => {
     const cs = d.type === 'COMPONENT' ? [d] : d.findAll((x) => x.type === 'COMPONENT');
     for (let i = 0; i < cs.length; i += 20) {
@@ -2629,14 +2632,18 @@ export function runCode(contract, keys, { own = false, patch = null, token = 0, 
   return patch ? pluginCode(contract, keys, { before: PATCH_BEFORE(patch), after: PATCH_AFTER, failed: PATCH_FAILED, axisOrder, sizeAxis, imageVariant, mains, whole })
     : pluginCode(contract, keys, { before: BEFORE(drawingPage(p.name, own), token), after: AFTER(p.name), failed: FAILED, axisOrder, sizeAxis, imageVariant, mains, whole, arrangement });
 }
-/* What the runner reads while a drawing runs: where it says it is (RUNTIME's step, BEFORE's, AFTER's) and when it said so. */
-export const HEARD = "return [figma.root.getPluginData('to-figma-step'), +figma.root.getPluginData('to-figma-beat') || 0];";
+/* What the runner reads while a drawing runs: where it says it is (RUNTIME's step, BEFORE's, AFTER's), when it said so,
+   and whose token the file holds. */
+export const HEARD = "return [figma.root.getPluginData('to-figma-step'), +figma.root.getPluginData('to-figma-beat') || 0, figma.root.getPluginData('to-figma-running')];";
 /* Where a drawing that outran its time stopped, in words: the step it last said (`heard`, HEARD's answer), how long before
    the end, and whether Figma was answering at all (`silentMs` since it last did): silent, the drawing was busy in calls
    that do not wait (a loop of changes); answering, it waited on a call that never came back. A step said before the run
-   began is an earlier run's: this one said none. */
-export function stalledAt(heard, startedAt, silentMs, now = Date.now()) {
-  const [what, beat] = Array.isArray(heard) ? heard : ['', 0];
+   began is an earlier run's: this one said none. A file holding another run's token (`token`, this run's; tokens are
+   start times) was taken over when that token is later, and held by an earlier run still when it is earlier: either
+   way the step it holds is the other run's, never named as this one's. */
+export function stalledAt(heard, startedAt, silentMs, now = Date.now(), token = null) {
+  const [what, beat, running] = Array.isArray(heard) ? heard : ['', 0, ''];
+  if (token != null && running && running !== String(token)) return Number(running) > Number(token) ? 'Where it stopped: it was taken over by a newer run, so where it stopped is not known (the step the file holds is the newer run\'s).' : 'Where it stopped: an earlier run still held the file; this one never began.';
   const busy = silentMs >= 15000 ? `; Figma answered nothing in its last ${Math.round(silentMs / 1000)} s, so it was busy in calls that do not wait, not waiting on one` : '';
   if (!what || !beat || beat < startedAt) return `Where it stopped: it said no step of its own, so before its first (the file's pages loaded, the claim checked)${busy}.`;
   return `Where it stopped: ${what} (its last step, said ${Math.round((now - beat) / 1000)} s before it was given up on)${busy}.`;
@@ -2668,7 +2675,8 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
       const silent = Date.now() - answered;
       const last = await exec(`${patch ? '' : `if (figma.root.getPluginData('to-figma-running') === '${token}') figma.root.setPluginData('to-figma-running', ''); `}${HEARD}`, 10000).catch(() => null);
       if (Array.isArray(last)) heard = last;
-      e.message = `${e.message} ${stalledAt(heard, t0, silent)}`;
+      // (an update in place holds a token of its own, so is never said taken over)
+      e.message = `${e.message} ${stalledAt(heard, t0, silent, Date.now(), patch ? null : token)}`;
     }
     throw e;
   } finally { drawing = false; await awake; }
