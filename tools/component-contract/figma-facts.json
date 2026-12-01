@@ -92,6 +92,13 @@
       "status": "believed",
       "source": "figma.com/blog/desperately-seeking-squircles ('Desperately seeking squircles', read 2026-11-20): Figma built a parametrizable smoothing scheme after \"the superellipse formula wasn't quite right\" for Apple's shape; it never states outright that its smoothing is not a superellipse",
       "settles": "export a smoothed corner's vector path through the bridge and fit it against a superellipse"
+    },
+    {
+      "id": "nested-props-rebuild-descendants",
+      "fact": "Setting the properties of an instance rebuilds that instance's descendants: each is removed and made again. Its siblings, and their descendants, keep their nodes.",
+      "status": "checked",
+      "source": "probe through the bridge: a host instance holding a nested instance Sub, a rectangle Sib and a nested instance Sub2; after Sub.setProperties({V: '2'}), Sub, Sib and Sub2 keep their ids and none is removed, Sub's own descendants are removed, and Sub2's child stays; no script kept",
+      "on": "2026-12-01"
     }
   ]
 }

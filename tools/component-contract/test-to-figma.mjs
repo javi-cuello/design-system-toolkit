@@ -2282,7 +2282,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       appendChild(c) { c.parent = this; this.children.push(c); }, insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); },
       // (Figma pins both axes a resize sizes)
       resize(w, h) { this.width = w; this.height = h; this.layoutSizingHorizontal = 'FIXED'; this.layoutSizingVertical = 'FIXED'; }, resizeWithoutConstraints(w, h) { this.width = w; this.height = h; },
-      setBoundVariable() {}, setExplicitVariableModeForCollection(c, m) { modesSet.push(`${c.id} ${m}`); }, remove() {},
+      setBoundVariable() {}, setExplicitVariableModeForCollection(c, m) { modesSet.push(`${c.id} ${m}`); }, remove() {}, fillStyleId: '', async setFillStyleIdAsync(id) { this.fillStyleId = id; },
       getPluginData: () => '', setPluginData() {}, findAll(f = () => true) { const out = []; const w = (x) => { for (const c of x.children) { if (f(c)) out.push(c); w(c); } }; w(this); return out; }, findAllWithCriteria: () => [], findOne: () => null };
     // (Figma's refusals: a fill only under an auto layout parent, a hug only on an auto layout or a text)
     const flows = (x) => !!x && !!x.layoutMode && x.layoutMode !== 'NONE';
@@ -2306,10 +2306,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       set: (o, k, v) => { if (/^layoutSizing/.test(k) && ((v === 'FILL' && !flows(o.parent)) || (v === 'HUG' && !flows(o) && o.type !== 'TEXT'))) throw new Error(`${k} ${v} refused on ${o.name}`); o[k] = v;
         if ((/^layoutSizing/.test(k) && v === 'HUG') || k === 'layoutMode') rehug(proxy); if (k === 'visible') rehug(o.parent);
         return true; } });
-    made.push(proxy);
     return proxy;
   };
-  const made = [];
   const paint = (extra = {}) => ({ type: 'SOLID', color: { r: 0, g: 0, b: 0 }, ...extra });
   // the variables the main binds, each of a collection: a mode's collections are reached through them
   let binds = [], collections = {};
@@ -2325,12 +2323,16 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     subOf(),
     // (an instance a swap renamed after its new component: drawn as the contract's Icon at its place)
     mk('INSTANCE', { name: 'Star' })];
-  // (a layer whose props, set, rebuild its host's other layers without Held, as a sibling's props in a slot do (itself
-  // kept): one beside
-  // Held, one a level down in Pad, set after Held's own layers are found)
+  // (props set on an instance remove its descendants and make them again, its siblings kept
+  // (figma-fact:nested-props-rebuild-descendants). The host's are made again as its component has them, or (`without`)
+  // as a variant of it without Held has them)
+  const rebuildHost = (keep = null) => { const h = lastHost.inst, kept = keep && keep.parent === h; for (const d of h.findAll()) if (d !== keep) d.removed = true; h.children.length = 0; for (const l of layers()) if (!without || l.name !== 'Held') h.appendChild(l.name === 'Sub' && kept ? keep : l); };
+  // (the drawing sets no props on an instance once layers under it are found: props set late on the host are stood in
+  // for here, made when a Sub of its, one beside Held or one a level down in Pad, has its own set; that Sub is kept, so
+  // its own call returns. The guards these cases check are kept for such a late set)
   const subOf = () => { const sub = mk('INSTANCE', { name: 'Sub', componentProperties: { 'On#1:2': { type: 'BOOLEAN', value: false } } }); sub.getMainComponentAsync = async () => ({ name: 'Sub' });
-    sub.setProperties = () => { if (rebuildsHeld && ++propsSet === 2) made.filter((x) => x.removed !== true && x.name === 'Slot')[0].removed = true; if (!rebuilds) return; if (rebuildsBase) lastBase.inst.removed = true; const h = lastHost.inst, own = h.children.includes(sub); for (const x of h.children) if (x !== sub) x.removed = true; h.children.length = 0; for (const l of layers()) if (l.name !== 'Held') h.appendChild(l.name === 'Sub' && own ? sub : l); }; return sub; };
-  let rebuilds = false, hostFlows = false, failMain = false, rebuildsBase = false, rebuildsHeld = false, propsSet = 0;
+    sub.setProperties = () => { if (rebuilds) rebuildHost(sub); }; return sub; };
+  let rebuilds = false, without = true, hostFlows = false, failMain = false;
   host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host', ...(hostFlows && { layoutMode: 'HORIZONTAL' }) }); i.getMainComponentAsync = async () => { if (failMain) throw new Error('main unreadable'); return host; }; for (const l of layers()) i.appendChild(l); return (lastHost.inst = i); };
   base.createInstance = () => { const i = mk('INSTANCE', { name: 'Base' }); i.getMainComponentAsync = async () => base; i.appendChild(mk('FRAME', { name: 'A' })); i.appendChild(mk('VECTOR', { name: 'Glyph', fills: [paint()] })); i.appendChild(mk('VECTOR', { name: 'B', fills: [paint()] })); return (lastBase.inst = i); };
   const saved = globalThis.figma;
@@ -2386,7 +2388,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     await drawn(c, {}, { whole: { [name]: ['i', 'j'] } });
     const heldWhole = lastHost.find('Held');
     ok('…hugging once the layers the drawing hides are hidden, its size kept, not its hidden layer\'s', heldWhole.width === 30 && heldWhole.layoutSizingHorizontal === 'HUG' && heldWhole.layoutSizingVertical === 'HUG' && heldWhole.children.find((x) => x.name === 'Kid').visible === false, [heldWhole.width, heldWhole.layoutSizingHorizontal, heldWhole.layoutSizingVertical]);
-    // (its layer gone, a later sibling's props having rebuilt the host: the host, kept whole with its layers all hidden
+    // (its layer gone, props set late on the host having rebuilt it: the host, kept whole with its layers all hidden
     // and an auto layout, is not hugged in its place, nor its mode set; said)
     rebuilds = true; hostFlows = true;
     const rebuilt = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/held': { ...c.anatomy['i/held'], modes: { 'colour-helper': 'link' } }, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 } } }, {}, { whole: { [name]: ['i', 'j'] } });
@@ -2397,8 +2399,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const { 'i/held.width': _held, ...notHeld } = c.hugHeld;
     const rebuiltWhole = await drawn({ ...c, hugHeld: notHeld, anatomy: { ...c.anatomy, 'i/pad/sub': { kind: 'instance', parent: 'i/pad', name: 'Sub', component: 'Sub', with: { On: true }, order: 5 } } }, {}, { whole: { [name]: ['i'] } });
     rebuilds = false;
-    ok('…a layer kept whole rebuilt away: its host\'s layers the contract lists stay shown, said', ['Pad', 'Ring', 'Snug'].every((x) => lastHost.find(x).visible) && rebuiltWhole.missing.some((x) => /^Held \(the layer was not found again/.test(x)), [lastHost.inst.children.map((x) => `${x.name}:${x.visible}`), rebuiltWhole.missing]);
-    // (a sibling's props rebuilding the host before Held's own layers are looked for: none looked for in the host above,
+    ok('…a layer kept whole rebuilt away: its host\'s layers the contract lists stay shown, said', ['Pad', 'Ring', 'Snug'].every((x) => lastHost.find(x).visible) && rebuiltWhole.missing.some((x) => /^Held \(not found again after props set on I rebuilt it/.test(x)), [lastHost.inst.children.map((x) => `${x.name}:${x.visible}`), rebuiltWhole.missing]);
+    // (props set late on the host, rebuilding it before Held's own layers are looked for: none looked for in the host above,
     // so no vector of the host recoloured nor its Pad padded)
     rebuilds = true;
     const probe = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 },
@@ -2413,32 +2415,23 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       'i/held/mark': { kind: 'graphic', parent: 'i/held', name: 'Mark', background: '#00ff00', order: 1 },
       'i/held/box': { kind: 'container', parent: 'i/held', name: 'Box', order: 2 }, 'i/held/box/deep': { kind: 'container', parent: 'i/held/box', name: 'Deep', order: 0 } } }, {}, { whole: { [name]: ['i'] } });
     rebuilds = false;
-    ok('…a hide left undone for a layer lost before it says the host\'s other layers show', shown.missing.some((x) => /'s layers the design hides are left showing \(Held not found again\)$/.test(x)) && shown.missing.filter((x) => /^Held \(the layer was not found again/.test(x)).length === 1, shown.missing);
-    ok('…a layer two below one rebuilt away is said inside the one not found, never its parent that was never looked for', shown.missing.includes('Deep inside Held (that layer was not found)') && !shown.missing.some((x) => /^Box \(the layer was not found again/.test(x)), shown.missing);
-    // (an instance kept whole that lists nothing inside, itself rebuilt away by a sibling's props: found again before
-    // anything of it is read, said)
-    rebuilds = true; rebuildsBase = true;
-    const { 'j/glyph': _g, ...noGlyph } = c.anatomy;
-    const baseGone = await drawn({ ...c, anatomy: { ...noGlyph, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 } } }, {}, { whole: { [name]: ['j'] } });
-    rebuilds = false; rebuildsBase = false;
-    ok('…an instance kept whole rebuilt away is said, never read', !baseGone.error && baseGone.missing.some((x) => /\(the layer was not found again/.test(x) && !/^Held/.test(x)), [baseGone.error, baseGone.missing]);
-    // (a part held fixed until every variant is drawn (toHold), which a later variant's props rebuild away: said, never read)
-    rebuildsHeld = true; propsSet = 0; made.length = 0;
-    const later = await drawn({ contract: 1, component: 'Row', props: { tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' } }, hugHeld: { 'slot.width': [{}] },
-      anatomy: { root: { kind: 'container', layout: { direction: 'row' } },
-        slot: { kind: 'container', parent: 'root', name: 'Slot', order: 0, layout: { direction: 'row', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 40, height: 'hug' },
-        'slot/dot': { kind: 'container', parent: 'slot', name: 'Dot', order: 0, position: 'absolute', absolute: { x: 0, y: 0 }, width: 4, height: 4 },
-        i: { kind: 'instance', parent: 'root', component: 'Host', key: 'k-host', order: 1 }, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 0 } }, variants: [] });
-    rebuildsHeld = false;
-    const slots = made.filter((x) => x.removed !== true && x.name === 'Slot');
-    ok('…a part held until every variant is drawn, rebuilt away by a later variant\'s props, is said once and never read; the other still hugs', !later.error && later.missing.filter((x) => /^Slot \(the layer was not found again/.test(x)).length === 1 && slots.length === 1 && slots[0].layoutSizingHorizontal === 'HUG', [later.error, later.missing]);
-    // (an instance a swap renamed, rebuilt by a sibling under its old name: its parent's hide left as it is, never it hidden)
+    ok('…a hide left undone for a layer lost before it says the host\'s other layers show', shown.missing.some((x) => /'s layers the design hides are left showing \(Held not found again\)$/.test(x)) && shown.missing.filter((x) => /^Held \(not found again after props set on I rebuilt it/.test(x)).length === 1, shown.missing);
+    ok('…a layer two below one rebuilt away is said inside the one not found, never its parent that was never looked for', shown.missing.includes('Deep inside Held (that layer was not found)') && !shown.missing.some((x) => /^Box \(not found again after props set on I rebuilt it/.test(x)), shown.missing);
+    // (an instance a swap renamed, made again under its old name by props set late on the host: its parent's hide left as it is, never it hidden)
     rebuilds = true;
     const starAt = layers().findIndex((x) => x.name === 'Star');
     const swapped = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/icon': { kind: 'instance', parent: 'i', name: 'Icon', component: 'Icon', order: starAt }, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 } } }, {}, { whole: { [name]: ['i'] } });
     rebuilds = false;
-    ok('…an instance a swap renamed, rebuilt away under its old name, is not hidden; said', lastHost.find('Star').visible === true && swapped.missing.some((x) => /^Icon \(the layer was not found again/.test(x)), [lastHost.inst.children.map((x) => `${x.name}:${x.visible}`), swapped.missing]);
-    ok('…a held layer a sibling\'s props rebuilt away: its host neither hugged nor its mode set in its place, said', lastHost.inst.layoutSizingHorizontal === 'FIXED' && lastHost.inst.width === 10 && !modesSet.length && rebuilt.missing.filter((x) => /^Held \(the layer was not found again/.test(x)).length === 1, [lastHost.inst.layoutSizingHorizontal, lastHost.inst.width, modesSet, rebuilt.missing]);
+    ok('…an instance a swap renamed, rebuilt away under its old name, is not hidden; said', lastHost.find('Star').visible === true && swapped.missing.some((x) => /^Icon \(not found again after props set on I rebuilt it/.test(x)), [lastHost.inst.children.map((x) => `${x.name}:${x.visible}`), swapped.missing]);
+    // (the case Figma makes: props set on an instance once layers under it were found make those layers again, each
+    // found again by its name; here the host made again as its component has them. Its unlisted layers hidden on the
+    // layers made again, its listed ones shown, a colour style queued for one set on the one made again, nothing said gone)
+    rebuilds = true; without = false;
+    const styleImport = figma.importStyleByKeyAsync; figma.importStyleByKeyAsync = async (k) => ({ id: `S:${k}`, key: k, name: k });
+    const again = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/stated': { ...c.anatomy['i/stated'], fillStyle: 'Brand/Fill' }, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 } } }, { fillStyles: { 'Brand/Fill': 'k-fill' } }, { whole: { [name]: ['i'] } });
+    rebuilds = false; without = true; figma.importStyleByKeyAsync = styleImport;
+    ok('…layers made again by props set on their instance are found again: hidden, shown and styled there, nothing said gone', !again.error && lastHost.find('Unlisted').visible === false && ['Pad', 'Ring', 'Held'].every((x) => lastHost.find(x).visible) && lastHost.find('Stated').fillStyleId === 'S:k-fill' && !again.missing.some((x) => /not found again|has been removed/.test(x)), [again.error, lastHost.inst.children.map((x) => `${x.name}:${x.visible}`), lastHost.find('Stated').fillStyleId, again.missing]);
+    ok('…a held layer props set late on the host rebuilt away: its host neither hugged nor its mode set in its place, said', lastHost.inst.layoutSizingHorizontal === 'FIXED' && lastHost.inst.width === 10 && !modesSet.length && rebuilt.missing.filter((x) => /^Held \(not found again after props set on I rebuilt it/.test(x)).length === 1, [lastHost.inst.layoutSizingHorizontal, lastHost.inst.width, modesSet, rebuilt.missing]);
     // (a layer under one never found there is not looked for in the layer above that, which holds another of its name)
     const ghost = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/ghost': { kind: 'container', parent: 'i', name: 'Ghost', order: 30 }, 'i/ghost/pad': { kind: 'container', parent: 'i/ghost', name: 'Pad', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 7, start: 0 } }, order: 0 },
       'i/ghost/mark': { kind: 'graphic', parent: 'i/ghost', name: 'Mark', background: '#00ff00', order: 1 }, 'i/held/mark': { kind: 'graphic', parent: 'i/held', name: 'Mark', background: '#00ff00', order: 1 } } }, {}, { whole: { [name]: ['j'] } });
