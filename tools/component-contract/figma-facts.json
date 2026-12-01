@@ -113,6 +113,13 @@
       "status": "checked",
       "source": "probe through the bridge: a component with createSlot(), then editComponentProperty(slot, { preferredValues }) with a set's key as COMPONENT_SET and as COMPONENT, a component's key as COMPONENT_SET and as COMPONENT, an all-f key, and a key both imports left unanswered; each returned within 4 ms and componentPropertyDefinitions read back exactly the values given; no script kept",
       "on": "2026-12-01"
+    },
+    {
+      "id": "slot-settings-all-or-none",
+      "fact": "A slot property reports no slotSettings until one is set; once any one is set, it reports all five (stretchChildOnInsert, displayEmptyByDefault, minChildren, maxChildren, allowPreferredValuesOnly), the rest at their defaults (false, false, null, null, false).",
+      "status": "checked",
+      "source": "probe through the bridge: a new component's createSlot(), its definition read back as { type, description: null, preferredValues: [] } with no slotSettings, alone and combined as a variant set; after editComponentProperty(slot, { slotSettings: { minChildren: 1 } }) it read back all five keys, minChildren 1 and the rest at those defaults; no script kept",
+      "on": "2026-12-01"
     }
   ]
 }

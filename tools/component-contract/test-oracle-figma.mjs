@@ -223,6 +223,8 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     assert.deepEqual(compareSpec('chip', slotSet, s, ctx).rows.map((r) => [r.path, r.figma, r.ours]), [['slots.Items.preferred', ['k1', 'k2'], ['k1']]], 'a preferred instance the walk lacks is a row; settings in another key order none');
     const c = contract(); c.props.items = { type: 'slot', figma: 'Items', settings: { minChildren: 1, maxChildren: null }, preferred: ['k1', 'k2'] };
     assert.deepEqual(compareContract('chip', slotSet, c, ctx).rows, [], 'a contract slot that says what Figma says has no row');
+    c.props.items.preferred = ['k2', 'k1']; s.slots.Items.preferred = ['k2', 'k1'];
+    assert.deepEqual([...compareContract('chip', slotSet, c, ctx).rows, ...compareSpec('chip', slotSet, s, ctx).rows], [], 'preferred keys in another order: no row, as roundTrip compares them sorted');
     delete s.slots; assert.ok(compareSpec('chip', slotSet, s, ctx).rows.some((r) => r.path === 'slots.Items' && r.ours === 'missing'), 'a slot the walk did not record is said missing, never skipped'); }
   // two properties of one name (Title the boolean, Title the words) are two props, each paired by its type and key:
   // no false type row, and a twin Figma lacks is said missing

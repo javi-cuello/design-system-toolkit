@@ -328,7 +328,13 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     ok('a slot\'s preferred instances and settings are compared: one left out is a row, their order and a key order in the settings none',
       JSON.stringify(slotRows(slotted(['k1', 'k2']), slotted(['k2'])).map((r) => [r.at, r.library, r.drawn])) === '[["props.Items.preferred","[\\"k1\\",\\"k2\\"]","[\\"k2\\"]"]]'
       && !slotRows(slotted(['k1', 'k2']), slotted(['k2', 'k1'])).length && !slotRows(slotted([], { a: 1, b: 2 }), slotted([], { b: 2, a: 1 })).length
-      && JSON.stringify(slotRows(slotted([]), slotted([], null)).map((r) => [r.at, r.drawn])) === '[["props.Items.settings","null"]]', JSON.stringify(slotRows(slotted(['k1', 'k2']), slotted(['k2']))));
+      && JSON.stringify(slotRows(slotted([]), slotted([], null)).map((r) => [r.at, r.library, r.drawn])) === '[["props.Items.settings","{\\"minChildren\\":1}","{\\"minChildren\\":null}"]]', JSON.stringify(slotRows(slotted(['k1', 'k2']), slotted(['k2']))));
+    // (figma-fact:slot-settings-all-or-none: once one setting is set, Figma reports all five, the rest at their defaults)
+    const full = { stretchChildOnInsert: false, displayEmptyByDefault: false, minChildren: 1, maxChildren: null, allowPreferredValuesOnly: false };
+    ok('…settings by the keys the library states only: the drawing\'s defaults beside them no row; none stated is said not compared, never read as null',
+      !slotRows(slotted([]), slotted([], full)).length && !slotRows(slotted([], null), slotted([], full)).length && !slotRows(slotted([], {}), slotted([], full)).length
+      && JSON.stringify(roundTrip(slotted([], null), slotted([], full)).notCompared) === '["props.Items.settings (the library states none)"]'
+      && roundTrip(slotted([]), slotted([], full)).notCompared === undefined, JSON.stringify(roundTrip(slotted([], null), slotted([], full))));
     const corner = (r) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', radius: r } }, variants: [] });
     const k = (a, b, o = { layoutUnit: true }) => roundTrip(corner(a), corner(b), o).rows.length;
     ok('any number a browser read to two decimals is the same within half its last digit (a corner stored 7.800317, read 7.8); one a hundredth off is not, nor between Figma\'s own',
@@ -2475,17 +2481,25 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       unkeyed.to === 'k1' && unkeyed.r.missing.some((x) => /^\S.* Icon=settings \(no key for it: its main's name, Button, is two folders'; drawn by its name\)$/.test(x)), JSON.stringify(unkeyed.r.missing));
     ok('the keys of the swaps ride on their parts, never in the keys the drawing is handed', /"withKeys":\{"Icon":"k2"\}/.test(pluginCode(bar, { swapKeys: { btn: { Icon: { settings: 'k2' } } } })) && !/"swapKeys"/.test(pluginCode(bar, { swapKeys: { btn: { Icon: { settings: 'k2' } } } }))); }
   // (2026-12-01: a slot's preferred set answered neither import, and its silence refused the whole drawing)
-  { const card = { contract: 1, component: 'Card', props: { items: { type: 'slot', figma: 'Items', preferred: ['k-silent', 'k-set', 'k-comp'] } }, variants: [],
-      anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 'hug', height: 'hug' }, items: { kind: 'slot', parent: 'root', order: 0, name: 'Items', layout: { direction: 'column', gap: 0 }, width: 100, height: 100 } } };
+  // (and, from the review: a key a part imported is taken from its answer, never asked again; a silence is not kept, so
+  // a second slot preferring that key asks again, and says it again)
+  { const card = { contract: 1, component: 'Card', props: { items: { type: 'slot', figma: 'Items', preferred: ['k-silent', 'k-set', 'k-comp'] }, more: { type: 'slot', figma: 'More', preferred: ['k-silent', 'k-comp'] } }, variants: [],
+      anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 'hug', height: 'hug' }, items: { kind: 'slot', parent: 'root', order: 0, name: 'Items', layout: { direction: 'column', gap: 0 }, width: 100, height: 100 },
+        row: { kind: 'instance', parent: 'root', order: 1, name: 'Row', component: 'Row', key: 'k-comp' } } };
     const f = fakeFigma({ known: { 'k-set': { name: 'List', variants: { 'A=1': 'k-v1' } }, 'k-comp': { name: 'Row' } } }), never = () => new Promise(() => {});
     const set = f.figma.importComponentSetByKeyAsync, comp = f.figma.importComponentByKeyAsync, make = f.figma.createComponent;
-    f.figma.importComponentSetByKeyAsync = (k) => (k === 'k-silent' ? never() : set(k)); f.figma.importComponentByKeyAsync = (k) => (k === 'k-silent' ? never() : comp(k));
+    const asked = {}, count = (k) => { asked[k] = (asked[k] || 0) + 1; };
+    f.figma.importComponentSetByKeyAsync = (k) => (count(k), k === 'k-silent' ? never() : set(k)); f.figma.importComponentByKeyAsync = (k) => (count(k), k === 'k-silent' ? never() : comp(k));
     // (Figma makes a slot's property with its layer; the stand-in makes none, so the drawn component is given it)
-    f.figma.createComponent = () => { const c = make(); c.addComponentProperty('Items', 'SLOT'); return c; };
+    f.figma.createComponent = () => { const c = make(); c.addComponentProperty('Items', 'SLOT'); c.addComponentProperty('More', 'SLOT'); return c; };
     const quiet = globalThis.setTimeout; globalThis.setTimeout = (fn, ms) => quiet(fn, ms === 8000 ? 0 : ms);
-    const r = await runOffline(pluginCode(card, {}), f).finally(() => { globalThis.setTimeout = quiet; });
+    const r = await runOffline(pluginCode(card, { variants: { Row: { Row: 'k-comp' } } }), f).finally(() => { globalThis.setTimeout = quiet; });
     const owner = f.nodes.find((n) => ['COMPONENT', 'COMPONENT_SET'].includes(n.type) && Object.values(n.componentPropertyDefinitions || {}).some((d) => d.preferredValues));
-    const prefs = owner && Object.values(owner.componentPropertyDefinitions).find((d) => d.type === 'SLOT').preferredValues;
+    const slotDef = (name) => owner && Object.entries(owner.componentPropertyDefinitions).find(([k, d]) => d.type === 'SLOT' && k.startsWith(`${name}#`))[1].preferredValues;
+    const prefs = slotDef('Items');
+    ok('…a preferred key a part imported is taken from that import, asked of Figma once (a set and a component import at once); a silence is not kept, asked again for the next slot and said there too',
+      asked['k-comp'] === 2 && asked['k-silent'] === 4 && JSON.stringify(slotDef('More')) === '[{"type":"COMPONENT","key":"k-comp"}]'
+      && (r.missing || []).filter((m) => /preferred instance k-silent/.test(m)).length === 2, JSON.stringify([asked, slotDef('More'), r.missing]));
     ok('a slot\'s preferred instance whose import never answers is left out and said as a row that refuses nothing; the others are set with the type their import gave',
       !r.error && JSON.stringify(prefs) === '[{"type":"COMPONENT_SET","key":"k-set"},{"type":"COMPONENT","key":"k-comp"}]'
       && (r.missing || []).includes("Items's preferred instance k-silent (its type unknown: no import gave it in 8 s (one may have failed, the other not answered), so it is left out)") && !unansweredOf(r.missing || []).length, JSON.stringify([r.error, prefs, r.missing])); }

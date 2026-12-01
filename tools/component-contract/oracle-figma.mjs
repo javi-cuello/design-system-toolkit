@@ -491,12 +491,12 @@ export function compareSpec(component, setNode, spec, ctx) {
   const props = Object.fromEntries(Object.entries(defs).map(([k, d]) => [bare(k), d.type === 'VARIANT' ? d.variantOptions : d.type]));
   for (const k of new Set([...Object.keys(props), ...Object.keys(spec.props || {})])) t.check(null, `props.${k}`, 'props', props[k], (spec.props || {})[k]);
   // each slot's settings and preferred instances (REST states both on its SLOT definition; once said not to): a slot
-  // the walk did not record says so as missing, never skipped
+  // the walk did not record says so as missing, never skipped (preferred keys sorted, as roundTrip compares them: their order is no claim)
   for (const [k, d] of Object.entries(defs).filter(([, d]) => d.type === 'SLOT')) {
     const w = (spec.slots || {})[bare(k)];
     if (!w) { t.differ(null, `slots.${bare(k)}`, 'slots', 'drawn', 'missing'); continue; }
     t.check(null, `slots.${bare(k)}.settings`, 'slots.settings', slotSettings(d.slotSettings), slotSettings(w.settings));
-    t.check(null, `slots.${bare(k)}.preferred`, 'slots.preferred', (d.preferredValues || []).map((x) => x.key), w.preferred || []);
+    t.check(null, `slots.${bare(k)}.preferred`, 'slots.preferred', (d.preferredValues || []).map((x) => x.key).sort(), [...(w.preferred || [])].sort());
   }
   if (isSet) {
     const want = Object.fromEntries(Object.entries(defs).filter(([, d]) => d.type === 'VARIANT').map(([k, d]) => [bare(k), d.defaultValue]));
@@ -859,7 +859,7 @@ export function compareContract(component, setNode, contract, ctx) {
     } else if (d.type === 'BOOLEAN') t.check(null, `props.${id}.default`, 'props.default', d.defaultValue, p.default);
     else if (d.type === 'SLOT' && p.type === 'slot') {
       t.check(null, `props.${id}.settings`, 'props.settings', slotSettings(d.slotSettings), slotSettings(p.settings));
-      t.check(null, `props.${id}.preferred`, 'props.preferred', (d.preferredValues || []).map((x) => x.key), p.preferred || []);
+      t.check(null, `props.${id}.preferred`, 'props.preferred', (d.preferredValues || []).map((x) => x.key).sort(), [...(p.preferred || [])].sort());
     }
   }
   const paired = new Set(Object.values(idOfProp));

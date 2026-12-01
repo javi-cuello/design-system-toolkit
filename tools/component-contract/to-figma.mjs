@@ -693,19 +693,23 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   byPointer = () => false; restAt = () => [null, false]; comboNow = null;
   if (kinds(library) !== kinds(drawn)) add('props', kinds(library), kinds(drawn));
   // each slot both sides have, by its settings and its preferred instances (keys sorted: Figma keeps their order, the
-  // panel does not show it): a drawing that left a preferred instance out reads the same by kind alone. A side that
-  // states no settings (or empty ones) says so as null, never skipped
+  // panel does not show it): a drawing that left a preferred instance out reads the same by kind alone. Settings by the
+  // keys the library states only: Figma reports none on a slot never set, and all five, defaults filled, once one is
+  // set (figma-fact:slot-settings-all-or-none), so a key the library leaves out is no claim; one stating none is said
+  // not compared, never read as null
   const slotsOf = (x) => new Map(Object.entries(x.props || {}).filter(([, q]) => q.type === 'slot').map(([k, q]) => [q.figma || k, q]));
-  const ls = slotsOf(library), ds = slotsOf(drawn);
+  const ls = slotsOf(library), ds = slotsOf(drawn), notCompared = [];
   for (const [name, q] of ls) {
     const d = ds.get(name);
     if (!d) continue;
-    const settings = (s) => restKey(s), preferred = (s) => JSON.stringify([...(s.preferred || [])].sort());
-    if (settings(q.settings) !== settings(d.settings)) add(`props.${name}.settings`, settings(q.settings), settings(d.settings));
+    const stated = Object.keys(q.settings || {});
+    if (!stated.length) notCompared.push(`props.${name}.settings (the library states none)`);
+    else { const of = (x) => restKey(Object.fromEntries(stated.map((k) => [k, (x || {})[k] ?? null]))); if (of(q.settings) !== of(d.settings)) add(`props.${name}.settings`, of(q.settings), of(d.settings)); }
+    const preferred = (x) => JSON.stringify([...(x.preferred || [])].sort());
     if (preferred(q) !== preferred(d)) add(`props.${name}.preferred`, preferred(q), preferred(d));
   }
   if (library.component !== drawn.component) add('name', library.component, drawn.component);
-  return { combinations: combos.length, ...(invalid && { invalid }), ...(cut && { cut }), rows: [...rows.values()].map(({ pointer, rests, drawnAtRest, ...r }) => (pointer && layoutUnit ? { ...r, pointer, ...(drawnAtRest ? { rest: r.drawn } : rests.size === 1 && { rest: JSON.parse([...rests][0]) }) } : r)) };
+  return { combinations: combos.length, ...(invalid && { invalid }), ...(cut && { cut }), ...(notCompared.length && { notCompared }), rows: [...rows.values()].map(({ pointer, rests, drawnAtRest, ...r }) => (pointer && layoutUnit ? { ...r, pointer, ...(drawnAtRest ? { rest: r.drawn } : rests.size === 1 && { rest: JSON.parse([...rests][0]) }) } : r)) };
 }
 /* A value as a pointer row's `rest` holds it, to compare: keys sorted, an empty map or none null. Used by eval's gapOf. */
 export const restKey = (v) => JSON.stringify(v == null || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length) ? null : v, (_, w) => (w && typeof w === 'object' && !Array.isArray(w) ? Object.fromEntries(Object.entries(w).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : w));
