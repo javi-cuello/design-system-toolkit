@@ -845,6 +845,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const hm = mainsFrom({ Left: left, Right: right, Rail: rail, Item: item }), fh = new Map(), ch = derive(host, ['Left', 'Right', 'Rail', 'Item'], { mains: hm, found: fh });
   ok('an instance an outer turn cut as its own, its insides unrecorded, is drawn: the instance around it is not found hiding them',
     !('item/rail/right' in ch.anatomy) && 'item/rail/left/circle' in ch.anatomy && ![...fh.values()].flat().length, JSON.stringify([Object.keys(ch.anatomy), [...fh]]));
+  // (and one the walk opened with nothing showing in it, emptied, is never cut as its component's own: what it hides is
+  // still found)
+  { const emptiedRight = { ...closedRight, overrides: ['visible'], children: [] };
+    const h2 = { ...host, variants: [{ ...host.variants[0], children: [{ ...host.variants[0].children[0], children: [{ ...railIn('False'), children: [emptiedRight, bigLeft] }] }] }] };
+    const f2 = new Map(); derive(h2, ['Left', 'Right', 'Rail', 'Item'], { mains: hm, found: f2 });
+    ok('…but one the walk opened with nothing showing in it is not cut as its own: what it hides is found', [...f2.values()].flat().length > 0, JSON.stringify([...f2])); }
 }
 
 // a placed component's part named for the boolean that shows it (showIconIcon, its layer Icon) or renamed in the

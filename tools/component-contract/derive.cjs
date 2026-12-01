@@ -1323,6 +1323,9 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     const hidesHere = !partial && Object.keys(M).some((mk) => mk !== 'root' && !drawnAs.has(mk) && !delegated(mk) && !sampled(mk) && !asOwn(mk));
     if (whole.has(id) || hidesHere) { if (found && hidesHere) found.add(id); sayCleared(inner); sayStopped(inner); inherit(); continue; }
     const own = (k) => {
+      // (one the walk opened with nothing showing in it, `emptied`, is never its component's own: it hides what that
+      // draws, said by its own turn, and cut here every layer under it would read as drawn, asOwn)
+      if (emptied && emptied.has(k)) return false;
       // (a vector's paths are its component's: the walk records none inside an instance, snapshot 0.86.0, so a placed
       // layer is held to its part without them where it states none)
       // (and a slot's placeholder is its component's own property, which a layer inside the instance never names: flatten)
