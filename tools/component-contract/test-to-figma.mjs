@@ -196,6 +196,15 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
   const single = { ...one, props: { a: { type: 'enum', values: ['p'], default: 'p' } } };
   ok('a set of one variant takes the library\'s arrangement too; a single component, which has no set, none',
     plan(one, {}).asSet && /"setSize":\{"w":344,"h":49/.test(pluginCode(one, {}, { arrangement: oneArr })) && !/"setSize":/.test(pluginCode(single, {}, { arrangement: oneArr })));
+  { // (drawn against the stand-in for Figma: the one variant at its place in a set placed by hand, and a set the library lays
+    // out itself at its size and layout)
+    const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+    const byHand = arrangementOf({ name: 'O', set: { w: 344, h: 49 }, variants: [{ name: 'A=P', type: 'COMPONENT', w: 100, h: 9, place: { x: 20, y: 30 } }] }, ['A=P']);
+    const hand = await runOffline(pluginCode(one, {}, { arrangement: byHand }), fakeFigma()), laid = await runOffline(pluginCode(one, {}, { arrangement: oneArr }), fakeFigma());
+    const setOf = (r) => Object.entries(r.shape).find(([k]) => !k.includes('/'))[1], variantOf = (r) => Object.entries(r.shape).find(([k]) => k.endsWith('/A=P'))[1];
+    ok('…drawn so: its one variant at its place and the set at the library\'s size by hand, or laid out as the library lays it (its width fixed, its height hugging what it holds)',
+      setOf(hand).type === 'COMPONENT_SET' && setOf(hand).width === 344 && setOf(hand).height === 49 && variantOf(hand).x === 20 && variantOf(hand).y === 30
+      && setOf(laid).layoutMode === 'VERTICAL' && setOf(laid).width === 344 && setOf(laid).layoutSizingHorizontal === 'FIXED' && setOf(laid).layoutSizingVertical === 'HUG' && setOf(laid).itemSpacing === 10 && setOf(laid).paddingTop === 20, JSON.stringify([hand, laid])); }
   // the image variant is the context document's (variants.imageVariant); unsaid, a Content axis's one image option is a guess, said, and two are none
   const iv = drawSettings({ lib: { tokens: { imageVariant: 'Media=Picture' } } }).imageVariant;
   ok('the image variant a placed component takes is the settings\', carried to the drawing; by name only a guess, said, and two candidates none',
@@ -2269,8 +2278,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // (2026-12-01: a deprecated text style another library lent withheld its font, a symbol, and its text was drawn
   // unstyled in the font a new text is made in, nothing said of why)
   { const lent = { contract: 1, component: 'Note', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }, label: { kind: 'text', parent: 'root', order: 0, typography: 'Old/Body', content: 'Hi' } }, variants: [] };
-    const withheld = () => { const f = fakeFigma(), loaded = []; f.figma.importStyleByKeyAsync = async (key) => ({ id: `S:${key}`, key, name: 'Old/Body', type: 'TEXT', fontName: Symbol('withheld'), fontSize: 14 }); const load = f.figma.loadFontAsync; f.figma.loadFontAsync = async (x) => { loaded.push(x); return load(x); }; return { f, loaded }; };
-    const a = withheld(), r1 = await runOffline(pluginCode(lent, { styles: { 'Old/Body': 'k1' }, styleFonts: { k1: { family: 'Glyphic Sans', style: 'Regular' } } }), a.f), l1 = Object.entries(r1.shape).find(([k]) => k.endsWith('/Label'))[1];
+    const withheld = () => { const f = fakeFigma(), loaded = []; f.figma.importStyleByKeyAsync = async (key) => ({ id: `S:${key}`, key: `copy of ${key}`, name: 'Old/Body', type: 'TEXT', fontName: Symbol('withheld'), fontSize: 14 }); const load = f.figma.loadFontAsync; f.figma.loadFontAsync = async (x) => { loaded.push(x); return load(x); }; return { f, loaded }; };
+    const a = withheld(), r1 = await runOffline(pluginCode(lent, { styles: { 'Old/Body': 'k1' }, styleFonts: { 'Old/Body': { family: 'Glyphic Sans', style: 'Regular' } } }), a.f), l1 = Object.entries(r1.shape).find(([k]) => k.endsWith('/Label'))[1];
     const b = withheld(), r2 = await runOffline(pluginCode(lent, { styles: { 'Old/Body': 'k1' } }), b.f), l2 = Object.entries(r2.shape).find(([k]) => k.endsWith('/Label'))[1];
     ok('a lent style whose copy withholds its font is drawn in the font the snapshot recorded for it; with none recorded, said, never drawn silently',
       a.loaded.some((x) => x && x.family === 'Glyphic Sans' && x.style === 'Regular') && l1.textStyleId === 'S:k1' && !r1.missing.some((x) => /withholds/.test(x))
@@ -2278,14 +2287,18 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // (2026-12-01: a library held two components of one last name, and a swap to it, said by that name, drew the first)
   { const bar = { contract: 1, component: 'Bar', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }, btn: { kind: 'instance', parent: 'root', order: 0, component: 'Button', key: 'kb', with: { Icon: 'settings' } } }, variants: [] };
     const known = { kb: { name: 'Button', props: { 'Icon#1:0': { type: 'INSTANCE_SWAP', defaultValue: '' } } }, k1: { name: 'Icons/settings' }, k2: { name: 'Icons/settings' } };
-    const swapped = async (more) => { const f = fakeFigma({ known }), asked = [], imp = f.figma.importComponentByKeyAsync; f.figma.importComponentByKeyAsync = (k) => { asked.push(k); return imp(k); }; const r = await runOffline(pluginCode(bar, { variants: { 'Icons/settings': { 'Icons/settings': 'k1' } }, ...more }), f); return { asked, r }; };
+    // (each import's node by its key, distinct ids for the two of one name, and the node the drawn instance's swap points at)
+    const swapped = async (more) => { const f = fakeFigma({ known }), asked = [], byKey = {}, imp = f.figma.importComponentByKeyAsync; f.figma.importComponentByKeyAsync = async (k) => { asked.push(k); const c = await imp(k); byKey[k] = c.id; return c; };
+      const r = await runOffline(pluginCode(bar, { variants: { 'Icons/settings': { 'Icons/settings': 'k1' } }, ...more }), f);
+      const btn = f.nodes.find((x) => x.type === 'INSTANCE' && x.name === 'Btn'), icon = Object.entries(btn.componentProperties).find(([pk]) => pk.startsWith('Icon'))[1].value;
+      const both = [(await imp('k1')).id, (await imp('k2')).id]; return { asked, r, to: Object.keys(byKey).find((k) => byKey[k] === icon) || null, apart: both[0] !== both[1] }; };
     const byKey = await swapped({ swapKeys: { btn: { Icon: { settings: 'k2' } } } }), byName = await swapped({}), other = await swapped({ swapKeys: { btn: { Icon: { more: 'k2' } } } });
     ok('a swap is drawn by the key the library\'s walk found its component by, never the first of its name; by name only where no key is recorded for that value',
-      byKey.asked.includes('k2') && !byKey.asked.includes('k1') && byKey.r.shape['Bar/Btn'].props.Icon === 'node Icons/settings' && !byKey.r.missing.length
-      && byName.asked.includes('k1') && !byName.asked.includes('k2') && other.asked.includes('k1'), JSON.stringify([byKey, byName, other]));
+      byKey.to === 'k2' && !byKey.asked.includes('k1') && byKey.r.shape['Bar/Btn'].props.Icon === 'node Icons/settings' && !byKey.r.missing.length
+      && byName.to === 'k1' && !byName.asked.includes('k2') && other.to === 'k1' && byKey.apart, JSON.stringify([byKey, byName, other]));
     ok('the keys of the swaps ride on their parts, never in the keys the drawing is handed', /"withKeys":\{"Icon":"k2"\}/.test(pluginCode(bar, { swapKeys: { btn: { Icon: { settings: 'k2' } } } })) && !/"swapKeys"/.test(pluginCode(bar, { swapKeys: { btn: { Icon: { settings: 'k2' } } } }))); }
-  ok('the font each wanted text style is recorded in, by its key, for the drawing; one recorded with no family, none',
-    isDeepStrictEqual(styleFontsOf({ textStyles: [{ name: 'A', key: 'ka', family: 'Glyphic Sans', weight: 'SemiBold' }, { name: 'B', key: 'kb', family: 'X', weight: 'Bold' }, { name: 'C', key: 'kc', weight: 'Bold' }] }, ['A', 'C']), { ka: { family: 'Glyphic Sans', style: 'SemiBold' } }));
+  ok('the font each wanted text style is recorded in, by its name (a lent copy keeps it where its key can be another), the first of a name; one recorded with no family, none',
+    isDeepStrictEqual(styleFontsOf({ textStyles: [{ name: 'A', key: 'ka', family: 'Glyphic Sans', weight: 'SemiBold' }, { name: 'A', key: 'ka2', family: 'Y', weight: 'Bold' }, { name: 'B', key: 'kb', family: 'X', weight: 'Bold' }, { name: 'C', key: 'kc', weight: 'Bold' }] }, ['A', 'C']), { A: { family: 'Glyphic Sans', style: 'SemiBold' } }));
   // (2026-11-30: a minimum on a layer with no auto layout of its own, in one that has one, was never drawn: an image
   // tile at least 128 wide in a wrapping row; a root with no auto layout cannot hold one, and says so)
   const tiles = await drawn({ contract: 1, component: 'Grid', props: {},

@@ -622,12 +622,15 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // (2026-12-01: two components of one last name, a swap said by it drawn as the other's)
   { const icon = (key, name = 'Icons/settings') => ({ name: 'Icon', type: 'INSTANCE', instanceOf: name, instanceOfKey: key, sizing: 'FIXED/FIXED', w: 24, h: 24 });
     const bar = (kids, v = 'settings') => ({ name: 'Bar', id: '9:12', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [{ name: 'Btn', type: 'INSTANCE', instanceOf: 'Button', instanceOfKey: 'kb', props: { Icon: v, Label: 'settings' }, layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [{ name: 'Content', type: 'FRAME', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: kids }] }] }] });
-    const keysOf = (spec) => { const swapKeys = new Map(), c = derive(spec, ['Button'], { swapKeys }); return { swapKeys: Object.fromEntries(swapKeys), c }; };
-    const one = keysOf(bar([icon('k2')])), two = keysOf(bar([icon('k1'), icon('k2')])), none = keysOf(bar([icon('k2', 'Icons/more_vert')]));
-    ok('derive finds the key of the component each swap puts in, by the instance below it of that last name, for the drawing; never in the contract',
-      JSON.stringify(one.swapKeys) === JSON.stringify({ btn: { Icon: { settings: 'k2' }, Label: { settings: 'k2' } } })
-      && JSON.stringify(two.swapKeys) === JSON.stringify({ btn: { Icon: { settings: null }, Label: { settings: null } } }) && JSON.stringify(none.swapKeys) === '{}'
-      && JSON.stringify(one.c) === JSON.stringify(derive(bar([icon('k2')]), ['Button'])), JSON.stringify([one.swapKeys, two.swapKeys, none.swapKeys])); }
+    // (the main's contract types its props: Icon a swap, Label words that happen to name the icon)
+    const button = { contract: 1, component: 'Button', props: { icon: { type: 'instance', figma: 'Icon' }, label: { type: 'text', figma: 'Label', default: 'settings' } }, anatomy: { root: { kind: 'container' } }, variants: [] };
+    const held = (name) => (name === 'Button' ? button : null), unheld = () => null;
+    const keysOf = (spec, mains = held) => { const swapKeys = new Map(), c = derive(spec, ['Button'], { swapKeys, mains }); return { swapKeys: Object.fromEntries(swapKeys), c }; };
+    const one = keysOf(bar([icon('k2')])), two = keysOf(bar([icon('k1'), icon('k2')])), none = keysOf(bar([icon('k2', 'Icons/more_vert')])), stranger = keysOf(bar([icon('k2')]), unheld);
+    ok('derive finds the key of the component each swap puts in, by the instance below it of that last name, for the swaps its main types alone, for the drawing; never in the contract',
+      JSON.stringify(one.swapKeys) === JSON.stringify({ btn: { Icon: { settings: 'k2' } } })
+      && JSON.stringify(two.swapKeys) === JSON.stringify({ btn: { Icon: { settings: null } } }) && JSON.stringify(none.swapKeys) === '{}' && JSON.stringify(stranger.swapKeys) === '{}'
+      && JSON.stringify(one.c) === JSON.stringify(derive(bar([icon('k2')]), ['Button'], { mains: held })), JSON.stringify([one.swapKeys, two.swapKeys, none.swapKeys, stranger.swapKeys])); }
   ok('a part walked as one key of a component is not cleared where a variant names the key the mains resolved',
     JSON.stringify(keyed.asWalked) === JSON.stringify({ box: ['Box#k1'] }) && atK('b').key === 'k2' && atK('b').fillStyle === undefined);
   // `open`: every instance mains did not resolve, whatever it states (asWalked leaves out one stating both a colour style

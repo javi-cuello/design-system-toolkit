@@ -1504,17 +1504,22 @@ const turnedOf = (contract) => require('./to-code.mjs').turnedParts(contract);
    component's last name ("settings" for Icons/settings), which two components of a library can share; the instance
    swapped in below the placed one carries the key of the one the design put there. Into `out` (a Map): the part's id →
    { prop: { value: key } }, a value whose layers below name two keys, or whose part takes two keys for it across the
-   variants, null (no key known: the drawing falls back to the name). */
-function swapKeysOf(trees, known, out) {
+   variants, null (no key known: the drawing falls back to the name). Only the props its main's contract types as swaps
+   (`mains`, type instance): an instance whose main the store does not hold says no key, and is swapped by name. */
+function swapKeysOf(trees, known, mains, out) {
+  const low = (x) => String(x).toLowerCase();
   for (const t of trees) for (const { node, segs } of t.list) {
-    if (!node || node.type !== 'INSTANCE' || !node.props || !(node.children || []).length) continue;
+    if (!node || node.type !== 'INSTANCE' || !node.props || !(node.children || []).length || !mains) continue;
+    const m = mains(nameOf(node.instanceOf, known), node.instanceOfKey || null);
+    const swaps = new Set(Object.entries((m && m.props) || {}).filter(([, q]) => q && q.type === 'instance').map(([pk, q]) => low(bareProp(q.figma || pk))));
+    if (!swaps.size) continue;
     const below = [];
     const look = (n) => { for (const c of n.children || []) { if (c.type === 'INSTANCE' && typeof c.instanceOf === 'string' && c.instanceOfKey) below.push([nameOf(c.instanceOf, known), c.instanceOfKey]); look(c); } };
     look(node);
     if (!below.length) continue;
     const id = idOf(segs), mine = out.get(id) || {};
     for (const [k, v] of Object.entries(node.props)) {
-      if (typeof v !== 'string' || !v) continue;
+      if (typeof v !== 'string' || !v || !swaps.has(low(bareProp(k)))) continue;
       const keys = [...new Set(below.filter(([n]) => n === v || n.endsWith(`/${v}`)).map(([, key]) => key))];
       if (!keys.length) continue;
       const byValue = mine[k] || (mine[k] = {}), key = keys.length === 1 ? keys[0] : null;
@@ -1527,7 +1532,7 @@ function swapKeysOf(trees, known, out) {
 function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, swapKeys = null, modeAxes = [] } = {}, turned = null) {
   const pointer = new Set(pointerStates.map(kebab));
   const { spec, trees, hides, characters } = read(stored);
-  if (swapKeys) swapKeysOf(trees, known, swapKeys);
+  if (swapKeys) swapKeysOf(trees, known, mains, swapKeys);
   const figmaProps = spec.props || {};
   const L = spec.links || {};
   const flat = anatomies(trees, characters, known, L, mains, found, modeAxes, figmaProps, turned);

@@ -1009,9 +1009,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // only a published one. Filled below, one kind at a time and each under `tried`, before any import is asked
   const ownKeys = new Map();
   // a lent text style's copy can withhold its font (a symbol where the font is) until its library answers: the font
-  // of a text that uses it, by the style's key, else the font the snapshot recorded for it (K.styleFonts, styleFontsOf);
+  // of a text that uses it, by the style's key, else the font the snapshot recorded for it by its name (K.styleFonts, styleFontsOf);
   // neither, none, which the loading below says
-  const lentFont = new Map(), fontOf = (st) => (typeof st.fontName === 'symbol' ? lentFont.get(st.key) || (K.styleFonts || {})[st.key] || null : st.fontName);
+  const lentFont = new Map(), fontOf = (st) => (typeof st.fontName === 'symbol' ? lentFont.get(st.key) || (K.styleFonts || {})[st.name] || null : st.fontName);
   const own = (key, f) => (ownKeys.has(key) ? Promise.resolve(ownKeys.get(key)) : f());
   // a key is a set's or a component's: both asked at once, the first that answers taken (asked one after the other, a
   // set import given a component's key was seen never to answer, neither resolving nor failing, and held the drawing)
@@ -1353,7 +1353,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     for (const [k, v] of Object.entries(e.with || {})) {
       const key = propKeyFor(defs, k, v);
       if (!key) { if (Object.keys(defs).filter((x) => bareProp(x) === k).length > 1) missing.add(`${e.component} ${k}=${v} (two properties of that name, neither of its value's type)`); continue; }
-      // a swap names the component by its last name ("x" for Icon/x): set to that component's variant at the one now in
+      // a swap names the component by its last name ("x" for Icon/x), and by the key the library's walk found it by where
+      // it found one (e.withKeys): set to the component of that key, else of that name, a set's at the variant now in
       // place (a 16 for a 16), even where the variant drawn hides it
       if (defs[key].type === 'INSTANCE_SWAP') {
         const cur = await answer(`the component ${k} swaps in now`, () => figma.getNodeByIdAsync(defs[key].value), 'local');
@@ -2307,12 +2308,14 @@ export function styleColours(tokenFile, names) {
 }
 
 /* Each wanted text style's font as the snapshot records it (tokens textStyles: its family, and its face as `weight`,
-   Figma's fontName.style), by the style's key: the font the drawing loads where a lent style's copy withholds its own (a
-   symbol where the font is) and no text using it says one. { key: { family, style } }; a style recorded with no family is
-   left out, so the drawing says it rather than guess. */
+   Figma's fontName.style): the font the drawing loads where a lent style's copy withholds its own (a
+   symbol where the font is) and no text using it says one. { name: { family, style } }, by the style's name, which a lent
+   copy keeps where its key can be another; the first of a name; a style recorded with no family is left out, so the
+   drawing says it rather than guess. */
 export function styleFontsOf(tokenFile, names) {
-  return Object.fromEntries(((tokenFile && tokenFile.textStyles) || []).filter((x) => x.key && names.includes(x.name) && typeof x.family === 'string' && x.family && typeof x.weight === 'string' && x.weight)
-    .map((x) => [x.key, { family: x.family, style: x.weight }]));
+  const out = {};
+  for (const x of (tokenFile && tokenFile.textStyles) || []) if (names.includes(x.name) && !(x.name in out) && typeof x.family === 'string' && x.family && typeof x.weight === 'string' && x.weight) out[x.name] = { family: x.family, style: x.weight };
+  return out;
 }
 
 /* A text with no style that binds its typography to variables on the layer (a family, a weight: snapshot 0.96.0's
