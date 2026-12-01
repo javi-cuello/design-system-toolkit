@@ -593,6 +593,16 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const clearedMode = derive(group({}), ['Check'], { mains: gm }).anatomy['check/box'], keptMode = derive(group({ modes: { 'AI presence': 'No AI' } }), ['Check'], { mains: gm }).anatomy['check/box'];
   ok('a layer inside an instance whose mode the instance cleared says it cleared, per collection; one that keeps it says nothing',
     !!clearedMode && JSON.stringify(clearedMode.modes) === '{"ai-presence":"none"}' && (!keptMode || !keptMode.modes), [clearedMode, keptMode]);
+  // 2026-12-01: and the placed instance itself, whose component's root sets a mode the instance cleared (the walk records
+  // an instance's modes wherever it has them, its component's too): said cleared, or the drawing keeps the root's
+  // explicit mode there (a tag's close button, 36 rows). One that keeps it says nothing of it
+  const closer = { name: 'Close', id: '9:13', props: {}, variants: [{ name: 'Close', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', modes: { 'AI presence': 'No AI' }, children: [] }] };
+  const tag = (own) => ({ name: 'Tag', id: '9:14', props: {}, variants: [{ name: 'Tag', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
+    { name: 'Close', type: 'INSTANCE', instanceOf: 'Close', layout: 'HORIZONTAL', sizing: 'HUG/HUG', overrides: ['explicitVariableModes'], ...own, children: [] }] }] });
+  const closeMains = mainsFrom({ Close: closer });
+  const clearedRoot = derive(tag({}), ['Close'], { mains: closeMains }).anatomy.close, keptRoot = derive(tag({ modes: { 'AI presence': 'No AI' } }), ['Close'], { mains: closeMains }).anatomy.close;
+  ok('a placed instance whose component\'s root mode the instance cleared says it cleared, per collection; one that keeps it says nothing',
+    !!clearedRoot && JSON.stringify(clearedRoot.modes) === '{"ai-presence":"none"}' && !!keptRoot && !keptRoot.modes, [clearedRoot, keptRoot]);
   // placed inside another component that clears it, a Box drawn with its style and stroke again says them: unsaid, they
   // would be the clearing component's none
   const holder = { name: 'Holder', id: '9:7', props: {}, variants: [{ name: 'Holder', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [

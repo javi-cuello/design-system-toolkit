@@ -959,6 +959,11 @@ function cleared(anatomy, mains) {
     // (and an opacity: the walk records one wherever it is not 1, so none where its root is below 1 set it back to 1,
     // said: unsaid, it would be its component's)
     if (dims(root.opacity) && e.opacity === undefined) e.opacity = 1;
+    // (and a variable mode: the walk records an instance's modes wherever it has them, its component's root's too, so a
+    // collection its root sets that it sets none of was cleared, said none per collection: unsaid, a drawing keeps the
+    // root's explicit mode there, a tag's close button inheriting its tag's)
+    const gone = modesCleared(e, root);
+    if (gone.length) e.modes = { ...(e.modes && typeof e.modes === 'object' ? e.modes : {}), ...Object.fromEntries(gone.map((c) => [c, CLEARED])) };
   }
   return anatomy;
 }
