@@ -1458,6 +1458,15 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('a held icon\'s glyph opacity overridden by its placer is multiplied by the icon\'s opacity at the props it is placed at, not its defaults\'',
     /data-off[^{]*> \.ds-tip__info \{[^}]*opacity: 0\.12;/.test(css) && !/opacity: 0\.24;/.test(css), css.split('\n').filter((l) => /opacity|tip__info/.test(l)).join('\n'));
 }
+{ // review round 3, second pass: an icon whose layer name is not its id (info, named `Status icon`, placed as statusIcon) is
+  // paired by the component's own id, so its glyph's overridden opacity still goes on the icon, times the icon's
+  const box = { width: 14, height: 14, absolute: { x: 1, y: 1 }, constraints: { horizontal: 'scale', vertical: 'scale' } };
+  const tip = { component: 'Tip', folder: 'tip', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, info: { kind: 'instance', parent: 'root', name: 'Status icon', component: 'Info', width: 16, height: 16, opacity: 0.5 }, 'info/v': { kind: 'graphic', parent: 'info', background: 'Icon/soft', opacity: 0.5, ...box } }, variants: [] };
+  const host = { component: 'Box', folder: 'box', props: { off: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tip: { kind: 'instance', parent: 'root', component: 'Tip' }, 'tip/info': { kind: 'instance', parent: 'tip', name: 'Status icon', component: 'Info', width: 16, height: 16, opacity: 0.5 }, 'tip/info/v': { kind: 'graphic', parent: 'tip/info', background: 'Icon/soft', opacity: 0.5, ...box } },
+    variants: [{ when: { off: true }, set: { 'tip/info/v.opacity': 0.2 } }] };
+  const css = toCss(host, 'box', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tip: tip, Box: host } });
+  ok('a renamed held icon\'s glyph opacity override goes on the icon, times the icon\'s own', /data-off[^{]*\{[^}]*opacity: 0\.1;/.test(css), css);
+}
 { // another library's instance drawn open keeps its fixed size along its parent's flow, as Figma's fixed size does: it holds
   // only placed layers, so CSS's automatic minimum is 0 and it would shrink (a tile's radio icon drawn 4 wide, 2026-11-27)
   const d = (e) => new Map(declarations(e, { root: false, holds: true, row: true }, { token: (t) => t }).decls.map(([p, v]) => [p, v]));

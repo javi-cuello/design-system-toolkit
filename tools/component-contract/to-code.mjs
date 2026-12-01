@@ -1293,11 +1293,15 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // overridden on the icon itself is said times its glyph's: the icon's element carries both)
       // (the held component opened and drawn at the props the instance places it at, so an icon's or glyph's opacity a
       // variant of it sets is the one paired, never its defaults': review round 3)
-      const OA = mains.library && atProps(openForeign(m, mains.library), a[host].with), mk = OA && placedOf(a, host, placedAs(a, host, m, mains).M)[rel];
+      // (placedAs keys a part by its name in the instance (a renamed icon, statusIcon); the opened contract by the component's
+      // own id (info): `back` takes one to the other, and the glyph's placed key is found back the same way)
+      const PA = placedAs(a, host, m, mains), pk = placedOf(a, host, PA.M)[rel], mk = pk && ((PA.back || {})[pk] || pk);
+      const OA = mains.library && atProps(openForeign(m, mains.library), a[host].with);
       const og = !!OA && openGlyph(OA, mk), gk = OA && !og && OA[mk] && OA[mk].foreign === true && Object.keys(OA).find((k) => OA[k] && OA[k].parent === mk && openGlyph(OA, k));
+      const placedKey = (k) => Object.keys(PA.back || {}).find((x) => PA.back[x] === k) || k;
       // (the pair, icon and glyph, settled once both are met, after this loop: glyphPairs)
       if (og) glyphPairs.set(e.parent, { glyph: id, icon: OA[OA[mk].parent], own: OA[mk] });
-      else if (gk) glyphPairs.set(id, { glyph: `${id}/${gk.slice(mk.length + 1)}`, icon: OA[mk], own: OA[gk] });
+      else if (gk) glyphPairs.set(id, { glyph: `${id}/${placedKey(gk).slice(pk.length + 1)}`, icon: OA[mk], own: OA[gk] });
       const up = og ? decls.filter(([p]) => p === 'background') : [];
       if (up.length) glyphUp.push([e.parent, up.map(([, v, note, given]) => ['color', v === 'none' ? 'transparent' : v, note, given])]);
       const rest = up.length ? decls.filter(([p]) => p !== 'background') : decls;
