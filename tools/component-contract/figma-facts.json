@@ -150,6 +150,13 @@
       "on": "2026-12-01"
     },
     {
+      "id": "mode-resolves-to-current-collection-version",
+      "fact": "A file can hold two imported versions of one library collection (one key, two ids, under old and new names). An instance stored with a mode of the older version keeps it, but setExplicitVariableModeForCollection given the older version records the mode under the current one, so a drawing cannot reproduce a mode set on an outdated collection; read back, the mode id is named by the current version's modes, or none.",
+      "status": "checked",
+      "source": "probe through the bridge on a scratch library: an icon instance stored with {Icon color helper: link}; a fresh instance of its main given that collection read back under Color/Icon (same key e9832…, ids 18658:5 and 31444:580), whose modes hold no link; no script kept",
+      "on": "2026-12-01"
+    },
+    {
       "id": "fixed-size-clamped-to-padding",
       "fact": "An auto-layout frame fixed on both axes cannot be smaller than its padding: resized below it, it takes its padding's size.",
       "status": "checked",
