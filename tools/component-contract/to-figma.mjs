@@ -1290,13 +1290,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (!fontLoads.has(k)) fontLoads.set(k, tried(`font of ${f.family} ${f.style}`, () => figma.loadFontAsync(f), 'font').then((v) => v !== null));
     return fontLoads.get(k);
   };
+  // whether the font a new text is made in loaded: where it did not, a new text's words and sizing are written in its
+  // own style's or literal's font where that loaded, else not at all (Figma refuses them, "unloaded font")
+  let newFont = false;
   const typos = [...new Set(els.map((e) => e.typography).filter(Boolean))], assets = [...new Set(els.map((e) => e.asset).filter(Boolean))];
   const [container] = await Promise.all([
     K.iconContainer ? tried('icon container', () => own(K.iconContainer, () => figma.importComponentSetByKeyAsync(K.iconContainer))) : null,
     ...typos.map(async (t) => { const key = K.styles && K.styles[t]; if (key) styles[key] = await tried(t, () => own(key, () => figma.importStyleByKeyAsync(key))); }),
     ...assets.map(async (a) => { if (K.icons && K.icons[a]) icons[a] = await tried(`icon ${a}`, () => own(K.icons[a], () => figma.importComponentByKeyAsync(K.icons[a]))); }),
     // the font a new text is made in, as Figma gives it (no font named here): loaded before any text is written
-    (() => { const t = figma.createText(), f = t.fontName; t.remove(); return f && loadFont(f); })(),
+    (async () => { const f = await tried('the font of a new text', () => { const t = figma.createText(), f = t.fontName; t.remove(); return f; }, 'font'); newFont = !!f && await loadFont(f); })(),
     // a component Figma never publishes (`_`, `.`) has no key that imports: placed from this file's own page instead
     ...Object.entries(K.sets || {}).filter(([name]) => !/^[_.]/.test(name)).map(async ([name, key]) => { sets[name] = await tried(name, () => own(key, () => figma.importComponentSetByKeyAsync(key))); }),
     ...Object.entries(K.effects || {}).map(async ([name, key]) => { effects[name] = await tried(name, () => own(key, () => figma.importStyleByKeyAsync(key))); }),
@@ -1343,13 +1346,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // font not loaded ("in appendChild: unloaded font"), which a library's own components in its own file meet first
   const fontsOf = async (n) => {
     const texts = n.type === 'TEXT' ? [n] : n.findAllWithCriteria ? n.findAllWithCriteria({ types: ['TEXT'] }) : [];
+    let all = true;
     for (const t of texts) {
       const names = t.fontName === figma.mixed ? (t.characters ? t.getRangeAllFontNames(0, t.characters.length) : []) : [t.fontName];
-      for (const f of names) await loadFont(f);
+      for (const f of names) if (!(await loadFont(f))) all = false;
     }
+    return all;
   };
   const withProps = async (n, e) => {
-    await fontsOf(n);
+    // (a font of its words not loaded: its props, which rebuild those words, are not set, said)
+    if (!(await fontsOf(n))) { missing.add(`${e.component || n.name}'s props (a font of its words did not load: not set)`); return; }
     const defs = n.componentProperties;
     // its props set in one call, not one a prop: each call rebuilds the instance, and a slider's 1,560 placed instances
     // took 4,262. Set in the contract's order, a swap's before what follows it; a call Figma refuses, made again a prop at
@@ -1561,7 +1567,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       .filter(([axis, want]) => want && axis in n && n[axis] !== want && (want === 'FILL' ? flowing(n.parent) : flowing(n) || n.type === 'TEXT'));
     const resize = n.type === 'TEXT' && e.autoResize && n.textAutoResize !== e.autoResize.toUpperCase();
     // a text's font is loaded only where something about it changes: a library's text is a slow load where one fails
-    if (n.type === 'TEXT' && (sizes.length || resize) && (n.fontName === figma.mixed || !(await loadFont(n.fontName)))) return;
+    if (n.type === 'TEXT' && (sizes.length || resize) && n.fontName === figma.mixed) return;
+    if (n.type === 'TEXT' && (sizes.length || resize) && !(await loadFont(n.fontName))) { missing.add(`${e.name || n.name}'s sizing (its font did not load: not set)`); return; }
     for (const [axis, want] of sizes) n[axis] = want;
     if (resize) n.textAutoResize = e.autoResize.toUpperCase();
     // a length the design gives the layer there that its component's differs from (a focus ring 24 across, its
@@ -1684,28 +1691,34 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const key = K.styles && K.styles[e.typography];
         const st = key && styles[key];
         const lit = literals[e.typography];
-        if (st && fonts[JSON.stringify(fontOf(st))]) toStyle.push([n, st, e.typography]);
+        const styled = st && fonts[JSON.stringify(fontOf(st))];
+        if (styled) { toStyle.push([n, st, e.typography]); if (!newFont) n.fontName = fontOf(st); }
         else if (lit) { n.fontName = lit.fontName; n.fontSize = lit.size; n.lineHeight = lit.lineHeight ? { unit: 'PIXELS', value: lit.lineHeight } : { unit: 'AUTO' }; }
         else if (!parsed.has(e.typography)) missing.add(e.typography);
-        // the prop's sample where a prop sets it, else the words code drew (a required mark's *)
-        n.characters = e.text || (typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : 'Text');
-        if (e.textAlign) n.textAlignHorizontal = { center: 'CENTER', end: 'RIGHT', justify: 'JUSTIFIED' }[e.textAlign] || 'LEFT';
+        // (no font it can be written in: its words and sizing not written, said)
+        const written = newFont || !!styled || !!lit;
+        if (!written) missing.add(`${e.name || 'a text'}'s words and sizing (no font of it loaded: not written)`);
+        if (written) {
+          // the prop's sample where a prop sets it, else the words code drew (a required mark's *)
+          n.characters = e.text || (typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : 'Text');
+          if (e.textAlign) n.textAlignHorizontal = { center: 'CENTER', end: 'RIGHT', justify: 'JUSTIFIED' }[e.textAlign] || 'LEFT';
+          // how the box follows the words and where they sit; spacing and case where no style gives them
+          if (e.autoResize) n.textAutoResize = e.autoResize.toUpperCase();
+          // a length it is given: its box at that size, the resizing said again after (resize sets it to fixed)
+          if (typeof e.width === 'number' || typeof e.height === 'number') { n.resize(typeof e.width === 'number' ? Math.max(e.width, 0.01) : n.width, typeof e.height === 'number' ? Math.max(e.height, 0.01) : n.height); if (e.autoResize) n.textAutoResize = e.autoResize.toUpperCase(); }
+          if (e.verticalAlign) n.textAlignVertical = { center: 'CENTER', end: 'BOTTOM' }[e.verticalAlign] || 'TOP';
+          if (e.truncate) n.textTruncation = 'ENDING';
+          if (e.maxLines) n.maxLines = e.maxLines;
+          const unit = (v) => (v === 'auto' ? { unit: 'AUTO' } : /%$/.test(String(v)) ? { value: parseFloat(v), unit: 'PERCENT' } : { value: +v, unit: 'PIXELS' });
+          if (e.letterSpacing != null) n.letterSpacing = unit(e.letterSpacing);
+          if (e.lineHeight != null) n.lineHeight = unit(e.lineHeight);
+          if (e.paragraphSpacing != null) n.paragraphSpacing = e.paragraphSpacing;
+          if (e.listSpacing != null) n.listSpacing = e.listSpacing;
+          if (e.textCase) n.textCase = e.textCase.toUpperCase();
+          if (e.textDecoration) n.textDecoration = e.textDecoration.toUpperCase();
+        }
         if (e.color) n.fills = await paints(e.color);
         styleFill(n, e, e.color);
-        // how the box follows the words and where they sit; spacing and case where no style gives them
-        if (e.autoResize) n.textAutoResize = e.autoResize.toUpperCase();
-        // a length it is given: its box at that size, the resizing said again after (resize sets it to fixed)
-        if (typeof e.width === 'number' || typeof e.height === 'number') { n.resize(typeof e.width === 'number' ? Math.max(e.width, 0.01) : n.width, typeof e.height === 'number' ? Math.max(e.height, 0.01) : n.height); if (e.autoResize) n.textAutoResize = e.autoResize.toUpperCase(); }
-        if (e.verticalAlign) n.textAlignVertical = { center: 'CENTER', end: 'BOTTOM' }[e.verticalAlign] || 'TOP';
-        if (e.truncate) n.textTruncation = 'ENDING';
-        if (e.maxLines) n.maxLines = e.maxLines;
-        const unit = (v) => (v === 'auto' ? { unit: 'AUTO' } : /%$/.test(String(v)) ? { value: parseFloat(v), unit: 'PERCENT' } : { value: +v, unit: 'PIXELS' });
-        if (e.letterSpacing != null) n.letterSpacing = unit(e.letterSpacing);
-        if (e.lineHeight != null) n.lineHeight = unit(e.lineHeight);
-        if (e.paragraphSpacing != null) n.paragraphSpacing = e.paragraphSpacing;
-        if (e.listSpacing != null) n.listSpacing = e.listSpacing;
-        if (e.textCase) n.textCase = e.textCase.toUpperCase();
-        if (e.textDecoration) n.textDecoration = e.textDecoration.toUpperCase();
         // its typography variables, bound on the layer where no style gives them (K.textVars: the field each one's scopes
         // name), over the values just set; one whose field its scopes do not tell, not found, or that Figma refuses, said;
         // none handed in (code printed without the runner's tokens), each name it binds beside its colours said
@@ -1787,7 +1800,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         n.vectorPaths = [{ windingRule: w && h ? 'NONZERO' : 'NONE', data: w && h ? `M 0 0 L ${w} 0 L ${w} ${h} L 0 ${h} Z` : h ? `M 0 0 L 0 ${h}` : `M 0 0 L ${w || 24} 0` }];
       }
       else { n = figma.createFrame(); n.fills = []; }
-      if (n.type === 'INSTANCE') await fontsOf(n);
+      // (one whose words' font did not load is a box in its place: Figma refuses to place it, "unloaded font")
+      if (n.type === 'INSTANCE' && !(await fontsOf(n))) { n.remove(); n = figma.createFrame(); n.fills = []; n.resize(px(e.width) || 24, px(e.height) || px(e.width) || 24); missing.add(`${e.component} (a font of its words did not load: drawn as a box)`); }
       if (id !== 'root') n.name = e.name;
       // shown per mode by a boolean variable (contract `visible`): bound to it, as the library's layer is
       if (e.visible) await num(n, 'visible', e.visible);
@@ -2698,8 +2712,30 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
   // what the drawing could not draw as the contract says (a value it could not bind, copied raw over the library's
   // bound one; a layer inside an instance it could not find)
   if (res.missing.length) { fresh.remove(); return { refused: `the drawing could not draw ${res.missing.join(', ')}; nothing was changed` }; }
+  const missing = [];
+  // each font loaded once, bounded as the drawing's are (half a minute), its answer kept: one Figma never answers is
+  // said once and never hung on (the drawing's loader is not in scope here, in the library's set)
+  const fontLoads = new Map();
+  const loadFont = (f) => {
+    const k = JSON.stringify(f);
+    if (!fontLoads.has(k)) fontLoads.set(k, (async () => {
+      let t; const r = await Promise.race([Promise.resolve().then(() => figma.loadFontAsync(f)).then(() => true, (e) => { missing.push(`font of ${f.family} ${f.style} (${String(e && e.message || e)})`); return false; }), new Promise((res) => { t = setTimeout(() => res(null), 30000); })]); clearTimeout(t);
+      if (r === null) missing.push(`font of ${f.family} ${f.style} (no answer)`);
+      return !!r;
+    })());
+    return fontLoads.get(k);
+  };
+  // every font the copy needs, loaded all at once before the library's set changes (two silent fonts half a minute, not
+  // a minute), the beat kept while they load, so long as this run still holds the file; a run taken over, or one its
+  // caller may have stopped waiting for, after the wait changes nothing
+  const textsOf = (n) => [...(n.type === 'TEXT' ? [n] : []), ...(n.findAllWithCriteria ? n.findAllWithCriteria({ types: ['TEXT'] }) : [])];
+  const wanted = [fresh, target].flatMap(textsOf).flatMap((t) => (t.characters ? t.getRangeAllFontNames(0, t.characters.length) : [t.fontName])).filter((f) => f && f !== figma.mixed);
+  const beat = setInterval(() => { if (figma.root.getPluginData('to-figma-running') === String(token)) figma.root.setPluginData('to-figma-beat', String(Date.now())); }, 10000);
+  try { await Promise.all(wanted.map(loadFont)); } finally { clearInterval(beat); }
+  if (figma.root.getPluginData('to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while its fonts loaded; nothing was changed' }; }
+  if (Date.now() - token > 300000) { fresh.remove(); return { refused: 'the drawing took too long while its fonts loaded, and its caller may have stopped waiting; nothing was changed' }; }
   patching();
-  const missing = [], changed = { kept: 0, added: 0, removed: 0, layers: 0 };
+  const changed = { kept: 0, added: 0, removed: 0, layers: 0 };
   // a property's own name, Figma's id less its #suffix
   const nameOf = (k) => bareProp(k);
   const defsOf = (n) => n.componentPropertyDefinitions;
@@ -2723,18 +2759,6 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
   // what a layer is, copied: each field Figma lets a node of its type take, in the order layout needs
   const FIELDS = ['visible', 'opacity', 'blendMode', 'isMask', 'layoutMode', 'layoutWrap', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'itemSpacing', 'counterAxisSpacing', 'itemReverseZIndex', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'strokesIncludedInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'fills', 'strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'dashPattern', 'strokeCap', 'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius', 'cornerSmoothing', 'clipsContent', 'effects', 'arcData', 'vectorPaths', 'constraints', 'isExposedInstance', 'fontName', 'fontSize', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize', 'textTruncation', 'maxLines', 'textCase', 'textDecoration', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'listSpacing'];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  // each font loaded once, bounded as the drawing's are (half a minute), its answer kept: one Figma never answers is
-  // said once and never hung on (the drawing's loader is not in scope here, in the library's set)
-  const fontLoads = new Map();
-  const loadFont = (f) => {
-    const k = JSON.stringify(f);
-    if (!fontLoads.has(k)) fontLoads.set(k, (async () => {
-      let t; const r = await Promise.race([Promise.resolve().then(() => figma.loadFontAsync(f)).then(() => true, (e) => { missing.push(`font of ${f.family} ${f.style} (${String(e && e.message || e)})`); return false; }), new Promise((res) => { t = setTimeout(() => res(null), 30000); })]); clearTimeout(t);
-      if (r === null) missing.push(`font of ${f.family} ${f.style} (no answer)`);
-      return !!r;
-    })());
-    return fontLoads.get(k);
-  };
   // (a text's own fields, which Figma refuses to change over a font not loaded)
   const TEXT_FIELDS = new Set(FIELDS.slice(FIELDS.indexOf('fontName')));
   const copy = async (from, to) => {
