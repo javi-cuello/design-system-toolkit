@@ -1753,7 +1753,7 @@ delete globalThis.figma;
     src.includes("const side = (f, v, room) => (onlyEmpty.has(f) ? px(e[f]) : v === 'hug' && room > 0 ? room : null);")
     && src.includes("n.resize(side('minWidth', e.width, n.paddingLeft + n.paddingRight) ?? n.width, side('minHeight', e.height, n.paddingTop + n.paddingBottom) ?? n.height);"));
   ok('a placed instance takes its own fill, stroke, corners, shadow and clipping, and a layer inside one its stroke\'s weights and place, never its colour alone; neither from a contract read from code',
-    src.includes("if (!P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') { if (!styledAs(n, e)) await paintIf(n, 'fills', e.background); styleFill(n, e, e.background); await lookOver(n, e); }")
+    src.includes("if (!P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') { const kept = await styledAs(n, e); if (!kept) await paintIf(n, 'fills', e.background); styleFill(n, e, e.background, kept); await lookOver(n, e); }")
     && src.includes("if (e.kind !== 'text' && !P.fromCode) await lookOver(n, e);") && src.includes("await lookOver(n, e); else if (e.border === P.cleared) clearedLook(n, { border: e.border }, P.cleared); else if (e.border && e.border.color) await paintIf(n, 'strokes', e.border.color);")
     && src.includes("for (const [i, f] of fields.entries()) if (!(await sameNum(n, f, side(i)))) await num(n, f, side(i));"));
   ok('a shadow an instance clears empties its effects, the style with them; none is never an effect style looked up',
@@ -1806,7 +1806,7 @@ delete globalThis.figma;
   ok('…each style\'s colour as recorded, a colour clear in every mode left out as derive leaves it out',
     JSON.stringify(styleColours(tf, ['S/a', 'S/clear', 'S/half', 'S/img'])) === '{"S/a":["C/a"],"S/clear":[],"S/half":["C/half"],"S/img":["C/a","IMAGE"]}');
   ok('…and the drawing sets one only where that colour is the part\'s, else draws the colour and says so; its key looked up, never claimed from the snapshot',
-    src.includes("if (rec && said.length && JSON.stringify(rec) !== JSON.stringify(said)) { missing.add(`colour style ${e.fillStyle} (it no longer matches its colour: the colour drawn)`); return; }")
+    src.includes("if (rec && said.length && JSON.stringify(rec) !== JSON.stringify(said)) { missing.add(`colour style ${e.fillStyle} (it no longer matches its colour: ${kept ? 'the style kept, as its component has it' : 'the colour drawn'})`); return; }")
     && src.includes('keys.fillStyleColours = styleColours(') && !/paintStyles \|\| \[\]\)\.filter\(\(x\) => x\.key/.test(src));
   // review: one walk finds the styles a layer uses, in the drawing's own-file scan and in the library lookup alike
   const fake = (n) => ({ type: 'FRAME', fillStyleId: '', effectStyleId: '', ...n });
@@ -3001,14 +3001,30 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     over.itemReverseZIndex === true && !('itemReverseZIndex' in same) && !('itemReverseZIndex' in none), JSON.stringify([over, same, none]));
 }
 { // a placed instance that carries the colour style the design names, as its component has it: neither painted over nor
-  // styled again (2026-12-01: a time picker's Select menu, its style a variable-bound transparent, painted its literal
-  // white, which strips the style in Figma, and the style then refused as no longer matching that white)
+  // styled again, its colour still held to the style's (2026-12-01: a time picker's Select menu, its component's style a
+  // same-named remote one painting white, was painted that white, which strips the style in Figma, and the style then
+  // refused as the library's own Transparent no longer matching it)
   const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
   const row = { contract: 1, component: 'Row', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } },
     menu: { kind: 'instance', parent: 'root', order: 0, component: 'Menu', key: 'k-menu', background: '#ffffff', fillStyle: 'Clear/Clear' } } };
-  const keys = { variants: { Menu: { Menu: 'k-menu' } }, fillStyles: { 'Clear/Clear': 'k-clear' }, fillStyleColours: { 'Clear/Clear': [] } };
-  const menuOf = async (own) => { const r = await runOffline(pluginCode(row, keys), fakeFigma({ known: { 'k-menu': { name: 'Menu', own } } })); if (r.error) throw new Error(r.error); return { menu: Object.entries(r.shape).find(([k]) => k.endsWith('/Menu'))[1], missing: r.missing }; };
-  const kept = await menuOf({ fillStyleId: 'S:k-clear', fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 }, opacity: 0 }] });
-  ok('a placed instance already carrying the design\'s colour style is not painted over, nor its style refused', !('fills' in kept.menu) && !('fillStyleId' in kept.menu) && !kept.missing.some((x) => /colour style/.test(x)), JSON.stringify(kept));
+  const white = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 }, opacity: 1, blendMode: 'MULTIPLY' }], black = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 }, opacity: 1 }];
+  const menuOf = async (own, colours) => { const r = await runOffline(pluginCode(row, { variants: { Menu: { Menu: 'k-menu' } }, fillStyles: { 'Clear/Clear': 'k-clear' }, fillStyleColours: { 'Clear/Clear': colours } }), fakeFigma({ known: { 'k-menu': { name: 'Menu', own } }, names: { 'k-clear': 'Clear/Clear', 'k-remote': 'Clear/Clear' } })); if (r.error) throw new Error(r.error); return { menu: Object.entries(r.shape).find(([k]) => k.endsWith('/Menu'))[1], missing: r.missing }; };
+  const same = await menuOf({ fillStyleId: 'S:k-clear', fills: white }, ['#ffffff']), stale = await menuOf({ fillStyleId: 'S:k-clear', fills: white }, []);
+  ok('a placed instance carrying the design\'s colour style is neither painted nor styled again; its colour matching the style\'s, nothing said',
+    !('fills' in same.menu) && !('fillStyleId' in same.menu) && !same.missing.some((x) => /colour style/.test(x)), JSON.stringify(same));
+  ok('…one whose colour the style no longer gives keeps the style, the difference said', !('fills' in stale.menu) && !('fillStyleId' in stale.menu)
+    && stale.missing.includes('colour style Clear/Clear (it no longer matches its colour: the style kept, as its component has it)'), JSON.stringify(stale));
+  const carried = await menuOf({ fillStyleId: 'S:k-remote', fills: white }, []), other = await menuOf({ fillStyleId: 'S:k-remote', fills: black }, []);
+  ok('…a style of that name its component carries (another key) whose own paints are the design\'s colour is kept, nothing said',
+    !('fills' in carried.menu) && !('fillStyleId' in carried.menu) && !carried.missing.some((x) => /colour style/.test(x)), JSON.stringify(carried));
+  ok('…one whose paints are another colour is painted the design\'s, as before, and its style held to it', JSON.stringify(other.menu.fills) === '[{"color":{"b":1,"g":1,"r":1},"opacity":1,"type":"SOLID"}]'
+    && other.missing.includes('colour style Clear/Clear (it no longer matches its colour: the colour drawn)'), JSON.stringify(other));
+}
+{ // a placed instance's first-on-top refused is said, never thrown (the stand-in refuses it where a case says Figma would)
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const c = { contract: 1, component: 'Row', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } },
+    tip: { kind: 'instance', parent: 'root', order: 0, component: 'Tip', key: 'k-tip', layout: { direction: 'column', gap: 0, align: 'start', crossAlign: 'start', firstOnTop: true } } } };
+  const r = await runOffline(pluginCode(c, { variants: { Tip: { Tip: 'k-tip' } } }), fakeFigma({ known: { 'k-tip': { name: 'Tip', own: { layoutMode: 'VERTICAL', __refuses: ['itemReverseZIndex'] } } } }));
+  ok('a placed instance whose first-on-top is refused is drawn, the refusal said', !r.error && r.missing.some((x) => /^Tip's first layer on top \(refused: /.test(x)), JSON.stringify([r.error, r.missing]));
 }
 console.log(`${n}/${n} passed`);

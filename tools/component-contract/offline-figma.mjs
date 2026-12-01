@@ -155,6 +155,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     // throw, 2026-11-30, which the typings do not say)
     const flows = () => !!vals.layoutMode && vals.layoutMode !== 'NONE';
     const refuse = (k, v) => {
+      // (a refusal a case says Figma makes there, that the stand-in cannot tell for itself: `__refuses`, by property)
+      if ((vals.__refuses || []).includes(k)) throw new Error(`in set_${k}: refused (${type} ${vals.name})`);
       if (k === 'strokesIncludedInLayout' && !flows()) throw new Error(`in set_${k}: Can only set ${k} on nodes with layoutMode !== NONE (${type} ${vals.name})`);
       if (k === 'layoutWrap' && !/^(HORIZONTAL|VERTICAL)$/.test(vals.layoutMode || '')) throw new Error(`in set_${k}: ${k} can only be set on layers with layoutMode HORIZONTAL or VERTICAL (${type} ${vals.name})`);
       if (k === 'counterAxisAlignContent' && v !== vals[k] && vals.layoutWrap !== 'WRAP') throw new Error(`in set_${k}: ${k} cannot change on an auto layout that does not wrap (${type} ${vals.name})`);
@@ -173,6 +175,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       if (drawn && sets.readonly.has(k)) throw new TypeError(`Cannot assign to read only property '${k}' of object (${type} ${vals.name})`);
       refuse(k, v);
       vals[k] = v;
+      // (fills set on a layer that carries a colour style detach it, as Figma's do)
+      if (k === 'fills' && vals.fillStyleId) { vals.fillStyleId = ''; written.add('fillStyleId'); }
       // (an auto layout's sizing said either way, as Figma keeps it: layoutSizing* is the shorthand for the axis's mode,
       // HUG for AUTO, FIXED or FILL for FIXED (the typings); a mode set says its layoutSizing back, a FILL kept)
       if (flows() && /^(layoutSizing(Horizontal|Vertical)|(primary|counter)AxisSizingMode)$/.test(k)) {

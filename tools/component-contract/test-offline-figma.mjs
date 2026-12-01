@@ -71,6 +71,15 @@ try {
   const r = await runOffline('const s = figma.combineAsVariants([figma.createComponent()], figma.currentPage); s.children[0].appendChild(figma.createLine()); return { set: s.id, missing: [] };', fake);
   const l = Object.values(r.shape || {}).find((x) => x.type === 'LINE');
   ok('the stand-in\'s line carries Figma\'s default stroke, and the shape says it unwritten', !!l && l.strokes.length === 1 && l.strokeWeight === 1, r);
+  // (fills set on a layer that carries a colour style detach it, as Figma's do; a style set keeps its paints)
+  const { figma } = fakeFigma();
+  const f = figma.createFrame(); await f.setFillStyleIdAsync('S:x');
+  const styled = f.fillStyleId; f.fills = [{ type: 'SOLID', color: { r: 1, g: 0, b: 0 } }];
+  ok('…fills set on a styled layer clear its colour style', styled === 'S:x' && f.fillStyleId === '', [styled, f.fillStyleId]);
+  // (a refusal a case says Figma makes there (`__refuses`, as a known component's `own` gives it) throws at the write)
+  const g = figma.createFrame(); g.__refuses = ['itemReverseZIndex'];
+  let said = null; try { g.itemReverseZIndex = true; } catch (e) { said = e.message; }
+  ok('…a write a case says is refused throws, naming it', /in set_itemReverseZIndex: refused/.test(said || ''), said);
 }
 
 // an accept gives up a component accepted as the same only by name; a check says it as lost, a stale one too

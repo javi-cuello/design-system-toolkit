@@ -1531,19 +1531,43 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // read it as an override (set there by hand), and one left unset reads back as no override, so as the part gone
   // a layer's colour style, as the library paints it: set once the layer is painted (the style's paints are the colour
   // already drawn), all at once at the end with the text styles; one whose key was not found is said, not dropped
-  // (a layer that already carries the style, as a placed instance's component gives it: nothing to set, and its colour
-  // never painted over it, which would strip the style; a time picker's Select menu, its style a variable-bound
-  // transparent the walk reads as its literal white)
-  const styledAs = (n, e) => { const key = e.fillStyle && K.fillStyles && K.fillStyles[e.fillStyle], st = key && fillStyles[key]; return !!st && 'fillStyleId' in n && n.fillStyleId === st.id; };
-  const styleFill = (n, e, paint) => {
-    if (!e.fillStyle || !('fillStyleId' in n) || styledAs(n, e)) return;
+  // (a layer that already carries the style, as a placed instance's component gives it: never painted over, which would
+  // strip the style, nor styled again. `same`: the style the drawing imports by its key, its colour still held to the
+  // contract's (said where it no longer matches, the style kept). `carried`: one of that name of another key (a time
+  // picker's Select menu, its component's style a remote Transparent/Transparent that paints white, the library's own one
+  // a variable-bound transparent), kept only where its own paints, read as the walk reads them, are the contract's colours)
+  const saidOf = (paint) => [].concat(paint ?? []).map((q) => (typeof q === 'string' && /^IMAGE/.test(q) ? 'IMAGE' : q));
+  const paintsSay = async (paints, said) => {
+    if (!Array.isArray(paints)) return false;
+    // (as the walk records them: a hidden paint, or one at no opacity, is none)
+    const shown = paints.filter((p) => p.visible !== false && (p.opacity ?? 1) >= 0.5 / 255);
+    if (shown.length !== said.length) return false;
+    for (const [i, p] of shown.entries()) {
+      const t = said[i], v = typeof t === 'string' ? await V(t) : null, bound = p.boundVariables && p.boundVariables.color;
+      if (bound || v) { if (!(bound && v && bound.id === v.id)) return false; continue; }
+      const c = p.type === 'SOLID' && typeof t === 'string' && colourOf(t); if (!c) return false;
+      const a = (p.color.a ?? 1) * (p.opacity ?? 1);
+      if ([p.color.r, p.color.g, p.color.b].some((x, k) => Math.round(x * 255) !== Math.round(c.rgb[k] * 255)) || Math.abs(a - c.a) > 0.0005) return false;
+    }
+    return true;
+  };
+  const styledAs = async (n, e) => {
+    if (!e.fillStyle || e.fillStyle === P.cleared || !('fillStyleId' in n) || typeof n.fillStyleId !== 'string' || !n.fillStyleId) return null;
+    const key = K.fillStyles && K.fillStyles[e.fillStyle], st = key && fillStyles[key];
+    if (st && n.fillStyleId === st.id) return 'same';
+    const has = await answer(`the colour style of ${n.name}`, () => figma.getStyleByIdAsync(n.fillStyleId), 'local');
+    return has && has.name === e.fillStyle && await paintsSay(n.fills, saidOf(e.background)) ? 'carried' : null;
+  };
+  const styleFill = (n, e, paint, kept = null) => {
+    if (!e.fillStyle || !('fillStyleId' in n) || kept === 'carried') return;
     // (an instance that clears its component's colour style: detached, with the others at the end)
     { const c = clearedLook(n, { fillStyle: e.fillStyle }, P.cleared); if (c.detach) toFill.push([n, { id: '' }, 'clearing a colour style']); if (c.handled.fill) return; }
     const rec = K.fillStyleColours && K.fillStyleColours[e.fillStyle];
     // (an image by its kind alone, as the style records it; a part that holds no colour of its own takes the style alone,
     // derive's: a paint its layer shows at no opacity)
-    const said = [].concat(paint ?? []).map((q) => (typeof q === 'string' && /^IMAGE/.test(q) ? 'IMAGE' : q));
-    if (rec && said.length && JSON.stringify(rec) !== JSON.stringify(said)) { missing.add(`colour style ${e.fillStyle} (it no longer matches its colour: the colour drawn)`); return; }
+    const said = saidOf(paint);
+    if (rec && said.length && JSON.stringify(rec) !== JSON.stringify(said)) { missing.add(`colour style ${e.fillStyle} (it no longer matches its colour: ${kept ? 'the style kept, as its component has it' : 'the colour drawn'})`); return; }
+    if (kept) return;
     const key = K.fillStyles && K.fillStyles[e.fillStyle], st = key && fillStyles[key]; if (!st) missing.add(`colour style ${e.fillStyle}`); else if (n.fillStyleId !== st.id) toFill.push([n, st, e.fillStyle]); };
   // (a paint an instance clears, `none` (P.cleared): emptied; an image, the library's picture of the layer's name, as a
   // layer the drawing makes takes it (paints), else the layer's own left as it is, said, never a solid painted grey)
@@ -1565,7 +1589,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // (which child paints on top, where the design turns it there: a toggletip instance's first layer on top, its
     // component's last. Only that way: a contract that says none cannot tell false from a walk before the snapshot
     // recorded stacking (0.62.0), so a component's own first-on-top is left as it is)
-    if (e.layout.firstOnTop && 'itemReverseZIndex' in n && !n.itemReverseZIndex) n.itemReverseZIndex = true;
+    if (e.layout.firstOnTop && 'itemReverseZIndex' in n && !n.itemReverseZIndex) { try { n.itemReverseZIndex = true; } catch (err) { missing.add(`${n.name}'s first layer on top (refused: ${String(err && err.message || err).split('\n')[0]})`); } }
     // (a raw number where a variable is bound differs, though the number is the same: the library overrode the binding
     // with it, an icon's `space/0` padding set to a literal 0, which a drawing that kept the binding holds no override
     // of; a reading from code states numbers, never bindings, so there the binding stands)
@@ -1908,7 +1932,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (P.fromCode && e.kind === 'instance' && typeof e.background === 'string' && e.background !== P.cleared && n.type === 'INSTANCE' && !(Array.isArray(n.fills) && n.fills.some((f) => f.visible !== false && (f.opacity ?? 1) > 0))) recolour(n, await solid(e.background));
       // a Figma contract's placed instance: its own fill, stroke, corners, shadow and clipping, where the design overrides
       // them (derive keeps on an instance only what differs from its component: ownStyling)
-      if (!P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') { if (!styledAs(n, e)) await paintIf(n, 'fills', e.background); styleFill(n, e, e.background); await lookOver(n, e); }
+      if (!P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') { const kept = await styledAs(n, e); if (!kept) await paintIf(n, 'fills', e.background); styleFill(n, e, e.background, kept); await lookOver(n, e); }
       else if (P.fromCode && e.kind === 'instance' && n.type === 'INSTANCE') clipOver(n, e);
       if (e.rotation) n.rotation = e.rotation;
       // a placed instance's own bounds (a dialog's modal at most 556 wide): a frame drawn here takes them with its layout
