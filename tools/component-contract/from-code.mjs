@@ -4709,8 +4709,10 @@ async function main() {
         if (!fp || fp.type !== 'string' || (fk === k ? p.type === 'string' : fromCode.props[fk])) {
           // a slot the design draws as a slot of its own name (children, the design's Options slot): that slot, with
           // the design's settings and preferred instances, as a slot's are the design's to state
-          const sl = p.type === 'slot' && Object.entries(fromCode.anatomy).find(([, e]) => e.content === `{${k}}` && e.kind === 'slot');
-          const sa = sl && figmaContract.anatomy[sl[0]];
+          // (in the base anatomy, or added by a variant: a slot a boolean shows, the design's Actions slot under Show action footer)
+          const added = (c) => Object.assign({}, ...(c.variants || []).map((v) => v.add || {}), c.anatomy);
+          const sl = p.type === 'slot' && Object.entries(added(fromCode)).find(([, e]) => e.content === `{${k}}` && e.kind === 'slot');
+          const sa = sl && added(figmaContract)[sl[0]];
           const sk = sa && sa.kind === 'slot' && (/^\{(.+)\}$/.exec(sa.content || '') || [])[1];
           const sp = sk && figmaContract.props[sk];
           if (!sp || sp.type !== 'slot' || (sk !== k && fromCode.props[sk])) continue;
