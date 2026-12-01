@@ -22,6 +22,7 @@ import { toElement, toParity, DOM } from './to-markup.mjs';
 import { sheetAndGaps, missingSaid, BASE } from './to-code.mjs';
 import { swapsOf } from './layers.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
+import { walkRepo } from '../shared/walk.mjs';
 import { createRequire } from 'node:module';
 const { byComponentName } = createRequire(import.meta.url)('./derive.cjs');
 
@@ -188,7 +189,8 @@ export function projectFaces(stylesheets = [], { root = null, publicDir = null, 
   let css = '';
   for (const sheet of stylesheets) {
     const sass = /\.s[ac]ss$/i.test(sheet);
-    const text = indentedFaces(withoutComments(fs.readFileSync(sheet, 'utf8'), sass), /\.sass$/i.test(sheet));
+    const indented = /\.sass$/i.test(sheet), raw = fs.readFileSync(sheet, 'utf8');
+    const text = indentedFaces(withoutComments(indented ? indentedComments(raw) : raw, sass), indented);
     const rules = [...text.matchAll(/@font-face\s*\{[^}]*\}/g)].map(([r]) => r);
     if (rules.length < (text.match(/@font-face\b/g) || []).length) throw new Error(`${sheet}: an @font-face not written as one plain block, so not read: write each as @font-face { … } (in .sass, its declarations indented under it)`);
     if (!rules.length && /@(import|use|forward)\b/.test(text)) throw new Error(`${sheet}: holds no @font-face of its own and imports another sheet, which is not followed: list the sheet that holds the faces in paths.stylesheets`);
@@ -217,6 +219,18 @@ export function projectFaces(stylesheets = [], { root = null, publicDir = null, 
   }
   return { css, files };
 }
+/* An indented-syntax sheet with its comments that start a line taken out: a `//` or a `/*` (closed or not) and every
+   line indented under it, as Sass reads them; each kept as an empty line. */
+function indentedComments(text) {
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^([ \t]*)\/[/*]/.exec(lines[i]);
+    if (!m) continue;
+    lines[i] = '';
+    while (i + 1 < lines.length && (!lines[i + 1].trim() || /^[ \t]*/.exec(lines[i + 1])[0].length > m[1].length)) lines[++i] = '';
+  }
+  return lines.join('\n');
+}
 /* An indented-syntax sheet's @font-face blocks (the at-rule on a line of its own, its declarations indented under it)
    written as braces ones, so one reader takes both syntaxes; the rest of the sheet is kept as it is. */
 function indentedFaces(text, indented) {
@@ -231,34 +245,45 @@ function indentedFaces(text, indented) {
   }
   return out.join('\n');
 }
-/* The stylesheet a project serves, the one its Sass is compiled into: snapshot.config.json's styles.compiled, else the
-   output its own package.json scripts write with sass (`sass <entry> <out.css>` or `<entry>:<out.css>`), refused where
-   those write into more than one folder; null where neither says. Never looked for anywhere else. */
-export function servedSheet(repo) {
-  if (!repo) return null;
-  const { config } = createRequire(import.meta.url)('../shared/repo-config.cjs').readRepoConfig(repo);
-  const compiled = config && config.styles && config.styles.compiled;
-  if (typeof compiled === 'string') return path.resolve(repo, compiled);
+/* The stylesheet a project serves, the one its Sass is compiled into, and the folders it is built from:
+   snapshot.config.json's styles.compiled (its sources, styles.sources), else the output its own package.json scripts
+   write with sass (`sass <entry> <out.css>` or `<entry>:<out.css>`, a line's commands split at `&`, `|` and `;`; its
+   sources the entries' folders). `one`: refused where the scripts write more than one output (the sheet the faces are
+   read from), else where they write into more than one folder (the folder a Sass url() resolves against). A
+   snapshot.config.json that is not valid JSON is refused. { file: null } where nothing says; never looked for elsewhere. */
+export function servedSheet(repo, { one = false } = {}) {
+  if (!repo) return { file: null, sources: [] };
+  const { config, error, missing } = createRequire(import.meta.url)('../shared/repo-config.cjs').readRepoConfig(repo);
+  if (error && !missing) throw new Error(error);
+  const S = (config && config.styles) || {};
+  if (typeof S.compiled === 'string') return { file: path.resolve(repo, S.compiled), sources: (S.sources || []).map((d) => path.resolve(repo, d)) };
   let scripts = {};
   try { scripts = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).scripts || {}; } catch { /* no build of its own */ }
-  const outs = new Set();
-  for (const cmd of Object.values(scripts)) for (const part of String(cmd).split(/&&|\|\||;/)) {
+  const outs = new Set(), entries = new Set();
+  for (const cmd of Object.values(scripts)) for (const part of String(cmd).split(/[&|;]+/)) {
     const [bin, ...rest] = part.trim().split(/\s+/), args = rest.filter((x) => !x.startsWith('-'));
     if (!/(^|\/)sass$/.test(bin || '')) continue;
-    for (const a of args) { const pair = /^[^:]+:(.+\.css)$/.exec(a); if (pair) outs.add(pair[1]); }
-    if (args.length === 2 && /\.css$/.test(args[1]) && !args[0].includes(':')) outs.add(args[1]);
+    for (const a of args) { const pair = /^([^:]+):(.+\.css)$/.exec(a); if (pair) { entries.add(pair[1]); outs.add(pair[2]); } }
+    if (args.length === 2 && /\.css$/.test(args[1]) && !args[0].includes(':')) { entries.add(args[0]); outs.add(args[1]); }
   }
   const dirs = new Set([...outs].map((o) => path.dirname(path.resolve(repo, o))));
-  if (dirs.size > 1) throw new Error(`${repo}/package.json: its sass commands write into more than one folder (${[...outs].join(', ')}), so which one a Sass sheet's url() resolves against is not known: name it in snapshot.config.json's styles.compiled`);
-  return outs.size ? path.resolve(repo, [...outs][0]) : null;
+  if (one ? outs.size > 1 : dirs.size > 1) throw new Error(`${repo}/package.json: its sass commands write more than one ${one ? 'stylesheet' : 'folder'} (${[...outs].join(', ')}), so which one is served is not known: name it in snapshot.config.json's styles.compiled`);
+  return { file: outs.size ? path.resolve(repo, [...outs][0]) : null, sources: [...entries].map((e) => path.dirname(path.resolve(repo, e))) };
 }
 /* A project's faces as its layout states them (projectFaces): its stylesheets, its repo, its public folder, and the
    stylesheet it serves (servedSheet), which a Sass sheet's url()s resolve against. A project that lists no stylesheets
-   has its faces read from that served sheet itself, as the browser reads them, so it needs no line of config for them;
-   with none found (or not built), none is served, and each text is refused at its render. */
+   has its faces read from that served sheet itself, as the browser reads them, so it needs no line of config for them:
+   refused where a stylesheet it is built from is newer (its faces may have changed since), to be rebuilt first; with
+   none found (or not built), none is served, and each text is refused at its render. */
 export const facesOf = (where) => {
-  const listed = where.paths.stylesheets || [], served = listed.length && !listed.some((s) => /\.s[ac]ss$/i.test(s)) ? null : servedSheet(where.repo);
+  const listed = where.paths.stylesheets || [], sass = listed.some((s) => /\.s[ac]ss$/i.test(s));
+  const { file: served, sources } = listed.length && !sass ? { file: null, sources: [] } : servedSheet(where.repo, { one: !listed.length });
   const sheets = listed.length ? listed : served && fs.existsSync(served) ? [served] : [];
+  if (!listed.length && sheets.length) {
+    const built = fs.statSync(served).mtimeMs;
+    const newer = sources.flatMap((d) => (fs.existsSync(d) ? walkRepo(d, ['.sass', '.scss', '.css']) : [])).find((f) => f !== served && fs.statSync(f).mtimeMs > built);
+    if (newer) throw new Error(`${served}: the faces are read from this compiled stylesheet, and ${newer}, which it is built from, is newer: rebuild the stylesheet`);
+  }
   return projectFaces(sheets, { root: where.repo || path.dirname(where.projectDir), publicDir: typeof where.paths.public === 'string' ? where.paths.public : null, served });
 };
 
