@@ -190,6 +190,21 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const twin = { ...main, key: 'kz' };
   ok('a name two files hold, with no key that tells them apart, is no main', mainsIn({ a: main, b: twin })({ instanceOf: '_Close / Size=lg', props: on }) === null
     && mainsIn({ a: main, b: twin })({ instanceOf: '_Close / Size=lg', instanceOfKey: 'kz', props: on }) !== null); }
+// 2026-12-01: a nested instance the enclosing component exposes reads `exposed` inside an instance (a menu's item's
+// shortcut), and its main's walk records nothing there: the item walked on one side read exposed, the same item filled
+// from its main on the other read none (three rows of a menu). The main's silence there is unknown, never not exposed;
+// a side that recorded it otherwise, or a main that says it, is still held
+{ const kbd = { name: 'Shortcut', type: 'INSTANCE', w: 16, h: 16, x: 24, y: 0, instanceOf: 'Kbd', instanceOfKey: 'kk', props: {} };
+  const main = { name: '_Item', key: 'ki', variants: [{ name: 'Size=lg', type: 'COMPONENT', w: 40, h: 16, children: [kbd] }] };
+  const inst = (kids) => ({ name: 'Item', type: 'INSTANCE', w: 40, h: 16, instanceOf: '_Item / Size=lg', instanceOfKey: 'ki', props: {}, ...(kids && { overrides: ['fills'], children: kids }) });
+  const set = (i) => ({ name: 'Menu', variants: [{ name: 'Size=lg', type: 'COMPONENT', w: 40, h: 16, children: [i] }] });
+  const mainOf = mainsIn({ i: main });
+  const walked = set(inst([{ ...kbd, exposed: true }])), bare = set(inst(null)), unexposed = set(inst([{ ...kbd }]));
+  ok('a nested instance read exposed where the other side is its main\'s, which records none there: no row, either way round',
+    geometry(walked, bare, { mainOf }).length === 0 && geometry(bare, walked, { mainOf }).length === 0, [geometry(walked, bare, { mainOf }), geometry(bare, walked, { mainOf })]);
+  ok('…both sides walked, one exposed and one not: a row', geometry(walked, unexposed, { mainOf }).some((r) => /Shortcut\.exposed$/.test(r.at)));
+  const saying = mainsIn({ i: { ...main, variants: [{ ...main.variants[0], children: [{ ...kbd, exposed: true }] }] } });
+  ok('…a main that says it exposed, against a walked one that is not: a row', geometry(bare, unexposed, { mainOf: saying }).some((r) => /Shortcut\.exposed$/.test(r.at)), geometry(bare, unexposed, { mainOf: saying })); }
 // a library walked before 0.101.0 recorded no layers for an instance whose only overrides were of props, names or
 // visibility on its layers; today's walk of the drawing records them: the library's layers there are unknown, not its
 // main's (a hidden layer read as one only the library has), and neither side's are compared
