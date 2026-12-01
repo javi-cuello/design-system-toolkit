@@ -125,8 +125,22 @@
       "id": "slot-sublayer-refuses-links",
       "fact": "A layer inside a slot of a component cannot be linked to a component property: setting its componentPropertyReferences (characters, visible or mainComponent) throws.",
       "status": "checked",
-      "source": "the live redraw of a scratch library's panel through the bridge: each text, visible and instance swap link set on a layer under a SLOT the drawing had made threw \"in set_componentPropertyReferences: Cannot set component property references on slot sublayer\"; the plugin typings do not say so. Whether a link set before the layer is moved into a slot survives the move is not checked",
+      "source": "the live redraw of a scratch library's panel through the bridge: each text, visible and instance swap link set on a layer under a SLOT the drawing had made threw \"in set_componentPropertyReferences: Cannot set component property references on slot sublayer\"; the plugin typings do not say so",
       "on": "2026-11-30"
+    },
+    {
+      "id": "slot-move-drops-links",
+      "fact": "A link to a component property set on a layer before it is moved into a slot is dropped by the move, and cannot be set again there, so a library whose slot holds a linked layer cannot be drawn as it is.",
+      "status": "checked",
+      "source": "probe through the bridge: a text with componentPropertyReferences {characters} moved into a slot read {} afterwards, and setting it again threw \"Cannot set component property references on slot sublayer\"; no script kept",
+      "on": "2026-12-01"
+    },
+    {
+      "id": "fixed-size-clamped-to-padding",
+      "fact": "An auto-layout frame fixed on both axes cannot be smaller than its padding: resized below it, it takes its padding's size.",
+      "status": "checked",
+      "source": "probe through the bridge: an auto-layout frame, both axes FIXED, with paddingBottom 4, resized to a height of 0.01 (before or after the padding was set) reads a height of 4; no script kept",
+      "on": "2026-12-01"
     },
     {
       "id": "slot-preferred-unchecked",
