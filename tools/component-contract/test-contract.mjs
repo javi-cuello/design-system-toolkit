@@ -1683,5 +1683,10 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const cr = derive(order()), offO = expand(cr, { ...at, showA: false });
   ok('a field a boolean\'s own entries set on another layer is pinned to it: with it off that layer stays as the boolean puts it',
     offO.b.order === 0 && expand(cr, at).b.order === 2 && cr.variants.some((v) => v.combination && v.when.showA === true && (v.set || {})['b.order'] === 2) && !selfCheck(order()).length, JSON.stringify([cr.variants.filter((v) => v.combination), offO.b]));
+  // selfCheck holds each variant with every boolean its trees flip turned as they turn it: each boolean's layers as its
+  // own tree draws them (a contract that lost Show b's entry says it)
+  const lost = JSON.parse(JSON.stringify(co)); lost.variants = lost.variants.filter((v) => !(v.combination && v.when.showB === true));
+  ok('selfCheck says a variant whose booleans, all turned, draw a boolean\'s layer otherwise than its own tree',
+    selfCheck(offs(), lost).some((b) => /showB's layers not as its own tree draws them: showBB\.radius/.test(b)), JSON.stringify(selfCheck(offs(), lost)));
 }
 console.log(`${n}/${n} passed`);

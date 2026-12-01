@@ -1810,6 +1810,23 @@ function selfChecked(stored, contract, known, options) {
       }
     }
   });
+  // (and each variant with every boolean its trees flip turned as they turn it, which no tree draws and Figma draws its
+  // variant as: each boolean's own layers there as its own tree draws them, but for their order and place, which the
+  // others' layers move)
+  const cprops = contract.props || {}, under = (id, top) => id === top || id.startsWith(top + '/');
+  const PLACED = new Set(['order', 'absolute', 'placeUnrecorded']);
+  rows.forEach((r, i) => {
+    if (trees[i].from != null && trees[i].from >= 0) return;
+    const fl = rows.map((f, g) => [f, g]).filter(([, g]) => trees[g].from === i)
+      .map(([f, g]) => [Object.keys(f.when).filter((p) => f.when[p] !== r.when[p] && cprops[p] && cprops[p].type === 'boolean' && !cprops[p].axis), g]).filter(([ps]) => ps.length === 1).map(([[p], g]) => [p, g]);
+    if (new Set(fl.map(([p]) => p)).size < 2) return;
+    const all = { ...r.when, ...Object.fromEntries(fl.map(([p, g]) => [p, rows[g].when[p]])) }, got = expandAt(all);
+    for (const [p, g] of fl) {
+      const ids = Object.keys(rows[g].anatomy).filter((id) => (cprops[p].shows || []).some((x) => under(id, x)) && rows[g].anatomy[id] && got[id]);
+      const off = ids.flatMap((id) => Object.keys({ ...rows[g].anatomy[id], ...got[id] }).filter((f) => !PLACED.has(f) && j(rows[g].anatomy[id][f]) !== j(got[id][f])).map((f) => `${id}.${f}`));
+      if (off.length) bad.push(`${j(all)}: ${p}'s layers not as its own tree draws them: ${off.slice(0, 4).join(', ')}`);
+    }
+  });
   return bad;
 }
 
