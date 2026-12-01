@@ -1444,7 +1444,15 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     variants: [tree('Size=md', 120, true), tree('Size=md, Show extra=False', 400, false)] };
   const gc = derive(grouped), dot = gc.anatomy['cluster/dot'], flipped = expand(gc, { size: 'md', showExtra: false })['cluster/dot'];
   ok('a group\'s child is placed in the frame holding the group, its flipped point rebased by that frame',
-    JSON.stringify(dot.absolute) === '{"x":50,"y":10,"end":50}' && JSON.stringify(flipped.absolute) === '{"x":50,"y":10,"end":50}' && !selfCheck(grouped, gc).length, JSON.stringify([dot, flipped])); }
+    JSON.stringify(dot.absolute) === '{"x":50,"y":10,"end":50}' && JSON.stringify(flipped.absolute) === '{"x":50,"y":10,"end":50}' && !selfCheck(grouped, gc).length, JSON.stringify([dot, flipped]));
+  // (2026-12-01: a group was drawn as a frame, nothing telling the drawing it was one; the contract keeps no type, so
+  // derive says which parts are groups beside it, `groups`, as it says swaps' keys; one inside an instance is that
+  // component's, never drawn here)
+  const groups = new Set(), held = new Set(), c2 = derive(grouped, [], { groups });
+  const inInstance = { ...grouped, variants: grouped.variants.map((t) => ({ ...t, children: [{ name: 'Host', type: 'INSTANCE', instanceOf: 'Host', w: 120, h: 60, x: 0, y: 0, children: t.children }] })) };
+  derive(inInstance, ['Host'], { groups: held });
+  ok('derive says which parts the library drew as groups, beside the contract, which is the same without it; none inside an instance',
+    JSON.stringify([...groups]) === '["cluster"]' && JSON.stringify(c2) === JSON.stringify(gc) && !held.size, JSON.stringify([[...groups], [...held]])); }
 { // a placed instance is the component its key says: a name another component carries (an icon named Checkbox beside
   // the Checkbox set) is a fallback only where the key does not contradict it (layers.mjs keyMatches, placedOf)
   const box = { component: 'Checkbox', figma: { key: 'set' } }, chip = { component: 'Chip' };

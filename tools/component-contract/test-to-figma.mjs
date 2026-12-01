@@ -2547,6 +2547,25 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('a box with a minimum and no auto layout holds it, its auto layout off again, its size and its layers\' points as drawn, nothing said',
       root.minWidth === 160 && root.layoutMode === 'NONE' && root.width === 160 && root.height === 40 && box.minWidth === 64 && box.layoutMode === 'NONE' && box.width === 80 && box.height === 20
       && dot.x === 3 && dot.y === 5 && !r.missing.some((x) => /minWidth/.test(x)), JSON.stringify([root, box, dot, r.missing])); }
+  // (2026-12-01: a layer the library drew as a group was drawn as a frame, its layers' points, stated in the frame that
+  // holds the group, taken inside the frame: a checkbox's group read FRAME, its marks 28 off)
+  { const grouped = (parentLayout, kids = true) => ({ contract: 1, component: 'Mark', props: {}, anatomy: { root: { kind: 'container', width: 60, height: 20, ...(parentLayout && { layout: { direction: 'row', gap: 8 } }) },
+      lead: { kind: 'container', parent: 'root', order: 0, width: 20, height: 20, ...(!parentLayout && { absolute: { x: 0, y: 0 } }) },
+      g: { kind: 'container', parent: 'root', order: 1, name: 'Cluster', width: 20, height: 20, ...(!parentLayout && { absolute: { x: 28, y: 0 } }) },
+      ...(kids && { 'g/a': { kind: 'graphic', parent: 'g', order: 0, name: 'A', shape: 'rectangle', width: 20, height: 20, absolute: { x: 28, y: 0 } },
+        'g/b': { kind: 'graphic', parent: 'g', order: 1, name: 'B', shape: 'rectangle', width: 10, height: 10, absolute: { x: 33, y: 5 } } }) }, variants: [] });
+    const draw = async (c, groups) => { const r = await runOffline(pluginCode(c, { groups }), fakeFigma()); if (r.error) throw new Error(r.error); return r; };
+    const pathOf = (r, name) => Object.keys(r.shape).find((k) => k.endsWith(`/${name}`));
+    for (const flow of [false, true]) {
+      const r = await draw(grouped(flow), ['g']);
+      const g = r.shape[pathOf(r, 'Cluster')], a = r.shape[pathOf(r, 'A')], b = r.shape[pathOf(r, 'B')];
+      ok(`a layer the library drew as a group is drawn as a group of its layers, at its place among its siblings, its layers at their points in the frame that holds it (${flow ? 'in an auto layout' : 'in a frame no auto layout places'})`,
+        g && g.type === 'GROUP' && g.index === 1 && pathOf(r, 'A').endsWith('/Cluster/A') && a.x === 28 && a.y === 0 && b.x === 33 && b.y === 5 && !r.missing.length, JSON.stringify([r.shape, r.missing]));
+    }
+    const plain = await draw(grouped(false), null);
+    ok('…one not marked a group stays a frame', plain.shape[pathOf(plain, 'Cluster')].type === 'FRAME');
+    const empty = await draw(grouped(false, false), ['g']);
+    ok('…one holding nothing stays a frame, said: Figma makes no empty group', empty.shape[pathOf(empty, 'Cluster')].type === 'FRAME' && empty.missing.some((x) => /Cluster \(a group holding nothing/.test(x)), JSON.stringify(empty.missing)); }
   // (2026-12-01: a deprecated text style another library lent withheld its font, a symbol, and its text was drawn
   // unstyled in the font a new text is made in, nothing said of why)
   { const lent = { contract: 1, component: 'Note', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }, label: { kind: 'text', parent: 'root', order: 0, typography: 'Old/Body', content: 'Hi' } }, variants: [] };

@@ -66,6 +66,13 @@
       "on": "2026-12-01"
     },
     {
+      "id": "group-in-component",
+      "fact": "figma.group(nodes, parent) inside a component makes a GROUP there, and the component's instance holds a GROUP of the same name.",
+      "status": "checked",
+      "source": "probe through the bridge: figma.group([r1, r2], component) on two rectangles of a component returned a GROUP, and an instance of the component had a GROUP child of that name; no script kept",
+      "on": "2026-12-01"
+    },
+    {
       "id": "hidden-children-keep-size",
       "fact": "An auto-layout frame that hugs its contents keeps its size when every child it holds is hidden.",
       "status": "believed",

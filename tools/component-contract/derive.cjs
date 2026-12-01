@@ -1551,10 +1551,21 @@ function swapKeysOf(trees, known, mains, out) {
   }
   return out;
 }
-function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, swapKeys = null, modeAxes = [] } = {}, turned = null) {
+/* The parts the library drew as groups (derive's `groups`, filled for a drawing, never the contract: code has no group,
+   and the contract keeps a layer's kind, not its type), by id, into `out` (a Set): a group inside a placed instance is
+   that component's, which a drawing finds rather than draws, so none there. */
+function groupsOf(trees, out) {
+  for (const t of trees) {
+    const at = new Map(t.list.map((x) => [keyOf(x.segs), x.node]));
+    for (const { node, segs } of t.list) if (node && node.type === 'GROUP' && !segs.slice(0, -1).some((_, i) => (at.get(keyOf(segs.slice(0, i + 1))) || {}).type === 'INSTANCE')) out.add(idOf(segs));
+  }
+  return out;
+}
+function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, swapKeys = null, groups = null, modeAxes = [] } = {}, turned = null) {
   const pointer = new Set(pointerStates.map(kebab));
   const { spec, trees, hides, characters } = read(stored);
   if (swapKeys) swapKeysOf(trees, known, mains, swapKeys);
+  if (groups) groupsOf(trees, groups);
   const figmaProps = spec.props || {};
   const L = spec.links || {};
   const flat = anatomies(trees, characters, known, L, mains, found, modeAxes, figmaProps, turned);
