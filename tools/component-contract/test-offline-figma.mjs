@@ -326,6 +326,8 @@ try {
   const { figma } = fakeFigma();
   const f = figma.createFrame(); f.layoutMode = 'VERTICAL';
   ok('a new auto layout frame takes its strokes\' room by default, as Figma\'s does', f.strokesIncludedInLayout === true, f.strokesIncludedInLayout);
+  const c = figma.createComponent(); c.layoutMode = 'VERTICAL'; c.strokesIncludedInLayout = false;
+  ok('…an instance takes its main component\'s, as Figma\'s does', c.createInstance().strokesIncludedInLayout === false);
 }
 
 // --lose gives up a component by name, dropping its accepted value where it is stale or not measured, so the next check
