@@ -2312,16 +2312,18 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   let binds = [], collections = {};
   const host = mk('COMPONENT', { name: 'Host', key: 'k-host' }), base = mk('COMPONENT', { name: 'Base', key: 'k-base' });
   const lastHost = { inst: null, find: (n) => lastHost.inst.children.find((x) => x.name === n) }, lastBase = { inst: null, find: (n) => lastBase.inst.children.find((x) => x.name === n) };
-  const layers = () => [mk('FRAME', { name: 'Pad', layoutMode: 'HORIZONTAL', paddingBottom: 2 }), mk('FRAME', { name: 'Ring', width: 16, height: 16 }),
+  const layers = () => [(() => { const pad = mk('FRAME', { name: 'Pad', layoutMode: 'HORIZONTAL', paddingBottom: 2 }); pad.appendChild(subOf()); return pad; })(), mk('FRAME', { name: 'Ring', width: 16, height: 16 }),
     mk('FRAME', { name: 'Hug', layoutMode: 'HORIZONTAL', width: 16, height: 16, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }),
     mk('FRAME', { name: 'Scaled', width: 16, height: 16 }), mk('FRAME', { name: 'Filler', width: 16, height: 16 }), mk('TEXT', { name: 'Words', width: 16, height: 16 }), mk('LINE', { name: 'Rule', width: 16, height: 0 }), mk('FRAME', { name: 'Turned', width: 16, height: 16, rotation: 90 }),
     mk('VECTOR', { name: 'Glyph', fills: [paint()] }), mk('VECTOR', { name: 'Unseen', fills: [paint({ visible: false })] }), mk('VECTOR', { name: 'Stated', fills: [paint()] }), mk('VECTOR', { name: 'Unlisted', fills: [paint()] }),
-    (() => { const h = mk('FRAME', { name: 'Held', layoutMode: 'HORIZONTAL', width: 16, height: 16, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }); h.appendChild(mk('FRAME', { name: 'Kid', width: 8, height: 8 })); h.appendChild(mk('FRAME', { name: 'Dot', layoutPositioning: 'ABSOLUTE' })); return h; })(),
+    (() => { const h = mk('FRAME', { name: 'Held', layoutMode: 'HORIZONTAL', width: 16, height: 16, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }); h.appendChild(mk('FRAME', { name: 'Kid', width: 8, height: 8 })); h.appendChild(mk('FRAME', { name: 'Dot', layoutPositioning: 'ABSOLUTE' })); h.appendChild(mk('VECTOR', { name: 'Spot', layoutPositioning: 'ABSOLUTE', fills: [paint()] })); return h; })(),
     mk('FRAME', { name: 'Flat', width: 16, height: 16 }), mk('FRAME', { name: 'Snug', layoutMode: 'HORIZONTAL', width: 30, height: 16 }),
     mk('FRAME', { name: 'Stretched', layoutMode: 'HORIZONTAL', width: 16, height: 16 }),
-    // (a layer whose props, set, rebuild its host's layers without Held, as a sibling's props in a slot do)
-    (() => { const sub = mk('INSTANCE', { name: 'Sub', componentProperties: { 'On#1:2': { type: 'BOOLEAN', value: false } } }); sub.getMainComponentAsync = async () => ({ name: 'Sub' });
-      sub.setProperties = () => { if (!rebuilds) return; const h = sub.parent; for (const x of h.children) x.removed = true; h.children.length = 0; for (const l of layers()) if (l.name !== 'Held') h.appendChild(l); }; return sub; })()];
+    subOf()];
+  // (a layer whose props, set, rebuild its host's layers without Held, as a sibling's props in a slot do: one beside
+  // Held, one a level down in Pad, set after Held's own layers are found)
+  const subOf = () => { const sub = mk('INSTANCE', { name: 'Sub', componentProperties: { 'On#1:2': { type: 'BOOLEAN', value: false } } }); sub.getMainComponentAsync = async () => ({ name: 'Sub' });
+    sub.setProperties = () => { if (!rebuilds) return; const h = lastHost.inst; for (const x of h.children) x.removed = true; h.children.length = 0; for (const l of layers()) if (l.name !== 'Held') h.appendChild(l); }; return sub; };
   let rebuilds = false, hostFlows = false, failMain = false;
   host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host', ...(hostFlows && { layoutMode: 'HORIZONTAL' }) }); i.getMainComponentAsync = async () => { if (failMain) throw new Error('main unreadable'); return host; }; for (const l of layers()) i.appendChild(l); return (lastHost.inst = i); };
   base.createInstance = () => { const i = mk('INSTANCE', { name: 'Base' }); i.getMainComponentAsync = async () => base; i.appendChild(mk('FRAME', { name: 'A' })); i.appendChild(mk('VECTOR', { name: 'Glyph', fills: [paint()] })); i.appendChild(mk('VECTOR', { name: 'B', fills: [paint()] })); return (lastBase.inst = i); };
@@ -2383,10 +2385,20 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     rebuilds = true; hostFlows = true;
     const rebuilt = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/held': { ...c.anatomy['i/held'], modes: { 'colour-helper': 'link' } }, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 } } }, {}, { whole: { [name]: ['i', 'j'] } });
     rebuilds = false; hostFlows = false;
+    // (the same, kept whole with Held's dot listed: Held, rebuilt away, is said, never its host's layers hidden for its)
+    rebuilds = true;
+    const rebuiltWhole = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/pad/sub': { kind: 'instance', parent: 'i/pad', name: 'Sub', component: 'Sub', with: { On: true }, order: 5 } } }, {}, { whole: { [name]: ['i'] } });
+    rebuilds = false;
+    ok('…a layer kept whole rebuilt away: its host\'s layers the contract lists stay shown, said', ['Pad', 'Ring', 'Snug'].every((x) => lastHost.find(x).visible) && rebuiltWhole.missing.some((x) => /^Held \(the layer was not found again/.test(x)), [lastHost.inst.children.map((x) => `${x.name}:${x.visible}`), rebuiltWhole.missing]);
     ok('…a held layer a sibling\'s props rebuilt away: its host neither hugged nor its mode set in its place, said', lastHost.inst.layoutSizingHorizontal === 'FIXED' && lastHost.inst.width === 10 && !modesSet.length && rebuilt.missing.filter((x) => /^Held \(the layer was not found again/.test(x)).length === 1, [lastHost.inst.layoutSizingHorizontal, lastHost.inst.width, modesSet, rebuilt.missing]);
     // (a layer under one never found there is not looked for in the layer above that, which holds another of its name)
-    const ghost = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/ghost': { kind: 'container', parent: 'i', name: 'Ghost', order: 30 }, 'i/ghost/pad': { kind: 'container', parent: 'i/ghost', name: 'Pad', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 7, start: 0 } }, order: 0 } } }, {}, { whole: { [name]: ['j'] } });
-    ok('…a layer under one never found is not looked for above it, said', lastHost.find('Pad').paddingBottom === 2.5 && ghost.missing.some((x) => /^Pad inside Ghost \(that layer was not found\)/.test(x)), [lastHost.find('Pad').paddingBottom, ghost.missing]);
+    const ghost = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/ghost': { kind: 'container', parent: 'i', name: 'Ghost', order: 30 }, 'i/ghost/pad': { kind: 'container', parent: 'i/ghost', name: 'Pad', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 7, start: 0 } }, order: 0 },
+      'i/ghost/mark': { kind: 'graphic', parent: 'i/ghost', name: 'Mark', background: '#00ff00', order: 1 }, 'i/held/mark': { kind: 'graphic', parent: 'i/held', name: 'Mark', background: '#00ff00', order: 1 } } }, {}, { whole: { [name]: ['j'] } });
+    const black = (v) => v.fills.length === 1 && v.fills[0].color.g === 0;
+    ok('…a layer under one never found is not looked for above it, said; nothing above it hidden or recoloured', lastHost.find('Pad').paddingBottom === 2.5 && ghost.missing.some((x) => /^Pad inside Ghost \(that layer was not found\)/.test(x))
+      && lastHost.inst.children.every((x) => x.visible) && black(lastHost.find('Unlisted')), [lastHost.find('Pad').paddingBottom, ghost.missing, lastHost.find('Unlisted').fills]);
+    const spot = lastHost.find('Held').children.find((x) => x.name === 'Spot');
+    ok('…a graphic not found under a frame (not an instance) leaves that frame\'s vectors as they are, said', black(spot) && ghost.missing.includes('Mark inside Held'), [spot.fills, ghost.missing]);
     await drawn({ ...c, open: {} }, {}, { whole: { [name]: [] } });
     ok('…not open, no fill is cleared; without whole, nothing hidden', lastHost.find('Glyph').fills.length === 1 && lastBase.find('A').visible === true);
     // a mode: through the variables the instance's main binds, by the collection the tokens name exactly, else (none named) by

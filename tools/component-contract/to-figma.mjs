@@ -1604,7 +1604,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const named = (c) => Object.values(variant.anatomy).some((x) => x.parent === e.parent && x.name === c.name);
         if (!at && e.kind === 'instance' && kids[e.order ?? 0] && kids[e.order ?? 0].type === 'INSTANCE' && !named(kids[e.order ?? 0])) { at = kids[e.order ?? 0]; at.name = e.name; }
         // not there (the instance draws another variant than the one read): an icon's colour still goes on its vectors
-        if (!at) { if (e.kind === 'graphic' && e.background) recolour(up, await solid(e.background)); else missing.add(`${e.name} inside ${up.name}`); nodes[id] = up; lost.add(id); continue; }
+        // (only where that is an instance's own: a frame above it holds others' vectors)
+        if (!at) { if (e.kind === 'graphic' && e.background && up.type === 'INSTANCE') recolour(up, await solid(e.background)); else missing.add(`${e.name} inside ${up.name}`); nodes[id] = up; lost.add(id); continue; }
         if (!levels.has(e.parent)) levels.set(e.parent, new Set());
         levels.get(e.parent).add(id);
         // (its nearest instance above, one drawn open: the plan's `open`, the contract's)
@@ -1861,10 +1862,22 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // a layer the contract does not list is hidden only inside an instance it keeps whole (keptWhole): elsewhere it is
     // the component's own, left as it shows (a text input's field beside its overridden label)
     const wholeAt = (pid) => !variant.whole || variant.whole.some((w) => pid === w || pid.startsWith(w + '/'));
-    for (const [pid, kids] of levels) { if (!wholeAt(pid)) continue; const kept = new Set([...kids].map((k) => live(k).id)); for (const c of live(pid).children) if (!kept.has(c.id)) c.visible = false; }
+    // (each found again strictly: a layer rebuilt away is said, never its parent's layers hidden in its place)
+    for (const [pid, kids] of levels) {
+      if (!wholeAt(pid)) continue;
+      const up = live(pid, { strict: true });
+      if (!up) { gone(pid); continue; }
+      const kept = new Set([...kids].map((k) => live(k, { strict: true })).filter(Boolean).map((x) => x.id));
+      for (const c of up.children) if (!kept.has(c.id)) c.visible = false;
+    }
     // and one kept whole that lists nothing inside (derive's found: walked, its every layer hidden there, a search field's
     // base under its skeleton): each of its layers hidden
-    for (const w of variant.whole || []) if (!levels.has(w) && nodes[w] && nodes[w].type === 'INSTANCE' && !ids.some((x) => variant.anatomy[x].parent === w)) for (const c of live(w).children) c.visible = false;
+    for (const w of variant.whole || []) {
+      if (levels.has(w) || !nodes[w] || nodes[w].type !== 'INSTANCE' || ids.some((x) => variant.anatomy[x].parent === w)) continue;
+      const up = live(w, { strict: true });
+      if (!up) { gone(w); continue; }
+      for (const c of up.children) c.visible = false;
+    }
     await setLaterModes((id) => live(id, { strict: true }), gone);
     // (found again, as setting props may have rebuilt it; sized first, as toHold, though only its hug is overridden; one
     // with no auto layout of its own, or a layer in its flow still showing, stays fixed at that size, said; not one
