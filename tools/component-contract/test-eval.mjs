@@ -971,6 +971,12 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && left('icon.with', { library: { '<icon>': 'Status warning', size: 'medium' }, drawn: { '<icon>': 'Status warning' } })); }
 
 // a Figma reading is held to what it was drawn from: the stored figma.json, the walk's version, and the drawing's code
+// every measure of the Figma leg reads its inputs as the report does, each drawing keyed into the file it was drawn into
+// (figmaToday): the draw's ledger line, keyed without it, read every reading stale on every draw of 2026-12-01. Only
+// figmaToday and draw's own check of what it drew call figmaInputs
+{ const src = fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8');
+  const calls = [...src.matchAll(/(?<!function )figmaInputs\(where/g)].length;
+  ok('every Figma-leg measure goes through figmaToday: figmaInputs is called only there and in draw', calls === 2 && /export const figmaToday = [^\n]*figmaInputs\(where/.test(src) && /const from = figmaInputs\(where, only, settings, undefined, \{ into \}\)/.test(src), calls); }
 { const { figmaInputs } = await import('./eval.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-'));
   const comps = path.join(home, 'components', 'tag');

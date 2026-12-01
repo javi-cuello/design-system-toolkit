@@ -1309,6 +1309,10 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
    drawing is stale only by `drawing` and `walk` (drawingMoved), the rest being measured again at report time; one that
    did not, by all of them (drawnMoved). { folder: { spec, store, walk, code, settings, drawing | drawingUnchecked } },
    each a hash or the version. */
+/* The Figma leg's inputs as a report reads them today: each reading's drawing keyed into the file it was drawn into, as
+   taken.json says. Every measure of the leg reads them so: the draw's own ledger line, keyed without the file, read every
+   reading stale (0 of 30 the same, 30 stale, on every draw of 2026-12-01, the report after it 23). */
+export const figmaToday = (where, label, only = []) => { const into = readTaken(where.projectDir).figma || {}; return figmaInputs(where, only, drawSettings(libraryOf(label)), undefined, { into: (f) => (into[f] || {}).into || null }); };
 export function figmaInputs(where, only = [], settings = drawSettings(), deriveOf = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components), { into = null } = {}) {
   const sha = (x) => createHash('sha1').update(x).digest('hex');
   const tools = path.join(HERE, '..'), h = createHash('sha1');
@@ -1404,7 +1408,7 @@ async function todayOfAll(label, where, only, log) {
   const today = { chrome: chromeMajor() };
   try { today.browserReader = fromCodeReader(); } catch (e) { today.browserUnchecked = String(e.message).split('\n')[0]; log(`warning: the browser leg's reader not checked (${today.browserUnchecked}): every reading from code is said stale`); }
   // (each reading's drawing keyed into the file it was drawn into, as taken.json says)
-  try { const into = readTaken(where.projectDir).figma || {}; today.figma = figmaInputs(where, only, drawSettings(libraryOf(label)), undefined, { into: (f) => (into[f] || {}).into || null }); } catch (e) { today.figmaUnchecked = String(e.message).split('\n')[0]; log(`warning: the Figma leg's inputs not checked (${today.figmaUnchecked}): a reading drawn from other ones is not said stale`); }
+  try { today.figma = figmaToday(where, label, only); } catch (e) { today.figmaUnchecked = String(e.message).split('\n')[0]; log(`warning: the Figma leg's inputs not checked (${today.figmaUnchecked}): a reading drawn from other ones is not said stale`); }
   try { Object.assign(today, { inputs: await selfInputs(label, where, only), reader: readerCode() }); } catch (e) { today.selfUnchecked = String(e.message).split('\n')[0]; log(`warning: the self leg's inputs not checked (${today.selfUnchecked}): every self and second reading is said stale`); }
   return today;
 }
@@ -1986,7 +1990,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     try {
       // (the held-out set measured apart: its own line, `set: held-out`, its counts alone, no component named in it)
       const own = held ? argv.filter((c) => !held.includes(c)) : argv, apart = held ? argv.filter((c) => held.includes(c)) : [];
-      const lineOf = (names, set) => { const fm = measure(where, names, { figma: figmaInputs(where, names, drawSettings(libraryOf(label))) }); return figmaRoundLines(label, fm, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'draw', set }); };
+      const lineOf = (names, set) => { const fm = measure(where, names, { figma: figmaToday(where, label, names) }); return figmaRoundLines(label, fm, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'draw', set }); };
       const lines = [...lineOf(own, null), ...(apart.length ? lineOf(apart, 'held-out') : [])];
       fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join(''));
       for (const l of lines) console.log(`round: the Figma leg after the draw${l.set ? `, the ${l.set} set` : ''}, ${l.same} the same of ${l.of} (${l.stale} stale), appended to ${roundsFile(where.projectDir)}`);
