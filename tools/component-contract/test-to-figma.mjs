@@ -2319,7 +2319,9 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     (() => { const h = mk('FRAME', { name: 'Held', layoutMode: 'HORIZONTAL', width: 16, height: 16, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }); h.appendChild(mk('FRAME', { name: 'Kid', width: 8, height: 8 })); h.appendChild(mk('FRAME', { name: 'Dot', layoutPositioning: 'ABSOLUTE' })); h.appendChild(mk('VECTOR', { name: 'Spot', layoutPositioning: 'ABSOLUTE', fills: [paint()] })); return h; })(),
     mk('FRAME', { name: 'Flat', width: 16, height: 16 }), mk('FRAME', { name: 'Snug', layoutMode: 'HORIZONTAL', width: 30, height: 16 }),
     mk('FRAME', { name: 'Stretched', layoutMode: 'HORIZONTAL', width: 16, height: 16 }),
-    subOf()];
+    subOf(),
+    // (an instance a swap renamed after its new component: drawn as the contract's Icon at its place)
+    mk('INSTANCE', { name: 'Star' })];
   // (a layer whose props, set, rebuild its host's layers without Held, as a sibling's props in a slot do: one beside
   // Held, one a level down in Pad, set after Held's own layers are found)
   const subOf = () => { const sub = mk('INSTANCE', { name: 'Sub', componentProperties: { 'On#1:2': { type: 'BOOLEAN', value: false } } }); sub.getMainComponentAsync = async () => ({ name: 'Sub' });
@@ -2387,9 +2389,26 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     rebuilds = false; hostFlows = false;
     // (the same, kept whole with Held's dot listed: Held, rebuilt away, is said, never its host's layers hidden for its)
     rebuilds = true;
-    const rebuiltWhole = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/pad/sub': { kind: 'instance', parent: 'i/pad', name: 'Sub', component: 'Sub', with: { On: true }, order: 5 } } }, {}, { whole: { [name]: ['i'] } });
+    // (Held not held here: the hide pass's own word that it is gone is what is said)
+    const { 'i/held.width': _held, ...notHeld } = c.hugHeld;
+    const rebuiltWhole = await drawn({ ...c, hugHeld: notHeld, anatomy: { ...c.anatomy, 'i/pad/sub': { kind: 'instance', parent: 'i/pad', name: 'Sub', component: 'Sub', with: { On: true }, order: 5 } } }, {}, { whole: { [name]: ['i'] } });
     rebuilds = false;
     ok('…a layer kept whole rebuilt away: its host\'s layers the contract lists stay shown, said', ['Pad', 'Ring', 'Snug'].every((x) => lastHost.find(x).visible) && rebuiltWhole.missing.some((x) => /^Held \(the layer was not found again/.test(x)), [lastHost.inst.children.map((x) => `${x.name}:${x.visible}`), rebuiltWhole.missing]);
+    // (a sibling's props rebuilding the host before Held's own layers are looked for: none looked for in the host above,
+    // so no vector of the host recoloured nor its Pad padded)
+    rebuilds = true;
+    const probe = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 },
+      'i/held/mark': { kind: 'graphic', parent: 'i/held', name: 'Mark', background: '#00ff00', order: 1 },
+      'i/held/pad': { kind: 'container', parent: 'i/held', name: 'Pad', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 7, start: 0 } }, order: 2 } } }, {}, { whole: { [name]: ['j'] } });
+    rebuilds = false;
+    const vectors = lastHost.inst.children.filter((x) => x.type === 'VECTOR' && x.fills.length);
+    ok('…layers under one rebuilt away are not looked for in the host: none of its vectors recoloured, its Pad not given Held\'s padding, said', vectors.every((x) => x.fills[0].color.g === 0) && lastHost.find('Pad').paddingBottom !== 7 && probe.missing.some((x) => /^Mark inside Held \(that layer was not found\)/.test(x)), [vectors.map((x) => x.fills), lastHost.find('Pad').paddingBottom, probe.missing]);
+    // (an instance a swap renamed, rebuilt by a sibling under its old name: its parent's hide left as it is, never it hidden)
+    rebuilds = true;
+    const starAt = layers().findIndex((x) => x.name === 'Star');
+    const swapped = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/icon': { kind: 'instance', parent: 'i', name: 'Icon', component: 'Icon', order: starAt }, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 } } }, {}, { whole: { [name]: ['i'] } });
+    rebuilds = false;
+    ok('…an instance a swap renamed, rebuilt away under its old name, is not hidden; said', lastHost.find('Star').visible === true && swapped.missing.some((x) => /^Icon \(the layer was not found again/.test(x)), [lastHost.inst.children.map((x) => `${x.name}:${x.visible}`), swapped.missing]);
     ok('…a held layer a sibling\'s props rebuilt away: its host neither hugged nor its mode set in its place, said', lastHost.inst.layoutSizingHorizontal === 'FIXED' && lastHost.inst.width === 10 && !modesSet.length && rebuilt.missing.filter((x) => /^Held \(the layer was not found again/.test(x)).length === 1, [lastHost.inst.layoutSizingHorizontal, lastHost.inst.width, modesSet, rebuilt.missing]);
     // (a layer under one never found there is not looked for in the layer above that, which holds another of its name)
     const ghost = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/ghost': { kind: 'container', parent: 'i', name: 'Ghost', order: 30 }, 'i/ghost/pad': { kind: 'container', parent: 'i/ghost', name: 'Pad', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 7, start: 0 } }, order: 0 },

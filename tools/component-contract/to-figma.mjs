@@ -1566,21 +1566,20 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // field], hugging only once the layers this drawing hides are hidden (a hug takes a layer in its flow that still
     // shows, figma-fact:hug-follows-flow-child; with none, it keeps its size, figma-fact:empty-hug-keeps-size)
     const heldInside = [];
-    // (a layer inside an instance never found there: its parent stands in its place in nodes, for the parts under it to
-    // know they are inside, but live never answers it as the layer)
+    // (a layer inside an instance not found there, or not found again: its parent stands in its place in nodes, for the
+    // parts under it to know they are inside, but live never answers it)
     const lost = new Set();
-    // (strict: null where it is gone, never its parent in its place, for what acts on the layer itself; a mode or a
-    // hug set on the parent would land on the host)
-    const live = (id, { strict = false } = {}) => {
-      if (!inner.has(id) || (!lost.has(id) && alive(nodes[id]))) return nodes[id];
-      const e = variant.anatomy[id], up = live(e.parent, { strict });
-      if (!up) return null;
-      const found = ('children' in up ? up.children.filter((c) => c.name === e.name) : [])[nthOf(id)];
-      // (the parent never cached as the layer: a strict call after would take it so)
-      if (found && !lost.has(id)) nodes[id] = found;
-      return lost.has(id) ? (strict ? null : up) : found || (strict ? null : up);
+    // the layer or null, never a stand-in: a mode, a hug, a hide or a paint meant for it would land on its parent. Each
+    // caller says a null once (gone) and leaves what depended on it
+    const live = (id) => {
+      if (lost.has(id)) return null;
+      if (!inner.has(id) || alive(nodes[id])) return nodes[id];
+      const e = variant.anatomy[id], up = live(e.parent);
+      const found = up && ('children' in up ? up.children.filter((c) => c.name === e.name) : [])[nthOf(id)];
+      if (found) nodes[id] = found;
+      return found || null;
     };
-    const gone = (id) => missing.add(`${variant.anatomy[id].name || id} (the layer was not found again after a sibling's props rebuilt it: left as it is)`);
+    const gone = (id) => { if (lost.has(id)) return; lost.add(id); missing.add(`${variant.anatomy[id].name || id} (the layer was not found again after a sibling's props rebuilt it: left as it is)`); };
     // parents first, by the parent chain, not the id's segments: a mapping's ids need not follow the tree
     // (multiselect input's field sits inside div, both one segment deep)
     const depth = (id, n = 0) => { const up = variant.anatomy[id] && variant.anatomy[id].parent; return up && n < 50 ? depth(up, n + 1) : n; };
@@ -1594,9 +1593,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // its number), so what the contract says of it is an override
       if (id !== 'root' && nodes[e.parent] && (inner.has(e.parent) || nodes[e.parent].type === 'INSTANCE')) {
         inner.add(id);
-        // (under one never found: not looked for in the layer above that, which is another's; said)
-        if (lost.has(e.parent)) { lost.add(id); nodes[id] = nodes[e.parent]; missing.add(`${e.name} inside ${variant.anatomy[e.parent].name || e.parent} (that layer was not found)`); continue; }
+        // (under one never found, or not found again: not looked for in the layer above that, which is another's; said)
         const up = live(e.parent);
+        if (!up) { if (inner.has(e.parent)) gone(e.parent); lost.add(id); nodes[id] = nodes[e.parent]; missing.add(`${e.name} inside ${variant.anatomy[e.parent].name || e.parent} (that layer was not found)`); continue; }
         const nth = nthOf(id);
         const kids = 'children' in up ? up.children : [];
         let at = kids.filter((c) => c.name === e.name)[nth];
@@ -1862,30 +1861,33 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // a layer the contract does not list is hidden only inside an instance it keeps whole (keptWhole): elsewhere it is
     // the component's own, left as it shows (a text input's field beside its overridden label)
     const wholeAt = (pid) => !variant.whole || variant.whole.some((w) => pid === w || pid.startsWith(w + '/'));
-    // (each found again strictly: a layer rebuilt away is said, never its parent's layers hidden in its place)
+    // (each found again: the parent, or a layer it lists, rebuilt away is said and that parent left as it is, as which
+    // of its layers is the listed one is no longer known)
     for (const [pid, kids] of levels) {
       if (!wholeAt(pid)) continue;
-      const up = live(pid, { strict: true });
+      const up = live(pid);
       if (!up) { gone(pid); continue; }
-      const kept = new Set([...kids].map((k) => live(k, { strict: true })).filter(Boolean).map((x) => x.id));
+      const found = [...kids].map((k) => [k, live(k)]), lostKids = found.filter(([, x]) => !x);
+      if (lostKids.length) { for (const [k] of lostKids) gone(k); continue; }
+      const kept = new Set(found.map(([, x]) => x.id));
       for (const c of up.children) if (!kept.has(c.id)) c.visible = false;
     }
     // and one kept whole that lists nothing inside (derive's found: walked, its every layer hidden there, a search field's
     // base under its skeleton): each of its layers hidden
     for (const w of variant.whole || []) {
       if (levels.has(w) || !nodes[w] || nodes[w].type !== 'INSTANCE' || ids.some((x) => variant.anatomy[x].parent === w)) continue;
-      const up = live(w, { strict: true });
+      const up = live(w);
       if (!up) { gone(w); continue; }
       for (const c of up.children) c.visible = false;
     }
-    await setLaterModes((id) => live(id, { strict: true }), gone);
+    await setLaterModes(live, gone);
     // (found again, as setting props may have rebuilt it; sized first, as toHold, though only its hug is overridden; one
     // with no auto layout of its own, or a layer in its flow still showing, stays fixed at that size, said; not one
     // override leaves unsized: a text, a line, a turned layer, an axis its constraints stretch or scale)
     for (const [id, k] of heldInside) {
       const e = variant.anatomy[id], axis = k === 'width' ? 'layoutSizingHorizontal' : 'layoutSizingVertical';
       if (e.rotation || ['stretch', 'scale'].includes((e.constraints || {})[k === 'width' ? 'horizontal' : 'vertical'])) continue;
-      const n = live(id, { strict: true });
+      const n = live(id);
       if (!n) { gone(id); continue; }
       const at = typeof e[k] === 'number' ? px(e[k]) : (K.values || {})[e[k]];
       if (n.type === 'TEXT' || n.type === 'LINE' || !(axis in n) || typeof at !== 'number') continue;
