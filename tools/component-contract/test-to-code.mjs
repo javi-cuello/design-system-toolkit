@@ -1365,15 +1365,34 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const outside = glyphIn({ color: 'C/line', width: 2, align: 'outside' }, { x: 4, y: 4, w: 8, h: 8 }), none = glyphIn(undefined, { x: 4, y: 4, w: 8, h: 8 });
   ok('…an outside stroke, or none, takes nothing off: 25% in, 50% wide', [outside, none].every((x) => decl(x, 'inset-inline-start') === '25%' && decl(x, 'inline-size') === '50%'), outside + none);
 }
-{ // a held component that draws another library's icon open paints its glyph as a box of its own colour: an override of
-  // that glyph's colour, from the component placing it, is written on the glyph, never only the icon's color, which the box
-  // does not take (a checkbox's toggletip info icon at disabled, 2026-11-27)
+{ // a held component that draws another library's icon open paints its lone glyph currentColor, the icon's color: an override
+  // of that glyph's colour, from the component placing it, is written as the icon's color, which the glyph's box takes and an
+  // icon a project renders as its own svg takes too (a checkbox's toggletip info icon at disabled, 2026-11-27; on the icon
+  // since 2026-12-01, when the glyph's box stopped taking only its own background)
   const box = { width: 14, height: 14, absolute: { x: 1, y: 1 }, constraints: { horizontal: 'scale', vertical: 'scale' } };
   const tip = { component: 'Tip', folder: 'tip', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, info: { kind: 'instance', parent: 'root', component: 'Info', width: 16, height: 16 }, 'info/v': { kind: 'graphic', parent: 'info', background: 'Icon/soft', ...box } }, variants: [] };
   const box2 = { component: 'Box', folder: 'box', props: { off: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tip: { kind: 'instance', parent: 'root', component: 'Tip' }, 'tip/info': { kind: 'instance', parent: 'tip', component: 'Info', width: 16, height: 16 }, 'tip/info/v': { kind: 'graphic', parent: 'tip/info', background: 'Icon/soft', ...box } },
     variants: [{ when: { off: true }, set: { 'tip/info/v.background': 'Icon/off' } }] };
   const css = toCss(box2, 'box', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tip: tip, Box: box2 } });
-  ok('an override of an opened icon\'s glyph colour inside a held component is written on the glyph', /ds-tip__v \{[^}]*background: var\(--icon-off\)/.test(css), css.split('\n').filter((l) => /off|tip__/.test(l)).join('\n'));
+  ok('an override of an opened icon\'s glyph colour inside a held component is written as the icon\'s color, the glyph left to paint it',
+    /data-off[^{]*> \.ds-tip__info \{\s*color: var\(--icon-off\);\s*\}/.test(css) && !/ds-tip__v \{[^}]*background/.test(css), css.split('\n').filter((l) => /off|tip__/.test(l)).join('\n'));
+  const tipCss = toCss(tip, 'tip', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tip: tip, Box: box2 } });
+  ok('…and the held component\'s own sheet colours the icon, its glyph painting currentColor', /\.ds-tip__info \{[^}]*color: var\(--icon-soft\)/.test(tipCss) && /\.ds-tip__v \{[^}]*background: currentColor/.test(tipCss), tipCss);
+}
+{ // another library's icon drawn open, its one glyph saying only its colour beside the box it scales in: the colour is the
+  // icon's own (color on the icon's element), the glyph painting currentColor, so a project that renders the icon as its own
+  // svg in currentColor draws it in the design's colour, and the box to-markup draws takes it too (2026-12-01: a re-derived
+  // contract gave the glyph its box, the icon opened, and its colour moved to a glyph no project markup renders)
+  const box = { width: 9, height: 6.5, absolute: { x: 1.5, y: 2.75 }, constraints: { horizontal: 'scale', vertical: 'scale' } };
+  const tick = { component: 'Tick', folder: 'tick', props: { on: { type: 'boolean', default: false } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, mark: { kind: 'instance', parent: 'root', component: 'Glyph/check', key: 'k1', width: 12, height: 12 }, 'mark/icon': { kind: 'graphic', parent: 'mark', background: 'Icon/strong', order: 0, ...box } },
+    variants: [{ when: { on: true }, set: { 'mark/icon.background': 'Icon/inverse' } }] };
+  const css = toCss(tick, 'tick', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tick: tick } });
+  const rule = (sel) => (css.split(`${sel} {`)[1] || '').split('}')[0];
+  ok('an opened icon\'s lone glyph colours the icon (color), and paints currentColor; a variant\'s colour goes on the icon too',
+    /color: var\(--icon-strong\)/.test(rule('.ds-tick > .ds-tick__mark')) && /background: currentColor/.test(rule('.ds-tick > .ds-tick__mark > .ds-tick__icon'))
+    && /color: var\(--icon-inverse\)/.test(rule('.ds-tick:where([data-on]:not([data-on="false"])) > .ds-tick__mark')) && !/background: var\(--icon/.test(css)
+    && selfCheck(tick, undefined, undefined).length === 0, css);
 }
 { // another library's instance drawn open keeps its fixed size along its parent's flow, as Figma's fixed size does: it holds
   // only placed layers, so CSS's automatic minimum is 0 and it would shrink (a tile's radio icon drawn 4 wide, 2026-11-27)

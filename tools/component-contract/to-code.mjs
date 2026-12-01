@@ -35,7 +35,7 @@ import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional } from './css.mjs';
-import { belowZero, heldOpacity, heldGlyph, bareGlyph, siblingOrder, liftsAlone, CLEARED, UNCLIPPED } from './rules.mjs';
+import { belowZero, heldOpacity, heldGlyph, bareGlyph, glyphOnly, siblingOrder, liftsAlone, CLEARED, UNCLIPPED } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, glyphColour, glyphCollections, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
@@ -1166,6 +1166,15 @@ function paintRankIn(a, id) {
   const up = a[id].parent, n = Object.values(a).filter((x) => x.parent === up).length, r = rankIn(a, id);
   return ((a[up] || {}).layout || {}).firstOnTop ? n - r : r + 1;
 }
+/* The one glyph of another library's icon drawn open (layers.mjs openForeign: its frame `foreign`), at `id` in anatomy `A`,
+   saying only its colour beside the box it scales in (glyphOnly), a colour token or none: its colour is the icon's own,
+   written as color on the icon's element while the glyph paints currentColor, as a closed icon's is (heldGlyph). A project
+   renders such an icon as its own drawing in currentColor (an svg), never the glyph's box; to-markup's box takes it too. */
+const openGlyph = (A, id) => {
+  const e = A[id], P = e && A[e.parent];
+  return !!e && e.kind === 'graphic' && !!P && P.foreign === true && glyphOnly(e) && Object.values(A).filter((x) => x && x.parent === e.parent).length === 1
+    && (typeof e.background === 'string' || (e.background == null && e.fillStyle == null));
+};
 export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   mains ||= NO_MAINS;
   // (`known`: the anatomies already drawn there and at the defaults, as drawnOnce keeps them; only read here)
@@ -1174,7 +1183,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   const KIDS = new Map();
   for (const x of Object.values(a)) if (x) { if (!KIDS.has(x.parent)) KIDS.set(x.parent, []); KIDS.get(x.parent).push(x); }
   const kidsOf = (pid) => KIDS.get(pid) || [];
-  const out = {}, extra = [], ringNotes = {};
+  const out = {}, extra = [], ringNotes = {}, glyphUp = [];
   // the component at its defaults: what the base rule writes, which every other combination inherits
   const B = known.B || expand(c, variantDefaults(c));
   // every layer any combination records, as chain names it (the base's, and what variants add)
@@ -1271,7 +1280,13 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       };
       const ord = heldOrder(a), ordAt = B[id] ? heldOrder(B) : null, order = ord ? [['order', ord]] : ordAt ? [['order', 'unset']] : [];
       const decls = [...order, ...over.mine.filter(([p, v]) => over.theirs.get(p) !== v || base.has(p) || ever.has(p)).map(([p, v, note]) => [p, v, note, over.theirs.get(p) === v]), ...over.removed.map((p) => [p, 'unset']), ...[...new Set([...base, ...ever])].filter((p) => !said.has(p) && !over.theirs.has(p)).map((p) => [p, 'unset', undefined, true])];
-      if (decls.length) out[id] = { decls: new Map(decls.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: [] };
+      // (the lone glyph of an icon the held component draws open, which paints currentColor there (below): its colour
+      // overridden here is the icon's color, never the glyph's, so an icon a project renders as its own drawing takes it)
+      const og = mains.library && openGlyph(openForeign(m, mains.library).anatomy, placedOf(a, host, placedAs(a, host, m, mains).M)[rel]);
+      const up = og ? decls.filter(([p]) => p === 'background') : [];
+      if (up.length) glyphUp.push([e.parent, up.map(([, v, note, given]) => ['color', v === 'none' ? 'transparent' : v, note, given])]);
+      const rest = up.length ? decls.filter(([p]) => p !== 'background') : decls;
+      if (rest.length) out[id] = { decls: new Map(rest.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: [] };
       continue;
     }
     // a slot's first child says where any child a caller puts there sits, as the slot's every child (`> *`), and not
@@ -1412,6 +1427,14 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // (a box restacked says which child paints on top by its children's z-index: its firstOnTop written so)
     if (restacked(c, t, mains).has(id) && unread.includes('layout.firstOnTop')) unread.splice(unread.indexOf('layout.firstOnTop'), 1);
     out[slotted ? `${e.parent}/*` : id] = { decls: new Map(kept.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: (e.kind === 'instance' && !unheld) || slotted ? [] : unheld ? unread.filter((f) => !/^(key|component|with|swappedBy)\b/.test(f)) : unread };
+    // the one glyph of another library's icon drawn open (layers.mjs openForeign), saying only its colour beside the box it
+    // scales in (glyphOnly): its colour is the icon's own, color on the icon's element, and the glyph paints currentColor,
+    // so a project that renders that icon as its own drawing in currentColor (an svg) draws it in the design's colour, and
+    // the box to-markup draws takes it too; one painted with nothing colours the icon transparent (rules.mjs bareGlyph)
+    if (!slotted && openGlyph(a, id)) {
+      extra.push([e.parent, [['color', e.background == null ? 'transparent' : glyphCss(e.background, e.collections)]]]);
+      out[id].decls.set('background', { v: 'currentColor' });
+    }
     // a part turned a quarter (turnedParts): its wrapper takes its place in the flow on the parent's axes, its own width
     // the wrapper's height and its own height the wrapper's width, and the part is drawn inside at its own size, centred
     // (its turn, css.mjs's rotate, as it is); where this combination does not turn it so, the wrapper is no box
@@ -1478,6 +1501,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   // copies of one part and a slot's children share one rule, so one pull back cannot be said for all but the first
   for (const id of pulling) if (out[id] && pulls(a[id]) && Object.keys(a).some((k) => a[k].parent === id && (copyOf(c, k) || a[id].kind === 'slot'))) out[id].unread.push('layout.gap below 0 between copies of one part or a slot\'s children (each pulls back on its own rule; theirs is shared)');
   for (const [id, decls] of extra) if (out[id]) for (const [p, v, note, knob] of decls) out[id].decls.set(p, { v, note, knob });
+  for (const [id, decls] of glyphUp) { out[id] ||= { decls: new Map(), unread: [] }; for (const [p, v, note, given] of decls) out[id].decls.set(p, { v, note, ...(given && { given: true }) }); }
   // an icon inside a placed component this library holds draws its glyph in the colour that component gives it, or in
   // the one this component recolours it to there: the recolour is written (a rule of its own where nothing else differs),
   // the component's own colour only where a rule set another (`given`), so it never falls back to inherit
