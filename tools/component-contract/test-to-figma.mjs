@@ -2314,6 +2314,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const bare = await drawn({ contract: 1, component: 'Block', props: {}, anatomy: { root: { kind: 'container', width: 96, height: 96, minWidth: 96 } }, variants: [] });
   ok('a minimum and maximum on a layer an auto layout holds are drawn; a root with no auto layout says it cannot hold one',
     tiles.at('Tile').minWidth === 128 && tiles.at('Tile').maxWidth === 370 && !tiles.missing.length && bare.missing.some((m) => /minWidth \(no auto layout holds it/.test(m)), JSON.stringify([tiles.at('Tile'), tiles.missing, bare.missing]));
+  // (2026-12-01: a placed instance's props set to the values they had marked it overridden, so the walk recorded its
+  // layers on the drawn side alone and they could not be compared: only a prop that differs is set)
+  const known = { 'k-cell': { name: 'Cell', props: { 'Show#1:0': { type: 'BOOLEAN', defaultValue: true }, 'Label#2:0': { type: 'TEXT', defaultValue: 'Hi' } } } };
+  const placed = (w) => ({ contract: 1, component: 'Row', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, cell: { kind: 'instance', parent: 'root', order: 0, component: 'Cell', key: 'k-cell', with: w } } });
+  const cellOf = async (w) => { const r = await runOffline(pluginCode(placed(w), { variants: { Cell: { Cell: 'k-cell' } } }), fakeFigma({ known })); if (r.error) throw new Error(r.error); return Object.entries(r.shape).find(([k]) => k.endsWith('/Cell'))[1]; };
+  const same = await cellOf({ Show: true, Label: 'Hi' }), other = await cellOf({ Show: true, Label: 'Bye' });
+  ok('a placed instance\'s props at its own values are not set; one that differs is, alone', !same.props && JSON.stringify(other.props) === JSON.stringify({ Label: 'Bye' }), JSON.stringify([same, other]));
 }
 { // overrides on a placed instance's own layers, drawn as the library makes them: a frame's padding there, a layer's size,
   // a glyph's fill an instance of a component the library does not hold clears, every layer of an instance walked with
@@ -2380,8 +2387,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // its own call returns. The guards these cases check are kept for such a late set)
   const subOf = () => { const sub = mk('INSTANCE', { name: 'Sub', componentProperties: { 'On#1:2': { type: 'BOOLEAN', value: false } } }); sub.getMainComponentAsync = async () => ({ name: 'Sub' });
     sub.setProperties = () => { if (rebuilds) rebuildHost(sub); }; return sub; };
-  let rebuilds = false, without = true, hostFlows = false, failMain = false;
-  host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host', ...(hostFlows && { layoutMode: 'HORIZONTAL' }) }); i.getMainComponentAsync = async () => { if (failMain) throw new Error('main unreadable'); return host; }; for (const l of layers()) i.appendChild(l); return (lastHost.inst = i); };
+  let rebuilds = false, without = true, hostFlows = false, failMain = false, hostModes = {};
+  host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host', explicitVariableModes: hostModes, ...(hostFlows && { layoutMode: 'HORIZONTAL' }) }); i.getMainComponentAsync = async () => { if (failMain) throw new Error('main unreadable'); return host; }; for (const l of layers()) i.appendChild(l); return (lastHost.inst = i); };
   base.createInstance = () => { const i = mk('INSTANCE', { name: 'Base' }); i.getMainComponentAsync = async () => base; i.appendChild(mk('FRAME', { name: 'A' })); i.appendChild(mk('VECTOR', { name: 'Glyph', fills: [paint()] })); i.appendChild(mk('VECTOR', { name: 'B', fills: [paint()] })); return (lastBase.inst = i); };
   const saved = globalThis.figma;
   globalThis.figma = { root: { children: [], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { pd[k] = v; } }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
@@ -2500,6 +2507,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     binds = ['C:h']; collections = { 'C:h': col('C:h', 'Colour helper', 'Default', 'Link') };
     let out = await drawn(moded({ 'colour-helper': 'link' }));
     ok('a mode no collection of the tokens holds is set through the collection a variable the main binds is of, by the contract\'s spelling', modesSet.includes('C:h C:h:Link'), [modesSet, out.missing]);
+    // (2026-12-01: a mode set to the one the layer has from its main marked it overridden, so the walk recorded the
+    // instance's layers on the drawn side alone: only a mode that differs is set)
+    hostModes = { 'C:h': 'C:h:Link' };
+    out = await drawn(moded({ 'colour-helper': 'link' }));
+    hostModes = {};
+    ok('…one the layer already has is not set again', !modesSet.length && !out.missing.some((x) => /mode/.test(x)), [modesSet, out.missing]);
     binds = ['C:h', 'C:x']; collections = { 'C:h': col('C:h', 'Colour helper', 'Default', 'Link'), 'C:x': col('C:x', 'Colour-Helper', 'Link') };
     out = await drawn(moded({ tone: 'link' }), { modes: { tone: [{ collection: 'Colour helper', names: { link: 'Link' } }] } });
     ok('…one the tokens name, by that name exactly, though another answers to its spelling', modesSet.join() === 'C:h C:h:Link', [modesSet, out.missing]);

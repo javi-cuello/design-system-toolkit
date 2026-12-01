@@ -1171,6 +1171,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // bind (a placed icon's glyph binds the helper's colour, so the file holds that collection): `laterModes`, by its name,
   // else by its name and the mode's as the contract spells them (a slug: letters and digits compared alone)
   const laterModes = [];
+  // (a mode the layer already has, from its main where it sits in an instance, is not set again: one set equal still
+  // marks it overridden, and the walk then records its instance's layers on the drawn side alone, 2026-12-01)
+  const hasMode = (n, c, mode) => { try { return !!n.explicitVariableModes && n.explicitVariableModes[c.id] === mode.modeId; } catch { return false; } };
   const setModes = (n, e, id) => {
     if (!('setExplicitVariableModeForCollection' in n)) { missing.add(`${e.name || id} (its modes: a ${n.type} holds none)`); return; }
     for (const [a, val] of Object.entries(e.modes || {})) {
@@ -1179,7 +1182,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       for (const m of sets) {
         // a collection none of whose variables is published cannot be reached by a key from another file
         if (!m.key || !cols[m.key]) { laterModes.push({ id, a, val, m, said: m.key ? `${e.name || id} (its mode ${m.collection}: ${val}, not reached)` : `${e.name || id} (its mode ${m.collection}: ${val}; the collection publishes no variable, and none it binds is of it, so another file cannot set it)` }); continue; }
-        const c = cols[m.key], mode = c && c.modes.find((x) => x.name === m.names[val]); try { if (!mode) throw new Error('not reached'); n.setExplicitVariableModeForCollection(c, mode.modeId); } catch (x) { missing.add(`${e.name || id} (its mode ${m.collection}: ${val}, ${x.message})`); } }
+        const c = cols[m.key], mode = c && c.modes.find((x) => x.name === m.names[val]); try { if (!mode) throw new Error('not reached'); if (!hasMode(n, c, mode)) n.setExplicitVariableModeForCollection(c, mode.modeId); } catch (x) { missing.add(`${e.name || id} (its mode ${m.collection}: ${val}, ${x.message})`); } }
     }
   };
   const loose = (x) => String(x).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -1216,7 +1219,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (!modes.length) { missing.add(said); continue; }
       if (modes.length > 1) { fail(`two modes answer to ${val}`); continue; }
       // (a failure another variant said in the same words stays: nothing set here takes one back)
-      try { n.setExplicitVariableModeForCollection(cs[0], modes[0].modeId); } catch (x) { fail(x.message); }
+      try { if (!hasMode(n, cs[0], modes[0])) n.setExplicitVariableModeForCollection(cs[0], modes[0].modeId); } catch (x) { fail(x.message); }
     }
   };
   // unbound, a value is drawn as the token's own value from the snapshot (K.values), never grey or square:
@@ -1376,7 +1379,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       }
       // (a boolean word as the axis spells it: a reading says True where the design's axis says true; the same value)
       const opts = defs[key].variantOptions || [], word = opts.includes(String(v)) ? String(v) : opts.find((o) => /^(true|false)$/i.test(o) && o.toLowerCase() === String(v).toLowerCase()) || String(v);
-      props[key] = [k, v, defs[key].type === 'BOOLEAN' ? v === true || v === 'True' || v === 'true' : word];
+      const val = defs[key].type === 'BOOLEAN' ? v === true || v === 'True' || v === 'true' : word;
+      // (only a value that differs from the one it has: one set equal still marks the instance overridden, and the walk
+      // then records its layers on the drawn side alone, 2026-12-01)
+      if (defs[key].value === val) continue;
+      props[key] = [k, v, val];
     }
     flush();
   };
