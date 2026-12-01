@@ -289,5 +289,80 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   assert.match(r.out, /unrelated histories/, r.out);
   assert.doesNotMatch(r.out, /\(conflict\)/, r.out); }
 
+// (v) a landing that moves derive re-derives each project's contracts after its push, from the landed tree, and commits
+// only those files, so the derive and the contracts it makes move as one step (2026-12-01: projects re-derived by hand
+// and pushed ahead of their land turned every other session's land red). The stand-ins keep the real scripts'
+// command lines: projects.cjs homes, check-specs.cjs --against --contracts --json, write.cjs; "derive" is the landed
+// tree's derive.cjs text, and a contract saying HAND is one neither derive made.
+{ git(main, 'fetch', '-q', 'origin'); git(main, 'merge', '-q', '--ff-only', 'origin/main');
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(main, rel)), { recursive: true }); fs.writeFileSync(path.join(main, rel), text); };
+  put('tools/snapshot/projects.cjs', `const fs = require('fs'), path = require('path'); const root = process.env.TOOLKIT_PROJECTS_ROOT;
+if (process.argv[2] === 'homes') for (const p of fs.readdirSync(root).sort()) { const h = path.join(root, p, 'figma-design-system'); if (fs.existsSync(h)) console.log(p + '\\t' + h); }\n`);
+  put('tools/snapshot/check-specs.cjs', `const fs = require('fs'), path = require('path'); const dir = process.argv[2];
+const now = fs.readFileSync(path.join(__dirname, '..', 'component-contract', 'derive.cjs'), 'utf8'); const rederive = [], bad = [];
+for (const d of fs.readdirSync(dir).sort()) { const c = fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8'); if (c === now) continue; if (c.includes('HAND')) bad.push(d + ': neither'); else rederive.push(d); }
+console.log(JSON.stringify({ specs: 2, rederive, bad })); process.exit(bad.length ? 1 : 0);\n`);
+  put('tools/component-contract/write.cjs', `const fs = require('fs'), path = require('path'); const dir = process.argv[2];
+const now = fs.readFileSync(path.join(__dirname, 'derive.cjs'), 'utf8'); for (const d of fs.readdirSync(dir)) fs.writeFileSync(path.join(dir, d, 'contract.json'), now);\n`);
+  put('tools/component-contract/derive.cjs', 'v1\n');
+  git(main, 'add', 'tools'); git(main, 'commit', '-qm', 'stand-in snapshot tools'); git(main, 'push', '-q', 'origin', 'main');
+  const projects = path.join(tmp, 'projects');
+  process.env.TOOLKIT_PROJECTS_ROOT = projects;
+  // a project: its own repo and remote, two components whose contracts the base's derive made, and `ignore` for a store
+  // its repo does not track; `contract` overrides one component's contract
+  const project = (name, { ignore = false, contract = {} } = {}) => {
+    const repo = path.join(projects, name), origin = path.join(tmp, `${name}.git`), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+    execFileSync('git', ['clone', '-q', origin, repo], { stdio: 'ignore' });
+    for (const d of ['alpha', 'beta']) { fs.mkdirSync(path.join(comps, d), { recursive: true }); fs.writeFileSync(path.join(comps, d, 'figma.json'), '{}\n'); fs.writeFileSync(path.join(comps, d, 'contract.json'), contract[d] || 'v1\n'); }
+    fs.writeFileSync(path.join(repo, 'notes.txt'), 'n\n');
+    if (ignore) fs.writeFileSync(path.join(repo, '.gitignore'), 'figma-design-system/\n');
+    git(repo, 'add', '.'); git(repo, 'commit', '-qm', 'start'); git(repo, 'push', '-q', 'origin', 'main');
+    return { repo, origin, comps };
+  };
+  const tracked = project('p1'), ignored = project('p2', { ignore: true }), dirty = project('p3'), hand = project('p4', { contract: { beta: 'HAND\n' } });
+  // p1 has another session's work in flight: an edited file and a staged one, neither committed by the land
+  fs.writeFileSync(path.join(tracked.repo, 'notes.txt'), 'edited\n');
+  fs.writeFileSync(path.join(tracked.repo, 'staged.txt'), 's\n'); git(tracked.repo, 'add', 'staged.txt');
+  // p3 has uncommitted changes to a contract the land would rewrite
+  fs.writeFileSync(path.join(dirty.comps, 'alpha', 'contract.json'), 'v1 local\n');
+  const V = wt('n15');
+  fs.writeFileSync(path.join(V, 'tools', 'component-contract', 'derive.cjs'), 'v2\n'); git(V, 'commit', '-qam', 'derive: a moved field');
+  fs.writeFileSync(path.join(V, 'n15.txt'), 'n15\n'); git(V, 'add', 'n15.txt'); git(V, 'commit', '-qm', 'n15: a later commit');
+  r = await quiet(() => land(V));
+  delete process.env.TOOLKIT_PROJECTS_ROOT;
+  assert.equal(r.code, 0, r.out);
+  assert.equal(remoteHas('tools/component-contract/derive.cjs'), 'v2', 'the toolkit landed first');
+  // p1: one commit on its remote, only the two contracts, the toolkit's subject and trailer
+  const p1 = (...a) => git(tracked.origin, ...a);
+  assert.equal(p1('log', '-1', '--format=%s', 'main'), 'Contracts re-derived after derive: a moved field', r.out);
+  assert.match(p1('log', '-1', '--format=%b', 'main'), /^Toolkit: tools\/component-contract\/derive\.cjs$/m);
+  assert.deepEqual(p1('show', '--name-only', '--format=', 'main').split('\n').sort(), ['figma-design-system/snapshot/components/alpha/contract.json', 'figma-design-system/snapshot/components/beta/contract.json']);
+  assert.equal(p1('show', 'main:figma-design-system/snapshot/components/alpha/contract.json'), 'v2');
+  const st = execFileSync('git', ['-C', tracked.repo, 'status', '--porcelain'], { encoding: 'utf8' });
+  assert.equal(st, ' M notes.txt\nA  staged.txt\n', 'the other session\'s work stays as it was, uncommitted');
+  assert.match(r.out, /p1: alpha, beta re-derived, committed and pushed/, r.out);
+  // p2: written, its store untracked, nothing committed
+  assert.equal(fs.readFileSync(path.join(ignored.comps, 'beta', 'contract.json'), 'utf8'), 'v2\n');
+  assert.equal(git(ignored.repo, 'rev-list', '--count', 'HEAD'), '1', 'nothing committed');
+  assert.match(r.out, /p2: alpha, beta re-derived; the store is not tracked .*nothing committed/, r.out);
+  // p3: uncommitted changes to those paths: not written, not committed, said
+  assert.equal(fs.readFileSync(path.join(dirty.comps, 'alpha', 'contract.json'), 'utf8'), 'v1 local\n', 'its uncommitted file is untouched');
+  assert.equal(fs.readFileSync(path.join(dirty.comps, 'beta', 'contract.json'), 'utf8'), 'v1\n');
+  assert.equal(git(dirty.repo, 'rev-list', '--count', 'HEAD'), '1');
+  assert.match(r.out, /p3: uncommitted changes to alpha\/contract\.json: not re-derived, nothing committed/, r.out);
+  // p4: a contract neither derive made: nothing written, said
+  assert.equal(fs.readFileSync(path.join(hand.comps, 'alpha', 'contract.json'), 'utf8'), 'v1\n');
+  assert.match(r.out, /p4: not re-derived: 1 contract\(s\) the landed derive cannot account for, first beta: neither/, r.out);
+  // a landing that touches no tools re-derives nothing and asks no project
+  const before = git(tracked.origin, 'rev-parse', 'main');
+  const W = wt('n16'); fs.writeFileSync(path.join(W, 'n16.txt'), 'n16\n'); git(W, 'add', 'n16.txt'); git(W, 'commit', '-qm', 'n16');
+  process.env.TOOLKIT_PROJECTS_ROOT = projects;
+  r = await quiet(() => land(W));
+  delete process.env.TOOLKIT_PROJECTS_ROOT;
+  assert.equal(r.code, 0, r.out);
+  assert.equal(git(tracked.origin, 'rev-parse', 'main'), before);
+  assert.doesNotMatch(r.out, /re-derived/, r.out); }
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');

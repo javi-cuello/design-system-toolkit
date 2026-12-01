@@ -192,6 +192,8 @@ async function step(main, me, state) {
     }
   }
   setGroups(main, rest);
+  // the projects' contracts this landing's derive rewrites, now that it is main (a crash is said, never a failed landing)
+  try { rederive(dir, base, sha); } catch (e) { say(`contracts not re-derived: ${e.message.split('\n')[0]}`); }
   tryGit(main, 'fetch', '-q', 'origin');
   if (tryGit(main, 'symbolic-ref', '-q', 'HEAD').out === 'refs/heads/main') {
     const ff = tryGit(main, 'merge', '-q', '--ff-only', 'origin/main');
@@ -231,6 +233,48 @@ async function quickCheck(main, sha) {
       });
     });
   } finally { t.remove(); }
+}
+
+/* After the push, the projects' contracts the landed derive rewrites, so the derive and what it makes move as one step:
+   a project's files change only as the toolkit's output (toolkit-standard §D 2), and the land's check lets through
+   exactly these, "re-derived at land" (snapshot/check-specs.cjs againstBase). For each registered project's store,
+   from the landed tree: the contracts it lists are written (component-contract/write.cjs), and in the project's repo
+   only those paths are committed, "Contracts re-derived after <subject>" with a Toolkit: trailer naming derive.cjs, and
+   pushed where the branch has an upstream. A store its repo does not track is written and said; one with uncommitted
+   changes to those paths, or a contract neither derive made, is left as it is and said. A landing that changes nothing
+   under tools/ or standards/ (what a base's derive is taken from) asks no project. Best effort: said, never a failed
+   landing. 2026-12-01: projects re-derived by hand and pushed ahead of their land turned every other session's land red. */
+function rederive(dir, base, sha) {
+  const tool = (rel) => path.join(dir, 'tools', ...rel.split('/'));
+  if (!['snapshot/projects.cjs', 'snapshot/check-specs.cjs', 'component-contract/write.cjs'].every((t) => fs.existsSync(tool(t)))) return;
+  if (tryGit(dir, 'diff', '--quiet', base, sha, '--', 'tools', 'standards').ok) return;
+  const node = (...a) => { try { return { ok: true, out: execFileSync(process.execPath, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }) }; } catch (e) { return { ok: false, out: String(e.stdout || ''), err: String(e.stderr || e.message).trim().split('\n').pop() }; } };
+  const homes = node(tool('snapshot/projects.cjs'), 'homes');
+  if (!homes.ok) { say(`contracts not re-derived: the project list did not read (${homes.err})`); return; }
+  const subject = git(dir, 'log', '-1', '--format=%s', `${base}..${sha}`, '--', 'tools/component-contract/derive.cjs') || git(dir, 'log', '-1', '--format=%s', sha);
+  for (const line of homes.out.split('\n').filter(Boolean)) {
+    const [label, home] = line.split('\t');
+    const comps = path.join(home, 'snapshot', 'components');
+    if (!fs.existsSync(comps)) continue;
+    const c = node(tool('snapshot/check-specs.cjs'), comps, '--against', base, '--contracts', '--json');
+    let r = null; try { r = JSON.parse(c.out); } catch { say(`${label}: contracts not re-derived: the check gave no answer (${c.err || 'no output'})`); continue; }
+    if (!r.rederive?.length) continue; // nothing this landing moves (a project red already is the check's to say)
+    const names = r.rederive.join(', '), rels = r.rederive.map((d) => `${d}/contract.json`), cmd = `node tools/component-contract/write.cjs ${comps}`;
+    if (r.bad.length) { say(`${label}: not re-derived: ${r.bad.length} contract(s) the landed derive cannot account for, first ${r.bad[0]}`); continue; }
+    const write = () => { const w = node(tool('component-contract/write.cjs'), comps); if (!w.ok) say(`${label}: ${names}: write.cjs failed (${w.err}): run ${cmd}`); return w.ok; };
+    if (!tryGit(comps, 'rev-parse', '--show-toplevel').ok) { if (write()) say(`${label}: ${names} re-derived; not in a git repo: nothing committed`); continue; }
+    const tracked = tryGit(comps, 'ls-files', '--', ...rels).out.split('\n').filter(Boolean);
+    if (!tracked.length) { if (write()) say(`${label}: ${names} re-derived; the store is not tracked (untracked or ignored in its repo): written, nothing committed`); continue; }
+    // never over another session's uncommitted work, and never a commit of it
+    const dirty = tryGit(comps, 'diff', '--name-only', '--relative', 'HEAD', '--', ...tracked).out.split('\n').filter(Boolean);
+    if (dirty.length) { say(`${label}: uncommitted changes to ${dirty.join(', ')}: not re-derived, nothing committed; commit or drop them, then run ${cmd}`); continue; }
+    if (!write()) continue;
+    const cm = tryGit(comps, 'commit', '-q', '-m', `Contracts re-derived after ${subject}`, '-m', 'Toolkit: tools/component-contract/derive.cjs', '--', ...tracked);
+    if (!cm.ok) { say(`${label}: ${names} re-derived, not committed (${cm.out.split('\n').pop()}): commit ${tracked.join(', ')}`); continue; }
+    if (!tryGit(comps, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}').ok) { say(`${label}: ${names} re-derived and committed; its branch has no upstream: not pushed`); continue; }
+    const p = tryGit(comps, 'push', '-q');
+    say(p.ok ? `${label}: ${names} re-derived, committed and pushed` : `${label}: ${names} re-derived and committed; the push was refused (${p.out.split('\n').pop()}): push it`);
+  }
 }
 
 /* The main checkout's dashboards check, healing: the line saying which stale services it restarted, or null. Its verdict

@@ -20,7 +20,7 @@ It is a layer above the snapshot, never a replacement, and a source only where i
 
 ### `write.cjs`
 
-`node tools/component-contract/write.cjs <components dir>` writes every contract beside its spec, for a store whose specs predate contracts or after `derive.cjs` changes
+`node tools/component-contract/write.cjs <components dir>` writes every contract beside its spec, for a store whose specs predate contracts. After a change to `derive.cjs`, `bin/land` runs it over every registered project once the change is on main and commits the contracts it rewrites; a session never runs it to push a project's contracts ahead of the land
 
 ### `test-contract.mjs`
 

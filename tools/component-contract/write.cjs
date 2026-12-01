@@ -2,7 +2,8 @@
 /*
  * Write every component's contract beside its stored spec, the way the
  * snapshot router does on every library snapshot (store.cjs). For a store
- * whose specs predate contracts, or after a change to derive.cjs:
+ * whose specs predate contracts (after a change to derive.cjs, bin/land runs
+ * it over every project once the change is on main: never ahead of it):
  *
  *   node tools/component-contract/write.cjs <components dir>
  *
