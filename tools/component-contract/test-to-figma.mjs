@@ -623,7 +623,8 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     // AFTER's read of the last drawing bounded: unanswered or refused, the drawing is refused, Figma busy, the new set
     // removed and the last drawing still the one recorded (left beside it unrenamed, a lookup by name took either); the
     // set, on the page, removed by FAILED's page sweep, so a set Figma leaves silent too is removed all the same
-    const replaced = () => held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '9:9'); __page.children.push(globalThis.__set); const __res = { set: '9:9', parts: ['9:10'], missing: [] }; ${AFTER('Chip')}`));
+    const before = '{"by":{"Chip":"1:1"},"all":["1:1","9:9"]}';
+    const replaced = () => held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '9:9'); __page.setPluginData('drawings', JSON.stringify(__rec)); __given.push('9:9', '9:10'); __page.children.push(globalThis.__set); const __res = { set: '9:9', parts: ['9:10'], missing: [] }; ${AFTER('Chip')}`));
     const never = () => new Promise(() => {});
     for (const [how, read, setRead] of [['unanswered', never], ['refused', () => Promise.reject(new Error('not loaded'))], ['unanswered, and the set\'s own read silent too', never, never]]) {
       reset(); globalThis.__set = node('9:9');
@@ -633,14 +634,20 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
         r !== 'held' && (r || {}).refused === 'Figma busy: refused at the last drawing' && JSON.stringify((r || {}).unanswered) === '["the last drawing (no answer: Figma busy)"]'
         && gone.includes('9:9') && !gone.includes('1:1') && rec.by.Chip === '1:1' && JSON.stringify(rec.all) === '["1:1"]' && root.getPluginData('to-figma-running') === '', { r, rec, gone });
     }
-    // the last drawing unanswered while a newer drawing took the file: refused as that, never as Figma busy, the newer
-    // run's token and record left alone
-    reset(); globalThis.__set = node('9:9');
-    figma.getNodeByIdAsync = async (id) => { if (id === '1:1') { root.setPluginData('to-figma-running', 'newer'); return new Promise(() => {}); } return /^(kept|unsure):/.test(id) ? null : node(id); };
-    const takenOver = await replaced();
-    ok('…the last drawing unanswered while a newer drawing took the file: refused as a newer drawing, never Figma busy, its token left alone',
-      takenOver !== 'held' && /^a newer drawing began/.test((takenOver || {}).refused || '') && !(takenOver || {}).unanswered && root.getPluginData('to-figma-running') === 'newer', takenOver);
-    root.setPluginData('to-figma-running', '');
+    // a newer drawing took the file while AFTER waited on the last drawing (its read unanswered or answered, or its
+    // instances being counted): refused as a newer drawing, never Figma busy; the last drawing neither removed nor
+    // renamed, the record as the newer run has it, its token left alone, and what this run made swept
+    for (const how of ['unanswered', 'answered', 'counted']) {
+      reset(); globalThis.__set = node('9:9'); answers = true; fresh();
+      const flip = () => root.setPluginData('to-figma-running', 'newer');
+      onAsk = how === 'counted' ? flip : () => {};
+      figma.getNodeByIdAsync = async (id) => { if (id === '1:1') { if (how !== 'counted') flip(); return how === 'unanswered' ? new Promise(() => {}) : node(id); } return /^(kept|unsure):/.test(id) ? null : node(id); };
+      const takenOver = await replaced();
+      ok(`…a newer drawing took the file while AFTER's read of the last drawing was ${how}: refused as that, the last drawing untouched, the record and the token the newer run's, what this run made swept`,
+        takenOver !== 'held' && /^a newer drawing began/.test((takenOver || {}).refused || '') && !(takenOver || {}).unanswered && root.getPluginData('to-figma-running') === 'newer'
+        && !gone.includes('1:1') && gone.includes('9:9') && pageOf().getPluginData('drawings') === before, { takenOver, gone, rec: pageOf().getPluginData('drawings') });
+      root.setPluginData('to-figma-running', ''); onAsk = () => {};
+    }
     // a run a newer one took over from clears what it made with a bounded read (FAILED's other branch): Figma silent, it
     // ends; Figma answering, the parts are removed
     reset();

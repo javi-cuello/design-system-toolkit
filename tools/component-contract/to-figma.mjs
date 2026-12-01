@@ -2368,17 +2368,21 @@ export const AFTER = (name) => `{
   // last drawing stays the one recorded; the new set and its parts dropped from the record, FAILED's page sweep removes
   // the set without asking Figma for it. Left beside it unrenamed, a lookup by name would take either)
   const __oldId = __rec.by[${JSON.stringify(name)}], old = __oldId && await __node(__oldId);
-  // (a newer drawing took the file while it waited: refused as that, what it made swept as FAILED sweeps such a run)
-  if (__oldId && old === undefined && __lost()) { ${FAILED} return { refused: 'a newer drawing began while this one was stalled; this one was discarded' }; }
+  // (a newer drawing took the file while it waited, answered or not: refused as that, the last drawing and the record
+  // left to the newer run, what this one made swept as FAILED sweeps such a run; asked again after every wait below)
+  const __taken = { refused: 'a newer drawing began while this one was stalled; this one was discarded' };
+  if (__lost()) { ${FAILED} return __taken; }
   if (__oldId && old === undefined) { __rec.all = __rec.all.filter((x) => x !== __res.set && !__res.parts.includes(x)); ${FAILED} return __busy('the last drawing'); }
   if (old) {
     // (asked twenty components at a time, __inUse: one Figma leaves unanswered keeps the drawing, superseded, as one in
     // use is, recorded unsure: so the next drawing asks again, never removes what may be in use)
     const __used = await __inUse(old), used = __used !== false;
+    if (__lost()) { ${FAILED} return __taken; }
     // kept above everything on the page, so drawings superseded in turn never overlap
     if (used) { old.name += ' (superseded ' + new Date().toISOString().slice(0, 10) + ')'; old.y = Math.min(...__page.children.map((n) => n.y)) - old.height - 200; const tag = (__used ? 'kept:' : 'unsure:') + old.id; __rec.all = __rec.all.filter((x) => x !== old.id && x !== tag).concat(tag); }
     else { old.remove(); __rec.all = __rec.all.filter((x) => x !== __rec.by[${JSON.stringify(name)}]); }
   }
+  if (__lost()) { ${FAILED} return __taken; }
   __rec.all = __rec.all.filter((x) => !__res.parts.includes(x)); __rec.by[${JSON.stringify(name)}] = __res.set; if (!__rec.all.includes(__res.set)) __rec.all.push(__res.set);
   __page.setPluginData('drawings', JSON.stringify(__rec)); __release(); }
 `;
