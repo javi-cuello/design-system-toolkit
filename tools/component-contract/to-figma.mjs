@@ -1535,11 +1535,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // strip the style, nor styled again. `same`: the style the drawing imports by its key, its colour still held to the
   // contract's (said where it no longer matches, the style kept). `carried`: one of that name of another key (a time
   // picker's Select menu, its component's style a remote Transparent/Transparent that paints white, the library's own one
-  // a variable-bound transparent), kept only where its own paints, read as the walk reads them, are the contract's colours)
+  // a variable-bound transparent), kept only where its own paints, read as the walk reads them, say the contract's colours:
+  // a hidden or clear paint none, 8-bit channels and alpha, a bound paint by its variable alone (no opacity), no blend
+  // mode; a lookup refused reads as none, and the colour is drawn)
   const saidOf = (paint) => [].concat(paint ?? []).map((q) => (typeof q === 'string' && /^IMAGE/.test(q) ? 'IMAGE' : q));
   const paintsSay = async (paints, said) => {
     if (!Array.isArray(paints)) return false;
-    // (as the walk records them: a hidden paint, or one at no opacity, is none)
+    // (as the walk records them, not exactly as Figma paints them: a hidden paint, or one at no opacity, is none; a
+    // paint's blend mode is not read, nor a bound paint's opacity)
     const shown = paints.filter((p) => p.visible !== false && (p.opacity ?? 1) >= 0.5 / 255);
     if (shown.length !== said.length) return false;
     for (const [i, p] of shown.entries()) {
@@ -1555,7 +1558,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (!e.fillStyle || e.fillStyle === P.cleared || !('fillStyleId' in n) || typeof n.fillStyleId !== 'string' || !n.fillStyleId) return null;
     const key = K.fillStyles && K.fillStyles[e.fillStyle], st = key && fillStyles[key];
     if (st && n.fillStyleId === st.id) return 'same';
-    const has = await answer(`the colour style of ${n.name}`, () => figma.getStyleByIdAsync(n.fillStyleId), 'local');
+    const has = await read(`the colour style of ${n.name}`, () => figma.getStyleByIdAsync(n.fillStyleId));
     return has && has.name === e.fillStyle && await paintsSay(n.fills, saidOf(e.background)) ? 'carried' : null;
   };
   const styleFill = (n, e, paint, kept = null) => {
