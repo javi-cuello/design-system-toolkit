@@ -2057,6 +2057,17 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…and a read back left unanswered too is said so, never a step guessed', /before any step of its own; Figma left the read of where the file stood unanswered too\.$/.test(deaf), deaf);
     const other = await refusal(drawRun(async () => { throw new Error('the bridge refused the code'); }, contract, {}, { into: 'F', project: 'one' }));
     ok('…a failure that is no silence is thrown as it was', other === 'the bridge refused the code', other); }
+  // --verify's reads (the drawing read back, its set found, its walk), left unanswered: Figma busy, which read said, the
+  // row handed on for eval.mjs to draw it again; never a bare plugin_timeout
+  { const { busyRead } = await import('./to-figma.mjs');
+    let asked = null;
+    const silent = await busyRead(async (code, ms) => { asked = [code, ms]; throw new Error('plugin_timeout: The code may still be running in Figma'); }, "the snapshot's walk of the drawn set")('walk', 120000).then(() => null, (x) => x);
+    ok("busyRead: a --verify read left unanswered is refused as Figma busy, naming the read, its row handed on",
+      JSON.stringify(asked) === '["walk",120000]' && silent && silent.message === "refused: Figma busy: refused at the snapshot's walk of the drawn set, reading the drawing back; nothing was changed. Where it stopped: the snapshot's walk of the drawn set, unanswered in 120 s."
+      && JSON.stringify(silent.unanswered) === JSON.stringify(["the snapshot's walk of the drawn set (no answer: Figma busy)"]), silent && silent.message);
+    const other = await busyRead(async () => { throw new Error('the bridge refused the code'); }, 'x')('c', 1000).then(() => null, (x) => x);
+    ok('…any other failure thrown as it was, with no row', other && other.message === 'the bridge refused the code' && !other.unanswered, other && other.message);
+    ok('…and an answer handed back as it came', (await busyRead(async () => 7, 'x')('c', 1000)) === 7); }
   const c = file();
   await drawRun(c.exec, contract, {}, { into: 'F' });
   const d = file({ owner: 'one' });

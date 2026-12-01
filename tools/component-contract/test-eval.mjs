@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine } from './eval.mjs';
-import { drawSettings, ownerSilent, UNANSWERED } from './to-figma.mjs';
+import { drawSettings, ownerSilent, busyRead, UNANSWERED } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
 import { chromeMajor, chromeVersion } from '../shared/cdp.mjs';
@@ -1234,7 +1234,18 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     ok("draw: a drawing whose first read, the file's owner, went unanswered is Figma busy, drawn again after the rest, where it stopped said",
       said.some((l) => /^tag: Figma busy \(a read of the file's own went unanswered\), its last reading kept; drawn again after the rest: the scratch file's owner, before the drawing \(no answer: Figma busy\)$/.test(l))
       && said.some((l) => /^tag: refused at the scratch file's owner, before the drawing; nothing was changed\. Where it stopped: at its first read of the file, before any step of its own; Figma left the read/.test(l))
-      && runs().filter((f) => f === 'tag').length === 2 && !said.some((l) => /not drawn|plugin_timeout/.test(l)), said); }
+      && runs().filter((f) => f === 'tag').length === 2 && !said.some((l) => /not drawn|plugin_timeout/.test(l)), said);
+    // a read of --verify's left unanswered (to-figma's busyRead, as its runner prints it): the last reading kept, drawn
+    // again after the rest, which read said; never counted as not read back
+    const kept = fs.readFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), 'utf8');
+    let walkSilent = null; await busyRead(async () => { throw new Error('plugin_timeout'); }, "the snapshot's walk of the drawn set")('w', 120000).catch((x) => { walkSilent = x; });
+    const unread = (args) => (args.includes('--verify') && args[args.indexOf('--folder') + 1] === 'tag' ? (calls.push(args), { ok: false, out: `${UNANSWERED}${JSON.stringify(walkSilent.unanswered)}\n${walkSilent.message}\n` }) : fake(args));
+    said = go({ run: unread }); process.exitCode = 0;
+    ok("draw: a drawing whose --verify read went unanswered keeps its last reading, is drawn again after the rest, the read said, never 'not read back'",
+      said.some((l) => /^tag: Figma busy \(a read of the file's own went unanswered\), its last reading kept; drawn again after the rest: the snapshot's walk of the drawn set \(no answer: Figma busy\)$/.test(l))
+      && said.some((l) => /^tag: refused at the snapshot's walk of the drawn set, reading the drawing back/.test(l))
+      && runs().filter((f) => f === 'tag').length === 2 && !said.some((l) => /not read back|plugin_timeout/.test(l))
+      && fs.readFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), 'utf8') === kept && taken().figma.tag.kept === true, said); }
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true });
 }

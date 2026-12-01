@@ -1236,19 +1236,21 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       // a library import (a component, icon, style, variable or image) unanswered, which fails the drawing (to-figma's
       // or a read of the file's own Figma, busy, left unanswered: the runner's `unanswered:` line, unansweredFrom; a font
       // that never loads is the machine's, and stays a row of the reading)
-      const silent = unansweredFrom(d.out);
-      if (silent.length) {
-        fs.unlinkSync(file);
+      // (and so too a read of --verify's left unanswered: the drawing's read back, its set found, its walk; busyRead)
+      const silenced = (out) => {
+        const silent = unansweredFrom(out);
+        if (!silent.length) return false;
         if (last) { fs.writeFileSync(reading(folder), last); noteTaken(where.projectDir, 'figma', folder, contract, true); }
         unanswered.push(folder);
         // (what went unanswered said: a run that keeps failing names the import to look at; a read of the file's own,
         // Figma busy, said as that, with the step the drawing was refused at)
-        const busy = silent.every((x) => /\(no answer: Figma busy\)/.test(x)), at = (d.out.match(/Figma busy: refused at ([^\n]*)/) || [])[1];
+        const busy = silent.every((x) => /\(no answer: Figma busy\)/.test(x)), at = (out.match(/Figma busy: refused at ([^\n]*)/) || [])[1];
         console.log(`${folder}: ${busy ? "Figma busy (a read of the file's own went unanswered)" : 'an import went unanswered'}, ${last ? 'its last reading kept' : 'no reading yet'}${retry ? '; drawn again after the rest' : ''}: ${silent.join(', ')}`);
         if (at) console.log(`${folder}: refused at ${at}`);
         if (!retry) process.exitCode = 1;
-        continue;
-      }
+        return true;
+      };
+      if (silenced(d.out)) { fs.unlinkSync(file); continue; }
       if (!d.ok) { fs.unlinkSync(file); if (failed(folder, 'not drawn', d.out)) return; continue; }
       // to-figma's own line, with its lookup and drawing times
       const drew = d.out.split('\n').find((l) => /keys looked up: /.test(l));
@@ -1257,7 +1259,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
       fs.unlinkSync(file);
       fs.rmSync(path.join(dir, `${folder}.drawn.json`), { force: true });
       const line = v.out.split('\n').find((l) => /against the library's own/.test(l));
-      if (!line) { if (failed(folder, 'not read back', v.out)) return; continue; }
+      if (!line) { if (silenced(v.out)) continue; if (failed(folder, 'not read back', v.out)) return; continue; }
       fails = 0;
       const dt = (drew || '').match(/ in ([\d.]+)s(?: \([^)]*\))?; drawn in ([\d.]+)s/), vt = v.out.match(/timed: readback ([\d.]+)s, geometry ([\d.]+)s/);
       const times = { ...(dt && { lookup: +dt[1], draw: +dt[2] }), ...(vt && { readback: +vt[1], geometry: +vt[2] }) };

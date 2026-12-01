@@ -3059,6 +3059,14 @@ export function ownerSilent(heard, now = Date.now()) {
     : running ? `; the file was held by another drawing, last at ${step || 'no step'} (${Math.round((now - (beat || +running)) / 1000)} s before)` : '';
   return Object.assign(new Error(`refused: Figma busy: refused at ${what}; nothing was changed. Where it stopped: at its first read of the file, before any step of its own${held}.`), { unanswered: [`${what} (no answer: Figma busy)`] });
 }
+/* A read of --verify's (`what`: the drawing read back, the drawn set found, the walk of it), through exec(code, ms):
+   left unanswered, refused as Figma busy with the row eval.mjs draws again after the rest, its last reading kept, and
+   which read stopped said; never a bare plugin_timeout counted as a component not read back (the same silence as
+   ownerSilent's, after a large drawing's readback, 2026-12-01). Any other failure is thrown as it was. */
+export const busyRead = (exec, what) => (code, ms) => exec(code, ms).catch((e) => {
+  if (!/timed out|plugin_timeout/i.test(e.message)) throw e;
+  throw Object.assign(new Error(`refused: Figma busy: refused at ${what}, reading the drawing back; nothing was changed. Where it stopped: ${what}, unanswered in ${Math.round(ms / 1000)} s.`), { unanswered: [`${what} (no answer: Figma busy)`] });
+});
 export async function drawRun(exec, contract, keys, { into = 'the file', project = null, own = false, patch = null, axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, arrangement = null } = {}) {
   const p = plan(contract, { axisOrder });
   if (!patch) {
@@ -3442,7 +3450,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // Figma's by from-code.mjs, that is all three sides
     // each step timed: the reads in Figma, and the derive, compare and geometry in Node
     let tr = Date.now(), readMs = 0, geoMs = 0;
-    const drawn = await exec(`return (${READBACK.toString()})(${JSON.stringify(p.name)}, ${JSON.stringify(target)}, ${JSON.stringify(pageName)});`, into, 60000);
+    // (each read bounded: one Figma leaves unanswered refused as Figma busy, its row printed for eval.mjs, busyRead)
+    const read = (what) => { const r = busyRead((code, ms) => exec(code, into, ms), what); return (code, ms) => r(code, ms).catch((e) => { if (!e.unanswered) throw e; return new Promise(() => process.stderr.write(`${e.message}\n`, () => process.stdout.write(`${UNANSWERED}${JSON.stringify(e.unanswered)}\n`, () => process.exit(1)))); }); };
+    const drawn = await read('the drawing read back')(`return (${READBACK.toString()})(${JSON.stringify(p.name)}, ${JSON.stringify(target)}, ${JSON.stringify(pageName)});`, 60000);
     readMs += Date.now() - tr;
     if (drawn.missing) { console.error(drawn.missing); process.exit(1); }
     const rows = verify(p, drawn, isVar);
@@ -3461,10 +3471,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (refused) { console.error(refused); process.exit(2); }
     if (libFile && fs.existsSync(libFile)) {
       tr = Date.now();
-      const setId = await exec(`await figma.loadAllPagesAsync(); const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(pageName)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(p.name)}); return s ? s.id : null;`, into, 60000);
+      const setId = await read('the drawn set, found on its page')(`await figma.loadAllPagesAsync(); const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(pageName)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(p.name)}); return s ? s.id : null;`, 60000);
       const walk = fs.readFileSync(path.join(TOOLKIT, 'plugins/design-system-snapshot/code.js'), 'utf8');
       // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
-      const live = setId && await exec(`const SCOPE = ${JSON.stringify([setId])}; const SHARED = ${JSON.stringify(sharedOf(tokenFile.collections))};\n${walk}\nreturn __headless();`, into, 120000);
+      const live = setId && await read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([setId])}; const SHARED = ${JSON.stringify(sharedOf(tokenFile.collections))};\n${walk}\nreturn __headless();`, 120000);
       const comp = live && (live.components || []).find((x) => x.id === setId);
       readMs += Date.now() - tr; tr = Date.now();
       // the snapshot walk names a set after its page where the two differ (Page/Set); in the library's own file the page
