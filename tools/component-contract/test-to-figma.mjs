@@ -533,7 +533,8 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     const a = answers === 'partly' ? i % 2 === 0 : answers;
     return a === 'refused' ? Promise.reject(new Error('not loaded')) : a ? Promise.resolve([]).finally(() => inFlight--) : new Promise(() => {}); };
   const node = (id) => ({ id, type: 'COMPONENT_SET', name: 'Chip', y: 0, height: 10, removed: false, findAll: (f) => Array.from({ length: 45 }, (_, i) => ({ type: 'COMPONENT', id: `${id}/c${i}`, getInstancesAsync: () => ask(id, i) })).filter(f), remove() { gone.push(id); } });
-  const held = (p) => Promise.race([p, new Promise((r) => { const t = quietT(() => r('held'), 3000); t.unref(); })]);
+  // (the timer holds the process until the race settles, so a run that hangs is 'held', an assertion, never a hang)
+  const held = (p) => { let t; return Promise.race([p, new Promise((r) => { t = quietT(() => r('held'), 3000); })]).finally(() => clearTimeout(t)); };
   const fresh = () => { inFlight = 0; most = 0; asked.clear(); };
   const superseded = () => held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); const __res = { set: '9:9', parts: [], missing: [] }; ${AFTER('Chip')} return JSON.parse(__page.getPluginData('drawings'));`));
   const next = () => held(run(BEFORE('Chip') + `return JSON.parse(__page.getPluginData('drawings'));`));
@@ -616,18 +617,58 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     const rejected = await next();
     ok('…a read Figma refuses keeps the drawing recorded: the last drawing, a failed one and an unsure one, none removed',
       rejected !== 'held' && !rejected.refused && JSON.stringify(rejected.all) === '["1:1","2:2","unsure:3:3"]' && rejected.by.Chip === '1:1' && !gone.length, { rejected, gone });
-    // AFTER's read of the last drawing bounded: unanswered, it is kept, recorded unsure:, and the new drawing taken
-    reset();
-    figma.getNodeByIdAsync = async (id) => (id === '1:1' ? new Promise(() => {}) : /^(kept|unsure):/.test(id) ? null : node(id));
-    const oldSilent = await superseded();
-    ok("…AFTER's read of the last drawing is bounded: unanswered, it is kept, recorded unsure:, never removed",
-      oldSilent !== 'held' && oldSilent.by.Chip === '9:9' && oldSilent.all.includes('unsure:1:1') && !oldSilent.all.includes('1:1') && !gone.length, { oldSilent, gone });
-    // a run a newer one took over from clears what it made with a bounded read too (FAILED's other branch)
+    // AFTER's read of the last drawing bounded: unanswered or refused, the drawing is refused, Figma busy, the new set
+    // removed and the last drawing still the one recorded (left beside it unrenamed, a lookup by name took either)
+    const replaced = () => held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '9:9'); const __res = { set: '9:9', parts: [], missing: [] }; ${AFTER('Chip')}`));
+    for (const [how, read] of [['unanswered', () => new Promise(() => {})], ['refused', () => Promise.reject(new Error('not loaded'))]]) {
+      reset();
+      figma.getNodeByIdAsync = async (id) => (id === '1:1' ? read() : /^(kept|unsure):/.test(id) ? null : node(id));
+      const r = await replaced(), rec = JSON.parse(pageOf().getPluginData('drawings'));
+      ok(`…AFTER's read of the last drawing ${how}: refused, Figma busy, the new set removed, the last drawing kept as the one recorded`,
+        r !== 'held' && (r || {}).refused === 'Figma busy: refused at the last drawing' && JSON.stringify((r || {}).unanswered) === '["the last drawing (no answer: Figma busy)"]'
+        && gone.includes('9:9') && !gone.includes('1:1') && rec.by.Chip === '1:1' && JSON.stringify(rec.all) === '["1:1"]' && root.getPluginData('to-figma-running') === '', { r, rec, gone });
+    }
+    // a run a newer one took over from clears what it made with a bounded read (FAILED's other branch): Figma silent, it
+    // ends; Figma answering, the parts are removed
     reset();
     figma.getNodeByIdAsync = () => new Promise(() => {});
     const lostFailed = await held(run(BEFORE('Chip') + `__given.push('5:5'); figma.root.setPluginData('to-figma-running', 'newer'); ${FAILED} return 1;`));
-    ok("…FAILED's sweep for a run a newer one took over is bounded: Figma silent, it ends", lostFailed === 1, lostFailed);
+    ok("…FAILED's sweep for a run a newer one took over is bounded: Figma silent, it ends, nothing removed", lostFailed === 1 && !gone.length, { lostFailed, gone });
+    reset();
+    const lostAnswered = await held(run(BEFORE('Chip') + `__given.push('5:5', '5:6'); figma.root.setPluginData('to-figma-running', 'newer'); ${FAILED} return 1;`));
+    ok('…and Figma answering, the parts it made are removed', lostAnswered === 1 && gone.join() === '5:5,5:6', { lostAnswered, gone });
+    // AFTER in a run a newer one took over from, its set left unanswered: what it made swept as FAILED sweeps
+    reset();
+    let setAsks = 0;
+    figma.getNodeByIdAsync = async (id) => (id === '9:9' && ++setAsks === 1 ? new Promise(() => {}) : /^(kept|unsure):/.test(id) ? null : node(id));
+    const lostSet = await held(run(BEFORE('Chip') + `__given.push('9:9', '9:10'); figma.root.setPluginData('to-figma-running', 'newer'); const __res = { set: '9:9', parts: ['9:10'], missing: [] }; ${AFTER('Chip')}`));
+    ok("…AFTER in a run a newer one took over, its set unanswered: what it made is swept, as FAILED sweeps",
+      lostSet !== 'held' && /a newer drawing began/.test(lostSet.refused || '') && gone.includes('9:9') && gone.includes('9:10'), { lostSet, gone });
     root.setPluginData('to-figma-running', '');
+    // a failed drawing's sweep: one answered removed, one gone forgotten, one refused kept recorded
+    reset();
+    await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '2:2', '3:3', '4:4'); __page.setPluginData('drawings', JSON.stringify(__rec)); return 1;`));
+    root.setPluginData('to-figma-running', '');
+    let sweeps = 0;
+    figma.getNodeByIdAsync = async (id) => (++sweeps <= 4 ? node(id) : id === '3:3' ? null : id === '4:4' ? Promise.reject(new Error('not loaded')) : node(id));
+    const mixed = await next();
+    ok('…a sweep that meets an answered, a gone and a refused drawing: removes the first, forgets the second, keeps the third recorded',
+      mixed !== 'held' && gone.join() === '2:2' && JSON.stringify(mixed.all) === '["1:1","4:4"]', { mixed, gone });
+    // __drop with a part Figma refuses: the answered one removed, the refused one kept recorded
+    reset();
+    figma.getNodeByIdAsync = async (id) => (id === '5:6' ? Promise.reject(new Error('not loaded')) : /^(kept|unsure):/.test(id) ? null : node(id));
+    const dropFail = await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); for (const id of ['5:5', '5:6']) { __started(id); __given.push(id); } await __drop(); ${FAILED} return JSON.parse(__page.getPluginData('drawings'));`));
+    ok('…a busy refusal\'s sweep with a part Figma refuses: the answered part removed, the refused one kept recorded for the next sweep',
+      dropFail !== 'held' && gone.join() === '5:5' && JSON.stringify(dropFail.all) === '["1:1","5:6"]', { dropFail, gone });
+    // an unsure drawing whose read Figma refuses is skipped, the next one still asked
+    reset();
+    await held(run(BEFORE('Chip') + `__rec.all.push('unsure:2:1', 'unsure:3:1'); __page.setPluginData('drawings', JSON.stringify(__rec)); return 1;`));
+    root.setPluginData('to-figma-running', '');
+    answers = true; fresh(); onAsk = () => {};
+    figma.getNodeByIdAsync = async (id) => (id === '2:1' ? Promise.reject(new Error('not loaded')) : /^(kept|unsure):/.test(id) ? null : node(id));
+    const skipped = await next();
+    ok('…an unsure drawing whose read Figma refuses is skipped, kept unsure, and the next one still asked',
+      skipped !== 'held' && skipped.all.includes('unsure:2:1') && !skipped.all.some((x) => x.endsWith('3:1')) && gone.includes('3:1') && !gone.includes('2:1'), { skipped, gone });
   } finally { globalThis.setTimeout = quietT; globalThis.setInterval = quietI; }
 }
 { // a drawing in the library's own file: its component binds a variable of another library, hidden from publishing, whose

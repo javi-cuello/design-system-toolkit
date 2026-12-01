@@ -2300,11 +2300,13 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
     __rec.all = __rec.all.filter((x) => Object.values(__rec.by).includes(x) || /^(kept|unsure):/.test(x) || kept.includes(x)); }
   // a superseded drawing whose use Figma left unanswered (unsure:): asked again, removed once it has no instances, kept
   // for good once it has, so superseded drawings never pile up; the first batch Figma leaves silent ends the asking for
-  // this run (one wait at most), and a run a newer one took over from while it waited changes nothing
+  // this run (one wait at most), and a run a newer one took over from while it waited changes nothing; one whose read
+  // Figma refuses is left as it is, and the rest still asked
   for (const x of __rec.all.filter((y) => y.startsWith('unsure:'))) {
-    const n = await __within(figma.getNodeByIdAsync(x.slice(7))), used = n === __SILENT || n === __FAIL ? null : n ? await __inUse(n) : false;
+    const n = await __within(figma.getNodeByIdAsync(x.slice(7))), used = n === __SILENT ? null : n === __FAIL ? undefined : n ? await __inUse(n) : false;
     if (__lost()) return { refused: 'a newer drawing began while this one asked about its superseded drawings; nothing was changed' };
     if (used === null) break;
+    if (used === undefined) continue;
     if (used === false) { if (n) n.remove(); __rec.all = __rec.all.filter((y) => y !== x); }
     else if (used) __rec.all = __rec.all.map((y) => (y === x ? 'kept:' + x.slice(7) : y));
   }
@@ -2352,22 +2354,24 @@ export const unansweredOf = (missing) => missing.filter((m) => /\(no answer/.tes
 export const UNANSWERED = 'unanswered: ';
 export const unansweredFrom = (out) => { const l = String(out).split('\n').reverse().find((x) => x.startsWith(UNANSWERED)); try { const a = l ? JSON.parse(l.slice(UNANSWERED.length)) : []; return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
 export const AFTER = (name) => `{
-  if (figma.root.getPluginData('to-figma-running') !== String(__token)) { const mine = await __node(__res.set); if (mine) mine.remove(); return { refused: 'a newer drawing began while this one was stalled; this one was discarded' }; }
+  if (figma.root.getPluginData('to-figma-running') !== String(__token)) { const mine = await __node(__res.set); if (mine) mine.remove(); else if (mine === undefined) { ${FAILED} } return { refused: 'a newer drawing began while this one was stalled; this one was discarded' }; }
+  // (its set unanswered, what it made is swept as FAILED sweeps a run a newer one took over from)
   // an import left unanswered drew its values unbound: the drawing is removed, never kept partial (the last one stays)
   const __silent = (${unansweredOf})(__res.missing || []);
   // (and what it made but never placed swept as a failed run's is, FAILED, which records the page and frees the token)
   if (__silent.length) { const mine = await __node(__res.set); if (mine) mine.remove(); __rec.all = __rec.all.filter((x) => x !== __res.set && !__res.parts.includes(x)); ${FAILED} return { refused: 'an import went unanswered, so the drawing was removed rather than kept with it unbound: ' + __silent.join(', '), unanswered: __silent }; }
   __step('the last drawing, replaced');
-  // (the last drawing's read bounded: one Figma leaves unanswered or refuses is kept, recorded unsure:, so the next
-  // drawing asks again, never swept as a failed one nor removed while it may be in use)
+  // (the last drawing's read bounded: one Figma leaves unanswered or refuses refuses the drawing, Figma busy, the new
+  // set removed and the last drawing kept as the one recorded; left beside it unrenamed, a lookup by name would take
+  // either. The new set itself unanswered stays recorded, and the next run's sweep clears it)
   const __oldId = __rec.by[${JSON.stringify(name)}], old = __oldId && await __node(__oldId);
-  if (__oldId && old === undefined) __rec.all = __rec.all.filter((x) => x !== __oldId).concat('unsure:' + __oldId);
+  if (__oldId && old === undefined) { const mine = await __node(__res.set); if (mine) { mine.remove(); __rec.all = __rec.all.filter((x) => x !== __res.set && !__res.parts.includes(x)); } ${FAILED} return __busy('the last drawing'); }
   if (old) {
     // (asked twenty components at a time, __inUse: one Figma leaves unanswered keeps the drawing, superseded, as one in
     // use is, recorded unsure: so the next drawing asks again, never removes what may be in use)
     const __used = await __inUse(old), used = __used !== false;
     // kept above everything on the page, so drawings superseded in turn never overlap
-    if (used) { old.name += ' (superseded ' + new Date().toISOString().slice(0, 10) + ')'; old.y = Math.min(...__page.children.map((n) => n.y)) - old.height - 200; __rec.all = __rec.all.filter((x) => x !== old.id).concat((__used ? 'kept:' : 'unsure:') + old.id); }
+    if (used) { old.name += ' (superseded ' + new Date().toISOString().slice(0, 10) + ')'; old.y = Math.min(...__page.children.map((n) => n.y)) - old.height - 200; const tag = (__used ? 'kept:' : 'unsure:') + old.id; __rec.all = __rec.all.filter((x) => x !== old.id && x !== tag).concat(tag); }
     else { old.remove(); __rec.all = __rec.all.filter((x) => x !== __rec.by[${JSON.stringify(name)}]); }
   }
   __rec.all = __rec.all.filter((x) => !__res.parts.includes(x)); __rec.by[${JSON.stringify(name)}] = __res.set; if (!__rec.all.includes(__res.set)) __rec.all.push(__res.set);
