@@ -136,6 +136,20 @@
       "on": "2026-12-01"
     },
     {
+      "id": "slot-property-on-frame-drops-links",
+      "fact": "A frame given a slot property (componentPropertyReferences = { slotContentId }) is accepted and keeps its node, but its sublayers' links to component properties are dropped, as a move into a slot drops them: no order of drawing yields a slot holding a linked layer.",
+      "status": "checked",
+      "source": "probe through the bridge: a text linked to a TEXT property inside a frame read {} once the frame took the slot property, and an instance's text no longer followed the property; no script kept",
+      "on": "2026-12-01"
+    },
+    {
+      "id": "line-stroke-room-not-drawable",
+      "fact": "A LINE with a centre stroke takes no room in an auto layout frame including strokes in layout when drawn through the plugin API (the frame hugs to 0), whatever the order, rotation or bound stroke; a library's frame stored with that room (a 1 px divider) keeps it, its clone keeps it, but its line moved into a new frame loses it.",
+      "status": "checked",
+      "source": "probe through the bridge on a scratch library's divider: the library frame 1.00003 high, its clone 1 (0 with strokes in layout off, 1 on again), every freshly made frame 0 with a fresh or a cloned line; no script kept",
+      "on": "2026-12-01"
+    },
+    {
       "id": "fixed-size-clamped-to-padding",
       "fact": "An auto-layout frame fixed on both axes cannot be smaller than its padding: resized below it, it takes its padding's size.",
       "status": "checked",
