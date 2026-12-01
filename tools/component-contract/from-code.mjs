@@ -642,9 +642,16 @@ export function designCombo(design, props, joinedProps, args, pseudoOf = {}, set
     const named = !design.props[k] && Object.keys(design.props).find((dk2) => joinedTo((joinedProps || {})[dk2]) === q.code);
     const dk = design.props[k] ? k : named || k, d = design.props[dk];
     if (!d) continue;
-    // (a design boolean joined to a code prop that names what it shows, Show icon to an icon's name: true where a value
-    // shows something, false at one named none, as showsNothing names it)
-    combo[dk] = d.type === 'enum' ? (d.values || []).find((w) => low(w) === low(args[q.code])) ?? args[q.code] : d.type === 'boolean' && typeof args[q.code] !== 'boolean' ? !NONE.test(String(args[q.code])) : args[q.code];
+    // (a design boolean joined to a code prop that is not a boolean: the join's own table first (`values`, design value
+    // to code value: Hidden or 0 at false), then true and false said as words, then a value that names what it shows, Show
+    // icon to an icon's name: true at a glyph, false at none, 0 or nothing, as showsNothing names it)
+    const asBoolean = (v) => {
+      const table = ((joinedProps || {})[dk] || {}).values || {}, hit = Object.keys(table).find((w) => String(table[w]) === String(v));
+      if (hit !== undefined && /^(true|false)$/i.test(hit)) return low(hit) === 'true';
+      if (/^(true|false)$/i.test(String(v))) return low(v) === 'true';
+      return !(NONE.test(String(v)) || v === 0 || v === '0');
+    };
+    combo[dk] = d.type === 'enum' ? (d.values || []).find((w) => low(w) === low(args[q.code])) ?? args[q.code] : d.type === 'boolean' && typeof args[q.code] !== 'boolean' ? asBoolean(args[q.code]) : args[q.code];
   }
   return combo;
 }

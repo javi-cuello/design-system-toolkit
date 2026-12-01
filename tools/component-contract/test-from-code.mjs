@@ -871,6 +871,12 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     JSON.stringify(designCombo({ props: { showIcon: { type: 'boolean', default: false } } }, { showIcon: { type: 'enum', code: 'icon', values: ['null', 'house'] } }, {}, { icon: 'house' })) === '{"showIcon":true}'
     && JSON.stringify(designCombo({ props: { showIcon: { type: 'boolean', default: false } } }, { showIcon: { type: 'enum', code: 'icon', values: ['null', 'house'] } }, {}, { icon: 'null' })) === '{"showIcon":false}'
     && JSON.stringify(designCombo({ props: { on: { type: 'boolean', default: false } } }, { on: { type: 'boolean', code: 'on' } }, {}, { on: true })) === '{"on":true}');
+  // (review: the join's own table says which code value is false (Hidden, 0), and true and false said as words are those)
+  { const D = { props: { show: { type: 'boolean', default: false } } }, J = (values) => ({ show: { arg: 'x', values } }), C = { show: { type: 'enum', code: 'x' } };
+    const at = (v, j = {}) => designCombo(D, C, j, { x: v }).show;
+    ok('a design boolean joined to a non-boolean code prop reads the join\'s table first, then true and false as words, then 0 as none',
+      at('Hidden', J({ false: 'Hidden', true: 'Shown' })) === false && at('Shown', J({ false: 'Hidden', true: 'Shown' })) === true
+      && at(0, J({ false: 0, true: 3 })) === false && at(0) === false && at('false') === false && at('true') === true && at('house') === true && at('None') === false); }
   // the second trip draws the first reading's layers against the design's props: a combination layer's rest (a library's
   // Select, a toggletip at no label, inline, small) held nowhere under the design's `enabled`, and the part a hover also
   // adds was hidden at rest by the sheet (log14, second leg +1)
