@@ -1038,13 +1038,15 @@ delete globalThis.figma;
   // said as a row, with Figma's words
   const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
   const line = src.split('\n').find((l) => /^\s*const expose = \(/.test(l));
-  const run = (n) => { const missing = new Set(); new Function(`${line.trim()} return expose;`)()(n, { name: 'Shortcut' }, missing); return [n.isExposedInstance, [...missing]]; };
+  const run = (n, said = true) => { const missing = new Set(); new Function(`${line.trim()} return expose;`)()(n, { name: 'Shortcut' }, missing, said); return [n.isExposedInstance, [...missing]]; };
   const takes = { isExposedInstance: false }, refuses = { get isExposedInstance() { return false; }, set isExposedInstance(v) { throw new Error('in set_isExposedInstance: no property references its layers'); } };
   const ignores = { get isExposedInstance() { return false; }, set isExposedInstance(v) { /* left as it was */ } };
   ok('a nested instance exposed where the contract says: set; refused or left unexposed, said with why, never silent',
     !!line && JSON.stringify(run(takes)) === '[true,[]]' && /^Shortcut's exposure \(in set_isExposedInstance: no property references its layers\)$/.test(run(refuses)[1][0] || '')
     && /^Shortcut's exposure \(Figma left it unexposed\)$/.test(run(ignores)[1][0] || '')
-    && src.includes('exposes(e, n.componentProperties, P.walked)) expose(n, e, missing);'), [run(takes), run(refuses), run(ignores)]);
+    && src.includes('exposes(e, n.componentProperties, P.walked)) expose(n, e, missing, P.walked && e.exposed === true);'), [run(takes), run(refuses), run(ignores)]);
+  // (review: a contract read from code or made in the editor only tries an instance with props: no row where it will not take)
+  ok('…a contract not read from a walk tries, and says nothing where Figma refuses or leaves it unexposed', !!line && !run(refuses, false)[1].length && !run(ignores, false)[1].length && run(takes, false)[0] === true);
 }
 {
   // 2026-12-01: a layer of an instance drawn open (its component not in the library, so its layers are stated as walked)
@@ -2623,6 +2625,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // none showing hidden, and a variable mode whose collection no key reaches set through what the instance binds; each
   // guard held by a case that would pass without it
   const pd = { 'to-figma-running': '1' }, modesSet = [];
+  let clearThrows = false, noModes = false;
   let ids = 0;
   const mk = (type, extra = {}) => {
     const t = { type, id: `n${++ids}`, name: '', visible: true, removed: false, children: [], parent: null, boundVariables: {}, fills: [], strokes: [], effects: [], layoutMode: 'NONE', width: 10, height: 10,
@@ -2631,7 +2634,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       appendChild(c) { c.parent = this; this.children.push(c); }, insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); },
       // (Figma pins both axes a resize sizes)
       resize(w, h) { this.width = w; this.height = h; this.layoutSizingHorizontal = 'FIXED'; this.layoutSizingVertical = 'FIXED'; }, resizeWithoutConstraints(w, h) { this.width = w; this.height = h; },
-      setBoundVariable() {}, setExplicitVariableModeForCollection(c, m) { modesSet.push(`${c.id} ${m}`); }, clearExplicitVariableModeForCollection(c) { modesSet.push(`clear ${c.id}`); }, remove() {}, fillStyleId: '', async setFillStyleIdAsync(id) { this.fillStyleId = id; },
+      setBoundVariable() {}, setExplicitVariableModeForCollection(c, m) { modesSet.push(`${c.id} ${m}`); }, clearExplicitVariableModeForCollection(c) { if (clearThrows) throw 'refused as a string'; modesSet.push(`clear ${c.id}`); }, remove() {}, fillStyleId: '', async setFillStyleIdAsync(id) { this.fillStyleId = id; },
       getPluginData: () => '', setPluginData() {}, findAll(f = () => true) { const out = []; const w = (x) => { for (const c of x.children) { if (f(c)) out.push(c); w(c); } }; w(this); return out; }, findAllWithCriteria: () => [], findOne: () => null };
     // (Figma's refusals: a fill only under an auto layout parent, a hug only on an auto layout or a text)
     const flows = (x) => !!x && !!x.layoutMode && x.layoutMode !== 'NONE';
@@ -2686,7 +2689,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const subOf = () => { const sub = mk('INSTANCE', { name: 'Sub', componentProperties: { 'On#1:2': { type: 'BOOLEAN', value: false } } }); sub.getMainComponentAsync = async () => ({ name: 'Sub' });
     sub.setProperties = () => { if (rebuilds) rebuildHost(sub); }; return sub; };
   let rebuilds = false, without = true, hostFlows = false, failMain = false, hostModes = {};
-  host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host', explicitVariableModes: hostModes, ...(hostFlows && { layoutMode: 'HORIZONTAL' }) }); i.getMainComponentAsync = async () => { if (failMain) throw new Error('main unreadable'); return host; }; for (const l of layers()) i.appendChild(l); return (lastHost.inst = i); };
+  host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host', explicitVariableModes: hostModes, ...(hostFlows && { layoutMode: 'HORIZONTAL' }) }); if (noModes) delete i.setExplicitVariableModeForCollection; i.getMainComponentAsync = async () => { if (failMain) throw new Error('main unreadable'); return host; }; for (const l of layers()) i.appendChild(l); return (lastHost.inst = i); };
   base.createInstance = () => { const i = mk('INSTANCE', { name: 'Base' }); i.getMainComponentAsync = async () => base; i.appendChild(mk('FRAME', { name: 'A' })); i.appendChild(mk('VECTOR', { name: 'Glyph', fills: [paint()] })); i.appendChild(mk('VECTOR', { name: 'B', fills: [paint()] })); return (lastBase.inst = i); };
   const saved = globalThis.figma;
   globalThis.figma = { root: { children: [], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { pd[k] = v; } }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
@@ -2856,6 +2859,18 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     out = await drawn(moded({ 'colour-helper': 'none' }));
     ok('…a mode said cleared is cleared where the layer sets one, by its collection; where it sets none, nothing is done or said',
       JSON.stringify(clearedThere) === '["clear C:h"]' && !modesSet.length && !out.missing.some((x) => /mode/.test(x)), [clearedThere, modesSet, out.missing]);
+    // (review: a collection the layer sets that will not be found is said, never passed; a clear Figma refuses is said in its
+    // words, a thrown string too; a layer that holds no modes, only cleared ones asked, has nothing to clear and says nothing)
+    hostModes = { 'C:gone': 'C:gone:x' };
+    const lost = await drawn(moded({ 'colour-helper': 'none' }));
+    hostModes = { 'C:h': 'C:h:Link' }; clearThrows = true;
+    const refused = await drawn(moded({ 'colour-helper': 'none' }));
+    hostModes = {}; clearThrows = false; noModes = true;
+    const modeless = await drawn(moded({ 'colour-helper': 'none' }));
+    noModes = false;
+    ok('…a collection not found is said; a refused clear is said in its words; a layer holding no modes says nothing of a cleared one',
+      lost.missing.some((x) => /mode cleared: the collection C:gone was not found\)$/.test(x)) && refused.missing.some((x) => /mode cleared: refused as a string\)$/.test(x))
+      && !modeless.missing.some((x) => /mode/.test(x)), [lost.missing, refused.missing, modeless.missing]);
     binds = ['C:h', 'C:x']; collections = { 'C:h': col('C:h', 'Colour helper', 'Default', 'Link'), 'C:x': col('C:x', 'Colour-Helper', 'Link') };
     out = await drawn(moded({ tone: 'link' }), { modes: { tone: [{ collection: 'Colour helper', names: { link: 'Link' } }] } });
     ok('…one the tokens name, by that name exactly, though another answers to its spelling', modesSet.join() === 'C:h C:h:Link', [modesSet, out.missing]);

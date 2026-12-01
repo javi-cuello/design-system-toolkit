@@ -1197,7 +1197,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // marks it overridden, and the walk then records its instance's layers on the drawn side alone, 2026-12-01)
   const hasMode = (n, c, mode) => { try { return !!n.explicitVariableModes && n.explicitVariableModes[c.id] === mode.modeId; } catch { return false; } };
   const setModes = (n, e, id) => {
-    if (!('setExplicitVariableModeForCollection' in n)) { missing.add(`${e.name || id} (its modes: a ${n.type} holds none)`); return; }
+    // (a layer that holds no modes has none to clear: only a mode to set is said there)
+    if (!('setExplicitVariableModeForCollection' in n)) { if (Object.values(e.modes || {}).some((v) => v !== P.cleared)) missing.add(`${e.name || id} (its modes: a ${n.type} holds none)`); return; }
     for (const [a, val] of Object.entries(e.modes || {})) {
       // (a mode the instance cleared, `none` (P.cleared): the layer's own explicit mode of that collection cleared, so it
       // inherits the one above it, found by name among those the layer sets, setLaterModes)
@@ -1241,12 +1242,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (the layer as it is now: a sibling's props set since may have rebuilt it; gone, said, never its parent set)
       const n = at(id);
       if (!n) { gone(id); continue; }
-      const fail = (why) => missing.add(`${said.replace(/\)$/, '')}: ${why})`);
+      const fail = (why) => missing.add(`${said.replace(/\)$/, '')}: ${String(why)})`);
       const named = (x) => (m ? x.name === m.collection : loose(x.name) === loose(a));
       if (clear) {
         for (const cid of Object.keys(n.explicitVariableModes || {})) {
           const col = await read(`the collection ${cid}`, () => figma.variables.getVariableCollectionByIdAsync(cid));
-          if (col && named(col)) { try { n.clearExplicitVariableModeForCollection(col); } catch (x) { fail(x.message); } }
+          if (!col) { fail(`the collection ${cid} was not found`); continue; }
+          if (named(col)) { try { n.clearExplicitVariableModeForCollection(col); } catch (x) { fail(String(x?.message ?? x)); } }
         }
         continue;
       }
@@ -1269,7 +1271,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (!modes.length) { fail(`${c.name} holds no mode ${m ? want : val}; it holds ${c.modes.map((x) => x.name).join(', ') || 'none'}`); continue; }
       if (modes.length > 1) { fail(`two modes answer to ${val}`); continue; }
       // (a failure another variant said in the same words stays: nothing set here takes one back)
-      try { if (!hasMode(n, c, modes[0])) n.setExplicitVariableModeForCollection(c, modes[0].modeId); } catch (x) { fail(x.message); continue; }
+      try { if (!hasMode(n, c, modes[0])) n.setExplicitVariableModeForCollection(c, modes[0].modeId); } catch (x) { fail(x?.message ?? x); continue; }
       // (two of that name: which one was set is said, as a reader of the layer's modes by name cannot tell them apart)
       if (shared) fail(`two collections share the name ${c.name}: set on ${c === keyed ? 'the one the tokens\' key reaches' : 'the one its layers bind'}`);
     }
@@ -2245,10 +2247,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // says none (one read from code, or made in the editor) offers one with props beyond its variants; one Figma
     // refuses could be exposed in no file
     const exposes = (e, props, walked) => (walked ? e.exposed === true : Object.values(props).some((x) => x.type !== 'VARIANT'));
-    // (one Figma refuses, its props referencing none of its layers, or leaves unexposed, is said with why: passed in
-    // silence, its exposure read back as a difference no one named, 2026-12-01)
-    const expose = (n, e, missing) => { try { n.isExposedInstance = true; } catch (err) { missing.add(`${e.name || n.name}'s exposure (${String((err && err.message) || err).split('\n')[0]})`); return; } if (n.isExposedInstance !== true) missing.add(`${e.name || n.name}'s exposure (Figma left it unexposed)`); };
-    if (n.type === 'INSTANCE' && !inSlot(n) && exposes(e, n.componentProperties, P.walked)) expose(n, e, missing);
+    // (one the walked contract says is exposed that Figma refuses, its props referencing none of its layers, or leaves
+    // unexposed, is said with why: passed in silence, its exposure read back as a difference no one named, 2026-12-01;
+    // a contract not read from a walk only tries one with props, and says nothing where it will not take)
+    const expose = (n, e, missing, said) => { try { n.isExposedInstance = true; } catch (err) { if (said) missing.add(`${e.name || n.name}'s exposure (${String((err && err.message) || err).split('\n')[0]})`); return; } if (said && n.isExposedInstance !== true) missing.add(`${e.name || n.name}'s exposure (Figma left it unexposed)`); };
+    if (n.type === 'INSTANCE' && !inSlot(n) && exposes(e, n.componentProperties, P.walked)) expose(n, e, missing, P.walked && e.exposed === true);
   }
   // the set at the page's origin, where it is looked for
   set.x = 0; set.y = 0;
