@@ -1644,8 +1644,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // (multiselect input's field sits inside div, both one segment deep)
     const depth = (id, n = 0) => { const up = variant.anatomy[id] && variant.anatomy[id].parent; return up && n < 50 ? depth(up, n + 1) : n; };
     const ids = Object.keys(variant.anatomy).sort((a, b) => depth(a) - depth(b) || (variant.anatomy[a].order ?? 0) - (variant.anatomy[b].order ?? 0));
+    // (a placed instance Figma would not place for a font of its words not loaded, a box in its place: its parts, which
+    // are its layers, are not drawn, never drawn loose inside the box)
+    const boxed = new Set();
     for (const id of ids) {
       const e = variant.anatomy[id];
+      if (boxed.has(e.parent)) { boxed.add(id); let b = e.parent; while (boxed.has(variant.anatomy[b].parent)) b = variant.anatomy[b].parent; missing.add(`${variant.anatomy[b].name || b}'s parts (inside a box: not drawn)`); nodes[id] = nodes[e.parent]; lost.add(id); continue; }
       doing.part = id; step();
       // (the collections its bound names come from, for V: each part drawn whole before the next)
       held = e.collections || null;
@@ -1800,8 +1804,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         n.vectorPaths = [{ windingRule: w && h ? 'NONZERO' : 'NONE', data: w && h ? `M 0 0 L ${w} 0 L ${w} ${h} L 0 ${h} Z` : h ? `M 0 0 L 0 ${h}` : `M 0 0 L ${w || 24} 0` }];
       }
       else { n = figma.createFrame(); n.fills = []; }
-      // (one whose words' font did not load is a box in its place: Figma refuses to place it, "unloaded font")
-      if (n.type === 'INSTANCE' && !(await fontsOf(n))) { n.remove(); n = figma.createFrame(); n.fills = []; n.resize(px(e.width) || 24, px(e.height) || px(e.width) || 24); missing.add(`${e.component} (a font of its words did not load: drawn as a box)`); }
+      if (n.type === 'INSTANCE') await fontsOf(n);
       if (id !== 'root') n.name = e.name;
       // shown per mode by a boolean variable (contract `visible`): bound to it, as the library's layer is
       if (e.visible) await num(n, 'visible', e.visible);
@@ -1887,7 +1890,17 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         else if (e.shadow && typeof e.shadow === 'object') { const fx = effectsOf(e.shadow.layers); if (fx) n.effects = fx; else missing.add('shadow (an effect with no style, a layer of which this drawing cannot paint)'); }
         else if (e.shadow) { if (effects[e.shadow]) toEffect.push([n, effects[e.shadow], e.shadow]); else missing.add(`shadow ${e.shadow}`); }
       }
-      if (id !== 'root' && n.parent !== nodes[e.parent]) { step('appendChild'); nodes[e.parent].appendChild(n); }
+      if (id !== 'root' && n.parent !== nodes[e.parent]) {
+        step('appendChild');
+        // a placed instance Figma refuses for a font of its words not loaded ("unloaded font"): a box of its size in its
+        // place, said, its parts not drawn
+        try { nodes[e.parent].appendChild(n); } catch (err) {
+          if (n.type !== 'INSTANCE' || !/unloaded font/i.test(String(err && err.message || err))) throw err;
+          n.remove(); n = figma.createFrame(); n.fills = []; n.name = e.name; n.resize(px(e.width) || 24, px(e.height) || px(e.width) || 24);
+          nodes[e.parent].appendChild(n); boxed.add(id);
+          missing.add(`${e.component} (a font of its words did not load: drawn as a box)`);
+        }
+      }
       // its bounds where it has no auto layout of its own but sits in one (an image tile at least 128 wide in a wrapping
       // row): Figma takes a minimum or maximum on an auto layout and on its direct children only (plugin-api.d.ts,
       // DimensionAndPositionMixin.minWidth: "Applicable only to auto-layout frames and their direct children"), so set once it is placed
@@ -2725,11 +2738,37 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
     })());
     return fontLoads.get(k);
   };
-  // every font the copy needs, loaded all at once before the library's set changes (two silent fonts half a minute, not
+  // what a layer is, copied: each field Figma lets a node of its type take, in the order layout needs
+  const FIELDS = ['visible', 'opacity', 'blendMode', 'isMask', 'layoutMode', 'layoutWrap', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'itemSpacing', 'counterAxisSpacing', 'itemReverseZIndex', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'strokesIncludedInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'fills', 'strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'dashPattern', 'strokeCap', 'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius', 'cornerSmoothing', 'clipsContent', 'effects', 'arcData', 'vectorPaths', 'constraints', 'isExposedInstance', 'fontName', 'fontSize', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize', 'textTruncation', 'maxLines', 'textCase', 'textDecoration', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'listSpacing'];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // (a text's own fields, which Figma refuses to change over a font not loaded)
+  const TEXT_FIELDS = new Set(FIELDS.slice(FIELDS.indexOf('fontName')));
+  // whether the copy changes a text's own fields (its style, its words, a text field): only then its fonts are loaded
+  const touches = (from, to) => (from.textStyleId !== to.textStyleId && typeof from.textStyleId === 'string' && !!from.textStyleId) || to.characters !== from.characters
+    || [...TEXT_FIELDS].some((f) => f in from && f in to && from[f] !== figma.mixed && !same(from[f], to[f]));
+  const fontsOfText = (t) => (t.characters ? t.getRangeAllFontNames(0, t.characters.length) : [t.fontName]).filter((f) => f && f !== figma.mixed);
+  // (the texts the copy pairs, as patch below pairs them: a variant by its values, a layer by its name and number and type)
+  const pairs = [];
+  const pairUp = (from, to) => {
+    if (from.type === 'TEXT' && to.type === 'TEXT') { if (touches(from, to)) pairs.push([from, to]); return; }
+    if (!('children' in from) || !('children' in to)) return;
+    const keyed = (kids) => { const seen = {}; return kids.map((c) => `${c.name}#${(seen[c.name] = (seen[c.name] || 0) + 1)}`); };
+    const fk = keyed(from.children), tk = keyed(to.children);
+    from.children.forEach((c, i) => { const j = tk.indexOf(fk[i]); if (j >= 0 && to.children[j].type === c.type) pairUp(c, to.children[j]); });
+  };
+  {
+    const valuesOf = (n) => JSON.stringify(Object.entries(n.variantProperties || {}).sort());
+    const taken = new Set();
+    for (const f of fresh.type === 'COMPONENT_SET' ? fresh.children : [fresh]) {
+      const t = (target.type === 'COMPONENT_SET' ? target.children : [target]).find((x) => !taken.has(x) && valuesOf(x) === valuesOf(f));
+      if (t) { taken.add(t); pairUp(f, t); }
+    }
+  }
+  const wanted = pairs.flatMap(([from, to]) => [...fontsOfText(from), ...fontsOfText(to)]);
+  figma.root.setPluginData('to-figma-step', new Date().toISOString().slice(11, 19) + ' the library set, its fonts'); figma.root.setPluginData('to-figma-beat', String(Date.now()));
+  // every font of a text the copy changes, loaded all at once before the library's set changes (two silent fonts half a minute, not
   // a minute), the beat kept while they load, so long as this run still holds the file; a run taken over, or one its
   // caller may have stopped waiting for, after the wait changes nothing
-  const textsOf = (n) => [...(n.type === 'TEXT' ? [n] : []), ...(n.findAllWithCriteria ? n.findAllWithCriteria({ types: ['TEXT'] }) : [])];
-  const wanted = [fresh, target].flatMap(textsOf).flatMap((t) => (t.characters ? t.getRangeAllFontNames(0, t.characters.length) : [t.fontName])).filter((f) => f && f !== figma.mixed);
   const beat = setInterval(() => { if (figma.root.getPluginData('to-figma-running') === String(token)) figma.root.setPluginData('to-figma-beat', String(Date.now())); }, 10000);
   try { await Promise.all(wanted.map(loadFont)); } finally { clearInterval(beat); }
   if (figma.root.getPluginData('to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while its fonts loaded; nothing was changed' }; }
@@ -2756,17 +2795,12 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
     if (d.preferredValues && JSON.stringify(defsOf(target)[was].preferredValues) !== JSON.stringify(d.preferredValues)) target.editComponentProperty(was, { preferredValues: d.preferredValues });
   }
   const refs = (r) => (r ? Object.fromEntries(Object.entries(r).filter(([, v]) => ids[v]).map(([f, v]) => [f, ids[v]])) : null);
-  // what a layer is, copied: each field Figma lets a node of its type take, in the order layout needs
-  const FIELDS = ['visible', 'opacity', 'blendMode', 'isMask', 'layoutMode', 'layoutWrap', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'itemSpacing', 'counterAxisSpacing', 'itemReverseZIndex', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'strokesIncludedInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'fills', 'strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'dashPattern', 'strokeCap', 'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius', 'cornerSmoothing', 'clipsContent', 'effects', 'arcData', 'vectorPaths', 'constraints', 'isExposedInstance', 'fontName', 'fontSize', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize', 'textTruncation', 'maxLines', 'textCase', 'textDecoration', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'listSpacing'];
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  // (a text's own fields, which Figma refuses to change over a font not loaded)
-  const TEXT_FIELDS = new Set(FIELDS.slice(FIELDS.indexOf('fontName')));
   const copy = async (from, to) => {
     let n = 0, loaded = true;
-    if (from.type === 'TEXT') {
+    if (from.type === 'TEXT' && touches(from, to)) {
       // a text's font loaded before anything about it changes, its style before its words; one that does not load
       // leaves the text's own fields as they were, said
-      for (const f of [...(from.characters ? from.getRangeAllFontNames(0, from.characters.length) : [from.fontName]), ...(to.characters ? to.getRangeAllFontNames(0, to.characters.length) : [to.fontName])]) if (f !== figma.mixed && !(await loadFont(f))) loaded = false;
+      for (const f of [...fontsOfText(from), ...fontsOfText(to)]) if (!(await loadFont(f))) loaded = false;
       if (!loaded) missing.push(`${to.name} (its font did not load: its text left as it was)`);
     }
     if (from.type === 'TEXT' && loaded) {

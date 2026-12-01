@@ -1652,13 +1652,6 @@ delete globalThis.figma;
 
 
 {
-  // a placed instance's fonts are loaded before it is changed or appended (Figma refuses an unloaded font there)
-  const code = pluginCode({ component: 'Chip', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
-  const at = code.indexOf("if (n.type === 'INSTANCE' && !(await fontsOf(n)))"), named = code.indexOf('n.name = e.name', at);
-  ok('a placed instance\'s fonts are loaded before it is named, changed or appended', at > 0 && named > at && /const withProps = async \(n, e\) => \{\s*(\/\/[^\n]*\s*)*if \(!\(await fontsOf\(n\)\)\)/.test(code));
-}
-
-{
   // in the library's own file a drawing's page is marked as the round trip's, never the library's own page of that name
   const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
   ok('in the library\'s own file the keys of what other libraries lent are taken from the copies its own component uses, never a drawing\'s',
@@ -2090,7 +2083,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   let ids = 0, stepWrites = 0, onFrame = () => {};
   const mk = (type, extra = {}) => {
     const t = { type, id: `n${++ids}`, name: '', children: [], parent: null, boundVariables: {}, fills: [], strokes: [], effects: [], layoutMode: 'NONE', width: 10, height: 10, componentProperties: {}, componentPropertyDefinitions: {}, ...extra,
-      appendChild(c) { c.parent = this; this.children.push(c); }, resize(w, h) { this.width = w; this.height = h; }, remove() {}, getPluginData: () => '', setPluginData() {}, findAll: () => [], findAllWithCriteria: () => [] };
+      appendChild(c) { if (c.name === 'Cell' && c.type === 'INSTANCE') { if (refuseAppend) throw new Error('in appendChild: unloaded font'); log.push('append'); } c.parent = this; this.children.push(c); }, resize(w, h) { this.width = w; this.height = h; }, remove() { this.removed = true; }, getPluginData: () => '', setPluginData() {}, findAll: () => [], findAllWithCriteria: () => [] };
     return new Proxy(t, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : undefined) });
   };
   // a placed Cell with three props, its words in a font Figma never loads, and inside it an Icon whose main component
@@ -2098,22 +2091,23 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const main = mk('COMPONENT', { name: 'Cell', key: 'k-cell' });
   main.createInstance = () => {
     const i = mk('INSTANCE', { name: 'Cell', componentProperties: { Size: { type: 'VARIANT', value: 'S', variantOptions: ['S', 'M'] }, 'Show#1:0': { type: 'BOOLEAN', value: false }, 'Label#2:0': { type: 'TEXT', value: perVariant ? 'Hi' : '' }, 'Icon#3:0': { type: 'INSTANCE_SWAP', value: 'n-now' } } });
-    i.setProperties = (p) => { sets.push(Object.keys(p).map((k) => k.split('#')[0]).join('+')); if (p['Label#2:0'] === 'bad') throw new Error('refused'); if (p['Icon#3:0']) throw new Error('not a preferred instance'); if (perVariant) { for (const [k, v] of Object.entries(p)) i.componentProperties[k].value = v; if (p.Size === 'M') i.componentProperties['Label#2:0'].value = 'Bye'; } };
+    i.setProperties = (p) => { log.push('props'); sets.push(Object.keys(p).map((k) => k.split('#')[0]).join('+')); if (p['Label#2:0'] === 'bad') throw new Error('refused'); if (p['Icon#3:0']) throw new Error('not a preferred instance'); if (perVariant) { for (const [k, v] of Object.entries(p)) i.componentProperties[k].value = v; if (p.Size === 'M') i.componentProperties['Label#2:0'].value = 'Bye'; } };
     i.getMainComponentAsync = async () => main;
     i.findAllWithCriteria = () => (words ? i.children.filter((c) => c.type === 'TEXT' && !(noteHidden && c.name === 'Note')) : [mk('TEXT', { name: 'Words', fontName: { family: slowWords ? 'Slow' : 'Fast', style: 'Regular' } })]);
-    for (const [name, family] of words ? [['Words', 'Fast'], ['Note', noteHidden ? 'Slow' : 'Fast']] : []) i.appendChild(mk('TEXT', { name, characters: 'x', fontName: { family, style: 'Regular' } }));
+    for (const [name, family] of words ? [['Words', slowWords ? 'Slow' : 'Fast'], ['Note', noteHidden ? 'Slow' : 'Fast']] : []) i.appendChild(mk('TEXT', { name, characters: 'x', fontName: { family, style: 'Regular' } }));
     for (const _ of [1, 2]) { const icon = mk('INSTANCE', { name: 'Icon' }); icon.getMainComponentAsync = () => (iconsSilent ? new Promise(() => {}) : Promise.resolve(null)); i.appendChild(icon); }
     return i;
   };
   const never = () => new Promise(() => {});
-  let iconsSilent = false, perVariant = false, words = false, slowWords = false, newSilent = false, noteHidden = false;
+  let iconsSilent = false, perVariant = false, words = false, slowWords = false, newSilent = false, noteHidden = false, refuseAppend = false;
+  const log = [];
   const saved = globalThis.figma, quiet = globalThis.setTimeout, waits = [];
   // (and a page of a component drawn here, which Figma refuses to load)
   const refusing = { type: 'PAGE', name: '_Part', children: [], loadAsync: () => Promise.reject(new Error('cannot load')) };
   globalThis.figma = { root: { children: [refusing], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { if (k === 'to-figma-step') stepWrites++; pd[k] = v; }, findAllWithCriteria: () => [] }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
     createComponent: () => mk('COMPONENT'), createFrame: () => { onFrame(); return mk('FRAME'); }, createText: () => { const t = mk('TEXT', { fontName: { family: 'Inter', style: 'Regular' } }); texts.push(t); return t; },
     combineAsVariants: (ns) => { const set = mk('COMPONENT_SET', { resizeWithoutConstraints() {} }); for (const c of ns) set.appendChild(c); return set; },
-    loadFontAsync: (f) => (/^(Slow|Brand Sans)$/.test(f.family) || (newSilent && f.family === 'Inter') ? never() : Promise.resolve()), listAvailableFontsAsync: async () => [{ fontName: { family: 'Brand Sans', style: 'Bold' } }, { fontName: { family: 'Fast', style: 'Bold' } }],
+    loadFontAsync: (f) => (log.push(`font ${f.family}`), /^(Slow|Brand Sans)$/.test(f.family) || (newSilent && f.family === 'Inter') ? never() : Promise.resolve()), listAvailableFontsAsync: async () => [{ fontName: { family: 'Brand Sans', style: 'Bold' } }, { fontName: { family: 'Fast', style: 'Bold' } }],
     importStyleByKeyAsync: async (k) => ({ id: `S:${k}`, key: k, name: 'Body', type: 'TEXT', fontName: { family: 'Fast', style: 'Regular' } }), getStyleByIdAsync: async () => null, getNodeByIdAsync: async () => null,
     importComponentByKeyAsync: (k) => (k === 'k-gone' ? never() : Promise.resolve(main)), importComponentSetByKeyAsync: (k) => (k === 'k-gone' ? never() : Promise.reject(new Error('a component, not a set'))),
     variables: { importVariableByKeyAsync: async () => null, getVariableByIdAsync: async () => null, setBoundVariableForPaint: (p) => p, createVariableAlias: () => ({}) } };
@@ -2147,8 +2141,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…a library\'s import Figma never answers: 8 s and one retry, said as no answer, the one silence that refuses the drawing',
       res.missing.includes('Gone Gone (no answer)') && waited(/› Gone Gone$/) === '8000,8000' && JSON.stringify(unansweredOf(res.missing)) === '["Gone Gone (no answer)"]', { missing: res.missing, waits });
     slowWords = false;
-    ok('…a placed instance whose words\' font never loads is a box in its place, said (Figma refuses to place it), its props never set',
-      res.missing.includes('Cell (a font of its words did not load: drawn as a box)') && res.missing.includes("Cell's props (a font of its words did not load: not set)"), res.missing);
+    ok('…a placed instance whose words\' font never loads keeps its place, its props never set (they rebuild those words), said once',
+      res.missing.includes("Cell's props (a font of its words did not load: not set)") && !res.missing.some((m) => /drawn as a box/.test(m)), res.missing);
     ok('…a font Figma never loads: half a minute, once, said as `font of` and its own name, never refusing; a placed instance\'s words\' font so too',
       res.missing.includes('font of Brand Sans Bold (no answer)') && res.missing.includes('font of Slow Regular (no answer)') && waited(/› font of Slow Regular$/) === '30000' && waited(/font of Brand Sans Bold$/) === '30000', { missing: res.missing, waits });
     ok('…and a literal whose font never answered is never set in it (Figma would refuse it, "unloaded font"): its text keeps the font it was made in',
@@ -2196,7 +2190,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     // (2026-12-01) a font is loaded once a run, never once per text per variant: a placed text's words were loaded at
     // every variant, so a font Figma never answers waited its half minute in each, and a slider of 120 variants outran
     // its time at variant 86 on one label's font; one that never answers is given up once and said once
-    words = true; waits.length = 0;
+    words = true; slowWords = true; waits.length = 0;
     const loads = {}, load = globalThis.figma.loadFontAsync;
     globalThis.figma.loadFontAsync = (f) => { loads[`${f.family} ${f.style}`] = (loads[`${f.family} ${f.style}`] || 0) + 1; return load(f); };
     const sizes = ['a', 'b', 'c', 'd'];
@@ -2204,12 +2198,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       cell: { kind: 'instance', parent: 'root', name: 'Cell', component: 'Cell', key: 'k-cell', with: {} },
       'cell/words': { kind: 'text', parent: 'cell', name: 'Words', content: 'Go', autoResize: 'height' }, 'cell/note': { kind: 'text', parent: 'cell', name: 'Note', content: 'Go', autoResize: 'height' },
       one: { kind: 'text', parent: 'root', name: 'One', typography: 'literal 14/20 bold Brand Sans', content: 'Hi', order: 1 }, two: { kind: 'text', parent: 'root', name: 'Two', typography: 'literal 16/24 bold Brand Sans', content: 'Hi', order: 2 } } },
-    { variants: { Cell: { Cell: 'k-cell' } } })), held()]).finally(() => { globalThis.figma.loadFontAsync = load; words = false; });
+    { variants: { Cell: { Cell: 'k-cell' } } })), held()]).finally(() => { globalThis.figma.loadFontAsync = load; words = false; slowWords = false; });
     const silent = many !== 'held' && many.missing ? many.missing.filter((m) => /^font of .*\(no answer\)$/.test(m)) : many;
     ok('…a font is loaded once a run, whatever asks for it: each placed text\'s font once across its variants, a face two literals share once',
-      many !== 'held' && loads['Fast Regular'] === 1 && loads['Brand Sans Bold'] === 1, { loads, many });
-    ok('…and a font that never answers is waited on once, and said once',
-      waited(/font of Brand Sans Bold$/) === '30000' && JSON.stringify(silent) === '["font of Brand Sans Bold (no answer)"]', { waits, silent });
+      many !== 'held' && loads['Slow Regular'] === 1 && loads['Fast Regular'] === 1 && loads['Brand Sans Bold'] === 1, { loads, many });
+    ok('…and a font that never answers, a placed instance\'s words\' or a literal\'s, is waited on once across the variants, and said once',
+      waited(/font of Slow Regular$/) === '30000' && waited(/font of Brand Sans Bold$/) === '30000' && JSON.stringify(silent) === '["font of Brand Sans Bold (no answer)","font of Slow Regular (no answer)"]', { waits, silent });
     // a new text is made in Figma's font for one: where that never loads, its words and sizing are written in its own
     // style's or literal's font where that loaded, else not written, said (Figma refuses them, "unloaded font")
     newSilent = true; texts.length = 0;
@@ -2224,6 +2218,24 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     words = true; noteHidden = true;
     const sized = await draw('Hi', { 'cell/note': { kind: 'text', parent: 'cell', name: 'Note', content: 'Go', autoResize: 'height' } }).finally(() => { words = false; noteHidden = false; });
     ok("…a placed text whose sizing changes and whose font never loads: said, its sizing left as it was", sized !== 'held' && sized.missing.includes("Note's sizing (its font did not load: not set)"), sized.missing || sized);
+    // a placed instance's fonts are loaded before its props are set and before it is placed (Figma refuses an unloaded
+    // font in either)
+    log.length = 0;
+    await draw('Hi');
+    const at = (x) => log.indexOf(x);
+    ok("a placed instance's words' font is loaded before its props are set and before it is placed", at('font Fast') >= 0 && at('font Fast') < at('props') && at('props') < at('append'), log);
+    // one Figma will not place for a font of its words not loaded ("unloaded font"): a box of its size in its place,
+    // said once, and its parts not drawn, never loose inside the box
+    refuseAppend = true;
+    const comps = [], mkComp = globalThis.figma.createComponent;
+    globalThis.figma.createComponent = () => { const c = mkComp(); comps.push(c); return c; };
+    const refusedAt = await draw('Hi', { cell: { kind: 'instance', parent: 'root', name: 'Cell', component: 'Cell', key: 'k-cell', width: 40, height: 20, with: {} }, 'cell/icon': { kind: 'instance', parent: 'cell', name: 'Icon', component: 'Icon' }, 'cell/icon_2': { kind: 'instance', parent: 'cell', name: 'Icon', component: 'Icon' } })
+      .finally(() => { refuseAppend = false; globalThis.figma.createComponent = mkComp; });
+    const kids = (comps[0] || { children: [] }).children, box = kids.find((c) => c.name === 'Cell') || {};
+    ok('…one Figma will not place for an unloaded font is a box of its size in its place, said once, its parts not drawn inside it',
+      refusedAt !== 'held' && !kids.some((c) => c.type === 'INSTANCE') && box.type === 'FRAME' && box.width === 40 && box.height === 20 && !box.children.length
+      && refusedAt.missing.filter((m) => /drawn as a box/.test(m)).length === 1 && refusedAt.missing.includes("Cell's parts (inside a box: not drawn)") && !refusedAt.missing.some((m) => /^Icon /.test(m)),
+      { missing: refusedAt.missing, kids: kids.map((c) => [c.type, c.name, c.width, c.height]) });
   } finally { globalThis.setTimeout = quiet; globalThis.figma = saved; }
 }
 { // (2026-12-01) an update in place loads every font its copy needs at once, through the same bound as the drawing,
@@ -2237,24 +2249,26 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const text = (name, characters, family, extra = {}) => ({ type: 'TEXT', name, characters, fontName: { family, style: 'Regular' }, fontSize: 14, opacity: 1, textStyleId: '', x: 0, y: 0, width: 10, height: 10, boundVariables: {}, getRangeAllFontNames() { return [this.fontName]; }, ...extra });
   const comp = (id, kids) => { const c = { type: 'COMPONENT', name: 'C', id, children: kids, componentPropertyDefinitions: {}, x: 0, y: 0, width: 10, height: 10, boundVariables: {}, findAllWithCriteria: () => kids, remove() { this.removed = true; } }; for (const k of kids) k.parent = c; return c; };
   const patchWith = async ({ onLoad = () => {} } = {}) => {
-    const fresh = comp('New', [text('Label', 'New', 'Slow', { fontSize: 16, opacity: 0.5 }), text('Hint', 'New', 'Slower')]), target = comp('Old', [text('Label', 'Old', 'Slow'), text('Hint', 'Old', 'Slower')]);
+    const fresh = comp('New', [text('Label', 'New', 'Slow', { fontSize: 16, opacity: 0.5 }), text('Hint', 'New', 'Slower'), text('Same', 'Same', 'Never', { opacity: 0.5 })]), target = comp('Old', [text('Label', 'Old', 'Slow'), text('Hint', 'Old', 'Slower'), text('Same', 'Same', 'Never')]);
     const token = now(), pd = { 'to-figma-running': String(token) }, events = [];
-    let tick = () => {};
+    let tick = () => {}, stepAt = null;
     globalThis.figma = { root: { getPluginData: (k) => pd[k] || '', setPluginData: (k, v) => { pd[k] = v; } }, mixed: Symbol('mixed'), getNodeByIdAsync: async () => fresh,
-      loadFontAsync: (f) => { events.push(`load ${f.family}`); onLoad(pd, tick); return new Promise(() => {}); } };
+      loadFontAsync: (f) => { events.push(`load ${f.family}`); if (stepAt === null) stepAt = pd['to-figma-step'] || ''; onLoad(pd, tick); return new Promise(() => {}); } };
     globalThis.setTimeout = (f, ms) => quiet(ms === 30000 ? () => { events.push('gave up'); f(); } : f, ms === 30000 ? 0 : ms);
     globalThis.setInterval = (f, ms) => { if (ms === 10000) { tick = f; pd['to-figma-beat'] = ''; f(); events.push(pd['to-figma-beat'] ? 'beat' : 'no beat'); } const h = quietI(f, 1e9); h.unref(); return h; };
     try {
       const res = await Promise.race([after({ set: 'New', missing: [] }, target, token, () => {}), new Promise((r) => quiet(() => r('held'), 3000))]);
-      return { res, events, target, fresh };
+      return { res, events, target, fresh, step: stepAt };
     } finally { globalThis.setTimeout = quiet; globalThis.setInterval = quietI; globalThis.figma = saved; Date.now = now; }
   };
-  const { res, events, target } = await patchWith();
+  const { res, events, target, step: stepSeen } = await patchWith();
   const [label, hint] = target.children;
   ok('an update in place never hangs on a font Figma never answers: each said once, its text\'s own fields left as they were and the rest copied',
     res !== 'held' && res.missing.includes('font of Slow Regular (no answer)') && res.missing.includes('font of Slower Regular (no answer)') && label.characters === 'Old' && hint.characters === 'Old' && label.fontSize === 14 && label.opacity === 0.5, { res, events });
   ok('…every font loaded at once before the copy, each once: two silent fonts cost one half minute, not two; the beat kept while they load',
     JSON.stringify(events) === '["beat","load Slow","load Slower","gave up","gave up"]', events);
+  ok('…only the fonts of the texts whose own fields it changes: a text it changes only the opacity of is never waited on', !events.includes('load Never') && target.children[2].opacity === 0.5 && !res.missing.some((m) => /Never/.test(m)), { events, missing: res.missing });
+  ok('…and it says where it is before the wait', /the library set, its fonts$/.test(stepSeen), stepSeen);
   let beatAfter = null;
   const taken = await patchWith({ onLoad: (pd, tick) => { pd['to-figma-running'] = 'newer'; pd['to-figma-beat'] = 'newer'; tick(); beatAfter = pd['to-figma-beat']; } });
   ok('…a run taken over while its fonts loaded changes nothing, and beats no more over the newer one', /^a newer drawing began while its fonts loaded/.test(taken.res.refused || '') && taken.target.children[0].characters === 'Old' && taken.fresh.removed && beatAfter === 'newer', { res: taken.res, beatAfter });
