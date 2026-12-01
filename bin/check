@@ -309,12 +309,14 @@ s_mcp() {
 # A contract this change's derive rewrites, and its base's derive made, is no failure: bin/land re-derives it after
 # its push (tools/shared/land.mjs rederive), said as "re-derived at land". The base is the merge base with origin/main,
 # as the offline Figma step's (offline-figma.mjs baseOf); in bin/land's integration worktree, main before the batch.
+# One origin/main's derive made is red as a branch to rebase, never as a hand edit; a project repo ahead of its
+# upstream (a re-derive whose push was refused) is named, never failed.
 s_specs() {
     label=$1; d="$2/snapshot/components"
     step "stored specs: $label"
     BASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null)
     OUT=$(node tools/snapshot/check-specs.cjs "$d" ${BASE:+--against "$BASE" --label "$label"} 2>&1)
-    [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | grep 're-derived at land: '; } || bad "$(printf '%s' "$OUT" | tail -8)"
+    [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | grep -E 're-derived at land: |not on its upstream'; } || bad "$(printf '%s' "$OUT" | tail -8)"
 }
 
 # The contract editor on the toolkit's own sample library (tools/contract-editor/sample/), with every check that names
@@ -633,6 +635,7 @@ tools/shared/test-figma-rest.mjs                                 -
 tools/shared/test-free-port.mjs                                  -
 tools/shared/test-kb-quotes.mjs                                  chrome
 tools/shared/test-knowledge.mjs                                  -
+tools/shared/test-land-contracts.mjs                             -
 tools/shared/test-land.mjs                                       -
 tools/shared/test-lock.mjs                                       -
 tools/shared/test-mode-description.mjs                           -

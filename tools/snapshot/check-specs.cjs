@@ -30,7 +30,10 @@ const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
    asks only whether each contract.json is what its spec derives today (no round trip, no rebuild of every variant):
    eval.mjs's staleContracts, which read the whole check for one of its findings, a third of a measure's run (2026-11-28). */
 function checkSpecs(dir, { only = null, contracts = false } = {}) {
-  const bad = [];
+  // `stale`: each folder whose contract.json is not what its spec derives, with its line in `bad` (againstBase's)
+  const bad = [], stale = [], core = [];
+  // `core`: the findings a --contracts run makes too, each also in `bad` (what againstBase keeps for land to reuse)
+  const both = (l) => { bad.push(l); core.push(l); };
   let specs = 0, variants = 0, full = 0;
   const dirs = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : [];
   // the names an instance can resolve to, as the store derives them (graph.cjs nameOf)
@@ -42,11 +45,11 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
     if (!fs.existsSync(file)) continue;
     const onDisk = JSON.parse(fs.readFileSync(file, 'utf8'));
     specs++;
-    if ((onDisk.variants || []).length > 1 && !('default' in onDisk)) { bad.push(`${d}: stored in full, not as default + deltas — snapshot again`); continue; }
+    if ((onDisk.variants || []).length > 1 && !('default' in onDisk)) { both(`${d}: stored in full, not as default + deltas — snapshot again`); continue; }
     // A spec that cannot be read at all is a finding about that spec, not the
     // end of the run: the next one may be the one that explains it.
     let resolved;
-    try { resolved = resolve(onDisk); } catch (e) { bad.push(`${d}: ${e.message}`); continue; }
+    try { resolved = resolve(onDisk); } catch (e) { both(`${d}: ${e.message}`); continue; }
     variants += resolved.variants.length;
     full += 1 + (onDisk.variants || []).filter((v) => !('delta' in v)).length;
     if (!contracts && !same(compact(resolved), onDisk)) bad.push(`${d}: resolve → compact does not reproduce the file`);
@@ -62,9 +65,9 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
     // the contract beside it is what tools/component-contract derives from it, and rebuilds every variant
     const cf = path.join(dir, d, 'contract.json');
     let derived;
-    try { derived = contract.derive(onDisk, known, optionsOf(d)); } catch (e) { bad.push(`${d}: no contract can be derived — ${e.message}`); continue; }
-    if (!fs.existsSync(cf)) bad.push(`${d}: no contract.json beside the spec — snapshot again, or node tools/component-contract/write.cjs`);
-    else if (!same(JSON.parse(fs.readFileSync(cf, 'utf8')), derived)) bad.push(`${d}: contract.json is not what the spec derives — snapshot again, or node tools/component-contract/write.cjs`);
+    try { derived = contract.derive(onDisk, known, optionsOf(d)); } catch (e) { both(`${d}: no contract can be derived — ${e.message}`); continue; }
+    if (!fs.existsSync(cf)) both(`${d}: no contract.json beside the spec — snapshot again, or node tools/component-contract/write.cjs`);
+    else if (!same(JSON.parse(fs.readFileSync(cf, 'utf8')), derived)) { const line = `${d}: contract.json is not what the spec derives — snapshot again, or node tools/component-contract/write.cjs`; both(line); stale.push({ folder: d, line }); }
     // (and whether what the spec derives rebuilds every variant, whatever the file beside it holds: a stale file never
     // hides a contract that cannot rebuild, 2026-12-01)
     if (!contracts) {
@@ -75,58 +78,183 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
       if (gap.length) bad.push(`${d}: unmeasured: ${gap.length} combination(s) no walked tree measures, first ${gap[0].slice('unmeasured: '.length)}`);
     }
   }
-  return { specs, variants, full, bad };
+  return { specs, variants, full, bad, stale, core };
 }
 
 /* A toolkit change that moves derive.cjs moves what every project's contract.json should hold, and a project's files
    move only as the toolkit's output (toolkit-standard §D 2): bin/land re-derives them after its push (land.mjs
    rederive). So a land's check holds a project's contracts to the change's derive or to its base's: `rederive` lists
-   each folder whose contract.json is what the base's derive made of its spec and not what this tree's derive makes,
-   the files the land rewrites; one that is neither (a hand edit, a store left stale, contracts pushed ahead of the
-   land) stays in `bad`, as does every other finding. The base's derive runs from its own tools and standards, taken
-   out with git archive, over the same folder under this tree's projects root. 2026-12-01: projects re-derived by hand
-   and pushed before their land turned every other session's land red. */
+   each folder whose contract.json is what the base's own derive makes of its spec (each compared, never inferred from
+   a check that said nothing) and not what this tree's derive makes: the files the land rewrites. One that is neither
+   stays in `bad`, named as origin/main's derive's where that made it (a branch to rebase), else as a hand edit, a
+   store left stale or contracts pushed ahead of the land; so does every other finding, and a base that cannot be read
+   leaves them all red. The base's tools and standards are taken out once per commit, kept by sha
+   (TOOLKIT_CHECK_SPECS_CACHE, else the temp folder), and its derive and deriveOptionsFor run in one child for every
+   store asked of, under this tree's projects root. A --contracts reading is kept by everything it read (this tree's
+   derive inputs, the base, the store's files) for six hours, so land's re-derive after its push reuses its check's.
+   2026-12-01: projects re-derived by hand and pushed before their land turned every other session's land red. */
 const TOOLKIT = path.join(__dirname, '..', '..');
-const STALE = /^(.+?): contract\.json is not what the spec derives/;
-function againstBase(dir, base, { contracts = false, repo = TOOLKIT } = {}) {
-  const r = checkSpecs(dir, { contracts });
-  const stale = r.bad.map((b) => STALE.exec(b)).filter(Boolean).map((m) => m[1]);
-  if (!stale.length) return { ...r, rederive: [] };
-  const { execFileSync, spawnSync } = require('child_process');
-  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'check-specs-base-'));
-  let then = null, why = null;
-  try {
-    const tar = path.join(tmp, 'base.tar');
-    execFileSync('git', ['-C', repo, 'archive', `--output=${tar}`, base, 'tools', 'standards'], { stdio: 'ignore' });
-    execFileSync('tar', ['-xf', tar, '-C', tmp], { stdio: 'ignore' });
-    const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: require('./projects.cjs').root() };
-    const code = 'const r = require(process.argv[1]).checkSpecs(process.argv[2], { contracts: true, only: JSON.parse(process.argv[3]) }); process.stdout.write(JSON.stringify(r.bad));';
-    const c = spawnSync(process.execPath, ['-e', code, path.join(tmp, 'tools', 'snapshot', 'check-specs.cjs'), path.resolve(dir), JSON.stringify(stale)], { encoding: 'utf8', env, maxBuffer: 1 << 26 });
-    try { then = JSON.parse(c.stdout); } catch { why = (c.stderr || '').trim().split('\n').pop() || 'it gave no answer'; }
-  } catch { why = 'git archive refused it'; } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  if (!then) return { ...r, rederive: [], bad: [...r.bad, `the base ${base} could not be read (${why}): every contract not what this tree's derive makes stays red`] };
-  // (an older base's check-specs may run whole: only its contract findings are read)
-  const offThen = new Set(then.filter((b) => / contract\.json is not what the spec derives| no contract can be derived| no contract\.json beside/.test(b)).map((b) => b.split(': ')[0]));
-  const rederive = stale.filter((d) => !offThen.has(d));
-  const bad = r.bad.filter((b) => { const m = STALE.exec(b); return !m || offThen.has(m[1]); })
-    .map((b) => { const m = STALE.exec(b); return m ? `${m[1]}: contract.json is what neither this tree's derive nor its base's (${base.slice(0, 9)}) makes of the spec: a hand edit, a store left stale, or contracts pushed ahead of the land; snapshot again, or node tools/component-contract/write.cjs` : b; });
-  return { ...r, rederive, bad };
+const crypto = require('crypto');
+const { execFileSync, spawnSync } = require('child_process');
+const cacheDir = () => process.env.TOOLKIT_CHECK_SPECS_CACHE || path.join(require('os').tmpdir(), 'toolkit-check-specs');
+const DAY = 24 * 3600 * 1000, KEPT = 6 * 3600 * 1000;
+const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 }).trim();
+const isSha = (x) => /^[0-9a-f]{40}$/.test(x || '');
+const shaOf = (repo, rev) => { if (isSha(rev)) return rev; try { return run('git', ['-C', repo, 'rev-parse', '--verify', '-q', `${rev}^{commit}`]); } catch { return null; } };
+const sha1 = (x) => crypto.createHash('sha1').update(x).digest('hex');
+function prune(dir, keep) {
+  let names = []; try { names = fs.readdirSync(dir); } catch { return; }
+  for (const n of names) { const p = path.join(dir, n); try { if (p !== keep && fs.statSync(p).mtimeMs < Date.now() - DAY) fs.rmSync(p, { recursive: true, force: true }); } catch { /* gone */ } }
 }
 
-module.exports = { checkSpecs, againstBase };
+/* The files this tree's derive reads, relative to the toolkit: its import closure and the standards' settings files
+   (read by path, not import). land.mjs asks the landed tree for them (--inputs) to know whether a landing moved it. */
+function deriveInputs(top = TOOLKIT) {
+  const { importClosure } = require('../shared/import-closure.mjs');
+  const entries = ['tools/component-contract/derive.cjs', 'tools/snapshot/projects.cjs', 'tools/snapshot/check-specs.cjs', 'tools/component-contract/write.cjs'].map((f) => path.join(top, f));
+  let settings = []; try { settings = fs.readdirSync(path.join(top, 'standards')).filter((f) => f.endsWith('.json')).map((f) => path.join(top, 'standards', f)); } catch { /* none */ }
+  return [...new Set([...importClosure(entries), ...settings])].map((f) => path.relative(top, f)).sort();
+}
+
+/* A commit's tools and standards, taken out once and kept by its sha; a day unused, removed. */
+function treeAt(repo, sha) {
+  const root = path.join(cacheDir(), 'trees'), dir = path.join(root, sha);
+  if (fs.existsSync(path.join(dir, '.whole'))) { try { fs.utimesSync(dir, new Date(), new Date()); } catch { /* read-only */ } return dir; }
+  fs.mkdirSync(root, { recursive: true });
+  const tmp = fs.mkdtempSync(path.join(root, `.${sha.slice(0, 9)}-`));
+  try {
+    const tar = path.join(tmp, 'base.tar');
+    run('git', ['-C', repo, 'archive', `--output=${tar}`, sha, 'tools', 'standards']);
+    run('tar', ['-xf', tar, '-C', tmp]);
+    fs.rmSync(tar);
+    fs.writeFileSync(path.join(tmp, '.whole'), '');
+    // (another run that took it out first keeps its copy)
+    try { fs.renameSync(tmp, dir); } catch { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); throw e; }
+  prune(root, dir);
+  return dir;
+}
+
+/* What a commit's own derive makes of the named folders of each store, { [dir]: { [folder]: contract | { __error } } },
+   in one child, or { why } when it cannot be had. */
+const AT_DERIVE = `const fs = require('fs'), path = require('path');
+const [tree, wanted, out] = process.argv.slice(1);
+const { derive } = require(path.join(tree, 'tools', 'component-contract', 'derive.cjs'));
+const { deriveOptionsFor } = require(path.join(tree, 'tools', 'snapshot', 'projects.cjs'));
+const res = {};
+for (const [dir, folders] of Object.entries(JSON.parse(wanted))) {
+  const names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  const known = names.map((d) => { try { return JSON.parse(fs.readFileSync(path.join(dir, d, 'figma.json'), 'utf8')).name; } catch { return null; } }).filter(Boolean);
+  const optionsOf = deriveOptionsFor(dir);
+  res[dir] = {};
+  for (const d of folders) { try { res[dir][d] = derive(JSON.parse(fs.readFileSync(path.join(dir, d, 'figma.json'), 'utf8')), known, optionsOf(d)); } catch (e) { res[dir][d] = { __error: String(e && e.message) }; } }
+}
+fs.writeFileSync(out, JSON.stringify(res));`;
+function derivedAt(repo, sha, wanted) {
+  let tree; try { tree = treeAt(repo, sha); } catch (e) { return { why: `git archive refused it: ${String(e.stderr || e.message).trim().split('\n').pop()}` }; }
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'check-specs-at-')), out = path.join(tmp, 'derived.json');
+  try {
+    const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: require('./projects.cjs').root() };
+    const c = spawnSync(process.execPath, ['-e', AT_DERIVE, tree, JSON.stringify(wanted), out], { encoding: 'utf8', env, timeout: 600000, maxBuffer: 1 << 26 });
+    try { return { derived: JSON.parse(fs.readFileSync(out, 'utf8')) }; } catch { return { why: c.error ? (c.error.code === 'ETIMEDOUT' ? 'its derive ran over 600 s and was stopped' : c.error.message) : (c.stderr || '').trim().split('\n').pop() || 'its derive gave no answer' }; }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+/* Everything a store's contracts are derived from, on disk: each folder's spec and contract, the files beside the
+   store (its index and tokens) and its home's context document. */
+function storePrint(dir) {
+  const h = crypto.createHash('sha1');
+  const add = (f) => { h.update(f); try { h.update(fs.readFileSync(f)); } catch { h.update('\0none'); } };
+  for (const d of fs.readdirSync(dir).sort()) for (const f of ['figma.json', 'contract.json']) add(path.join(dir, d, f));
+  let files = []; try { files = fs.readdirSync(path.dirname(dir), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name).sort(); } catch { /* none */ }
+  for (const f of files) add(path.join(path.dirname(dir), f));
+  add(path.join(path.dirname(path.dirname(dir)), 'design-system-context.md'));
+  return h.digest('hex');
+}
+
+const STALE_WHY = (folder, base) => `${folder}: contract.json is what neither this tree's derive nor its base's (${base.slice(0, 9)}) makes of the spec: a hand edit, a store left stale, or contracts pushed ahead of the land; snapshot again, or node tools/component-contract/write.cjs`;
+const MAIN_WHY = (folder) => `${folder}: contract.json was made by origin/main's derive, not this change's base's: rebase on origin/main`;
+/* `dirs`, one store or an array of them ({ [dir]: result } then); `main`, the commit whose derive names a contract a
+   rebase would settle (origin/main). */
+function againstBase(dirs, base, { contracts = false, repo = TOOLKIT, main = 'origin/main' } = {}) {
+  const list = [].concat(dirs).map((d) => path.resolve(d));
+  const baseSha = shaOf(repo, base);
+  const inputs = (() => { try { return sha1(deriveInputs().map((f) => f + '\0' + fs.readFileSync(path.join(TOOLKIT, f), 'utf8')).join('\0')); } catch { return null; } })();
+  const memoOf = (dir) => (contracts && baseSha && inputs ? path.join(cacheDir(), 'results', `${sha1(JSON.stringify([inputs, baseSha, dir, storePrint(dir)]))}.json`) : null);
+  const res = {}, wanted = {};
+  for (const dir of list) {
+    const memo = memoOf(dir);
+    if (memo) { try { if (fs.statSync(memo).mtimeMs > Date.now() - KEPT) { res[dir] = { ...JSON.parse(fs.readFileSync(memo, 'utf8')), reused: true }; continue; } } catch { /* none kept */ } }
+    const r = checkSpecs(dir, { contracts });
+    res[dir] = { ...r, rederive: [], memo };
+    if (r.stale.length) wanted[dir] = r.stale.map((s) => s.folder);
+  }
+  const disk = (dir, d) => { try { return JSON.parse(fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8')); } catch { return undefined; } };
+  const made = (at, dir, d) => { const x = at && at[dir] && at[dir][d]; return !!x && !('__error' in x) && same(disk(dir, d), x); };
+  const at = Object.keys(wanted).length ? (baseSha ? derivedAt(repo, baseSha, wanted) : { why: `${base} is no commit here` }) : {};
+  const rest = {};
+  for (const [dir, folders] of Object.entries(wanted)) {
+    const r = res[dir];
+    if (!at.derived) { r.bad.push(`the base ${base} could not be read (${at.why}): every contract not what this tree's derive makes stays red`); continue; }
+    r.rederive = folders.filter((d) => made(at.derived, dir, d));
+    const left = folders.filter((d) => !r.rederive.includes(d));
+    if (left.length) rest[dir] = left;
+  }
+  // what a rebase would settle, named so: only where origin/main is another commit than the base
+  const mainSha = Object.keys(rest).length ? shaOf(repo, main) : null;
+  const byMain = mainSha && mainSha !== baseSha ? derivedAt(repo, mainSha, rest).derived : null;
+  for (const dir of Object.keys(wanted)) {
+    const r = res[dir];
+    if (!at.derived) continue;
+    const swap = (l) => { const s = r.stale.find((x) => x.line === l); return !s ? l : r.rederive.includes(s.folder) ? null : made(byMain, dir, s.folder) ? MAIN_WHY(s.folder) : STALE_WHY(s.folder, baseSha); };
+    r.bad = r.bad.map(swap).filter(Boolean);
+    r.core = r.core.map(swap).filter(Boolean);
+  }
+  for (const dir of list) {
+    const r = res[dir];
+    // (kept only when the base was read: a reading with no base is never reused)
+    if (r.memo && (!wanted[dir] || at.derived)) {
+      try { fs.mkdirSync(path.dirname(r.memo), { recursive: true }); fs.writeFileSync(r.memo, JSON.stringify({ specs: r.specs, variants: r.variants, full: r.full, rederive: r.rederive, bad: r.core, core: r.core, stale: [] })); prune(path.dirname(r.memo)); } catch { /* kept nowhere: read again next time */ }
+    }
+    delete r.memo;
+  }
+  return Array.isArray(dirs) ? res : res[list[0]];
+}
+
+module.exports = { checkSpecs, againstBase, deriveInputs };
 
 if (require.main === module) {
-  // --against <base>: the land's reading (againstBase); --json gives { specs, rederive, bad } for land.mjs, and
-  // --contracts asks only of the contracts, as its post-push re-derive does
-  const [dir, ...rest] = process.argv.slice(2);
+  // --against <base>: the land's reading (againstBase), of one store or several; --json gives { [dir]: { specs,
+  // rederive, bad } } for land.mjs, and --contracts asks only of the contracts, as its post-push re-derive does.
+  // --inputs: the files this tree's derive reads (deriveInputs).
+  const args = process.argv.slice(2);
+  if (args[0] === '--inputs') { console.log(deriveInputs().join('\n')); process.exit(0); }
+  const at = args.findIndex((a) => a.startsWith('--'));
+  const dirs = at < 0 ? args : args.slice(0, at), rest = at < 0 ? [] : args.slice(at);
   const opt = (k) => { const i = rest.indexOf(k); return i < 0 ? null : rest[i + 1]; };
-  if (!dir || (rest.includes('--against') && !opt('--against'))) { console.error('usage: check-specs.cjs <components dir> [--against <base rev> [--label <project>] [--contracts] [--json]]'); process.exit(2); }
   const base = opt('--against');
-  const { specs, variants, full, bad, rederive = [] } = base ? againstBase(path.resolve(dir), base, { contracts: rest.includes('--contracts') }) : checkSpecs(path.resolve(dir));
-  if (rest.includes('--json')) { console.log(JSON.stringify({ specs, rederive, bad })); process.exit(!specs || bad.length ? 1 : 0); }
+  if (!dirs.length || (rest.includes('--against') && !base) || (dirs.length > 1 && !(base && rest.includes('--json')))) {
+    console.error('usage: check-specs.cjs <components dir> [--against <base rev> [--label <project>]]\n       check-specs.cjs <components dir>... --against <base rev> [--contracts] --json\n       check-specs.cjs --inputs');
+    process.exit(2);
+  }
+  if (rest.includes('--json')) {
+    const all = base ? againstBase(dirs, base, { contracts: rest.includes('--contracts') }) : { [path.resolve(dirs[0])]: checkSpecs(path.resolve(dirs[0])) };
+    const out = Object.fromEntries(Object.entries(all).map(([d, r]) => [d, { specs: r.specs, rederive: r.rederive || [], bad: r.bad }]));
+    console.log(JSON.stringify(out));
+    process.exit(Object.values(out).some((r) => !r.specs || r.bad.length) ? 1 : 0);
+  }
+  const dir = path.resolve(dirs[0]);
+  const { specs, variants, full, bad, rederive = [] } = base ? againstBase(dir, base) : checkSpecs(dir);
   console.log(`${specs} specs, ${variants} variants, ${full} full trees, the rest deltas`);
   if (rederive.length) console.log(`  re-derived at land: ${opt('--label') ? `${opt('--label')}: ` : ''}${rederive.join(', ')}`);
+  // a repo holding commits its upstream does not (a re-derive whose push was refused) is named, never failed: the next
+  // bin/land pushes a re-derive's commit, and anything else there is its session's
+  if (base) {
+    let up = null, n = 0;
+    try { up = run('git', ['-C', dir, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']); n = +run('git', ['-C', dir, 'rev-list', '--count', '@{u}..HEAD']); } catch { /* no repo, or no upstream */ }
+    if (up && n) console.log(`  ${opt('--label') || dir}: ${n} commit(s) not on its upstream ${up}: the next bin/land pushes re-derived contracts; any other is its session's to push`);
+  }
   // nothing read is not clean (code-standard 30): an empty or missing folder passed as "0 specs" (2026-10-31)
-  if (!specs) { console.log(`  no spec in ${path.resolve(dir)}: nothing was checked`); process.exit(1); }
+  if (!specs) { console.log(`  no spec in ${dir}: nothing was checked`); process.exit(1); }
   if (bad.length) { console.log('  ' + bad.join('\n  ')); process.exit(1); }
 }

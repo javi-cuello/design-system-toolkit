@@ -21,6 +21,8 @@ let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok', name); };
 const node = (name, type, props = {}, children) => ({ name, type, ...props, ...(children ? { children } : {}) });
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-specs-'));
+// (the base trees and readings kept by againstBase go here, never the machine's own cache)
+process.env.TOOLKIT_CHECK_SPECS_CACHE = path.join(root, 'cache');
 process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
 
 // a two-variant component set, in the plugin's terms: a variant axis, a text property, a bound fill
@@ -114,7 +116,7 @@ contract.derive = (...a) => ({ ...derive1(...a), movedByTheChange: true });
 let mv, hd, nd;
 try { mv = againstBase(moved, 'HEAD', { contracts: true }); hd = againstBase(handed, 'HEAD', { contracts: true }); } finally { contract.derive = derive1; }
 contract.derive = () => { throw new Error('stand-in'); };
-try { nd = againstBase(moved, 'HEAD', { contracts: true }); } finally { contract.derive = derive1; }
+try { nd = againstBase(moved, 'HEAD'); } finally { contract.derive = derive1; }
 ok('a contract the base\'s derive made, which the change\'s derive rewrites, is listed to re-derive, not red', mv.bad.length === 0 && JSON.stringify(mv.rederive) === '["button"]', JSON.stringify(mv));
 ok('a contract neither derive made (a hand edit) stays red', hd.rederive.length === 0 && hd.bad.some((x) => /^button: contract\.json is what neither this tree's derive nor its base's/.test(x)), JSON.stringify(hd));
 ok('a spec no contract can be derived from stays red', nd.rederive.length === 0 && nd.bad.some((x) => /no contract can be derived/.test(x)), JSON.stringify(nd));
@@ -124,9 +126,61 @@ const nobase = againstBase(handed, 'no-such-rev');
 ok('a base that cannot be read leaves a stale contract red, said', nobase.rederive.length === 0 && nobase.bad.some((x) => /base no-such-rev could not be read/.test(x)), JSON.stringify(nobase));
 const j = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), handed, '--against', 'HEAD', '--contracts', '--json'], { encoding: 'utf8' });
 let jo = null; try { jo = JSON.parse(j.stdout); } catch { /* said below */ }
-ok('the command with --against --json gives the list and the failures, and fails on a hand edit', j.status === 1 && jo && Array.isArray(jo.rederive) && jo.bad.length === 1, j.stdout + j.stderr);
+ok('the command with --against --json gives the list and the failures, and fails on a hand edit', j.status === 1 && jo && jo[handed] && Array.isArray(jo[handed].rederive) && jo[handed].bad.length === 1, j.stdout + j.stderr);
 const lbl = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), good, '--against', 'HEAD', '--label', 'p'], { encoding: 'utf8' });
 ok('the command with --against passes a store the change does not move', lbl.status === 0, lbl.stdout + lbl.stderr);
+
+// The base's answer is positive: its own derive's contract for each folder, compared with the file, never "its check
+// said nothing" (review, 2026-12-01: an old base's check that skipped a folder would let a hand edit through). A stand-in
+// toolkit repo: two commits whose derive makes {made: 'base'} then {made: 'main'}, and whose check-specs says nothing
+// of anything.
+const fake = folder('fake-toolkit');
+const fg = (...a) => require('node:child_process').execFileSync('git', ['-C', fake, ...a], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
+const plant = (made) => {
+  for (const [rel, text] of Object.entries({
+    'tools/component-contract/derive.cjs': `module.exports = { derive: (spec) => ({ made: ${JSON.stringify(made)}, name: spec.name }) };\n`,
+    'tools/snapshot/projects.cjs': 'module.exports = { deriveOptionsFor: () => () => ({}) };\n',
+    'tools/snapshot/check-specs.cjs': 'module.exports = { checkSpecs: () => ({ bad: [] }) };\n',
+    'standards/x.json': '{}\n' })) { fs.mkdirSync(path.dirname(path.join(fake, rel)), { recursive: true }); fs.writeFileSync(path.join(fake, rel), text); }
+  fg('add', '.'); fg('commit', '-qm', made); return fg('rev-parse', 'HEAD');
+};
+fg('init', '-q');
+const baseSha = plant('base'), mainSha = plant('main');
+const store = (name, contractOf) => { const d = folder(name); write(d, 'button', compact(button), { contractOf }); return d; };
+const byBase = store('by-base', (s) => ({ made: 'base', name: s.name }));
+const byHand = store('by-hand', (s) => ({ made: 'hand', name: s.name }));
+const byMain = store('by-main', (s) => ({ made: 'main', name: s.name }));
+const all = againstBase([byBase, byHand, byMain], baseSha, { contracts: true, repo: fake, main: mainSha });
+ok('several stores are read in one call, each with its own answer', Object.keys(all).length === 3, JSON.stringify(Object.keys(all)));
+ok('a contract the base\'s own derive makes, positively compared, is listed to re-derive', JSON.stringify(all[byBase].rederive) === '["button"]' && all[byBase].bad.length === 0, JSON.stringify(all[byBase]));
+ok('a contract the base\'s derive does not make stays red, though the base\'s check says nothing', all[byHand].rederive.length === 0 && all[byHand].bad.some((x) => /^button: contract\.json is what neither/.test(x)), JSON.stringify(all[byHand]));
+ok('a contract origin/main\'s derive makes is named so: rebase, not a hand edit', all[byMain].rederive.length === 0 && all[byMain].bad.some((x) => /^button: contract\.json was made by origin\/main's derive.*rebase on origin\/main/.test(x)), JSON.stringify(all[byMain]));
+ok('the base is taken out once per commit, kept by its sha', fs.existsSync(path.join(root, 'cache', 'trees', baseSha)));
+const again = againstBase(byBase, baseSha, { contracts: true, repo: path.join(root, 'no-repo-here'), main: baseSha });
+ok('…and read from there again, the repo not asked', JSON.stringify(again.rederive) === '["button"]', JSON.stringify(again));
+ok('a --contracts reading of a store unchanged since is the one kept, not derived again', again.reused === true, JSON.stringify(again));
+fs.writeFileSync(path.join(byBase, 'button', 'contract.json'), JSON.stringify({ made: 'hand' }));
+const moved2 = againstBase(byBase, baseSha, { contracts: true, repo: fake, main: baseSha });
+ok('…and a store changed since is read anew', !moved2.reused && moved2.rederive.length === 0 && moved2.bad.length === 1, JSON.stringify(moved2));
+const ins = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), '--inputs'], { encoding: 'utf8' });
+ok('--inputs lists the files the derive reads, standards settings included', ins.status === 0 && ins.stdout.split('\n').includes('tools/component-contract/derive.cjs') && ins.stdout.split('\n').includes('standards/audit-settings.json') && !ins.stdout.includes('to-figma.mjs'), ins.stdout + ins.stderr);
+const multi = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), good, handed, '--against', 'HEAD', '--contracts', '--json'], { encoding: 'utf8' });
+let mo = null; try { mo = JSON.parse(multi.stdout); } catch { /* said below */ }
+ok('the command takes several stores and answers each by its folder', mo && mo[good] && mo[handed] && mo[handed].bad.length === 1 && multi.status === 1, multi.stdout + multi.stderr);
+
+// a project whose repo holds commits its upstream does not (a re-derive whose push was refused) is named by the check,
+// never failed: the next bin/land pushes a re-derive's commit
+{ const repo = folder('ahead'), origin = path.join(root, 'ahead.git');
+  const run = (...a) => require('node:child_process').execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+  run('init', '-q', '--bare', '-b', 'main', origin); run('-C', repo, 'init', '-q', '-b', 'main'); run('-C', repo, 'remote', 'add', 'origin', origin);
+  const comps = path.join(repo, 'snapshot', 'components');
+  write(comps, 'button', compact(button));
+  run('-C', repo, 'add', '.'); run('-C', repo, 'commit', '-qm', 'start'); run('-C', repo, 'push', '-q', '-u', 'origin', 'main');
+  const said = () => spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), comps, '--against', 'HEAD', '--label', 'p'], { encoding: 'utf8' });
+  ok('a store level with its upstream is not named', !/not on its upstream/.test(said().stdout), said().stdout);
+  fs.writeFileSync(path.join(repo, 'x.txt'), 'x'); run('-C', repo, 'add', 'x.txt'); run('-C', repo, 'commit', '-qm', 'Contracts re-derived after x');
+  const s = said();
+  ok('a store whose repo is ahead of its upstream is named, not failed', s.status === 0 && /p: 1 commit\(s\) not on its upstream origin\/main/.test(s.stdout), s.stdout + s.stderr); }
 
 // the command: nothing to check is a failure, never "0 specs" and a pass
 const cli = (dir) => spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), dir], { encoding: 'utf8' });

@@ -38,7 +38,9 @@ node tools/snapshot/deliver.cjs <project> --pinned                 # is what is 
 node tools/snapshot/backfill-changes.cjs <label> [--out <file>] [--write] [--grades-only [--regrade]] [--projects <dir>]
 node tools/snapshot/graph.cjs --project <label>               # the component dependency graph
 node tools/snapshot/check-specs.cjs <components dir>          # every stored spec is compact and round-trips
-node tools/snapshot/check-specs.cjs <components dir> --against <base> [--label <project>] [--contracts] [--json]   # bin/land's: contracts the change re-derives listed, not red
+node tools/snapshot/check-specs.cjs <components dir> --against <base> [--label <project>]   # bin/check's: contracts the change re-derives listed, not red
+node tools/snapshot/check-specs.cjs <components dir>... --against <base> [--contracts] --json   # bin/land's, every store at once
+node tools/snapshot/check-specs.cjs --inputs                  # the files the derive reads
 node tools/snapshot/recipes.cjs --repo <project repo>         # what a project's screens repeat
 node tools/snapshot/projects.cjs homes
 ```

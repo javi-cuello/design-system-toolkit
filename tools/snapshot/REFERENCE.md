@@ -254,7 +254,7 @@ rules it encodes, and the checklist for adding a project, are
 | `graph.cjs` | The component dependency graph (what each is built from, what places it), from a stored snapshot alone: `node tools/snapshot/graph.cjs --project <label>`. |
 | `tokens.cjs` | A token's value by name, in a mode, from a snapshot's collections. |
 | `version.cjs` | The point a file was last released (a library's publish, a design file's named version), for pinning; `tokenFor` is the one reader of the Figma token. |
-| `check-specs.cjs` | `node tools/snapshot/check-specs.cjs <components dir>`: every stored spec is in the compact shape and round-trips. With `--against <base>` (bin/check's stored-specs step, the base its merge base with `origin/main`), a contract this tree's derive rewrites and the base's derive made is no failure but listed, `re-derived at land`, for `bin/land` to write after its push; `--contracts --json` is land's reading. |
+| `check-specs.cjs` | `node tools/snapshot/check-specs.cjs <components dir>`: every stored spec is in the compact shape and round-trips. With `--against <base>` (bin/check's stored-specs step, the base its merge base with `origin/main`), a contract this tree's derive rewrites and the base's own derive makes (compared, the base taken out once per sha and kept) is no failure but listed, `re-derived at land`, for `bin/land` to write after its push; one origin/main's derive makes is named a rebase; a project repo ahead of its upstream is named. Several stores with `--contracts --json` is land's reading, kept six hours by everything it read, so land reuses its check's; `--inputs` lists the files the derive reads. |
 | `at-rev.cjs` | A project's stored library at a git revision, for the changes backfill. |
 
 ## Screen recipes
