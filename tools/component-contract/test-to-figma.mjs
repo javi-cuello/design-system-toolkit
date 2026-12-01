@@ -2301,7 +2301,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       // (its own parent follows, where it is in that parent's flow)
       if ((q.width !== was[0] || q.height !== was[1]) && q.layoutPositioning !== 'ABSOLUTE') rehug(q.parent);
     };
-    const proxy = new Proxy(t, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : undefined),
+    // (a node rebuilt away throws on any read but removed, as Figma's does)
+    const proxy = new Proxy(t, { get: (o, k) => (o.removed === true && k !== 'removed' && typeof k === 'string' ? (() => { throw new Error(`The node (${o.name}) has been removed`); })() : k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : undefined),
       set: (o, k, v) => { if (/^layoutSizing/.test(k) && ((v === 'FILL' && !flows(o.parent)) || (v === 'HUG' && !flows(o) && o.type !== 'TEXT'))) throw new Error(`${k} ${v} refused on ${o.name}`); o[k] = v;
         if ((/^layoutSizing/.test(k) && v === 'HUG') || k === 'layoutMode') rehug(proxy); if (k === 'visible') rehug(o.parent);
         return true; } });
@@ -2322,11 +2323,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     subOf(),
     // (an instance a swap renamed after its new component: drawn as the contract's Icon at its place)
     mk('INSTANCE', { name: 'Star' })];
-  // (a layer whose props, set, rebuild its host's layers without Held, as a sibling's props in a slot do: one beside
+  // (a layer whose props, set, rebuild its host's other layers without Held, as a sibling's props in a slot do (itself
+  // kept): one beside
   // Held, one a level down in Pad, set after Held's own layers are found)
   const subOf = () => { const sub = mk('INSTANCE', { name: 'Sub', componentProperties: { 'On#1:2': { type: 'BOOLEAN', value: false } } }); sub.getMainComponentAsync = async () => ({ name: 'Sub' });
-    sub.setProperties = () => { if (!rebuilds) return; const h = lastHost.inst; for (const x of h.children) x.removed = true; h.children.length = 0; for (const l of layers()) if (l.name !== 'Held') h.appendChild(l); }; return sub; };
-  let rebuilds = false, hostFlows = false, failMain = false;
+    sub.setProperties = () => { if (!rebuilds) return; if (rebuildsBase) lastBase.inst.removed = true; const h = lastHost.inst, own = h.children.includes(sub); for (const x of h.children) if (x !== sub) x.removed = true; h.children.length = 0; for (const l of layers()) if (l.name !== 'Held') h.appendChild(l.name === 'Sub' && own ? sub : l); }; return sub; };
+  let rebuilds = false, hostFlows = false, failMain = false, rebuildsBase = false;
   host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host', ...(hostFlows && { layoutMode: 'HORIZONTAL' }) }); i.getMainComponentAsync = async () => { if (failMain) throw new Error('main unreadable'); return host; }; for (const l of layers()) i.appendChild(l); return (lastHost.inst = i); };
   base.createInstance = () => { const i = mk('INSTANCE', { name: 'Base' }); i.getMainComponentAsync = async () => base; i.appendChild(mk('FRAME', { name: 'A' })); i.appendChild(mk('VECTOR', { name: 'Glyph', fills: [paint()] })); i.appendChild(mk('VECTOR', { name: 'B', fills: [paint()] })); return (lastBase.inst = i); };
   const saved = globalThis.figma;
@@ -2403,6 +2405,21 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     rebuilds = false;
     const vectors = lastHost.inst.children.filter((x) => x.type === 'VECTOR' && x.fills.length);
     ok('…layers under one rebuilt away are not looked for in the host: none of its vectors recoloured, its Pad not given Held\'s padding, said', vectors.every((x) => x.fills[0].color.g === 0) && lastHost.find('Pad').paddingBottom !== 7 && probe.missing.some((x) => /^Mark inside Held \(that layer was not found\)/.test(x)), [vectors.map((x) => x.fills), lastHost.find('Pad').paddingBottom, probe.missing]);
+    // (kept whole, Held lost before the hide pass: the host's other layers are left showing, said apart from Held's line)
+    rebuilds = true;
+    const shown = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 },
+      'i/held/mark': { kind: 'graphic', parent: 'i/held', name: 'Mark', background: '#00ff00', order: 1 },
+      'i/held/box': { kind: 'container', parent: 'i/held', name: 'Box', order: 2 }, 'i/held/box/deep': { kind: 'container', parent: 'i/held/box', name: 'Deep', order: 0 } } }, {}, { whole: { [name]: ['i'] } });
+    rebuilds = false;
+    ok('…a hide left undone for a layer lost before it says the host\'s other layers show', shown.missing.some((x) => /'s layers the design hides are left showing \(Held not found again\)$/.test(x)) && shown.missing.filter((x) => /^Held \(the layer was not found again/.test(x)).length === 1, shown.missing);
+    ok('…a layer two below one rebuilt away is said inside the one not found, never its parent that was never looked for', shown.missing.includes('Deep inside Held (that layer was not found)') && !shown.missing.some((x) => /^Box \(the layer was not found again/.test(x)), shown.missing);
+    // (an instance kept whole that lists nothing inside, itself rebuilt away by a sibling's props: found again before
+    // anything of it is read, said)
+    rebuilds = true; rebuildsBase = true;
+    const { 'j/glyph': _g, ...noGlyph } = c.anatomy;
+    const baseGone = await drawn({ ...c, anatomy: { ...noGlyph, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 } } }, {}, { whole: { [name]: ['j'] } });
+    rebuilds = false; rebuildsBase = false;
+    ok('…an instance kept whole rebuilt away is said, never read', !baseGone.error && baseGone.missing.some((x) => /\(the layer was not found again/.test(x) && !/^Held/.test(x)), [baseGone.error, baseGone.missing]);
     // (an instance a swap renamed, rebuilt by a sibling under its old name: its parent's hide left as it is, never it hidden)
     rebuilds = true;
     const starAt = layers().findIndex((x) => x.name === 'Star');

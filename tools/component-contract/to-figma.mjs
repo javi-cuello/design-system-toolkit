@@ -920,7 +920,7 @@ export function makeProps(P, set, comps, mainOf, refs, defaults, missing) {
     else if (sw) {
       // where every component it may take is another's default already, an instance this swap alone may swap is still
       // its own (three buttons of one component, each its own swap: 2026-11-30, the second and third were dropped)
-      const taken = new Set(defaults.values()), placed = comps.flatMap((c) => Object.entries(c.anatomy).map(([id, e]) => [c.nodes[id], e])).filter(([n, e]) => e.swapProps && e.swapProps.includes(sw.key) && mainOf.get(n));
+      const taken = new Set(defaults.values()), placed = comps.flatMap((c) => Object.entries(c.anatomy).filter(([id]) => !(c.inner && c.inner.has(id))).map(([id, e]) => [c.nodes[id], e])).filter(([n, e]) => e.swapProps && e.swapProps.includes(sw.key) && mainOf.get(n));
       const first = placed.find(([n]) => !taken.has(mainOf.get(n))) || placed.find(([, e]) => e.swapProps.length === 1);
       if (first) { defaults.set(sw.key, mainOf.get(first[0])); refs[sw.key] = set.addComponentProperty(sw.figma, 'INSTANCE_SWAP', mainOf.get(first[0])); } else missing.add(`${sw.figma} (no instance of it drawn)`);
     }
@@ -1560,7 +1560,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const inner = new Set(), levels = new Map();
     // an instance's layer as it is now: setting the props of an instance in a slot of another rebuilds its sibling
     // instances there, and a layer found before is gone; found again by its name and number below its parent
-    const alive = (n) => { try { return !!n && !n.removed && (!('children' in n) || Array.isArray(n.children)); } catch { return false; } };
+    const alive = (n) => { try { return !!n && n.removed !== true && (!('children' in n) || Array.isArray(n.children)); } catch { return false; } };
     const nthOf = (id) => +((/_(\d+)$/.exec(id.split('/').pop()) || [])[1] || 1) - 1;
     // a layer inside a placed instance Figma hugs at the size the design gives it (derive's hugHeld): [id, its size's
     // field], hugging only once the layers this drawing hides are hidden (a hug takes a layer in its flow that still
@@ -1573,7 +1573,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // caller says a null once (gone) and leaves what depended on it
     const live = (id) => {
       if (lost.has(id)) return null;
-      if (!inner.has(id) || alive(nodes[id])) return nodes[id];
+      if (alive(nodes[id])) return nodes[id];
+      // (one drawn here, not inside an instance, rebuilt away: not looked for by name)
+      if (!inner.has(id)) return null;
       const e = variant.anatomy[id], up = live(e.parent);
       const found = up && ('children' in up ? up.children.filter((c) => c.name === e.name) : [])[nthOf(id)];
       if (found) nodes[id] = found;
@@ -1595,7 +1597,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         inner.add(id);
         // (under one never found, or not found again: not looked for in the layer above that, which is another's; said)
         const up = live(e.parent);
-        if (!up) { if (inner.has(e.parent)) gone(e.parent); lost.add(id); nodes[id] = nodes[e.parent]; missing.add(`${e.name} inside ${variant.anatomy[e.parent].name || e.parent} (that layer was not found)`); continue; }
+        // (named by the layer not found: walked up while the one above it is not found either)
+        if (!up) {
+          let miss = e.parent; while (inner.has(miss) && variant.anatomy[miss].parent && inner.has(variant.anatomy[miss].parent) && !live(variant.anatomy[miss].parent)) miss = variant.anatomy[miss].parent;
+          if (inner.has(miss)) gone(miss);
+          lost.add(id); nodes[id] = nodes[e.parent]; missing.add(`${e.name} inside ${variant.anatomy[miss].name || miss} (that layer was not found)`); continue;
+        }
         const nth = nthOf(id);
         const kids = 'children' in up ? up.children : [];
         let at = kids.filter((c) => c.name === e.name)[nth];
@@ -1868,16 +1875,19 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const up = live(pid);
       if (!up) { gone(pid); continue; }
       const found = [...kids].map((k) => [k, live(k)]), lostKids = found.filter(([, x]) => !x);
-      if (lostKids.length) { for (const [k] of lostKids) gone(k); continue; }
+      // (its other layers then show where the design hides them: said apart from each layer's own line)
+      if (lostKids.length) { for (const [k] of lostKids) gone(k); missing.add(`${variant.anatomy[pid].name || pid}'s layers the design hides are left showing (${lostKids.map(([k]) => variant.anatomy[k].name || k).join(', ')} not found again)`); continue; }
       const kept = new Set(found.map(([, x]) => x.id));
       for (const c of up.children) if (!kept.has(c.id)) c.visible = false;
     }
     // and one kept whole that lists nothing inside (derive's found: walked, its every layer hidden there, a search field's
     // base under its skeleton): each of its layers hidden
     for (const w of variant.whole || []) {
-      if (levels.has(w) || !nodes[w] || nodes[w].type !== 'INSTANCE' || ids.some((x) => variant.anatomy[x].parent === w)) continue;
+      // (found again before its type is read: a node rebuilt away throws on any read)
+      if (levels.has(w) || !nodes[w] || ids.some((x) => variant.anatomy[x].parent === w)) continue;
       const up = live(w);
       if (!up) { gone(w); continue; }
+      if (up.type !== 'INSTANCE') continue;
       for (const c of up.children) c.visible = false;
     }
     await setLaterModes(live, gone);
@@ -1906,6 +1916,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       up.appendChild(n); n.layoutPositioning = 'ABSOLUTE'; toCentre.push([n, up]);
     }
     held = null;
+    // (a part drawn here that a sibling's props rebuilt away since: said, and left out of what is done to the parts after,
+    // as Figma refuses any read of it)
+    for (const id of Object.keys(nodes)) if (id !== 'root' && !inner.has(id) && !alive(nodes[id])) { gone(id); delete nodes[id]; }
     comps.push({ node: nodes.root, anatomy: variant.anatomy, nodes, inner, cell: variant.cell, place: variant.place, order: variant.order });
   }
   doing.variant = 'the set'; doing.part = ''; step('text, effect and colour styles', true);
@@ -2014,7 +2027,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // each instance swap property, its default the component of the first instance it may swap that no property before
   // it has: Figma swaps a linked instance to its property's default, so each size's icon has its own (Icon (16), (20))
   const mainOf = new Map(), defaults = new Map();
-  for (const c of comps) for (const [id, e] of Object.entries(c.anatomy)) if (e.swapProps && !c.inner.has(id) && c.nodes[id].type === 'INSTANCE') mainOf.set(c.nodes[id], ((await answer(`the main component of ${c.nodes[id].name}`, () => c.nodes[id].getMainComponentAsync(), 'local')) || {}).id);
+  for (const c of comps) for (const [id, e] of Object.entries(c.anatomy)) if (e.swapProps && !c.inner.has(id) && c.nodes[id] && c.nodes[id].type === 'INSTANCE') mainOf.set(c.nodes[id], ((await answer(`the main component of ${c.nodes[id].name}`, () => c.nodes[id].getMainComponentAsync(), 'local')) || {}).id);
   step('its properties', true);
   makeProps(P, set, comps, mainOf, refs, defaults, missing);
   // each slot's property, made with its layer, given the slot's settings and description
@@ -2034,8 +2047,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   step('linking layers to its properties', true);
   for (const c of comps) for (const [id, e] of Object.entries(c.anatomy)) {
     // a layer inside an instance is the other component's: Figma links none of them to this one's props
-    if (c.inner.has(id)) continue;
     const n = c.nodes[id];
+    if (c.inner.has(id) || !n) continue;
     // a link Figma refuses is reported with its layer, as an update in place reports it, and the drawing goes on
     const link = (r) => { try { n.componentPropertyReferences = { ...(n.componentPropertyReferences || {}), ...r }; } catch (err) { missing.add(`${e.name}'s link to ${Object.keys(r)[0]} (${String(err.message || err).split('\n')[0]})`); } };
     if (e.textKey && refs[e.textKey]) link({ characters: refs[e.textKey] });
