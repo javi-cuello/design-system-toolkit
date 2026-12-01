@@ -1480,7 +1480,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // a placed text's style as it is, each id read once
   const placedStyles = new Map();
   const styleNow = (n) => { const id = typeof n.textStyleId === 'string' ? n.textStyleId : ''; if (!id) return null; if (!placedStyles.has(id)) placedStyles.set(id, read(`the text style of ${n.name}`, () => figma.getStyleByIdAsync(id))); return placedStyles.get(id); };
-  const override = async (n, e, openHost = false) => {
+  // a layer of an instance drawn open (its component not in the library, so derive states its layers as walked, never
+  // cut to their overrides) that states no fill has none: emptied where its component paints one (a glyph's fill an
+  // icon clears, drawn in its component's colour)
+  // (not a nested instance, whose fill is its own component's; nor a layer painted by a colour style, which the walk
+  // records apart from its colour: a transparent style's)
+  // (only the paints that show: one the walk dropped as unseen, hidden or at no opacity, is left as it is)
+  // (after override, which paints only what a layer states: none here)
+  const unpaintOpen = (n, e) => { if (e.background === undefined && e.fillStyle === undefined && e.kind !== 'instance' && !(e.kind === 'text' && n.type === 'TEXT') && 'fills' in n && Array.isArray(n.fills) && n.fills.some((f) => f.visible !== false && (f.opacity ?? 1) > 0)) n.fills = n.fills.filter((f) => f.visible === false || (f.opacity ?? 1) === 0); };
+  const override = async (n, e) => {
     await layoutOver(n, e, true);
     if (e.kind === 'instance' && e.component && n.type === 'INSTANCE') { await swapTo(n, e); await withProps(n, e); }
     if (e.kind === 'text' && n.type === 'TEXT') {
@@ -1499,13 +1507,6 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         else missing.add(e.typography);
       }
     }
-    // a layer of an instance drawn open (its component not in the library, so derive states its layers as walked, never
-    // cut to their overrides) that states no fill has none: emptied where its component paints one (a glyph's fill an
-    // icon clears, drawn in its component's colour)
-    // (not a nested instance, whose fill is its own component's; nor a layer painted by a colour style, which the walk
-    // records apart from its colour: a transparent style's)
-    // (only the paints that show: one the walk dropped as unseen, hidden or at no opacity, is left as it is)
-    else if (e.background === undefined && e.fillStyle === undefined && e.kind !== 'instance' && openHost && 'fills' in n && Array.isArray(n.fills) && n.fills.some((f) => f.visible !== false && (f.opacity ?? 1) > 0)) n.fills = n.fills.filter((f) => f.visible === false || (f.opacity ?? 1) === 0);
     else if (e.kind === 'graphic' && n.type === 'VECTOR') await paintIf(n, n.strokes.length && e.background !== P.cleared ? 'strokes' : 'fills', e.background, true);
     else if (e.kind !== 'text') await paintIf(n, 'fills', e.background);
     styleFill(n, e, e.kind === 'text' ? e.color : e.background);
@@ -1565,15 +1566,19 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // field], hugging only once the layers this drawing hides are hidden (a hug takes a layer in its flow that still
     // shows, figma-fact:hug-follows-flow-child; with none, it keeps its size, figma-fact:empty-hug-keeps-size)
     const heldInside = [];
+    // (a layer inside an instance never found there: its parent stands in its place in nodes, for the parts under it to
+    // know they are inside, but live never answers it as the layer)
+    const lost = new Set();
     // (strict: null where it is gone, never its parent in its place, for what acts on the layer itself; a mode or a
     // hug set on the parent would land on the host)
     const live = (id, { strict = false } = {}) => {
-      if (!inner.has(id) || alive(nodes[id])) return nodes[id];
+      if (!inner.has(id) || (!lost.has(id) && alive(nodes[id]))) return nodes[id];
       const e = variant.anatomy[id], up = live(e.parent, { strict });
       if (!up) return null;
       const found = ('children' in up ? up.children.filter((c) => c.name === e.name) : [])[nthOf(id)];
-      if (strict) { if (found) nodes[id] = found; return found || null; }
-      return (nodes[id] = found || up);
+      // (the parent never cached as the layer: a strict call after would take it so)
+      if (found && !lost.has(id)) nodes[id] = found;
+      return lost.has(id) ? (strict ? null : up) : found || (strict ? null : up);
     };
     const gone = (id) => missing.add(`${variant.anatomy[id].name || id} (the layer was not found again after a sibling's props rebuilt it: left as it is)`);
     // parents first, by the parent chain, not the id's segments: a mapping's ids need not follow the tree
@@ -1589,6 +1594,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // its number), so what the contract says of it is an override
       if (id !== 'root' && nodes[e.parent] && (inner.has(e.parent) || nodes[e.parent].type === 'INSTANCE')) {
         inner.add(id);
+        // (under one never found: not looked for in the layer above that, which is another's; said)
+        if (lost.has(e.parent)) { lost.add(id); nodes[id] = nodes[e.parent]; missing.add(`${e.name} inside ${variant.anatomy[e.parent].name || e.parent} (that layer was not found)`); continue; }
         const up = live(e.parent);
         const nth = nthOf(id);
         const kids = 'children' in up ? up.children : [];
@@ -1597,14 +1604,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const named = (c) => Object.values(variant.anatomy).some((x) => x.parent === e.parent && x.name === c.name);
         if (!at && e.kind === 'instance' && kids[e.order ?? 0] && kids[e.order ?? 0].type === 'INSTANCE' && !named(kids[e.order ?? 0])) { at = kids[e.order ?? 0]; at.name = e.name; }
         // not there (the instance draws another variant than the one read): an icon's colour still goes on its vectors
-        if (!at) { if (e.kind === 'graphic' && e.background) recolour(up, await solid(e.background)); else missing.add(`${e.name} inside ${up.name}`); nodes[id] = up; continue; }
+        if (!at) { if (e.kind === 'graphic' && e.background) recolour(up, await solid(e.background)); else missing.add(`${e.name} inside ${up.name}`); nodes[id] = up; lost.add(id); continue; }
         if (!levels.has(e.parent)) levels.set(e.parent, new Set());
         levels.get(e.parent).add(id);
-        nodes[id] = at;
-        shownInside(at, e, P.booleans, missing);
         // (its nearest instance above, one drawn open: the plan's `open`, the contract's)
         let host = e.parent; while (host && variant.anatomy[host] && variant.anatomy[host].kind !== 'instance') host = variant.anatomy[host].parent;
-        await override(at, e, !!host && !!(variant.anatomy[host] || {}).open);
+        nodes[id] = at;
+        shownInside(at, e, P.booleans, missing);
+        await override(at, e);
+        if (host && (variant.anatomy[host] || {}).open) unpaintOpen(at, e);
         for (const k of e.hugHeld || []) heldInside.push([id, k]);
         if (e.modes) setModes(at, e, id);
         continue;

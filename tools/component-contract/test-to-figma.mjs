@@ -986,7 +986,7 @@ delete globalThis.figma;
     && after('RECTANGLE', 'DARKEN', { blend: 'normal' }) === 'NORMAL' && after('TEXT', 'MULTIPLY', { blend: 'normal' }) === 'NORMAL'
     && after('FRAME', 'PASS_THROUGH', { blend: 'normal' }) === 'PASS_THROUGH' && after('VECTOR', 'NORMAL', { blend: 'normal' }) === 'NORMAL' && after('FRAME', 'DARKEN', {}) === 'DARKEN'
     && after('FRAME', 'PASS_THROUGH', { blend: 'multiply' }) === 'MULTIPLY'
-    && /const override = async \(n, e, openHost = false\) => \{[\s\S]{0,3000}?blendLook\(n, e\);/.test(src) && src.includes("if (e.opacity != null) await num(n, 'opacity', e.opacity);\n      blendLook(n, e);")
+    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?blendLook\(n, e\);/.test(src) && src.includes("if (e.opacity != null) await num(n, 'opacity', e.opacity);\n      blendLook(n, e);")
     && src.includes('const blendLook = ${blendLook.toString()};'));
 }
 {
@@ -1002,7 +1002,7 @@ delete globalThis.figma;
     && (await after({}, { opacity: 'Opacity/disabled' })).boundVariables.opacity.id === 'V:dis'
     && (set.length = 0, await after({ opacity: 0.3799999952316284 }, { opacity: 0.38 }), await after({ boundVariables: { opacity: { id: 'V:dis' } } }, { opacity: 'Opacity/disabled' }), set.length === 0)
     && (await after({ opacity: 0.333 }, { opacity: 0.33 })).opacity === 0.333 && (await after({ opacity: 0.5 }, {})).opacity === 0.5 && (await after({ opacity: 0.5 }, { opacity: 0.38 })).opacity === 0.38
-    && /const override = async \(n, e, openHost = false\) => \{[\s\S]{0,3000}?await opacityOver\(n, e\);\n\s*blendLook\(n, e\);/.test(src));
+    && /const override = async \(n, e\) => \{[\s\S]{0,2000}?await opacityOver\(n, e\);\n\s*blendLook\(n, e\);/.test(src));
 }
 {
   // a layer the contract keeps inside a placed instance was shown where it was read (the walk skips a hidden one
@@ -1020,7 +1020,7 @@ delete globalThis.figma;
     && refused.visible === false && /State-layer \(its visibility: locked\)/.test(refused.missing[0] || '') && !hiddenShown.missing.length,
     { hiddenShown, offByDefault, onByDefault, refused });
   // (and the drawing runs it on each such layer, before its overrides)
-  ok('…the drawing runs it on each layer it finds inside an instance', pluginCode(chipContract, {}).includes('const shownInside = ') && /nodes\[id\] = at;\n\s*shownInside\(at, e, P\.booleans, missing\);\n[^\n]*\n[^\n]*\n\s*await override\(at, e, /.test(fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8')));
+  ok('…the drawing runs it on each layer it finds inside an instance', pluginCode(chipContract, {}).includes('const shownInside = ') && /nodes\[id\] = at;\n\s*shownInside\(at, e, P\.booleans, missing\);\n\s*await override\(at, e\);/.test(fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8')));
 }
 
 // a drawing compared with the component it was derived from, field by field: what it named otherwise or left out
@@ -2276,7 +2276,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const pd = { 'to-figma-running': '1' }, modesSet = [];
   let ids = 0;
   const mk = (type, extra = {}) => {
-    const t = { type, id: `n${++ids}`, name: '', visible: true, children: [], parent: null, boundVariables: {}, fills: [], strokes: [], effects: [], layoutMode: 'NONE', width: 10, height: 10,
+    const t = { type, id: `n${++ids}`, name: '', visible: true, removed: false, children: [], parent: null, boundVariables: {}, fills: [], strokes: [], effects: [], layoutMode: 'NONE', width: 10, height: 10,
       layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', rotation: 0,
       paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, itemSpacing: 0, primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN', componentProperties: {}, componentPropertyDefinitions: {}, variantProperties: {}, ...extra,
       appendChild(c) { c.parent = this; this.children.push(c); }, insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); },
@@ -2295,12 +2295,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       if (!kids.length) return;
       const main = kids.reduce((x, c) => x + (row ? c.width : c.height), 0) + q.itemSpacing * (kids.length - 1) + (row ? q.paddingLeft + q.paddingRight : q.paddingTop + q.paddingBottom);
       const cross = Math.max(...kids.map((c) => (row ? c.height : c.width))) + (row ? q.paddingTop + q.paddingBottom : q.paddingLeft + q.paddingRight);
+      const was = [q.width, q.height];
       if (q.layoutSizingHorizontal === 'HUG') q.width = row ? main : cross;
       if (q.layoutSizingVertical === 'HUG') q.height = row ? cross : main;
+      // (its own parent follows, where it is in that parent's flow)
+      if ((q.width !== was[0] || q.height !== was[1]) && q.layoutPositioning !== 'ABSOLUTE') rehug(q.parent);
     };
     const proxy = new Proxy(t, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : undefined),
       set: (o, k, v) => { if (/^layoutSizing/.test(k) && ((v === 'FILL' && !flows(o.parent)) || (v === 'HUG' && !flows(o) && o.type !== 'TEXT'))) throw new Error(`${k} ${v} refused on ${o.name}`); o[k] = v;
-        if (/^layoutSizing/.test(k) && v === 'HUG') rehug(proxy); if (k === 'visible') rehug(o.parent);
+        if ((/^layoutSizing/.test(k) && v === 'HUG') || k === 'layoutMode') rehug(proxy); if (k === 'visible') rehug(o.parent);
         return true; } });
     return proxy;
   };
@@ -2319,8 +2322,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     // (a layer whose props, set, rebuild its host's layers without Held, as a sibling's props in a slot do)
     (() => { const sub = mk('INSTANCE', { name: 'Sub', componentProperties: { 'On#1:2': { type: 'BOOLEAN', value: false } } }); sub.getMainComponentAsync = async () => ({ name: 'Sub' });
       sub.setProperties = () => { if (!rebuilds) return; const h = sub.parent; for (const x of h.children) x.removed = true; h.children.length = 0; for (const l of layers()) if (l.name !== 'Held') h.appendChild(l); }; return sub; })()];
-  let rebuilds = false, hostFlows = false;
-  host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host', ...(hostFlows && { layoutMode: 'HORIZONTAL' }) }); i.getMainComponentAsync = async () => host; for (const l of layers()) i.appendChild(l); return (lastHost.inst = i); };
+  let rebuilds = false, hostFlows = false, failMain = false;
+  host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host', ...(hostFlows && { layoutMode: 'HORIZONTAL' }) }); i.getMainComponentAsync = async () => { if (failMain) throw new Error('main unreadable'); return host; }; for (const l of layers()) i.appendChild(l); return (lastHost.inst = i); };
   base.createInstance = () => { const i = mk('INSTANCE', { name: 'Base' }); i.getMainComponentAsync = async () => base; i.appendChild(mk('FRAME', { name: 'A' })); i.appendChild(mk('VECTOR', { name: 'Glyph', fills: [paint()] })); i.appendChild(mk('VECTOR', { name: 'B', fills: [paint()] })); return (lastBase.inst = i); };
   const saved = globalThis.figma;
   globalThis.figma = { root: { children: [], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { pd[k] = v; } }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
@@ -2381,6 +2384,9 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const rebuilt = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/held': { ...c.anatomy['i/held'], modes: { 'colour-helper': 'link' } }, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 } } }, {}, { whole: { [name]: ['i', 'j'] } });
     rebuilds = false; hostFlows = false;
     ok('…a held layer a sibling\'s props rebuilt away: its host neither hugged nor its mode set in its place, said', lastHost.inst.layoutSizingHorizontal === 'FIXED' && lastHost.inst.width === 10 && !modesSet.length && rebuilt.missing.filter((x) => /^Held \(the layer was not found again/.test(x)).length === 1, [lastHost.inst.layoutSizingHorizontal, lastHost.inst.width, modesSet, rebuilt.missing]);
+    // (a layer under one never found there is not looked for in the layer above that, which holds another of its name)
+    const ghost = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/ghost': { kind: 'container', parent: 'i', name: 'Ghost', order: 30 }, 'i/ghost/pad': { kind: 'container', parent: 'i/ghost', name: 'Pad', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 7, start: 0 } }, order: 0 } } }, {}, { whole: { [name]: ['j'] } });
+    ok('…a layer under one never found is not looked for above it, said', lastHost.find('Pad').paddingBottom === 2.5 && ghost.missing.some((x) => /^Pad inside Ghost \(that layer was not found\)/.test(x)), [lastHost.find('Pad').paddingBottom, ghost.missing]);
     await drawn({ ...c, open: {} }, {}, { whole: { [name]: [] } });
     ok('…not open, no fill is cleared; without whole, nothing hidden', lastHost.find('Glyph').fills.length === 1 && lastBase.find('A').visible === true);
     // a mode: through the variables the instance's main binds, by the collection the tokens name exactly, else (none named) by
@@ -2400,6 +2406,11 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     binds = ['C:h']; collections = { 'C:h': col('C:h', 'Colour helper', 'Link', 'link') };
     out = await drawn(moded({ 'colour-helper': 'link' }));
     ok('…two modes answering to the contract\'s spelling: neither set, said', !modesSet.length && out.missing.some((x) => /two modes answer to link/.test(x)), [modesSet, out.missing]);
+    // (the main a later mode looks through not read, Figma not busy: said as a row, the drawing going on)
+    binds = ['C:h']; collections = { 'C:h': col('C:h', 'Colour helper', 'Link') }; failMain = true;
+    out = await drawn(moded({ 'colour-helper': 'link' }));
+    failMain = false;
+    ok('…a main component that would not be read is said as a row, the drawing going on', !out.error && out.missing.some((x) => /^the main component of I \(main unreadable\)/.test(x)), [out.error, out.missing]);
     // two variants that say one failure in the same words, the second's mode set: the first's failure stays said
     binds = ['C:h']; collections = { 'C:h': col('C:h', 'Colour helper', 'Link') };
     const twoWays = { contract: 1, component: 'Row', props: { tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' } },
