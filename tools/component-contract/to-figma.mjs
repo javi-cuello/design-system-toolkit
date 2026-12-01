@@ -2053,6 +2053,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // mirrored, or with what only a frame holds (its own layout, fill, stroke, corners, clip or bounds: a group derive
     // marked in another variant, or a library's own), stays a frame, said, its layers' points restated in it from the
     // corner they make, as its box is theirs: Figma makes no empty group
+    // (a constraint other than min on either axis, an axis left out being min, as placing reads it)
+    const pinned = (c) => !!c && ((c.horizontal || 'min') !== 'min' || (c.vertical || 'min') !== 'min');
     const FRAME_ONLY = ['layout', 'background', 'border', 'radius', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
     for (const id of [...ids].reverse()) {
       const e = variant.anatomy[id], f = nodes[id];
@@ -2060,7 +2062,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const own = [...FRAME_ONLY.filter((k) => e[k] != null && e[k] !== P.cleared), ...(e.overflow === 'hidden' ? ['clip'] : [])];
       const why = !f.children.length ? 'holding nothing' : e.rotation || e.flip ? 'turned or mirrored' : own.length ? `with a frame's own ${own.join(', ')}` : null;
       if (why) {
-        missing.add(`${e.name || id} (a group ${why}: drawn as a frame)`);
+        // (a turned or mirrored frame turns its layers again, which restating their points does not undo; how Figma turns
+        // a group's layers is not probed, so said, never claimed kept)
+        missing.add(`${e.name || id} (a group ${why}: drawn as a frame${e.rotation || e.flip ? "; its layers' turn not carried: the frame turns them again" : ''})`);
         // (every layer whose point is stated in the frame that holds the group, which is now this frame: its own, turned
         // ones too, and an inner group's, made already, that sits under it; from the group's own point, its box's corner,
         // or where it has none recorded (placed by an auto layout), the corner its unturned layers make)
@@ -2068,12 +2072,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const flat = mine.filter(([, ke]) => !ke.rotation), from = flat.length ? flat : mine;
         const [ox, oy] = e.absolute ? [e.absolute.x, e.absolute.y] : ['x', 'y'].map((a) => Math.min(...from.map(([, ke]) => ke.absolute[a])));
         for (const q of mine) { const { end, bottom, ...at } = q[1].absolute; q[1] = { ...q[1], absolute: { ...at, x: +(at.x - ox).toFixed(2), y: +(at.y - oy).toFixed(2) } }; }
-        if (mine.some(([, ke]) => ke.constraints && (ke.constraints.horizontal !== 'min' || ke.constraints.vertical !== 'min'))) missing.add(`${e.name || id}'s layers' constraints (stated for the frame that holds the group: they now follow this frame)`);
+        if (mine.some(([, ke]) => pinned(ke.constraints))) missing.add(`${e.name || id}'s layers' constraints (stated for the frame that holds the group: they now follow this frame)`);
         continue;
       }
       const up = f.parent, absolute = f.layoutPositioning === 'ABSOLUTE', g = figma.group([...f.children], up, up.children.indexOf(f));
       if (absolute) g.layoutPositioning = 'ABSOLUTE';
-      if (e.constraints && (e.constraints.horizontal !== 'min' || e.constraints.vertical !== 'min')) missing.add(`${e.name || id}'s constraints (a group has none: its layers' own are kept)`);
+      if (pinned(e.constraints)) missing.add(`${e.name || id}'s constraints (a group has none: its layers' own are kept)`);
       for (const k of ['width', 'height']) if (typeof e[k] === 'string' && e[k] !== 'hug' && e[k] !== 'fill') missing.add(`${e.name || id}'s ${k} ${e[k]} (a group's size is its layers': not bound)`);
       g.name = f.name; if (f.blendMode !== g.blendMode) g.blendMode = f.blendMode; if (f.isMask) g.isMask = true; if (f.effects.length) g.effects = f.effects;
       if (e.visible) await num(g, 'visible', e.visible);

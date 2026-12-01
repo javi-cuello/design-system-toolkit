@@ -2584,6 +2584,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     // (review: one kept a frame took its layers' points, stated in the frame that holds the group, inside itself)
     const turned = await draw(grouped(false, true, { rotation: 90 }), one), ta = turned.shape[pathOf(turned, 'A')], tb = turned.shape[pathOf(turned, 'B')];
     ok('…one kept a frame has its layers\' points restated in it, from the corner they make', turned.shape[pathOf(turned, 'Cluster')].type === 'FRAME' && ta.x === 0 && ta.y === 0 && tb.x === 5 && tb.y === 5, JSON.stringify([ta, tb]));
+    // (third review: a turned or mirrored frame turns its layers again, which a restated point does not undo; Figma's
+    // own turn of a group's layers is not probed, so said, never claimed kept)
+    ok('…one kept a frame because it is turned says its layers\' turn is not carried', turned.missing.some((x) => /^Cluster \(a group turned or mirrored: drawn as a frame; its layers' turn not carried/.test(x)), JSON.stringify(turned.missing));
+    const sideOnly = await draw(grouped(false, true, { constraints: { horizontal: 'max' } }), one);
+    ok('…a constraint given on one axis only, the other min, is said dropped', sideOnly.missing.some((x) => /^Cluster's constraints \(a group has none/.test(x)), JSON.stringify(sideOnly.missing));
+    const minOnly = await draw(grouped(false, true, { constraints: { horizontal: 'min' } }), one);
+    ok('…one given min on one axis, the other left out, is no constraint to drop', !minOnly.missing.some((x) => /constraints/.test(x)), JSON.stringify(minOnly.missing));
     // (second review: the origin was the least point of the layers set directly in it and unturned; a turned layer, and
     // an inner group's layers, were left at the outer frame's points)
     const nested = grouped(false, true, { radius: 4, absolute: { x: 20, y: 0 } });
