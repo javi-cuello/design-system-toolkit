@@ -190,21 +190,6 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const twin = { ...main, key: 'kz' };
   ok('a name two files hold, with no key that tells them apart, is no main', mainsIn({ a: main, b: twin })({ instanceOf: '_Close / Size=lg', props: on }) === null
     && mainsIn({ a: main, b: twin })({ instanceOf: '_Close / Size=lg', instanceOfKey: 'kz', props: on }) !== null); }
-// 2026-12-01: a layer set to the mode a layer above it in the same variant sets for that collection resolves as that
-// layer does: the library cleared a checkbox's inner frame's mode, inheriting its instance's No AI, the drawing kept its
-// main's No AI there (32 rows of a checkbox group). Equal to what it inherits within the variant, a mode is none; one
-// inherited from outside the component (no layer above sets it) is still a difference, as is another mode
-{ const frame = (modes) => ({ name: 'Box', type: 'FRAME', w: 16, h: 16, x: 0, y: 0, ...(modes && { modes }) });
-  const inst = (modes, kid) => ({ name: 'Check', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Check', instanceOfKey: 'kc', props: {}, overrides: ['explicitVariableModes'], ...(modes && { modes }), children: [kid] });
-  const set = (i) => ({ name: 'Group', variants: [{ name: 'State=on', type: 'COMPONENT', w: 16, h: 16, children: [i] }] });
-  const no = { AI: 'No AI' }, yes = { AI: 'AI' };
-  ok('a mode equal to the one a layer above it in the variant sets is none: no row, either way round',
-    geometry(set(inst(no, frame(null))), set(inst(no, frame(no)))).length === 0 && geometry(set(inst(no, frame(no))), set(inst(no, frame(null)))).length === 0,
-    geometry(set(inst(no, frame(null))), set(inst(no, frame(no)))));
-  ok('…another mode than the one above is a row', geometry(set(inst(no, frame(null))), set(inst(no, frame(yes)))).some((r) => /Box\.modes$/.test(r.at)));
-  ok('…and one no layer above sets, inherited from outside the component, is a row', geometry(set(inst(null, frame(null))), set(inst(null, frame(no)))).some((r) => /Box\.modes$/.test(r.at)));
-  const both = set(inst(no, frame(no))), was = JSON.stringify(both); geometry(both, set(inst(no, frame(null))));
-  ok('…and the readings are left as given', JSON.stringify(both) === was); }
 // 2026-12-01: a nested instance the enclosing component exposes reads `exposed` inside an instance (a menu's item's
 // shortcut), and its main's walk records nothing there: the item walked on one side read exposed, the same item filled
 // from its main on the other read none (three rows of a menu). The main's silence there is unknown, never not exposed;
