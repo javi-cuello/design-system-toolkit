@@ -2366,7 +2366,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     (() => { const h = mk('FRAME', { name: 'Held', layoutMode: 'HORIZONTAL', width: 16, height: 16, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }); h.appendChild(mk('FRAME', { name: 'Kid', width: 8, height: 8 })); h.appendChild(mk('FRAME', { name: 'Dot', layoutPositioning: 'ABSOLUTE' })); h.appendChild(mk('VECTOR', { name: 'Spot', layoutPositioning: 'ABSOLUTE', fills: [paint()] })); return h; })(),
     mk('FRAME', { name: 'Flat', width: 16, height: 16 }), mk('FRAME', { name: 'Snug', layoutMode: 'HORIZONTAL', width: 30, height: 16 }),
     mk('FRAME', { name: 'Stretched', layoutMode: 'HORIZONTAL', width: 16, height: 16 }),
-    mk('FRAME', { name: 'Pinned', layoutMode: 'HORIZONTAL', width: 30, height: 16, layoutSizingHorizontal: 'HUG' }),
+    // (a resize to the size it has leaves its sizing as it was: figma-fact:resize-pins-fixed-sizing, the evidence conflicting)
+    (() => { const p = mk('FRAME', { name: 'Pinned', layoutMode: 'HORIZONTAL', width: 30, height: 16, layoutSizingHorizontal: 'HUG' }); p.resize = function resize(w, h) { if (w !== this.width || h !== this.height) { this.layoutSizingHorizontal = 'FIXED'; this.layoutSizingVertical = 'FIXED'; } this.width = w; this.height = h; }; return p; })(),
     subOf(),
     // (an instance a swap renamed after its new component: drawn as the contract's Icon at its place)
     mk('INSTANCE', { name: 'Star' })];

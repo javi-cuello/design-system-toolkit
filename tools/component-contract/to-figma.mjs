@@ -1558,7 +1558,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           const said = SIZE[e[k]], fits = (v) => (v === 'FILL' ? flowing(n.parent) : v === 'HUG' ? flowing(n) || n.type === 'TEXT' : true);
           // (an axis sized here that Figma hugs at that size, derive's hugHeld, stays fixed: it hugs once the layers
           // the drawing hides are hidden, heldInside)
-          const want = (k === 'width' ? w : h) != null ? null : said && fits(said) ? said : was[axis];
+          // (one sized here is set fixed too: a resize to the size the layer has may leave its hug, figma-fact:resize-pins-fixed-sizing)
+          const want = (k === 'width' ? w : h) != null ? 'FIXED' : said && fits(said) ? said : was[axis];
           if (want && n[axis] !== want) n[axis] = want;
         }
       }
