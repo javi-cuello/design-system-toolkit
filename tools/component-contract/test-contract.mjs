@@ -1688,5 +1688,10 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const lost = JSON.parse(JSON.stringify(co)); lost.variants = lost.variants.filter((v) => !(v.combination && v.when.showB === true));
   ok('selfCheck says a variant whose booleans, all turned, draw a boolean\'s layer otherwise than its own tree',
     selfCheck(offs(), lost).some((b) => /showB's layers not as its own tree draws them: showBB\.radius/.test(b)), JSON.stringify(selfCheck(offs(), lost)));
+  // …and one that takes a boolean's layer out there is said by the layer, `-<id>` (only layers drawn on both sides were
+  // compared, so a layer gone was never said)
+  const gone = JSON.parse(JSON.stringify(co)); gone.variants.push({ when: { x: 'b', y: 'd', z: 'f', w: 'h', showB: true }, remove: ['showAA'], combination: true });
+  ok('selfCheck says a boolean\'s layer its own tree draws and the variant with every boolean turned lacks',
+    selfCheck(offs(), gone).some((b) => /showA's layers not as its own tree draws them: -showAA/.test(b)), JSON.stringify(selfCheck(offs(), gone)));
 }
 console.log(`${n}/${n} passed`);

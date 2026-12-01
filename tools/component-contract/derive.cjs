@@ -1822,8 +1822,11 @@ function selfChecked(stored, contract, known, options) {
     if (new Set(fl.map(([p]) => p)).size < 2) return;
     const all = { ...r.when, ...Object.fromEntries(fl.map(([p, g]) => [p, rows[g].when[p]])) }, got = expandAt(all);
     for (const [p, g] of fl) {
-      const ids = Object.keys(rows[g].anatomy).filter((id) => (cprops[p].shows || []).some((x) => under(id, x)) && rows[g].anatomy[id] && got[id]);
-      const off = ids.flatMap((id) => Object.keys({ ...rows[g].anatomy[id], ...got[id] }).filter((f) => !PLACED.has(f) && j(rows[g].anatomy[id][f]) !== j(got[id][f])).map((f) => `${id}.${f}`));
+      const ids = Object.keys(rows[g].anatomy).filter((id) => (cprops[p].shows || []).some((x) => under(id, x)) && rows[g].anatomy[id]);
+      // (a layer its tree draws and the point lacks is said `-<id>`, where the layer it sits in is drawn there: one inside
+      // a layer another boolean hides goes with it; one both draw, by the fields that differ)
+      const pa = (id) => rows[g].anatomy[id].parent;
+      const off = ids.filter((id) => got[id] || pa(id) == null || got[pa(id)]).flatMap((id) => (!got[id] ? [`-${id}`] : Object.keys({ ...rows[g].anatomy[id], ...got[id] }).filter((f) => !PLACED.has(f) && j(rows[g].anatomy[id][f]) !== j(got[id][f])).map((f) => `${id}.${f}`)));
       if (off.length) bad.push(`${j(all)}: ${p}'s layers not as its own tree draws them: ${off.slice(0, 4).join(', ')}`);
     }
   });
