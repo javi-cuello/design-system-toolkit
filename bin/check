@@ -406,7 +406,8 @@ s_project_list() {
 # shape that no commit since the base names in a trailer "Figma-shape: <library>/<component>[, …]: <why>". Where the
 # drawing code is its base's nothing is drawn: no other session's work and no re-snapshot reaches a land. The base's
 # drawing is cached by its code and every library input it reads, so lands over one base draw it once. A machine with
-# no such library, or a base with no offline drawing, skips, each said. The check cache replays a green by tree: a
+# no such library, or a base with no offline drawing, skips, each said; in CI, which can hold no library, it is not
+# applicable (a skip there failed every push from 2026-11-30 22:43 to 2026-12-01 06:23). The check cache replays a green by tree: a
 # re-snapshot after it is not seen until the tree changes (the rare case: a change to the drawing code whose shape move
 # only the new snapshot shows).
 s_offline_figma() {
@@ -414,6 +415,9 @@ s_offline_figma() {
     OUT=$(node tools/component-contract/offline-figma.mjs --check-registered 2>&1)
     RC=$?
     if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as at the base|is its base|as the change says|^skip:|^refused:' | sed 's/^/  /'
+    # (in CI it is not applicable, never a skip: the round-trip libraries are snapshots a machine holds, never in this
+    # public repo, so no runner can have one; bin/land runs it on the machine that does)
+    elif [ $RC -eq 77 ] && [ -n "${CI:-}" ]; then echo "not applicable in CI: the round-trip libraries are local, never in the repo; bin/land runs it"
     elif [ $RC -eq 77 ]; then skip "$(printf '%s\n' "$OUT" | grep '^skip:')"
     else bad "$(printf '%s\n' "$OUT" | head -60)"; fi
 }
