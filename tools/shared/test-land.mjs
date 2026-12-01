@@ -298,7 +298,9 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
 { git(main, 'fetch', '-q', 'origin'); git(main, 'merge', '-q', '--ff-only', 'origin/main');
   const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(main, rel)), { recursive: true }); fs.writeFileSync(path.join(main, rel), text); };
   put('tools/snapshot/projects.cjs', `const fs = require('fs'), path = require('path'); const root = process.env.TOOLKIT_PROJECTS_ROOT;
-if (process.argv[2] === 'stores') for (const p of fs.readdirSync(root).sort()) { const h = path.join(root, p, 'figma-design-system', 'snapshot', 'components'); if (fs.existsSync(h)) console.log(p + '\\t' + h); }\n`);
+if (process.argv[2] === 'stores') for (const p of fs.readdirSync(root).sort()) { const h = path.join(root, p, 'figma-design-system', 'snapshot', 'components');
+  // (both note forms the real one prints for a store that cannot be checked: a layout not read, a store not there)
+  console.log(p + '\\t' + (fs.existsSync(path.join(root, p, 'layout-bad')) ? 'layout not read: the snapshot-routing block is not valid JSON' : fs.existsSync(h) ? h : 'no store at ' + h)); }\n`);
   put('tools/snapshot/check-specs.cjs', `const fs = require('fs'), path = require('path'); const args = process.argv.slice(2);
 if (args[0] === '--inputs') { console.log('tools/component-contract/derive.cjs\\ntools/snapshot/spec.cjs'); process.exit(0); }
 const now = ['component-contract/derive.cjs', 'snapshot/spec.cjs'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('');
@@ -355,6 +357,9 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   // p10's too; then another session commits beside the re-derive it left, which the next land says, never pushes
   const stranded = project('p10'), hook10 = path.join(stranded.origin, 'hooks', 'pre-receive');
   fs.writeFileSync(hook10, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  // p11's layout cannot be read and p12 has no store yet: their note lines are bin/check's to say, never a store here
+  fs.mkdirSync(path.join(projects, 'p11'), { recursive: true }); fs.writeFileSync(path.join(projects, 'p11', 'layout-bad'), '');
+  fs.mkdirSync(path.join(projects, 'p12', 'figma-design-system'), { recursive: true });
   const V = wt('n15'), V2 = wt('n15b');
   fs.writeFileSync(path.join(V, 'tools', 'snapshot', 'spec.cjs'), 's2\n'); git(V, 'commit', '-qam', 'spec: a moved field');
   fs.writeFileSync(path.join(V, 'n15.txt'), 'n15\n'); git(V, 'add', 'n15.txt'); git(V, 'commit', '-qm', 'n15: a later commit');
@@ -365,6 +370,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   r = await quiet(() => land(V));
   assert.equal(r.code, 0, r.out);
   assert.equal(remoteHas('tools/snapshot/spec.cjs'), 's2', 'the toolkit landed first');
+  assert.doesNotMatch(r.out, /p1[12]:/, `a note line is no store: ${r.out}`);
   // p1: one commit on its remote, only the two contracts, the subject and trailer of what moved
   const p1 = (...a) => git(tracked.origin, ...a);
   assert.equal(p1('log', '-1', '--format=%s', 'main'), 'Contracts re-derived after spec: a moved field', r.out);

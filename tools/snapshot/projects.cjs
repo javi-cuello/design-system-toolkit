@@ -1099,11 +1099,13 @@ function mainsIn(componentsDir, optionsOf = () => ({}), keep = () => true) {
 /* The project whose store a components folder is, and each folder's library file key from the store's index. */
 function storeLibraries(componentsDir, projectsDir) {
   const dir = path.resolve(componentsDir);
-  // (by the folder on disk too: a store reached through a link, or a root spelled in another case, is still its project's)
+  // the project whose layout names this very path, else one whose store is this folder on disk (a store reached
+  // through a link, or a root spelled in another case, is still its project's): every exact match is asked first, so a
+  // project listed earlier that links to another's store never takes it
   const { samePath } = require('../shared/real-path.mjs');
-  for (const p of projects(projectsDir).list) {
-    const w = layout(projectsDir, p.name);
-    if (!w || w.error || !w.paths || typeof w.paths.components !== 'string' || (path.resolve(w.paths.components) !== dir && !samePath(w.paths.components, dir))) continue;
+  const ws = projects(projectsDir).list.map((p) => layout(projectsDir, p.name)).filter((w) => w && !w.error && w.paths && typeof w.paths.components === 'string');
+  const w = ws.find((x) => path.resolve(x.paths.components) === dir) || ws.find((x) => samePath(x.paths.components, dir));
+  if (w) {
     const ctx = auditContext(w.doc);
     let index = {};
     try { index = JSON.parse(fs.readFileSync(w.paths.index, 'utf8')).components || {}; } catch { /* no index: every folder under the defaults */ }

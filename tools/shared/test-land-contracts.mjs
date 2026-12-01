@@ -130,5 +130,13 @@ exit $FAIL
   const link = path.join(tmp, 'px-link');
   fs.symlinkSync(canonical.comps, link);
   assert.ok(req('./projects.cjs').storeLibraries(link), 'storeLibraries matches a store by its real path');
+  // …but a project whose own path is the store wins over one listed earlier that reaches it through a link
+  { const repo = path.join(tmp, 'projects', 'pa'), home = path.join(repo, 'figma-design-system');
+    fs.mkdirSync(home, { recursive: true });
+    fs.writeFileSync(path.join(home, 'design-system-context.md'), `# pa\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: { key: 'PaPaPaPaPaPa0000', id: 'PaPaPaPaPaPa0000', roles: ['components'] } } })}\n\`\`\`\n`);
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ toolkit: main, project: 'pa', paths: { components: 'ds' } }));
+    fs.symlinkSync(canonical.comps, path.join(repo, 'ds'));
+    const of = req('./projects.cjs').storeLibraries(canonical.comps);
+    assert.ok(of && of.doc === path.join(tmp, 'projects', 'px', 'figma-design-system', 'design-system-context.md'), `the exact path's project: ${of && of.doc}`); }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log('test-land-contracts: passed');
