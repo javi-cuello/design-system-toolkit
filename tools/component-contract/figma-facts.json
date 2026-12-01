@@ -157,6 +157,13 @@
       "on": "2026-12-01"
     },
     {
+      "id": "space-between-lone-child-stored-centred",
+      "fact": "An auto layout frame spacing its children between, holding one child, places it at its start when drawn through the plugin API; a library's frame stored with that child centred keeps it centred, its clone too, after a relayout, with no property the API reads differing but clipping and strokes in layout.",
+      "status": "checked",
+      "source": "probe through the bridge on a scratch library's app bar: its 48-wide SPACE_BETWEEN frame holds a 32-wide avatar at x 8, a clone relaid keeps 8 (and centres a lone fresh frame at 8), a fresh frame with the same settings places either at 0; no script kept",
+      "on": "2026-12-02"
+    },
+    {
       "id": "fixed-size-clamped-to-padding",
       "fact": "An auto-layout frame cannot be smaller than its padding on an axis it is fixed on: resized below it, it takes its padding's size there, whatever the other axis is (fixed, fill or hug).",
       "status": "checked",
