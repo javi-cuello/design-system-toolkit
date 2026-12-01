@@ -4757,7 +4757,9 @@ async function main() {
         if (p.type !== 'slot' && p.type !== 'string') continue;
         // (in the base anatomy, or added by a variant: a slot or a text a boolean shows, the design's Actions slot under
         // Show action footer; the base first, then the variants in order, the first that adds an id keeping it)
-        const added = (c) => Object.assign({}, ...[...(c.variants || [])].reverse().map((v) => v.add || {}), c.anatomy);
+        // (in that order as the keys are walked too: a find takes the base's own layer before a variant's, tabs' Content
+        // slot before the list a variant adds inside it)
+        const added = (c) => { const o = { ...c.anatomy }; for (const v of c.variants || []) for (const [id, e] of Object.entries(v.add || {})) if (!(id in o)) o[id] = e; return o; };
         const el = Object.entries(added(fromCode)).find(([, e]) => e.content === `{${k}}` && e.kind === 'text');
         const fa = el && added(figmaContract)[el[0]];
         const fk = fa && fa.kind === 'text' && (/^\{(.+)\}$/.exec(fa.content || '') || [])[1];
