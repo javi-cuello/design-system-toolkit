@@ -2245,7 +2245,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // says none (one read from code, or made in the editor) offers one with props beyond its variants; one Figma
     // refuses could be exposed in no file
     const exposes = (e, props, walked) => (walked ? e.exposed === true : Object.values(props).some((x) => x.type !== 'VARIANT'));
-    if (n.type === 'INSTANCE' && !inSlot(n) && exposes(e, n.componentProperties, P.walked)) { try { n.isExposedInstance = true; } catch { /* its props reference none of its layers */ } }
+    // (one Figma refuses, its props referencing none of its layers, or leaves unexposed, is said with why: passed in
+    // silence, its exposure read back as a difference no one named, 2026-12-01)
+    const expose = (n, e, missing) => { try { n.isExposedInstance = true; } catch (err) { missing.add(`${e.name || n.name}'s exposure (${String((err && err.message) || err).split('\n')[0]})`); return; } if (n.isExposedInstance !== true) missing.add(`${e.name || n.name}'s exposure (Figma left it unexposed)`); };
+    if (n.type === 'INSTANCE' && !inSlot(n) && exposes(e, n.componentProperties, P.walked)) expose(n, e, missing);
   }
   // the set at the page's origin, where it is looked for
   set.x = 0; set.y = 0;

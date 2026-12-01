@@ -1033,6 +1033,20 @@ delete globalThis.figma;
     && /const override = async \(n, e\) => \{[\s\S]{0,2000}?await opacityOver\(n, e\);\n\s*blendLook\(n, e\);/.test(src));
 }
 {
+  // 2026-12-01: a nested instance the contract says is exposed that Figma refuses to expose (its props reference none of
+  // its layers), or leaves unexposed, was passed in silence, and its exposure read back as a difference no one named:
+  // said as a row, with Figma's words
+  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+  const line = src.split('\n').find((l) => /^\s*const expose = \(/.test(l));
+  const run = (n) => { const missing = new Set(); new Function(`${line.trim()} return expose;`)()(n, { name: 'Shortcut' }, missing); return [n.isExposedInstance, [...missing]]; };
+  const takes = { isExposedInstance: false }, refuses = { get isExposedInstance() { return false; }, set isExposedInstance(v) { throw new Error('in set_isExposedInstance: no property references its layers'); } };
+  const ignores = { get isExposedInstance() { return false; }, set isExposedInstance(v) { /* left as it was */ } };
+  ok('a nested instance exposed where the contract says: set; refused or left unexposed, said with why, never silent',
+    !!line && JSON.stringify(run(takes)) === '[true,[]]' && /^Shortcut's exposure \(in set_isExposedInstance: no property references its layers\)$/.test(run(refuses)[1][0] || '')
+    && /^Shortcut's exposure \(Figma left it unexposed\)$/.test(run(ignores)[1][0] || '')
+    && src.includes('exposes(e, n.componentProperties, P.walked)) expose(n, e, missing);'), [run(takes), run(refuses), run(ignores)]);
+}
+{
   // 2026-12-01: a layer of an instance drawn open (its component not in the library, so its layers are stated as walked)
   // that states no colour style has none: the walk records one wherever a layer has it. A time picker's option text
   // whose fills the library set by hand kept its component's style in the drawing (76 rows). Detached with the others
