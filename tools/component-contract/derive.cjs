@@ -656,6 +656,33 @@ function untakenPlaces(rows, flat, trees, props) {
       }
     }
   });
+  // and every such set in each other variant whose trees flip each boolean in it, for a part it places at a point that no
+  // boolean there hides: where it stands is that variant's own, never what another variant's entry, at the narrower
+  // `when` a part's single flips take, says (a divider the icon and the close button each push right at one alignment,
+  // and neither moves at another). The variant's own entries at the largest sets this one holds, where it has any (a
+  // boolean that moves nothing there leaves them standing); else its trees' (none moving it, its own point); a
+  // disagreement among them is no point recorded
+  const sets = [...new Map(out.map((u) => [j(u.flags), u.flags])).values()], more = [];
+  rows.forEach((r, i) => {
+    if (!own(i)) return;
+    const family = trees.map((t, g) => g).filter((g) => trees[g].from === i);
+    const flipOf = new Map(family.map((g) => [flags.find((p) => rows[g].when[p] !== r.when[p]), g]));
+    for (const S of sets) {
+      if (!Object.keys(S).every((p) => flipOf.has(p))) continue;
+      const at = { ...r.when, ...S };
+      for (const [k, x] of Object.entries(r.anatomy)) {
+        if (!x || !x.absolute || out.some((u) => u.i === i && u.k === k && j(u.flags) === j(S))) continue;
+        if (Object.keys(S).some((p) => !flat[flipOf.get(p)].anatomy[k])) continue;
+        const subs = out.filter((u) => u.i === i && u.k === k && Object.entries(u.flags).every(([p, v]) => S[p] === v));
+        const top = Math.max(0, ...subs.map((u) => u.size));
+        const places = subs.length ? subs.filter((u) => u.size === top).map((u) => u.absolute)
+          : Object.keys(S).map((p) => flat[flipOf.get(p)].anatomy[k]).filter((y) => y.placeUnrecorded || j(y.absolute) !== j(x.absolute)).map((y) => (y.placeUnrecorded ? null : y.absolute));
+        const one = new Set(places.map(j)).size <= 1;
+        more.push({ at, k, absolute: !places.length ? x.absolute : one ? places[0] : null, size: Object.keys(S).length, i, flags: S });
+      }
+    }
+  });
+  out.push(...more);
   // (fewer booleans first, as the contract's layers are applied in order: a larger set's entry comes after a smaller's)
   return out.sort((a, b) => a.size - b.size);
 }

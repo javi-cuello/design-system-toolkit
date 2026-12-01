@@ -1234,6 +1234,23 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     off2('md').x === 28 && off2('lg').x === 48 && !selfCheck(spec(two), c2).length && selfCheck(spec(two), loose).some((b) => /another variant's|group\.absolute/.test(b)), JSON.stringify([off2('md'), off2('lg'), selfCheck(spec(two), loose)]));
   // a text a boolean shows is a layer like any: a frame holding only one keeps its size while empty
   ok('a hugging frame holding only a text a boolean shows keeps its drawn size while empty', JSON.stringify(derive(spec({ textLead: true })).anatomy.group.whileEmpty) === '["minWidth","minHeight"]', JSON.stringify(derive(spec({ textLead: true })).anatomy.group)); }
+{ // a mark placed at a point that three booleans' layers each push in md, and only two of them in lg: in lg, every set
+  // of them md moves it under stands where lg's own entries and trees say, never where md's entry, or a narrower one
+  // lg's single flips take, carries over. With all three off in lg, its own two say no point is recorded (the third
+  // moves nothing there); with the first and second off, the second's tree's point (the first moves nothing)
+  const box = (name, x) => ({ name, type: 'FRAME', w: 10, h: 10, x, y: 0, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' });
+  const mark = (x) => ({ ...box('Mark', x), y: 50, absolute: true, constraints: 'MIN/MIN' });
+  const tree = (name, off, x) => ({ name, type: 'COMPONENT', w: 200, h: 100, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED',
+    children: [...['A', 'B', 'C'].filter((l) => l !== off).map((l, i) => box(l, i * 10)), mark(x)] });
+  const size = (s, [a, b, c]) => [tree(`Size=${s}`, null, 100), tree(`Size=${s}, Show a=False`, 'A', a), tree(`Size=${s}, Show b=False`, 'B', b), tree(`Size=${s}, Show c=False`, 'C', c)];
+  const spec = { name: 'Bar', id: '9:8', props: { 'Show a': 'BOOLEAN', 'Show b': 'BOOLEAN', 'Show c': 'BOOLEAN', Size: ['md', 'lg'] },
+    links: Object.fromEntries(['a', 'b', 'c'].map((l) => [`Show ${l}`, { kind: 'visible', layers: [[l.toUpperCase()]] }])),
+    variants: [...size('md', [90, 80, 70]), ...size('lg', [100, 80, 70])] };
+  const c = derive(spec), lg = (w) => expand(c, { size: 'lg', showA: true, showB: true, showC: true, ...w }).mark;
+  const all = lg({ showA: false, showB: false, showC: false }), ab = lg({ showA: false, showB: false });
+  ok('a set of booleans another variant moves a part under stands where this variant\'s own entries and trees place it',
+    all.placeUnrecorded === true && all.absolute == null && JSON.stringify(ab.absolute) === '{"x":80,"y":50}' && !ab.placeUnrecorded && !selfCheck(spec, c).length,
+    JSON.stringify([all, ab, selfCheck(spec, c)])); }
 { // a part placed at a point in a frame that hugs inside a fixed root (a badge pinned to the end of a chip, which narrows
   // from 60 to 40 when its icon hides): the root kept its size, so the copy is the variant there and the frame's change
   // is the boolean's: the tree's point stands
