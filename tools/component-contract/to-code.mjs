@@ -1283,10 +1283,16 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       const decls = [...order, ...over.mine.filter(([p, v]) => over.theirs.get(p) !== v || base.has(p) || ever.has(p)).map(([p, v, note]) => [p, v, note, over.theirs.get(p) === v]), ...over.removed.map((p) => [p, 'unset']), ...[...new Set([...base, ...ever])].filter((p) => !said.has(p) && !over.theirs.has(p)).map((p) => [p, 'unset', undefined, true])];
       // (the lone glyph of an icon the held component draws open, which paints currentColor there (below): its colour
       // overridden here is the icon's color, never the glyph's, so an icon a project renders as its own drawing takes it)
-      const og = mains.library && openGlyph(openForeign(m, mains.library).anatomy, placedOf(a, host, placedAs(a, host, m, mains).M)[rel]);
-      const up = og ? decls.filter(([p]) => p === 'background') : [];
-      if (up.length) glyphUp.push([e.parent, up.map(([, v, note, given]) => ['color', v === 'none' ? 'transparent' : v, note, given])]);
-      const rest = up.length ? decls.filter(([p]) => p !== 'background') : decls;
+      // (and its opacity, times the icon's, on the icon, as the held component's own sheet says it (below); an opacity
+      // overridden on the icon itself is said times its glyph's: the icon's element carries both)
+      const OA = mains.library && openForeign(m, mains.library).anatomy, mk = OA && placedOf(a, host, placedAs(a, host, m, mains).M)[rel];
+      const og = !!OA && openGlyph(OA, mk), gk = OA && !og && OA[mk] && OA[mk].foreign === true && Object.keys(OA).find((k) => OA[k] && OA[k].parent === mk && openGlyph(OA, k));
+      const num = (x) => (typeof x === 'number' ? x : undefined), times = (v, k) => (v === 'unset' || k === undefined || !Number.isFinite(+v) ? v : String(+(+v * k).toFixed(3)));
+      const iconOp = og ? num((a[e.parent] || {}).opacity) ?? num((OA[OA[mk].parent] || {}).opacity) : undefined;
+      const glyphOp = gk ? num((a[`${id}/${gk.slice(mk.length + 1)}`] || {}).opacity) ?? num(OA[gk].opacity) : undefined;
+      const up = og ? decls.filter(([p]) => p === 'background' || p === 'opacity') : [];
+      if (up.length) glyphUp.push([e.parent, up.map(([p, v, note, given]) => (p === 'opacity' ? ['opacity', times(v, iconOp), note, given] : ['color', v === 'none' ? 'transparent' : v, note, given]))]);
+      const rest = (up.length ? decls.filter(([p]) => p !== 'background' && p !== 'opacity') : decls).map(([p, v, note, given]) => (gk && p === 'opacity' ? [p, times(v, glyphOp), note, given] : [p, v, note, given]));
       if (rest.length) out[id] = { decls: new Map(rest.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: [] };
       continue;
     }

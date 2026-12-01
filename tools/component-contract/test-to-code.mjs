@@ -1406,6 +1406,17 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const dim = mk({ background: 'Icon/strong', opacity: 0.5 }, { opacity: 0.8 }), dcss = toCss(dim, 'tock', { ...N, library: { Tock: dim } });
   ok('an opened icon\'s glyph opacity goes on the icon, times its own, and off the glyph', /opacity: 0\.4;/.test(rule(dcss, '.ds-tock > .ds-tock__mark')) && !/opacity/.test(rule(dcss, '.ds-tock > .ds-tock__mark > .ds-tock__icon')) && selfCheck(dim).length === 0, dcss);
 }
+{ // and an override of that glyph's opacity from a component placing the held one goes on the icon too, times the icon's
+  // own, never on the glyph (review, 2026-12-01)
+  const box = { width: 14, height: 14, absolute: { x: 1, y: 1 }, constraints: { horizontal: 'scale', vertical: 'scale' } };
+  const tip = { component: 'Tip', folder: 'tip', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, info: { kind: 'instance', parent: 'root', component: 'Info', width: 16, height: 16, opacity: 0.8 }, 'info/v': { kind: 'graphic', parent: 'info', background: 'Icon/soft', opacity: 0.5, ...box } }, variants: [] };
+  const host = { component: 'Box', folder: 'box', props: { off: { type: 'boolean', default: false }, dim: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tip: { kind: 'instance', parent: 'root', component: 'Tip' }, 'tip/info': { kind: 'instance', parent: 'tip', component: 'Info', width: 16, height: 16, opacity: 0.8 }, 'tip/info/v': { kind: 'graphic', parent: 'tip/info', background: 'Icon/soft', opacity: 0.5, ...box } },
+    variants: [{ when: { off: true }, set: { 'tip/info/v.opacity': 0.3 } }, { when: { off: true, dim: true }, set: { 'tip/info.opacity': 0.6 } }] };
+  const N = { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tip: tip, Box: host } };
+  const css = toCss(host, 'box', N), tcss = toCss(tip, 'tip', N);
+  ok('a held icon\'s glyph opacity overridden by its placer goes on the icon, times the icon\'s own (one on the icon times the glyph\'s); the held sheet\'s icon says the product',
+    /data-off[^{]*> \.ds-tip__info \{[^}]*opacity: 0\.24;/.test(css) && /data-dim[^{]*> \.ds-tip__info \{[^}]*opacity: 0\.18;/.test(css) && !/ds-tip__v \{[^}]*opacity/.test(css) && /\.ds-tip__info \{[^}]*opacity: 0\.4;/.test(tcss) && !/\.ds-tip__v \{[^}]*opacity/.test(tcss), css + tcss);
+}
 { // another library's instance drawn open keeps its fixed size along its parent's flow, as Figma's fixed size does: it holds
   // only placed layers, so CSS's automatic minimum is 0 and it would shrink (a tile's radio icon drawn 4 wide, 2026-11-27)
   const d = (e) => new Map(declarations(e, { root: false, holds: true, row: true }, { token: (t) => t }).decls.map(([p, v]) => [p, v]));
