@@ -2090,7 +2090,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // Figma never gives
   const main = mk('COMPONENT', { name: 'Cell', key: 'k-cell' });
   main.createInstance = () => {
-    const i = mk('INSTANCE', { name: 'Cell', componentProperties: { Size: { type: 'VARIANT', value: 'S', variantOptions: ['S', 'M'] }, 'Show#1:0': { type: 'BOOLEAN', value: false }, 'Label#2:0': { type: 'TEXT', value: perVariant ? 'Hi' : '' }, 'Icon#3:0': { type: 'INSTANCE_SWAP', value: 'n-now' } } });
+    const i = mk('INSTANCE', { name: 'Cell', effectStyleId: '', componentProperties: { Size: { type: 'VARIANT', value: 'S', variantOptions: ['S', 'M'] }, 'Show#1:0': { type: 'BOOLEAN', value: false }, 'Label#2:0': { type: 'TEXT', value: perVariant ? 'Hi' : '' }, 'Icon#3:0': { type: 'INSTANCE_SWAP', value: 'n-now' } } });
     i.setProperties = (p) => { log.push('props'); sets.push(Object.keys(p).map((k) => k.split('#')[0]).join('+')); if (p['Label#2:0'] === 'bad') throw new Error('refused'); if (p['Icon#3:0']) throw new Error('not a preferred instance'); if (perVariant) { for (const [k, v] of Object.entries(p)) i.componentProperties[k].value = v; if (p.Size === 'M') i.componentProperties['Label#2:0'].value = 'Bye'; } };
     i.getMainComponentAsync = async () => main;
     i.findAllWithCriteria = () => (words ? i.children.filter((c) => c.type === 'TEXT' && !(noteHidden && c.name === 'Note')) : [mk('TEXT', { name: 'Words', fontName: { family: slowWords ? 'Slow' : 'Fast', style: 'Regular' } })]);
@@ -2247,6 +2247,14 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…no link of a boxed part\'s prop (its words, its showing) lands on the box', linked !== 'held' && lbox.type === 'FRAME' && !lbox.componentPropertyReferences, { refs: lbox.componentPropertyReferences, missing: linked.missing });
     ok('…a part kept whole under the box is said inside it, never not found again; the instance\'s own opacity is the box\'s',
       linked.missing.includes("Cell's parts (inside a box: not drawn)") && !linked.missing.some((m) => /not found again/.test(m)) && lbox.opacity === 0.5, { missing: linked.missing, opacity: lbox.opacity });
+    // a style queued for the instance (its shadow) is set on the box that took its place, never on the instance removed
+    refuseAppend = true;
+    const styled = [], mkFrame = globalThis.figma.createFrame;
+    globalThis.figma.createFrame = () => { const f = mkFrame(); f.setEffectStyleIdAsync = async (sid) => { styled.push(['FRAME', f.name, sid]); }; return f; };
+    const shadowed = await draw('Hi', { cell: { kind: 'instance', parent: 'root', name: 'Cell', component: 'Cell', key: 'k-cell', shadow: 'Raised', with: {} } }, {}, { effects: { Raised: 'k-raised' } })
+      .finally(() => { refuseAppend = false; globalThis.figma.createFrame = mkFrame; });
+    ok('…a style queued for the instance (its shadow) is set on the box in its place, never on the instance removed',
+      shadowed !== 'held' && JSON.stringify(styled) === '[["FRAME","Cell","S:k-raised"]]', { styled, missing: shadowed.missing });
   } finally { globalThis.setTimeout = quiet; globalThis.figma = saved; }
 }
 { // (2026-12-01) an update in place loads every font its copy needs at once, through the same bound as the drawing,
