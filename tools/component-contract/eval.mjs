@@ -171,7 +171,9 @@ export function mechanisms(by) {
   const finishesSame = (g, key) => Object.keys(g.per).filter((c) => { const hold = by[c].filter((r) => !r.assist); return hold.length && hold.every((r) => mechanismOf(r) === key); }).length;
   return [...out].map(([key, g]) => ({ key, components: g.components.size, finishes: finishes(g), finishesSame: finishesSame(g, key), rows: g.rows, examples: g.examples })).sort((a, b) => b.finishes - a.finishes || b.finishesSame - a.finishesSame || b.components - a.components || b.rows - a.rows || byCodePoint(a.key, b.key));
 }
-/* A measured reading's entries for the ranking: its differing rows, each row left to code as `left to code: <gap>`, and
+/* A measured reading's entries for the ranking: its differing rows, each row left to code as `left to code: <gap>` (one
+   the library's stored file holds as `the library's stored file: <gap>`: it holds out of the same too, so it ranks, labelled
+   as nothing the toolkit can fix), and
    each field guessed from the design as `assisted: <rule>` (an `assist`: it holds a component out of strictly the same,
    not out of the same), as causesOf's strict causes name them. */
 // (and every other thing that holds a component out of the same, one entry each, so `finishes` is exact: combinations
