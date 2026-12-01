@@ -86,6 +86,7 @@ const startOf = (type) => ({
   arcData: { startingAngle: 0, endingAngle: 2 * Math.PI, innerRadius: 0 }, vectorPaths: [], componentProperties: {}, variantProperties: null, description: '', key: '', removed: false,
 });
 /* The properties a write to one sets too, as Figma's shorthands do. */
+const BOUNDS = new Set(['minWidth', 'maxWidth', 'minHeight', 'maxHeight']);
 const ALSO = { strokeWeight: ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'], cornerRadius: ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'] };
 /* The node methods the stand-in does not act out that a drawing may call: each call kept in the shape (`calls`), with its
    arguments, and nothing done. Any other method the stand-in lacks throws, so a new call is met, never passed by. */
@@ -158,6 +159,9 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       if (k === 'counterAxisAlignContent' && v !== vals[k] && vals.layoutWrap !== 'WRAP') throw new Error(`in set_${k}: ${k} cannot change on an auto layout that does not wrap (${type} ${vals.name})`);
       // (a link to a property on a layer inside a slot, figma-fact:slot-sublayer-refuses-links)
       if (k === 'componentPropertyReferences') for (let up = vals.parent; up && up.type !== 'COMPONENT'; up = up.parent) if (up.type === 'SLOT') throw new Error(`in set_${k}: Cannot set component property references on slot sublayer`);
+      // (a minimum or maximum only on an auto layout or its child, figma-fact:min-needs-auto-layout; an instance left out:
+      // its main here is a stub with no layout of its own to tell)
+      if (BOUNDS.has(k) && v != null && type !== 'INSTANCE' && !flows() && !(vals.parent && vals.parent.layoutMode && vals.parent.layoutMode !== 'NONE')) throw new Error(`in set_${k}: Can only set ${k} on auto layout nodes and their children (${type} ${vals.name})`);
       if (!/^layoutSizing(Horizontal|Vertical)$/.test(k)) return;
       if (v === 'FILL' && !(vals.parent && vals.parent.layoutMode && vals.parent.layoutMode !== 'NONE')) throw new Error(`${k} FILL can only be set on children of auto-layout frames (${type} ${vals.name})`);
       if (v === 'HUG' && !(type === 'TEXT' || (vals.layoutMode && vals.layoutMode !== 'NONE'))) throw new Error(`${k} HUG can only be set on auto-layout frames and text nodes (${type} ${vals.name})`);
@@ -204,7 +208,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       appendChildAt(c, i) { impl.insertChild(i, c); },
       remove() { vals.removed = true; detach(proxy); vals.parent = null; },
       resize(w, h) { sized(w, h); }, resizeWithoutConstraints(w, h) { sized(w, h); },
-      setBoundVariable(f, v) { written.add('bound'); vals.boundVariables = { ...vals.boundVariables, [f]: v ? { type: 'VARIABLE_ALIAS', id: v.id } : undefined }; },
+      setBoundVariable(f, v) { if (v) refuse(f, 0); written.add('bound'); vals.boundVariables = { ...vals.boundVariables, [f]: v ? { type: 'VARIABLE_ALIAS', id: v.id } : undefined }; },
       setExplicitVariableModeForCollection(col, mode) { written.add('modes'); data.modes = { ...(data.modes || {}), [typeof col === 'string' ? col : col.name || col.id]: mode }; },
       async setTextStyleIdAsync(id) { write('textStyleId', id); }, async setFillStyleIdAsync(id) { write('fillStyleId', id); }, async setEffectStyleIdAsync(id) { write('effectStyleId', id); },
       async setStrokeStyleIdAsync(id) { write('strokeStyleId', id); },

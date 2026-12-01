@@ -1995,13 +1995,23 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // row): Figma takes a minimum or maximum on an auto layout and on its direct children only (plugin-api.d.ts,
       // DimensionAndPositionMixin.minWidth: "Applicable only to auto-layout frames and their direct children"), so set once it is placed
       // (and kept once it is placed absolutely after, figma-fact:min-kept-when-absolute); an auto layout and an instance set
-      // theirs above. One with neither (a root drawn with no auto layout) cannot hold one, and says so
+      // theirs above. One with neither, below; one that holds layers already, or is no frame, cannot hold one, and says so
       const bounds = ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'].filter((f) => e[f] != null);
       if (bounds.length && !e.layout && n.type !== 'INSTANCE' && 'minWidth' in n) {
         const up = id === 'root' ? null : nodes[e.parent];
         const flowing = (x) => !!x && 'layoutMode' in x && x.layoutMode !== 'NONE';
         if (flowing(up) || flowing(n)) { for (const f of bounds) await num(n, f, e[f]); }
-        else missing.add(`${e.name || id}'s ${bounds.join(', ')} (no auto layout holds it or is its own: Figma sets none there)`);
+        // a frame with neither (a block's root): set while auto layout is on, which Figma keeps once it is off again
+        // (figma-fact:min-needs-auto-layout, figma-fact:min-kept-after-layout-off); only while it holds nothing yet, as
+        // an auto layout turned on moves the layers it holds, and at the size it had
+        else if ('layoutMode' in n && !(n.children || []).length) {
+          const w = n.width, h = n.height;
+          n.layoutMode = 'VERTICAL';
+          for (const f of bounds) await num(n, f, e[f]);
+          n.layoutMode = 'NONE';
+          if (Math.abs(n.width - w) > 0.01 || Math.abs(n.height - h) > 0.01) n.resize(w, h);
+        }
+        else missing.add(`${e.name || id}'s ${bounds.join(', ')} (no auto layout holds it or is its own, nor can be turned on for it: Figma sets none there)`);
       }
       // a size said as intent, set once the part has its parent: fill the parent's flow, hug what it holds, a fixed
       // number, or a token's value, bound

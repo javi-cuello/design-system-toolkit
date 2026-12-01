@@ -52,6 +52,20 @@
       "on": "2026-12-01"
     },
     {
+      "id": "min-needs-auto-layout",
+      "fact": "A minimum or maximum size cannot be set on a frame with no auto layout that no auto layout holds: Figma throws.",
+      "status": "checked",
+      "source": "probe through the bridge: minWidth set on a frame with layoutMode NONE threw \"Can only set minWidth on auto layout nodes and their children\"; no script kept",
+      "on": "2026-12-01"
+    },
+    {
+      "id": "min-kept-after-layout-off",
+      "fact": "A minimum size set on a frame while its auto layout is on stays once its auto layout is turned off.",
+      "status": "checked",
+      "source": "probe through the bridge: a frame set to layoutMode VERTICAL, minWidth 50 set, then layoutMode NONE, reads minWidth 50; no script kept. A variable bound to it, rather than a number, was not probed",
+      "on": "2026-12-01"
+    },
+    {
       "id": "hidden-children-keep-size",
       "fact": "An auto-layout frame that hugs its contents keeps its size when every child it holds is hidden.",
       "status": "believed",

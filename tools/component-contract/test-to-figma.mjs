@@ -2538,6 +2538,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const mixed = { ...slot(false), props: { status: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Status' } }, hugHeld: { 'slot.height': [{ status: 'a' }] } };
   const m = await drawn(mixed), at = (v) => Object.entries(m.shape).find(([k]) => k.endsWith(`Status=${v}/Slot`))[1];
   ok('…at the combinations derive says it hugs at, fixed at the rest', at('A').layoutSizingVertical === 'HUG' && at('A').layoutSizingHorizontal === 'FIXED' && at('B').layoutSizingVertical === 'FIXED', JSON.stringify(Object.keys(m.shape)));
+  // (2026-12-01: a box with a minimum width and no auto layout, its own or its parent's, was said and drawn without it;
+  // Figma refuses one there but keeps one set while auto layout is on once it is off, figma-fact:min-kept-after-layout-off)
+  { const block = { contract: 1, component: 'Block', props: {}, anatomy: { root: { kind: 'container', width: 160, height: 40, minWidth: 160 },
+      box: { kind: 'container', parent: 'root', order: 0, width: 80, height: 20, minWidth: 64, absolute: { x: 10, y: 10 } },
+      'box/dot': { kind: 'graphic', parent: 'box', order: 0, shape: 'rectangle', width: 4, height: 4, absolute: { x: 3, y: 5 } } }, variants: [] };
+    const r = await drawn(block), root = Object.entries(r.shape).find(([k]) => !k.includes('/'))[1], box = r.at('Box'), dot = r.at('Dot');
+    ok('a box with a minimum and no auto layout holds it, its auto layout off again, its size and its layers\' points as drawn, nothing said',
+      root.minWidth === 160 && root.layoutMode === 'NONE' && root.width === 160 && root.height === 40 && box.minWidth === 64 && box.layoutMode === 'NONE' && box.width === 80 && box.height === 20
+      && dot.x === 3 && dot.y === 5 && !r.missing.some((x) => /minWidth/.test(x)), JSON.stringify([root, box, dot, r.missing])); }
   // (2026-12-01: a deprecated text style another library lent withheld its font, a symbol, and its text was drawn
   // unstyled in the font a new text is made in, nothing said of why)
   { const lent = { contract: 1, component: 'Note', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }, label: { kind: 'text', parent: 'root', order: 0, typography: 'Old/Body', content: 'Hi' } }, variants: [] };
@@ -2605,13 +2614,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const blank = await drawn({ contract: 1, component: 'Tag', props: { labelText: { type: 'string', figma: 'Label text', default: '' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', order: 0, content: '{labelText}' } }, variants: [] });
   ok('…a prop whose default is empty draws its text empty, never its name', blank.at('Label').characters === '', JSON.stringify(blank.at('Label')));
   // (2026-11-30: a minimum on a layer with no auto layout of its own, in one that has one, was never drawn: an image
-  // tile at least 128 wide in a wrapping row; a root with no auto layout cannot hold one, and says so)
+  // tile at least 128 wide in a wrapping row; a root with no auto layout holds one too, set with its auto layout on)
   const tiles = await drawn({ contract: 1, component: 'Grid', props: {},
     anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4, wrap: true }, width: 400, height: 'hug' },
       tile: { kind: 'container', parent: 'root', order: 0, width: 'fill', height: 176, minWidth: 128, maxWidth: 370 } }, variants: [] });
   const bare = await drawn({ contract: 1, component: 'Block', props: {}, anatomy: { root: { kind: 'container', width: 96, height: 96, minWidth: 96 } }, variants: [] });
-  ok('a minimum and maximum on a layer an auto layout holds are drawn; a root with no auto layout says it cannot hold one',
-    tiles.at('Tile').minWidth === 128 && tiles.at('Tile').maxWidth === 370 && !tiles.missing.length && bare.missing.some((m) => /minWidth \(no auto layout holds it/.test(m)), JSON.stringify([tiles.at('Tile'), tiles.missing, bare.missing]));
+  ok('a minimum and maximum on a layer an auto layout holds are drawn; a root with no auto layout holds one too',
+    tiles.at('Tile').minWidth === 128 && tiles.at('Tile').maxWidth === 370 && !tiles.missing.length && !bare.missing.length && bare.shape.Block.minWidth === 96, JSON.stringify([tiles.at('Tile'), tiles.missing, bare.missing]));
   // (2026-12-01: a placed instance's props set to the values they had marked it overridden, so the walk recorded its
   // layers on the drawn side alone and they could not be compared: only a prop that differs is set)
   const known = { 'k-cell': { name: 'Cell', props: { 'Show#1:0': { type: 'BOOLEAN', defaultValue: true }, 'Label#2:0': { type: 'TEXT', defaultValue: 'Hi' } } } };
