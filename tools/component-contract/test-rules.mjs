@@ -2,7 +2,7 @@
 // tools/component-contract/rules.mjs: the translation table, each row read both ways.
 import assert from 'node:assert/strict';
 import { declarations } from './css.mjs';
-import { alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, ALIGN_ROWS, smoothingToCss, smoothingFromCss, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead } from './rules.mjs';
+import { alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, ALIGN_ROWS, smoothingToCss, smoothingFromCss, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, rawColour } from './rules.mjs';
 import { tokenNames } from './to-code.mjs';
 
 let n = 0;
@@ -205,4 +205,9 @@ ok('a number read to two decimals is the same within half the last digit, at the
   ok('…and read back from Chrome\'s computed radial to the transform whose ellipse it is, the middle left out too',
     back.type === 'GRADIENT_RADIAL' && JSON.stringify(radialOf(back.transform)) === JSON.stringify({ x: 30, y: 70.25, rx: 37.5, ry: 20 })
     && JSON.stringify(radialOf(mid.transform)) === JSON.stringify({ x: 50, y: 50, rx: 50, ry: 50 }) && mid.stops[1].color === 'rgba(0, 0, 255, 0.5)', JSON.stringify([back, mid])); }
+// a literal colour in any of CSS's forms is a literal, never a token's name (review round 2, 2026-12-01): hex, the rgb and
+// hsl functions, hwb, lab, lch, oklab, oklch, color(), and a named colour as CSS spells it; a token's path never
+ok('a literal colour is recognised in every CSS form; a token name is not',
+  ['#f00', 'rgb(1 2 3)', 'rgba(1, 2, 3, 0.5)', 'hsl(0 100% 50%)', 'hwb(0 0% 0%)', 'lab(50% 40 59)', 'lch(52% 72 50)', 'oklab(0.6 0.2 0.1)', 'oklch(0.63 0.26 29)', 'color(display-p3 1 0 0)', 'red', 'rebeccapurple', 'transparent'].every(rawColour)
+  && !['Icon/strong', 'Colour/Icon/Neutral/inverse', 'brand', 'Red', ''].some(rawColour));
 console.log(`${n}/${n} passed`);

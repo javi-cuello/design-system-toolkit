@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, entryOf, selectorOf } from './to-code.mjs';
+import { heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, entryOf, selectorOf } from './to-code.mjs';
 import { declarations } from './css.mjs';
+import { openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
 import { fillCss, fillsFromCss, smoothingToCss } from './rules.mjs';
@@ -1416,6 +1417,35 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const css = toCss(host, 'box', N), tcss = toCss(tip, 'tip', N);
   ok('a held icon\'s glyph opacity overridden by its placer goes on the icon, times the icon\'s own (one on the icon times the glyph\'s); the held sheet\'s icon says the product',
     /data-off[^{]*> \.ds-tip__info \{[^}]*opacity: 0\.24;/.test(css) && /data-dim[^{]*> \.ds-tip__info \{[^}]*opacity: 0\.18;/.test(css) && !/ds-tip__v \{[^}]*opacity/.test(css) && /\.ds-tip__info \{[^}]*opacity: 0\.4;/.test(tcss) && !/\.ds-tip__v \{[^}]*opacity/.test(tcss), css + tcss);
+}
+{ // one answer for both sheets (review round 2, 2026-12-01): a glyph's opacity moves onto its icon only where every opacity
+  // involved (the icon's, the glyph's, an override's) is a number; else it stays where it is on both, and the sheet says so
+  const box = { width: 14, height: 14, absolute: { x: 1, y: 1 }, constraints: { horizontal: 'scale', vertical: 'scale' } };
+  const STAYS = /a glyph's opacity stays on the glyph: a project's svg won't render it on [^;.]*v/;
+  const pair = (iconOp, set) => {
+    const tip = { component: 'Tip', folder: 'tip', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, info: { kind: 'instance', parent: 'root', component: 'Info', width: 16, height: 16, opacity: iconOp }, 'info/v': { kind: 'graphic', parent: 'info', background: 'Icon/soft', opacity: 0.5, ...box } }, variants: [] };
+    const host = { component: 'Box', folder: 'box', props: { off: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tip: { kind: 'instance', parent: 'root', component: 'Tip' }, 'tip/info': { kind: 'instance', parent: 'tip', component: 'Info', width: 16, height: 16, opacity: iconOp }, 'tip/info/v': { kind: 'graphic', parent: 'tip/info', background: 'Icon/soft', opacity: 0.5, ...box } },
+      variants: [{ when: { off: true }, set }] };
+    const N = { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tip: tip, Box: host } };
+    const M = heldOf(N.library), opened = (x) => openForeign(x, N.library);
+    ok(`…the sheets rebuild every declaration (${JSON.stringify(set)})`, selfCheck(opened(tip), undefined, M).length === 0 && selfCheck(opened(host), undefined, M).length === 0, JSON.stringify([selfCheck(opened(tip), undefined, M), selfCheck(opened(host), undefined, M)]));
+    return { tip: toCss(tip, 'tip', N), box: toCss(host, 'box', N) };
+  };
+  const off = (css, sel) => (css.split(`:where([data-off]:not([data-off="false"])) > .ds-box__tip > ${sel} {`)[1] || '').split('}')[0];
+  const own = (css, sel) => (css.split(`.ds-tip > ${sel} {`)[1] || '').split('}')[0];
+  // (1) a token on the held icon, a number override on the glyph: nothing moves on either sheet; both say so
+  const p1 = pair('Opacity/80', { 'tip/info/v.opacity': 0.3 });
+  ok('a held icon whose opacity is a token keeps its glyph\'s opacity on the glyph, on its own sheet and its placer\'s, and both say so',
+    /opacity: var\(--opacity-80\)/.test(own(p1.tip, '.ds-tip__info')) && /opacity: 0\.5/.test(own(p1.tip, '.ds-tip__info > .ds-tip__v')) && /opacity: 0\.3/.test(off(p1.box, '.ds-tip__info > .ds-tip__v')) && !/opacity/.test(off(p1.box, '.ds-tip__info')) && STAYS.test(p1.tip) && STAYS.test(p1.box), p1.tip + p1.box);
+  // (2) the same, the icon overridden with a number too: still nothing moves (the held sheet's glyph keeps its own)
+  const p2 = pair('Opacity/80', { 'tip/info/v.opacity': 0.3, 'tip/info.opacity': 0.6 });
+  ok('…and with the icon overridden by a number: the icon 0.6, the glyph 0.3, each where it is, said',
+    /opacity: 0\.6;/.test(off(p2.box, '.ds-tip__info')) && /opacity: 0\.3;/.test(off(p2.box, '.ds-tip__info > .ds-tip__v')) && STAYS.test(p2.box), p2.box);
+  // (3) a number on the held icon (its sheet moved the glyph's), a token override on the glyph: the icon back to its own
+  // number, the token on the glyph, said
+  const p3 = pair(0.8, { 'tip/info/v.opacity': 'Opacity/30' });
+  ok('…a number on the held icon, a token override on its glyph: the icon its own 0.8, the token on the glyph, said',
+    /opacity: 0\.4;/.test(own(p3.tip, '.ds-tip__info')) && !/opacity/.test(own(p3.tip, '.ds-tip__info > .ds-tip__v')) && /opacity: 0\.8;/.test(off(p3.box, '.ds-tip__info')) && /opacity: var\(--opacity-30\)/.test(off(p3.box, '.ds-tip__info > .ds-tip__v')) && STAYS.test(p3.box), p3.tip + p3.box);
 }
 { // another library's instance drawn open keeps its fixed size along its parent's flow, as Figma's fixed size does: it holds
   // only placed layers, so CSS's automatic minimum is 0 and it would shrink (a tile's radio icon drawn 4 wide, 2026-11-27)

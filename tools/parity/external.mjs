@@ -1112,20 +1112,23 @@ export function varChain(levels, property, { leading = false, value } = {}) {
   // var(--focus-colour))`, a focus ring a host may restyle), so the vars that fallback writes are followed instead
   // (`leading`: only a value that is a var() from its start, and that var alone, as a whole effect token is written:
   // a box-shadow's colour var inside a layer is not the effect the code wrote)
-  const walk = (v, depth) => {
+  // (`L`: the levels a value is resolved from, the element's and up: an ancestor's value, where it is set, from that
+  // ancestor up, as a var() in it is substituted there and inherited as it came out)
+  const walk = (v, depth, L = levels) => {
     if (!v || depth > 8) return;
     if (leading && !/^\s*var\(/.test(v)) return;
     // (currentColor is the color the element takes: its own, else what it inherits, a color that is currentColor or
-    // inherit itself passing to the next level up; followed there, as a glyph painted currentColor in its icon's colour)
-    if (/\bcurrentcolor\b/i.test(v)) { for (const styles of levels) { const c = winning(styles, 'color', { raw: true }); if (c != null && !/^\s*(currentcolor|inherit)\s*$/i.test(c)) { walk(c, depth + 1); break; } } }
+    // inherit itself (unset, revert and revert-layer alike, as color inherits) passing to the next level up; followed
+    // from the level that sets it, as a glyph painted currentColor in its icon's colour)
+    if (/\bcurrentcolor\b/i.test(v)) { for (let i = 0; i < L.length; i++) { const c = winning(L[i], 'color', { raw: true }); if (c != null && !/^\s*(currentcolor|inherit|unset|revert|revert-layer)\s*$/i.test(c)) { walk(c, depth + 1, L.slice(i)); break; } } }
     for (let at = v.indexOf('var('); at >= 0; ) {
       let d = 0, end = at + 3;
       for (; end < v.length; end++) { if (v[end] === '(') d++; else if (v[end] === ')' && --d === 0) break; }
       const inner = v.slice(at + 4, end), m = /^\s*(--[\w-]+)\s*(?:,([\s\S]*))?$/.exec(inner);
       if (m && !names.includes(m[1])) {
         names.push(m[1]);
-        const set = firstSet(levels, m[1]);
-        if (set != null) walk(set, depth + 1); else if (!leading) walk(m[2], depth + 1);
+        const i = L.findIndex((styles) => winning(styles, m[1], { raw: true }) != null);
+        if (i >= 0) walk(winning(L[i], m[1], { raw: true }), depth + 1, L.slice(i)); else if (!leading) walk(m[2], depth + 1, L);
       }
       at = leading ? -1 : v.indexOf('var(', end);
     }

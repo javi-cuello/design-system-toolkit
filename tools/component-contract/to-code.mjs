@@ -1175,6 +1175,12 @@ const openGlyph = (A, id) => {
   return !!e && e.kind === 'graphic' && !!P && P.foreign === true && glyphOnly(e) && Object.values(A).filter((x) => x && x.parent === e.parent).length === 1
     && (typeof e.background === 'string' || (e.background == null && e.fillStyle == null));
 };
+/* Whether such a glyph's opacity moves onto its icon, times the icon's (rules.mjs heldOpacity): only where every opacity
+   involved, the icon's, the glyph's and any override's, is a number or none, as a product of a token cannot be said. One
+   answer the icon's own sheet and a component placing it both take, so the two never disagree on where it is; where it
+   does not move it stays on the glyph on both, said (GLYPH_OPACITY_STAYS) once per sheet. */
+const glyphOpacityMoves = (...ops) => ops.every((o) => o == null || typeof o === 'number');
+const GLYPH_OPACITY_STAYS = "a glyph's opacity stays on the glyph: a project's svg won't render it";
 export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   mains ||= NO_MAINS;
   // (`known`: the anatomies already drawn there and at the defaults, as drawnOnce keeps them; only read here)
@@ -1183,7 +1189,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   const KIDS = new Map();
   for (const x of Object.values(a)) if (x) { if (!KIDS.has(x.parent)) KIDS.set(x.parent, []); KIDS.get(x.parent).push(x); }
   const kidsOf = (pid) => KIDS.get(pid) || [];
-  const out = {}, extra = [], ringNotes = {}, glyphUp = [];
+  const out = {}, extra = [], ringNotes = {}, glyphUp = [], glyphPairs = new Map();
   // the component at its defaults: what the base rule writes, which every other combination inherits
   const B = known.B || expand(c, variantDefaults(c));
   // every layer any combination records, as chain names it (the base's, and what variants add)
@@ -1287,12 +1293,12 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // overridden on the icon itself is said times its glyph's: the icon's element carries both)
       const OA = mains.library && openForeign(m, mains.library).anatomy, mk = OA && placedOf(a, host, placedAs(a, host, m, mains).M)[rel];
       const og = !!OA && openGlyph(OA, mk), gk = OA && !og && OA[mk] && OA[mk].foreign === true && Object.keys(OA).find((k) => OA[k] && OA[k].parent === mk && openGlyph(OA, k));
-      const num = (x) => (typeof x === 'number' ? x : undefined), times = (v, k) => (v === 'unset' || k === undefined || !Number.isFinite(+v) ? v : String(+(+v * k).toFixed(3)));
-      const iconOp = og ? num((a[e.parent] || {}).opacity) ?? num((OA[OA[mk].parent] || {}).opacity) : undefined;
-      const glyphOp = gk ? num((a[`${id}/${gk.slice(mk.length + 1)}`] || {}).opacity) ?? num(OA[gk].opacity) : undefined;
-      const up = og ? decls.filter(([p]) => p === 'background' || p === 'opacity') : [];
-      if (up.length) glyphUp.push([e.parent, up.map(([p, v, note, given]) => (p === 'opacity' ? ['opacity', times(v, iconOp), note, given] : ['color', v === 'none' ? 'transparent' : v, note, given]))]);
-      const rest = (up.length ? decls.filter(([p]) => p !== 'background' && p !== 'opacity') : decls).map(([p, v, note, given]) => (gk && p === 'opacity' ? [p, times(v, glyphOp), note, given] : [p, v, note, given]));
+      // (the pair, icon and glyph, settled once both are met, after this loop: glyphPairs)
+      if (og) glyphPairs.set(e.parent, { glyph: id, icon: OA[OA[mk].parent], own: OA[mk] });
+      else if (gk) glyphPairs.set(id, { glyph: `${id}/${gk.slice(mk.length + 1)}`, icon: OA[mk], own: OA[gk] });
+      const up = og ? decls.filter(([p]) => p === 'background') : [];
+      if (up.length) glyphUp.push([e.parent, up.map(([, v, note, given]) => ['color', v === 'none' ? 'transparent' : v, note, given])]);
+      const rest = up.length ? decls.filter(([p]) => p !== 'background') : decls;
       if (rest.length) out[id] = { decls: new Map(rest.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: [] };
       continue;
     }
@@ -1441,7 +1447,8 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (!slotted && openGlyph(a, id)) {
       // (and its opacity, times the icon's own, as a closed icon's (rules.mjs heldOpacity), off the glyph; never over an
       // icon whose own opacity is a token, which a product cannot say)
-      const op = parent.opacity == null || typeof parent.opacity === 'number' ? heldOpacity(parent, e) : undefined, note = (out[id].decls.get('opacity') || {}).note;
+      const op = e.opacity != null && glyphOpacityMoves(parent.opacity, e.opacity) ? heldOpacity(parent, e) : undefined, note = (out[id].decls.get('opacity') || {}).note;
+      if (e.opacity != null && op === undefined) out[id].unread.push(GLYPH_OPACITY_STAYS);
       extra.push([e.parent, [['color', e.background == null ? 'transparent' : glyphCss(e.background, e.collections)], ...(op !== undefined ? [['opacity', String(op), note]] : [])]]);
       out[id].decls.set('background', { v: 'currentColor' });
       if (op !== undefined) out[id].decls.delete('opacity');
@@ -1512,6 +1519,31 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   // copies of one part and a slot's children share one rule, so one pull back cannot be said for all but the first
   for (const id of pulling) if (out[id] && pulls(a[id]) && Object.keys(a).some((k) => a[k].parent === id && (copyOf(c, k) || a[id].kind === 'slot'))) out[id].unread.push('layout.gap below 0 between copies of one part or a slot\'s children (each pulls back on its own rule; theirs is shared)');
   for (const [id, decls] of extra) if (out[id]) for (const [p, v, note, knob] of decls) out[id].decls.set(p, { v, note, knob });
+  // an opened icon's glyph inside a held component, as its placer overrides the opacity of either: where the held
+  // component's own sheet moved the glyph's opacity onto the icon (glyphOpacityMoves of its own), the placer says the
+  // product on the icon where every opacity here is a number, else the icon's and the glyph's each where it is; where
+  // that sheet moved nothing, nothing moves here either. Read from what is written (`unset`, back to none; a number; else
+  // a token's value)
+  for (const [iconId, { glyph, icon, own }] of glyphPairs) {
+    const iD = out[iconId] && out[iconId].decls.get('opacity'), gD = out[glyph] && out[glyph].decls.get('opacity');
+    if (!iD && !gD) continue;
+    const now = (d, mine) => (!d ? mine : d.v === 'unset' ? undefined : Number.isFinite(+d.v) ? +d.v : d.v);
+    const io = (icon || {}).opacity, go = (own || {}).opacity, iN = now(iD, io), gN = now(gD, go);
+    const at = (pid) => (out[pid] ||= { decls: new Map(), unread: [] });
+    if (go != null && glyphOpacityMoves(io, go)) {
+      if (glyphOpacityMoves(iN, gN)) {
+        const v = iN == null && gN == null ? 'unset' : String(+((iN ?? 1) * (gN ?? 1)).toFixed(3));
+        at(iconId).decls.set('opacity', { v, note: (iD || gD).note });
+        if (gD) out[glyph].decls.delete('opacity');
+        continue;
+      }
+      // (a token among them: the held sheet's icon carries the product, so the icon is set back to its own and the glyph
+      // says its own beside it)
+      if (!iD) at(iconId).decls.set('opacity', { v: io == null ? 'unset' : String(io) });
+      if (!gD) at(glyph).decls.set('opacity', { v: String(go) });
+    }
+    if (gN != null) at(glyph).unread.push(GLYPH_OPACITY_STAYS);
+  }
   for (const [id, decls] of glyphUp) { out[id] ||= { decls: new Map(), unread: [] }; for (const [p, v, note, given] of decls) out[id].decls.set(p, { v, note, ...(given && { given: true }) }); }
   // an icon inside a placed component this library holds draws its glyph in the colour that component gives it, or in
   // the one this component recolours it to there: the recolour is written (a rule of its own where nothing else differs),

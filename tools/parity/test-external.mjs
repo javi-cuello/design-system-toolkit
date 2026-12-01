@@ -233,6 +233,11 @@ ok('a value that is currentColor is followed to the color the element takes, its
   varChain([[D('background-color', 'currentcolor')], [D('color', 'var(--icon-strong)')], [D('color', 'var(--text)')]], 'background-color').join() === '--icon-strong'
   && varChain([[D('background-color', 'currentColor'), D('color', 'currentcolor')], [D('color', 'var(--icon-strong)')]], 'background-color').join() === '--icon-strong'
   && varChain([[D('background-color', 'currentColor')], [D('color', '#f00')]], 'background-color').length === 0);
+// (review round 2: an ancestor's color is resolved where it is set, so a var the element redefines is not the one it
+// names; `unset`, `revert` and `revert-layer` on color pass to the next level up, as inherit does)
+ok('an ancestor\'s color is followed from that ancestor, past a var the element redefines; unset and revert pass up as inherit',
+  varChain([[D('background-color', 'currentColor'), D('--icon', 'var(--wrong)')], [D('color', 'var(--icon)'), D('--icon', 'var(--right)')]], 'background-color').join() === '--icon,--right'
+  && ['unset', 'revert', 'revert-layer'].every((k) => varChain([[D('background-color', 'currentColor'), D('color', k)], [D('color', 'var(--up)')]], 'background-color').join() === '--up'));
 ok('a value given (one side of a shorthand) is followed as a property\'s is: through the vars it names, a set one\'s fallback never listed',
   varChain([[D('--btn-pad-y', 'var(--space-2)')], [D('--space-2', '8px')]], null, { value: 'var(--btn-pad-y)' }).join() === '--btn-pad-y,--space-2'
   && varChain([[D('--pad', '8px')]], null, { value: 'var(--pad, var(--space-4))' }).join() === '--pad'
