@@ -1885,6 +1885,22 @@ test("a components folder whose library's settings no context document gives tak
   } finally { console.warn = was; fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test("derive's options carry the walk's release on both paths: a routed store's file by its key, a store no project registers its oldest", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'release-')), home = path.join(root, 'p'), comps = path.join(home, 'snapshot', 'components');
+  fs.mkdirSync(comps, { recursive: true });
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), '# x\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'A', roles: ['components'] }] } }) + '\n```\n');
+  fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { chip: { file: 'A' } } }));
+  fs.writeFileSync(path.join(home, 'snapshot', 'tokens.json'), JSON.stringify({ _meta: { sources: { A: { plugin: '0.107.0' } } } }));
+  const loose = path.join(root, 'loose', 'components');
+  fs.mkdirSync(loose, { recursive: true });
+  fs.writeFileSync(path.join(root, 'loose', 'tokens.json'), JSON.stringify({ _meta: { sources: { A: { plugin: '0.107.0' }, B: { plugin: '0.103.2' } } } }));
+  const was = console.warn; console.warn = () => {};
+  try {
+    assert.equal(contract.deriveOptionsFor(comps, root)('chip').libraryRelease, '0.107.0', 'a routed store: its file\'s release');
+    assert.equal(contract.deriveOptionsFor(loose, root)('any').libraryRelease, '0.103.2', 'a store no project registers: its oldest');
+  } finally { console.warn = was; fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test("each contract the loader reads carries its own library's settings: a copy spread from it keeps them, two projects' folders of one name each their own, and JSON shows none", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'carried-')), was = process.env.TOOLKIT_PROJECTS_ROOT;
   const home = (label, key, stateAxis) => {

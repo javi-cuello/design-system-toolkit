@@ -493,3 +493,15 @@ test('a walk release\'s arrivals: an exposing instance\'s layers (0.106.0), stro
   assert.ok(!quiet(of('0.104.0', [frame()]), of('0.104.0', [frame({ strokesInLayout: true })])), 'between two 0.104.0 snapshots it is one');
   assert.ok(!quiet(of('0.103.0', [{ ...line, strokesInLayout: false }]), of('0.104.0', [line])), 'on a stroked node it was always recorded, so a change there is said');
 });
+
+// 2026-12-01 (review): a delivery derives its contracts under its own walk's release, read off the tokens it leaves,
+// never the release stored before it: a 0.107.0 delivery over a 0.103.2 store says an unstroked auto layout's false
+test('a delivery derives under the release of its own walk, not the store\'s before it', () => {
+  const P = store.paths(fs.mkdtempSync(path.join(os.tmpdir(), 'release-')));
+  const lib = (plugin) => ({ tokens: { ...TOKENS, _meta: { file: 'UI A', fileId: 'A', snapshot: '2026-12-01', plugin }, collections: {} }, components: [{ name: 'Rule', id: '1:1', page: 'A', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', layout: 'VERTICAL', w: 40, h: 1, children: [{ name: 'Line', type: 'LINE', w: 40, h: 0, x: 0, y: 0, strokes: ['Border'], strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }] }] }], icons: [], iconSets: [] });
+  const contractOf = () => JSON.parse(fs.readFileSync(path.join(P.components, 'rule', 'contract.json'), 'utf8'));
+  store.writeLibrary(lib('0.103.2'), P, { ids: ['A'] });
+  assert.strictEqual(contractOf().anatomy.root.strokesInLayout, undefined, 'a 0.103.2 walk says nothing');
+  store.writeLibrary(lib('0.107.0'), P, { ids: ['A'] });
+  assert.strictEqual(contractOf().anatomy.root.strokesInLayout, false, 'a 0.107.0 delivery over it says false');
+});

@@ -1260,6 +1260,8 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   const tokens = mergeTokens(tokensBefore, p.tokens, { iconSets: p.iconSets || [...new Set(p.icons.map((i) => i.name))], iconPage: p.iconPage || null, iconGroups: p.iconGroups || null, iconDescriptions: p.iconDescriptions || null, icons: p.icons, ref: fileRef, ids: [...thisFile], orphan });
   const axes = require('../tokens/modes.cjs').axesOfTokens(tokens);
   if (axes.length) deriveWith = { ...deriveWith, modeAxes: axes };
+  // (and the release of the walk that took this delivery, by which derive says what it recorded, as deriveOptions gives it)
+  { const release = require('./spec.cjs').releaseOf(tokens, fileRef); if (release) deriveWith = { ...deriveWith, libraryRelease: release }; }
   // (and the names the token build writes per collection, from the DTCG files stored beside the tokens, as
   // deriveOptionsFor gives write.cjs and check-specs them: every path derives under the same build; projects.cjs prefixedOf)
   const { prefixedOf, dtcgOf } = require('./projects.cjs'), prefixed = prefixedOf(dtcgOf(P));

@@ -1731,8 +1731,18 @@ ok('combinations too many to list are said to be unlisted, never left to read as
 // line); on a stroked one it stays the border's
 {
   const d = derive({ name: 'Rule', props: {}, variants: [{ name: 'Rule', type: 'COMPONENT', layout: 'VERTICAL', strokesInLayout: true, w: 320, h: 1, children: [
-    { name: 'Line', type: 'LINE', w: 320, h: 0, x: 0, y: 1, strokes: ['C/line'], strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }] }] }).anatomy;
+    { name: 'Line', type: 'LINE', w: 320, h: 0, x: 0, y: 1, strokes: ['C/line'], strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }] }] }, [], { libraryRelease: '0.104.0' }).anatomy;
   ok('a frame with no stroke that includes strokes in its layout says so on its part, apart from any border', d.root.strokesInLayout === true && d.root.border === undefined && d.line.strokesInLayout === undefined);
+  const older = derive({ name: 'Rule', props: {}, variants: [{ name: 'Rule', type: 'COMPONENT', layout: 'VERTICAL', strokesInLayout: true, w: 320, h: 1, children: [] }] }, [], { libraryRelease: '0.103.2' }).anatomy;
+  ok('under a release before 0.104.0 neither true nor false is said: a newer walk of a drawing held to that library says nothing its walk could not', older.root.strokesInLayout === undefined);
+}
+// one that leaves strokes out says so only where the walk that took it records the setting (snapshot 0.104.0 on, the
+// library's release): an older walk recorded nothing on a frame with no stroke, so its false is not known
+{
+  const spec = { name: 'Rule', props: {}, variants: [{ name: 'Rule', type: 'COMPONENT', layout: 'VERTICAL', w: 320, h: 1, children: [
+    { name: 'Line', type: 'LINE', w: 320, h: 0, x: 0, y: 0, strokes: ['C/line'], strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }] }] };
+  const now = derive(spec, [], { libraryRelease: '0.107.0' }).anatomy, old = derive(spec, [], { libraryRelease: '0.103.2' }).anatomy, none = derive(spec).anatomy;
+  ok('a frame that leaves strokes out of its layout says false where the walk records it (0.104.0 on), nothing before or with no release known', now.root.strokesInLayout === false && now.line.strokesInLayout === undefined && old.root.strokesInLayout === undefined && none.root.strokesInLayout === undefined, JSON.stringify([now.root, old.root]));
 }
 // a slot's preferred values carry the type the walk recorded for each (snapshot 0.105.0), by key, so a drawing writes it
 // without importing; a key with none recorded has none

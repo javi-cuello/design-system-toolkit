@@ -142,3 +142,13 @@ test('a bound name\'s collection (plugin 0.96.0, collections) is kept through co
   assert.deepStrictEqual(compact(spec).variants[0].delta, { collections: { 'pill-fill': 'Shades 3' } });
   roundTrip(spec);
 });
+
+test('a store\'s walk release: a file\'s own by its key, else the oldest any file was walked at (none where one records none)', () => {
+  const { releaseOf, oldestRelease } = require('./spec.cjs');
+  const one = { _meta: { sources: { A: { plugin: '0.107.0' } } } }, two = { _meta: { sources: { A: { plugin: '0.107.0' }, B: { plugin: '0.103.2' } } } };
+  assert.strictEqual(releaseOf(one, 'A'), '0.107.0');
+  assert.strictEqual(releaseOf(one), null);
+  assert.strictEqual(oldestRelease(one), '0.107.0');
+  assert.strictEqual(oldestRelease(two), '0.103.2');
+  assert.strictEqual(oldestRelease({ _meta: { sources: { A: { plugin: '0.107.0' }, B: {} } } }), null);
+});

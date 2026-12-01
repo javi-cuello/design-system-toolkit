@@ -1518,6 +1518,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('a path\'s vertex radii are path-radius where the reading drew none; strokes taking room on a borderless part are their own gap',
     g('tip.vertexRadii', { library: radii, drawn: null }) === 'path-radius' && g('tip.vertexRadii', { library: radii, drawn: [[7.5, 0, 4]] }) === null && g('root.vertexRadii', { library: radii, drawn: null }) === null
     && room('bar.strokesInLayout', { library: true, drawn: null }) && gapOf({ ...c, anatomy: { ...c.anatomy, bar } })('bar.strokesInLayout', { library: true, drawn: null }) === 'stroke-room'
+    && gapOf({ ...c, anatomy: { ...c.anatomy, bar: { ...bar, strokesInLayout: false } } })('bar.strokesInLayout', { library: false, drawn: null }) === 'stroke-room'
     && !room('bar.strokesInLayout', { library: true, drawn: false }) && framed('bar.strokesInLayout', { library: true, drawn: null }) === null && restyled('bar.strokesInLayout', { library: true, drawn: null }) === null);
   // the gaps that hang on what the snapshot recorded, held to it: tokens as the snapshot's tokens.json holds them
   const tokens = (second) => ({ collections: {

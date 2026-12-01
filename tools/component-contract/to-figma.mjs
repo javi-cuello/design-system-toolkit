@@ -2012,8 +2012,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           if ('strokeTopWeight' in n) { n.strokeWeight = 1; for (const [i, f] of ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].entries()) await num(n, f, side(i)); } else { const one = [0, 1, 2, 3].map(side).find((w) => w !== 0 && w != null); await num(n, 'strokeWeight', one ?? side(0)); }
         }
         // (strokes taking room on a part with no stroke of its own: its auto layout's setting, which lays its stroked
-        // children out by it)
-        if (e.strokesInLayout && !e.border && 'layoutMode' in n && n.layoutMode !== 'NONE') n.strokesIncludedInLayout = true;
+        // children out by it; set either way the contract says it, a frame made here taking room by default where the
+        // library's does not: 2026-12-01, 27 components drawn taking room once the walk recorded it. A contract from a
+        // walk before 0.104.0 says nothing (derive's recordsRoom), and the drawing keeps Figma's default: what the
+        // library holds there is not known, and an update in place must not write a guess onto it)
+        if (!e.border && 'layoutMode' in n && n.layoutMode !== 'NONE' && typeof e.strokesInLayout === 'boolean') n.strokesIncludedInLayout = e.strokesInLayout;
         if (e.smoothing && n.type !== 'LINE' && 'cornerSmoothing' in n) n.cornerSmoothing = e.smoothing;
         // Figma's frames clip by default; the contract says which do
         if (n.type !== 'LINE' && 'clipsContent' in n) n.clipsContent = e.overflow === 'hidden';

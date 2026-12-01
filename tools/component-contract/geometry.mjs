@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 import { near } from '../parity/schema.mjs';
 
 const req = createRequire(import.meta.url);
-const { resolve, layerPaths, boxOnly, variantKey, pairVariants, versionLess } = req('../snapshot/spec.cjs');
+const { resolve, layerPaths, boxOnly, variantKey, pairVariants, versionLess, releaseOf, oldestRelease } = req('../snapshot/spec.cjs');
 const { knownFor } = req('../snapshot/store.cjs');
 
 /* The walk keeps two decimals (code.js round()): one value read twice can land a step apart across a rounding edge. */
@@ -173,12 +173,8 @@ export function relaid(m, w, h, pad = m.pad) {
    snapshot's. */
 /* The oldest release that walked any file of the store (a main may be in any of them), as mainsIn's `release`; null
    where one says none. */
-export const oldestRelease = (tokens) => {
-  const m = (tokens && tokens._meta) || {}, all = [m.plugin, ...Object.values(m.sources || {}).map((x) => x && x.plugin)];
-  if (all.slice(1).some((r) => !r) || (!m.sources && !m.plugin)) return null;
-  return all.filter(Boolean).reduce((a, b) => (versionLess(b, a) ? b : a), all.filter(Boolean)[0] || null);
-};
-export const releaseOf = (tokens, file = null) => { const m = (tokens && tokens._meta) || {}; const own = file && m.sources && m.sources[file]; return (own ? own.plugin : m.plugin) || null; };
+export { oldestRelease };
+export { releaseOf };
 
 /* An instance's main as a store holds it (`specs`: { folder: spec }, compact or full): the component of its key, else
    of its name (the walk's `Set / Variant`, a page's prefix on the set's name allowed; two of the longest such name, one

@@ -193,4 +193,16 @@ const versionLess = (r, v) => {
   return false;
 };
 
-module.exports = { versionLess, compact, resolve, slug, sameShape, layerPaths, repeatOf, boxOnly, variantKey, pairVariants };
+/* The release of the walk that took a library's file (`file`, a key in tokens._meta.sources), else the snapshot's
+   own: null where none is recorded. */
+const releaseOf = (tokens, file = null) => { const m = (tokens && tokens._meta) || {}; const own = file && m.sources && m.sources[file]; return (own ? own.plugin : m.plugin) || null; };
+
+/* The oldest release any of a store's files was walked at (a gate never reads a store as newer than it is): null where
+   one file records none. */
+const oldestRelease = (tokens) => {
+  const m = (tokens && tokens._meta) || {}, all = [m.plugin, ...Object.values(m.sources || {}).map((x) => x && x.plugin)];
+  if (all.slice(1).some((r) => !r) || (!m.sources && !m.plugin)) return null;
+  return all.filter(Boolean).reduce((a, b) => (versionLess(b, a) ? b : a), all.filter(Boolean)[0] || null);
+};
+
+module.exports = { versionLess, releaseOf, oldestRelease, compact, resolve, slug, sameShape, layerPaths, repeatOf, boxOnly, variantKey, pairVariants };

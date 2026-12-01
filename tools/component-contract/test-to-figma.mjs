@@ -3029,11 +3029,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
 }
 { // strokes taking room, set on an auto layout frame with no stroke of its own, as the contract says
   const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
-  const rule = (on) => ({ contract: 1, component: 'rule', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' }, ...(on && { strokesInLayout: true }) },
+  const rule = (on) => ({ contract: 1, component: 'rule', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' }, ...(on !== null && { strokesInLayout: on }) },
     line: { kind: 'graphic', parent: 'root', width: 'fill', height: 0, shape: 'line', border: { color: 'C/line', align: 'center', width: 1 } } }, variants: [] });
   const rootOf = (r) => Object.entries(r.shape || {}).find(([k]) => !k.includes('/'))[1];
   const on = await runOffline(pluginCode(rule(true), {}), fakeFigma()), off = await runOffline(pluginCode(rule(false), {}), fakeFigma());
-  ok('an auto layout frame with no stroke includes strokes in its layout where the contract says, and not where it does not', rootOf(on).strokesIncludedInLayout === true && rootOf(off).strokesIncludedInLayout !== true, JSON.stringify([rootOf(on), on.error]));
+  const unsaid = await runOffline(pluginCode(rule(null), {}), fakeFigma());
+  ok('an auto layout frame with no stroke includes strokes in its layout where the contract says, and is set not to where it does not (a frame made here takes room by default)', rootOf(on).strokesIncludedInLayout === true && rootOf(off).strokesIncludedInLayout === false, JSON.stringify([rootOf(on), on.error]));
+  ok('a contract that says nothing of strokes taking room (a walk before 0.104.0) leaves the frame at Figma\'s default (taking room: 12,184 rows of drawings, 2026-12-01), never a guess an update in place would write onto the library', !('strokesIncludedInLayout' in rootOf(unsaid)), JSON.stringify([rootOf(unsaid), unsaid.error]));
 }
 { // a slot's preferred value with the type the walk recorded is written with it, importing nothing: an import only learns a
   // type Figma stores unchecked (figma-fact:slot-preferred-unchecked), and one that never answered dropped the key

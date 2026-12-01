@@ -320,6 +320,13 @@ try {
   const r = await runOffline('const s = figma.combineAsVariants([figma.createComponent(), figma.createComponent()], figma.currentPage); s.layoutMode = "NONE"; s.strokesIncludedInLayout = false; return { set: s.id, missing: [] };', fakeFigma());
   ok('…and a drawing that writes it on such a set fails offline', !!r.error && /strokesIncludedInLayout/.test(r.error), r);
 }
+// a frame Figma makes takes its strokes' room until told not to: drawings left at the default were walked so, 12,184 rows
+// of one library's (2026-12-01); the twin starts there, so a drawing that leaves the setting unsaid replays that
+{
+  const { figma } = fakeFigma();
+  const f = figma.createFrame(); f.layoutMode = 'VERTICAL';
+  ok('a new auto layout frame takes its strokes\' room by default, as Figma\'s does', f.strokesIncludedInLayout === true, f.strokesIncludedInLayout);
+}
 
 // --lose gives up a component by name, dropping its accepted value where it is stale or not measured, so the next check
 // passes; one gone from the library leaves the accepted counts

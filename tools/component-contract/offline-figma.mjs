@@ -69,7 +69,8 @@ const SETS = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, 'f
 const SET_OF = Object.fromEntries(Object.entries(SETS).map(([t, x]) => [t, { props: new Set(x.props), methods: new Set(x.methods), readonly: new Set(x.readonly || []) }]));
 
 /* What a new node holds before the drawing writes it, as Figma makes one (createFrame, createLine and the rest), for the
-   properties its type has. */
+   properties its type has. An auto layout takes its strokes' room (strokesIncludedInLayout true): drawings left at the
+   default read so, 12,184 rows of one library's on 2026-12-01. */
 const INSIDE = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'RECTANGLE', 'ELLIPSE', 'SLOT']);
 const startOf = (type) => ({
   name: type === 'TEXT' ? 'Text' : type[0] + type.slice(1).toLowerCase(), visible: true, locked: false, opacity: 1, blendMode: 'PASS_THROUGH', isMask: false, rotation: 0, x: 0, y: 0,
@@ -79,7 +80,7 @@ const startOf = (type) => ({
   strokeAlign: INSIDE.has(type) ? 'INSIDE' : type === 'TEXT' ? 'OUTSIDE' : 'CENTER', strokeCap: 'NONE', strokeJoin: 'MITER', strokeMiterLimit: 4, dashPattern: [],
   cornerRadius: 0, cornerSmoothing: 0, topLeftRadius: 0, topRightRadius: 0, bottomLeftRadius: 0, bottomRightRadius: 0,
   clipsContent: type === 'FRAME' || type === 'SLOT', layoutMode: 'NONE', layoutWrap: 'NO_WRAP', primaryAxisSizingMode: 'AUTO', counterAxisSizingMode: 'FIXED', primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN',
-  counterAxisAlignContent: 'AUTO', paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, itemSpacing: 0, counterAxisSpacing: 0, itemReverseZIndex: false, strokesIncludedInLayout: false,
+  counterAxisAlignContent: 'AUTO', paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, itemSpacing: 0, counterAxisSpacing: 0, itemReverseZIndex: false, strokesIncludedInLayout: true,
   layoutAlign: 'INHERIT', layoutGrow: 0, layoutPositioning: 'AUTO', layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', minWidth: null, maxWidth: null, minHeight: null, maxHeight: null,
   constraints: { horizontal: 'MIN', vertical: 'MIN' }, characters: '', fontName: { family: 'Inter', style: 'Regular' }, fontSize: 12, textStyleId: '', textAutoResize: 'WIDTH_AND_HEIGHT',
   textAlignHorizontal: 'LEFT', textAlignVertical: 'TOP', letterSpacing: { unit: 'PERCENT', value: 0 }, lineHeight: { unit: 'AUTO' }, textCase: 'ORIGINAL', textDecoration: 'NONE', paragraphSpacing: 0, paragraphIndent: 0,

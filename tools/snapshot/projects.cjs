@@ -1036,7 +1036,11 @@ function deriveOptions(ctx, fileKey, tokens = null, dtcg = null) {
   // (and the names the token build writes per collection, `prefixedTokens` (tools/tokens/names.mjs prefixedIn): only
   // there is a placed instance's binding from another collection than its component's an override code carries)
   const prefixed = prefixedOf(dtcg);
-  return Object.fromEntries([['stateAxis', t.stateAxis], ['pointerStates', t.pointerStates], ['modeAxes', axes.length ? axes : undefined], ['settings', lib ? t : undefined], ['prefixedTokens', prefixed.length ? prefixed : undefined]].filter(([, v]) => v !== undefined));
+  // (and the release of the walk that took this file's specs, `libraryRelease`, by which derive says what that walk
+  // recorded: a part's strokes taking room, snapshot 0.104.0)
+  // (a folder the index holds no file for: the store's oldest, never read as newer than its walk)
+  const release = fileKey ? require('./spec.cjs').releaseOf(tokens, fileKey) : require('./spec.cjs').oldestRelease(tokens);
+  return Object.fromEntries([['stateAxis', t.stateAxis], ['libraryRelease', release || undefined], ['pointerStates', t.pointerStates], ['modeAxes', axes.length ? axes : undefined], ['settings', lib ? t : undefined], ['prefixedTokens', prefixed.length ? prefixed : undefined]].filter(([, v]) => v !== undefined));
 }
 /** A layout's stored tokens file, or null. */
 function tokensOf(paths) {
@@ -1062,7 +1066,10 @@ function deriveOptionsFor(componentsDir, projectsDir) {
     try { tokens = JSON.parse(fs.readFileSync(path.join(componentsDir, '..', 'tokens.json'), 'utf8')); } catch { /* none */ }
     const axes = tokens ? require('../tokens/modes.cjs').axesOfTokens(tokens) : [];
     const prefixed = prefixedOf(dtcgOf({ tokens: path.join(componentsDir, '..', 'tokens.json') }));
-    const base = { ...(axes.length && { modeAxes: axes }), ...(prefixed.length && { prefixedTokens: prefixed }) };
+    // (the release by which derive says what the walk recorded: a store no project registers names no file, so its
+    // oldest, never read as newer than it is)
+    const release = require('./spec.cjs').oldestRelease(tokens);
+    const base = { ...(axes.length && { modeAxes: axes }), ...(prefixed.length && { prefixedTokens: prefixed }), ...(release && { libraryRelease: release }) };
     let mains = null;
     return () => ({ ...base, mains: (mains = mains || mainsIn(componentsDir, () => base)) });
   }
