@@ -2101,16 +2101,18 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     i.setProperties = (p) => { sets.push(Object.keys(p).map((k) => k.split('#')[0]).join('+')); if (p['Label#2:0'] === 'bad') throw new Error('refused'); if (p['Icon#3:0']) throw new Error('not a preferred instance'); if (perVariant) { for (const [k, v] of Object.entries(p)) i.componentProperties[k].value = v; if (p.Size === 'M') i.componentProperties['Label#2:0'].value = 'Bye'; } };
     i.getMainComponentAsync = async () => main;
     i.findAllWithCriteria = () => [mk('TEXT', { name: 'Words', fontName: { family: 'Slow', style: 'Regular' } })];
+    for (const [name, family] of words ? [['Words', 'Slow'], ['Note', 'Fast']] : []) i.appendChild(mk('TEXT', { name, characters: 'x', fontName: { family, style: 'Regular' } }));
     for (const _ of [1, 2]) { const icon = mk('INSTANCE', { name: 'Icon' }); icon.getMainComponentAsync = () => (iconsSilent ? new Promise(() => {}) : Promise.resolve(null)); i.appendChild(icon); }
     return i;
   };
   const never = () => new Promise(() => {});
-  let iconsSilent = false, perVariant = false;
+  let iconsSilent = false, perVariant = false, words = false;
   const saved = globalThis.figma, quiet = globalThis.setTimeout, waits = [];
   // (and a page of a component drawn here, which Figma refuses to load)
   const refusing = { type: 'PAGE', name: '_Part', children: [], loadAsync: () => Promise.reject(new Error('cannot load')) };
   globalThis.figma = { root: { children: [refusing], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { if (k === 'to-figma-step') stepWrites++; pd[k] = v; }, findAllWithCriteria: () => [] }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
     createComponent: () => mk('COMPONENT'), createFrame: () => { onFrame(); return mk('FRAME'); }, createText: () => { const t = mk('TEXT', { fontName: { family: 'Inter', style: 'Regular' } }); texts.push(t); return t; },
+    combineAsVariants: (ns) => { const set = mk('COMPONENT_SET', { resizeWithoutConstraints() {} }); for (const c of ns) set.appendChild(c); return set; },
     loadFontAsync: (f) => (/^(Slow|Brand Sans)$/.test(f.family) ? never() : Promise.resolve()), listAvailableFontsAsync: async () => [{ fontName: { family: 'Brand Sans', style: 'Bold' } }], getStyleByIdAsync: async () => null, getNodeByIdAsync: async () => null,
     importComponentByKeyAsync: (k) => (k === 'k-gone' ? never() : Promise.resolve(main)), importComponentSetByKeyAsync: (k) => (k === 'k-gone' ? never() : Promise.reject(new Error('a component, not a set'))),
     variables: { importVariableByKeyAsync: async () => null, getVariableByIdAsync: async () => null, setBoundVariableForPaint: (p) => p, createVariableAlias: () => ({}) } };
@@ -2143,8 +2145,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const res = await draw('Hi', { title: { kind: 'text', parent: 'root', name: 'Title', typography: 'literal 14/20 bold Brand Sans', content: 'Hi', order: 1 }, gone: { kind: 'instance', parent: 'root', name: 'Gone', component: 'Gone', key: 'k-gone', order: 2 } });
     ok('…a library\'s import Figma never answers: 8 s and one retry, said as no answer, the one silence that refuses the drawing',
       res.missing.includes('Gone Gone (no answer)') && waited(/› Gone Gone$/) === '8000,8000' && JSON.stringify(unansweredOf(res.missing)) === '["Gone Gone (no answer)"]', { missing: res.missing, waits });
-    ok('…a font Figma never loads: half a minute, once, said as `font of`, never refusing; a placed instance\'s words\' font so too',
-      res.missing.includes('font of literal 14/20 bold Brand Sans (no answer)') && res.missing.includes('font of Slow Regular (no answer)') && waited(/› font of Slow Regular$/) === '30000' && waited(/font of literal/) === '30000', { missing: res.missing, waits });
+    ok('…a font Figma never loads: half a minute, once, said as `font of` and its own name, never refusing; a placed instance\'s words\' font so too',
+      res.missing.includes('font of Brand Sans Bold (no answer)') && res.missing.includes('font of Slow Regular (no answer)') && waited(/› font of Slow Regular$/) === '30000' && waited(/font of Brand Sans Bold$/) === '30000', { missing: res.missing, waits });
     ok('…and a literal whose font never answered is never set in it (Figma would refuse it, "unloaded font"): its text keeps the font it was made in',
       texts.length > 1 && texts.every((t) => t.fontName.family === 'Inter') && res.missing.some((m) => /^literal 14\/20 bold Brand Sans \(no face of Brand Sans for bold loads\)$/.test(m)), { fonts: texts.map((t) => t.fontName), missing: res.missing });
     ok('…eval reads what went unanswered from the runner\'s one line of JSON, a layer name\'s commas and colons whole, never from the prose',
@@ -2187,6 +2189,23 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     onFrame = () => { if (++made === 30) { pd['to-figma-running'] = 'newer'; after = stepWrites; } };
     try { await draw('Hi', frames).catch(() => null); } finally { Date.now = now; onFrame = () => {}; pd['to-figma-running'] = '1'; }
     ok('…a drawing given up on writes no step more', after !== null && stepWrites === after, { after, stepWrites });
+    // (2026-12-01) a font is loaded once a run, never once per text per variant: a placed text's words were loaded at
+    // every variant, so a font Figma never answers waited its half minute in each, and a slider of 120 variants outran
+    // its time at variant 86 on one label's font; one that never answers is given up once and said once
+    words = true; waits.length = 0;
+    const loads = {}, load = globalThis.figma.loadFontAsync;
+    globalThis.figma.loadFontAsync = (f) => { loads[`${f.family} ${f.style}`] = (loads[`${f.family} ${f.style}`] || 0) + 1; return load(f); };
+    const sizes = ['a', 'b', 'c', 'd'];
+    const many = await Promise.race([run('const __token = 1;\n' + pluginCode({ contract: 1, component: 'Row', props: { size: { type: 'enum', values: sizes, default: 'a', figma: 'Size' } }, variants: [], anatomy: { root: { kind: 'container' },
+      cell: { kind: 'instance', parent: 'root', name: 'Cell', component: 'Cell', key: 'k-cell', with: {} },
+      'cell/words': { kind: 'text', parent: 'cell', name: 'Words', content: 'Go', autoResize: 'height' }, 'cell/note': { kind: 'text', parent: 'cell', name: 'Note', content: 'Go', autoResize: 'height' },
+      one: { kind: 'text', parent: 'root', name: 'One', typography: 'literal 14/20 bold Brand Sans', content: 'Hi', order: 1 }, two: { kind: 'text', parent: 'root', name: 'Two', typography: 'literal 16/24 bold Brand Sans', content: 'Hi', order: 2 } } },
+    { variants: { Cell: { Cell: 'k-cell' } } })), held()]).finally(() => { globalThis.figma.loadFontAsync = load; words = false; });
+    const silent = many !== 'held' && many.missing ? many.missing.filter((m) => /^font of .*\(no answer\)$/.test(m)) : many;
+    ok('…a font is loaded once a run, whatever asks for it: each placed text\'s font once across its variants, a face two literals share once',
+      many !== 'held' && loads['Slow Regular'] === 1 && loads['Fast Regular'] === 1 && loads['Brand Sans Bold'] === 1, { loads, many });
+    ok('…and a font that never answers is waited on once, and said once',
+      waited(/font of Slow Regular$/) === '30000' && waited(/font of Brand Sans Bold$/) === '30000' && JSON.stringify(silent) === '["font of Brand Sans Bold (no answer)","font of Slow Regular (no answer)"]', { waits, silent });
   } finally { globalThis.setTimeout = quiet; globalThis.figma = saved; }
 }
 { // the Figma leg compared at report time: --verify keeps the walked drawing (packWalked) and holds it to the store as it

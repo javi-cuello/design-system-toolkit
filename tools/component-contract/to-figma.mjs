@@ -1281,13 +1281,22 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const styles = {}, fonts = {}, icons = {}, sets = {}, effects = {}, toEffect = [], fillStyles = {}, toFill = [];
   // (a colour style an instance clears, `none` (P.cleared), is no style's name)
   const fillNames = [...new Set(els.map((e) => e.fillStyle).filter((x) => x && x !== P.cleared))];
+  // each font loaded once a run, its answer kept (true, or false where it failed or never answered), and said by its
+  // own name: asked again per text per variant, a font Figma never answered waited its half minute at every one, and a
+  // drawing of 120 variants outran its time at variant 86 on one label's font
+  const fontLoads = new Map();
+  const loadFont = (f) => {
+    const k = JSON.stringify(f);
+    if (!fontLoads.has(k)) fontLoads.set(k, tried(`font of ${f.family} ${f.style}`, () => figma.loadFontAsync(f), 'font').then((v) => v !== null));
+    return fontLoads.get(k);
+  };
   const typos = [...new Set(els.map((e) => e.typography).filter(Boolean))], assets = [...new Set(els.map((e) => e.asset).filter(Boolean))];
   const [container] = await Promise.all([
     K.iconContainer ? tried('icon container', () => own(K.iconContainer, () => figma.importComponentSetByKeyAsync(K.iconContainer))) : null,
     ...typos.map(async (t) => { const key = K.styles && K.styles[t]; if (key) styles[key] = await tried(t, () => own(key, () => figma.importStyleByKeyAsync(key))); }),
     ...assets.map(async (a) => { if (K.icons && K.icons[a]) icons[a] = await tried(`icon ${a}`, () => own(K.icons[a], () => figma.importComponentByKeyAsync(K.icons[a]))); }),
     // the font a new text is made in, as Figma gives it (no font named here): loaded before any text is written
-    tried('font of a new text', () => { const t = figma.createText(), f = t.fontName; t.remove(); return figma.loadFontAsync(f); }, 'font'),
+    (() => { const t = figma.createText(), f = t.fontName; t.remove(); return f && loadFont(f); })(),
     // a component Figma never publishes (`_`, `.`) has no key that imports: placed from this file's own page instead
     ...Object.entries(K.sets || {}).filter(([name]) => !/^[_.]/.test(name)).map(async ([name, key]) => { sets[name] = await tried(name, () => own(key, () => figma.importComponentSetByKeyAsync(key))); }),
     ...Object.entries(K.effects || {}).map(async ([name, key]) => { effects[name] = await tried(name, () => own(key, () => figma.importStyleByKeyAsync(key))); }),
@@ -1297,7 +1306,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const f = fontOf(st);
     // (a font withheld and found nowhere: said, never drawn silently in the font a new text is made in)
     if (!f) { missing.add(`font of ${st.name} (its copy withholds its font, and neither a text using it nor the snapshot's tokens name one)`); fonts.null = false; return; }
-    fonts[JSON.stringify(f)] = await tried(`font of ${st.name}`, () => figma.loadFontAsync(f), 'font') !== null;
+    fonts[JSON.stringify(f)] = await loadFont(f);
   }));
   // a text no style names, by its values (rules.mjs typeValue: `literal 14/20 semibold italic Glyphic Sans`): its
   // family's face for that weight, as Figma lists the faces it has (listAvailableFontsAsync, faceFor); none listed, or
@@ -1311,7 +1320,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const family = m[5].startsWith('"') ? JSON.parse(m[5]) : m[5], italic = !!m[4];
     if (!listed) listed = (await tried('the fonts Figma lists', () => figma.listAvailableFontsAsync())) || [];
     const fontName = faceFor(listed, family, m[3], italic, P.weights);
-    if (fontName && await answer(`font of ${t}`, () => figma.loadFontAsync(fontName), 'font').then(() => true, (e) => { if (gone() || (e && e.busy)) throw e; return false; })) literals[t] = { fontName, size: +m[1], lineHeight: +m[2] };
+    if (fontName && await loadFont(fontName)) literals[t] = { fontName, size: +m[1], lineHeight: +m[2] };
     if (!literals[t]) missing.add(`${t} (no face of ${family} for ${m[3]}${italic ? ' italic' : ''} loads)`);
   }
   // a text's style is applied at the end, all at once (it is the one call per layer left)
@@ -1332,12 +1341,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // a swap is said by the part inside it, which swapTo draws
   // every font a placed instance's words use, loaded before it is changed or appended: Figma refuses either over a
   // font not loaded ("in appendChild: unloaded font"), which a library's own components in its own file meet first
-  const fontsLoaded = new Set();
   const fontsOf = async (n) => {
     const texts = n.type === 'TEXT' ? [n] : n.findAllWithCriteria ? n.findAllWithCriteria({ types: ['TEXT'] }) : [];
     for (const t of texts) {
       const names = t.fontName === figma.mixed ? (t.characters ? t.getRangeAllFontNames(0, t.characters.length) : []) : [t.fontName];
-      for (const f of names) { const k = JSON.stringify(f); if (fontsLoaded.has(k)) continue; fontsLoaded.add(k); await tried(`font of ${f.family} ${f.style}`, () => figma.loadFontAsync(f), 'font'); }
+      for (const f of names) await loadFont(f);
     }
   };
   const withProps = async (n, e) => {
@@ -1525,7 +1533,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (e.kind === 'text' && n.type === 'TEXT') {
       await paintIf(n, 'fills', e.color);
       const words = typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : null;
-      if (words !== null && n.characters !== words && n.fontName !== figma.mixed) { if (await tried(`font of ${n.name}`, () => figma.loadFontAsync(n.fontName), 'font') !== null) n.characters = words; }
+      if (words !== null && n.characters !== words && n.fontName !== figma.mixed) { if (await loadFont(n.fontName)) n.characters = words; }
       // a text style the design sets on the placed text over its main's (a cell's body text in another size): set at the
       // end with the others, only where the instance's differs; one with no key, or whose font does not load, said
       // (the instance's style compared by id and by name: a lent copy of the style has another id; a literal typography
@@ -1553,7 +1561,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       .filter(([axis, want]) => want && axis in n && n[axis] !== want && (want === 'FILL' ? flowing(n.parent) : flowing(n) || n.type === 'TEXT'));
     const resize = n.type === 'TEXT' && e.autoResize && n.textAutoResize !== e.autoResize.toUpperCase();
     // a text's font is loaded only where something about it changes: a library's text is a slow load where one fails
-    if (n.type === 'TEXT' && (sizes.length || resize) && (n.fontName === figma.mixed || await tried(`font of ${n.name}`, () => figma.loadFontAsync(n.fontName), 'font') === null)) return;
+    if (n.type === 'TEXT' && (sizes.length || resize) && (n.fontName === figma.mixed || !(await loadFont(n.fontName)))) return;
     for (const [axis, want] of sizes) n[axis] = want;
     if (resize) n.textAutoResize = e.autoResize.toUpperCase();
     // a length the design gives the layer there that its component's differs from (a focus ring 24 across, its
