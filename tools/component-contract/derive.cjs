@@ -1316,7 +1316,11 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       }
     };
     // (`found` says where the instance hides a layer, whichever way it came to be kept whole)
-    const hidesHere = !partial && Object.keys(M).some((mk) => mk !== 'root' && !drawnAs.has(mk) && !delegated(mk) && !sampled(mk) && !cutAsOwn.has(`${id}/${mk}`));
+    // (a layer cut as its component's own stands for all it holds: one inside it, which the walk did not record as the
+    // instance there was not opened, is drawn as that component's, never hidden (a rail's right half cut whole at an
+    // outer instance's turn, its two segments then read as missing at the rail's))
+    const asOwn = (mk) => mk.split('/').some((_, i, a) => cutAsOwn.has(`${id}/${a.slice(0, i + 1).join('/')}`));
+    const hidesHere = !partial && Object.keys(M).some((mk) => mk !== 'root' && !drawnAs.has(mk) && !delegated(mk) && !sampled(mk) && !asOwn(mk));
     if (whole.has(id) || hidesHere) { if (found && hidesHere) found.add(id); sayCleared(inner); sayStopped(inner); inherit(); continue; }
     const own = (k) => {
       // (a vector's paths are its component's: the walk records none inside an instance, snapshot 0.86.0, so a placed

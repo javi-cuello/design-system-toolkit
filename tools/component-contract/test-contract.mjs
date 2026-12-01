@@ -834,6 +834,17 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const { wholeIn } = require('./derive.cjs');
   ok('a nested instance a variant sets a prop on is not kept whole for a layer its outer instance cut as its own; its insides at its props are its own',
     on['rail/left'] && on['rail/left'].with && on['rail/left'].with.Active === 'True' && !('rail/left/circle' in on) && !wholeIn(on, mains).size, JSON.stringify(Object.keys(on)));
+  // 2026-12-01: and a placed instance the walk left closed (no overrides, so nothing inside it recorded) that an outer
+  // instance's turn cuts as its component's own stands for all it holds: its layers are drawn, so the nested instance
+  // around it is never found hiding them (found kept the rail whole, and the drawing hid the closed right rail)
+  const closedRight = { name: 'Right', type: 'INSTANCE', instanceOf: 'Right', layout: 'HORIZONTAL', sizing: 'HUG/HUG' };
+  const bigLeft = { ...leftIn('False'), children: [fr('Bar', 0, 2), fr('Circle', 30, 30)] };
+  const host = { name: 'Host', id: '7:5', props: {}, variants: [{ name: 'Host', type: 'COMPONENT', layout: 'VERTICAL', sizing: 'HUG/HUG', children: [
+    { name: 'Item', type: 'INSTANCE', instanceOf: 'Item', props: { Active: 'False' }, layout: 'VERTICAL', sizing: 'HUG/HUG', overrides: ['fills'], children: [
+      { ...railIn('False'), children: [closedRight, bigLeft] }] }] }] };
+  const hm = mainsFrom({ Left: left, Right: right, Rail: rail, Item: item }), fh = new Map(), ch = derive(host, ['Left', 'Right', 'Rail', 'Item'], { mains: hm, found: fh });
+  ok('an instance an outer turn cut as its own, its insides unrecorded, is drawn: the instance around it is not found hiding them',
+    !('item/rail/right' in ch.anatomy) && 'item/rail/left/circle' in ch.anatomy && ![...fh.values()].flat().length, JSON.stringify([Object.keys(ch.anatomy), [...fh]]));
 }
 
 // a placed component's part named for the boolean that shows it (showIconIcon, its layer Icon) or renamed in the
