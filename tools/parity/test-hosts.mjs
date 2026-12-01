@@ -72,6 +72,8 @@ const server = createServer((req, res) => {
   if (url.pathname === '/busy') return send('text/html', '<!doctype html><body><p id="t">0</p><script>setInterval(() => { const t = document.getElementById("t"); t.textContent = String(+t.textContent + 1); }, 50)</script></body>');
   if (url.pathname === '/dialog') return send('text/html', '<!doctype html><body><p>top</p><dialog><img loading="lazy" src="/slow.png?dialog" width="10" height="10"></dialog></body>');
   if (url.pathname === '/lazy') return send('text/html', '<!doctype html><body><p>top</p><img loading="lazy" src="/slow.png?lazy" style="display:block;margin-top:6000px;width:10px;height:10px"></body>');
+  // a page scrolled far down, then given a lazy picture at its head: Chrome never starts it
+  if (url.pathname === '/above') return send('text/html', '<!doctype html><body style="margin:0"><div style="height:9000px"></div><script>scrollTo(0, 8000); document.body.prepend(Object.assign(new Image(10, 10), { loading: "lazy", src: "/never.png?above", style: "position:absolute;top:0" }))</script></body>');
   if (url.pathname === '/eager') return send('text/html', '<!doctype html><body><p>top</p><img src="/slow.png?eager" style="display:block;width:10px;height:10px"></body>');
   send('text/html', 'not here', 404);
 });
@@ -96,9 +98,14 @@ try {
   await navigate(tab, `${BASE}/dialog`);
   t = Date.now(); await settle(tab); const hidden = Date.now() - t;
   ok(`a lazy picture in a closed dialog is not waited on (${hidden}ms)`, hidden < 1000);
+  // nor one far above a page scrolled down: the reach runs both ways (2026-12-01, every composed page of a full run
+  // scrolled to a later section waited on the graphics at its head, and failed)
+  await navigate(tab, `${BASE}/above`);
+  t = Date.now(); const above = await settle(tab).then(() => Date.now() - t, (e) => e.message);
+  ok(`a lazy picture far above the viewport is not waited on (${above})`, typeof above === 'number' && above < 1000);
   // 2026-11-29: a cap reached fails the settle, never measured past (it went on in silence)
   await navigate(tab, `${BASE}/hang`);
-  ok('a picture still loading at the 5 s cap fails the settle', await refused(settle(tab), /a picture was still loading after 5 s/));
+  ok('a picture still loading at the 5 s cap fails the settle, naming it', await refused(settle(tab), /a picture was still loading after 5 s \(http:\/\/127\.0\.0\.1:\d+\/never\.png\)/));
   await navigate(tab, `${BASE}/busy`);
   ok('a page still changing at the 3 s cap fails the settle', await refused(settle(tab), /still changing after 3 s/));
   // a finite animation still running 3 s on fails the read, naming what was shown; an endless one is no wait; a page that

@@ -37,7 +37,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /*
  * The pictures the browser is loading, waited for until each answers, five
  * seconds at most (an image on a host that never answers fires neither load
- * nor error): true when every one answered, false at the cap. One rule for a
+ * nor error): true when every one answered, at the cap the addresses still loading. One rule for a
  * settle and for from-code's change of args in place of a reload, so the two
  * paths wait for the same pictures and fail alike.
  */
@@ -57,11 +57,19 @@ const IMAGES_ANSWERED = `(async () => {
        it, and its top reads 0 — inside the reach — so every settle waited
        the full cap on a contact sheet's graphic nobody had opened, and a
        site's run went from 20 s to 90 s (one project, 2026-10-13). */
-    const loading = (i) => !i.complete && (i.loading !== 'lazy' || (i.getClientRects().length > 0 && i.getBoundingClientRect().top < reach));
+    /* The reach runs both ways: Chrome's margin is a root margin round the
+       viewport, so a lazy image far above a page scrolled down never starts
+       either, and with only the bottom bound every composed page scrolled to
+       a later section waited its cap on the graphics at its head, and failed
+       (one project, 2026-12-01, every component of a full run). */
+    const near = (r) => r.top < reach && r.bottom > -1250;
+    const loading = (i) => !i.complete && (i.loading !== 'lazy' || (i.getClientRects().length > 0 && near(i.getBoundingClientRect())));
+    const waited = [...document.images].filter(loading);
     return Promise.race([
-      Promise.all([...document.images].filter(loading).map((i) =>
+      Promise.all(waited.map((i) =>
         new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); }))).then(() => true),
-      new Promise((r) => setTimeout(() => r(false), 5000)),
+      // at the cap, the pictures still loading, by address, so the failure names them
+      new Promise((r) => setTimeout(() => r(waited.filter((i) => !i.complete).map((i) => i.currentSrc || i.src)), 5000)),
     ]);
   })()`;
 /* A read stopped because a wait for the page ran out (a font, a picture, an animation, a DOM still changing, a slot
@@ -74,7 +82,11 @@ export class ReadStopped extends Error {
 /* The same, failing at the cap, naming what was waited for (`what`): a picture
    measured before it loads reads its box by machine speed. */
 export async function imagesAnswered(tab, what) {
-  if (!(await tab.evaluate(IMAGES_ANSWERED))) throw new ReadStopped(what, 'a picture was still loading after 5 s');
+  const answered = await tab.evaluate(IMAGES_ANSWERED);
+  if (answered !== true) {
+    const still = Array.isArray(answered) ? answered : [];
+    throw new ReadStopped(what, `a picture was still loading after 5 s${still.length ? ` (${still.slice(0, 3).join(', ')}${still.length > 3 ? `, ${still.length - 3} more` : ''})` : ''}`);
+  }
 }
 
 /* The page's fonts loaded, five seconds at most. document.fonts.ready and its status wait on the document's load as
