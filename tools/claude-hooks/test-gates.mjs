@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { planGate, stopGate, shellWrites, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, methodGaps, methodTerms, reviewedTrees, reviewHookGap } from './gates.mjs';
+import { planGate, stopGate, shellWrites, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = fs.realpathSync(path.resolve(HERE, '../..'));
@@ -304,7 +304,8 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   const mk = (name) => {
     const r = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name)));
     spawnSync('git', ['init', '-q', r]); git(r, 'commit', '-q', '--allow-empty', '-m', 'x');
-    for (const t of ['w1', 'w2', 'w3']) git(r, 'worktree', 'add', '-q', '-b', `worktree-${t}`, path.join(r, '.claude/worktrees', t));
+    // each tree holds a tracked a.mjs, which the steps change
+    for (const t of ['w1', 'w2', 'w3']) { const d = path.join(r, '.claude/worktrees', t); git(r, 'worktree', 'add', '-q', '-b', `worktree-${t}`, d); fs.writeFileSync(path.join(d, 'a.mjs'), 'a\n'); git(d, 'add', 'a.mjs'); git(d, 'commit', '-q', '-m', 'a'); }
     return r;
   };
   const R = mk('rounds-a-'), R2 = mk('rounds-b-'), RS = [R, R2];
@@ -371,12 +372,40 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   assert.deepEqual(reviewedTrees(bare, { input: { prompt: 'Review it', note: `${W('w2')}` } }, RS), [W('w2')], 'any string the input holds');
   assert.deepEqual(reviewedTrees(bare, next('Review the branch:\nworktree-w2'), RS), [W('w2'), W('w2', R2)], 'a branch at the start of a line, read from the text, not its JSON escape (in both repos that have it, neither reviewed yet)');
 
-  // several named: only those changed since their round; one named for comparison is not counted
+  // several named: only those changed since their round, one with no round counting as changed; none changed: the work's trees
   const cmp = flow();
-  touch('w1'); cmp.add(on('w1', 'c1')); touch('w1'); cmp.add(on('w1', 'c2')); touch('w1');
+  cmp.add(on('w2', 'c0')); touch('w1'); cmp.add(on('w1', 'c1')); touch('w1'); cmp.add(on('w1', 'c2')); touch('w1');
   assert.match(String(cmp.gate(`Review ${W('w1')}; compare with ${W('w2')}, which is not part of it`)), /^Third review round of w1:/, 'the changed tree is the one reviewed');
-  assert.deepEqual(Object.keys(cmp.add(rv('c3', `Review ${W('w2')} against ${W('w1')}${ROOT}`)).rounds), [W('w1')], 'the tree named only for comparison has no round');
+  assert.equal(cmp.add(rv('c3', `Review ${W('w2')} against ${W('w1')}${ROOT}`)).rounds[W('w2')].n, 1, 'the tree named only for comparison, unchanged, opens no round');
   cmp.clean();
+  const sigOf = (t) => treeSig(W(t));
+  const one = { since: { files: {} }, total: { files: {} }, rounds: { [W('w1')]: { n: 1, last: '', sig: sigOf('w1'), ids: [], msgs: [] } } };
+  assert.deepEqual(reviewedTrees(one, next(`Review ${W('w3')} beside ${W('w1')}`), RS), [W('w3')], 'a named tree with no round is not dropped beside one with a round');
+  const still = { ...one, rounds: { ...one.rounds, [W('w3')]: { n: 1, last: '', sig: sigOf('w3'), ids: [], msgs: [] } }, since: { files: { [path.join(W('w2'), 'a.mjs')]: 5 } } };
+  assert.deepEqual(reviewedTrees(still, next(`Review ${W('w3')} beside ${W('w1')}`), RS), [W('w2')], "several named, none changed: the work's own tree");
+
+  // untracked files: only those the session wrote, by their stat; a log or a test's output never opens a round
+  const logs = flow();
+  touch('w1'); logs.add(on('w1', 'l1'));
+  fs.writeFileSync(path.join(W('w1'), 'out.log'), 'noise');
+  assert.equal(logs.add(on('w1', 'l2')).rounds[W('w1')].n, 1, 'an untracked log: the same round');
+  fs.writeFileSync(path.join(W('w1'), 'new.mjs'), 'b');
+  assert.equal(logs.add(at(call('Write', { file_path: path.join(W('w1'), 'new.mjs'), content: 'b' })), on('w1', 'l3')).rounds[W('w1')].n, 2, 'a file the session wrote: a new round');
+  logs.clean();
+
+  // a refused review stays refused at its own hook, whatever a sibling with its root cause clears
+  const sib = flow();
+  touch('w1'); sib.add(on('w1', 'b1')); touch('w1'); sib.add(on('w1', 'b2')); touch('w1');
+  sib.add(on('w1', 'bA', '', 'M3'), on('w1', 'bB', ROOT, 'M3'));
+  assert.match(String(planGate(sib.id, sib.file, RS, { id: 'bA', name: 'Agent', input: { description: 'Review the fix', subagent_type: 'Explore', prompt: `Review the diff in ${W('w1')}` } }, R)), /^Third review round of w1:/, 'the sibling without a root cause is still refused');
+  sib.clean();
+
+  // the gate reads the call's message from the transcript, even a line still being written
+  const part = flow();
+  touch('w1'); part.add(on('w1', 'm1')); touch('w1'); part.add(on('w1', 'm2', '', 'M4')); touch('w1');
+  fs.appendFileSync(part.file, JSON.stringify(on('w1', 'm3', '', 'M4')));
+  assert.equal(planGate(part.id, part.file, RS, { id: 'm3', name: 'Agent', input: { description: 'Review the fix', subagent_type: 'Explore', prompt: `Review the diff in ${W('w1')}` } }, R), null, "a sibling of round 2's message joins it, its line not yet ended");
+  part.clean();
 
   // none named: the worktrees its work is in, never a subagent's tree it never named
   const since = { since: { files: { [path.join(W('w3'), 'a.mjs')]: 5 } }, rounds: {} };

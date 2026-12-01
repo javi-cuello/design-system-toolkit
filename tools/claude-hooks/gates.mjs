@@ -103,7 +103,7 @@ const VERSION = 4;
 // A state of a version listed here is carried forward; any other is read afresh, from the
 // transcript's start, which on a long session outlasts the hook's timeout (2026-11-01 review).
 const CARRIES = [3, VERSION];
-const fresh = () => ({ version: VERSION, closedAt: '', turnStart: '', offsets: {}, total: empty(), since: empty(), docs: [], turnEdited: false, owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewedAt: '', wrote: {}, rounds: {}, rootless: [] });
+const fresh = () => ({ version: VERSION, closedAt: '', turnStart: '', offsets: {}, total: empty(), since: empty(), docs: [], turnEdited: false, owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewedAt: '', wrote: {}, rounds: {}, rootless: [], held: {} });
 // Read afresh, the work a closed plan already ended stays ended: its edits are not counted again.
 const closedBefore = (session) => { try { const pre = path.basename(planPath(session)).replace(/\.md$/, '-'); return fs.readdirSync(stateDir()).map((f) => f.startsWith(pre) && Number(f.slice(pre.length).replace(/\.done\.md$/, ''))).filter(Boolean).reduce((a, b) => Math.max(a, b), 0); } catch { return 0; } };
 const load = (session) => {
@@ -144,10 +144,16 @@ export function isReview(c) {
    A tree is a worktree that exists (a .claude/worktrees/<name> folder in a repo, or a branch worktree-<name> that git
    worktree list shows), keyed by its path, so one name in two repos is two trees. A review counts against the tree its
    prompt names (the innermost, where one sits inside another); where it names several, only those changed since their
-   round (all of them when none has a round yet), so a tree named for comparison is not counted. A review naming none
-   counts against the worktrees its work since the last review is in, a subagent's tree left out. Work in a main
-   checkout is not counted (unrelated pieces there in one day would add up). A tree's rounds lapse a day after its last
-   review. */
+   round, a tree with no round counting as changed, so one named for comparison and unchanged is not counted. A review
+   naming none, or naming several none of which changed, counts against the worktrees its work since the last review is
+   in, a subagent's tree left out. Work in a main checkout is not counted (unrelated pieces there in one day would add
+   up). A tree's rounds lapse a day after its last review.
+   Untracked files count only where the session wrote them (st.total), by size, time and inode, never read: a log or a
+   test's output never opens a round, and a file of any size costs one stat.
+   Known limits: a state read afresh from the transcript's start replays every review at once against the tree as it is
+   now, so earlier rounds collapse into one; a commit moves HEAD and so opens a round though no line changed; an
+   untracked file the session wrote stops counting once its piece of work closes (st.total empties), which moves the
+   sig once. */
 export const ROUNDS = 2;
 const DAY = 24 * 3600 * 1000;
 const ROOT_CAUSE = /^[ \t>*_#-]*root cause[ \t*_]*:[ \t*_]*\S.{30,}/im;
@@ -162,23 +168,31 @@ function branches(repo) {
 }
 /* A tree's state, from one git call: its HEAD (the status header), its status, and the content of every file the
    status lists, so a commit, a change, a new file or a further change to a changed file all move it. */
-export function treeSig(dir) {
+export function treeSig(dir, mine = {}) {
   const g = spawnSync('git', ['-C', dir, 'status', '--porcelain=v2', '--branch', '-uall', '-z'], { encoding: 'utf8', maxBuffer: 1 << 26 });
   if (g.status !== 0) return '';
-  const h = createHash('sha1').update(g.stdout);
+  const h = createHash('sha1');
   const parts = g.stdout.split('\0');
   for (let i = 0; i < parts.length; i++) {
     const e = parts[i], f = e.split(' ');
-    const p = e.startsWith('1 ') ? f.slice(8).join(' ') : e.startsWith('2 ') ? f.slice(9).join(' ') : e.startsWith('u ') ? f.slice(10).join(' ') : e.startsWith('? ') ? e.slice(2) : null;
-    if (e.startsWith('2 ')) i++; // a rename's old path follows
-    if (p === null) continue;
-    h.update(`\0${p}\0`);
+    if (e.startsWith('? ')) {
+      // untracked: only a file the session wrote, by its stat
+      const file = path.join(dir, e.slice(2));
+      if (mine[file] === undefined) continue;
+      h.update(`\0${e}\0`);
+      try { const t = fs.statSync(file); h.update(`${t.size}:${t.mtimeMs}:${t.ino}`); } catch { h.update('-'); }
+      continue;
+    }
+    h.update(`\0${e}\0`);
+    if (e.startsWith('2 ')) { i++; h.update(`${parts[i]}\0`); } // a rename's old path follows
+    const p = e.startsWith('1 ') ? f.slice(8).join(' ') : e.startsWith('2 ') ? f.slice(9).join(' ') : e.startsWith('u ') ? f.slice(10).join(' ') : null;
+    if (p === null) continue; // the header: HEAD and branch
     try { h.update(fs.readFileSync(path.join(dir, p))); } catch { h.update('-'); }
   }
   return h.digest('hex');
 }
 // a tree changed since its round opened, read from the tree (sigs: what this call has read already)
-const moved = (st, key, sigs) => { const r = st.rounds[key]; if (!r) return true; sigs[key] ??= treeSig(key); return sigs[key] !== r.sig; };
+const moved = (st, key, sigs) => { const r = st.rounds[key]; if (!r) return true; sigs[key] ??= treeSig(key, st.total.files); return sigs[key] !== r.sig; };
 export function reviewedTrees(st, c, repos, sigs = {}) {
   const said = promptOf(c);
   const roots = repos.map(realPath), keys = new Set();
@@ -191,9 +205,10 @@ export function reviewedTrees(st, c, repos, sigs = {}) {
     listed ||= Object.assign({}, ...roots.map(branches));
     if (listed[`worktree-${name}`]) keys.add(listed[`worktree-${name}`]);
   }
-  if (keys.size > 1 && [...keys].some((k) => st.rounds[k])) return [...keys].filter((k) => st.rounds[k] && moved(st, k, sigs));
-  if (keys.size) return [...keys];
-  // none named: the worktrees its work is in, never a subagent's tree it did not name
+  if (keys.size === 1) return [...keys];
+  const changed = [...keys].filter((k) => moved(st, k, sigs));
+  if (changed.length) return changed;
+  // none named, or none of several changed: the worktrees its work is in, never a subagent's tree it did not name
   return [...new Set(Object.keys(st.since.files).filter((f) => !agentsTree(st, f, repos)).map((f) => { const w = where(f, repos); return w?.worktree && w.repo; }).filter(Boolean))];
 }
 // the review joins the tree's open round: it is in it, launched in the same message, or the tree has not changed since
@@ -208,9 +223,27 @@ function countRound(st, c, trees, msg, at, sigs) {
   for (const t of trees) {
     const r = st.rounds[t];
     if (joins(st, t, c, msg, sigs)) { if (c.id && !r.ids.includes(c.id)) r.ids.push(c.id); if (msg && !r.msgs.includes(msg)) r.msgs.push(msg); if (at > r.last) r.last = at; continue; }
-    sigs[t] ??= treeSig(t);
+    sigs[t] ??= treeSig(t, st.total.files);
     st.rounds[t] = { n: (r?.n || 0) + 1, last: at, sig: sigs[t], ids: [c.id || ''], msgs: msg ? [msg] : [] };
   }
+}
+/* The assistant message a call came in, from the transcript's end: a call whose line is still being written is not read
+   by advance yet, and its siblings in the message are one round with it. */
+export function messageOf(transcript, id) {
+  if (!id || !transcript) return '';
+  try {
+    const fd = fs.openSync(transcript, 'r');
+    try {
+      const size = fs.fstatSync(fd).size, n = Math.min(size, 1 << 22), buf = Buffer.alloc(n);
+      fs.readSync(fd, buf, 0, n, size - n);
+      const lines = buf.toString('utf8').split('\n');
+      for (let i = lines.length - 1; i >= 0; i--) {
+        if (!lines[i].includes(id)) continue;
+        try { const rec = JSON.parse(lines[i]); if ((rec.message?.content || []).some((x) => x.type === 'tool_use' && x.id === id)) return rec.message.id || ''; } catch { /* a line cut by the window */ }
+      }
+    } finally { fs.closeSync(fd); }
+  } catch { /* no transcript */ }
+  return '';
 }
 // a round as this version keeps it; an older shape (a list of reviews) is dropped, never read as one
 const isRound = (r) => !!r && !Array.isArray(r) && Number.isFinite(r.n) && Array.isArray(r.ids) && Array.isArray(r.msgs) && typeof r.sig === 'string';
@@ -669,7 +702,8 @@ function record(st, line, repos, sub) {
     // a subagent's own reviews are not the session's; its edits are
     if (!sub && isReview(c)) {
       const sigs = {}, msg = rec.message?.id || '', trees = reviewedTrees(st, c, repos, sigs), held = rootless(st, c, trees, msg, sigs), stamp = rec.timestamp || new Date().toISOString();
-      if (held.length) { if (!st.rootless.some((r) => c.id && r.id === c.id)) st.rootless.push({ id: c.id || '', trees: held, at: Date.parse(stamp) }); continue; }
+      // held: refused at its own hook whatever a sibling clears; rootless: what the Stop and push gates say until a review with its root cause runs
+      if (held.length) { if (c.id) st.held[c.id] = { trees: held, at: Date.parse(stamp) }; if (!st.rootless.some((r) => c.id && r.id === c.id)) st.rootless.push({ id: c.id || '', trees: held, at: Date.parse(stamp) }); continue; }
       countRound(st, c, trees, msg, stamp, sigs);
       st.rootless = st.rootless.filter((r) => !r.trees.some((t) => trees.includes(t))); // a review with its root cause clears the one refused
       if (size(sessionsOwn(st, st.since, repos)).full) st.owed = true;
@@ -734,6 +768,7 @@ export function advance(session, transcript, repos, st = load(session, repos)) {
   st.reviewing = st.reviewing.filter((r) => Date.now() - r.at < 24 * 3600 * 1000);
   for (const [t, r] of Object.entries(st.rounds)) if (!(Date.now() - Date.parse(r.last) < DAY)) delete st.rounds[t];
   st.rootless = st.rootless.filter((r) => Date.now() - r.at < DAY);
+  for (const [id, h] of Object.entries(st.held)) if (!(Date.now() - h.at < DAY)) delete st.held[id];
   for (const [id, sh] of Object.entries(st.shell)) if (Date.now() - sh.start > 24 * 3600 * 1000) { delete st.shell[id]; delete st.pre[id]; }
   for (const [id, p] of Object.entries(st.pre)) if (!st.shell[id] && Date.now() - p.at > 24 * 3600 * 1000) delete st.pre[id];
   save(session, st);
@@ -926,10 +961,10 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   if (away) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return away; }
   // a third review of one tree waits for its root cause (the call may be in the transcript already, judged the same way)
   if (!sub && isReview(call)) {
-    const was = st.rootless.find((r) => call.id && r.id === call.id);
+    const was = call.id && st.held[call.id];
     const counted = call.id && Object.values(st.rounds).some((r) => r.ids.includes(call.id));
-    const sigs = {}, held = was ? was.trees : counted ? [] : rootless(st, call, reviewedTrees(st, call, repos, sigs), '', sigs);
-    if (held.length) { if (call.id) st.denied.push(call.id); st.rootless = st.rootless.filter((r) => r !== was); save(session, st); return rootCause(held); }
+    const sigs = {}, held = was ? was.trees : counted ? [] : rootless(st, call, reviewedTrees(st, call, repos, sigs), messageOf(transcript, call.id), sigs);
+    if (held.length) { if (call.id) { st.denied.push(call.id); delete st.held[call.id]; st.rootless = st.rootless.filter((r) => r.id !== call.id); } save(session, st); return rootCause(held); }
   }
   // the repos the work is in: those its files are in, and the one this call writes
   // the repos whose check the plan needs: the session's own work, never an agent's tree it left to the agent
