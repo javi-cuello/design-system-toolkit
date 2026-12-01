@@ -991,6 +991,8 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
 {
   const btn = { props: { size: { type: 'enum', values: ['sm', 'md'], default: 'md' }, icon16: { type: 'instance', figma: 'Icon (16)', swaps: ['icon16'] }, icon20: { type: 'instance', figma: 'Icon (20)', swaps: ['icon20'] } },
     anatomy: { root: { kind: 'container' }, icon20: { kind: 'instance', parent: 'root' } }, variants: [{ when: { size: 'sm' }, remove: ['icon20'], add: { icon16: { kind: 'instance', parent: 'root' } } }] };
+  // (2026-12-01: a self markup marks a swapped icon by its component's name, data-icon "Icon/x"; the design spells the swap "x")
+  ok('a glyph named by its component reads as the design spells the swap, its last name', JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Icon/x'])) === '[["Icon (20)","x"]]');
   ok('a glyph goes to the swap drawn at the size it is placed at, never both', JSON.stringify(glyphSwaps(btn, { size: 'sm' }, ['Add'])) === '[["Icon (16)","Add"]]' && JSON.stringify(glyphSwaps(btn, { size: 'md' }, ['Add'])) === '[["Icon (20)","Add"]]');
   // a select draws a caret glyph in its field and, at focus, its menu's slot holding the glyph the caller swapped in:
   // the slot's swap takes the glyph drawn in its own layer, never the first the select draws (the caret)

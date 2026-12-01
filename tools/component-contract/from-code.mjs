@@ -1348,14 +1348,15 @@ export function shownRead(fc, w, shown) {
    these props (a button's Icon (16) or Icon (20), by its size, never both), or one that names no layer; a prop no drawn
    layer of which it drives keeps its default. Its glyph is the first drawn in the layers it drives, where the reading
    found them (`inLayers`, glyphsDrawn's, as the page orders them; one holding none keeps its default: a select's menu slot is not given the
-   caret drawn in its field), else the first the instance draws. Tested by test-from-code.mjs. */
+   caret drawn in its field), else the first the instance draws; a component's name by its last part. Tested by test-from-code.mjs. */
 export function glyphSwaps(fc, w, glyphs = [], inLayers = []) {
   const M = atProps(fc, w), out = [];
   for (const [k, p] of Object.entries(fc.props)) if (p.type === 'instance' || p.type === 'swap') {
     const driven = (p.swaps || []).filter((l) => M[l] && (M[l].swappedBy ? M[l].swappedBy === k : !Object.entries(fc.props).some(([k2, q]) => k2 !== k && (q.swaps || []).includes(l))));
     const found = inLayers.filter(([l]) => driven.includes(l));
     const g = (found.length ? found.flatMap(([, names]) => names) : glyphs)[0];
-    if ((driven.length || !(p.swaps || []).length) && g != null) out.push([p.figma, g]);
+    // (spelt as the design spells a swap's value, its component's last name: a self markup's data-icon "Icon/x" is "x")
+    if ((driven.length || !(p.swaps || []).length) && g != null) out.push([p.figma, String(g).split('/').pop()]);
   }
   return out;
 }
