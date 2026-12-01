@@ -21,3 +21,4 @@ skills/*/systems/
 
 # Links to node the services run through, made by install.sh for this machine.
 tools/service/toolkit
+__pycache__/
