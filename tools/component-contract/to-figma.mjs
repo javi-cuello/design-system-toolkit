@@ -1558,6 +1558,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const pa = ALIGN[e.layout.align] || 'MIN', ca = ALIGN[e.layout.crossAlign] || 'MIN';
     if (n.primaryAxisAlignItems !== pa) n.primaryAxisAlignItems = pa;
     if (n.counterAxisAlignItems !== ca) n.counterAxisAlignItems = ca;
+    // (which child paints on top, where the design turns it there: a toggletip instance's first layer on top, its
+    // component's last. Only that way: a contract that says none cannot tell false from a walk before the snapshot
+    // recorded stacking (0.62.0), so a component's own first-on-top is left as it is)
+    if (e.layout.firstOnTop && 'itemReverseZIndex' in n && !n.itemReverseZIndex) n.itemReverseZIndex = true;
     // (a raw number where a variable is bound differs, though the number is the same: the library overrode the binding
     // with it, an icon's `space/0` padding set to a literal 0, which a drawing that kept the binding holds no override
     // of; a reading from code states numbers, never bindings, so there the binding stands)

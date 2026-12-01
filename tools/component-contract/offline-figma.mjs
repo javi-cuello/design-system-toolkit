@@ -110,8 +110,9 @@ function plain(v, names) {
 /* A stand-in for the plugin API, deep enough for pluginCode's RUNTIME to draw a set: every node it makes is kept, with
    each property written to it and each stubbed call made on it. Each node has its type's properties and methods
    (figma-nodes.json) and no others: one it lacks reads undefined and refuses a write, as Figma's do. `known`:
-   { [key]: { name, variants?: { [variantName]: key }, defaultVariant?, props? } } for the components and sets a drawing
-   imports (a key it does not know imports as a component named by the key); `names`: key → name for styles and
+   { [key]: { name, variants?: { [variantName]: key }, defaultVariant?, props?, own? } } for the components and sets a drawing
+   imports (a key it does not know imports as a component named by the key; `own`, what each of its instances starts
+   with, as its main draws it: an auto layout, a colour style); `names`: key → name for styles and
    variables; `families`: the font families every face of which loads. */
 export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
   let ids = 0;
@@ -218,7 +219,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       addComponentProperty(name, t, value) { const k = t === 'VARIANT' ? name : `${name}#${ids}:0`; defs[k] = { type: t, defaultValue: value }; return k; },
       editComponentProperty(k, x) { const d = defs[k]; if (!d) return k; const nk = x.name ? `${x.name}#${k.split('#')[1] || ''}` : k; delete defs[k]; defs[nk] = { ...d, ...x }; delete defs[nk].name; return nk; },
       deleteComponentProperty(k) { delete defs[k]; },
-      createInstance() { const i = mk('INSTANCE', { name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height }); i.__set('componentProperties', Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }]))); return i; },
+      createInstance() { const i = mk('INSTANCE', { name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height, ...(vals.__own || {}) }); i.__set('componentProperties', Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }]))); return i; },
       findAll(f = () => true) { return all(proxy).slice(1).filter(f); }, findOne(f) { return all(proxy).slice(1).find(f) || null; },
       findChild(f) { return vals.children.find(f) || null; }, findChildren(f = () => true) { return vals.children.filter(f); },
       findAllWithCriteria({ types = [] } = {}) { return all(proxy).slice(1).filter((n) => !types.length || types.includes(n.type)); },
@@ -255,7 +256,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
   const remember = (n) => { byId.set(n.id, n); return n; };
   // the components and sets a drawing imports, each made once per key: a set with a variant per key it holds
   const imported = new Map();
-  const comp = (name, key, props = {}) => remember(mk('COMPONENT', { name, key, clipsContent: true, __defs: props }));
+  const comp = (name, key, props = {}, own = null) => remember(mk('COMPONENT', { name, key, clipsContent: true, __defs: props, ...(own && { __own: own }) }));
   const importAny = (key, wantSet) => {
     if (imported.has(key)) return imported.get(key);
     const k = known[key] || null;
@@ -263,10 +264,10 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     if (k && k.variants) {
       const props = Object.fromEntries(Object.entries(k.props || {}).filter(([, d]) => d.type !== 'VARIANT'));
       const set = remember(mk('COMPONENT_SET', { name: k.name, key, __defs: props }));
-      for (const [vn, vk] of Object.entries(k.variants)) { const v = comp(vn, vk, props); v.__set('variantProperties', Object.fromEntries(vn.split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2))); set.appendChild(v); imported.set(vk, v); }
+      for (const [vn, vk] of Object.entries(k.variants)) { const v = comp(vn, vk, props, k.own); v.__set('variantProperties', Object.fromEntries(vn.split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2))); set.appendChild(v); imported.set(vk, v); }
       set.__set('defaultVariant', set.children.find((c) => c.name === k.defaultVariant) || set.children[0] || null);
       out = set;
-    } else out = comp(k ? k.name : `key ${key}`, key, (k && k.props) || {});
+    } else out = comp(k ? k.name : `key ${key}`, key, (k && k.props) || {}, k && k.own);
     imported.set(key, out);
     if (wantSet && out.type !== 'COMPONENT_SET') return null;
     return out;

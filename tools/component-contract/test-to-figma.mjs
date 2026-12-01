@@ -2990,4 +2990,14 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     out = await drawn(twoWays);
     ok('…a mode set in one variant leaves another variant\'s failure said in the same words', modesSet.length === 1 && out.missing.some((x) => /^I \(its colour-helper mode link: no collection the tokens hold/.test(x)), [modesSet, out.missing]);
   } finally { globalThis.figma = saved; binds = []; } }
+{ // a placed instance's own stacking, drawn where the design overrides it there: a checkbox's toggletip whose instance
+  // paints its first layer on top, its component the other way (2026-12-01: never written on an instance, read back none)
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const row = (firstOnTop) => ({ contract: 1, component: 'Row', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } },
+    tip: { kind: 'instance', parent: 'root', order: 0, component: 'Tip', key: 'k-tip', layout: { direction: 'column', gap: 0, align: 'start', crossAlign: 'start', ...(firstOnTop && { firstOnTop: true }) } } } });
+  const tipOf = async (c, own) => { const r = await runOffline(pluginCode(c, { variants: { Tip: { Tip: 'k-tip' } } }), fakeFigma({ known: { 'k-tip': { name: 'Tip', own: { layoutMode: 'VERTICAL', ...own } } } })); if (r.error) throw new Error(r.error); return Object.entries(r.shape).find(([k]) => k.endsWith('/Tip'))[1]; };
+  const over = await tipOf(row(true), {}), same = await tipOf(row(true), { itemReverseZIndex: true }), none = await tipOf(row(false), {});
+  ok('a placed instance whose design paints its first layer on top, its component not, is drawn so; one whose component already does, or that says none, is left as it is',
+    over.itemReverseZIndex === true && !('itemReverseZIndex' in same) && !('itemReverseZIndex' in none), JSON.stringify([over, same, none]));
+}
 console.log(`${n}/${n} passed`);
