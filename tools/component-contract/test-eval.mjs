@@ -116,6 +116,12 @@ ok('a component measured since the accept is held until accepted; one that came 
     const said2 = []; console.log = (l) => said2.push(l);
     try { (await import('./eval.mjs')).report('lib', { legs: { figma: { tag: { ...m.legs.figma.tag, rows: [{ at: 'name', library: 'a', drawn: 'b' }] } } } }); } finally { console.log = log; }
     ok('the headline\'s causes and rows count only the readings not stale', said2.some((l) => /; 0 causes, 0 differing rows/.test(l)), said2); }
+  // (2026-12-01, review: roundTrip's notCompared, a field one side does not state, was kept by nothing and said nowhere)
+  { fs.writeFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), JSON.stringify({ rows: [], geometry: [], combinations: 1, notCompared: ['props.Items.settings (the library states none)'] }));
+    const nm = measure(where), said = [], log = console.log; console.log = (l) => said.push(l);
+    try { (await import('./eval.mjs')).report('lib', { legs: { figma: nm.legs.figma } }); } finally { console.log = log; fs.writeFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), JSON.stringify({ rows: [], geometry: [], combinations: 1 })); }
+    ok('a stored reading\'s notCompared is carried into the leg and said beside its rows as `not compared: …`',
+      JSON.stringify(nm.legs.figma.tag.notCompared) === '["props.Items.settings (the library states none)"]' && said.includes('  tag: not compared: props.Items.settings (the library states none)'), said); }
   // the Figma leg's geometry rows are its rows too: a drawing the contract compare calls the same is not, with one
   const geo = { at: 'Size=md/Label.x', library: 36, drawn: 44 };
   fs.writeFileSync(path.join(home, 'round-trip', 'tag.roundtrip.json'), JSON.stringify({ rows: [], geometry: [geo], combinations: 1 }));

@@ -3464,7 +3464,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         back = rt.rows.length + (geo ? geo.length : 0);
         const rtOut = path.join(path.dirname(report), `${path.basename(report, '.json')}.roundtrip.json`);
         // (the walked drawing kept beside the rows, so a report measures it again against the store as it is then)
-        const body = JSON.stringify({ component: p.name, combinations: rt.combinations, ...(rt.invalid && { invalid: rt.invalid }), ...(rt.cut && { cut: rt.cut }), rows: rt.rows, ...(geo && { geometry: geo }), walked: packWalked(comp) }, null, 2) + '\n';
+        const body = JSON.stringify({ component: p.name, combinations: rt.combinations, ...(rt.invalid && { invalid: rt.invalid }), ...(rt.cut && { cut: rt.cut }), ...(rt.notCompared && { notCompared: rt.notCompared }), rows: rt.rows, ...(geo && { geometry: geo }), walked: packWalked(comp) }, null, 2) + '\n';
         if (!fs.existsSync(rtOut) || fs.readFileSync(rtOut, 'utf8') !== body) fs.writeFileSync(rtOut, body);
         geoMs = Date.now() - tr;
         console.log(`${p.name} as drawn, against the library's own: ${rt.rows.length ? `${rt.rows.length} difference(s)` : 'the same'} over ${rt.combinations} combination(s), ${!geo ? 'geometry not compared (no stored figma.json)' : geo.length ? `${geo.length} geometry row(s)` : 'geometry the same'} — ${path.relative(process.cwd(), rtOut)}`);
