@@ -14,7 +14,7 @@ Register the four hooks once per machine in `~/.claude/settings.json`, under `ho
 "SessionStart": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs start", "timeout": 30 }] }],
 "Stop": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs stop", "timeout": 30 }] }],
 "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs prompt", "timeout": 10 }] }],
-"PreToolUse": [{ "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash", "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs edit", "timeout": 15 }] }]
+"PreToolUse": [{ "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|Agent|Task|Skill|Workflow", "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs edit", "timeout": 15 }] }]
 ```
 
 They act only inside the toolkit or a project repo. See [Where they act](REFERENCE.md#where-they-act).
@@ -30,6 +30,7 @@ Small work that is committed as it goes never meets a gate. Full-size work is me
 | The first write to a component without its knowledge page | opening the page |
 | The end of a turn with full-size work | a fresh review |
 | A push before that review | the review, reported |
+| A third review of one worktree | a `Root cause:` line in its prompt |
 | The end of reviewed work | the plan updated with its end lines |
 
 Each gate in full is under [Full-size work](REFERENCE.md#full-size-work).

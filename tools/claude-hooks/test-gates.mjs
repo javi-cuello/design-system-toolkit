@@ -298,6 +298,36 @@ test('review gate: a turn with full-size edits since the last review is blocked;
   fixed.clean();
 });
 
+test('review rounds: a third review of one tree is refused until its prompt names the root cause the findings share', () => {
+  const W = (t) => path.join(TOOLKIT, '.claude/worktrees', t);
+  const on = (t, id, extra = '') => withId(review({ prompt: `Review the diff in ${W(t)}${extra}` }), id);
+  const third = (t, extra = '') => ({ id: `next-${t}`, name: 'Agent', input: { description: 'Review the fix', subagent_type: 'Explore', prompt: `Review the diff in ${W(t)}${extra}` } });
+  const ROOT = '\nRoot cause: both findings came from deriving the slot twice; the derive now has one owner.';
+  const s = session([user('fix it'), edit('.claude/worktrees/w1/a.mjs', 5), on('w1', 'r1'), edit('.claude/worktrees/w1/a.mjs', 5), on('w1', 'r2'), edit('.claude/worktrees/w1/a.mjs', 5)]);
+  assert.match(String(planGate(s.id, s.file, REPOS, third('w1'), TOOLKIT)), /^Third review of w1:[\s\S]*Root cause:/, 'two rounds, then a third without a root cause: refused');
+  assert.match(String(planGate(s.id, s.file, REPOS, third('w1', '\nRoot cause: tbd'), TOOLKIT)), /^Third review/, 'a placeholder is not a root cause');
+  assert.equal(planGate(s.id, s.file, REPOS, third('w1', ROOT), TOOLKIT), null, 'with its root cause named, the third review runs');
+  assert.equal(planGate(s.id, s.file, REPOS, { ...third('w1'), id: 'by-branch', input: { ...third('w1').input, prompt: 'Review branch worktree-w2' } }, TOOLKIT), null, 'another tree has its own rounds');
+  s.clean();
+  const two = session([user('fix it'), on('w1', 'a1'), on('w2', 'a2'), withId(review({ prompt: 'Review branch worktree-w1 and its fix' }), 'a3')]);
+  assert.match(String(planGate(two.id, two.file, REPOS, third('w1'), TOOLKIT)), /^Third review of w1:/, 'a tree named by its branch is the same tree');
+  assert.equal(planGate(two.id, two.file, REPOS, third('w2'), TOOLKIT), null, "reviews of different trees don't add up");
+  two.clean();
+  const unnamed = session([user('fix it'), edit('.claude/worktrees/w3/a.mjs', 5), withId(review(), 'u1'), edit('.claude/worktrees/w3/a.mjs', 5), withId(review(), 'u2'), edit('.claude/worktrees/w3/a.mjs', 5)]);
+  assert.match(String(planGate(unnamed.id, unnamed.file, REPOS, { id: 'u3', name: 'Agent', input: { description: 'Review it', subagent_type: 'Explore', prompt: 'Review this diff' } }, TOOLKIT)), /^Third review of w3:/, "a review naming no tree counts against the worktree its work is in");
+  unnamed.clean();
+  const main = session([user('fix it'), edit('a.mjs', 5), withId(review(), 'm1'), edit('a.mjs', 5), withId(review(), 'm2'), edit('a.mjs', 5)]);
+  assert.equal(planGate(main.id, main.file, REPOS, { id: 'm3', name: 'Agent', input: { description: 'Review it', subagent_type: 'Explore', prompt: 'Review this diff' } }, TOOLKIT), null, 'work in a main checkout is not counted');
+  main.clean();
+  // with no hook on the call (an older matcher), the third review runs but is never counted as one
+  const ran = session([user('fix it'), edit('.claude/worktrees/w1/a.mjs', 200), on('w1', 'k1'), edit('.claude/worktrees/w1/a.mjs', 200), on('w1', 'k2'), edit('.claude/worktrees/w1/a.mjs', 200), on('w1', 'k3')]);
+  assert.match(String(stopGate(ran.id, ran.file, REPOS, DONE, W('w1'))), /^Not done yet[\s\S]*A review launched on w1 was not counted: Third review/, 'refused in the transcript: still owed, and why said');
+  ran.clean();
+  const fixed = session([user('fix it'), edit('.claude/worktrees/w1/a.mjs', 200), on('w1', 'k1'), edit('.claude/worktrees/w1/a.mjs', 200), on('w1', 'k2'), edit('.claude/worktrees/w1/a.mjs', 200), on('w1', 'k3', ROOT)]);
+  assert.doesNotMatch(String(stopGate(fixed.id, fixed.file, REPOS, DONE, W('w1'))), /^Not done yet/, 'named, it counts');
+  fixed.clean();
+});
+
 test('feedback gate: a turn that ran a review ends with the toolkit question answered', () => {
   const s = session([user('build it'), edit('a.mjs', 200), review()]);
   assert.match(stopGate(s.id, s.file, REPOS, 'Done.'), /"Toolkit:" and a line starting "Open:"/);

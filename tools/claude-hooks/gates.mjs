@@ -1,7 +1,8 @@
 /*
  * tools/claude-hooks/gates.mjs — the steps of the loop that were written down
  * and skipped: a plan before full-size work, an independent review after it
- * (and before a push), and, at its end, the toolkit question answered and
+ * (and before a push), a root cause named before a third review of one tree,
+ * and, at its end, the toolkit question answered and
  * what stays open named (toolkit-standard §D 13).
  *
  * Every other hook here informs; these refuse, because informing was tried.
@@ -101,7 +102,7 @@ const VERSION = 4;
 // A state of a version listed here is carried forward; any other is read afresh, from the
 // transcript's start, which on a long session outlasts the hook's timeout (2026-11-01 review).
 const CARRIES = [3, VERSION];
-const fresh = () => ({ version: VERSION, closedAt: '', turnStart: '', offsets: {}, total: empty(), since: empty(), docs: [], turnEdited: false, owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewedAt: '', wrote: {} });
+const fresh = () => ({ version: VERSION, closedAt: '', turnStart: '', offsets: {}, total: empty(), since: empty(), docs: [], turnEdited: false, owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewedAt: '', wrote: {}, rounds: {}, rootless: [] });
 // Read afresh, the work a closed plan already ended stays ended: its edits are not counted again.
 const closedBefore = (session) => { try { const pre = path.basename(planPath(session)).replace(/\.md$/, '-'); return fs.readdirSync(stateDir()).map((f) => f.startsWith(pre) && Number(f.slice(pre.length).replace(/\.done\.md$/, ''))).filter(Boolean).reduce((a, b) => Math.max(a, b), 0); } catch { return 0; } };
 const load = (session) => {
@@ -123,6 +124,33 @@ export function isReview(c) {
   if (c.name === 'Workflow') return /review/i.test(`${i.name || ''} ${i.scriptPath || ''} ${(i.script || '').slice(0, 400)}`);
   return false;
 }
+
+/* Review rounds, per reviewed tree. One fix went through four review rounds, each finding a new Medium or High in the
+   same area and each answered with another patch, before the session stepped back and fixed the design flaw two layers
+   down: rounds 3 and 4 were wasted (2026-12-01). So the third review of a tree is refused, and never counted as a
+   review, until its prompt carries a "Root cause:" line: what the earlier rounds' findings share, and why the change
+   now addresses it. Refused rather than said, as every gate here: a note beside the call is read and passed, as the
+   rounds' own findings were. A tree is a worktree, named in the review's input by its folder (.claude/worktrees/<name>)
+   or its branch (worktree-<name>), the innermost where one sits inside another; a review naming none counts against the worktrees its work since the last review is
+   in, and work in a main checkout is not counted (unrelated pieces there in one day would add up). A tree's rounds
+   lapse a day after its last. */
+export const ROUNDS = 2;
+const DAY = 24 * 3600 * 1000;
+const ROOT_CAUSE = /^[ \t>*_#-]*root cause[ \t*_]*:[ \t*_]*\S.{30,}/im;
+const TREE = /\.claude\/worktrees\/([\w.-]*[\w-])(?![\w.-]*\/\.claude\/worktrees\/)|(?<![\w/.-])worktree-(?!sessions\.json)([\w.-]*[\w-])/g;
+export function reviewedTrees(st, c, repos) {
+  const names = [...JSON.stringify(c.input || {}).matchAll(TREE)].map((m) => m[1] || m[2]);
+  if (names.length) return [...new Set(names)];
+  return [...new Set(Object.keys(st.since.files).map((f) => where(f, repos)?.worktree).filter(Boolean))];
+}
+// the trees this review would be the third round of, its prompt naming no root cause
+export function rootless(st, c, trees) {
+  if (ROOT_CAUSE.test(Object.values(c.input || {}).filter((v) => typeof v === 'string').join('\n'))) return [];
+  return trees.filter((t) => (st.rounds[t] || []).filter((r) => !c.id || r.id !== c.id).length >= ROUNDS);
+}
+export const rootCause = (trees) => `Third review of ${trees.join(', ')}: ${ROUNDS} rounds already reviewed it, and a defect each round finds anew in the same area is the sign of a flaw beneath the patches (toolkit-standard §D 13). `
+  + 'Before this review, step back: name the root cause the findings share (a design flaw, not a patch), test a different design if the findings point to one, and put a line "Root cause: <what the findings share, and why the change now addresses it>" in this review\'s prompt. Until then the review is refused and never counted as one.';
+const rootNote = (st) => (st.rootless.length ? ` A review launched on ${[...new Set(st.rootless.flatMap((r) => r.trees))].join(', ')} was not counted: ${rootCause([...new Set(st.rootless.flatMap((r) => r.trees))])}` : '');
 
 const lineCount = (s) => (s ? String(s).split('\n').length : 0);
 /* Lines a rewrite changes: those in one version and not the other. */
@@ -557,6 +585,10 @@ function record(st, line, repos, sub) {
     if (c.type !== 'tool_use' || st.denied.includes(c.id)) continue;
     // a subagent's own reviews are not the session's; its edits are
     if (!sub && isReview(c)) {
+      const trees = reviewedTrees(st, c, repos), held = rootless(st, c, trees), at = Date.parse(rec.timestamp) || Date.now();
+      if (held.length) { if (!st.rootless.some((r) => c.id && r.id === c.id)) st.rootless.push({ id: c.id || '', trees: held, at }); continue; }
+      for (const t of trees) { const r = (st.rounds[t] ||= []); if (!c.id || !r.some((x) => x.id === c.id)) r.push({ id: c.id || '', at }); }
+      st.rootless = st.rootless.filter((r) => !r.trees.some((t) => trees.includes(t))); // a review with its root cause clears the one refused
       if (size(sessionsOwn(st, st.since, repos)).full) st.owed = true;
       // an agent's tree the review never named keeps its lines: they are still owed a review before its branch lands
       const said = JSON.stringify(c.input || {});
@@ -617,6 +649,8 @@ export function advance(session, transcript, repos, st = load(session, repos)) {
   restored(st, repos);
   // a review that never reported back (killed with its session) stops being waited on after a day
   st.reviewing = st.reviewing.filter((r) => Date.now() - r.at < 24 * 3600 * 1000);
+  for (const [t, r] of Object.entries(st.rounds)) if (Date.now() - Math.max(...r.map((x) => x.at)) > DAY) delete st.rounds[t];
+  st.rootless = st.rootless.filter((r) => Date.now() - r.at < DAY);
   for (const [id, sh] of Object.entries(st.shell)) if (Date.now() - sh.start > 24 * 3600 * 1000) { delete st.shell[id]; delete st.pre[id]; }
   for (const [id, p] of Object.entries(st.pre)) if (!st.shell[id] && Date.now() - p.at > 24 * 3600 * 1000) delete st.pre[id];
   save(session, st);
@@ -807,6 +841,13 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   advance(session, transcript, repos, st);
   const away = intoMain(st, call, cwd, repos, session) || strayWorktree(call, cwd, repos, sub);
   if (away) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return away; }
+  // a third review of one tree waits for its root cause (the call may be in the transcript already, judged the same way)
+  if (!sub && isReview(call)) {
+    const was = st.rootless.find((r) => call.id && r.id === call.id);
+    const counted = call.id && Object.values(st.rounds).some((r) => r.some((x) => x.id === call.id));
+    const held = was ? was.trees : counted ? [] : rootless(st, call, reviewedTrees(st, call, repos));
+    if (held.length) { if (call.id) st.denied.push(call.id); st.rootless = st.rootless.filter((r) => r !== was); save(session, st); return rootCause(held); }
+  }
   // the repos the work is in: those its files are in, and the one this call writes
   // the repos whose check the plan needs: the session's own work, never an agent's tree it left to the agent
   const work = [...new Set([...Object.keys(sessionsOwn(st, st.total, repos).files), ...writes(call, cwd).filter((f) => !sub || !agentsTree(st, f, repos))].map((f) => where(f, repos)?.repo).filter(Boolean))];
@@ -826,7 +867,7 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
       // what the next review must cover: the edits since the last one credited (a review is credited when launched)
       const since = Object.entries(files).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${path.relative(repo, f)} (${n})`);
       const list = s.full ? ` Changed since the last review${st.reviewedAt ? ` (launched ${st.reviewedAt.slice(0, 16).replace('T', ' ')})` : ''}, lines: ${since.slice(0, 10).join(', ')}${since.length > 10 ? ` and ${since.length - 10} more` : ''}.` : '';
-      return `Not pushed: ${why}, and full-size work is reviewed before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? 'Run the review on these (the Stop gate\'s terms: fresh Explore agents with "review" in the description), fix what is real, then push.' : 'Wait for its report, fix what is real, then push.'}${compound(call)}`;
+      return `Not pushed: ${why}, and full-size work is reviewed before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? 'Run the review on these (the Stop gate\'s terms: fresh Explore agents with "review" in the description), fix what is real, then push.' : 'Wait for its report, fix what is real, then push.'}${rootNote(st)}${compound(call)}`;
     }
   }
   if (planned) { save(session, st); return null; }
@@ -909,7 +950,7 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
     // the person sees this too: short, the method in §D 13
     return `Not done yet: ${s.why.join(', ')} changed since the last review (toolkit-standard §D 13). `
       + `Run the checks, then fresh read-only reviewers (Explore, never a fork, "review" in the description) on the diff (${dirs.map(diff).join(' / ')}) and the plan at ${planPath(session)}, one area each. `
-      + `Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High. End with "Measure:" (before → after), "Toolkit:", "Open:" and "Docs:" lines.${theirs(st, session)}`;
+      + `Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High. End with "Measure:" (before → after), "Toolkit:", "Open:" and "Docs:" lines.${rootNote(st)}${theirs(st, session)}`;
   }
   // a review still running has not closed the work: launching one is not finishing (28 Oct, the gate's first run)
   if (st.owed && !st.reviewing.length) {

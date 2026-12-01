@@ -10,7 +10,8 @@
  *   (start and prompt also move the session a /clear left to the Trash, and a same-named stub: clear-prune.mjs)
  *   node tools/claude-hooks/hooks.mjs edit    PreToolUse: an area's rules, once, beside its first change,
  *                                             and the knowledge pages an interface file is built from;
- *                                             the plan gate (gates.mjs) before full-size work
+ *                                             the plan gate (gates.mjs) before full-size work, and the
+ *                                             root cause before a third review of one tree
  *
  * All act only inside the toolkit or a registered project repo. `start` hands
  * the open items (bin/closing --brief, 0.4 s) to the session as context, with
