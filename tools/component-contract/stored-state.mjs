@@ -20,11 +20,12 @@ const AXIS = { h: { sizing: 1, pad: [0, 2] }, w: { sizing: 0, pad: [3, 1] }, hei
 
 /* The stored layers by the place a geometry row names them (geometry.mjs `at`), each with its ancestors. */
 function placesOf(spec) {
-  const out = new Map();
+  // (a place two variants share a name for is ambiguous: it excuses nothing)
+  const out = new Map(), seen = new Set(), put = (k, v) => { if (seen.has(k)) out.delete(k); else { seen.add(k); out.set(k, v); } };
   for (const v of resolve(spec).variants || []) {
     const vk = seg(variantKey(v.name) || v.name);
-    out.set(vk, { node: v, up: [] });
-    layerPaths(v, (node, p, up) => { out.set(`${vk}/${p.split(' > ').map(seg).join('/')}`, { node, up }); });
+    put(vk, { node: v, up: [] });
+    layerPaths(v, (node, p, up) => { put(`${vk}/${p.split(' > ').map(seg).join('/')}`, { node, up }); });
   }
   return out;
 }
@@ -50,7 +51,7 @@ export function storedGap(spec, contract) {
     // (a lone child of a frame spacing between, stored centred on that axis, drawn at the start)
     if (p && (field === 'x' || field === 'y')) {
       const up = p.up.at(-1), main = up && (up.layout === 'HORIZONTAL' ? 'x' : up.layout === 'VERTICAL' ? 'y' : null);
-      if (up && main === field && String(up.align || '').split('/')[0] === 'SPACE_BETWEEN' && (up.children || []).length === 1 && Array.isArray(up.pad)) {
+      if (up && main === field && !up.wrap && !p.node.absolute && String(up.align || '').split('/')[0] === 'SPACE_BETWEEN' && (up.children || []).length === 1 && Array.isArray(up.pad)) {
         const [lead, trail] = field === 'x' ? [up.pad[3], up.pad[1]] : [up.pad[0], up.pad[2]], size = field === 'x' ? up.w : up.h, own = field === 'x' ? p.node.w : p.node.h;
         if ([lead, trail, size, own].every((v) => typeof v === 'number') && close(row.library, lead + (size - lead - trail - own) / 2) && close(row.drawn, lead) && !close(row.library, row.drawn)) return 'stored-lone-centred';
       }

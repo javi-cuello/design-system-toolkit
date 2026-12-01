@@ -1773,12 +1773,16 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && sg('s/t.content', { library: '{title}', drawn: 'Other words' }) === null);
   const dash = storedGap(spec([{ name: 'Bg', type: 'RECTANGLE', dashed: [1, 2], fills: ['c'] }, { name: 'Edge', type: 'RECTANGLE', dashed: [1, 2], strokes: ['c'] }]), { anatomy: {} });
   ok('stored-unstroked-dash: a dash on a layer with no stroke, drawn without it, is the library\'s; on a stroked layer, ours',
-    dash('State=A/Bg.dashed', { library: [1, 2], drawn: null }) === 'stored-unstroked-dash' && dash('State=A/Edge.dashed', { library: [1, 2], drawn: null }) === null);
+    dash('State=A/Bg.dashed', { library: [1, 2], drawn: null }) === 'stored-unstroked-dash' && dash('State=A/Edge.dashed', { library: [1, 2], drawn: null }) === null
+    && dash('State=A/Bg.dashed', { library: [1, 2], drawn: [2, 2] }) === null);
   const bar = (kids) => storedGap(spec([{ name: 'Trail', type: 'FRAME', w: 48, h: 48, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], align: 'SPACE_BETWEEN/CENTER', sizing: 'FIXED/FIXED', children: kids }]), { anatomy: {} });
   const av = { name: 'Avatar', type: 'INSTANCE', w: 32, h: 32, x: 8 };
   ok('stored-lone-centred: a lone child of a frame spacing between, stored centred, drawn at the start, is the library\'s; with a sibling, or drawn elsewhere, ours',
     bar([av])('State=A/Trail/Avatar.x', { library: 8, drawn: 0 }) === 'stored-lone-centred' && bar([av, { name: 'B', type: 'FRAME', w: 4, h: 4 }])('State=A/Trail/Avatar.x', { library: 8, drawn: 0 }) === null
-    && bar([av])('State=A/Trail/Avatar.x', { library: 8, drawn: 3 }) === null && bar([av])('State=A/Trail/Avatar.y', { library: 8, drawn: 0 }) === null);
+    && bar([av])('State=A/Trail/Avatar.x', { library: 8, drawn: 3 }) === null && bar([av])('State=A/Trail/Avatar.y', { library: 8, drawn: 0 }) === null
+    && bar([{ ...av, absolute: true }])('State=A/Trail/Avatar.x', { library: 8, drawn: 0 }) === null && bar([{ ...av, x: 0 }])('State=A/Trail/Avatar.x', { library: 0, drawn: 8 }) === null
+    && storedGap(spec([{ name: 'Trail', type: 'FRAME', w: 48, h: 48, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], align: 'MIN/CENTER', children: [av] }]), { anatomy: {} })('State=A/Trail/Avatar.x', { library: 8, drawn: 0 }) === null
+    && storedGap(spec([{ name: 'Trail', type: 'FRAME', w: 48, h: 48, layout: 'HORIZONTAL', wrap: true, pad: [0, 0, 0, 0], align: 'SPACE_BETWEEN/CENTER', children: [av] }]), { anatomy: {} })('State=A/Trail/Avatar.x', { library: 8, drawn: 0 }) === null);
   ok('a reading with no stored spec excuses nothing', storedGap(null, c)('label.height', { library: 8, drawn: 20 }) === null);
 }
 ok('every gap id is met by a fixture', Object.keys(GAPS).every((g) => seenGaps.has(g)), [...Object.keys(GAPS)].filter((g) => !seenGaps.has(g)));
