@@ -2106,7 +2106,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const refusing = { type: 'PAGE', name: '_Part', children: [], loadAsync: () => Promise.reject(new Error('cannot load')) };
   globalThis.figma = { root: { children: [refusing], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { if (k === 'to-figma-step') stepWrites++; pd[k] = v; }, findAllWithCriteria: () => [] }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
     createComponent: () => mk('COMPONENT'), createFrame: () => { onFrame(); return mk('FRAME'); }, createText: () => { const t = mk('TEXT', { fontName: { family: 'Inter', style: 'Regular' } }); texts.push(t); return t; },
-    combineAsVariants: (ns) => { const set = mk('COMPONENT_SET', { resizeWithoutConstraints() {} }); for (const c of ns) set.appendChild(c); return set; },
+    combineAsVariants: (ns) => { const set = mk('COMPONENT_SET', { resizeWithoutConstraints() {}, addComponentProperty: (name) => `${name}#0:1` }); for (const c of ns) set.appendChild(c); return set; },
     loadFontAsync: (f) => (log.push(`font ${f.family}`), /^(Slow|Brand Sans)$/.test(f.family) || (newSilent && f.family === 'Inter') ? never() : Promise.resolve()), listAvailableFontsAsync: async () => [{ fontName: { family: 'Brand Sans', style: 'Bold' } }, { fontName: { family: 'Fast', style: 'Bold' } }],
     importStyleByKeyAsync: async (k) => ({ id: `S:${k}`, key: k, name: 'Body', type: 'TEXT', fontName: { family: 'Fast', style: 'Regular' } }), getStyleByIdAsync: async () => null, getNodeByIdAsync: async () => null,
     importComponentByKeyAsync: (k) => (k === 'k-gone' ? never() : Promise.resolve(main)), importComponentSetByKeyAsync: (k) => (k === 'k-gone' ? never() : Promise.reject(new Error('a component, not a set'))),
@@ -2236,6 +2236,17 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       refusedAt !== 'held' && !kids.some((c) => c.type === 'INSTANCE') && box.type === 'FRAME' && box.width === 40 && box.height === 20 && !box.children.length
       && refusedAt.missing.filter((m) => /drawn as a box/.test(m)).length === 1 && refusedAt.missing.includes("Cell's parts (inside a box: not drawn)") && !refusedAt.missing.some((m) => /^Icon /.test(m)),
       { missing: refusedAt.missing, kids: kids.map((c) => [c.type, c.name, c.width, c.height]) });
+    // a box's parts are not the box: no link of a part's prop lands on it, and a part kept whole under it is said as inside
+    // a box, never as not found again
+    refuseAppend = true; comps.length = 0;
+    globalThis.figma.createComponent = () => { const c = mkComp(); c.addComponentProperty = (name) => `${name}#0:1`; comps.push(c); return c; };
+    const linked = await Promise.race([run('const __token = 1;\n' + pluginCode({ contract: 1, component: 'Row', props: { label: { type: 'string', figma: 'Label' }, show: { type: 'boolean', default: true, figma: 'Show', shows: ['cell/icon'] } }, variants: [],
+      anatomy: { root: { kind: 'container' }, cell: { kind: 'instance', parent: 'root', name: 'Cell', component: 'Cell', key: 'k-cell', opacity: 0.5, with: {} }, 'cell/words': { kind: 'text', parent: 'cell', name: 'Words', content: '{label}' }, 'cell/icon': { kind: 'instance', parent: 'cell', name: 'Icon', component: 'Icon' } } },
+    { variants: { Cell: { Cell: 'k-cell' } } }, { whole: { '': ['cell/icon'] } })), held()]).finally(() => { refuseAppend = false; globalThis.figma.createComponent = mkComp; });
+    const lbox = ((comps[0] || { children: [] }).children.find((c) => c.name === 'Cell')) || {};
+    ok('…no link of a boxed part\'s prop (its words, its showing) lands on the box', linked !== 'held' && lbox.type === 'FRAME' && !lbox.componentPropertyReferences, { refs: lbox.componentPropertyReferences, missing: linked.missing });
+    ok('…a part kept whole under the box is said inside it, never not found again; the instance\'s own opacity is the box\'s',
+      linked.missing.includes("Cell's parts (inside a box: not drawn)") && !linked.missing.some((m) => /not found again/.test(m)) && lbox.opacity === 0.5, { missing: linked.missing, opacity: lbox.opacity });
   } finally { globalThis.setTimeout = quiet; globalThis.figma = saved; }
 }
 { // (2026-12-01) an update in place loads every font its copy needs at once, through the same bound as the drawing,
@@ -2266,12 +2277,26 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   ok('an update in place never hangs on a font Figma never answers: each said once, its text\'s own fields left as they were and the rest copied',
     res !== 'held' && res.missing.includes('font of Slow Regular (no answer)') && res.missing.includes('font of Slower Regular (no answer)') && label.characters === 'Old' && hint.characters === 'Old' && label.fontSize === 14 && label.opacity === 0.5, { res, events });
   ok('…every font loaded at once before the copy, each once: two silent fonts cost one half minute, not two; the beat kept while they load',
-    JSON.stringify(events) === '["beat","load Slow","load Slower","gave up","gave up"]', events);
-  ok('…only the fonts of the texts whose own fields it changes: a text it changes only the opacity of is never waited on', !events.includes('load Never') && target.children[2].opacity === 0.5 && !res.missing.some((m) => /Never/.test(m)), { events, missing: res.missing });
+    JSON.stringify(events) === '["beat","load Slow","load Slower","load Never","gave up","gave up","gave up"]', events);
   ok('…and it says where it is before the wait', /the library set, its fonts$/.test(stepSeen), stepSeen);
   let beatAfter = null;
   const taken = await patchWith({ onLoad: (pd, tick) => { pd['to-figma-running'] = 'newer'; pd['to-figma-beat'] = 'newer'; tick(); beatAfter = pd['to-figma-beat']; } });
   ok('…a run taken over while its fonts loaded changes nothing, and beats no more over the newer one', /^a newer drawing began while its fonts loaded/.test(taken.res.refused || '') && taken.target.children[0].characters === 'Old' && taken.fresh.removed && beatAfter === 'newer', { res: taken.res, beatAfter });
+  // a swap brings in the drawing's texts and a text prop rewrites them: their fonts loaded before, never refused midway
+  {
+    const loaded = new Set();
+    const inst = (main, value, kids) => { const i = { type: 'INSTANCE', name: 'Field', main, children: kids, componentProperties: { 'Label#1:0': { type: 'TEXT', value } }, x: 0, y: 0, width: 10, height: 10, boundVariables: {},
+      getMainComponentAsync: async () => i.main, swapComponent(m) { i.main = m; }, setProperties(p) { if (!loaded.has('Swapped')) throw new Error('in setProperties: unloaded font'); i.componentProperties['Label#1:0'].value = p['Label#1:0']; } }; for (const k of kids) k.parent = i; return i; };
+    const walk = (n) => (n.children || []).flatMap((c) => [...(c.type === 'TEXT' ? [c] : []), ...walk(c)]);
+    const comp2 = (id, kids) => { const c = comp(id, kids); c.findAllWithCriteria = () => walk(c); return c; };
+    const fresh = comp2('New', [inst({ id: 'B' }, 'Hi', [text('Words', 'Hi', 'Swapped')])]), target = comp2('Old', [inst({ id: 'A' }, 'Old', [])]);
+    const token = now(), pd = { 'to-figma-running': String(token) };
+    globalThis.figma = { root: { getPluginData: (k) => pd[k] || '', setPluginData: (k, v) => { pd[k] = v; } }, mixed: Symbol('mixed'), getNodeByIdAsync: async () => fresh, loadFontAsync: async (f) => { loaded.add(f.family); } };
+    let swapped;
+    try { swapped = await after({ set: 'New', missing: [] }, target, token, () => {}).catch((e) => e); } finally { globalThis.figma = saved; }
+    ok('…a swap and a text prop in the patch: the swapped-in texts\' fonts loaded before, the prop set, never refused midway',
+      !(swapped instanceof Error) && target.children[0].main.id === 'B' && target.children[0].componentProperties['Label#1:0'].value === 'Hi', swapped);
+  }
   const late = await patchWith({ onLoad: () => { Date.now = () => now() + 400000; } });
   ok('…one out of its time once they loaded changes nothing', /^the drawing took too long while its fonts loaded/.test(late.res.refused || '') && late.target.children[0].characters === 'Old', late.res);
 }

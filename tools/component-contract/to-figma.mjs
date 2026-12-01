@@ -1649,7 +1649,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const boxed = new Set();
     for (const id of ids) {
       const e = variant.anatomy[id];
-      if (boxed.has(e.parent)) { boxed.add(id); let b = e.parent; while (boxed.has(variant.anatomy[b].parent)) b = variant.anatomy[b].parent; missing.add(`${variant.anatomy[b].name || b}'s parts (inside a box: not drawn)`); nodes[id] = nodes[e.parent]; lost.add(id); continue; }
+      if (boxed.has(e.parent)) { boxed.add(id); let b = e.parent; while (boxed.has(variant.anatomy[b].parent)) b = variant.anatomy[b].parent; missing.add(`${variant.anatomy[b].name || b}'s parts (inside a box: not drawn)`); nodes[id] = nodes[e.parent]; lost.add(id); inner.add(id); continue; }
       doing.part = id; step();
       // (the collections its bound names come from, for V: each part drawn whole before the next)
       held = e.collections || null;
@@ -1896,9 +1896,19 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // place, said, its parts not drawn
         try { nodes[e.parent].appendChild(n); } catch (err) {
           if (n.type !== 'INSTANCE' || !/unloaded font/i.test(String(err && err.message || err))) throw err;
-          n.remove(); n = figma.createFrame(); n.fills = []; n.name = e.name; n.resize(px(e.width) || 24, px(e.height) || px(e.width) || 24);
+          const was = n;
+          was.remove(); n = figma.createFrame(); n.fills = []; n.name = e.name; n.resize(px(e.width) || 24, px(e.height) || px(e.width) || 24);
           nodes[e.parent].appendChild(n); boxed.add(id);
           missing.add(`${e.component} (a font of its words did not load: drawn as a box)`);
+          // (what the instance itself was given, given the box: shown per mode, its opacity, blend, turn, layout and fill;
+          // a style queued for it, queued for the box)
+          if (e.visible) await num(n, 'visible', e.visible);
+          if (e.opacity != null) await num(n, 'opacity', e.opacity);
+          blendLook(n, e);
+          if (e.rotation) n.rotation = e.rotation;
+          await layoutOver(n, e);
+          if (!P.fromCode) { await paintIf(n, 'fills', e.background); styleFill(n, e, e.background); }
+          for (const q of [toStyle, toEffect, toFill]) for (const x of q) if (x[0] === was) x[0] = n;
         }
       }
       // its bounds where it has no auto layout of its own but sits in one (an image tile at least 128 wide in a wrapping
@@ -2743,32 +2753,15 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   // (a text's own fields, which Figma refuses to change over a font not loaded)
   const TEXT_FIELDS = new Set(FIELDS.slice(FIELDS.indexOf('fontName')));
-  // whether the copy changes a text's own fields (its style, its words, a text field): only then its fonts are loaded
-  const touches = (from, to) => (from.textStyleId !== to.textStyleId && typeof from.textStyleId === 'string' && !!from.textStyleId) || to.characters !== from.characters
-    || [...TEXT_FIELDS].some((f) => f in from && f in to && from[f] !== figma.mixed && !same(from[f], to[f]));
   const fontsOfText = (t) => (t.characters ? t.getRangeAllFontNames(0, t.characters.length) : [t.fontName]).filter((f) => f && f !== figma.mixed);
-  // (the texts the copy pairs, as patch below pairs them: a variant by its values, a layer by its name and number and type)
-  const pairs = [];
-  const pairUp = (from, to) => {
-    if (from.type === 'TEXT' && to.type === 'TEXT') { if (touches(from, to)) pairs.push([from, to]); return; }
-    if (!('children' in from) || !('children' in to)) return;
-    const keyed = (kids) => { const seen = {}; return kids.map((c) => `${c.name}#${(seen[c.name] = (seen[c.name] || 0) + 1)}`); };
-    const fk = keyed(from.children), tk = keyed(to.children);
-    from.children.forEach((c, i) => { const j = tk.indexOf(fk[i]); if (j >= 0 && to.children[j].type === c.type) pairUp(c, to.children[j]); });
-  };
-  {
-    const valuesOf = (n) => JSON.stringify(Object.entries(n.variantProperties || {}).sort());
-    const taken = new Set();
-    for (const f of fresh.type === 'COMPONENT_SET' ? fresh.children : [fresh]) {
-      const t = (target.type === 'COMPONENT_SET' ? target.children : [target]).find((x) => !taken.has(x) && valuesOf(x) === valuesOf(f));
-      if (t) { taken.add(t); pairUp(f, t); }
-    }
-  }
-  const wanted = pairs.flatMap(([from, to]) => [...fontsOfText(from), ...fontsOfText(to)]);
+  // every font of every text in the drawing and in the library's set, loaded all at once before the set changes (two
+  // silent fonts half a minute, not a minute): a swap brings in the drawing's texts, a prop set rewrites them, a size or
+  // a binding changes them, each over its font; the beat kept while they load, so long as this run still holds the
+  // file; a run taken over, or one its caller may have stopped waiting for, after the wait changes nothing
+  const textsOf = (n) => [...(n.type === 'TEXT' ? [n] : []), ...(n.findAllWithCriteria ? n.findAllWithCriteria({ types: ['TEXT'] }) : [])];
+  const wanted = [fresh, target].flatMap(textsOf).flatMap(fontsOfText);
+  if (figma.root.getPluginData('to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while this one was stalled; nothing was changed' }; }
   figma.root.setPluginData('to-figma-step', new Date().toISOString().slice(11, 19) + ' the library set, its fonts'); figma.root.setPluginData('to-figma-beat', String(Date.now()));
-  // every font of a text the copy changes, loaded all at once before the library's set changes (two silent fonts half a minute, not
-  // a minute), the beat kept while they load, so long as this run still holds the file; a run taken over, or one its
-  // caller may have stopped waiting for, after the wait changes nothing
   const beat = setInterval(() => { if (figma.root.getPluginData('to-figma-running') === String(token)) figma.root.setPluginData('to-figma-beat', String(Date.now())); }, 10000);
   try { await Promise.all(wanted.map(loadFont)); } finally { clearInterval(beat); }
   if (figma.root.getPluginData('to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while its fonts loaded; nothing was changed' }; }
@@ -2797,7 +2790,7 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
   const refs = (r) => (r ? Object.fromEntries(Object.entries(r).filter(([, v]) => ids[v]).map(([f, v]) => [f, ids[v]])) : null);
   const copy = async (from, to) => {
     let n = 0, loaded = true;
-    if (from.type === 'TEXT' && touches(from, to)) {
+    if (from.type === 'TEXT') {
       // a text's font loaded before anything about it changes, its style before its words; one that does not load
       // leaves the text's own fields as they were, said
       for (const f of [...fontsOfText(from), ...fontsOfText(to)]) if (!(await loadFont(f))) loaded = false;
