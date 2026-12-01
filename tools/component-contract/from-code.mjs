@@ -2212,8 +2212,8 @@ export function asFigma(contract, { axisOrder = [], foreign = new Set(), added =
   const PLACE = ['parent', 'position', 'absolute', 'constraints'];
   const drawnAt = (v, id) => {
     // (in force, by specificity as the cascade and expand apply them: fewer props first, the list's order among equals,
-    // a combination's own last)
-    const rank = (u) => (u.combination ? 1e6 : Object.keys(u.when || {}).length);
+    // the combinations last, stacked the same way)
+    const rank = (u) => (u.combination ? 1e6 : 0) + Object.keys(u.when || {}).length;
     const force = variants.map((u, i) => [u, i]).filter(([u]) => u !== v && holds(u, v)).sort((x, y) => rank(x[0]) - rank(y[0]) || x[1] - y[1]).map(([u]) => u);
     // (the base's and each add in force, in that order, with the place each variant in force sets over it; where neither
     // draws it, the adds of the variants that may hold with this one, never one it rules out)

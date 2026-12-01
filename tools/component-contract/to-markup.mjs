@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { declarations, borderBox } from './css.mjs';
 import { entryProps, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
-import { partName, figmaWord, camel, argId, placedOf, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn } from './layers.mjs';
+import { partName, figmaWord, camel, argId, placedOf, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked } from './layers.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
 const require = createRequire(import.meta.url);
@@ -909,11 +909,11 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       // a variant that places another of the library's components here (a card's Elevated state for its Outlined one,
       // an app bar's Text Large at Large): each drawn where its variant holds and no later one swaps it again, the
       // base's where none does, as expand layers them (a combination last)
-      // (the combinations last and reversed: of those, the first that holds is drawn, as expand and layers.mjs take it)
+      // (the combinations last, in the order they stack: of those that hold, the last swaps, as expand applies them)
       // (not one that detaches it there too, an instance opened in that variant, layers.mjs openForeign: the frame
       // stands there, so its swap is never drawn, and the instance is asked for only where that variant does not hold)
       const swaps = (c.variants || []).filter((v) => swapIn(v, id) && !(typeof v.set[`${id}.kind`] === 'string' && v.set[`${id}.kind`] !== 'instance'));
-      const layers = [...swaps.filter((v) => !v.combination), ...swaps.filter((v) => v.combination).reverse()]
+      const layers = [...swaps.filter((v) => !v.combination), ...stacked(swaps.filter((v) => v.combination))]
         .map((v) => ({ t: testOf(v.when || {}), e: { ...e, component: swapIn(v, id).component, key: swapIn(v, id).key } }))
         .filter((x) => x.t && x.t !== 'false');
       if (layers.some((x) => placedOf(library, x.e) !== placedOf(library, e))) {
@@ -967,8 +967,8 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
         return { when: v.when || {}, w: whole, sets: new Set([...Object.keys(e.with || {}), ...Object.keys(whole)]) };
       };
       const vs = c.variants || [];
-      // (a combination is drawn alone, the first that holds: one that holds and states nothing here still shadows the next,
-      // so the layers below it give the value there)
+      // (the combinations stack, the more specific last (layers.mjs expand): one that holds and states nothing here leaves
+      // it to those under it)
       // (an instance only a pointer state draws, held by the markup and shown there alone (partsOf `pointerHeld`): a
       // variant at that state and other props (a radio's icon at focus and checked) is said by those props, as the
       // instance is drawn nowhere else; one at another pointer state stays untestable). Only where one pointer state
@@ -980,7 +980,8 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       // at any other value of it never holding there; the rest's copy, as any instance, tests none of them)
       const ck = copy && copy !== 'rest' && copied.get(id).key;
       const atCopy = atCopyOf(ck, copy);
-      const combos = vs.filter((v) => v.combination).map(stated).map(unheld).map(atCopy).filter(Boolean), varied = vs.filter((v) => !v.combination).reverse().map(stated).map(unheld).map(atCopy).filter((s) => s && s.sets.size);
+      // (the most specific first, as they stack: of those that hold and state a value, that one is drawn)
+      const combos = stacked(vs.filter((v) => v.combination)).reverse().map(stated).map(unheld).map(atCopy).filter(Boolean), varied = vs.filter((v) => !v.combination).reverse().map(stated).map(unheld).map(atCopy).filter((s) => s && s.sets.size);
       const litCode = (l) => (l === undefined ? (lang.php ? 'null' : 'undefined') : typeof l === 'boolean' || typeof l === 'number' ? String(l) : lang.str(String(l)));
       const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       const figs = [...new Set([...Object.keys(e.with || {}), ...[...combos, ...varied].flatMap(({ sets }) => [...sets])])];
@@ -992,9 +993,9 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
         let alts = varied.filter(({ sets }) => sets.has(fig)).map(({ when, w }) => [testOf(when), valueOf(fig, w[fig], w)]).filter(([t, g]) => t && g);
         // one that gives the base's value matters only where one after it, which it outranks, gives another
         alts = alts.filter(([, g], k) => !same(g[1].lit, at0) || alts.slice(k + 1).some(([, h]) => !same(h[1].lit, at0)));
-        // the combinations first, up to the last that states this one: each that holds gives its value, or the layers' below
-        const lastCombo = combos.map(({ sets }) => sets.has(fig)).lastIndexOf(true);
-        const gate = combos.slice(0, lastCombo + 1).map(({ when, w, sets }) => [testOf(when), sets.has(fig) ? valueOf(fig, w[fig], w) : null]).filter(([t, g]) => t && (g || g === null));
+        // the combinations that state this one first, the most specific first: the first that holds gives its value, else
+        // the layers' below (one that holds and states nothing here leaves it to those under it)
+        const gate = combos.filter(({ sets }) => sets.has(fig)).map(({ when, w }) => [testOf(when), valueOf(fig, w[fig], w)]).filter(([t, g]) => t && g);
         if (!alts.length && !gate.some(([, g]) => g)) return base;
         const name = (base || (alts[0] || [])[1] || gate.find(([, g]) => g)[1])[0];
         // a flag that follows this component's own: the test itself

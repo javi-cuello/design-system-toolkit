@@ -37,7 +37,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches } from './layers.mjs';
+import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, stacked as stackedCombos } from './layers.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, belowZero, sameAsRead } from './rules.mjs';
 import { variantValues } from '../shared/names.js';
@@ -591,9 +591,9 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // (every variant that sets the field there a pointer state's: where another that applies sets it too, a focus and a
     // selected both saying Search, the markup holds the words through that one)
     const atC = (library.variants || []).filter((v) => applies(v.when, c));
-    // (or the part itself put there last by a pointer state's variant, as expand() layers them, a combination last: a
-    // press drawn from another layer, which carries none of what the rest set on the part)
-    const layered = [...atC.filter((v) => !v.combination), ...atC.filter((v) => v.combination).slice(0, 1)];
+    // (or the part itself put there last by a pointer state's variant, as expand() layers them, the combinations last in
+    // the order they stack: a press drawn from another layer, which carries none of what the rest set on the part)
+    const layered = [...atC.filter((v) => !v.combination), ...stackedCombos(atC.filter((v) => v.combination))];
     // (a set touches the row where one names the other or holds it: `icon.modes` a row at `icon.modes.theme`)
     const touches = (v, at) => Object.keys(v.set || {}).some((k) => k === at || at.startsWith(`${k}.`) || k.startsWith(`${at}.`));
     // (the anatomy without each last variant, once per combination; a combination skipped lets a second matching one in,

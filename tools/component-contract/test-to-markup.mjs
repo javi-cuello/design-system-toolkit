@@ -231,7 +231,7 @@ ok('each layer draws the swap that drives it, handed over where a variant says',
     && /if \(\$show && \(\$styleOption === 'elevated'\)\): \?>\s*<\?php snippet\('ds\/elevated'/.test(k) && /if \(\$show && \(\$styleOption === 'filled'\)\): \?>\s*<\?php snippet\('ds\/filled'/.test(k) && /'filled'\)\)\): \?>\s*<\?php snippet\('ds\/outlined'/.test(k), r);
   const combos = { ...card, variants: [{ when: { style: 'elevated', show: true }, combination: true, set: { 'bg.component': 'Elevated', 'bg.key': 'k-Elevated' } }, { when: { style: 'elevated' }, combination: true, set: { 'bg.component': 'Filled', 'bg.key': 'k-Filled' } }] };
   const rc = toReact(combos, 'card', { naming: CLASS, library: { ...lib, Card: combos } });
-  ok('of two combinations that swap it, the first that holds is drawn, as expand takes it', /\{styleOption === "elevated" && show && \(\s*<Elevated/.test(rc) && /!\(styleOption === "elevated" && show\) && \(\s*<Filled/.test(rc), rc);
+  ok('of two combinations that swap it, the more specific that holds is drawn, as expand stacks them', /\{styleOption === "elevated" && show && \(\s*<Elevated/.test(rc) && /!\(styleOption === "elevated" && show\) && \(\s*<Filled/.test(rc), rc);
   // a variant that swaps in a component the library does not hold (a status icon of its own at the error state): marked
   // where it holds, as any such instance is, never the base's component drawn on there
   const foreign = { ...card, variants: [{ when: { style: 'elevated' }, set: { 'bg.component': 'Status/Error', 'bg.key': 'k-Error' } }] };
@@ -1190,10 +1190,11 @@ else {
   const pair = { ...lib.Row, variants: [{ when: { size: 'l' }, set: { 'check.with': { Selected: 'False', Tone: 'Loud' } } }, { when: { size: 'l', on: true }, set: { 'check.with': { Selected: 'False', Tone: 'Plain' } } }] };
   const rp = toReact(pair, 'row', { naming: CLASS, library: { ...lib, Row: pair } });
   ok('a later variant outranks an earlier one it overlaps, even one that gives back the base\'s value', /tone=\{\(size === "l" && on\) \? "plain" : \(\(?size === "l"\)? \? "loud" : "plain"\)\}/.test(rp));
-  // a combination is drawn alone, the first that holds: one stating nothing here still shadows a later one that does
+  // the combinations stack, the more specific last (layers.mjs expand): one that holds and states nothing on the placed
+  // component never shadows a more specific one that does
   const combo = { ...lib.Row, variants: [{ when: { on: true }, set: { 'check.with': { Selected: 'False', Tone: 'Loud' } } }, { when: { size: 'l' }, combination: true, set: { 'root.opacity': 0.5 } }, { when: { size: 'l', on: true }, combination: true, set: { 'check.with': { Selected: 'True', Tone: 'Loud' } } }] };
   const rc = toReact(combo, 'row', { naming: CLASS, library: { ...lib, Row: combo } });
-  ok('a combination that holds and states nothing on a placed component shadows a later one that does', /selected=\{\(?size === "l"\)? \? false : \(\(?size === "l" && on\)? \? true : false\)\}/.test(rc));
+  ok('a combination that holds and states nothing on a placed component leaves it to a more specific one that does', /selected=\{\(size === "l" && on\) \? true : false\}/.test(rc), rc);
   // a layer's with replaces the one before it whole: what it leaves out is the placed component's default there
   const cleared = { ...lib.Row, variants: [{ when: { size: 'l' }, set: { 'check.with': { Selected: 'False', Tone: 'Loud' } } }, { when: { on: true }, set: { 'check.with': { Selected: 'True' } } }] };
   ok('a later layer\'s with that leaves a prop out gives that prop back to the placed component\'s default', /tone=\{on \? undefined : \(\(size === "l"\) \? "loud" : "plain"\)\}/.test(toReact(cleared, 'row', { naming: CLASS, library: { ...lib, Row: cleared } })));

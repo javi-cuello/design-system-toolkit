@@ -1605,7 +1605,7 @@ const drawnOnce = (c) => {
   const A = (w) => {
     const ids = indicesAt(vs, w), key = ids.join();
     if (!bySet.has(key)) {
-      const a = drawLayers(c, ids.map((i) => vs[i]).filter((v) => !v.combination), ids.map((i) => vs[i]).find((v) => v.combination)), text = JSON.stringify(a);
+      const a = drawLayers(c, ids.map((i) => vs[i]).filter((v) => !v.combination), ids.map((i) => vs[i]).filter((v) => v.combination)), text = JSON.stringify(a);
       if (!byText.has(text)) { byText.set(text, anatomies.length); anatomies.push(a); }
       bySet.set(key, byText.get(text));
     }

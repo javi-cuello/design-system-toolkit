@@ -39,22 +39,28 @@ function applyTo(out, d) {
 
 /* The anatomy one combination draws: the default, every layer whose props
    all match (one-prop layers before pairs, in the order derive() wrote them),
-   then the combination's own remainder, matched on the props it names (derive's
-   name every axis; the editor's default one, its variant props alone). `skip`, a layer left out: what the
-   others draw without it. */
+   then every combination entry that holds, matched on the props it names
+   (derive's name every axis; the editor's default one, its variant props
+   alone), the least specific first (fewest props named, the contract's order
+   among equals), so a more specific entry's field wins: `stacked`. `skip`, a
+   layer left out: what the others draw without it. */
 export function expand(contract, when = {}, { skip = null } = {}) {
   const full = { ...variantDefaults(contract), ...when };
   const vs = (contract && contract.variants) || [];
   const holds = (v) => v !== skip && Object.entries(v.when || {}).every(([k, val]) => full[k] === val);
-  return drawLayers(contract, vs.filter((v) => !v.combination && holds(v)), vs.find((v) => v.combination && holds(v)));
+  return drawLayers(contract, vs.filter((v) => !v.combination && holds(v)), vs.filter((v) => v.combination && holds(v)));
 }
-/* The same from the layers already found to hold, in the contract's order, and the combination's own (or none): for a
-   reader that finds them by an index (to-code's selfCheck, over every combination). */
+/* The combination entries that hold, in the order they are applied: fewest props named first, the given order among
+   equals. The one order for every reader (expand, to-figma, to-code, to-markup). */
+export const stacked = (combos) => combos.map((v, i) => [v, i]).sort((a, b) => Object.keys(a[0].when || {}).length - Object.keys(b[0].when || {}).length || a[1] - b[1]).map(([v]) => v);
+/* The same from the layers already found to hold, in the contract's order, and the combination entries that hold (one,
+   a list, or none): for a reader that finds them by an index (to-code's selfCheck, over every combination). */
 export function drawLayers(contract, layers, combo) {
   // one copy, every layer applied to it in turn
   const out = structuredClone((contract && contract.anatomy) || {});
   for (const v of layers) prune(applyTo(out, v));
-  return rooted(combo ? applyTo(out, combo) : out);
+  for (const c of stacked(Array.isArray(combo) ? combo : combo ? [combo] : [])) prune(applyTo(out, c));
+  return rooted(out);
 }
 
 // after each layer, the parts whose parent is gone go too, so the working copy is what is drawn at every step: left

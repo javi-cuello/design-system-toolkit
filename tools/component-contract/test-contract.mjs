@@ -1636,4 +1636,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('…every variant rebuilds from the contract', selfCheck(spec).length === 0);
   ok('…and a spec that records none (before 0.96.0) says none', !Object.values(tc2.anatomy).some((e) => 'collections' in e));
 }
+{ // (2026-12-01) combinations stack: expand applies every entry that holds, the more specific last, so a field a more
+  // specific entry sets wins and one it leaves alone stays; an add or a remove applies as it comes
+  const c = { props: { a: { type: 'boolean', default: false }, b: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', radius: 0 }, x: { kind: 'graphic', parent: 'root', width: 1 } },
+    variants: [{ when: { a: true, b: true }, combination: true, set: { 'x.width': 3 } }, { when: { a: true }, combination: true, set: { 'x.width': 2, 'root.radius': 4 } }, { when: { b: true }, combination: true, remove: ['x'] }] };
+  const both = expand(c, { a: true, b: true });
+  ok('combination entries stack: the more specific one\'s field wins, a less specific one\'s other fields stay, a removal applies',
+    expand(c, { a: true }).x.width === 2 && both.root.radius === 4 && !both.x && expand({ ...c, variants: c.variants.slice(0, 2) }, { a: true, b: true }).x.width === 3, JSON.stringify(both));
+}
 console.log(`${n}/${n} passed`);

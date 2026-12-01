@@ -5,8 +5,9 @@
  * A contract's variants are layers over its anatomy (derive.cjs): each says
  * the prop values it holds under (`when`) and what it adds, removes and sets.
  * One combination draws the anatomy, then every layer whose values all match,
- * in order (one prop's before pairs), then the combination's own remainder:
- * component-contract/layers.mjs draws it, for derive.cjs and the page alike.
+ * in order (one prop's before pairs), then every combination entry that
+ * holds, stacked, the more specific last: component-contract/layers.mjs draws
+ * it, for derive.cjs and the page alike.
  *
  * An edit made while some props are off their defaults is that combination's:
  * written to the layer that holds exactly those values (made where there is
@@ -65,6 +66,8 @@ export function layerFor(contract, values = {}) {
     || vs.find((v) => !v.combination && same(Object.keys(v.when || {}).sort(), Object.keys(off).sort()) && holds(v.when, off)) || null;
 }
 
+// whether combination entries hold at these values (an edit there is a combination of its own, which draws over them)
+const stackedHere = (contract, values) => { const full = { ...defaults(contract), ...values }; return ((contract && contract.variants) || []).some((v) => v.combination && holds(v.when, full)); };
 // where a new layer for these values goes: after the layers of as many props or fewer, so it draws over them
 function slot(vs, n) {
   const k = vs.findIndex((v) => !v.combination && Object.keys(v.when || {}).length > n);
@@ -103,6 +106,9 @@ function setFieldOnly(contract, values, id, field, value) {
   const c = { ...contract, variants: vs };
   const key = `${id}.${field}`;
   let layer = writesTo(c, values, key);
+  // (where combination entries hold, they draw over every layer: the edit is a combination of its own at these values,
+  // named by every prop, so the most specific there)
+  if (!(layer && layer.combination) && stackedHere(c, values)) { layer = { when: { ...defaults(c), ...values }, set: {}, combination: true }; vs.push(layer); }
   if (!layer) {
     layer = { when: { ...off }, set: {} };
     vs.splice(slot(vs, Object.keys(off).length), 0, layer);
@@ -169,6 +175,7 @@ export function removeAt(contract, values, id) {
   const i = ((contract && contract.variants) || []).indexOf(removing(contract, values));
   let layer = i < 0 ? null : vs[i];
   if (!layer && !Object.keys(off).length) { layer = { when: atDefaults(contract), combination: true }; vs.push(layer); }
+  if (!(layer && layer.combination) && stackedHere(contract, values)) { layer = { when: { ...defaults(contract), ...values }, combination: true }; vs.push(layer); }
   if (!layer) { layer = { when: { ...off } }; vs.splice(slot(vs, Object.keys(off).length), 0, layer); }
   if (!(layer.add && id in layer.add)) layer.remove = [...(layer.remove || []).filter((k) => k !== id), id];
   else {

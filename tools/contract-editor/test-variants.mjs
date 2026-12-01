@@ -57,6 +57,13 @@ ok('one the variant leaves alone is not', changed(chip, { state: 'hover' }, 'lab
 const combos = { ...chip, variants: [...chip.variants, { combination: true, when: { selected: true, state: 'focus' }, set: { 'label.color': 'T/x' } }] };
 ok('a whole combination listed takes the edits made at it', setField(combos, { state: 'focus' }, 'root', 'radius', 'R/4').find((v) => v.combination).set['root.radius'] === 'R/4');
 
+// combinations that stack (derive's, naming fewer props than every one): an edit where one holds is a combination of
+// its own at these values, which draws over them, so it shows; one where none holds is a layer as before
+const stack = { ...chip, variants: [...chip.variants, { combination: true, when: { state: 'focus' }, set: { 'root.radius': 'R/2' } }] };
+vs = setField(stack, { state: 'focus', selected: true }, 'root', 'radius', 'R/8');
+ok('an edit where a stacked combination holds is a combination of its own there, so it shows over it',
+  expand({ ...stack, variants: vs }, { state: 'focus', selected: true }).root.radius === 'R/8' && expand({ ...stack, variants: vs }, { state: 'focus', selected: false }).root.radius === 'R/2'
+  && vs.some((v) => v.combination && v.when.selected === true && v.when.state === 'focus'));
 // a layer naming a prop at its default draws after the one exactly at these values: an edit made here goes to it, so it shows
 const sel = { ...chip, variants: [{ when: { state: 'hover' }, set: { 'root.background': 'C/hover' } }, { when: { state: 'hover', selected: true }, set: { 'root.background': 'C/sel-hover' } }] };
 vs = setField(sel, { state: 'hover' }, 'root', 'background', 'C/new');
