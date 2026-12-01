@@ -308,9 +308,17 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
       if (k === 'bindings') {
         const bx = x.bindings || {}, by = y.bindings || {};
         for (const b of new Set([...Object.keys(bx), ...Object.keys(by)])) if (!(known && !known.has(`bindings.${b}`) && bx[b] === undefined) && !same(bx[b], by[b], tolerance)) row(`${at}.bindings.${b}`, bx[b], by[b]);
-      } else if (!same(x[k], y[k], tolerance)) row(`${at}.${k}`, x[k], y[k], (k === 'outline' || k === 'paths') && loose && x.type === 'VECTOR' && x.outline && !x.paths ? 'paths past the walk\'s cap: drawn as its box' : undefined);
+      } else if (k === 'modes') { const mx = ownModes(x), my = ownModes(y); if (!same(mx, my, tolerance)) row(`${at}.modes`, mx, my); }
+      else if (!same(x[k], y[k], tolerance)) row(`${at}.${k}`, x[k], y[k], (k === 'outline' || k === 'paths') && loose && x.type === 'VECTOR' && x.outline && !x.paths ? 'paths past the walk\'s cap: drawn as its box' : undefined);
     }
   };
+  // a layer's variable modes as it resolves them within its variant: one equal to the mode a layer above it there sets
+  // for that collection is none, as it inherits that mode (2026-12-01: a library cleared a checkbox's inner frame's mode,
+  // inheriting its instance's, where the drawing kept its main's same mode: 32 rows); one no layer above sets is its own,
+  // inherited from outside the component
+  const above = new WeakMap();
+  const inherit = (n, up) => { above.set(n, up); const mine = { ...up, ...(n.modes && typeof n.modes === 'object' ? n.modes : {}) }; for (const c of n.children || []) inherit(c, mine); };
+  const ownModes = (n) => { const up = above.get(n) || {}; if (!n.modes || typeof n.modes !== 'object') return n.modes; const own = Object.fromEntries(Object.entries(n.modes).filter(([c, m]) => up[c] !== m)); return Object.keys(own).length ? own : undefined; };
   const paths = (v) => { const m = new Map(); layerPaths(v, (node, p) => { m.set(p, node); }); return m; };
   const at = (vk, p) => `${vk}/${p.split(' > ').map(seg).join('/')}`;
   const copy = (vs) => (mainOf ? JSON.parse(JSON.stringify(vs)) : vs);
@@ -320,6 +328,7 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
   const older = { x: libraryRelease !== undefined && (!libraryRelease || versionLess(libraryRelease, '0.101.0')), y: false };
   if (mainOf) for (const [a, b] of pairs) if (b) openInsides(a, b, mainOf, older);
   for (const [a, b] of pairs) {
+    inherit(a, {}); if (b) inherit(b, {});
     const vk = seg(variantKey(a.name) || a.name);
     if (!b) { row(vk, { kind: 'variant' }, null); continue; }
     fields(a, b, vk);
