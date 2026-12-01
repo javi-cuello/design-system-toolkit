@@ -90,8 +90,10 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
    store left stale or contracts pushed ahead of the land; so does every other finding, and a base that cannot be read
    leaves them all red. The base's tools and standards are taken out once per commit, kept by sha
    (TOOLKIT_CHECK_SPECS_CACHE, else the temp folder), and its derive and deriveOptionsFor run in one child for every
-   store asked of, under this tree's projects root. A --contracts reading is kept by everything it read (this tree's
-   derive inputs, the base, the store's files) for six hours, so land's re-derive after its push reuses its check's.
+   store asked of, under this tree's projects root. Each reading, bin/check's full one included, is kept for six hours
+   by everything it read (this tree's derive inputs and this file, the base, the projects root, the store's files and
+   what its derive options read beside it), and a --contracts reading takes a kept one: land's re-derive after its
+   push reuses its check's, where the check ran on that store.
    2026-12-01: projects re-derived by hand and pushed before their land turned every other session's land red. */
 const TOOLKIT = path.join(__dirname, '..', '..');
 const crypto = require('crypto');
@@ -107,11 +109,12 @@ function prune(dir, keep) {
   for (const n of names) { const p = path.join(dir, n); try { if (p !== keep && fs.statSync(p).mtimeMs < Date.now() - DAY) fs.rmSync(p, { recursive: true, force: true }); } catch { /* gone */ } }
 }
 
-/* The files this tree's derive reads, relative to the toolkit: its import closure and the standards' settings files
-   (read by path, not import). land.mjs asks the landed tree for them (--inputs) to know whether a landing moved it. */
+/* The files this tree's derive reads, relative to the toolkit: derive.cjs's import closure (projects.cjs, whose
+   deriveOptionsFor every writer reads, among them) and the standards' settings files (read by path, not import).
+   land.mjs asks the landed tree for them (--inputs) to know whether a landing moved a contract, and names them. */
 function deriveInputs(top = TOOLKIT) {
   const { importClosure } = require('../shared/import-closure.mjs');
-  const entries = ['tools/component-contract/derive.cjs', 'tools/snapshot/projects.cjs', 'tools/snapshot/check-specs.cjs', 'tools/component-contract/write.cjs'].map((f) => path.join(top, f));
+  const entries = [path.join(top, 'tools', 'component-contract', 'derive.cjs')];
   let settings = []; try { settings = fs.readdirSync(path.join(top, 'standards')).filter((f) => f.endsWith('.json')).map((f) => path.join(top, 'standards', f)); } catch { /* none */ }
   return [...new Set([...importClosure(entries), ...settings])].map((f) => path.relative(top, f)).sort();
 }
@@ -160,15 +163,20 @@ function derivedAt(repo, sha, wanted) {
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
-/* Everything a store's contracts are derived from, on disk: each folder's spec and contract, the files beside the
-   store (its index and tokens) and its home's context document. */
+/* Everything a store's contracts are derived from, on disk, and where: the projects root they are resolved under, each
+   folder's spec and contract, and what deriveOptionsFor reads beside them (projects.cjs storeLibraries: the context
+   document, the store's index, its tokens and their dtcg files; a store no project registers, the tokens.json and
+   dtcg/ beside it). */
 function storePrint(dir) {
+  const projects = require('./projects.cjs');
   const h = crypto.createHash('sha1');
-  const add = (f) => { h.update(f); try { h.update(fs.readFileSync(f)); } catch { h.update('\0none'); } };
+  h.update(String(projects.root()));
+  const add = (f) => { h.update(f || '\0nothing'); try { h.update(fs.readFileSync(f)); } catch { h.update('\0none'); } };
+  const addDir = (d) => { let names = []; try { names = fs.readdirSync(d).sort(); } catch { h.update(`${d}\0none`); } for (const n of names) add(path.join(d, n)); };
   for (const d of fs.readdirSync(dir).sort()) for (const f of ['figma.json', 'contract.json']) add(path.join(dir, d, f));
-  let files = []; try { files = fs.readdirSync(path.dirname(dir), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name).sort(); } catch { /* none */ }
-  for (const f of files) add(path.join(path.dirname(dir), f));
-  add(path.join(path.dirname(path.dirname(dir)), 'design-system-context.md'));
+  let of = null; try { of = projects.storeLibraries(dir); } catch { /* read as unregistered */ }
+  if (of) { add(of.doc); add(of.index); add(of.snapshotTokens); if (of.dtcg) addDir(of.dtcg); }
+  else { add(path.join(dir, '..', 'tokens.json')); addDir(path.join(dir, '..', 'dtcg')); }
   return h.digest('hex');
 }
 
@@ -179,12 +187,12 @@ const MAIN_WHY = (folder) => `${folder}: contract.json was made by origin/main's
 function againstBase(dirs, base, { contracts = false, repo = TOOLKIT, main = 'origin/main' } = {}) {
   const list = [].concat(dirs).map((d) => path.resolve(d));
   const baseSha = shaOf(repo, base);
-  const inputs = (() => { try { return sha1(deriveInputs().map((f) => f + '\0' + fs.readFileSync(path.join(TOOLKIT, f), 'utf8')).join('\0')); } catch { return null; } })();
-  const memoOf = (dir) => (contracts && baseSha && inputs ? path.join(cacheDir(), 'results', `${sha1(JSON.stringify([inputs, baseSha, dir, storePrint(dir)]))}.json`) : null);
+  const inputs = (() => { try { return sha1([...deriveInputs(), 'tools/snapshot/check-specs.cjs'].map((f) => f + '\0' + fs.readFileSync(path.join(TOOLKIT, f), 'utf8')).join('\0')); } catch { return null; } })();
+  const memoOf = (dir) => (baseSha && inputs ? path.join(cacheDir(), 'results', `${sha1(JSON.stringify([inputs, baseSha, dir, storePrint(dir)]))}.json`) : null);
   const res = {}, wanted = {};
   for (const dir of list) {
     const memo = memoOf(dir);
-    if (memo) { try { if (fs.statSync(memo).mtimeMs > Date.now() - KEPT) { res[dir] = { ...JSON.parse(fs.readFileSync(memo, 'utf8')), reused: true }; continue; } } catch { /* none kept */ } }
+    if (memo && contracts) { try { if (fs.statSync(memo).mtimeMs > Date.now() - KEPT) { res[dir] = { ...JSON.parse(fs.readFileSync(memo, 'utf8')), reused: true }; continue; } } catch { /* none kept */ } }
     const r = checkSpecs(dir, { contracts });
     res[dir] = { ...r, rederive: [], memo };
     if (r.stale.length) wanted[dir] = r.stale.map((s) => s.folder);

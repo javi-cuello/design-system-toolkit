@@ -1105,7 +1105,7 @@ function storeLibraries(componentsDir, projectsDir) {
     const ctx = auditContext(w.doc);
     let index = {};
     try { index = JSON.parse(fs.readFileSync(w.paths.index, 'utf8')).components || {}; } catch { /* no index: every folder under the defaults */ }
-    return { ctx, tokens: tokensOf(w.paths), fileOf: (folder) => (index[folder] || {}).file, styles: w.paths.styles, dtcg: dtcgOf(w.paths), snapshotTokens: w.paths.tokens || null };
+    return { ctx, tokens: tokensOf(w.paths), fileOf: (folder) => (index[folder] || {}).file, styles: w.paths.styles, dtcg: dtcgOf(w.paths), snapshotTokens: w.paths.tokens || null, index: w.paths.index || null, doc: w.doc };
   }
   return null;
 }
@@ -1302,6 +1302,18 @@ if (require.main === module && process.argv[2] === 'homes') {
   if (!fs.existsSync(root())) console.error(`no folder ${root()}: set TOOLKIT_PROJECTS_ROOT to the folder that holds the projects`);
   for (const h of homes()) console.log(`${h.name}\t${h.home}`);
 }
+// Every project's components store, one per line, where its layout puts it (a repo's snapshot.config.json `paths`,
+// else the canonical one: the resolver the store and check-specs read), for bin/land's re-derive; a project whose
+// layout cannot be read, or whose store is not there, is left out, said on stderr:
+//   node tools/snapshot/projects.cjs stores   → <label><TAB><components dir>
+if (require.main === module && process.argv[2] === 'stores') {
+  for (const h of homes()) {
+    const w = layout(null, h.name);
+    const dir = w && !w.error && w.paths && typeof w.paths.components === 'string' ? w.paths.components : null;
+    if (!dir) { console.error(`${h.name}: no store read (${(w && w.error) || 'no components path'})`); continue; }
+    if (fs.existsSync(dir)) console.log(`${h.name}\t${dir}`);
+  }
+}
 // Every name that identifies a project, one per line, for the check that no
 // toolkit file names one (bin/check): each label, the Figma file keys and ids
 // its routing names, and the name, organisation and host of each project
@@ -1350,7 +1362,7 @@ if (require.main === module && process.argv[2] === 'settings') {
 }
 
 // No subcommand, or one this file does not know: the usage, never a silent exit 0.
-if (require.main === module && !['homes', 'names', 'settings'].includes(process.argv[2])) {
-  console.error('usage: node tools/snapshot/projects.cjs homes | names | settings <project> [fileKey]');
+if (require.main === module && !['homes', 'stores', 'names', 'settings'].includes(process.argv[2])) {
+  console.error('usage: node tools/snapshot/projects.cjs homes | stores | names | settings <project> [fileKey]');
   process.exit(2);
 }

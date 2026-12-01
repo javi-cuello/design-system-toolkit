@@ -162,8 +162,20 @@ ok('a --contracts reading of a store unchanged since is the one kept, not derive
 fs.writeFileSync(path.join(byBase, 'button', 'contract.json'), JSON.stringify({ made: 'hand' }));
 const moved2 = againstBase(byBase, baseSha, { contracts: true, repo: fake, main: baseSha });
 ok('…and a store changed since is read anew', !moved2.reused && moved2.rederive.length === 0 && moved2.bad.length === 1, JSON.stringify(moved2));
+// a full reading (bin/check's) is kept too, for land's --contracts reading after its push; and the key holds what the
+// derive options read beside the store (its tokens' dtcg files) and the projects root they are resolved under
+const keyed = store('keyed', (s) => ({ made: 'base', name: s.name }));
+againstBase(keyed, baseSha, { repo: fake, main: baseSha });
+ok('a full reading is kept for a --contracts one', againstBase(keyed, baseSha, { contracts: true, repo: fake, main: baseSha }).reused === true);
+fs.mkdirSync(path.join(root, 'dtcg'), { recursive: true }); fs.writeFileSync(path.join(root, 'dtcg', 'colour.json'), '{}\n');
+ok('a dtcg file beside the store changed is read anew', !againstBase(keyed, baseSha, { contracts: true, repo: fake, main: baseSha }).reused);
+const root0 = process.env.TOOLKIT_PROJECTS_ROOT;
+process.env.TOOLKIT_PROJECTS_ROOT = folder('another-root');
+const underOther = againstBase(keyed, baseSha, { contracts: true, repo: fake, main: baseSha });
+if (root0 === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = root0;
+ok('…and so is one under another projects root', !underOther.reused, JSON.stringify(underOther));
 const ins = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), '--inputs'], { encoding: 'utf8' });
-ok('--inputs lists the files the derive reads, standards settings included', ins.status === 0 && ins.stdout.split('\n').includes('tools/component-contract/derive.cjs') && ins.stdout.split('\n').includes('standards/audit-settings.json') && !ins.stdout.includes('to-figma.mjs'), ins.stdout + ins.stderr);
+ok('--inputs lists the files the derive reads, standards settings included', ins.status === 0 && ins.stdout.split('\n').includes('tools/component-contract/derive.cjs') && ins.stdout.split('\n').includes('standards/audit-settings.json') && !ins.stdout.includes('to-figma.mjs') && !ins.stdout.includes('write.cjs') && !ins.stdout.includes('check-specs.cjs'), ins.stdout + ins.stderr);
 const multi = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), good, handed, '--against', 'HEAD', '--contracts', '--json'], { encoding: 'utf8' });
 let mo = null; try { mo = JSON.parse(multi.stdout); } catch { /* said below */ }
 ok('the command takes several stores and answers each by its folder', mo && mo[good] && mo[handed] && mo[handed].bad.length === 1 && multi.status === 1, multi.stdout + multi.stderr);
@@ -181,6 +193,20 @@ ok('the command takes several stores and answers each by its folder', mo && mo[g
   fs.writeFileSync(path.join(repo, 'x.txt'), 'x'); run('-C', repo, 'add', 'x.txt'); run('-C', repo, 'commit', '-qm', 'Contracts re-derived after x');
   const s = said();
   ok('a store whose repo is ahead of its upstream is named, not failed', s.status === 0 && /p: 1 commit\(s\) not on its upstream origin\/main/.test(s.stdout), s.stdout + s.stderr); }
+
+// bin/check's own step, its function body as bin/check holds it, run under bin/check-lib.sh's helpers: ok on a clean
+// store and nothing after it, FAIL on a red one (review, 2026-12-01: its `&& { ok; … | grep …; } ||` took grep's exit,
+// so a clean store printed ok and then FAIL, and every land would have gone red; a test of the script alone never ran
+// the step that calls it)
+{ const top = path.join(__dirname, '..', '..');
+  const src = fs.readFileSync(path.join(top, 'bin', 'check'), 'utf8');
+  const at = src.indexOf('s_specs() {'), fn = src.slice(at, src.indexOf('\n}\n', at) + 3);
+  const step = (home) => spawnSync('sh', ['-c', `. bin/check-lib.sh\nFAIL=0\n${fn}\ns_specs p "$1"\necho "FAIL=$FAIL"`, 'sh', home], { cwd: top, encoding: 'utf8' });
+  const home = (name, contractOf) => { const h = folder(name); write(path.join(h, 'snapshot', 'components'), 'button', compact(button), contractOf ? { contractOf } : {}); return h; };
+  const green = step(home('step-green'));
+  ok('bin/check\'s stored-specs step passes a clean store: ok, no FAIL', /stored specs: p\s+ok/.test(green.stdout) && !/FAIL \(/.test(green.stdout) && /FAIL=0/.test(green.stdout), green.stdout + green.stderr);
+  const red = step(home('step-red', (s) => ({ ...contract.derive(s, [s.name], {}), name: 'Hand edit' })));
+  ok('…and fails a red one', /stored specs: p\s+FAIL/.test(red.stdout) && /FAIL=1/.test(red.stdout), red.stdout + red.stderr); }
 
 // the command: nothing to check is a failure, never "0 specs" and a pass
 const cli = (dir) => spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), dir], { encoding: 'utf8' });

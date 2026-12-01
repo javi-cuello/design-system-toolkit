@@ -315,8 +315,11 @@ s_specs() {
     label=$1; d="$2/snapshot/components"
     step "stored specs: $label"
     BASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null)
-    OUT=$(node tools/snapshot/check-specs.cjs "$d" ${BASE:+--against "$BASE" --label "$label"} 2>&1)
-    [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | grep -E 're-derived at land: |not on its upstream'; } || bad "$(printf '%s' "$OUT" | tail -8)"
+    # (if/else, never `&& { …; grep; } ||`: that took grep's exit, and a clean store with nothing to list said ok, then
+    # FAIL; tools/snapshot/test-check-specs.cjs runs this body)
+    if OUT=$(node tools/snapshot/check-specs.cjs "$d" ${BASE:+--against "$BASE" --label "$label"} 2>&1); then
+        ok; printf '%s\n' "$OUT" | grep -E 're-derived at land: |not on its upstream' || true
+    else bad "$(printf '%s' "$OUT" | tail -8)"; fi
 }
 
 # The contract editor on the toolkit's own sample library (tools/contract-editor/sample/), with every check that names
