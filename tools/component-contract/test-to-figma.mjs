@@ -511,15 +511,17 @@ root = file(['Alpha']);
 const given = await run(BEFORE('Chip', 123) + 'return String(__token);');
 ok('the runner chooses the run\'s token, so it can take back its own and leave a newer run\'s alone', given === '123' && root.getPluginData('to-figma-running') === '123');
 { // an import Figma left unanswered fails the drawing: the set is removed, never kept with values unbound, and the token freed
-  const gone = []; figma.getNodeByIdAsync = async (id) => ({ id, removed: false, remove() { gone.push(id); } });
-  // (the page holds an earlier drawing of it, 1:1, and a part this run made and never placed, 9:11)
-  const after = (missing) => { root = file(['Alpha']); gone.length = 0; figma.getNodeByIdAsync = async (id) => ({ id, type: 'COMPONENT', getInstancesAsync: async () => [], removed: false, remove() { gone.push(id); } });
-    return run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); __page.children.push({ id: '9:11', remove() { figma.__stray = true; } }); const __res = { set: '9:9', parts: ['9:10'], missing: ${JSON.stringify(missing)} }; ${AFTER('Chip')} return { kept: JSON.parse(__page.getPluginData('drawings')).by.Chip || null };`); };
+  const gone = [], setAsks = []; figma.getNodeByIdAsync = async (id) => ({ id, removed: false, remove() { gone.push(id); } });
+  // (the page holds an earlier drawing of it, 1:1, the new set, 9:9, and a part this run made and never placed, 9:11)
+  const after = (missing) => { root = file(['Alpha']); gone.length = 0; setAsks.length = 0; figma.__set = { id: '9:9', remove() { gone.push('9:9'); } };
+    figma.getNodeByIdAsync = async (id) => { if (id === '9:9') setAsks.push(id); return { id, type: 'COMPONENT', getInstancesAsync: async () => [], removed: false, remove() { gone.push(id); } }; };
+    return run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '9:9'); __page.children.push(figma.__set, { id: '9:11', remove() { figma.__stray = true; } }); const __res = { set: '9:9', parts: ['9:10'], missing: ${JSON.stringify(missing)} }; ${AFTER('Chip')} return { kept: JSON.parse(__page.getPluginData('drawings')).by.Chip || null };`); };
   figma.__stray = false;
   const silent = await after(['Space/150 (no answer)', 'a fill (not bound)']);
   const rec = JSON.parse(root.children[1].getPluginData('drawings'));
   ok('a drawing an import went unanswered in is removed and refused, naming the import; the page records no drawing of it',
     /went unanswered.*Space\/150 \(no answer\)/.test(silent.refused || '') && !/not bound/.test(silent.refused) && gone.includes('9:9') && root.getPluginData('to-figma-running') === '' && !rec.all.includes('9:9'), silent);
+  ok('…the set removed by the page sweep, never read first (a busy Figma would hold the refusal a minute on it)', !setAsks.length, setAsks);
   ok('…the earlier drawing of it survives, still the one the page records, and a part made but never placed is swept', rec.by.Chip === '1:1' && rec.all.includes('1:1') && !gone.includes('1:1') && figma.__stray === true, { rec, gone });
   const font = await after(['font of Label (no answer)']);
   ok('…a font that never loads is the machine\'s, a row of the reading: the drawing is kept, and replaces the earlier one', !font.refused && font.kept === '9:9' && !gone.includes('9:9') && gone.includes('1:1'), font);
@@ -631,6 +633,14 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
         r !== 'held' && (r || {}).refused === 'Figma busy: refused at the last drawing' && JSON.stringify((r || {}).unanswered) === '["the last drawing (no answer: Figma busy)"]'
         && gone.includes('9:9') && !gone.includes('1:1') && rec.by.Chip === '1:1' && JSON.stringify(rec.all) === '["1:1"]' && root.getPluginData('to-figma-running') === '', { r, rec, gone });
     }
+    // the last drawing unanswered while a newer drawing took the file: refused as that, never as Figma busy, the newer
+    // run's token and record left alone
+    reset(); globalThis.__set = node('9:9');
+    figma.getNodeByIdAsync = async (id) => { if (id === '1:1') { root.setPluginData('to-figma-running', 'newer'); return new Promise(() => {}); } return /^(kept|unsure):/.test(id) ? null : node(id); };
+    const takenOver = await replaced();
+    ok('…the last drawing unanswered while a newer drawing took the file: refused as a newer drawing, never Figma busy, its token left alone',
+      takenOver !== 'held' && /^a newer drawing began/.test((takenOver || {}).refused || '') && !(takenOver || {}).unanswered && root.getPluginData('to-figma-running') === 'newer', takenOver);
+    root.setPluginData('to-figma-running', '');
     // a run a newer one took over from clears what it made with a bounded read (FAILED's other branch): Figma silent, it
     // ends; Figma answering, the parts are removed
     reset();

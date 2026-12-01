@@ -2360,13 +2360,16 @@ export const AFTER = (name) => `{
   // (everything it made, the set with it, swept as FAILED sweeps a run a newer one took over from: one bounded read)
   // an import left unanswered drew its values unbound: the drawing is removed, never kept partial (the last one stays)
   const __silent = (${unansweredOf})(__res.missing || []);
-  // (and what it made but never placed swept as a failed run's is, FAILED, which records the page and frees the token)
-  if (__silent.length) { const mine = await __node(__res.set); if (mine) mine.remove(); __rec.all = __rec.all.filter((x) => x !== __res.set && !__res.parts.includes(x)); ${FAILED} return { refused: 'an import went unanswered, so the drawing was removed rather than kept with it unbound: ' + __silent.join(', '), unanswered: __silent }; }
+  // (the set and its parts dropped from the record, then FAILED, whose page sweep removes the set without asking Figma
+  // for it, with what it made but never placed, and which records the page and frees the token)
+  if (__silent.length) { __rec.all = __rec.all.filter((x) => x !== __res.set && !__res.parts.includes(x)); ${FAILED} return { refused: 'an import went unanswered, so the drawing was removed rather than kept with it unbound: ' + __silent.join(', '), unanswered: __silent }; }
   __step('the last drawing, replaced');
   // (the last drawing's read bounded: one Figma leaves unanswered or refuses refuses the drawing, Figma busy, and the
   // last drawing stays the one recorded; the new set and its parts dropped from the record, FAILED's page sweep removes
   // the set without asking Figma for it. Left beside it unrenamed, a lookup by name would take either)
   const __oldId = __rec.by[${JSON.stringify(name)}], old = __oldId && await __node(__oldId);
+  // (a newer drawing took the file while it waited: refused as that, what it made swept as FAILED sweeps such a run)
+  if (__oldId && old === undefined && __lost()) { ${FAILED} return { refused: 'a newer drawing began while this one was stalled; this one was discarded' }; }
   if (__oldId && old === undefined) { __rec.all = __rec.all.filter((x) => x !== __res.set && !__res.parts.includes(x)); ${FAILED} return __busy('the last drawing'); }
   if (old) {
     // (asked twenty components at a time, __inUse: one Figma leaves unanswered keeps the drawing, superseded, as one in
