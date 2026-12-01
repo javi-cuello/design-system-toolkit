@@ -2019,6 +2019,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const scope = reportScope(panel ? argv : null, contracts(where).map(({ folder }) => folder), heldAll);
   // (what was accepted is read over the same scope, so a check, a diff and an accept see the components measured)
   const only = panel ? argv : heldAll.length ? scope : null;
+  if (!panel && heldAll.length && !scope.length) { console.error(`${label}: the held-out set holds every component: nothing left to report`); process.exit(2); }
   if (!panel && heldAll.length) console.log(`${label}: the held-out set's ${heldAll.length} left out of this report`);
   const today = await todayOf(label, where, scope);
   // (the build a compared library's code is read from, pinned on disk: a reading of another is stale)
