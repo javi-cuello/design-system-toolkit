@@ -720,7 +720,11 @@ function gradeOf(changes) {
  *   0.101.0  an instance's layers for an override of props, name or visibility on a layer inside it, and that
  *            override in its `overrides` (the earlier walk recorded neither): taken out of the later spec;
  *   0.102.0  a rotation the walk's rounding reads as none, and its visual box (the earlier walk recorded `rotation: 0`):
- *            taken out of the earlier spec; and a component set's auto layout beside its size: out of the later spec.
+ *            taken out of the earlier spec; and a component set's auto layout beside its size: out of the later spec;
+ *   0.104.0  strokes taking room (`strokesInLayout`) on a layer with no stroke (the earlier walk read it only off a
+ *            stroked one): taken out of the later spec;
+ *   0.106.0  an instance's layers where it exposes nested instances and has no override (the earlier walk went inside
+ *            only for an override): taken out of the later spec.
  * Gated on the earlier side's release (olderThan, never where both sides share one): per component the release of the
  * file it came from where the snapshot's index says which (`index`), else the oldest of its files', and only where the
  * later side's is at or past the release (arrivedFor).
@@ -750,10 +754,13 @@ function alignReleases(before, after, known = knownFor(before, after)) {
   for (const k of Object.keys(sa)) {
     if (!sb[k]) continue;
     const ins = arrivedFor(before, after, k, '0.101.0'), turn = arrivedFor(before, after, k, '0.102.0');
-    if (!ins && !turn) continue;
+    const room = arrivedFor(before, after, k, '0.104.0'), exposing = arrivedFor(before, after, k, '0.106.0');
+    if (!ins && !turn && !room && !exposing) continue;
     const x = full(sb[k]), y = full(sa[k]);
     if (!x || !y) continue;
     const later = (n) => {
+      if (room && n.strokesInLayout === true && !n.strokes) delete n.strokesInLayout;
+      if (exposing && n.type === 'INSTANCE' && n.overrides === undefined) delete n.children;
       if (!ins || n.type !== 'INSTANCE' || !Array.isArray(n.overrides)) return;
       const kept = n.overrides.filter((o) => !String(o).split(',').every((f) => OWN_ONLY.includes(f)));
       if (kept.length === n.overrides.length) return;

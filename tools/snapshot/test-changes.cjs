@@ -473,3 +473,23 @@ test('a walk release\'s arrival: both sides\' releases read, and a moved compone
   const last = JSON.parse(fs.readFileSync(P.changes, 'utf8')).at(-1);
   assert.ok(!(last.components.changed || []).includes('chip'), `a component moved from a 0.100.5 file to a 0.101.0 one gains no layer: ${JSON.stringify(last.components)}`);
 });
+
+// 2026-12-01 (review): two more walk releases' first arrivals are no change: an instance exposing nested instances walked
+// inside with no override (0.106.0), and strokes taking room on a frame with no stroke (0.104.0); a snapshot already taken
+// by those releases still says them
+test('a walk release\'s arrivals: an exposing instance\'s layers (0.106.0), strokes in layout on an unstroked frame (0.104.0)', () => {
+  const { compact } = require('./spec.cjs');
+  const of = (plugin, kids) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { chip: compact({ name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Type=A', type: 'COMPONENT', w: 40, h: 20, children: kids }] }) } });
+  const quiet = (before, after) => { const g = store.grade(before, after), d = store.diff(before, after); return g.level === null && !d.components.changed.includes('chip'); };
+  const bare = { name: 'Item', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Item', props: {} };
+  const walked = { ...bare, children: [{ name: 'Shortcut', type: 'INSTANCE', w: 8, h: 8, instanceOf: 'Kbd', props: {}, exposed: true }] };
+  assert.ok(quiet(of('0.105.0', [bare]), of('0.106.0', [walked])), 'an exposing instance walked by 0.106.0 is no change from 0.105.0');
+  assert.ok(!quiet(of('0.106.0', [bare]), of('0.106.0', [walked])), 'between two 0.106.0 snapshots it is one');
+  const hid = store.diff(of('0.105.0', [{ ...bare, overrides: ['fills'], children: [{ name: 'Dot', type: 'FRAME', w: 2, h: 2 }] }]), of('0.106.0', [{ ...bare, overrides: ['fills'], children: [] }]));
+  assert.ok(hid.components.changed.includes('chip'), `an instance with overrides keeps its layers: ${JSON.stringify(hid.components)}`);
+  const line = { name: 'Line', type: 'FRAME', w: 40, h: 1, strokes: ['Border'], strokeSides: [1, 1, 1, 1], strokeAlign: 'INSIDE', strokesInLayout: true };
+  const frame = (extra) => ({ name: 'Divider', type: 'FRAME', w: 40, h: 1, layout: 'VERTICAL', ...extra, children: [line] });
+  assert.ok(quiet(of('0.103.0', [frame()]), of('0.104.0', [frame({ strokesInLayout: true })])), 'strokes in layout on an unstroked frame, first recorded by 0.104.0, is no change');
+  assert.ok(!quiet(of('0.104.0', [frame()]), of('0.104.0', [frame({ strokesInLayout: true })])), 'between two 0.104.0 snapshots it is one');
+  assert.ok(!quiet(of('0.103.0', [{ ...line, strokesInLayout: false }]), of('0.104.0', [line])), 'on a stroked node it was always recorded, so a change there is said');
+});

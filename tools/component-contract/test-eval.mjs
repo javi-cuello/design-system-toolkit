@@ -1509,6 +1509,16 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && g('tip.shadow', { library: 'literal', drawn: null }) === null
     && g('tip.visible', { library: 'Show/Tip', drawn: null }) === null && g('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === null
     && g('slot/sample.content', { library: 'Label', drawn: 'label' }) === null && g('tip.content', { library: 'Label', drawn: 'label' }) === null);
+  // (a path's corners rounded vertex by vertex, snapshot 0.107.0: path-radius too, only where the reading drew none; and
+  // strokes taking room on a part with no stroke, Figma's auto layout setting no CSS says, only where the reading drew none
+  // and no form of the part has a border; gapOf runs on code readings' legs alone, so a Figma drawing is held to both)
+  const radii = [[7.5, 0, 2]], bar = { kind: 'container', parent: 'root', strokesInLayout: true };
+  const room = leftToCode({ ...c, anatomy: { ...c.anatomy, bar } }), framed = gapOf({ ...c, anatomy: { ...c.anatomy, bar: { ...bar, border: { width: 1 } } } });
+  const restyled = gapOf({ ...c, anatomy: { ...c.anatomy, bar }, variants: [...c.variants, { when: { state: 'focus' }, set: { 'bar.border': { width: 1 } } }] });
+  ok('a path\'s vertex radii are path-radius where the reading drew none; strokes taking room on a borderless part are their own gap',
+    g('tip.vertexRadii', { library: radii, drawn: null }) === 'path-radius' && g('tip.vertexRadii', { library: radii, drawn: [[7.5, 0, 4]] }) === null && g('root.vertexRadii', { library: radii, drawn: null }) === null
+    && room('bar.strokesInLayout', { library: true, drawn: null }) && gapOf({ ...c, anatomy: { ...c.anatomy, bar } })('bar.strokesInLayout', { library: true, drawn: null }) === 'stroke-room'
+    && !room('bar.strokesInLayout', { library: true, drawn: false }) && framed('bar.strokesInLayout', { library: true, drawn: null }) === null && restyled('bar.strokesInLayout', { library: true, drawn: null }) === null);
   // the gaps that hang on what the snapshot recorded, held to it: tokens as the snapshot's tokens.json holds them
   const tokens = (second) => ({ collections: {
     Space: { modes: ['Compact', 'Roomy'], values: { Compact: { Space025: 2, '⚠️ Space025': 2, Space050: 4 }, Roomy: { Space025: 4, '⚠️ Space025': second, Space050: 8 } } },
@@ -1561,7 +1571,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       && gd('root.modes', { library: { theme: 'a', density: 'b' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
       && gm('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
       && gb('root.modes', { library: { theme: 'a' }, drawn: { theme: 'z' }, pointer: true, rest: null }) === null); }
-  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'pointer-modes-no-css', 'unwritten-visibility', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop'].every((id) => typeof GAPS[id] === 'string'));
+  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'stroke-room', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'pointer-modes-no-css', 'unwritten-visibility', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop'].every((id) => typeof GAPS[id] === 'string'));
   ok('leftToCode is gapOf said as yes or no', leftToCode(c)('picker/hint') === true && leftToCode(c)('root.width') === false); }
 
 // a count derived from an accepted leg (`self strict`) that accepted.json does not hold yet is said, never failed on: it
