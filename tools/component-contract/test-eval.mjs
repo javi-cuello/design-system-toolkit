@@ -487,6 +487,11 @@ ok('a component measured since the accept is held until accepted; one that came 
   const m = { legs: { figma: { x: { rows: [] } } } }, line = figmaRoundLines('lib', m, { commit: 'c', date: 'd', at: 'draw', set: 'held-out' })[0], plain = figmaRoundLines('lib', m, { commit: 'c', date: 'd', at: 'draw' })[0];
   ok('figmaRoundLines: a held-out line says its set and names no component; the panel\'s line is as before', line.set === 'held-out' && line.mechanisms.every((g) => !('components' in g)) && !('set' in plain));
   const { reportScope, unknownNames } = await import('./eval.mjs');
+  { const { checkOutcome, scoped } = await import('./eval.mjs');
+    const was = { figma: { a: 0, h: 0 } }, legs = { figma: { a: { rows: [] } } };
+    const only = reportScope(null, ['a', 'h'], ['h']);
+    let out; try { out = checkOutcome(scoped(was, only), { figma: { a: 0 } }, legs); } catch (e) { out = { error: e.message }; }
+    ok('a whole-library check with a held-out set reads what was accepted over the same scope: a held-out component accepted before is not lost', out && !out.fail && !JSON.stringify(out).includes('"h"'), out); }
   ok('reportScope: the panel where given; else the library less its held-out set; every component where there is none', JSON.stringify(reportScope(['a'], ['a', 'b', 'c'], ['c'])) === '["a"]' && JSON.stringify(reportScope(null, ['a', 'b', 'c'], ['c'])) === '["a","b"]' && JSON.stringify(reportScope(null, ['a', 'b'], [])) === '[]');
   const un = unknownNames(['a', 'gone', 'left', 'typo'], ['a'], ['gone'], ['left']);
   ok('unknownNames: a panel or held-out component gone from the library is said as such; any other name refused', JSON.stringify(un.said) === '["panel: gone is not in the library now","held-out: left is not in the library now"]' && JSON.stringify(un.refused) === '["typo"]', un);

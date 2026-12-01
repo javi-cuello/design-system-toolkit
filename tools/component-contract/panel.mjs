@@ -15,8 +15,9 @@ export const readPanel = (home) => { if (!fs.existsSync(panelFile(home))) return
    accepted, nor fixed by name (a Figma-shape trailer naming one is refused): a guard that fixes are not fitted to the
    panel. Fixed once made, as the panel is; one that does not parse, or names a panel component, is refused. */
 export const heldOutFile = (home) => path.join(home, 'round-trip', 'held-out.json');
-export const readHeldOut = (home, panel = readPanel(home) || []) => {
+export const readHeldOut = (home, given = null) => {
   if (!fs.existsSync(heldOutFile(home))) return null;
+  const panel = given || readPanel(home) || [];
   let c; try { c = JSON.parse(fs.readFileSync(heldOutFile(home), 'utf8')).components; } catch (e) { throw new Error(`${heldOutFile(home)} does not parse (${e.message}): fix it by hand; a held-out set is fixed once made`); }
   if (!Array.isArray(c)) throw new Error(`${heldOutFile(home)} holds no components list`);
   const both = c.filter((x) => panel.includes(x));

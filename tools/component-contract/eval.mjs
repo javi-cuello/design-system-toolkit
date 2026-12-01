@@ -2012,8 +2012,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // what a self reading is read from today, so one read from other inputs or under another Chrome is said stale
   // (a report or accept of the whole library leaves its held-out set out, said: those readings are watched on the draw's
   // line of their own, never accepted nor gated on)
-  let heldAll = []; try { heldAll = readHeldOut(where.projectDir) || []; } catch (e) { console.log(`${label}: held-out set unreadable (${e.message}): none left out`); }
+  // (one that exists and does not read refuses an accept or a check, which would take its readings in: never silently)
+  let heldAll = []; try { heldAll = readHeldOut(where.projectDir) || []; } catch (e) {
+    if (accept || check) { console.error(`${label}: held-out set unreadable (${e.message}): fix or remove ${heldOutFile(where.projectDir)} before --accept or --check`); process.exit(2); }
+    console.log(`${label}: held-out set unreadable (${e.message}): none left out`); }
   const scope = reportScope(panel ? argv : null, contracts(where).map(({ folder }) => folder), heldAll);
+  // (what was accepted is read over the same scope, so a check, a diff and an accept see the components measured)
+  const only = panel ? argv : heldAll.length ? scope : null;
   if (!panel && heldAll.length) console.log(`${label}: the held-out set's ${heldAll.length} left out of this report`);
   const today = await todayOf(label, where, scope);
   // (the build a compared library's code is read from, pinned on disk: a reading of another is stale)
@@ -2037,7 +2042,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (!was) console.log('no accepted counts yet: this accept is the first');
     else {
       if (!why) console.log(`no accepted causes at ${causesFile} (accepted before they were kept): counts only`);
-      for (const l of diff(now, panel ? scoped(was, argv) : was, causesOf(m.legs), panel ? scoped(why, argv) : why || {})) console.log(l);
+      for (const l of diff(now, only ? scoped(was, only) : was, causesOf(m.legs), only ? scoped(why, only) : why || {})) console.log(l);
     }
   }
   const stale = staleOf(m.legs), nStale = Object.values(stale).reduce((a, l) => a + l.length, 0);
@@ -2047,7 +2052,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // panel's accept replaces its own components' counts and keeps every other's; one gone from the library leaves
     // (acceptOutcome)
     const was = readJson(file);
-    const out = acceptOutcome(was, readJson(causesFile), now, causesOf(m.legs), m.legs, { only: panel ? argv : heldAll.length ? scope : null, lose, acceptStale, store: contracts(where).map(({ folder }) => folder) });
+    const out = acceptOutcome(was, readJson(causesFile), now, causesOf(m.legs), m.legs, { only, lose, acceptStale, store: contracts(where).map(({ folder }) => folder) });
     if (out.refused) { console.error(`refused: ${out.refused}`); process.exit(2); }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(out.counts, null, 2) + '\n');
@@ -2062,7 +2067,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // a check that measured nothing has not passed: the project reads its components first, or rules the gate out
     if (!Object.values(now).some((cs) => Object.keys(cs).length)) { console.log(nStale ? `nothing measured: every reading is stale (${nStale}): read them again` : 'nothing measured: no component has a reading from code or from Figma'); process.exit(1); }
     if (nStale) console.log(`  ${nStale} stale reading(s) not measured: each is a reading gone against its accept until it is read again`);
-    const was = panel ? scoped(JSON.parse(fs.readFileSync(file, 'utf8')), argv) : JSON.parse(fs.readFileSync(file, 'utf8'));
+    const was = only ? scoped(JSON.parse(fs.readFileSync(file, 'utf8')), only) : JSON.parse(fs.readFileSync(file, 'utf8'));
     const { lines, fail } = checkOutcome(was, now, m.legs);
     for (const l of lines) console.log(l);
     if (fail) process.exit(1);
