@@ -2306,8 +2306,10 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       set: (o, k, v) => { if (/^layoutSizing/.test(k) && ((v === 'FILL' && !flows(o.parent)) || (v === 'HUG' && !flows(o) && o.type !== 'TEXT'))) throw new Error(`${k} ${v} refused on ${o.name}`); o[k] = v;
         if ((/^layoutSizing/.test(k) && v === 'HUG') || k === 'layoutMode') rehug(proxy); if (k === 'visible') rehug(o.parent);
         return true; } });
+    made.push(proxy);
     return proxy;
   };
+  const made = [];
   const paint = (extra = {}) => ({ type: 'SOLID', color: { r: 0, g: 0, b: 0 }, ...extra });
   // the variables the main binds, each of a collection: a mode's collections are reached through them
   let binds = [], collections = {};
@@ -2327,8 +2329,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // kept): one beside
   // Held, one a level down in Pad, set after Held's own layers are found)
   const subOf = () => { const sub = mk('INSTANCE', { name: 'Sub', componentProperties: { 'On#1:2': { type: 'BOOLEAN', value: false } } }); sub.getMainComponentAsync = async () => ({ name: 'Sub' });
-    sub.setProperties = () => { if (!rebuilds) return; if (rebuildsBase) lastBase.inst.removed = true; const h = lastHost.inst, own = h.children.includes(sub); for (const x of h.children) if (x !== sub) x.removed = true; h.children.length = 0; for (const l of layers()) if (l.name !== 'Held') h.appendChild(l.name === 'Sub' && own ? sub : l); }; return sub; };
-  let rebuilds = false, hostFlows = false, failMain = false, rebuildsBase = false;
+    sub.setProperties = () => { if (rebuildsHeld && ++propsSet === 2) made.filter((x) => x.removed !== true && x.name === 'Slot')[0].removed = true; if (!rebuilds) return; if (rebuildsBase) lastBase.inst.removed = true; const h = lastHost.inst, own = h.children.includes(sub); for (const x of h.children) if (x !== sub) x.removed = true; h.children.length = 0; for (const l of layers()) if (l.name !== 'Held') h.appendChild(l.name === 'Sub' && own ? sub : l); }; return sub; };
+  let rebuilds = false, hostFlows = false, failMain = false, rebuildsBase = false, rebuildsHeld = false, propsSet = 0;
   host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host', ...(hostFlows && { layoutMode: 'HORIZONTAL' }) }); i.getMainComponentAsync = async () => { if (failMain) throw new Error('main unreadable'); return host; }; for (const l of layers()) i.appendChild(l); return (lastHost.inst = i); };
   base.createInstance = () => { const i = mk('INSTANCE', { name: 'Base' }); i.getMainComponentAsync = async () => base; i.appendChild(mk('FRAME', { name: 'A' })); i.appendChild(mk('VECTOR', { name: 'Glyph', fills: [paint()] })); i.appendChild(mk('VECTOR', { name: 'B', fills: [paint()] })); return (lastBase.inst = i); };
   const saved = globalThis.figma;
@@ -2420,6 +2422,16 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const baseGone = await drawn({ ...c, anatomy: { ...noGlyph, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 } } }, {}, { whole: { [name]: ['j'] } });
     rebuilds = false; rebuildsBase = false;
     ok('…an instance kept whole rebuilt away is said, never read', !baseGone.error && baseGone.missing.some((x) => /\(the layer was not found again/.test(x) && !/^Held/.test(x)), [baseGone.error, baseGone.missing]);
+    // (a part held fixed until every variant is drawn (toHold), which a later variant's props rebuild away: said, never read)
+    rebuildsHeld = true; propsSet = 0; made.length = 0;
+    const later = await drawn({ contract: 1, component: 'Row', props: { tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' } }, hugHeld: { 'slot.width': [{}] },
+      anatomy: { root: { kind: 'container', layout: { direction: 'row' } },
+        slot: { kind: 'container', parent: 'root', name: 'Slot', order: 0, layout: { direction: 'row', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 40, height: 'hug' },
+        'slot/dot': { kind: 'container', parent: 'slot', name: 'Dot', order: 0, position: 'absolute', absolute: { x: 0, y: 0 }, width: 4, height: 4 },
+        i: { kind: 'instance', parent: 'root', component: 'Host', key: 'k-host', order: 1 }, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 0 } }, variants: [] });
+    rebuildsHeld = false;
+    const slots = made.filter((x) => x.removed !== true && x.name === 'Slot');
+    ok('…a part held until every variant is drawn, rebuilt away by a later variant\'s props, is said once and never read; the other still hugs', !later.error && later.missing.filter((x) => /^Slot \(the layer was not found again/.test(x)).length === 1 && slots.length === 1 && slots[0].layoutSizingHorizontal === 'HUG', [later.error, later.missing]);
     // (an instance a swap renamed, rebuilt by a sibling under its old name: its parent's hide left as it is, never it hidden)
     rebuilds = true;
     const starAt = layers().findIndex((x) => x.name === 'Star');

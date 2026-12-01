@@ -920,7 +920,7 @@ export function makeProps(P, set, comps, mainOf, refs, defaults, missing) {
     else if (sw) {
       // where every component it may take is another's default already, an instance this swap alone may swap is still
       // its own (three buttons of one component, each its own swap: 2026-11-30, the second and third were dropped)
-      const taken = new Set(defaults.values()), placed = comps.flatMap((c) => Object.entries(c.anatomy).filter(([id]) => !(c.inner && c.inner.has(id))).map(([id, e]) => [c.nodes[id], e])).filter(([n, e]) => e.swapProps && e.swapProps.includes(sw.key) && mainOf.get(n));
+      const taken = new Set(defaults.values()), placed = comps.flatMap((c) => Object.entries(c.anatomy).filter(([id]) => !(c.inner && c.inner.has(id))).map(([id, e]) => [c.nodes[id], e])).filter(([n, e]) => n && e.swapProps && e.swapProps.includes(sw.key) && mainOf.get(n));
       const first = placed.find(([n]) => !taken.has(mainOf.get(n))) || placed.find(([, e]) => e.swapProps.length === 1);
       if (first) { defaults.set(sw.key, mainOf.get(first[0])); refs[sw.key] = set.addComponentProperty(sw.figma, 'INSTANCE_SWAP', mainOf.get(first[0])); } else missing.add(`${sw.figma} (no instance of it drawn)`);
     }
@@ -1318,6 +1318,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // absolutely: figma-fact:hug-follows-flow-child), then hugging again once they are all placed, before they are sized
   // to it (figma-fact:empty-hug-keeps-size): [node, its size's field, the size, its sizing property]
   const toHold = [];
+  // a part a sibling's props rebuilt away: said once, in one wording wherever it is met (a variant's own passes, or the
+  // sizes and points set once every variant is drawn), and never read, as Figma refuses any read of it
+  const saidGone = (name) => missing.add(`${name} (the layer was not found again after a sibling's props rebuilt it: left as it is)`);
+  const rebuilt = (n, name) => { if (!n || n.removed !== true) return false; saidGone(name); return true; };
   // an icon's colour: its strokes where it is drawn in strokes, else its fills
   // an instance's own props as the contract sets them (a feedback message's Danger, a label's words), by Figma's names;
   // a swap is said by the part inside it, which swapTo draws
@@ -1581,7 +1585,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (found) nodes[id] = found;
       return found || null;
     };
-    const gone = (id) => { if (lost.has(id)) return; lost.add(id); missing.add(`${variant.anatomy[id].name || id} (the layer was not found again after a sibling's props rebuilt it: left as it is)`); };
+    const gone = (id) => { if (lost.has(id)) return; lost.add(id); saidGone(variant.anatomy[id].name || id); };
     // parents first, by the parent chain, not the id's segments: a mapping's ids need not follow the tree
     // (multiselect input's field sits inside div, both one segment deep)
     const depth = (id, n = 0) => { const up = variant.anatomy[id] && variant.anatomy[id].parent; return up && n < 50 ? depth(up, n + 1) : n; };
@@ -1846,7 +1850,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // too, unbound: fixed until its layers are placed, then hugging, toHold)
         else if ((e.hugHeld || []).includes(k) && flows(n) && (typeof sz === 'number' || typeof (K.values || {})[sz] === 'number')) {
           const at = typeof sz === 'number' ? px(sz) : K.values[sz];
-          n[axis] = 'FIXED'; n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); toHold.push([n, k, at, axis]);
+          n[axis] = 'FIXED'; n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); toHold.push([n, k, at, axis, e.name || id]);
         }
         else if (typeof sz === 'number' && flows(n)) { n[axis] = 'FIXED'; n.resize(k === 'width' ? px(sz) : n.width, k === 'height' ? px(sz) : n.height); }
         // an instance at another size than its component's (a 16 icon drawn at 12): resized, its layers following
@@ -1912,8 +1916,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const e = variant.anatomy[id], n = nodes[id], up = nodes[e.parent];
       if (id === 'root' || inner.has(id) || e.absolute || (e.position !== 'absolute' && !e.placeUnrecorded) || n === up || !up) continue;
       // (in a frame no auto layout places, already where its point puts it: centred there too where none is recorded)
-      if (!up.layoutMode || up.layoutMode === 'NONE') { if (e.placeUnrecorded) toCentre.push([n, up]); continue; }
-      up.appendChild(n); n.layoutPositioning = 'ABSOLUTE'; toCentre.push([n, up]);
+      if (!up.layoutMode || up.layoutMode === 'NONE') { if (e.placeUnrecorded) toCentre.push([n, up, e.name || id]); continue; }
+      up.appendChild(n); n.layoutPositioning = 'ABSOLUTE'; toCentre.push([n, up, e.name || id]);
     }
     held = null;
     // (a part drawn here that a sibling's props rebuilt away since: said, and left out of what is done to the parts after,
@@ -1936,8 +1940,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   };
   const at_ = (n, e) => { const [x, y] = placeOf(n, e); n.x = x; n.y = y; };
   // (sized again first: a frame fixed holds it, but nothing else may have moved it since)
-  for (const [n, k, at, axis] of toHold) { if (Math.abs(n[k] - at) > 0.01) n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); n[axis] = SIZE.hug; }
+  for (const [n, k, at, axis, name] of toHold) { if (rebuilt(n, name)) continue; if (Math.abs(n[k] - at) > 0.01) n.resize(k === 'width' ? at : n.width, k === 'height' ? at : n.height); n[axis] = SIZE.hug; }
   for (const [n, e] of toPlace) {
+    if (rebuilt(n, e.name) || rebuilt(n.parent, e.name)) continue;
     if (e.absolute) {
       // its size: stretched, its parent's less both offsets; else its own
       const c = e.constraints || {}, up = n.parent, at = e.absolute;
@@ -1960,7 +1965,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     }
     if (e.constraints && 'constraints' in n) n.constraints = { horizontal: (e.constraints.horizontal || 'min').toUpperCase(), vertical: (e.constraints.vertical || 'min').toUpperCase() };
   }
-  for (const [n, up] of toCentre) { n.x = Math.round((up.width - n.width) / 2); n.y = Math.round((up.height - n.height) / 2); }
+  for (const [n, up, name] of toCentre) { if (rebuilt(n, name) || rebuilt(up, name)) continue; n.x = Math.round((up.width - n.width) / 2); n.y = Math.round((up.height - n.height) / 2); }
   // one variant is a component, unless the library gave the contract an axis: its enum of one value is its set of one
   // variant (P.asSet: spelt by the library, not read from code), drawn as a set; one Figma refuses to combine stays a component, and is said
   step('combineAsVariants', true);
@@ -2027,7 +2032,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // each instance swap property, its default the component of the first instance it may swap that no property before
   // it has: Figma swaps a linked instance to its property's default, so each size's icon has its own (Icon (16), (20))
   const mainOf = new Map(), defaults = new Map();
-  for (const c of comps) for (const [id, e] of Object.entries(c.anatomy)) if (e.swapProps && !c.inner.has(id) && c.nodes[id] && c.nodes[id].type === 'INSTANCE') mainOf.set(c.nodes[id], ((await answer(`the main component of ${c.nodes[id].name}`, () => c.nodes[id].getMainComponentAsync(), 'local')) || {}).id);
+  for (const c of comps) for (const [id, e] of Object.entries(c.anatomy)) if (e.swapProps && !c.inner.has(id) && c.nodes[id] && !rebuilt(c.nodes[id], e.name || id) && c.nodes[id].type === 'INSTANCE') mainOf.set(c.nodes[id], ((await answer(`the main component of ${c.nodes[id].name}`, () => c.nodes[id].getMainComponentAsync(), 'local')) || {}).id);
   step('its properties', true);
   makeProps(P, set, comps, mainOf, refs, defaults, missing);
   // each slot's property, made with its layer, given the slot's settings and description
@@ -2048,7 +2053,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   for (const c of comps) for (const [id, e] of Object.entries(c.anatomy)) {
     // a layer inside an instance is the other component's: Figma links none of them to this one's props
     const n = c.nodes[id];
-    if (c.inner.has(id) || !n) continue;
+    if (c.inner.has(id) || !n || rebuilt(n, e.name || id)) continue;
     // a link Figma refuses is reported with its layer, as an update in place reports it, and the drawing goes on
     const link = (r) => { try { n.componentPropertyReferences = { ...(n.componentPropertyReferences || {}), ...r }; } catch (err) { missing.add(`${e.name}'s link to ${Object.keys(r)[0]} (${String(err.message || err).split('\n')[0]})`); } };
     if (e.textKey && refs[e.textKey]) link({ characters: refs[e.textKey] });
@@ -2071,7 +2076,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (every place read, then every one set: a size read after each write lays the set out again for each, and a set of
   // 120 variants places hundreds. A part placed out of the flow moves nothing its parent's size reads)
   step('placing parts at their points', true);
-  for (const [n, [x, y]] of toPlace.filter(([n, e]) => e.absolute && !n.removed).map(([n, e]) => [n, placeOf(n, e)])) { n.x = x; n.y = y; }
+  for (const [n, [x, y]] of toPlace.filter(([n, e]) => e.absolute && !rebuilt(n, e.name) && !rebuilt(n.parent, e.name)).map(([n, e]) => [n, placeOf(n, e)])) { n.x = x; n.y = y; }
   return { set: set.id, parts: comps.map((c) => c.node.id), variants: comps.length, layout, props: Object.keys(set.componentPropertyDefinitions), missing: [...missing] };
 };
 
