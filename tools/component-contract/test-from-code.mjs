@@ -877,6 +877,14 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     ok('a design boolean joined to a non-boolean code prop reads the join\'s table first, then true and false as words, then 0 as none',
       at('Hidden', J({ false: 'Hidden', true: 'Shown' })) === false && at('Shown', J({ false: 'Hidden', true: 'Shown' })) === true
       && at(0, J({ false: 0, true: 3 })) === false && at(0) === false && at('false') === false && at('true') === true && at('house') === true && at('None') === false); }
+  // (review: the governed join holds only the side off the default; a two-valued code prop's other value is the other side,
+  // an icon's other glyph still shows it; one value on both sides says nothing)
+  { const D = { props: { show: { type: 'boolean', default: false } } }, J = { show: { arg: 'x', values: { true: 'Shown' } } };
+    const two = { show: { type: 'enum', code: 'x', values: ['Hidden', 'Shown'] } }, many = { show: { type: 'enum', code: 'x', values: ['house', 'plus', 'x'] } };
+    const at = (C, v, j = J) => designCombo(D, C, j, { x: v }).show;
+    ok('a one-sided join: a two-valued code prop\'s other value is false, another glyph still true; both sides alike say nothing',
+      at(two, 'Hidden') === false && at(two, 'Shown') === true && at(many, 'plus', { show: { arg: 'x', values: { true: 'house' } } }) === true
+      && at(two, 'a', { show: { arg: 'x', values: { true: 'a', false: 'a' } } }) === true); }
   // the second trip draws the first reading's layers against the design's props: a combination layer's rest (a library's
   // Select, a toggletip at no label, inline, small) held nowhere under the design's `enabled`, and the part a hover also
   // adds was hidden at rest by the sheet (log14, second leg +1)

@@ -645,9 +645,13 @@ export function designCombo(design, props, joinedProps, args, pseudoOf = {}, set
     // (a design boolean joined to a code prop that is not a boolean: the join's own table first (`values`, design value
     // to code value: Hidden or 0 at false), then true and false said as words, then a value that names what it shows, Show
     // icon to an icon's name: true at a glyph, false at none, 0 or nothing, as showsNothing names it)
+    // (the join's table holds only the side off the default where it was read from the design's variants: a two-valued code
+    // prop's other value is the other side; one value on both sides says nothing and falls through)
     const asBoolean = (v) => {
-      const table = ((joinedProps || {})[dk] || {}).values || {}, hit = Object.keys(table).find((w) => String(table[w]) === String(v));
-      if (hit !== undefined && /^(true|false)$/i.test(hit)) return low(hit) === 'true';
+      const table = ((joinedProps || {})[dk] || {}).values || {}, sides = Object.keys(table).filter((w) => /^(true|false)$/i.test(w));
+      const hits = sides.filter((w) => String(table[w]) === String(v));
+      if (hits.length === 1) return low(hits[0]) === 'true';
+      if (!hits.length && sides.length === 1 && Array.isArray(q.values) && q.values.length === 2 && q.values.some((x) => String(x) === String(table[sides[0]]))) return low(sides[0]) !== 'true';
       if (/^(true|false)$/i.test(String(v))) return low(v) === 'true';
       return !(NONE.test(String(v)) || v === 0 || v === '0');
     };
