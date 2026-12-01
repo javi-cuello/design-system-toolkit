@@ -18,7 +18,7 @@ In use. The snapshot router writes a contract beside every stored spec on each l
 ```sh
 # write every contract beside its spec (after a derive.cjs change, bin/land does this once it lands); a project under another
 # projects root needs that TOOLKIT_PROJECTS_ROOT: without it, write.cjs refuses and names it
-node tools/component-contract/write.cjs <components dir>
+node tools/component-contract/write.cjs <components dir> [--only <folder>…]
 
 # from the contract to code: stylesheets, then markup and stories
 node tools/component-contract/to-code.mjs --project <label> [component…]

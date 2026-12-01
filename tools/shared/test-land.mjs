@@ -291,22 +291,29 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
 
 // (v) a landing that moves derive re-derives each project's contracts after its push, from the landed tree, and commits
 // only those files, so the derive and the contracts it makes move as one step (2026-12-01: projects re-derived by hand
-// and pushed ahead of their land turned every other session's land red). The stand-ins keep the real scripts'
-// command lines: projects.cjs homes, check-specs.cjs --against --contracts --json, write.cjs; "derive" is the landed
-// tree's derive.cjs text, and a contract saying HAND is one neither derive made.
+// and pushed ahead of their land turned every other session's land red). The stand-ins keep the real scripts' command
+// lines (projects.cjs homes; check-specs.cjs --inputs, and <dir>… --against --contracts --json; write.cjs --only):
+// "derive" is the landed tree's derive.cjs and spec.cjs text, and a contract saying HAND is one neither derive made.
+// tools/snapshot/check-specs.cjs --inputs names those two: a landing that moves neither asks no project to re-derive.
 { git(main, 'fetch', '-q', 'origin'); git(main, 'merge', '-q', '--ff-only', 'origin/main');
   const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(main, rel)), { recursive: true }); fs.writeFileSync(path.join(main, rel), text); };
   put('tools/snapshot/projects.cjs', `const fs = require('fs'), path = require('path'); const root = process.env.TOOLKIT_PROJECTS_ROOT;
 if (process.argv[2] === 'homes') for (const p of fs.readdirSync(root).sort()) { const h = path.join(root, p, 'figma-design-system'); if (fs.existsSync(h)) console.log(p + '\\t' + h); }\n`);
-  put('tools/snapshot/check-specs.cjs', `const fs = require('fs'), path = require('path'); const dir = process.argv[2];
-const now = fs.readFileSync(path.join(__dirname, '..', 'component-contract', 'derive.cjs'), 'utf8'); const rederive = [], bad = [];
-for (const d of fs.readdirSync(dir).sort()) { const c = fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8'); if (c === now) continue; if (c.includes('HAND')) bad.push(d + ': neither'); else rederive.push(d); }
-console.log(JSON.stringify({ specs: 2, rederive, bad })); process.exit(bad.length ? 1 : 0);\n`);
-  put('tools/component-contract/write.cjs', `const fs = require('fs'), path = require('path'); const dir = process.argv[2];
-const now = fs.readFileSync(path.join(__dirname, 'derive.cjs'), 'utf8'); for (const d of fs.readdirSync(dir)) fs.writeFileSync(path.join(dir, d, 'contract.json'), now);\n`);
-  put('tools/component-contract/derive.cjs', 'v1\n');
+  put('tools/snapshot/check-specs.cjs', `const fs = require('fs'), path = require('path'); const args = process.argv.slice(2);
+if (args[0] === '--inputs') { console.log('tools/component-contract/derive.cjs\\ntools/snapshot/spec.cjs'); process.exit(0); }
+const now = ['component-contract/derive.cjs', 'snapshot/spec.cjs'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('');
+const out = {};
+for (const dir of args.slice(0, args.findIndex((a) => a.startsWith('--')))) { const rederive = [], bad = [];
+  for (const d of fs.readdirSync(dir).sort()) { const c = fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8'); if (c === now) continue; if (c.includes('HAND')) bad.push(d + ': neither'); else rederive.push(d); }
+  out[path.resolve(dir)] = { specs: 2, rederive, bad }; }
+console.log(JSON.stringify(out));\n`);
+  put('tools/component-contract/write.cjs', `const fs = require('fs'), path = require('path'); const dir = process.argv[2], only = process.argv.slice(4);
+const now = ['component-contract/derive.cjs', 'snapshot/spec.cjs'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('');
+for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.includes(d)) fs.writeFileSync(path.join(dir, d, 'contract.json'), now);\n`);
+  put('tools/component-contract/derive.cjs', 'd1\n');
+  put('tools/snapshot/spec.cjs', 's1\n');
   git(main, 'add', 'tools'); git(main, 'commit', '-qm', 'stand-in snapshot tools'); git(main, 'push', '-q', 'origin', 'main');
-  const projects = path.join(tmp, 'projects');
+  const projects = path.join(tmp, 'projects'), was = 'd1\ns1\n', now = 'd1\ns2\n';
   process.env.TOOLKIT_PROJECTS_ROOT = projects;
   // a project: its own repo and remote, two components whose contracts the base's derive made, and `ignore` for a store
   // its repo does not track; `contract` overrides one component's contract
@@ -314,55 +321,90 @@ const now = fs.readFileSync(path.join(__dirname, 'derive.cjs'), 'utf8'); for (co
     const repo = path.join(projects, name), origin = path.join(tmp, `${name}.git`), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
     execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
     execFileSync('git', ['clone', '-q', origin, repo], { stdio: 'ignore' });
-    for (const d of ['alpha', 'beta']) { fs.mkdirSync(path.join(comps, d), { recursive: true }); fs.writeFileSync(path.join(comps, d, 'figma.json'), '{}\n'); fs.writeFileSync(path.join(comps, d, 'contract.json'), contract[d] || 'v1\n'); }
+    for (const d of ['alpha', 'beta']) { fs.mkdirSync(path.join(comps, d), { recursive: true }); fs.writeFileSync(path.join(comps, d, 'figma.json'), '{}\n'); fs.writeFileSync(path.join(comps, d, 'contract.json'), contract[d] || was); }
     fs.writeFileSync(path.join(repo, 'notes.txt'), 'n\n');
     if (ignore) fs.writeFileSync(path.join(repo, '.gitignore'), 'figma-design-system/\n');
     git(repo, 'add', '.'); git(repo, 'commit', '-qm', 'start'); git(repo, 'push', '-q', 'origin', 'main');
     return { repo, origin, comps };
   };
+  const read = (p, d) => fs.readFileSync(path.join(p.comps, d, 'contract.json'), 'utf8');
+  const count = (p) => git(p.repo, 'rev-list', '--count', 'HEAD');
   const tracked = project('p1'), ignored = project('p2', { ignore: true }), dirty = project('p3'), hand = project('p4', { contract: { beta: 'HAND\n' } });
-  // p1 has another session's work in flight: an edited file and a staged one, neither committed by the land
+  const branch = project('p5'), refusing = project('p6');
+  // p1 has another session's work in flight: an edited file and a staged one, neither committed by the land; its
+  // pre-push hook records what a push runs under
   fs.writeFileSync(path.join(tracked.repo, 'notes.txt'), 'edited\n');
   fs.writeFileSync(path.join(tracked.repo, 'staged.txt'), 's\n'); git(tracked.repo, 'add', 'staged.txt');
+  const pushEnv = path.join(tmp, 'push-env');
+  fs.writeFileSync(path.join(tracked.repo, '.git', 'hooks', 'pre-push'), `#!/bin/sh\necho "$GIT_TERMINAL_PROMPT|$GIT_SSH_COMMAND" > "${pushEnv}"\n`, { mode: 0o755 });
   // p3 has uncommitted changes to a contract the land would rewrite
-  fs.writeFileSync(path.join(dirty.comps, 'alpha', 'contract.json'), 'v1 local\n');
-  const V = wt('n15');
-  fs.writeFileSync(path.join(V, 'tools', 'component-contract', 'derive.cjs'), 'v2\n'); git(V, 'commit', '-qam', 'derive: a moved field');
+  fs.writeFileSync(path.join(dirty.comps, 'alpha', 'contract.json'), 'd1\ns1 local\n');
+  // p5 is on a branch of its own: not its default branch, nothing written there
+  git(branch.repo, 'checkout', '-q', '-b', 'feature');
+  // p6's remote refuses this push; the next land pushes the commit it left
+  const hook = path.join(refusing.origin, 'hooks', 'pre-receive');
+  fs.writeFileSync(hook, '#!/bin/sh\necho "refused for now" >&2\nexit 1\n', { mode: 0o755 });
+  const V = wt('n15'), V2 = wt('n15b');
+  fs.writeFileSync(path.join(V, 'tools', 'snapshot', 'spec.cjs'), 's2\n'); git(V, 'commit', '-qam', 'spec: a moved field');
   fs.writeFileSync(path.join(V, 'n15.txt'), 'n15\n'); git(V, 'add', 'n15.txt'); git(V, 'commit', '-qm', 'n15: a later commit');
+  // a second branch in the same batch: its own bin/land, a waiter, is told what the landing re-derived
+  fs.writeFileSync(path.join(V2, 'n15b.txt'), 'n15b\n'); git(V2, 'add', 'n15b.txt'); git(V2, 'commit', '-qm', 'n15b');
+  fs.writeFileSync(path.join(main, '.git', 'land-queue', 'worktree-n15b'), JSON.stringify({ branch: 'worktree-n15b', sha: git(V2, 'rev-parse', 'HEAD'), at: Date.now() + 1000 }));
+  const v2sha = git(V2, 'rev-parse', 'HEAD');
   r = await quiet(() => land(V));
-  delete process.env.TOOLKIT_PROJECTS_ROOT;
   assert.equal(r.code, 0, r.out);
-  assert.equal(remoteHas('tools/component-contract/derive.cjs'), 'v2', 'the toolkit landed first');
-  // p1: one commit on its remote, only the two contracts, the toolkit's subject and trailer
+  assert.equal(remoteHas('tools/snapshot/spec.cjs'), 's2', 'the toolkit landed first');
+  // p1: one commit on its remote, only the two contracts, the subject and trailer of what moved
   const p1 = (...a) => git(tracked.origin, ...a);
-  assert.equal(p1('log', '-1', '--format=%s', 'main'), 'Contracts re-derived after derive: a moved field', r.out);
-  assert.match(p1('log', '-1', '--format=%b', 'main'), /^Toolkit: tools\/component-contract\/derive\.cjs$/m);
+  assert.equal(p1('log', '-1', '--format=%s', 'main'), 'Contracts re-derived after spec: a moved field', r.out);
+  assert.match(p1('log', '-1', '--format=%b', 'main'), /^Toolkit: tools\/snapshot\/spec\.cjs$/m, p1('log', '-1', '--format=%b', 'main'));
   assert.deepEqual(p1('show', '--name-only', '--format=', 'main').split('\n').sort(), ['figma-design-system/snapshot/components/alpha/contract.json', 'figma-design-system/snapshot/components/beta/contract.json']);
-  assert.equal(p1('show', 'main:figma-design-system/snapshot/components/alpha/contract.json'), 'v2');
-  const st = execFileSync('git', ['-C', tracked.repo, 'status', '--porcelain'], { encoding: 'utf8' });
-  assert.equal(st, ' M notes.txt\nA  staged.txt\n', 'the other session\'s work stays as it was, uncommitted');
+  assert.equal(p1('show', 'main:figma-design-system/snapshot/components/alpha/contract.json'), 'd1\ns2');
+  assert.equal(execFileSync('git', ['-C', tracked.repo, 'status', '--porcelain'], { encoding: 'utf8' }), ' M notes.txt\nA  staged.txt\n', 'the other session\'s work stays as it was, uncommitted');
   assert.match(r.out, /p1: alpha, beta re-derived, committed and pushed/, r.out);
+  assert.equal(fs.readFileSync(pushEnv, 'utf8').trim(), '0|ssh -o BatchMode=yes', 'a push never waits on a prompt');
   // p2: written, its store untracked, nothing committed
-  assert.equal(fs.readFileSync(path.join(ignored.comps, 'beta', 'contract.json'), 'utf8'), 'v2\n');
-  assert.equal(git(ignored.repo, 'rev-list', '--count', 'HEAD'), '1', 'nothing committed');
-  assert.match(r.out, /p2: alpha, beta re-derived; the store is not tracked .*nothing committed/, r.out);
+  assert.equal(read(ignored, 'beta'), now);
+  assert.equal(count(ignored), '1', 'nothing committed');
+  assert.match(r.out, /p2: alpha, beta re-derived; not tracked in its repo \(untracked or ignored\): written, nothing committed/, r.out);
   // p3: uncommitted changes to those paths: not written, not committed, said
-  assert.equal(fs.readFileSync(path.join(dirty.comps, 'alpha', 'contract.json'), 'utf8'), 'v1 local\n', 'its uncommitted file is untouched');
-  assert.equal(fs.readFileSync(path.join(dirty.comps, 'beta', 'contract.json'), 'utf8'), 'v1\n');
-  assert.equal(git(dirty.repo, 'rev-list', '--count', 'HEAD'), '1');
+  assert.equal(read(dirty, 'alpha'), 'd1\ns1 local\n', 'its uncommitted file is untouched');
+  assert.equal(read(dirty, 'beta'), was);
+  assert.equal(count(dirty), '1');
   assert.match(r.out, /p3: uncommitted changes to alpha\/contract\.json: not re-derived, nothing committed/, r.out);
-  // p4: a contract neither derive made: nothing written, said
-  assert.equal(fs.readFileSync(path.join(hand.comps, 'alpha', 'contract.json'), 'utf8'), 'v1\n');
-  assert.match(r.out, /p4: not re-derived: 1 contract\(s\) the landed derive cannot account for, first beta: neither/, r.out);
-  // a landing that touches no tools re-derives nothing and asks no project
+  // p4: the contract neither derive made is said on its own and left; the other is re-derived and committed alone
+  assert.equal(read(hand, 'beta'), 'HAND\n');
+  assert.equal(read(hand, 'alpha'), now);
+  assert.deepEqual(git(hand.origin, 'show', '--name-only', '--format=', 'main').split('\n'), ['figma-design-system/snapshot/components/alpha/contract.json']);
+  assert.match(r.out, /p4: left as it is, 1 contract\(s\) the landed derive cannot account for: beta: neither/, r.out);
+  // p5: not on its default branch: nothing written, said
+  assert.equal(read(branch, 'alpha'), was);
+  assert.equal(count(branch), '1');
+  assert.match(r.out, /p5: on feature, not its default branch origin\/main tracked: not re-derived, nothing written/, r.out);
+  // p6: committed, the push refused, said
+  assert.equal(count(refusing), '2');
+  assert.match(r.out, /p6: alpha, beta re-derived and committed; the push was refused \(.*refused for now.*\)/, r.out);
+  // the waiter of the batch's other branch is told the same lines
+  // (its outcome carries them, and a bin/land waiting on it says them, once)
+  const v2 = { branch: 'worktree-n15b', sha: v2sha };
+  const kept = JSON.parse(fs.readFileSync(path.join(main, '.git', 'land-queue', '.outcomes', `worktree-n15b@${v2.sha}`), 'utf8'));
+  assert.ok(kept.said?.some((l) => /p1: alpha, beta re-derived, committed and pushed/.test(l)), JSON.stringify(kept));
+  const { settledForTest } = await import('./land.mjs');
+  const told = await quiet(() => settledForTest(main, v2));
+  assert.equal(told.code, 'landed', told.out);
+  assert.match(told.out, /p1: alpha, beta re-derived, committed and pushed/, `the waiter sees them: ${told.out}`);
+  assert.equal(told.out.split('\n').filter((l) => /p1: alpha/.test(l)).length, 1, told.out);
+  // a landing that moves a tool derive does not read re-derives nothing, and pushes what a refused push left
+  fs.rmSync(hook);
   const before = git(tracked.origin, 'rev-parse', 'main');
-  const W = wt('n16'); fs.writeFileSync(path.join(W, 'n16.txt'), 'n16\n'); git(W, 'add', 'n16.txt'); git(W, 'commit', '-qm', 'n16');
-  process.env.TOOLKIT_PROJECTS_ROOT = projects;
+  const W = wt('n16'); fs.writeFileSync(path.join(W, 'tools', 'unread.txt'), 'n16\n'); git(W, 'add', 'tools'); git(W, 'commit', '-qm', 'n16');
   r = await quiet(() => land(W));
   delete process.env.TOOLKIT_PROJECTS_ROOT;
   assert.equal(r.code, 0, r.out);
   assert.equal(git(tracked.origin, 'rev-parse', 'main'), before);
-  assert.doesNotMatch(r.out, /re-derived/, r.out); }
+  assert.doesNotMatch(r.out, /alpha, beta re-derived|uncommitted changes/, r.out);
+  assert.equal(git(refusing.origin, 'log', '-1', '--format=%s', 'main'), 'Contracts re-derived after spec: a moved field', r.out);
+  assert.match(r.out, /p6: 1 commit of re-derived contracts pushed/, r.out); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');

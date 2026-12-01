@@ -5,8 +5,10 @@
  * whose specs predate contracts (after a change to derive.cjs, bin/land runs
  * it over every project once the change is on main: never ahead of it):
  *
- *   node tools/component-contract/write.cjs <components dir>
+ *   node tools/component-contract/write.cjs <components dir> [--only <folder>…]
  *
+ * --only writes those folders' contracts alone (bin/land's: the ones a landing
+ * re-derives, never a contract the check found neither derive made).
  * Writes only what changed, and says how many; a spec that cannot be
  * derived is named and exits 1.
  */
@@ -16,7 +18,8 @@ const { derive } = require('./derive.cjs');
 const { deriveOptionsFor, storeLibraries, HOME } = require('../snapshot/projects.cjs');
 
 const dir = process.argv[2];
-if (!dir || !fs.existsSync(dir)) { console.error('usage: write.cjs <components dir>'); process.exit(2); }
+const only = process.argv[3] === '--only' ? new Set(process.argv.slice(4)) : null;
+if (!dir || !fs.existsSync(dir) || (process.argv[3] && !only?.size)) { console.error('usage: write.cjs <components dir> [--only <folder>…]'); process.exit(2); }
 // a project's store that no project under this projects root registers: derived here, it would take the house's state
 // axis and pointer states, not its project's, and every state prop would lose its role. Said, with the root to run under.
 const segs = path.resolve(dir).split(path.sep), at = segs.lastIndexOf(HOME);
@@ -31,6 +34,7 @@ const bad = [];
 const optionsOf = deriveOptionsFor(dir);
 const known = fs.readdirSync(dir).map((d) => { try { return JSON.parse(fs.readFileSync(path.join(dir, d, 'figma.json'), 'utf8')).name; } catch { return null; } }).filter(Boolean);
 for (const d of fs.readdirSync(dir).sort()) {
+  if (only && !only.has(d)) continue;
   const spec = path.join(dir, d, 'figma.json');
   if (!fs.existsSync(spec)) continue;
   let text;
