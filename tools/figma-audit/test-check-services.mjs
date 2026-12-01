@@ -209,8 +209,11 @@ ok('as a script it gives one verdict', /^dashboards: /.test(out) && (code === 0 
       ok('running() finds the test server, started by a relative path, and marks it a test\'s', running().some((r) => r.test && r.data.startsWith(dir) && r.port === String(port)));
       ok('a test server running beside the check is not a dashboard it fails on', log.includes('figma audit') && !out.includes(dir) && /^dashboards: /.test(out));
       const { call } = await import('./services.mjs');
-      const a = await call({ port }, '/restart-when-idle', {});
-      ok('a service asked to restart when idle answers stale, supervised and plugin; fresh and run by hand, it keeps serving', a.stale === false && a.supervised === false && a.plugin === false && !log.includes('changed since'));
+      // a Figma file open with the bridge dials every port of the range, this test's server's too: plugin says whether one did
+      const plugged = async () => ((await call({ port }, '/health').catch(() => ({}))).clients || 0) > 0;
+      const before = await plugged(), a = await call({ port }, '/restart-when-idle', {}), after = await plugged();
+      // (one dialling in between the reads leaves plugin unjudged, never guessed)
+      ok('a service asked to restart when idle answers stale, supervised and plugin; fresh and run by hand, it keeps serving', a.stale === false && a.supervised === false && (before !== after || a.plugin === before) && !log.includes('changed since'));
     } finally { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
   }
 }
