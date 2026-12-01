@@ -1224,6 +1224,9 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
         // (and a layer that draws no colour style where its component's part has one: the instance detached it, its
         // fills set by hand, a time picker's option text; unsaid, a drawing keeps the part's style there)
         if (e && x && e.kind !== 'instance' && e.fillStyle === undefined && typeof x.fillStyle === 'string' && x.fillStyle !== CLEARED) e.fillStyle = CLEARED;
+        // (and a variable mode its component's part sets that the layer sets none of: the instance cleared it, so it
+        // inherits the mode above it; said cleared per collection, or a drawing keeps the part's explicit mode there)
+        if (e && x && e.kind !== 'instance') { const gone = modesCleared(e, x); if (gone.length) e.modes = { ...(e.modes || {}), ...Object.fromEntries(gone.map((c) => [c, CLEARED])) }; }
         // and a nested instance that draws no colour style where its component's part has one (its fills replaced, the
         // style with them): its own component's root's style is what it draws where it says none, so only where that
         // root has none either (the walk records an instance's own style wherever it has one)
@@ -1290,6 +1293,8 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       const mk = match[k.slice(id.length + 1)], x1 = mk && M[mk], x2 = x1 && emptyless(x1), x0 = x2 && x2.kind === 'slot' && anatomy[k].content === undefined ? (({ content: _, ...r }) => r)(x2) : x2, x3 = x0 && x0.paths && !anatomy[k].paths ? (({ paths: _, ...r }) => r)(x0) : x0;
       // (a key is no look, but two that differ are two components: a swap to another library's Icon of one name)
       if (!x3 || !keyMatches(anatomy[k].key, x3.key)) return false;
+      // (a mode its part sets that the layer cleared is an override: kept, to say it, sayCleared)
+      if (!reading && anatomy[k].kind !== 'instance' && modesCleared(anatomy[k], x3).length) return false;
       // (a layer of an instance nested in this one has its position-less constraints left out at that instance's own
       // turn, as this component's own contract already has them: compared so, where the component's part has none)
       const y1 = asGlyphOf(anatomy[k], x3, reading), x = strokeForm(unsayable(x3, anatomy[k], reading, overlaps(M, mk, m)), reading), y0 = strokeForm(y1, reading);
@@ -1352,6 +1357,10 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
    where that cannot say the layer's name back (a part a boolean shows is named for the prop too: showIconIcon) it
    records the name; an instance's walk names that layer by its name alone (icon). Each segment so renamed, unless two
    parts would meet under one key, when both keep their own. `back` maps each key to the component's own. */
+/* The collections a component's part (`x`) sets a variable mode for that a layer placed from it (`e`) sets none of:
+   the instance cleared each (Figma's reading: the walk records a layer's modes wherever it has them). */
+const modesCleared = (e, x) => (x && x.modes && typeof x.modes === 'object' ? Object.keys(x.modes).filter((c) => x.modes[c] !== CLEARED && !(e.modes && typeof e.modes === 'object' && c in e.modes)) : []);
+
 function asPlaced(M) {
   // built from the top down: a part keeps its own name where its renamed one would meet another's, and what is under it
   // follows its parent's key, so a key and its parent's always agree

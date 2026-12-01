@@ -1199,6 +1199,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const setModes = (n, e, id) => {
     if (!('setExplicitVariableModeForCollection' in n)) { missing.add(`${e.name || id} (its modes: a ${n.type} holds none)`); return; }
     for (const [a, val] of Object.entries(e.modes || {})) {
+      // (a mode the instance cleared, `none` (P.cleared): the layer's own explicit mode of that collection cleared, so it
+      // inherits the one above it, found by name among those the layer sets, setLaterModes)
+      if (val === P.cleared) { for (const m of (K.modes || {})[a] || [null]) laterModes.push({ id, a, val, m, clear: true, said: `${e.name || id} (its ${m ? m.collection : a} mode cleared)` }); continue; }
       const sets = (K.modes || {})[a];
       if (!sets || !sets.length) { laterModes.push({ id, a, val, m: null, said: `${e.name || id} (its ${a} mode ${val}: no collection the tokens hold, nor one a variable it binds is of)` }); continue; }
       for (const m of sets) {
@@ -1234,12 +1237,19 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // collection, and one mode of it, answering, never the first of two. Of two of that name its layers bind, the one
   // holding the mode, else the one the tokens' key reaches; a mode the collection does not hold, said with the ones it does)
   const setLaterModes = async (at, gone) => {
-    for (const { id, a, val, m, hint, said } of laterModes.splice(0)) {
+    for (const { id, a, val, m, hint, said, clear } of laterModes.splice(0)) {
       // (the layer as it is now: a sibling's props set since may have rebuilt it; gone, said, never its parent set)
       const n = at(id);
       if (!n) { gone(id); continue; }
       const fail = (why) => missing.add(`${said.replace(/\)$/, '')}: ${why})`);
       const named = (x) => (m ? x.name === m.collection : loose(x.name) === loose(a));
+      if (clear) {
+        for (const cid of Object.keys(n.explicitVariableModes || {})) {
+          const col = await read(`the collection ${cid}`, () => figma.variables.getVariableCollectionByIdAsync(cid));
+          if (col && named(col)) { try { n.clearExplicitVariableModeForCollection(col); } catch (x) { fail(x.message); } }
+        }
+        continue;
+      }
       const want = m ? m.names[val] : null;
       const modesOf = (c) => c.modes.filter((x) => (m ? x.name === want : loose(x.name) === loose(val)));
       const [own, main] = (await collectionsUnder(n)).map((cs) => cs.filter(named));

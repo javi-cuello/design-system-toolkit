@@ -582,6 +582,17 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const detached = derive(labelled({}), ['Field'], { mains: lm }).anatomy['field/value'], kept2 = derive(labelled({ fillStyle: 'Text/$primary' }), ['Field'], { mains: lm }).anatomy['field/value'];
   ok('a text inside an instance whose colour style the instance detached says none; one that keeps it says nothing of it',
     !!detached && detached.fillStyle === 'none' && (!kept2 || kept2.fillStyle !== 'none'), [detached, kept2]);
+  // 2026-12-01: and a layer inside it whose variable mode the instance cleared (inheriting the instance's): its mode
+  // said cleared per collection, or the drawing keeps its component's explicit mode there (a checkbox group, 32 rows)
+  const moded = { name: 'Check', id: '9:11', props: {}, variants: [{ name: 'Check', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
+    { name: 'Box', type: 'FRAME', w: 16, h: 16, layout: 'HORIZONTAL', sizing: 'FIXED/FIXED', modes: { 'AI presence': 'No AI' }, children: [] }] }] };
+  const group = (own) => ({ name: 'Group', id: '9:12', props: {}, variants: [{ name: 'Group', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
+    { name: 'Check', type: 'INSTANCE', instanceOf: 'Check', layout: 'HORIZONTAL', sizing: 'HUG/HUG', modes: { 'AI presence': 'No AI' }, overrides: ['explicitVariableModes', 'explicitVariableModes'], children: [
+      { name: 'Box', type: 'FRAME', w: 16, h: 16, layout: 'HORIZONTAL', sizing: 'FIXED/FIXED', ...own, children: [] }] }] }] });
+  const gm = mainsFrom({ Check: moded });
+  const clearedMode = derive(group({}), ['Check'], { mains: gm }).anatomy['check/box'], keptMode = derive(group({ modes: { 'AI presence': 'No AI' } }), ['Check'], { mains: gm }).anatomy['check/box'];
+  ok('a layer inside an instance whose mode the instance cleared says it cleared, per collection; one that keeps it says nothing',
+    !!clearedMode && JSON.stringify(clearedMode.modes) === '{"ai-presence":"none"}' && (!keptMode || !keptMode.modes), [clearedMode, keptMode]);
   // placed inside another component that clears it, a Box drawn with its style and stroke again says them: unsaid, they
   // would be the clearing component's none
   const holder = { name: 'Holder', id: '9:7', props: {}, variants: [{ name: 'Holder', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [

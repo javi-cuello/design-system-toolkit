@@ -2617,7 +2617,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       appendChild(c) { c.parent = this; this.children.push(c); }, insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); },
       // (Figma pins both axes a resize sizes)
       resize(w, h) { this.width = w; this.height = h; this.layoutSizingHorizontal = 'FIXED'; this.layoutSizingVertical = 'FIXED'; }, resizeWithoutConstraints(w, h) { this.width = w; this.height = h; },
-      setBoundVariable() {}, setExplicitVariableModeForCollection(c, m) { modesSet.push(`${c.id} ${m}`); }, remove() {}, fillStyleId: '', async setFillStyleIdAsync(id) { this.fillStyleId = id; },
+      setBoundVariable() {}, setExplicitVariableModeForCollection(c, m) { modesSet.push(`${c.id} ${m}`); }, clearExplicitVariableModeForCollection(c) { modesSet.push(`clear ${c.id}`); }, remove() {}, fillStyleId: '', async setFillStyleIdAsync(id) { this.fillStyleId = id; },
       getPluginData: () => '', setPluginData() {}, findAll(f = () => true) { const out = []; const w = (x) => { for (const c of x.children) { if (f(c)) out.push(c); w(c); } }; w(this); return out; }, findAllWithCriteria: () => [], findOne: () => null };
     // (Figma's refusals: a fill only under an auto layout parent, a hug only on an auto layout or a text)
     const flows = (x) => !!x && !!x.layoutMode && x.layoutMode !== 'NONE';
@@ -2833,6 +2833,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     out = await drawn(moded({ 'colour-helper': 'link' }));
     hostModes = {};
     ok('…one the layer already has is not set again', !modesSet.length && !out.missing.some((x) => /mode/.test(x)), [modesSet, out.missing]);
+    // (2026-12-01: a mode the instance cleared on a layer its component sets one on, said none per collection: cleared there,
+    // the collection found among the layer's own explicit modes by name; none set there, nothing to clear and nothing said)
+    hostModes = { 'C:h': 'C:h:Link' };
+    out = await drawn(moded({ 'colour-helper': 'none' }));
+    hostModes = {};
+    const clearedThere = [...modesSet];
+    out = await drawn(moded({ 'colour-helper': 'none' }));
+    ok('…a mode said cleared is cleared where the layer sets one, by its collection; where it sets none, nothing is done or said',
+      JSON.stringify(clearedThere) === '["clear C:h"]' && !modesSet.length && !out.missing.some((x) => /mode/.test(x)), [clearedThere, modesSet, out.missing]);
     binds = ['C:h', 'C:x']; collections = { 'C:h': col('C:h', 'Colour helper', 'Default', 'Link'), 'C:x': col('C:x', 'Colour-Helper', 'Link') };
     out = await drawn(moded({ tone: 'link' }), { modes: { tone: [{ collection: 'Colour helper', names: { link: 'Link' } }] } });
     ok('…one the tokens name, by that name exactly, though another answers to its spelling', modesSet.join() === 'C:h C:h:Link', [modesSet, out.missing]);
