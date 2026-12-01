@@ -1106,7 +1106,9 @@ export const wholeVars = (raw) => (raw ? splitTop(raw).map((p) => /^\s*var\(\s*(
 /* varChain, with nothing opened: `levels` are the styles of the element and
    then of each ancestor, each listed lowest precedence first. Tested by test-external.mjs. */
 /* A value with every var(…) taken out, its fallback with it: what the value says whatever its vars hold. */
-const outsideVars = (v) => { let out = '', d = 0; for (let i = 0; i < v.length; i++) { if (!d && v.startsWith('var(', i)) { d = 1; i += 3; continue; } if (d) { if (v[i] === '(') d++; else if (v[i] === ')') d--; continue; } out += v[i]; } return out; };
+// (and where a var() starts, in any case, as CSS reads function names)
+const varAt = (v, from = 0) => { const r = /var\(/gi; r.lastIndex = from; const m = r.exec(v); return m ? m.index : -1; };
+const outsideVars = (v) => { let out = '', d = 0; for (let i = 0; i < v.length; i++) { if (!d && v.slice(i, i + 4).toLowerCase() === 'var(') { d = 1; i += 3; continue; } if (d) { if (v[i] === '(') d++; else if (v[i] === ')') d--; continue; } out += v[i]; } return out; };
 export function varChain(levels, property, { leading = false, value } = {}) {
   const names = [];
   // every var() a value writes, in order (a shorthand's `var(--stroke-1) solid var(--stroke-neutral-soft)` writes two),
@@ -1129,16 +1131,18 @@ export function varChain(levels, property, { leading = false, value } = {}) {
     // (only where the value itself says it, outside any var(): a fallback's currentColor applies only where its var is
     // unset, and is followed there, below; a name like --currentcolor-x is no keyword)
     if (/(^|[^\w-])currentcolor(?![\w-])/i.test(outsideVars(v))) { for (let i = 0; i < C.length; i++) { const c = winning(C[i], 'color', { raw: true }); if (c != null && !/^\s*(currentcolor|inherit|unset|revert|revert-layer)\s*$/i.test(c)) { walk(c, depth + 1, C.slice(i), C.slice(i + 1)); break; } } }
-    for (let at = v.indexOf('var('); at >= 0; ) {
+    for (let at = varAt(v); at >= 0; ) {
       let d = 0, end = at + 3;
       for (; end < v.length; end++) { if (v[end] === '(') d++; else if (v[end] === ')' && --d === 0) break; }
       const inner = v.slice(at + 4, end), m = /^\s*(--[\w-]+)\s*(?:,([\s\S]*))?$/.exec(inner);
       if (m && !names.includes(m[1])) {
         names.push(m[1]);
+        // (a var set to initial is unset, the guaranteed-invalid value: its fallback draws, as where none sets it)
         const i = L.findIndex((styles) => winning(styles, m[1], { raw: true }) != null);
-        if (i >= 0) walk(winning(L[i], m[1], { raw: true }), depth + 1, L.slice(i), C); else if (!leading) walk(m[2], depth + 1, L, C);
+        const unset = i >= 0 && /^\s*initial\s*$/i.test(winning(L[i], m[1], { raw: true }));
+        if (i >= 0 && !unset) walk(winning(L[i], m[1], { raw: true }), depth + 1, L.slice(i), C); else if (!leading) walk(m[2], depth + 1, L, C);
       }
-      at = leading ? -1 : v.indexOf('var(', end);
+      at = leading ? -1 : varAt(v, end);
     }
   };
   // (`value`: a value given in place of the property's own, one side of a shorthand, followed the same way)
