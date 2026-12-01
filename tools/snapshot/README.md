@@ -43,7 +43,7 @@ node tools/snapshot/check-specs.cjs <components dir>... --against <base> [--cont
 node tools/snapshot/check-specs.cjs --inputs                  # the files the derive reads
 node tools/snapshot/recipes.cjs --repo <project repo>         # what a project's screens repeat
 node tools/snapshot/projects.cjs homes
-node tools/snapshot/projects.cjs stores                       # each project's components store, where its layout keeps it
+node tools/snapshot/projects.cjs stores                       # each project's components store, where its layout keeps it, or why it cannot be checked
 ```
 
 ## What it reads and writes

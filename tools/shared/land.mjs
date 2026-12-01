@@ -303,7 +303,7 @@ function rederive(dir, base, sha) {
   // every registered store, where its layout puts it (projects.cjs stores: a repo's snapshot.config.json paths)
   const listed = node(tool('snapshot/projects.cjs'), 'stores');
   if (!listed.ok) { tell(`contracts not re-derived: the project list did not read (${listed.err})`); return said; }
-  const stores = listed.out.split('\n').filter(Boolean).map((l) => { const i = l.indexOf('\t'); return { label: l.slice(0, i), comps: l.slice(i + 1) }; }).filter((s) => fs.existsSync(s.comps));
+  const stores = listed.out.split('\n').filter(Boolean).map((l) => { const i = l.indexOf('\t'); return { label: l.slice(0, i), comps: l.slice(i + 1) }; }).filter((s) => path.isAbsolute(s.comps) && fs.existsSync(s.comps)); // (a note, a store not read or not there, is bin/check's to say)
   // a commit of re-derived contracts that a refused push left: pushed now, where nothing else waits beside it
   for (const { label, comps } of stores) {
     if (!pg(comps, 'rev-parse', '--show-toplevel').ok) continue;

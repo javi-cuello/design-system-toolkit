@@ -312,9 +312,15 @@ s_mcp() {
 # as the offline Figma step's (offline-figma.mjs baseOf); in bin/land's integration worktree, main before the batch.
 # One origin/main's derive made is red as a branch to rebase, never as a hand edit; a project repo ahead of its
 # upstream (a re-derive whose push was refused) is named, never failed.
+# $2 is the store, or projects.cjs stores' note for a project whose store cannot be checked: a layout not read fails
+# (a malformed routing never goes green), a store not there yet skips, said once.
 s_specs() {
     label=$1; d=$2
     step "stored specs: $label"
+    case "$d" in
+        "layout not read: "*) bad "stored specs: $label: $d"; return 0 ;;
+        "no store at "*) skip "$label: $d"; return 0 ;;
+    esac
     BASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null)
     # (if/else, never `&& { …; grep; } ||`: that took grep's exit, and a clean store with nothing to list said ok, then
     # FAIL; tools/snapshot/test-check-specs.cjs runs this body)
@@ -403,8 +409,14 @@ s_editor() {
     [ $RC -eq 0 ] && { ok; printf '%s\n' "$OUT" | grep -E 'passed' | tail -1 | sed 's/^/  /'; } || bad "$(printf '%s' "$OUT" | grep -A3 -E 'Error' | head -8)"
 }
 
+# $1: what failed, "homes", "stores" or both, each said with what it leaves unchecked; one step, however many failed
 s_project_list() {
-    step "the project list reads"; bad "projects.cjs homes failed: no project's site or specs were checked"
+    step "the project list reads"
+    case "$1" in
+        homes) bad "projects.cjs homes failed: no project's docs site or system MCP was checked" ;;
+        stores) bad "projects.cjs stores failed: no project's stored specs were checked" ;;
+        *) bad "projects.cjs homes and stores failed: no project's docs site, system MCP or stored specs was checked" ;;
+    esac
 }
 
 # The round trip's Figma leg, drawn in Node against a stand-in for Figma (tools/component-contract/offline-figma.mjs).
@@ -729,7 +741,8 @@ steps_list() {
     l -        s_docs_sheets
     l -        s_audit_rows
     [ "$QUICK" = "1" ] && return 0
-    HOMES=$(node tools/snapshot/projects.cjs homes) || l - s_project_list
+    UNREAD=
+    HOMES=$(node tools/snapshot/projects.cjs homes) || UNREAD=homes
     while IFS="$TAB" read -r label home; do
         [ -f "$home/site/index.html" ] || continue
         l chrome s_structure "$label" "$home"
@@ -737,7 +750,8 @@ steps_list() {
     done <<EOF
 $HOMES
 EOF
-    STORES=$(node tools/snapshot/projects.cjs stores) || l - s_project_list
+    STORES=$(node tools/snapshot/projects.cjs stores) || UNREAD="${UNREAD:+$UNREAD and }stores"
+    [ -n "${UNREAD:-}" ] && l - s_project_list "$UNREAD"
     while IFS="$TAB" read -r label store; do
         [ -n "$label" ] && l "project:$label" s_specs "$label" "$store"
     done <<EOF

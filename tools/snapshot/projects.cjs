@@ -1099,9 +1099,11 @@ function mainsIn(componentsDir, optionsOf = () => ({}), keep = () => true) {
 /* The project whose store a components folder is, and each folder's library file key from the store's index. */
 function storeLibraries(componentsDir, projectsDir) {
   const dir = path.resolve(componentsDir);
+  // (by the folder on disk too: a store reached through a link, or a root spelled in another case, is still its project's)
+  const { samePath } = require('../shared/real-path.mjs');
   for (const p of projects(projectsDir).list) {
     const w = layout(projectsDir, p.name);
-    if (!w || w.error || !w.paths || typeof w.paths.components !== 'string' || path.resolve(w.paths.components) !== dir) continue;
+    if (!w || w.error || !w.paths || typeof w.paths.components !== 'string' || (path.resolve(w.paths.components) !== dir && !samePath(w.paths.components, dir))) continue;
     const ctx = auditContext(w.doc);
     let index = {};
     try { index = JSON.parse(fs.readFileSync(w.paths.index, 'utf8')).components || {}; } catch { /* no index: every folder under the defaults */ }
@@ -1303,15 +1305,17 @@ if (require.main === module && process.argv[2] === 'homes') {
   for (const h of homes()) console.log(`${h.name}\t${h.home}`);
 }
 // Every project's components store, one per line, where its layout puts it (a repo's snapshot.config.json `paths`,
-// else the canonical one: the resolver the store and check-specs read), for bin/land's re-derive; a project whose
-// layout cannot be read, or whose store is not there, is left out, said on stderr:
-//   node tools/snapshot/projects.cjs stores   → <label><TAB><components dir>
+// else the canonical one: the resolver the store and check-specs read), for bin/check's stored-specs steps and bin/land's
+// re-derive. A project whose store cannot be checked is a line too, never left out (2026-12-01: one with a malformed
+// routing dropped out, said on stderr alone, and the check went green): its second field is then a note, never a path,
+// "layout not read: <why>" (bin/check's step fails) or "no store at <dir>" (its step skips):
+//   node tools/snapshot/projects.cjs stores   → <label><TAB><components dir | note>
 if (require.main === module && process.argv[2] === 'stores') {
   for (const h of homes()) {
     const w = layout(null, h.name);
     const dir = w && !w.error && w.paths && typeof w.paths.components === 'string' ? w.paths.components : null;
-    if (!dir) { console.error(`${h.name}: no store read (${(w && w.error) || 'no components path'})`); continue; }
-    if (fs.existsSync(dir)) console.log(`${h.name}\t${dir}`); else console.error(`${h.name}: no store at ${dir}`);
+    const note = !dir ? `layout not read: ${String((w && w.error) || 'no components path').replace(/\s+/g, ' ')}` : fs.existsSync(dir) ? null : `no store at ${dir}`;
+    console.log(`${h.name}\t${note || dir}`);
   }
 }
 // Every name that identifies a project, one per line, for the check that no

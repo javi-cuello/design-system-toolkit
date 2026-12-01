@@ -82,13 +82,6 @@ exit $FAIL
     return { repo, origin, comps, rel: path.relative(repo, path.join(comps, 'button', 'contract.json')) };
   };
   const canonical = project('px', 'AbCdEfGhIjKl0123'), moved = project('pm', 'ZyXwVuTsRq987654', { moved: 'src/ds' });
-  // a project whose layout names a store that is not there: left out of the list, said on stderr
-  { const gone = path.join(tmp, 'projects', 'pg', 'figma-design-system');
-    fs.mkdirSync(gone, { recursive: true });
-    fs.writeFileSync(path.join(gone, 'design-system-context.md'), '# pg\n');
-    const s = spawnSync(process.execPath, [path.join(main, 'tools', 'snapshot', 'projects.cjs'), 'stores'], { encoding: 'utf8' });
-    assert.ok(s.status === 0 && !/^pg\t/m.test(s.stdout) && /pg: no store at .*snapshot\/components/.test(s.stderr), s.stdout + s.stderr);
-    fs.rmSync(path.join(tmp, 'projects', 'pg'), { recursive: true }); }
   assert.equal(moved.rel, 'src/ds/button/contract.json');
 
   // the branch: derive gives every contract a field it did not have
@@ -118,5 +111,24 @@ exit $FAIL
   let red = ''; try { execFileSync(path.join(main, 'bin', 'check'), [], { encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_HELD: '1' } }); } catch (e) { red = String(e.stdout); }
   assert.match(red, /stored specs: pm\s+FAIL/, red);
   assert.match(step, /^green$/m, step);
+  git(moved.repo, 'checkout', '--', moved.rel);
+  // a project whose layout cannot be read is a red step of its own, and one with no store yet a skip inside its step,
+  // said once (round 4: both dropped out of the step list, said only on stderr, so a malformed routing went green)
+  for (const [label, doc] of [['pb', '# pb\n\n```json snapshot-routing\n{ not json\n```\n'], ['pg', '# pg\n']]) {
+    const h = path.join(tmp, 'projects', label, 'figma-design-system');
+    fs.mkdirSync(h, { recursive: true }); fs.writeFileSync(path.join(h, 'design-system-context.md'), doc);
+  }
+  const listed = spawnSync(path.join(main, 'bin', 'check'), [], { encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_HELD: '1' } });
+  assert.equal(listed.status, 1, listed.stdout + listed.stderr);
+  assert.match(listed.stdout, /stored specs: pb\s+FAIL/, listed.stdout);
+  assert.match(listed.stdout, /stored specs: pb: layout not read: /, listed.stdout);
+  assert.match(listed.stdout, /stored specs: pg\s+skip/, listed.stdout);
+  assert.equal((listed.stdout.match(/pg: no store at .*snapshot\/components/g) || []).length, 1, listed.stdout);
+  assert.match(listed.stdout, /stored specs: pm\s+ok/, listed.stdout);
+  assert.doesNotMatch(listed.stderr, /no store|layout/, listed.stderr);
+  // a store reached through a link is its project's: the settings it derives under are found
+  const link = path.join(tmp, 'px-link');
+  fs.symlinkSync(canonical.comps, link);
+  assert.ok(req('./projects.cjs').storeLibraries(link), 'storeLibraries matches a store by its real path');
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log('test-land-contracts: passed');
