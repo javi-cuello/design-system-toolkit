@@ -26,6 +26,7 @@ fs.writeFileSync(path.join(dir, 'type', 'late.ttf'), face('Synthetic Late'));
 fs.writeFileSync(path.join(dir, 'type', 'packed.woff2'), wrap(face('Synthetic Packed'), 'woff2'));
 fs.writeFileSync(path.join(dir, 'type', 'old.woff'), wrap(face('Synthetic Old'), 'woff'));
 fs.writeFileSync(path.join(dir, 'type', 'flex.woff2'), wrap(face('Synthetic Flex', { axes: [['wght', 100, 400, 900], ['wdth', 75, 100, 125]] }), 'woff2'));
+fs.writeFileSync(path.join(dir, 'type', 'inst.woff2'), wrap(face('Synthetic Inst', { axes: [['wght', 100, 400, 900]], instances: [['Semi Bold', 600]] }), 'woff2'));
 fs.writeFileSync(path.join(dir, 'type', 'duo400.ttf'), face('Synthetic Duo'));
 fs.writeFileSync(path.join(dir, 'type', 'duo700.ttf'), face('Synthetic Duo', { weight: 700 }));
 fs.writeFileSync(path.join(dir, 'type', 'broken.woff2'), 'not a font');
@@ -122,6 +123,8 @@ ok('a sheet with no rule of its own that imports another is refused: the import 
 {
   const v = fontNames(face('Synthetic Flex', { axes: [['wght', 100, 400, 900]], prefix: 'SyntheticFlexVar' }));
   ok('a variable face is said so, with its PostScript name, its variations prefix (name ID 25) and its instances\' PostScript names, and its axes', v.variable && ['SyntheticFlex-400', 'SyntheticFlexVar', 'SyntheticFlex-400-Instance'].every((x) => v.ps.has(x)) && v.axes.join() === 'wght' && !fontNames(face('Synthetic Flat')).variable, JSON.stringify([...v.ps]));
+  const inst = fontNames(face('Synthetic Inst', { axes: [['wght', 100, 400, 900]], instances: [['Semi Bold', 600]] }));
+  ok('a variable face\'s instances are read by their subfamilies, one with no PostScript name adding none', [...inst.instances].join() === 'Regular,Semi Bold' && [...inst.ps].join() === 'SyntheticInst-400,SyntheticInst-400-Instance', JSON.stringify([[...inst.instances], [...inst.ps]]));
   const ttf = face('Synthetic Cut');
   ok('a file whose table runs past its end throws, saying so', /runs past the end/.test(throws(() => fontNames(ttf.subarray(0, ttf.length - 40)))));
   // (the name table's records patched: the PostScript name's under an encoding not read, the family's an odd length)
@@ -157,6 +160,7 @@ else {
     '@font-face { font-family: "Synthetic Old"; src: url(type/old.woff) format("woff"); }',
     '@font-face { font-family: "Synthetic Duo"; src: url(type/duo400.ttf); }',
     '@font-face { font-family: "Synthetic Duo"; font-weight: 700; src: url(type/duo700.ttf); }',
+    '@font-face { font-family: "Synthetic Inst"; font-weight: 100 900; src: url(type/inst.woff2) format("woff2"); }',
     '@font-face { font-family: "Synthetic Flex"; font-weight: 100 900; font-stretch: 75% 125%; src: url(type/flex.woff2) format("woff2"); }',
     '@font-face { font-family: "Synthetic Pair"; src: url(type/pair.ttc) format("collection"); }'].join('\n'))], at);
   const served = { files: { ...F.files, ...more.files } };
@@ -190,6 +194,11 @@ else {
     let m = await draw('<span style="font: 10px \'Synthetic Wide\', sans-serif">abcd</span><span style="font-family: \'Synthetic Subset\', \'Synthetic Euro\'">ab€</span><b style="font-weight:400;font-family:\'synthetic wide\'">a­b​c</b><i style="font-style:normal;font-family:\'Synthetic Slant\'">ab</i><i style="font-style:oblique 10deg;font-family:\'Synthetic Slant\'">ab</i><i style="font-family:\'Synthetic Slant\'">ab</i><span style="font-family:\'Synthetic Sub\', \'Synthetic Late\'">12</span><span style="font-family:\'Synthetic Packed\'">ab</span><span style="font-family:\'Synthetic Old\'">ab</span><span style="font-family:\'Synthetic Flex\';font-weight:650;font-stretch:90%">ab</span><span style="font-family:\'Synthetic Inline\'">ab</span><span style="font-family:\'Synthetic Escaped\'">ab</span><span style="font-family:\'Synthetic Grouped\'">ab</span><span style="font-family:\'Synthetic Imported\'">ab</span><span style="font-family:\'Synthetic Pair\'">ab</span>');
     ok('text a served face draws is nothing to say: a later project face drawing a character, a family in another case, an oblique face taking in 0deg for upright text, an oblique in its range, and italic; a backup family drawing at a weight it has where the first has another; faces served as WOFF2, WOFF and a TrueType collection; a variable face at axis values of its own; a face from a data: source, base64 or percent-escaped, one in a grouping rule, one in an imported sheet',
       m.length === 0, JSON.stringify(m));
+    // (a variable face drawn at a named instance with no PostScript name of its own: Chrome names it by the face's
+    // PostScript name, `_`, and the instance's subfamily with hyphens, as Inter 3 at 600 is Inter_Semi-Bold, 2026-12-01)
+    m = await draw('<span style="font-weight:600;font-family:\'Synthetic Inst\'">ab</span>');
+    { const named = (await fontsOf('#stage span')).map((f) => f.postScriptName);
+      ok('a variable face drawn at a named instance with no PostScript name of its own is the served face, Chrome naming it by the instance\'s subfamily', m.length === 0 && named.includes('SyntheticInst-400_Semi-Bold'), JSON.stringify([m, named])); }
     m = await draw('<span style="font-family:\'Synthetic Subset\'">é</span>');
     ok('an accented letter a subset face cannot draw is named with the machine\'s face that drew it', said(m, /^.+: not a face the project serves, drew \d+ glyphs? in span "e\u0301", asked for /), JSON.stringify(m));
     m = await draw('<span style="font-family:\'Synthetic Wide\'">a❤️</span>');

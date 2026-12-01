@@ -7,14 +7,15 @@
  *
  * With `axes` ([tag, min, default, max] each) it is a variable face: an fvar table, those axes and one named instance at
  * each axis's default, with the instance's PostScript name and, given `prefix`, the variations PostScript name prefix
- * (name ID 25). No glyph varies: enough for Chrome to take it, and name it, as a variable font.
+ * (name ID 25), then each of `instances` ([subfamily, ...coordinates]) with no PostScript name of its own (0xFFFF), as
+ * Inter 3's are. No glyph varies: enough for Chrome to take it, and name it, as a variable font.
  */
 import zlib from 'node:zlib';
 
 const be = (fields) => Buffer.concat(fields.map(([bits, v]) => { const b = Buffer.alloc(bits / 8); if (bits === 16) b.writeUInt16BE(v & 0xffff); else b.writeUInt32BE(v >>> 0); return b; }));
 const sum = (b) => { const p = Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4)]); let s = 0; for (let i = 0; i < p.length; i += 4) s = (s + p.readUInt32BE(i)) >>> 0; return s; };
 
-export function face(family, { advance = 1000, weight = 400, cover = [[0x20, 0x7e]], axes = null, prefix = null } = {}) {
+export function face(family, { advance = 1000, weight = 400, cover = [[0x20, 0x7e]], axes = null, prefix = null, instances = [] } = {}) {
   const glyphs = 2; // .notdef, and the one glyph every covered character takes
   const u16 = (...v) => v.map((x) => [16, x]), u32 = (...v) => v.map((x) => [32, x]);
   const head = be([...u32(0x10000, 0x10000, 0, 0x5f0f3cf5), ...u16(0x000b, 1000), ...u32(0, 0, 0, 0), ...u16(0, 0, 1000, 800, 0, 8, 2, 0, 0)]);
@@ -28,10 +29,12 @@ export function face(family, { advance = 1000, weight = 400, cover = [[0x20, 0x7
   const glyf = Buffer.concat([notdef, outline, coords, Buffer.alloc(2)]);
   const loca = be([...u16(0), ...Array(glyphs).fill([16, glyf.length / 2])]);
   const ps = `${family.replace(/[^A-Za-z0-9]/g, '')}-${weight}`;
-  const named = [[1, family], [2, 'Regular'], [3, `${family} test`], [4, family], [6, ps], ...(prefix ? [[25, prefix]] : []), ...(axes || []).map(([tag], i) => [256 + i, tag]), ...(axes ? [[300, `${ps}-Instance`]] : [])];
+  const named = [[1, family], [2, 'Regular'], [3, `${family} test`], [4, family], [6, ps], ...(prefix ? [[25, prefix]] : []), ...(axes || []).map(([tag], i) => [256 + i, tag]), ...(axes ? [[300, `${ps}-Instance`]] : []), ...instances.map(([sub], i) => [310 + i, sub])];
   const names = named.map(([id, s]) => [id, Buffer.from(s, 'utf16le').swap16()]);
-  // (fvar: its axes, then one instance at the defaults, named by its subfamily, 2, and its PostScript name, 300)
-  const fvar = axes && be([...u16(1, 0, 16, 2, axes.length, 20, 1, 6 + 4 * axes.length), ...axes.flatMap(([tag, lo, def, hi], i) => [...u32(Buffer.from(tag).readUInt32BE(0), lo * 65536, def * 65536, hi * 65536), ...u16(0, 256 + i)]), ...u16(2, 0), ...axes.flatMap(([, , def]) => u32(def * 65536)), ...u16(300)]);
+  // (fvar: its axes, then one instance at the defaults, named by its subfamily, 2, and its PostScript name, 300, then
+  // each of `instances`, by its subfamily, 310 on, and no PostScript name)
+  const fvar = axes && be([...u16(1, 0, 16, 2, axes.length, 20, 1 + instances.length, 6 + 4 * axes.length), ...axes.flatMap(([tag, lo, def, hi], i) => [...u32(Buffer.from(tag).readUInt32BE(0), lo * 65536, def * 65536, hi * 65536), ...u16(0, 256 + i)]), ...u16(2, 0), ...axes.flatMap(([, , def]) => u32(def * 65536)), ...u16(300),
+    ...instances.flatMap(([, ...at], i) => [...u16(310 + i, 0), ...at.map((v) => [32, v * 65536]), ...u16(0xffff)])]);
   let at = 0; const records = names.map(([id, s]) => { const r = u16(3, 1, 0x409, id, s.length, at); at += s.length; return r; }).flat();
   const name = Buffer.concat([be([...u16(0, names.length, 6 + 12 * names.length), ...records]), ...names.map(([, s]) => s)]);
   const post = be([...u32(0x30000, 0), ...u16(-100, 50), ...u32(0, 0, 0, 0, 0)]);

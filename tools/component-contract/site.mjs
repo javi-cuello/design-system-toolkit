@@ -287,7 +287,8 @@ export const facesOf = (where) => {
 
 /* The names a font file gives itself, as Chrome reports a web font that drew (CSS.getPlatformFontsForNode's familyName
    and postScriptName): its family (name IDs 1 and 16), its PostScript names (6; and for a variable font, one with an
-   fvar table, the variations prefix, 25, and each named instance's), and whether it is variable, from a TrueType or
+   fvar table, the variations prefix, 25, and each named instance's), each named instance's subfamily (`instances`), its
+   axes' tags (`axes`), and whether it is variable, from a TrueType or
    OpenType file, a WOFF (each table deflated) or a WOFF2 (one Brotli stream; name and fvar are never transformed, W3C
    WOFF2 §5); null for a file that is none of these, or a WOFF2 collection. Of a TrueType or OpenType collection
    (.ttc, .otc, header version 1.0 or 2.0) its first font's alone: the one Chrome draws from a collection served by
@@ -334,12 +335,19 @@ export function fontNames(buf) {
     byId.get(id).add(wide ? Buffer.from(raw).swap16().toString('utf16le') : raw.toString('latin1'));
   }
   const of = (...ids) => new Set(ids.flatMap((id) => [...(byId.get(id) || [])]));
-  const names = { family: of(1, 16), ps: of(6), variable: !!tables.fvar, axes: [] };
+  const names = { family: of(1, 16), ps: of(6), variable: !!tables.fvar, axes: [], instances: new Set() };
   if (tables.fvar) {
     // (fvar: its axes, then its instances, each a PostScript name ID after its coordinates where the record has room)
     const f = tables.fvar, axesAt = f.readUInt16BE(4), axes = f.readUInt16BE(8), axisSize = f.readUInt16BE(10), count = f.readUInt16BE(12), size = f.readUInt16BE(14);
     for (let i = 0; i < axes; i++) names.axes.push(cut(f, axesAt + i * axisSize, 4).toString('latin1'));
-    for (let i = 0, o = axesAt + axes * axisSize; i < count; i++, o += size) { const rec = cut(f, o, size); if (size >= 6 + 4 * axes) for (const x of of(rec.readUInt16BE(4 + 4 * axes))) names.ps.add(x); }
+    // (and each instance's subfamily name, first in its record: Chrome names a variable font drawn at an instance that
+    // gives no PostScript name by its PostScript name, `_`, and that subfamily with its spaces as hyphens, Inter_Semi-Bold,
+    // probed 2026-12-01)
+    for (let i = 0, o = axesAt + axes * axisSize; i < count; i++, o += size) {
+      const rec = cut(f, o, size);
+      if (size >= 2) for (const x of of(rec.readUInt16BE(0))) names.instances.add(x);
+      if (size >= 6 + 4 * axes) for (const x of of(rec.readUInt16BE(4 + 4 * axes))) names.ps.add(x);
+    }
     for (const x of of(25)) names.ps.add(x);
   }
   return names;
@@ -356,7 +364,8 @@ export function fontNames(buf) {
    descendants does (a marker, alt text). A font not the page's that drew a glyph anywhere is named. A web font is
    traced to the served @font-face rules (grouping rules and imported sheets included) of the node's stack whose file
    (`faces.files`, or a data: source, by fontNames) is that font, a variable one by its PostScript name and the axis
-   values Chrome appends (`<name>_wght…`, seen in Chrome on macOS 2026-11-29), and their weight, style and stretch held
+   values Chrome appends (`<name>_wght…`, seen in Chrome on macOS 2026-11-29), or at a named instance with no PostScript
+   name of its own, its subfamily with spaces as hyphens (`<name>_Semi-Bold`, probed 2026-12-01), and their weight, style and stretch held
    to the text's: its element's, and each a ::first-line or ::first-letter of it or an ancestor sets otherwise. None
    of them fitting is a face the browser made up; some fitting and some not, none traced, or a file of no known names
    beside another, is refused as not known. A stack that starts with a generic family is named. Not seen: a served face
@@ -440,8 +449,11 @@ export async function facesMissing(tab, sel, faces) {
     return w === 'normal' ? f === 'normal' || in_(0) : w === 'italic' ? f === 'italic' || Array.isArray(f) : Array.isArray(w) ? in_(w[0]) || (f === 'italic' && w[0] > 0) || (f === 'normal' && w[0] === 0) : f === w;
   };
   const fits = (r, cs) => { const [lo, hi] = span(r.weight, (x) => (x === 'normal' ? 400 : x === 'bold' ? 700 : +x)), [a, b] = span(r.stretch, pct), w = +cs['font-weight'], st = pct(cs['font-stretch']); return w >= lo && w <= hi && slants(r.style, cs['font-style']) && st >= a && st <= b; };
-  // (a file's PostScript name as Chrome gives it, a variable one's with the axis values it was drawn at after a `_`)
-  const is = (f, n) => (f.postScriptName ? [...n.ps].some((p) => f.postScriptName === p || (f.postScriptName.startsWith(`${p}_`) && n.axes.some((t) => f.postScriptName.startsWith(`${p}_${t}`)))) : n.family.has(f.familyName));
+  // (a file's PostScript name as Chrome gives it, a variable one's with the axis values it was drawn at after a `_`, or
+  // at a named instance with no PostScript name of its own, that instance's subfamily, fontNames; spaces as hyphens is
+  // probed, other punctuation and Linux's FreeType are not, and a name unmatched is refused as not known, never passed)
+  const drawnAt = (n, rest) => n.axes.some((t) => rest.startsWith(t)) || [...n.instances].some((x) => rest === x.trim().replace(/\s+/g, '-'));
+  const is = (f, n) => (f.postScriptName ? [...n.ps].some((p) => f.postScriptName === p || (f.postScriptName.startsWith(`${p}_`) && drawnAt(n, f.postScriptName.slice(p.length + 1)))) : n.family.has(f.familyName));
   // (a font in a style: null where no served face of the stack is that font, else whether one fits and why not)
   const judge = (f, cs) => {
     const entries = [...cs['font-family'].matchAll(/\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^,]+)\s*(,|$)/g)].map((m) => m[1].trim()).filter(Boolean);
