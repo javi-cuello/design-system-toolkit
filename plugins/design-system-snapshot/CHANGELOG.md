@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.106.0] - 2026-12-01
+### Changed
+- **An instance whose component exposes nested instances is walked inside, override or none** (Figma's `exposedInstances`, read off the instance), so each exposed one is recorded `exposed`. Walked only where an override happened to exist, a library's instance carrying a same-value fill override recorded its menu item's shortcut as exposed and a drawing's, carrying none, did not (3 rows of one library's round trip). Such an instance records `overrides` only where it has some, as before. Measured on three stored libraries, the rule adds 0.2 to 2.5% to the nodes walked (94 to 583, from the mains each store holds; a main it does not hold is not counted).
+
 ## [0.105.0] - 2026-12-01
 ### Changed
 - **A slot's preferred values keep the type Figma gives each** (`slots.<name>.preferredTypes`, COMPONENT or COMPONENT_SET, in the order of `preferred`; null for a bare key), so a drawing writes each value as given, importing nothing to learn its type. The import never answered for one library's preferred set, and the drawing left that key out (1 row of its round trip). A library snapshotted again records them.

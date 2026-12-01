@@ -942,4 +942,14 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     !("strokesInLayout" in (await walk({ ...box("Free", "FRAME"), strokesIncludedInLayout: true }, 1)))
     && (await al(false, { strokes: [{ type: "SOLID", visible: true, color: { r: 0, g: 0, b: 0 } }], strokeWeight: 1, strokeAlign: "INSIDE" })).strokesInLayout === false);
 }
+{ // an instance whose component exposes nested instances is walked inside whether or not something in it was overridden, so
+  // each exposed one is recorded as exposed: a library's instance carrying a same-value override and a drawing's carrying
+  // none read the same (a menu's items, 0.106.0); one exposing none and overriding nothing still walks nothing
+  const kbd = () => ({ ...box("Shortcut", "INSTANCE"), getMainComponentAsync: async () => null, componentProperties: {}, overrides: [], isExposedInstance: true, exposedInstances: [] });
+  const item = (exposing) => { const k = kbd(); return { ...box("Item", "INSTANCE", [box("Content", "FRAME", [box("Label", "TEXT"), k])]), getMainComponentAsync: async () => null, componentProperties: {}, overrides: [], exposedInstances: exposing ? [k] : [] }; };
+  const on = await walk(item(true), 1), off = await walk(item(false), 1);
+  const shortcut = on.children && on.children[0] && (on.children[0].children || []).find((c) => c.name === "Shortcut");
+  ok("an instance exposing a nested instance is walked inside with no override, the exposed one recorded so", !!shortcut && shortcut.exposed === true && !("children" in shortcut), JSON.stringify(on));
+  ok("…one exposing none, with no override, walks nothing, and neither records overrides it does not have", !("children" in off) && !("overrides" in on) && !("overrides" in off));
+}
 console.log(n + "/" + n + " passed");

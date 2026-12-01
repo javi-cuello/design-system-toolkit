@@ -1,4 +1,4 @@
-// Design system snapshot — v0.105.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.106.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1038,7 +1038,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.105.0';
+const VERSION = '0.106.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1445,10 +1445,19 @@ async function walk(n, depth, at, inInstance = false) {
     // was read as its main's, every layer shown (2026-11-30)
     const own = ['componentProperties', 'name', 'visible'];
     const overrides = n.overrides.filter((ov) => ov.overriddenFields.some((f) => ov.id !== n.id || !own.includes(f)));
+    // An instance whose component exposes nested instances is walked too,
+    // override or none, so each exposed one inside is recorded as exposed
+    // (the component's API): walked only where an override happened to exist,
+    // a library's instance carrying a same-value fill override recorded its
+    // menu item's shortcut exposed and a drawing's, carrying none, did not
+    // (3 rows of one library's round trip, 0.106.0). Figma's own list, read
+    // off the instance, never a guess from names.
+    let exposing = false;
+    try { exposing = Array.isArray(n.exposedInstances) && n.exposedInstances.length > 0; } catch (e) { /* an API without it walks by overrides alone */ }
     // a screen is an instance of a screen component: walked whole, because
     // its layers are the page (a _Default screen with no override had none)
-    if ((overrides.length || walkWhole) && depth < 12) {
-      o.overrides = overrides.map((ov) => ov.overriddenFields.join(',')).slice(0, 8);
+    if ((overrides.length || walkWhole || exposing) && depth < 12) {
+      if (overrides.length || walkWhole) o.overrides = overrides.map((ov) => ov.overriddenFields.join(',')).slice(0, 8);
       const kids = [];
       for (const c of kidsOf(n)) kids.push(await walk(c, depth + 1, undefined, true));
       o.children = kids;

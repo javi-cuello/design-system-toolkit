@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.23] - 2026-12-01
+### Changed
+- Carries snapshot 0.106.0: an instance whose component exposes nested instances is walked inside, override or none.
+
 ## [0.17.22] - 2026-12-01
 ### Changed
 - Carries snapshot 0.105.0: a slot's preferred values keep the type Figma gives each.
