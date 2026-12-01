@@ -1739,6 +1739,32 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && G(plus('k1'), keyed)('b/icon/more', { library: null, drawn: { kind: 'instance', component: 'Plus' } }) === 'unexposed-override' && G(plus('k2'), keyed)('b/icon/more', { library: null, drawn: { kind: 'instance', component: 'Plus' } }) === null
     // (one-sided: the main's part carries a key, the instance none; a name is no proof: no match)
     && G(plus(undefined), keyed)('b/icon/more', { library: null, drawn: { kind: 'instance', component: 'Plus' } }) === null); }
+// the library tier's stored state (stored-state.mjs): each predicate excuses only the row Figma gives in place of the
+// library's stored value, and never a near miss
+{ const { storedGap: sg0 } = await import('./stored-state.mjs');
+  const storedGap = (...a) => { const f = sg0(...a); return (at, row) => { const r = f(at, row); if (r) seenGaps.add(r); return r; }; };
+  const empty = { name: 'Label', type: 'FRAME', w: 40, h: 8, layout: 'HORIZONTAL', pad: [10, 10, 10, 10], sizing: 'FIXED/FIXED', children: [] };
+  const spec = (kids, top = {}) => ({ name: 'C', props: {}, variants: [{ name: 'State=A', type: 'COMPONENT', layout: 'VERTICAL', sizing: 'FIXED/HUG', w: 320, h: 1, ...top, children: kids }] });
+  const g = storedGap(spec([empty]), { anatomy: {} });
+  ok('stored-below-padding: an empty fixed frame stored below its padding, drawn at it, is the library\'s; drawn at any other size, or holding a layer, it is ours',
+    g('State=A/Label.h', { library: 8, drawn: 20 }) === 'stored-below-padding' && g('State=A/Label.h', { library: 8, drawn: 12 }) === null
+    && storedGap(spec([{ ...empty, children: [{ name: 'x', type: 'RECTANGLE' }] }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === null
+    && storedGap(spec([{ ...empty, sizing: 'FIXED/HUG' }]), { anatomy: {} })('State=A/Label.h', { library: 8, drawn: 20 }) === null);
+  const c = { anatomy: { root: { kind: 'container' }, label: { kind: 'container', parent: 'root', layout: { direction: 'row', padding: { top: 10, end: 10, bottom: 10, start: 10 } }, width: 40, height: 8 } } };
+  ok('…and the contract\'s own row for that element, by its padding; one with a child is ours', storedGap(spec([]), c)('label.height', { library: 8, drawn: 20 }) === 'stored-below-padding'
+    && storedGap(spec([]), { anatomy: { ...c.anatomy, dot: { kind: 'graphic', parent: 'label' } } })('label.height', { library: 8, drawn: 20 }) === null);
+  const line = { name: 'Divider', type: 'LINE', w: 320, h: 0, strokeAlign: 'CENTER' };
+  const ls = storedGap(spec([{ ...line, y: 1 }], { strokesInLayout: true }), { anatomy: {} });
+  ok('stored-line-room: a frame including strokes whose layers are all centre-stroked lines, stored with room, drawn with none, is the library\'s; not including strokes, or with another layer, ours',
+    ls('State=A.h', { library: 1, drawn: 0 }) === 'stored-line-room' && ls('State=A/Divider.y', { library: 1, drawn: 0 }) === 'stored-line-room'
+    && storedGap(spec([line]), { anatomy: {} })('State=A.h', { library: 1, drawn: 0 }) === null
+    && storedGap(spec([line, { name: 'Box', type: 'FRAME', h: 4 }], { strokesInLayout: true }), { anatomy: {} })('State=A.h', { library: 1, drawn: 0 }) === null);
+  const slot = { anatomy: { root: { kind: 'container' }, s: { kind: 'slot', parent: 'root' }, 's/t': { kind: 'text', parent: 's', content: '{title}' }, u: { kind: 'text', parent: 'root', content: '{title}' } } };
+  const sg = storedGap(spec([]), slot);
+  ok('stored-slot-link: a text a property sets, inside a slot, drawn with its default words, is the library\'s; outside a slot, ours',
+    sg('s/t.content', { library: '{title}', drawn: 'Title' }) === 'stored-slot-link' && sg('u.content', { library: '{title}', drawn: 'Title' }) === null && sg('s/t.content', { library: 'Title', drawn: 'Other' }) === null);
+  ok('a reading with no stored spec excuses nothing', storedGap(null, c)('label.height', { library: 8, drawn: 20 }) === null);
+}
 ok('every gap id is met by a fixture', Object.keys(GAPS).every((g) => seenGaps.has(g)), [...Object.keys(GAPS)].filter((g) => !seenGaps.has(g)));
 
 ok('--check: only a strict count absent from accepted.json is spared; a `left` or `predicted` count absent still fails',

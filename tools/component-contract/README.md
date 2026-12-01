@@ -1,6 +1,6 @@
 # Component contract
 
-This folder turns a component's Figma drawing into a contract: what the drawing means, in words no platform owns. The stored spec, `figma.json`, measures the drawing. The contract, `contract.json` beside it, says the props, their defaults, the parts, what each prop changes and which combinations do not exist. Code, agents and docs read it when they need intent rather than pixels.
+This folder turns a component's Figma drawing into a contract: what the drawing means, in words no platform owns. The stored spec, `figma.json`, measures the drawing. The contract, `contract.json` beside it, says the props, their defaults, the parts, what each prop changes and which combinations do not exist. Code, agents and docs read it for intent rather than pixels.
 
 ## Status
 
@@ -66,7 +66,7 @@ Each script's header comment gives its full usage. The [modules](REFERENCE.md#mo
 
 ## What it reads and writes
 
-It reads a project's stored specs and, for the code commands, the project's rendered code. It writes `contract.json` beside each spec. The code commands write stylesheets and markup into the project's repo. These are generated files that nobody edits. A project can also make its own contract files official instead of Figma's reading.
+It reads a project's stored specs and, for the code commands, the project's rendered code. It writes `contract.json` beside each spec. The code commands write generated stylesheets and markup, which nobody edits, into the project's repo. A project can also make its own contract files official instead of Figma's reading.
 
 ## What is in the folder
 
@@ -87,6 +87,7 @@ It reads a project's stored specs and, for the code commands, the project's rend
 | `geometry.mjs` | holds the drawn set's reading to the library's, layer by layer |
 | `offline-figma.mjs` | runs the drawing against a stand-in for Figma, under this change's code and its base's |
 | `panel.mjs` | reads a library's fixed round-trip panel |
+| `stored-state.mjs` | rows Figma will not draw again |
 | `mutate.mjs` | proves each leg's compare catches known changes (`eval.mjs --mutate`) |
 | `eval.mjs` | runs the whole round trip and scores it |
 | `oracle-figma.mjs` | holds the stored spec and the contract to Figma's REST API, field by field |

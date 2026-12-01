@@ -194,7 +194,9 @@ export const nearest = (by) => { const sum = (gs) => gs.reduce((s, g) => s + g.r
    (What a slot holds in the design is no gap: the markup draws it as the slot's fallback.) The self legs count the
    rows of these apart (`left`), never among the differences, and never dropped. `settings`: the library's, as the sheet
    is written under (which pointer state is focus, so which part is a ring). */
+import { STORED_GAPS, storedGap } from './stored-state.mjs';
 export const GAPS = {
+  ...STORED_GAPS,
   'pointer-only-part': 'a part drawn only at a pointer state inside a placed component or a slot: no markup here holds it',
   'unexposed-override': 'an override inside a placed component that no prop of it carries',
   'exposed-unforwarded': 'an override of a nested instance the placed component exposes, whose props the markup does not forward yet',
@@ -711,7 +713,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: '4020ebb652f7ce1974d19c115e0092061cbd14a3' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered].map(String) });
@@ -872,6 +874,8 @@ export function measure(where, only = [], now = {}, { legs: asked = null } = {})
   const foreignOf = (contract) => { if (!Object.keys(library).length) return { none: 'no library' }; const all = [contract.anatomy || {}, ...(contract.variants || []).map((v) => v.add || {})].flatMap((A) => Object.entries(A)), opened = foreignOpened(contract, library);
     const ids = new Set(all.filter(([, e]) => e && e.kind === 'instance' && !placedOf(library, e)).map(([id]) => id));
     return { open: [...ids].filter((id) => opened.has(id)).length, closed: [...ids].filter((id) => !opened.has(id)).length }; };
+  // (the rows only the library's stored file holds, Figma's to give and no drawing's: the library tier, stored-state.mjs)
+  const storedOf = (folder, contract) => storedGap(read(path.join(where.paths.components, folder, 'figma.json')), contract);
   for (const { folder, contract } of contracts(where)) {
     if (only.length && !only.includes(folder)) continue;
     const code = read(path.join(readings, `${folder}.json`));
@@ -918,14 +922,14 @@ export function measure(where, only = [], now = {}, { legs: asked = null } = {})
       let r;
       try { r = comparedOnce(folder, contract, back.walked, () => { figmaCtx ||= storeContext(where, { mains, walkVersion: walkVersion() }); return heldInStore(figmaCtx, folder, contract, unpackWalked(back.walked)); }); } catch (e) { legs.figma[folder] = { skipped: `its walked drawing could not be measured (${String(e.message).split('\n')[0]})` }; continue; }
       // (no stored figma.json: its geometry not compared, never the same by what it lacks, and not stale by it)
-      legs.figma[folder] = { rows: [...r.rt.rows, ...(r.geo || [])], untagged: true, combinations: r.rt.combinations, ...(r.rt.cut && { cut: r.rt.cut }), ...(r.rt.notCompared && { notCompared: r.rt.notCompared }), ...(st && { stale: st }), ...(!r.geo && { lacks: 'geometry' }) };
+      legs.figma[folder] = { ...splitLeft([...r.rt.rows, ...(r.geo || [])], storedOf(folder, contract)), untagged: true, combinations: r.rt.combinations, ...(r.rt.cut && { cut: r.rt.cut }), ...(r.rt.notCompared && { notCompared: r.rt.notCompared }), ...(st && { stale: st }), ...(!r.geo && { lacks: 'geometry' }) };
       continue;
     }
     // one that did not (stored before it was kept) is its stored rows: a reading whose geometry was not compared (taken
     // before it was kept, or with no stored figma.json) is stale, as one taken before fingerprints is, and never the
     // same (isSame) by the geometry it lacks
     const st = back && [!back.geometry && 'taken before geometry was compared, draw again', stale('figma', folder, contract)].filter(Boolean).join('; ');
-    legs.figma[folder] = back ? { rows: [...back.rows, ...(back.geometry || [])], untagged: true, combinations: back.combinations, ...(back.cut && { cut: back.cut }), ...(back.notCompared && { notCompared: back.notCompared }), ...(st && { stale: st }), ...(!back.geometry && { lacks: 'geometry' }) } : { skipped: 'not drawn and read back (eval.mjs --draw)' };
+    legs.figma[folder] = back ? { ...splitLeft([...back.rows, ...(back.geometry || [])], storedOf(folder, contract)), untagged: true, combinations: back.combinations, ...(back.cut && { cut: back.cut }), ...(back.notCompared && { notCompared: back.notCompared }), ...(st && { stale: st }), ...(!back.geometry && { lacks: 'geometry' }) } : { skipped: 'not drawn and read back (eval.mjs --draw)' };
   }
   return { home, legs };
 }
@@ -952,7 +956,7 @@ export const isSameApartFromForeign = (x) => !!x.rows && !x.rows.length && !x.st
    and holds a component out of this tier), and a prop a placed component declares and binds to nothing (unbound-prop).
    The user's ruling, 2026-11-26: what Figma allows and no code can express is counted apart, never among the toolkit's
    differences. */
-const LIBRARY = new Set([...FOREIGN, 'unexposed-override', 'unbound-prop']);
+const LIBRARY = new Set([...FOREIGN, 'unexposed-override', 'unbound-prop', ...Object.keys(STORED_GAPS)]);
 export const isSameApartFromLibrary = (x) => !!x.rows && !x.rows.length && !x.stale && !x.lacks && !x.predicted && !x.cut && (x.left || []).every((r) => LIBRARY.has(r.gap));
 /* A component's strict count: its rows, its rows left to code and its fields guessed from the design. */
 const assistedFields = (x) => Object.values(x.assisted || {}).reduce((a, l) => a + l.length, 0);
