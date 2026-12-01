@@ -2070,6 +2070,11 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
+// (2026-12-01: a contract the project keeps with no parity mapping, a library's graphics, stopped the browser leg as three
+// broken runs in a row; it is a finding about that component, refused with its kind, which eval never counts as broken)
+{ const { governedSource } = await import('./from-code.mjs');
+  const e = await governedSource({ targets: [], config: { project: 'p' } }, 'graphic').then(() => null, (x) => x);
+  ok('a component with no parity mapping is refused as a finding (no-mapping), never a usage error', !!e && e.refusal === true && e.kind === 'no-mapping' && !e.usage, String(e && e.message)); }
 // 2026-11-28: a glyph inside a placed icon that a variant adds, read back by the self leg end to end (to-markup's page
 // in Chrome, from-code's reading): where the variant swaps the held icon holder for another library's, the icon it adds
 // there is drawn open, its glyph a layer of its own (it was drawn as a mark, no glyph in it); and where the variant

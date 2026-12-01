@@ -2541,13 +2541,15 @@ export function controlsApi(controls, props = null) {
     argTypes: Object.fromEntries(Object.entries(controls).map(([k, x]) => [k, { options: x.options || null, control: x.options ? 'select' : x.type, default: x.default }])) };
 }
 
-async function governedSource(project, name) {
+export async function governedSource(project, name) {
   const { bridge } = req('./derive.cjs');
   const X = await import('../parity/external.mjs');
   const { session } = await import('../parity/session.mjs');
   const { valueOf } = req('../snapshot/tokens.cjs');
   const t = project.targets.find((x) => x.kind === 'component' && (x.folder === name || x.name === name));
-  if (!t) throw Object.assign(new Error(`${name}: not in ${project.config.project}'s parity mappings`), { usage: true });
+  // (a contract the project keeps with no mapping, a graphic drawn as an asset: a finding about that component, said
+  // beside it as a refusal, never a broken run that stops the leg after three in a row)
+  if (!t) throw Object.assign(new Error(`${name}: not in ${project.config.project}'s parity mappings: give its folder a parity.mjs to read it from code`), { refusal: true, kind: 'no-mapping' });
   const lib = project.lib;
   // a governed run measures every tier; a contract is read in the first, as the project lists them
   const tier = project.parity.tiers[0];
