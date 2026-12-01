@@ -45,6 +45,11 @@ const tinyElement = (tag) => ({ tag, tagName: tag.toUpperCase(), attrs: {}, kids
   const r = toReact(card, 'mode-card', { naming: CLASS, library: {}, stylesheet: '../styles/mode-card.css' });
   ok('React: a variant\'s mode is chosen by its props, a part\'s own written as it stands',
     /data-5-responsive-type=\{\(breakpoint === "sm"\) \? "mobile" : "desktop"\}/.test(r) && /data-theme="dark"/.test(r), r);
+  // a narrower combination that adds a part again with no modes gives it none there, as the add replaces it whole
+  const readd = { ...card, props: { ...card.props, dense: { type: 'boolean', default: false, figma: 'Dense' } },
+    variants: [{ when: { breakpoint: 'sm' }, set: { 'panel.modes': { theme: 'light' } } }, { when: { breakpoint: 'sm', dense: true }, combination: true, add: { panel: { kind: 'container', parent: 'root', order: 0 } } }] };
+  const rr = toReact(readd, 'mode-card', { naming: CLASS, library: {}, stylesheet: '../styles/mode-card.css' });
+  ok('a narrower combination that adds a part again with no modes gives it none there', /data-theme=\{\(breakpoint === "sm" && dense\) \? "" : \(\(breakpoint === "sm"\) \? "light" : "dark"\)\}/.test(rr), rr.split('\n').filter((l) => /data-theme/.test(l)).join('\n'));
   // (2026-11-27, a link's icon at press: a pointer state's variant that adds a part again where no other state draws it
   // carries the modes it says, none where it says none; the markup holds them under the rest of its props, as only the
   // pointer state draws the part there)
@@ -1320,6 +1325,11 @@ else {
     anatomy: { root: { kind: 'container' }, base: { kind: 'instance', parent: 'root', component: 'Base', order: 0 }, 'base/items': { kind: 'container', parent: 'base', order: 0, layout: { direction: 'row', gap: 16 } } },
     variants: [{ when: { state: 'read-only' }, set: { 'base.kind': 'container', 'base.component': null, 'base.layout': { direction: 'column', gap: 0 } }, add: { 'base/items/words': { kind: 'text', parent: 'base/items', content: 'Read', order: 0 } } }] };
   const lib = { Base: { ...base, folder: 'base' }, Field: { ...field, folder: 'field' } }, el = toElement(field, 'field', { naming: ELEMENT, library: lib });
+  // a narrower combination that adds the instance again places the component there, as the add replaces the part whole
+  const dense = { ...field, props: { ...field.props, dense: { type: 'boolean', default: false, figma: 'Dense' } }, variants: [...field.variants, { when: { state: 'read-only', dense: true }, combination: true, add: { base: { kind: 'instance', parent: 'root', component: 'Base', order: 0 } } }] };
+  const ed = toElement(dense, 'field', { naming: ELEMENT, library: { ...lib, Field: { ...dense, folder: 'field' } } });
+  ok('a narrower combination that adds a detached instance again places the component there',
+    /placed\(parts\["base"\], renderBase/.test(ed) && /state === "read-only" && dense/.test(ed.split('\n').filter((l) => /parts\["base"\]|data-part": "base"/.test(l)).join('\n')), ed.split('\n').filter((l) => /parts\["base"\]|data-part": "base"/.test(l)).join('\n'));
   ok('an instance a variant detaches is that frame, with its listed layers, where the variant holds, and the placed component elsewhere',
     /\(!\(state === "read-only"\)\) && placed\(parts\["base"\], renderBase/.test(el) && /\(state === "read-only"\) && h\("div", \{ "data-part": "base" \},\s*h\("div", \{ "data-part": "items" \},\s*h\("span", \{ "data-part": "words" \},\s*"Read"\)/.test(el), el);
   // (and read back by that hook: the mapping names the detached layer as the sheet and the markup do, never skipped)

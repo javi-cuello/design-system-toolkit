@@ -73,6 +73,10 @@ const ch1 = changed({ ...only, variants: vs }, fs, 'root', 'radius'), back = uns
 ok('a field a stacked combination changes is said changed by it; put back after an edit, it draws the combination\'s again and no empty one is left',
   ch0 && !ch0.own && JSON.stringify(ch0.by) === '{"state":"focus"}' && ch1 && ch1.own && expand({ ...only, variants: back }, fs).root.radius === 'R/2' && back.length === 1,
   JSON.stringify([ch0, ch1, back]));
+// a layer of these values a stacked combination draws over is not the field's own there: said changed by the combination
+const under = { ...chip, variants: [{ when: { state: 'focus' }, set: { 'root.radius': 'R/4' } }, { when: { state: 'focus' }, combination: true, set: { 'root.radius': 'R/2' } }] };
+const ch2 = changed(under, fs, 'root', 'radius');
+ok('a layer a stacked combination draws over is not said to be the field\'s own: the combination changes it', ch2 && !ch2.own && JSON.stringify(ch2.by) === '{"state":"focus"}', JSON.stringify(ch2));
 // a layer naming a prop at its default draws after the one exactly at these values: an edit made here goes to it, so it shows
 const sel = { ...chip, variants: [{ when: { state: 'hover' }, set: { 'root.background': 'C/hover' } }, { when: { state: 'hover', selected: true }, set: { 'root.background': 'C/sel-hover' } }] };
 vs = setField(sel, { state: 'hover' }, 'root', 'background', 'C/new');

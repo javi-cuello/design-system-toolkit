@@ -485,14 +485,17 @@ const detaches = (c, id) => (c.variants || []).some((v) => !pointerWords(c, v.wh
 /* The root condition under which every detaching instance a layer sits in is a frame, as the sheet says a prop's value
    (to-code's condition): each variant that detaches one, but where a later one places it again. A layer read by its own
    hook only there; where the instance is placed it is the placed component's, which only its own mapping reads. */
+// the kind a variant gives a part: the one it sets, else the one it adds the part again with (an add replaces the part
+// whole, as expand applies it, so a narrower re-add of the instance places the component there again)
+const kindIn = (v, id) => (v.set || {})[`${id}.kind`] ?? ((v.add || {})[id] || {}).kind;
 function detachedWhere(c, n, id, { settings, mains, library }) {
   const whenSel = (w) => Object.entries(w || {}).map(([k, v]) => condition(c, n, k, v, settings, mains, library)).join('');
   let out = '';
   for (let up = (at(c, id) || {}).parent; up && up !== 'root'; up = (at(c, up) || {}).parent) {
     if ((at(c, up) || {}).kind !== 'instance' || !detaches(c, up)) continue;
-    const kinds = (c.variants || []).filter((v) => !pointerWords(c, v.when) && (v.set || {})[`${up}.kind`]), byOrder = [...kinds.filter((v) => !v.combination), ...stacked(kinds.filter((v) => v.combination))];
-    const first = byOrder.findIndex((v) => v.set[`${up}.kind`] !== 'instance');
-    out += `:is(${byOrder.filter((v) => v.set[`${up}.kind`] !== 'instance').map((v) => whenSel(v.when) || '*').join(', ')})` + byOrder.slice(first + 1).filter((v) => v.set[`${up}.kind`] === 'instance').map((v) => `:not(${whenSel(v.when)})`).join('');
+    const kinds = (c.variants || []).filter((v) => !pointerWords(c, v.when) && kindIn(v, up)), byOrder = [...kinds.filter((v) => !v.combination), ...stacked(kinds.filter((v) => v.combination))];
+    const first = byOrder.findIndex((v) => kindIn(v, up) !== 'instance');
+    out += `:is(${byOrder.filter((v) => kindIn(v, up) !== 'instance').map((v) => whenSel(v.when) || '*').join(', ')})` + byOrder.slice(first + 1).filter((v) => kindIn(v, up) === 'instance').map((v) => `:not(${whenSel(v.when)})`).join('');
   }
   return out;
 }
@@ -667,8 +670,11 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
     // (as expand() layers them: a combination last, over the rest)
     // (and a part only variants draw, where they draw it with different modes, a flag's close button toned only at one
     // appearance: each variant's own, the modes its add gives, none where it gives none)
-    const own = (v) => id !== 'root' && !((parts.get(id) || {}).base) && (v.add || {})[id] && !pointerWords(c, v.when);
-    const apart = (c.variants || []).some((v) => own(v) && !MODES.sameModes(v.add[id].modes, e.modes));
+    // (where a variant sets them, a variant that adds the part again gives it the modes it names, none where it names
+    // none, a base part's too: the add replaces the part whole, as expand applies it)
+    const setAny = (c.variants || []).some((v) => v.set && `${id}.modes` in v.set && !pointerWords(c, v.when));
+    const own = (v) => id !== 'root' && (setAny || !((parts.get(id) || {}).base)) && (v.add || {})[id] && !pointerWords(c, v.when);
+    const apart = setAny || (c.variants || []).some((v) => own(v) && !MODES.sameModes(v.add[id].modes, e.modes));
     const named = (c.variants || []).filter((v) => (v.set && `${id}.modes` in v.set) || (apart && own(v)))
       .map((v) => (v.set && `${id}.modes` in v.set ? v : { ...v, set: { [`${id}.modes`]: v.add[id].modes || {} } }));
     const sets = [...named.filter((v) => !v.combination), ...stacked(named.filter((v) => v.combination))];
@@ -867,16 +873,16 @@ function build(c, folder, { naming, library = {}, jsx, lang = JS, settings = HOU
       // component elsewhere
       // (each variant that sets its kind, in the order expand applies them, the combinations last as they stack: a narrower one that sets it
       // back to an instance places the component again there)
-      const kinds = (c.variants || []).filter((v) => !pointerWords(c, v.when) && (v.set || {})[`${id}.kind`]), byOrder = [...kinds.filter((v) => !v.combination), ...stacked(kinds.filter((v) => v.combination))];
-      const detach = byOrder.filter((v) => v.set[`${id}.kind`] !== 'instance').map((v) => testOf(v.when || {})).filter(Boolean);
+      const kinds = (c.variants || []).filter((v) => !pointerWords(c, v.when) && kindIn(v, id)), byOrder = [...kinds.filter((v) => !v.combination), ...stacked(kinds.filter((v) => v.combination))];
+      const detach = byOrder.filter((v) => kindIn(v, id) !== 'instance').map((v) => testOf(v.when || {})).filter(Boolean);
       if (!detach.length) return instanceOut(when);
       const wrap = (x) => (/^!?[\w$]+$/.test(x) ? x : `(${x})`);
-      const d = byOrder.every((v) => v.set[`${id}.kind`] !== 'instance') ? (detach.includes('true') ? 'true' : detach.length === 1 ? detach[0] : detach.map(wrap).join(' || '))
-        : byVariant(byOrder, (v) => String(v.set[`${id}.kind`] !== 'instance'), 'false');
+      const d = byOrder.every((v) => kindIn(v, id) !== 'instance') ? (detach.includes('true') ? 'true' : detach.length === 1 ? detach[0] : detach.map(wrap).join(' || '))
+        : byVariant(byOrder, (v) => String(kindIn(v, id) !== 'instance'), 'false');
       const and = (x, y) => (!x ? y : `${wrap(x)} && ${wrap(y)}`);
       // (one the library holds that a variant swaps another library's in for, opened there alone, layers.mjs openForeign:
       // its component, key and props said on the frame, as that variant gives them; where several do, each where it holds)
-      const opens = byOrder.filter((v) => v.set[`${id}.foreign`] === true);
+      const opens = byOrder.filter((v) => (v.set || {})[`${id}.foreign`] === true);
       const said = (f, name, say) => {
         const vals = opens.map((v) => say(`${id}.${f}` in v.set ? v.set[`${id}.${f}`] : e[f]));
         if (vals.every((x) => !x)) return [];

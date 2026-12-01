@@ -136,12 +136,13 @@ export function changed(contract, values, id, field) {
   const here = (expand(contract, values)[id] || {})[field];
   const base = (expand(contract, {})[id] || {})[field];
   if (same(here, base)) return null;
-  const layer = writesTo(contract, values, `${id}.${field}`);
-  const own = !!(layer && layer.set && `${id}.${field}` in layer.set);
-  // (else the last that draws it here, as expand applies them: the layers, then the combination entries stacked)
+  // (the last entry that draws it here, as expand applies them: the layers, then the combination entries stacked; the
+  // edit's layer is its own only where it is that one, as one drawn over it would hide a put-back)
   const vs = contract.variants || [], full = { ...defaults(contract), ...values };
-  const by = own ? layer.when : ([...vs.filter((v) => !v.combination), ...stacked(vs.filter((v) => v.combination))].filter((v) => draws(v, `${id}.${field}`) && holds(v.when, full)).pop() || {}).when || null;
-  return { own, by };
+  const last = [...vs.filter((v) => !v.combination), ...stacked(vs.filter((v) => v.combination))].filter((v) => draws(v, `${id}.${field}`) && holds(v.when, full)).pop() || null;
+  const layer = writesTo(contract, values, `${id}.${field}`);
+  const own = !!(layer && layer === last && layer.set && `${id}.${field}` in layer.set);
+  return { own, by: last ? last.when : null };
 }
 
 /* A field put back, at these values, to what the layers draw without the combination's own value for it. */
