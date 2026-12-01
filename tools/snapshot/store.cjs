@@ -876,14 +876,18 @@ function specNotes(a, b, known = recordedFields({ a }), names = [a && a.name, b 
     else if (f.rule === 'prop-removed' || f.rule === 'slot-removed') note(`Property ${f.k}`, Array.isArray(pa[f.k]) ? list(pa[f.k]) : String(pa[f.k]), 'none', null, f.rule);
   }
   for (const k of Object.keys(pb).filter((k) => k in pa && j(pa[k]) !== j(pb[k]))) note(`Property ${k}`, show(pa[k]), show(pb[k]), null, loudest(pf.filter((f) => f.k === k)));
-  // The absence rule for a slot's fields, narrowed to the field the plugin
-  // began to record (0.69.0's `preferredNames` noted every slot as changed):
-  // a newer slot's `preferredNames` is not compared where the older slot had
-  // none. Any other field, `preferred` and `settings` included, still is.
+  // The absence rule for a slot's fields, narrowed to the fields the plugin
+  // began to record (0.69.0's `preferredNames` noted every slot as changed;
+  // 0.105.0's `preferredTypes` likewise): a newer slot's field is not compared
+  // where the older slot had none. Any other field, `preferred` and
+  // `settings` included, still is.
+  const LATER = ['preferredNames', 'preferredTypes'];
   const recorded = (s) => (known === ALL || !a.slots || !s || typeof s !== 'object' || Array.isArray(s) ? s
     : Object.fromEntries(Object.entries(s).map(([k, v]) => { const old = a.slots[k];
-      if (!v || typeof v !== 'object' || Array.isArray(v) || !('preferredNames' in v) || (old && typeof old === 'object' && 'preferredNames' in old)) return [k, v];
-      const { preferredNames, ...rest } = v; return [k, rest]; })));
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return [k, v];
+      const rest = { ...v };
+      for (const f of LATER) if (f in rest && !(old && typeof old === 'object' && f in old)) delete rest[f];
+      return [k, rest]; })));
   if (j(a.slots) !== j(recorded(b.slots))) note('Slot settings', '', 'changed');
   if (a.links && b.links && j(a.links) !== j(b.links)) note('Property links', '', 'changed');
   // the set's size and its own auto layout (0.102.0): a change of either is said, never a component changed with nothing named

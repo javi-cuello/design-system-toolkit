@@ -299,6 +299,8 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   ok("a preferred value is named: this file's from the file, another's by import, a variant by its set; one that will not import is null",
     slot && JSON.stringify(slot.preferred) === '["local1","set1","v1","c1","gone"]' && JSON.stringify(slot.preferredNames) === '["Card","Button","Tag","List item",null]'
     && !imported.includes("local1"));
+  // 0.105.0: and each with the type Figma gives it, so a drawing writes it without importing (null for a bare key)
+  ok("…and each preferred value keeps the type Figma gives it, in the same order", JSON.stringify(slot.preferredTypes) === '["COMPONENT","COMPONENT_SET","COMPONENT",null,"COMPONENT"]', JSON.stringify(slot));
   delete figma.importComponentSetByKeyAsync; delete figma.importComponentByKeyAsync; delete figma.root.findAllWithCriteria;
 }
 // 0.66.0: where the Figma MCP runs this file (in Figma's cloud) a node whose font the cloud lacks cannot be moved, and

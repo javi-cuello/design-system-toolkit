@@ -3035,4 +3035,22 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const on = await runOffline(pluginCode(rule(true), {}), fakeFigma()), off = await runOffline(pluginCode(rule(false), {}), fakeFigma());
   ok('an auto layout frame with no stroke includes strokes in its layout where the contract says, and not where it does not', rootOf(on).strokesIncludedInLayout === true && rootOf(off).strokesIncludedInLayout !== true, JSON.stringify([rootOf(on), on.error]));
 }
+{ // a slot's preferred value with the type the walk recorded is written with it, importing nothing: an import only learns a
+  // type Figma stores unchecked (figma-fact:slot-preferred-unchecked), and one that never answered dropped the key
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const card = { contract: 1, component: 'Card', variants: [], props: { items: { type: 'slot', figma: 'Items', preferred: ['k-silent', 'k-comp'], preferredTypes: { 'k-silent': 'COMPONENT_SET' } } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 'hug', height: 'hug' }, items: { kind: 'slot', parent: 'root', order: 0, name: 'Items', layout: { direction: 'column', gap: 0 }, width: 100, height: 100 } } };
+  const f = fakeFigma({ known: { 'k-comp': { name: 'Row' } } }), never = () => new Promise(() => {});
+  const set = f.figma.importComponentSetByKeyAsync, comp = f.figma.importComponentByKeyAsync, make = f.figma.createComponent;
+  const asked = [];
+  f.figma.importComponentSetByKeyAsync = (k) => (asked.push(k), k === 'k-silent' ? never() : set(k)); f.figma.importComponentByKeyAsync = (k) => (asked.push(k), k === 'k-silent' ? never() : comp(k));
+  f.figma.createComponent = () => { const c = make(); c.addComponentProperty('Items', 'SLOT'); return c; };
+  const quiet = globalThis.setTimeout; globalThis.setTimeout = (fn, ms) => quiet(fn, ms === 8000 ? 0 : ms);
+  const r = await runOffline(pluginCode(card, {}), f).finally(() => { globalThis.setTimeout = quiet; });
+  const owner = f.nodes.find((n) => ['COMPONENT', 'COMPONENT_SET'].includes(n.type) && Object.values(n.componentPropertyDefinitions || {}).some((d) => d.preferredValues));
+  const prefs = owner && Object.values(owner.componentPropertyDefinitions).find((d) => d.type === 'SLOT').preferredValues;
+  ok('a preferred value whose type the contract carries is written with it, never imported; one without is imported for its type as before',
+    !r.error && JSON.stringify(prefs) === '[{"type":"COMPONENT_SET","key":"k-silent"},{"type":"COMPONENT","key":"k-comp"}]' && !asked.includes('k-silent') && asked.includes('k-comp')
+    && !(r.missing || []).some((m) => /k-silent/.test(m)), JSON.stringify([r.error, prefs, asked, r.missing]));
+}
 console.log(`${n}/${n} passed`);

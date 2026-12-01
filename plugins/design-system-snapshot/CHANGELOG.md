@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.105.0] - 2026-12-01
+### Changed
+- **A slot's preferred values keep the type Figma gives each** (`slots.<name>.preferredTypes`, COMPONENT or COMPONENT_SET, in the order of `preferred`; null for a bare key), so a drawing writes each value as given, importing nothing to learn its type. The import never answered for one library's preferred set, and the drawing left that key out (1 row of its round trip). A library snapshotted again records them.
+
 ## [0.104.0] - 2026-12-01
 ### Fixed
 - **Strokes taking room are recorded on an auto layout frame with no stroke of its own** (`strokesInLayout: true`), where it includes them: the setting lays its stroked children out too (a divider's line 1 down in a frame 1 high), and read only off a stroked node it was lost, so a drawing laid the line out at 0 (2 rows of one library's round trip). A stroked node records it either way, as before; a library snapshotted again records it on such frames.

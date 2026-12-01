@@ -1100,6 +1100,15 @@ function overlaps(M, id, m = null, names = ((m && m[Symbol.for('toolkit.libraryS
     return below((st[`${id}.layout`] || {}).gap) || below(st[`${id}.layout.gap`])
       || Object.entries(st).some(([k, x]) => { const f = /^(.+)\.(position|absolute)$/.exec(k); return f && (all[f[1]] || {}).parent === id && (f[2] === 'position' ? x === 'absolute' : !!x); }); });
 }
+/* A slot's preferred values' types as the walk recorded them (snapshot 0.105.0, `preferredTypes`, in the order of
+   `preferred`), by key: COMPONENT or COMPONENT_SET, which the drawing writes as given, importing nothing to learn it. A key
+   with none recorded (a bare key, a snapshot before 0.105.0) has none. */
+function preferredTypesOf(slot) {
+  const keys = slot.preferred || [], types = slot.preferredTypes || [];
+  const out = {};
+  keys.forEach((k, i) => { if (types[i] === 'COMPONENT' || types[i] === 'COMPONENT_SET') out[k] = types[i]; });
+  return Object.keys(out).length ? { preferredTypes: out } : {};
+}
 function unsayable(x, y, reading, overlap = true) {
   if (!reading || !x || !y) return x;
   const r = { ...x };
@@ -1631,7 +1640,7 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
       props[id] = { type: 'boolean', default: flipped ? !valueFor(figmaProps, p, flipped.when[p]) : false };
     } else if (t === 'TEXT') props[id] = { type: 'string', ...(words.has(id) ? { default: words.get(id) } : {}) };
     else if (t === 'INSTANCE_SWAP') props[id] = { type: 'instance' };
-    else if (t === 'SLOT') props[id] = { type: 'slot', ...(spec.slots && spec.slots[p] ? { settings: spec.slots[p].settings, preferred: spec.slots[p].preferred, ...(spec.slots[p].description ? { description: spec.slots[p].description } : {}) } : {}) };
+    else if (t === 'SLOT') props[id] = { type: 'slot', ...(spec.slots && spec.slots[p] ? { settings: spec.slots[p].settings, preferred: spec.slots[p].preferred, ...preferredTypesOf(spec.slots[p]), ...(spec.slots[p].description ? { description: spec.slots[p].description } : {}) } : {}) };
     else props[id] = { type: String(t).toLowerCase() };
     props[id].figma = p;
     // what the prop drives: a boolean the layers its trees add, or, on by

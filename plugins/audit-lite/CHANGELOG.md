@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.22] - 2026-12-01
+### Changed
+- Carries snapshot 0.105.0: a slot's preferred values keep the type Figma gives each.
+
 ## [0.17.21] - 2026-12-01
 ### Changed
 - Carries snapshot 0.104.0: strokes taking room recorded on an auto layout frame with no stroke of its own.

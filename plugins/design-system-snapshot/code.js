@@ -1,4 +1,4 @@
-// Design system snapshot — v0.104.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.105.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1038,7 +1038,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.104.0';
+const VERSION = '0.105.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2009,6 +2009,9 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
           // in the same order as `preferred`, a name or null (preferredName says how)
           out.preferredNames = [];
           for (const x of given) out.preferredNames.push(await preferredName(x));
+          // …and the type Figma gives each (COMPONENT or COMPONENT_SET; null for a bare key), so a drawing writes the
+          // value as given without an import to learn it, one that may never answer (0.105.0)
+          out.preferredTypes = given.map((x) => (x && typeof x === 'object' && typeof x.type === 'string' ? x.type : null));
         }
         // Everything the runtime DID expose, so a reader can tell a field
         // that is absent from a field this plugin never asked for.

@@ -906,7 +906,7 @@ export function plan(contract, { axisOrder = [] } = {}) {
     for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance' && !e.folded && ((contract.asWalked || {})[id] || []).includes(e.key ? `${e.component}#${e.key}` : e.component)) anatomy[id] = { ...e, walked: true };
     return { name: axes.map((a) => `${a.figma}=${show(a, w[a.key])}`).join(', '), cell: cellOf(w), anatomy: Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, { ...e, name: slotName(e, contract.props || {}) ?? e.name ?? partName(ownId(id, e, offByDefault)) }])) };
   });
-  const slots = Object.values(contract.props || {}).filter((p) => p.type === 'slot' && p.figma).map((p) => ({ figma: p.figma, settings: p.settings || null, description: p.description || '', preferred: p.preferred || [] }));
+  const slots = Object.values(contract.props || {}).filter((p) => p.type === 'slot' && p.figma).map((p) => ({ figma: p.figma, settings: p.settings || null, description: p.description || '', preferred: p.preferred || [], ...(p.preferredTypes && { types: p.preferredTypes }) }));
   return { name: /^[a-z][A-Za-z0-9-]*$/.test(contract.component) ? sentence(contract.component) : contract.component, slots, axes: axes.map((a) => a.figma), asSet: (contract.code || {}).from !== 'code' && axes.some((a) => props[a.key].figmaValues), booleans: booleans.map((b) => ({ key: b.key, figma: b.figma, default: b.default })), swaps: swaps.map((x) => ({ key: x.key, figma: x.figma })), text: text.map((t) => ({ key: t.key, figma: t.figma, default: t.default })), unplaced: variants.flatMap((v) => Object.entries(v.anatomy).filter(([, e]) => e.placeUnrecorded).map(([id]) => `${id} at ${v.name}: no point recorded (placeUnrecorded), drawn centred in its parent`)), notDrawn: Object.keys(props).filter((k) => gone(k).length).map((k) => (whole(k) ? `${props[k].figma || k} (it takes the whole component away)` : `${props[k].figma || k}=${gone(k).join(', ')} (takes the whole component away)`)), order: Object.entries(props).filter(([, p]) => p.figma).map(([k]) => k), fromCode: (contract.code || {}).from === 'code', walked: !!(contract.figma && contract.figma.id) && (contract.code || {}).from !== 'code', align: ALIGN_DATA.toFigma, size: Object.fromEntries(SIZE_ROWS), cleared: CLEARED, rows: Math.max(rowKeys.length, 1), cols: last ? last.values.length : 1, variants };
 }
 
@@ -2300,14 +2300,17 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   for (const sl of P.slots || []) {
     const key = Object.keys(set.componentPropertyDefinitions).find((k) => bareProp(k) === sl.figma && set.componentPropertyDefinitions[k].type === 'SLOT');
     if (!key) { missing.add(`slot ${sl.figma} (no layer of it drawn)`); continue; }
-    // a preferred instance is the snapshot's key of a component set or a component (the walk keeps no type), which
-    // Figma takes with its type. Figma stores any type and key unchecked, a wrong type or an unpublished key alike
+    // a preferred instance is the snapshot's key of a component set or a component, which Figma takes with its type,
+    // the walk's own (`types`) since snapshot 0.105.0; before it, the walk kept no type. Figma stores any type and key unchecked, a wrong type or an unpublished key alike
     // (figma-fact:slot-preferred-unchecked), so a guessed type would be written as the library's: the import is asked
     // only to learn it. A preference is no part the drawing draws, so an import that never answers leaves that one
     // out, said as a row, and the drawing stands (2026-12-01: one library's preferred set answered neither import in
     // 66 s, and its `no answer` refused the whole drawing, so the component was never drawn again)
     const preferred = [];
     for (const k of sl.preferred) {
+      // (one whose type the walk recorded, Figma's own, is written as given, importing nothing: snapshot 0.105.0)
+      const known = (sl.types || {})[k];
+      if (known === 'COMPONENT' || known === 'COMPONENT_SET') { preferred.push({ type: known, key: k }); continue; }
       // (a key a part imported is taken from its answer; one answered here is kept for the next slot. A silence is not
       // kept: a preference's silence refuses nothing, which a part's must)
       const n = mains.has(k) ? await mains.get(k) : await tried(`${sl.figma}'s preferred instance ${k}`, () => either(k), 'preference');

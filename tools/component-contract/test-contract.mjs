@@ -1734,4 +1734,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     { name: 'Line', type: 'LINE', w: 320, h: 0, x: 0, y: 1, strokes: ['C/line'], strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }] }] }).anatomy;
   ok('a frame with no stroke that includes strokes in its layout says so on its part, apart from any border', d.root.strokesInLayout === true && d.root.border === undefined && d.line.strokesInLayout === undefined);
 }
+// a slot's preferred values carry the type the walk recorded for each (snapshot 0.105.0), by key, so a drawing writes it
+// without importing; a key with none recorded has none
+{
+  const p = derive({ name: 'Panel', props: { Items: 'SLOT' }, slots: { Items: { settings: { minChildren: 1 }, preferred: ['k-set', 'k-comp', 'k-old'], preferredTypes: ['COMPONENT_SET', 'COMPONENT', null] } },
+    variants: [{ name: 'Panel', type: 'COMPONENT', layout: 'VERTICAL', children: [{ name: 'Items', type: 'SLOT', layout: 'VERTICAL' }] }] }).props;
+  const slot = Object.values(p).find((x) => x.type === 'slot');
+  ok('a slot\'s preferred values keep their recorded types by key, none for a key without one', JSON.stringify(slot.preferredTypes) === '{"k-set":"COMPONENT_SET","k-comp":"COMPONENT"}', JSON.stringify(slot));
+}
 console.log(`${n}/${n} passed`);
