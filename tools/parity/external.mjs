@@ -1115,6 +1115,9 @@ export function varChain(levels, property, { leading = false, value } = {}) {
   const walk = (v, depth) => {
     if (!v || depth > 8) return;
     if (leading && !/^\s*var\(/.test(v)) return;
+    // (currentColor is the color the element takes: its own, else what it inherits, a color that is currentColor or
+    // inherit itself passing to the next level up; followed there, as a glyph painted currentColor in its icon's colour)
+    if (/\bcurrentcolor\b/i.test(v)) { for (const styles of levels) { const c = winning(styles, 'color', { raw: true }); if (c != null && !/^\s*(currentcolor|inherit)\s*$/i.test(c)) { walk(c, depth + 1); break; } } }
     for (let at = v.indexOf('var('); at >= 0; ) {
       let d = 0, end = at + 3;
       for (; end < v.length; end++) { if (v[end] === '(') d++; else if (v[end] === ')' && --d === 0) break; }

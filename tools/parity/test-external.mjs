@@ -228,6 +228,11 @@ ok('the custom properties a value was written with, followed through the element
   varChain([[D('background-color', 'var(--button-bg)'), D('--button-bg', 'var(--color-primary, red)')], [D('--color-primary', '#00f')]], 'background-color').join() === '--button-bg,--color-primary'
   && varChain([[D('background-color', '#00f')]], 'background-color').length === 0
   && varChain([[D('color', 'var(--a)'), D('--a', 'var(--a)')]], 'color').join() === '--a');
+// (a glyph's box painted currentColor, its icon's color the design's token: to-code writes an opened icon's colour so)
+ok('a value that is currentColor is followed to the color the element takes, its own or an ancestor\'s, past one that is currentColor too',
+  varChain([[D('background-color', 'currentcolor')], [D('color', 'var(--icon-strong)')], [D('color', 'var(--text)')]], 'background-color').join() === '--icon-strong'
+  && varChain([[D('background-color', 'currentColor'), D('color', 'currentcolor')], [D('color', 'var(--icon-strong)')]], 'background-color').join() === '--icon-strong'
+  && varChain([[D('background-color', 'currentColor')], [D('color', '#f00')]], 'background-color').length === 0);
 ok('a value given (one side of a shorthand) is followed as a property\'s is: through the vars it names, a set one\'s fallback never listed',
   varChain([[D('--btn-pad-y', 'var(--space-2)')], [D('--space-2', '8px')]], null, { value: 'var(--btn-pad-y)' }).join() === '--btn-pad-y,--space-2'
   && varChain([[D('--pad', '8px')]], null, { value: 'var(--pad, var(--space-4))' }).join() === '--pad'

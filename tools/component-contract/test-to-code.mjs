@@ -1394,6 +1394,18 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     && /color: var\(--icon-inverse\)/.test(rule('.ds-tick:where([data-on]:not([data-on="false"])) > .ds-tick__mark')) && !/background: var\(--icon/.test(css)
     && selfCheck(tick, undefined, undefined).length === 0, css);
 }
+{ // review of the opened icon's colour (2026-12-01): a glyph's literal colour stays a literal on the icon, open or closed; its
+  // opacity goes on the icon too, times the icon's own (rules.mjs heldOpacity), and off the glyph, so a project's svg takes it
+  const box = { width: 9, height: 6.5, absolute: { x: 1.5, y: 2.75 }, constraints: { horizontal: 'scale', vertical: 'scale' } };
+  const mk = (g, i = {}) => ({ component: 'Tock', folder: 'tock', props: {}, variants: [],
+    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, mark: { kind: 'instance', parent: 'root', component: 'Glyph/check', key: 'k1', width: 12, height: 12, ...i }, 'mark/icon': { kind: 'graphic', parent: 'mark', order: 0, ...box, ...g } } });
+  const N = { naming: { kind: 'class', prefix: 'ds-', part: '__' } };
+  const rule = (css, sel) => (css.split(`${sel} {`)[1] || '').split('}')[0];
+  const hex = mk({ background: '#ff0000' }), open = toCss(hex, 'tock', { ...N, library: { Tock: hex } }), closed = toCss(hex, 'tock', { ...N, mains: () => null });
+  ok('a glyph\'s literal colour is the icon\'s color as a literal, drawn open or closed', /color: #ff0000;/.test(rule(open, '.ds-tock > .ds-tock__mark')) && /color: #ff0000;/.test(rule(closed, '.ds-tock > .ds-tock__mark')) && !/var\(--ff0000\)/.test(open + closed), open + closed);
+  const dim = mk({ background: 'Icon/strong', opacity: 0.5 }, { opacity: 0.8 }), dcss = toCss(dim, 'tock', { ...N, library: { Tock: dim } });
+  ok('an opened icon\'s glyph opacity goes on the icon, times its own, and off the glyph', /opacity: 0\.4;/.test(rule(dcss, '.ds-tock > .ds-tock__mark')) && !/opacity/.test(rule(dcss, '.ds-tock > .ds-tock__mark > .ds-tock__icon')) && selfCheck(dim).length === 0, dcss);
+}
 { // another library's instance drawn open keeps its fixed size along its parent's flow, as Figma's fixed size does: it holds
   // only placed layers, so CSS's automatic minimum is 0 and it would shrink (a tile's radio icon drawn 4 wide, 2026-11-27)
   const d = (e) => new Map(declarations(e, { root: false, holds: true, row: true }, { token: (t) => t }).decls.map(([p, v]) => [p, v]));

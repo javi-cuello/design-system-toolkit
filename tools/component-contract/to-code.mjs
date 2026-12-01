@@ -35,7 +35,7 @@ import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional } from './css.mjs';
-import { belowZero, heldOpacity, heldGlyph, bareGlyph, glyphOnly, siblingOrder, liftsAlone, CLEARED, UNCLIPPED } from './rules.mjs';
+import { belowZero, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, CLEARED, UNCLIPPED } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, glyphColour, glyphCollections, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
@@ -1194,7 +1194,8 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   // (a glyph's colour as the instance's color: a token, named by the collections the layer binding it records (`cols`,
   // that layer's, which may be another component's), or transparent where the glyph is cleared, `none` (rules.mjs
   // CLEARED), which names no token)
-  const glyphCss = (v, cols = null) => (v === CLEARED ? 'transparent' : tokenNames.at(cols).token(v));
+  // (a literal colour, one no variable names (rules.mjs rawColour), stays the literal it is)
+  const glyphCss = (v, cols = null) => (v === CLEARED ? 'transparent' : rawColour(v) ? v : tokenNames.at(cols).token(v));
   // an instance whose insides are its component's (derive drops them) draws its glyph in the colour that component
   // gives it at the instance's props: the same colour, said the same way, as an opened instance's recorded glyph
   for (const [id, e] of Object.entries(a)) {
@@ -1432,8 +1433,12 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // so a project that renders that icon as its own drawing in currentColor (an svg) draws it in the design's colour, and
     // the box to-markup draws takes it too; one painted with nothing colours the icon transparent (rules.mjs bareGlyph)
     if (!slotted && openGlyph(a, id)) {
-      extra.push([e.parent, [['color', e.background == null ? 'transparent' : glyphCss(e.background, e.collections)]]]);
+      // (and its opacity, times the icon's own, as a closed icon's (rules.mjs heldOpacity), off the glyph; never over an
+      // icon whose own opacity is a token, which a product cannot say)
+      const op = parent.opacity == null || typeof parent.opacity === 'number' ? heldOpacity(parent, e) : undefined, note = (out[id].decls.get('opacity') || {}).note;
+      extra.push([e.parent, [['color', e.background == null ? 'transparent' : glyphCss(e.background, e.collections)], ...(op !== undefined ? [['opacity', String(op), note]] : [])]]);
       out[id].decls.set('background', { v: 'currentColor' });
+      if (op !== undefined) out[id].decls.delete('opacity');
     }
     // a part turned a quarter (turnedParts): its wrapper takes its place in the flow on the parent's axes, its own width
     // the wrapper's height and its own height the wrapper's width, and the part is drawn inside at its own size, centred
