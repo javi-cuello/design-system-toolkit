@@ -1368,6 +1368,9 @@ function asPlaced(M) {
   for (const [mk, x] of Object.entries(M)) {
     const k = keyOf(mk);
     out[k] = x.parent && x.parent !== 'root' ? { ...x, parent: keyOf(x.parent) } : x;
+    // (a part its key now names says its name no more, as derive names a layer only where its id cannot say it: the
+    // same layer walked inside the instance reads none)
+    if (k !== mk && typeof x.name === 'string' && partName(k) === x.name) { const { name: _, ...rest } = out[k]; out[k] = rest; }
     back[k] = mk;
   }
   return { M: out, back };

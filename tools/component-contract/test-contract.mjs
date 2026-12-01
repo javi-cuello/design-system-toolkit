@@ -854,6 +854,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const Q = asPlaced({ root: { kind: 'container' }, content: { kind: 'container', parent: 'root' }, 'content/showIconIcon': { kind: 'container', parent: 'content', name: 'Icon' }, 'content/showIconIcon/v': { kind: 'graphic', parent: 'content/showIconIcon' } });
   ok('a part named for its boolean is keyed by its layer\'s name, and what is under it follows', Q.M['content/icon'] && Q.M['content/icon/v'] && Q.M['content/icon/v'].parent === 'content/icon' && Q.back['content/icon'] === 'content/showIconIcon');
   ok('two parts that would meet under one name keep their own, and what is under one follows its key', P['content/showIconIcon/glyph'] && P['content/showIconIcon/glyph'].parent === 'content/showIconIcon' && P['content/icon']);
+  // 2026-12-01: a part keyed by its layer's name says that name back, as a walked layer there does (derive names a layer
+  // only where its id cannot say it): its recorded name kept, a menu's shortcut placed bare read "Keyboard shortcut"
+  // where the same layer walked in the library read none
+  ok('…and a part keyed by its layer\'s name drops the name its key now says; one that keeps its own key keeps its name',
+    !('name' in Q.M['content/icon']) && P['content/showIconIcon'].name === 'Icon', [Q.M['content/icon'], P['content/showIconIcon']]);
 }
 
 // a side of padding no token binds keeps its own number beside the bound ones (a chart's bar offset 40 above, bound
