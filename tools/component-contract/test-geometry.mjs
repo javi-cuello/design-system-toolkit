@@ -294,7 +294,15 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const lib = set(field('filled', { Value: 'Typed' }, [text, icon(null)])), drawn = set(field('filled', { Value: 'Typed' }, [text, icon([inner])]));
   ok('a copy under a main refused for a text alone, holding an instance and no text: its layers, no row', geometry(lib, drawn, { mainOf }).length === 0, geometry(lib, drawn, { mainOf }));
   const swapLib = set(field('filled', { Value: 'Typed', Icon: 'Close' }, [text, icon(null)])), swapDrawn = set(field('filled', { Value: 'Typed', Icon: 'Close' }, [text, icon([inner])]));
-  ok('…one refused for a swap too, which can set an instance there: as read', geometry(swapLib, swapDrawn, { mainOf }).some((r) => r.at.endsWith('/Icon/Search') && r.library === null), geometry(swapLib, swapDrawn, { mainOf })); }
+  ok('…one refused for a swap too, which can set an instance there: as read', geometry(swapLib, swapDrawn, { mainOf }).some((r) => r.at.endsWith('/Icon/Search') && r.library === null), geometry(swapLib, swapDrawn, { mainOf }));
+  // (where the spec records its props' links: a text prop that drives no layer in the main's variant, its placeholder
+  // drawn there by a layer of its own, sets nothing there, and the main is the answer; one it drives there, as before)
+  const placeholder = { name: 'Placeholder', type: 'TEXT', w: 60, h: 20, x: 20, y: 0, text: 'Search' };
+  const linked = { ...main, links: { Value: { kind: 'characters', layers: [['Text']], variants: ['State=filled'] } },
+    variants: [{ ...main.variants[0], children: [placeholder, recorded] }, main.variants[1]] };
+  ok('a text whose links name no layer in the main\'s variant: the main is the answer', !!mainsIn({ f: linked })(field('empty', { Value: 'Typed' })));
+  ok('…one they name a layer for there, at a value it does not show: no answer', mainsIn({ f: linked })(field('filled', { Value: 'Typed' })) === null);
+  ok('…and with no links recorded, a text there at another value: no answer, as before', mainsIn({ f: { ...linked, links: undefined } })(field('empty', { Value: 'Typed' })) === null); }
 // a bare instance at another size than its main (or the enclosing main's copy): the main's layers laid out again at the
 // instance's size where auto layout fixes them exactly (one row or column, at most one child filling it, nothing placed
 // by hand), else as before, at the main's size (2026-11-30: a skeleton title 256 wide in a 320 main, 336 in a 400 one)

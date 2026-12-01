@@ -215,8 +215,14 @@ export function mainsIn(specs) {
     const walk = (x) => { if (x.type === 'TEXT' && x.text != null) shown.push(String(x.text)); if (x.instanceOf) shown.push(String(x.instanceOf)); for (const c of x.children || []) walk(c); };
     walk(main);
     // (unless its layers hold no text and no instance for it to set: the prop's layer hidden there, it shows nowhere)
-    // (the kinds of such prop, each only where its kind can set a layer of the main: settable)
-    const unshown = new Set(Object.entries(types).filter(([k, t]) => SETTERS.has(t) && k in props && props[k] != null && settable(main, new Set([t]))
+    // (the kinds of such prop, each only where its kind can set a layer of the main, settable, and, where the spec
+    // records its props' links (the walk's propLinks: a prop linked in some variants only lists them), only where it
+    // drives a layer in the main's variant: a field's value prop in its empty state, whose placeholder is a layer of its
+    // own, sets nothing there, 2026-12-01)
+    // (a variant the store walked a boolean flipped in names one more axis than the set's own: its axes include them)
+    const links = hit.spec.links || {}, linked = Object.keys(links).length > 0, mine = new Set(variantKey(main.name).split(', '));
+    const drives = (k) => !linked || (!!links[k] && (!Array.isArray(links[k].variants) || links[k].variants.some((v) => variantKey(v).split(', ').every((a) => mine.has(a)))));
+    const unshown = new Set(Object.entries(types).filter(([k, t]) => SETTERS.has(t) && k in props && props[k] != null && drives(k) && settable(main, new Set([t]))
       && !shown.some((x) => { const v = String(props[k]); return t === 'TEXT' ? x === v : x === v || x.startsWith(`${v} / `) || x.endsWith(`/${v}`) || x.includes(`/${v} / `); })).map(([, t]) => t));
     return { main, unshown: unshown.size ? unshown : null };
   };
