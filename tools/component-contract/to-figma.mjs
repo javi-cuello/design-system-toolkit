@@ -1450,7 +1450,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // the key is the component set's when the main is a variant, the component's when it stands alone
     const got = await importMain(`${e.component} ${name}`, vs[name]);
     const comp = got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === name) || got.defaultVariant : got;
-    if (comp) { step(`swapComponent on ${n.name}`); n.swapComponent(comp); } else missing.add(`${e.component} (its key would not import)`);
+    if (comp) { step(`swapComponent on ${n.name}`); try { n.swapComponent(comp); } catch (err) { missing.add(`${e.component} ${name} (the swap was refused: ${String(err && err.message || err).split('\n')[0]})`); } } else missing.add(`${e.component} (its key would not import)`);
   };
   // a value the contract gives a layer inside an instance, set only where the instance draws another: a value it
   // already draws is no override
@@ -1739,7 +1739,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         n = (container.children.find((c) => P.sizeAxis && c.name === `${P.sizeAxis}=${e.width}`) || container.defaultVariant).createInstance();
         if (e.asset && K.icons && K.icons[e.asset]) {
           const swapKey = Object.keys(n.componentProperties).find((k) => n.componentProperties[k].type === 'INSTANCE_SWAP');
-          if (swapKey && icons[e.asset]) n.setProperties({ [swapKey]: icons[e.asset].id });
+          if (swapKey && icons[e.asset]) { try { n.setProperties({ [swapKey]: icons[e.asset].id }); } catch (err) { missing.add(`icon ${e.asset} (the swap was refused: ${String(err && err.message || err).split('\n')[0]})`); } }
         } else if (e.asset) missing.add(`icon ${e.asset}`);
         if (e.background) recolour(n, await solid(e.background));
       } else if (e.kind === 'instance' && e.component) {
@@ -2751,8 +2751,6 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
   // what a layer is, copied: each field Figma lets a node of its type take, in the order layout needs
   const FIELDS = ['visible', 'opacity', 'blendMode', 'isMask', 'layoutMode', 'layoutWrap', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'itemSpacing', 'counterAxisSpacing', 'itemReverseZIndex', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'strokesIncludedInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'fills', 'strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'dashPattern', 'strokeCap', 'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius', 'cornerSmoothing', 'clipsContent', 'effects', 'arcData', 'vectorPaths', 'constraints', 'isExposedInstance', 'fontName', 'fontSize', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize', 'textTruncation', 'maxLines', 'textCase', 'textDecoration', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'listSpacing'];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  // (a text's own fields, which Figma refuses to change over a font not loaded)
-  const TEXT_FIELDS = new Set(FIELDS.slice(FIELDS.indexOf('fontName')));
   const fontsOfText = (t) => (t.characters ? t.getRangeAllFontNames(0, t.characters.length) : [t.fontName]).filter((f) => f && f !== figma.mixed);
   // every font of every text in the drawing and in the library's set, loaded all at once before the set changes (two
   // silent fonts half a minute, not a minute): a swap brings in the drawing's texts, a prop set rewrites them, a size or
@@ -2763,9 +2761,14 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
   if (figma.root.getPluginData('to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while this one was stalled; nothing was changed' }; }
   figma.root.setPluginData('to-figma-step', new Date().toISOString().slice(11, 19) + ' the library set, its fonts'); figma.root.setPluginData('to-figma-beat', String(Date.now()));
   const beat = setInterval(() => { if (figma.root.getPluginData('to-figma-running') === String(token)) figma.root.setPluginData('to-figma-beat', String(Date.now())); }, 10000);
-  try { await Promise.all(wanted.map(loadFont)); } finally { clearInterval(beat); }
+  let answered;
+  try { answered = await Promise.all(wanted.map(loadFont)); } finally { clearInterval(beat); }
   if (figma.root.getPluginData('to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while its fonts loaded; nothing was changed' }; }
   if (Date.now() - token > 300000) { fresh.remove(); return { refused: 'the drawing took too long while its fonts loaded, and its caller may have stopped waiting; nothing was changed' }; }
+  // a font that did not load refuses the update before anything changes: a swap, a prop or a text written over it is
+  // refused by Figma midway ("unloaded font"), which would leave the library's set half changed
+  const unloaded = [...new Set(wanted.filter((f, i) => !answered[i]).map((f) => `${f.family} ${f.style}`))];
+  if (unloaded.length) { fresh.remove(); return { refused: `a font would not load (${unloaded.join(', ')}); nothing was changed`, missing }; }
   patching();
   const changed = { kept: 0, added: 0, removed: 0, layers: 0 };
   // a property's own name, Figma's id less its #suffix
@@ -2789,19 +2792,14 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
   }
   const refs = (r) => (r ? Object.fromEntries(Object.entries(r).filter(([, v]) => ids[v]).map(([f, v]) => [f, ids[v]])) : null);
   const copy = async (from, to) => {
-    let n = 0, loaded = true;
+    let n = 0;
+    // (a text's fonts all loaded above, before anything changed: its style before its words)
     if (from.type === 'TEXT') {
-      // a text's font loaded before anything about it changes, its style before its words; one that does not load
-      // leaves the text's own fields as they were, said
-      for (const f of [...fontsOfText(from), ...fontsOfText(to)]) if (!(await loadFont(f))) loaded = false;
-      if (!loaded) missing.push(`${to.name} (its font did not load: its text left as it was)`);
-    }
-    if (from.type === 'TEXT' && loaded) {
       if (from.textStyleId !== to.textStyleId && typeof from.textStyleId === 'string' && from.textStyleId) { await to.setTextStyleIdAsync(from.textStyleId); n++; }
       if (to.characters !== from.characters) { to.characters = from.characters; n++; }
     }
     for (const f of FIELDS) {
-      if (!(f in from) || !(f in to) || from[f] === figma.mixed || same(from[f], to[f]) || (!loaded && TEXT_FIELDS.has(f))) continue;
+      if (!(f in from) || !(f in to) || from[f] === figma.mixed || same(from[f], to[f])) continue;
       try { to[f] = from[f]; n++; } catch (e) { missing.push(`${to.name} ${f} (${e.message})`); }
     }
     // the size on an axis that is fixed (one that hugs or fills is its contents' or its parent's), then how each

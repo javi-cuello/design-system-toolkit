@@ -2282,8 +2282,9 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   };
   const { res, events, target, step: stepSeen } = await patchWith();
   const [label, hint] = target.children;
-  ok('an update in place never hangs on a font Figma never answers: each said once, its text\'s own fields left as they were and the rest copied',
-    res !== 'held' && res.missing.includes('font of Slow Regular (no answer)') && res.missing.includes('font of Slower Regular (no answer)') && label.characters === 'Old' && hint.characters === 'Old' && label.fontSize === 14 && label.opacity === 0.5, { res, events });
+  ok('an update in place never hangs on a font Figma never answers: it refuses before anything changes, naming the fonts, each said once',
+    res !== 'held' && res.refused === 'a font would not load (Slow Regular, Slower Regular, Never Regular); nothing was changed' && res.missing.includes('font of Slow Regular (no answer)')
+    && label.characters === 'Old' && hint.characters === 'Old' && label.fontSize === 14 && label.opacity === 1 && target.children[2].opacity === 1, { res, events });
   ok('…every font loaded at once before the copy, each once: two silent fonts cost one half minute, not two; the beat kept while they load',
     JSON.stringify(events) === '["beat","load Slow","load Slower","load Never","gave up","gave up","gave up"]', events);
   ok('…and it says where it is before the wait', /the library set, its fonts$/.test(stepSeen), stepSeen);
@@ -2304,6 +2305,16 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     try { swapped = await after({ set: 'New', missing: [] }, target, token, () => {}).catch((e) => e); } finally { globalThis.figma = saved; }
     ok('…a swap and a text prop in the patch: the swapped-in texts\' fonts loaded before, the prop set, never refused midway',
       !(swapped instanceof Error) && target.children[0].main.id === 'B' && target.children[0].componentProperties['Label#1:0'].value === 'Hi', swapped);
+    // the swapped-in texts' font refused: the update refused before anything changes, never midway
+    const fresh2 = comp2('New', [inst({ id: 'B' }, 'Hi', [text('Words', 'Hi', 'Swapped')])]), target2 = comp2('Old', [inst({ id: 'A' }, 'Old', [])]);
+    const token2 = now(), pd2 = { 'to-figma-running': String(token2) };
+    loaded.clear();
+    globalThis.figma = { root: { getPluginData: (k) => pd2[k] || '', setPluginData: (k, v) => { pd2[k] = v; } }, mixed: Symbol('mixed'), getNodeByIdAsync: async () => fresh2,
+      loadFontAsync: async (f) => { if (f.family === 'Swapped') throw new Error('font not found'); loaded.add(f.family); } };
+    let refusedFont;
+    try { refusedFont = await after({ set: 'New', missing: [] }, target2, token2, () => {}).catch((e) => e); } finally { globalThis.figma = saved; }
+    ok('…a font Figma refuses there refuses the update before it changes anything, naming the font; the library as it was',
+      !(refusedFont instanceof Error) && refusedFont.refused === 'a font would not load (Swapped Regular); nothing was changed' && target2.children[0].main.id === 'A' && target2.children[0].componentProperties['Label#1:0'].value === 'Old' && fresh2.removed, refusedFont);
   }
   const late = await patchWith({ onLoad: () => { Date.now = () => now() + 400000; } });
   ok('…one out of its time once they loaded changes nothing', /^the drawing took too long while its fonts loaded/.test(late.res.refused || '') && late.target.children[0].characters === 'Old', late.res);
