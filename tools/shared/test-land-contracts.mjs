@@ -119,7 +119,12 @@ exit $FAIL
     const h = path.join(tmp, 'projects', label, 'figma-design-system');
     fs.mkdirSync(h, { recursive: true }); fs.writeFileSync(path.join(h, 'design-system-context.md'), doc);
   }
-  const listed = spawnSync(path.join(main, 'bin', 'check'), [], { encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_HELD: '1' } });
+  // a missing store is a skip on a machine, and a failure in CI (check-lib.sh skip): both are run, whichever this runs under
+  const local = { ...process.env, TOOLKIT_LOCK_HELD: '1' }; delete local.CI;
+  const inCi = spawnSync(path.join(main, 'bin', 'check'), [], { encoding: 'utf8', env: { ...local, CI: 'true' } });
+  assert.match(inCi.stdout, /stored specs: pg\s+FAIL/, inCi.stdout);
+  assert.match(inCi.stdout, /pg: no store at .*\(a skip is a failure in CI/, inCi.stdout);
+  const listed = spawnSync(path.join(main, 'bin', 'check'), [], { encoding: 'utf8', env: local });
   assert.equal(listed.status, 1, listed.stdout + listed.stderr);
   assert.match(listed.stdout, /stored specs: pb\s+FAIL/, listed.stdout);
   assert.match(listed.stdout, /stored specs: pb: layout not read: /, listed.stdout);
