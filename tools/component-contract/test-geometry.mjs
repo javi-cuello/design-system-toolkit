@@ -328,6 +328,14 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('…a main hugging its content on that axis: as before', geometry(set(inst(at400)), set(inst(null)), { mainOf: hug }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
   const texty = mainsIn({ h: main([chev, { ...title, type: 'TEXT', text: 'T' }]) });
   ok('…a text filling it, whose height would reflow: as before', geometry(set(inst([{ ...chev }, { ...title, type: 'TEXT', text: 'T', w: 336 }])), set(inst(null)), { mainOf: texty }).some((r) => r.at === 'State=skeleton/Head/Title.w'));
+  // (2026-12-01: a copy's own padding, a check box's left side 0 where its main's is 4, left its layer 4 along)
+  const padded = (kids, pad, w = 400) => ({ ...inst(kids, w), pad });
+  ok('…a padding of the instance\'s own: the layers moved by its change, no row', geometry(set(padded([{ ...chev, x: 0 }, { ...title, x: 32, w: 352 }], [16, 16, 16, 0])), set(padded(null, [16, 16, 16, 0])), { mainOf }).length === 0,
+    geometry(set(padded([{ ...chev, x: 0 }, { ...title, x: 32, w: 352 }], [16, 16, 16, 0])), set(padded(null, [16, 16, 16, 0])), { mainOf }));
+  ok('…the same at the main\'s size, the hug taking the padding back: moved, not resized', geometry(set(padded([{ ...chev, x: 0 }, { ...title, x: 32 }], [16, 16, 16, 0], 304)), set(padded(null, [16, 16, 16, 0], 304)), { mainOf }).length === 0,
+    geometry(set(padded([{ ...chev, x: 0 }, { ...title, x: 32 }], [16, 16, 16, 0], 304)), set(padded(null, [16, 16, 16, 0], 304)), { mainOf }));
+  const gapped = { ...inst(null), gap: 8 };
+  ok('…a gap of its own: as before, at the main\'s', geometry(set({ ...gapped, children: [{ ...chev }, { ...title, x: 40 }], overrides: ['itemSpacing'] }), set(gapped), { mainOf }).some((r) => r.at === 'State=skeleton/Head/Title.x'));
   const inputs = JSON.stringify(main([chev, title])); geometry(set(inst(at400)), set(inst(null)), { mainOf });
   ok('…and the store\'s main is not changed by it', JSON.stringify(mainOf(inst(null))) === JSON.stringify(main([chev, title]).variants[0]) && inputs === JSON.stringify(main([chev, title]))); }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);

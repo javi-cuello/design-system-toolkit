@@ -105,10 +105,11 @@ const LAID = ['layout', 'pad', 'gap', 'wrap', 'align'];
 export function openInsides(x, y, mainOf, older = { x: false, y: false }, at = { x: null, y: null }) {
   const bx = baseOf(x, at.x, mainOf), by = baseOf(y, at.y, mainOf);
   // (at the instance's own size where the base was another: relaid, else at the base's, as the walk could not say)
+  // (and at its own padding, an override of the copy's: relaid inside it, a check box's left side 0 in its main's 4)
   const fill = (n, b) => {
     if (!b || b.refused || !Array.isArray(b.node.children)) return;
-    const m = b.node, same = LAID.every((k) => n[k] === undefined || JSON.stringify(n[k]) === JSON.stringify(m[k]));
-    n.children = ((same && typeof n.w === 'number' && typeof n.h === 'number' && relaid(m, n.w, n.h)) || m.children).map(asInside);
+    const m = b.node, same = LAID.every((k) => k === 'pad' || n[k] === undefined || JSON.stringify(n[k]) === JSON.stringify(m[k]));
+    n.children = ((same && typeof n.w === 'number' && typeof n.h === 'number' && relaid(m, n.w, n.h, n.pad)) || m.children).map(asInside);
   };
   if (x.type === 'INSTANCE' && y.type === 'INSTANCE') {
     const bare = Array.isArray(x.children) && !Array.isArray(y.children) ? ['y', y, x, by] : Array.isArray(y.children) && !Array.isArray(x.children) ? ['x', x, y, bx] : null;
@@ -125,13 +126,19 @@ export function openInsides(x, y, mainOf, older = { x: false, y: false }, at = {
    of it where none fills), and every layer that grows a frame, a rectangle or an instance with no bound of its own,
    its own layers relaid the same way, none shrunk below nothing and no group anywhere below. Anything else is null:
    the walk cannot say, and the layers stay at the main's size (2026-11-30: a skeleton's title line 256 wide in its 320
-   main, 336 in the 400 instance). The main is left as it is. */
+   main, 336 in the 400 instance). The main is left as it is. `pad`, the instance's own padding where it has one: the
+   layers laid out in the box inside it, which moves by its leading sides' change and grows by both sides' (2026-12-01:
+   a check box whose copy's left padding is 0, its main's 4, read 4 along). */
 const SHARE = { MIN: 0, CENTER: 0.5, MAX: 1 };
 const BOUNDS = ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
 const step = (v) => Math.round(v * 100) / 100;
-export function relaid(m, w, h) {
-  const kids = m.children || [], d = { w: w - m.w, h: h - m.h }, moved = (k) => !near(d[k], 0, TOLERANCE + 1e-9);
-  if ((!moved('w') && !moved('h')) || !kids.length) return kids;
+export function relaid(m, w, h, pad = m.pad) {
+  const was = Array.isArray(m.pad) ? m.pad : [0, 0, 0, 0], now = Array.isArray(pad) && pad.length === 4 ? pad : was;
+  // (the box inside the padding: where it starts, and how much it grew)
+  const o = { w: now[3] - was[3], h: now[0] - was[0] };
+  const kids = m.children || [], d = { w: w - m.w - (now[1] + now[3] - was[1] - was[3]), h: h - m.h - (now[0] + now[2] - was[0] - was[2]) };
+  const moved = (k) => !near(d[k], 0, TOLERANCE + 1e-9), shifted = (k) => !near(o[k], 0, TOLERANCE + 1e-9);
+  if ((!moved('w') && !moved('h') && !shifted('w') && !shifted('h')) || !kids.length) return kids;
   if ((m.layout !== 'HORIZONTAL' && m.layout !== 'VERTICAL') || m.wrap || typeof m.gap !== 'number') return null;
   const axis = (c, k) => String(c.sizing || '').split('/')[k === 'w' ? 0 : 1];
   if (['w', 'h'].some((k) => moved(k) && axis(m, k) === 'HUG')) return null;
@@ -151,7 +158,7 @@ export function relaid(m, w, h) {
     if (moved(P)) { if (c === fills[0]) grow[P] = d[P]; else by[P] = fills.length ? (past ? d[P] : 0) : d[P] * SHARE[pa]; }
     if (c === fills[0]) past = true;
     if (moved(C)) { if (axis(c, C) === 'FILL') grow[C] = d[C]; else by[C] = d[C] * SHARE[ca]; }
-    const n = { ...c, x: step(c.x + by.w), y: step(c.y + by.h) };
+    const n = { ...c, x: step(c.x + o.w + by.w), y: step(c.y + o.h + by.h) };
     if (grow.w || grow.h) {
       if (!['FRAME', 'RECTANGLE', 'INSTANCE'].includes(c.type) || BOUNDS.some((k) => c[k] != null)) return null;
       if (c.w + grow.w < 0 || c.h + grow.h < 0) return null;
