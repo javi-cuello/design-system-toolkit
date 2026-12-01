@@ -167,14 +167,16 @@ function derivedAt(repo, sha, wanted) {
    folder's spec and contract, and what deriveOptionsFor reads beside them (projects.cjs storeLibraries: the context
    document, the store's index, its tokens and their dtcg files; a store no project registers, the tokens.json and
    dtcg/ beside it). */
-function storePrint(dir) {
+function storePrint(at) {
+  // (by its real path: one store reached through a link is one reading)
+  const dir = (() => { try { return fs.realpathSync(at); } catch { return at; } })();
   const projects = require('./projects.cjs');
   const h = crypto.createHash('sha1');
   h.update(String(projects.root()));
   const add = (f) => { h.update(f || '\0nothing'); try { h.update(fs.readFileSync(f)); } catch { h.update('\0none'); } };
   const addDir = (d) => { let names = []; try { names = fs.readdirSync(d).sort(); } catch { h.update(`${d}\0none`); } for (const n of names) add(path.join(d, n)); };
   for (const d of fs.readdirSync(dir).sort()) for (const f of ['figma.json', 'contract.json']) add(path.join(dir, d, f));
-  let of = null; try { of = projects.storeLibraries(dir); } catch { /* read as unregistered */ }
+  let of = null; try { of = projects.storeLibraries(at); } catch { /* read as unregistered */ }
   if (of) { add(of.doc); add(of.index); add(of.snapshotTokens); if (of.dtcg) addDir(of.dtcg); }
   else { add(path.join(dir, '..', 'tokens.json')); addDir(path.join(dir, '..', 'dtcg')); }
   return h.digest('hex');
@@ -188,7 +190,7 @@ function againstBase(dirs, base, { contracts = false, repo = TOOLKIT, main = 'or
   const list = [].concat(dirs).map((d) => path.resolve(d));
   const baseSha = shaOf(repo, base);
   const inputs = (() => { try { return sha1([...deriveInputs(), 'tools/snapshot/check-specs.cjs'].map((f) => f + '\0' + fs.readFileSync(path.join(TOOLKIT, f), 'utf8')).join('\0')); } catch { return null; } })();
-  const memoOf = (dir) => (baseSha && inputs ? path.join(cacheDir(), 'results', `${sha1(JSON.stringify([inputs, baseSha, dir, storePrint(dir)]))}.json`) : null);
+  const memoOf = (dir) => (baseSha && inputs ? path.join(cacheDir(), 'results', `${sha1(JSON.stringify([inputs, baseSha, (() => { try { return fs.realpathSync(dir); } catch { return dir; } })(), storePrint(dir)]))}.json`) : null);
   const res = {}, wanted = {};
   for (const dir of list) {
     const memo = memoOf(dir);

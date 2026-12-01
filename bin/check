@@ -301,9 +301,10 @@ s_mcp() {
     if [ $RC -eq 0 ]; then ok; elif [ $RC -eq 77 ]; then skip "$OUT"; else bad "$(printf '%s' "$OUT" | tail -8)"; fi
 }
 
-# The specs of the projects stored here (a design-only project has no repo
-# and no bin/check of its own): each round-trips and carries the contract it
-# derives. A project with a repo runs the same check from tools/project-check.
+# Every registered project's stored specs, wherever its layout keeps them (projects.cjs stores, the resolver the store,
+# check-specs and bin/land's re-derive read): each round-trips and carries the contract it derives. A project with a
+# repo runs the same check from tools/project-check too; until 2026-12-01 this step read only <home>/snapshot/components,
+# so a moved store went unchecked here while bin/land re-derived it, and two had drifted (28 and 16 contracts).
 # Nothing ran it on these until 2026-10-05, when contracts were added and the
 # question "who checks Project B's 207 specs?" had no answer.
 # A contract this change's derive rewrites, and its base's derive made, is no failure: bin/land re-derives it after
@@ -312,7 +313,7 @@ s_mcp() {
 # One origin/main's derive made is red as a branch to rebase, never as a hand edit; a project repo ahead of its
 # upstream (a re-derive whose push was refused) is named, never failed.
 s_specs() {
-    label=$1; d="$2/snapshot/components"
+    label=$1; d=$2
     step "stored specs: $label"
     BASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null)
     # (if/else, never `&& { …; grep; } ||`: that took grep's exit, and a clean store with nothing to list said ok, then
@@ -736,10 +737,11 @@ steps_list() {
     done <<EOF
 $HOMES
 EOF
-    while IFS="$TAB" read -r label home; do
-        [ -d "$home/snapshot/components" ] && l "project:$label" s_specs "$label" "$home"
+    STORES=$(node tools/snapshot/projects.cjs stores) || l - s_project_list
+    while IFS="$TAB" read -r label store; do
+        [ -n "$label" ] && l "project:$label" s_specs "$label" "$store"
     done <<EOF
-$HOMES
+$STORES
 EOF
     l chrome,home:downloads s_editor_sample
     l -      s_skills_install

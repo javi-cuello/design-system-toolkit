@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -37,6 +37,7 @@ try {
   for (const d of ['tools', 'standards']) fs.cpSync(path.join(TOP, d), path.join(main, d), { recursive: true, filter: (s) => !/[\\/](node_modules|\.git)$/.test(s) });
   fs.mkdirSync(path.join(main, 'bin'));
   fs.copyFileSync(path.join(TOP, 'bin', 'check-lib.sh'), path.join(main, 'bin', 'check-lib.sh'));
+  fs.copyFileSync(path.join(TOP, 'bin', 'check'), path.join(main, 'bin', 'check.real'));
   const real = fs.readFileSync(path.join(TOP, 'bin', 'check'), 'utf8');
   const at = real.indexOf('s_specs() {'), sSpecs = real.slice(at, real.indexOf('\n}\n', at) + 3);
   fs.writeFileSync(path.join(main, 'bin', 'check'), `#!/bin/sh
@@ -46,9 +47,10 @@ case " $* " in *" --quick "*) echo "green (quick)"; exit 0;; esac
 FAIL=0
 ${sSpecs}
 TAB=$(printf '\\t')
-HOMES=$(node tools/snapshot/projects.cjs homes)
-while IFS="$TAB" read -r label home; do [ -d "$home/snapshot/components" ] && s_specs "$label" "$home"; done <<EOF
-$HOMES
+# the stored-specs steps as the real bin/check lists them (its --list, run from a copy beside this one)
+LIST=$(sh bin/check.real --list | grep "\${TAB}s_specs\${TAB}")
+while IFS="$TAB" read -r shares fn label store; do [ -n "$fn" ] && s_specs "$label" "$store"; done <<EOF
+$LIST
 EOF
 [ "$FAIL" = "0" ] && echo green || echo "== 1 FAILED (stored specs)"
 exit $FAIL
@@ -80,6 +82,13 @@ exit $FAIL
     return { repo, origin, comps, rel: path.relative(repo, path.join(comps, 'button', 'contract.json')) };
   };
   const canonical = project('px', 'AbCdEfGhIjKl0123'), moved = project('pm', 'ZyXwVuTsRq987654', { moved: 'src/ds' });
+  // a project whose layout names a store that is not there: left out of the list, said on stderr
+  { const gone = path.join(tmp, 'projects', 'pg', 'figma-design-system');
+    fs.mkdirSync(gone, { recursive: true });
+    fs.writeFileSync(path.join(gone, 'design-system-context.md'), '# pg\n');
+    const s = spawnSync(process.execPath, [path.join(main, 'tools', 'snapshot', 'projects.cjs'), 'stores'], { encoding: 'utf8' });
+    assert.ok(s.status === 0 && !/^pg\t/m.test(s.stdout) && /pg: no store at .*snapshot\/components/.test(s.stderr), s.stdout + s.stderr);
+    fs.rmSync(path.join(tmp, 'projects', 'pg'), { recursive: true }); }
   assert.equal(moved.rel, 'src/ds/button/contract.json');
 
   // the branch: derive gives every contract a field it did not have
@@ -103,6 +112,11 @@ exit $FAIL
   // the real step on main, green
   const step = execFileSync(path.join(main, 'bin', 'check'), [], { encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_HELD: '1' } });
   assert.match(step, /stored specs: px\s+ok/, step);
+  assert.match(step, /stored specs: pm\s+ok/, `the moved store is a step of its own: ${step}`);
+  // and a moved store gone red is red at the check (round 3: it landed green, the step list reading <home>/snapshot)
+  fs.writeFileSync(path.join(moved.comps, 'button', 'contract.json'), '{"hand":"edit"}\n');
+  let red = ''; try { execFileSync(path.join(main, 'bin', 'check'), [], { encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_HELD: '1' } }); } catch (e) { red = String(e.stdout); }
+  assert.match(red, /stored specs: pm\s+FAIL/, red);
   assert.match(step, /^green$/m, step);
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log('test-land-contracts: passed');

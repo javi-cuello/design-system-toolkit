@@ -174,6 +174,11 @@ process.env.TOOLKIT_PROJECTS_ROOT = folder('another-root');
 const underOther = againstBase(keyed, baseSha, { contracts: true, repo: fake, main: baseSha });
 if (root0 === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = root0;
 ok('…and so is one under another projects root', !underOther.reused, JSON.stringify(underOther));
+// one store reached through a link and by its own path is one reading
+const viaLink = store('via-link', (s) => ({ made: 'base', name: s.name })), linked = path.join(root, 'via-link-link');
+fs.symlinkSync(viaLink, linked);
+againstBase(linked, baseSha, { contracts: true, repo: fake, main: baseSha });
+ok('a store read through a link is kept by its real path', againstBase(viaLink, baseSha, { contracts: true, repo: fake, main: baseSha }).reused === true);
 const ins = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), '--inputs'], { encoding: 'utf8' });
 ok('--inputs lists the files the derive reads, standards settings included', ins.status === 0 && ins.stdout.split('\n').includes('tools/component-contract/derive.cjs') && ins.stdout.split('\n').includes('standards/audit-settings.json') && !ins.stdout.includes('to-figma.mjs') && !ins.stdout.includes('write.cjs') && !ins.stdout.includes('check-specs.cjs'), ins.stdout + ins.stderr);
 const multi = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), good, handed, '--against', 'HEAD', '--contracts', '--json'], { encoding: 'utf8' });
@@ -202,7 +207,8 @@ ok('the command takes several stores and answers each by its folder', mo && mo[g
   const src = fs.readFileSync(path.join(top, 'bin', 'check'), 'utf8');
   const at = src.indexOf('s_specs() {'), fn = src.slice(at, src.indexOf('\n}\n', at) + 3);
   const step = (home) => spawnSync('sh', ['-c', `. bin/check-lib.sh\nFAIL=0\n${fn}\ns_specs p "$1"\necho "FAIL=$FAIL"`, 'sh', home], { cwd: top, encoding: 'utf8' });
-  const home = (name, contractOf) => { const h = folder(name); write(path.join(h, 'snapshot', 'components'), 'button', compact(button), contractOf ? { contractOf } : {}); return h; };
+  // (the step is handed the store itself, wherever its layout keeps it: here a folder named like no canonical one)
+  const home = (name, contractOf) => { const s = path.join(folder(name), 'src', 'ds'); write(s, 'button', compact(button), contractOf ? { contractOf } : {}); return s; };
   const green = step(home('step-green'));
   ok('bin/check\'s stored-specs step passes a clean store: ok, no FAIL', /stored specs: p\s+ok/.test(green.stdout) && !/FAIL \(/.test(green.stdout) && /FAIL=0/.test(green.stdout), green.stdout + green.stderr);
   const red = step(home('step-red', (s) => ({ ...contract.derive(s, [s.name], {}), name: 'Hand edit' })));

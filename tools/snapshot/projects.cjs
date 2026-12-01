@@ -1311,7 +1311,7 @@ if (require.main === module && process.argv[2] === 'stores') {
     const w = layout(null, h.name);
     const dir = w && !w.error && w.paths && typeof w.paths.components === 'string' ? w.paths.components : null;
     if (!dir) { console.error(`${h.name}: no store read (${(w && w.error) || 'no components path'})`); continue; }
-    if (fs.existsSync(dir)) console.log(`${h.name}\t${dir}`);
+    if (fs.existsSync(dir)) console.log(`${h.name}\t${dir}`); else console.error(`${h.name}: no store at ${dir}`);
   }
 }
 // Every name that identifies a project, one per line, for the check that no

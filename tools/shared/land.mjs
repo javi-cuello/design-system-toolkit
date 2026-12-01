@@ -310,7 +310,9 @@ function rederive(dir, base, sha) {
     const t = target(comps);
     if (t.why) continue;
     const a = ahead(comps);
-    if (!a.ours || a.others) continue;
+    if (!a.ours) continue;
+    // (stranded beside another session's commit: a push would carry that too, so it waits, said)
+    if (a.others) { tell(`${label}: ${a.ours} commit${a.ours === 1 ? '' : 's'} of re-derived contracts not pushed: ${a.others} other commit${a.others === 1 ? '' : 's'} not on ${t.upstream} sit${a.others === 1 ? 's' : ''} with it; once its session has pushed, the next bin/land pushes it`); continue; }
     const p = push(comps, t);
     tell(p.ok ? `${label}: ${a.ours} commit${a.ours === 1 ? '' : 's'} of re-derived contracts pushed` : `${label}: ${a.ours} commit(s) of re-derived contracts still not pushed (${p.err}): push it`);
   }

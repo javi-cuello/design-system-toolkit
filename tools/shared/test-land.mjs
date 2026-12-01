@@ -352,6 +352,9 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   // p6's remote refuses this push; the next land pushes the commit it left
   const hook = path.join(refusing.origin, 'hooks', 'pre-receive');
   fs.writeFileSync(hook, '#!/bin/sh\necho "refused for now" >&2\nexit 1\n', { mode: 0o755 });
+  // p10's too; then another session commits beside the re-derive it left, which the next land says, never pushes
+  const stranded = project('p10'), hook10 = path.join(stranded.origin, 'hooks', 'pre-receive');
+  fs.writeFileSync(hook10, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const V = wt('n15'), V2 = wt('n15b');
   fs.writeFileSync(path.join(V, 'tools', 'snapshot', 'spec.cjs'), 's2\n'); git(V, 'commit', '-qam', 'spec: a moved field');
   fs.writeFileSync(path.join(V, 'n15.txt'), 'n15\n'); git(V, 'add', 'n15.txt'); git(V, 'commit', '-qm', 'n15: a later commit');
@@ -411,7 +414,8 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.match(told.out, /p1: alpha, beta re-derived, committed and pushed/, `the waiter sees them: ${told.out}`);
   assert.equal(told.out.split('\n').filter((l) => /p1: alpha/.test(l)).length, 1, told.out);
   // a landing that moves a tool derive does not read re-derives nothing, and pushes what a refused push left
-  fs.rmSync(hook);
+  fs.rmSync(hook); fs.rmSync(hook10);
+  fs.writeFileSync(path.join(stranded.repo, 'notes.txt'), 'theirs\n'); git(stranded.repo, 'commit', '-qam', 'their work');
   const before = git(tracked.origin, 'rev-parse', 'main');
   const W = wt('n16'); fs.writeFileSync(path.join(W, 'tools', 'unread.txt'), 'n16\n'); git(W, 'add', 'tools'); git(W, 'commit', '-qm', 'n16');
   r = await quiet(() => land(W));
@@ -421,6 +425,8 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.doesNotMatch(r.out, /alpha, beta re-derived|uncommitted changes/, r.out);
   assert.equal(git(refusing.origin, 'log', '-1', '--format=%s', 'main'), 'Contracts re-derived after spec: a moved field', r.out);
   assert.match(r.out, /p6: 1 commit of re-derived contracts pushed/, r.out);
+  assert.equal(git(stranded.origin, 'rev-list', '--count', 'main'), '1', 'nothing of p10 pushed');
+  assert.match(r.out, /p10: 1 commit of re-derived contracts not pushed: 1 other commit not on origin\/main sits with it/, r.out);
   assert.equal(git(posing.origin, 'rev-list', '--count', 'main'), '1', 'a commit only named like a re-derive is never pushed');
   assert.doesNotMatch(r.out, /p8: .*pushed/, r.out); }
 
