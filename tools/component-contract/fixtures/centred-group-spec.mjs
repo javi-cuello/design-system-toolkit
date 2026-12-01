@@ -4,7 +4,7 @@
    `extra`: a label no boolean shows, in every tree. `wideFlip`: each size's lead-only tree walked from a detached copy 400 wide,
    its far edges measured in that frame. `unconstrained`: the group with no constraints recorded (a snapshot before
    0.61.0). `lg`: a second size, its root `lg.rootW` wide, with a tree flipped for each boolean in `lg.flips` (a boolean
-   that drives its layer in md only walks no tree in lg). `textLead`: the lead a text, and no trail. Used by
+   that drives its layer in md only walks no tree in lg, and its link names md alone). `textLead`: the lead a text, and no trail. Used by
    test-contract.mjs (derive), test-to-code.mjs and test-from-code.mjs (drawn and read). */
 export function centredGroupSpec({ extra = false, wideFlip = false, unconstrained = false, lg = null, textLead = false } = {}) {
   const box = (name, w, h, x, y) => ({ name, type: 'FRAME', w, h, x, y, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED' });
@@ -21,9 +21,11 @@ export function centredGroupSpec({ extra = false, wideFlip = false, unconstraine
       ...(flips.includes('trail') ? [tree(`Size=${s}, Show trail=False`, [lead(0)], 24, 24, wideFlip ? 400 : rootW)] : []),
     ];
   const flags = textLead ? ['lead'] : ['lead', 'trail'];
+  const only = (f) => (lg && !lg.flips.includes(f) ? { variants: ['Size=md'] } : {});
   return {
     name: 'Panel', id: '9:7', props: { 'Show lead': 'BOOLEAN', ...(!textLead && { 'Show trail': 'BOOLEAN' }), Size: lg ? ['md', 'lg'] : ['md'] },
-    links: { 'Show lead': { kind: 'visible', layers: [['Group', 'Lead']] }, ...(!textLead && { 'Show trail': { kind: 'visible', layers: [['Group', 'Trail']] } }) },
+    // (a boolean lg walks no tree for drives md only, as a snapshot from 0.61.0 records it: the variants its link names)
+    links: { 'Show lead': { kind: 'visible', layers: [['Group', 'Lead']], ...only('lead') }, ...(!textLead && { 'Show trail': { kind: 'visible', layers: [['Group', 'Trail']], ...only('trail') } }) },
     variants: [...size('md', 120, flags), ...(lg ? size('lg', lg.rootW, lg.flips) : [])],
   };
 }

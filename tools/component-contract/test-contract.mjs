@@ -1250,7 +1250,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const all = lg({ showA: false, showB: false, showC: false }), ab = lg({ showA: false, showB: false });
   ok('a set of booleans another variant moves a part under stands where this variant\'s own entries and trees place it',
     all.placeUnrecorded === true && all.absolute == null && JSON.stringify(ab.absolute) === '{"x":80,"y":50}' && !ab.placeUnrecorded && !selfCheck(spec, c).length,
-    JSON.stringify([all, ab, selfCheck(spec, c)])); }
+    JSON.stringify([all, ab, selfCheck(spec, c)]));
+  // lg drawing the first boolean's layer but walking no tree flipped for it: where its mark stands at md's sets that
+  // name it is unmeasured, said by selfCheck, never passed as held
+  const thin = { ...spec, variants: spec.variants.filter((v) => v.name !== 'Size=lg, Show a=False') };
+  const said = selfCheck(thin, derive(thin));
+  ok('a set of booleans a variant draws but walks no tree for one of is said unmeasured', said.some((b) => /"size":"lg".*unmeasured, no tree flips showA in this variant/.test(b)), JSON.stringify(said)); }
 { // a part placed at a point in a frame that hugs inside a fixed root (a badge pinned to the end of a chip, which narrows
   // from 60 to 40 when its icon hides): the root kept its size, so the copy is the variant there and the frame's change
   // is the boolean's: the tree's point stands

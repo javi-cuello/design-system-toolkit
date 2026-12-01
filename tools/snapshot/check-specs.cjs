@@ -51,6 +51,14 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
     full += 1 + (onDisk.variants || []).filter((v) => !('delta' in v)).length;
     if (!contracts && !same(compact(resolved), onDisk)) bad.push(`${d}: resolve → compact does not reproduce the file`);
     else if (!contracts && !same(resolve(compact(resolved)), resolved)) bad.push(`${d}: the resolved trees do not survive a second round trip`);
+    // two variants of one name are one combination of props, which Figma marks as conflicting and a contract keyed by
+    // props holds once: said by name and place, the library's to rename, whether or not a contract can be derived
+    if (!contracts) {
+      const at = (v) => (v.place ? `${v.place.x},${v.place.y}` : `#${resolved.variants.indexOf(v) + 1}`);
+      const byName = new Map();
+      for (const v of resolved.variants) byName.set(v.name, [...(byName.get(v.name) || []), v]);
+      for (const [name, vs] of byName) if (vs.length > 1) bad.push(`${d}: ${vs.length} variants named "${name}" (at ${vs.map(at).join(' and ')}): Figma marks their props as conflicting and a contract holds one; the library's to rename one`);
+    }
     // the contract beside it is what tools/component-contract derives from it, and rebuilds every variant
     const cf = path.join(dir, d, 'contract.json');
     let derived;
@@ -60,12 +68,6 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
     // (and whether what the spec derives rebuilds every variant, whatever the file beside it holds: a stale file never
     // hides a contract that cannot rebuild, 2026-12-01)
     if (!contracts) {
-      // two variants of one name are one combination of props, which Figma marks as conflicting and a contract keyed by
-      // props holds once: said by name and place, the library's to rename, before what it leaves the contract unable to rebuild
-      const at = (v) => (v.place ? `${v.place.x},${v.place.y}` : `#${resolved.variants.indexOf(v) + 1}`);
-      const byName = new Map();
-      for (const v of resolved.variants) byName.set(v.name, [...(byName.get(v.name) || []), v]);
-      for (const [name, vs] of byName) if (vs.length > 1) bad.push(`${d}: ${vs.length} variants named "${name}" (at ${vs.map(at).join(' and ')}): Figma marks their props as conflicting and a contract holds one; the library's to rename one`);
       const off = contract.selfCheck(onDisk, derived, known, optionsOf(d)); if (off.length) bad.push(`${d}: the contract does not rebuild ${off.length} variant(s), first ${off[0]}`);
     }
   }

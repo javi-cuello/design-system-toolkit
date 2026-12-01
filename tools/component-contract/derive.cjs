@@ -632,7 +632,9 @@ const heldIn = (flat, trees, i, k) => new Set(flat.filter((_, g) => (trees[g].fr
    figma-fact:emptied-instance-takes-main-size): the variant's own point (`absolute`); anywhere else no point is
    recorded (`absolute` null: placeUnrecorded). Each `{ at, k, absolute }`, `at` the whole combination; derive writes
    them, selfCheck holds the contract to them. */
-function untakenPlaces(rows, flat, trees, props) {
+// (the combinations untakenPlaces could not hold a variant to, by its result: selfCheck says them)
+const UNMEASURED = new WeakMap();
+function untakenPlaces(rows, flat, trees, props, L = {}) {
   const out = [], own = (i) => trees[i].from == null || trees[i].from < 0;
   const flags = Object.keys(props).filter((p) => props[p].type === 'boolean' && !props[p].axis);
   rows.forEach((r, i) => {
@@ -662,18 +664,34 @@ function untakenPlaces(rows, flat, trees, props) {
   // and neither moves at another). The variant's own entries at the largest sets this one holds, where it has any (a
   // boolean that moves nothing there leaves them standing); else its trees' (none moving it, its own point); a
   // disagreement among them is no point recorded
-  const sets = [...new Map(out.map((u) => [j(u.flags), u.flags])).values()], more = [];
+  // (the variant's own entries by variant and part, and by set of booleans: looked up, never scanned, per set and part)
+  const sets = [...new Map(out.map((u) => [j(u.flags), u.flags])).values()], more = [], unmeasured = [];
+  // (a boolean drives a variant where its link says it does, snapshot 0.61.0 on, by the variants it names or each of its
+  // layers' variants; with no such list, where the variant draws a layer it shows)
+  const drives = (p, i) => {
+    const l = (Object.entries(L).find(([k, x]) => x.kind === 'visible' && (props[p].figma ? k === props[p].figma : camel(k) === p)) || [])[1];
+    const named = l && (l.variants || (l.layerVariants && l.layerVariants.flat()));
+    return named ? named.includes(trees[i].tree.name) : (props[p].shows || []).some((id) => id in rows[i].anatomy);
+  };
+  const ownOf = new Map(), exact = new Set();
+  for (const u of out) { const ik = `${u.i}|${u.k}`; ownOf.set(ik, [...(ownOf.get(ik) || []), u]); exact.add(`${ik}|${j(u.flags)}`); }
   rows.forEach((r, i) => {
     if (!own(i)) return;
     const family = trees.map((t, g) => g).filter((g) => trees[g].from === i);
     const flipOf = new Map(family.map((g) => [flags.find((p) => rows[g].when[p] !== r.when[p]), g]));
+    const placed = Object.entries(r.anatomy).filter(([, x]) => x && x.absolute);
+    if (!placed.length) return;
     for (const S of sets) {
-      if (!Object.keys(S).every((p) => flipOf.has(p))) continue;
       const at = { ...r.when, ...S };
-      for (const [k, x] of Object.entries(r.anatomy)) {
-        if (!x || !x.absolute || out.some((u) => u.i === i && u.k === k && j(u.flags) === j(S))) continue;
+      // (a boolean of the set this variant draws a layer of, but walks no tree flipped for: where its parts stand there
+      // is unmeasured, said, never taken as held)
+      const missing = Object.keys(S).filter((p) => !flipOf.has(p));
+      if (missing.length) { if (missing.some((p) => drives(p, i))) unmeasured.push({ at, i, missing }); continue; }
+      for (const [k, x] of placed) {
+        const ik = `${i}|${k}`;
+        if (exact.has(`${ik}|${j(S)}`)) continue;
         if (Object.keys(S).some((p) => !flat[flipOf.get(p)].anatomy[k])) continue;
-        const subs = out.filter((u) => u.i === i && u.k === k && Object.entries(u.flags).every(([p, v]) => S[p] === v));
+        const subs = (ownOf.get(ik) || []).filter((u) => Object.entries(u.flags).every(([p, v]) => S[p] === v));
         const top = Math.max(0, ...subs.map((u) => u.size));
         const places = subs.length ? subs.filter((u) => u.size === top).map((u) => u.absolute)
           : Object.keys(S).map((p) => flat[flipOf.get(p)].anatomy[k]).filter((y) => y.placeUnrecorded || j(y.absolute) !== j(x.absolute)).map((y) => (y.placeUnrecorded ? null : y.absolute));
@@ -684,7 +702,9 @@ function untakenPlaces(rows, flat, trees, props) {
   });
   out.push(...more);
   // (fewer booleans first, as the contract's layers are applied in order: a larger set's entry comes after a smaller's)
-  return out.sort((a, b) => a.size - b.size);
+  const sorted = out.sort((a, b) => a.size - b.size);
+  UNMEASURED.set(sorted, unmeasured);
+  return sorted;
 }
 
 /* Each walked tree's flat anatomy, as derive() layers them and selfCheck() holds the contract to them. */
@@ -1571,13 +1591,16 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
   // a part placed at a point, at the combinations of several booleans no walked tree draws (each flips one), where a
   // boolean among them moves it (untakenPlaces): the variant's own point where they empty the hugging frame it is (Figma
   // keeps that frame at its component's size), else placeUnrecorded, never a point composed from the trees
-  for (const { at, k, absolute } of untakenPlaces(rows, flat, trees, props)) {
-    const now = expand(contract, at)[k] || {};
+  // (each combination expanded once while the contract stands: many parts share one, and every write clears it)
+  const expanded = new Map(), expandAt = (at) => { const key = j(at); if (!expanded.has(key)) expanded.set(key, expand(contract, at)); return expanded.get(key); };
+  for (const { at, k, absolute } of untakenPlaces(rows, flat, trees, props, L)) {
+    const now = expandAt(at)[k] || {};
     if (absolute ? j(now.absolute) === j(absolute) && !now.placeUnrecorded : now.placeUnrecorded && now.absolute == null) continue;
     // (said at its variant's axis values and the booleans off-default there, never at those booleans alone, which would
     // hold in every variant)
     const keys = Object.keys(at).filter((p) => at[p] !== defaults[p] || (props[p] && (props[p].axis || props[p].type !== 'boolean')));
     const set = absolute ? { [`${k}.absolute`]: absolute, ...(now.placeUnrecorded && { [`${k}.placeUnrecorded`]: null }) } : { [`${k}.absolute`]: null, [`${k}.placeUnrecorded`]: true };
+    expanded.clear();
     if (keys.length <= 3) { contract.variants.push({ when: Object.fromEntries(keys.map((p) => [p, at[p]])), set, add: {}, remove: [] }); continue; }
     // (a combination's own entry: expand takes the first that holds, so one at this very combination takes the part's
     // place beside what it says; every combination's names every prop a variant's `when` does, so no other holds here)
@@ -1670,9 +1693,14 @@ function selfChecked(stored, contract, known, options) {
   // (and the combinations no tree draws: where a part stands where untakenPlaces says, and, at each set of booleans it
   // names, in every other variant where no such entry is its own, a part placed at a point stands as one of that
   // variant's own trees places it, never as another variant's entry says)
-  const untaken = untakenPlaces(rows, flat, trees, contract.props || {}), place = (e) => j([e.absolute ?? null, !!e.placeUnrecorded]);
+  const untaken = untakenPlaces(rows, flat, trees, contract.props || {}, spec.links || {}), place = (e) => j([e.absolute ?? null, !!e.placeUnrecorded]);
+  // (the contract stands here: each combination expanded once)
+  const expanded = new Map(), expandAt = (at) => { const key = j(at); if (!expanded.has(key)) expanded.set(key, expand(contract, at)); return expanded.get(key); };
+  const own = new Set(untaken.map((u) => `${u.i}|${u.k}|${j(u.flags)}`));
+  // (a set of booleans whose parts' places a variant walks no tree for: unmeasured, never passed)
+  for (const { at, missing } of UNMEASURED.get(untaken) || []) bad.push(`${j(at)}: unmeasured, no tree flips ${missing.join(', ')} in this variant`);
   for (const { at, k, absolute } of untaken) {
-    const e = expand(contract, at)[k] || {};
+    const e = expandAt(at)[k] || {};
     if (absolute ? j(e.absolute) !== j(absolute) || e.placeUnrecorded : !e.placeUnrecorded || e.absolute != null) bad.push(`${j(at)}: ${k}.${absolute ? 'absolute' : 'placeUnrecorded'}`);
   }
   const sets = [...new Map(untaken.map((u) => [j(u.flags), u.flags])).values()];
@@ -1685,9 +1713,9 @@ function selfChecked(stored, contract, known, options) {
       if (!Object.keys(S).every((p) => flipped.has(p))) continue;
       const at = { ...r.when, ...S };
       if (j(at) === j(r.when)) continue;
-      const got = expand(contract, at);
+      const got = expandAt(at);
       for (const [k, x] of Object.entries(r.anatomy)) {
-        if (!x || !x.absolute || !got[k] || untaken.some((u) => u.i === i && u.k === k && j(u.flags) === j(S))) continue;
+        if (!x || !x.absolute || !got[k] || own.has(`${i}|${k}|${j(S)}`)) continue;
         if (!family.some((f) => f.anatomy[k] && place(f.anatomy[k]) === place(got[k]))) bad.push(`${j(at)}: ${k}.absolute (another variant's)`);
       }
     }

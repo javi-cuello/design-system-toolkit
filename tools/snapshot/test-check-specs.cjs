@@ -74,6 +74,12 @@ write(dup, 'button', dupSpec);
 const d = checkSpecs(dup).bad;
 ok('two variants of one name are said by that name as the library\'s to rename', d.some((x) => /2 variants named "Size=md" \(at 20,20 and 80,20\).*the library's to rename one/.test(x)), JSON.stringify(d));
 
+// …and said where no contract can be derived from the spec at all (derive throwing: stood in for here)
+const derive0 = contract.derive;
+contract.derive = () => { throw new Error('stand-in'); };
+let thrown; try { thrown = checkSpecs(dup).bad; } finally { contract.derive = derive0; }
+ok('two variants of one name are said where no contract can be derived', thrown.some((x) => /2 variants named "Size=md"/.test(x)) && thrown.some((x) => /no contract can be derived/.test(x)), JSON.stringify(thrown));
+
 // a stale contract beside a spec whose contract cannot rebuild: both said, neither hiding the other
 const both = folder('both');
 write(both, 'button', dupSpec, { contractOf: (s) => ({ ...contract.derive(s, [s.name], {}), name: 'Old name' }) });
