@@ -1554,8 +1554,10 @@ function swapKeysOf(trees, known, mains, out) {
 /* The parts the library drew as groups (derive's `groups`, filled for a drawing, never the contract: code has no group,
    and the contract keeps a layer's kind, not its type), by id, per variant: into `out` (a Map), the variant's `when` as
    JSON → its ids (a Set), as `found` keys them; a tree flipped from a variant (a boolean's) is that variant's. A part a
-   group in one variant and a frame in another is a group in the first alone. A group inside a placed instance is that
-   component's, which a drawing finds rather than draws, so none there. */
+   group in one variant and a frame in another is a group in the first alone. (One only a flipped tree holds, shown where
+   its boolean is on, is filed under its variant: a drawing draws each variant with every boolean on, so no finer key
+   exists to file it by.) A group inside a placed instance is that component's, which a drawing finds rather than
+   draws, so none there. */
 function groupsOf(trees, out) {
   for (const t of trees) {
     let base = t; for (let n = 0; base.from != null && base.from >= 0 && trees[base.from] && n < 50; n++) base = trees[base.from];

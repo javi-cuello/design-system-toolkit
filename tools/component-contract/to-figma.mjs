@@ -2061,13 +2061,19 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const why = !f.children.length ? 'holding nothing' : e.rotation || e.flip ? 'turned or mirrored' : own.length ? `with a frame's own ${own.join(', ')}` : null;
       if (why) {
         missing.add(`${e.name || id} (a group ${why}: drawn as a frame)`);
-        const mine = toPlace.filter(([k, ke]) => k.parent === f && ke.absolute && !ke.rotation);
-        const ox = Math.min(...mine.map(([, ke]) => ke.absolute.x)), oy = Math.min(...mine.map(([, ke]) => ke.absolute.y));
-        for (const q of toPlace) if (mine.includes(q)) { const { end, bottom, ...at } = q[1].absolute; q[1] = { ...q[1], absolute: { ...at, x: +(at.x - ox).toFixed(2), y: +(at.y - oy).toFixed(2) } }; }
+        // (every layer whose point is stated in the frame that holds the group, which is now this frame: its own, turned
+        // ones too, and an inner group's, made already, that sits under it; from the group's own point, its box's corner,
+        // or where it has none recorded (placed by an auto layout), the corner its unturned layers make)
+        const mine = toPlace.filter(([k, ke]) => ke.absolute && frameOf(k) === f);
+        const flat = mine.filter(([, ke]) => !ke.rotation), from = flat.length ? flat : mine;
+        const [ox, oy] = e.absolute ? [e.absolute.x, e.absolute.y] : ['x', 'y'].map((a) => Math.min(...from.map(([, ke]) => ke.absolute[a])));
+        for (const q of mine) { const { end, bottom, ...at } = q[1].absolute; q[1] = { ...q[1], absolute: { ...at, x: +(at.x - ox).toFixed(2), y: +(at.y - oy).toFixed(2) } }; }
+        if (mine.some(([, ke]) => ke.constraints && (ke.constraints.horizontal !== 'min' || ke.constraints.vertical !== 'min'))) missing.add(`${e.name || id}'s layers' constraints (stated for the frame that holds the group: they now follow this frame)`);
         continue;
       }
       const up = f.parent, absolute = f.layoutPositioning === 'ABSOLUTE', g = figma.group([...f.children], up, up.children.indexOf(f));
       if (absolute) g.layoutPositioning = 'ABSOLUTE';
+      if (e.constraints && (e.constraints.horizontal !== 'min' || e.constraints.vertical !== 'min')) missing.add(`${e.name || id}'s constraints (a group has none: its layers' own are kept)`);
       for (const k of ['width', 'height']) if (typeof e[k] === 'string' && e[k] !== 'hug' && e[k] !== 'fill') missing.add(`${e.name || id}'s ${k} ${e[k]} (a group's size is its layers': not bound)`);
       g.name = f.name; if (f.blendMode !== g.blendMode) g.blendMode = f.blendMode; if (f.isMask) g.isMask = true; if (f.effects.length) g.effects = f.effects;
       if (e.visible) await num(g, 'visible', e.visible);

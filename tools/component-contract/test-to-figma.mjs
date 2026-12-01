@@ -2584,6 +2584,21 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     // (review: one kept a frame took its layers' points, stated in the frame that holds the group, inside itself)
     const turned = await draw(grouped(false, true, { rotation: 90 }), one), ta = turned.shape[pathOf(turned, 'A')], tb = turned.shape[pathOf(turned, 'B')];
     ok('…one kept a frame has its layers\' points restated in it, from the corner they make', turned.shape[pathOf(turned, 'Cluster')].type === 'FRAME' && ta.x === 0 && ta.y === 0 && tb.x === 5 && tb.y === 5, JSON.stringify([ta, tb]));
+    // (second review: the origin was the least point of the layers set directly in it and unturned; a turned layer, and
+    // an inner group's layers, were left at the outer frame's points)
+    const nested = grouped(false, true, { radius: 4, absolute: { x: 20, y: 0 } });
+    nested.anatomy.g.width = 30;
+    nested.anatomy['g/h'] = { kind: 'container', parent: 'g', order: 2, name: 'Inner', width: 10, height: 10, absolute: { x: 40, y: 10 } };
+    nested.anatomy['g/h/c'] = { kind: 'graphic', parent: 'g/h', order: 0, name: 'C', shape: 'rectangle', width: 10, height: 10, absolute: { x: 40, y: 10 } };
+    nested.anatomy['g/a'] = { ...nested.anatomy['g/a'], rotation: 90 };
+    const nr = await draw(nested, { '': ['g', 'g/h'] }), nn = (name) => nr.shape[pathOf(nr, name)];
+    ok('…one kept a frame restates every layer whose point is in it from its own point: a turned one, and an inner group\'s layers',
+      nn('Cluster').type === 'FRAME' && nn('Inner').type === 'GROUP' && nn('A').x === 8 && nn('B').x === 13 && nn('B').y === 5 && nn('C').x === 20 && nn('C').y === 10, JSON.stringify([nn('A'), nn('B'), nn('C'), nr.missing]));
+    const held = grouped(false, true, { radius: 4 }); held.anatomy['g/b'] = { ...held.anatomy['g/b'], constraints: { horizontal: 'max', vertical: 'min' } };
+    const hr = await draw(held, one);
+    ok('…its layers\' constraints, stated for the frame that holds the group, said to apply to it now', hr.missing.some((x) => /^Cluster's layers' constraints \(/.test(x)), JSON.stringify(hr.missing));
+    const pinned = await draw(grouped(false, true, { constraints: { horizontal: 'max', vertical: 'min' } }), one);
+    ok('…a group made of one that had constraints of its own says they are dropped', pinned.missing.some((x) => /^Cluster's constraints \(a group has none/.test(x)), JSON.stringify(pinned.missing));
     // (review: a layer with no point recorded, in a group, was centred on the group, not on the frame that holds it)
     const lone = grouped(false); lone.anatomy['g/c'] = { kind: 'graphic', parent: 'g', order: 2, name: 'C', shape: 'rectangle', width: 10, height: 10, position: 'absolute', placeUnrecorded: true };
     const lc = await draw(lone, one), c = lc.shape[pathOf(lc, 'C')];
