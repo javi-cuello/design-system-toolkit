@@ -278,7 +278,10 @@ export const facesOf = (where) => {
   const listed = where.paths.stylesheets || [], sass = listed.some((s) => /\.s[ac]ss$/i.test(s));
   const served = listed.length && !sass ? null : servedSheet(where.repo, { one: !listed.length });
   const sheets = listed.length ? listed : served && fs.existsSync(served) ? [served] : [];
-  if (!listed.length && sheets.length && !facesSaid.has(served)) { facesSaid.add(served); console.error(`faces: read from ${served}, the stylesheet the site serves`); }
+  // (said once a run, by where it came from or why none was found)
+  const said = !listed.length && (sheets.length ? `faces: read from ${served}, the stylesheet the site serves`
+    : `faces: none served for ${where.repo || where.projectDir}: no paths.stylesheets, and ${served ? `the served stylesheet ${served} is not built` : 'no served stylesheet (no styles.compiled in snapshot.config.json, and no sass build script in package.json)'}`);
+  if (said && !facesSaid.has(said)) { facesSaid.add(said); console.error(said); }
   return projectFaces(sheets, { root: where.repo || path.dirname(where.projectDir), publicDir: typeof where.paths.public === 'string' ? where.paths.public : null, served });
 };
 

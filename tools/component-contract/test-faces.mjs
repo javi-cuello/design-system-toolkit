@@ -89,6 +89,24 @@ ok('a sheet with no rule of its own that imports another is refused: the import 
   // an indented sheet's comment runs over the lines indented under it, and a /* there needs no close
   w('src/base/_noted.sass', '// a note\n  @font-face { font-family: X; src: local(x) }\n/* an open comment\n  @font-face\n    src: local(y)\n@font-face\n  font-family: "Synthetic Wide"\n  src: url("../fonts/wide.ttf")\n');
   ok('in .sass, lines indented under // or an unclosed /* are comment, not rules', files(where({ styles: { compiled: 'public/css/main.css' } }, ['src/base/_noted.sass'])) === 1, throws(() => facesOf(where({ styles: { compiled: 'public/css/main.css' } }, ['src/base/_noted.sass']))));
+  // which sheet the faces came from, or why none, is said once a run, however many components ask
+  {
+    const lines = [], was = console.error; console.error = (m) => lines.push(String(m));
+    try {
+      w('public/css/once.css', '@font-face{font-family:A;src:url(../fonts/wide.ttf)}');
+      const once = { ...where({ styles: { compiled: 'public/css/once.css' } }), paths: {} };
+      facesOf(once); facesOf(once);
+      const unbuilt = { ...where({ styles: { compiled: 'public/css/unbuilt.css' } }), paths: {} };
+      facesOf(unbuilt); facesOf(unbuilt);
+      // (a repo of its own: an earlier case already said this line for P, and it is said once a run)
+      const bare = path.join(base, 'bare'); fs.mkdirSync(bare, { recursive: true });
+      const none = { repo: bare, projectDir: bare, paths: {} };
+      facesOf(none); facesOf(none);
+    } finally { console.error = was; }
+    ok('"faces: read from" is said once a run, naming the served sheet', lines.filter((l) => /^faces: read from .*once\.css, the stylesheet the site serves$/.test(l)).length === 1, JSON.stringify(lines));
+    ok('no served sheet found is said once, with why: not built, or none stated',
+      lines.filter((l) => /unbuilt\.css is not built/.test(l)).length === 1 && lines.filter((l) => /no styles\.compiled in snapshot\.config\.json, and no sass build script/.test(l)).length === 1, JSON.stringify(lines));
+  }
   fs.writeFileSync(path.join(P, 'snapshot.config.json'), '{ "styles": ');
   ok('a snapshot.config.json that is not valid JSON is said, not read as none', /not valid JSON/.test(throws(() => facesOf({ repo: P, projectDir: P, paths: {} }))));
 }
