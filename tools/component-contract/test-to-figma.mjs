@@ -1033,6 +1033,25 @@ delete globalThis.figma;
     && /const override = async \(n, e\) => \{[\s\S]{0,2000}?await opacityOver\(n, e\);\n\s*blendLook\(n, e\);/.test(src));
 }
 {
+  // 2026-12-01: a placed instance whose library overrides its bound padding with the same number, unbound (an icon's
+  // `space/0` padding set to a literal 0): the drawing kept the binding, as the number was the same, so the drawn
+  // instance held no override and its insides read as missing. A raw number where a variable is bound differs, and is
+  // written unbound; a contract read from code, whose numbers are never bindings, leaves a binding as it is
+  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+  const lineOf = (name) => src.split('\n').find((l) => new RegExp(`^\\s*const ${name} = async \\(`).test(l));
+  const vars = { 'space/0': { id: 'V:s0' } };
+  const make = (P) => lineOf('differs') && new Function('V', 'K', 'P', 'n', `${lineOf('num').trim()} ${lineOf('differs').trim()} return { differs, num };`);
+  const node = (bound) => { const calls = []; return { calls, paddingTop: 0, boundVariables: bound ? { paddingTop: { id: bound } } : {}, setBoundVariable(f, v) { calls.push([f, v && v.id]); if (v) this.boundVariables[f] = { id: v.id }; else delete this.boundVariables[f]; } }; };
+  const at = (P, n) => make(P)(async (t) => vars[t] || null, { values: { 'space/0': 0 } }, P, n);
+  const walked = {}, coded = { fromCode: true };
+  const bound = node('V:s0'), plain = node(null), codeBound = node('V:s0');
+  const f = make(walked) && at(walked, bound), g = make(walked) && at(walked, plain), h = make(coded) && at(coded, codeBound);
+  const results = f && [await f.differs('paddingTop', 0), await f.differs('paddingTop', 'space/0'), await g.differs('paddingTop', 0), await h.differs('paddingTop', 0)];
+  if (f) await f.num(bound, 'paddingTop', 0);
+  ok('a raw number where a variable is bound differs, and is written unbound; the same variable, or the same number unbound, does not; a reading from code keeps the binding',
+    !!f && JSON.stringify(results) === '[true,false,false,false]' && !bound.boundVariables.paddingTop && JSON.stringify(bound.calls) === '[["paddingTop",null]]', results);
+}
+{
   // a layer the contract keeps inside a placed instance was shown where it was read (the walk skips a hidden one
   // there), so it is shown in the drawing though its component hides it: a slider's handle shows its state layer,
   // hidden in the handle's own component, and the drawing left it hidden (2026-11-30: 240 rows of one component, and

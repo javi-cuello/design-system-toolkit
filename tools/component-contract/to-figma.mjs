@@ -1332,7 +1332,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const px = (x) => (typeof x === 'number' ? Math.max(x, 0.01) : null);
   // (an opacity variable holds a percent, 50, where a layer's opacity is 0 to 1: a token's value drawn unbound is scaled;
   // a raw number in the contract is already 0 to 1)
-  const num = async (node, field, n) => { const v = await V(n); const raw = typeof n === 'number' ? n : (K.values || {})[n]; if (v) node.setBoundVariable(field, v); else if (typeof raw === 'number') node[field] = field === 'opacity' && typeof n === 'string' ? raw / 100 : raw; };
+  // (a number written where a variable is bound unbinds it first: the number is the value, not the variable's)
+  const num = async (node, field, n) => { const v = await V(n); const raw = typeof n === 'number' ? n : (K.values || {})[n]; if (v) node.setBoundVariable(field, v); else if (typeof raw === 'number') { if (node.boundVariables && node.boundVariables[field]) node.setBoundVariable(field, null); node[field] = field === 'opacity' && typeof n === 'string' ? raw / 100 : raw; } };
   // alignment and sizing words, from the one table every direction reads (rules.mjs), handed in as data
   const ALIGN = P.align, SIZE = P.size;
   const styles = {}, fonts = {}, icons = {}, sets = {}, effects = {}, toEffect = [], fillStyles = {}, toFill = [];
@@ -1543,7 +1544,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const pa = ALIGN[e.layout.align] || 'MIN', ca = ALIGN[e.layout.crossAlign] || 'MIN';
     if (n.primaryAxisAlignItems !== pa) n.primaryAxisAlignItems = pa;
     if (n.counterAxisAlignItems !== ca) n.counterAxisAlignItems = ca;
-    const differs = async (f, t) => { const v = await V(t); if (v) return !(n.boundVariables && n.boundVariables[f] && n.boundVariables[f].id === v.id); const raw = typeof t === 'number' ? t : K.values && K.values[t]; return raw == null || n[f] !== raw; };
+    // (a raw number where a variable is bound differs, though the number is the same: the library overrode the binding
+    // with it, an icon's `space/0` padding set to a literal 0, which a drawing that kept the binding holds no override
+    // of; a reading from code states numbers, never bindings, so there the binding stands)
+    const differs = async (f, t) => { const v = await V(t); const on = n.boundVariables && n.boundVariables[f]; if (v) return !(on && on.id === v.id); const raw = typeof t === 'number' ? t : K.values && K.values[t]; return raw == null || n[f] !== raw || (typeof t === 'number' && !!on && !P.fromCode); };
     if (e.layout.gap != null && await differs('itemSpacing', e.layout.gap)) await num(n, 'itemSpacing', e.layout.gap);
     const pad = e.layout.padding || {};
     for (const [side, f] of [['top', 'paddingTop'], ['end', 'paddingRight'], ['bottom', 'paddingBottom'], ['start', 'paddingLeft']]) if (pad[side] != null && await differs(f, pad[side])) await num(n, f, pad[side]);
