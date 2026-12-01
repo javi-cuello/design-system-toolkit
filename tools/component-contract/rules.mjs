@@ -60,9 +60,9 @@ export const sameAsRead = (a, b) => typeof a === 'number' && typeof b === 'numbe
 
 /* A colour written as itself (no variable): css.mjs writes it so, and the editor's preview draws it so. */
 /* A colour written as a literal, never a token's name: hex or a colour function (rgb, hsl, hwb, lab, lch, oklab, oklch,
-   color()). A bare word is always a token's name: a variable may be called white or tan, and a contract's literal is
+   color(), color-mix()), in any case, as CSS reads function names. A bare word is always a token's name: a variable may be called white or tan, and a contract's literal is
    written as hex, so CSS's named colours are not read as literals (review round 3). */
-export const rawColour = (f) => typeof f === 'string' && /^(#|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\()/.test(f);
+export const rawColour = (f) => typeof f === 'string' && /^(#|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\()/i.test(f);
 
 /* Alignment, one row per word: the contract's, Figma's (primaryAxisAlignItems, counterAxisAlignItems), CSS's
    (justify-content, align-items). Figma has no stretch alignment: the contract's stretch is drawn at MIN, said lossy.

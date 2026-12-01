@@ -209,6 +209,6 @@ ok('a number read to two decimals is the same within half the last digit, at the
 // hsl functions, hwb, lab, lch, oklab, oklch, color(); a token's path never, nor a bare word, which a token may be called
 // (review round 3: a variable named white or tan is a token, not CSS's named colour)
 ok('a literal colour is recognised in every CSS form; a token name is not, a lowercase one like white or tan included',
-  ['#f00', 'rgb(1 2 3)', 'rgba(1, 2, 3, 0.5)', 'hsl(0 100% 50%)', 'hwb(0 0% 0%)', 'lab(50% 40 59)', 'lch(52% 72 50)', 'oklab(0.6 0.2 0.1)', 'oklch(0.63 0.26 29)', 'color(display-p3 1 0 0)'].every(rawColour)
+  ['#f00', 'rgb(1 2 3)', 'rgba(1, 2, 3, 0.5)', 'hsl(0 100% 50%)', 'hwb(0 0% 0%)', 'lab(50% 40 59)', 'lch(52% 72 50)', 'oklab(0.6 0.2 0.1)', 'oklch(0.63 0.26 29)', 'color(display-p3 1 0 0)', 'RGB(1 2 3)', 'OKLCH(0.6 0.2 30)', 'color-mix(in oklch, red, blue)'].every(rawColour)
   && !['Icon/strong', 'Colour/Icon/Neutral/inverse', 'brand', 'Red', 'white', 'tan', ''].some(rawColour));
 console.log(`${n}/${n} passed`);

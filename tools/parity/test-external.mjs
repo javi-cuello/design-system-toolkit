@@ -244,6 +244,11 @@ ok('a custom property holding currentColor is followed from the element that use
   varChain([[D('fill', 'var(--glyph)'), D('color', 'var(--mine)')], [D('--glyph', 'currentColor'), D('color', 'var(--setter)')]], 'fill').join() === '--glyph,--mine'
   && varChain([[D('color', 'currentColor')], [D('color', 'var(--up)')]], 'color').join() === '--up'
   && varChain([[D('fill', 'currentColor'), D('color', 'var(--x)')], [D('--x', 'currentColor'), D('color', 'var(--up)')]], 'fill').join() === '--x,--up');
+// (review: a fallback's currentColor applies only where its var is unset; a var named --currentcolor-x is no keyword)
+ok('currentColor in a var()\'s fallback is followed only where that var is unset, and a var named with it is not the keyword',
+  varChain([[D('fill', 'var(--a, currentColor)'), D('--a', 'var(--set)'), D('color', 'var(--wrong)')]], 'fill').join() === '--a,--set'
+  && varChain([[D('fill', 'var(--a, currentColor)'), D('color', 'var(--right)')]], 'fill').join() === '--a,--right'
+  && varChain([[D('fill', 'var(--currentcolor-x)'), D('--currentcolor-x', '#000'), D('color', 'var(--wrong)')]], 'fill').join() === '--currentcolor-x');
 ok('a value given (one side of a shorthand) is followed as a property\'s is: through the vars it names, a set one\'s fallback never listed',
   varChain([[D('--btn-pad-y', 'var(--space-2)')], [D('--space-2', '8px')]], null, { value: 'var(--btn-pad-y)' }).join() === '--btn-pad-y,--space-2'
   && varChain([[D('--pad', '8px')]], null, { value: 'var(--pad, var(--space-4))' }).join() === '--pad'
