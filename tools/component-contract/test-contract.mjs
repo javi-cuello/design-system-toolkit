@@ -1709,4 +1709,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('selfCheck says a boolean\'s layer its own tree draws and the variant with every boolean turned lacks',
     selfCheck(offs(), gone).some((b) => /showA's layers not as its own tree draws them: -showAA/.test(b)), JSON.stringify(selfCheck(offs(), gone)));
 }
+{ // a minimum bound to a variable whose value is 0: the walk drops a 0 minimum (snapshot code.js) but keeps its binding,
+  // and the contract keeps the minimum by its token (2026-12-01: a spacing block 40 wide, bound to spacing-00, said none)
+  const block = (minWidth, bindings) => ({ name: 'Block', id: '9:9', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 40, h: 40, sizing: 'FIXED/FIXED', ...(minWidth != null && { minWidth }), bindings, children: [] }] });
+  const zero = derive(block(null, { minWidth: 'Space/0' })).anatomy.root, set = derive(block(40, { minWidth: 'Space/40' })).anatomy.root, bare = derive(block(null, {})).anatomy.root;
+  ok('a minimum bound to a variable is kept by its token where the walk recorded no value (a 0); one unbound with none is none',
+    zero.minWidth === 'Space/0' && set.minWidth === 'Space/40' && !('minWidth' in bare) && !selfCheck(block(null, { minWidth: 'Space/0' })).length, JSON.stringify([zero, set, bare, selfCheck(block(null, { minWidth: 'Space/0' }))]));
+}
 console.log(`${n}/${n} passed`);

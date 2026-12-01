@@ -108,7 +108,9 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     // a component that fills its set: the size the set gives it, a canvas fact, as `invalid` is (a row 420 wide)
     if (!parent && (w === 'FILL' || h === 'FILL')) e.canvas = { ...(w === 'FILL' ? { width: n.w } : {}), ...(h === 'FILL' ? { height: n.h } : {}) };
   }
-  for (const k of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight']) if (n[k] != null) e[k] = b[k] ?? n[k];
+  // (a minimum bound to a variable is kept by its token where the walk recorded no number: it drops a 0, keeping the
+  // binding, a spacing block bound to spacing-00)
+  for (const k of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight']) if (n[k] != null || b[k] != null) e[k] = b[k] ?? n[k];
   // an auto layout that hugs and holds nothing the walk records keeps the size it last had (Figma's way: a dialog's
   // empty slot at 200; a tile's icon frame 40 by 40 round the icon it hides; a status frame 16 high in 20 of padding),
   // wherever it differs from its padding: drawn without it, it is Figma's 100 for an empty frame. It holds only while
