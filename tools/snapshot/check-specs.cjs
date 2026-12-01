@@ -78,13 +78,54 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
   return { specs, variants, full, bad };
 }
 
-module.exports = { checkSpecs };
+/* A toolkit change that moves derive.cjs moves what every project's contract.json should hold, and a project's files
+   move only as the toolkit's output (toolkit-standard §D 2): bin/land re-derives them after its push (land.mjs
+   rederive). So a land's check holds a project's contracts to the change's derive or to its base's: `rederive` lists
+   each folder whose contract.json is what the base's derive made of its spec and not what this tree's derive makes,
+   the files the land rewrites; one that is neither (a hand edit, a store left stale, contracts pushed ahead of the
+   land) stays in `bad`, as does every other finding. The base's derive runs from its own tools and standards, taken
+   out with git archive, over the same folder under this tree's projects root. 2026-12-01: projects re-derived by hand
+   and pushed before their land turned every other session's land red. */
+const TOOLKIT = path.join(__dirname, '..', '..');
+const STALE = /^(.+?): contract\.json is not what the spec derives/;
+function againstBase(dir, base, { contracts = false, repo = TOOLKIT } = {}) {
+  const r = checkSpecs(dir, { contracts });
+  const stale = r.bad.map((b) => STALE.exec(b)).filter(Boolean).map((m) => m[1]);
+  if (!stale.length) return { ...r, rederive: [] };
+  const { execFileSync, spawnSync } = require('child_process');
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'check-specs-base-'));
+  let then = null, why = null;
+  try {
+    const tar = path.join(tmp, 'base.tar');
+    execFileSync('git', ['-C', repo, 'archive', `--output=${tar}`, base, 'tools', 'standards'], { stdio: 'ignore' });
+    execFileSync('tar', ['-xf', tar, '-C', tmp], { stdio: 'ignore' });
+    const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: require('./projects.cjs').root() };
+    const code = 'const r = require(process.argv[1]).checkSpecs(process.argv[2], { contracts: true, only: JSON.parse(process.argv[3]) }); process.stdout.write(JSON.stringify(r.bad));';
+    const c = spawnSync(process.execPath, ['-e', code, path.join(tmp, 'tools', 'snapshot', 'check-specs.cjs'), path.resolve(dir), JSON.stringify(stale)], { encoding: 'utf8', env, maxBuffer: 1 << 26 });
+    try { then = JSON.parse(c.stdout); } catch { why = (c.stderr || '').trim().split('\n').pop() || 'it gave no answer'; }
+  } catch { why = 'git archive refused it'; } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  if (!then) return { ...r, rederive: [], bad: [...r.bad, `the base ${base} could not be read (${why}): every contract not what this tree's derive makes stays red`] };
+  // (an older base's check-specs may run whole: only its contract findings are read)
+  const offThen = new Set(then.filter((b) => / contract\.json is not what the spec derives| no contract can be derived| no contract\.json beside/.test(b)).map((b) => b.split(': ')[0]));
+  const rederive = stale.filter((d) => !offThen.has(d));
+  const bad = r.bad.filter((b) => { const m = STALE.exec(b); return !m || offThen.has(m[1]); })
+    .map((b) => { const m = STALE.exec(b); return m ? `${m[1]}: contract.json is what neither this tree's derive nor its base's (${base.slice(0, 9)}) makes of the spec: a hand edit, a store left stale, or contracts pushed ahead of the land; snapshot again, or node tools/component-contract/write.cjs` : b; });
+  return { ...r, rederive, bad };
+}
+
+module.exports = { checkSpecs, againstBase };
 
 if (require.main === module) {
-  const dir = process.argv[2];
-  if (!dir) { console.error('usage: check-specs.cjs <components dir>'); process.exit(2); }
-  const { specs, variants, full, bad } = checkSpecs(path.resolve(dir));
+  // --against <base>: the land's reading (againstBase); --json gives { specs, rederive, bad } for land.mjs, and
+  // --contracts asks only of the contracts, as its post-push re-derive does
+  const [dir, ...rest] = process.argv.slice(2);
+  const opt = (k) => { const i = rest.indexOf(k); return i < 0 ? null : rest[i + 1]; };
+  if (!dir || (rest.includes('--against') && !opt('--against'))) { console.error('usage: check-specs.cjs <components dir> [--against <base rev> [--label <project>] [--contracts] [--json]]'); process.exit(2); }
+  const base = opt('--against');
+  const { specs, variants, full, bad, rederive = [] } = base ? againstBase(path.resolve(dir), base, { contracts: rest.includes('--contracts') }) : checkSpecs(path.resolve(dir));
+  if (rest.includes('--json')) { console.log(JSON.stringify({ specs, rederive, bad })); process.exit(!specs || bad.length ? 1 : 0); }
   console.log(`${specs} specs, ${variants} variants, ${full} full trees, the rest deltas`);
+  if (rederive.length) console.log(`  re-derived at land: ${opt('--label') ? `${opt('--label')}: ` : ''}${rederive.join(', ')}`);
   // nothing read is not clean (code-standard 30): an empty or missing folder passed as "0 specs" (2026-10-31)
   if (!specs) { console.log(`  no spec in ${path.resolve(dir)}: nothing was checked`); process.exit(1); }
   if (bad.length) { console.log('  ' + bad.join('\n  ')); process.exit(1); }

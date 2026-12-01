@@ -101,6 +101,33 @@ const g = checkSpecs(gaps).bad;
 ok('a combination no walked tree measures is said on an unmeasured line, not counted as a variant not rebuilt',
   g.some((x) => /^bar: unmeasured: 1 combination\(s\) no walked tree measures, first .*mark, no tree flips showA/.test(x)) && !g.some((x) => /does not rebuild/.test(x)), JSON.stringify(g));
 
+// a toolkit change that moves derive (bin/land re-derives the projects' contracts after its push): a contract the base's
+// derive made is listed to re-derive, never red; one neither derive made (a hand edit, a store left stale) stays red,
+// and so does a spec no contract can be derived from. The base here is HEAD, whose derive wrote these files.
+const { againstBase } = require('./check-specs.cjs');
+const moved = folder('moved');
+write(moved, 'button', compact(button));
+const handed = folder('handed');
+write(handed, 'button', compact(button), { contractOf: (s) => ({ ...contract.derive(s, [s.name], {}), name: 'Hand edit' }) });
+const derive1 = contract.derive;
+contract.derive = (...a) => ({ ...derive1(...a), movedByTheChange: true });
+let mv, hd, nd;
+try { mv = againstBase(moved, 'HEAD', { contracts: true }); hd = againstBase(handed, 'HEAD', { contracts: true }); } finally { contract.derive = derive1; }
+contract.derive = () => { throw new Error('stand-in'); };
+try { nd = againstBase(moved, 'HEAD', { contracts: true }); } finally { contract.derive = derive1; }
+ok('a contract the base\'s derive made, which the change\'s derive rewrites, is listed to re-derive, not red', mv.bad.length === 0 && JSON.stringify(mv.rederive) === '["button"]', JSON.stringify(mv));
+ok('a contract neither derive made (a hand edit) stays red', hd.rederive.length === 0 && hd.bad.some((x) => /^button: contract\.json is what neither this tree's derive nor its base's/.test(x)), JSON.stringify(hd));
+ok('a spec no contract can be derived from stays red', nd.rederive.length === 0 && nd.bad.some((x) => /no contract can be derived/.test(x)), JSON.stringify(nd));
+const same0 = againstBase(good, 'HEAD');
+ok('a store the change does not move lists nothing and is clean', same0.bad.length === 0 && same0.rederive.length === 0, JSON.stringify(same0));
+const nobase = againstBase(handed, 'no-such-rev');
+ok('a base that cannot be read leaves a stale contract red, said', nobase.rederive.length === 0 && nobase.bad.some((x) => /base no-such-rev could not be read/.test(x)), JSON.stringify(nobase));
+const j = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), handed, '--against', 'HEAD', '--contracts', '--json'], { encoding: 'utf8' });
+let jo = null; try { jo = JSON.parse(j.stdout); } catch { /* said below */ }
+ok('the command with --against --json gives the list and the failures, and fails on a hand edit', j.status === 1 && jo && Array.isArray(jo.rederive) && jo.bad.length === 1, j.stdout + j.stderr);
+const lbl = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), good, '--against', 'HEAD', '--label', 'p'], { encoding: 'utf8' });
+ok('the command with --against passes a store the change does not move', lbl.status === 0, lbl.stdout + lbl.stderr);
+
 // the command: nothing to check is a failure, never "0 specs" and a pass
 const cli = (dir) => spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), dir], { encoding: 'utf8' });
 ok('the command passes a clean folder and says how much it read', cli(good).status === 0 && /^1 specs, 2 variants/.test(cli(good).stdout));

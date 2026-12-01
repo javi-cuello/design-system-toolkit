@@ -306,11 +306,15 @@ s_mcp() {
 # derives. A project with a repo runs the same check from tools/project-check.
 # Nothing ran it on these until 2026-10-05, when contracts were added and the
 # question "who checks Project B's 207 specs?" had no answer.
+# A contract this change's derive rewrites, and its base's derive made, is no failure: bin/land re-derives it after
+# its push (tools/shared/land.mjs rederive), said as "re-derived at land". The base is the merge base with origin/main,
+# as the offline Figma step's (offline-figma.mjs baseOf); in bin/land's integration worktree, main before the batch.
 s_specs() {
     label=$1; d="$2/snapshot/components"
     step "stored specs: $label"
-    OUT=$(node tools/snapshot/check-specs.cjs "$d" 2>&1)
-    [ $? -eq 0 ] && ok || bad "$(printf '%s' "$OUT" | tail -8)"
+    BASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null)
+    OUT=$(node tools/snapshot/check-specs.cjs "$d" ${BASE:+--against "$BASE" --label "$label"} 2>&1)
+    [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | grep 're-derived at land: '; } || bad "$(printf '%s' "$OUT" | tail -8)"
 }
 
 # The contract editor on the toolkit's own sample library (tools/contract-editor/sample/), with every check that names
