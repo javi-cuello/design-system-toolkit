@@ -60,12 +60,7 @@ export const knownOf = (tokens, specs, walkVersion, { file = null, fileOf = null
    layer by layer; where no main is found, as before. Paired by the walk's own names (layerPaths: a repeat is #2). */
 // (the main's layers as the walk reads them inside an instance: no vector's paths and no place among hidden siblings,
 // which it records only outside one, code.js walk's inInstance)
-// (each layer so filled in is kept as its main's (`FROM_MAIN`): a nested instance the enclosing component exposes reads
-// `exposed` inside an instance, which its main's walk does not record there, so the main's silence is unknown, not
-// unexposed (2026-12-01: a menu's item walked on one side read its shortcut exposed, the same item filled from its main
-// none))
-const FROM_MAIN = new WeakSet();
-const asInside = (n) => { const { paths: _p, index: _i, ...rest } = n; const out = rest.children ? { ...rest, children: rest.children.map(asInside) } : rest; FROM_MAIN.add(out); return out; };
+const asInside = (n) => { const { paths: _p, index: _i, ...rest } = n; return rest.children ? { ...rest, children: rest.children.map(asInside) } : rest; };
 // (a side walked before 0.101.0, `older`, recorded no layers for an instance whose overrides were only of props, names
 // or visibility, on any of its layers: where the other side overrides any of those, the older side's layers are unknown,
 // not its main's (whatever else the other side overrides: a field the library never touched, a prototype link, may be
@@ -303,8 +298,6 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
     const boxes = boxOnly(x.paths, x.w, x.h) && boxOnly(y.paths, y.w, y.h);
     for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
       if (IDS.has(k) || (known && !known.has(k) && x[k] === undefined) || (boxes && (k === 'outline' || k === 'paths'))) continue;
-      // (a nested instance's exposure where one side is its main's copy, which records none: unknown there, asInside)
-      if (k === 'exposed' && [x, y].some((n) => n[k] === undefined && FROM_MAIN.has(n))) continue;
       if (k === 'bindings') {
         const bx = x.bindings || {}, by = y.bindings || {};
         for (const b of new Set([...Object.keys(bx), ...Object.keys(by)])) if (!(known && !known.has(`bindings.${b}`) && bx[b] === undefined) && !same(bx[b], by[b], tolerance)) row(`${at}.bindings.${b}`, bx[b], by[b]);
