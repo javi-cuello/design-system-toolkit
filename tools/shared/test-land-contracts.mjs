@@ -107,11 +107,12 @@ exit $FAIL
   assert.match(step, /stored specs: px\s+ok/, step);
   assert.match(step, /stored specs: pm\s+ok/, `the moved store is a step of its own: ${step}`);
   // and a moved store gone red is red at the check (round 3: it landed green, the step list reading <home>/snapshot)
-  fs.writeFileSync(path.join(moved.comps, 'button', 'contract.json'), '{"hand":"edit"}\n');
+  const pmRepo = path.join(tmp, 'projects', 'pm'); // (the scratch root's, as project() made it)
+  fs.writeFileSync(path.join(pmRepo, moved.rel), '{"hand":"edit"}\n');
   let red = ''; try { execFileSync(path.join(main, 'bin', 'check'), [], { encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_HELD: '1' } }); } catch (e) { red = String(e.stdout); }
   assert.match(red, /stored specs: pm\s+FAIL/, red);
   assert.match(step, /^green$/m, step);
-  git(moved.repo, 'checkout', '--', moved.rel);
+  git(pmRepo, 'checkout', '--', moved.rel);
   // a project whose layout cannot be read is a red step of its own, and one with no store yet a skip inside its step,
   // said once (round 4: both dropped out of the step list, said only on stderr, so a malformed routing went green)
   for (const [label, doc] of [['pb', '# pb\n\n```json snapshot-routing\n{ not json\n```\n'], ['pg', '# pg\n']]) {

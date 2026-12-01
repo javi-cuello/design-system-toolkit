@@ -98,7 +98,9 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
 const TOOLKIT = path.join(__dirname, '..', '..');
 const crypto = require('crypto');
 const { execFileSync, spawnSync } = require('child_process');
-const cacheDir = () => process.env.TOOLKIT_CHECK_SPECS_CACHE || path.join(require('os').tmpdir(), 'toolkit-check-specs');
+// (its own folder under the temp folder, never the measuring lock's: steps beside each other share it safely, a base
+// tree taken out by rename and a kept reading that does not parse read again)
+const specsCache = () => process.env.TOOLKIT_CHECK_SPECS_CACHE || path.join(require('os').tmpdir(), 'toolkit-check-specs');
 const DAY = 24 * 3600 * 1000, KEPT = 6 * 3600 * 1000;
 const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 }).trim();
 const isSha = (x) => /^[0-9a-f]{40}$/.test(x || '');
@@ -121,7 +123,7 @@ function deriveInputs(top = TOOLKIT) {
 
 /* A commit's tools and standards, taken out once and kept by its sha; a day unused, removed. */
 function treeAt(repo, sha) {
-  const root = path.join(cacheDir(), 'trees'), dir = path.join(root, sha);
+  const root = path.join(specsCache(), 'trees'), dir = path.join(root, sha);
   if (fs.existsSync(path.join(dir, '.whole'))) { try { fs.utimesSync(dir, new Date(), new Date()); } catch { /* read-only */ } return dir; }
   fs.mkdirSync(root, { recursive: true });
   const tmp = fs.mkdtempSync(path.join(root, `.${sha.slice(0, 9)}-`));
@@ -190,7 +192,7 @@ function againstBase(dirs, base, { contracts = false, repo = TOOLKIT, main = 'or
   const list = [].concat(dirs).map((d) => path.resolve(d));
   const baseSha = shaOf(repo, base);
   const inputs = (() => { try { return sha1([...deriveInputs(), 'tools/snapshot/check-specs.cjs'].map((f) => f + '\0' + fs.readFileSync(path.join(TOOLKIT, f), 'utf8')).join('\0')); } catch { return null; } })();
-  const memoOf = (dir) => (baseSha && inputs ? path.join(cacheDir(), 'results', `${sha1(JSON.stringify([inputs, baseSha, (() => { try { return fs.realpathSync(dir); } catch { return dir; } })(), storePrint(dir)]))}.json`) : null);
+  const memoOf = (dir) => (baseSha && inputs ? path.join(specsCache(), 'results', `${sha1(JSON.stringify([inputs, baseSha, (() => { try { return fs.realpathSync(dir); } catch { return dir; } })(), storePrint(dir)]))}.json`) : null);
   const res = {}, wanted = {};
   for (const dir of list) {
     const memo = memoOf(dir);

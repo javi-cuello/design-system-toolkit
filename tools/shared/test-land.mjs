@@ -355,7 +355,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const hook = path.join(refusing.origin, 'hooks', 'pre-receive');
   fs.writeFileSync(hook, '#!/bin/sh\necho "refused for now" >&2\nexit 1\n', { mode: 0o755 });
   // p10's too; then another session commits beside the re-derive it left, which the next land says, never pushes
-  const stranded = project('p10'), hook10 = path.join(stranded.origin, 'hooks', 'pre-receive');
+  const stranded = project('p10'), hook10 = path.join(tmp, 'p10.git', 'hooks', 'pre-receive');
   fs.writeFileSync(hook10, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   // p11's layout cannot be read and p12 has no store yet: their note lines are bin/check's to say, never a store here
   fs.mkdirSync(path.join(projects, 'p11'), { recursive: true }); fs.writeFileSync(path.join(projects, 'p11', 'layout-bad'), '');
