@@ -1948,10 +1948,12 @@ export function wrapGlyph(id, e, variants, keys, withs) {
   for (const wk of keys) {
     // (a glyph the markup names by its component, "Icon/warning", by its last name, as the design spells a swap)
     const low = (g) => String(g).split('/').pop().toLowerCase();
-    const spelt = new Map(withs.filter((w) => w && typeof w === 'object' && typeof w[wk] === 'string').map((w) => [low(w[wk]), w[wk]]));
-    if (!drawn.every((g) => spelt.has(low(g)))) continue;
-    e.with = { [wk]: spelt.get(low(e.asset)) };
-    for (const v of variants) if (v.set && typeof v.set[`${id}.asset`] === 'string') { v.set[`${id}.with`] = { [wk]: spelt.get(low(v.set[`${id}.asset`])) }; delete v.set[`${id}.asset`]; }
+    // (a whole name first, so Icon/warning and Status/warning stay apart; a last name only where none is whole)
+    const vals = withs.filter((w) => w && typeof w === 'object' && typeof w[wk] === 'string').map((w) => w[wk]);
+    const spellOf = (g) => vals.find((x) => x.toLowerCase() === String(g).toLowerCase()) ?? vals.find((x) => low(x) === low(g));
+    if (!drawn.every((g) => spellOf(g) !== undefined)) continue;
+    e.with = { [wk]: spellOf(e.asset) };
+    for (const v of variants) if (v.set && typeof v.set[`${id}.asset`] === 'string') { v.set[`${id}.with`] = { [wk]: spellOf(v.set[`${id}.asset`]) }; delete v.set[`${id}.asset`]; }
     return true;
   }
   return false;

@@ -1069,10 +1069,15 @@ export async function fetchLevels(tab, selector) {
       if (r.cssRules) { try { walk(r.cssRules); } catch {} } } };
     for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch {} }
     if (!out.length) return null;
-    const drawn = getComputedStyle(n, '::placeholder').color, was = n.style.getPropertyValue('outline-color'), pri = n.style.getPropertyPriority('outline-color');
-    const draws = (x) => { const d = x.cssProperties.find((q) => q.name === 'color'); if (!d) return false; n.style.setProperty('outline-color', d.value, 'important'); const got = getComputedStyle(n).outlineColor; return got === drawn; };
-    const hit = out.map(draws);
-    if (was) n.style.setProperty('outline-color', was, pri); else n.style.removeProperty('outline-color');
+    // (each rule's colour resolved on a throwaway span beside the field, transitions off, so nothing on the field changes;
+    // a rule that draws it stands last and, where one does, the !important of those that do not is dropped: the
+    // colour drawn is the evidence of which one won)
+    const drawn = getComputedStyle(n, '::placeholder').color, probe = document.createElement('span');
+    probe.style.setProperty('transition', 'none', 'important'); probe.hidden = true; (n.parentNode || document.body).appendChild(probe);
+    let hit;
+    try { hit = out.map((x) => { const d = x.cssProperties.find((q) => q.name === 'color'); if (!d) return false; probe.style.setProperty('color', d.value, 'important'); return getComputedStyle(probe).color === drawn; }); }
+    finally { probe.remove(); }
+    if (hit.some(Boolean)) out.forEach((x, i) => { if (!hit[i]) x.cssProperties = x.cssProperties.map(({ important, ...q }) => q); });
     return [...out.filter((_, i) => !hit[i]), ...out.filter((_, i) => hit[i])]; })()` });
   const placeholder = ph && Array.isArray(ph.value) && ph.value.length ? [ph.value, own, ...inherited] : null;
   return { levels: [own, ...inherited], ...(after && { after: [(after.matches || []).map((m) => keep(m.rule.style)), own, ...inherited] }), ...(placeholder && { placeholder }) };

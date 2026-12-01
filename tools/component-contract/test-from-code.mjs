@@ -1168,6 +1168,10 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   // (2026-12-01 review: a self markup names a glyph by its component, "Icon/warning"; the design spells it by its last name)
   { const e = { asset: 'Icon/warning' }, vs = [{ when: { tone: 'error' }, set: { 'icon.asset': 'Icon/error' } }];
     ok('a glyph named by its component is the wrapper at its prop, matched by its last name', wrapGlyph('icon', e, vs, ['<icon>'], withsOf(design, 'icon')) && e.with['<icon>'] === 'Warning' && vs[0].set['icon.with']['<icon>'] === 'Error'); }
+  // (review: two swap values sharing a last name, Icon/warning and Status/warning, stay apart by the whole name)
+  { const d2 = { anatomy: { icon: { kind: 'instance', component: 'Wrap', with: { '<icon>': 'Icon/warning' } } }, variants: [{ when: { tone: 'x' }, set: { 'icon.with': { '<icon>': 'Status/warning' } } }] };
+    const e = { asset: 'Icon/warning' }, vs = [{ when: { tone: 'x' }, set: { 'icon.asset': 'Status/warning' } }];
+    ok('two values sharing a last name are told apart by the whole name', wrapGlyph('icon', e, vs, ['<icon>'], withsOf(d2, 'icon')) && e.with['<icon>'] === 'Icon/warning' && vs[0].set['icon.with']['<icon>'] === 'Status/warning'); }
   { const { e, vs } = read();
     ok('…the first swap prop whose values cover every glyph drawn, not merely the first', wrapGlyph('icon', e, vs, ['size', '<icon>'], withsOf(design, 'icon')) && e.with['<icon>'] === 'Warning'); }
   { const { e, vs } = read();
