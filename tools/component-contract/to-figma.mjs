@@ -692,6 +692,18 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   const kinds = (x) => JSON.stringify(Object.fromEntries(Object.entries(x.props).map(([k, q]) => [q.figma || k, q.type]).sort()));
   byPointer = () => false; restAt = () => [null, false]; comboNow = null;
   if (kinds(library) !== kinds(drawn)) add('props', kinds(library), kinds(drawn));
+  // each slot both sides have, by its settings and its preferred instances (keys sorted: Figma keeps their order, the
+  // panel does not show it): a drawing that left a preferred instance out reads the same by kind alone. A side that
+  // states no settings (or empty ones) says so as null, never skipped
+  const slotsOf = (x) => new Map(Object.entries(x.props || {}).filter(([, q]) => q.type === 'slot').map(([k, q]) => [q.figma || k, q]));
+  const ls = slotsOf(library), ds = slotsOf(drawn);
+  for (const [name, q] of ls) {
+    const d = ds.get(name);
+    if (!d) continue;
+    const settings = (s) => restKey(s), preferred = (s) => JSON.stringify([...(s.preferred || [])].sort());
+    if (settings(q.settings) !== settings(d.settings)) add(`props.${name}.settings`, settings(q.settings), settings(d.settings));
+    if (preferred(q) !== preferred(d)) add(`props.${name}.preferred`, preferred(q), preferred(d));
+  }
   if (library.component !== drawn.component) add('name', library.component, drawn.component);
   return { combinations: combos.length, ...(invalid && { invalid }), ...(cut && { cut }), rows: [...rows.values()].map(({ pointer, rests, drawnAtRest, ...r }) => (pointer && layoutUnit ? { ...r, pointer, ...(drawnAtRest ? { rest: r.drawn } : rests.size === 1 && { rest: JSON.parse([...rests][0]) }) } : r)) };
 }
@@ -980,7 +992,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (its timer cleared once it answers: a drawing makes thousands of these calls)
   // (a slot's preferred instance is imported only to learn its type, and its silence is a row that refuses nothing:
   // `preference`, worded apart from an import's `no answer` so AFTER does not refuse the drawing over it)
-  const WAITS = { import: { ms: 8000, tries: 2, said: 'no answer' }, local: { ms: 60000, tries: 1, said: 'no answer: Figma busy' }, font: { ms: 30000, tries: 1, said: 'no answer' }, preference: { ms: 8000, tries: 1, said: 'its type unknown: neither import answered, so it is left out' } };
+  const WAITS = { import: { ms: 8000, tries: 2, said: 'no answer' }, local: { ms: 60000, tries: 1, said: 'no answer: Figma busy' }, font: { ms: 30000, tries: 1, said: 'no answer' }, preference: { ms: 8000, tries: 1, said: 'its type unknown: no import gave it in 8 s (one may have failed, the other not answered), so it is left out' } };
   let busy = null;
   const busyError = () => Object.assign(new Error(`Figma busy: refused at ${busy.at}`), { busy: busy.row });
   const answer = async (what, f, kind = 'import') => {
@@ -2180,7 +2192,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // 66 s, and its `no answer` refused the whole drawing, so the component was never drawn again)
     const preferred = [];
     for (const k of sl.preferred) {
-      const got = await tried(`${sl.figma}'s preferred instance ${k}`, () => either(k).then((n) => n.type), 'preference');
+      // (a key a part imported is taken from its answer; one answered here is kept for the next slot. A silence is not
+      // kept: a preference's silence refuses nothing, which a part's must)
+      const n = mains.has(k) ? await mains.get(k) : await tried(`${sl.figma}'s preferred instance ${k}`, () => either(k), 'preference');
+      if (n && !mains.has(k)) mains.set(k, Promise.resolve(n));
+      const got = n && n.type;
       if (got) preferred.push({ type: got, key: k });
     }
     const edit = { ...(sl.settings ? { slotSettings: sl.settings } : {}), ...(sl.description ? { description: sl.description } : {}), ...(preferred.length ? { preferredValues: preferred } : {}) };

@@ -87,6 +87,7 @@ export const FIELDS = [
   // set level
   { spec: 'props', contract: 'props.type/default/figmaValues', rest: 'componentPropertyDefinitions', how: 'value' },
   { spec: 'defaultVariant', rest: 'componentPropertyDefinitions[VARIANT].defaultValue', how: 'value' },
+  { spec: 'slots.settings, slots.preferred', contract: 'props.settings/preferred (slot)', rest: 'componentPropertyDefinitions[SLOT].slotSettings, .preferredValues[].key', how: 'value' },
   { spec: 'description', rest: 'componentSets[id].description | components[id].description', how: 'value' },
   { spec: 'set', rest: 'size', how: 'value' },
   { spec: 'links', rest: 'componentPropertyReferences (every layer, hidden ones included)', how: 'value' },
@@ -133,7 +134,6 @@ export const NOT_CHECKABLE = [
   { reason: "the walk's own", field: 'flipped-boolean trees (`<variant>, Prop=value`)', why: 'the walk detaches an instance with the boolean flipped; Figma stores no such node' },
   { reason: 'not in the response', field: 'instanceOf page prefix', why: 'a remote component\'s page is not in the nodes response; the set and variant names are held' },
   { reason: 'not in the response', field: 'textStyle of mixed text', why: 'REST gives per-range overrides as type styles, not style ids' },
-  { reason: 'not in the response', field: 'slots (settings, preferred)', why: 'the plugin\'s slot runtime keys are not in componentPropertyDefinitions' },
   { reason: 'inference', field: 'contract whileEmpty, canvas, when, shows', why: 'inferences across variants (and flipped trees), not a field Figma stores' },
   { reason: 'named otherwise', field: 'overridden style ids (fillStyleId, strokeStyleId…)', why: 'REST names them inherit…StyleId and leaves some out where the plugin API lists them; the other overridden fields are held' },
   { reason: 'not in the response', field: 'smoothing of an instance, radius of an ellipse', why: 'REST leaves them out where the plugin API reads an instance\'s through to its component and gives an ellipse one; held where REST states them' },
@@ -469,6 +469,8 @@ const visible = (n) => ({ name: n.name, $n: n, children: (n.children || []).filt
  * not state, a text of mixed styles, a swap REST does not name). A skipped field is never a checked one, so a
  * component with nothing checked is "not checked", never a match.
  */
+/* A slot's settings as both sides hold them: none, or none stated, is null (a walk before settings were read keeps none) */
+const slotSettings = (x) => (x && Object.keys(x).length ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : null);
 function tally(component, against) {
   const t = { rows: [], checked: 0, skipped: {} };
   t.check = (variant, p, field, figma, ours, eq = same) => { t.checked++; if (!eq(figma, ours)) t.rows.push({ component, variant, path: p, figma, ours, kind: `${against}:${field}`, against }); };
@@ -488,6 +490,14 @@ export function compareSpec(component, setNode, spec, ctx) {
   const defs = setNode.componentPropertyDefinitions || {};
   const props = Object.fromEntries(Object.entries(defs).map(([k, d]) => [bare(k), d.type === 'VARIANT' ? d.variantOptions : d.type]));
   for (const k of new Set([...Object.keys(props), ...Object.keys(spec.props || {})])) t.check(null, `props.${k}`, 'props', props[k], (spec.props || {})[k]);
+  // each slot's settings and preferred instances (REST states both on its SLOT definition; once said not to): a slot
+  // the walk did not record says so as missing, never skipped
+  for (const [k, d] of Object.entries(defs).filter(([, d]) => d.type === 'SLOT')) {
+    const w = (spec.slots || {})[bare(k)];
+    if (!w) { t.differ(null, `slots.${bare(k)}`, 'slots', 'drawn', 'missing'); continue; }
+    t.check(null, `slots.${bare(k)}.settings`, 'slots.settings', slotSettings(d.slotSettings), slotSettings(w.settings));
+    t.check(null, `slots.${bare(k)}.preferred`, 'slots.preferred', (d.preferredValues || []).map((x) => x.key), w.preferred || []);
+  }
   if (isSet) {
     const want = Object.fromEntries(Object.entries(defs).filter(([, d]) => d.type === 'VARIANT').map(([k, d]) => [bare(k), d.defaultValue]));
     t.check(null, 'defaultVariant', 'defaultVariant', want, valuesOf(spec.defaultVariant || ''));
@@ -847,6 +857,10 @@ export function compareContract(component, setNode, contract, ctx) {
       const def = axisBool ? /^true$/i.test(d.defaultValue) : p.values && p.figmaValues ? p.values[p.figmaValues.indexOf(d.defaultValue)] : d.defaultValue;
       t.check(null, `props.${id}.default`, 'props.default', def, p.default);
     } else if (d.type === 'BOOLEAN') t.check(null, `props.${id}.default`, 'props.default', d.defaultValue, p.default);
+    else if (d.type === 'SLOT' && p.type === 'slot') {
+      t.check(null, `props.${id}.settings`, 'props.settings', slotSettings(d.slotSettings), slotSettings(p.settings));
+      t.check(null, `props.${id}.preferred`, 'props.preferred', (d.preferredValues || []).map((x) => x.key), p.preferred || []);
+    }
   }
   const paired = new Set(Object.values(idOfProp));
   for (const [id, p] of Object.entries(cprops)) if (!paired.has(id)) t.differ(null, `props.${id}`, 'props', 'missing', p.type);

@@ -217,6 +217,13 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   const cp = compareContract('chip', setNode, contract(), ctx);
   assert.deepEqual(cp.rows, [], 'a contract that says what Figma says has no row');
   assert.ok(cp.checked > 10, 'and its fields were checked, each counted');
+  // 2026-12-01: REST states a slot's settings and preferred instances on its SLOT definition, once listed as not checkable
+  { const slotSet = { ...setNode, componentPropertyDefinitions: { ...setNode.componentPropertyDefinitions, 'Items#3:1': { type: 'SLOT', slotSettings: { minChildren: 1, maxChildren: null }, preferredValues: [{ type: 'COMPONENT_SET', key: 'k1' }, { type: 'COMPONENT', key: 'k2' }] } } };
+    const s = storedFull(); s.props = { ...s.props, Items: 'SLOT' }; s.slots = { Items: { settings: { maxChildren: null, minChildren: 1 }, preferred: ['k1'] } };
+    assert.deepEqual(compareSpec('chip', slotSet, s, ctx).rows.map((r) => [r.path, r.figma, r.ours]), [['slots.Items.preferred', ['k1', 'k2'], ['k1']]], 'a preferred instance the walk lacks is a row; settings in another key order none');
+    const c = contract(); c.props.items = { type: 'slot', figma: 'Items', settings: { minChildren: 1, maxChildren: null }, preferred: ['k1', 'k2'] };
+    assert.deepEqual(compareContract('chip', slotSet, c, ctx).rows, [], 'a contract slot that says what Figma says has no row');
+    delete s.slots; assert.ok(compareSpec('chip', slotSet, s, ctx).rows.some((r) => r.path === 'slots.Items' && r.ours === 'missing'), 'a slot the walk did not record is said missing, never skipped'); }
   // two properties of one name (Title the boolean, Title the words) are two props, each paired by its type and key:
   // no false type row, and a twin Figma lacks is said missing
   { const twinSet = { ...setNode, componentPropertyDefinitions: { ...setNode.componentPropertyDefinitions, 'Title#2:1': { type: 'BOOLEAN', defaultValue: true }, 'Title#2:2': { type: 'TEXT', defaultValue: 'T' } } };

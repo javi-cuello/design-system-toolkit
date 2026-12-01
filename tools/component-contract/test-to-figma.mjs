@@ -322,6 +322,13 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     // 2026-11-26: whether a nested instance is exposed is the Figma component's API, which no drawing or reading holds
     const sw = (x) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, sw: { kind: 'instance', parent: 'root', component: 'Switch', ...x } }, variants: [] });
     ok('an exposed nested instance is never a row against a side that does not say it', roundTrip(sw({ exposed: true }), sw({})).rows.length === 0 && roundTrip(sw({ exposed: true }), sw({}), { layoutUnit: true }).rows.length === 0);
+    // 2026-12-01, review: a drawing that left a slot's preferred instance out read the same, slots compared by kind alone
+    const slotted = (preferred, settings = { minChildren: 1 }) => ({ contract: 1, component: 'P', props: { items: { type: 'slot', figma: 'Items', settings, preferred } }, anatomy: { root: { kind: 'container' } }, variants: [] });
+    const slotRows = (a, b) => roundTrip(a, b).rows.filter((r) => r.at.startsWith('props.Items.'));
+    ok('a slot\'s preferred instances and settings are compared: one left out is a row, their order and a key order in the settings none',
+      JSON.stringify(slotRows(slotted(['k1', 'k2']), slotted(['k2'])).map((r) => [r.at, r.library, r.drawn])) === '[["props.Items.preferred","[\\"k1\\",\\"k2\\"]","[\\"k2\\"]"]]'
+      && !slotRows(slotted(['k1', 'k2']), slotted(['k2', 'k1'])).length && !slotRows(slotted([], { a: 1, b: 2 }), slotted([], { b: 2, a: 1 })).length
+      && JSON.stringify(slotRows(slotted([]), slotted([], null)).map((r) => [r.at, r.drawn])) === '[["props.Items.settings","null"]]', JSON.stringify(slotRows(slotted(['k1', 'k2']), slotted(['k2']))));
     const corner = (r) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', radius: r } }, variants: [] });
     const k = (a, b, o = { layoutUnit: true }) => roundTrip(corner(a), corner(b), o).rows.length;
     ok('any number a browser read to two decimals is the same within half its last digit (a corner stored 7.800317, read 7.8); one a hundredth off is not, nor between Figma\'s own',
@@ -2481,7 +2488,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const prefs = owner && Object.values(owner.componentPropertyDefinitions).find((d) => d.type === 'SLOT').preferredValues;
     ok('a slot\'s preferred instance whose import never answers is left out and said as a row that refuses nothing; the others are set with the type their import gave',
       !r.error && JSON.stringify(prefs) === '[{"type":"COMPONENT_SET","key":"k-set"},{"type":"COMPONENT","key":"k-comp"}]'
-      && (r.missing || []).includes("Items's preferred instance k-silent (its type unknown: neither import answered, so it is left out)") && !unansweredOf(r.missing || []).length, JSON.stringify([r.error, prefs, r.missing])); }
+      && (r.missing || []).includes("Items's preferred instance k-silent (its type unknown: no import gave it in 8 s (one may have failed, the other not answered), so it is left out)") && !unansweredOf(r.missing || []).length, JSON.stringify([r.error, prefs, r.missing])); }
   // (2026-12-01, review: of two styles of one name, the first's font was lent to the one storeKeys imports, the last)
   { const two = { textStyles: [{ name: 'A', key: 'ka', family: 'Glyphic Sans', weight: 'SemiBold' }, { name: 'A', key: 'ka2', family: 'Glyphic Serif', weight: 'Bold' }, { name: 'B', key: 'kb', family: 'X', weight: 'Bold' }, { name: 'B', key: 'kb2', family: 'X', weight: 'Bold' }, { name: 'C', key: 'kc', weight: 'Bold' }] };
     const chosen = storeKeys({ styles: ['A'], vars: [], fillStyles: [], icons: [], components: [], swaps: [] }, two, '/nonexistent', null, () => []).styles;
