@@ -1363,8 +1363,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // (by the key the library's walk found it by, where it found one (e.withKeys): two components of a library can
         // share a last name, and the first by name was another's; by name only where no key is recorded)
         const byKey = (e.withKeys || {})[k];
-        if (!byKey && e.swapUnkeyed) missing.add(`${k}=${v} (no key for it: ${e.swapUnkeyed}; drawn by its name)`);
         if (byKey ? !!cur && (cur.key === byKey || (!!cur.parent && cur.parent.type === 'COMPONENT_SET' && cur.parent.key === byKey)) : is(curName)) continue;
+        if (!byKey && e.swapUnkeyed) missing.add(`${e.component} ${k}=${v} (no key for it: ${e.swapUnkeyed}; drawn by its name)`);
         const cname = byKey ? String(v) : Object.keys(K.variants || {}).find(is);
         if (!cname) { missing.add(`${k}=${v} (not found in the library)`); continue; }
         const first = byKey || Object.values(K.variants[cname])[0];

@@ -2298,7 +2298,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       && byName.to === 'k1' && !byName.asked.includes('k2') && other.to === 'k1' && byKey.apart, JSON.stringify([byKey, byName, other]));
     const unkeyed = await swapped({ swapKeys: { btn: { $unkeyed: "its main's name, Button, is two folders'" } } });
     ok('a swap derive could key no main for, its name two folders\', is drawn by name and says why',
-      unkeyed.to === 'k1' && unkeyed.r.missing.some((x) => x === "Icon=settings (no key for it: its main's name, Button, is two folders'; drawn by its name)"), JSON.stringify(unkeyed.r.missing));
+      unkeyed.to === 'k1' && unkeyed.r.missing.some((x) => /^\S.* Icon=settings \(no key for it: its main's name, Button, is two folders'; drawn by its name\)$/.test(x)), JSON.stringify(unkeyed.r.missing));
     ok('the keys of the swaps ride on their parts, never in the keys the drawing is handed', /"withKeys":\{"Icon":"k2"\}/.test(pluginCode(bar, { swapKeys: { btn: { Icon: { settings: 'k2' } } } })) && !/"swapKeys"/.test(pluginCode(bar, { swapKeys: { btn: { Icon: { settings: 'k2' } } } }))); }
   // (2026-12-01, review: of two styles of one name, the first's font was lent to the one storeKeys imports, the last)
   { const two = { textStyles: [{ name: 'A', key: 'ka', family: 'Glyphic Sans', weight: 'SemiBold' }, { name: 'A', key: 'ka2', family: 'Glyphic Serif', weight: 'Bold' }, { name: 'B', key: 'kb', family: 'X', weight: 'Bold' }, { name: 'B', key: 'kb2', family: 'X', weight: 'Bold' }, { name: 'C', key: 'kc', weight: 'Bold' }] };
