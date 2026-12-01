@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { projectFaces, facesMissing, fontNames, serveSite } from './site.mjs';
+import { projectFaces, facesOf, facesMissing, fontNames, serveSite } from './site.mjs';
 import { face, wrap, collection } from './fixtures/face.mjs';
 import { findChrome, launch, pool, navigate, call, waitFor } from '../shared/cdp.mjs';
 
@@ -32,7 +32,7 @@ fs.writeFileSync(path.join(dir, 'type', 'broken.woff2'), 'not a font');
 fs.writeFileSync(path.join(dir, 'type', 'pair.ttc'), collection(face('Synthetic Pair'), face('Synthetic Second', { weight: 700 })));
 fs.writeFileSync(path.join(dir, 'public', 'f', 'wide.ttf'), face('Synthetic Wide', { advance: 1000 }));
 fs.writeFileSync(path.join(base, 'outside.ttf'), face('Synthetic Wide'));
-const at = { root: dir };
+const at = { root: dir, served: path.join(dir, 'site.css') };
 
 // the project's @font-face rules, their files served under fonts/ by content; nothing else of a sheet is taken, and a
 // Sass line comment is no rule
@@ -55,6 +55,29 @@ ok('an absolute path is refused where the project states no public folder, and r
   /no paths\.public/.test(refused('@font-face { font-family: A; src: url(/f/wide.ttf); }', 'abs.css'))
   && Object.keys(projectFaces([path.join(dir, 'abs.css')], { root: dir, publicDir: path.join(dir, 'public') }).files).length === 1);
 ok('a sheet with no rule of its own that imports another is refused: the import is not followed', /imports another sheet/.test(refused('@use "faces";\n.x { color: red }', 'i.scss')));
+
+// a Sass sheet's url() resolves against the stylesheet it is compiled into, never against the partial: a project whose
+// partial sits in src/base and whose served sheet is public/css/main.css names ../fonts/, which is public/fonts/
+{
+  const P = path.join(base, 'served'), w = (f, s) => { fs.mkdirSync(path.dirname(path.join(P, f)), { recursive: true }); fs.writeFileSync(path.join(P, f), s); };
+  w('public/fonts/wide.ttf', face('Synthetic Wide', { advance: 1000 }));
+  w('src/base/_fonts.scss', '@font-face { font-family: "Synthetic Wide"; src: url("../fonts/wide.ttf") format("truetype"); }');
+  w('src/base/_fonts.sass', '// a comment\n@font-face\n  font-family: "Synthetic Wide"\n  src: url("../fonts/wide.ttf") format("truetype")\n\n.x\n  color: red\n');
+  const where = (config, sheets = ['src/base/_fonts.scss']) => { w('snapshot.config.json', JSON.stringify({ toolkit: '~', project: 'p', ...config })); return { repo: P, projectDir: path.join(P, 'home'), paths: { stylesheets: sheets.map((s) => path.join(P, s)) } }; };
+  const files = (wh) => Object.keys(facesOf(wh).files).length;
+  ok('a Sass partial\'s url() is read from beside the compiled stylesheet the project states (styles.compiled), not from beside the partial',
+    files(where({ styles: { compiled: 'public/css/main.css' } })) === 1, throws(() => facesOf(where({ styles: { compiled: 'public/css/main.css' } }))));
+  ok('an indented-syntax partial\'s @font-face is read too, never passed over in silence',
+    files(where({ styles: { compiled: 'public/css/main.css' } }, ['src/base/_fonts.sass'])) === 1, throws(() => facesOf(where({ styles: { compiled: 'public/css/main.css' } }, ['src/base/_fonts.sass']))));
+  w('package.json', JSON.stringify({ scripts: { css: 'sass --no-source-map --style=compressed src/index.scss public/css/main.css' } }));
+  ok('with no compiled stylesheet stated, the entry\'s output in the project\'s own build script is the served sheet',
+    files(where({})) === 1, throws(() => facesOf(where({}))));
+  w('package.json', JSON.stringify({ scripts: { a: 'sass src/a.scss public/css/a.css', b: 'sass src/b.scss:public/b.css' } }));
+  ok('two build outputs in different folders are refused, never one guessed', /more than one|states no/.test(throws(() => facesOf(where({})))));
+  fs.rmSync(path.join(P, 'package.json'));
+  ok('a Sass sheet\'s relative url() with no served stylesheet stated anywhere is refused, by what to state', /styles\.compiled/.test(throws(() => facesOf(where({})))));
+  ok('a plain CSS sheet is served as itself: its url() reads from beside it', (w('public/css/faces.css', '@font-face { font-family: A; src: url(../fonts/wide.ttf); }'), files(where({}, ['public/css/faces.css'])) === 1));
+}
 
 // the names a font file gives itself, as Chrome reports the face that drew: from TrueType, WOFF and WOFF2 alike
 {
