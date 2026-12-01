@@ -1643,5 +1643,45 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const both = expand(c, { a: true, b: true });
   ok('combination entries stack: the more specific one\'s field wins, a less specific one\'s other fields stay, a removal applies',
     expand(c, { a: true }).x.width === 2 && both.root.radius === 4 && !both.x && expand({ ...c, variants: c.variants.slice(0, 2) }, { a: true, b: true }).x.width === 3, JSON.stringify(both));
+  // the residue of a variant's own tree, and of each tree flipping one boolean, each its own entry, named by the
+  // variant's props and the boolean that tree flips: the variant Figma draws with every boolean as it likes, which no
+  // tree draws, takes them all. Four axes, two booleans on by default; the four together round the root
+  const box = (name, extra = {}) => ({ name, type: 'FRAME', w: 10, h: 10, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [], ...extra });
+  const all4 = (n) => /^X=B, Y=D, Z=F, W=H/.test(n);
+  const four = ({ flipsAt = ['A', 'B'], tweak = () => {} } = {}) => {
+    const s = { name: 'Four', id: '9:40', props: { X: ['A', 'B'], Y: ['C', 'D'], Z: ['E', 'F'], W: ['G', 'H'], 'Show a': 'BOOLEAN', 'Show b': 'BOOLEAN' },
+      links: { 'Show a': { kind: 'visible', layers: [['A']] }, 'Show b': { kind: 'visible', layers: [['B']] } }, variants: [] };
+    const cell = (x, y, z, w, flip = '') => ({ name: `X=${x}, Y=${y}, Z=${z}, W=${w}${flip}`, type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/MIN',
+      radius: x === 'B' && y === 'D' && z === 'F' && w === 'H' ? 8 : 0, children: [!/Show a/.test(flip) && box('A'), !/Show b/.test(flip) && box('B')].filter(Boolean) });
+    for (const x of ['A', 'B']) for (const y of ['C', 'D']) for (const z of ['E', 'F']) for (const w of ['G', 'H']) s.variants.push(cell(x, y, z, w));
+    for (const at of flipsAt) { const c4 = at === 'A' ? ['A', 'C', 'E', 'G'] : ['B', 'D', 'F', 'H']; s.variants.push(cell(...c4, ', Show a=False'), cell(...c4, ', Show b=False')); }
+    for (const v of s.variants) tweak(v);
+    return s; };
+  const at = { x: 'b', y: 'd', z: 'f', w: 'h' }, c4 = derive(four());
+  ok('a variant\'s residue holds whatever the booleans no tree of it flips are: with both off, which no tree draws, the four\'s radius stands',
+    expand(c4, { ...at, showA: false, showB: false }).root.radius === 8 && !expand(c4, { ...at, showA: false, showB: false }).a && !selfCheck(four()).length, JSON.stringify(c4.variants.filter((v) => v.combination)));
+  // two booleans off by default, each tree turning one on and drawing its layer its own way at the four: with both on,
+  // which no tree draws, each layer as its own tree draws it
+  const offs = () => { const s = four({ flipsAt: [] }); s.variants = s.variants.map((v) => ({ ...v, children: [] }));
+    const tree = (x, y, z, w, flip) => ({ name: `X=${x}, Y=${y}, Z=${z}, W=${w}${flip}`, type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/MIN', radius: x === 'B' ? 8 : 0,
+      children: [/Show a/.test(flip) && box('A', { radius: x === 'B' ? 4 : 0 }), /Show b/.test(flip) && box('B', { radius: x === 'B' ? 6 : 0 })].filter(Boolean) });
+    for (const c4 of [['A', 'C', 'E', 'G'], ['B', 'D', 'F', 'H']]) s.variants.push(tree(...c4, ', Show a=True'), tree(...c4, ', Show b=True'));
+    return s; };
+  const co = derive(offs()), on2 = expand(co, { ...at, showA: true, showB: true });
+  ok('two booleans off by default: with both on, which no tree draws, each one\'s layer as its own tree draws it',
+    co.props.showA.default === false && on2.showAA && on2.showAA.radius === 4 && on2.showBB && on2.showBB.radius === 6 && on2.root.radius === 8 && !selfCheck(offs()).length,
+    JSON.stringify([co.variants.filter((v) => v.combination), on2]));
+  // what is left that puts back a layer a boolean shows is pinned to that boolean's value: Show a flipped at the base
+  // alone, A drawn at the four but at no layer of fewer props there; with Show a off A stays hidden, the radius stands
+  const back = () => { const s = four({ flipsAt: ['A'] }); for (const v of s.variants) if (/^X=B/.test(v.name) && !all4(v.name)) v.children = v.children.filter((c) => c.name !== 'A'); return s; };
+  const cb = derive(back()), offA = expand(cb, { ...at, showA: false });
+  ok('a layer a boolean shows that what is left adds is pinned to that boolean: with it off the layer stays hidden, the rest of what is left holds',
+    !offA.a && offA.root.radius === 8 && !!expand(cb, at).a && cb.variants.some((v) => v.combination && v.when.showA === true && (v.add || {}).a) && !selfCheck(back()).length, JSON.stringify(cb.variants.filter((v) => v.combination)));
+  // a field a boolean's own entries set on another layer is pinned too: Show a hides A and moves B up (b.order), and
+  // the four together put C between A and B, B's order again; with Show a off, B's order is Show a's
+  const order = () => four({ flipsAt: ['A'], tweak: (v) => { if (all4(v.name) && !/Show/.test(v.name)) v.children = [v.children[0], box('C'), v.children[1]]; } });
+  const cr = derive(order()), offO = expand(cr, { ...at, showA: false });
+  ok('a field a boolean\'s own entries set on another layer is pinned to it: with it off that layer stays as the boolean puts it',
+    offO.b.order === 0 && expand(cr, at).b.order === 2 && cr.variants.some((v) => v.combination && v.when.showA === true && (v.set || {})['b.order'] === 2) && !selfCheck(order()).length, JSON.stringify([cr.variants.filter((v) => v.combination), offO.b]));
 }
 console.log(`${n}/${n} passed`);

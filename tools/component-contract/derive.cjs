@@ -1645,10 +1645,38 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
       if (!empty(d)) contract.variants.push({ when, ...d });
     }
   }
-  for (const r of rows.slice(1)) {
+  // what is left per combination, as entries that stack (expand applies every one that holds, the more specific last):
+  // each said at the variant's props and the booleans its own tree flips, so the variant Figma draws with its booleans
+  // as it likes (all on, to show every layer, which no walked tree, each flipping one, records) takes what each tree
+  // leaves; a variant's own tree first, then each flip's on top of it. A boolean no tree of the row flips is left out,
+  // but where what is left touches it, that much is pinned to its value there, in an entry of its own: an add of a layer
+  // it shows (or one under it) would show it with the boolean off; a field its own entries set on another layer, or a
+  // layer they add or remove, would undo what it does at its other value. A field on its own layers ties nothing: where
+  // it hides them there is nothing to set
+  const loose = Object.keys(props).filter((p) => props[p].type === 'boolean' && !props[p].axis);
+  const under = (id, top) => id === top || id.startsWith(top + '/');
+  const shown = (p, id) => (props[p].shows || []).some((x) => under(id, x));
+  const ownOf = (p) => contract.variants.filter((v) => !v.combination && p in v.when).flatMap((v) => [...Object.keys(v.set || {}), ...Object.keys(v.add || {}), ...(v.remove || [])]);
+  const pins = (p, own, kind, k) => (kind === 'set' ? own.includes(k) && !shown(p, k.slice(0, k.lastIndexOf('.'))) : kind === 'add' ? shown(p, k) || own.includes(k) : own.includes(k));
+  const flips = (r) => loose.filter((p) => r.when[p] !== defaults[p]);
+  for (const r of [...rows.slice(1).filter((x) => !flips(x).length), ...rows.slice(1).filter((x) => flips(x).length)]) {
     if (off(r).length <= 3) continue;
     const rest = delta(expand(contract, r.when), r.anatomy);
-    if (!empty(rest)) contract.variants.push({ when: r.when, ...rest, combination: true });
+    if (empty(rest)) continue;
+    const at = Object.fromEntries(Object.entries(r.when).filter(([p]) => !loose.includes(p) || flips(r).includes(p)));
+    const owns = new Map(loose.filter((p) => !(p in at)).map((p) => [p, ownOf(p)]));
+    const groups = new Map();
+    const put = (kind, k, v) => {
+      const pinned = [...owns].filter(([p, own]) => pins(p, own, kind, k)).map(([p]) => p);
+      const when = { ...at, ...Object.fromEntries(pinned.map((p) => [p, r.when[p]])) }, key = j(when);
+      if (!groups.has(key)) groups.set(key, { when, set: {}, add: {}, remove: [], combination: true });
+      const g = groups.get(key);
+      if (kind === 'set') g.set[k] = v; else if (kind === 'add') g.add[k] = v; else g.remove.push(k);
+    };
+    for (const [k, v] of Object.entries(rest.set)) put('set', k, v);
+    for (const [k, v] of Object.entries(rest.add)) put('add', k, v);
+    for (const k of rest.remove) put('remove', k);
+    contract.variants.push(...groups.values());
   }
   // a part placed at a point, at the combinations of several booleans no walked tree draws (each flips one), where a
   // boolean among them moves it (untakenPlaces): the variant's own point where they empty the hugging frame it is (Figma
@@ -1664,8 +1692,7 @@ function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
     const set = absolute ? { [`${k}.absolute`]: absolute, ...(now.placeUnrecorded && { [`${k}.placeUnrecorded`]: null }) } : { [`${k}.absolute`]: null, [`${k}.placeUnrecorded`]: true };
     expanded.clear();
     if (keys.length <= 3) { contract.variants.push({ when: Object.fromEntries(keys.map((p) => [p, at[p]])), set, add: {}, remove: [] }); continue; }
-    // (a combination's own entry: expand takes the first that holds, so one at this very combination takes the part's
-    // place beside what it says; every combination's names every prop a variant's `when` does, so no other holds here)
+    // (an entry at this very combination: named by every prop, the most specific there, so its place is the one drawn)
     const hit = contract.variants.find((v) => v.combination && Object.keys(v.when).length === Object.keys(at).length && Object.entries(v.when).every(([p, x]) => at[p] === x));
     if (hit) hit.set = { ...hit.set, ...set }; else contract.variants.push({ when: at, set, add: {}, remove: [], combination: true });
   }
