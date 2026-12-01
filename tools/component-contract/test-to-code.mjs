@@ -1447,6 +1447,17 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   ok('…a number on the held icon, a token override on its glyph: the icon its own 0.8, the token on the glyph, said',
     /opacity: 0\.4;/.test(own(p3.tip, '.ds-tip__info')) && !/opacity/.test(own(p3.tip, '.ds-tip__info > .ds-tip__v')) && /opacity: 0\.8;/.test(off(p3.box, '.ds-tip__info')) && /opacity: var\(--opacity-30\)/.test(off(p3.box, '.ds-tip__info > .ds-tip__v')) && STAYS.test(p3.box), p3.tip + p3.box);
 }
+{ // review round 3 (2026-12-01): the pair is read from the held component at the props the instance places it at, so an
+  // icon opacity a variant of it sets is the one multiplied, never its defaults'
+  const box = { width: 14, height: 14, absolute: { x: 1, y: 1 }, constraints: { horizontal: 'scale', vertical: 'scale' } };
+  const tip = { component: 'Tip', folder: 'tip', props: { quiet: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, info: { kind: 'instance', parent: 'root', component: 'Info', width: 16, height: 16, opacity: 0.8 }, 'info/v': { kind: 'graphic', parent: 'info', background: 'Icon/soft', opacity: 0.5, ...box } },
+    variants: [{ when: { quiet: true }, set: { 'info.opacity': 0.4 } }] };
+  const host = { component: 'Box', folder: 'box', props: { off: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tip: { kind: 'instance', parent: 'root', component: 'Tip', with: { quiet: true } }, 'tip/info': { kind: 'instance', parent: 'tip', component: 'Info', width: 16, height: 16, opacity: 0.4 }, 'tip/info/v': { kind: 'graphic', parent: 'tip/info', background: 'Icon/soft', opacity: 0.5, ...box } },
+    variants: [{ when: { off: true }, set: { 'tip/info/v.opacity': 0.3 } }] };
+  const css = toCss(host, 'box', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tip: tip, Box: host } });
+  ok('a held icon\'s glyph opacity overridden by its placer is multiplied by the icon\'s opacity at the props it is placed at, not its defaults\'',
+    /data-off[^{]*> \.ds-tip__info \{[^}]*opacity: 0\.12;/.test(css) && !/opacity: 0\.24;/.test(css), css.split('\n').filter((l) => /opacity|tip__info/.test(l)).join('\n'));
+}
 { // another library's instance drawn open keeps its fixed size along its parent's flow, as Figma's fixed size does: it holds
   // only placed layers, so CSS's automatic minimum is 0 and it would shrink (a tile's radio icon drawn 4 wide, 2026-11-27)
   const d = (e) => new Map(declarations(e, { root: false, holds: true, row: true }, { token: (t) => t }).decls.map(([p, v]) => [p, v]));

@@ -59,12 +59,10 @@ export const UNBLENDED = 'normal';
 export const sameAsRead = (a, b) => typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 0.005 + 1e-9;
 
 /* A colour written as itself (no variable): css.mjs writes it so, and the editor's preview draws it so. */
-/* A colour written as a literal, never a token's name: hex, a colour function (rgb, hsl, hwb, lab, lch, oklab, oklch,
-   color()), or a named colour as CSS spells it, lowercase (CSS Color 4 §6.1's 148 names, and transparent). A capitalised
-   word is taken for a token's name, as Figma variables are named (Red), so the limit: `Red` written as a literal reads as a
-   token. */
-const NAMED_COLOURS = new Set('aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen transparent'.split(' '));
-export const rawColour = (f) => typeof f === 'string' && (/^(#|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\()/.test(f) || NAMED_COLOURS.has(f));
+/* A colour written as a literal, never a token's name: hex or a colour function (rgb, hsl, hwb, lab, lch, oklab, oklch,
+   color()). A bare word is always a token's name: a variable may be called white or tan, and a contract's literal is
+   written as hex, so CSS's named colours are not read as literals (review round 3). */
+export const rawColour = (f) => typeof f === 'string' && /^(#|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\()/.test(f);
 
 /* Alignment, one row per word: the contract's, Figma's (primaryAxisAlignItems, counterAxisAlignItems), CSS's
    (justify-content, align-items). Figma has no stretch alignment: the contract's stretch is drawn at MIN, said lossy.

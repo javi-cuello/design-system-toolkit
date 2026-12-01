@@ -238,6 +238,12 @@ ok('a value that is currentColor is followed to the color the element takes, its
 ok('an ancestor\'s color is followed from that ancestor, past a var the element redefines; unset and revert pass up as inherit',
   varChain([[D('background-color', 'currentColor'), D('--icon', 'var(--wrong)')], [D('color', 'var(--icon)'), D('--icon', 'var(--right)')]], 'background-color').join() === '--icon,--right'
   && ['unset', 'revert', 'revert-layer'].every((k) => varChain([[D('background-color', 'currentColor'), D('color', k)], [D('color', 'var(--up)')]], 'background-color').join() === '--up'));
+// (review round 3: a custom property holding currentColor names the color of the element that uses it, not of the one
+// that set it; in a color value, currentColor is the parent's color)
+ok('a custom property holding currentColor is followed from the element that uses it; in a color value, from its parent',
+  varChain([[D('fill', 'var(--glyph)'), D('color', 'var(--mine)')], [D('--glyph', 'currentColor'), D('color', 'var(--setter)')]], 'fill').join() === '--glyph,--mine'
+  && varChain([[D('color', 'currentColor')], [D('color', 'var(--up)')]], 'color').join() === '--up'
+  && varChain([[D('fill', 'currentColor'), D('color', 'var(--x)')], [D('--x', 'currentColor'), D('color', 'var(--up)')]], 'fill').join() === '--x,--up');
 ok('a value given (one side of a shorthand) is followed as a property\'s is: through the vars it names, a set one\'s fallback never listed',
   varChain([[D('--btn-pad-y', 'var(--space-2)')], [D('--space-2', '8px')]], null, { value: 'var(--btn-pad-y)' }).join() === '--btn-pad-y,--space-2'
   && varChain([[D('--pad', '8px')]], null, { value: 'var(--pad, var(--space-4))' }).join() === '--pad'

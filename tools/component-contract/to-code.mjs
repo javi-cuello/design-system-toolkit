@@ -1291,7 +1291,9 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // overridden here is the icon's color, never the glyph's, so an icon a project renders as its own drawing takes it)
       // (and its opacity, times the icon's, on the icon, as the held component's own sheet says it (below); an opacity
       // overridden on the icon itself is said times its glyph's: the icon's element carries both)
-      const OA = mains.library && openForeign(m, mains.library).anatomy, mk = OA && placedOf(a, host, placedAs(a, host, m, mains).M)[rel];
+      // (the held component opened and drawn at the props the instance places it at, so an icon's or glyph's opacity a
+      // variant of it sets is the one paired, never its defaults': review round 3)
+      const OA = mains.library && atProps(openForeign(m, mains.library), a[host].with), mk = OA && placedOf(a, host, placedAs(a, host, m, mains).M)[rel];
       const og = !!OA && openGlyph(OA, mk), gk = OA && !og && OA[mk] && OA[mk].foreign === true && Object.keys(OA).find((k) => OA[k] && OA[k].parent === mk && openGlyph(OA, k));
       // (the pair, icon and glyph, settled once both are met, after this loop: glyphPairs)
       if (og) glyphPairs.set(e.parent, { glyph: id, icon: OA[OA[mk].parent], own: OA[mk] });

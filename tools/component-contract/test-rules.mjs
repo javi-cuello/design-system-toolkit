@@ -206,8 +206,9 @@ ok('a number read to two decimals is the same within half the last digit, at the
     back.type === 'GRADIENT_RADIAL' && JSON.stringify(radialOf(back.transform)) === JSON.stringify({ x: 30, y: 70.25, rx: 37.5, ry: 20 })
     && JSON.stringify(radialOf(mid.transform)) === JSON.stringify({ x: 50, y: 50, rx: 50, ry: 50 }) && mid.stops[1].color === 'rgba(0, 0, 255, 0.5)', JSON.stringify([back, mid])); }
 // a literal colour in any of CSS's forms is a literal, never a token's name (review round 2, 2026-12-01): hex, the rgb and
-// hsl functions, hwb, lab, lch, oklab, oklch, color(), and a named colour as CSS spells it; a token's path never
-ok('a literal colour is recognised in every CSS form; a token name is not',
-  ['#f00', 'rgb(1 2 3)', 'rgba(1, 2, 3, 0.5)', 'hsl(0 100% 50%)', 'hwb(0 0% 0%)', 'lab(50% 40 59)', 'lch(52% 72 50)', 'oklab(0.6 0.2 0.1)', 'oklch(0.63 0.26 29)', 'color(display-p3 1 0 0)', 'red', 'rebeccapurple', 'transparent'].every(rawColour)
-  && !['Icon/strong', 'Colour/Icon/Neutral/inverse', 'brand', 'Red', ''].some(rawColour));
+// hsl functions, hwb, lab, lch, oklab, oklch, color(); a token's path never, nor a bare word, which a token may be called
+// (review round 3: a variable named white or tan is a token, not CSS's named colour)
+ok('a literal colour is recognised in every CSS form; a token name is not, a lowercase one like white or tan included',
+  ['#f00', 'rgb(1 2 3)', 'rgba(1, 2, 3, 0.5)', 'hsl(0 100% 50%)', 'hwb(0 0% 0%)', 'lab(50% 40 59)', 'lch(52% 72 50)', 'oklab(0.6 0.2 0.1)', 'oklch(0.63 0.26 29)', 'color(display-p3 1 0 0)'].every(rawColour)
+  && !['Icon/strong', 'Colour/Icon/Neutral/inverse', 'brand', 'Red', 'white', 'tan', ''].some(rawColour));
 console.log(`${n}/${n} passed`);
