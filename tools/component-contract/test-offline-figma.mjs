@@ -330,7 +330,9 @@ try {
 // bin/check's step prints every skip, a green's and a skip's alike: each library and component the check could not judge
 {
   const src = fs.readFileSync(path.join(HERE, '..', '..', 'bin', 'check'), 'utf8');
-  const step = src.slice(src.indexOf('s_offline_figma() {'), src.indexOf('}', src.indexOf('s_offline_figma() {')));
+  // (the function whole, to its closing line: a `${CI:-}` inside it ends at its first brace)
+  const step = src.slice(src.indexOf('s_offline_figma() {'), src.indexOf('\n}\n', src.indexOf('s_offline_figma() {')));
+  ok('in CI, where no round-trip library can be, the step is not applicable, never a skip that fails it', /\[ \$RC -eq 77 \] && \[ -n "\$\{CI:-\}" \]; then echo "not applicable in CI/.test(step), step);
   ok('bin/check prints every skipped library, not the first', /grep -E 'as at the base\|is its base\|as the change says\|\^skip:\|\^refused:'/.test(step) && /skip "\$\(printf '%s\\n' "\$OUT" \| grep '\^skip:'\)"/.test(step), step);
 }
 fs.rmSync(root, { recursive: true, force: true });
