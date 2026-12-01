@@ -626,6 +626,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     const button = { contract: 1, component: 'Button', props: { icon: { type: 'instance', figma: 'Icon' }, label: { type: 'text', figma: 'Label', default: 'settings' } }, anatomy: { root: { kind: 'container' } }, variants: [] };
     const held = (name) => (name === 'Button' ? button : null), unheld = () => null;
     const keysOf = (spec, mains = held) => { const swapKeys = new Map(), c = derive(spec, ['Button'], { swapKeys, mains }); return { swapKeys: Object.fromEntries(swapKeys), c }; };
+    const bare = keysOf(bar([icon('k2')]), (name) => (name === 'Button' ? { ...button, props: { label: button.props.label } } : null));
+    const sharedMains = Object.assign(() => null, { shared: (name) => name === 'Button' }), shared = keysOf(bar([icon('k2')]), sharedMains);
+    ok('a held main with no swap prop keys nothing; one whose name two folders share keys nothing and says why',
+      JSON.stringify(bare.swapKeys) === '{}' && JSON.stringify(shared.swapKeys) === JSON.stringify({ btn: { $unkeyed: "its main's name, Button, is two folders'" } }), JSON.stringify([bare.swapKeys, shared.swapKeys]));
+    ok('mains says which names two specs share, and those the caller dropped as two folders\'',
+      (() => { const m = mainsFrom({ Button: { name: 'Button', variants: [] }, button: { name: 'button', variants: [] }, Tag: { name: 'Tag', variants: [] } }, [], () => ({}), ['Chip']); return m.shared('Button') && m.shared('chip') && !m.shared('Tag') && m('Button') === null; })());
     const one = keysOf(bar([icon('k2')])), two = keysOf(bar([icon('k1'), icon('k2')])), none = keysOf(bar([icon('k2', 'Icons/more_vert')])), stranger = keysOf(bar([icon('k2')]), unheld);
     ok('derive finds the key of the component each swap puts in, by the instance below it of that last name, for the swaps its main types alone, for the drawing; never in the contract',
       JSON.stringify(one.swapKeys) === JSON.stringify({ btn: { Icon: { settings: 'k2' } } })

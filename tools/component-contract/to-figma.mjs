@@ -1363,6 +1363,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // (by the key the library's walk found it by, where it found one (e.withKeys): two components of a library can
         // share a last name, and the first by name was another's; by name only where no key is recorded)
         const byKey = (e.withKeys || {})[k];
+        if (!byKey && e.swapUnkeyed) missing.add(`${k}=${v} (no key for it: ${e.swapUnkeyed}; drawn by its name)`);
         if (byKey ? !!cur && (cur.key === byKey || (!!cur.parent && cur.parent.type === 'COMPONENT_SET' && cur.parent.key === byKey)) : is(curName)) continue;
         const cname = byKey ? String(v) : Object.keys(K.variants || {}).find(is);
         if (!cname) { missing.add(`${k}=${v} (not found in the library)`); continue; }
@@ -2205,7 +2206,9 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
   const keyed = (id, e) => {
     const s = swapKeys && swapKeys[id];
     if (!s || !e.with) return e;
-    const w = Object.fromEntries(Object.entries(e.with).map(([k, v]) => [k, typeof v === 'string' && s[k] ? s[k][v] : null]).filter(([, key]) => key));
+    // (and why none was found where derive says, `$unkeyed`: the swap is drawn by name, and says so)
+    if (typeof s.$unkeyed === 'string') return { ...e, swapUnkeyed: s.$unkeyed };
+    const w = Object.fromEntries(Object.entries(e.with).map(([k, v]) => [k, typeof v === 'string' && s[k] && typeof s[k] === 'object' ? s[k][v] : null]).filter(([, key]) => key));
     return Object.keys(w).length ? { ...e, withKeys: w } : e;
   };
   // the size axis by the library's settings' name (sizeAxis), carried to the drawing; none named, no variant is picked by size
@@ -2308,13 +2311,18 @@ export function styleColours(tokenFile, names) {
 }
 
 /* Each wanted text style's font as the snapshot records it (tokens textStyles: its family, and its face as `weight`,
-   Figma's fontName.style): the font the drawing loads where a lent style's copy withholds its own (a
-   symbol where the font is) and no text using it says one. { name: { family, style } }, by the style's name, which a lent
-   copy keeps where its key can be another; the first of a name; a style recorded with no family is left out, so the
-   drawing says it rather than guess. */
-export function styleFontsOf(tokenFile, names) {
-  const out = {};
-  for (const x of (tokenFile && tokenFile.textStyles) || []) if (names.includes(x.name) && !(x.name in out) && typeof x.family === 'string' && x.family && typeof x.weight === 'string' && x.weight) out[x.name] = { family: x.family, style: x.weight };
+   Figma's fontName.style): the font the drawing loads where a lent style's copy withholds its own (a symbol where the
+   font is) and no text using it says one. { name: { family, style } }, by the style's name, which a lent copy keeps where
+   its key can be another. Of two styles of one name, the entry whose key the drawing imports (`styles`, storeKeys' name →
+   key); with none chosen, the font they agree on, and none where they disagree; a style recorded with no family is left
+   out. Left out, the drawing says it rather than guess. */
+export function styleFontsOf(tokenFile, names, styles = {}) {
+  const out = {}, fontOf = (x) => (typeof x.family === 'string' && x.family && typeof x.weight === 'string' && x.weight ? { family: x.family, style: x.weight } : null);
+  for (const name of names) {
+    const all = ((tokenFile && tokenFile.textStyles) || []).filter((x) => x.name === name), chosen = all.find((x) => styles[name] && x.key === styles[name]);
+    const fonts = chosen ? [fontOf(chosen)] : all.map(fontOf);
+    if (fonts.length && fonts.every((f) => f && JSON.stringify(f) === JSON.stringify(fonts[0]))) out[name] = fonts[0];
+  }
   return out;
 }
 
@@ -3102,7 +3110,7 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   keys.fillStyles = {};
   keys.fillStyleColours = styleColours(tokenFile, want.fillStyles);
   // each text style's font as the snapshot recorded it, for a lent copy that withholds its own
-  keys.styleFonts = styleFontsOf(tokenFile, want.styles);
+  keys.styleFonts = styleFontsOf(tokenFile, want.styles, inStore.styles);
   keys.vars = inStore.vars;
   keys.held = inStore.held;
   // each token's own value, drawn where its variable cannot be bound

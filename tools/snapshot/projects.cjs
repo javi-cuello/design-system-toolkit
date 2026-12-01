@@ -1094,7 +1094,7 @@ function mainsIn(componentsDir, optionsOf = () => ({}), keep = () => true) {
   for (const n of twice) delete specs[n];
   // (required here, not above: derive.cjs reads this file's house settings as it loads)
   const { mainsFrom } = require('../component-contract/derive.cjs');
-  return mainsFrom(specs, known, (name) => optionsOf(folderOf[name]));
+  return mainsFrom(specs, known, (name) => optionsOf(folderOf[name]), [...twice]);
 }
 /* The project whose store a components folder is, and each folder's library file key from the store's index. */
 function storeLibraries(componentsDir, projectsDir) {

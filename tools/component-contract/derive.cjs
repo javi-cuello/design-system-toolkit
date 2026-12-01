@@ -1459,14 +1459,17 @@ function byComponentName(contracts, { written } = {}) {
   if (recorded) found.written = recorded;
   return found;
 }
-function mainsFrom(specs, known = [], optionsOf = () => ({})) {
+function mainsFrom(specs, known = [], optionsOf = () => ({}), shared = []) {
   const done = new Map(), low = (x) => String(x).toLowerCase();
-  // (a name two specs share, a web and a mobile Button, is no one component: left unresolved, its instances kept whole)
+  // (a name two specs share, a web and a mobile Button, is no one component: left unresolved, its instances kept whole;
+  // `shared`, the names the caller dropped as two folders' already, are said the same way)
   const count = {};
   for (const n of Object.keys(specs)) count[low(n)] = (count[low(n)] || 0) + 1;
+  const twice = new Set([...Object.keys(count).filter((n) => count[n] > 1), ...shared.map(low)]);
   const byName = new Map(Object.entries(specs).filter(([n]) => count[low(n)] === 1).map(([n, sp]) => [low(n), [n, sp]]));
   const byKey = new Map(Object.entries(specs).filter(([, sp]) => sp && sp.key).map(([n, sp]) => [sp.key, [n, sp]]));
-  return (name, key = null) => {
+  // (whether a name is unresolved because two specs share it: a reader that says why it has no main asks)
+  return Object.assign((name, key = null) => {
     // by its key where one is given and held; else by its whole name only (Icons/Close is not this library's Close), and
     // never a component the key says it is not (an icon named Checkbox is not the Checkbox set)
     const named = byName.get(low(name));
@@ -1474,7 +1477,7 @@ function mainsFrom(specs, known = [], optionsOf = () => ({})) {
     if (!hit) return null;
     if (!done.has(hit[0])) { try { done.set(hit[0], derive(hit[1], known, optionsOf(hit[0]))); } catch { done.set(hit[0], null); } }
     return done.get(hit[0]);
-  };
+  }, { shared: (name) => twice.has(low(name)) });
 }
 
 /* `known` is every stored component name, so an instance of `Table - Cell / Fill`
@@ -1505,12 +1508,16 @@ const turnedOf = (contract) => require('./to-code.mjs').turnedParts(contract);
    swapped in below the placed one carries the key of the one the design put there. Into `out` (a Map): the part's id →
    { prop: { value: key } }, a value whose layers below name two keys, or whose part takes two keys for it across the
    variants, null (no key known: the drawing falls back to the name). Only the props its main's contract types as swaps
-   (`mains`, type instance): an instance whose main the store does not hold says no key, and is swapped by name. */
+   (`mains`, type instance): an instance whose main the store does not hold says no key, and is swapped by name; one whose
+   main's name two folders share says why, as `$unkeyed`. */
 function swapKeysOf(trees, known, mains, out) {
   const low = (x) => String(x).toLowerCase();
   for (const t of trees) for (const { node, segs } of t.list) {
     if (!node || node.type !== 'INSTANCE' || !node.props || !(node.children || []).length || !mains) continue;
-    const m = mains(nameOf(node.instanceOf, known), node.instanceOfKey || null);
+    const main = nameOf(node.instanceOf, known), m = mains(main, node.instanceOfKey || null);
+    // (a main two folders share is no one component: no swap of it is typed, so none is keyed, and the drawing says so
+    // at each swap it then draws by name)
+    if (!m && typeof mains.shared === 'function' && mains.shared(main)) { out.set(idOf(segs), { ...(out.get(idOf(segs)) || {}), $unkeyed: `its main's name, ${main}, is two folders'` }); continue; }
     const swaps = new Set(Object.entries((m && m.props) || {}).filter(([, q]) => q && q.type === 'instance').map(([pk, q]) => low(bareProp(q.figma || pk))));
     if (!swaps.size) continue;
     const below = [];

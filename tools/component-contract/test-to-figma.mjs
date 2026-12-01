@@ -2296,9 +2296,16 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('a swap is drawn by the key the library\'s walk found its component by, never the first of its name; by name only where no key is recorded for that value',
       byKey.to === 'k2' && !byKey.asked.includes('k1') && byKey.r.shape['Bar/Btn'].props.Icon === 'node Icons/settings' && !byKey.r.missing.length
       && byName.to === 'k1' && !byName.asked.includes('k2') && other.to === 'k1' && byKey.apart, JSON.stringify([byKey, byName, other]));
+    const unkeyed = await swapped({ swapKeys: { btn: { $unkeyed: "its main's name, Button, is two folders'" } } });
+    ok('a swap derive could key no main for, its name two folders\', is drawn by name and says why',
+      unkeyed.to === 'k1' && unkeyed.r.missing.some((x) => x === "Icon=settings (no key for it: its main's name, Button, is two folders'; drawn by its name)"), JSON.stringify(unkeyed.r.missing));
     ok('the keys of the swaps ride on their parts, never in the keys the drawing is handed', /"withKeys":\{"Icon":"k2"\}/.test(pluginCode(bar, { swapKeys: { btn: { Icon: { settings: 'k2' } } } })) && !/"swapKeys"/.test(pluginCode(bar, { swapKeys: { btn: { Icon: { settings: 'k2' } } } }))); }
-  ok('the font each wanted text style is recorded in, by its name (a lent copy keeps it where its key can be another), the first of a name; one recorded with no family, none',
-    isDeepStrictEqual(styleFontsOf({ textStyles: [{ name: 'A', key: 'ka', family: 'Glyphic Sans', weight: 'SemiBold' }, { name: 'A', key: 'ka2', family: 'Y', weight: 'Bold' }, { name: 'B', key: 'kb', family: 'X', weight: 'Bold' }, { name: 'C', key: 'kc', weight: 'Bold' }] }, ['A', 'C']), { A: { family: 'Glyphic Sans', style: 'SemiBold' } }));
+  // (2026-12-01, review: of two styles of one name, the first's font was lent to the one storeKeys imports, the last)
+  { const two = { textStyles: [{ name: 'A', key: 'ka', family: 'Glyphic Sans', weight: 'SemiBold' }, { name: 'A', key: 'ka2', family: 'Glyphic Serif', weight: 'Bold' }, { name: 'B', key: 'kb', family: 'X', weight: 'Bold' }, { name: 'B', key: 'kb2', family: 'X', weight: 'Bold' }, { name: 'C', key: 'kc', weight: 'Bold' }] };
+    const chosen = storeKeys({ styles: ['A'], vars: [], fillStyles: [], icons: [], components: [], swaps: [] }, two, '/nonexistent', null, () => []).styles;
+    ok('a style\'s font is the one of the entry the drawing imports, by its name; two of one name that disagree and none chosen, none; that agree, theirs; one with no family, none',
+      chosen.A === 'ka2' && isDeepStrictEqual(styleFontsOf(two, ['A', 'B', 'C'], chosen), { A: { family: 'Glyphic Serif', style: 'Bold' }, B: { family: 'X', style: 'Bold' } })
+      && isDeepStrictEqual(styleFontsOf(two, ['A', 'B', 'C']), { B: { family: 'X', style: 'Bold' } }), JSON.stringify([chosen, styleFontsOf(two, ['A', 'B', 'C'], chosen)])); }
   // (2026-11-30: a minimum on a layer with no auto layout of its own, in one that has one, was never drawn: an image
   // tile at least 128 wide in a wrapping row; a root with no auto layout cannot hold one, and says so)
   const tiles = await drawn({ contract: 1, component: 'Grid', props: {},
