@@ -288,13 +288,16 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     createFrame: () => remember(mk('FRAME')), createComponent: () => remember(mk('COMPONENT')), createText: () => remember(mk('TEXT')),
     createRectangle: () => remember(mk('RECTANGLE')), createEllipse: () => remember(mk('ELLIPSE')), createVector: () => remember(mk('VECTOR')), createLine: () => remember(mk('LINE')),
     createPage: () => { const p = mk('PAGE'); root.children.push(p); return p; },
-    // (a group of the nodes given, made in the parent at the index; its box is theirs, which the stand-in does not work
-    // out: a drawing sets its layers' points, never the group's. Figma refuses one of nothing)
+    // (a group of the nodes given, made in the parent at the index, each keeping where it stands on the page, as Figma's
+    // do: its point then in the frame that holds the group (a group's own point adds nothing); the group's box is
+    // theirs, which the stand-in does not work out, as a drawing never sets it. Figma refuses one of nothing)
     group: (ns, parent, index) => {
       if (!ns || !ns.length) throw new Error('in group: Grouping requires at least one node');
+      const onPage = (n, k) => { let v = n[k] || 0; for (let up = n.parent; up && up.type !== 'PAGE'; up = up.parent) if (up.type !== 'GROUP') v += up[k] || 0; return v; };
       const g = remember(mk('GROUP'));
       if (index == null) parent.appendChild(g); else parent.insertChild(Math.min(index, parent.children.length), g);
-      for (const c of ns) g.appendChild(c);
+      const frame = (() => { let up = g.parent; while (up && up.type === 'GROUP') up = up.parent; return up; })();
+      for (const c of ns) { const at = { x: onPage(c, 'x'), y: onPage(c, 'y') }; g.appendChild(c); for (const k of ['x', 'y']) c.__set(k, at[k] - (frame && frame.type !== 'PAGE' ? onPage(frame, k) : 0)); }
       return g;
     },
     combineAsVariants: (cs, parent) => { const s = remember(mk('COMPONENT_SET')); for (const c of cs) { c.__set('variantProperties', Object.fromEntries(String(c.name).split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2))); s.appendChild(c); } if (parent) parent.appendChild(s); return s; },
@@ -402,7 +405,7 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
   for (const folder of panel) {
     if (!folders.includes(folder)) { out[folder] = { error: 'no stored figma.json' }; continue; }
     let c;
-    const found = new Map(), swapKeys = new Map(), groups = new Set();
+    const found = new Map(), swapKeys = new Map(), groups = new Map();
     try { c = of(derive.derive(specOf(folder), knownNames, { ...optionsOf(folder), found, swapKeys, groups }), folder); } catch (e) { out[folder] = { error: `no contract derived: ${e.message.split('\n')[0]}` }; continue; }
     const p = T.plan(c, { axisOrder: settings.axisOrder }), want = T.needs(p, isVar);
     const inStore = T.storeKeys(want, tokenFile, dir, settings.iconContainer);
@@ -419,7 +422,7 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
     if (T.textVarsOf) keys.textVars = T.textVarsOf(p, tokenFile);
     // (each swap's component by the key the walk found it by, imported as that key's component, named by the swap's value)
     if (swapKeys.size) keys.swapKeys = Object.fromEntries(swapKeys);
-    if (groups.size) keys.groups = [...groups].sort();
+    if (groups.size) keys.groups = T.groupsByName(groups);
     if (JSON.stringify(c).includes('"IMAGE:')) { const byKey = T.keyedNames(dir); keys.image = Object.keys(byKey).find((k) => byKey[k] === c.component) || null; }
     // what each key names, so a shape says a style or a variable by its name
     const names = {};

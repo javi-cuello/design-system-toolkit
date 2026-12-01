@@ -1552,12 +1552,15 @@ function swapKeysOf(trees, known, mains, out) {
   return out;
 }
 /* The parts the library drew as groups (derive's `groups`, filled for a drawing, never the contract: code has no group,
-   and the contract keeps a layer's kind, not its type), by id, into `out` (a Set): a group inside a placed instance is
-   that component's, which a drawing finds rather than draws, so none there. */
+   and the contract keeps a layer's kind, not its type), by id, per variant: into `out` (a Map), the variant's `when` as
+   JSON → its ids (a Set), as `found` keys them; a tree flipped from a variant (a boolean's) is that variant's. A part a
+   group in one variant and a frame in another is a group in the first alone. A group inside a placed instance is that
+   component's, which a drawing finds rather than draws, so none there. */
 function groupsOf(trees, out) {
   for (const t of trees) {
-    const at = new Map(t.list.map((x) => [keyOf(x.segs), x.node]));
-    for (const { node, segs } of t.list) if (node && node.type === 'GROUP' && !segs.slice(0, -1).some((_, i) => (at.get(keyOf(segs.slice(0, i + 1))) || {}).type === 'INSTANCE')) out.add(idOf(segs));
+    let base = t; for (let n = 0; base.from != null && base.from >= 0 && trees[base.from] && n < 50; n++) base = trees[base.from];
+    const at = new Map(t.list.map((x) => [keyOf(x.segs), x.node])), key = JSON.stringify(base.when || {});
+    for (const { node, segs } of t.list) if (node && node.type === 'GROUP' && !segs.slice(0, -1).some((_, i) => (at.get(keyOf(segs.slice(0, i + 1))) || {}).type === 'INSTANCE')) { if (!out.has(key)) out.set(key, new Set()); out.get(key).add(idOf(segs)); }
   }
   return out;
 }

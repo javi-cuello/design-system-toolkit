@@ -1400,6 +1400,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const toStyle = [];
   // a part centred on its parent, once text styles have given every box its final size
   const toCentre = [];
+  // (a group's layer's point and constraints are in the frame that holds the group, as Figma states them)
+  const frameOf = (n) => { let up = n.parent; while (up && up.type === 'GROUP') up = up.parent; return up; };
   // placed at a point and sized, then how it follows its parent's size, once its parent has its own: a constraint
   // set while the parent was still shrinking to hug what it holds stretched the part past nothing, and Figma
   // flipped it (a focus ring mirrored, off its box)
@@ -2047,12 +2049,26 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // a layer the library drew as a group (`group`): drawn as a frame to hold its layers, then made a group of them where
     // the frame stood (figma-fact:group-in-component), deepest first, its look given it and the frame gone. Its box is its layers'; their points, stated
     // in the frame that holds the group as Figma states a group's layers', are set again once the set is built (toPlace),
-    // so it is never placed itself. One holding nothing, turned or mirrored stays a frame, said: Figma makes no empty group
+    // so it is never placed itself (one placed absolutely in an auto layout stays so). One holding nothing, turned or
+    // mirrored, or with what only a frame holds (its own layout, fill, stroke, corners, clip or bounds: a group derive
+    // marked in another variant, or a library's own), stays a frame, said, its layers' points restated in it from the
+    // corner they make, as its box is theirs: Figma makes no empty group
+    const FRAME_ONLY = ['layout', 'background', 'border', 'radius', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
     for (const id of [...ids].reverse()) {
       const e = variant.anatomy[id], f = nodes[id];
       if (!e.group || id === 'root' || !f || f.type !== 'FRAME' || inner.has(id) || lost.has(id)) continue;
-      if (!f.children.length || e.rotation || e.flip) { missing.add(`${e.name || id} (a group ${f.children.length ? 'turned or mirrored' : 'holding nothing'}: drawn as a frame)`); continue; }
-      const up = f.parent, g = figma.group([...f.children], up, up.children.indexOf(f));
+      const own = [...FRAME_ONLY.filter((k) => e[k] != null && e[k] !== P.cleared), ...(e.overflow === 'hidden' ? ['clip'] : [])];
+      const why = !f.children.length ? 'holding nothing' : e.rotation || e.flip ? 'turned or mirrored' : own.length ? `with a frame's own ${own.join(', ')}` : null;
+      if (why) {
+        missing.add(`${e.name || id} (a group ${why}: drawn as a frame)`);
+        const mine = toPlace.filter(([k, ke]) => k.parent === f && ke.absolute && !ke.rotation);
+        const ox = Math.min(...mine.map(([, ke]) => ke.absolute.x)), oy = Math.min(...mine.map(([, ke]) => ke.absolute.y));
+        for (const q of toPlace) if (mine.includes(q)) { const { end, bottom, ...at } = q[1].absolute; q[1] = { ...q[1], absolute: { ...at, x: +(at.x - ox).toFixed(2), y: +(at.y - oy).toFixed(2) } }; }
+        continue;
+      }
+      const up = f.parent, absolute = f.layoutPositioning === 'ABSOLUTE', g = figma.group([...f.children], up, up.children.indexOf(f));
+      if (absolute) g.layoutPositioning = 'ABSOLUTE';
+      for (const k of ['width', 'height']) if (typeof e[k] === 'string' && e[k] !== 'hug' && e[k] !== 'fill') missing.add(`${e.name || id}'s ${k} ${e[k]} (a group's size is its layers': not bound)`);
       g.name = f.name; if (f.blendMode !== g.blendMode) g.blendMode = f.blendMode; if (f.isMask) g.isMask = true; if (f.effects.length) g.effects = f.effects;
       if (e.visible) await num(g, 'visible', e.visible);
       if (e.opacity != null) await num(g, 'opacity', e.opacity);
@@ -2108,7 +2124,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const e = variant.anatomy[id], n = nodes[id], up = nodes[e.parent];
       if (id === 'root' || inner.has(id) || e.absolute || (e.position !== 'absolute' && !e.placeUnrecorded) || n === up || !up) continue;
       // (in a frame no auto layout places, already where its point puts it: centred there too where none is recorded)
-      if (!up.layoutMode || up.layoutMode === 'NONE') { if (e.placeUnrecorded) toCentre.push([n, up]); continue; }
+      // (a group's layer on the frame that holds the group, which its point is stated in)
+      if (!up.layoutMode || up.layoutMode === 'NONE') { if (e.placeUnrecorded) toCentre.push([n, up.type === 'GROUP' ? frameOf(n) : up]); continue; }
       up.appendChild(n); n.layoutPositioning = 'ABSOLUTE'; toCentre.push([n, up]);
     }
     held = null;
@@ -2128,8 +2145,6 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // 0.75 px), at the centre; a Figma contract's layer where it sat. Set again once the set is built: a parent that
   // hugs its words still changes size after (its properties made), and a centre constraint moves the layer with it
   // (a spinner left of its button)
-  // (a group's layer's point and constraints are in the frame that holds the group, as Figma states them)
-  const frameOf = (n) => { let up = n.parent; while (up && up.type === 'GROUP') up = up.parent; return up; };
   const placeOf = (n, e) => {
     const c = e.constraints || {}, up = frameOf(n), at = e.absolute;
     const x = c.horizontal === 'center' && P.fromCode ? Math.round((up.width - n.width) / 2) : c.horizontal === 'max' && at.end != null ? up.width - at.end - n.width : at.x;
@@ -2394,10 +2409,11 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
   const ref = (e) => { const j = JSON.stringify(e); if (!at.has(j)) { at.set(j, table.length); table.push(e); } return at.get(j); };
   // each swap's component by key where the library's walk found it (derive's swapKeys, given as keys.swapKeys: the part's
   // id → { prop: { value: key } }), on the part as `withKeys`, { prop: key }; the rest of the keys go to the drawing as given
-  // (and each layer the library drew as a group, derive's groups given as keys.groups: its part marked `group`)
+  // (and each layer the library drew as a group in a variant, derive's groups given as keys.groups, by the variant's
+  // name as the plan gives it: its part marked `group` there alone)
   const { swapKeys = null, groups = null, ...K } = keys || {};
-  const keyed = (id, e) => {
-    if (groups && groups.includes(id) && e.kind === 'container') e = { ...e, group: true };
+  const keyed = (id, e, v) => {
+    if (groups && (groups[norm(v.name)] || []).includes(id) && e.kind === 'container') e = { ...e, group: true };
     const s = swapKeys && swapKeys[id];
     if (!s || !e.with) return e;
     // (and why none was found where derive says, `$unkeyed`: the swap is drawn by name, and says so)
@@ -2407,7 +2423,7 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
   };
   // the size axis by the library's settings' name (sizeAxis), carried to the drawing; none named, no variant is picked by size
   // (and the variant a placed component takes where the code shows an image, `Axis=Option`, where the settings say)
-  const packed = { ...p, weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...(whole && whole[norm(v.name)] ? { whole: whole[norm(v.name)] } : mains && { whole: keptWhole(v.anatomy, mains) }), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(keyed(id, e))])) })) };
+  const packed = { ...p, weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...(whole && whole[norm(v.name)] ? { whole: whole[norm(v.name)] } : mains && { whole: keptWhole(v.anatomy, mains) }), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(keyed(id, e, v))])) })) };
   // a layer hidden inside an instance is one to draw and match too: the snapshot's walk, run in the same plugin
   // before (the update's live read, the audit), leaves Figma skipping them
   return `figma.skipInvisibleInstanceChildren = false;\n${before}const P = ${JSON.stringify(packed)}; for (const v of P.variants) for (const id in v.anatomy) v.anatomy[id] = P.elements[v.anatomy[id]];\nconst parseColour = ${parseColour.toString()};
@@ -3361,6 +3377,8 @@ export const unpackWalked = (s) => JSON.parse(gunzipSync(Buffer.from(s, 'base64'
    the instances its spec keeps whole, by `folder`). `settings` drawSettings, `into` the file drawn into, `mains` the
    library's components by name; `specsOf` (the store's compact specs) and `deriveOptions` (the library's derive
    settings) given where many drawings share them, read here where not. */
+/* derive's groups (the variant's `when` as JSON → its ids) by the variant's name as the plan gives it, as `whole` is. */
+export const groupsByName = (groups) => Object.fromEntries([...groups].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), [...ids].sort()]));
 export function drawingOf(c, where, { settings, into, folder = null, mains, tokenFile, index = {}, specsOf = undefined, deriveOptions = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components) }) {
   const { libKey, axisOrder, sizeAxis, imageVariant } = settings;
   const isVar = varNamer(Object.values(tokenFile.collections || {}).flatMap((col) => [...Object.keys(col.keys || {}), ...Object.values(col.values || {}).flatMap((m) => Object.keys(m || {}))]));
@@ -3398,11 +3416,11 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
     const stored = read('figma.json'), own = read('contract.json');
     // only for the library's own contract: another (a report from code) names its parts its own way
     if (!stored || !own || JSON.stringify(own) !== JSON.stringify(c)) return null;
-    const found = new Map(), swapKeys = new Map(), groups = new Set();
+    const found = new Map(), swapKeys = new Map(), groups = new Map();
     try { req('./derive.cjs').derive(stored, Object.values(index).map((x) => x.name), { ...deriveOptions(folder), found, swapKeys, groups }); } catch { return null; }
     if (swapKeys.size) keys.swapKeys = Object.fromEntries(swapKeys);
     // (and the parts the library drew as groups, drawn as groups: keys.groups)
-    if (groups.size) keys.groups = [...groups].sort();
+    if (groups.size) keys.groups = groupsByName(groups);
     // by the variant's name as the plan gives it (Breakpoint=md, State=Initial)
     return Object.fromEntries([...found].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), ids]));
   })();
