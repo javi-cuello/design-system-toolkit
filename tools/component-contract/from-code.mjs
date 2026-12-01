@@ -166,10 +166,45 @@ export function ownBoxOf(n, style) {
   const c = n.firstElementChild;
   return style(n).display === 'contents' && c && n.childElementCount === 1 && !c.hasAttribute('data-contract-id') ? c : n;
 }
+/* The path, under a placed component's host (`host`, its instance element: parity.instance at its slug), to the box its
+   own mapping names its root (`rootSel`, that mapping's root selector), where that root is reached from the bare host by
+   child combinators alone (`ds-toggle > fieldset` → `> fieldset`, `ds-x > div > span` → `> div > span`); else null, the
+   host itself. A component that draws on an inner element (a fieldset in a custom element) is read there, as it is in
+   its own reading, never off a host that draws nothing of its own. A root the host's tag names in another shape (a
+   compound on the host, a descendant combinator, a list) is null too, and the reading says which (ownRootsUnread). */
+export function rootBelowHost(rootSel, host) { const h = hostIn(rootSel, host); return h && h.below ? h.below : null; }
+/* Where a mapping's root selector (`rootSel`) names a placed component's host (`host`, a tag): `{ self: true }` where the
+   root is the bare host itself; `{ below: '> a > b' }` where it is reached from the bare host by child combinators alone;
+   `{ other: true }` where the host's tag is in it in any other shape (a compound on the host, a descendant combinator, a
+   list), whole-word, never inside a longer tag (ds-toggle-group is not ds-toggle); null where it is not there at all. */
+export function hostIn(rootSel, host) {
+  if (typeof rootSel !== 'string' || typeof host !== 'string' || !host) return null;
+  const esc = host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), sel = rootSel.trim();
+  const m = new RegExp(`(?:^|[\\s>])${esc}((?:\\s*>\\s*[^\\s>~+,]+)+)\\s*$`).exec(sel);
+  if (m) return { below: m[1].replace(/\s*>\s*/g, ' > ').trim() };
+  if (new RegExp(`(?:^|[\\s>])${esc}\\s*$`).test(sel)) return { self: true };
+  return new RegExp(`(?:^|[\\s>~+,(])${esc}(?![\\w-])`).test(sel) ? { other: true } : null;
+}
+
 /* A placed instance's opacity, off the box it draws (`box`, ownBoxOf): a host that draws none, display: contents, takes
    no opacity of its own (CSS Display 3 §2.5: it generates no box), where to-code writes this component's override on its
    control. Runs in the page (passed as source); tested by test-from-code.mjs. */
 export function boxOpacity(n, style, box) { return +style(box(n, style)).opacity; }
+/* A placed instance's box, chosen once, and what the reads after the walk find it by: the root its own mapping names
+   under its host (`path`, rootBelowHost) where that is there and not a layer the placing component reads as its own part
+   (as ownBoxOf refuses one), else ownBoxOf's (`own`); `at`, its path under the host (null for the host itself); its
+   opacity, the host's and its root's compounded where the root is below a host that draws a box, else boxOpacity's
+   (`opacityOf`); `flow`, the path of the box in its parent's flow (ownBoxOf's), where its sizes are read; a path no
+   browser parses is the host's, never a failed read, and returned as `unread` for the reading to say. Runs in the page (passed as source);
+   tested by test-from-code.mjs. */
+export function placedBoxOf(n, style, path, own, opacityOf) {
+  let root = null, unread = null;
+  if (path) try { root = n.querySelector(`:scope ${path}`); } catch { unread = path; }
+  // (its place in its parent's flow is ownBoxOf's box either way: an inner root is styled, never laid out, there)
+  const below = root && !root.hasAttribute('data-contract-id') ? root : null, flowBox = own(n, style), flow = flowBox !== n ? '> :first-child' : null;
+  if (below) return { box: below, at: path, flow, unread, opacity: (style(n).display === 'contents' ? 1 : +style(n).opacity) * +style(below).opacity };
+  return { box: flowBox, at: flow, flow, unread, opacity: opacityOf(n, style, own) };
+}
 /* The boxes the browser lays out in an element's place, for where it is and how big (its geometry, never its styling,
    which ownBoxOf says): its own; for a host that draws none (display: contents, CSS Display 3 §2.5, whose own rect is
    0 by 0), the boxes of its children, a child that is such a host itself the same way, one that draws no box left out
@@ -3391,8 +3426,9 @@ async function main() {
     // marks it with, data-slot, its sample read as its parts)
     const marks = Object.entries(props).filter(([, p]) => p.type === 'slot' && !p.placed).map(([k, p]) => (p.sample ? [null, k, p.sample] : [slotMark(p.code), k]));
     // for another component drawn inside this one: each of its booleans that shows a layer, by that layer's selector in its own mapping
+    const partsBySlug = new Map(Object.keys(others).map((slug) => [slug, L.partsOf ? L.partsOf(slug) : null]));
     const shownSel = Object.fromEntries(Object.keys(others).map((slug) => {
-      const fc = official.get(slug), parts = L.partsOf ? L.partsOf(slug) : null;
+      const fc = official.get(slug), parts = partsBySlug.get(slug);
       if (!fc || !parts) return [slug, {}];
       // (with the layers around it in its main, by their ids there: one this component takes away whole takes the layer
       // with it, which then says nothing of the boolean, shownState)
@@ -3407,6 +3443,10 @@ async function main() {
     // and the layers its swaps swap, so a glyph goes to the swap of the layer it is drawn in (a select's caret is no
     // glyph of its menu's slot), as to-markup draws a swap's icon in its own layer
     const swapSel = Object.fromEntries(Object.keys(others).map((slug) => [slug, swappedLayers(official.get(slug), L, slug)]));
+    // and the box each draws on, as its own mapping names its root under its host (rootBelowHost): its styling read there
+    const ownRoots = Object.fromEntries(Object.keys(others).map((slug) => { const ps = partsBySlug.get(slug); return [slug, rootBelowHost(ps && ps.root, L.instanceOf ? L.instanceOf(slug) : null)]; }));
+    // (a root its mapping names under the host in a shape rootBelowHost does not take: said, read off the host as before)
+    for (const slug of Object.keys(others)) { const ps = partsBySlug.get(slug), h = hostIn(ps && ps.root, L.instanceOf ? L.instanceOf(slug) : null); if (h && h.other) notes.push(`${slug}: its mapping's root (${ps.root}) is under its host in a shape not read as its own box, so a placed ${slug}'s styling is read off the host`); }
     for (const [k, p] of Object.entries(props)) if (p.type === 'slot' && !p.placed && !p.sample) slotArgs[p.code] = slotMark(p.code);
 
     // one render, read as anatomy. The walk starts at the component's own root: the mapping's `root`, or
@@ -3500,10 +3540,10 @@ async function main() {
       // each element two layers of the design share, by what it draws (namedAt): its icon's name, else the first inside it
       const twice = [...new Set(named.map((x) => x[0]).filter((sl, i, a) => a.indexOf(sl) !== i))];
       const glyphs = twice.length ? await call(L.tab, (sels) => Object.fromEntries(sels.map((sl) => { const n = document.querySelector(sl), g = n && (n.getAttribute('data-icon') || (n.querySelector('[data-icon]') || { getAttribute: () => null }).getAttribute('data-icon')); return [sl, g || null]; })), twice) : {};
-      const raw = await call(L.tab, ([sel, others, rootRe, container, named, partRe, modRe, iconRe, cornerSrc, WEIGHT, strokeSrc, marks, climb, shownSel, swapSel, sidesSrc, elementOfLayerSrc, entryIds, modeKeys, unturnSrc, opensPlacedSrc, nameInsideSrc, designNames, cssOrderSrc, cornersSrc, glyphsDrawnSrc, ownLayerSrc, textTypeSrc, wordsSrc, paddingSrc, stackSrc, siblingOrderSrc, liftsSrc, turnSrc, ringsSrc, ownBoxSrc, flowSrc, layerShownSrc, markFillSrc, zeroShown, seeThroughSrc, glyphlessSrc, alignedSrc, wordsRectSrc, MARK_FIELDS, paintedClearSrc, childrenMeetSrc, strokeShapesSrc, mapped, stateModesSrc, stateKeys]) => {
+      const raw = await call(L.tab, ([sel, others, rootRe, container, named, partRe, modRe, iconRe, cornerSrc, WEIGHT, strokeSrc, marks, climb, shownSel, swapSel, sidesSrc, elementOfLayerSrc, entryIds, modeKeys, unturnSrc, opensPlacedSrc, nameInsideSrc, designNames, cssOrderSrc, cornersSrc, glyphsDrawnSrc, ownLayerSrc, textTypeSrc, wordsSrc, paddingSrc, stackSrc, siblingOrderSrc, liftsSrc, turnSrc, ringsSrc, ownBoxSrc, flowSrc, layerShownSrc, markFillSrc, zeroShown, seeThroughSrc, glyphlessSrc, alignedSrc, wordsRectSrc, MARK_FIELDS, paintedClearSrc, childrenMeetSrc, strokeShapesSrc, mapped, stateModesSrc, stateKeys, ownRoots]) => {
         const corner = new Function(`return ${cornerSrc}`)(), corners = new Function(`return ${cornersSrc}`)();
         const atState = stateKeys ? new Function(`return ${stateModesSrc}`)()(stateKeys.keys) : null;
-        const shadowOnlyRings = new Function(`return ${ringsSrc}`)(), [ownBox, boxOpacity, laidOut, laidOutRect] = new Function(`return ${ownBoxSrc}`)(), childrenMeet = new Function(`return ${childrenMeetSrc}`)(), [lineCap, centreRing] = new Function(`return ${strokeShapesSrc}`)();
+        const shadowOnlyRings = new Function(`return ${ringsSrc}`)(), [ownBox, boxOpacity, laidOut, laidOutRect, placedBox] = new Function(`return ${ownBoxSrc}`)(), childrenMeet = new Function(`return ${childrenMeetSrc}`)(), [lineCap, centreRing] = new Function(`return ${strokeShapesSrc}`)();
         const insetStroke = new Function(`return ${strokeSrc}`)();
         const sideStrokes = new Function(`return ${sidesSrc}`)(), paddingOf = new Function(`return ${paddingSrc}`)(), flowOf = new Function(`return ${flowSrc}`)();
         // a colour that paints nothing: fully transparent, whatever its channels
@@ -3656,14 +3696,16 @@ async function main() {
             // (off the box it draws: a host that draws none, display: contents, draws it through its control, where to-code
             // writes this component's override on it, `> button`)
             // (all read off the box it draws, ownBoxOf, decided once the walk is done: whether its one child is a layer read as
-            // its own part is known only then, as the reads after the walk see it, viaControl)
-            { const ie = out[out.length - 1]; afterWalk.push(() => { const bx = ownBox(n, getComputedStyle);
-            // (its opacity as a box's: kept below only where this component's own rule writes it, INSTANCE_CSS; a host that
-            // draws none, display: contents, takes none, its control does)
-            const op = boxOpacity(n, getComputedStyle, ownBox); if (op < 1) ie.opacity = +op.toFixed(3); else ie.opaque = true;
+            // its own part is known only then, as the reads after the walk see it, boxAt)
+            // (or the box its own mapping names its root under its host, ownRoots: a fieldset a custom element draws on)
+            // (or the box its own mapping names its root under its host, ownRoots: a fieldset a custom element draws on), chosen
+            // once, placedBoxOf, and recorded for the reads after the walk, which find its declarations on it (boxAt, styledAt)
+            // (its opacity as a box's: kept below only where this component's own rule writes it, INSTANCE_CSS)
+            { const ie = out[out.length - 1]; afterWalk.push(() => { const pb = placedBox(n, getComputedStyle, ownRoots && ownRoots[other], ownBox, boxOpacity), bx = pb.box, op = pb.opacity; if (pb.at) ie.boxAt = pb.at; if (pb.flow) ie.flowAt = pb.flow; if (pb.unread) ie.rootUnread = pb.unread;
+            if (op < 1) ie.opacity = +op.toFixed(3); else ie.opaque = true;
             // (whether its own children can be drawn over one another as laid out: stackLikeDesign reads it)
             if (childrenMeet(bx, getComputedStyle)) ie.overlap = true;
-            boxStyling(ie, bx); if (!ie.border && !ie.outline && !ie.ownOutline) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible') ie.clipless = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = n.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
+            boxStyling(ie, bx); if (!ie.border && !ie.outline && !ie.ownOutline) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible') ie.clipless = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = bx.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
             // the layers the mapping names inside it, where the mapping names it too, at any depth of placing (opensPlaced; an
             // unmapped one's code id, avatar2, is not yet the design's, avatar_2, so its overrides could not be told apart)
             // (each at its place among the component's own drawn children, which this reading does not all read)
@@ -3816,7 +3858,7 @@ async function main() {
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootSel, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, paintedClear.toString(), childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed]);
+      }, [rootSel, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, paintedClear.toString(), childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots]);
       if (!raw) throw new Error(`${rootSel} drew nothing with ${JSON.stringify(args)}`);
       // a box whose children say by z-index how they stack but not the design's order of them (one in the flow, no CSS
       // order: rules.mjs stackedFirst): its children read as painted, and said so; the box keeps the mark (stackUnknown),
@@ -3832,10 +3874,13 @@ async function main() {
       // (through the read cache, where the reading has one: read-cache.mjs; fetchLevels' source is part of the question)
       const styles = L.cache ? Object.assign(new Map(), { through: (sel, f) => L.cache.step('levels', `${fetchLevels}\0${sel}`, f) }) : new Map();
       // the element each part's own styling is written on: a placed instance whose host draws no box (display: contents),
-      // its control (ownBoxOf, where boxStyling read it; to-code writes its override there), else the part itself; its
-      // place in its parent's flow, its sizes and its bounds are read there too
-      const viaControl = new Set(await call(L.tab, ([ids, src]) => { const own = new Function(`return ${src}`)(); return ids.filter((id) => { const n = document.querySelector(`[data-contract-id="${id}"]`); return !!n && own(n, getComputedStyle) !== n; }); }, [raw.filter((e) => e.kind === 'instance').map((e) => e.id), ownBoxOf.toString()]));
-      const styledAt = (id) => boxSelector(id, viaControl.has(id) ? 'contents' : null);
+      // its control (ownBoxOf, where boxStyling read it; to-code writes its override there), else the part itself
+      // (each placed instance's box, as the walk chose it, boxAt: its styling's declarations are found on that box, and
+      // its place in its parent's flow on the box there, its control where the host draws none, never an inner root)
+      const boxAt = new Map(raw.filter((e) => e.boxAt).map((e) => [e.id, e.boxAt])), flowBoxAt = new Map(raw.filter((e) => e.flowAt).map((e) => [e.id, e.flowAt]));
+      for (const e of raw) { if (e.rootUnread) notes.push(`${e.id}: its component's root (${e.rootUnread}) is no selector the browser parses, so its styling is read off its host`); delete e.boxAt; delete e.flowAt; delete e.rootUnread; }
+      const styledAt = (id) => (boxAt.has(id) ? `[data-contract-id="${id}"] ${boxAt.get(id)}` : boxSelector(id, null));
+      const flowAt = (id) => (flowBoxAt.has(id) ? `[data-contract-id="${id}"] ${flowBoxAt.get(id)}` : boxSelector(id, null));
       // a whole computed border may be a floored one (1.5px reads 1px): the cascade's, as the code audit reads it
       for (const e of raw) if (e.border && Number.isInteger(e.border.width)) { const w = await authoredWidth(L.tab, styledAt(e.id), 'border-top-width', { cache: styles }); if (w != null && Math.floor(w) === e.border.width) e.border.width = w; }
       // and a whole computed outline offset may be a snapped one (Chrome rounds it as a border width, CSSWG #12906: a 1px
@@ -3873,7 +3918,7 @@ async function main() {
       const viaVar = new Set();
       // the icon marks (the walk's `mark`), kept here and off the reading
       const mark = new Set(raw.filter((e) => e.mark).map((e) => e.id)); for (const e of raw) delete e.mark;
-      // (a placed instance's too, on the box in its parent's flow: styledAt)
+      // (a placed instance's too, on the box in its parent's flow: flowAt)
       // the parts turned a quarter (turnOf): laid out by their wrapper, which the parent lays out, never by a place of their
       // own; their minimum and maximum are the wrapper's, on the swapped axis (to-code writes them so)
       const turnedIds = new Set(await call(L.tab, () => [...document.querySelectorAll('[data-contract-turn]')].map((n) => n.getAttribute('data-contract-turn'))));
@@ -3892,7 +3937,7 @@ async function main() {
       const byId = new Map(raw.map((x) => [x.id, x]));
       const insideInstance = (e) => { for (let p = byId.get(e.parent); p; p = byId.get(p.parent)) if (p.kind === 'instance') return true; return false; };
       // (a mark's minimum over its content box is its glyph's room, which keeps it hugging: to-code markRoom; no minimum)
-      for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = turnedHere ? flowSelector(e.id, turnedIds) : styledAt(e.id); const room = mark.has(e.id) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of BOUND_CSS) {
+      for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = turnedHere ? flowSelector(e.id, turnedIds) : flowAt(e.id); const room = mark.has(e.id) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of BOUND_CSS) {
         if (room && side.startsWith('min')) continue;
         const field = turnedHere ? SWAP[side] : side;
         const { own, v } = await authoredLength(q, css);
@@ -3919,7 +3964,7 @@ async function main() {
         // (every part's box asked which rules name it, so one no part's box matches is said; only a container's or a
         // slot's sizes read)
         for (const e of raw) {
-          const got = await call(L.tab, ([src, q, forms, min]) => { const n = document.querySelector(q); return n ? { ...new Function(`return ${src}`)()(n, forms, min), empty: !n.firstElementChild } : null; }, [emptyRuleOf.toString(), styledAt(e.id), EMPTY_FORMS, MIN]);
+          const got = await call(L.tab, ([src, q, forms, min]) => { const n = document.querySelector(q); return n ? { ...new Function(`return ${src}`)()(n, forms, min), empty: !n.firstElementChild } : null; }, [emptyRuleOf.toString(), flowAt(e.id), EMPTY_FORMS, MIN]);
           if (!got) continue;
           for (const x of got.seen) held.add(x);
           // (nor a part inside a placed instance: its component's rules size it there, as derive keeps none for it)
@@ -4172,7 +4217,8 @@ async function main() {
         if (x.kind === 'instance') for (const [f, css] of Object.entries(INSTANCE_CSS)) {
           if (x[f] === undefined) continue;
           let mine = false;
-          for (const p of css) { const at = styledAt(id), sel = await authoredSelector(L.tab, at, p, styles); if (instanceWrites(f, sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), at, '[data-contract-id="root"]'), sel ? null : await authoredValue(L.tab, at, p, styles))) { mine = true; break; } }
+          // (its opacity compounds its host's and its root's, placedBoxOf: written on either is its own)
+          for (const at of f === 'opacity' && styledAt(id) !== flowAt(id) ? [styledAt(id), flowAt(id)] : [styledAt(id)]) for (const p of css) { const sel = await authoredSelector(L.tab, at, p, styles); if (instanceWrites(f, sel, sel && await call(L.tab, writtenByHolder, selectorParts(sel), at, '[data-contract-id="root"]'), sel ? null : await authoredValue(L.tab, at, p, styles))) { mine = true; break; } }
           // (an outline on it that is a focus ring is no override: on the toolkit's own page, one written through its ring knob
           // (ringKnobbed, its own naming); on a project's code, whose names are its own, any outline of a focused render)
           if (mine && f === 'ownOutline' && outlineIsRing(L.self, focused, L.self ? [await authoredValue(L.tab, styledAt(id), 'outline', styles), await authoredValue(L.tab, styledAt(id), 'outline-color', styles)] : [])) mine = false;
@@ -4247,9 +4293,9 @@ async function main() {
         if (x.color) x.color = await tok('text', x.color, `${id}.color`, [entry && id === entry.placeholder ? 'color::placeholder' : 'color']);
         // a corner rounder than the element's longest side asks for a full round: the library's fullest radius
         // a size the code wrote as a token (a column span, the screen's width): that token
-        for (const [axis, css] of [['width', ['inline-size', 'width']], ['height', ['block-size', 'height']]]) if (typeof x[axis] === 'number') x[axis] = await tok('size', x[axis], `${id}.${axis}`, css, null, false);
+        for (const [axis, css] of [['width', ['inline-size', 'width']], ['height', ['block-size', 'height']]]) if (typeof x[axis] === 'number') x[axis] = await tok('size', x[axis], `${id}.${axis}`, css, x.kind === 'instance' ? flowAt(id) : null, false);
         // and a minimum or maximum written as a token (a container's max width, the screen's height)
-        for (const [f, css] of [['minWidth', ['min-inline-size', 'min-width']], ['minHeight', ['min-block-size', 'min-height']], ['maxWidth', ['max-inline-size', 'max-width']], ['maxHeight', ['max-block-size', 'max-height']]]) if (typeof x[f] === 'number') { x[f] = await tok('size', x[f], `${id}.${f}`, css, null, false); if (typeof x[f] !== 'string' && viaVar.has(`${id}.${f}`)) delete x[f]; }
+        for (const [f, css] of [['minWidth', ['min-inline-size', 'min-width']], ['minHeight', ['min-block-size', 'min-height']], ['maxWidth', ['max-inline-size', 'max-width']], ['maxHeight', ['max-block-size', 'max-height']]]) if (typeof x[f] === 'number') { x[f] = await tok('size', x[f], `${id}.${f}`, css, x.kind === 'instance' ? flowAt(id) : null, false); if (typeof x[f] !== 'string' && viaVar.has(`${id}.${f}`)) delete x[f]; }
         // (a fully round corner is the library's fullest radius token only where the code names a token there: a raw
         // 100px the design draws raw stays its number, never a token found for it)
         if (Array.isArray(x.radius)) {

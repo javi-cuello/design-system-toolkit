@@ -653,7 +653,16 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
 // through its control, where to-code writes this component's override on it (`> [data-part="icon-button"] > button`:
 // a split button's corners, padding and sides read nothing off the host)
 {
-  const { ownBoxOf } = await import('./from-code.mjs');
+  const { ownBoxOf, rootBelowHost, hostIn } = await import('./from-code.mjs');
+  ok('hostIn: the bare host is self, a child path below, any other shape other, a longer tag none',
+    hostIn('ds-toggle', 'ds-toggle').self && hostIn('a > ds-toggle > fieldset', 'ds-toggle').below === '> fieldset' && hostIn('ds-toggle[data-on] > fieldset', 'ds-toggle').other
+    && hostIn('ds-toggle fieldset', 'ds-toggle').other && hostIn('ds-toggle-group > b', 'ds-toggle') === null && hostIn('x-ds-toggle', 'ds-toggle') === null);
+  // a placed component drawing on an inner element (a fieldset in a custom element) is read there, as its own mapping
+  // names its root under its host; any other shape of root is the host itself (2026-12-01: a toggle read border-less)
+  ok('rootBelowHost: a root reached from the bare host by child combinators, as the path under it; any other shape none',
+    rootBelowHost('[data-parity="c"] ds-toggle > fieldset', 'ds-toggle') === '> fieldset' && rootBelowHost('ds-nav > [data-side] > ds-toggle > fieldset', 'ds-toggle') === '> fieldset'
+    && rootBelowHost('ds-x>div > span', 'ds-x') === '> div > span' && rootBelowHost('ds-toggle', 'ds-toggle') === null && rootBelowHost('ds-toggle fieldset', 'ds-toggle') === null
+    && rootBelowHost('ds-toggle[data-on] > fieldset', 'ds-toggle') === null && rootBelowHost('x-ds-toggle > fieldset', 'ds-toggle') === null && rootBelowHost(null, 'ds-toggle') === null && rootBelowHost('ds-toggle > fieldset', null) === null);
   const inPage = new Function(`return ${ownBoxOf.toString()}`)();
   const el = (st, attrs = []) => ({ style: st, hasAttribute: (k) => attrs.includes(k) }), style = (n) => n.style;
   const button = el({ display: 'inline-flex' });
@@ -668,6 +677,21 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   const dim = el({ display: 'inline-flex', opacity: '0.38' });
   ok('a placed instance\'s opacity is read off its control where its host draws no box, else off itself',
     opacityIn({ ...host, style: { display: 'contents', opacity: '1' }, firstElementChild: dim }, style, inPage) === 0.38 && opacityIn({ ...host, style: { display: 'flex', opacity: '0.5' }, firstElementChild: dim }, style, inPage) === 0.5);
+}
+
+// a placed instance's box is chosen once: the root its own mapping names under its host, unless that is a layer the
+// placing component reads as its part or no browser parses the path; opacity compounded through a host that draws a box
+{
+  const { placedBoxOf, ownBoxOf, boxOpacity } = await import('./from-code.mjs');
+  const pick = new Function(`return ${placedBoxOf.toString()}`)(), own = new Function(`return ${ownBoxOf.toString()}`)(), opa = new Function(`return ${boxOpacity.toString()}`)();
+  const style = (n) => n.style, fs = (attrs = [], op = '1') => ({ style: { display: 'flex', opacity: op }, hasAttribute: (k) => attrs.includes(k) });
+  const host = (child, st = { display: 'flex', opacity: '1' }, bad = false) => ({ style: st, firstElementChild: child, childElementCount: 1, querySelector: (q) => { if (bad) throw new SyntaxError(q); return q === ':scope > fieldset' ? child : null; } });
+  const inner = fs([], '0.5'), h = host(inner, { display: 'flex', opacity: '0.5' });
+  const ch = host(fs(), { display: 'contents', opacity: '1' }), e = pick(ch, style, '> fieldset', own, opa);
+  const a = pick(h, style, '> fieldset', own, opa), b = pick(host(fs(['data-contract-id'])), style, '> fieldset', own, opa), c = pick(host(inner, undefined, true), style, '> fieldset', own, opa), d = pick(host(inner), style, null, own, opa);
+  ok('placedBoxOf: the named root, at its path, opacity compounded through a host that draws a box; a part, a bad path or none is the host',
+    a.box === inner && a.at === '> fieldset' && a.opacity === 0.25 && b.at === null && b.box.firstElementChild && c.at === null && c.unread === '> fieldset' && d.at === null && d.box.style.display === 'flex'
+    && a.flow === null && e.at === '> fieldset' && e.flow === '> :first-child');
 }
 
 // where a part is and how big is read off the boxes laid out in its place, never a contents host's own 0-by-0 rect:
