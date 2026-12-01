@@ -2531,9 +2531,12 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
   };
 }
 
-/* A host that declares no props (a site's fragments): the mapping's `controls`, as a story's controls read. */
-export function controlsApi(controls) {
-  if (!controls || !Object.keys(controls).length) return null;
+/* A host that declares no props (a site's fragments): the mapping's `controls`, as a story's controls read. With none
+   listed, a component whose stored spec says its Figma props are none (`props`, the spec's own field: one missing is
+   not known, so null), an illustration, has the empty API, `declared: 'none'`: nothing to list, and the code's own
+   props, if any, not read (said as such, never as none); else null. */
+export function controlsApi(controls, props = null) {
+  if (!controls || !Object.keys(controls).length) return props && typeof props === 'object' && !Object.keys(props).length ? { declared: 'none', args: {}, argTypes: {} } : null;
   return { declared: true, args: Object.fromEntries(Object.entries(controls).map(([k, x]) => [k, x.default])),
     argTypes: Object.fromEntries(Object.entries(controls).map(([k, x]) => [k, { options: x.options || null, control: x.options ? 'select' : x.type, default: x.default }])) };
 }
@@ -2550,13 +2553,18 @@ async function governedSource(project, name) {
   const tier = project.parity.tiers[0];
   const host = project.parity.host.kind;
   const container = host === 'storybook' ? '#storybook-root' : '[data-parity="c"]';
-  const b = bridge(req('../snapshot/store.cjs').readSpec(project.paths.components, t.folder, { compact: true }));
+  const spec = req('../snapshot/store.cjs').readSpec(project.paths.components, t.folder, { compact: true });
+  if (!spec) throw Object.assign(new Error(project.paths.components ? `${name}: no stored spec at ${path.join(project.paths.components, t.folder, 'figma.json')} — take a snapshot` : `${name}: the project's config names no components folder (paths.components), so no spec can be read`), { usage: true });
+  const b = bridge(spec);
   const G = governedReading(t, b, { stateAxis: lib.tokens && lib.tokens.stateAxis, container });
   let elements;
   try { elements = G.elements(); } catch (e) { throw Object.assign(new Error(`${name}'s mapping: ${e.message}`), { usage: true }); }
   if (!Object.keys(elements).length) throw Object.assign(new Error(`${name}'s mapping places no element (no \`root\`, no \`layers\`): nothing to read the code from`), { usage: true });
-  const api = host === 'storybook' ? null : controlsApi(t.mapping.controls);
-  if (host !== 'storybook' && !api) throw Object.assign(new Error(`${name}: the ${host} host declares no props, and the mapping lists no \`controls\` — add them, so the code's props can be read`), { usage: true });
+  const api = host === 'storybook' ? null : controlsApi(t.mapping.controls, spec.props);
+  if (host !== 'storybook' && !api) {
+    const figma = spec.props && typeof spec.props === 'object' ? Object.keys(spec.props) : null;
+    throw Object.assign(new Error(`${name}: the ${host} host declares no props, and the mapping lists no \`controls\`${figma ? `, where Figma gives it ${figma.join(', ')}` : ', and its spec has no `props` field to say it has none (snapshot it again)'} — add \`controls\` to the mapping, so the code's props can be read`), { usage: true });
+  }
   const S = await session(project, { app: false });
   const tab = await S.acquire();
   const tokens = project.snapshot;
@@ -3353,7 +3361,8 @@ async function main() {
       // content a caller passes (a ReactNode, a snippet, a template): a slot, found where a stand-in for it lands
       else if (isSlot(a, (L.lib.codeProfile || {}).slotTypes)) props[argId(k)] = slotProp(k, a, must);
     }
-    if (story.declared) notes.push('the props are the ones the mapping declares (`controls`): the host does not say them, so they are taken as stated, not read');
+    if (story.declared === 'none') notes.push('no props: Figma gives it none and the mapping lists no `controls`, and the host does not say the code\'s, so any the code takes are not read');
+    else if (story.declared) notes.push('the props are the ones the mapping declares (`controls`): the host does not say them, so they are taken as stated, not read');
     // the pointer states the mapping says how to force: a State prop of the contract's own kind (role
     // interaction), read like any other prop. A governed mapping states them per variant; a compared one
     // through its joins, where the rules supply a state's pseudo classes when a person gave none

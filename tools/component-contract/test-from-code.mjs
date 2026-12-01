@@ -523,6 +523,9 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
   }
   ok('a host that declares no props reads the mapping\'s controls, said as declared; none, nothing to read', controlsApi({ label: { type: 'text', default: 'Hi' }, size: { options: ['sm', 'md'], default: 'md' } }).argTypes.size.control === 'select'
     && controlsApi({ label: { type: 'text', default: 'Hi' } }).declared === true && controlsApi({}) === null);
+  ok('…and with none listed, a component whose spec records no props has the empty API, said as none; one with props, or a spec without the field (not known), gets none (null), which the caller refuses',
+    JSON.stringify(controlsApi(undefined, {})) === JSON.stringify({ declared: 'none', args: {}, argTypes: {} }) && controlsApi({}, { Size: ['sm', 'md'] }) === null
+    && controlsApi(undefined, undefined) === null && controlsApi(undefined, null) === null);
 }
 
 {
