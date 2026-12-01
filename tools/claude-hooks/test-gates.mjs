@@ -430,7 +430,7 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
 
 test('the start hook says when the edit hook does not see Agent calls, so the review-round gate cannot refuse', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-'));
-  const put = (name, matcher) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify({ hooks: { PreToolUse: [{ matcher, hooks: [{ type: 'command', command: 'node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs edit' }] }] } })); return f; };
+  const put = (name, matcher) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify({ hooks: { PreToolUse: [{ matcher, hooks: [{ type: 'command', command: 'node /opt/toolkit/tools/claude-hooks/hooks.mjs edit' }] }] } })); return f; };
   assert.match(reviewHookGap([put('a.json', 'Edit|Write|MultiEdit|NotebookEdit|Bash')]), /leaves out Agent/);
   assert.equal(reviewHookGap([put('b.json', 'Edit|Write|MultiEdit|NotebookEdit|Bash|Agent|Task|Skill|Workflow')]), '');
   assert.equal(reviewHookGap([put('c.json', 'Bash'), put('d.json', 'Agent')]), '', 'one settings file that matches is enough');
