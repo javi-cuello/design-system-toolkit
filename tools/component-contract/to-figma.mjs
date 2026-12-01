@@ -2248,7 +2248,7 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
   // this run's token: a stalled run that wakes after a newer one began finds the token changed and records nothing
   const __token = ${token === null ? 'Date.now()' : Number(token)}; figma.root.setPluginData('to-figma-running', String(__token));
   // where it is, for the runner (the drawing's own steps follow, RUNTIME's step)
-  const __step = (what) => { figma.root.setPluginData('to-figma-step', new Date().toISOString().slice(11, 19) + ' ' + what); figma.root.setPluginData('to-figma-beat', String(Date.now())); };
+  const __step = (what) => { if (figma.root.getPluginData('to-figma-running') !== String(__token)) return; figma.root.setPluginData('to-figma-step', new Date().toISOString().slice(11, 19) + ' ' + what); figma.root.setPluginData('to-figma-beat', String(Date.now())); };
   __step('its page and its record, before the drawing');
   // a read of the file's own before the drawing, a minute at most, the beat kept while it waits (so no other drawing
   // takes the file for a stalled one): its answer, __SILENT, or __FAIL where Figma refused it (never taken for a node
@@ -2273,6 +2273,8 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
   const __inUse = async (d) => {
     const cs = d.type === 'COMPONENT' ? [d] : d.findAll((x) => x.type === 'COMPONENT');
     for (let i = 0; i < cs.length; i += 20) {
+      // (a run a newer one took over asks nothing more: its answer would change nothing)
+      if (__lost()) return null;
       __step('the instances of ' + d.name + ', ' + (i + 1) + ' to ' + Math.min(i + 20, cs.length) + ' of ' + cs.length);
       const n = await __within(Promise.all(cs.slice(i, i + 20).map((c) => c.getInstancesAsync().then((xs) => xs.length))));
       if (n === __FAIL) return undefined;
@@ -2323,8 +2325,8 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
       if (n.type === 'INSTANCE') { let a = (mcs || [])[ins.indexOf(n)]; while (a && a.parent && a.parent.type !== 'PAGE') a = a.parent; if (a && __mine(a.id)) continue; }
       __other.push(n);
     } }
-  if (__other.length) { __release(); return { refused: 'the ' + __page.name + ' page holds something this tool did not draw: ' + __other.map((n) => n.name).slice(0, 5).join(', ') }; }
   if (__lost()) return { refused: 'a newer drawing began while this one read its page; nothing was changed' };
+  if (__other.length) { __release(); return { refused: 'the ' + __page.name + ' page holds something this tool did not draw: ' + __other.map((n) => n.name).slice(0, 5).join(', ') }; }
   __page.setPluginData('drawings', JSON.stringify(__rec));
   // each node the drawing makes, recorded as it is made, so a run that fails partway is cleared by the next
   const __given = [];

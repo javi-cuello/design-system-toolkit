@@ -637,17 +637,35 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     // a newer drawing took the file while AFTER waited on the last drawing (its read unanswered or answered, or its
     // instances being counted): refused as a newer drawing, never Figma busy; the last drawing neither removed nor
     // renamed, the record as the newer run has it, its token left alone, and what this run made swept
-    for (const how of ['unanswered', 'answered', 'counted']) {
-      reset(); globalThis.__set = node('9:9'); answers = true; fresh();
-      const flip = () => root.setPluginData('to-figma-running', 'newer');
-      onAsk = how === 'counted' ? flip : () => {};
-      figma.getNodeByIdAsync = async (id) => { if (id === '1:1') { if (how !== 'counted') flip(); return how === 'unanswered' ? new Promise(() => {}) : node(id); } return /^(kept|unsure):/.test(id) ? null : node(id); };
+    // (counted: the token flipped at the first count, the last drawing in use or not; no batch asked after it)
+    for (const how of ['unanswered', 'answered', 'counted', 'counted, in use']) {
+      reset(); globalThis.__set = node('9:9'); answers = how === 'counted, in use' ? 'used' : true; fresh();
+      const flip = () => root.setPluginData('to-figma-running', 'newer'), last = node('1:1');
+      let counts = 0;
+      onAsk = how.startsWith('counted') ? () => { counts++; flip(); } : () => {};
+      figma.getNodeByIdAsync = async (id) => { if (id === '1:1') { if (!how.startsWith('counted')) flip(); return how === 'unanswered' ? new Promise(() => {}) : last; } return /^(kept|unsure):/.test(id) ? null : node(id); };
       const takenOver = await replaced();
-      ok(`…a newer drawing took the file while AFTER's read of the last drawing was ${how}: refused as that, the last drawing untouched, the record and the token the newer run's, what this run made swept`,
+      ok(`…a newer drawing took the file while AFTER's read of the last drawing was ${how}: refused as that, the last drawing neither removed nor renamed, the record and the token the newer run's, what this run made swept`,
         takenOver !== 'held' && /^a newer drawing began/.test((takenOver || {}).refused || '') && !(takenOver || {}).unanswered && root.getPluginData('to-figma-running') === 'newer'
-        && !gone.includes('1:1') && gone.includes('9:9') && pageOf().getPluginData('drawings') === before, { takenOver, gone, rec: pageOf().getPluginData('drawings') });
-      root.setPluginData('to-figma-running', ''); onAsk = () => {};
+        && !gone.includes('1:1') && last.name === 'Chip' && gone.includes('9:9') && gone.includes('9:10') && pageOf().getPluginData('drawings') === before && counts <= 20,
+        { takenOver, gone, name: last.name, counts, rec: pageOf().getPluginData('drawings') });
+      root.setPluginData('to-figma-running', ''); onAsk = () => {}; answers = true;
     }
+    // a run a newer one took over writes no step of its own: the step is the newer run's
+    reset();
+    const stepped = await held(run(BEFORE('Chip') + `figma.root.setPluginData('to-figma-running', 'newer'); figma.root.setPluginData('to-figma-step', 'theirs'); __step('mine'); return figma.root.getPluginData('to-figma-step');`));
+    ok('…a run a newer one took over writes no step: the step stays the newer run\'s', stepped === 'theirs', stepped);
+    root.setPluginData('to-figma-running', '');
+    // a newer drawing took the file while the page's instances were asked about: refused as that, never as the page
+    // holding something this tool did not draw
+    reset();
+    await held(run(BEFORE('Chip') + 'return 1;'));
+    root.setPluginData('to-figma-running', '');
+    pageOf().children.push({ id: '7:7', type: 'INSTANCE', name: 'Placed', getMainComponentAsync: async () => { root.setPluginData('to-figma-running', 'newer'); return null; } });
+    const otherLost = await next();
+    ok("…a newer drawing took the file while its page's instances were asked about: refused as that, never as a stranger on the page",
+      otherLost !== 'held' && /a newer drawing began/.test((otherLost || {}).refused || '') && root.getPluginData('to-figma-running') === 'newer', otherLost);
+    pageOf().children.length = 0; root.setPluginData('to-figma-running', '');
     // a run a newer one took over from clears what it made with a bounded read (FAILED's other branch): Figma silent, it
     // ends; Figma answering, the parts are removed
     reset();
