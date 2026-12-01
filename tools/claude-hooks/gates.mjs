@@ -144,16 +144,16 @@ export function isReview(c) {
    A tree is a worktree that exists (a .claude/worktrees/<name> folder in a repo, or a branch worktree-<name> that git
    worktree list shows), keyed by its path, so one name in two repos is two trees. A review counts against the tree its
    prompt names (the innermost, where one sits inside another); where it names several, only those changed since their
-   round, a tree with no round counting as changed, so one named for comparison and unchanged is not counted. A review
-   naming none, or naming several none of which changed, counts against the worktrees its work since the last review is
-   in, a subagent's tree left out. Work in a main checkout is not counted (unrelated pieces there in one day would add
-   up). A tree's rounds lapse a day after its last review.
-   Untracked files count only where the session wrote them (st.total), by size, time and inode, never read: a log or a
-   test's output never opens a round, and a file of any size costs one stat.
-   Known limits: a state read afresh from the transcript's start replays every review at once against the tree as it is
-   now, so earlier rounds collapse into one; a commit moves HEAD and so opens a round though no line changed; an
-   untracked file the session wrote stops counting once its piece of work closes (st.total empties), which moves the
-   sig once. */
+   round, a tree with no round counting as changed, so one named for comparison and unchanged is not counted; where
+   none of them changed, all of them, each joining its open round. A review naming none counts against the worktrees
+   its work since the last review is in, a subagent's tree left out. Work in a main checkout is not counted (unrelated
+   pieces there in one day would add up). A tree's rounds lapse a day after its last review.
+   Every untracked file counts, by size, time and inode, never read, so a file of any size costs one stat and an agent's
+   new file in its own tree is seen, whoever wrote it.
+   Known limits: a log or a test's output written into a tree opens a round (the lesser error: it errs toward review);
+   a state read afresh from the transcript's start replays every review at once against the tree as it is now, so
+   earlier rounds collapse into one; a commit moves HEAD and so opens a round though no line changed. The branch's
+   ahead/behind count (# branch.ab) is left out: a fetch is not a change to the tree. */
 export const ROUNDS = 2;
 const DAY = 24 * 3600 * 1000;
 const ROOT_CAUSE = /^[ \t>*_#-]*root cause[ \t*_]*:[ \t*_]*\S.{30,}/im;
@@ -166,9 +166,9 @@ function branches(repo) {
   for (const b of (g.stdout || '').split('\n\n')) { const w = b.match(/^worktree (.+)$/m), r = b.match(/^branch refs\/heads\/(.+)$/m); if (w && r) out[r[1]] = realPath(w[1]); }
   return out;
 }
-/* A tree's state, from one git call: its HEAD (the status header), its status, and the content of every file the
-   status lists, so a commit, a change, a new file or a further change to a changed file all move it. */
-export function treeSig(dir, mine = {}) {
+/* A tree's state, from one git call: its HEAD (the status header), its status, the content of every tracked file the
+   status lists and the stat of every untracked one, so a commit, a change, a new file or a further change all move it. */
+export function treeSig(dir) {
   const g = spawnSync('git', ['-C', dir, 'status', '--porcelain=v2', '--branch', '-uall', '-z'], { encoding: 'utf8', maxBuffer: 1 << 26 });
   if (g.status !== 0) return '';
   const h = createHash('sha1');
@@ -176,13 +176,13 @@ export function treeSig(dir, mine = {}) {
   for (let i = 0; i < parts.length; i++) {
     const e = parts[i], f = e.split(' ');
     if (e.startsWith('? ')) {
-      // untracked: only a file the session wrote, by its stat
+      // untracked: by its stat, never read
       const file = path.join(dir, e.slice(2));
-      if (mine[file] === undefined) continue;
       h.update(`\0${e}\0`);
       try { const t = fs.statSync(file); h.update(`${t.size}:${t.mtimeMs}:${t.ino}`); } catch { h.update('-'); }
       continue;
     }
+    if (e.startsWith('# branch.ab ')) continue; // ahead/behind its upstream: moves with a fetch, not with the tree
     h.update(`\0${e}\0`);
     if (e.startsWith('2 ')) { i++; h.update(`${parts[i]}\0`); } // a rename's old path follows
     const p = e.startsWith('1 ') ? f.slice(8).join(' ') : e.startsWith('2 ') ? f.slice(9).join(' ') : e.startsWith('u ') ? f.slice(10).join(' ') : null;
@@ -192,7 +192,7 @@ export function treeSig(dir, mine = {}) {
   return h.digest('hex');
 }
 // a tree changed since its round opened, read from the tree (sigs: what this call has read already)
-const moved = (st, key, sigs) => { const r = st.rounds[key]; if (!r) return true; sigs[key] ??= treeSig(key, st.total.files); return sigs[key] !== r.sig; };
+const moved = (st, key, sigs) => { const r = st.rounds[key]; if (!r) return true; sigs[key] ??= treeSig(key); return sigs[key] !== r.sig; };
 export function reviewedTrees(st, c, repos, sigs = {}) {
   const said = promptOf(c);
   const roots = repos.map(realPath), keys = new Set();
@@ -206,9 +206,9 @@ export function reviewedTrees(st, c, repos, sigs = {}) {
     if (listed[`worktree-${name}`]) keys.add(listed[`worktree-${name}`]);
   }
   if (keys.size === 1) return [...keys];
-  const changed = [...keys].filter((k) => moved(st, k, sigs));
-  if (changed.length) return changed;
-  // none named, or none of several changed: the worktrees its work is in, never a subagent's tree it did not name
+  // several: those changed; none changed, all of them, each joining its open round
+  if (keys.size) { const changed = [...keys].filter((k) => moved(st, k, sigs)); return changed.length ? changed : [...keys]; }
+  // none named: the worktrees its work is in, never a subagent's tree it did not name
   return [...new Set(Object.keys(st.since.files).filter((f) => !agentsTree(st, f, repos)).map((f) => { const w = where(f, repos); return w?.worktree && w.repo; }).filter(Boolean))];
 }
 // the review joins the tree's open round: it is in it, launched in the same message, or the tree has not changed since
@@ -223,7 +223,7 @@ function countRound(st, c, trees, msg, at, sigs) {
   for (const t of trees) {
     const r = st.rounds[t];
     if (joins(st, t, c, msg, sigs)) { if (c.id && !r.ids.includes(c.id)) r.ids.push(c.id); if (msg && !r.msgs.includes(msg)) r.msgs.push(msg); if (at > r.last) r.last = at; continue; }
-    sigs[t] ??= treeSig(t, st.total.files);
+    sigs[t] ??= treeSig(t);
     st.rounds[t] = { n: (r?.n || 0) + 1, last: at, sig: sigs[t], ids: [c.id || ''], msgs: msg ? [msg] : [] };
   }
 }

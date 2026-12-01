@@ -372,7 +372,7 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   assert.deepEqual(reviewedTrees(bare, { input: { prompt: 'Review it', note: `${W('w2')}` } }, RS), [W('w2')], 'any string the input holds');
   assert.deepEqual(reviewedTrees(bare, next('Review the branch:\nworktree-w2'), RS), [W('w2'), W('w2', R2)], 'a branch at the start of a line, read from the text, not its JSON escape (in both repos that have it, neither reviewed yet)');
 
-  // several named: only those changed since their round, one with no round counting as changed; none changed: the work's trees
+  // several named: only those changed since their round, one with no round counting as changed; none changed, all of them
   const cmp = flow();
   cmp.add(on('w2', 'c0')); touch('w1'); cmp.add(on('w1', 'c1')); touch('w1'); cmp.add(on('w1', 'c2')); touch('w1');
   assert.match(String(cmp.gate(`Review ${W('w1')}; compare with ${W('w2')}, which is not part of it`)), /^Third review round of w1:/, 'the changed tree is the one reviewed');
@@ -382,16 +382,27 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   const one = { since: { files: {} }, total: { files: {} }, rounds: { [W('w1')]: { n: 1, last: '', sig: sigOf('w1'), ids: [], msgs: [] } } };
   assert.deepEqual(reviewedTrees(one, next(`Review ${W('w3')} beside ${W('w1')}`), RS), [W('w3')], 'a named tree with no round is not dropped beside one with a round');
   const still = { ...one, rounds: { ...one.rounds, [W('w3')]: { n: 1, last: '', sig: sigOf('w3'), ids: [], msgs: [] } }, since: { files: { [path.join(W('w2'), 'a.mjs')]: 5 } } };
-  assert.deepEqual(reviewedTrees(still, next(`Review ${W('w3')} beside ${W('w1')}`), RS), [W('w2')], "several named, none changed: the work's own tree");
+  assert.deepEqual(reviewedTrees(still, next(`Review ${W('w3')} beside ${W('w1')}`), RS), [W('w3'), W('w1')], 'several named, none changed: all of them, each joining its open round');
 
-  // untracked files: only those the session wrote, by their stat; a log or a test's output never opens a round
-  const logs = flow();
-  touch('w1'); logs.add(on('w1', 'l1'));
-  fs.writeFileSync(path.join(W('w1'), 'out.log'), 'noise');
-  assert.equal(logs.add(on('w1', 'l2')).rounds[W('w1')].n, 1, 'an untracked log: the same round');
-  fs.writeFileSync(path.join(W('w1'), 'new.mjs'), 'b');
-  assert.equal(logs.add(at(call('Write', { file_path: path.join(W('w1'), 'new.mjs'), content: 'b' })), on('w1', 'l3')).rounds[W('w1')].n, 2, 'a file the session wrote: a new round');
-  logs.clean();
+  // untracked files: every one, by its stat, whoever wrote it
+  const news = flow();
+  touch('w1'); news.add(on('w1', 'l1'));
+  fs.writeFileSync(path.join(W('w1'), 'agent.mjs'), 'b'); // an agent's new file, in no transcript the session reads
+  assert.equal(news.add(on('w1', 'l2')).rounds[W('w1')].n, 2, "an agent's new file in the tree: a new round");
+  news.clean();
+  const closed = flow();
+  fs.writeFileSync(path.join(W('w2'), 'n.mjs'), 'b');
+  closed.add(at(call('Write', { file_path: path.join(W('w2'), 'n.mjs'), content: 'b' })), on('w2', 'z1'));
+  const stFile = path.join(process.env.TMPDIR, `toolkit-gates-${closed.id}.json`), kept = JSON.parse(fs.readFileSync(stFile, 'utf8'));
+  fs.writeFileSync(stFile, JSON.stringify({ ...kept, total: { files: {}, wide: [] }, since: { files: {}, wide: [] } })); // a piece closed: its count empties
+  assert.equal(closed.add(on('w2', 'z2')).rounds[W('w2')].n, 1, 'closing a piece of work does not move the tree: the same round');
+  closed.clean();
+  // a fetch moves the branch's ahead/behind count, not the tree
+  const base = git(R, 'rev-parse', '--abbrev-ref', 'HEAD').stdout.trim();
+  git(W('w3'), 'branch', `--set-upstream-to=${base}`);
+  const before = treeSig(W('w3'));
+  git(R, 'commit', '-q', '--allow-empty', '-m', 'upstream moves');
+  assert.equal(treeSig(W('w3')), before, 'the upstream moving is not a change to the tree');
 
   // a refused review stays refused at its own hook, whatever a sibling with its root cause clears
   const sib = flow();
