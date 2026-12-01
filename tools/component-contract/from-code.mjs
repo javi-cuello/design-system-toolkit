@@ -642,7 +642,9 @@ export function designCombo(design, props, joinedProps, args, pseudoOf = {}, set
     const named = !design.props[k] && Object.keys(design.props).find((dk2) => joinedTo((joinedProps || {})[dk2]) === q.code);
     const dk = design.props[k] ? k : named || k, d = design.props[dk];
     if (!d) continue;
-    combo[dk] = d.type === 'enum' ? (d.values || []).find((w) => low(w) === low(args[q.code])) ?? args[q.code] : args[q.code];
+    // (a design boolean joined to a code prop that names what it shows, Show icon to an icon's name: true where a value
+    // shows something, false at one named none, as showsNothing names it)
+    combo[dk] = d.type === 'enum' ? (d.values || []).find((w) => low(w) === low(args[q.code])) ?? args[q.code] : d.type === 'boolean' && typeof args[q.code] !== 'boolean' ? !NONE.test(String(args[q.code])) : args[q.code];
   }
   return combo;
 }

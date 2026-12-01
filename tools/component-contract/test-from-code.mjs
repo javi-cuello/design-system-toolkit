@@ -865,6 +865,12 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     JSON.stringify(designCombo(design, code, {}, { __state: 'Focus', invalid: true })) === '{"interaction":"focus","invalid":true}'
     && JSON.stringify(designCombo(design, code, {}, { __state: 'keyboard' }, { keyboard: { pseudo: 'focus-visible' } })) === '{"interaction":"focus"}'
     && JSON.stringify(designCombo(design, code, {}, { __state: 'keyboard' }, {})) === '{}');
+  // (a design boolean joined to a code prop naming the glyph it shows: Show icon from button's icon; read as the glyph's
+  // name, 'house', the design drew no icon at any glyph and every glyph was read as a value of its own, 2026-12-01)
+  ok('a design boolean joined to a code prop that names a glyph is true at a glyph and false at one named none',
+    JSON.stringify(designCombo({ props: { showIcon: { type: 'boolean', default: false } } }, { showIcon: { type: 'enum', code: 'icon', values: ['null', 'house'] } }, {}, { icon: 'house' })) === '{"showIcon":true}'
+    && JSON.stringify(designCombo({ props: { showIcon: { type: 'boolean', default: false } } }, { showIcon: { type: 'enum', code: 'icon', values: ['null', 'house'] } }, {}, { icon: 'null' })) === '{"showIcon":false}'
+    && JSON.stringify(designCombo({ props: { on: { type: 'boolean', default: false } } }, { on: { type: 'boolean', code: 'on' } }, {}, { on: true })) === '{"on":true}');
   // the second trip draws the first reading's layers against the design's props: a combination layer's rest (a library's
   // Select, a toggletip at no label, inline, small) held nowhere under the design's `enabled`, and the part a hover also
   // adds was hidden at rest by the sheet (log14, second leg +1)
