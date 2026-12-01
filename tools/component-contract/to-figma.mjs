@@ -1543,7 +1543,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (n.type !== 'TEXT' && n.type !== 'LINE' && !e.rotation && 'resize' in n) {
       const free = (axis) => !['stretch', 'scale'].includes((e.constraints || {})[axis]);
       const w = typeof e.width === 'number' && free('horizontal') ? e.width : null, h = typeof e.height === 'number' && free('vertical') ? e.height : null;
-      if ((w != null && Math.abs(w - n.width) > 0.01) || (h != null && Math.abs(h - n.height) > 0.01)) {
+      // (a number pins its axis even at the size the layer has: a hug left there follows its layers once they change,
+      // 2026-12-01; the axes as sizingAxes names them for width and height)
+      const [[, ax], [, ay]] = sizingAxes(e, false), loose = (v, axis) => v != null && axis in n && n[axis] !== 'FIXED';
+      if ((w != null && Math.abs(w - n.width) > 0.01) || (h != null && Math.abs(h - n.height) > 0.01) || loose(w, ax) || loose(h, ay)) {
         // (Figma pins both axes a resize sizes: the one not sized here goes back to how it was sized, and one the
         // contract says hugs or fills is said so again, as a part drawn here is)
         const was = { layoutSizingHorizontal: n.layoutSizingHorizontal, layoutSizingVertical: n.layoutSizingVertical };

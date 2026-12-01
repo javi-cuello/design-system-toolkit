@@ -2366,6 +2366,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     (() => { const h = mk('FRAME', { name: 'Held', layoutMode: 'HORIZONTAL', width: 16, height: 16, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }); h.appendChild(mk('FRAME', { name: 'Kid', width: 8, height: 8 })); h.appendChild(mk('FRAME', { name: 'Dot', layoutPositioning: 'ABSOLUTE' })); h.appendChild(mk('VECTOR', { name: 'Spot', layoutPositioning: 'ABSOLUTE', fills: [paint()] })); return h; })(),
     mk('FRAME', { name: 'Flat', width: 16, height: 16 }), mk('FRAME', { name: 'Snug', layoutMode: 'HORIZONTAL', width: 30, height: 16 }),
     mk('FRAME', { name: 'Stretched', layoutMode: 'HORIZONTAL', width: 16, height: 16 }),
+    mk('FRAME', { name: 'Pinned', layoutMode: 'HORIZONTAL', width: 30, height: 16, layoutSizingHorizontal: 'HUG' }),
     subOf(),
     // (an instance a swap renamed after its new component: drawn as the contract's Icon at its place)
     mk('INSTANCE', { name: 'Star' })];
@@ -2400,6 +2401,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     'i/flat': { kind: 'container', parent: 'i', name: 'Flat', width: 30, height: 16, order: 12 },
     'i/stretched': { kind: 'container', parent: 'i', name: 'Stretched', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 30, height: 16, constraints: { horizontal: 'stretch', vertical: 'top' }, order: 14 },
     'i/snug': { kind: 'container', parent: 'i', name: 'Snug', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 30, height: 16, order: 13 },
+    'i/pinned': { kind: 'container', parent: 'i', name: 'Pinned', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 30, height: 16, order: 15 },
     'i/filler': { kind: 'container', parent: 'i', name: 'Filler', width: 'fill', height: 24, order: 10 },
     'i/scaled': { kind: 'container', parent: 'i', name: 'Scaled', width: 24, height: 24, constraints: { horizontal: 'scale', vertical: 'scale' }, order: 3 },
     'i/words': { kind: 'text', parent: 'i', name: 'Words', width: 24, height: 24, order: 4 },
@@ -2420,6 +2422,9 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…one Figma hugs at the size the design gives it there (derive\'s hugHeld), a layer in its flow still showing: fixed at that size, said', held.width === 30 && held.layoutSizingHorizontal === 'FIXED' && first.missing.some((x) => /^Held's width hugging \(a layer in its flow still shows/.test(x)), [held.width, held.layoutSizingHorizontal, first.missing]);
     ok('…one with no auto layout of its own is never hugged, said', flat.width === 30 && flat.layoutSizingHorizontal === 'FIXED' && first.missing.some((x) => /^Flat's width hugging \(no auto layout/.test(x)), [flat.width, flat.layoutSizingHorizontal, first.missing]);
     ok('…one at that size already hugs, its hug the only override', snug.width === 30 && snug.layoutSizingHorizontal === 'HUG', [snug.width, snug.layoutSizingHorizontal]);
+    // (2026-12-01: a number at the size the layer has already left its hug in place, and the next resize moved it)
+    const pinned = lastHost.find('Pinned');
+    ok('…a number at the size it already has still pins that axis fixed', pinned.width === 30 && pinned.layoutSizingHorizontal === 'FIXED' && pinned.layoutSizingVertical === 'FIXED', [pinned.width, pinned.layoutSizingHorizontal, pinned.layoutSizingVertical]);
     const stretched = lastHost.find('Stretched');
     ok('…one its constraints stretch on that axis is left as override leaves it', stretched.width === 16 && stretched.layoutSizingHorizontal === 'FIXED', [stretched.width, stretched.layoutSizingHorizontal]);
     const filler = lastHost.find('Filler');
