@@ -1754,7 +1754,8 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const c = { anatomy: { root: { kind: 'container' }, label: { kind: 'container', parent: 'root', layout: { direction: 'row', padding: { top: 10, end: 10, bottom: 10, start: 10 } }, width: 40, height: 8 } } };
   ok('…and the contract\'s own row for that element, by its padding; one with a child is ours', storedGap(spec([]), c)('label.height', { library: 8, drawn: 20 }) === 'stored-below-padding'
     && storedGap(spec([]), { anatomy: { ...c.anatomy, dot: { kind: 'graphic', parent: 'label' } } })('label.height', { library: 8, drawn: 20 }) === null
-    && storedGap(spec([]), { anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 'hug' } } })('label.height', { library: 8, drawn: 20 }) === null);
+    && storedGap(spec([]), { anatomy: { ...c.anatomy, label: { ...c.anatomy.label, height: 'hug' } } })('label.height', { library: 8, drawn: 20 }) === null
+    && storedGap(spec([]), { ...c, variants: [{ when: {}, set: { 'label.layout.padding.top': 2 } }] })('label.height', { library: 8, drawn: 20 }) === null);
   const line = { name: 'Divider', type: 'LINE', w: 320, h: 0, strokeAlign: 'CENTER' };
   const hug = { strokesInLayout: true, sizing: 'FIXED/HUG' }, ls = storedGap(spec([{ ...line, y: 1 }], hug), { anatomy: {} });
   ok('stored-line-room: a frame including strokes whose layers are all centre-stroked lines, stored with room, drawn with none, is the library\'s; not including strokes, or with another layer, ours',

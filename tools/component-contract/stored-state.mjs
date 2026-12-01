@@ -50,7 +50,8 @@ export function storedGap(spec, contract) {
     }
     // the contract's own rows, by element id
     const e = els[where];
-    if (e && (field === 'height' || field === 'width') && e.kind === 'container' && e.layout && e.layout.padding) {
+    // (only where no variant sets its layout or that size: the base's padding and size are then every variant's)
+    if (e && (field === 'height' || field === 'width') && e.kind === 'container' && e.layout && e.layout.padding && !setsOf(contract, where, field)) {
       const [a, b] = AXIS[field].pad.map((k) => e.layout.padding[k]);
       if (typeof a === 'number' && typeof b === 'number' && typeof row.library === 'number' && typeof e[field] === 'number' && row.library < a + b && close(row.drawn, a + b) && !Object.values(els).some((x) => x && x.parent === where)) return 'stored-below-padding';
     }
@@ -60,6 +61,8 @@ export function storedGap(spec, contract) {
     return null;
   };
 }
+/* Whether any variant sets this element's layout or that size. */
+const setsOf = (contract, id, field) => (contract.variants || []).some((v) => Object.keys(v.set || {}).some((k) => k === `${id}.${field}` || k === `${id}.layout` || k.startsWith(`${id}.layout.`)));
 const inSlot = (els, id) => { for (let up = (els[id] || {}).parent; up; up = (els[up] || {}).parent) if ((els[up] || {}).kind === 'slot') return true; return false; };
 /* A frame laid out and hugging its height, including strokes in layout, whose every layer is an unturned centre-stroked
    line (the walk records a turn other than 0 or 180 as `rotation`; a line's own height is always 0). */
@@ -68,4 +71,4 @@ const lineRoom = (n) => !!n.layout && String(n.sizing || '').split('/')[1] === '
 // (the walk records no stroke weight it does not bind: the room is held to Figma's default 1 px, never more)
 const ROOM = 1.01;
 /* Every predicate's own text, for the measure's definition hash (eval.mjs definitionSource). */
-export const STORED_SOURCE = [storedGap, lineRoom, inSlot, placesOf, elementsOf].map(String).concat(String(ROOM));
+export const STORED_SOURCE = [storedGap, lineRoom, inSlot, placesOf, elementsOf, close, setsOf].map(String).concat(String(ROOM), JSON.stringify(AXIS));
