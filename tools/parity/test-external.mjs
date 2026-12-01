@@ -419,4 +419,18 @@ ok('an exception owes its why: every key it holds with none is named (code, fixe
   JSON.stringify(exceptionsUnsaid({ storyId: 's', axes: { Tone: { Loud: { variant: 'tone--strong' } }, Kind: { Icon: { skip: 'another story' } } }, layers: { a: '.a' }, code: 'Badge', fixed: { open: true }, note: 'see the docs', why: { storyId: 'its name meets no title' } })) === '["Tone","layers","code","fixed","note"]'
   && exceptionsUnsaid({ axes: { Tone: { A: { variant: 'a' } } }, layers: { root: { selector: '.r', why: 'the wrapper is no part' } }, why: { Tone: 'the code calls it variant' } }).length === 0
   && JSON.stringify(exceptionsUnsaid({ layers: { root: { selector: '.r', note: 'a note' } } })) === '["layers"]');
+// (2026-12-01: an entry's Placeholder was read in its ::placeholder colour but named by the input's own `color`, so the
+// token the code wrote it with was never found and the self leg read a literal; Chrome lists no placeholder among the
+// matched pseudo-elements, so its rules come from the page's sheets)
+{ const { authoredVars } = await import('./external.mjs');
+  const D = (name, value) => ({ name, value });
+  const tab = { send: async (m, p) => {
+    if (m === 'Runtime.evaluate' && /^document\.querySelector/.test(p.expression)) return { result: { objectId: 'o1' } };
+    if (m === 'Runtime.evaluate' && /tagName/.test(p.expression)) return { result: { value: 'INPUT' } };
+    if (m === 'Runtime.evaluate' && /::placeholder/.test(p.expression)) return { result: { value: [{ selector: '.f::placeholder', cssProperties: [D('color', 'var(--text-medium)')] }] } };
+    if (m === 'DOM.requestNode') return { nodeId: 7 };
+    if (m === 'CSS.getMatchedStylesForNode') return { matchedCSSRules: [{ rule: { style: { cssProperties: [D('color', 'var(--text-strong)')] }, selectorList: { text: '.f' } } }], inherited: [{ matchedCSSRules: [{ rule: { style: { cssProperties: [D('--text-medium', '#777'), D('--text-strong', '#111')] } } }] }], pseudoElements: [] };
+    return {}; } };
+  ok('an entry\'s ::placeholder colour is named by the var its own rule writes, not the input\'s color',
+    (await authoredVars(tab, '.f', 'color::placeholder')).join() === '--text-medium' && (await authoredVars(tab, '.f', 'color')).join() === '--text-strong'); }
 console.log(`${n}/${n} passed`);

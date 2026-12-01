@@ -4242,7 +4242,8 @@ async function main() {
           // sets none on there either has none read there: the colour around it is no override, unstatedHere)
           if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf)) x.background = icon;
         }
-        if (x.color) x.color = await tok('text', x.color, `${id}.color`, ['color']);
+        // (an entry's Placeholder is read from its ::placeholder, its colour and the token it was written with alike)
+        if (x.color) x.color = await tok('text', x.color, `${id}.color`, [entry && id === entry.placeholder ? 'color::placeholder' : 'color']);
         // a corner rounder than the element's longest side asks for a full round: the library's fullest radius
         // a size the code wrote as a token (a column span, the screen's width): that token
         for (const [axis, css] of [['width', ['inline-size', 'width']], ['height', ['block-size', 'height']]]) if (typeof x[axis] === 'number') x[axis] = await tok('size', x[axis], `${id}.${axis}`, css, null, false);

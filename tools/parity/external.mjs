@@ -1026,6 +1026,7 @@ async function matchedLevels(tab, selector, cache) {
   const got = cache && cache.through ? await cache.through(selector, (t) => fetchLevels(t, selector)) : await fetchLevels(tab, selector);
   if (!got) return null;
   if (cache && got.after) cache.set(`${selector}::after`, got.after);
+  if (cache && got.placeholder) cache.set(`${selector}::placeholder`, got.placeholder);
   if (cache) cache.set(selector, got.levels);
   return got.levels;
 }
@@ -1051,15 +1052,30 @@ export async function fetchLevels(tab, selector) {
   // the element's ::after, as a level of its own before the element's (it inherits the element's custom properties):
   // read as `<selector>::after` (a focus ring to-code draws on a box of its own over the element)
   const after = (r.pseudoElements || []).find((x) => x.pseudoType === 'after');
-  return { levels: [own, ...inherited], ...(after && { after: [(after.matches || []).map((m) => keep(m.rule.style)), own, ...inherited] }) };
+  // (and an entry's ::placeholder, read as `<selector>::placeholder`: Chrome lists no placeholder among the matched
+  // pseudo-elements, so its rules are taken from the page's sheets, every rule whose selector ends in ::placeholder and
+  // whose rest matches the element, in sheet order, @layer and @media blocks included; specificity is not weighed)
+  let placeholder = null;
+  if (/^(input|textarea)$/i.test((await tab.send('Runtime.evaluate', { expression: `(document.querySelector(${JSON.stringify(selector)}) || {}).tagName || ''`, returnByValue: true })).result.value || '')) {
+    const { result: ph } = await tab.send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+      const n = document.querySelector(${JSON.stringify(selector)}), out = [];
+      const walk = (rules) => { for (const r of rules) { if (r.cssRules && !r.selectorText) { try { walk(r.cssRules); } catch {} continue; }
+        if (!r.selectorText || !/::placeholder/.test(r.selectorText)) continue;
+        const hit = r.selectorText.split(',').some((x) => { const b = x.trim(); if (!/::placeholder$/.test(b)) return false; try { return n.matches(b.replace(/::placeholder$/, '') || '*'); } catch { return false; } });
+        if (hit) out.push({ selector: r.selectorText, cssProperties: [...r.style].map((name) => ({ name, value: r.style.getPropertyValue(name).trim(), ...(r.style.getPropertyPriority(name) && { important: true }) })) }); } };
+      for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch {} }
+      return out; })()` });
+    if (ph && Array.isArray(ph.value) && ph.value.length) placeholder = [ph.value, own, ...inherited];
+  }
+  return { levels: [own, ...inherited], ...(after && { after: [(after.matches || []).map((m) => keep(m.rule.style)), own, ...inherited] }), ...(placeholder && { placeholder }) };
 }
 // a property asked of an element's ::after (`outline::after`): that pseudo-element's levels, the property's own name
 async function levelsFor(tab, selector, property, cache) {
-  const pseudo = /::after$/.test(property);
+  const pseudo = /::(after|placeholder)$/.exec(property);
   if (!pseudo) return { levels: await matchedLevels(tab, selector, cache), property };
   const c = cache || new Map();
   await matchedLevels(tab, selector, c);
-  return { levels: c.get(`${selector}::after`) || null, property: property.replace(/::after$/, '') };
+  return { levels: c.get(`${selector}::${pseudo[1]}`) || null, property: property.slice(0, -pseudo[0].length) };
 }
 
 /* The custom properties a property's value was written with, outermost first
