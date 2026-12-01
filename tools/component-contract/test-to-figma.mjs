@@ -2467,6 +2467,21 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('a swap derive could key no main for, its name two folders\', is drawn by name and says why',
       unkeyed.to === 'k1' && unkeyed.r.missing.some((x) => /^\S.* Icon=settings \(no key for it: its main's name, Button, is two folders'; drawn by its name\)$/.test(x)), JSON.stringify(unkeyed.r.missing));
     ok('the keys of the swaps ride on their parts, never in the keys the drawing is handed', /"withKeys":\{"Icon":"k2"\}/.test(pluginCode(bar, { swapKeys: { btn: { Icon: { settings: 'k2' } } } })) && !/"swapKeys"/.test(pluginCode(bar, { swapKeys: { btn: { Icon: { settings: 'k2' } } } }))); }
+  // (2026-12-01: a slot's preferred set answered neither import, and its silence refused the whole drawing)
+  { const card = { contract: 1, component: 'Card', props: { items: { type: 'slot', figma: 'Items', preferred: ['k-silent', 'k-set', 'k-comp'] } }, variants: [],
+      anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 'hug', height: 'hug' }, items: { kind: 'slot', parent: 'root', order: 0, name: 'Items', layout: { direction: 'column', gap: 0 }, width: 100, height: 100 } } };
+    const f = fakeFigma({ known: { 'k-set': { name: 'List', variants: { 'A=1': 'k-v1' } }, 'k-comp': { name: 'Row' } } }), never = () => new Promise(() => {});
+    const set = f.figma.importComponentSetByKeyAsync, comp = f.figma.importComponentByKeyAsync, make = f.figma.createComponent;
+    f.figma.importComponentSetByKeyAsync = (k) => (k === 'k-silent' ? never() : set(k)); f.figma.importComponentByKeyAsync = (k) => (k === 'k-silent' ? never() : comp(k));
+    // (Figma makes a slot's property with its layer; the stand-in makes none, so the drawn component is given it)
+    f.figma.createComponent = () => { const c = make(); c.addComponentProperty('Items', 'SLOT'); return c; };
+    const quiet = globalThis.setTimeout; globalThis.setTimeout = (fn, ms) => quiet(fn, ms === 8000 ? 0 : ms);
+    const r = await runOffline(pluginCode(card, {}), f).finally(() => { globalThis.setTimeout = quiet; });
+    const owner = f.nodes.find((n) => ['COMPONENT', 'COMPONENT_SET'].includes(n.type) && Object.values(n.componentPropertyDefinitions || {}).some((d) => d.preferredValues));
+    const prefs = owner && Object.values(owner.componentPropertyDefinitions).find((d) => d.type === 'SLOT').preferredValues;
+    ok('a slot\'s preferred instance whose import never answers is left out and said as a row that refuses nothing; the others are set with the type their import gave',
+      !r.error && JSON.stringify(prefs) === '[{"type":"COMPONENT_SET","key":"k-set"},{"type":"COMPONENT","key":"k-comp"}]'
+      && (r.missing || []).includes("Items's preferred instance k-silent (its type unknown: neither import answered, so it is left out)") && !unansweredOf(r.missing || []).length, JSON.stringify([r.error, prefs, r.missing])); }
   // (2026-12-01, review: of two styles of one name, the first's font was lent to the one storeKeys imports, the last)
   { const two = { textStyles: [{ name: 'A', key: 'ka', family: 'Glyphic Sans', weight: 'SemiBold' }, { name: 'A', key: 'ka2', family: 'Glyphic Serif', weight: 'Bold' }, { name: 'B', key: 'kb', family: 'X', weight: 'Bold' }, { name: 'B', key: 'kb2', family: 'X', weight: 'Bold' }, { name: 'C', key: 'kc', weight: 'Bold' }] };
     const chosen = storeKeys({ styles: ['A'], vars: [], fillStyles: [], icons: [], components: [], swaps: [] }, two, '/nonexistent', null, () => []).styles;

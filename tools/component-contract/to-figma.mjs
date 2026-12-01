@@ -978,7 +978,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // of the file's own stops the drawing at once (`busy`, the breaker): nothing after it waits its minute again, the
   // drawing is refused, and the last good one stays, never one drawn from part of the file's answers
   // (its timer cleared once it answers: a drawing makes thousands of these calls)
-  const WAITS = { import: { ms: 8000, tries: 2, said: 'no answer' }, local: { ms: 60000, tries: 1, said: 'no answer: Figma busy' }, font: { ms: 30000, tries: 1, said: 'no answer' } };
+  // (a slot's preferred instance is imported only to learn its type, and its silence is a row that refuses nothing:
+  // `preference`, worded apart from an import's `no answer` so AFTER does not refuse the drawing over it)
+  const WAITS = { import: { ms: 8000, tries: 2, said: 'no answer' }, local: { ms: 60000, tries: 1, said: 'no answer: Figma busy' }, font: { ms: 30000, tries: 1, said: 'no answer' }, preference: { ms: 8000, tries: 1, said: 'its type unknown: neither import answered, so it is left out' } };
   let busy = null;
   const busyError = () => Object.assign(new Error(`Figma busy: refused at ${busy.at}`), { busy: busy.row });
   const answer = async (what, f, kind = 'import') => {
@@ -2170,11 +2172,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   for (const sl of P.slots || []) {
     const key = Object.keys(set.componentPropertyDefinitions).find((k) => bareProp(k) === sl.figma && set.componentPropertyDefinitions[k].type === 'SLOT');
     if (!key) { missing.add(`slot ${sl.figma} (no layer of it drawn)`); continue; }
-    // a preferred instance is the snapshot's key of a component set or a component, which Figma takes with its type
+    // a preferred instance is the snapshot's key of a component set or a component (the walk keeps no type), which
+    // Figma takes with its type. Figma stores any type and key unchecked, a wrong type or an unpublished key alike
+    // (figma-fact:slot-preferred-unchecked), so a guessed type would be written as the library's: the import is asked
+    // only to learn it. A preference is no part the drawing draws, so an import that never answers leaves that one
+    // out, said as a row, and the drawing stands (2026-12-01: one library's preferred set answered neither import in
+    // 66 s, and its `no answer` refused the whole drawing, so the component was never drawn again)
     const preferred = [];
     for (const k of sl.preferred) {
-      // given the same time as any import: one that never answers is said, not waited on
-      const got = await tried(`${sl.figma}'s preferred instance ${k}`, () => either(k).then((n) => n.type));
+      const got = await tried(`${sl.figma}'s preferred instance ${k}`, () => either(k).then((n) => n.type), 'preference');
       if (got) preferred.push({ type: got, key: k });
     }
     const edit = { ...(sl.settings ? { slotSettings: sl.settings } : {}), ...(sl.description ? { description: sl.description } : {}), ...(preferred.length ? { preferredValues: preferred } : {}) };
