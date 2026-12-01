@@ -1727,4 +1727,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a minimum or maximum bound to a variable is kept by its token where the walk recorded no value (a 0); one unbound with none is none',
     zero.minWidth === 'Space/0' && zero.maxHeight === 'Space/0' && set.minWidth === 'Space/40' && !('minWidth' in bare) && !selfCheck(block(null, both)).length, JSON.stringify([zero, set, bare, selfCheck(block(null, both))]));
 }
+// strokes taking room is the auto layout's setting, carried on a part with no stroke of its own (a divider's frame round its
+// line); on a stroked one it stays the border's
+{
+  const d = derive({ name: 'Rule', props: {}, variants: [{ name: 'Rule', type: 'COMPONENT', layout: 'VERTICAL', strokesInLayout: true, w: 320, h: 1, children: [
+    { name: 'Line', type: 'LINE', w: 320, h: 0, x: 0, y: 1, strokes: ['C/line'], strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }] }] }).anatomy;
+  ok('a frame with no stroke that includes strokes in its layout says so on its part, apart from any border', d.root.strokesInLayout === true && d.root.border === undefined && d.line.strokesInLayout === undefined);
+}
 console.log(`${n}/${n} passed`);

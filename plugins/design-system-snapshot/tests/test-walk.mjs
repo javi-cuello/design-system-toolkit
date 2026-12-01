@@ -931,4 +931,13 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   S.set({ darkModes: { Colour: "Midnight" } });
   ok("a dark mode the settings name that the collection lacks gives no dark previews, said", S.darkModeOf(theme) === null && [...S.guessed].some((x) => /Colour has no mode Midnight/.test(x)));
 }
+{ // whether strokes take room is the auto layout's setting, recorded on every frame laid out with it on, stroked or not:
+  // a frame with no stroke of its own lays its stroked children out by it (a divider's line 1 down in a frame 1 high)
+  const al = (on, extra = {}) => walk({ ...box("Rule", "FRAME"), layoutMode: "VERTICAL", strokesIncludedInLayout: on, ...extra }, 1);
+  ok("an auto layout frame with no stroke records strokes in its layout where it includes them, and not where it does not",
+    (await al(true)).strokesInLayout === true && !("strokesInLayout" in (await al(false))));
+  ok("…a frame no auto layout lays out records none, and a stroked one records its setting either way",
+    !("strokesInLayout" in (await walk({ ...box("Free", "FRAME"), strokesIncludedInLayout: true }, 1)))
+    && (await al(false, { strokes: [{ type: "SOLID", visible: true, color: { r: 0, g: 0, b: 0 } }], strokeWeight: 1, strokeAlign: "INSIDE" })).strokesInLayout === false);
+}
 console.log(n + "/" + n + " passed");

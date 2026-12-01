@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.104.0] - 2026-12-01
+### Fixed
+- **Strokes taking room are recorded on an auto layout frame with no stroke of its own** (`strokesInLayout: true`), where it includes them: the setting lays its stroked children out too (a divider's line 1 down in a frame 1 high), and read only off a stroked node it was lost, so a drawing laid the line out at 0 (2 rows of one library's round trip). A stroked node records it either way, as before; a library snapshotted again records it on such frames.
+
 ## [0.103.0] - 2026-11-30
 ### Fixed
 - **The file's own variables and collections are read from its lists, never asked by id**: `getLocalVariablesAsync` and `getLocalVariableCollectionsAsync`, once a run each, so only another library's is asked by id and waited for. A run in parts, under load, had three lookups by id of the file's own outlast the five seconds (each answered at once when asked later), and the rule that stops asking after three left every lookup after them unread: 53, and the store refused the snapshot. Each list has its own, longer wait (30 s): one Figma never answers is given up on and counted (kind `list`), and one that fails is thrown to a reader of the whole list; either way a single lookup asks by id as before. A run reads each list once (`collectTokens`, `bindingCollections` and a scoped run's `namesShared` take the same one; `detect`, outside any run, asks its own). A list's miss is a strike like any other.

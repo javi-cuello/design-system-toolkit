@@ -3027,4 +3027,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const r = await runOffline(pluginCode(c, { variants: { Tip: { Tip: 'k-tip' } } }), fakeFigma({ known: { 'k-tip': { name: 'Tip', own: { layoutMode: 'VERTICAL', __refuses: ['itemReverseZIndex'] } } } }));
   ok('a placed instance whose first-on-top is refused is drawn, the refusal said', !r.error && r.missing.some((x) => /^Tip's first layer on top \(refused: /.test(x)), JSON.stringify([r.error, r.missing]));
 }
+{ // strokes taking room, set on an auto layout frame with no stroke of its own, as the contract says
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const rule = (on) => ({ contract: 1, component: 'rule', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' }, ...(on && { strokesInLayout: true }) },
+    line: { kind: 'graphic', parent: 'root', width: 'fill', height: 0, shape: 'line', border: { color: 'C/line', align: 'center', width: 1 } } }, variants: [] });
+  const rootOf = (r) => Object.entries(r.shape || {}).find(([k]) => !k.includes('/'))[1];
+  const on = await runOffline(pluginCode(rule(true), {}), fakeFigma()), off = await runOffline(pluginCode(rule(false), {}), fakeFigma());
+  ok('an auto layout frame with no stroke includes strokes in its layout where the contract says, and not where it does not', rootOf(on).strokesIncludedInLayout === true && rootOf(off).strokesIncludedInLayout !== true, JSON.stringify([rootOf(on), on.error]));
+}
 console.log(`${n}/${n} passed`);

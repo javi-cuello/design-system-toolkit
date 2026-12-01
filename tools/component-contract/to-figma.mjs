@@ -1999,6 +1999,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           // out of what renders, a list item's bottom line gone)
           if ('strokeTopWeight' in n) { n.strokeWeight = 1; for (const [i, f] of ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].entries()) await num(n, f, side(i)); } else { const one = [0, 1, 2, 3].map(side).find((w) => w !== 0 && w != null); await num(n, 'strokeWeight', one ?? side(0)); }
         }
+        // (strokes taking room on a part with no stroke of its own: its auto layout's setting, which lays its stroked
+        // children out by it)
+        if (e.strokesInLayout && !e.border && 'layoutMode' in n && n.layoutMode !== 'NONE') n.strokesIncludedInLayout = true;
         if (e.smoothing && n.type !== 'LINE' && 'cornerSmoothing' in n) n.cornerSmoothing = e.smoothing;
         // Figma's frames clip by default; the contract says which do
         if (n.type !== 'LINE' && 'clipsContent' in n) n.clipsContent = e.overflow === 'hidden';

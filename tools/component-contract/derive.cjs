@@ -157,6 +157,9 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (n.dashed) e.border.dash = n.dashed;
     if (n.strokeCap) e.border.cap = n.strokeCap.toLowerCase();
   }
+  // a part with no stroke of its own whose auto layout includes strokes (snapshot 0.104.0): the setting lays its stroked
+  // children out (a divider's line 1 down in a frame 1 high), so it is the part's own, apart from any border
+  else if (n.strokesInLayout) e.strokesInLayout = true;
   // an effect with no style, its values recorded (snapshot 0.94.0, effectLayers): its layers, each a shadow's type, offset,
   // blur, spread and colour (the colour's variable where one binds it) as an effect style's are, or a blur's radius; only
   // an older snapshot's, which recorded the word alone, stays `literal`. One with no visible effect's kind beside it
@@ -1104,6 +1107,8 @@ function unsayable(x, y, reading, overlap = true) {
   // (and whether a nested instance is exposed, the Figma component's API, which no reading from code holds: to-figma's
   // roundTrip never compares it; a notification's close button's Close icon, read as an override in every combination)
   if (r.exposed !== undefined && y.exposed === undefined) delete r.exposed;
+  // (and strokes taking room on a part with no stroke, Figma's auto layout setting, which a reading from code never says)
+  if (r.strokesInLayout !== undefined && y.strokesInLayout === undefined) delete r.strokesInLayout;
   // (and which child paints on top, a layout's firstOnTop, where its children cannot overlap (`overlap` false: no gap
   // below 0, none placed absolutely): there the order they paint in shows nowhere, and a reading says none when it cuts,
   // from-code's stackLikeDesign taking the design's after by the same rule (a menu item's content). Where they can

@@ -1,4 +1,4 @@
-// Design system snapshot — v0.103.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.104.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1038,7 +1038,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.103.0';
+const VERSION = '0.104.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1312,6 +1312,9 @@ async function walk(n, depth, at, inInstance = false) {
     // map both to a CSS border and be two pixels wrong on one of them.
     if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout;
   }
+  // …and on a frame with no stroke of its own where its auto layout includes strokes: the setting lays its stroked
+  // children out too (a divider's line 1 down in a frame 1 high), and read only off a stroked node it was lost (0.104.0)
+  else if (n.strokesIncludedInLayout === true && 'layoutMode' in n && n.layoutMode !== 'NONE') o.strokesInLayout = true;
   if ('effectStyleId' in n && n.effectStyleId) o.effect = await styleName(n.effectStyleId);
   // (only where one of them draws: a layer whose effects are all hidden draws none, as a reading of it shows, so it
   // records no effect, never a `literal` with no layers no reader could tell from one it lost)
