@@ -76,24 +76,28 @@ const touchesOwn = (n) => Array.isArray(n.overrides) && n.overrides.some((o) => 
 // component the store holds read as missing inside an instance whose main is (2026-11-30: some 830 rows in 8 components).
 // (the same main is the same variant by name, by key too where both have one, at the same props: a bare instance's own
 // props are no override the walk records, so a variant swapped in the set, or a text or swap set, is not the copy)
-// (a layer a text or a swap prop could set: a text, or an instance, the one a swap replaces or one holding either; a
-// container with no `children` recorded was cut by the walk's depth, its layers unknown, so it may hold either)
+// (a layer a prop of `types` could set, each only its own kind: a text prop a text, or one inside an instance whose
+// layers are unrecorded (a nested instance's exposed text); a swap an instance. A container with no `children` recorded
+// was cut by the walk's depth, its layers unknown, so it may hold either. A text unshown where the main holds no text,
+// only a recorded icon, sets nothing there: 2026-12-01, a search field's icon read as missing where its value was typed)
 const HOLDS = new Set(['FRAME', 'GROUP', 'COMPONENT', 'COMPONENT_SET', 'SECTION', 'BOOLEAN_OPERATION']);
-const settable = (m) => (m.children || []).some((c) => c.type === 'TEXT' || c.type === 'INSTANCE' || (HOLDS.has(c.type) && !Array.isArray(c.children)) || settable(c));
+const SETTERS = new Set(['TEXT', 'INSTANCE_SWAP']);
+const settable = (m, types = SETTERS) => (m.children || []).some((c) => (c.type === 'TEXT' && types.has('TEXT'))
+  || (c.type === 'INSTANCE' && (types.has('INSTANCE_SWAP') || !Array.isArray(c.children))) || (HOLDS.has(c.type) && !Array.isArray(c.children)) || settable(c, types));
 const propsOf = (x) => JSON.stringify(Object.entries(x.props || {}).sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0)));
 const sameMain = (a, n) => !!a && a.type === 'INSTANCE' && !!a.instanceOf && a.instanceOf === n.instanceOf && (!a.instanceOfKey || !n.instanceOfKey || a.instanceOfKey === n.instanceOfKey) && propsOf(a) === propsOf(n);
 // A main refused for a text or a swap its layers do not show (mainsIn) still holds the copies of its nested instances,
 // and a nested instance bare there is that copy's layers where the copy holds no text and no instance, nothing such a
 // prop could set (a check icon in a segment whose icon swap is set to a glyph its main hides; the icon's own main no
-// component the store holds). Each side's base is `{ node, loose }`: loose under a refused main, `refused` the main
-// itself, whose own layers are never filled in.
+// component the store holds). Each side's base is `{ node, loose }`: loose under a refused main, the kinds of prop it was
+// refused for (a set, settable's `types`), `refused` the main itself, whose own layers are never filled in.
 const baseOf = (n, at, mainOf) => {
   if (n.type !== 'INSTANCE') return at;
-  if (at && sameMain(at.node, n) && Array.isArray(at.node.children) && !(at.loose && settable(at.node))) return at;
+  if (at && sameMain(at.node, n) && Array.isArray(at.node.children) && !(at.loose && settable(at.node, at.loose))) return at;
   const m = mainOf(n);
   if (m) return { node: m, loose: false };
   const c = mainOf.copies && mainOf.copies(n);
-  return c ? { node: c, loose: true, refused: true } : null;
+  return c ? { node: c, loose: (mainOf.unshown && mainOf.unshown(n)) || SETTERS, refused: true } : null;
 };
 const named = (n) => { const seen = new Map(); return new Map((n.children || []).map((c) => { const k = seen.get(c.name) || 0; seen.set(c.name, k + 1); return [`${c.name}#${k}`, c]; })); };
 // (an instance's own layout, recorded on it, the same as its base's: what relaying its layers takes as given)
@@ -204,13 +208,16 @@ export function mainsIn(specs) {
     const walk = (x) => { if (x.type === 'TEXT' && x.text != null) shown.push(String(x.text)); if (x.instanceOf) shown.push(String(x.instanceOf)); for (const c of x.children || []) walk(c); };
     walk(main);
     // (unless its layers hold no text and no instance for it to set: the prop's layer hidden there, it shows nowhere)
-    const unshown = settable(main) && Object.entries(types).some(([k, t]) => (t === 'TEXT' || t === 'INSTANCE_SWAP') && k in props && props[k] != null
-      && !shown.some((x) => { const v = String(props[k]); return t === 'TEXT' ? x === v : x === v || x.startsWith(`${v} / `) || x.endsWith(`/${v}`) || x.includes(`/${v} / `); }));
-    return { main, unshown };
+    // (the kinds of such prop, each only where its kind can set a layer of the main: settable)
+    const unshown = new Set(Object.entries(types).filter(([k, t]) => SETTERS.has(t) && k in props && props[k] != null && settable(main, new Set([t]))
+      && !shown.some((x) => { const v = String(props[k]); return t === 'TEXT' ? x === v : x === v || x.startsWith(`${v} / `) || x.endsWith(`/${v}`) || x.includes(`/${v} / `); })).map(([, t]) => t));
+    return { main, unshown: unshown.size ? unshown : null };
   };
   // (`copies`: the variant even where a text or a swap is unshown, read only for its nested instances' copies, baseOf)
   const mainOf = (n) => { const p = pick(n); return p && !p.unshown ? p.main : null; };
   mainOf.copies = (n) => { const p = pick(n); return p ? p.main : null; };
+  // (and the kinds of prop it was refused for, which alone can set a layer of a copy: settable's `types`)
+  mainOf.unshown = (n) => { const p = pick(n); return p ? p.unshown : null; };
   return mainOf;
 }
 

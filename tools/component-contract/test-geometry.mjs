@@ -265,9 +265,36 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('…and the other side\'s override past that copy is its row', JSON.stringify(geometry(set(seg(check([glyph(['Brand'])]))), set(seg(check(null))), { mainOf }))
     === JSON.stringify([{ at: 'Size=md/Start/layer/Selected icon/glyph.fills', library: ['Brand'], drawn: ['On'] }]), geometry(set(seg(check([glyph(['Brand'])]))), set(seg(check(null))), { mainOf }));
   const texty = { ...main, variants: [{ ...main.variants[0], children: [{ ...main.variants[0].children[0], children: [check([glyph(['On']), { ...label, name: 'badge' }]), label] }] }] };
-  ok('…a copy holding a text, which the unshown prop could set: as read', geometry(set(seg(check([glyph(['On']), { ...label, name: 'badge' }]))), set(seg(check(null))), { mainOf: mainsIn({ g: texty }) }).some((r) => r.at.endsWith('/Selected icon/glyph') && r.drawn === null));
+  // (a prop sets only its own kind of layer: a swap an instance, a text a text; 2026-12-01)
+  const badge = { name: 'badge', type: 'INSTANCE', w: 8, h: 8, x: 0, y: 0, instanceOf: 'Badge', props: {} };
+  const swappy = { ...main, variants: [{ ...main.variants[0], children: [{ ...main.variants[0].children[0], children: [check([glyph(['On']), badge]), label] }] }] };
+  ok('…a copy holding an instance, which the unshown swap could set: as read', geometry(set(seg(check([glyph(['On']), badge]))), set(seg(check(null))), { mainOf: mainsIn({ g: swappy }) }).some((r) => r.at.endsWith('/Selected icon/glyph') && r.drawn === null));
+  ok('…a copy holding only a text, which the unshown swap cannot set: its layers, no row', geometry(set(seg(check([glyph(['On']), { ...label, name: 'badge' }]))), set(seg(check(null))), { mainOf: mainsIn({ g: texty }) }).length === 0);
+  const typed = (inner) => { const s = seg(inner); return { ...s, props: { ...s.props, 'Label text': 'Typed' } }; };
+  ok('…a copy holding a text under a main refused for a text too: as read', geometry(set(typed(check([glyph(['On']), { ...label, name: 'badge' }]))), set(typed(check(null))), { mainOf: mainsIn({ g: texty }) }).some((r) => r.at.endsWith('/Selected icon/glyph') && r.drawn === null));
   ok('…a nested instance of another main: as read', geometry(set(seg(check([glyph(['On'])]))), set(seg(check(null, { instanceOf: 'Icons/close', instanceOfKey: 'kx' }))), { mainOf }).some((r) => r.drawn === null && r.at.endsWith('/glyph')));
   ok('…and without the store, as before', geometry(set(seg(check([glyph(['On'])]))), set(seg(check(null)))).some((r) => r.drawn === null && r.at.endsWith('/glyph'))); }
+// a prop sets a layer only of its own kind: a text a text (or one inside an instance whose layers are unknown), a swap an
+// instance. A text unshown in a variant holding no text, only a recorded icon, takes the main; a copy under a main
+// refused for a text alone, an icon holding a glyph's instance and no text, is that copy's layers (2026-12-01: a search
+// field's icon read as missing where the field's value was typed)
+{ const glyph = { name: 'Glyph', type: 'VECTOR', w: 12, h: 12, x: 2, y: 2 };
+  const inner = { name: 'Search', type: 'INSTANCE', w: 16, h: 16, x: 0, y: 0, instanceOf: 'Search', props: {}, children: [glyph] };
+  const icon = (kids) => ({ name: 'Icon', type: 'INSTANCE', w: 16, h: 16, x: 0, y: 0, instanceOf: 'Icons / Size=md', instanceOfKey: 'ki', props: {}, ...(kids && { overrides: ['fills'], children: kids }) });
+  const recorded = icon([inner]);
+  const main = { name: 'Field', key: 'kf', props: { Value: 'TEXT', Icon: 'INSTANCE_SWAP', State: ['empty', 'filled'] }, variants: [
+    { name: 'State=empty', type: 'COMPONENT', w: 100, h: 20, children: [recorded] },
+    { name: 'State=filled', type: 'COMPONENT', w: 100, h: 20, children: [{ name: 'Text', type: 'TEXT', w: 60, h: 20, x: 20, y: 0, text: 'Search' }, recorded] }] };
+  const mainOf = mainsIn({ f: main });
+  const field = (state, props, kids) => ({ name: 'F', type: 'INSTANCE', w: 100, h: 20, instanceOf: `Field / State=${state}`, instanceOfKey: 'kf', props: { State: state, ...props }, ...(kids && { overrides: ['name'], children: kids }) });
+  ok('a text unshown in a variant holding no text, only a recorded instance: the main is the answer', !!mainOf(field('empty', { Value: 'Typed' })));
+  ok('…a swap unshown there: still no answer', mainOf(field('empty', { Icon: 'Close' })) === null);
+  const set = (i) => ({ name: 'Bar', variants: [{ name: 'Tone=on', type: 'COMPONENT', w: 100, h: 20, children: [i] }] });
+  const text = { name: 'Text', type: 'TEXT', w: 60, h: 20, x: 20, y: 0, text: 'Typed' };
+  const lib = set(field('filled', { Value: 'Typed' }, [text, icon(null)])), drawn = set(field('filled', { Value: 'Typed' }, [text, icon([inner])]));
+  ok('a copy under a main refused for a text alone, holding an instance and no text: its layers, no row', geometry(lib, drawn, { mainOf }).length === 0, geometry(lib, drawn, { mainOf }));
+  const swapLib = set(field('filled', { Value: 'Typed', Icon: 'Close' }, [text, icon(null)])), swapDrawn = set(field('filled', { Value: 'Typed', Icon: 'Close' }, [text, icon([inner])]));
+  ok('…one refused for a swap too, which can set an instance there: as read', geometry(swapLib, swapDrawn, { mainOf }).some((r) => r.at.endsWith('/Icon/Search') && r.library === null), geometry(swapLib, swapDrawn, { mainOf })); }
 // a bare instance at another size than its main (or the enclosing main's copy): the main's layers laid out again at the
 // instance's size where auto layout fixes them exactly (one row or column, at most one child filling it, nothing placed
 // by hand), else as before, at the main's size (2026-11-30: a skeleton title 256 wide in a 320 main, 336 in a 400 one)
