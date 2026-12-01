@@ -2206,6 +2206,28 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const by = quiet(() => heldToLibrary(tag, comp, spec('Tag', 40), { names, deriveOptions: {}, mains, known: knownOf({ collections: {} }, specs, '9.9.9'), mainOf: mainsIn(specs), libraryRelease: null }));
   ok('heldInStore: the store read as --verify read it, the same rows as heldToLibrary given those inputs by hand, the drawing left as given',
     JSON.stringify(r) === JSON.stringify(by) && r.rt.rows.some((x) => x.at === 'root.width') && r.geo.some((x) => x.at === 'Tag.w') && JSON.stringify(comp) === was, { r, by });
+  { // (2026-12-01: an instance the library's walk recorded the layers of and the drawing's did not, its main's layers
+    // the store's, was compared by its layers on one side alone: the contract compare opens it from its main as the
+    // geometry does, so a frame Figma hugs at its size round a placed backdrop says so on both sides, and the
+    // instance's text props are applied to the layers they drive)
+    const back = { name: 'Back', type: 'RECTANGLE', w: 40, h: 20, x: 0, y: 0, absolute: true, sizing: 'FIXED/FIXED', fills: ['Colour/Primary'] };
+    const label = (t) => ({ ...text, name: 'Label', text: t, w: 20, h: 20, x: 10, y: 0, sizing: 'HUG/HUG' });
+    const box = { layout: 'HORIZONTAL', pad: [0, 10, 0, 10], gap: 0, wrap: false, align: 'MIN/MIN', w: 40, h: 20, sizing: 'HUG/HUG' };
+    const dot = { name: 'Dot', key: 'K-Dot', props: { Label: 'TEXT' }, links: { Label: { kind: 'characters', layers: [['Label']] } },
+      variants: [{ name: 'Dot', type: 'COMPONENT', ...box, children: [{ name: 'Slot', type: 'FRAME', ...box, x: 0, y: 0, pad: [0, 0, 0, 0], children: [back] }, label('Hi')] }] };
+    const placed = (kids, t = 'Hi') => ({ name: 'Dot', type: 'INSTANCE', ...box, x: 0, y: 0, instanceOf: 'Dot', instanceOfKey: 'K-Dot', props: { Label: t }, ...(kids && { overrides: ['fills'], children: kids }) });
+    const row = (kids, t) => ({ name: 'Row', key: 'K-Row', props: {}, variants: [{ name: 'Row', type: 'COMPONENT', layout: 'VERTICAL', w: 40, h: 20, sizing: 'HUG/HUG', pad: [0, 0, 0, 0], gap: 0, children: [placed(kids, t)] }] });
+    const opened = (t) => [{ name: 'Slot', type: 'FRAME', ...box, x: 0, y: 0, pad: [0, 0, 0, 0], children: [back] }, label(t)];
+    const rnames = ['Row', 'Dot'], dc = derive(compact(dot), rnames);
+    const rspecs = { row: compact(row(opened('Hi'))), dot: compact(dot) };
+    const rmains = byComponentName([derive(compact(row(opened('Hi'))), rnames), dc]);
+    const held = (t) => derive(compact(row(opened(t), t)), rnames);
+    const compare = (t) => quiet(() => heldToLibrary(held(t), row(null, t), row(opened(t), t), { names: rnames, deriveOptions: {}, mains: rmains, known: null, mainOf: mainsIn(rspecs), libraryRelease: null }));
+    const same = compare('Hi');
+    ok('heldToLibrary: an instance the library recorded the layers of and the drawing left bare is opened from its main in the contract compare too: no row', !same.rt.rows.length && !same.geo.length, JSON.stringify(same));
+    const typed = compare('Bye');
+    ok('…its text props applied to the layers they drive', !typed.rt.rows.length, typed.rt.rows);
+  }
   fs.writeFileSync(path.join(home, 'components', 'tag', 'figma.json'), JSON.stringify(spec('Tag', 44)));
   const again = quiet(() => heldInStore(storeContext(where, { mains, walkVersion: '9.9.9' }), 'tag', tag, comp));
   ok('heldInStore: a figma.json re-snapshotted since is held to as it is now', !again.geo.length && again.rt.rows.length === r.rt.rows.length);

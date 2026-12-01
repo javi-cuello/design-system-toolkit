@@ -222,16 +222,50 @@ export function mainsIn(specs) {
     // (a variant the store walked a boolean flipped in names one more axis than the set's own: its axes include them)
     const links = hit.spec.links || {}, linked = Object.keys(links).length > 0, mine = new Set(variantKey(main.name).split(', '));
     const drives = (k) => !linked || (!!links[k] && (!Array.isArray(links[k].variants) || links[k].variants.some((v) => variantKey(v).split(', ').every((a) => mine.has(a)))));
-    const unshown = new Set(Object.entries(types).filter(([k, t]) => SETTERS.has(t) && k in props && props[k] != null && drives(k) && settable(main, new Set([t]))
-      && !shown.some((x) => { const v = String(props[k]); return t === 'TEXT' ? x === v : x === v || x.startsWith(`${v} / `) || x.endsWith(`/${v}`) || x.includes(`/${v} / `); })).map(([, t]) => t));
-    return { main, unshown: unshown.size ? unshown : null };
+    const off = Object.entries(types).filter(([k, t]) => SETTERS.has(t) && k in props && props[k] != null && drives(k) && settable(main, new Set([t]))
+      && !shown.some((x) => { const v = String(props[k]); return t === 'TEXT' ? x === v : x === v || x.startsWith(`${v} / `) || x.endsWith(`/${v}`) || x.includes(`/${v} / `); }));
+    const unshown = new Set(off.map(([, t]) => t));
+    return { main, unshown: unshown.size ? unshown : null, off, links, props };
   };
   // (`copies`: the variant even where a text or a swap is unshown, read only for its nested instances' copies, baseOf)
   const mainOf = (n) => { const p = pick(n); return p && !p.unshown ? p.main : null; };
   mainOf.copies = (n) => { const p = pick(n); return p ? p.main : null; };
   // (and the kinds of prop it was refused for, which alone can set a layer of a copy: settable's `types`)
   mainOf.unshown = (n) => { const p = pick(n); return p ? p.unshown : null; };
+  // (`withText`: the main as well where only text props are unshown and the spec's links name the layers each drives in
+  // that variant, those layers' words the instance's; a copy, the store's main left as it is. For the contract compare,
+  // which reads a text's words and its sizing words, never its measured box, which the main's words gave)
+  mainOf.withText = (n) => {
+    const p = pick(n);
+    if (!p || !p.unshown) return p ? p.main : null;
+    if (p.unshown.has('INSTANCE_SWAP')) return null;
+    const mine = new Set(variantKey(p.main.name).split(', ')), here = (vs) => !Array.isArray(vs) || vs.some((v) => variantKey(v).split(', ').every((a) => mine.has(a)));
+    const copy = JSON.parse(JSON.stringify(p.main));
+    // (a layer by its path of names, `name[2]` the second shown of that name, as the walk's propLinks writes it; one not
+    // found is hidden there, where it sets nothing)
+    const find = (segs) => segs.reduce((x, s) => { if (!x) return null; const m = /^(.*)\[(\d+)\]$/.exec(s), name = m ? m[1] : s, i = m ? +m[2] - 1 : 0; return (x.children || []).filter((c) => c.name === name)[i] || null; }, copy);
+    for (const [k] of p.off) {
+      const l = p.links[k];
+      if (!l || l.kind !== 'characters' || !Array.isArray(l.layers)) return null;
+      l.layers.forEach((segs, i) => { const x = here((l.layerVariants || [])[i]) ? find([].concat(segs)) : null; if (x && x.type === 'TEXT') x.text = String(p.props[k]); });
+    }
+    return copy;
+  };
   return mainOf;
+}
+/* The drawing's walk (`drawn`, a spec as the walk reads it) with every instance the library's (`library`, its stored
+   figma.json) recorded the layers of and the drawing left bare opened from its main, as geometry opens it (openInsides),
+   so the contract compare derives both sides from layers alike (2026-12-01: a radio's icon, recorded in the library for
+   an override of its padding, compared by its layers on one side alone). `mainOf` mainsIn's (its `withText` where it has
+   one: the instance's text props applied); `libraryRelease` as geometry takes it. A copy, resolved; both left as given. */
+export function openedAs(library, drawn, mainOf, libraryRelease) {
+  const d = JSON.parse(JSON.stringify(resolve(drawn)));
+  if (!mainOf || !library) return d;
+  const fill = Object.assign((n) => (mainOf.withText || mainOf)(n), mainOf);
+  const lv = JSON.parse(JSON.stringify(resolve(library).variants || []));
+  const older = { x: libraryRelease !== undefined && (!libraryRelease || versionLess(libraryRelease, '0.101.0')), y: false };
+  for (const [a, b] of pairVariants(lv, d.variants || []).pairs) if (b) openInsides(a, b, fill, older);
+  return d;
 }
 
 /* The set layouts the drawing repeats (to-figma placeVariants, which, sent to the plugin as text, cannot import this). */

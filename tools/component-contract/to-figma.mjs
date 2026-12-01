@@ -42,7 +42,7 @@ import { parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, belowZero, sameAsRead } from './rules.mjs';
 import { variantValues } from '../shared/names.js';
 import { turnedParts } from './to-code.mjs';
-import { geometry, knownOf, mainsIn, releaseOf } from './geometry.mjs';
+import { geometry, knownOf, mainsIn, releaseOf, openedAs } from './geometry.mjs';
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
@@ -3050,10 +3050,13 @@ const SIZED = ['fontSize', 'fontFamily', 'fontStyle'];
    the stored snapshot records it (walkedAs), derived and held to the library's contract (`held`, its contract.json), and
    the reading itself, before derive drops what it does not keep, held to the stored figma.json (`snap`) layer by layer
    (geometry.mjs), against the fields the library's snapshot records anywhere (`known`), an instance's unrecorded layers
-   its main's in the store where the other side recorded them (`mainOf`, geometry's mainsIn). */
+   its main's in the store where the other side recorded them (`mainOf`, geometry's mainsIn), in the contract compare too
+   (geometry's openedAs: an instance the library recorded the layers of and the drawing left bare, opened from its main
+   at the instance's text props before it is derived, 2026-12-01). */
 export function heldToLibrary(held, comp, snap, { names, deriveOptions, mains, known, mainOf = null, libraryRelease }) {
   const walked = walkedAs(comp, known);
-  const now = req('./derive.cjs').derive(req('../snapshot/spec.cjs').compact(walked), names, deriveOptions);
+  const read = mainOf && snap ? openedAs(snap, walked, mainOf, libraryRelease) : walked;
+  const now = req('./derive.cjs').derive(req('../snapshot/spec.cjs').compact(read), names, deriveOptions);
   return { rt: roundTrip(held, now, { mains }), geo: snap ? geometry(snap, walked, { known, mainOf, libraryRelease }) : null };
 }
 export function walkedAs(comp, known) {
