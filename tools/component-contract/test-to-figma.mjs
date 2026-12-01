@@ -2208,6 +2208,25 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       waited(/font of Slow Regular$/) === '30000' && waited(/font of Brand Sans Bold$/) === '30000' && JSON.stringify(silent) === '["font of Brand Sans Bold (no answer)","font of Slow Regular (no answer)"]', { waits, silent });
   } finally { globalThis.setTimeout = quiet; globalThis.figma = saved; }
 }
+{ // (2026-12-01) an update in place copies a text's font through the same bound as the drawing: one Figma never answers
+  // is waited on half a minute, once, and said, the text's own fields left as they were; never hung on
+  const { pairProps } = await import('./to-figma.mjs');
+  const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
+  const after = new Function('pairProps', 'bareProp', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''));
+  const loads = [], saved = globalThis.figma, quiet = globalThis.setTimeout;
+  const text = (characters) => ({ type: 'TEXT', name: 'Label', characters, fontName: { family: 'Slow', style: 'Regular' }, fontSize: 14, textStyleId: '', x: 0, y: 0, width: 10, height: 10, boundVariables: {}, getRangeAllFontNames() { return [this.fontName]; } });
+  const comp = (kid) => { const c = { type: 'COMPONENT', name: 'C', id: kid.characters, children: [kid], componentPropertyDefinitions: {}, x: 0, y: 0, width: 10, height: 10, boundVariables: {}, remove() { this.removed = true; } }; kid.parent = c; return c; };
+  const fresh = comp(text('New')), target = comp(text('Old'));
+  const token = Date.now(), pd = { 'to-figma-running': String(token) };
+  globalThis.figma = { root: { getPluginData: (k) => pd[k] || '', setPluginData: (k, v) => { pd[k] = v; } }, mixed: Symbol('mixed'), getNodeByIdAsync: async () => fresh,
+    loadFontAsync: (f) => { loads.push(`${f.family} ${f.style}`); return new Promise(() => {}); } };
+  globalThis.setTimeout = (f, ms) => quiet(f, ms === 30000 ? 0 : ms);
+  try {
+    const res = await Promise.race([after({ set: 'New', missing: [] }, target, token, () => {}), new Promise((r) => quiet(() => r('held'), 3000))]);
+    ok('an update in place never hangs on a font Figma never answers: half a minute, once a font, said, and its text left as it was',
+      res !== 'held' && loads.length === 1 && res.missing.includes('font of Slow Regular (no answer)') && target.children[0].characters === 'Old', { res, loads });
+  } finally { globalThis.setTimeout = quiet; globalThis.figma = saved; }
+}
 { // the Figma leg compared at report time: --verify keeps the walked drawing (packWalked) and holds it to the store as it
   // stands (heldInStore), the one compare eval.mjs runs again at each report; a reading is keyed by what its drawing
   // would be (drawingKey), not by the compare or the rest of the store

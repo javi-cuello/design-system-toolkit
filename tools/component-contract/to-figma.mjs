@@ -2723,16 +2723,34 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
   // what a layer is, copied: each field Figma lets a node of its type take, in the order layout needs
   const FIELDS = ['visible', 'opacity', 'blendMode', 'isMask', 'layoutMode', 'layoutWrap', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'itemSpacing', 'counterAxisSpacing', 'itemReverseZIndex', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'strokesIncludedInLayout', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'fills', 'strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'dashPattern', 'strokeCap', 'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius', 'cornerSmoothing', 'clipsContent', 'effects', 'arcData', 'vectorPaths', 'constraints', 'isExposedInstance', 'fontName', 'fontSize', 'textAlignHorizontal', 'textAlignVertical', 'textAutoResize', 'textTruncation', 'maxLines', 'textCase', 'textDecoration', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'listSpacing'];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // each font loaded once, bounded as the drawing's are (half a minute), its answer kept: one Figma never answers is
+  // said once and never hung on (the drawing's loader is not in scope here, in the library's set)
+  const fontLoads = new Map();
+  const loadFont = (f) => {
+    const k = JSON.stringify(f);
+    if (!fontLoads.has(k)) fontLoads.set(k, (async () => {
+      let t; const r = await Promise.race([Promise.resolve().then(() => figma.loadFontAsync(f)).then(() => true, (e) => { missing.push(`font of ${f.family} ${f.style} (${String(e && e.message || e)})`); return false; }), new Promise((res) => { t = setTimeout(() => res(null), 30000); })]); clearTimeout(t);
+      if (r === null) missing.push(`font of ${f.family} ${f.style} (no answer)`);
+      return !!r;
+    })());
+    return fontLoads.get(k);
+  };
+  // (a text's own fields, which Figma refuses to change over a font not loaded)
+  const TEXT_FIELDS = new Set(FIELDS.slice(FIELDS.indexOf('fontName')));
   const copy = async (from, to) => {
-    let n = 0;
+    let n = 0, loaded = true;
     if (from.type === 'TEXT') {
-      // a text's font loaded before anything about it changes, its style before its words
-      for (const f of [...(from.characters ? from.getRangeAllFontNames(0, from.characters.length) : [from.fontName]), ...(to.characters ? to.getRangeAllFontNames(0, to.characters.length) : [to.fontName])]) if (f !== figma.mixed) await figma.loadFontAsync(f);
+      // a text's font loaded before anything about it changes, its style before its words; one that does not load
+      // leaves the text's own fields as they were, said
+      for (const f of [...(from.characters ? from.getRangeAllFontNames(0, from.characters.length) : [from.fontName]), ...(to.characters ? to.getRangeAllFontNames(0, to.characters.length) : [to.fontName])]) if (f !== figma.mixed && !(await loadFont(f))) loaded = false;
+      if (!loaded) missing.push(`${to.name} (its font did not load: its text left as it was)`);
+    }
+    if (from.type === 'TEXT' && loaded) {
       if (from.textStyleId !== to.textStyleId && typeof from.textStyleId === 'string' && from.textStyleId) { await to.setTextStyleIdAsync(from.textStyleId); n++; }
       if (to.characters !== from.characters) { to.characters = from.characters; n++; }
     }
     for (const f of FIELDS) {
-      if (!(f in from) || !(f in to) || from[f] === figma.mixed || same(from[f], to[f])) continue;
+      if (!(f in from) || !(f in to) || from[f] === figma.mixed || same(from[f], to[f]) || (!loaded && TEXT_FIELDS.has(f))) continue;
       try { to[f] = from[f]; n++; } catch (e) { missing.push(`${to.name} ${f} (${e.message})`); }
     }
     // the size on an axis that is fixed (one that hugs or fills is its contents' or its parent's), then how each
