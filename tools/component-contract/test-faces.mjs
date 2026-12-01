@@ -81,12 +81,6 @@ ok('a sheet with no rule of its own that imports another is refused: the import 
     files({ ...where({ styles: { compiled: 'public/css/main.css' } }), paths: {} }) === 1, throws(() => facesOf({ ...where({ styles: { compiled: 'public/css/main.css' } }), paths: {} })));
   ok('with no paths.stylesheets and no served stylesheet found, none is served (each text then refused at its render)', files({ ...where({}), paths: {} }) === 0);
   ok('a plain CSS sheet is served as itself: its url() reads from beside it', (w('public/css/faces.css', '@font-face { font-family: A; src: url(../fonts/wide.ttf); }'), files(where({}, ['public/css/faces.css'])) === 1));
-  // the served sheet read for the faces is refused where a source is newer: its faces may be gone or moved
-  const old = new Date(Date.now() - 60000), compiled = { styles: { compiled: 'public/css/main.css', sources: ['src'] } };
-  fs.utimesSync(path.join(P, 'public/css/main.css'), old, old);
-  ok('faces read from a compiled sheet older than a file under styles.sources are refused: rebuild the stylesheet', /rebuild the stylesheet/.test(throws(() => facesOf({ ...where(compiled), paths: {} }))));
-  fs.utimesSync(path.join(P, 'public/css/main.css'), new Date(), new Date());
-  ok('a compiled sheet newer than every source is read', files({ ...where(compiled), paths: {} }) === 1);
   w('package.json', JSON.stringify({ scripts: { a: 'sass src/a.scss public/css/a.css', b: 'sass src/b.scss public/css/b.css' } }));
   ok('with no stylesheets listed, two build outputs, one folder or not, are refused rather than the first read', /more than one/.test(throws(() => facesOf({ ...where({}), paths: {} }))));
   w('package.json', JSON.stringify({ scripts: { css: 'sass src/a.scss public/css/a.css & sass src/b.scss out/b.css' } }));
