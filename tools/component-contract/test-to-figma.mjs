@@ -1033,6 +1033,19 @@ delete globalThis.figma;
     && /const override = async \(n, e\) => \{[\s\S]{0,2000}?await opacityOver\(n, e\);\n\s*blendLook\(n, e\);/.test(src));
 }
 {
+  // 2026-12-01: a layer of an instance drawn open (its component not in the library, so its layers are stated as walked)
+  // that states no colour style has none: the walk records one wherever a layer has it. A time picker's option text
+  // whose fills the library set by hand kept its component's style in the drawing (76 rows). Detached with the others
+  // at the end; one that states a style, a nested instance (its own component's), or one with none, is left
+  const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
+  const line = src.split('\n').find((l) => /^\s*const unstyleOpen = \(/.test(l));
+  const run = (n, e) => { const toFill = []; new Function('toFill', `${line.trim()} return unstyleOpen;`)(toFill)(n, e); return toFill.map((x) => x[1].id); };
+  ok('an open instance\'s layer that states no colour style has its component\'s detached; one stating a style, an instance, or one with none, is left',
+    !!line && JSON.stringify(run({ type: 'TEXT', fillStyleId: 'S:1' }, { kind: 'text' })) === '[""]' && run({ type: 'TEXT', fillStyleId: 'S:1' }, { kind: 'text', fillStyle: 'Text/x' }).length === 0
+    && run({ type: 'INSTANCE', fillStyleId: 'S:1' }, { kind: 'instance' }).length === 0 && run({ type: 'TEXT', fillStyleId: '' }, { kind: 'text' }).length === 0
+    && /if \(host && \(variant\.anatomy\[host\] \|\| \{\}\)\.open\) \{ unpaintOpen\(at, e\); unstyleOpen\(at, e\); \}/.test(src));
+}
+{
   // 2026-12-01: a placed instance whose library overrides its bound padding with the same number, unbound (an icon's
   // `space/0` padding set to a literal 0): the drawing kept the binding, as the number was the same, so the drawn
   // instance held no override and its insides read as missing. A raw number where a variable is bound differs, and is

@@ -1597,6 +1597,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (only the paints that show: one the walk dropped as unseen, hidden or at no opacity, is left as it is)
   // (after override, which paints only what a layer states: none here)
   const unpaintOpen = (n, e) => { if (e.background === undefined && e.fillStyle === undefined && e.kind !== 'instance' && !(e.kind === 'text' && n.type === 'TEXT') && 'fills' in n && Array.isArray(n.fills) && n.fills.some((f) => f.visible !== false && (f.opacity ?? 1) > 0)) n.fills = n.fills.filter((f) => f.visible === false || (f.opacity ?? 1) === 0); };
+  // and one that states no colour style has none, the walk recording one wherever a layer has it: its component's detached
+  // with the others at the end (a time picker's option text whose fills the library set by hand kept its component's
+  // style, 2026-12-01); not a nested instance, whose style is its own component's
+  const unstyleOpen = (n, e) => { if (e.fillStyle === undefined && e.kind !== 'instance' && n.type !== 'INSTANCE' && 'fillStyleId' in n && typeof n.fillStyleId === 'string' && n.fillStyleId) toFill.push([n, { id: '' }, 'an open layer\'s colour style']); };
   const override = async (n, e) => {
     await layoutOver(n, e, true);
     if (e.kind === 'instance' && e.component && n.type === 'INSTANCE') { await swapTo(n, e); await withProps(n, e); }
@@ -1746,7 +1750,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         nodes[id] = at;
         shownInside(at, e, P.booleans, missing);
         await override(at, e);
-        if (host && (variant.anatomy[host] || {}).open) unpaintOpen(at, e);
+        if (host && (variant.anatomy[host] || {}).open) { unpaintOpen(at, e); unstyleOpen(at, e); }
         for (const k of e.hugHeld || []) heldInside.push([id, k]);
         if (e.modes) setModes(at, e, id);
         continue;
