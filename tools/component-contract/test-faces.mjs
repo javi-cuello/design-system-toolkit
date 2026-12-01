@@ -76,6 +76,10 @@ ok('a sheet with no rule of its own that imports another is refused: the import 
   ok('two build outputs in different folders are refused, never one guessed', /more than one|states no/.test(throws(() => facesOf(where({})))));
   fs.rmSync(path.join(P, 'package.json'));
   ok('a Sass sheet\'s relative url() with no served stylesheet stated anywhere is refused, by what to state', /styles\.compiled/.test(throws(() => facesOf(where({})))));
+  w('public/css/main.css', '.x{color:red}@font-face{font-family:"Synthetic Wide";src:url(../fonts/wide.ttf) format("truetype")}');
+  ok('with no paths.stylesheets, the faces are read from the served stylesheet itself, its url()s beside it',
+    files({ ...where({ styles: { compiled: 'public/css/main.css' } }), paths: {} }) === 1, throws(() => facesOf({ ...where({ styles: { compiled: 'public/css/main.css' } }), paths: {} })));
+  ok('with no paths.stylesheets and no served stylesheet found, none is served (each text then refused at its render)', files({ ...where({}), paths: {} }) === 0);
   ok('a plain CSS sheet is served as itself: its url() reads from beside it', (w('public/css/faces.css', '@font-face { font-family: A; src: url(../fonts/wide.ttf); }'), files(where({}, ['public/css/faces.css'])) === 1));
 }
 

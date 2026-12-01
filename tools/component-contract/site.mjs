@@ -253,10 +253,13 @@ export function servedSheet(repo) {
   return outs.size ? path.resolve(repo, [...outs][0]) : null;
 }
 /* A project's faces as its layout states them (projectFaces): its stylesheets, its repo, its public folder, and the
-   stylesheet it serves (servedSheet), which a Sass sheet's url()s resolve against. */
+   stylesheet it serves (servedSheet), which a Sass sheet's url()s resolve against. A project that lists no stylesheets
+   has its faces read from that served sheet itself, as the browser reads them, so it needs no line of config for them;
+   with none found (or not built), none is served, and each text is refused at its render. */
 export const facesOf = (where) => {
-  const sheets = where.paths.stylesheets || [];
-  return projectFaces(sheets, { root: where.repo || path.dirname(where.projectDir), publicDir: typeof where.paths.public === 'string' ? where.paths.public : null, served: sheets.some((s) => /\.s[ac]ss$/i.test(s)) ? servedSheet(where.repo) : null });
+  const listed = where.paths.stylesheets || [], served = listed.length && !listed.some((s) => /\.s[ac]ss$/i.test(s)) ? null : servedSheet(where.repo);
+  const sheets = listed.length ? listed : served && fs.existsSync(served) ? [served] : [];
+  return projectFaces(sheets, { root: where.repo || path.dirname(where.projectDir), publicDir: typeof where.paths.public === 'string' ? where.paths.public : null, served });
 };
 
 /* The names a font file gives itself, as Chrome reports a web font that drew (CSS.getPlatformFontsForNode's familyName
