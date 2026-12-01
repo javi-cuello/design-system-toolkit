@@ -178,7 +178,7 @@ export function mechanisms(by) {
 // predicted, cut, or skipped by the mapping, a Figma reading's missing geometry; and, out of strictly only, a reading
 // never tagged. A stale reading is never ranked: the callers leave it out)
 export const mechanismEntries = (x) => [...(x.rows || []),
-  ...(x.left || []).map((r) => ({ ...r, mechanism: `left to code: ${r.gap}` })),
+  ...(x.left || []).map((r) => ({ ...r, mechanism: `${leftLabel(r.gap)}: ${r.gap}` })),
   ...Object.entries(x.assisted || {}).flatMap(([rule, l]) => l.map((at) => ({ at, mechanism: `assisted: ${rule}`, assist: true }))),
   ...(x.predicted ? [{ at: '(reading)', mechanism: 'combinations predicted, not read' }] : []),
   ...(x.cut ? [{ at: '(reading)', mechanism: 'combinations cut' }] : []),
@@ -194,7 +194,9 @@ export const nearest = (by) => { const sum = (gs) => gs.reduce((s, g) => s + g.r
    (What a slot holds in the design is no gap: the markup draws it as the slot's fallback.) The self legs count the
    rows of these apart (`left`), never among the differences, and never dropped. `settings`: the library's, as the sheet
    is written under (which pointer state is focus, so which part is a ring). */
-import { STORED_GAPS, storedGap } from './stored-state.mjs';
+import { STORED_GAPS, storedGap, STORED_SOURCE } from './stored-state.mjs';
+/* What a row moved aside is: left to code, or the library's stored file (Figma's, stored-state.mjs). */
+const leftLabel = (gap) => (gap in STORED_GAPS ? 'the library\'s stored file' : 'left to code');
 export const GAPS = {
   ...STORED_GAPS,
   'pointer-only-part': 'a part drawn only at a pointer state inside a placed component or a slot: no markup here holds it',
@@ -713,10 +715,10 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: '4020ebb652f7ce1974d19c115e0092061cbd14a3' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: '49a5696ecf138cc28473c25a6b2a70f677210611' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
-  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered].map(String) });
+  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered, storedGap].map(String), stored: STORED_SOURCE });
 
 /* The components whose stored contract.json is missing, or not what derive.cjs makes of their spec today (check-specs' own test),
    of `only` (folder names) when given: derive runs on those alone, not the whole store. */
@@ -1108,7 +1110,7 @@ export const causesOf = (legs) => Object.fromEntries(Object.entries(legs).flatMa
   if (left.length) out.push([`${leg} left`, Object.fromEntries(left.map(([c, x]) => [c, causes(x.left, x.combinations)]))]);
   // the strict count's causes: the rows', each gap's rows left to code, each rule's fields assisted
   const tagged = Object.entries(cs).filter(([, x]) => x.rows && !x.stale && x.assisted);
-  const strictOf = (x) => { const o = causes(x.rows, x.combinations); for (const r of x.left || []) o[`left to code: ${r.gap}`] = (o[`left to code: ${r.gap}`] || 0) + 1; for (const [rule, l] of Object.entries(x.assisted || {})) o[`assisted: ${rule}`] = l.length; return o; };
+  const strictOf = (x) => { const o = causes(x.rows, x.combinations); for (const r of x.left || []) { const k = `${leftLabel(r.gap)}: ${r.gap}`; o[k] = (o[k] || 0) + 1; } for (const [rule, l] of Object.entries(x.assisted || {})) o[`assisted: ${rule}`] = l.length; return o; };
   if (tagged.length) out.push([`${leg} strict`, Object.fromEntries(tagged.map(([c, x]) => [c, strictOf(x)]))]);
   return out;
 }));
@@ -1159,12 +1161,15 @@ export function report(label, { legs }, fields, byCause) {
     const unscored = [nc0 && `${nc0} complement field${nc0 === 1 ? '' : 's'}`, ni && `${ni} input echo${ni === 1 ? '' : 'es'}`].filter(Boolean);
     const gaps = {};
     for (const [, x] of fresh) for (const r of x.left || []) gaps[r.gap] = (gaps[r.gap] || 0) + 1;
-    const byGap = Object.entries(gaps).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([g, k]) => `${g} ${k}`).join(', ');
+    // (rows left to code, and apart from them the rows only the library's stored file holds, Figma's: each said by its gap)
+    const tally = (keep) => { const e = Object.entries(gaps).filter(([g]) => keep(g)); return e.length ? `${e.reduce((a, [, k]) => a + k, 0)} rows ${keep === isStored ? 'the library\'s stored file holds' : 'left to code'} (${e.sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([g, k]) => `${g} ${k}`).join(', ')})` : null; };
+    const isStored = (g) => g in STORED_GAPS;
+    const byGap = [tally((g) => !isStored(g)), tally(isStored)].filter(Boolean).join('; ');
     // (and the instances of components the library does not hold: those drawn open are compared, those left closed are
     // what inside-foreign and foreign-own excuse, so a library's skew towards one shows)
     // (with no library to hold them to, none is counted: said so)
     const fo = m.filter(([, x]) => x.foreign), foreign = fo.some(([, x]) => x.foreign.none) ? '; another library\'s instances not counted (no library)' : fo.length ? `; another library's instances ${fo.reduce((a, [, x]) => a + x.foreign.open, 0)} drawn open, ${fo.reduce((a, [, x]) => a + x.foreign.closed, 0)} left closed` : '';
-    console.log(`${label} ${leg}: ${m.filter(([, x]) => isSame(x)).length} of ${all} the same; strictly ${m.length && untagged === m.length ? 'not known' : m.filter(([, x]) => isStrict(x)).length}${byRule.length ? ` (${byRule.join(', ')})` : ''}${unscored.length ? `; not scored: ${unscored.join(', ')}` : ''}${identifiedNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length - old.length} of ${all}; ${nc} causes, ${rows.length} differing rows${fresh.some(([, x]) => x.left && x.left.length) ? `; ${fresh.reduce((a, [, x]) => a + (x.left || []).length, 0)} rows left to code (${byGap})` : ''}${foreign}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; stale ${old.length}, not measured (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
+    console.log(`${label} ${leg}: ${m.filter(([, x]) => isSame(x)).length} of ${all} the same; strictly ${m.length && untagged === m.length ? 'not known' : m.filter(([, x]) => isStrict(x)).length}${byRule.length ? ` (${byRule.join(', ')})` : ''}${unscored.length ? `; not scored: ${unscored.join(', ')}` : ''}${identifiedNote(m)}${untagged ? `; ${untagged} untagged, not known strictly (read before assist tags, or the Figma leg, whose drawer is not tagged)` : ''}; ${m.filter(([, x]) => isSameApartFromForeign(x)).length} the same apart from another library's insides; ${m.filter(([, x]) => isSameApartFromLibrary(x)).length} the same apart from what the library holds back; measured ${m.length - old.length} of ${all}; ${nc} causes, ${rows.length} differing rows${byGap ? `; ${byGap}` : ''}${foreign}${m.some(([, x]) => typeof x.predicted === 'number' && x.predicted) ? `; ${m.reduce((a, [, x]) => a + (typeof x.predicted === 'number' ? x.predicted : 0), 0)} combinations predicted, not read (in ${m.filter(([, x]) => typeof x.predicted === 'number' && x.predicted).length})` : ''}${m.some(([, x]) => x.predicted === 'unknown') ? `; ${m.filter(([, x]) => x.predicted === 'unknown').length} not saying what was predicted (read before it was said, or a self-check that failed)` : ''}${old.length ? `; stale ${old.length}, not measured (${[...new Set(old.map(([, x]) => x.stale))].join('; ')})` : ''}${skipped.length ? `; ${skipped.length} not measured (${[...new Set(skipped.map(([, x]) => x.skipped))].join('; ')})` : ''}`);
     for (const [c, x] of m) if (x.cut) console.log(`  ${c}: ${x.cut} combination(s) past the first ${x.combinations} not compared`);
     // (and each field the compare left out by what one side does not state, roundTrip's `notCompared`: said, never a
     // skip no one reads)

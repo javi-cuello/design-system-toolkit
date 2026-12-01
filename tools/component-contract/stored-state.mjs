@@ -7,9 +7,9 @@ import { seg } from './geometry.mjs';
 const { resolve, layerPaths, variantKey } = createRequire(import.meta.url)('../snapshot/spec.cjs');
 
 export const STORED_GAPS = {
-  'stored-below-padding': 'an empty auto layout frame fixed smaller than its padding, which Figma draws at its padding\'s size whatever the order (figma-fact:fixed-size-clamped-to-padding): the library\'s stored size, not one a drawing can give',
-  'stored-line-room': 'room a frame including strokes in layout keeps for a centre-stroked line, which no frame drawn through the plugin API gives (figma-fact:line-stroke-room-not-drawable): the library\'s stored layout',
-  'stored-slot-link': 'a layer inside a slot linked to a component property, which Figma refuses on a slot\'s sublayer and drops on a move into one (figma-fact:slot-sublayer-refuses-links, figma-fact:slot-property-on-frame-drops-links)',
+  'stored-below-padding': 'an empty auto layout frame fixed on an axis smaller than its padding, which Figma draws at its padding\'s size whatever the order (figma-fact:fixed-size-clamped-to-padding): the library\'s stored size, not one a drawing can give',
+  'stored-line-room': 'room of at most a 1 px stroke that a hugging frame including strokes in layout keeps for its unturned centre-stroked lines, which no frame drawn through the plugin API gives (figma-fact:line-stroke-room-not-drawable): the library\'s stored layout',
+  'stored-slot-link': 'a text inside a slot linked to a text property, which Figma refuses on a slot\'s sublayer and drops on a move into one (figma-fact:slot-sublayer-refuses-links, figma-fact:slot-property-on-frame-drops-links), so the drawing holds the property\'s default words',
 };
 
 const close = (a, b) => typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 0.01;
@@ -42,28 +42,30 @@ export function storedGap(spec, contract) {
       const sum = padSum(n.pad, ax.pad);
       if (n.layout && sizing === 'FIXED' && !(n.children || []).length && sum !== null && row.library < sum && close(row.drawn, sum)) return 'stored-below-padding';
       // (a frame including strokes, every layer of it a centre-stroked line along the other axis: drawn with no room)
-      const kids = n.children || [];
-      if (field === 'h' && n.strokesInLayout === true && kids.length && kids.every((c) => c.type === 'LINE' && c.h === 0 && c.strokeAlign === 'CENTER') && row.drawn === 0 && row.library > 0) return 'stored-line-room';
+      if (field === 'h' && lineRoom(n) && row.drawn === 0 && row.library > 0 && row.library <= ROOM) return 'stored-line-room';
     }
     if (p && field === 'y' && p.node.type === 'LINE' && p.node.strokeAlign === 'CENTER') {
       const parent = p.up.at(-1);
-      if (parent && parent.strokesInLayout === true && (parent.children || []).every((c) => c.type === 'LINE' && c.h === 0 && c.strokeAlign === 'CENTER') && row.drawn === 0 && row.library > 0) return 'stored-line-room';
+      if (parent && lineRoom(parent) && !(Array.isArray(parent.pad) && parent.pad[0]) && row.drawn === 0 && row.library > 0 && row.library <= ROOM) return 'stored-line-room';
     }
-    // (a stored layer inside a slot that the library links to a property, read as not drawn: Figma hid it for good)
-    if (p && row.library && row.library.kind && row.drawn === null && p.up.some((u) => u.type === 'SLOT') && linked(spec, p)) return 'stored-slot-link';
     // the contract's own rows, by element id
     const e = els[where];
     if (e && (field === 'height' || field === 'width') && e.kind === 'container' && e.layout && e.layout.padding) {
       const [a, b] = AXIS[field].pad.map((k) => e.layout.padding[k]);
-      if (typeof a === 'number' && typeof b === 'number' && typeof row.library === 'number' && row.library < a + b && close(row.drawn, a + b) && !Object.values(els).some((x) => x && x.parent === where)) return 'stored-below-padding';
+      if (typeof a === 'number' && typeof b === 'number' && typeof row.library === 'number' && typeof e[field] === 'number' && row.library < a + b && close(row.drawn, a + b) && !Object.values(els).some((x) => x && x.parent === where)) return 'stored-below-padding';
     }
-    if (e && field === 'content' && typeof row.library === 'string' && /^\{[^{}]+\}$/.test(row.library) && typeof row.drawn === 'string' && inSlot(els, where)) return 'stored-slot-link';
+    // (a text a property sets inside a slot, drawn with that property's default words: the link Figma would not keep)
+    const prop = e && field === 'content' && typeof row.library === 'string' && (/^\{([^{}]+)\}$/.exec(row.library) || [])[1];
+    if (prop && inSlot(els, where) && ((contract.props || {})[prop] || {}).type === 'string' && row.drawn === String(contract.props[prop].default)) return 'stored-slot-link';
     return null;
   };
 }
 const inSlot = (els, id) => { for (let up = (els[id] || {}).parent; up; up = (els[up] || {}).parent) if ((els[up] || {}).kind === 'slot') return true; return false; };
-/* Whether the spec's links name this stored layer (its path under the variant, by layer names). */
-function linked(spec, p) {
-  const names = [...p.up.slice(1).map((u) => u.name), p.node.name];
-  return Object.values(spec.links || {}).some((l) => (l.layers || []).some((ls) => ls.length === names.length && ls.every((s, i) => s === names[i])));
-}
+/* A frame laid out and hugging its height, including strokes in layout, whose every layer is an unturned centre-stroked
+   line (the walk records a turn other than 0 or 180 as `rotation`; a line's own height is always 0). */
+const lineRoom = (n) => !!n.layout && String(n.sizing || '').split('/')[1] === 'HUG' && n.strokesInLayout === true && (n.children || []).length > 0
+  && n.children.every((c) => c.type === 'LINE' && c.h === 0 && c.strokeAlign === 'CENTER' && !c.rotation);
+// (the walk records no stroke weight it does not bind: the room is held to Figma's default 1 px, never more)
+const ROOM = 1.01;
+/* Every predicate's own text, for the measure's definition hash (eval.mjs definitionSource). */
+export const STORED_SOURCE = [storedGap, lineRoom, inSlot, placesOf, elementsOf].map(String).concat(String(ROOM));
