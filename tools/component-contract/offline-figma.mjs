@@ -156,6 +156,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       if (k === 'strokesIncludedInLayout' && !flows()) throw new Error(`in set_${k}: Can only set ${k} on nodes with layoutMode !== NONE (${type} ${vals.name})`);
       if (k === 'layoutWrap' && !/^(HORIZONTAL|VERTICAL)$/.test(vals.layoutMode || '')) throw new Error(`in set_${k}: ${k} can only be set on layers with layoutMode HORIZONTAL or VERTICAL (${type} ${vals.name})`);
       if (k === 'counterAxisAlignContent' && v !== vals[k] && vals.layoutWrap !== 'WRAP') throw new Error(`in set_${k}: ${k} cannot change on an auto layout that does not wrap (${type} ${vals.name})`);
+      // (a link to a property on a layer inside a slot, figma-fact:slot-sublayer-refuses-links)
+      if (k === 'componentPropertyReferences') for (let up = vals.parent; up && up.type !== 'COMPONENT'; up = up.parent) if (up.type === 'SLOT') throw new Error(`in set_${k}: Cannot set component property references on slot sublayer`);
       if (!/^layoutSizing(Horizontal|Vertical)$/.test(k)) return;
       if (v === 'FILL' && !(vals.parent && vals.parent.layoutMode && vals.parent.layoutMode !== 'NONE')) throw new Error(`${k} FILL can only be set on children of auto-layout frames (${type} ${vals.name})`);
       if (v === 'HUG' && !(type === 'TEXT' || (vals.layoutMode && vals.layoutMode !== 'NONE'))) throw new Error(`${k} HUG can only be set on auto-layout frames and text nodes (${type} ${vals.name})`);

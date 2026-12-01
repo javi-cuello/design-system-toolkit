@@ -2473,6 +2473,18 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('a style\'s font is the one of the entry the drawing imports, by its name; two of one name that disagree and none chosen, none; that agree, theirs; one with no family, none',
       chosen.A === 'ka2' && isDeepStrictEqual(styleFontsOf(two, ['A', 'B', 'C'], chosen), { A: { family: 'Glyphic Serif', style: 'Bold' }, B: { family: 'X', style: 'Bold' } })
       && isDeepStrictEqual(styleFontsOf(two, ['A', 'B', 'C']), { B: { family: 'X', style: 'Bold' } }), JSON.stringify([chosen, styleFontsOf(two, ['A', 'B', 'C'], chosen)])); }
+  // (2026-12-01: Figma links no property to a layer inside a slot: a text there kept its prop's name for words, "Header
+  // text" for "Header", and a layer a boolean off by default shows stayed shown, as every boolean is drawn on)
+  const slotted = await drawn({ contract: 1, component: 'Card', props: { headerText: { type: 'string', figma: 'Header text', default: 'Header' }, showNote: { type: 'boolean', figma: 'Show note', default: false, shows: ['content/note'] }, content: { type: 'slot', figma: 'Content' } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, content: { kind: 'slot', parent: 'root', order: 0, content: '{content}', layout: { direction: 'column' } },
+      'content/header': { kind: 'text', parent: 'content', order: 0, content: '{headerText}' }, 'content/note': { kind: 'container', parent: 'content', order: 1, width: 10, height: 10 } },
+    variants: [{ when: { showNote: false }, remove: ['content/note'] }] });
+  const header = Object.entries(slotted.shape).find(([k]) => /\/Header text$|\/Header$/.test(k)), note = slotted.at('Note');
+  ok('a text inside a slot, its link refused, reads its prop\'s default; a layer a boolean off by default shows is hidden there, both links said',
+    header && header[1].characters === 'Header' && note.visible === false && slotted.missing.filter((x) => /link to (characters|visible) \(in set_componentPropertyReferences: Cannot set component property references on slot sublayer\)/.test(x)).length === 2, JSON.stringify([header, note, slotted.missing]));
+  ok('…the layer left at its default said: no boolean can show or hide it there', slotted.missing.includes('Note (hidden for good: Show note cannot show or hide it)'), JSON.stringify(slotted.missing));
+  const blank = await drawn({ contract: 1, component: 'Tag', props: { labelText: { type: 'string', figma: 'Label text', default: '' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', order: 0, content: '{labelText}' } }, variants: [] });
+  ok('…a prop whose default is empty draws its text empty, never its name', blank.at('Label').characters === '', JSON.stringify(blank.at('Label')));
   // (2026-11-30: a minimum on a layer with no auto layout of its own, in one that has one, was never drawn: an image
   // tile at least 128 wide in a wrapping row; a root with no auto layout cannot hold one, and says so)
   const tiles = await drawn({ contract: 1, component: 'Grid', props: {},
@@ -2673,6 +2685,39 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…a graphic not found under a frame (not an instance) leaves that frame\'s vectors as they are, said', black(spot) && ghost.missing.includes('Mark inside Held'), [spot.fills, ghost.missing]);
     await drawn({ ...c, open: {} }, {}, { whole: { [name]: [] } });
     ok('…not open, no fill is cleared; without whole, nothing hidden', lastHost.find('Glyph').fills.length === 1 && lastBase.find('A').visible === true);
+    // (2026-12-01: an image on a layer inside a placed instance was painted as a solid, grey: the library's picture of
+    // that layer's name, at the contract's scale; none found, the layer's own paint left as it is, said)
+    const pics = mk('COMPONENT', { name: 'Pictures' }); pics.appendChild(mk('VECTOR', { name: 'Glyph', fills: [{ type: 'IMAGE', imageHash: 'h-glyph', scaleMode: 'FILL' }] }));
+    const importComp = figma.importComponentByKeyAsync; figma.importComponentByKeyAsync = async (k) => (k === 'k-pics' ? pics : importComp(k));
+    const imaged = { ...c, anatomy: { ...c.anatomy, 'i/glyph': { ...c.anatomy['i/glyph'], background: 'IMAGE:TILE' } } };
+    await drawn(imaged, { image: 'k-pics' }, { whole: { [name]: [] } });
+    const pic = lastHost.find('Glyph').fills;
+    const none = await drawn(imaged, {}, { whole: { [name]: [] } });
+    // (review of 2026-12-01: two layers of one name with two pictures: the one at the layer's own path, never the first;
+    // at a path the library holds none at, the name alone answers only where one layer carries it)
+    const two = mk('COMPONENT', { name: 'Pictures' });
+    for (const [frame, hash] of [['X', 'h-x'], ['I', 'h-i']]) { const f = mk('FRAME', { name: frame }); f.appendChild(mk('VECTOR', { name: 'Glyph', fills: [{ type: 'IMAGE', imageHash: hash, scaleMode: 'FILL' }] })); two.appendChild(f); }
+    figma.importComponentByKeyAsync = async (k) => (k === 'k-two' ? two : importComp(k));
+    const atPath = await drawn({ ...imaged, anatomy: { ...imaged.anatomy, i: { ...imaged.anatomy.i, name: 'I' } } }, { image: 'k-two' }, { whole: { [name]: [] } });
+    const byPath = lastHost.find('Glyph').fills;
+    const elsewhere = await drawn({ ...imaged, anatomy: { ...imaged.anatomy, i: { ...imaged.anatomy.i, name: 'Y' } } }, { image: 'k-two' }, { whole: { [name]: [] } });
+    const byName = lastHost.find('Glyph').fills;
+    // (second review: a layer the drawing makes is painted before it is placed, so its path is the contract's, never the
+    // page's: the picture at Box/Photo, not the first Photo)
+    const boxed = mk('COMPONENT', { name: 'Pictures' });
+    for (const [frame, hash] of [['Other', 'h-other'], ['Box', 'h-box']]) { const f = mk('FRAME', { name: frame }); f.appendChild(mk('RECTANGLE', { name: 'Photo', fills: [{ type: 'IMAGE', imageHash: hash, scaleMode: 'FILL' }] })); boxed.appendChild(f); }
+    figma.importComponentByKeyAsync = async (k) => (k === 'k-boxed' ? boxed : importComp(k));
+    const frames = [], createFrame = figma.createFrame; figma.createFrame = () => { const f = createFrame(); frames.push(f); return f; };
+    const own = await drawn({ contract: 1, component: 'Row', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', name: 'Box', order: 0, layout: { direction: 'row' } },
+      'box/photo': { kind: 'container', parent: 'box', name: 'Photo', order: 0, width: 10, height: 10, background: 'IMAGE:FILL' } }, variants: [] }, { image: 'k-boxed' });
+    figma.createFrame = createFrame; figma.importComponentByKeyAsync = importComp;
+    const photo = frames.find((f) => f.name === 'Photo');
+    ok('…a layer the drawing makes takes the picture at its own path in the contract, before it is placed',
+      photo && photo.fills.length === 1 && photo.fills[0].imageHash === 'h-box' && !own.missing.includes('an image fill (IMAGE:FILL)'), JSON.stringify([photo && photo.fills, own.missing, own.error]));
+    ok('…two layers of one name: the picture at the layer\'s own path; at another path, none by a name two carry, said',
+      byPath[0].imageHash === 'h-i' && byName.every((f) => f.type === 'SOLID') && elsewhere.missing.includes('an image fill (IMAGE:TILE)') && !atPath.missing.includes('an image fill (IMAGE:TILE)'), JSON.stringify([byPath, byName, elsewhere.missing]));
+    ok('an image on a layer inside an instance is the library\'s picture of its name, at the contract\'s scale; none found, the layer\'s own kept, said',
+      pic.length === 1 && pic[0].type === 'IMAGE' && pic[0].imageHash === 'h-glyph' && pic[0].scaleMode === 'TILE' && lastHost.find('Glyph').fills.every((f) => f.type === 'SOLID' && f.color.r === 0) && none.missing.includes('an image fill (IMAGE:TILE)'), JSON.stringify([pic, lastHost.find('Glyph').fills, none.missing]));
     // a mode: through the variables the instance's main binds, by the collection the tokens name exactly, else (none named) by
     // the contract's spelling; only one collection and one mode answering
     const moded = (modes) => ({ ...c, anatomy: { ...c.anatomy, i: { ...c.anatomy.i, modes } } });
@@ -2696,6 +2741,29 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     binds = ['C:h']; collections = { 'C:h': col('C:h', 'Colour helper', 'Link', 'link') };
     out = await drawn(moded({ 'colour-helper': 'link' }));
     ok('…two modes answering to the contract\'s spelling: neither set, said', !modesSet.length && out.missing.some((x) => /two modes answer to link/.test(x)), [modesSet, out.missing]);
+    // (2026-12-01: two copies of an icon's colour helper share a name, each with its own modes; the icon's mode was lost
+    // between them, or set on the copy the tokens' key reached while its glyph bound the other)
+    binds = ['C:h', 'C:x']; collections = { 'C:h': col('C:h', 'Colour helper', 'Default', 'Selected'), 'C:x': col('C:x', 'Colour helper', 'Default', 'Primary') };
+    out = await drawn(moded({ tone: 'primary' }), { modes: { tone: [{ collection: 'Colour helper', names: { primary: 'Primary' } }] } });
+    ok('…two collections of that name its layers bind, one holding the mode: set on that one, the shared name said', modesSet.join() === 'C:x C:x:Primary' && out.missing.some((x) => /two collections share the name Colour helper: set on the one its layers bind/.test(x)), [modesSet, out.missing]);
+    binds = ['C:x']; collections = { 'C:h': col('C:h', 'Colour helper', 'Primary'), 'C:x': col('C:x', 'Colour helper', 'Primary') };
+    const importVar = figma.variables.importVariableByKeyAsync; figma.variables.importVariableByKeyAsync = async (k) => (k === 'k-tone' ? { id: 'V:C:h', key: k, name: 'tone', variableCollectionId: 'C:h' } : importVar(k));
+    out = await drawn(moded({ tone: 'primary' }), { modes: { tone: [{ collection: 'Colour helper', key: 'k-tone', name: 'tone', names: { primary: 'Primary' } }] } });
+    figma.variables.importVariableByKeyAsync = importVar;
+    ok('…the tokens\' key reaching one copy and the layer binding the other: set on the one it binds, said', modesSet.join() === 'C:x C:x:Primary' && out.missing.some((x) => /two collections share the name Colour helper: set on the one its layers bind/.test(x)), [modesSet, out.missing]);
+    binds = ['C:h']; collections = { 'C:h': col('C:h', 'Colour helper', 'Default', 'Selected') };
+    out = await drawn(moded({ tone: 'primary' }), { modes: { tone: [{ collection: 'Colour helper', names: { primary: 'Primary' } }] } });
+    const unheld = await drawn(moded({ tone: 'brand' }), { modes: { tone: [{ collection: 'Colour helper', names: { primary: 'Primary' } }] } });
+    binds = ['C:h', 'C:x']; collections = { 'C:h': col('C:h', 'Colour helper', 'Default'), 'C:x': col('C:x', 'Colour helper', 'Selected') };
+    const neither = await drawn(moded({ tone: 'primary' }), { modes: { tone: [{ collection: 'Colour helper', names: { primary: 'Primary' } }] } });
+    ok('…two of that name, neither holding the mode: none set, said as held by neither', !modesSet.length && neither.missing.some((x) => /no collection named Colour helper its layers bind holds mode Primary; they hold Default, Selected\)$/.test(x)), neither.missing);
+    binds = []; collections = { 'C:z': col('C:z', 'Other', 'Primary') };
+    const importOther = figma.variables.importVariableByKeyAsync; figma.variables.importVariableByKeyAsync = async (k) => (k === 'k-tone' ? { id: 'V:C:z', key: k, name: 'tone', variableCollectionId: 'C:z' } : importOther(k));
+    const otherName = await drawn(moded({ tone: 'primary' }), { modes: { tone: [{ collection: 'Colour helper', key: 'k-tone', name: 'tone', names: { primary: 'Primary' } }] } });
+    figma.variables.importVariableByKeyAsync = importOther;
+    ok('…the tokens\' key reaching a collection of another name: never set there, said', !modesSet.length && otherName.missing.some((x) => /the tokens' key reaches Other, not Colour helper\)$/.test(x)), [modesSet, otherName.missing]);
+    binds = ['C:h']; collections = { 'C:h': col('C:h', 'Colour helper', 'Default', 'Selected') };
+    ok('…a mode the collection does not hold: none set, said with the modes it holds; one the tokens do not hold, said so', !modesSet.length && out.missing.some((x) => /Colour helper holds no mode Primary; it holds Default, Selected\)$/.test(x)) && unheld.missing.some((x) => /the tokens' Colour helper holds no mode brand\)$/.test(x)), [out.missing, unheld.missing]);
     // (the main a later mode looks through not read, Figma not busy: said as a row, the drawing going on)
     binds = ['C:h']; collections = { 'C:h': col('C:h', 'Colour helper', 'Link') }; failMain = true;
     out = await drawn(moded({ 'colour-helper': 'link' }));

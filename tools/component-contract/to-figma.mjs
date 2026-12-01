@@ -873,7 +873,8 @@ export function plan(contract, { axisOrder = [] } = {}) {
     for (const e of Object.values(anatomy)) if (e.under) { delete e.shownBy; delete e.shownKey; delete e.under; }
     for (const e of Object.values(anatomy)) if (e.kind === 'graphic' && !e.asset && swap) e.asset = swap.default;
     for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance') { const by = e.swappedBy ? swaps.filter((x) => x.key === e.swappedBy) : swaps.filter((x) => x.parts.includes(id)); if (by.length) anatomy[id] = { ...e, swapProps: by.map((x) => x.key) }; }
-    for (const e of Object.values(anatomy)) if (e.kind === 'text') { const t = text.find((x) => e.content === `{${x.key}}`); if (t) { e.text = t.figma; e.textKey = t.key; } }
+    // (its words the prop's default, as its property's, so a text Figma refuses to link, one inside a slot, still reads so)
+    for (const e of Object.values(anatomy)) if (e.kind === 'text') { const t = text.find((x) => e.content === `{${x.key}}`); if (t) { e.text = t.default ?? t.figma; e.textKey = t.key; } }
     // an instance whose styling stays as walked (derive's asWalked: its main not resolved), as that component: its unsaid
     // clip is none, as the walk records a clip wherever one is (the drawing clears its main's). Not an icon whose clip
     // derive's ownGlyph folded into it as its own (the contract's clipFolded, at the combinations it holds at): it clips
@@ -1166,9 +1167,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const ofCollection = async (m) => { const vs = [...(boundAll.get(m.name) || new Map()).values()], pick = bound.get(m.name); for (const v of [...vs.filter((x) => x.key === m.key), ...(pick ? [pick] : []), ...vs]) { const c = await collectionOf(m.name, v); if (c && c.name === m.collection) return c; } return null; };
   await Promise.all(modeSets.filter((m) => m.key).map(async (m) => { const c = await ofCollection(m); if (c) { cols[m.key] = c; return; } const v = await tried(`a variable of ${m.collection}`, () => own(m.key, () => figma.variables.importVariableByKeyAsync(m.key))); cols[m.key] = v ? await answer(`the collection of ${m.collection}`, () => figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId), 'local') : null; }));
   // (each collection on its own, a failure said and the rest still set; a layer that cannot hold a mode, said)
-  // a collection its key does not reach (none of its variables published, or not in the tokens at all: an icon's colour
-  // helper) is looked for once the variant is drawn, among the collections of the variables the layer and what it holds
-  // bind (a placed icon's glyph binds the helper's colour, so the file holds that collection): `laterModes`, by its name,
+  // every mode is set once the variant is drawn, on the collection of that name the layer's own bindings use (the
+  // variables bound on it and what it holds, an instance's main only where those bind none of that name): two
+  // collections can share a name (two copies of a library's helper, each with its own modes), and the one the tokens'
+  // key reaches, `hint`, is only the one to set where the layer binds none of that name. A collection its key does not
+  // reach (none of its variables published, or not in the tokens at all: an icon's colour helper) is found the same way
+  // (a placed icon's glyph binds the helper's colour, so the file holds that collection): `laterModes`, by its name,
   // else by its name and the mode's as the contract spells them (a slug: letters and digits compared alone)
   const laterModes = [];
   // (a mode the layer already has, from its main where it sits in an instance, is not set again: one set equal still
@@ -1181,45 +1185,65 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (!sets || !sets.length) { laterModes.push({ id, a, val, m: null, said: `${e.name || id} (its ${a} mode ${val}: no collection the tokens hold, nor one a variable it binds is of)` }); continue; }
       for (const m of sets) {
         // a collection none of whose variables is published cannot be reached by a key from another file
-        if (!m.key || !cols[m.key]) { laterModes.push({ id, a, val, m, said: m.key ? `${e.name || id} (its mode ${m.collection}: ${val}, not reached)` : `${e.name || id} (its mode ${m.collection}: ${val}; the collection publishes no variable, and none it binds is of it, so another file cannot set it)` }); continue; }
-        const c = cols[m.key], mode = c && c.modes.find((x) => x.name === m.names[val]); try { if (!mode) throw new Error('not reached'); if (!hasMode(n, c, mode)) n.setExplicitVariableModeForCollection(c, mode.modeId); } catch (x) { missing.add(`${e.name || id} (its mode ${m.collection}: ${val}, ${x.message})`); } }
+        const hint = (m.key && cols[m.key]) || null;
+        laterModes.push({ id, a, val, m, hint, said: hint ? `${e.name || id} (its mode ${m.collection}: ${val})` : m.key ? `${e.name || id} (its mode ${m.collection}: ${val}, not reached)` : `${e.name || id} (its mode ${m.collection}: ${val}; the collection publishes no variable, and none it binds is of it, so another file cannot set it)` });
+      }
     }
   };
   const loose = (x) => String(x).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const colOfVar = new Map();
-  // (an instance's main component's layers too: what it binds there stays bound whatever the drawing overrode here, a
-  // glyph's fill it cleared)
+  // the collections of the variables a layer binds, [its own (it and what it holds), its instance's main's] (the main's
+  // layers too: what it binds there stays bound whatever the drawing overrode here, a glyph's fill it cleared)
   const collectionsUnder = async (n) => {
-    const ids = new Set();
-    const take = (v) => { if (!v) return; if (Array.isArray(v)) v.forEach(take); else if (typeof v === 'object') { if (v.type === 'VARIABLE_ALIAS' && v.id) ids.add(v.id); else Object.values(v).forEach(take); } };
+    const ofLayers = async (xs) => {
+      const ids = new Set();
+      const take = (v) => { if (!v) return; if (Array.isArray(v)) v.forEach(take); else if (typeof v === 'object') { if (v.type === 'VARIABLE_ALIAS' && v.id) ids.add(v.id); else Object.values(v).forEach(take); } };
+      for (const x of xs) {
+        try { take(x.boundVariables); for (const p of [].concat(Array.isArray(x.fills) ? x.fills : [], Array.isArray(x.strokes) ? x.strokes : [])) take(p.boundVariables); } catch { /* a layer of another library's instance Figma cannot read now: passed by */ }
+      }
+      const out = new Map();
+      for (const vid of ids) {
+        if (!colOfVar.has(vid)) colOfVar.set(vid, (async () => { const v = await read(`the variable ${vid}`, () => figma.variables.getVariableByIdAsync(vid)); return v ? collectionOf(v.name, v) : null; })());
+        const c = await colOfVar.get(vid);
+        if (c) out.set(c.id, c);
+      }
+      return [...out.values()];
+    };
     const main = n.type === 'INSTANCE' ? await read(`the main component of ${n.name}`, () => n.getMainComponentAsync()) : null;
-    for (const x of [n, ...('findAll' in n ? n.findAll(() => true) : []), ...(main ? [main, ...main.findAll(() => true)] : [])]) {
-      try { take(x.boundVariables); for (const p of [].concat(Array.isArray(x.fills) ? x.fills : [], Array.isArray(x.strokes) ? x.strokes : [])) take(p.boundVariables); } catch { /* a layer of another library's instance Figma cannot read now: passed by */ }
-    }
-    const out = new Map();
-    for (const vid of ids) {
-      if (!colOfVar.has(vid)) colOfVar.set(vid, (async () => { const v = await read(`the variable ${vid}`, () => figma.variables.getVariableByIdAsync(vid)); return v ? collectionOf(v.name, v) : null; })());
-      const c = await colOfVar.get(vid);
-      if (c) out.set(c.id, c);
-    }
-    return [...out.values()];
+    return [await ofLayers([n, ...('findAll' in n ? n.findAll(() => true) : [])]), main ? await ofLayers([main, ...main.findAll(() => true)]) : []];
   };
   // (a collection the tokens name, by its name exactly; only one they do not, by the contract's spelling: and only one
-  // collection, and one mode of it, answering, never the first of two)
+  // collection, and one mode of it, answering, never the first of two. Of two of that name its layers bind, the one
+  // holding the mode, else the one the tokens' key reaches; a mode the collection does not hold, said with the ones it does)
   const setLaterModes = async (at, gone) => {
-    for (const { id, a, val, m, said } of laterModes.splice(0)) {
+    for (const { id, a, val, m, hint, said } of laterModes.splice(0)) {
       // (the layer as it is now: a sibling's props set since may have rebuilt it; gone, said, never its parent set)
       const n = at(id);
       if (!n) { gone(id); continue; }
       const fail = (why) => missing.add(`${said.replace(/\)$/, '')}: ${why})`);
-      const cs = (await collectionsUnder(n)).filter((x) => (m ? x.name === m.collection : loose(x.name) === loose(a)));
-      if (!cs.length) { missing.add(said); continue; }
+      const named = (x) => (m ? x.name === m.collection : loose(x.name) === loose(a));
+      const want = m ? m.names[val] : null;
+      const modesOf = (c) => c.modes.filter((x) => (m ? x.name === want : loose(x.name) === loose(val)));
+      const [own, main] = (await collectionsUnder(n)).map((cs) => cs.filter(named));
+      if (m && want === undefined) { fail(`the tokens' ${m.collection} holds no mode ${val}`); continue; }
+      // (the key's collection only where it is of the name the tokens give: one of another name is said, never set)
+      const keyed = hint && named(hint) ? hint : null;
+      let cs = own.length ? own : main;
+      if (!cs.length) { if (!keyed) { if (hint) fail(`the tokens' key reaches ${hint.name}, not ${m.collection}`); else missing.add(said); continue; } cs = [keyed]; }
+      const shared = cs.length > 1 || (keyed && cs[0].id !== keyed.id);
+      if (cs.length > 1) {
+        const holding = cs.filter((c) => modesOf(c).length);
+        if (!holding.length) { fail(`no collection named ${cs[0].name} its layers bind holds mode ${m ? want : val}; they hold ${[...new Set(cs.flatMap((c) => c.modes.map((x) => x.name)))].join(', ') || 'none'}`); continue; }
+        cs = holding.length > 1 && keyed && holding.some((c) => c.id === keyed.id) ? [keyed] : holding;
+      }
       if (cs.length > 1) { fail(`two collections answer to ${m ? m.collection : a}`); continue; }
-      const modes = cs[0].modes.filter((x) => (m ? x.name === m.names[val] : loose(x.name) === loose(val)));
-      if (!modes.length) { missing.add(said); continue; }
+      const c = cs[0], modes = modesOf(c);
+      if (!modes.length) { fail(`${c.name} holds no mode ${m ? want : val}; it holds ${c.modes.map((x) => x.name).join(', ') || 'none'}`); continue; }
       if (modes.length > 1) { fail(`two modes answer to ${val}`); continue; }
       // (a failure another variant said in the same words stays: nothing set here takes one back)
-      try { if (!hasMode(n, cs[0], modes[0])) n.setExplicitVariableModeForCollection(cs[0], modes[0].modeId); } catch (x) { fail(x.message); }
+      try { if (!hasMode(n, c, modes[0])) n.setExplicitVariableModeForCollection(c, modes[0].modeId); } catch (x) { fail(x.message); continue; }
+      // (two of that name: which one was set is said, as a reader of the layer's modes by name cannot tell them apart)
+      if (shared) fail(`two collections share the name ${c.name}: set on ${c === keyed ? 'the one the tokens\' key reaches' : 'the one its layers bind'}`);
     }
   };
   // unbound, a value is drawn as the token's own value from the snapshot (K.values), never grey or square:
@@ -1242,24 +1266,39 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   };
   // a fill or stroke as the contract says it: a token, a gradient whose stops are tokens, or a list of either
   // an image is not in the contract (its picture is the library's asset): said, not painted grey
-  // the library's image paints by layer name (its root as 'root'), from its own component imported by key: an image is
-  // its asset, so a layer the library holds one on takes that one; another is said, not painted grey
+  // the library's image paints, from its own component imported by key: an image is its asset, so a layer the library
+  // holds one on takes that one, found by its path of names under its variant (the same variant first, then any), and by
+  // its name alone only where one layer carries that name; another is said, not painted grey (two layers of one name
+  // with two pictures took the first's)
   let images = null;
-  const imageOf = async (layer) => {
-    if (!K.image) return null;
-    if (!images) {
-      images = {};
+  const cellOf = (name) => String(name || '').split(',').map((x) => x.trim()).sort().join(', ');
+  const imagePlace = (n) => { const names = []; let x = n; while (x && x.type !== 'COMPONENT' && x.parent) { names.unshift(x.name); x = x.parent; } return { variant: x && x.type === 'COMPONENT' ? cellOf(x.name) : null, path: names.join('/'), name: names.length ? n.name : 'root' }; };
+  // (a layer's path of names under its variant as the contract says it: a layer is painted before it is placed)
+  const contractPath = (anatomy, id) => { const names = []; for (let x = id; x && x !== 'root' && anatomy[x]; x = anatomy[x].parent) names.unshift(anatomy[x].name); return { path: names.join('/'), name: id === 'root' ? 'root' : (anatomy[id] || {}).name }; };
+  const imageOf = async (n) => {
+    if (!K.image || !n) return null;
+    // (read once, every caller awaiting the one read)
+    if (!images) images = (async () => {
+      const out = [];
       // (asked apart from the library's imports, 15 s at most: a picture the library refuses to give is that image's row
       // and the drawing is kept; one Figma leaves unanswered is an import's silence, `(no answer)`, so the drawing is
       // refused and drawn again, never measured with its pictures missing by machine speed)
       const SILENT = {}, m = await Promise.race([either(K.image).catch(() => null), new Promise((res) => setTimeout(() => res(SILENT), 15000))]);
-      if (m === SILENT) { missing.add(`the library's images (no answer)`); return null; }
+      if (m === SILENT) { missing.add(`the library's images (no answer)`); return out; }
       // every variant, the default first: an image layer one variant alone draws takes its picture too
       const mains = !m ? [] : m.type === 'COMPONENT_SET' ? [m.defaultVariant, ...m.children].filter(Boolean) : [m];
-      const take = (n, name) => { const f = 'fills' in n && Array.isArray(n.fills) && n.fills.find((x) => x.type === 'IMAGE'); if (f && !images[name]) images[name] = f; };
-      for (const main of mains) { take(main, 'root'); for (const n of main.findAll(() => true)) take(n, n.name); }
-    }
-    return images[layer] || null;
+      for (const main of mains) {
+        const walk = (x, path) => { const f = 'fills' in x && Array.isArray(x.fills) && x.fills.find((q) => q.type === 'IMAGE'); if (f) out.push({ variant: cellOf(main.name), path, name: path ? x.name : 'root', fill: f }); for (const c of x.children || []) walk(c, path ? `${path}/${c.name}` : c.name); };
+        walk(main, '');
+      }
+      return out;
+    })();
+    // (a node placed in its variant, or the place the contract gives a layer the drawing has not placed yet)
+    const list = await images, at = n.place || imagePlace(n);
+    const same = list.find((x) => x.variant === at.variant && x.path === at.path) || list.find((x) => x.path === at.path);
+    if (same) return same.fill;
+    const named = list.filter((x) => x.name === at.name);
+    return new Set(named.map((x) => x.path)).size === 1 ? named[0].fill : null;
   };
   const paints = async (x, layer = null) => (await Promise.all([].concat(x).filter((p) => p != null).map(async (p) => {
     if (typeof p === 'string' && /^IMAGE/.test(p)) { const img = await imageOf(layer); if (!img) missing.add(`an image fill (${p})`); return img ? { ...img, scaleMode: p.split(':')[1] || img.scaleMode } : null; }
@@ -1469,8 +1508,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const said = [].concat(paint ?? []).map((q) => (typeof q === 'string' && /^IMAGE/.test(q) ? 'IMAGE' : q));
     if (rec && said.length && JSON.stringify(rec) !== JSON.stringify(said)) { missing.add(`colour style ${e.fillStyle} (it no longer matches its colour: the colour drawn)`); return; }
     const key = K.fillStyles && K.fillStyles[e.fillStyle], st = key && fillStyles[key]; if (!st) missing.add(`colour style ${e.fillStyle}`); else if (n.fillStyleId !== st.id) toFill.push([n, st, e.fillStyle]); };
-  // (a paint an instance clears, `none` (P.cleared): emptied)
-  const paintIf = async (n, field, token, force = false) => { if (token === P.cleared) { if (field in n && n[field].length) n[field] = []; return; } if (typeof token !== 'string' || !(field in n)) return; const v = await V(token); if (v && boundTo(n[field]) === v.id) { if (!force) return; n[field] = [{ type: 'SOLID', color: { r: 1, g: 0, b: 1 } }]; } n[field] = [await solid(token)]; };
+  // (a paint an instance clears, `none` (P.cleared): emptied; an image, the library's picture of the layer's name, as a
+  // layer the drawing makes takes it (paints), else the layer's own left as it is, said, never a solid painted grey)
+  const paintIf = async (n, field, token, force = false) => { if (token === P.cleared) { if (field in n && n[field].length) n[field] = []; return; } if (typeof token !== 'string' || !(field in n)) return;
+    if (/^IMAGE/.test(token)) { const img = await paints(token, n); if (img.length) n[field] = img; return; }
+    const v = await V(token); if (v && boundTo(n[field]) === v.id) { if (!force) return; n[field] = [{ type: 'SOLID', color: { r: 1, g: 0, b: 1 } }]; } n[field] = [await solid(token)]; };
   // an instance's own layout where the design overrides it there (a pill's content centred in one block): its
   // alignment, gap and padding, on the auto layout its component gives it; a frame inside a placed instance too
   // (`inside`), whose layout the contract states as walked (a resize handle's frame padded 2.5 at its bottom, read back 2)
@@ -1704,7 +1746,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         if (!written) missing.add(`${e.name || 'a text'}'s words and sizing (no font of it loaded: not written)`);
         if (written) {
           // the prop's sample where a prop sets it, else the words code drew (a required mark's *)
-          n.characters = e.text || (typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : 'Text');
+          n.characters = e.text ?? (typeof e.content === 'string' && !/^\{.*\}$/.test(e.content) ? e.content : 'Text');
           if (e.textAlign) n.textAlignHorizontal = { center: 'CENTER', end: 'RIGHT', justify: 'JUSTIFIED' }[e.textAlign] || 'LEFT';
           // how the box follows the words and where they sit; spacing and case where no style gives them
           if (e.autoResize) n.textAutoResize = e.autoResize.toUpperCase();
@@ -1861,7 +1903,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         else if (n.type === 'VECTOR' && e.paths && px(e.width) > 0 && px(e.height) > 0 && (Math.abs(px(e.width) - n.width) > 0.01 || Math.abs(px(e.height) - n.height) > 0.01)) n.resize(px(e.width), px(e.height));
         // (a line has no fill to show: Figma offers it none)
         if (n.type !== 'LINE') {
-          n.fills = e.background && e.background !== P.cleared ? await paints(e.background, id === 'root' ? 'root' : (e.name || id.slice(id.lastIndexOf('/') + 1))) : [];
+          n.fills = e.background && e.background !== P.cleared ? await paints(e.background, { place: { variant: cellOf(variant.name), ...contractPath(variant.anatomy, id) } }) : [];
           styleFill(n, e, e.background);
         }
         // one radius, or one per corner in Figma's order: top left, top right, bottom right, bottom left
@@ -2144,9 +2186,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (c.inner.has(id)) continue;
     const n = c.nodes[id];
     // a link Figma refuses is reported with its layer, as an update in place reports it, and the drawing goes on
-    const link = (r) => { try { n.componentPropertyReferences = { ...(n.componentPropertyReferences || {}), ...r }; } catch (err) { missing.add(`${e.name}'s link to ${Object.keys(r)[0]} (${String(err.message || err).split('\n')[0]})`); } };
+    const link = (r) => { try { n.componentPropertyReferences = { ...(n.componentPropertyReferences || {}), ...r }; return true; } catch (err) { missing.add(`${e.name}'s link to ${Object.keys(r)[0]} (${String(err.message || err).split('\n')[0]})`); return false; } };
     if (e.textKey && refs[e.textKey]) link({ characters: refs[e.textKey] });
-    if (e.shownKey && refs[e.shownKey]) link({ visible: refs[e.shownKey] });
+    // (a visible link Figma refuses, one on a layer inside a slot (figma-fact:slot-sublayer-refuses-links): the layer
+    // shown or hidden as its boolean's default, never left shown as every boolean is drawn on)
+    if (e.shownKey && refs[e.shownKey] && !link({ visible: refs[e.shownKey] })) { const b = (P.booleans || []).find((x) => x.key === e.shownKey); if (b) { n.visible = !!b.default; missing.add(`${e.name} (${b.default ? 'shown' : 'hidden'} for good: ${b.figma} cannot show or hide it)`); } }
     const swappedBy = e.swapProps && n.type === 'INSTANCE' && e.swapProps.find((f) => refs[f] && defaults.get(f) === mainOf.get(n));
     if (swappedBy) link({ mainComponent: refs[swappedBy] });
     else if (e.swapProps && n.type === 'INSTANCE') missing.add(`${e.name}'s swap (${e.swapProps.map((k) => ((P.swaps || []).find((x) => x.key === k) || {}).figma || k).join(' or ')}: no default is its component)`);
