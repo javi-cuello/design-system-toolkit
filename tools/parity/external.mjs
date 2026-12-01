@@ -1053,20 +1053,28 @@ export async function fetchLevels(tab, selector) {
   // read as `<selector>::after` (a focus ring to-code draws on a box of its own over the element)
   const after = (r.pseudoElements || []).find((x) => x.pseudoType === 'after');
   // (and an entry's ::placeholder, read as `<selector>::placeholder`: Chrome lists no placeholder among the matched
-  // pseudo-elements, so its rules are taken from the page's sheets, every rule whose selector ends in ::placeholder and
-  // whose rest matches the element, in sheet order, @layer and @media blocks included; specificity is not weighed)
-  let placeholder = null;
-  if (/^(input|textarea)$/i.test((await tab.send('Runtime.evaluate', { expression: `(document.querySelector(${JSON.stringify(selector)}) || {}).tagName || ''`, returnByValue: true })).result.value || '')) {
-    const { result: ph } = await tab.send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
-      const n = document.querySelector(${JSON.stringify(selector)}), out = [];
-      const walk = (rules) => { for (const r of rules) { if (r.cssRules && !r.selectorText) { try { walk(r.cssRules); } catch {} continue; }
-        if (!r.selectorText || !/::placeholder/.test(r.selectorText)) continue;
-        const hit = r.selectorText.split(',').some((x) => { const b = x.trim(); if (!/::placeholder$/.test(b)) return false; try { return n.matches(b.replace(/::placeholder$/, '') || '*'); } catch { return false; } });
-        if (hit) out.push({ selector: r.selectorText, cssProperties: [...r.style].map((name) => ({ name, value: r.style.getPropertyValue(name).trim(), ...(r.style.getPropertyPriority(name) && { important: true }) })) }); } };
-      for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch {} }
-      return out; })()` });
-    if (ph && Array.isArray(ph.value) && ph.value.length) placeholder = [ph.value, own, ...inherited];
-  }
+  // pseudo-elements, so its rules are taken from the page's sheets, every rule naming ::placeholder (or Chrome's
+  // ::-webkit-input-placeholder) whose rest matches the element, its states (:hover, :focus…) left out since the reader
+  // forces them through Chrome and matches() does not see that. The cascade is not recomputed (media, specificity,
+  // layers, states): the rules whose colour draws the colour the placeholder computes to are put last, where a level's
+  // winner stands, so the token named is the one that drew it)
+  const { result: ph } = await tab.send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+    const n = document.querySelector(${JSON.stringify(selector)});
+    if (!n || !/^(INPUT|TEXTAREA)$/.test(n.tagName)) return null;
+    const PH = /::(-webkit-input-)?placeholder$/, STATE = /:(hover|focus|focus-visible|focus-within|active)\b/g, out = [];
+    const tops = (t) => { const r = []; let d = 0, s = 0; for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === '(') d++; else if (c === ')') d--; else if (c === ',' && !d) { r.push(t.slice(s, i)); s = i + 1; } } r.push(t.slice(s)); return r.map((x) => x.trim()); };
+    const walk = (rules) => { for (const r of rules) {
+      if (r.selectorText && /::(-webkit-input-)?placeholder/.test(r.selectorText) && tops(r.selectorText).some((b) => { if (!PH.test(b)) return false; try { return n.matches(b.replace(PH, '').replace(STATE, '') || '*'); } catch { return false; } }))
+        out.push({ selector: r.selectorText, cssProperties: [...r.style].map((name) => ({ name, value: r.style.getPropertyValue(name).trim(), ...(r.style.getPropertyPriority(name) && { important: true }) })) });
+      if (r.cssRules) { try { walk(r.cssRules); } catch {} } } };
+    for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch {} }
+    if (!out.length) return null;
+    const drawn = getComputedStyle(n, '::placeholder').color, was = n.style.getPropertyValue('outline-color'), pri = n.style.getPropertyPriority('outline-color');
+    const draws = (x) => { const d = x.cssProperties.find((q) => q.name === 'color'); if (!d) return false; n.style.setProperty('outline-color', d.value, 'important'); const got = getComputedStyle(n).outlineColor; return got === drawn; };
+    const hit = out.map(draws);
+    if (was) n.style.setProperty('outline-color', was, pri); else n.style.removeProperty('outline-color');
+    return [...out.filter((_, i) => !hit[i]), ...out.filter((_, i) => hit[i])]; })()` });
+  const placeholder = ph && Array.isArray(ph.value) && ph.value.length ? [ph.value, own, ...inherited] : null;
   return { levels: [own, ...inherited], ...(after && { after: [(after.matches || []).map((m) => keep(m.rule.style)), own, ...inherited] }), ...(placeholder && { placeholder }) };
 }
 // a property asked of an element's ::after (`outline::after`): that pseudo-element's levels, the property's own name

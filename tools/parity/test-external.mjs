@@ -426,8 +426,7 @@ ok('an exception owes its why: every key it holds with none is named (code, fixe
   const D = (name, value) => ({ name, value });
   const tab = { send: async (m, p) => {
     if (m === 'Runtime.evaluate' && /^document\.querySelector/.test(p.expression)) return { result: { objectId: 'o1' } };
-    if (m === 'Runtime.evaluate' && /tagName/.test(p.expression)) return { result: { value: 'INPUT' } };
-    if (m === 'Runtime.evaluate' && /::placeholder/.test(p.expression)) return { result: { value: [{ selector: '.f::placeholder', cssProperties: [D('color', 'var(--text-medium)')] }] } };
+    if (m === 'Runtime.evaluate' && /placeholder/.test(p.expression)) return { result: { value: [{ selector: '.f::placeholder', cssProperties: [D('color', 'var(--text-medium)')] }] } };
     if (m === 'DOM.requestNode') return { nodeId: 7 };
     if (m === 'CSS.getMatchedStylesForNode') return { matchedCSSRules: [{ rule: { style: { cssProperties: [D('color', 'var(--text-strong)')] }, selectorList: { text: '.f' } } }], inherited: [{ matchedCSSRules: [{ rule: { style: { cssProperties: [D('--text-medium', '#777'), D('--text-strong', '#111')] } } }] }], pseudoElements: [] };
     return {}; } };

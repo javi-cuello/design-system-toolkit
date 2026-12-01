@@ -1946,10 +1946,12 @@ export function withsOf(c, k) { return [((c.anatomy || {})[k] || {}).with, ...(c
 export function wrapGlyph(id, e, variants, keys, withs) {
   const drawn = [e.asset, ...variants.map((v) => (v.set || {})[`${id}.asset`]).filter((g) => typeof g === 'string')];
   for (const wk of keys) {
-    const spelt = new Map(withs.filter((w) => w && typeof w === 'object' && typeof w[wk] === 'string').map((w) => [w[wk].toLowerCase(), w[wk]]));
-    if (!drawn.every((g) => spelt.has(String(g).toLowerCase()))) continue;
-    e.with = { [wk]: spelt.get(String(e.asset).toLowerCase()) };
-    for (const v of variants) if (v.set && typeof v.set[`${id}.asset`] === 'string') { v.set[`${id}.with`] = { [wk]: spelt.get(v.set[`${id}.asset`].toLowerCase()) }; delete v.set[`${id}.asset`]; }
+    // (a glyph the markup names by its component, "Icon/warning", by its last name, as the design spells a swap)
+    const low = (g) => String(g).split('/').pop().toLowerCase();
+    const spelt = new Map(withs.filter((w) => w && typeof w === 'object' && typeof w[wk] === 'string').map((w) => [low(w[wk]), w[wk]]));
+    if (!drawn.every((g) => spelt.has(low(g)))) continue;
+    e.with = { [wk]: spelt.get(low(e.asset)) };
+    for (const v of variants) if (v.set && typeof v.set[`${id}.asset`] === 'string') { v.set[`${id}.with`] = { [wk]: spelt.get(low(v.set[`${id}.asset`])) }; delete v.set[`${id}.asset`]; }
     return true;
   }
   return false;
@@ -3713,7 +3715,7 @@ async function main() {
             return; }
           // an icon set's name for it, where its markup says it (data-icon) or its class carries one (lucide-circle-x), as Figma's swap names it
           if (kind === 'graphic') { e.width = px(s.width); e.height = px(s.height); e.icon = s.color; if (tag !== 'svg') e.mark = true; const set = iconRe && [...n.classList].map((c) => c.match(new RegExp(iconRe))).find(Boolean); if (n.getAttribute('data-icon')) e.asset = n.getAttribute('data-icon'); else if (set) e.asset = set[1]; if (n.getAttribute('data-icon-size')) e.iconSize = n.getAttribute('data-icon-size'); }
-          else if (kind === 'text') { e.color = entryEl && !n.value ? getComputedStyle(n, '::placeholder').color : s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; }
+          else if (kind === 'text') { if (entryEl && !n.value) { e.color = getComputedStyle(n, '::placeholder').color; e.placeheld = true; } else e.color = s.color; e.type = typeOf(n, s); e.textAlign = s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign; { const va = alignedOf(n, s); if (va) e.verticalAlign = va; } e.content = text; }
           // an icon mark, a placed component drawn as the empty element to-markup leaves for it (one the store does not hold),
           // is a box to-code styles as the instance's own: its stroke, corners and clipping read as a box's, its fill
           // staying the glyph's colour (above)
@@ -4147,7 +4149,7 @@ async function main() {
         const dirs = new Map();
         const rtlOf = async (at) => { if (!dirs.has(at)) dirs.set(at, await call(L.tab, ([q]) => { const n = document.querySelector(q); return !!n && getComputedStyle(n).direction === 'rtl'; }, [at])); return dirs.get(at); };
         const varsOf = async (at, p) => (shorthandOf(p) ? authoredSideVars(L.tab, at, p, await rtlOf(at), styles) : authoredVars(L.tab, at, p, styles));
-        for (const p of css) { const [prop, part] = p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const vars = part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? ((insetStrokeVars(await authoredValue(L.tab, at, prop, styles), { outside: /-out$/.test(part) }) || {})[part.replace(/-out$/, '')] || []) : await varsOf(at, p); if (vars.length) { const got = designTokenFor(kind, v, table, under, judge, offered, vars), col = (table.find((t) => t[0] === got.token) || [])[3] || ''; if (got.token && vars.some((x) => x === cssName(col, got.token) || writtenAs(x, got.token, col))) { r = got; const h = heldRead(field, got.token, vars, table, prefixed, (settings && settings.collectionSlugs) || null); if (h) heldAt.push(h); break; } } }
+        for (const p of css) { const [prop, part] = p.includes('::') ? [p, null] : p.split(':'), at = el.startsWith('[') ? el : styledAt(el); const rawOf = part === 'base' ? await authoredValue(L.tab, at, prop, styles) : null; const vars = part === 'base' ? (() => { const ls = splitTop(String(rawOf || '')), m = ls.length && /^\s*var\(\s*(--[\w-]+)/.exec(ls[ls.length - 1]); return m ? [m[1]] : []; })() : part ? ((insetStrokeVars(await authoredValue(L.tab, at, prop, styles), { outside: /-out$/.test(part) }) || {})[part.replace(/-out$/, '')] || []) : await varsOf(at, p); if (vars.length) { const got = designTokenFor(kind, v, table, under, judge, offered, vars), col = (table.find((t) => t[0] === got.token) || [])[3] || ''; if (got.token && vars.some((x) => x === cssName(col, got.token) || writtenAs(x, got.token, col))) { r = got; const h = heldRead(field, got.token, vars, table, prefixed, (settings && settings.collectionSlugs) || null); if (h) heldAt.push(h); break; } } }
         // (the toolkit's own rendering names every token it draws with, var() for var(): a value it wrote raw is the design's
         // raw value, never a token guessed by value, which a project's compiled code may need)
         // (unless nothing was offered to name a var by: a focus ring's corner, which to-code writes as a calc() of one)
@@ -4290,7 +4292,9 @@ async function main() {
           if (iconHere(own, figmaContract ? drawnHere() : null, id, mainOf)) x.background = icon;
         }
         // (an entry's Placeholder is read from its ::placeholder, its colour and the token it was written with alike)
-        if (x.color) x.color = await tok('text', x.color, `${id}.color`, [entry && id === entry.placeholder ? 'color::placeholder' : 'color']);
+        // (a text read from its ::placeholder, as the walk marked it, names its token from there too)
+        if (x.color) x.color = await tok('text', x.color, `${id}.color`, [x.placeheld ? 'color::placeholder' : 'color']);
+        delete x.placeheld;
         // a corner rounder than the element's longest side asks for a full round: the library's fullest radius
         // a size the code wrote as a token (a column span, the screen's width): that token
         for (const [axis, css] of [['width', ['inline-size', 'width']], ['height', ['block-size', 'height']]]) if (typeof x[axis] === 'number') x[axis] = await tok('size', x[axis], `${id}.${axis}`, css, x.kind === 'instance' ? flowAt(id) : null, false);
@@ -4749,15 +4753,16 @@ async function main() {
       for (const [k, p] of Object.entries({ ...fromCode.props })) {
         // a slot of words, or a word prop under the code's name (button's children, the design's Label)
         if (p.type !== 'slot' && p.type !== 'string') continue;
-        const el = Object.entries(fromCode.anatomy).find(([, e]) => e.content === `{${k}}` && e.kind === 'text');
-        const fa = el && figmaContract.anatomy[el[0]];
+        // (in the base anatomy, or added by a variant: a slot or a text a boolean shows, the design's Actions slot under
+        // Show action footer; the base first, then the variants in order, the first that adds an id keeping it)
+        const added = (c) => Object.assign({}, ...[...(c.variants || [])].reverse().map((v) => v.add || {}), c.anatomy);
+        const el = Object.entries(added(fromCode)).find(([, e]) => e.content === `{${k}}` && e.kind === 'text');
+        const fa = el && added(figmaContract)[el[0]];
         const fk = fa && fa.kind === 'text' && (/^\{(.+)\}$/.exec(fa.content || '') || [])[1];
         const fp = fk && figmaContract.props[fk];
         if (!fp || fp.type !== 'string' || (fk === k ? p.type === 'string' : fromCode.props[fk])) {
           // a slot the design draws as a slot of its own name (children, the design's Options slot): that slot, with
           // the design's settings and preferred instances, as a slot's are the design's to state
-          // (in the base anatomy, or added by a variant: a slot a boolean shows, the design's Actions slot under Show action footer)
-          const added = (c) => Object.assign({}, ...(c.variants || []).map((v) => v.add || {}), c.anatomy);
           const sl = p.type === 'slot' && Object.entries(added(fromCode)).find(([, e]) => e.content === `{${k}}` && e.kind === 'slot');
           const sa = sl && added(figmaContract)[sl[0]];
           const sk = sa && sa.kind === 'slot' && (/^\{(.+)\}$/.exec(sa.content || '') || [])[1];

@@ -1165,6 +1165,9 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   { const { e, vs } = read();
     ok('a glyph drawn is the wrapper at its prop, in the design\'s spelling, each variant\'s glyph too, its asset taken away',
       wrapGlyph('icon', e, vs, ['<icon>'], withsOf(design, 'icon')) && e.with['<icon>'] === 'Warning' && JSON.stringify(vs[0].set) === JSON.stringify({ 'icon.with': { '<icon>': 'Error' } }) && JSON.stringify(vs[1].set) === '{}'); }
+  // (2026-12-01 review: a self markup names a glyph by its component, "Icon/warning"; the design spells it by its last name)
+  { const e = { asset: 'Icon/warning' }, vs = [{ when: { tone: 'error' }, set: { 'icon.asset': 'Icon/error' } }];
+    ok('a glyph named by its component is the wrapper at its prop, matched by its last name', wrapGlyph('icon', e, vs, ['<icon>'], withsOf(design, 'icon')) && e.with['<icon>'] === 'Warning' && vs[0].set['icon.with']['<icon>'] === 'Error'); }
   { const { e, vs } = read();
     ok('…the first swap prop whose values cover every glyph drawn, not merely the first', wrapGlyph('icon', e, vs, ['size', '<icon>'], withsOf(design, 'icon')) && e.with['<icon>'] === 'Warning'); }
   { const { e, vs } = read();
