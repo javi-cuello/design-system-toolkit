@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.24] - 2026-12-01
+### Changed
+- Carries snapshot 0.107.0: a vector of mixed corners records each rounded vertex's radius.
+
 ## [0.17.23] - 2026-12-01
 ### Changed
 - Carries snapshot 0.106.0: an instance whose component exposes nested instances is walked inside, override or none.

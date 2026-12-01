@@ -114,6 +114,31 @@ function plain(v, names) {
    imports (a key it does not know imports as a component named by the key; `own`, what each of its instances starts
    with, as its main draws it: an auto layout, a colour style); `names`: key → name for styles and
    variables; `families`: the font families every face of which loads. */
+/* A vector network as Figma makes it from paths, for the stand-in: a vertex at each end point (a closing point on its
+   path's start is that vertex), a straight or curved segment between consecutive ones, a region per path. Tangents are
+   not acted out: a drawing reads the network only to place what it writes on a vertex. */
+export function networkOf(paths) {
+  const vertices = [], segments = [], regions = [];
+  const vertexAt = (x, y) => { const i = vertices.findIndex((v) => Math.abs(v.x - x) < 1e-6 && Math.abs(v.y - y) < 1e-6); if (i >= 0) return i; vertices.push({ x, y }); return vertices.length - 1; };
+  for (const p of paths) {
+    const t = String(p.data || '').trim().split(/[\s,]+/).filter(Boolean);
+    const loop = [];
+    let start = null, last = null;
+    for (let i = 0; i < t.length;) {
+      const c = t[i++];
+      const take = (k) => { const xs = t.slice(i, i + k).map(Number); i += k; return xs; };
+      const to = (x, y) => { const v = vertexAt(x, y); if (last !== null && v !== last) { segments.push({ start: last, end: v }); loop.push(segments.length - 1); } last = v; };
+      if (c === 'M') { const [x, y] = take(2); last = vertexAt(x, y); start = last; }
+      else if (c === 'L') { const [x, y] = take(2); to(x, y); }
+      else if (c === 'Q') { const [, , x, y] = take(4); to(x, y); }
+      else if (c === 'C') { const [, , , , x, y] = take(6); to(x, y); }
+      else if (c === 'Z') { if (start !== null && last !== start) { segments.push({ start: last, end: start }); loop.push(segments.length - 1); } last = start; }
+    }
+    if (loop.length) regions.push({ windingRule: p.windingRule || 'NONZERO', loops: [loop] });
+  }
+  return { vertices, segments, regions };
+}
+
 export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
   let ids = 0;
   const varNames = new Map();
@@ -243,6 +268,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
         if (k === 'componentPropertyDefinitions' && sets.props.has(k)) return type === 'COMPONENT_SET' ? { ...variantDefs(), ...(o.__defs || {}), ...defs } : { ...(o.__defs || {}), ...defs };
         if (k === 'defaultVariant' && type === 'COMPONENT_SET') return o.defaultVariant || (o.children || [])[0] || null;
         if (Object.hasOwn(impl, k) && sets.methods.has(k)) return impl[k];
+        // (a vector's network, unwritten, is Figma's made from its paths: a vertex at each point, a segment between)
+        if (k === 'vectorNetwork' && o.vectorNetwork === undefined && Array.isArray(o.vectorPaths) && sets.props.has(k)) return networkOf(o.vectorPaths);
         if (sets.props.has(k)) return o[k];
         if (sets.methods.has(k)) {
           if (STUBBED.has(k)) return (...args) => { written.add('calls'); data.calls.push(`${k}(${args.map((a) => JSON.stringify(plain(a, varNames))).join(', ')})`); return undefined; };

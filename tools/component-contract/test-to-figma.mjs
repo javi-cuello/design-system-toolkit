@@ -1743,7 +1743,7 @@ delete globalThis.figma;
       && src.includes("n.type !== 'VECTOR' && n.type !== 'LINE') n.resize(") && src.includes("if (n.type === 'LINE') { if (w > 0 && Math.abs(w - n.width) > 0.01) n.resize(w, 0); }")); }
   ok('a graphic with paths of its own is drawn with them, a dot round as given and not its box, whatever its corners or size; one with parts is not',
     plan({ contract: 1, component: 'dot', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'graphic', parent: 'root', width: 8, height: 8, paths: [{ windingRule: 'NONE', data: 'M 8 4 C 8 6.21 6.21 8 4 8 Z' }] } }, variants: [] }, {}).variants[0].anatomy.dot.paths[0].data === 'M 8 4 C 8 6.21 6.21 8 4 8 Z'
-    && src.includes("else if (e.kind === 'graphic' && e.paths && !ids.some((x) => variant.anatomy[x].parent === id)) { n = figma.createVector(); n.strokes = []; n.vectorPaths = e.paths; }")
+    && src.includes("else if (e.kind === 'graphic' && e.paths && !ids.some((x) => variant.anatomy[x].parent === id)) { n = figma.createVector(); n.strokes = []; n.vectorPaths = e.paths; if (e.vertexRadii) await roundVertices(n, e, missing); }")
     && src.indexOf('n.vectorPaths = e.paths;') < src.indexOf("else if (e.kind === 'graphic' && (e.width === 0 || e.height === 0))")
     // (sized to its part, which scales its paths, where the part's size is not theirs: in the flow and placed out of it)
     && src.includes("else if (n.type === 'VECTOR' && e.paths && px(e.width) > 0 && px(e.height) > 0 && (Math.abs(px(e.width) - n.width) > 0.01 || Math.abs(px(e.height) - n.height) > 0.01)) n.resize(px(e.width), px(e.height));")
@@ -3052,5 +3052,16 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   ok('a preferred value whose type the contract carries is written with it, never imported; one without is imported for its type as before',
     !r.error && JSON.stringify(prefs) === '[{"type":"COMPONENT_SET","key":"k-silent"},{"type":"COMPONENT","key":"k-comp"}]' && !asked.includes('k-silent') && asked.includes('k-comp')
     && !(r.missing || []).some((m) => /k-silent/.test(m)), JSON.stringify([r.error, prefs, asked, r.missing]));
+}
+{ // a vector's corners rounded vertex by vertex: its network written with each recorded radius at the vertex in its place
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const arrow = { contract: 1, component: 'arrow', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 15, height: 9 },
+    carat: { kind: 'graphic', parent: 'root', width: 15, height: 9, radius: 'mixed', vertexRadii: [[7.5, 0, 2]], paths: [{ windingRule: 'NONZERO', data: 'M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z' }] } } };
+  const r = await runOffline(pluginCode(arrow, {}), fakeFigma());
+  const carat = Object.entries(r.shape || {}).find(([k]) => k.endsWith('/Carat'));
+  const call = carat && (carat[1].calls || []).find((c) => c.startsWith('setVectorNetworkAsync('));
+  const verts = call && JSON.parse(call.slice('setVectorNetworkAsync('.length, -1)).vertices;
+  ok('a vector\'s recorded vertex radii are written on its network, at the vertex in their place, the others left square',
+    !!verts && verts.filter((v) => v.cornerRadius === 2).length >= 1 && verts.filter((v) => v.cornerRadius === 2).every((v) => v.x === 7.5 && v.y === 0) && verts.some((v) => !v.cornerRadius), JSON.stringify([r.error, carat, r.missing]));
 }
 console.log(`${n}/${n} passed`);

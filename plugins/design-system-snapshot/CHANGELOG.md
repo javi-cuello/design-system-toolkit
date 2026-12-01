@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.107.0] - 2026-12-01
+### Changed
+- **A vector of mixed corners records each rounded vertex's radius** (`vertexRadii`: `[x, y, radius]` per vertex with one, from its vector network, in its paths' coordinates), beside its radius, still `mixed`. A vector has no per-corner fields, so an arrow's rounded tip was recorded as `mixed` alone and drawn square (2 rows of one library's round trip). A library snapshotted again records them.
+
 ## [0.106.0] - 2026-12-01
 ### Changed
 - **An instance whose component exposes nested instances is walked inside, override or none** (Figma's `exposedInstances`, read off the instance), so each exposed one is recorded `exposed`. Walked only where an override happened to exist, a library's instance carrying a same-value fill override recorded its menu item's shortcut as exposed and a drawing's, carrying none, did not (3 rows of one library's round trip). Such an instance records `overrides` only where it has some, as before. Measured on three stored libraries, the rule adds 0.2 to 2.5% to the nodes walked (94 to 583, from the mains each store holds; a main it does not hold is not counted).

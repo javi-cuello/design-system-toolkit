@@ -1,4 +1,4 @@
-// Design system snapshot — v0.106.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.107.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1038,7 +1038,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.106.0';
+const VERSION = '0.107.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1232,6 +1232,16 @@ async function walk(n, depth, at, inInstance = false) {
   if ('cornerRadius' in n && clean(n.cornerRadius) !== 0) {
     o.radius = clean(n.cornerRadius) === 'mixed' && 'topLeftRadius' in n
       ? [n.topLeftRadius, n.topRightRadius, n.bottomRightRadius, n.bottomLeftRadius] : clean(n.cornerRadius);
+    // a vector's corners are its vertices', which a mixed radius does not say: each rounded vertex's own, [x, y, radius]
+    // in its network's coordinates, so a drawing rounds the same corners (an arrow's tip read "mixed" and was drawn
+    // square, 0.107.0)
+    if (o.radius === 'mixed' && n.type === 'VECTOR') {
+      try {
+        const vs = (n.vectorNetwork && n.vectorNetwork.vertices) || [];
+        const round3 = vs.filter((v) => typeof v.cornerRadius === 'number' && v.cornerRadius > 0).map((v) => [round(v.x), round(v.y), round(v.cornerRadius)]);
+        if (round3.length) o.vertexRadii = round3;
+      } catch (e) { /* a network Figma will not hand over records the radius as mixed alone */ }
+    }
   }
   // Corner smoothing (Figma's "squircle") and a mask layer: both change what
   // is drawn and neither has a plain CSS equivalent, which is exactly what a

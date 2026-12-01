@@ -192,6 +192,9 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   // a vector's own outline (snapshot 0.86.0 on), Figma's paths, so a drawing draws the dot and not its box
   // (a divider's line along its box is dropped once placed, below, where to-figma's line draws it)
   if (n.paths) e.paths = n.paths.map((p) => ({ ...p }));
+  // and its corners rounded vertex by vertex (snapshot 0.107.0), [x, y, radius] in its paths' coordinates: a radius read
+  // "mixed" says none of them
+  if (n.vertexRadii) e.vertexRadii = n.vertexRadii.map((v) => [...v]);
   if (n.type === 'RECTANGLE') e.shape = 'rectangle';
   if (n.rotation) e.rotation = n.rotation;
   // a mirror, as the snapshot takes it out of the matrix (x: horizontal, y: vertical)

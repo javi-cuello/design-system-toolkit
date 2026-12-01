@@ -354,6 +354,7 @@ export function ownInPlaced(library, drawn, mains, whole = new Set()) {
       // (nor a vector's paths, which the walk records inside no instance (derive's ownInsides holds its layers without
       // them): the library's part stating none says nothing of them)
       if (f.paths && !y.paths) delete f.paths;
+      if (f.vertexRadii && !y.vertexRadii) delete f.vertexRadii;
       out[id] = f;
       break;
     }
@@ -1345,6 +1346,17 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (an opacity variable holds a percent, 50, where a layer's opacity is 0 to 1: a token's value drawn unbound is scaled;
   // a raw number in the contract is already 0 to 1)
   // (a number written where a variable is bound unbinds it first: the number is the value, not the variable's)
+  // a vector's corners rounded vertex by vertex (derive's vertexRadii, [x, y, radius]): its network, as Figma made it from
+  // the paths, written back with each radius on the vertex in its place (within a hundredth, the walk's rounding); a
+  // network Figma does not hand over, or a radius no vertex is at, is said, the vertex left square
+  const roundVertices = async (node, e, missing) => {
+    const vn = node.vectorNetwork;
+    if (!vn || !Array.isArray(vn.vertices)) { missing.add(`${e.name || 'a vector'}'s corner radii (no vector network to round)`); return; }
+    const at = (v) => e.vertexRadii.find(([x, y]) => Math.abs(x - v.x) <= 0.01 && Math.abs(y - v.y) <= 0.01);
+    const unplaced = e.vertexRadii.filter(([x, y]) => !vn.vertices.some((v) => Math.abs(x - v.x) <= 0.01 && Math.abs(y - v.y) <= 0.01));
+    if (unplaced.length) missing.add(`${e.name || 'a vector'}'s corner radius at ${unplaced.map(([x, y]) => `${x},${y}`).join(' ')} (no vertex there)`);
+    await node.setVectorNetworkAsync({ ...vn, vertices: vn.vertices.map((v) => { const r = at(v); return r ? { ...v, cornerRadius: r[2] } : v; }) });
+  };
   const num = async (node, field, n) => { const v = await V(n); const raw = typeof n === 'number' ? n : (K.values || {})[n]; if (v) node.setBoundVariable(field, v); else if (typeof raw === 'number') { if (node.boundVariables && node.boundVariables[field]) node.setBoundVariable(field, null); node[field] = field === 'opacity' && typeof n === 'string' ? raw / 100 : raw; } };
   // alignment and sizing words, from the one table every direction reads (rules.mjs), handed in as data
   const ALIGN = P.align, SIZE = P.size;
@@ -1902,7 +1914,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // a slot with no property of this component's (one inside an instance drawn as a stand-in) is a frame
       } else if (e.kind === 'slot' && (P.slots || []).some((sl) => sl.figma === e.name)) { n = nodes.root.createSlot(); n.fills = []; }
       // a vector with its own outline (derive's paths, snapshot 0.86.0 on) is drawn with it, never its box: a dot stays round
-      else if (e.kind === 'graphic' && e.paths && !ids.some((x) => variant.anatomy[x].parent === id)) { n = figma.createVector(); n.strokes = []; n.vectorPaths = e.paths; }
+      else if (e.kind === 'graphic' && e.paths && !ids.some((x) => variant.anatomy[x].parent === id)) { n = figma.createVector(); n.strokes = []; n.vectorPaths = e.paths; if (e.vertexRadii) await roundVertices(n, e, missing); }
       // a shape no icon names: a line (no width or no height, a divider) is Figma's vector, an ellipse its ellipse
       // (a vector is made with a black stroke of its own: taken off, so only the contract's border strokes it; a line a
       // stretch sizes is given its length once placed)

@@ -952,4 +952,12 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("an instance exposing a nested instance is walked inside with no override, the exposed one recorded so", !!shortcut && shortcut.exposed === true && !("children" in shortcut), JSON.stringify(on));
   ok("…one exposing none, with no override, walks nothing, and neither records overrides it does not have", !("children" in off) && !("overrides" in on) && !("overrides" in off));
 }
+{ // a vector whose corners differ reads its radius as mixed, and has no per-corner fields: each vertex's own radius is
+  // recorded from its vector network, by its place, so a drawing rounds the same corners (an arrow's tip, 0.107.0)
+  const net = { vertices: [{ x: 7.5, y: 0, cornerRadius: 2 }, { x: 15, y: 9, cornerRadius: 0 }, { x: 0, y: 9 }], segments: [], regions: [] };
+  const arrow = await walk({ ...box("Carat", "VECTOR"), cornerRadius: Symbol("mixed"), vectorNetwork: net }, 1);
+  const even = await walk({ ...box("Carat", "VECTOR"), cornerRadius: 3, vectorNetwork: net }, 1);
+  ok("a vector of mixed corners records each rounded vertex's radius at its place, and still says its radius is mixed",
+    JSON.stringify(arrow.vertexRadii) === "[[7.5,0,2]]" && arrow.radius === "mixed" && !("vertexRadii" in even) && even.radius === 3, JSON.stringify(arrow));
+}
 console.log(n + "/" + n + " passed");

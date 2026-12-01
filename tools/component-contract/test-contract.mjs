@@ -1742,4 +1742,10 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const slot = Object.values(p).find((x) => x.type === 'slot');
   ok('a slot\'s preferred values keep their recorded types by key, none for a key without one', JSON.stringify(slot.preferredTypes) === '{"k-set":"COMPONENT_SET","k-comp":"COMPONENT"}', JSON.stringify(slot));
 }
+// a vector's corners rounded vertex by vertex (snapshot 0.107.0) go into the contract with its paths
+{
+  const d = derive({ name: 'Arrow', props: {}, variants: [{ name: 'Arrow', type: 'COMPONENT', w: 15, h: 9, children: [
+    { name: 'Carat', type: 'VECTOR', w: 15, h: 9, x: 0, y: 0, radius: 'mixed', vertexRadii: [[7.5, 0, 2]], paths: [{ windingRule: 'NONZERO', data: 'M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z' }], fills: ['C/x'] }] }] }).anatomy;
+  ok('a vector\'s per-vertex radii are carried beside its paths', JSON.stringify(d.carat.vertexRadii) === '[[7.5,0,2]]' && d.carat.radius === 'mixed', JSON.stringify(d.carat));
+}
 console.log(`${n}/${n} passed`);
