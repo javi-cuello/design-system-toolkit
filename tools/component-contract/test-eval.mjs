@@ -6,7 +6,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { readTimes, scoped, merged, pickPanel, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine } from './eval.mjs';
+import { readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine } from './eval.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
@@ -469,6 +469,24 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('pickPanel: every published component before any hidden one, a page of building blocks included', JSON.stringify(pickPanel([{ folder: 'x1', page: 'X', hidden: true }, { folder: 'x2', page: 'X' }, { folder: 'y1', page: 'Y', hidden: true }, { folder: 'z', page: 'Z' }], [], 3).slice(0, 2).sort()) === '["x2","z"]');
   ok('pickPanel: a library smaller than n is taken whole', pickPanel(all, [], 30).length === 7);
 }
+{ // a held-out set: a seeded draw from components off the panel, fixed in a file of its own, never naming a panel component
+  const { readHeldOut, heldOutFile } = await import('./panel.mjs');
+  const all = Array.from({ length: 40 }, (_, i) => ({ folder: `c${i}`, page: `P${i % 8}` }));
+  const one = pickPanel(all, [], 10, '1'), again = pickPanel([...all].reverse(), [], 10, '1'), other = pickPanel(all, [], 10, '2');
+  ok('pickPanel with a seed: the same seed the same set, another seed another, none the panel\'s own order', JSON.stringify(one) === JSON.stringify(again) && JSON.stringify(one) !== JSON.stringify(other) && JSON.stringify(pickPanel(all, [], 10)) !== JSON.stringify(one));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'held-'));
+  fs.mkdirSync(path.join(home, 'round-trip'));
+  fs.writeFileSync(path.join(home, 'round-trip', 'panel.json'), JSON.stringify({ components: ['a', 'b'] }));
+  const none = readHeldOut(home);
+  fs.writeFileSync(heldOutFile(home), JSON.stringify({ components: ['c', 'd'] }));
+  const kept = readHeldOut(home);
+  fs.writeFileSync(heldOutFile(home), JSON.stringify({ components: ['c', 'b'] }));
+  let refused = null; try { readHeldOut(home); } catch (e) { refused = e.message; }
+  ok('readHeldOut: none where there is no file, its list where there is, refused where it names a panel component', none === null && JSON.stringify(kept) === '["c","d"]' && /names panel components \(b\)/.test(refused || ''), refused);
+  fs.rmSync(home, { recursive: true, force: true });
+  const m = { legs: { figma: { x: { rows: [] } } } }, line = figmaRoundLines('lib', m, { commit: 'c', date: 'd', at: 'draw', set: 'held-out' })[0], plain = figmaRoundLines('lib', m, { commit: 'c', date: 'd', at: 'draw' })[0];
+  ok('figmaRoundLines: a held-out line says its set and names no component; the panel\'s line is as before', line.set === 'held-out' && line.mechanisms.every((g) => !('components' in g)) && !('set' in plain));
+}
 ok('a panel\'s check and diff hold only its own components', JSON.stringify(scoped({ self: { a: 1, b: 2 }, figma: { b: 3 } }, ['a'])) === '{"self":{"a":1},"figma":{}}');
 ok('a panel\'s accept replaces its own components and keeps every other\'s', JSON.stringify(merged({ self: { a: 1, b: 2 } }, { self: { a: 5 }, second: { a: 0 } }, ['a'])) === '{"self":{"b":2,"a":5},"second":{"a":0}}');
 // 2026-11-30: a panel accepted with only the Figma leg read wrote `"self": {}` and dropped every accepted self count
@@ -526,9 +544,9 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   };
   const a = await go();
   ok('drawAll: one service for the run, each library\'s panel drawn into its scratch file through it, then the service stopped',
-    a.started === 1 && a.stopped === 1 && a.rc === 0 && JSON.stringify(a.ran.map((x) => x.args)) === JSON.stringify(['--project lib-a --draw KA --panel', '--project lib-b --draw KB --panel', '--project lib-c --draw KC --panel'])
+    a.started === 1 && a.stopped === 1 && a.rc === 0 && JSON.stringify(a.ran.map((x) => x.args)) === JSON.stringify(['--project lib-a --draw KA --panel --held-out', '--project lib-b --draw KB --panel --held-out', '--project lib-c --draw KC --panel --held-out'])
     && a.ran.every((x) => x.env.TOOLKIT_BRIDGE_PORT === '9229'), JSON.stringify(a));
-  ok('drawAll: the run logged: the service\'s port, every file connected, each step and its rc, the stop, the end', a.log[0] === '== 09:05 a service for the run on port 9229' && a.log[1] === '== every file connected: KA, KB, KC' && a.log.includes('== 09:05 --project lib-b --draw KB --panel') && a.log.at(-2) === '== service on port 9229 stopped' && a.log.at(-1) === '== done 09:05', a.log.join('\n'));
+  ok('drawAll: the run logged: the service\'s port, every file connected, each step and its rc, the stop, the end', a.log[0] === '== 09:05 a service for the run on port 9229' && a.log[1] === '== every file connected: KA, KB, KC' && a.log.includes('== 09:05 --project lib-b --draw KB --panel --held-out') && a.log.at(-2) === '== service on port 9229 stopped' && a.log.at(-1) === '== done 09:05', a.log.join('\n'));
   const b = await go({ have: ['KA'] });
   ok('drawAll: a file not connected when the wait is out is named with its one fix, and its draw\'s own probe refuses it', b.log[1] === "== not connected after 0.03 s: lib-b's KB, lib-c's KC: open it in Figma and run the Desktop Bridge plugin in it" && b.ran.length === 3 && b.stopped === 1, b.log.join('\n'));
   const c = await go({ startFails: 'no port of 9223–9232 is free' });

@@ -201,6 +201,8 @@ try {
   const { excused, refused } = shapeExcuses(g, baseOf(g, ['main']));
   ok('a Figma-shape trailer excuses only what it names, each by library/component, with its why', JSON.stringify([...excused]) === '[["p/rule","a line takes its stroke from its style now"],["p/chip","a line takes its stroke from its style now"]]', [...excused]);
   ok('…one with a placeholder why, or naming no component, excuses nothing and is said', refused.length === 2 && /p\/box: <why> \(no why/.test(refused.join('\n')) && /lose their stroke \(name each/.test(refused.join('\n')), refused);
+  const held = shapeExcuses(g, baseOf(g, ['main']), (lib) => (lib === 'p' ? ['chip'] : []));
+  ok('…and one naming a held-out component excuses nothing and is said: it is measured, never fixed by name', !held.excused.has('p/rule') && !held.excused.has('p/chip') && /p\/chip: held-out components are measured, never fixed by name/.test(held.refused.join('\n')), held.refused);
   fs.rmSync(g, { recursive: true, force: true });
 }
 

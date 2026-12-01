@@ -20,12 +20,13 @@
  * then a row of the translation table (rules.mjs), then the count drops and is accepted.
  *
  *   node tools/component-contract/eval.mjs --project <label> [--fields] [--check | --accept [--lose <component,…>]]   an accept refuses to give up a component accepted as the same unless named (lostOf)
- *   node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [components…]
+ *   node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]
  *   node tools/component-contract/eval.mjs --project <label> --self [--twice] [components…]
  *   node tools/component-contract/eval.mjs --project <label> --browser [--jobs N] [components…]   the browser leg read from the project's code (from-code)
  *   node tools/component-contract/eval.mjs --project <label> --causes
  *   node tools/component-contract/eval.mjs --project <label> --diff [--accept]
  *   node tools/component-contract/eval.mjs --project <label> --make-panel 30, then --panel with any of the above
+ *   node tools/component-contract/eval.mjs --project <label> --make-held-out 10 [--seed S], then --held-out beside --panel on a draw   a held-out set, measured on a line of its own, never accepted
  *   node tools/component-contract/eval.mjs --project <label> --mutate [--sample N] [--seed S] [--check]   the comparer proven: each leg's share of known changes caught, beside the headline (mutate.mjs)
  *   node tools/component-contract/eval.mjs --project <label> --second [components…]
  *   node tools/component-contract/eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]
@@ -69,7 +70,7 @@ import { expand, variantDefaults, foreignOpened, placedOf } from './layers.mjs';
 import { tokenNames, pointerModesOf, pointerWithOf, ownPointerOf, placedPseudo } from './to-code.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
-import { panelFile, readPanel } from './panel.mjs';
+import { panelFile, readPanel, heldOutFile, readHeldOut } from './panel.mjs';
 import { closureOf, facesOf } from './site.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { belowZero } from './rules.mjs';
@@ -1050,15 +1051,17 @@ export function checkOutcome(was, now, legs) {
 
 /* The Figma leg's ledger line(s) for a measure (roundLines, its leg alone), marked with what wrote it (`at`: draw or
    accept), so a fall in the leg can be bisected by the toolkit commit each was measured on. */
-export const figmaRoundLines = (label, m, { commit, date, at }) => roundLines(label, { legs: { figma: (m.legs || {}).figma || {} } }, { commit, date }).map((l) => ({ ...l, at }));
+// (a held-out set's line, `set`, keeps its counts and mechanism keys and names no component: it is watched, never worked)
+export const figmaRoundLines = (label, m, { commit, date, at, set = null }) => roundLines(label, { legs: { figma: (m.legs || {}).figma || {} } }, { commit, date }).map((l) => ({ ...l, at, ...(set && { set, mechanisms: l.mechanisms.map(({ components, ...g }) => g) }) }));
 
 /* A fixed panel of components to measure a library on, so a trend compares the same components run to run: those
    already read from the toolkit's own rendering first (the measure so far stays comparable), then one page at a time
    in a fixed order (by a hash of the page's name), each page's next component by a hash of its folder, every published
    one before any hidden from publishing (a name with a part starting `.` or `_`, a building block), until n. Pure: the
-   same library gives the same panel. [{ folder, page, hidden }] → [folder] */
-export function pickPanel(all, read, n = 30) {
-  const h = (s) => createHash('sha1').update(s).digest('hex');
+   same library gives the same panel. [{ folder, page, hidden }] → [folder]. A `seed` salts the hash (a held-out set's draw,
+   --make-held-out): another seed, another pick; none, the panel's own order. */
+export function pickPanel(all, read, n = 30, seed = null) {
+  const h = (s) => createHash('sha1').update(seed == null ? s : `${seed}:${s}`).digest('hex');
   const out = all.filter((c) => read.includes(c.folder)).map((c) => c.folder).sort().slice(0, n);
   for (const hidden of [false, true]) {
     const pages = new Map();
@@ -1629,7 +1632,7 @@ export async function drawAll(targets, { start, files, run, say, extra = [], wai
     say(missing.length ? `== not connected after ${wait / 1000} s: ${missing.map((t) => `${t.label}'s ${t.scratch}`).join(', ')}: open it in Figma and run the Desktop Bridge plugin in it` : `== every file connected: ${want.join(', ')}`);
     let fails = 0;
     for (const t of targets) {
-      const args = ['--project', t.label, '--draw', t.scratch, '--panel', ...extra];
+      const args = ['--project', t.label, '--draw', t.scratch, '--panel', '--held-out', ...extra];
       say(`== ${hhmm()} ${args.join(' ')}`);
       const rc = await run(args, { TOOLKIT_BRIDGE_PORT: String(svc.port) });
       say(`== rc ${rc}`);
@@ -1898,14 +1901,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const acceptStale = flag('--accept-stale'), round = flag('--round'), fields = flag('--fields'), check = flag('--check'), accept = flag('--accept'), showDiff = flag('--diff'), panel = flag('--panel'), byCause = flag('--causes'), twice = flag('--twice'), second = flag('--second');
   const makeAt = argv.indexOf('--make-panel'), makePanel = makeAt >= 0 ? argv.splice(makeAt, 2)[1] : null;
   if (makeAt >= 0 && !/^[1-9]\d*$/.test(makePanel || '')) { console.error('--make-panel takes the panel\'s size, a whole number (30)'); process.exit(2); }
+  // a held-out set beside the panel (panel.mjs readHeldOut): made once by a seeded draw, then drawn with the panel by
+  // --held-out, its own ledger line, never accepted or checked
+  const heldAt = argv.indexOf('--make-held-out'), makeHeld = heldAt >= 0 ? argv.splice(heldAt, 2)[1] : null;
+  if (heldAt >= 0 && !/^[1-9]\d*$/.test(makeHeld || '')) { console.error('--make-held-out takes the set\'s size, a whole number (10)'); process.exit(2); }
+  const heldSeed = heldAt >= 0 ? (opt('--seed') || '1') : null, heldOut = flag('--held-out');
   const opts = { changed: flag('--changed'), jobs: Math.max(1, +(opt('--jobs') || 1)) };
   // the components an accept gives up as the same, each named (lostOf): --lose a,b or --lose a --lose b
   const lose = []; for (let x; (x = opt('--lose')) != null;) lose.push(...x.split(',').map((c) => c.trim()).filter(Boolean));
   // the comparer proven beside the headline (mutate.mjs): a sample's known changes, each leg's share caught
+  if (heldOut && (accept || check)) { console.error('the held-out set is reported, never accepted or checked: run --accept or --check without --held-out'); process.exit(2); }
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
   if (round && !showDiff) { console.error('--round is the diff step\'s (eval.mjs --projects passes it): give it with --diff'); process.exit(2); }
-  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
+  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
   if (makePanel) {
@@ -1921,14 +1930,30 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     console.log(`${label}: a panel of ${components.length} written to ${panelFile(where.projectDir)}`);
     process.exit(0);
   }
+  if (makeHeld) {
+    const p = readPanel(where.projectDir);
+    if (!p) { console.error(`no panel at ${panelFile(where.projectDir)}: a held-out set is drawn from beside one; make it first with --make-panel 30`); process.exit(2); }
+    if (fs.existsSync(heldOutFile(where.projectDir))) { console.error(`${heldOutFile(where.projectDir)} exists: a held-out set is fixed once made`); process.exit(2); }
+    let index = {}; try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index: no pages */ }
+    // (none of the panel's preference for components already read: those are the ones worked on, which a guard must not favour)
+    const components = pickPanel(contracts(where).filter(({ folder }) => !p.includes(folder)).map(({ folder, contract }) => ({ folder, page: (index[folder] || {}).page, hidden: (contract.component || '').split('/').some((x) => /^\s*[._]/.test(x)) })), [], +makeHeld, heldSeed);
+    if (!components.length) { console.error(`${label}: no component off the panel to pick from`); process.exit(2); }
+    fs.writeFileSync(heldOutFile(where.projectDir), JSON.stringify({ made: new Date().toISOString().slice(0, 10), how: 'eval.mjs --make-held-out: components off the panel, one per page in a hash order salted by the seed', seed: heldSeed, components }, null, 2) + '\n');
+    console.log(`${label}: a held-out set of ${components.length} written to ${heldOutFile(where.projectDir)}`);
+    process.exit(0);
+  }
   if (panel) {
     const p = readPanel(where.projectDir);
     if (!p) { console.error(`no panel at ${panelFile(where.projectDir)}: make one with --make-panel 30`); process.exit(2); }
     argv.push(...p.filter((c) => !argv.includes(c)));
   }
+  // (a library with no held-out set draws its panel alone, and says so: drawAll passes --held-out to every library)
+  const held = heldOut ? readHeldOut(where.projectDir) : null;
+  if (heldOut && !held) console.log(`${label}: no held-out set (${heldOutFile(where.projectDir)}): the panel alone; make one with --make-held-out 10`);
+  if (held) argv.push(...held.filter((c) => !argv.includes(c)));
   // a panel shrinks only out loud; a name typed that the library has not refuses, since a run that matched nothing
   // drew and measured nothing and still ended 0 (2026-11-23: thirty names passed as one word)
-  { const { said, refused } = unknownNames(argv, contracts(where).map(({ folder }) => folder), panel ? readPanel(where.projectDir) : []);
+  { const { said, refused } = unknownNames(argv, contracts(where).map(({ folder }) => folder), [...(panel ? readPanel(where.projectDir) : []), ...(held || [])]);
     for (const line of said) console.log(line);
     if (refused.length) { console.error(`no such component: ${refused.join(', ')} (one folder name per argument)`); process.exit(2); } }
   // the official contracts as today's derive.cjs writes them: one written by an older derive (a change to it since, the
@@ -1959,10 +1984,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // the leg's count as the run leaves it, a ledger line with the toolkit's commit (figmaRoundLines), so a fall between two
     // draws is bisected by commit; measured on the Figma leg's own inputs alone (figmaInputs)
     try {
-      const fm = measure(where, argv, { figma: figmaInputs(where, argv, drawSettings(libraryOf(label))) });
-      const lines = figmaRoundLines(label, fm, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'draw' });
+      // (the held-out set measured apart: its own line, `set: held-out`, its counts alone, no component named in it)
+      const own = held ? argv.filter((c) => !held.includes(c)) : argv, apart = held ? argv.filter((c) => held.includes(c)) : [];
+      const lineOf = (names, set) => { const fm = measure(where, names, { figma: figmaInputs(where, names, drawSettings(libraryOf(label))) }); return figmaRoundLines(label, fm, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'draw', set }); };
+      const lines = [...lineOf(own, null), ...(apart.length ? lineOf(apart, 'held-out') : [])];
       fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join(''));
-      for (const l of lines) console.log(`round: the Figma leg after the draw, ${l.same} the same of ${l.of} (${l.stale} stale), appended to ${roundsFile(where.projectDir)}`);
+      for (const l of lines) console.log(`round: the Figma leg after the draw${l.set ? `, the ${l.set} set` : ''}, ${l.same} the same of ${l.of} (${l.stale} stale), appended to ${roundsFile(where.projectDir)}`);
     } catch (e) { console.log(`round: no ledger line for the Figma leg (${String(e.message).split('\n')[0]})`); }
     process.exit();
   }

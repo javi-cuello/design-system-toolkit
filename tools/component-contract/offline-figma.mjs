@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { importClosure } from '../shared/import-closure.mjs';
-import { readPanel } from './panel.mjs';
+import { readPanel, readHeldOut } from './panel.mjs';
 
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -513,7 +513,7 @@ const sameKey = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSO
    since the base, read as git reads trailers. { excused: Map("library/component" → why), refused: [line] }: a trailer
    with no component named, or a why that is empty or a placeholder, excuses nothing and is said. */
 const PLACEHOLDER = /^(<.*>|\.+|-+|why|todo|tbd|tk|fixme|xxx|placeholder|n\/?a|none|see above|\?+)$/i;
-export function shapeExcuses(repo, base) {
+export function shapeExcuses(repo, base, heldOutOf = () => []) {
   const excused = new Map(), refused = [];
   let out = '';
   try { out = git(repo, 'log', '--format=%(trailers:key=Figma-shape,valueonly,unfold)%x00', `${base}..HEAD`); } catch { /* none */ }
@@ -523,6 +523,9 @@ export function shapeExcuses(repo, base) {
     const why = m ? m[2].trim() : '';
     if (!names.length || !names.every((x) => /^[^/\s]+\/[^/\s]+$/.test(x))) { refused.push(`Figma-shape: ${v} (name each as <library>/<component>, then a colon and why)`); continue; }
     if (!why || why.length < 4 || PLACEHOLDER.test(why)) { refused.push(`Figma-shape: ${v} (no why: say why the shape moves)`); continue; }
+    // (a held-out component is measured, never fixed by name: panel.mjs readHeldOut)
+    const held = names.filter((x) => { const [lib, c] = x.split('/'); try { return (heldOutOf(lib) || []).includes(c); } catch { return false; } });
+    if (held.length) { refused.push(`Figma-shape: ${v} (${held.join(', ')}: held-out components are measured, never fixed by name)`); continue; }
     for (const n of names) excused.set(n, why);
   }
   return { excused, refused };
@@ -674,7 +677,7 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
   if (!base) { say(`skip: no base to measure this change from (no origin/main or main): ${labels.join(', ')} not judged`); return 77; }
   const head = codeKey(repo);
   if (sameKey(head, keyAt(repo, base, Object.keys(head)))) { say(`the drawing code is its base's (${base.slice(0, 9)}): no shape can move (${labels.join(', ')})`); return 0; }
-  const { excused, refused } = shapeExcuses(repo, base);
+  const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); });
   for (const r of refused) say(`refused: ${r}`);
   const now = {}, inputs = {}, took = {};
   for (const label of labels) {

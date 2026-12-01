@@ -38,7 +38,8 @@ node tools/component-contract/looks.mjs --project <label> [components…] --out 
 node tools/component-contract/eval.mjs --project <label> --fields --causes --diff --panel --check
 node tools/component-contract/eval.mjs --project <label> --accept [--lose <component,…>]   # a component given up as the same is named
 node tools/component-contract/eval.mjs --project <label> --make-panel <n>
-node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey> --keep-unchanged
+node tools/component-contract/eval.mjs --project <label> --make-held-out <n> [--seed S]   # components off the panel, drawn with it by --held-out, reported apart, never accepted
+node tools/component-contract/eval.mjs --project <label> --draw <scratch fileKey> --keep-unchanged --panel --held-out
 node tools/component-contract/eval.mjs --project <label> --self --twice --changed --jobs 4 --second
 node tools/component-contract/eval.mjs --projects <label,label…> --legs self,second --jobs 4 --log <file>
 node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms --top 25 --near 15
