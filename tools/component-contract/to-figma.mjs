@@ -1347,11 +1347,21 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // took 4,262. Set in the contract's order, a swap's before what follows it; a call Figma refuses, made again a prop at
     // a time, so the one refused is said
     let props = {};
+    const set = (list) => {
+      if (!list.length) return;
+      step(`setProperties on ${n.name}`);
+      try { n.setProperties(Object.fromEntries(list.map(([key, [, , val]]) => [key, val]))); } catch { for (const [key, [k, v, val]] of list) try { n.setProperties({ [key]: val }); } catch (err) { missing.add(`${e.component} ${k}=${v} (${err.message})`); } }
+    };
+    // (only a value that differs from the one it has now: one set equal still marks the instance overridden, and the walk
+    // then records its layers on the drawn side alone, 2026-12-01. A variant that changes may change the rest (a text
+    // each variant words its own way): set first, alone, and the rest compared with the props read again after it)
+    const now = () => { try { return n.componentProperties || {}; } catch { return {}; } };
+    const differs = (list) => { const at = now(); return list.filter(([key, [, , val]]) => !at[key] || at[key].value !== val); };
     const flush = () => {
       const all = Object.entries(props); props = {};
-      if (!all.length) return;
-      step(`setProperties on ${n.name}`);
-      try { n.setProperties(Object.fromEntries(all.map(([key, [, , val]]) => [key, val]))); } catch { for (const [key, [k, v, val]] of all) try { n.setProperties({ [key]: val }); } catch (err) { missing.add(`${e.component} ${k}=${v} (${err.message})`); } }
+      const variants = differs(all.filter(([key]) => defs[key].type === 'VARIANT'));
+      if (variants.length) set(variants);
+      set(differs(variants.length ? all.filter(([key]) => defs[key].type !== 'VARIANT') : all));
     };
     for (const [k, v] of Object.entries(e.with || {})) {
       const key = propKeyFor(defs, k, v);
@@ -1360,15 +1370,20 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // it found one (e.withKeys): set to the component of that key, else of that name, a set's at the variant now in
       // place (a 16 for a 16), even where the variant drawn hides it
       if (defs[key].type === 'INSTANCE_SWAP') {
-        const cur = await answer(`the component ${k} swaps in now`, () => figma.getNodeByIdAsync(defs[key].value), 'local');
+        // (the props before it set first, and the one in place read after them: a variant set may have swapped it)
+        flush();
+        const cur = await answer(`the component ${k} swaps in now`, () => figma.getNodeByIdAsync((now()[key] || defs[key]).value), 'local');
         const curName = cur && (cur.parent && cur.parent.type === 'COMPONENT_SET' ? cur.parent.name : cur.name);
         const is = (name) => name === String(v) || String(name).endsWith('/' + v);
-        // (by the key the library's walk found it by, where it found one (e.withKeys): two components of a library can
-        // share a last name, and the first by name was another's; by name only where no key is recorded)
+        // (in place already, one comparison by key: the key the library's walk found it by, where it found one (e.withKeys):
+        // two components of a library can share a last name, and the first by name was another's; else the keys the library
+        // gives the component of that name, any of its variants; by name only where neither keys it)
         const byKey = (e.withKeys || {})[k];
-        if (byKey ? !!cur && (cur.key === byKey || (!!cur.parent && cur.parent.type === 'COMPONENT_SET' && cur.parent.key === byKey)) : is(curName)) continue;
-        if (!byKey && e.swapUnkeyed) missing.add(`${e.component} ${k}=${v} (no key for it: ${e.swapUnkeyed}; drawn by its name)`);
         const cname = byKey ? String(v) : Object.keys(K.variants || {}).find(is);
+        const keys = byKey ? [byKey] : cname ? Object.values(K.variants[cname]) : null;
+        const keyed = (c) => !!c && ((!!c.key && keys.includes(c.key)) || (!!c.parent && c.parent.type === 'COMPONENT_SET' && !!c.parent.key && keys.includes(c.parent.key)));
+        if (keys ? keyed(cur) : is(curName)) continue;
+        if (!byKey && e.swapUnkeyed) missing.add(`${e.component} ${k}=${v} (no key for it: ${e.swapUnkeyed}; drawn by its name)`);
         if (!cname) { missing.add(`${k}=${v} (not found in the library)`); continue; }
         const first = byKey || Object.values(K.variants[cname])[0];
         const got = await tried(`${cname}`, () => either(first));
@@ -1379,11 +1394,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       }
       // (a boolean word as the axis spells it: a reading says True where the design's axis says true; the same value)
       const opts = defs[key].variantOptions || [], word = opts.includes(String(v)) ? String(v) : opts.find((o) => /^(true|false)$/i.test(o) && o.toLowerCase() === String(v).toLowerCase()) || String(v);
-      const val = defs[key].type === 'BOOLEAN' ? v === true || v === 'True' || v === 'true' : word;
-      // (only a value that differs from the one it has: one set equal still marks the instance overridden, and the walk
-      // then records its layers on the drawn side alone, 2026-12-01)
-      if (defs[key].value === val) continue;
-      props[key] = [k, v, val];
+      props[key] = [k, v, defs[key].type === 'BOOLEAN' ? v === true || v === 'True' || v === 'true' : word];
     }
     flush();
   };

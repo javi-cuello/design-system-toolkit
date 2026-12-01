@@ -2097,15 +2097,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // Figma never gives
   const main = mk('COMPONENT', { name: 'Cell', key: 'k-cell' });
   main.createInstance = () => {
-    const i = mk('INSTANCE', { name: 'Cell', componentProperties: { Size: { type: 'VARIANT', value: 'S', variantOptions: ['S', 'M'] }, 'Show#1:0': { type: 'BOOLEAN', value: false }, 'Label#2:0': { type: 'TEXT', value: '' }, 'Icon#3:0': { type: 'INSTANCE_SWAP', value: 'n-now' } } });
-    i.setProperties = (p) => { sets.push(Object.keys(p).map((k) => k.split('#')[0]).join('+')); if (p['Label#2:0'] === 'bad') throw new Error('refused'); if (p['Icon#3:0']) throw new Error('not a preferred instance'); };
+    const i = mk('INSTANCE', { name: 'Cell', componentProperties: { Size: { type: 'VARIANT', value: 'S', variantOptions: ['S', 'M'] }, 'Show#1:0': { type: 'BOOLEAN', value: false }, 'Label#2:0': { type: 'TEXT', value: perVariant ? 'Hi' : '' }, 'Icon#3:0': { type: 'INSTANCE_SWAP', value: 'n-now' } } });
+    i.setProperties = (p) => { sets.push(Object.keys(p).map((k) => k.split('#')[0]).join('+')); if (p['Label#2:0'] === 'bad') throw new Error('refused'); if (p['Icon#3:0']) throw new Error('not a preferred instance'); if (perVariant) { for (const [k, v] of Object.entries(p)) i.componentProperties[k].value = v; if (p.Size === 'M') i.componentProperties['Label#2:0'].value = 'Bye'; } };
     i.getMainComponentAsync = async () => main;
     i.findAllWithCriteria = () => [mk('TEXT', { name: 'Words', fontName: { family: 'Slow', style: 'Regular' } })];
     for (const _ of [1, 2]) { const icon = mk('INSTANCE', { name: 'Icon' }); icon.getMainComponentAsync = () => (iconsSilent ? new Promise(() => {}) : Promise.resolve(null)); i.appendChild(icon); }
     return i;
   };
   const never = () => new Promise(() => {});
-  let iconsSilent = false;
+  let iconsSilent = false, perVariant = false;
   const saved = globalThis.figma, quiet = globalThis.setTimeout, waits = [];
   // (and a page of a component drawn here, which Figma refuses to load)
   const refusing = { type: 'PAGE', name: '_Part', children: [], loadAsync: () => Promise.reject(new Error('cannot load')) };
@@ -2151,15 +2151,23 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       JSON.stringify(unansweredFrom('refused: an import went unanswered: Row, a: b (no answer)\nunanswered: ["Row, a: b (no answer)"]\n')) === '["Row, a: b (no answer)"]'
       && JSON.stringify(unansweredFrom('refused: an import went unanswered: Space/150 (no answer)\n')) === '[]');
     sets.length = 0;
+    await draw('Hi', {}, { Size: 'S' });
+    ok("an instance's props are set in one call, not one a prop: each call rebuilds the instance", JSON.stringify(sets) === '["Show+Label"]', sets);
+    sets.length = 0;
     await draw('Hi');
-    ok("an instance's props are set in one call, not one a prop: each call rebuilds the instance", JSON.stringify(sets) === '["Size+Show+Label"]', sets);
+    ok('…a variant that changes is set first, alone, the rest after it', JSON.stringify(sets) === '["Size","Show+Label"]', sets);
+    // (review of 2026-12-01: a text each variant words its own way, at the contract's value before the variant changed
+    // and another after it, was compared before the change and left unset)
+    sets.length = 0; perVariant = true;
+    await draw('Hi').finally(() => { perVariant = false; });
+    ok('…a prop at its value only before the variant changed is compared after it, and set', JSON.stringify(sets) === '["Size","Show+Label"]', sets);
     sets.length = 0;
     const refused = await draw('Hi', {}, { Icon: 'Cell' });
     ok('…a swap Figma refuses is said with its prop, and the drawing goes on', refused !== 'held' && !(refused instanceof Error) && refused.missing.includes('Cell Icon=Cell (not a preferred instance)'), refused);
     sets.length = 0;
     const bad = await draw('bad');
     ok('…one Figma refuses is set again a prop at a time, so the one refused is said and the rest are set',
-      JSON.stringify(sets) === '["Size+Show+Label","Size","Show","Label"]' && bad.missing.includes('Cell Label=bad (refused)'), { sets, missing: bad.missing });
+      JSON.stringify(sets) === '["Size","Show+Label","Show","Label"]' && bad.missing.includes('Cell Label=bad (refused)'), { sets, missing: bad.missing });
     // the step written at most every half second but before each wait: sixty parts drawn at once are a few writes
     const frames = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`f${i}`, { kind: 'container', parent: 'root', name: `F${i}`, order: 3 + i }]));
     stepWrites = 0;
@@ -2397,6 +2405,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     mk('FRAME', { name: 'Stretched', layoutMode: 'HORIZONTAL', width: 16, height: 16 }),
     // (a resize to the size it has leaves its sizing as it was: figma-fact:resize-pins-fixed-sizing, the evidence conflicting)
     (() => { const p = mk('FRAME', { name: 'Pinned', layoutMode: 'HORIZONTAL', width: 30, height: 16, layoutSizingHorizontal: 'HUG' }); p.resize = function resize(w, h) { if (w !== this.width || h !== this.height) { this.layoutSizingHorizontal = 'FIXED'; this.layoutSizingVertical = 'FIXED'; } this.width = w; this.height = h; }; return p; })(),
+    // (a layer the contract gives no number: never resized, its hugs left as its component has them)
+    (() => { const p = mk('FRAME', { name: 'Loose', layoutMode: 'HORIZONTAL', width: 30, height: 16, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }); p.resized = 0; p.resize = function resize() { this.resized++; this.layoutSizingHorizontal = 'FIXED'; this.layoutSizingVertical = 'FIXED'; }; return p; })(),
     subOf(),
     // (an instance a swap renamed after its new component: drawn as the contract's Icon at its place)
     mk('INSTANCE', { name: 'Star' })];
@@ -2432,6 +2442,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     'i/stretched': { kind: 'container', parent: 'i', name: 'Stretched', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 30, height: 16, constraints: { horizontal: 'stretch', vertical: 'top' }, order: 14 },
     'i/snug': { kind: 'container', parent: 'i', name: 'Snug', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 30, height: 16, order: 13 },
     'i/pinned': { kind: 'container', parent: 'i', name: 'Pinned', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 30, height: 16, order: 15 },
+    'i/loose': { kind: 'container', parent: 'i', name: 'Loose', layout: { direction: 'row', gap: 0, align: 'start', crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 'hug', height: 'hug', order: 16 },
     'i/filler': { kind: 'container', parent: 'i', name: 'Filler', width: 'fill', height: 24, order: 10 },
     'i/scaled': { kind: 'container', parent: 'i', name: 'Scaled', width: 24, height: 24, constraints: { horizontal: 'scale', vertical: 'scale' }, order: 3 },
     'i/words': { kind: 'text', parent: 'i', name: 'Words', width: 24, height: 24, order: 4 },
@@ -2453,6 +2464,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…one with no auto layout of its own is never hugged, said', flat.width === 30 && flat.layoutSizingHorizontal === 'FIXED' && first.missing.some((x) => /^Flat's width hugging \(no auto layout/.test(x)), [flat.width, flat.layoutSizingHorizontal, first.missing]);
     ok('…one at that size already hugs, its hug the only override', snug.width === 30 && snug.layoutSizingHorizontal === 'HUG', [snug.width, snug.layoutSizingHorizontal]);
     // (2026-12-01: a number at the size the layer has already left its hug in place, and the next resize moved it)
+    const loose = lastHost.find('Loose');
+    ok('…a layer given no number is never resized nor pinned: its hugs stay', loose.resized === 0 && loose.layoutSizingHorizontal === 'HUG' && loose.layoutSizingVertical === 'HUG', [loose.resized, loose.layoutSizingHorizontal, loose.layoutSizingVertical]);
     const pinned = lastHost.find('Pinned');
     ok('…a number at the size it already has still pins that axis fixed', pinned.width === 30 && pinned.layoutSizingHorizontal === 'FIXED' && pinned.layoutSizingVertical === 'FIXED', [pinned.width, pinned.layoutSizingHorizontal, pinned.layoutSizingVertical]);
     const stretched = lastHost.find('Stretched');
