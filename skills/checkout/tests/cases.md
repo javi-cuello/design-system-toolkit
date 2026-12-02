@@ -1,4 +1,6 @@
-# Eval cases — checkout (v2.2.0)
+# Eval cases — checkout (v2.3.0)
+
+**Walked: 2026-12-02 for 2.3.0** — C8 added for this session's own older copy and traced to step 1; C1–C7 unchanged. `node tools/memory-check/test-sessions.mjs` 4 of 4.
 
 **Walked: 2026-11-28 for 2.2.0** — C7 added for older copies of a name and traced to step 3; C1–C6 unchanged. `node tools/memory-check/test-sessions.mjs` 3 of 3.
 
@@ -49,3 +51,9 @@ Fixture: `/checkout --prune`; the project has three sessions named `shop` (today
 Assert: step 3 marks both older copies stale; the 3-day-old copy's open item is folded into the memory before `--prune` deletes both; today's session stays.
 Negative: the newest of the name deleted; an older copy kept because it is named; a copy pruned before its open item is folded.
 Traced: 2026-11-28 for 2.2.0 — to *Step* 3; `tools/memory-check/test-sessions.mjs` holds the pruning.
+
+## C8 · A plain /checkout prunes this session's own older copy, and no other — *traced*
+Fixture: `/checkout` without `--prune`; the project holds this session (named `kb`), the transcript its last `/clear` left under `kb`, and an older copy of another name.
+Assert: step 1 runs `sessions.mjs --own`, folds anything open in the `kb` copy, then prunes it; the other name's copy stays.
+Negative: two sessions named `kb` after the checkout; another name's copy deleted without `--prune`.
+Traced: 2026-12-02 for 2.3.0 — to *Steps* 1; `tools/memory-check/test-sessions.mjs` holds the narrowing.

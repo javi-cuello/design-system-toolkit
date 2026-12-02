@@ -6,12 +6,12 @@ Claude Code keeps a memory folder and session transcripts for each project, unde
 
 ```sh
 node tools/memory-check/check.mjs [--root <dir>] [--today YYYY-MM-DD]
-node tools/memory-check/sessions.mjs [--folder <dir>] [--keep <session id>] [--prune]
+node tools/memory-check/sessions.mjs [--folder <dir>] [--keep <session id>] [--own] [--prune]
 ```
 
 `check.mjs` checks every memory folder and prints one line per finding. It exits 1 on any error. A dated section past its age is a warning: re-check it, nothing refuses it.
 
-`sessions.mjs` lists a project's sessions: named or not, live or not, and their age. With `--prune` it deletes the side sessions: unnamed, not live, older than a week. It also deletes older copies of a name, which a `/clear` leaves, so each main session needs a name of its own. It never deletes the current session, the newest of a name, a live one or a memory file.
+`sessions.mjs` lists a project's sessions: named or not, live or not, and their age. With `--prune` it deletes the side sessions: unnamed, not live, older than a week. It also deletes older copies of a name, which a `/clear` leaves, so each main session needs a name of its own. A plain /checkout narrows it to its own session's older copies. It never deletes the current session, the newest of a name, a live one or a memory file.
 
 The Stop hook calls `checkWritten()`. When a session writes a memory file into a folder that breaks the standard, the hook blocks the stop once with the findings.
 

@@ -8,7 +8,10 @@
  * is the main one, so each main session needs a name of its own. The newest named session, a live one, one named by --keep and the memory folder are
  * never touched.
  *
- *   node tools/memory-check/sessions.mjs [--folder <project dir>] [--root <dir>] [--keep <session id>] [--prune]
+ *   node tools/memory-check/sessions.mjs [--folder <project dir>] [--root <dir>] [--keep <session id>] [--own] [--prune]
+ *
+ * --own narrows it to the --keep session's own older copies, for a plain /checkout: a /clear files the session
+ * under a new id with the same name, so each checkout-then-clear leaves one behind.
  *
  * --folder defaults to the current directory: the folder the session was launched in (a worktree with no
  * sessions of its own reads its main checkout's). Claude Code files sessions under that path with every character but a letter or digit made "-". A session open
@@ -63,7 +66,7 @@ export function sessionDir(dir, root = ROOT) {
   return own;
 }
 
-export function sessions(dir, { now = Date.now(), keep = [], open = running() } = {}) {
+export function sessions(dir, { now = Date.now(), keep = [], open = running(), own = false } = {}) {
   if (!fs.existsSync(dir)) return [];
   const list = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => {
     const file = path.join(dir, f), id = f.replace(/\.jsonl$/, '');
@@ -79,6 +82,8 @@ export function sessions(dir, { now = Date.now(), keep = [], open = running() } 
     if (seen.has(s.name) && !s.live && !s.kept) { s.stale = true; s.copy = true; }
     seen.add(s.name);
   }
+  // own: only the kept session's older copies, the transcripts its /clear left under its name
+  if (own) { const mine = new Set(list.filter((s) => s.kept && s.name).map((s) => s.name)); for (const s of list) s.stale = !!s.copy && mine.has(s.name); }
   return list;
 }
 
@@ -98,7 +103,7 @@ if (isMain()) {
   const arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
   const project = fs.realpathSync(arg('--folder') || process.cwd());
   const dir = sessionDir(project, arg('--root') || ROOT);
-  const list = sessions(dir, { keep: arg('--keep') ? [arg('--keep')] : [] });
+  const list = sessions(dir, { keep: arg('--keep') ? [arg('--keep')] : [], own: argv.includes('--own') });
   console.log(`sessions in ${dir}`);
   if (!list.length) { console.log(`sessions: none for ${project}`); process.exit(0); }
   for (const s of list) console.log(`${s.id.slice(0, 8)}  ${(s.name || '(unnamed)').padEnd(20)} ${String(s.days).padStart(3)}d${s.live ? '  live' : ''}${s.kept ? '  this session' : ''}${s.stale ? (s.copy ? '  stale (older copy)' : '  stale') : ''}`);

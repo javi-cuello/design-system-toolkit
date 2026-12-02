@@ -32,6 +32,11 @@ try {
   for (const id of ['old-main', 'new-side', 'live-side', 'kept-side', 'open-side', 'kb-now', 'kb-open', 'kb-kept']) assert.ok(fs.existsSync(path.join(dir, `${id}.jsonl`)), id);
   assert.ok(fs.existsSync(path.join(dir, 'memory', 'MEMORY.md')), 'memory is never touched');
   console.log('ok --prune deletes the stale ones with their folders, and nothing else');
+  // --own: only the kept session's older copies of its name, never another name's
+  make('mine-now', 0.5, 'mine'); make('mine-copy', 0.8, 'mine'); make('other-copy', 3, 'kb');
+  const own = sessions(dir, { now, keep: ['mine-now'], open: [], own: true });
+  assert.deepEqual(own.filter((s) => s.stale).map((s) => s.id), ['mine-copy']);
+  console.log('ok --own marks only the kept session\'s older copies of its own name');
   // where the sessions are: the launch folder's own; a worktree with none reads its main checkout's
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'repo-'))), root = path.join(dir, 'root');
   const git = (...a) => execFileSync('git', ['-C', repo, ...a], { stdio: 'ignore' });
@@ -54,4 +59,4 @@ try {
   assert.deepEqual(running(reg), ['me']);
   console.log('ok sessions are read where Claude Code files them, and only running ones count as open');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-console.log('3/3 passed');
+console.log('4/4 passed');

@@ -1,5 +1,6 @@
 # Changelog — checkout
 
+- 2.3.0 (2026-12-02): step 1 prunes this session's own older copies (`sessions.mjs --own`): the `/clear` the report asks for left one under the same name, and only `--prune` removed it. C8 added.
 - 2.2.0 (2026-11-28): `--prune` also deletes older copies of a session name (a `/clear` keeps the name), keeping the newest; folded first like any stale session.
 - 2.1.0 (2026-11-27): `/checkout --prune` (step 3, before the memory check) lists the project's sessions, folds each stale one's open items, then prunes; the default is unchanged. C3 and C4 live again, for that mode.
 - 2.0.0 (2026-11-27): this session only: step 1 acts on its own items; the memory check reads its project's folder; session pruning and unregistered worktrees dropped. C3, C4 retired; C6 added.
