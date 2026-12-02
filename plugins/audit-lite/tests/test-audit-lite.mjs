@@ -214,6 +214,11 @@ ok('the instructions say what a draft request and the closing files are', LITE.i
   ok('a screen row is tagged with the Screens area', m.app.innerHTML.includes('<span class="owner-tag">Screens</span>'));
   const mixed = mount({ file: 'App', fileKey: 'K', date: 'd', rows: [home('2:1'), { bucket: 3, sev: 'warning', area: 'file', set: 'Page list', setId: '', layer: '', issue: 'p', fix: 'q' },
     { bucket: 3, sev: 'warning', area: 'file', set: 'Page list', setId: '12:3', layer: '', issue: 'm', fix: 'n' }, { bucket: 3, sev: 'warning', set: 'Button', setId: '1:3', layer: 'Label', issue: 'c', fix: 'd' }] });
+  const shared = mount({ file: 'App', fileKey: 'K', date: 'd', rows: [home('2:1'), { bucket: 3, sev: 'warning', set: 'Home', setId: '9:9', layer: '', issue: 'c', fix: 'd' }] });
+  ok('a screen sharing a component\'s name names its node; the component keeps its name', shared.app.innerHTML.includes('>Home (2:1) (1)</option>') && shared.app.innerHTML.includes('>Home (1)</option>'));
+  const lone = mount({ file: 'App', fileKey: 'K', date: 'd', rows: [home('2:1')] });
+  lone.click({ ruleId: '2.1' });
+  ok('a ruling on a screen names its node even when no other screen shares the name', lone.html().includes('Home (2:1): Kept as is: intended.') && lone.app.innerHTML.includes('>Home (1)</option>'));
   ok('rows other than screens keep their names: Page list is one place whatever node its rows carry, and no id is added', mixed.app.innerHTML.includes('>Page list (2)</option>') && !mixed.app.innerHTML.includes('Page list (12:3)') && !mixed.app.innerHTML.includes('Button (1:3)'));
   ok('each row names its node id where the name is shared', m.app.innerHTML.includes('>Home (2:1)</a>') && m.app.innerHTML.includes('Mark done 2.2 Home (7:1)'), m.app.innerHTML.slice(m.app.innerHTML.indexOf('where-2-1'), m.app.innerHTML.indexOf('where-2-1') + 80));
 }

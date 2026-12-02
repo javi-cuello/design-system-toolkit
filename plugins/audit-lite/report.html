@@ -140,7 +140,8 @@ const cellText = (s) => String(s == null ? "" : s).replace(/`/g, "'").replace(/\
 const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const sentence = (s) => { const t = String(s || "").trim(); return !t || /[.!?]$/.test(t) ? t : t + "."; };
 function rulingRow(r) {
-  const where = named(r) + (r.layer ? " › " + r.layer : "");
+  // a ruling on a screen always names its node, so it still says which once another screen takes the name
+  const where = r.set + (screenRow(r) ? " (" + r.setId + ")" : "") + (r.layer ? " › " + r.layer : "");
   const note = sentence(state.notes[idOf(r)]) || "Kept as is: intended.";
   return "| " + today() + " | " + cellText(r.set) + " | " + cellText(where + ": " + note) + " | " + cellText("Recorded from Audit lite, on " + r.set + ", about: " + String(r.issue || "").trim().replace(/[.!?]$/, "") + ".") + " |";
 }
@@ -162,7 +163,7 @@ function render(d) {
     .sort((x, y) => (y.visible === true) - (x.visible === true) || (RANK[x.sev] ?? 9) - (RANK[y.sev] ?? 9))
     .forEach((r, i) => numbered.push({ id: b + "." + (i + 1), b, r }));
   // names two places share: their rows then name the node id too
-  const seenAt = {}; for (const x of numbered.filter((x) => screenRow(x.r))) (seenAt[x.r.set] = seenAt[x.r.set] || new Set()).add(whereOf(x.r));
+  const seenAt = {}; for (const x of numbered) (seenAt[x.r.set] = seenAt[x.r.set] || new Set()).add(whereOf(x.r));
   twins = new Set(Object.keys(seenAt).filter((n) => seenAt[n].size > 1));
   const shown = (x) => (!view.set || whereOf(x.r) === view.set) && (!view.area || areaOf(x.r) === view.area);
   const done = (x) => state.done.includes(idOf(x.r));

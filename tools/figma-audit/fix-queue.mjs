@@ -161,7 +161,7 @@ export function pageData(record, opts = {}) {
     const wrong = claims(r.fix).length ? claims(r.fix) : claims(r.check);
     rows.push({ bucket: Number(b.slice(1)), breaking: (r.owner || LEGACY_OWNER) === BREAKING_OWNER,
       sev: b === "b3" && r.sev === "warn" ? "review" : PAGE_SEV[r.sev] || "warning", visible: !!r.visible,
-      area: (r.owner || LEGACY_OWNER) === "figma-foundations-audit" ? "file" : "components",
+      area: (r.owner || LEGACY_OWNER) === "figma-foundations-audit" ? "file" : r.owner === "figma-screens-audit" ? "screens" : "components",
       set, setId: r.node || "", layer: layer.join(" › "), issue: plain(wrong), fix: plain(claims(r.rec)) });
   }
   return { file: lib.name || fileKey, fileKey, date: String(run ? run.at : lib.lastRunAt || new Date().toISOString()).slice(0, 10),
