@@ -109,9 +109,12 @@ export function watchStories(label, log = console.log, { delay = 30000, script =
   // the build's own output (the folder, and its .next and .old beside it) never starts a build
   const outRel = path.relative(where.repo, out);
   const own = (rel) => outRel && !outRel.startsWith('..') && [outRel, `${outRel}.next`, `${outRel}.old`].some((o) => rel === o || rel.startsWith(o + path.sep));
+  // (macOS reports the watched folder's own events, its creation replayed late included, by its name inside itself:
+  // `src` watched says `src/src`, a path that does not exist and nothing to build from)
+  const self = (d, f) => String(f) === path.basename(d) && !fs.existsSync(path.join(d, String(f)));
   const watchers = dirs.map((d) => fs.watch(d, { recursive: true }, (_, f) => {
     const rel = path.relative(where.repo, path.join(d, String(f || '')));
-    if (f && !IGNORED.test(rel) && !own(rel)) soon();
+    if (f && !self(d, f) && !IGNORED.test(rel) && !own(rel)) soon();
   }));
   for (const w of watchers) w.on('error', (e) => log(`stopped watching: ${e.message}`));
   run();

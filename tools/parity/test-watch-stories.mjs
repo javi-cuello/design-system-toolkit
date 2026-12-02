@@ -35,9 +35,10 @@ const runs = path.join(tmp, 'runs.log');
 const fake = path.join(tmp, 'fake-build.mjs');
 fs.writeFileSync(fake, `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(runs)}, process.argv.slice(2).join(' ') + '\\n'); console.log('built');`);
 const count = () => (fs.existsSync(runs) ? fs.readFileSync(runs, 'utf8').trim().split('\n').filter(Boolean).length : 0);
-const until = async (f, ms = 3000) => { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return true; await wait(50); } return f(); };
+const until = async (f, ms = 15000) => // (a loaded machine, a full bin/check beside it, takes seconds to start a child)
+  { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return true; await wait(50); } return f(); };
 
-const w = watchStories('p', () => {}, { delay: 200, script: fake });
+const w = watchStories('p', () => {}, { delay: 1000, script: fake });
 stop = () => w && w.close();
 ok('a project with a story build and a Storybook folder is watched, and built once at start', Boolean(w) && await until(() => count() === 1));
 ok('the build is asked for this project\'s stories', fs.readFileSync(runs, 'utf8').includes('--stories p'));
@@ -45,16 +46,16 @@ ok('the build is asked for this project\'s stories', fs.readFileSync(runs, 'utf8
 let base = count();
 fs.writeFileSync(path.join(repo, 'storybook-static', 'index.json'), '{}');
 fs.writeFileSync(path.join(repo, 'node_modules', 'x.js'), 'x');
-await wait(700);
+await wait(2000);
 ok('a write into the Storybook folder or node_modules starts no build', count() === base);
 
 fs.writeFileSync(path.join(repo, 'src', 'button.tsx'), 'a');
 fs.writeFileSync(path.join(repo, 'src', 'card.tsx'), 'b');
-ok('changes to an input within the delay start one build', await until(() => count() === base + 1) && (await wait(600), count() === base + 1));
+ok('changes to an input within the delay start one build', await until(() => count() === base + 1) && (await wait(2500), count() === base + 1));
 
 w.close();
 base = count();
 fs.writeFileSync(path.join(repo, 'src', 'button.tsx'), 'c');
-await wait(600);
+await wait(2000);
 ok('closed, a change starts nothing', count() === base);
 console.log(`${n}/${n} passed`);
