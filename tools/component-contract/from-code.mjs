@@ -410,6 +410,15 @@ export const partsReader = (project, leg, read) => (slug) => {
   try { els = read(slug); } catch (e) { return unreadParts(unreadWhere(leg, project), slug, e); }
   return els ? Object.fromEntries(Object.entries(els).map(([id, e]) => [id, e.selector])) : null;
 };
+/* A source's partsOf: each component `targetFor` finds (its target, or null) read by its mapping over its stored spec,
+   under the source's leg: the governed source's, else the self leg's, or the second's where it reads its first reading. */
+export function sourceParts(project, source, second, targetFor) {
+  const { bridge } = req('./derive.cjs'), store = req('../snapshot/store.cjs');
+  return partsReader(project, source === 'governed' ? 'governed' : second ? 'second' : 'self', (slug) => {
+    const x = targetFor(slug);
+    return x ? governedReading(x, bridge(store.readSpec(project.paths.components, slug, { compact: true }))).elements() : null;
+  });
+}
 export function unreadParts(where, slug, e) {
   const k = `${where}\n${slug}`;
   if (!UNREAD_PARTS.has(k)) { UNREAD_PARTS.add(k); console.error(`${slug}: its parts are not read where it is placed (${where}): ${e.message}`); }
@@ -2559,7 +2568,8 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
       Object.defineProperty(out, 'skipped', { value: skipped });
       // a layer name with a space at its end ("Frame ", as Figma keeps it) is the store's path with that space ("Frame  > 96"),
       // which a mapping written by hand or by the toolkit spells trimmed: each path also found by its trimmed segments
-      const trimmed = (x) => x.split(' > ').map((g) => g.trim()).join(' > ');
+      // (a segment's number kept after its trimmed name: the store's "Box #2", its #2 right after the raw name, is "Box#2")
+      const trimmed = (x) => x.split(' > ').map((g) => { const n = /#\d+$/.exec(g); return n ? g.slice(0, n.index).trim() + n[0] : g.trim(); }).join(' > ');
       const byTrim = {};
       for (const [k, v] of Object.entries(b.ids)) if (trimmed(k) !== k) (byTrim[trimmed(k)] = byTrim[trimmed(k)] || []).push(...v);
       const idsAt = (x) => b.ids[x] || byTrim[trimmed(x)];
@@ -2664,10 +2674,7 @@ export async function governedSource(project, name) {
     instanceOf: (slug) => (project.parity.instance ? project.parity.instance.replace(/\{(?:slug|Name)\}/, slug) : null),
     instancePattern: project.parity.instance ? (await import('../parity/pair.mjs')).rootPattern(project.parity.instance) : null,
     // another component's layers, by its folder: each contract element's selector, as its own mapping places it
-    partsOf: partsReader(project, 'governed', (slug) => {
-      const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug);
-      return x && x.mapping ? governedReading(x, bridge(req('../snapshot/store.cjs').readSpec(project.paths.components, slug, { compact: true }))).elements() : null;
-    }),
+    partsOf: sourceParts(project, 'governed', false, (slug) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug); return x && x.mapping ? x : null; }),
     // another component's mapping axes, by its folder: the props an instance of it is drawn at
     axesOf: (slug) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug); return x && x.mapping ? x.mapping.axes || null : null; },
     // its mapping's named combinations (Inverse=True, Feedback=Neutral → { inverse: true }), where it lists them instead of axes
@@ -2942,7 +2949,7 @@ async function selfSource(project, name, { second = false } = {}) {
     figmaOf: (folder) => codeFigma(files[`components/${folder}/${folder}.js`]),
     instanceOf: (slug) => `ds-${slug}`,
     instancePattern: rootPattern('ds-{slug}'),
-    partsOf: partsReader(project, second ? 'second' : 'self', (slug) => { const x = Object.values(library).find((y) => y.folder === slug); return x ? governedReading(targetOf(x), bridge(store.readSpec(project.paths.components, slug, { compact: true }))).elements() : null; }),
+    partsOf: sourceParts(project, 'self', second, (slug) => { const x = Object.values(library).find((y) => y.folder === slug); return x ? targetOf(x) : null; }),
     // (a swap's layers alone by the writer's ids: a boolean keeps the lookup by stored paths, since a layer drawn is not
     // what the boolean says, where its host states it and a variant draws the layer anyway)
     swapPartsOf: (slug) => { const x = Object.values(library).find((y) => y.folder === slug); return x ? partsById(() => drawnMapping(x), container) : null; },

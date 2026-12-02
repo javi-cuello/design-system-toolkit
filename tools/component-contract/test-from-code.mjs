@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, metOf, unreadParts, unreadWhere, partsReader } from './from-code.mjs';
+import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, metOf, unreadParts, unreadWhere, partsReader, sourceParts } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -555,7 +555,14 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
       console.error = err2;
       ok('…said from where it is read: the governed, self or second leg of the project\'s components; none for no such component; selectors where it reads',
         got.slice(0, 4).every((x) => x === null) && JSON.stringify(got[4]) === '{"a":".a"}' && unreadWhere('governed', project) === 'the governed leg of /r/components'
-        && JSON.stringify(heard) === JSON.stringify(['governed', 'self', 'second'].map((l) => `menu: its parts are not read where it is placed (the ${l} leg of /r/components): two at one path`)), JSON.stringify(heard)); }
+        && JSON.stringify(heard) === JSON.stringify(['governed', 'self', 'second'].map((l) => `menu: its parts are not read where it is placed (the ${l} leg of /r/components): two at one path`)), JSON.stringify(heard));
+      // (2026-12-02, round-5 review) the leg each source reads under, as governedSource and selfSource build their partsOf
+      heard.length = 0;
+      console.error = (m) => heard.push(m);
+      const legs = [sourceParts(project, 'governed', false, refuse)('tabs'), sourceParts(project, 'self', false, refuse)('tabs'), sourceParts(project, 'self', true, refuse)('tabs'), sourceParts(project, 'self', false, () => null)('none')];
+      console.error = err2;
+      ok('…the governed source reads under the governed leg, the self source under the self leg, or the second where it reads its first reading',
+        legs.every((x) => x === null) && JSON.stringify(heard.map((m) => /\(the (\w+) leg/.exec(m)[1])) === '["governed","self","second"]', JSON.stringify(heard)); }
     // (2026-12-02, round-3 review) namesakes found as idsAt finds them, each segment trimmed
     const spaced = governedReading({ ...t, mapping: { ...t.mapping, layers: { 'Box  > Btn': '.extra', 'Box > Btn#2': '.btn' } } }, { ...b, ids: { 'Box  > Btn': ['btn', 'extra'], 'Box  > Btn#2': ['btn'] } }, {}).elements();
     ok('…namesakes are found with each segment trimmed, as the paths themselves are', spaced.extra?.selector.endsWith('.extra') && spaced.btn?.selector.endsWith('.btn'), JSON.stringify(spaced));
@@ -563,6 +570,9 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
     // no namesake of it)
     const stored = (() => { try { return governedReading({ ...t, mapping: { ...t.mapping, layers: { 'Box ': '.extra', 'Box #2': '.box' } } }, { ...b, ids: { 'Box ': ['box', 'extra'], 'Box #2': ['box'] } }, {}).elements(); } catch (e) { return e.message; } })();
     ok('…the store\'s own spelling of a name with a space at its end, "Box " beside "Box #2", is one name\'s namesakes', stored.extra?.selector.endsWith('.extra') && stored.box?.selector.endsWith('.box'), JSON.stringify(stored));
+    // (2026-12-02, round-5 review) a mapping's "Box#2" is the store's "Box #2", found as its plain "Box" finds "Box "
+    const numberedSpace = (() => { try { return governedReading({ ...t, mapping: { ...t.mapping, layers: { Box: '.a', 'Box#2': '.b' } } }, { ...b, ids: { 'Box ': ['a'], 'Box #2': ['b'] } }, {}).elements(); } catch (e) { return e.message; } })();
+    ok('…a numbered path is found trimmed too: the mapping\'s "Box#2" is the store\'s "Box #2"', numberedSpace.a?.selector.endsWith('.a') && numberedSpace.b?.selector.endsWith('.b'), JSON.stringify(numberedSpace));
     const twice = (() => { try { return governedReading({ ...t, mapping: { ...t.mapping, layers: { A: '.a1', B: '.a2' } } }, { ...b, ids: { A: ['a'], B: ['a'] } }, {}).elements(); } catch (e) { return e.message; } })();
     ok('two mapped paths that come to one element by two selectors are refused, never one read over the other', /another mapped layer already is/.test(twice), JSON.stringify(twice));
     const inside = read({ Content: '.c', 'Content > Icon': '.c .i' });
