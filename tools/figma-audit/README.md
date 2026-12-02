@@ -53,6 +53,7 @@ node tools/figma-audit/check-services.mjs
 | File | Job |
 |---|---|
 | `server.mjs` | the service: API, Figma bridge, docs build |
+| `providers.mjs` | the model providers the chat and judgement call: Anthropic, else OpenAI |
 | `frames.mjs` | the WebSocket transport |
 | `rows.mjs` | the record's one writer |
 | `audit-row.mjs` | a row's component, and whether it is open |
