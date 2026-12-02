@@ -1502,6 +1502,17 @@ delete globalThis.figma;
   namedByKey(walk, byKey);
   ok('a stand-in drawn in the scratch file for a component hidden from publishing is held under the library\'s key; a published name, or a hidden one two keys hold, keeps its own',
     JSON.stringify([walk.children[0].instanceOfKey, walk.children[0].children[0].instanceOfKey, ...walk.children.slice(1).map((x) => x.instanceOfKey)]) === JSON.stringify(['kl', 'kl', 'scratch3', 'scratch4', 'kl'])); }
+{ // a hidden component in a folder (the library's name holds the folder, the walk names the stand-in bare), and one in
+  // a hidden folder: keyed back and named back by the key; a hidden name inside another library's instance is that
+  // component's own part, never keyed
+  const byKey = { kp: 'Drawer/_Panel', kc: 'App bars/.Building Blocks/Content', kl: '_Label' };
+  const walk = { children: [{ instanceOf: '_Panel / Size=md', instanceOfKey: 's1' }, { instanceOf: 'Content', instanceOfKey: 's2' }, { instanceOf: 'Elsewhere', instanceOfKey: 'other-library', children: [{ instanceOf: '_Label', instanceOfKey: 'theirs' }, { children: [{ instanceOf: '_Panel', instanceOfKey: 'theirs2' }] }] }] };
+  namedByKey(walk, byKey);
+  const [a, b, c] = walk.children;
+  ok('a stand-in for a hidden component in a folder, or in a hidden folder, is keyed and named back by the library\'s key',
+    a.instanceOfKey === 'kp' && a.instanceOf === 'Drawer/_Panel / Size=md' && b.instanceOfKey === 'kc' && b.instanceOf === 'App bars/.Building Blocks/Content', JSON.stringify(walk));
+  ok('inside another library\'s instance, at any depth, a hidden name is that component\'s own part: never keyed back',
+    c.children[0].instanceOfKey === 'theirs' && c.children[1].children[0].instanceOfKey === 'theirs2', JSON.stringify(walk)); }
 { // only a swap's value is a component to look up: a placed slot item's words and variant values are not, where its
   // main is the library's; an instance whose main the library does not hold keeps every word, drawn by name
   const item = { component: '_Menu item', figma: { key: 'km' }, props: { label: { type: 'text', figma: 'Label' }, state: { type: 'variant', figma: 'State' }, checked: { type: 'boolean', figma: 'Checked' }, icon: { type: 'instance', figma: 'Icon#12:3' } }, anatomy: {}, variants: [] };

@@ -3153,27 +3153,38 @@ export function keyedNames(dir) {
 /* A drawing places the library's components as remote mains, which have no page: the snapshot's walk names one by
    its own name alone (gold cup), where the library names it with its page's folder (Graphic/gold cup), so no reader
    finds its main. Each instance is named back by its key, where the library holds that key and the walk's name is the
-   library's less its folder. A component the library hides from publishing (`_`, `.`) imports nowhere, so the drawing
-   places its own drawing of it from the scratch file, whose key is that file's: an instance of such a name under a key
-   the library does not hold is keyed back to the library's one component of that name, the only identity it can have
-   (a stand-in's key read as another component left its props and layout unheld, 2026-12-02). */
-export function namedByKey(node, byKey, keyOf = keyByHiddenName(byKey)) {
+   library's less its folder. A component the library hides from publishing imports nowhere, so the drawing places its
+   own drawing of it from the scratch file, whose key is that file's: an instance of such a name under a key the library
+   does not hold is keyed back to the library's one component of that name, the only identity it can have (a stand-in's
+   key read as another component left its props and layout unheld, 2026-12-02), then named back by that key as above.
+   Hidden is a part of its name starting `.` or `_`: Figma's help page "Hide styles, components, and variables when
+   publishing" (help.figma.com/hc/en-us/articles/360039238193) documents a leading `.` for components; `_`, and a hidden
+   folder (`.Building Blocks/…`), are what libraries are observed to publish without. Never inside an instance whose
+   key the library does not hold (another library's component): a hidden name there is that component's own part. */
+export function namedByKey(node, byKey, keyOf = keyByHiddenName(byKey), foreign = false) {
   if (!node || typeof node !== 'object') return node;
-  if (Array.isArray(node)) { for (const x of node) namedByKey(x, byKey, keyOf); return node; }
-  if (node.instanceOfKey && !byKey[node.instanceOfKey] && typeof node.instanceOf === 'string') { const k = keyOf.get(node.instanceOf.split(' / ')[0]); if (k) node.instanceOfKey = k; }
+  if (Array.isArray(node)) { for (const x of node) namedByKey(x, byKey, keyOf, foreign); return node; }
+  if (!foreign && node.instanceOfKey && !byKey[node.instanceOfKey] && typeof node.instanceOf === 'string') {
+    const base = node.instanceOf.split(' / ')[0], k = keyOf.get(base) || keyOf.get(base.split('/').pop());
+    if (k) node.instanceOfKey = k;
+  }
+  // (below an instance the library does not hold, nothing is keyed back)
+  const inner = foreign || (!!node.instanceOfKey && !byKey[node.instanceOfKey]);
   const full = node.instanceOfKey && byKey[node.instanceOfKey];
   if (full && typeof node.instanceOf === 'string' && node.instanceOf !== full) {
     // (its own name may hold a slash: Icon/arrow on a page Icons is the library's Icons/Icon/arrow)
     const base = node.instanceOf.split(' / ')[0];
     if (full.endsWith(`/${base}`)) node.instanceOf = full + node.instanceOf.slice(base.length);
   }
-  for (const v of Object.values(node)) if (v && typeof v === 'object') namedByKey(v, byKey, keyOf);
+  for (const v of Object.values(node)) if (v && typeof v === 'object') namedByKey(v, byKey, keyOf, inner);
   return node;
 }
-/* Each name hidden from publishing the library holds under one key alone: name → key (namedByKey's stand-ins). */
+/* Each name hidden from publishing the library holds (a part of it starting `.` or `_`), by its whole name and by its
+   last part (the walk names a stand-in bare: _Panel for Drawer/_Panel): name → key, a name two keys hold left out
+   (namedByKey's stand-ins). */
 const keyByHiddenName = (byKey) => {
-  const keys = new Map();
-  for (const [k, n] of Object.entries(byKey || {})) if (/^[_.]/.test(n)) keys.set(n, keys.has(n) ? null : k);
+  const keys = new Map(), add = (n, k) => keys.set(n, keys.has(n) && keys.get(n) !== k ? null : k);
+  for (const [k, n] of Object.entries(byKey || {})) if (String(n).split('/').some((x) => /^[_.]/.test(x.trim()))) { add(n, k); if (n.includes('/')) add(n.split('/').pop(), k); }
   return new Map([...keys].filter(([, k]) => k));
 };
 
