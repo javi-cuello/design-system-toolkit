@@ -73,7 +73,14 @@ textarea::placeholder{color:var(--fg-soft)}
 </style>
 </head>
 <body>
-<main id="app"><p class="empty">No data in this page yet.</p></main>
+<main id="app"><div class="empty" id="loader">
+<p>Drop the results file Claude gave you onto this page, or choose it.</p>
+<p><input type="file" id="resultsFile" accept=".json,application/json,text/plain" aria-label="The results file"></p>
+<p><label for="resultsText">Or paste the results Claude gave you:</label></p>
+<textarea class="rulings" id="resultsText"></textarea>
+<div class="row-actions"><button type="button" class="button" id="resultsShow">Show results</button></div>
+<p id="resultsError" role="alert"></p>
+</div></main>
 <script>
 /* DATA: {
      file: "<library name>", fileKey: "<key or null>", date: "YYYY-MM-DD",
@@ -108,9 +115,10 @@ const slug = (id) => id.replace(".", "-");
 
 // What the reader did here (done, notes, rulings) stays in this browser only; the page renders without it.
 // A mark belongs to the finding, not its number: a later run on the same day may number the rows differently.
-const KEY = DATA ? "audit-lite:" + (DATA.fileKey || DATA.file) + ":" + DATA.date : "";
+// The rows come in the page (DATA, as fix-queue.mjs --page writes them) or from the results file Claude gives (the loader).
+let data = DATA, KEY = "", state = { done: [], rules: [], notes: {} };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
-const state = Object.assign({ done: [], rules: [], notes: {} }, load());
+function use(d) { data = d; KEY = d ? "audit-lite:" + (d.fileKey || d.file) + ":" + d.date : ""; state = Object.assign({ done: [], rules: [], notes: {} }, d ? load() : {}); render(data); }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ done: state.done, rules: state.rules, notes: state.notes })); } catch (e) {} };
 const idOf = (r) => [r.set, r.layer, r.issue].join("|");
 const toggle = (list, id) => { const i = list.indexOf(id); if (i < 0) list.push(id); else list.splice(i, 1); };
@@ -224,12 +232,12 @@ function rulings() {
 
 const find = (id) => (numbered.find((x) => x.id === id) || {}).r;
 // a change redraws the page and puts focus back on the control that made it
-function redraw(sel) { render(DATA); const el = sel && document.querySelector(sel); if (el) el.focus(); }
+function redraw(sel) { render(data); const el = sel && document.querySelector(sel); if (el) el.focus(); }
 function wire() {
   const app = document.getElementById("app");
   app.onclick = (e) => {
     const t = e.target && e.target.closest ? e.target.closest("button, input") : null;
-    if (!t || !DATA) return;
+    if (!t || !data) return;
     if (t.dataset.doneId) { toggle(state.done, idOf(find(t.dataset.doneId))); save(); redraw("[data-done-id=\"" + t.dataset.doneId + "\"]"); }
     else if (t.dataset.ruleId) { toggle(state.rules, idOf(find(t.dataset.ruleId))); save(); redraw("[data-rule-id=\"" + t.dataset.ruleId + "\"]"); }
     else if (t.dataset.askId) { const r = find(t.dataset.askId); copy("Tell me about " + t.dataset.askId + " (" + r.set + (r.layer ? " › " + r.layer : "") + "): why it matters, and how to fix it in Figma.", "The question about " + t.dataset.askId, "Paste it into the chat."); }
@@ -255,7 +263,23 @@ function wire() {
     if (state.rules.includes(key)) rulings();
   };
 }
-render(DATA);
+// Claude's results as a file or pasted text: the JSON, with or without its code fence
+function take(text) {
+  const err = document.getElementById("resultsError");
+  try {
+    const d = JSON.parse(String(text).replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
+    if (!d || !Array.isArray(d.rows)) throw new Error("no rows");
+    use(d);
+  } catch (e) { if (err) err.textContent = "That is not the results file Claude gave you. Ask Claude for it again."; }
+}
+const picker = document.getElementById("resultsFile");
+if (!data && picker) {
+  picker.onchange = (e) => { const f = e.target.files && e.target.files[0]; if (f) f.text().then(take); };
+  document.getElementById("resultsShow").onclick = () => take(document.getElementById("resultsText").value);
+  if (document.addEventListener) document.addEventListener("dragover", (e) => { if (!data) e.preventDefault(); });
+  if (document.addEventListener) document.addEventListener("drop", (e) => { const f = !data && e.dataTransfer && e.dataTransfer.files[0]; if (f) { e.preventDefault(); f.text().then(take); } });
+}
+use(data);
 wire();
 </script>
 </body>

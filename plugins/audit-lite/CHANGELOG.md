@@ -1,6 +1,11 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.18.0] - 2026-12-02
+### Changed
+- **Claude no longer retypes the page.** For a page, it writes only the rows, as `audit-results-<file>.json` (or a code block to paste), and the person opens them on the results page that **Save page** on the Audit tab saves once. The report carries the rows' shape, not the 23 KB page, so Claude reads less too. The page needs no artifact, so the chat-or-page question is asked everywhere.
+- **The rows are written once.** Claude makes the Markdown results file only when the person asks for it; before, every reply also wrote every row again into that file.
+
 ## [0.17.25] - 2026-12-02
 ### Fixed
 - Carries snapshot 0.107.1: an "Iconography" page counts as the icon page, so the Icons check runs on it.

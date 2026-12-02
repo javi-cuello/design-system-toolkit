@@ -1,6 +1,6 @@
 # Audit lite
 
-This Figma plugin audits the open library: its components, the file as a whole, its variables and styles, and its icons. It saves one Markdown report. You upload the report to Claude, in claude.ai, the desktop app or Claude Code, and type **show me results**. Claude asks whether to show them in the chat or as a page. It judges the findings and shows the fix queue in the audit dashboard's three buckets: fix on approval, quick manual fixes, and decide.
+This Figma plugin audits the open library: its components, the file as a whole, its variables and styles, and its icons. It saves one Markdown report. You upload the report to Claude, in claude.ai, the desktop app or Claude Code, and type **show me results**. Claude asks whether to show them in the chat or as a page. It judges the findings and shows the fix queue in the audit dashboard's three buckets: fix on approval, quick manual fixes, and decide. For a page, Claude writes only the rows, as a small results file, and you open them on the plugin's results page, so it never retypes the page.
 
 It needs no bridge plugin, no toolkit checkout, no Node and no project setup. It runs the stages that [figma-project-audit](../../skills/figma-project-audit/SKILL.md)'s `stages.json` gives it, with the full audit's own scripts. `sync.mjs` copies them in.
 
@@ -13,14 +13,15 @@ It needs no bridge plugin, no toolkit checkout, no Node and no project setup. It
 5. Untick any check you do not want. Only checks that apply to the file are shown.
 6. Press **Run audit**. With nothing selected, it audits every component. With components selected, or a section or frame holding them, it audits only those, and the report says so. The report downloads as `audit-<file>-<date>.md`.
 7. Upload the report to a Claude chat, type `show me results`, and answer chat or page.
+8. For a page, press **Save page** on the Audit tab once and open the saved `audit-lite-results.html` in a browser. Drop the results file Claude gives you onto it, or paste the results.
 
-Claude ends by offering the results, and any drafted document, as files. On a 71-component library its reply takes about a minute.
+Claude makes a results file in Markdown only when you ask for one, and gives any drafted document as a file. On a 71-component library its reply takes about a minute.
 
 A changed manifest needs a re-import. "Run last plugin" will not pick it up.
 
 ## The results page
 
-As a page, the results look like the audit dashboard's queue. `sync.mjs` takes the words and colours from the dashboard's own files. The page has three buckets and a card per finding. You can filter by component and area. Each card has a Done mark, a note, **Ask about this row** and **Record as ruling**. Ask copies a question for the chat.
+As a page, the results look like the audit dashboard's queue. The page is the same for every run: Claude's results file fills it. `sync.mjs` takes the words and colours from the dashboard's own files. The page has three buckets and a card per finding. You can filter by component and area. Each card has a Done mark, a note, **Ask about this row** and **Record as ruling**. Ask copies a question for the chat.
 
 Rulings live only in the context document. To record them:
 
@@ -46,7 +47,7 @@ Every later run judges by them. Marks and notes stay in that browser.
 |---|---|
 | `code.js` | The plugin. Its generated block is written by `sync.mjs`, never by hand. |
 | `instructions.md` | What Claude does with the report. |
-| `report.html` | The page Claude fills in. figma-components-audit publishes the same page through `tools/figma-audit/fix-queue.mjs --page`. |
+| `report.html` | The results page. Saved by **Save page**, it takes Claude's results file. figma-components-audit publishes the same page, filled, through `tools/figma-audit/fix-queue.mjs --page`. |
 | `tests/test-audit-lite.mjs` | Builds a report from fixtures, runs the stages against a fake Figma and renders the page. |
 
 The generated block holds the list of stages, the audit scripts and the snapshot plugin's facts mode. It holds the full audit's context-document readers, discovery, judging prompt and house settings, and copies of `instructions.md` and `report.html`. Its check, `sync.mjs --check`, fails when the block differs from its sources.

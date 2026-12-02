@@ -68,14 +68,14 @@ let inFence = null;
 const top = md.split('\n').filter((l) => { const f = /^(`{3,})/.exec(l); if (f && (!inFence || f[1] === inFence)) { inFence = inFence ? null : f[1]; return false; } return !inFence && /^#{1,2} /.test(l); });
 ok('the report\'s outline is its own sections, the conventions nested below',
   JSON.stringify(top) === JSON.stringify(['# Audit lite report: Fixture library', '## What to do when the person asks for the results', '## Rules for the rows',
-    '## The settings this run used', '## Run', '## Judgement', '## Buckets', '## Report template', '## Discovery', '## Context document template', '## Candidates']), JSON.stringify(top));
+    '## The settings this run used', '## Run', '## Judgement', '## Buckets', '## Results file', '## Discovery', '## Context document template', '## Candidates']), JSON.stringify(top));
 ok('without a document the template reaches the report whole', md.includes(LITE.contextTemplate.trim()));
 ok('no placeholder of the judge prompt is left', !/\{\{[A-Z]+\}\}/.test(md));
 ok('the house conventions are listed from the settings', md.includes('the state axis is "' + LITE.tokens.stateAxis + '"'));
 const cands = JSON.parse(md.split('## Candidates')[1].replace(/^\s*```json\n/, '').replace(/\n```\s*$/, ''));
 ok('every candidate reaches the report', cands.reduce((n, s) => n + s.candidates.length, 0) === found);
 ok('a candidate carries what the rows need', cands.every((s) => s.setId && s.candidates.every((c) => c.sev && c.rule && c.key && c.text && c.advice)));
-ok('the template reaches the report whole', md.includes(LITE.template.trim()));
+ok('the page\'s data shape reaches the report, the page itself does not', md.includes('rows: [{ bucket: 1|2|3') && !md.includes('<!DOCTYPE') && !md.includes(LITE.template.trim()));
 ok('a report with no file key says it has no links', report(r, { fileName: 'X', fileKey: null, date: 'd' }).includes('no Figma links'));
 
 // The file-level checks: the foundations audit's own, run on the same settings, filed beside the components' findings.
@@ -108,6 +108,15 @@ const data = { file: 'Lib <b>', fileKey: 'ABC123', date: '2026-11-10', scanned: 
   ] };
 const html = page(data);
 ok('an empty page renders nothing', page(null) === '');
+{ // the saved page with no rows: Claude's results, pasted with their code fence, render as the rows Claude fills in
+  const app = { innerHTML: '' }, body = { innerHTML: '' }, pasted = { value: '```json\n' + JSON.stringify(data) + '\n```' }, show = {}, picker = {}, err = { textContent: '' };
+  const ids = { app, rulingsBody: body, resultsText: pasted, resultsShow: show, resultsFile: picker, resultsError: err };
+  new Function('document', 'localStorage', pageJs(null))({ getElementById: (id) => ids[id] || null, querySelector: () => null }, { getItem: () => null, setItem: () => {} });
+  show.onclick();
+  ok('pasted results render as the filled page does', app.innerHTML === mount(data).app.innerHTML && app.innerHTML.includes('rid-1-1'));
+  pasted.value = 'not json'; show.onclick();
+  ok('text that is not the results says so', /not the results file/.test(err.textContent));
+}
 ok('the dashboard\'s colour tokens are filled in, the slot gone', /:root\{--[\w-]+:light-dark\(/.test(LITE.template) && !LITE.template.includes('--dash-tokens'));
 ok('the dashboard\'s bucket titles head the three buckets', ['Fix on approval', 'Quick manual fixes', 'Decide'].every((t) => html.includes('>' + t + '</h2>')) && !html.includes('b4H'));
 ok('a "b1" bucket counts as bucket 1, with the dashboard\'s columns', html.includes('<span class="rid" id="rid-1-1">1.1</span>') && html.includes("What's wrong") && html.includes('The question'));

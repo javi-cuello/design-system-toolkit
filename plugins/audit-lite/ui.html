@@ -79,6 +79,8 @@ fig-checkbox:not(:has(>:disabled))>label,fig-switch:not(:has(>:disabled))>label{
    is only what it leaves unset: the space above the group, below the question, the question's weight, and the
    browser's min-content width taken off so a long description wraps. */
 .checks{margin-top:var(--space-3);min-width:0}
+/* the results page sits below the run, its button at the row's end */
+.page-row{margin-top:var(--space-3);justify-content:space-between}
 .checks-title{margin:0 0 var(--space-1);font-weight:var(--fw-semibold)}
 .check-description{margin:0 0 var(--space-1);padding-left:calc(16px + var(--spacer-2,8px));color:var(--figma-color-text-secondary)}
 </style>
@@ -306,6 +308,7 @@ License: https://github.com/rogie/figui3/blob/main/LICENSE
       </div>
       <p class="status-detail" id="status-detail" hidden></p>
     </div>
+    <div class="value-row page-row"><span class="what">Claude's results as a page</span><fig-button variant="secondary" id="page">Save page</fig-button></div>
   </div>
   <fig-footer>
     <span class="footer-hint" id="version"></span>
@@ -341,7 +344,7 @@ var HINT = 'Kept on this computer; nothing is saved in the Figma file.';
 $('tabs').addEventListener('change', function (e) { var v = (e.detail && e.detail.value) || e.target.value || this.getAttribute('value'); $('panel-audit').hidden = v !== 'audit'; $('panel-settings').hidden = v !== 'settings'; });
 function download(msg) {
   var a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([msg.text], { type: 'text/markdown' }));
+  a.href = URL.createObjectURL(new Blob([msg.text], { type: /\.html$/.test(msg.name) ? 'text/html' : 'text/markdown' }));
   a.download = msg.name; document.body.appendChild(a); a.click(); a.remove();
 }
 // tone: undefined while working, 'done' or 'error' after
@@ -399,6 +402,8 @@ $('run').addEventListener('click', function () {
 });
 parent.postMessage({ pluginMessage: { type: 'hello' } }, '*');
 $('save').addEventListener('click', function () { if (last) download(last); });
+// the page Claude's results file is dropped onto: the same for every run, so saved once and kept
+$('page').addEventListener('click', function () { parent.postMessage({ pluginMessage: { type: 'page' } }, '*'); });
 // after the file could not be read: read it again
 $('retry').addEventListener('click', function () { $('retry').hidden = true; say(undefined, 'Reading the file…', ''); parent.postMessage({ pluginMessage: { type: 'stages-get' } }, '*'); });
 // the project's context document: its settings and rulings, remembered for this file on this computer
@@ -437,6 +442,7 @@ onmessage = function (e) {
     hint(msg.name + ' names several files. Pick the one this file follows, then Use for this file.');
     return;
   }
+  if (msg.type === 'page') { download(msg); return; }
   if (msg.type === 'context-failed') { hint('That document was not used: ' + msg.why + '.'); return; }
   busy = false; canRun();
   if (msg.type === 'done') {
