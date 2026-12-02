@@ -309,6 +309,12 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     assert.ok(!compareSpec('chip', square, st, ctx).rows.some((x) => x.kind === 'spec:smoothing'), 'and in the spec leg');
     const st2 = storedFull(); for (const v of st2.variants) v.smoothing = 1;
     assert.ok(compareSpec('chip', setNode, st2, ctx).rows.some((x) => x.kind === 'spec:smoothing'), 'the spec leg, with a radius: a row'); }
+  // smoothing capped only where the layer is fixed on both axes (spec.cjs smoothingEffect): a hugging root keeps the
+  // stored 0.6, as derive does, so a contract derived from the walk is no row against REST
+  { const at = (sz) => { const n = structuredClone(setNode); for (const v of n.children) { v.cornerRadius = 12; v.cornerSmoothing = 0.6; v.layoutSizingHorizontal = sz; v.layoutSizingVertical = sz; if (v.size) v.size.y = 32; } return n; };
+    const c = contract(); c.anatomy.root.radius = [12, 12, 12, 12]; c.anatomy.root.smoothing = 0.6;
+    assert.ok(!kinds(compareContract('chip', at('HUG'), c, ctx)).includes('contract:smoothing'), 'a hugging layer keeps its stored smoothing: no row');
+    assert.ok(kinds(compareContract('chip', at('FIXED'), c, ctx)).includes('contract:smoothing'), 'a fixed one draws it cut to the side: a row against the stored'); }
   // a radius of four zeros (an instance squaring off its component's corners) is what REST says by leaving it out
   { const c = contract(); c.anatomy.root.radius = 0; const square = structuredClone(setNode); for (const v of square.children) delete v.cornerRadius;
     assert.ok(!kinds(compareContract('chip', square, c, ctx)).includes('contract:radius'), 'a 0 radius is REST\'s none');

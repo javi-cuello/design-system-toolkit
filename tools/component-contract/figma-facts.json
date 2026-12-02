@@ -264,9 +264,9 @@
     },
     {
       "id": "size-binding-inert-under-fill",
-      "fact": "A layer that fills on an axis is sized by its parent there. Through the plugin API a width binding and FILL never coexist: setting FILL drops the binding, and binding the width turns the layer FIXED. A binding the file still stores beside FILL draws nothing.",
+      "fact": "A layer that fills on an axis is sized by its parent there. Through the plugin API a size binding (width or height) and FILL on that axis never coexist: setting FILL drops the binding, and binding the size turns the layer FIXED. A binding the file still stores beside FILL draws nothing.",
       "status": "checked",
-      "source": "probe through the bridge, 2026-12-02 (~/Projects/temp/probes/fill.mjs): a child bound to a 1440 variable, then set to FILL in a 400 parent, is 400 wide with no binding; bound after FILL it turns FIXED at 1440. A library's container stored as FILL with a width bound to a 1440 variable is walked 402 wide at its small breakpoint.",
+      "source": "probe through the bridge, 2026-12-02, no script kept: a child bound to a 1440 variable, then set to FILL in a 400 parent, is 400 with no binding; bound after FILL it turns FIXED at 1440; the same for width in a horizontal parent and height in a vertical one. A library's container stored as FILL with a width bound to a 1440 variable is walked 402 wide at its small breakpoint.",
       "on": "2026-12-02",
       "settles": "how a file comes to store a binding beside FILL (an older Figma, or the editor's own path): bind and fill in the editor, then walk it"
     }

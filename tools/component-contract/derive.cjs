@@ -184,7 +184,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   if (n.blendMode) e.blend = n.blendMode.toLowerCase();
   if (n.mask) e.mask = true;
   // (as Figma draws it: none on a pill, figma-fact:smoothing-capped-by-side)
-  { const s = smoothingEffect(n.smoothing, n.radius, n.w, n.h, n.sizing); if (s) e.smoothing = s; }
+  { const s = smoothingEffect(n.smoothing, n.radius, n.w, n.h, n.sizing, n.constraints); if (s) e.smoothing = s; }
   if (n.clips) e.overflow = 'hidden';
   // a shape the library drew as one rather than a box: an ellipse (a badge's dot), a rectangle (a focus ring), a line
   // (a divider: Figma's line, no height, turned to stand up; the walk records no path for it)

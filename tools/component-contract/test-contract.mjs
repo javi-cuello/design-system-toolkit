@@ -1784,5 +1784,10 @@ ok('combinations too many to list are said to be unlisted, never left to read as
 {
   const at = (r, w = 80, h = 32) => derive({ name: 'Pill', props: {}, variants: [{ name: 'Pill', type: 'COMPONENT', w, h, radius: r, smoothing: 0.6, children: [] }] }).anatomy.root.smoothing;
   ok('a corner\'s smoothing is what Figma draws: whole where the side has room, cut where it has less, none on a pill, by the shorter side; four alike as one, corners of several radii kept as stored', at(8) === 0.6 && at(12) === 0.33 && at(16) === undefined && at(999, 114, 44) === undefined && at(12, 32, 80) === 0.33 && at([12, 12, 12, 12]) === 0.33 && at([12, 8, 12, 8]) === 0.6, JSON.stringify([at(8), at(12), at(16), at(999, 114, 44)]));
+  const grown = (extra) => derive({ name: 'Pill', props: {}, variants: [{ name: 'Pill', type: 'COMPONENT', w: 80, h: 32, radius: 12, smoothing: 0.6, ...extra, children: [] }] }).anatomy.root.smoothing;
+  ok('…kept as stored where the side can grow: a layer that hugs or fills, or one stretched or scaled with its parent', grown({ sizing: 'HUG/HUG' }) === 0.6 && grown({ sizing: 'FIXED/FILL' }) === 0.6 && grown({ sizing: 'FIXED/FIXED', constraints: 'STRETCH/MIN' }) === 0.6 && grown({ sizing: 'FIXED/FIXED' }) === 0.33);
+  const { sameDrawnSmoothing } = require('../snapshot/spec.cjs');
+  const node = (s, extra = {}) => ({ cornerSmoothing: s, cornerRadius: 16, width: 97, height: 48, ...extra });
+  ok('the patch keeps a library\'s smoothing only where the drawing\'s draws the same corner: alike when fixed, written when the layer hugs', sameDrawnSmoothing(node(0.5, { layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED' }), node(0.6)) && !sameDrawnSmoothing(node(0.5, { layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }), node(0.6)) && !sameDrawnSmoothing(node(0.5, { constraints: { horizontal: 'SCALE', vertical: 'MIN' } }), node(0.6)));
 }
 console.log(`${n}/${n} passed`);

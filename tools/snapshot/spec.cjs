@@ -209,11 +209,13 @@ const oldestRelease = (tokens) => {
    each side, cut where it would pass half the shorter side, so the smoothing drawn is min(s, (min(w,h)/2)/r − 1) and a
    corner at half the side or more (a pill) is a plain arc. Kept as stored where the radius is not one number or the
    size is not known (per-corner radii are not probed), and where the layer's size is not fixed on both axes (`sizing`,
-   the walk's "H/V"): a hug or a fill can grow the side, and the stored smoothing draws more there, so it is the one
-   value that holds at every size; undefined where none is drawn. */
-function smoothingEffect(s, radius, w, h, sizing) {
+   the walk's "H/V") or it is constrained to grow with its parent (`constraints`, "H/V", STRETCH or SCALE on an axis):
+   a hug, a fill or a stretch can grow the side, and the stored smoothing draws more there, so it is the one value that
+   holds at every size; undefined where none is drawn. */
+function smoothingEffect(s, radius, w, h, sizing, constraints) {
   if (!(s > 0)) return undefined;
   if (sizing && String(sizing) !== 'FIXED/FIXED') return s;
+  if (constraints && /STRETCH|SCALE/.test(String(constraints))) return s;
   if (Array.isArray(radius) && radius.length && radius.every((x) => x === radius[0])) radius = radius[0];
   if (!(typeof radius === 'number' && radius > 0 && typeof w === 'number' && typeof h === 'number')) return s;
   const e = Math.min(s, Math.min(w, h) / 2 / radius - 1);
@@ -236,4 +238,14 @@ function strokeEffect(n, k) {
   return STROKE_FIELDS.includes(k) ? (draws ? n[k] : undefined) : n[k];
 }
 
-module.exports = { smoothingEffect, versionLess, drawsStroke, strokeEffect, STROKE_FIELDS, releaseOf, oldestRelease, compact, resolve, slug, sameShape, layerPaths, repeatOf, boxOnly, variantKey, pairVariants };
+/* Two plugin nodes' corner smoothing drawn alike, on the first's size, sizing and constraints (to-figma's patch keeps a
+   library's stored smoothing where a drawing's draws the same corner). Runs inside the plugin: it is injected there by
+   its source, so it reads only its arguments and smoothingEffect, which is injected beside it. */
+function sameDrawnSmoothing(from, to) {
+  const sz = 'layoutSizingHorizontal' in from ? from.layoutSizingHorizontal + '/' + from.layoutSizingVertical : undefined;
+  const cs = from.constraints ? from.constraints.horizontal + '/' + from.constraints.vertical : undefined;
+  const a = smoothingEffect(from.cornerSmoothing, from.cornerRadius, from.width, from.height, sz, cs), b = smoothingEffect(to.cornerSmoothing, to.cornerRadius, from.width, from.height, sz, cs);
+  return a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 0.01);
+}
+
+module.exports = { sameDrawnSmoothing, smoothingEffect, versionLess, drawsStroke, strokeEffect, STROKE_FIELDS, releaseOf, oldestRelease, compact, resolve, slug, sameShape, layerPaths, repeatOf, boxOnly, variantKey, pairVariants };

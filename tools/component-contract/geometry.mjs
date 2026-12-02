@@ -307,7 +307,7 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
       if (STROKE_FIELDS.includes(k) && !(known && !known.has(k) && x[k] === undefined)) { const a = strokeEffect(x, k), b = strokeEffect(y, k); if (!same(a, b, tolerance)) row(`${at}.${k}`, a, b); continue; }
       // (a corner's smoothing by what Figma draws with it, spec.cjs smoothingEffect: cut to the side's room, none on a pill;
       // so a library's stored 0.6 and a drawing's 0.33 on one corner are one corner, figma-fact:smoothing-capped-by-side)
-      if (k === 'smoothing' && !(known && !known.has(k) && x[k] === undefined)) { const a = smoothingEffect(x.smoothing, x.radius, x.w, x.h, x.sizing), b = smoothingEffect(y.smoothing, y.radius, y.w, y.h, y.sizing); if (!same(a, b, tolerance)) row(`${at}.${k}`, a, b); continue; }
+      if (k === 'smoothing' && !(known && !known.has(k) && x[k] === undefined)) { const a = smoothingEffect(x.smoothing, x.radius, x.w, x.h, x.sizing, x.constraints), b = smoothingEffect(y.smoothing, y.radius, y.w, y.h, y.sizing, y.constraints); if (!same(a, b, tolerance)) row(`${at}.${k}`, a, b); continue; }
       if (IDS.has(k) || (known && !known.has(k) && x[k] === undefined) || (boxes && (k === 'outline' || k === 'paths'))) continue;
       if (k === 'bindings') {
         const bx = x.bindings || {}, by = y.bindings || {};
