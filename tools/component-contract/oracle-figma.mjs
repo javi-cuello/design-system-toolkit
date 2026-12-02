@@ -303,8 +303,10 @@ const OVERRIDE_NAME = { preserveRatio: 'constrainProportions', transitionNodeID:
 // (the overrides that open an instance, as the walk that stored it reads them: since 0.101.0 its own props, name and
 // visibility alone open nothing, while on a layer inside it they do; before, those fields opened nothing anywhere.
 // `walk`: the stored walk's release, none the newest)
+// (and since 0.108.0 a plugin's data opens nothing, wherever it is: no override of how anything looks)
 const OWN_ONLY = ['componentProperties', 'name', 'visible'];
-const overridesOf = (n, walk = null) => (n.overrides || []).filter((ov) => ov.overriddenFields.some((f) => ((!walk || !versionLess(walk, '0.101.0')) && ov.id !== n.id) || !OWN_ONLY.includes(f)));
+const overridesOf = (n, walk = null) => (n.overrides || []).map((ov) => (!walk || !versionLess(walk, '0.108.0') ? { ...ov, overriddenFields: (ov.overriddenFields || []).filter((f) => f !== 'pluginData') } : ov))
+  .filter((ov) => ov.overriddenFields.some((f) => ((!walk || !versionLess(walk, '0.101.0')) && ov.id !== n.id) || !OWN_ONLY.includes(f)));
 
 /*
  * One REST node in the stored walk's words (plugins/design-system-snapshot walk()), read from Figma's JSON: the fields

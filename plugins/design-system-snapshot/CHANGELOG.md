@@ -4,6 +4,8 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 ## [0.108.0] - 2026-12-02
 ### Changed
 - **A component set records its own stroke, minimum and maximum, as a frame does** (`set.strokes`, `strokeSides`, `strokeAlign`, `strokesInLayout`, `bindings.strokeWeight`, `minWidth`, `maxWidth`, `minHeight`, `maxHeight`; one owner each, `strokeOf` and `sizeLimits`, for a frame and a set). A set whose stroke takes room in its auto layout keeps its variants that far in from its padding, and a drawing that could not see it took none: 38 components of one library drawn 2 px short, each variant 1 px off. A set in auto layout says whether it takes room either way, so one with no stroke is told from an older walk's. A library snapshotted again records them.
+### Fixed
+- **A plugin's data is no override**: an instance whose only overridden field besides its own props, name and visibility is `pluginData`, on it or a layer inside it, is not walked inside, and `pluginData` is left out of the `overrides` it records. Figma lists the field among an instance's overrides even once the data is cleared, so a drawing's own mark on each icon it placed walked that icon with its component's glyph and colour where the library's instance walked nothing (8 rows of one library's round trip, four components).
 
 ## [0.107.2] - 2026-12-02
 ### Fixed

@@ -144,7 +144,11 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
     const inner = restWalk(host([{ id: 'I:9;1', overriddenFields: ['visible'] }]), ctx);
     assert.ok(Array.isArray(inner.children) && inner.children.length === 1, 'an inner visibility override opens the instance');
     assert.ok(!('children' in restWalk(host([{ id: 'I:9', overriddenFields: ['componentProperties', 'visible'] }]), ctx)), 'its own props and visibility do not');
-    assert.ok(!('children' in restWalk(host([{ id: 'I:9;1', overriddenFields: ['visible'] }]), { ...ctx, walk: '0.100.5' })), 'a walk before 0.101.0 opened neither'); }
+    assert.ok(!('children' in restWalk(host([{ id: 'I:9;1', overriddenFields: ['visible'] }]), { ...ctx, walk: '0.100.5' })), 'a walk before 0.101.0 opened neither');
+    // 0.108.0: a plugin's data opens nothing, on the instance or inside it, and is not among what it records
+    assert.ok(!('children' in restWalk(host([{ id: 'I:9', overriddenFields: ['name', 'pluginData'] }, { id: 'I:9;1', overriddenFields: ['pluginData'] }]), ctx)), 'a plugin\'s data opens nothing');
+    assert.deepEqual(restWalk(host([{ id: 'I:9;1', overriddenFields: ['pluginData', 'fills'] }]), ctx).overrides, ['fills'], 'and is left out of the overrides beside one that opens it');
+    assert.ok(Array.isArray(restWalk(host([{ id: 'I:9;1', overriddenFields: ['pluginData'] }]), { ...ctx, walk: '0.107.1' }).children), 'a walk before 0.108.0 opened on it'); }
   // a swap to a component the response does not name is held by neither side
   const unnamed = restWalk({ ...inst, componentProperties: { 'Icon#1:1': { type: 'INSTANCE_SWAP', value: '99:99' } } }, ctx);
   assert.equal(unnamed.props.Icon, UNNAMED);

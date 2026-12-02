@@ -2839,7 +2839,11 @@ async function walk(n, depth, at, inInstance = false) {
     // there: a layer hidden, renamed or set to other props inside an instance
     // was read as its main's, every layer shown (2026-11-30)
     const own = ['componentProperties', 'name', 'visible'];
-    const overrides = n.overrides.filter((ov) => ov.overriddenFields.some((f) => ov.id !== n.id || !own.includes(f)));
+    // (a plugin's data is no override of how anything looks, wherever it is set: Figma lists it among an instance's
+    // overridden fields, even once cleared, so a drawing's own mark on what it placed walked every icon it drew, each
+    // read with its component's glyph and colour where the library's instance walked nothing (2026-12-02))
+    const overrides = n.overrides.map((ov) => ({ id: ov.id, overriddenFields: ov.overriddenFields.filter((f) => f !== 'pluginData') }))
+      .filter((ov) => ov.overriddenFields.some((f) => ov.id !== n.id || !own.includes(f)));
     // An instance whose component exposes nested instances is walked too,
     // override or none, so each exposed one inside is recorded as exposed
     // (the component's API): walked only where an override happened to exist,

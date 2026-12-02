@@ -86,6 +86,10 @@ ok("a path the walk did not reach marks nothing", markSlots({ name: "x", type: "
   ok("a layer hidden inside an instance walks its layers, the hidden one dropped", JSON.stringify((inner.children || []).map((c) => c.name)) === '["Check"]');
   ok("…and so does a layer's props or name changed inside it", Array.isArray((await walk(own(["componentProperties"], "inner"), 1)).children) && Array.isArray((await walk(own(["name"], "inner"), 1)).children));
   ok("…while the instance's own props, name or visibility walk nothing", !("children" in (await walk(own(["componentProperties", "name", "visible"], "self"), 1))));
+  // (2026-12-02: a drawing's mark on an icon it placed, set and cleared, left pluginData among the icon's overridden
+  // fields, and each was walked with its component's glyph where the library's walked nothing)
+  ok("…nor a plugin's data, on the instance or a layer inside it", !("children" in (await walk(own(["name", "pluginData"], "self"), 1))) && !("children" in (await walk(own(["pluginData"], "inner"), 1))));
+  ok("…and a field overridden beside it still walks, pluginData left out of what it records", JSON.stringify((await walk(own(["pluginData", "fills"], "inner"), 1)).overrides) === '["fills"]');
 }
 
 // 2026-11-25: an overridden instance Figma had not built yet handed over no children while skipInvisibleInstanceChildren

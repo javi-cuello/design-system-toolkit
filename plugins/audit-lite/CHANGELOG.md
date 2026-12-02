@@ -3,7 +3,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.21.3] - 2026-12-03
 ### Changed
-- Carries snapshot 0.108.0: a component set records its own stroke, minimum and maximum, as a frame does.
+- Carries snapshot 0.108.0: a component set records its own stroke, minimum and maximum, as a frame does; and a plugin's data on an instance is no override, so an instance carrying only that is not walked inside.
 
 ## [0.21.2] - 2026-12-02
 ### Fixed
