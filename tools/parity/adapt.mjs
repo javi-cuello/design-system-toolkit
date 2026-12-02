@@ -965,6 +965,7 @@ export const SPEC_KEYS = {
   bindings: rule('every rule above prefers the token name here over the literal'),
   absolute: rule('out of the flow: no part of a direction, a gap or an alignment; positioned on both axes'),
   hidden: rule('out of the flow, as absolute'),
+  exposed: why('carried', 'a nested instance Figma exposes to its holder (isExposedInstance, snapshot 0.93.0): the component contract forwards or holds back its overrides by it; nothing of it is drawn to measure'),
   overrides: why('carried', 'names which fields an instance overrode; the overridden values themselves are compared'),
   instanceOfKey: why('identity', 'the published key of the component an instance places'),
   instanceOfId: why('identity', 'the node id of the component an instance places'),
