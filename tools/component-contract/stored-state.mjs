@@ -62,7 +62,8 @@ export function storedGap(spec, contract, { textWidth = () => null } = {}) {
     if (p && field === 'w') {
       const stale = staleTexts(p.node, p.up, textWidth);
       if (p.node.type === 'TEXT' ? stale.length === 1 && close(row.drawn, stale[0].own) && !close(row.library, stale[0].own)
-        : stale.length === 1 && String(p.node.sizing || '').split('/')[0] === 'HUG' && close(row.drawn - row.library, stale[0].own - stale[0].w)) return 'stored-text-measure';
+        : stale.length === 1 && stale[0].up === p.node && p.node.type === 'INSTANCE' && !!p.node.layout && String(p.node.sizing || '').split('/')[0] === 'HUG'
+          && close(row.drawn - row.library, stale[0].own - stale[0].w)) return 'stored-text-measure';
     }
     // (a dash on a layer stroking nothing, drawn without it)
     if (p && field === 'dashed' && row.drawn === null && Array.isArray(p.node.dashed) && !(p.node.strokes || []).length) return 'stored-unstroked-dash';
@@ -83,21 +84,26 @@ export function storedGap(spec, contract, { textWidth = () => null } = {}) {
     return null;
   };
 }
-/* The words, font, size and spacing that decide an auto-width text's measure. */
-const textSig = (t) => JSON.stringify([t.text, t.fontFamily, t.fontStyle, t.fontSize, t.letterSpacing]);
+/* The words, style, font, size, spacing and case that decide an auto-width text's measure; null where the walk does not
+   record them (a text of mixed styles, or a literal one without its font). It records no OpenType feature or variable
+   axis: two texts alike but in those are read alike. */
+const textSig = (t) => (t.textStyle === 'mixed' || (t.textStyle === 'literal' && (t.fontSize == null || t.fontFamily == null)) ? null
+  : JSON.stringify([t.text, t.textStyle, t.fontFamily, t.fontStyle, t.fontSize, t.letterSpacing, t.textCase || 'ORIGINAL']));
 /* (specs) -> (text) -> the one width the library's own layers (outside any instance) store those words at, or null. */
 export function textWidths(specs) {
   const seen = new Map();
-  const walk = (n, inside) => { for (const k of n.children || []) { if (k.type === 'TEXT' && k.textAutoResize === 'WIDTH_AND_HEIGHT' && typeof k.w === 'number' && !inside) { const s = textSig(k); if (!seen.has(s)) seen.set(s, new Set()); seen.get(s).add(Math.round(k.w * 100) / 100); } walk(k, inside || k.type === 'INSTANCE'); } };
-  for (const spec of specs) for (const v of resolve(spec).variants || []) walk(v, false);
-  return (t) => { const w = seen.get(textSig(t)); return w && w.size === 1 ? [...w][0] : null; };
+  const walk = (n, inside) => { for (const k of n.children || []) { const s = k.type === 'TEXT' && k.textAutoResize === 'WIDTH_AND_HEIGHT' && typeof k.w === 'number' && !inside ? textSig(k) : null; if (s) { if (!seen.has(s)) seen.set(s, new Set()); seen.get(s).add(Math.round(k.w * 100) / 100); } walk(k, inside || k.type === 'INSTANCE'); } };
+  // (a stored spec that does not resolve is left out of the index, never the whole library's reading)
+  for (const spec of specs) { let vs = []; try { vs = resolve(spec).variants || []; } catch { continue; } for (const v of vs) walk(v, false); }
+  return (t) => { const s = textSig(t), w = s && seen.get(s); return w && w.size === 1 ? [...w][0] : null; };
 }
 /* The auto-width texts at or under a layer, inside an instance, stored at another width than the library's own: each
    with its stored width and the library's. */
 function staleTexts(node, up, textWidth) {
   const out = [], inInstance = up.some((u) => u.type === 'INSTANCE');
-  const walk = (n, inside) => { if (n.type === 'TEXT') { const own = inside && n.textAutoResize === 'WIDTH_AND_HEIGHT' && typeof n.w === 'number' ? textWidth(n) : null; if (own !== null && !close(own, n.w)) out.push({ w: n.w, own }); } for (const k of n.children || []) walk(k, inside || n.type === 'INSTANCE'); };
-  walk(node, inInstance);
+  // (each with the layer holding it: only a hugging instance holding it directly was probed; an absolute text moves none)
+  const walk = (n, inside, up) => { if (n.type === 'TEXT') { const own = inside && !n.absolute && n.textAutoResize === 'WIDTH_AND_HEIGHT' && typeof n.w === 'number' ? textWidth(n) : null; if (own !== null && !close(own, n.w)) out.push({ w: n.w, own, up }); } for (const k of n.children || []) walk(k, inside || n.type === 'INSTANCE', n); };
+  walk(node, inInstance, up.at(-1));
   return out;
 }
 /* Whether any variant sets this element's layout or that size. */
