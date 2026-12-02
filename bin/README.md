@@ -26,6 +26,7 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 | `bin/audit <project> [fileKey]` | Runs the session's stages of a project's Figma audit from a Claude session, with no API key. |
 | `bin/deploy <project> --public` or `--password` | Publishes a project's built docs site to Cloudflare ([tools/docs-site](../tools/docs-site/README.md)). |
 | `bin/set-key [name] [--again]` | macOS only. The one command that writes the toolkit's keys. |
+| `bin/host-bound` | Not a command: says whether a skill works in one agent host only, from its `**Host:**` line. `install.sh` and the standards check both read it. |
 | `bin/keys.conf.example` | Not a command: the `keys.conf` `bin/set-key` starts from, with the format of a line. |
 
 [REFERENCE.md](REFERENCE.md) says what each command does in full.

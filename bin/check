@@ -353,21 +353,26 @@ else [ $RC -eq 0 ] && { ok; printf '%s\n' "$OUT" | grep -E ' passed' | tail -1 |
 
 # Skills alone, the way someone takes them: bin/get them into a sparse clone and run install.sh under an empty
 # HOME. install.sh stopped there on the standards guard until 2026-10-30. figma-plugin-creator brings standards/
-# and figma-foundations-audit brings part of other skills and both services' folders; checkin, host-bound, brings
-# the two skills it names whole. Only whole skills are linked, checkin into Claude Code's folder alone (bin/host-bound),
-# and no service is touched (launchctl is a stand-in that records any call; launchd is not per HOME).
+# and figma-foundations-audit brings part of other skills and both services' folders: only the two whole skills
+# are linked, into every agent's folder, and no service is touched (launchctl is a stand-in that records any call;
+# launchd is not per HOME). Then checkin alone, host-bound, in a clone without standards/tests: it goes into Claude
+# Code's folder only (bin/host-bound, in bin/, which every sparse clone holds), with what its prose names.
 s_skills_install() {
 step "skills, from bin/get, install"
 SP=$(mktemp -d)
 mkdir -p "$SP/fake" && printf '#!/bin/sh\necho "$@" >> "%s/launchctl.log"\nexit 1\n' "$SP" > "$SP/fake/launchctl" && chmod +x "$SP/fake/launchctl"
-OUT=$( { git clone -q --sparse "file://$REPO" "$SP/t" && cd "$SP/t" && git sparse-checkout set bin && cp "$REPO/bin/get" bin/get \
-  && node bin/get skills/figma-plugin-creator skills/figma-foundations-audit skills/checkin > /dev/null 2>&1 && cp "$REPO/install.sh" install.sh \
-  && HOME="$SP/home" PATH="$SP/fake:$PATH" ./install.sh \
-  && [ "$(ls "$SP/home/.claude/skills" | tr '\n' ' ')" = "checkin figma-context-capture figma-foundations-audit figma-plugin-creator figma-prototype " ] \
-  && [ "$(ls "$SP/home/.agents/skills" | tr '\n' ' ')" = "figma-context-capture figma-foundations-audit figma-plugin-creator figma-prototype " ] \
-  && [ "$(ls "$SP/home/.copilot/skills" | tr '\n' ' ')" = "figma-context-capture figma-foundations-audit figma-plugin-creator figma-prototype " ] \
+sparse() { git clone -q --sparse "file://$REPO" "$SP/$1" && cd "$SP/$1" && git sparse-checkout set bin \
+  && cp "$REPO/bin/get" bin/get && cp "$REPO/bin/host-bound" bin/host-bound && shift \
+  && node bin/get "$@" > /dev/null 2>&1 && cp "$REPO/install.sh" install.sh; }
+held() { ls "$SP/$1/$2/skills" 2>&1 | tr '\n' ' '; }
+TWO="figma-foundations-audit figma-plugin-creator "
+OUT=$( { ( sparse t skills/figma-plugin-creator skills/figma-foundations-audit && HOME="$SP/home" PATH="$SP/fake:$PATH" ./install.sh ) \
+  && [ "$(held home .claude)" = "$TWO" ] && [ "$(held home .agents)" = "$TWO" ] && [ "$(held home .copilot)" = "$TWO" ] \
   && [ ! -e "$SP/launchctl.log" ] && [ ! -e "$SP/home/Library/LaunchAgents" ] \
-  || { echo "FAIL: ~/.claude/skills holds: $(ls "$SP/home/.claude/skills" 2>&1 | tr '\n' ' '); .agents: $(ls "$SP/home/.agents/skills" 2>&1 | tr '\n' ' '); .copilot: $(ls "$SP/home/.copilot/skills" 2>&1 | tr '\n' ' '); launchctl: $(cat "$SP/launchctl.log" 2>&1)"; exit 1; }; } 2>&1)
+  || { echo "FAIL: .claude: $(held home .claude); .agents: $(held home .agents); .copilot: $(held home .copilot); launchctl: $(cat "$SP/launchctl.log" 2>&1)"; exit 1; }
+  ( sparse h skills/checkin && [ ! -d standards/tests ] && HOME="$SP/h-home" PATH="$SP/fake:$PATH" ./install.sh ) \
+  && held h-home .claude | grep -q '^checkin ' && ! held h-home .agents | grep -q checkin && ! held h-home .copilot | grep -q checkin \
+  || { echo "FAIL: checkin alone: .claude: $(held h-home .claude); .agents: $(held h-home .agents); .copilot: $(held h-home .copilot); standards/tests in its clone: $([ -d "$SP/h/standards/tests" ] && echo yes || echo no)"; exit 1; }; } 2>&1)
 RC=$?
 rm -rf "$SP"
 [ $RC -eq 0 ] && ok || bad "$(printf '%s' "$OUT" | tail -6)"
