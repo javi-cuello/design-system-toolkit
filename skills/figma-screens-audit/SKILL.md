@@ -64,13 +64,13 @@ Candidates whose rule starts with `screen-` are about a screen of a product file
 ## Running it
 
 - **Audit lite:** tick **Screens** and run. The check shows only on a file with screens. With nothing selected it walks every screen. A selection walks only the screens it covers: a selected screen, the screen a selected layer sits in, or every screen in a selected section. To audit one page, select everything on it.
-- **A session, with the Figma bridge (figma-console MCP):** print the script and pass it to `figma_execute`. Judge what it returns by *Judging screen rows*. Give the project's exempt pages; add `--selection` to walk only the selected screens.
+- **A session, with the Figma bridge (figma-console MCP):** print the script and pass it to `figma_execute`. Judge what it returns by *Judging screen rows*. Give the project's exempt pages (without `--exempt`, the house's: Cover); add `--selection` to walk only the selected screens.
 
   ```sh
   node skills/figma-screens-audit/scripts/session.mjs --exempt "Cover" [--selection]
   ```
 
-  It runs the probes and `screens.js` unchanged, as Audit lite embeds them. A large file can outrun one call. Then run it on a selection, a page at a time. Neither `bin/audit` nor the dashboard runs this stage: they audit registered libraries, and a product file is not one.
+  It runs the probes and `screens.js` unchanged, as Audit lite embeds them. Pass the script as `code` with a timeout of 20000–30000, as the components scan does. On a timeout, run it again with `--selection`, a page at a time: the script only reads, so a retry is safe. Neither `bin/audit` nor the dashboard runs this stage: they audit registered libraries, and a product file is not one.
 
 ## Limits
 

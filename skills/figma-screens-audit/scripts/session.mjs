@@ -6,7 +6,8 @@
 //
 //   node skills/figma-screens-audit/scripts/session.mjs [--exempt "Cover,Archive"] [--selection]
 //
-//   --exempt     page names the walk leaves out: the project's exemptPages, from its context document
+//   --exempt     page names the walk leaves out: the project's exemptPages, from its context document; without it,
+//                the house default (standards/audit-settings.json), as Audit lite uses with no document
 //   --selection  walk only the screens the current selection covers (a screen, a layer in one, a section); a page
 //                is everything on it selected. Nothing it covers walks every screen.
 //
@@ -20,7 +21,10 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
 
-export function sessionScript({ exempt = [], selection = false } = {}) {
+// the house's exempt pages, the one list Audit lite also falls back to
+export const houseExempt = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'standards/audit-settings.json'), 'utf8'))['audit-defaults'].pages.exemptPages;
+
+export function sessionScript({ exempt = houseExempt(), selection = false } = {}) {
   createRequire(import.meta.url)(path.join(ROOT, 'skills/figma-components-audit/scripts/probes.js'));
   const factory = globalThis.__FCA_PROBES_FACTORY;
   if (typeof factory !== 'function') throw new Error('probes.js did not register its factory');
@@ -38,9 +42,10 @@ export function sessionScript({ exempt = [], selection = false } = {}) {
   ].join('\n');
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const args = process.argv.slice(2);
-  const at = args.indexOf('--exempt');
-  const exempt = at >= 0 ? String(args[at + 1] || '').split(',').map((s) => s.trim()).filter(Boolean) : [];
+  const at = args.indexOf('--exempt'), value = at >= 0 ? args[at + 1] : undefined;
+  if (at >= 0 && (value === undefined || value.startsWith('--'))) { console.error('--exempt needs page names, comma-separated (an empty string for none)'); process.exit(2); }
+  const exempt = at >= 0 ? value.split(',').map((s) => s.trim()).filter(Boolean) : houseExempt();
   process.stdout.write(sessionScript({ exempt, selection: args.includes('--selection') }) + '\n');
 }

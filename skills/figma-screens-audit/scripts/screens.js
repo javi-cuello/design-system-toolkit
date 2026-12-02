@@ -50,7 +50,8 @@ function covered(selection) {
 // named as dropped; a library has no screens, so there nothing is either
 async function selected(selection, exempt) {
   const want = covered(selection);
-  const hidden = (selection || []).filter((n) => n.visible === false && /^(FRAME|INSTANCE|SECTION)$/.test(n.type)).map((n) => n.name);
+  // only a hidden node that would be a screen (or a section of them) at its own level; a hidden layer inside a screen is the screen's
+  const hidden = (selection || []).filter((n) => n.visible === false && n.parent && /^(PAGE|SECTION)$/.test(n.parent.type) && /^(FRAME|INSTANCE|SECTION)$/.test(n.type)).map((n) => n.name);
   if (!want.length && !hidden.length) return { screens: [], dropped: [] };
   if (!(await pages([])).length) return { screens: [], dropped: [] };
   const read = await pages(exempt);

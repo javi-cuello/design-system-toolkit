@@ -102,6 +102,9 @@ ok('selected keeps only the screens the audit walks, naming the rest: an exempt 
 const libPage = link(page('❖ Button', [node('COMPONENT_SET', 'Button'), node('FRAME', 'Doc frame')]), null);
 ok('in a library a selected docs frame scopes nothing and drops nothing, exempt pages given or not', JSON.stringify(await load(fakeFigma([libPage])).selected([libPage.children[1]], ['Cover'])) === '{"screens":[],"dropped":[]}');
 ok('a hidden frame selected is named as dropped, not silently nothing', JSON.stringify((await api2.selected([draft], [])).dropped) === '["Draft"]');
+{ const icon = link(node('INSTANCE', 'Icon', { visible: false }), checkout);
+  const r2 = await api2.selected([icon], []);
+  ok('a hidden layer inside a visible screen keeps the screen and drops nothing', JSON.stringify(r2) === '{"screens":[{"id":"Checkout","name":"Checkout"}],"dropped":[]}', JSON.stringify(r2)); }
 const scoped = await api2.run(['Archive'], ['Sign in']);
 ok('run on a selection walks those screens alone and names them', scoped.screens === 1 && JSON.stringify(scoped.names) === '["Sign in"]', JSON.stringify(scoped));
 ok('run with no selection walks every screen', (await api2.run(['Archive'], [])).screens === 4);

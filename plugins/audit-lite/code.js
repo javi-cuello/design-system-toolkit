@@ -3817,7 +3817,8 @@ function covered(selection) {
 // named as dropped; a library has no screens, so there nothing is either
 async function selected(selection, exempt) {
   const want = covered(selection);
-  const hidden = (selection || []).filter((n) => n.visible === false && /^(FRAME|INSTANCE|SECTION)$/.test(n.type)).map((n) => n.name);
+  // only a hidden node that would be a screen (or a section of them) at its own level; a hidden layer inside a screen is the screen's
+  const hidden = (selection || []).filter((n) => n.visible === false && n.parent && /^(PAGE|SECTION)$/.test(n.parent.type) && /^(FRAME|INSTANCE|SECTION)$/.test(n.type)).map((n) => n.name);
   if (!want.length && !hidden.length) return { screens: [], dropped: [] };
   if (!(await pages([])).length) return { screens: [], dropped: [] };
   const read = await pages(exempt);
@@ -6158,19 +6159,38 @@ if (typeof figma !== 'undefined') {
   /** @type {any} */ let facts = null;
   // the checks the window offers: read once the window asks, and again when the selection changes; a file that cannot
   // be read is said as such, with Run held until a retry reads it
-  const sendStages = async () => {
+  const sendStages = async (/** @type {number|undefined} */ screens) => {
     try { if (!facts) facts = await fileFacts(); }
     catch (e) { figma.ui.postMessage({ type: 'load-failed', why: String((e && /** @type {any} */ (e).message) || e) }); return; }
-    figma.ui.postMessage({ type: 'stages', stages: offered(facts, selectedSets(figma.currentPage.selection).length > 0, (await screensSelected()) > 0), off: await readOff() });
+    const n = screens === undefined ? await screensSelected() : screens;
+    figma.ui.postMessage({ type: 'stages', stages: offered(facts, selectedSets(figma.currentPage.selection).length > 0, n > 0), off: await readOff() });
   };
   // the screens the selection covers that a run would walk, for the window: none when a component is selected or the
   // file has no screens; the stored document's exempt pages apply, as in the run
   /** @type {any} */ let SA = null;
-  const exemptNow = async () => { const saved = await figma.clientStorage.getAsync(contextKey()); try { return settingsFor(saved ? saved.text : null, figma.fileKey || null).tokens.exemptPages || []; } catch (e) { return []; } };
+  // the stored document's exempt pages, read once until the document changes (context-set / context-clear)
+  /** @type {string[]|null} */ let exemptCache = null;
+  const exemptNow = async () => {
+    if (exemptCache) return exemptCache;
+    const saved = await figma.clientStorage.getAsync(contextKey());
+    try { exemptCache = settingsFor(saved ? saved.text : null, figma.fileKey || null).tokens.exemptPages || []; } catch (e) { exemptCache = []; }
+    return exemptCache;
+  };
   const screensSelected = async () => {
     if (!facts || !facts.screens || selectedSets(figma.currentPage.selection).length) return 0;
     SA = SA || screensAudit(FCA_FACTORY());
     return (await SA.selected(figma.currentPage.selection, await exemptNow())).screens.length;
+  };
+  // a selection change: one count for both messages, and only the newest change posts, so a slow older one never lands last
+  let selSeq = 0;
+  const onSelection = async () => {
+    const seq = ++selSeq;
+    try {
+      const screens = await screensSelected();
+      if (seq !== selSeq) return;
+      figma.ui.postMessage({ type: 'selection', selected: selectedSets(figma.currentPage.selection).length, screens });
+      await sendStages(screens);
+    } catch (e) { /* the next change or Run reads it again */ }
   };
   figma.ui.onmessage = async (msg) => {
     try {
@@ -6179,9 +6199,9 @@ if (typeof figma !== 'undefined') {
       if (msg.type === 'hello') {
         const saved = await figma.clientStorage.getAsync(contextKey());
         figma.ui.postMessage({ type: 'init', file: figma.root.name, version: VERSION, context: saved ? saved.name : null, selected: selectedSets(figma.currentPage.selection).length });
-        if (!watching) { watching = true; figma.on('selectionchange', async () => { figma.ui.postMessage({ type: 'selection', selected: selectedSets(figma.currentPage.selection).length, screens: await screensSelected() }); sendStages(); }); }
+        if (!watching) { watching = true; figma.on('selectionchange', onSelection); }
         await sendStages();
-        figma.ui.postMessage({ type: 'selection', selected: selectedSets(figma.currentPage.selection).length, screens: await screensSelected() });
+        await onSelection();
         return;
       }
       // the window's Try again after the file could not be read
@@ -6189,6 +6209,7 @@ if (typeof figma !== 'undefined') {
       // a check switched on or off: kept for the next run, in this file or any other
       if (msg.type === 'stages-set') { await setOff(String(msg.id), !!msg.on); return; }
       // a context document is kept per file, on this machine (README, *Data this plugin stores*)
+      if (msg.type === 'context-set' || msg.type === 'context-clear') exemptCache = null;
       if (msg.type === 'context-set') {
         const key = figma.fileKey || null;
         // a document written for one other file, as a duplicate of a library's is: offered for this file, never refused
