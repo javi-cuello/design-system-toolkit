@@ -413,5 +413,10 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('…and on a hugging width it is compared too (whether a hug follows a bound size is not probed)', geometry(bw('HUG/HUG', 'Container/max'), bw('HUG/HUG', null)).some((r) => /bindings\.w$/.test(r.at)));
   ok('…and a height binding on a fixed height, beside a filling width, still is', geometry(bw('FILL/FIXED', null), bw('FILL/FIXED', null)).length === 0 && geometry({ ...bw('FILL/FIXED', null), variants: bw('FILL/FIXED', null).variants.map((v) => ({ ...v, bindings: { h: 'Size/40' } })) }, bw('FILL/FIXED', null)).some((r) => /bindings\.h$/.test(r.at)));
 }
+{ // a set that fills the frame it is documented in is its size there; a hug is the set's own (a trial redraw, 2026-12-02)
+  const at = (a, b) => geometry({ ...library, set: { w: 480, h: 771.5, sizing: a } }, { ...library, set: { w: 480, h: 771.5, sizing: b } }).filter((r) => /\.set$/.test(r.at)).length;
+  ok('a set filling its documentation frame against a fixed drawn one of its size: no row', at('FILL/HUG', 'FIXED/HUG') === 0);
+  ok('…a hug against a fixed one still is, and a fill of another size too', at('HUG/HUG', 'FIXED/HUG') === 1 && geometry({ ...library, set: { w: 480, h: 40, sizing: 'FILL/HUG' } }, { ...library, set: { w: 400, h: 40, sizing: 'FIXED/HUG' } }).some((r) => /\.set$/.test(r.at)));
+}
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);

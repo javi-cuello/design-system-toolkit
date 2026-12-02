@@ -343,8 +343,12 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
   // (an older snapshot never recorded the set's size: nothing to hold the drawing to)
   // (a set laid out in a mode the drawing does not lay out, a grid, is placed by hand at its size (to-figma placeVariants):
   // its size is held, its layout the drawing never claims to repeat)
-  const held = library.set && !DRAWN_LAYOUTS.includes(library.set.layout) && library.set.layout ? { w: library.set.w, h: library.set.h } : library.set;
-  const got = held !== library.set && drawn.set ? { w: drawn.set.w, h: drawn.set.h } : drawn.set;
+  // (and a set that fills on an axis fills the frame it is documented in, which the drawing does not draw: there it is
+  // its size, held as a number, as FIXED, figma-fact:size-binding-inert-under-fill; a hug is the set's own and compared)
+  const placed = (x) => (x && x.sizing ? { ...x, sizing: String(x.sizing).split('/').map((a) => (a === 'FILL' ? 'FIXED' : a)).join('/') } : x);
+  const grid = library.set && !DRAWN_LAYOUTS.includes(library.set.layout) && library.set.layout;
+  const held = grid ? { w: library.set.w, h: library.set.h } : placed(library.set);
+  const got = grid && drawn.set ? { w: drawn.set.w, h: drawn.set.h } : placed(drawn.set);
   if (held && !same(held, got, tolerance)) row(`${seg(library.name)}.set`, held, got);
   return rows;
 }
