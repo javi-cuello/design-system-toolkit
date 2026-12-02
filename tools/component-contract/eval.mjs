@@ -196,7 +196,7 @@ export const nearest = (by) => { const sum = (gs) => gs.reduce((s, g) => s + g.r
    (What a slot holds in the design is no gap: the markup draws it as the slot's fallback.) The self legs count the
    rows of these apart (`left`), never among the differences, and never dropped. `settings`: the library's, as the sheet
    is written under (which pointer state is focus, so which part is a ring). */
-import { STORED_GAPS, storedGap, STORED_SOURCE } from './stored-state.mjs';
+import { STORED_GAPS, storedGap, STORED_SOURCE, textWidths } from './stored-state.mjs';
 /* What a row moved aside is: left to code, or the library's stored file (Figma's, stored-state.mjs). */
 const leftLabel = (gap) => (gap in STORED_GAPS ? 'the library\'s stored file' : 'left to code');
 export const GAPS = {
@@ -717,7 +717,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: '56c52537b07527fbce142b13bd04b7625c6a0132' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: '2de99fa46f3bf58f4f3c1b959fa8b7a07778c03c' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered, storedGap].map(String), stored: STORED_SOURCE });
@@ -879,7 +879,10 @@ export function measure(where, only = [], now = {}, { legs: asked = null } = {})
     const ids = new Set(all.filter(([, e]) => e && e.kind === 'instance' && !placedOf(library, e)).map(([id]) => id));
     return { open: [...ids].filter((id) => opened.has(id)).length, closed: [...ids].filter((id) => !opened.has(id)).length }; };
   // (the rows only the library's stored file holds, Figma's to give and no drawing's: the library tier, stored-state.mjs)
-  const storedOf = (folder, contract) => storedGap(read(path.join(where.paths.components, folder, 'figma.json')), contract);
+  // (the widths the library's own layers store each text at, read once, the first time a reading has rows to split)
+  let textWidth = null;
+  const widths = (t) => { textWidth ||= textWidths(fs.readdirSync(where.paths.components).map((f) => read(path.join(where.paths.components, f, 'figma.json'))).filter(Boolean)); return textWidth(t); };
+  const storedOf = (folder, contract) => storedGap(read(path.join(where.paths.components, folder, 'figma.json')), contract, { textWidth: widths });
   for (const { folder, contract } of contracts(where)) {
     if (only.length && !only.includes(folder)) continue;
     const code = read(path.join(readings, `${folder}.json`));

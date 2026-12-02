@@ -164,6 +164,13 @@
       "on": "2026-12-02"
     },
     {
+      "id": "instance-text-keeps-stale-measure",
+      "fact": "An auto-width text inside an instance keeps the width it was stored at; once its words are set again, Figma measures it anew, at the width the same words, font, size and spacing take in the component's own layers.",
+      "status": "checked",
+      "source": "probe through the bridge on a scratch library's password field: the bullets' text, inside an instance, reads 72 wide while its main's reads 112; a clone with its words set again reads 112, its hugging instance too; no script kept",
+      "on": "2026-12-02"
+    },
+    {
       "id": "fixed-size-clamped-to-padding",
       "fact": "An auto-layout frame cannot be smaller than its padding on an axis it is fixed on: resized below it, it takes its padding's size there, whatever the other axis is (fixed, fill or hug).",
       "status": "checked",

@@ -1741,7 +1741,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && G(plus(undefined), keyed)('b/icon/more', { library: null, drawn: { kind: 'instance', component: 'Plus' } }) === null); }
 // the library tier's stored state (stored-state.mjs): each predicate excuses only the row Figma gives in place of the
 // library's stored value, and never a near miss
-{ const { storedGap: sg0 } = await import('./stored-state.mjs');
+{ const { storedGap: sg0, textWidths } = await import('./stored-state.mjs');
   const storedGap = (...a) => { const f = sg0(...a); return (at, row) => { const r = f(at, row); if (r) seenGaps.add(r); return r; }; };
   const empty = { name: 'Label', type: 'FRAME', w: 40, h: 8, layout: 'HORIZONTAL', pad: [10, 10, 10, 10], sizing: 'FIXED/FIXED', children: [] };
   const spec = (kids, top = {}) => ({ name: 'C', props: {}, variants: [{ name: 'State=A', type: 'COMPONENT', layout: 'VERTICAL', sizing: 'FIXED/HUG', w: 320, h: 1, ...top, children: kids }] });
@@ -1783,6 +1783,17 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && bar([{ ...av, absolute: true }])('State=A/Trail/Avatar.x', { library: 8, drawn: 0 }) === null && bar([{ ...av, x: 0 }])('State=A/Trail/Avatar.x', { library: 0, drawn: 8 }) === null
     && storedGap(spec([{ name: 'Trail', type: 'FRAME', w: 48, h: 48, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], align: 'MIN/CENTER', children: [av] }]), { anatomy: {} })('State=A/Trail/Avatar.x', { library: 8, drawn: 0 }) === null
     && storedGap(spec([{ name: 'Trail', type: 'FRAME', w: 48, h: 48, layout: 'HORIZONTAL', wrap: true, pad: [0, 0, 0, 0], align: 'SPACE_BETWEEN/CENTER', children: [av] }]), { anatomy: {} })('State=A/Trail/Avatar.x', { library: 8, drawn: 0 }) === null);
+  { const words = { type: 'TEXT', textAutoResize: 'WIDTH_AND_HEIGHT', text: '● ●', fontFamily: 'F', fontStyle: 'R', fontSize: 6, letterSpacing: '0.16' };
+    const tw = textWidths([{ name: 'Base', variants: [{ name: 'Base', type: 'COMPONENT', children: [{ ...words, name: 'Hidden', w: 112 }] }] }]);
+    const inst = (kids, sizing = 'HUG/FIXED') => storedGap(spec([{ name: 'Base', type: 'INSTANCE', w: 72, sizing, children: kids }]), { anatomy: {} }, { textWidth: tw });
+    const g = inst([{ ...words, name: 'Hidden', w: 72 }]);
+    ok('stored-text-measure: an instance\'s auto-width text stored at another width than the library\'s own, drawn at the own, is the library\'s, and its hugging frame by the same change; elsewhere ours',
+      g('State=A/Base/Hidden.w', { library: 72, drawn: 112 }) === 'stored-text-measure' && g('State=A/Base.w', { library: 72, drawn: 112 }) === 'stored-text-measure'
+      && g('State=A/Base/Hidden.w', { library: 72, drawn: 100 }) === null && g('State=A/Base.w', { library: 72, drawn: 120 }) === null
+      && inst([{ ...words, name: 'Hidden', w: 72 }], 'FIXED/FIXED')('State=A/Base.w', { library: 72, drawn: 112 }) === null
+      && inst([{ ...words, name: 'Hidden', w: 72, textAutoResize: 'HEIGHT' }])('State=A/Base/Hidden.w', { library: 72, drawn: 112 }) === null
+      && inst([{ ...words, text: 'other', name: 'Hidden', w: 72 }])('State=A/Base/Hidden.w', { library: 72, drawn: 112 }) === null
+      && storedGap(spec([{ ...words, name: 'Hidden', w: 72 }]), { anatomy: {} }, { textWidth: tw })('State=A/Hidden.w', { library: 72, drawn: 112 }) === null); }
   ok('a reading with no stored spec excuses nothing', storedGap(null, c)('label.height', { library: 8, drawn: 20 }) === null);
 }
 ok('every gap id is met by a fixture', Object.keys(GAPS).every((g) => seenGaps.has(g)), [...Object.keys(GAPS)].filter((g) => !seenGaps.has(g)));

@@ -12,6 +12,7 @@ export const STORED_GAPS = {
   'stored-line-room': 'room of at most a 1 px stroke that a hugging frame including strokes in layout keeps for its unturned centre-stroked lines, which no frame drawn through the plugin API gives (figma-fact:line-stroke-room-not-drawable): the library\'s stored layout',
   'stored-unstroked-dash': 'a dash pattern stored on a layer with no stroke: it draws nothing, so the contract, which says what a layer draws, holds none and the drawing sets none (the user\'s ruling, 2026-11-26: what Figma allows and no code can express is counted apart)',
   'stored-lone-centred': 'a lone child a frame spacing its children between stores centred, which Figma now places at the start of any frame drawn (figma-fact:space-between-lone-child-stored-centred): the library\'s stored layout',
+  'stored-text-measure': 'an auto-width text an instance stores at a width its words no longer take, which Figma measures anew, as the component\'s own layers store the same words, once a drawing sets them (figma-fact:instance-text-keeps-stale-measure): the library\'s stored measure',
   'stored-slot-link': 'a text inside a slot linked to a text property, which Figma refuses on a slot\'s sublayer and drops on a move into one (figma-fact:slot-sublayer-refuses-links, figma-fact:slot-property-on-frame-drops-links), so the drawing holds the property\'s default words',
 };
 
@@ -33,7 +34,7 @@ function placesOf(spec) {
 const elementsOf = (contract) => Object.assign({}, ...[contract.anatomy || {}, ...((contract.variants || []).map((v) => v.add || {}))]);
 
 /* (at, row) -> the stored gap that excuses it, or null. */
-export function storedGap(spec, contract) {
+export function storedGap(spec, contract, { textWidth = () => null } = {}) {
   if (!spec || !contract) return () => null;
   const places = placesOf(spec), els = elementsOf(contract);
   const padSum = (pad, ix) => (Array.isArray(pad) && ix.every((i) => typeof pad[i] === 'number') ? pad[ix[0]] + pad[ix[1]] : null);
@@ -56,6 +57,13 @@ export function storedGap(spec, contract) {
         if ([lead, trail, size, own].every((v) => typeof v === 'number') && close(row.library, lead + (size - lead - trail - own) / 2) && close(row.drawn, lead) && !close(row.library, row.drawn)) return 'stored-lone-centred';
       }
     }
+    // (an auto-width text an instance stores stale, drawn at the width its words take in the library's own layers; and a
+    // frame hugging its width around one such text, moved by exactly that text's change)
+    if (p && field === 'w') {
+      const stale = staleTexts(p.node, p.up, textWidth);
+      if (p.node.type === 'TEXT' ? stale.length === 1 && close(row.drawn, stale[0].own) && !close(row.library, stale[0].own)
+        : stale.length === 1 && String(p.node.sizing || '').split('/')[0] === 'HUG' && close(row.drawn - row.library, stale[0].own - stale[0].w)) return 'stored-text-measure';
+    }
     // (a dash on a layer stroking nothing, drawn without it)
     if (p && field === 'dashed' && row.drawn === null && Array.isArray(p.node.dashed) && !(p.node.strokes || []).length) return 'stored-unstroked-dash';
     if (p && field === 'y' && p.node.type === 'LINE' && p.node.strokeAlign === 'CENTER') {
@@ -75,6 +83,23 @@ export function storedGap(spec, contract) {
     return null;
   };
 }
+/* The words, font, size and spacing that decide an auto-width text's measure. */
+const textSig = (t) => JSON.stringify([t.text, t.fontFamily, t.fontStyle, t.fontSize, t.letterSpacing]);
+/* (specs) -> (text) -> the one width the library's own layers (outside any instance) store those words at, or null. */
+export function textWidths(specs) {
+  const seen = new Map();
+  const walk = (n, inside) => { for (const k of n.children || []) { if (k.type === 'TEXT' && k.textAutoResize === 'WIDTH_AND_HEIGHT' && typeof k.w === 'number' && !inside) { const s = textSig(k); if (!seen.has(s)) seen.set(s, new Set()); seen.get(s).add(Math.round(k.w * 100) / 100); } walk(k, inside || k.type === 'INSTANCE'); } };
+  for (const spec of specs) for (const v of resolve(spec).variants || []) walk(v, false);
+  return (t) => { const w = seen.get(textSig(t)); return w && w.size === 1 ? [...w][0] : null; };
+}
+/* The auto-width texts at or under a layer, inside an instance, stored at another width than the library's own: each
+   with its stored width and the library's. */
+function staleTexts(node, up, textWidth) {
+  const out = [], inInstance = up.some((u) => u.type === 'INSTANCE');
+  const walk = (n, inside) => { if (n.type === 'TEXT') { const own = inside && n.textAutoResize === 'WIDTH_AND_HEIGHT' && typeof n.w === 'number' ? textWidth(n) : null; if (own !== null && !close(own, n.w)) out.push({ w: n.w, own }); } for (const k of n.children || []) walk(k, inside || n.type === 'INSTANCE'); };
+  walk(node, inInstance);
+  return out;
+}
 /* Whether any variant sets this element's layout or that size. */
 const setsOf = (contract, id, field) => (contract.variants || []).some((v) => Object.keys(v.set || {}).some((k) => k === `${id}.${field}` || k === `${id}.layout` || k.startsWith(`${id}.layout.`)));
 const inSlot = (els, id) => { for (let up = (els[id] || {}).parent; up; up = (els[up] || {}).parent) if ((els[up] || {}).kind === 'slot') return true; return false; };
@@ -85,4 +110,4 @@ const lineRoom = (n) => !!n.layout && String(n.sizing || '').split('/')[1] === '
 // (the walk records no stroke weight it does not bind: the room is held to Figma's default 1 px, never more)
 const ROOM = 1.01;
 /* Every predicate's own text, for the measure's definition hash (eval.mjs definitionSource). */
-export const STORED_SOURCE = [storedGap, lineRoom, inSlot, placesOf, elementsOf, close, setsOf].map(String).concat(String(ROOM), JSON.stringify(AXIS));
+export const STORED_SOURCE = [storedGap, lineRoom, inSlot, placesOf, elementsOf, close, setsOf, textSig, textWidths, staleTexts].map(String).concat(String(ROOM), JSON.stringify(AXIS));
