@@ -144,8 +144,12 @@ test('plan gate: an inline script in a repo is held while the work so far is ful
   assert.match(String(planGate(s.id, s.file, REPOS, bash("node -e \"require('fs').writeFileSync('e.mjs','x')\""), TOOLKIT)), /full-size/, 'a -e script');
   for (const cmd of ["python3 <<'EOF'\nopen('e.mjs','w')\nEOF", 'node <<EOF\nx\nEOF', "cat <<EOF | python3\nopen('e','w')\nEOF", "perl -i -pe 's/a/b/' x.mjs", "cd x && python3 -c'open(1)'"])
     assert.match(String(planGate(s.id, s.file, REPOS, bash(cmd), TOOLKIT)), /full-size/, cmd);
-  for (const cmd of ['node-gyp rebuild -c x', 'grep -rn node -e foo .', 'node --test t.mjs', 'python3 -m http.server'])
+  for (const cmd of ['node-gyp rebuild -c x', 'grep -rn node -e foo .', 'node --test t.mjs', 'python3 -m http.server',
+    'python3 x.py -c cfg', 'node server.js -p 3000', 'node build.mjs -force', 'python3 tools/gen.py <<EOF\ndata\nEOF', 'node t.mjs <<<"hi"',
+    'cat a <<EOF | sort | node t.mjs\nx\nEOF', 'echo "x; python3 <<EOF"', "cat > plan.md <<EOF\n## Measure\npython3 - <<PY\nEOF", "git commit -F - <<EOF\nnode <<X\nEOF"])
     assert.equal(inlineScript(cmd), false, cmd);
+  for (const cmd of ['python3 -Ic x', 'python3.12 -c x', 'env python3 -c x', 'VAR=1 python3 -c "x"', 'python3 << EOF\nx\nEOF', 'python3 <<EOF > out\nx\nEOF'])
+    assert.equal(inlineScript(cmd), true, cmd);
   assert.equal(planGate(s.id, s.file, REPOS, bash('git status'), TOOLKIT), null, 'a call that writes nothing passes');
   assert.equal(planGate(s.id, s.file, REPOS, bash('python3 - <<EOF\nprint(1)\nEOF'), os.tmpdir()), null, 'a script outside every repo passes');
   s.clean();

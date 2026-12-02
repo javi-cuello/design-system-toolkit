@@ -42,12 +42,18 @@ export const LINES = 100;
 export const WIDE = /^(standards|tools\/shared)\//;
 export const WIDE_LINES = 10;
 // A shell call running code it is handed: an interpreter, in a command's place, fed a heredoc, stdin (-) or code in a
-// flag (-c, -e, -p, perl's and ruby's -pe / -i -pe, --eval). The heredoc forms are read in the raw command (bareShell
-// drops a heredoc whole): the interpreter's own line opening one, or a heredoc piped into it.
-const INTERP = String.raw`(?:^|[;&|(]|&&|\|\|)\s*(?:[A-Za-z_]\w*=\S*\s+)*(?:[^\s;&|()]*\/)?(?:python3?|node|ruby|perl|deno|bun)(?=\s)`;
-export const INLINE_SCRIPT = new RegExp(INTERP + String.raw`[^\n;&|]*?\s(?:-[a-z]*[cep]|--eval|-)(?=[\s'"]|$)`, 'm');
-const HEREDOC_SCRIPT = new RegExp(INTERP + String.raw`[^\n;&|]*<<|<<[^\n]*\|\s*(?:[^\s;&|()]*\/)?(?:python3?|node|ruby|perl|deno|bun)(?=\s|$)`, 'm');
-export const inlineScript = (cmd) => INLINE_SCRIPT.test(bareShell(cmd || '')) || HEREDOC_SCRIPT.test(String(cmd || ''));
+// flag (-c, -e, -p, perl's and ruby's -pe / -i -pe, --eval), with only flags before it: a script file's own arguments
+// (`x.py -c cfg`, `server.js -p 3000`) and a heredoc of data fed to a script file are not inline code. The heredoc
+// forms are read in the command's own lines, its heredoc bodies and quoted text left out (bareShell drops a heredoc
+// whole, its opening `<<` with it): the interpreter's own line opening one, or a heredoc piped straight into it.
+const INTERP_NAME = String.raw`(?:[^\s;&|()]*\/)?(?:python3?(?:\.\d+)?|node|ruby|perl|deno|bun)`;
+const INTERP = String.raw`(?:^|[;&|(]|&&|\|\|)\s*(?:[A-Za-z_]\w*=\S*\s+)*(?:(?:env|sudo|time|exec|xargs)\s+)*` + INTERP_NAME + String.raw`(?=\s|$)`;
+const FLAGS = String.raw`(?:\s+-[^\s<]*)*?`;
+export const INLINE_SCRIPT = new RegExp(INTERP + FLAGS + String.raw`\s+(?:-[A-Za-z]*[cep]|--eval|-)(?=[\s'"]|$)`, 'm');
+const HEREDOC_SCRIPT = new RegExp(INTERP + FLAGS + String.raw`\s*<<(?!<)|<<(?!<)[^\n|]*\|\s*` + INTERP_NAME + FLAGS + String.raw`\s*(?:$|[;&|>])`, 'm');
+// the command's own lines: each heredoc body dropped, its opening line kept, quoted text emptied
+const ownLines = (cmd) => String(cmd || '').replace(/(<<-?\s*['"]?(\w+)['"]?[^\n]*)\n[\s\S]*?\n\2\b/g, '$1').replace(/'[^'\n]*'|"[^"\n]*"/g, "''");
+export const inlineScript = (cmd) => INLINE_SCRIPT.test(bareShell(cmd || '')) || HEREDOC_SCRIPT.test(ownLines(cmd));
 // Bookkeeping that a change of any size carries; counting it made every
 // skill edit "full" (version, changelog, cases).
 // A worktree under a repo (.claude/worktrees/<name>) is a repo of its own: its tree, branch, size, check and
