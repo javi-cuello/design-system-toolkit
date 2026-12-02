@@ -276,8 +276,6 @@ export function valueIds(list) {
 export const kebab = (s) => slug(s);
 export const sentence = (k) => { const w = String(k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([a-zA-Z])(\d)/g, '$1 $2').toLowerCase(); return w ? w[0].toUpperCase() + w.slice(1) : w; };
 
-/* A part's name as its id says it: content/showIconIcon is "Show icon icon", a repeat's number dropped. A part whose
-   Figma name this cannot say (a repeat, a name a boolean's link was folded into) carries its own `name`. */
 /* The booleans of a contract by what Figma makes of them: one that styles beyond adding, removing and ordering is an
    axis (`styles`), one that takes the whole component away is not drawn (`whole`, the values that do: `gone`), and the
    rest are properties, those off by default (`off`) naming the layers they show for the prop (layerName's ownLayerId).
@@ -301,12 +299,14 @@ export const ownLayerId = (id, e, off = null) => {
   // at a word's edge only (showIconIcon, not showMore under Show)
   return last.startsWith(pre) && /^[A-Z]/.test(last.slice(pre.length)) ? [...segs.slice(0, -1), last[pre.length].toLowerCase() + last.slice(pre.length + 1)].join('/') : id;
 };
-// a slot bound to a slot prop is named for that prop in Figma
+// a slot's layer is named as its prop is in Figma: Figma names the slot property after it
 export const slotLayerName = (e, props) => { const ref = e.kind === 'slot' && typeof e.content === 'string' && /^\{(.+)\}$/.exec(e.content); return ref ? (props[ref[1]] || {}).figma ?? null : null; };
 /* A layer's name as Figma draws it: a bound slot's prop, else its own name, else the one its id says (for the boolean
    that shows it where it is off by default). Missing or null falls through (a set to null unsets it, setValue); an empty
    name is a name. The one reading for to-figma's drawing and to-markup's paths. */
 export const layerName = (id, e, props, off) => slotLayerName(e || {}, props || {}) ?? (e || {}).name ?? partName(ownLayerId(id, e || {}, off));
+/* A part's name as its id says it: content/showIconIcon is "Show icon icon", a repeat's number dropped. A part whose
+   Figma name this cannot say (a repeat, a name a boolean's link was folded into) carries its own `name`. */
 export const partName = (id) => String(id).split('/').pop().replace(/_\d+$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
 /* A value as a library drawn from the contract writes it (figma-standard rule 18: neutral → Neutral, a boolean

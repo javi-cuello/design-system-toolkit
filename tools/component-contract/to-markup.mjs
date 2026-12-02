@@ -1526,10 +1526,11 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     const parents = new Set([e.parent]), names = new Set([namedAs(id, e), baseOf(id, drawnIn(id))]);
     for (const v of c.variants || []) {
       const a = (v.add || {})[id], set = v.set || {}, x = { v };
-      if (a) { x.parent = a.parent; x.name = namedAs(id, a); }
+      // (an add of a part the base does not draw makes it exist: blamed with the rest that bring it in)
+      if (a) { x.parent = a.parent; x.name = namedAs(id, a); x.added = !(c.anatomy || {})[id]; }
       // (a set value as applyTo takes it, layers.mjs setValue: null unsets the field)
-      if (`${id}.parent` in set) x.parent = setValue(set[`${id}.parent`]);
-      if (`${id}.name` in set) x.name = namedAs(id, { ...e, ...(a || {}), name: setValue(set[`${id}.name`]) });
+      if (`${id}.parent` in set) { x.parent = setValue(set[`${id}.parent`]); x.set = true; }
+      if (`${id}.name` in set) { x.name = namedAs(id, { ...e, ...(a || {}), name: setValue(set[`${id}.name`]) }); x.set = true; }
       if ('parent' in x) parents.add(x.parent);
       if ('name' in x) names.add(x.name);
       if ('parent' in x || 'name' in x) edits.push(x);
@@ -1545,14 +1546,15 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     // together or not, is enough; left one path, refused, the part and the props that could put it there said. A group
     // of one, or one Figma numbers itself (item, item_2), keeps its paths, its cause said where a part could join it)
     const own = group.length < 2 || new Set(group.map(stem)).size === 1;
-    // (the props said: for a namesake, those of the variants that take it away; for a part from outside, those of the
-    // variants whose edits could bring it in, into the box or under their name)
+    // (the props said: for a namesake, those of the variants that take it away; for a part from outside, those whose
+    // edits bring it in, into the box or under their name, and the adds that make it exist only where a move or a rename
+    // brings it in: one added straight among them is that add's alone)
     const propsOf = (xs) => new Set(xs.flatMap((y) => Object.keys(y.v.when || {})));
     const loose = [...could].map(([id, x]) => {
       const inside = group.includes(id);
       if (inside && own) return null;
       if (inside) { const out = x.edits.filter((y) => ('parent' in y && y.parent !== box) || ('name' in y && y.name !== name)); return out.length || [...x.parents].some((y) => y !== box) || [...x.names].some((y) => y !== name) ? { id, inside, by: propsOf(out) } : null; }
-      return x.parents.has(box) && x.names.has(name) ? { id, inside, by: propsOf(x.edits.filter((y) => y.parent === box || y.name === name)) } : null;
+      return x.parents.has(box) && x.names.has(name) ? { id, inside, by: propsOf(((ins) => (ins.some((y) => y.set) ? x.edits.filter((y) => ins.includes(y) || y.added) : ins))(x.edits.filter((y) => y.parent === box || y.name === name))) } : null;
     }).filter(Boolean);
     if (loose.length) unnumbered.push({ id: group[0], why: loose.map(({ id, inside, by }) => `${inside ? `a namesake (${id}) can leave them` : `a part from outside (${id}) can be drawn among them`}${by.size ? ` by ${[...by].map(said).join(', ')}` : ''}`).join('; ') });
     if (own || loose.length) continue;

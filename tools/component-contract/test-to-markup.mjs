@@ -1005,8 +1005,14 @@ ok('one whose component the library does not hold is that component\'s, not read
   // a chain of three: one adds a Spacer elsewhere, one moves it into the box, one renames it
   const chain = outside((c) => { axis(c, 'a', 'A'); axis(c, 'b', 'B'); axis(c, 'cc', 'C');
     c.variants.push({ when: { a: true }, add: { 'spacer': { kind: 'container', parent: 'root', name: 'Spacer', order: 1 } } }, { when: { b: true }, set: { 'spacer.parent': 'buttons', 'spacer.order': 2 } }, { when: { cc: true }, set: { 'spacer.name': 'Button' } }); });
+  // (2026-12-02, round-11 review) a part added elsewhere by one prop and straight among them by another: the second's
+  // alone, the first bringing it nowhere near them
+  const direct = outside((c) => { axis(c, 'a', 'A'); axis(c, 'd', 'D');
+    c.variants.push({ when: { a: true }, add: { 'spacer': { kind: 'container', parent: 'root', name: 'Spacer', order: 1 } } }, { when: { d: true }, add: { 'spacer': { kind: 'container', parent: 'buttons', name: 'Button', order: 2 } } }); });
+  ok('…a part one prop adds straight among them is that prop\'s alone, never the one that adds it elsewhere',
+    !(`${B}#2` in direct.m.layers) && /\(spacer\) can be drawn among them by D$/.test((direct.m.unnumbered || {})[B] || ''), JSON.stringify([direct.m.layers, direct.m.unnumbered]));
   ok('…a chain of three that puts it there: left one path, the part and every prop said',
-    !(`${B}#2` in chain.m.layers) && /\(spacer\) can be drawn among them by B, C/.test((chain.m.unnumbered || {})[B] || '') && /by B, C$/.test(chain.why || ''), chain.why || JSON.stringify([chain.m.layers, chain.m.unnumbered]));
+    !(`${B}#2` in chain.m.layers) && /\(spacer\) can be drawn among them by A, B, C/.test((chain.m.unnumbered || {})[B] || '') && /by A, B, C$/.test(chain.why || ''), chain.why || JSON.stringify([chain.m.layers, chain.m.unnumbered]));
   // and a box with another part beside them no variant renames or moves in: numbered as before
   const beside = outside((c) => { axis(c, 'sp', 'Sp'); c.variants.push({ when: { sp: true }, add: { 'buttons/spacer': { kind: 'container', parent: 'buttons', name: 'Spacer', order: 2 } } }); });
   // (round 6's store-side refusal, beside it: ids that hold the part from outside at the path too, as a store whose

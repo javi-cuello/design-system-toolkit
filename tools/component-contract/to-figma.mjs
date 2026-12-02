@@ -52,8 +52,6 @@ const req = createRequire(import.meta.url);
 const { nameOf } = req('../snapshot/graph.cjs');
 const { expand } = req('./derive.cjs');
 
-// a slot's layer is named as its prop is in Figma: Figma names the slot property after it
-
 /* A drawing from code held to the library's own component: each combination the library draws (its enums and booleans,
    every one: 1,440 take 0.1 s; a caller's `limit` cuts them, and the cut is said), expanded from both contracts and compared field by field, so how a contract is worded (its default,
    its order of values) does not count and what a variant draws does; then the props' names and kinds and the
