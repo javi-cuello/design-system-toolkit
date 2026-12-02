@@ -2997,7 +2997,7 @@ export const PATCH_BEFORE = (target) => `await figma.loadAllPagesAsync();
 // what the drawing made, less what was moved into the library's set: removing that would empty the set, and Figma
 // would remove it
 export const PATCH_FAILED = "for (const id of __made) { const n = await figma.getNodeByIdAsync(id); let up = n; while (up && up !== __target) up = up.parent; if (n && !n.removed && !up) n.remove(); } __release(); if (__patching) throw new Error('the library set was changed partway, then this failed (' + (e && e.message || e) + '): restore the version named Before the contract editor updated ' + __target.name + ' from the version history');";
-export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patching) => {
+export const PATCH_AFTER = `{ const smoothingEffect = ${req('../snapshot/spec.cjs').smoothingEffect}; __res = await (${(async (res, target, token, patching) => {
   const fresh = await figma.getNodeByIdAsync(res.set);
   // a run a newer one took over from, or a set that would change kind, changes nothing in the library
   if (figma.root.getPluginData('to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while this one was stalled; nothing was changed' }; }
@@ -3077,6 +3077,9 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
     }
     for (const f of FIELDS) {
       if (!(f in from) || !(f in to) || from[f] === figma.mixed || same(from[f], to[f])) continue;
+      // (a smoothing that draws alike is kept as the library stores it: Figma cuts it to the side's room, so a drawing's
+      // 0 on a pill and the library's 0.6 are one corner, figma-fact:smoothing-capped-by-side)
+      if (f === 'cornerSmoothing' && same(smoothingEffect(from.cornerSmoothing, from.cornerRadius, from.width, from.height), smoothingEffect(to.cornerSmoothing, to.cornerRadius, from.width, from.height))) continue;  // (the library's at the drawing's size, which it takes below)
       try { to[f] = from[f]; n++; } catch (e) { missing.push(`${to.name} ${f} (${e.message})`); }
     }
     // the size on an axis that is fixed (one that hugs or fills is its contents' or its parent's), then how each

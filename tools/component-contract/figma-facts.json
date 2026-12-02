@@ -108,6 +108,14 @@
       "settles": "try to bind a boolean property to a component's own visible through the bridge"
     },
     {
+      "id": "smoothing-capped-by-side",
+      "fact": "A smoothed corner reaches r·(1 + s) along each side and is cut at half the shorter side: the smoothing drawn is min(s, (min(w,h)/2)/r − 1), and a corner at half the side or more (a pill) is a plain circular arc.",
+      "status": "checked",
+      "source": "probe through the bridge, 2026-12-02, no script kept: an 80×32 rectangle at smoothing 0.6 exported as SVG; radius 8 smooths to 12.8 from the corner, radius 12 is cut at 16, radius 16 is the circle's arc (control points 7.16344 from the ends)",
+      "on": "2026-12-02",
+      "settles": "per-corner radii, each corner with its own radius: export one through the bridge"
+    },
+    {
       "id": "smoothing-not-superellipse",
       "fact": "Figma's corner smoothing is not a superellipse, so CSS can only approximate it.",
       "status": "believed",

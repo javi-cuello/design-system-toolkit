@@ -22,7 +22,7 @@
 
 const { nameOf } = require('../snapshot/graph.cjs');
 const MODES = require('../tokens/modes.cjs');
-const { resolve, layerPaths, boxOnly, strokeEffect, drawsStroke } = require('../snapshot/spec.cjs');
+const { resolve, layerPaths, boxOnly, smoothingEffect, strokeEffect, drawsStroke } = require('../snapshot/spec.cjs');
 
 const SHAPE = 1;
 const j = (x) => JSON.stringify(x);
@@ -183,7 +183,8 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   if (n.collections) e.collections = { ...n.collections };
   if (n.blendMode) e.blend = n.blendMode.toLowerCase();
   if (n.mask) e.mask = true;
-  if (n.smoothing) e.smoothing = n.smoothing;
+  // (as Figma draws it: none on a pill, figma-fact:smoothing-capped-by-side)
+  { const s = smoothingEffect(n.smoothing, n.radius, n.w, n.h); if (s) e.smoothing = s; }
   if (n.clips) e.overflow = 'hidden';
   // a shape the library drew as one rather than a box: an ellipse (a badge's dot), a rectangle (a focus ring), a line
   // (a divider: Figma's line, no height, turned to stand up; the walk records no path for it)
@@ -956,6 +957,8 @@ function cleared(anatomy, mains) {
     if (paintOf(root.background) && e.background === undefined) e.background = CLEARED;
     // (and corners: the walk records a radius wherever it is not 0, so none where its root has one is 0, squared off)
     if (cornered(root.radius) && e.radius === undefined) e.radius = 0;
+    // (not smoothing: an instance resized so its corners have less room than its component's draws less, which code,
+    // drawing the component's sheet, does not follow; a stated limit, figma-fact:smoothing-capped-by-side)
     // (and a shadow: the walk records an instance's effect wherever it has one, so none where its root has one cleared it)
     if (((typeof root.shadow === 'string' && root.shadow !== CLEARED) || (root.shadow && Array.isArray(root.shadow.layers))) && e.shadow === undefined) e.shadow = CLEARED;
     // (and clipping: the walk records a clip wherever a frame has one, so none where its root clips stopped it, said

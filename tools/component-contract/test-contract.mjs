@@ -1780,4 +1780,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     { name: 'Carat', type: 'VECTOR', w: 15, h: 9, x: 0, y: 0, radius: 'mixed', vertexRadii: [[7.5, 0, 2]], paths: [{ windingRule: 'NONZERO', data: 'M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z' }], fills: ['C/x'] }] }] }).anatomy;
   ok('a vector\'s per-vertex radii are carried beside its paths', JSON.stringify(d.carat.vertexRadii) === '[[7.5,0,2]]' && d.carat.radius === 'mixed', JSON.stringify(d.carat));
 }
+// corner smoothing as Figma draws it (figma-fact:smoothing-capped-by-side): cut to the room the shorter side leaves, none on a pill
+{
+  const at = (r, w = 80, h = 32) => derive({ name: 'Pill', props: {}, variants: [{ name: 'Pill', type: 'COMPONENT', w, h, radius: r, smoothing: 0.6, children: [] }] }).anatomy.root.smoothing;
+  ok('a corner\'s smoothing is what Figma draws: whole where the side has room, cut where it has less, none on a pill, by the shorter side; four alike as one, corners of several radii kept as stored', at(8) === 0.6 && at(12) === 0.33 && at(16) === undefined && at(999, 114, 44) === undefined && at(12, 32, 80) === 0.33 && at([12, 12, 12, 12]) === 0.33 && at([12, 8, 12, 8]) === 0.6, JSON.stringify([at(8), at(12), at(16), at(999, 114, 44)]));
+}
 console.log(`${n}/${n} passed`);

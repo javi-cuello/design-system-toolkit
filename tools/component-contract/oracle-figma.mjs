@@ -53,7 +53,7 @@ import { CLEARED, UNCLIPPED, UNBLENDED, faceWeight } from './rules.mjs';
 
 const require = createRequire(import.meta.url);
 const { pause } = require('../shared/figma-rest.cjs');
-const { resolve: resolveSpec, layerPaths, versionLess } = require('../snapshot/spec.cjs');
+const { resolve: resolveSpec, layerPaths, versionLess, smoothingEffect } = require('../snapshot/spec.cjs');
 const { variantValues: valuesOf } = require('../shared/names.js');
 
 /* ---------------------------------------------------------------- the mapping */
@@ -655,7 +655,7 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
   const rb = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'];
   const radius = radii ? radii.map((x, i) => (bv[rb[i]] ? BOUND : x)) : n.cornerRadius ? [0, 1, 2, 3].map((i) => (bv[rb[i]] ? BOUND : n.cornerRadius)) : rb.some((k) => bv[k]) ? rb.map((k) => (bv[k] ? BOUND : 0)) : undefined;
   if (radius && radius.some((x) => x !== 0)) e.radius = radius;
-  if (n.cornerSmoothing) e.smoothing = r2(n.cornerSmoothing);
+  { const bb = n.size ? {} : n.rotation ? {} : n.absoluteBoundingBox || {}, s = smoothingEffect(n.cornerSmoothing, radii || n.cornerRadius, n.size ? n.size.x : bb.width, n.size ? n.size.y : bb.height); if (s) e.smoothing = r2(s); }
   if (bv.opacity) e.opacity = BOUND; else if (typeof n.opacity === 'number' && n.opacity !== 1) e.opacity = r2(n.opacity);
   if (bv.visible) e.visible = BOUND;
   if (n.clipsContent) e.overflow = 'hidden';

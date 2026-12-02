@@ -205,6 +205,18 @@ const oldestRelease = (tokens) => {
   return all.filter(Boolean).reduce((a, b) => (versionLess(b, a) ? b : a), all.filter(Boolean)[0] || null);
 };
 
+/* The corner smoothing Figma draws (figma-fact:smoothing-capped-by-side): a smoothed corner reaches r·(1 + s) along
+   each side, cut where it would pass half the shorter side, so the smoothing drawn is min(s, (min(w,h)/2)/r − 1) and a
+   corner at half the side or more (a pill) is a plain arc. Kept as stored where the radius is not one number or the
+   size is not known (per-corner radii are not probed); undefined where none is drawn. */
+function smoothingEffect(s, radius, w, h) {
+  if (!(s > 0)) return undefined;
+  if (Array.isArray(radius) && radius.length && radius.every((x) => x === radius[0])) radius = radius[0];
+  if (!(typeof radius === 'number' && radius > 0 && typeof w === 'number' && typeof h === 'number')) return s;
+  const e = Math.min(s, Math.min(w, h) / 2 / radius - 1);
+  return e > 0.005 ? +e.toFixed(2) : undefined;
+}
+
 /* What a walked layer's stroke draws, by Figma's mechanics (figma-fact:stroke-draws-where-painted,
    figma-fact:stroke-room-own-inside-only): a stroke draws where a visible paint and a side's weight both are (the walk
    keeps visible paints only); it takes room only as an auto layout frame's own inside stroke, included in layout,
@@ -221,4 +233,4 @@ function strokeEffect(n, k) {
   return STROKE_FIELDS.includes(k) ? (draws ? n[k] : undefined) : n[k];
 }
 
-module.exports = { versionLess, drawsStroke, strokeEffect, STROKE_FIELDS, releaseOf, oldestRelease, compact, resolve, slug, sameShape, layerPaths, repeatOf, boxOnly, variantKey, pairVariants };
+module.exports = { smoothingEffect, versionLess, drawsStroke, strokeEffect, STROKE_FIELDS, releaseOf, oldestRelease, compact, resolve, slug, sameShape, layerPaths, repeatOf, boxOnly, variantKey, pairVariants };

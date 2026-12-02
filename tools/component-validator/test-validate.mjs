@@ -40,6 +40,11 @@ ok('W11 · diamond gradient, plus-lighter blend, progressive blur, literal effec
 ok('W12 · five identical instances read as sampled content', has('web', 'W12', 'Feed', '$root'));
 ok('W14 · a cropped image fill, W15 · a mask layer', has('web', 'W14', 'Card', 'Cover') && has('web', 'W15', 'Card', 'Cover'));
 ok('W13 · corner smoothing on the web', has('web', 'W13', 'Card', '$root'));
+{ // a pill draws no smoothing (figma-fact:smoothing-capped-by-side): neither class on one, its radii stored one or four alike
+  const pill = (radius) => [{ name: 'Pill', props: {}, variants: [{ name: 'Pill', type: 'COMPONENT', w: 80, h: 32, radius, smoothing: 0.8, children: [] }] }];
+  const quiet = (radius) => ['web', 'ios'].every((t) => !validate(pill(radius), t, { states: ST }).some((x) => x.class === 'W13' || x.class === 'I2'));
+  ok('W13, I2 · a pill\'s smoothing draws nothing, so neither is a finding', quiet(16) && quiet([16, 16, 16, 16]) && validate(pill(8), 'web', { states: ST }).some((x) => x.class === 'W13'));
+}
 {
   const sh = (over) => [{ name: 'Card', variants: [{ name: 'Default', type: 'COMPONENT', w: 160, h: 120, radius: 24, fills: ['VAR'], effects: ['DROP_SHADOW'], ...over }] }];
   const w17 = (over) => validate(sh(over), 'web').filter(x => x.class === 'W17');
