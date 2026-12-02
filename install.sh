@@ -56,8 +56,8 @@ for s in "$repo"/skills/*/; do
   [ "$sparse" != true ] || git -C "$repo" sparse-checkout list | grep -qx "skills/$(basename "$s")" || continue
   name=$(basename "$s")
   host_bound=false
-  # the test check.sh's clause L exemption uses: a reasoned Host line in the first 15 lines
-  head -15 "$s/SKILL.md" 2>/dev/null | grep -q '^\*\*Host:\*\* .* — .' && host_bound=true
+  # one test, shared with check.sh's clause L exemption; a sparse checkout without it links everywhere
+  [ -x "$repo/standards/tests/host-bound.sh" ] && "$repo/standards/tests/host-bound.sh" "$s/SKILL.md" && host_bound=true
   for dir in "${skill_dirs[@]}"; do
     target=$dir/$name
     if [ "$host_bound" = true ] && [ "$(cd "$dir" && pwd -P)" != "$claude_dir" ]; then

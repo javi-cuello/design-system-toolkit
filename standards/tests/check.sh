@@ -106,7 +106,7 @@ if [ -d skills ]; then
         # reworded in the same change). A code span is a name
         # unless it holds a host's path, file or address. A `**Host:** <host> — <why>` line in the first 15
         # lines exempts the skill.
-        if ! head -15 "$f" | grep -q '^\*\*Host:\*\* .* — .'; then
+        if ! "$here/host-bound.sh" "$f"; then
             hosts=$(for m in "$f" $(find "${d}references" -name '*.md' 2>/dev/null | sort); do
                 perl -ne 's/`([^`]*)`/ do { my $x = $1; $x =~ m{\.claude|CLAUDE\.md|CLAUDE_[A-Z]|AGENTS\.md|claude\.ai|\/mnt\/user-data}i ? $x : "" } /ge;
                     my $home = m{(~|\$HOME|\$\{HOME\}|/Users/[^/\s]+)/\.claude|/mnt/user-data};
