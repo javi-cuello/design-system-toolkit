@@ -11,7 +11,7 @@ In the Figma desktop app: **Plugins → Development → Import plugin from manif
 | Plugin | What it does |
 |---|---|
 | [adoption-score](adoption-score/README.md) | A widget on the canvas that scores how closely a product file's screens use the design system, with a band per check. |
-| [audit-lite](audit-lite/README.md) | Audits a library's components and saves a report to upload to Claude, which shows the fix queue. Nothing else to install. |
+| [audit-lite](audit-lite/README.md) | Audits a library's components and saves a report to upload to an AI chat, which shows the fix queue. Nothing else to install. |
 | [design-system-snapshot](design-system-snapshot/README.md) | Reads a library or a screens file and sends it to the snapshot router (or, with no router, saves it as one JSON file). The start of every other tool here. |
 | [lucide-icon-importer](lucide-icon-importer/README.md) | Imports Lucide icons as components with size variants. |
 | [theme-switcher](theme-switcher/README.md) | Switches a selection between a library's themes and brands. |

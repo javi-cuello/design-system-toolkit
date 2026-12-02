@@ -52,6 +52,19 @@ err()  { echo "ERROR  $*"; errors=$((errors + 1)); }
 
 unfenced() { awk '/^```/ { f = !f; next } !f' "$1"; }
 
+# file:line of each line naming one agent host alone (skill-standard §A clause L, toolkit-standard §D 26): read by
+# the skills' [L] and the plugins' check below. A code span is a name unless it holds a host's path,
+# file or address; a line that also names another host is a list of them, and passes.
+one_host() {
+    for m in "$@"; do
+        perl -ne 's/`([^`]*)`/ do { my $x = $1; $x =~ m{\.claude|CLAUDE\.md|CLAUDE_[A-Z]|AGENTS\.md|claude\.ai|\/mnt\/user-data}i ? $x : "" } /ge;
+            my $home = m{(~|\$HOME|\$\{HOME\}|/Users/[^/\s]+)/\.claude|/mnt/user-data};
+            next unless $home || /\bclaude\b|claude_|claude\.ai|CLAUDE\.md|\banthropic\b/i;
+            next if !$home && /Codex|Copilot|Gemini|ChatGPT|Cursor|AGENTS\.md/;
+            print "$ARGV:$.\n"; close ARGV if eof' "$m"
+    done
+}
+
 # ─── skills ────────────────────────────────────────────────────────────────
 if [ -d skills ]; then
     fm=$("$here/check-frontmatter.sh" skills/*/SKILL.md 2>&1)
@@ -70,18 +83,6 @@ if [ -d skills ]; then
         named_missing=$(printf '%s\n' "$named_missing" | grep 'which the toolkit does not have')
     fi
 
-    # file:line of each line naming one agent host alone (skill-standard §A clause L, toolkit-standard §D 26): read by
-    # the skills' [L] below and the plugins' check at the end. A code span is a name unless it holds a host's path,
-    # file or address; a line that also names another host is a list of them, and passes.
-    one_host() {
-        for m in "$@"; do
-            perl -ne 's/`([^`]*)`/ do { my $x = $1; $x =~ m{\.claude|CLAUDE\.md|CLAUDE_[A-Z]|AGENTS\.md|claude\.ai|\/mnt\/user-data}i ? $x : "" } /ge;
-                my $home = m{(~|\$HOME|\$\{HOME\}|/Users/[^/\s]+)/\.claude|/mnt/user-data};
-                next unless $home || /\bclaude\b|claude_|claude\.ai|CLAUDE\.md|\banthropic\b/i;
-                next if !$home && /Codex|Copilot|Gemini|ChatGPT|Cursor|AGENTS\.md/;
-                print "$ARGV:$.\n"; close ARGV if eof' "$m"
-        done
-    }
 
     for d in skills/*/; do
         s=$(basename "$d"); f="${d}SKILL.md"
@@ -256,10 +257,15 @@ if [ -d plugins ]; then
 
     # toolkit-standard §D 26: a plugin's words, what it hands a chat and its tests name the chat, never one host alone
     # (the same reading as the skills' [L]); its CHANGELOG is history and is not read
-    for pd in plugins/*/; do
+    # (names read a line at a time, so a path with a space is one file; the folder's own README is read too)
+    for pd in plugins/*/ plugins/; do
         [ "$pd" = plugins/_shared/ ] && continue
-        hosts=$(one_host $(find "$pd" -path "${pd}node_modules" -prune -o -type f \( -name '*.md' -o -name '*.html' -o -name '*.mjs' -o -name '*.js' \) ! -name CHANGELOG.md -print 2>/dev/null | sort) | head -3)
-        [ -n "$hosts" ] && err "[L] plugin $(basename "$pd") names one agent host alone: $(printf '%s' "$hosts" | paste -sd' ' -)"
+        if [ "$pd" = plugins/ ]; then set -- plugins/*.md
+        else set --; while IFS= read -r x; do set -- "$@" "$x"; done < <(find "$pd" -path "${pd}node_modules" -prune -o -type f \( -name '*.md' -o -name '*.html' -o -name '*.mjs' -o -name '*.js' \) ! -name CHANGELOG.md -print 2>/dev/null | sort)
+        fi
+        [ $# -gt 0 ] || continue
+        hosts=$(one_host "$@" | head -3)
+        [ -n "$hosts" ] && err "[L] plugins $( [ "$pd" = plugins/ ] && echo README || basename "$pd") names one agent host alone: $(printf '%s' "$hosts" | paste -sd' ' -)"
     done
 fi
 
