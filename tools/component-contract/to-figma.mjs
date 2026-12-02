@@ -977,6 +977,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // each variant it makes asks the token again, so a run given up on mid-build stops at its next variant too
   const gone = () => typeof __token !== 'undefined' && figma.root.getPluginData('to-figma-running') !== String(__token);
   const mine = (id) => { made.push(id); if (started) started(id); if (gone()) throw new Error('this drawing was given up on; it stopped'); };
+  // a node Figma puts on the page as it makes it (each figma.create…, each createInstance: parented under
+  // figma.currentPage) is marked, until it is placed in the drawing, with its own id (a copy someone makes has another):
+  // a run stopped before it placed one (its token taken back, a newer run's sweep) left it on the page, recorded
+  // nowhere, and the next drawing refused the page for it; marked, the next one knows it for this tool's and sweeps it
+  // (BEFORE, MADE). Its words are MADE's, which this function cannot import
+  const unplaced = (x) => { x.setPluginData('to-figma-made', `${typeof __token !== 'undefined' ? __token : ''}:${x.id}`); return x; };
+  const placed = (x) => { x.setPluginData('to-figma-made', ''); return x; };
   // a Figma call that never returns (seen mid-run: one text style call in twenty, while the same call alone
   // took 8 ms) is given 8 s and one retry; still nothing, it is reported as not bound and the drawing goes on
   // a run whose token is gone (the runner gave up on it, or a newer drawing took the file) stops at its next call to
@@ -1845,7 +1852,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       }
       let n;
       // recorded the moment it exists, so a drawing that fails partway is this tool's to clear, not a stranger
-      if (id === 'root') { n = figma.createComponent(); page.appendChild(n); n.name = variant.name; mine(n.id); }
+      if (id === 'root') { n = unplaced(figma.createComponent()); page.appendChild(n); n.name = variant.name; mine(n.id); }
       else if (e.kind === 'text') {
         n = figma.createText(); nodes[e.parent].appendChild(n);
         const key = K.styles && K.styles[e.typography];
@@ -1892,7 +1899,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           try { n.setBoundVariable(t.field, v); } catch (x) { missing.add(`${name} on ${e.name || 'a text'}'s ${t.field} (${x && x.message || x})`); }
         }
       } else if (e.kind === 'graphic' && container && e.asset) {
-        n = (container.children.find((c) => P.sizeAxis && c.name === `${P.sizeAxis}=${e.width}`) || container.defaultVariant).createInstance();
+        n = unplaced((container.children.find((c) => P.sizeAxis && c.name === `${P.sizeAxis}=${e.width}`) || container.defaultVariant).createInstance());
         if (e.asset && K.icons && K.icons[e.asset]) {
           const swapKey = Object.keys(n.componentProperties).find((k) => n.componentProperties[k].type === 'INSTANCE_SWAP');
           if (swapKey && icons[e.asset]) { try { n.setProperties({ [swapKey]: icons[e.asset].id }); } catch (err) { missing.add(`icon ${e.asset} (the swap was refused: ${String(err && err.message || err).split('\n')[0]})`); } }
@@ -1905,7 +1912,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // nowhere; drawn from its own code on its own page here, it is placed rather than a frame standing in)
         const local = !setOf(e) && (hiddenFromPublishing(e.component) || !Object.keys(variantsOf(e)).length) ? await localOf(e.component) : null;
         const set = setOf(e) || (local && local.type === 'COMPONENT_SET' ? local : null);
-        if (local && local.type === 'COMPONENT') { n = local.createInstance(); await withProps(n, e); }
+        if (local && local.type === 'COMPONENT') { n = unplaced(local.createInstance()); await withProps(n, e); }
         else if (set) {
           const opts = set.componentPropertyDefinitions;
           const pick = (v) => Object.entries(opts).filter(([, d]) => d.type === 'VARIANT').every(([k, d]) => {
@@ -1918,7 +1925,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
             if (img.option) return (val === img.option) === !!e.image;
             return val === d.defaultValue || val === set.defaultVariant.variantProperties[k];
           });
-          n = (set.children.find(pick) || set.defaultVariant).createInstance();
+          n = unplaced((set.children.find(pick) || set.defaultVariant).createInstance());
           await withProps(n, e);
           if (typeof e.width === 'number' && Math.round(n.width) !== Math.round(e.width)) missing.add(`${e.component} at ${e.width}px (the library's nearest is ${Math.round(n.width)})`);
         } else if (Object.keys(variantsOf(e)).length) {
@@ -1931,35 +1938,35 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           const before = new Set(missing);
           const got = await importMain(`${e.component} ${name}`, vs[name]);
           const main = got && got.type === 'COMPONENT_SET' ? got.children.find((c) => c.name === name) || got.defaultVariant : got;
-          if (main) n = main.createInstance();
+          if (main) n = unplaced(main.createInstance());
           // its own props as the contract sets them (a feedback message's Danger, a label's words), by Figma's names
           if (main) await withProps(n, e);
-          else if (await localOf(e.component)) { for (const m of [...missing]) if (!before.has(m)) missing.delete(m); const l = await localOf(e.component); n = (l.type === 'COMPONENT_SET' ? l.defaultVariant : l).createInstance(); await withProps(n, e); }
-          else { n = figma.createFrame(); n.fills = []; n.resize(px(e.width) || 24, px(e.height) || px(e.width) || 24); missing.add(`${e.component} (its key would not import)`); }
-        } else { n = figma.createFrame(); n.fills = []; n.resize(px(e.width) || 24, px(e.height) || px(e.width) || 24); missing.add(`${e.component} (not found in the library)`); }
+          else if (await localOf(e.component)) { for (const m of [...missing]) if (!before.has(m)) missing.delete(m); const l = await localOf(e.component); n = unplaced((l.type === 'COMPONENT_SET' ? l.defaultVariant : l).createInstance()); await withProps(n, e); }
+          else { n = unplaced(figma.createFrame()); n.fills = []; n.resize(px(e.width) || 24, px(e.height) || px(e.width) || 24); missing.add(`${e.component} (its key would not import)`); }
+        } else { n = unplaced(figma.createFrame()); n.fills = []; n.resize(px(e.width) || 24, px(e.height) || px(e.width) || 24); missing.add(`${e.component} (not found in the library)`); }
       // a slot: Figma's own, its property made with it and named after it; the variants' slots of one name are one property
       // a slot with no property of this component's (one inside an instance drawn as a stand-in) is a frame
       } else if (e.kind === 'slot' && (P.slots || []).some((sl) => sl.figma === e.name)) { n = nodes.root.createSlot(); n.fills = []; }
       // a vector with its own outline (derive's paths, snapshot 0.86.0 on) is drawn with it, never its box: a dot stays round
-      else if (e.kind === 'graphic' && e.paths && !ids.some((x) => variant.anatomy[x].parent === id)) { n = figma.createVector(); n.strokes = []; n.vectorPaths = e.paths; if (e.vertexRadii) await roundVertices(n, e, missing); }
+      else if (e.kind === 'graphic' && e.paths && !ids.some((x) => variant.anatomy[x].parent === id)) { n = unplaced(figma.createVector()); n.strokes = []; n.vectorPaths = e.paths; if (e.vertexRadii) await roundVertices(n, e, missing); }
       // a shape no icon names: a line (no width or no height, a divider) is Figma's vector, an ellipse its ellipse
       // (a vector is made with a black stroke of its own: taken off, so only the contract's border strokes it; a line a
       // stretch sizes is given its length once placed)
       // a line the library drew as Figma's line (derive's shape) is one, its length its width, no height; a rectangle
       // stays one whatever its size (a hairline frame edge), before a box of no width or height is taken for a line
-      else if (e.kind === 'graphic' && e.shape === 'line' && !ids.some((x) => variant.anatomy[x].parent === id)) { n = figma.createLine(); n.strokes = []; n.resize(px(e.width) || 1, 0); }
-      else if (e.kind === 'graphic' && e.shape === 'rectangle') n = figma.createRectangle();
-      else if (e.kind === 'graphic' && (e.width === 0 || e.height === 0)) { const len = px(e.width === 0 ? e.height : e.width) || 1; n = figma.createVector(); n.strokes = []; n.vectorPaths = [{ windingRule: 'NONE', data: e.width === 0 ? `M 0 0 L 0 ${len}` : `M 0 0 L ${len} 0` }]; }
-      else if (e.kind === 'graphic' && e.shape === 'ellipse') { n = figma.createEllipse(); if (e.arc) n.arcData = { startingAngle: (e.arc.start * Math.PI) / 180, endingAngle: (e.arc.end * Math.PI) / 180, innerRadius: e.arc.inner || 0 }; }
+      else if (e.kind === 'graphic' && e.shape === 'line' && !ids.some((x) => variant.anatomy[x].parent === id)) { n = unplaced(figma.createLine()); n.strokes = []; n.resize(px(e.width) || 1, 0); }
+      else if (e.kind === 'graphic' && e.shape === 'rectangle') n = unplaced(figma.createRectangle());
+      else if (e.kind === 'graphic' && (e.width === 0 || e.height === 0)) { const len = px(e.width === 0 ? e.height : e.width) || 1; n = unplaced(figma.createVector()); n.strokes = []; n.vectorPaths = [{ windingRule: 'NONE', data: e.width === 0 ? `M 0 0 L 0 ${len}` : `M 0 0 L ${len} 0` }]; }
+      else if (e.kind === 'graphic' && e.shape === 'ellipse') { n = unplaced(figma.createEllipse()); if (e.arc) n.arcData = { startingAngle: (e.arc.start * Math.PI) / 180, endingAngle: (e.arc.end * Math.PI) / 180, innerRadius: e.arc.inner || 0 }; }
       // any other graphic that holds no part (a glyph's path, a line a rotation stands up) is a vector too, never a frame,
       // which reads back as a container: its box as its path, or a line where it has a length one way only. A Figma
       // contract's only, with no icon or corners: a code reading's mark or an icon with no container stays a box
       else if (e.kind === 'graphic' && !P.fromCode && !e.asset && e.radius == null && !e.full && !ids.some((x) => variant.anatomy[x].parent === id)) {
         const w = px(e.width), h = px(e.height);
-        n = figma.createVector(); n.strokes = [];
+        n = unplaced(figma.createVector()); n.strokes = [];
         n.vectorPaths = [{ windingRule: w && h ? 'NONZERO' : 'NONE', data: w && h ? `M 0 0 L ${w} 0 L ${w} ${h} L 0 ${h} Z` : h ? `M 0 0 L 0 ${h}` : `M 0 0 L ${w || 24} 0` }];
       }
-      else { n = figma.createFrame(); n.fills = []; }
+      else { n = unplaced(figma.createFrame()); n.fills = []; }
       if (n.type === 'INSTANCE') await fontsOf(n);
       if (id !== 'root') n.name = e.name;
       // shown per mode by a boolean variable (contract `visible`): bound to it, as the library's layer is
@@ -2050,11 +2057,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         step('appendChild');
         // a placed instance Figma refuses for a font of its words not loaded ("unloaded font"): a box of its size in its
         // place, said, its parts not drawn
-        try { nodes[e.parent].appendChild(n); } catch (err) {
+        try { nodes[e.parent].appendChild(n); placed(n); } catch (err) {
           if (n.type !== 'INSTANCE' || !/unloaded font/i.test(String(err && err.message || err))) throw err;
           const was = n;
-          was.remove(); n = figma.createFrame(); n.fills = []; n.name = e.name; n.resize(px(e.width) || 24, px(e.height) || px(e.width) || 24);
-          nodes[e.parent].appendChild(n); boxed.add(id);
+          was.remove(); n = unplaced(figma.createFrame()); n.fills = []; n.name = e.name; n.resize(px(e.width) || 24, px(e.height) || px(e.width) || 24);
+          nodes[e.parent].appendChild(n); placed(n); boxed.add(id);
           missing.add(`${e.component} (a font of its words did not load: drawn as a box)`);
           // (what the instance itself was given, given the box: shown per mode, its opacity, blend, turn, layout and fill;
           // a style queued for it, queued for the box)
@@ -2285,6 +2292,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   let single = comps.length === 1 && !P.asSet, set = single ? comps[0].node : null;
   if (!set) try { set = figma.combineAsVariants(comps.map((c) => c.node), page); } catch (err) { if (comps.length !== 1) throw err; single = true; set = comps[0].node; missing.add(`the set of one variant (${String(err.message || err).split('\n')[0]}): drawn as a component`); }
   set.name = P.name;
+  // (the variants placed in it; the set itself loose until the drawing returns it, recorded)
+  unplaced(set); if (!single) for (const c of comps) placed(c.node);
   mine(set.id);
   // the library's own arrangement where its stored spec records one for every variant (placeVariants); else the grid
   // the plan placed each variant in, as Figma's grid auto layout lays it out, 24 apart and 24 in; a Figma without grid
@@ -2407,6 +2416,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // 120 variants places hundreds. A part placed out of the flow moves nothing its parent's size reads)
   step('placing parts at their points', true);
   for (const [n, [x, y]] of toPlace.filter(([n, e]) => e.absolute && !n.removed).map(([n, e]) => [n, placeOf(n, e)])) { n.x = x; n.y = y; }
+  placed(set);
   return { set: set.id, parts: comps.map((c) => c.node.id), variants: comps.length, layout, props: Object.keys(set.componentPropertyDefinitions), missing: [...missing] };
 };
 
@@ -2785,6 +2795,9 @@ export function storeKeys(want, tokenFile, components, container = null, specsOf
     swaps: (want.swaps || []).filter((t) => !Object.keys(variants).some((n) => n === t || n.endsWith('/' + t))) } };
 }
 
+/* The plugin data key a drawing marks a node with while it is made and not yet placed (RUNTIME's unplaced, which spells it
+   out: a function run in Figma imports nothing). */
+export const MADE = 'to-figma-made';
 /* Where a drawing goes: a page of the component's own name in the scratch file,
    made if missing and put in alphabetical order, at 0,0, so nothing on another page is touched. The page records
    the drawings this tool made, by node id (a copy someone makes keeps the
@@ -2874,6 +2887,9 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
   }
   // an instance of one of this tool's drawings, placed to look at it, is a person's and stays; anything else refuses
   const __mine = (id) => __rec.all.includes(id) || __rec.all.includes('kept:' + id) || __rec.all.includes('unsure:' + id);
+  // a node a drawing made and never placed, left by a run stopped first (RUNTIME's unplaced: marked with its own id, which
+  // a copy someone makes does not keep), is this tool's: swept, never refused, whatever its record says
+  for (const n of __page.children.filter((x) => !__mine(x.id) && x.getPluginData && x.getPluginData(${JSON.stringify(MADE)}) && x.getPluginData(${JSON.stringify(MADE)}).endsWith(':' + x.id))) n.remove();
   const __other = [];
   { const xs = __page.children.filter((n) => !__mine(n.id)), ins = xs.filter((n) => n.type === 'INSTANCE');
     __step('what else its page holds');

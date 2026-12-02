@@ -286,7 +286,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       addComponentProperty(name, t, value) { const k = t === 'VARIANT' ? name : `${name}#${ids}:0`; defs[k] = { type: t, defaultValue: value }; return k; },
       editComponentProperty(k, x) { const d = defs[k]; if (!d) return k; const nk = x.name ? `${x.name}#${k.split('#')[1] || ''}` : k; delete defs[k]; defs[nk] = { ...d, ...x }; delete defs[nk].name; return nk; },
       deleteComponentProperty(k) { delete defs[k]; },
-      createInstance() { const i = mk('INSTANCE', { name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height, strokesIncludedInLayout: vals.strokesIncludedInLayout, ...(vals.__own || {}) }); i.__set('componentProperties', Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }]))); return i; },
+      createInstance() { const i = parented(mk('INSTANCE', { name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height, strokesIncludedInLayout: vals.strokesIncludedInLayout, ...(vals.__own || {}) })); i.__set('componentProperties', Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }]))); return i; },
       findAll(f = () => true) { return all(proxy).slice(1).filter(f); }, findOne(f) { return all(proxy).slice(1).find(f) || null; },
       findChild(f) { return vals.children.find(f) || null; }, findChildren(f = () => true) { return vals.children.filter(f); },
       findAllWithCriteria({ types = [] } = {}) { return all(proxy).slice(1).filter((n) => !types.length || types.includes(n.type)); },
@@ -329,6 +329,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
   const plainProps = (p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k.split('#')[0], typeof v === 'string' && byId.has(v) ? `node ${byId.get(v).name}` : v]));
   const byId = new Map();
   const remember = (n) => { byId.set(n.id, n); return n; };
+  const parented = (n) => { remember(n); figma.currentPage.appendChild(n); return n; };
   // the components and sets a drawing imports, each made once per key: a set with a variant per key it holds
   const imported = new Map();
   const comp = (name, key, props = {}, own = null) => remember(mk('COMPONENT', { name, key, clipsContent: true, __defs: props, ...(own && { __own: own }) }));
@@ -361,8 +362,10 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     importStyleByKeyAsync: async (key) => style(key),
     importComponentByKeyAsync: async (key) => { const c = importAny(key, false); if (!c || c.type !== 'COMPONENT') throw new Error('not a component'); return c; },
     importComponentSetByKeyAsync: async (key) => { const c = importAny(key, true); if (!c) throw new Error('not a set'); return c; },
-    createFrame: () => remember(mk('FRAME')), createComponent: () => remember(mk('COMPONENT')), createText: () => remember(mk('TEXT')),
-    createRectangle: () => remember(mk('RECTANGLE')), createEllipse: () => remember(mk('ELLIPSE')), createVector: () => remember(mk('VECTOR')), createLine: () => remember(mk('LINE')),
+    // (each node made is parented under the current page, as Figma's are: "By default, … parented under figma.currentPage",
+    // the plugin API's figma.createFrame and ComponentNode.createInstance; a drawing stopped before it places one leaves it there)
+    createFrame: () => parented(mk('FRAME')), createComponent: () => parented(mk('COMPONENT')), createText: () => parented(mk('TEXT')),
+    createRectangle: () => parented(mk('RECTANGLE')), createEllipse: () => parented(mk('ELLIPSE')), createVector: () => parented(mk('VECTOR')), createLine: () => parented(mk('LINE')),
     createPage: () => { const p = mk('PAGE'); root.children.push(p); return p; },
     // (a group of the nodes given, made in the parent at the index, each keeping where it stands on the page, as Figma's
     // do: its point then in the frame that holds the group (a group's own point adds nothing); the group's box is

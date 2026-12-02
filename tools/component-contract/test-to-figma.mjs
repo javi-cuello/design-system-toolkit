@@ -1832,18 +1832,18 @@ delete globalThis.figma;
   ok('a text no style names is drawn in its values\' face, size and line height; a placed text keeps its resizing',
     src.includes("n.fontName = lit.fontName; n.fontSize = lit.size;") && src.includes("n.resize(px(w), px(h)); if (n.type === 'TEXT' && e.autoResize) n.textAutoResize"));
   ok('a Figma contract\'s graphic with no shape, parts, icon or corners is a vector, never a frame (one read from code stays a frame); no vector keeps Figma\'s own stroke; a line a stretch sizes is drawn that long',
-    src.includes("else if (e.kind === 'graphic' && !P.fromCode && !e.asset && e.radius == null && !e.full && !ids.some((x) => variant.anatomy[x].parent === id)) {") && (src.match(/n = figma\.createVector\(\); n\.strokes = \[\];/g) || []).length === 3
+    src.includes("else if (e.kind === 'graphic' && !P.fromCode && !e.asset && e.radius == null && !e.full && !ids.some((x) => variant.anatomy[x].parent === id)) {") && (src.match(/n = unplaced\(figma\.createVector\(\)\); n\.strokes = \[\];/g) || []).length === 3
     && src.includes("const along = e.height === 0 ? (c.horizontal === 'stretch' && at.end != null ? w : null)"));
   { // a line the library drew as Figma's line is drawn as one (its length its width, no height, never resized to a box), and
     // a rectangle stays one at no width or height, both before a box of no width or height is taken for a vector line
     const at = (s) => src.indexOf(s), zero = at("else if (e.kind === 'graphic' && (e.width === 0 || e.height === 0))");
     ok('a line is drawn as Figma\'s line and a rectangle as one at any size, before a zero-size box becomes a vector; a line is only ever sized along its length',
-      zero > 0 && at("e.shape === 'line' && !ids.some((x) => variant.anatomy[x].parent === id)) { n = figma.createLine(); n.strokes = []; n.resize(px(e.width) || 1, 0); }") > 0 && at("e.shape === 'line' && !ids.some((x) => variant.anatomy[x].parent === id)) { n = figma.createLine()") < zero
-      && at("e.shape === 'rectangle') n = figma.createRectangle();") > 0 && at("e.shape === 'rectangle') n = figma.createRectangle();") < zero
+      zero > 0 && at("e.shape === 'line' && !ids.some((x) => variant.anatomy[x].parent === id)) { n = unplaced(figma.createLine()); n.strokes = []; n.resize(px(e.width) || 1, 0); }") > 0 && at("e.shape === 'line' && !ids.some((x) => variant.anatomy[x].parent === id)) { n = unplaced(figma.createLine())") < zero
+      && at("e.shape === 'rectangle') n = unplaced(figma.createRectangle());") > 0 && at("e.shape === 'rectangle') n = unplaced(figma.createRectangle());") < zero
       && src.includes("n.type !== 'VECTOR' && n.type !== 'LINE') n.resize(") && src.includes("if (n.type === 'LINE') { if (w > 0 && Math.abs(w - n.width) > 0.01) n.resize(w, 0); }")); }
   ok('a graphic with paths of its own is drawn with them, a dot round as given and not its box, whatever its corners or size; one with parts is not',
     plan({ contract: 1, component: 'dot', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'graphic', parent: 'root', width: 8, height: 8, paths: [{ windingRule: 'NONE', data: 'M 8 4 C 8 6.21 6.21 8 4 8 Z' }] } }, variants: [] }, {}).variants[0].anatomy.dot.paths[0].data === 'M 8 4 C 8 6.21 6.21 8 4 8 Z'
-    && src.includes("else if (e.kind === 'graphic' && e.paths && !ids.some((x) => variant.anatomy[x].parent === id)) { n = figma.createVector(); n.strokes = []; n.vectorPaths = e.paths; if (e.vertexRadii) await roundVertices(n, e, missing); }")
+    && src.includes("else if (e.kind === 'graphic' && e.paths && !ids.some((x) => variant.anatomy[x].parent === id)) { n = unplaced(figma.createVector()); n.strokes = []; n.vectorPaths = e.paths; if (e.vertexRadii) await roundVertices(n, e, missing); }")
     && src.indexOf('n.vectorPaths = e.paths;') < src.indexOf("else if (e.kind === 'graphic' && (e.width === 0 || e.height === 0))")
     // (sized to its part, which scales its paths, where the part's size is not theirs: in the flow and placed out of it)
     && src.includes("else if (n.type === 'VECTOR' && e.paths && px(e.width) > 0 && px(e.height) > 0 && (Math.abs(px(e.width) - n.width) > 0.01 || Math.abs(px(e.height) - n.height) > 0.01)) n.resize(px(e.width), px(e.height));")
@@ -3329,5 +3329,57 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   });
   ok('…a variant gaining a slot whose property the set already holds: linked to it, its own made one deleted, no stray',
     c.sound && c.defs.length === 1 && c.slots['Size=lg'].length === 1 && c.slots['Size=lg'][0] === c.slots['Size=sm'][0], JSON.stringify(c));
+}
+
+{ // a drawing the runner gave up on leaves nothing on its page that the next drawing refuses (report 74eb0ecf): what it
+  // made and had not placed yet (Figma parents each node made under the current page) is marked as this tool's, so the
+  // next drawing sweeps it; a person's node, or a copy someone made of a marked one, still refuses the page
+  const { fakeFigma } = await import('./offline-figma.mjs'), { runCode, MADE } = await import('./to-figma.mjs');
+  const Async = Object.getPrototypeOf(async () => {}).constructor;
+  const contract = { contract: 1, component: 'Bar', props: {}, anatomy: { root: { kind: 'container' }, btn: { kind: 'instance', parent: 'root', component: 'Button', with: { Icon: 'x' } } }, variants: [] };
+  const keys = { variants: { Button: { Button: 'kB' } } }, name = plan(contract).name;
+  const setUp = () => {
+    const fake = fakeFigma({ known: { kB: { name: 'Button', props: { 'Icon#1:0': { type: 'INSTANCE_SWAP', defaultValue: 'none' } } } } });
+    fake.figma.currentPage.name = name; globalThis.figma = fake.figma;
+    return fake;
+  };
+  const draw = (token) => new Async(runCode(contract, keys, { token }))().then((r) => r, (e) => ({ threw: String(e && e.message || e) }));
+  const next = () => new Async(BEFORE(name) + 'return { drew: true };')();
+  const pageOf = () => figma.root.children.find((p) => p.name === name);
+  const quietT = globalThis.setTimeout;
+  try {
+    // given up on while a nested instance was made and not yet placed (its swap asked about): the instance stays on the page
+    let fake = setUp();
+    const imp = fake.figma.importComponentByKeyAsync;
+    fake.figma.importComponentByKeyAsync = async (k) => { figma.root.setPluginData('to-figma-running', ''); return imp(k); };
+    const first = await draw(11);
+    const left = pageOf().children.map((c) => c.name);
+    const again = await next();
+    ok('a drawing given up on while a nested instance waited to be placed: the next drawing sweeps that instance, never refuses the page for it',
+      /given up on/.test(first.threw || '') && left.includes('Button') && again.drew === true && !pageOf().children.some((c) => c.name === 'Button'), { first, left, again, now: pageOf().children.map((c) => c.name) });
+    // given up on as a variant was made, and the clearing of what it made left unanswered by Figma: the variant stays
+    fake = setUp();
+    const mkC = fake.figma.createComponent;
+    fake.figma.createComponent = () => { figma.root.setPluginData('to-figma-running', ''); return mkC(); };
+    const answer = fake.figma.getNodeByIdAsync;
+    fake.figma.getNodeByIdAsync = () => new Promise(() => {});
+    globalThis.setTimeout = (f, ms) => quietT(f, ms === 60000 ? 0 : ms);
+    const second = await draw(12);
+    globalThis.setTimeout = quietT; fake.figma.getNodeByIdAsync = answer;
+    const left2 = pageOf().children.map((c) => c.type);
+    const again2 = await next();
+    ok('…so too a variant made as it was given up on, its clearing left unanswered by Figma: recorded nowhere, still swept',
+      /given up on/.test(second.threw || '') && left2.includes('COMPONENT') && again2.drew === true && !pageOf().children.length, { second, left2, again2 });
+    // a person's frame, and a copy someone made of a marked node (its mark names another node), refuse as before
+    fake = setUp(); await new Async(BEFORE(name) + 'return 1;')(); figma.root.setPluginData('to-figma-running', '');
+    const theirs = figma.createFrame(); theirs.name = 'Theirs';
+    const copy = figma.createFrame(); copy.name = 'Copy'; copy.setPluginData(MADE, `11:${theirs.id}`);
+    const refusedBoth = await next();
+    figma.root.setPluginData('to-figma-running', ''); theirs.remove();
+    const refusedCopy = await next();
+    ok("…a person's node still refuses the page, and so does a copy of a marked node, its mark naming another",
+      /holds something this tool did not draw: Theirs, Copy/.test(refusedBoth.refused || '') && /did not draw: Copy$/.test(refusedCopy.refused || ''), { refusedBoth, refusedCopy });
+    ok('…the mark RUNTIME writes is the one BEFORE reads', pluginCode(contract, keys).includes(`setPluginData('${MADE}'`));
+  } finally { globalThis.setTimeout = quietT; }
 }
 console.log(`${n}/${n} passed`);
