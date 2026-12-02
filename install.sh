@@ -107,4 +107,4 @@ if [ "$sparse" = true ]; then
   echo "The first three run from a folder bin/get must hold: name it there beside the skills you took."
 fi
 
-echo "Done. Claude Code now reads skills directly from this repo — edits here are live."
+echo "Done. Each agent's skills folder links to this repo — edits here are live."

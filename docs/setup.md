@@ -20,7 +20,7 @@ Everything on one machine: the skills in your AI agent, the services, and a firs
 
    `install.sh` runs the standards guard first and stops on its errors; `SKIP_CHECKS=1 ./install.sh` links anyway, and `SKIP_SERVICES=1` leaves the services alone; The services run under one login item, `com.toolkit` ([tools/service](../tools/service/README.md)). `REVIEW=on ./install.sh` adds the daily periodic review (`bin/review`, `review.log` and `.err`), which spends API credit and is the maintainer's to opt into; a later run keeps it. Each service logs to `~/Library/Logs/toolkit/` (`figma-snapshot.log` and `.err`, `figma-audit.log` and `.err`, the supervisor's own `toolkit.log` and `.err`). Then `bin/check` checks the whole toolkit (minutes, not seconds), or `bin/check --quick` for the standards and scanners alone, in under a minute.
 
-2. **Connect your agent to Figma.** Follow the figma-console MCP's setup (register the server with a Figma access token, import its Desktop Bridge plugin in Figma), then import this repo's snapshot plugin: **Plugins → Development → Import plugin from manifest…** → `plugins/design-system-snapshot/manifest.json`. Two sessions at once each take a bridge port in 9223–9232, and the plugin connects over `::1`: set `FIGMA_WS_HOST: "::1"` in the server's entry (in Claude Code, `~/.claude.json`, taking effect on `/mcp` reconnect), and stop another session's bridge only with its owner's go.
+2. **Connect your agent to Figma.** Follow the figma-console MCP's setup (register the server with a Figma access token, import its Desktop Bridge plugin in Figma), then import this repo's snapshot plugin: **Plugins → Development → Import plugin from manifest…** → `plugins/design-system-snapshot/manifest.json`. Two sessions at once each take a bridge port in 9223–9232, and the plugin connects over `::1`: set `FIGMA_WS_HOST: "::1"` in the server's entry (in Claude Code, `~/.claude.json`, taking effect on `/mcp` reconnect; another agent, on restart), and stop another session's bridge only with its owner's go.
 
 3. **Set up a project.** Create `~/Projects/<label>/figma-design-system/`, open the library in Figma with the Desktop Bridge running, and ask Claude Code to "capture the context of this Figma library into ~/Projects/<label>/figma-design-system" ([figma-context-capture](../skills/figma-context-capture/SKILL.md)). The document it writes needs three blocks, all in [the template](../skills/figma-context-capture/assets/context-template.md):
    - `project`: a display name, and a `port` in 9223–9232 that no other project uses, counting down from 9232 (the Figma MCP takes ports from 9223 up). The port is optional in the template, but without it the audit service does not serve the project, so step 5 has no site;
@@ -33,7 +33,7 @@ Everything on one machine: the skills in your AI agent, the services, and a firs
 
 5. **Open the docs site** at `http://127.0.0.1:<port>/` (it builds within a minute). To audit: with the service already running, open Figma, run the Desktop Bridge plugin in the library, and press **Audit** on the site's Audits page ([tools/figma-audit](../tools/figma-audit/README.md)).
 
-**If the project has a code repo**, connect it so its tokens, checks and parity run from the toolkit: `node tools/project-check/init.mjs --repo ~/Projects/<label>` writes the files and hook, then lists the gates and decisions still open ([Connect a code repo](../tools/project-check/README.md#connect-a-code-repo)). Then publish the docs site with `bin/deploy`, or ask Claude to use any [skill](../skills/README.md).
+**If the project has a code repo**, connect it so its tokens, checks and parity run from the toolkit: `node tools/project-check/init.mjs --repo ~/Projects/<label>` writes the files and hook, then lists the gates and decisions still open ([Connect a code repo](../tools/project-check/README.md#connect-a-code-repo)). Then publish the docs site with `bin/deploy`, or ask your agent to use any [skill](../skills/README.md).
 
 ## Another agent
 
@@ -46,7 +46,7 @@ The skills follow the Agent Skills format, and `install.sh` links them into each
 | Codex | `~/.agents/skills` | `~/.codex/config.toml`, `[mcp_servers.<name>]` |
 | Gemini CLI | `~/.agents/skills` | `~/.gemini/settings.json`, `mcpServers` |
 
-In a JSON file, the entry is the same for each; Copilot also takes `"type": "stdio"` and `"tools": ["*"]`:
+In a JSON file, the entry is the same for each. Copilot's also takes a `type` (`"stdio"` in VS Code's reference, `"local"` in GitHub's) and `"tools": ["*"]`:
 
 ```json
 "figma-console": {
@@ -68,7 +68,7 @@ FIGMA_ACCESS_TOKEN = "<token>"
 FIGMA_WS_HOST = "::1"
 ```
 
-The project's [system MCP server](../tools/system-mcp/README.md) is registered the same way, with its own command and `DOCS_URL`. Cursor is not listed: its documentation could not be read to confirm its folders. Sources: GitHub's Copilot docs, VS Code's agent skills and MCP references, OpenAI's Codex docs, and Gemini CLI's docs.
+The project's [system MCP server](../tools/system-mcp/README.md) is registered the same way, with its own command and `DOCS_URL`. Copilot CLI reads both skills folders, so it meets each skill twice, as two links to one folder. Cursor is not listed: its documentation could not be read to confirm its folders. Sources: GitHub's Copilot docs, VS Code's agent skills and MCP references, OpenAI's Codex docs, and Gemini CLI's docs.
 
 ## A project's home
 
