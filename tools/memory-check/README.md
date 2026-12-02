@@ -13,7 +13,7 @@ node tools/memory-check/sessions.mjs [--folder <dir>] [--keep <session id>] [--o
 
 `sessions.mjs` lists a project's sessions: named or not, live or not, and their age. With `--prune` it deletes the side sessions: unnamed, not live, older than a week. It also deletes older copies of a name, which a `/clear` leaves, so each main session needs a name of its own. It never deletes the current session, the newest of a name, a live one or a memory file.
 
-A plain /checkout passes `--own`, which narrows `sessions.mjs` to the `--keep` session's older copies of its own name.
+A plain `/checkout` passes `--own`, which narrows `sessions.mjs` to the `--keep` session's older copies of its own name.
 
 The Stop hook calls `checkWritten()`. When a session writes a memory file into a folder that breaks the standard, the hook blocks the stop once with the findings.
 

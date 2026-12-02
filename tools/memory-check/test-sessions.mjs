@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/memory-check/sessions.mjs over a throwaway project folder: --prune deletes an unnamed, non-live
 // session past its age and an older copy of a name, with its folder, and never the newest of a name, a
-// live or kept one, or the memory.
+// live or kept one, or the memory; --own narrows that to the kept session's older copies of its own name.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -33,12 +33,12 @@ try {
   assert.ok(fs.existsSync(path.join(dir, 'memory', 'MEMORY.md')), 'memory is never touched');
   console.log('ok --prune deletes the stale ones with their folders, and nothing else');
   // --own: only the kept session's older copies of its name, never another name's
-  make('mine-newer', 0.3, 'mine'); make('mine-now', 0.5, 'mine'); make('mine-copy', 0.8, 'mine'); make('other-copy', 3, 'kb');
-  const own = sessions(dir, { now, keep: ['mine-now'], open: [], own: true });
-  assert.deepEqual(own.filter((s) => s.stale).map((s) => s.id), ['mine-copy'], 'never a newer one, never another name');
-  assert.deepEqual(own.filter((s) => s.copy).map((s) => s.id), ['mine-copy'], 'only what --own marks counts as a copy');
+  make('mine-newer', 0.3, 'mine'); make('mine-now', 0.5, 'mine'); make('mine-copy', 0.8, 'mine'); make('mine-justnow', 0.507, 'mine'); make('mine-open', 0.6, 'mine'); make('other-copy', 3, 'kb');
+  const own = sessions(dir, { now, keep: ['mine-now'], open: ['mine-open'], own: true });
+  assert.deepEqual(own.filter((s) => s.stale).map((s) => s.id), ['mine-justnow', 'mine-copy'], 'one written minutes before goes; never a newer, an open one or another name');
+  assert.deepEqual(own.filter((s) => s.copy).map((s) => s.id), ['mine-justnow', 'mine-copy'], 'only what --own marks counts as a copy');
   assert.deepEqual(sessions(dir, { now, keep: ['new-side'], open: [], own: true }).filter((s) => s.stale), [], 'an unnamed session has no copies');
-  assert.deepEqual(prune(own), ['mine-copy']);
+  assert.deepEqual(prune(own), ['mine-justnow', 'mine-copy']);
   assert.ok(fs.existsSync(path.join(dir, 'mine-newer.jsonl')) && fs.existsSync(path.join(dir, 'other-copy.jsonl')));
   console.log('ok --own marks and prunes only the kept session\'s older copies of its own name');
   // where the sessions are: the launch folder's own; a worktree with none reads its main checkout's

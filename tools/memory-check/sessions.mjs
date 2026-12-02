@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * tools/memory-check/sessions.mjs — a project's Claude Code sessions, for /checkout --prune: each one's name (the
+ * tools/memory-check/sessions.mjs — a project's Claude Code sessions, for /checkout (--own) and /checkout --prune: each one's name (the
  * last `custom-title` line /rename or `claude -n` wrote into its transcript), age and whether it is live.
  * A project keeps one named main session (the toolkit a few); an unnamed one is a side session, and once
  * it is older than limits.json's sessionDays and not live, --prune deletes its transcript and its folder.
@@ -85,7 +85,8 @@ export function sessions(dir, { now = Date.now(), keep = [], open = running(), o
   // own: only the kept session's older copies, the transcripts its /clear left under its name
   if (own) {
     const me = list.find((s) => s.kept);
-    for (const s of list) { s.stale = !!s.copy && !!me?.name && s.name === me.name && s.mtime < me.mtime; s.copy = s.stale; }
+    // a recent write is no shield here: the copy was last written at the /clear itself; only an open one stays
+    for (const s of list) { s.stale = !!me?.name && !s.kept && s.name === me.name && s.mtime < me.mtime && !open.includes(s.id); s.copy = s.stale; }
   }
   return list;
 }
@@ -109,7 +110,9 @@ if (isMain()) {
   const list = sessions(dir, { keep: arg('--keep') ? [arg('--keep')] : [], own: argv.includes('--own') });
   console.log(`sessions in ${dir}`);
   if (!list.length) { console.log(`sessions: none for ${project}`); process.exit(0); }
-  if (argv.includes('--own') && !list.find((s) => s.kept)?.name) console.log('sessions: --own: this session has no name, so nothing is its copy');
+  const me = list.find((s) => s.kept);
+  if (argv.includes('--own') && !me) console.log(`sessions: --own: no session ${arg('--keep')} in ${dir}`);
+  else if (argv.includes('--own') && !me.name) console.log('sessions: --own: this session has no name, so nothing is its copy');
   for (const s of list) console.log(`${s.id.slice(0, 8)}  ${(s.name || '(unnamed)').padEnd(20)} ${String(s.days).padStart(3)}d${s.live ? '  live' : ''}${s.kept ? '  this session' : ''}${s.stale ? (s.copy ? '  stale (older copy)' : '  stale') : ''}`);
   const named = list.filter((s) => s.name && !s.stale).length;
   const copies = list.filter((s) => s.stale && s.copy).length, side = list.filter((s) => s.stale && !s.copy).length;
