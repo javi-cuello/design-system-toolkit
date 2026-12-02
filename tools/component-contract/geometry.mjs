@@ -312,7 +312,10 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
       if (k === 'bindings') {
         const bx = x.bindings || {}, by = y.bindings || {};
         // (a bound stroke weight by what draws it: none on a layer painting no stroke)
-        const of = (n, side, b) => (b === 'strokeWeight' ? strokeEffect(n, 'strokeWeight') : side[b]);
+        // (and a bound width or height by what draws it: none where the layer's size on that axis is not fixed, as a
+        // fill or a hug decides it whatever variable the field holds; a rotated layer, its axes turned, as stored)
+        const sized = (n, b) => { if (!(b === 'w' || b === 'h') || n.rotation || !n.sizing) return true; const [sw, sh] = String(n.sizing).split('/'); return (b === 'w' ? sw : sh) === 'FIXED'; };
+        const of = (n, side, b) => (b === 'strokeWeight' ? strokeEffect(n, 'strokeWeight') : sized(n, b) ? side[b] : undefined);
         for (const b of new Set([...Object.keys(bx), ...Object.keys(by)])) if (!(known && !known.has(`bindings.${b}`) && bx[b] === undefined) && !same(of(x, bx, b), of(y, by, b), tolerance)) row(`${at}.bindings.${b}`, of(x, bx, b), of(y, by, b));
       } else if (!same(x[k], y[k], tolerance)) row(`${at}.${k}`, x[k], y[k], (k === 'outline' || k === 'paths') && loose && x.type === 'VECTOR' && x.outline && !x.paths ? 'paths past the walk\'s cap: drawn as its box' : undefined);
     }

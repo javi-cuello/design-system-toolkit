@@ -402,5 +402,12 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('…but a smoothing that draws otherwise is a row', geometry(sm(0.6), sm(0.1)).some((r) => /\.smoothing$/.test(r.at)), geometry(sm(0.6), sm(0.1)));
   ok('…and smoothing against none, where it has room to draw, is a row', geometry(sm(0.6), sm(undefined)).some((r) => /\.smoothing$/.test(r.at)));
 }
+// a bound width by what draws it: a layer that fills its parent is sized by it, whatever variable the field holds
+{
+  const bw = (sizing, w) => ({ ...copy(library), variants: library.variants.map((v) => ({ ...copy(v), sizing, bindings: w ? { w } : {} })) });
+  ok('a width binding on a layer that fills is not drawn: the library\'s and a drawing without it are one', geometry(bw('FILL/HUG', 'Container/max'), bw('FILL/HUG', null)).length === 0, geometry(bw('FILL/HUG', 'Container/max'), bw('FILL/HUG', null)));
+  ok('…but on a fixed width it draws, so a missing binding is a row', geometry(bw('FIXED/HUG', 'Container/max'), bw('FIXED/HUG', null)).some((r) => /bindings\.w$/.test(r.at)));
+  ok('…and a height binding on a fixed height, beside a filling width, still is', geometry(bw('FILL/FIXED', null), bw('FILL/FIXED', null)).length === 0 && geometry({ ...bw('FILL/FIXED', null), variants: bw('FILL/FIXED', null).variants.map((v) => ({ ...v, bindings: { h: 'Size/40' } })) }, bw('FILL/FIXED', null)).some((r) => /bindings\.h$/.test(r.at)));
+}
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);
