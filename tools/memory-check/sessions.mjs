@@ -83,7 +83,10 @@ export function sessions(dir, { now = Date.now(), keep = [], open = running(), o
     seen.add(s.name);
   }
   // own: only the kept session's older copies, the transcripts its /clear left under its name
-  if (own) { const mine = new Set(list.filter((s) => s.kept && s.name).map((s) => s.name)); for (const s of list) s.stale = !!s.copy && mine.has(s.name); }
+  if (own) {
+    const me = list.find((s) => s.kept);
+    for (const s of list) { s.stale = !!s.copy && !!me?.name && s.name === me.name && s.mtime < me.mtime; s.copy = s.stale; }
+  }
   return list;
 }
 
@@ -106,9 +109,10 @@ if (isMain()) {
   const list = sessions(dir, { keep: arg('--keep') ? [arg('--keep')] : [], own: argv.includes('--own') });
   console.log(`sessions in ${dir}`);
   if (!list.length) { console.log(`sessions: none for ${project}`); process.exit(0); }
+  if (argv.includes('--own') && !list.find((s) => s.kept)?.name) console.log('sessions: --own: this session has no name, so nothing is its copy');
   for (const s of list) console.log(`${s.id.slice(0, 8)}  ${(s.name || '(unnamed)').padEnd(20)} ${String(s.days).padStart(3)}d${s.live ? '  live' : ''}${s.kept ? '  this session' : ''}${s.stale ? (s.copy ? '  stale (older copy)' : '  stale') : ''}`);
   const named = list.filter((s) => s.name && !s.stale).length;
-  const copies = list.filter((s) => s.copy).length, side = list.filter((s) => s.stale && !s.copy).length;
+  const copies = list.filter((s) => s.stale && s.copy).length, side = list.filter((s) => s.stale && !s.copy).length;
   if (argv.includes('--prune')) { prune(list); console.log(`sessions: ${side} stale side session(s) and ${copies} older copies deleted; ${named} named kept`); }
   else console.log(`sessions: ${list.length}, ${named} named kept, ${side} stale, ${copies} older copies${side + copies ? ' (--prune deletes them)' : ''}${named ? '' : '; none named: /rename the main one'}`);
 }

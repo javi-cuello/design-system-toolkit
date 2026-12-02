@@ -23,7 +23,10 @@ This skill is the housekeeping for the end of a session, and covers that session
    - Commit and push or land each item nothing blocks, with `bin/land` from a toolkit worktree. Remove its landed worktrees and stop its tasks.
    - Then run `cd "$TOOLKIT" && bin/closing` as a cross-check for anything the list missed.
    - The script also sweeps other merged worktrees: that is the script's work, and its `removed` lines are not reported.
-   - Prune this session's own older copies. A `/clear` files the session under a new id with the same name, so the last `/clear` left one. Run `cd "$TOOLKIT" && node tools/memory-check/sessions.mjs --folder <the project's folder> --keep <this session's id> --own`. Fold anything still open in a copy it marks, as in step 3, then run it again with `--prune`.
+   - Prune this session's own older copies. A `/clear` files the session under a new id with the same name, so the last `/clear` left one.
+     - Run `cd "$TOOLKIT" && node tools/memory-check/sessions.mjs --folder <folder> --keep <id> --own`. The folder is the project's main checkout, never a worktree; the id is the folder that holds your scratchpad.
+     - Read each copy it marks with `jq`, its own messages only, and fold what is still open into the memory file.
+     - Run the same command, `--own` included, with `--prune`.
 2. **Fold the session into memory.** Write what this session learned, and nothing with another home, into the project's one memory file. That is where work stands, each section dated `(as of YYYY-MM-DD)`. How the user likes to work is a rule, and goes to `~/.claude/CLAUDE.md` with the user's go. Rewrite the section that covers it; delete what it supersedes. A rule goes to its standard or CLAUDE.md, a ruling to the context document, a fact the repo records to nowhere (§D 25).
 3. **With `--prune` only: fold, then prune, the stale side sessions.**
    - Run `cd "$TOOLKIT" && node tools/memory-check/sessions.mjs --folder <the project's folder> --keep <this session's id>`. `--folder` is the project's main checkout, never a worktree or a subfolder; the id is the folder that holds your scratchpad.
