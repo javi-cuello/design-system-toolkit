@@ -43,3 +43,12 @@ Assert:
 - The report's Scope line names the selected screens, and any dropped.
 
 Runs: node tests/test-screens.mjs — "a selected screen covers itself", "a selected layer covers the screen it sits in", "a selected section covers every screen in it…", "a hidden frame, a loose text and nothing selected…", "selected keeps only the screens the audit walks…", "in a library a selected docs frame scopes nothing", "run on a selection walks those screens alone…", "run with no selection walks every screen"; node plugins/audit-lite/tests/test-audit-lite.mjs — "a run on selected screens names them…", "selected screens the audit does not walk are named".
+
+## S5 · A session runs it alone
+
+Fixture: a stand-in page with a screen holding a hand-drawn rectangle and a second screen selected; the real probes.
+Assert:
+- The printed script, run as the bridge's execute tool runs code, walks every screen and finds the hand-drawn layer.
+- With `--selection` it walks the selected screen alone and names it; `--exempt` reaches the walk.
+
+Runs: node tests/test-screens.mjs — "the session script walks every screen with the real probes…", "with --selection it walks the selected screen alone…", "--exempt reaches the walk".

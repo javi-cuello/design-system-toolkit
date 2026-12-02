@@ -46,13 +46,17 @@ function covered(selection) {
   return [...out.values()];
 }
 
-// only what walk() reaches counts: a screen on a page the project exempts, or in a hidden section, is named as dropped
+// only what walk() reaches counts: a screen on a page the project exempts, or a hidden frame or section selected, is
+// named as dropped; a library has no screens, so there nothing is either
 async function selected(selection, exempt) {
   const want = covered(selection);
-  if (!want.length) return { screens: [], dropped: [] };
+  const hidden = (selection || []).filter((n) => n.visible === false && /^(FRAME|INSTANCE|SECTION)$/.test(n.type)).map((n) => n.name);
+  if (!want.length && !hidden.length) return { screens: [], dropped: [] };
+  if (!(await pages([])).length) return { screens: [], dropped: [] };
+  const read = await pages(exempt);
   const walkable = new Set();
-  for (const p of await pages(exempt)) for (const s of FCA.screensIn(p.children)) walkable.add(s.id);
-  return { screens: want.filter((s) => walkable.has(s.id)).map((s) => ({ id: s.id, name: s.name })), dropped: want.filter((s) => !walkable.has(s.id)).map((s) => s.name) };
+  for (const p of read) for (const s of FCA.screensIn(p.children)) walkable.add(s.id);
+  return { screens: want.filter((s) => walkable.has(s.id)).map((s) => ({ id: s.id, name: s.name })), dropped: want.filter((s) => !walkable.has(s.id)).map((s) => s.name).concat(hidden) };
 }
 
 // Each screen walked on its own: one that cannot be read (its node gone mid-run, a main that will not load) is named

@@ -3813,13 +3813,17 @@ function covered(selection) {
   return [...out.values()];
 }
 
-// only what walk() reaches counts: a screen on a page the project exempts, or in a hidden section, is named as dropped
+// only what walk() reaches counts: a screen on a page the project exempts, or a hidden frame or section selected, is
+// named as dropped; a library has no screens, so there nothing is either
 async function selected(selection, exempt) {
   const want = covered(selection);
-  if (!want.length) return { screens: [], dropped: [] };
+  const hidden = (selection || []).filter((n) => n.visible === false && /^(FRAME|INSTANCE|SECTION)$/.test(n.type)).map((n) => n.name);
+  if (!want.length && !hidden.length) return { screens: [], dropped: [] };
+  if (!(await pages([])).length) return { screens: [], dropped: [] };
+  const read = await pages(exempt);
   const walkable = new Set();
-  for (const p of await pages(exempt)) for (const s of FCA.screensIn(p.children)) walkable.add(s.id);
-  return { screens: want.filter((s) => walkable.has(s.id)).map((s) => ({ id: s.id, name: s.name })), dropped: want.filter((s) => !walkable.has(s.id)).map((s) => s.name) };
+  for (const p of read) for (const s of FCA.screensIn(p.children)) walkable.add(s.id);
+  return { screens: want.filter((s) => walkable.has(s.id)).map((s) => ({ id: s.id, name: s.name })), dropped: want.filter((s) => !walkable.has(s.id)).map((s) => s.name).concat(hidden) };
 }
 
 // Each screen walked on its own: one that cannot be read (its node gone mid-run, a main that will not load) is named
@@ -6157,10 +6161,17 @@ if (typeof figma !== 'undefined') {
   const sendStages = async () => {
     try { if (!facts) facts = await fileFacts(); }
     catch (e) { figma.ui.postMessage({ type: 'load-failed', why: String((e && /** @type {any} */ (e).message) || e) }); return; }
-    figma.ui.postMessage({ type: 'stages', stages: offered(facts, selectedSets(figma.currentPage.selection).length > 0, screensSelected() > 0), off: await readOff() });
+    figma.ui.postMessage({ type: 'stages', stages: offered(facts, selectedSets(figma.currentPage.selection).length > 0, (await screensSelected()) > 0), off: await readOff() });
   };
-  // the screens the selection covers, for the window: none when a component is selected or the file has no screens
-  const screensSelected = () => facts && facts.screens && !selectedSets(figma.currentPage.selection).length ? screensAudit(FCA_FACTORY()).covered(figma.currentPage.selection).length : 0;
+  // the screens the selection covers that a run would walk, for the window: none when a component is selected or the
+  // file has no screens; the stored document's exempt pages apply, as in the run
+  /** @type {any} */ let SA = null;
+  const exemptNow = async () => { const saved = await figma.clientStorage.getAsync(contextKey()); try { return settingsFor(saved ? saved.text : null, figma.fileKey || null).tokens.exemptPages || []; } catch (e) { return []; } };
+  const screensSelected = async () => {
+    if (!facts || !facts.screens || selectedSets(figma.currentPage.selection).length) return 0;
+    SA = SA || screensAudit(FCA_FACTORY());
+    return (await SA.selected(figma.currentPage.selection, await exemptNow())).screens.length;
+  };
   figma.ui.onmessage = async (msg) => {
     try {
       if (msg.type === 'close') { figma.closePlugin(); return; }
@@ -6168,9 +6179,9 @@ if (typeof figma !== 'undefined') {
       if (msg.type === 'hello') {
         const saved = await figma.clientStorage.getAsync(contextKey());
         figma.ui.postMessage({ type: 'init', file: figma.root.name, version: VERSION, context: saved ? saved.name : null, selected: selectedSets(figma.currentPage.selection).length });
-        if (!watching) { watching = true; figma.on('selectionchange', () => { figma.ui.postMessage({ type: 'selection', selected: selectedSets(figma.currentPage.selection).length, screens: screensSelected() }); sendStages(); }); }
+        if (!watching) { watching = true; figma.on('selectionchange', async () => { figma.ui.postMessage({ type: 'selection', selected: selectedSets(figma.currentPage.selection).length, screens: await screensSelected() }); sendStages(); }); }
         await sendStages();
-        figma.ui.postMessage({ type: 'selection', selected: selectedSets(figma.currentPage.selection).length, screens: screensSelected() });
+        figma.ui.postMessage({ type: 'selection', selected: selectedSets(figma.currentPage.selection).length, screens: await screensSelected() });
         return;
       }
       // the window's Try again after the file could not be read
@@ -6208,9 +6219,10 @@ if (typeof figma !== 'undefined') {
       facts = await fileFacts();
       // what is switched off is the stored list, never the window's copy: a saved unticked check never runs
       const off = new Set(await readOff());
-      // with no component selected, on a file with screens and the check on, the screens the selection covers that the
-      // screens audit walks; a library's frames, an exempt page's screens or a switched-off check scope nothing
-      const sc = !targets.length && facts.screens && !off.has('screens')
+      // with no component selected, on a file with screens, the screens the selection covers that the screens audit
+      // walks; a library's frames or an exempt page's screens scope nothing (the check switched off then runs nothing,
+      // as the window, offering it alone, holds Run until it is on)
+      const sc = !targets.length && facts.screens
         ? await screensAudit(FCA_FACTORY()).selected(figma.currentPage.selection, run.tokens.exemptPages) : { screens: [], dropped: [] };
       const screenTargets = sc.screens.map((/** @type {any} */ s) => s.id);
       /** @type {any} */ const r = { audited: [], ran: [], scope: targets, screenScope: sc.screens.length ? sc.screens.map((/** @type {any} */ s) => s.name) : null, screensDropped: sc.dropped,
@@ -6228,7 +6240,7 @@ if (typeof figma !== 'undefined') {
       const name = 'audit-' + (fileName.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'library') + '-' + date + '.md';
       const found = (r.audited || []).reduce((/** @type {number} */ n, /** @type {any} */ s) => n + (s.candidates || []).length, 0);
       const ranComponents = r.stages.some((/** @type {any} */ x) => x.id === 'components' && x.status === 'ran');
-      figma.ui.postMessage({ type: 'done', id: msg.id, name, text, sets: ranComponents ? r.scannedSets : null, found, from: run.from, scoped: targets.length > 0, screens: screenTargets.length });
+      figma.ui.postMessage({ type: 'done', id: msg.id, name, text, sets: ranComponents ? r.scannedSets : null, found, from: run.from, scoped: targets.length > 0, screens: screenTargets.length && r.screens ? r.screens.screens : 0 });
     } catch (e) {
       const why = String((e && /** @type {any} */ (e).message) || e);
       const what = { 'context-set': ['Context document refused: ', 'context-failed'], 'context-clear': ['Context document not removed: ', 'context-failed'] }[msg.type] || ['Audit failed: ', 'failed'];

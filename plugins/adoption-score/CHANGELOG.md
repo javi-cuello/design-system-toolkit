@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.7.5] - 2026-12-02
+### Fixed
+- A selected layer inside another selected one is scanned once, with its ancestor, not counted twice.
+
 ## [0.7.4] - 2026-12-02
 ### Changed
 - Its screens are found by the probes' `FCA.screensIn`, the same walk the screens audit uses, in place of a copy of its own. The same screens as before, and a component placed many times has its own layers read once per screen.

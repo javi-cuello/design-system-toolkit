@@ -64,7 +64,13 @@ Candidates whose rule starts with `screen-` are about a screen of a product file
 ## Running it
 
 - **Audit lite:** tick **Screens** and run. The check shows only on a file with screens. With nothing selected it walks every screen. A selection walks only the screens it covers: a selected screen, the screen a selected layer sits in, or every screen in a selected section. To audit one page, select everything on it.
-- **A session:** no runner of the toolkit runs this stage yet (its `runners` names Audit lite alone). Use Audit lite on the file.
+- **A session, with the Figma bridge (figma-console MCP):** print the script and pass it to `figma_execute`. Judge what it returns by *Judging screen rows*. Give the project's exempt pages; add `--selection` to walk only the selected screens.
+
+  ```sh
+  node skills/figma-screens-audit/scripts/session.mjs --exempt "Cover" [--selection]
+  ```
+
+  It runs the probes and `screens.js` unchanged, as Audit lite embeds them. A large file can outrun one call. Then run it on a selection, a page at a time. Neither `bin/audit` nor the dashboard runs this stage: they audit registered libraries, and a product file is not one.
 
 ## Limits
 
@@ -79,5 +85,6 @@ Candidates whose rule starts with `screen-` are about a screen of a product file
 | File | What it is |
 |---|---|
 | `scripts/screens.js` | The stage: the pages that hold screens, the walk, and each screen's candidates |
+| `scripts/session.mjs` | Prints the script a session runs through `figma_execute`: the probes and `screens.js`, unchanged |
 | `tests/test-screens.mjs` | Candidates from stand-in walk results, and the walk over a stand-in file |
 | `tests/cases.md` | The eval cases |

@@ -100,9 +100,24 @@ ok('a hidden frame, a loose text and nothing selected cover no screen', !api2.co
 const kept = await api2.selected([onboarding.children[1], old.children[0], archive.children[0]], ['Archive']);
 ok('selected keeps only the screens the audit walks, naming the rest: an exempt page, a hidden section', JSON.stringify(kept) === JSON.stringify({ screens: [{ id: 'Sign in', name: 'Sign in' }], dropped: ['Gone', 'Legacy'] }), JSON.stringify(kept));
 const libPage = link(page('❖ Button', [node('COMPONENT_SET', 'Button'), node('FRAME', 'Doc frame')]), null);
-ok('in a library a selected docs frame scopes nothing', (await load(fakeFigma([libPage])).selected([libPage.children[1]])).screens.length === 0);
+ok('in a library a selected docs frame scopes nothing and drops nothing, exempt pages given or not', JSON.stringify(await load(fakeFigma([libPage])).selected([libPage.children[1]], ['Cover'])) === '{"screens":[],"dropped":[]}');
+ok('a hidden frame selected is named as dropped, not silently nothing', JSON.stringify((await api2.selected([draft], [])).dropped) === '["Draft"]');
 const scoped = await api2.run(['Archive'], ['Sign in']);
 ok('run on a selection walks those screens alone and names them', scoped.screens === 1 && JSON.stringify(scoped.names) === '["Sign in"]', JSON.stringify(scoped));
 ok('run with no selection walks every screen', (await api2.run(['Archive'], [])).screens === 4);
+
+// the session's script: the real probes and screens.js, run as the bridge's execute tool runs code
+{
+  const { sessionScript } = await import('../scripts/session.mjs');
+  const n2 = (type, name, extra = {}) => ({ type, name, id: name, visible: true, children: [], fills: [], strokes: [], ...extra });
+  const pg = link({ type: 'PAGE', name: 'Flows', id: 'P', children: [n2('FRAME', 'Checkout', { children: [n2('RECTANGLE', 'Box', { fills: [{ type: 'SOLID', visible: true, color: { r: 1, g: 0, b: 0 }, opacity: 1 }] })] }), n2('FRAME', 'Welcome')] }, null);
+  const fig = { root: { children: [pg] }, loadAllPagesAsync: async () => {}, currentPage: Object.assign(pg, { selection: [pg.children[1]] }), mixed: Symbol('mixed') };
+  const AF = Object.getPrototypeOf(async function () {}).constructor;
+  const whole = await new AF('figma', sessionScript())(fig);
+  ok('the session script walks every screen with the real probes and finds the hand-drawn layer', whole.screens === 2 && whole.scope.whole === true && whole.audited.some((a) => a.set === 'Checkout' && a.candidates.some((c) => c.rule === 'screen-raw')), JSON.stringify(whole.scope));
+  const sel = await new AF('figma', sessionScript({ selection: true }))(fig);
+  ok('with --selection it walks the selected screen alone and names it', sel.screens === 1 && JSON.stringify(sel.scope.screens) === '["Welcome"]');
+  ok('--exempt reaches the walk', (await new AF('figma', sessionScript({ exempt: ['Flows'] }))(fig)).screens === 0);
+}
 
 console.log(`pass — ${n} of ${n} assertions`);

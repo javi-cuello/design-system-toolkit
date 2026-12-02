@@ -1,4 +1,4 @@
-// Adoption score — v0.7.4 · skill-standard v1.9.0
+// Adoption score — v0.7.5 · skill-standard v1.9.0
 // @ts-check
 // A widget that scores how closely a file's screens use its design system: system components, detaches, colour,
 // spacing and text styles. The scan is figma-components-audit's composed-frame check, copied in below by sync.mjs.
@@ -974,7 +974,10 @@ function AdoptionScore() {
   const run = async () => {
     try {
       // the widget itself is left out, in case clicking it selected it
-      const selected = figma.currentPage.selection.filter((n) => n.id !== widgetId);
+      // a layer whose ancestor is also selected is already in that scan: counting it again would score it twice
+      const picked = new Set(figma.currentPage.selection.map((n) => n.id));
+      const inPicked = (n) => { for (let up = n.parent; up; up = up.parent) if (picked.has(up.id)) return true; return false; };
+      const selected = figma.currentPage.selection.filter((n) => n.id !== widgetId && !inPicked(n));
       if (scope === 'selection' && !selected.length) throw new Error('Nothing selected: select frames, then run again.');
       const t = await scan(scope, libraries, selected);
       setResult({ ...t, scope, at: new Date().toISOString() });
