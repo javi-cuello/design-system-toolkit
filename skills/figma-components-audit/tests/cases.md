@@ -1,6 +1,6 @@
 # Eval cases — figma-components-audit (v2.57.0)
 
-**Walked: 2026-12-02 for 2.57.0** — A144 added and executed: `node tests/test-probes.mjs` 61 of 61 (`uses`, `FCA.screensIn`, `FCA.guidelines`). The composed walk's findings are unchanged, so A-cases reading them hold. 2.56.0's A143 walked 2026-11-30.
+**Walked: 2026-12-02 for 2.57.0** — A144 added and executed: `node tests/test-probes.mjs` 65 of 65 (`uses`, `FCA.screensIn`, `FCA.guidelines`). The composed walk's findings are unchanged, so A-cases reading them hold. 2.56.0's A143 walked 2026-11-30.
 
 **Walked: 2026-11-26 for 2.55.0** — one line of prose naming the enable call; no case reads the Tools table or how a bridge tool is reached, so each holds.
 

@@ -84,16 +84,37 @@ ok('a report with no file key says it has no links', report(r, { fileName: 'X', 
   const walked = screensAudit(FCA_FACTORY()).candidatesOf({ screen: 'Checkout', id: '5:1', page: 'Flows', result: {
     findings: [{ kind: 'unbound', path: 'Checkout / Row', prop: 'itemSpacing' }, { kind: 'detached', path: 'Checkout / Card', by: 'figma' }],
     uses: { k: { name: 'Button', count: 2, variants: { 'Variant=Primary': 2 }, description: "Don't\nTwo primaries in one view" } } } });
-  const pr = { audited: [Object.assign({}, walked, { stage: 'screens' })], ran: [], scope: [], screens: { screens: 3, pages: 1, failed: ['Cart'] },
+  const pr = { audited: [Object.assign({}, walked, { stage: 'screens' })], ran: [], scope: [], screens: { screens: 3, pages: 1, failed: [{ screen: 'Cart', id: '6:1' }] },
     stages: [{ id: 'components', label: 'Components', status: 'n/a' }, { id: 'screens', label: 'Screens', status: 'ran' }] };
   const pmd = report(pr, { fileName: 'Product', fileKey: 'P1', date: 'd' });
   const pc = JSON.parse(pmd.split('## Candidates')[1].replace(/^\s*```json\n/, '').replace(/\n```\s*$/, ''))[0];
   const bucketOf = (rule) => pc.candidates.find((c) => c.rule === rule).bucket;
   ok('screen rows reach the report under their screen, bucketed by the Screens stage\'s rules',
     pc.set === 'Checkout' && pc.setId === '5:1' && pc.area === 'screens' && bucketOf('screen-unbound') === 2 && bucketOf('screen-detached') === 2 && bucketOf('screen-usage') === 3, JSON.stringify(pc));
-  ok('the screens audit\'s judging rules come with them, once the stage ran', pmd.includes('## Judging screen rows') && pmd.includes('Screens walked: 3, on 1 page. Not read, so not judged: Cart.') && pmd.includes('A usage row is a question'));
+  ok('the screens audit\'s judging rules come with them, once the stage ran', pmd.includes('## Judging screen rows') && pmd.includes('Screens walked: 3, on 1 page. Not read, so not judged: Cart (6:1).') && pmd.includes('A usage row is a question'));
   ok('a run with no screens carries no screen judging', !md.includes('## Judging screen rows'));
   ok('the report says the components check did not apply, and that Screens ran', pmd.includes('- Checks run: Screens'));
+}
+// Audit lite's own Screens handler, on a fixture product file: a Cover page (exempt), and a Flows page whose screen holds
+// a placed Button, a hand-drawn rectangle and an unbound gap. Its rows reach the report as the stage files them.
+{
+  const n = (type, name, id, extra = {}) => ({ type, name, id, visible: true, children: [], ...extra });
+  const set = { type: 'COMPONENT_SET', name: 'Button', description: "Don't\nTwo primaries in one view", id: 's:1', key: 'kb' };
+  const btn = { type: 'COMPONENT', name: 'Variant=Primary', id: 'm:1', key: 'kv', parent: set, description: '', findAll: () => [] };
+  const inst = (id) => n('INSTANCE', 'Button', id, { getMainComponentAsync: async () => btn });
+  const screen = n('FRAME', 'Checkout', '5:1', { layoutMode: 'VERTICAL', itemSpacing: 12, boundVariables: {}, fills: [], strokes: [],
+    children: [inst('5:2'), inst('5:3'), n('RECTANGLE', 'Divider', '5:4')] });
+  const pages = [{ type: 'PAGE', name: 'Cover', id: '0:1', children: [n('FRAME', 'Thumbnail', '0:2')] }, { type: 'PAGE', name: 'Flows', id: '0:3', children: [screen] }];
+  // the module loaded without a figma exports its parts; the handler reads the open file through the global figma
+  const { HANDLERS: H, REGISTRY: REG, report: rep, settingsFor: sf } = /** @type {any} */ (mod.exports);
+  const x = { r: { audited: [], ran: [], scope: [] }, run: sf(null, null), targets: [] };
+  globalThis.figma = /** @type {any} */ ({ root: { children: pages }, loadAllPagesAsync: async () => {} });
+  try { await H.screens(REG.stages.find((/** @type {any} */ s) => s.id === 'screens'), x); } finally { delete globalThis.figma; }
+  ok('the handler walks the product page, never the exempt cover', x.r.screens.screens === 1 && x.r.screens.pages === 1 && x.r.audited.length === 1 && x.r.audited[0].set === 'Checkout', JSON.stringify(x.r.screens));
+  ok('its rows are the screen\'s: the hand-drawn layer, the unbound gap, and Button\'s use with its Don\'t line',
+    JSON.stringify(x.r.audited[0].candidates.map((c) => c.rule)) === '["screen-raw","screen-unbound","screen-usage"]' && x.r.audited[0].stage === 'screens', JSON.stringify(x.r.audited[0].candidates.map((c) => c.rule)));
+  const fmd = rep(Object.assign(x.r, { stages: [{ id: 'screens', label: 'Screens', status: 'ran' }] }), { fileName: 'App', fileKey: 'P1', date: 'd' });
+  ok('the fixture product file\'s report carries its screen rows and the judging rules', fmd.includes('Button is placed 2 times on Checkout') && fmd.includes('## Judging screen rows'));
 }
 
 // The file-level checks: the foundations audit's own, run on the same settings, filed beside the components' findings.
@@ -181,6 +202,16 @@ ok('the instructions say what a draft request and the closing files are', LITE.i
   ok('a recorded row reaches the rulings at once, with the default ruling', m.html().includes('Kept as is: intended.'));
   m.app.onchange({ target: { id: 'areaFilter', value: 'file' } });
   ok('the area filter shows only that area\'s rows, and says so', m.app.innerHTML.includes('Showing 1 of 4.') && !m.app.innerHTML.includes('rid-3-1"'));
+}
+// Two screens of one name are two places: their marks, notes and filter options are told apart by node id
+{
+  let stored = null;
+  const home = (id) => ({ bucket: 2, sev: 'warning', area: 'screens', set: 'Home', setId: id, layer: '', issue: '1 layer drawn by hand on Home: Rectangle.', fix: 'x' });
+  const m = mount({ file: 'App', fileKey: 'K', date: 'd', rows: [home('2:1'), home('7:1')] }, null, (v) => { stored = v; });
+  m.click({ doneId: '2.1' });
+  ok('ticking one of two same-named screens ticks only that one', stored.done.length === 1 && stored.done[0].startsWith('2:1|') && (m.app.innerHTML.match(/data-done="true"/g) || []).length === 1, JSON.stringify(stored));
+  ok('the filter lists each, its node id telling them apart', m.app.innerHTML.includes('>Home (2:1) (1)</option>') && m.app.innerHTML.includes('>Home (7:1) (1)</option>'));
+  ok('a screen row is tagged with the Screens area', m.app.innerHTML.includes('<span class="owner-tag">Screens</span>'));
 }
 
 // The window's handlers, against a fake figma: nothing the plugin does writes to the file.

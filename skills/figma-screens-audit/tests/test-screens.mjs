@@ -55,6 +55,8 @@ const swapped = candidatesOf({ screen: 'Cart', id: '4:1', page: 'Flows', result:
 ok('two components of one name are told apart in their rows and keys, numbered by key whatever the order met',
   twin.candidates.map((c) => c.text.split(' on ')[0]).join() === 'Button #1 is placed 1 time,Button #2 is placed 2 times' && new Set(twin.candidates.map((c) => c.key)).size === 2
   && JSON.stringify(twin.candidates) === JSON.stringify(swapped.candidates), JSON.stringify(twin.candidates.map((c) => c.text)));
+const alone = candidatesOf({ screen: 'Cart', id: '4:1', page: 'Flows', result: { findings: [], uses: { b: twinUses.b } } });
+ok('a usage row keeps its key when a component of the same name joins the screen', alone.candidates[0].key === twin.candidates.find((c) => c.text.startsWith('Button #2')).key);
 ok('a clean screen has no candidates', candidatesOf({ screen: 'Home', id: '3:1', page: 'Flows', result: { findings: [], uses: {} } }).candidates.length === 0);
 
 // the walk over a stand-in file. A library (a page with components at its top or in a section there) holds no
@@ -76,6 +78,6 @@ ok('run: every screen walked, on the pages read', ran.screens === 2 && ran.pages
 // the screen is removed mid-walk: after the walk starts, even its name throws
 const brokenFCA = Object.assign({}, FCA, { composedFrame: async (s) => { if (s.name === 'Checkout') { Object.defineProperty(s, 'name', { get() { throw new Error('removed'); } }); throw new Error('gone'); } return FCA.composedFrame(s); } });
 const partial = await new Function('FCA', 'figma', src)(brokenFCA, fakeFigma([flows])).run();
-ok('a screen that cannot be read is named, and the rest still walked', partial.failed.join() === 'Checkout' && partial.screens === 1, JSON.stringify(partial));
+ok('a screen that cannot be read is named with its node id, and the rest still walked', JSON.stringify(partial.failed) === JSON.stringify([{ screen: 'Checkout', id: 'Checkout' }]) && partial.screens === 1, JSON.stringify(partial));
 
 console.log(`pass — ${n} of ${n} assertions`);

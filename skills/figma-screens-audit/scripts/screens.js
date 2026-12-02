@@ -6,7 +6,7 @@
 //   pages(exempt)    the pages that hold screens: none in a library (a file with a component page: its other pages
 //                    are its cover and docs), else every page but those `exempt` names (the project's exemptPages)
 //   hasScreens(ex)   whether any such page holds a screen (the stage's `screens` fact), stopping at the first
-//   walk(exempt)     every screen on those pages, walked: { walked: [{ screen, id, page, result }], failed: [names] }
+//   walk(exempt)     every screen on those pages, walked: { walked: [{ screen, id, page, pageId, result }], failed: [{ screen, id }] }
 //   candidatesOf(s)  one walked screen's candidates, in the audit's shape: { set, id, page, candidates: [...] }
 //   run(exempt)      walk, then candidates for every screen with any: { audited, screens, pages, failed }
 
@@ -39,8 +39,8 @@ async function walk(exempt) {
     for (const s of FCA.screensIn(page.children)) {
       // read before the walk: a node removed mid-run throws on any read, its name included
       const screen = s.name, id = s.id;
-      try { walked.push({ screen, id, page: page.name, result: await FCA.composedFrame(s, undefined, { ownOf }) }); }
-      catch (e) { failed.push(screen); }
+      try { walked.push({ screen, id, page: page.name, pageId: page.id, result: await FCA.composedFrame(s, undefined, { ownOf }) }); }
+      catch (e) { failed.push({ screen, id }); }
     }
   return { walked, failed };
 }
@@ -72,7 +72,7 @@ function candidatesOf({ screen, id, page, result }) {
     ["value not bound to a token", "values not bound to tokens"], "A theme or token change misses them.",
     "Bind each to its token: a colour variable or style, a spacing or radius variable.");
   // in key order, so two components of one name keep their numbers from screen to screen and run to run
-  const uses = Object.keys(result.uses || {}).sort().map((k) => result.uses[k]);
+  const keys = Object.keys(result.uses || {}).sort(), uses = keys.map((k) => result.uses[k]);
   // two components of one name are told apart by a count, so neither row reads as the other's
   const named = (u) => u.name + (uses.filter((x) => x.name === u.name).length > 1 ? " #" + (uses.filter((x) => x.name === u.name).indexOf(u) + 1) : "");
   for (const u of uses) {
@@ -82,7 +82,7 @@ function candidatesOf({ screen, id, page, result }) {
     const variants = Object.entries(u.variants || {}).map(([v, n]) => v + " ×" + n);
     const others = uses.filter((x) => x !== u).map((x) => named(x) + " ×" + x.count);
     out.push({
-      sev: "review", rule: "screen-usage", key: "screen-usage|" + id + "|" + name,
+      sev: "review", rule: "screen-usage", key: "screen-usage|" + id + "|" + keys[uses.indexOf(u)],
       text: name + " is placed " + plural(u.count, "time", "times") + " on " + screen + (variants.length ? " (" + variants.join(", ") + ")" : "") + "."
         + (g.usage.length ? " Its description's Usage: " + g.usage.join("; ") + "." : "")
         + (g.dont.length ? " Its Don't: " + g.dont.join("; ") + "." : "")
@@ -96,7 +96,7 @@ function candidatesOf({ screen, id, page, result }) {
 
 async function run(exempt) {
   const { walked, failed } = await walk(exempt);
-  return { audited: walked.map(candidatesOf).filter((s) => s.candidates.length), screens: walked.length, pages: new Set(walked.map((s) => s.page)).size, failed };
+  return { audited: walked.map(candidatesOf).filter((s) => s.candidates.length), screens: walked.length, pages: new Set(walked.map((s) => s.pageId)).size, failed };
 }
 
 return { pages, hasScreens, walk, candidatesOf, run };
