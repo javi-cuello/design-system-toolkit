@@ -260,7 +260,7 @@ if [ -d plugins ]; then
     # (names read a line at a time, so a path with a space is one file; the folder's own README is read too)
     for pd in plugins/*/ plugins/; do
         [ "$pd" = plugins/_shared/ ] && continue
-        if [ "$pd" = plugins/ ]; then set -- plugins/*.md
+        if [ "$pd" = plugins/ ]; then set -- plugins/*.md; [ -e "$1" ] || set --   # no match: nothing, not the glob
         else set --; while IFS= read -r x; do set -- "$@" "$x"; done < <(find "$pd" -path "${pd}node_modules" -prune -o -type f \( -name '*.md' -o -name '*.html' -o -name '*.mjs' -o -name '*.js' \) ! -name CHANGELOG.md -print 2>/dev/null | sort)
         fi
         [ $# -gt 0 ] || continue
