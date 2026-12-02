@@ -31,8 +31,20 @@ function commit(dir, file, msg) {
 }
 const fresh = () => fs.rmSync(R.storePath(), { force: true });
 const CLI = path.join(HERE, 'reports.mjs');
-const cli = (cwd, ...args) => spawnSync('node', [CLI, ...args], { cwd, encoding: 'utf8', env: { ...process.env, TOOLKIT_STATE_DIR: TMP, CLAUDE_CODE_SESSION_ID: 'sess-cli' } });
-const OPEN = ['open', '--tool', 'parity', '--where', 'tools/parity/x.mjs:10', '--repro', 'node tools/parity/run.mjs', '--expected', '4px', '--actual', '5px'];
+const cli = (cwd, ...args) => spawnSync('node', [CLI, ...args], { cwd, encoding: 'utf8', env: { ...process.env, TOOLKIT_STATE_DIR: TMP, CLAUDE_CODE_SESSION_ID: 'sess-cli', TOOLKIT_REPORTS_FETCH: 'off' } });
+/* A report against a fixture toolkit (FIX, or the toolkit option): its tool folder and its place's file are made
+   there first, since open takes only a toolkit tool and a file the toolkit has. */
+const FIX = fs.mkdtempSync(path.join(TMP, 'fix-'));
+const TOPS = ['bin', 'standards', 'knowledge', 'research'];
+function O(f, opts = {}) {
+  const tk = opts.toolkit || FIX;
+  fs.mkdirSync(path.join(tk, f.tool.includes('/') || TOPS.includes(f.tool) ? f.tool : `tools/${f.tool}`), { recursive: true });
+  const file = path.join(tk, String(f.where).split(/[:#\s]/)[0]);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (!fs.existsSync(file)) fs.writeFileSync(file, '');
+  return R.open(f, { toolkit: tk, ...opts });
+}
+const OPEN = ['open', '--tool', 'parity', '--where', 'tools/parity/run.mjs:10', '--repro', 'node tools/parity/run.mjs', '--expected', '4px', '--actual', '5px'];
 
 test('open refuses without a repro, an expected or an actual', () => {
   fresh();
@@ -52,7 +64,7 @@ test('a second report on the same tool and file says which it is: --same joins, 
   assert.equal(a.status, 0, a.stderr);
   const id = a.stdout.slice(0, 8);
   // another project, the line moved and the words its own: asked, never guessed
-  const moved = OPEN.map((x) => (x === 'tools/parity/x.mjs:10' ? 'tools/parity/x.mjs#L57' : x === '5px' ? 'a 5px border' : x));
+  const moved = OPEN.map((x) => (x === 'tools/parity/run.mjs:10' ? 'tools/parity/run.mjs#L57' : x === '5px' ? 'a 5px border' : x));
   const asked = cli(repo('two'), ...moved);
   assert.equal(asked.status, 3, asked.stdout + asked.stderr);
   assert.match(asked.stderr, new RegExp(`${id}.*\\n.*--same <id>[\\s\\S]*--new`));
@@ -64,15 +76,16 @@ test('a second report on the same tool and file says which it is: --same joins, 
   assert.equal(other.status, 0, other.stderr);
   assert.notEqual(other.stdout.slice(0, 8), id);
   assert.equal(R.fold(R.events()).size, 2);
-  // the id is the tool, the file and a counter: no wording, no label
-  assert.equal(id, R.idOf('parity', 'tools/parity/x.mjs:99', 0));
-  assert.equal(other.stdout.slice(0, 8), R.idOf('parity', 'tools/parity/x.mjs', 1));
+  // the id is the tool, the file and a random part: no wording, no label, and never the same twice
+  assert.notEqual(R.idOf('parity', 'tools/parity/run.mjs:99', 'a'), R.idOf('parity', 'tools/parity/run.mjs', 'b'));
+  const third = cli(repo('five'), ...moved, '--new');
+  assert.equal(new Set([id, other.stdout.slice(0, 8), third.stdout.slice(0, 8)]).size, 3);
   assert.notEqual(cli(repo('four'), ...moved, '--same', id, '--new').status, 0, '--same and --new together are refused');
 });
 
 test('a claim shows while its session acted within the hour, then lapses', () => {
   fresh();
-  const id = R.open({ tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
+  const id = O({ tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
   R.claim(id, 'sess-a', 1000);
   const quiet = () => 0;
   assert.equal(R.fold(R.events(), [], { now: 1000 + 30 * 60e3, activeAt: quiet }).get(id).claimedBy, 'sess-a');
@@ -86,7 +99,7 @@ test('a claim shows while its session acted within the hour, then lapses', () =>
 
 test('a ruling is routed back to its reporters, and confirmed there', () => {
   fresh();
-  const id = R.open({ tool: 't', where: 'w', repro: 'node x', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
+  const id = O({ tool: 't', where: 'w', repro: 'node x', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
   R.triage(id, 'ruling', 'the project decides the gap');
   const got = R.fold(R.events()).get(id);
   assert.equal(got.status, 'routed');
@@ -99,8 +112,8 @@ test('a ruling is routed back to its reporters, and confirmed there', () => {
 test('a trailer on a commit that touches a test settles; one that does not, never', () => {
   fresh();
   const tk = repo('kit');
-  const a = R.open({ tool: 't', where: 'a', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
-  const b = R.open({ tool: 't', where: 'b', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
+  const a = O({ tool: 't', where: 'a', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
+  const b = O({ tool: 't', where: 'b', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
   commit(tk, 'tools/x/x.mjs', `fix b\n\nReport: ${b}`);
   commit(tk, 'tools/x/test-x.mjs', `fix a\n\nReport: ${a}`);
   const all = R.fold(R.events(), R.settling(tk));
@@ -113,11 +126,11 @@ test('a trailer on a commit that touches a test settles; one that does not, neve
 test('confirm closes a settled report for the project that runs it', () => {
   fresh();
   const tk = repo('kit'), p = repo('proj');
-  const early = R.open({ tool: 't', where: 'b', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
+  const early = O({ tool: 't', where: 'b', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
   assert.throws(() => R.confirm(early, 'proj', tk), /main is unreadable/, 'an unreadable main is said as such');
   commit(tk, 'x.txt', 'main');
   assert.throws(() => R.confirm(early, 'proj', tk), /is open/, 'an open report is not confirmed');
-  const id = R.open({ tool: 't', where: 'a', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
+  const id = O({ tool: 't', where: 'a', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
   commit(tk, 'tests/cases.md', `fix\n\nReport: ${id}`);
   assert.throws(() => R.confirm(id, 'other', tk), /only a reporter/);
   R.confirm(id, 'proj', tk);
@@ -131,14 +144,14 @@ test('confirm closes a settled report for the project that runs it', () => {
 test('the toolkit lists open reports by reporters, then age, stale past 14 days', () => {
   fresh();
   const DAY = 864e5, now = 30 * DAY;
-  const old = R.open({ tool: 't', where: 'old', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: now - 20 * DAY }).id;
-  const young = R.open({ tool: 't', where: 'young', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: now - DAY }).id;
-  const many = R.open({ tool: 't', where: 'many', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: now - 2 * DAY }).id;
-  R.open({ tool: 't', where: 'many', repro: 'r', expected: 'e', actual: 'a' }, { project: 'q', head: 'h', at: now - DAY, same: many });
+  const old = O({ tool: 't', where: 'old', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: now - 20 * DAY }).id;
+  const young = O({ tool: 't', where: 'young', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: now - DAY }).id;
+  const many = O({ tool: 't', where: 'many', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: now - 2 * DAY }).id;
+  O({ tool: 't', where: 'many', repro: 'r', expected: 'e', actual: 'a' }, { project: 'q', head: 'h', at: now - DAY, same: many });
   const all = R.fold(R.events(), [], { now });
   assert.deepEqual(R.ranked(all).map((r) => r.id), [many, old, young]);
   const lines = R.lines(R.ranked(all), now);
-  assert.match(lines[0], new RegExp(`^${many} · t · many · 2 reporters · 2d`));
+  assert.match(lines[0], new RegExp(`^${many} · tools/t · many · 2 reporters · 2d`));
   assert.match(lines[1], /stale/);
   assert.doesNotMatch(lines[2], /stale/);
 });
@@ -146,7 +159,7 @@ test('the toolkit lists open reports by reporters, then age, stale past 14 days'
 test('the closing pass counts the loop', () => {
   fresh();
   const tk = repo('kit'), DAY = 864e5, now = Date.now();
-  const ids = ['a', 'b', 'c'].map((w, i) => R.open({ tool: 't', where: w, repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: now - (i + 1) * DAY }).id);
+  const ids = ['a', 'b', 'c'].map((w, i) => O({ tool: 't', where: w, repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: now - (i + 1) * DAY }).id);
   commit(tk, 'tools/test-x.mjs', `fix two\n\nReport: ${ids[0]}\nReport: ${ids[1]}`);
   const commits = R.settling(tk);
   const c = R.counts(R.fold(R.events(), commits, { now }), commits, now);
@@ -158,7 +171,7 @@ test('the closing pass counts the loop', () => {
 
 test('a project commit may name a report as its Toolkit: value', () => {
   fresh();
-  const id = R.open({ tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
+  const id = O({ tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
   const TOOLKIT = path.resolve(HERE, '../..');
   assert.equal(where(`report ${id}`, TOOLKIT), null);
   assert.match(where('report 0badc0de', TOOLKIT), /no report/);
@@ -171,14 +184,14 @@ test('a project commit may name a report as its Toolkit: value', () => {
 test('the stop refuses only a claim this session holds, unsettled and unreleased', () => {
   fresh();
   const tk = repo('kit'); commit(tk, 'x.txt', 'main');
-  const id = R.open({ tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
+  const id = O({ tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
   assert.equal(R.claimNote('sess-x', tk), null);
   R.claim(id, 'sess-x');
   assert.match(R.claimNote('sess-x', tk), new RegExp(id));
   assert.equal(R.claimNote('sess-y', tk), null);
   commit(tk, 'tools/test-x.mjs', `fix\n\nReport: ${id}`);
   assert.equal(R.claimNote('sess-x', tk), null);
-  const other = R.open({ tool: 't', where: 'w2', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
+  const other = O({ tool: 't', where: 'w2', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
   R.claim(other, 'sess-x'); R.release(other, 'sess-x');
   assert.equal(R.claimNote('sess-x', tk), null);
 });
@@ -186,8 +199,8 @@ test('the stop refuses only a claim this session holds, unsettled and unreleased
 test('the session start: the toolkit sees open reports, a project its settled ones with the repro', () => {
   fresh();
   const tk = repo('kit'), p = repo('proj');
-  const open = R.open({ tool: 't', where: 'w', repro: 'node again.mjs', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: Date.now() }).id;
-  const done = R.open({ tool: 't', where: 'w2', repro: 'node rerun.mjs', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: Date.now() }).id;
+  const open = O({ tool: 't', where: 'w', repro: 'node again.mjs', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: Date.now() }).id;
+  const done = O({ tool: 't', where: 'w2', repro: 'node rerun.mjs', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: Date.now() }).id;
   commit(tk, 'tools/test-x.mjs', `fix\n\nReport: ${done}`);
   const kit = R.startLines(tk, tk).join('\n');
   assert.match(kit, new RegExp(open)); assert.doesNotMatch(kit, new RegExp(done));
@@ -198,9 +211,9 @@ test('the session start: the toolkit sees open reports, a project its settled on
 test('each report is routed to the toolkit session that fixes it, and the start lists that session\'s first', () => {
   fresh();
   const at = Date.now();
-  const rt = R.open({ tool: 'parity', where: 'tools/parity/diff.mjs:40', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at }).id;
-  const kb = R.open({ tool: 'knowledge', where: 'knowledge/ui/components/button.md', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at }).id;
-  const gen = R.open({ tool: 'bin/check', where: 'bin/check:12', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at }).id;
+  const rt = O({ tool: 'parity', where: 'tools/parity/diff.mjs:40', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at }).id;
+  const kb = O({ tool: 'knowledge', where: 'knowledge/ui/components/button.md', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at }).id;
+  const gen = O({ tool: 'bin', where: 'bin/check:12', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at }).id;
   const all = R.fold(R.events());
   assert.deepEqual([rt, kb, gen].map((id) => all.get(id).session), ['round-trip', 'toolkit-kb', 'toolkit-general']);
   assert.equal(R.route({ tool: 'snapshot', where: 'row 3' }), 'round-trip', 'a bare tool name is read as tools/<name>');
@@ -210,22 +223,22 @@ test('each report is routed to the toolkit session that fixes it, and the start 
   assert.match(kit.join('\n'), new RegExp(kb));
   assert.doesNotMatch(kit.join('\n'), new RegExp(`${rt}|${gen}`));
   assert.match(kit.at(-1), /2 others/);
-  assert.match(cli(repo('p2'), 'open', '--tool', 'parity', '--where', 'tools/parity/z.mjs:1', '--repro', 'r', '--expected', 'e', '--actual', 'a').stdout, /round-trip/);
+  assert.match(cli(repo('p2'), 'open', '--tool', 'parity', '--where', 'tools/parity/run.mjs:1', '--repro', 'r', '--expected', 'e', '--actual', 'a').stdout, /round-trip/);
 });
 
 test('a gap seen again after its fix: --same reopens it, and only a later fix settles it', () => {
   fresh();
   const tk = repo('kit');
   const f = { tool: 't', where: 'a.mjs:1', repro: 'r', expected: 'e', actual: 'a' };
-  const id = R.open(f, { project: 'p', head: 'h', at: 1000, toolkit: tk }).id;
+  const id = O(f, { project: 'p', head: 'h', at: 1000, toolkit: tk }).id;
   commit(tk, 'tools/test-a.mjs', `fix\n\nReport: ${id}`);
   const first = R.settling(tk)[0].sha;
   assert.equal(R.fold(R.events(), R.settling(tk)).get(id).status, 'settled');
   // the repeat is asked, then reopens by --same
-  assert.equal(R.open(f, { project: 'p', head: 'h', toolkit: tk }).id, null, 'a settled one on that file is offered, not guessed');
+  assert.equal(O(f, { project: 'p', head: 'h', toolkit: tk }).id, null, 'a settled one on that file is offered, not guessed');
   R.claim(id, 'sess-r'); R.triage(id, 'gap');
   const later = Date.now() + 5000;
-  const again = R.open(f, { project: 'p', head: 'h', toolkit: tk, at: later, same: id });
+  const again = O(f, { project: 'p', head: 'h', toolkit: tk, at: later, same: id });
   assert.equal(again.reopened, true);
   const back = R.fold(R.events(), R.settling(tk), { now: later });
   assert.equal(back.get(id).status, 'open', 'the commit that settled it before no longer does, whatever its time');
@@ -237,46 +250,87 @@ test('a gap seen again after its fix: --same reopens it, and only a later fix se
   const behind = path.join(fs.mkdtempSync(path.join(TMP, 'b-')), 'behind');
   execFileSync('git', ['clone', '-q', tk, behind]);
   git(behind, 'reset', '-q', '--hard', 'HEAD~2');
-  assert.throws(() => R.open(f, { project: 'p', head: 'h', toolkit: behind, same: id }), /pull the toolkit first/);
+  assert.throws(() => O(f, { project: 'p', head: 'h', toolkit: behind, same: id }), /pull the toolkit first/);
   assert.throws(() => R.confirm(id, 'p', behind), /pull the toolkit first/);
   R.confirm(id, 'p', tk);
   // closed as wrong: --same opens it again
-  const closed = R.open({ ...f, where: 'b.mjs' }, { project: 'p', head: 'h', toolkit: tk }).id;
+  const closed = O({ ...f, where: 'b.mjs' }, { project: 'p', head: 'h', toolkit: tk }).id;
   R.close(closed, 'wrong');
-  assert.equal(R.open({ ...f, where: 'b.mjs' }, { project: 'p', head: 'h', toolkit: tk, same: closed }).reopened, true);
+  assert.equal(O({ ...f, where: 'b.mjs' }, { project: 'p', head: 'h', toolkit: tk, same: closed }).reopened, true);
   assert.equal(R.fold(R.events()).get(closed).status, 'open');
   // closed as a duplicate: --same names the target, and a cycle is refused
-  const target = R.open({ ...f, where: 'd.mjs' }, { project: 'p', head: 'h', toolkit: tk }).id;
-  const dup = R.open({ ...f, where: 'e.mjs' }, { project: 'p', head: 'h', toolkit: tk }).id;
+  const target = O({ ...f, where: 'd.mjs' }, { project: 'p', head: 'h', toolkit: tk }).id;
+  const dup = O({ ...f, where: 'e.mjs' }, { project: 'p', head: 'h', toolkit: tk }).id;
   assert.throws(() => R.close(dup, 'same', 'ffffffff'), /no report/);
   R.close(dup, 'same gap', target);
   assert.throws(() => R.close(target, 'same gap', dup), /cycle/);
-  assert.throws(() => R.open({ ...f, where: 'e.mjs' }, { project: 'q', head: 'h', toolkit: tk, same: dup }), new RegExp(`--same ${target}`));
+  assert.throws(() => O({ ...f, where: 'e.mjs' }, { project: 'q', head: 'h', toolkit: tk, same: dup }), new RegExp(`--same ${target}`));
   // a confirmed ruling raised again is open again
-  const ruled = R.open({ ...f, where: 'g.mjs' }, { project: 'p', head: 'h', toolkit: tk }).id;
+  const ruled = O({ ...f, where: 'g.mjs' }, { project: 'p', head: 'h', toolkit: tk }).id;
   R.triage(ruled, 'ruling'); R.confirm(ruled, 'p', tk);
-  assert.equal(R.open({ ...f, where: 'g.mjs' }, { project: 'p', head: 'h', toolkit: tk, same: ruled }).reopened, true);
+  assert.equal(O({ ...f, where: 'g.mjs' }, { project: 'p', head: 'h', toolkit: tk, same: ruled }).reopened, true);
   assert.equal(R.fold(R.events()).get(ruled).status, 'open');
 });
 
-test('migrate gives every report of the old, wording-made shape an id of the new one, once', () => {
+test('migrate gives every report opened before random ids a new one, once, and its old id still finds it', () => {
   fresh();
+  const tk = repo('kit');
   fs.writeFileSync(R.storePath(), [
-    { at: 1, kind: 'open', id: '0ld00001', tool: 't', where: 'a.mjs:3', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' },
-    { at: 2, kind: 'open', id: '0ld00002', tool: 't', where: 'a.mjs:9', repro: 'r', expected: 'x', actual: 'y', project: 'p', head: 'h' },
-    { at: 3, kind: 'claim', id: '0ld00002', session: 's' },
+    { at: 1, kind: 'open', id: 'a1d00001', tool: 'tools/t', where: 'a.mjs:3', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' },
+    { at: 2, kind: 'open', id: 'a1d00002', tool: 'tools/t', where: 'a.mjs:9', repro: 'r', expected: 'x', actual: 'y', project: 'p', head: 'h' },
+    { at: 3, kind: 'claim', id: 'a1d00002', session: 's' },
   ].map((e) => JSON.stringify(e)).join('\n') + '\n');
-  assert.deepEqual(R.migrate(), [['0ld00001', R.idOf('t', 'a.mjs', 0)], ['0ld00002', R.idOf('t', 'a.mjs', 1)]]);
+  const moved = R.migrate();
+  assert.deepEqual(moved.map(([a]) => a), ['a1d00001', 'a1d00002']);
+  const [, second] = moved[1];
   const all = R.fold(R.events());
-  assert.deepEqual([...all.keys()], [R.idOf('t', 'a.mjs', 0), R.idOf('t', 'a.mjs', 1)]);
-  assert.equal(all.get(R.idOf('t', 'a.mjs', 1)).claim.session, 's', 'its history moves with it');
+  assert.equal(all.size, 2);
+  assert.equal(R.current('a1d00002'), second, 'the old id names the new one');
+  assert.equal(R.known('a1d00002'), true);
+  assert.equal(all.get(second).claim.session, 's', 'its history moves with it');
+  R.release('a1d00002', 's');
+  assert.equal(R.fold(R.events()).get(second).claim, null, 'an old id acts on the report it now names');
   assert.deepEqual(R.migrate(), [], 'once');
+  const said = cli(repo('p'), 'triage', 'a1d00001', 'gap');
+  assert.equal(said.status, 0, said.stderr);
+  assert.match(said.stdout, new RegExp(`^a1d00001 is now ${moved[0][1]}`), 'an old id is said with its new one');
+  // a Report: trailer written with the old id settles the report it now names
+  commit(tk, 'tools/test-x.mjs', 'fix\n\nReport: a1d00001');
+  assert.equal(R.fold(R.events(), R.settling(tk)).get(moved[0][1]).status, 'settled');
+  // and a new report is never migrated
+  const fresh2 = O({ tool: 't', where: 'z.mjs', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h' }).id;
+  assert.deepEqual(R.migrate(), []);
+  assert.ok(R.fold(R.events()).has(fresh2));
+});
+
+test('an old Report: commit never settles a new report on the same tool and file', () => {
+  fresh();
+  const tk = repo('kit');
+  const f = { tool: 't', where: 'a.mjs', repro: 'r', expected: 'e', actual: 'a' };
+  const old = O(f, { project: 'p', head: 'h', toolkit: tk }).id;
+  commit(tk, 'tools/test-a.mjs', `fix\n\nReport: ${old}`);
+  fresh();
+  const again = O(f, { project: 'p', head: 'h', toolkit: tk }).id;
+  assert.notEqual(again, old, 'a second store draws its own id');
+  assert.equal(R.fold(R.events(), R.settling(tk)).get(again).status, 'open');
+});
+
+test('a report names a toolkit tool and a file the toolkit has, as the toolkit names them', () => {
+  const TK = path.resolve(HERE, '../..');
+  assert.equal(R.toolOf('parity', TK), 'tools/parity');
+  assert.equal(R.toolOf('tools/parity/', TK), 'tools/parity');
+  assert.throws(() => R.toolOf('nope', TK), /not a toolkit tool; one of: .*tools\/parity/);
+  assert.equal(R.whereOf(`${TK}/tools/parity/run.mjs:3`, TK), 'tools/parity/run.mjs:3', 'a checkout path is made toolkit-relative');
+  assert.equal(R.whereOf('.claude/worktrees/some-work/tools/parity/run.mjs', TK), 'tools/parity/run.mjs', "a worktree's path is the toolkit's");
+  assert.equal(R.whereOf('standards/audit-settings.json sameJob', TK), 'standards/audit-settings.json sameJob', 'a file and a row');
+  assert.throws(() => R.whereOf('src/Button.tsx', TK), /not a file in the toolkit/);
+  assert.throws(() => R.whereOf('tools/parity', TK), /not a file in the toolkit/, 'a folder is not a place');
 });
 
 test('the reporter\'s folder never reaches what a report says; a place in the project and a folder outside git are refused', () => {
   fresh();
   const p = repo('acme-site');
-  const r = cli(p, 'open', '--tool', 'parity', '--where', 'tools/parity/x.mjs:4', '--repro', `cd ${p} && node eval.mjs`, '--expected', `${p}/src/a.css: 4px`, '--actual', `5px (${p})`);
+  const r = cli(p, 'open', '--tool', 'parity', '--where', 'tools/parity/run.mjs:4', '--repro', `cd ${p} && node eval.mjs`, '--expected', `${p}/src/a.css: 4px`, '--actual', `5px (${p})`);
   assert.equal(r.status, 0, r.stderr);
   const got = R.fold(R.events()).get(r.stdout.slice(0, 8));
   assert.deepEqual([got.repro, got.expected, got.actual], ['cd <project> && node eval.mjs', '<project>/src/a.css: 4px', '5px (<project>)']);
@@ -305,7 +359,7 @@ test('a flag with no value is refused', () => {
 test('a main that cannot be read is said, and refuses no claim; a Report: line that is no trailer is said', () => {
   fresh();
   const none = repo('kit');
-  const id = R.open({ tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', toolkit: none }).id;
+  const id = O({ tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', toolkit: none }).id;
   R.claim(id, 'sess-z');
   assert.match(R.readMain(none).unread, /origin\/main/);
   assert.equal(R.claimNote('sess-z', none), null);
@@ -321,7 +375,7 @@ test('a main that cannot be read is said, and refuses no claim; a Report: line t
 test('a torn last line is skipped, and the next event starts a line of its own', () => {
   fresh();
   fs.writeFileSync(R.storePath(), '{"at":1,"kind":"open","id":"torn');
-  const id = R.open({ tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h' }).id;
+  const id = O({ tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h' }).id;
   assert.deepEqual([...R.fold(R.events()).keys()], [id]);
 });
 
