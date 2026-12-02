@@ -400,6 +400,9 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const sm = (s) => ({ ...copy(library), variants: library.variants.map((v) => ({ ...copy(v), radius: 15, smoothing: s })) });
   ok('smoothing stored as 0.6 and drawn as the 0.33 the side has room for is one corner: no row', geometry(sm(0.6), sm(0.33)).length === 0, geometry(sm(0.6), sm(0.33)));
   ok('…but a smoothing that draws otherwise is a row', geometry(sm(0.6), sm(0.1)).some((r) => /\.smoothing$/.test(r.at)), geometry(sm(0.6), sm(0.1)));
+  const hug = (v) => ({ ...v, variants: v.variants.map((x) => ({ ...x, sizing: 'HUG/HUG' })) });
+  ok('…but on a layer that hugs, whose side can grow, the stored smoothing is what draws at every size: a row', geometry(hug(sm(0.6)), hug(sm(0.33))).some((r) => /\.smoothing$/.test(r.at)));
+  ok('…and a library walked before the walk recorded smoothing gives no row on it', geometry(sm(undefined), sm(0.33), { known: new Set(['w', 'h', 'radius']) }).every((r) => !/\.smoothing$/.test(r.at)));
   ok('…and smoothing against none, where it has room to draw, is a row', geometry(sm(0.6), sm(undefined)).some((r) => /\.smoothing$/.test(r.at)));
 }
 // a bound width by what draws it: a layer that fills its parent is sized by it, whatever variable the field holds
@@ -407,6 +410,7 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const bw = (sizing, w) => ({ ...copy(library), variants: library.variants.map((v) => ({ ...copy(v), sizing, bindings: w ? { w } : {} })) });
   ok('a width binding on a layer that fills is not drawn: the library\'s and a drawing without it are one', geometry(bw('FILL/HUG', 'Container/max'), bw('FILL/HUG', null)).length === 0, geometry(bw('FILL/HUG', 'Container/max'), bw('FILL/HUG', null)));
   ok('…but on a fixed width it draws, so a missing binding is a row', geometry(bw('FIXED/HUG', 'Container/max'), bw('FIXED/HUG', null)).some((r) => /bindings\.w$/.test(r.at)));
+  ok('…and on a hugging width it is compared too (whether a hug follows a bound size is not probed)', geometry(bw('HUG/HUG', 'Container/max'), bw('HUG/HUG', null)).some((r) => /bindings\.w$/.test(r.at)));
   ok('…and a height binding on a fixed height, beside a filling width, still is', geometry(bw('FILL/FIXED', null), bw('FILL/FIXED', null)).length === 0 && geometry({ ...bw('FILL/FIXED', null), variants: bw('FILL/FIXED', null).variants.map((v) => ({ ...v, bindings: { h: 'Size/40' } })) }, bw('FILL/FIXED', null)).some((r) => /bindings\.h$/.test(r.at)));
 }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);

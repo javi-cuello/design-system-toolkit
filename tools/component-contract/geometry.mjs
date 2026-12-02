@@ -307,14 +307,15 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
       if (STROKE_FIELDS.includes(k) && !(known && !known.has(k) && x[k] === undefined)) { const a = strokeEffect(x, k), b = strokeEffect(y, k); if (!same(a, b, tolerance)) row(`${at}.${k}`, a, b); continue; }
       // (a corner's smoothing by what Figma draws with it, spec.cjs smoothingEffect: cut to the side's room, none on a pill;
       // so a library's stored 0.6 and a drawing's 0.33 on one corner are one corner, figma-fact:smoothing-capped-by-side)
-      if (k === 'smoothing') { const a = smoothingEffect(x.smoothing, x.radius, x.w, x.h), b = smoothingEffect(y.smoothing, y.radius, y.w, y.h); if (!same(a, b, tolerance)) row(`${at}.${k}`, x[k], y[k]); continue; }
+      if (k === 'smoothing' && !(known && !known.has(k) && x[k] === undefined)) { const a = smoothingEffect(x.smoothing, x.radius, x.w, x.h, x.sizing), b = smoothingEffect(y.smoothing, y.radius, y.w, y.h, y.sizing); if (!same(a, b, tolerance)) row(`${at}.${k}`, a, b); continue; }
       if (IDS.has(k) || (known && !known.has(k) && x[k] === undefined) || (boxes && (k === 'outline' || k === 'paths'))) continue;
       if (k === 'bindings') {
         const bx = x.bindings || {}, by = y.bindings || {};
         // (a bound stroke weight by what draws it: none on a layer painting no stroke)
-        // (and a bound width or height by what draws it: none where the layer's size on that axis is not fixed, as a
-        // fill or a hug decides it whatever variable the field holds; a rotated layer, its axes turned, as stored)
-        const sized = (n, b) => { if (!(b === 'w' || b === 'h') || n.rotation || !n.sizing) return true; const [sw, sh] = String(n.sizing).split('/'); return (b === 'w' ? sw : sh) === 'FIXED'; };
+        // (and a bound width or height by what draws it: none where the layer fills on that axis, as its parent sizes it
+        // whatever variable the field holds, figma-fact:size-binding-inert-under-fill; a hug is compared, a rotated
+        // layer, its axes turned, as stored)
+        const sized = (n, b) => { if (!(b === 'w' || b === 'h') || n.rotation || !n.sizing) return true; const [sw, sh] = String(n.sizing).split('/'); return (b === 'w' ? sw : sh) !== 'FILL'; };
         const of = (n, side, b) => (b === 'strokeWeight' ? strokeEffect(n, 'strokeWeight') : sized(n, b) ? side[b] : undefined);
         for (const b of new Set([...Object.keys(bx), ...Object.keys(by)])) if (!(known && !known.has(`bindings.${b}`) && bx[b] === undefined) && !same(of(x, bx, b), of(y, by, b), tolerance)) row(`${at}.bindings.${b}`, of(x, bx, b), of(y, by, b));
       } else if (!same(x[k], y[k], tolerance)) row(`${at}.${k}`, x[k], y[k], (k === 'outline' || k === 'paths') && loose && x.type === 'VECTOR' && x.outline && !x.paths ? 'paths past the walk\'s cap: drawn as its box' : undefined);

@@ -208,9 +208,12 @@ const oldestRelease = (tokens) => {
 /* The corner smoothing Figma draws (figma-fact:smoothing-capped-by-side): a smoothed corner reaches r·(1 + s) along
    each side, cut where it would pass half the shorter side, so the smoothing drawn is min(s, (min(w,h)/2)/r − 1) and a
    corner at half the side or more (a pill) is a plain arc. Kept as stored where the radius is not one number or the
-   size is not known (per-corner radii are not probed); undefined where none is drawn. */
-function smoothingEffect(s, radius, w, h) {
+   size is not known (per-corner radii are not probed), and where the layer's size is not fixed on both axes (`sizing`,
+   the walk's "H/V"): a hug or a fill can grow the side, and the stored smoothing draws more there, so it is the one
+   value that holds at every size; undefined where none is drawn. */
+function smoothingEffect(s, radius, w, h, sizing) {
   if (!(s > 0)) return undefined;
+  if (sizing && String(sizing) !== 'FIXED/FIXED') return s;
   if (Array.isArray(radius) && radius.length && radius.every((x) => x === radius[0])) radius = radius[0];
   if (!(typeof radius === 'number' && radius > 0 && typeof w === 'number' && typeof h === 'number')) return s;
   const e = Math.min(s, Math.min(w, h) / 2 / radius - 1);
