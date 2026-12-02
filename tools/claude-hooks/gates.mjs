@@ -565,7 +565,14 @@ function carry(session, st) {
 const writes = (c, cwd) => (c.name === 'Bash' ? shellWrites(c.input?.command, cwd) : written(c, cwd));
 
 /* Count a call's writes; returns [file, lines] for each, so a failed call can be taken back. */
-const ignored = (w) => spawnSync('git', ['-C', w.repo, 'check-ignore', '-q', '--', w.rel]).status === 0;
+// read once per file in a hook's run: a replay reaches the same files again and again. A folder that is not its own
+// git checkout (a worktree whose .git is gone) is never asked, since git would answer for the repo above it.
+const ignoredSeen = new Map();
+const ignored = (w) => {
+  const k = w.repo + '\0' + w.rel;
+  if (!ignoredSeen.has(k)) ignoredSeen.set(k, fs.existsSync(path.join(w.repo, '.git')) && spawnSync('git', ['-C', w.repo, 'check-ignore', '-q', '--', w.rel]).status === 0);
+  return ignoredSeen.get(k);
+};
 function add(st, c, cwd, repos, sub = false) {
   const got = [];
   for (const f of writes(c, cwd)) {
@@ -579,7 +586,7 @@ function add(st, c, cwd, repos, sub = false) {
     // a file its repo ignores (a checkout's settings.local.json, a build's output) is no one's work, as the sweep
     // holds: counting it took the file's whole length (271 lines) and made a one-line change full-size. A tracked file
     // under .claude (a repo's hook script, its shared settings) is work like any other.
-    if (!w || BOOKKEEPING.test(w.rel) || ignored(w)) continue;
+    if (!w || BOOKKEEPING.test(w.rel) || /^\.git(\/|$)/.test(w.rel) || ignored(w)) continue;
     const n = changed(c, st.measured);
     got.push([w.file, n]);
     for (const a of [st.total, st.since]) {
@@ -923,8 +930,8 @@ function intoMain(st, call, cwd, repos, session) {
   if (process.env.TOOLKIT_WORKTREES === 'off') return null;
   for (const f of writes(call, cwd)) {
     const w = where(f, repos);
-    if (!w || w.worktree || /^\.(claude|git)(\/|$)/.test(w.rel) || !fs.existsSync(path.join(w.repo, 'bin', 'land'))) continue;
-    if (spawnSync('git', ['-C', w.repo, 'check-ignore', '-q', '--', w.rel]).status === 0) continue; // an ignored file is no one's work
+    if (!w || w.worktree || /^\.git(\/|$)/.test(w.rel) || !fs.existsSync(path.join(w.repo, 'bin', 'land'))) continue;
+    if (ignored(w)) continue; // an ignored file is no one's work, as add() counts it
     if (st.firstEdit?.[w.repo]) continue;
     let mine = [];
     try { mine = JSON.parse(fs.readFileSync(path.join(w.repo, '.git', 'worktree-sessions.json'), 'utf8'))[session] || []; } catch { /* none yet */ }
