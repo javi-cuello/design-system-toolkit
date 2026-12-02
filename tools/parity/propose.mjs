@@ -223,8 +223,10 @@ export function serialise(text, map) {
 export function pageComponent(tree) {
   const kids = tree.children || [];
   const k = kids[0];
-  // the component's own name: its folder steps and its set's, the variant's `Prop=Value` left out
-  const own = String(k && k.instanceOf || '').split(/\s*\/\s*/).filter((s) => s && !s.includes('=')).join('/');
+  // the component's own name: its folder steps and its set's, cut at the variant (the first ` / ` part holding `=`), all
+  // of the variant left out, a value with a slash of its own too (`Ratio=16/_9`)
+  const parts = String(k && k.instanceOf || '').split(' / '), at = parts.findIndex((s) => s.includes('='));
+  const own = (at < 0 ? parts : parts.slice(0, at)).join('/');
   return kids.length === 1 && k.type === 'INSTANCE' && (hiddenFromPublishing(k.name) || hiddenFromPublishing(own)) ? k.name : null;
 }
 

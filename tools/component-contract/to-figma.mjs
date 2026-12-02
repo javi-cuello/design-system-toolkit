@@ -3138,66 +3138,64 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
    each variant's layers with what each is bound to (variable names, the text
    style, the component an instance is of), for verify(). */
 /* The library's components by published key, each under the name the snapshot gives it in the library (its page's
-   folder with it: Graphic/gold cup). */
+   folder with it: Graphic/gold cup): `names`, key → name. `placedOnly`, the keys held only as a main some spec places
+   (an icon, or another library's component: its name may be a spec's, its key is not), which namedByKey reads as
+   another library's. */
 export function keyedNames(dir) {
-  const out = {};
+  const names = {}, placedOnly = new Set();
   let folders = [];
-  try { folders = fs.readdirSync(dir); } catch { return out; }
+  try { folders = fs.readdirSync(dir); } catch { return { names, placedOnly }; }
   // each component's own key, and each main its specs place (an icon, which has no spec of its own: Icon/x), named as
   // the library's walk names it there, where the main is the library's own and so has its page
   const placed = {};
   const walk = (o) => { if (!o || typeof o !== 'object') return; if (typeof o.instanceOfKey === 'string' && typeof o.instanceOf === 'string') placed[o.instanceOfKey] ||= o.instanceOf.split(' / ')[0]; for (const v of Object.values(o)) if (v && typeof v === 'object') walk(v); };
-  for (const f of folders) { try { const s = JSON.parse(fs.readFileSync(path.join(dir, f, 'figma.json'), 'utf8')); if (s.key && s.name) out[s.key] = s.name; walk(s); } catch { /* no spec */ } }
-  // (the keys held only as a main some spec places, which may be another library's: `placedOnly`, not enumerable, so
-  // every reader of the names by key reads them as before; namedByKey reads it)
-  const only = new Set();
-  for (const [k, n] of Object.entries(placed)) if (!out[k]) { out[k] = n; only.add(k); }
-  Object.defineProperty(out, 'placedOnly', { value: only });
-  return out;
+  for (const f of folders) { try { const s = JSON.parse(fs.readFileSync(path.join(dir, f, 'figma.json'), 'utf8')); if (s.key && s.name) names[s.key] = s.name; walk(s); } catch { /* no spec */ } }
+  for (const [k, n] of Object.entries(placed)) if (!names[k]) { names[k] = n; placedOnly.add(k); }
+  return { names, placedOnly };
 }
 /* A drawing places the library's components as remote mains, which have no page: the snapshot's walk names one by
    its own name alone (gold cup), where the library names it with its page's folder (Graphic/gold cup), so no reader
    finds its main. Each instance is named back by its key, where the library holds that key and the walk's name is the
-   library's less its folder. A component the library hides from publishing imports nowhere, so the drawing places its
-   own drawing of it from the scratch file, whose key is that file's: an instance of such a name under a key the library
-   does not hold is keyed back to the library's one component of that name, the only identity it can have (a stand-in's
-   key read as another component left its props and layout unheld, 2026-12-02), then named back by that key as above.
-   Hidden is a part of its name starting `.` or `_`: Figma's help page "Hide styles, components, and variables when
-   publishing" (help.figma.com/hc/en-us/articles/360039238193) documents a leading `.` for components; `_`, and a hidden
-   folder (`.Building Blocks/…`), are what libraries are observed to publish without (layers.mjs hiddenFromPublishing).
-   Never inside another library's component (an instance whose key the library does not hold and whose name it does
-   not hold either): a hidden name there is that component's own part. The drawing's own stand-in for a published one
-   (placed from its page here where its import failed) bears a name the library holds, and is no other library's.
-   (Another library's component of a name this one holds once is read as this one's: the walk records no more.) A main
-   held only as one some spec places (keyedNames' `placedOnly`: an icon, or another library's component) with no spec
-   of its name is another library's for what is below it. A key the stand-in rule assigned names the instance as the
-   library does, its variant kept: the walk names a stand-in after its page (Label/.Label for .Label). */
-export function namedByKey(node, byKey, keyOf = keyByName(byKey), foreign = false) {
+   library's less its folder. `keyed` is keyedNames': { names, placedOnly }.
+   Ours or another library's is told by key alone, never by name (two libraries share names: a Dialog, an Icon button):
+   - a key a spec of the library holds is the library's own;
+   - a key held only as a placed main (`placedOnly`) is another library's, whatever its name;
+   - a key the library does not hold at all is the drawing's own stand-in where its name is a spec's (placed from its
+     page in the scratch file: a component hidden from publishing imports nowhere, and a published one whose import
+     failed is drawn there too), else another library's.
+   Below another library's instance nothing is keyed back: a hidden name there is that component's own part. A stand-in
+   of a hidden name (layers.mjs hiddenFromPublishing) is keyed back to the library's one spec of that name, by its whole
+   name or its last part (the walk names a stand-in bare, _Panel for Drawer/_Panel; a name two specs hold, by either, is
+   left out), and named as the library names it, its variant kept: the walk's componentName (the snapshot plugin's
+   code.js) sets a leading `_` aside where it compares a name with its page but not a `.`, so a .Label on a page Label is
+   walked as Label/.Label (a stand-in's key read as another component left its props and layout unheld, 2026-12-02).
+   What the walk cannot tell: another library's hidden component placed directly, under its own key, whose name this
+   library's one spec bears, is keyed as this one's (the walk records no remote flag). */
+export function namedByKey(node, keyed, foreign = false, keyOf = null) {
+  if (!keyed || typeof keyed.names !== 'object' || !(keyed.placedOnly instanceof Set)) throw new Error('namedByKey: keyed must be keyedNames\' { names, placedOnly }');
+  const { names, placedOnly } = keyed;
+  keyOf ||= specKeysByName(names, placedOnly);
   if (!node || typeof node !== 'object') return node;
-  if (Array.isArray(node)) { for (const x of node) namedByKey(x, byKey, keyOf, foreign); return node; }
-  const unheld = !!node.instanceOfKey && !byKey[node.instanceOfKey] && typeof node.instanceOf === 'string';
+  if (Array.isArray(node)) { for (const x of node) namedByKey(x, keyed, foreign, keyOf); return node; }
+  const unheld = !!node.instanceOfKey && !names[node.instanceOfKey] && typeof node.instanceOf === 'string';
   const base = unheld ? node.instanceOf.split(' / ')[0] : null, named = unheld ? keyOf.whole.get(base) || keyOf.last.get(base.split('/').pop()) : null;
-  const assigned = !foreign && !!named && hiddenFromPublishing(byKey[named]);
-  if (assigned) { node.instanceOfKey = named; node.instanceOf = byKey[named] + node.instanceOf.slice(base.length); }
-  // (below another library's instance, nothing is keyed back)
-  const specNames = keyOf.specNames;
-  const placedOnly = !!node.instanceOfKey && !!(byKey.placedOnly && byKey.placedOnly.has(node.instanceOfKey)) && typeof node.instanceOf === 'string' && !specNames.has(node.instanceOf.split(' / ')[0]) && !specNames.has(byKey[node.instanceOfKey]);
-  const inner = foreign || (unheld && !named) || placedOnly;
-  const full = !assigned && node.instanceOfKey && byKey[node.instanceOfKey];
+  if (!foreign && named && hiddenFromPublishing(names[named])) { node.instanceOfKey = named; node.instanceOf = names[named] + node.instanceOf.slice(base.length); }
+  const inner = foreign || (unheld && !named) || (!!node.instanceOfKey && placedOnly.has(node.instanceOfKey));
+  const full = node.instanceOfKey && names[node.instanceOfKey];
   if (full && typeof node.instanceOf === 'string' && node.instanceOf !== full) {
     // (its own name may hold a slash: Icon/arrow on a page Icons is the library's Icons/Icon/arrow)
     const b = node.instanceOf.split(' / ')[0];
     if (full.endsWith(`/${b}`)) node.instanceOf = full + node.instanceOf.slice(b.length);
   }
-  for (const v of Object.values(node)) if (v && typeof v === 'object') namedByKey(v, byKey, keyOf, inner);
+  for (const v of Object.values(node)) if (v && typeof v === 'object') namedByKey(v, keyed, inner, keyOf);
   return node;
 }
-/* Each name the library holds, by its whole name (`whole`) and by its last part (`last`: the walk names a stand-in
-   bare, _Panel for Drawer/_Panel): name → key, a name two keys hold left out (namedByKey's stand-ins). */
-const keyByName = (byKey) => {
-  const of = (nameOf) => { const keys = new Map(); for (const [k, n] of Object.entries(byKey || {})) { const x = nameOf(String(n)); keys.set(x, keys.has(x) && keys.get(x) !== k ? null : k); } return new Map([...keys].filter(([, k]) => k)); };
-  const placed = byKey && byKey.placedOnly ? byKey.placedOnly : new Set();
-  return { whole: of((n) => n), last: of((n) => n.split('/').pop()), specNames: new Set(Object.entries(byKey || {}).filter(([k]) => !placed.has(k)).map(([, n]) => n)) };
+/* The library's specs' names (no key held only by placement), by the whole name (`whole`) and by its last part
+   (`last`): name → key, a name two keys hold left out (namedByKey's stand-ins). */
+const specKeysByName = (names, placedOnly) => {
+  const own = Object.entries(names).filter(([k]) => !placedOnly.has(k));
+  const of = (nameOf) => { const keys = new Map(); for (const [k, n] of own) { const x = nameOf(String(n)); keys.set(x, keys.has(x) && keys.get(x) !== k ? null : k); } return new Map([...keys].filter(([, k]) => k)); };
+  return { whole: of((n) => n), last: of((n) => n.split('/').pop()) };
 };
 
 /* With no project, the house's own settings (audit-defaults, derived as for a library): its axis order and size axis. */
@@ -3502,7 +3500,7 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   const keys = { styles: inStore.styles, icons: {}, iconContainer: null };
   // an image fill is the library's asset, not the contract's: the library's own component of this name, by its key, so
   // the drawing paints each image layer with the picture the library's layer of the same name holds
-  if (JSON.stringify(c).includes('"IMAGE:')) { const byKey = keyedNames(where.paths.components); keys.image = Object.keys(byKey).find((k) => byKey[k] === c.component) || null; }
+  if (JSON.stringify(c).includes('"IMAGE:')) { const { names } = keyedNames(where.paths.components); keys.image = Object.keys(names).find((k) => names[k] === c.component) || null; }
   // a colour style's key, looked up where the library uses it (the snapshot records none); its colour from the snapshot
   keys.fillStyles = {};
   keys.fillStyleColours = styleColours(tokenFile, want.fillStyles);

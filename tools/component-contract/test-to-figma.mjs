@@ -1491,7 +1491,7 @@ delete globalThis.figma;
     JSON.stringify(dashes({ a: { border: { dash: [1, 1], cap: 'square' } } })) === JSON.stringify(dashes({ a: { border: { dash: 'dashed' } } })) && dashes({ a: { border: { cap: 'round' } } }).a.border.cap === 'round'); }
 { const byKey = { k1: 'Graphic/gold cup', k2: 'Button', k3: 'Icons/Icon/arrow' };
   const walk = { children: [{ instanceOf: 'gold cup', instanceOfKey: 'k1' }, { instanceOf: 'Button / Size=md', instanceOfKey: 'k2' }, { instanceOf: 'gold cup', instanceOfKey: 'other' }, { instanceOf: 'Close', instanceOfKey: 'k1' }, { instanceOf: 'Icon/arrow', instanceOfKey: 'k3' }] };
-  namedByKey(walk, byKey);
+  namedByKey(walk, { names: byKey, placedOnly: new Set() });
   ok('a remote main the walk names bare is named back by its key, as the library names it with its folder; another key, or another name, stays',
     JSON.stringify(walk.children.map((x) => x.instanceOf)) === JSON.stringify(['Graphic/gold cup', 'Button / Size=md', 'gold cup', 'Close', 'Icons/Icon/arrow'])); }
 { // a component hidden from publishing is placed from its own drawing in the scratch file, under that file's key: keyed
@@ -1499,7 +1499,7 @@ delete globalThis.figma;
   // hold, stays as walked
   const byKey = { kl: '_Label', kb: 'Button', kd1: '_Dot', kd2: '_Dot' };
   const walk = { children: [{ instanceOf: '_Label / Required=True', instanceOfKey: 'scratch1', children: [{ instanceOf: '_Label', instanceOfKey: 'scratch2' }] }, { instanceOf: 'Button / Size=md', instanceOfKey: 'scratch3' }, { instanceOf: '_Dot', instanceOfKey: 'scratch4' }, { instanceOf: '_Label', instanceOfKey: 'kl' }] };
-  namedByKey(walk, byKey);
+  namedByKey(walk, { names: byKey, placedOnly: new Set() });
   ok('a stand-in drawn in the scratch file for a component hidden from publishing is held under the library\'s key; a published name, or a hidden one two keys hold, keeps its own',
     JSON.stringify([walk.children[0].instanceOfKey, walk.children[0].children[0].instanceOfKey, ...walk.children.slice(1).map((x) => x.instanceOfKey)]) === JSON.stringify(['kl', 'kl', 'scratch3', 'scratch4', 'kl'])); }
 { // a hidden component in a folder (the library's name holds the folder, the walk names the stand-in bare), and one in
@@ -1507,7 +1507,7 @@ delete globalThis.figma;
   // component's own part, never keyed
   const byKey = { kp: 'Drawer/_Panel', kc: 'App bars/.Building Blocks/Content', kl: '_Label' };
   const walk = { children: [{ instanceOf: '_Panel / Size=md', instanceOfKey: 's1' }, { instanceOf: 'Content', instanceOfKey: 's2' }, { instanceOf: 'Elsewhere', instanceOfKey: 'other-library', children: [{ instanceOf: '_Label', instanceOfKey: 'theirs' }, { children: [{ instanceOf: '_Panel', instanceOfKey: 'theirs2' }] }] }] };
-  namedByKey(walk, byKey);
+  namedByKey(walk, { names: byKey, placedOnly: new Set() });
   const [a, b, c] = walk.children;
   ok('a stand-in for a hidden component in a folder, or in a hidden folder, is keyed and named back by the library\'s key',
     a.instanceOfKey === 'kp' && a.instanceOf === 'Drawer/_Panel / Size=md' && b.instanceOfKey === 'kc' && b.instanceOf === 'App bars/.Building Blocks/Content', JSON.stringify(walk));
@@ -1517,7 +1517,7 @@ delete globalThis.figma;
   // file's key) is no other library's: a hidden stand-in inside it is still keyed back; the published one keeps its key
   const byKey = { kb: 'Buttons/Button', kl: '_Label' };
   const walk = { children: [{ instanceOf: 'Button / Size=md', instanceOfKey: 'scratchB', children: [{ children: [{ instanceOf: '_Label', instanceOfKey: 'scratchL' }] }] }] };
-  namedByKey(walk, byKey);
+  namedByKey(walk, { names: byKey, placedOnly: new Set() });
   const [own] = walk.children;
   ok('inside the drawing\'s own stand-in for a published component, a hidden stand-in is keyed back; the published one keeps the key it was drawn under',
     own.instanceOfKey === 'scratchB' && own.children[0].children[0].instanceOfKey === 'kl', JSON.stringify(walk)); }
@@ -1525,28 +1525,42 @@ delete globalThis.figma;
   // variant kept
   const byKey = { kd: '.Label' };
   const walk = { children: [{ instanceOf: 'Label/.Label / Size=sm', instanceOfKey: 'scratch' }] };
-  namedByKey(walk, byKey);
+  namedByKey(walk, { names: byKey, placedOnly: new Set() });
   ok('a stand-in walked after its page (Label/.Label) is keyed back and named as the library names it, its variant kept',
     walk.children[0].instanceOfKey === 'kd' && walk.children[0].instanceOf === '.Label / Size=sm', JSON.stringify(walk)); }
-{ // the limit namedByKey states: another library's _Label under its own key, where this library holds _Label once, is
-  // read as this one's (the walk records nothing that tells them apart); a published stand-in whose name two keys hold
-  // is no stand-in, so what is below it is another library's
-  const walk = { children: [{ instanceOf: '_Label', instanceOfKey: 'their-label' }, { instanceOf: 'Button', instanceOfKey: 'scratch', children: [{ instanceOf: '_Label', instanceOfKey: 'scratch2' }] }] };
-  namedByKey(walk, { kl: '_Label', kb1: 'Web/Button', kb2: 'Mobile/Button' });
-  ok('the stated limit: another library\'s hidden component of a name this library holds once is keyed as this one\'s',
-    walk.children[0].instanceOfKey === 'kl', JSON.stringify(walk));
-  ok('a stand-in of a published name two keys hold is not this library\'s: nothing below it is keyed back',
-    walk.children[1].instanceOfKey === 'scratch' && walk.children[1].children[0].instanceOfKey === 'scratch2', JSON.stringify(walk)); }
+{ // a published stand-in whose name two specs hold is no one spec's stand-in, so what is below it is another library's
+  const walk = { children: [{ instanceOf: 'Button', instanceOfKey: 'scratch', children: [{ instanceOf: '_Label', instanceOfKey: 'scratch2' }] }] };
+  namedByKey(walk, { names: { kl: '_Label', kb1: 'Web/Button', kb2: 'Mobile/Button' }, placedOnly: new Set() });
+  ok('a stand-in of a published name two specs hold is not this library\'s: nothing below it is keyed back',
+    walk.children[0].instanceOfKey === 'scratch' && walk.children[0].children[0].instanceOfKey === 'scratch2', JSON.stringify(walk)); }
+{ // ours or another library's by key alone: a main held only by placement is another library's even where its name is
+  // a spec's (two libraries' Dialog), and below it nothing is keyed back; its placed name takes no part in finding a
+  // stand-in (a placed _Week beside the spec's _Week leaves the spec's the one)
+  const keyed = { names: { kd: 'Dialog', kw: '_Week', 'their-dialog': 'Dialog', 'their-week': '_Week' }, placedOnly: new Set(['their-dialog', 'their-week']) };
+  const walk = { children: [{ instanceOf: 'Dialog', instanceOfKey: 'their-dialog', children: [{ instanceOf: '_Week', instanceOfKey: 'x1' }] }, { instanceOf: 'Dialog', instanceOfKey: 'kd', children: [{ instanceOf: '_Week', instanceOfKey: 'x2' }] }, { instanceOf: '_Week', instanceOfKey: 'x3' }] };
+  namedByKey(walk, keyed);
+  const [theirs, ours, top] = walk.children;
+  ok('a placement-only main named like a spec is another library\'s: nothing below it is keyed back; below the spec\'s own, and at the top, a stand-in is',
+    theirs.children[0].instanceOfKey === 'x1' && ours.children[0].instanceOfKey === 'kw' && top.instanceOfKey === 'kw', JSON.stringify(walk));
+  let refused = null; try { namedByKey({}, { kd: 'Dialog' }); } catch (e) { refused = e.message; }
+  ok('namedByKey refuses names by key without their placement-only keys: losing them is an error, never a guess', /keyedNames' \{ names, placedOnly \}/.test(refused || ''), refused); }
+{ // named once, never twice: a stand-in whose library name ends in the walk's (Forms/_Label for _Label), and one the
+  // walk already names as the library does (_Label on a page _Label: componentName sets the `_` aside), each take the
+  // library's name with the variant kept, never the folder doubled
+  const walk = { children: [{ instanceOf: '_Label / Size=sm', instanceOfKey: 's1' }, { instanceOf: '_Dot / On=true', instanceOfKey: 's2' }] };
+  namedByKey(walk, { names: { kl: 'Forms/_Label', kd: '_Dot' }, placedOnly: new Set() });
+  ok('a stand-in is named as the library names it exactly once: a folder taken once, a name the walk already gives kept',
+    walk.children[0].instanceOf === 'Forms/_Label / Size=sm' && walk.children[0].instanceOfKey === 'kl' && walk.children[1].instanceOf === '_Dot / On=true' && walk.children[1].instanceOfKey === 'kd', JSON.stringify(walk)); }
 { // a main held only as one a spec places (keyedNames' placedOnly), with no spec of its name, is another library's
   // for what is below it; one a spec of its own holds is this library's
   const os = await import('node:os'); const fsm = await import('node:fs'); const pth = await import('node:path');
   const dir = fsm.mkdtempSync(pth.join(os.tmpdir(), 'keyed-placed-'));
   for (const [f, spec] of [['label', { name: '_Label', key: 'kl' }], ['card', { name: 'Card', key: 'kc', default: { children: [{ type: 'INSTANCE', instanceOf: 'Their chip / Size=sm', instanceOfKey: 'kx' }] } }]]) { fsm.mkdirSync(pth.join(dir, f)); fsm.writeFileSync(pth.join(dir, f, 'figma.json'), JSON.stringify(spec)); }
-  const byKey = keyedNames(dir); fsm.rmSync(dir, { recursive: true });
+  const keyed = keyedNames(dir); fsm.rmSync(dir, { recursive: true });
   const walk = { children: [{ instanceOf: 'Their chip / Size=sm', instanceOfKey: 'kx', children: [{ instanceOf: '_Label', instanceOfKey: 'theirs' }] }, { instanceOf: 'Card', instanceOfKey: 'kc', children: [{ instanceOf: '_Label', instanceOfKey: 'scratch' }] }] };
-  namedByKey(walk, byKey);
-  ok('keyedNames keeps the keys held only as a placed main apart; below such a main with no spec of its name nothing is keyed back, below a spec\'s own it is',
-    byKey.placedOnly.has('kx') && !byKey.placedOnly.has('kc') && Object.keys(byKey).length === 3
+  namedByKey(walk, keyed);
+  ok('keyedNames keeps the keys held only as a placed main apart; below such a main nothing is keyed back, below a spec\'s own it is',
+    keyed.placedOnly.has('kx') && !keyed.placedOnly.has('kc') && Object.keys(keyed.names).length === 3
     && walk.children[0].children[0].instanceOfKey === 'theirs' && walk.children[1].children[0].instanceOfKey === 'kl', JSON.stringify(walk)); }
 { // only a swap's value is a component to look up: a placed slot item's words and variant values are not, where its
   // main is the library's; an instance whose main the library does not hold keeps every word, drawn by name
@@ -1559,7 +1573,7 @@ delete globalThis.figma;
   const dir = fsm.mkdtempSync(pth.join(os.tmpdir(), 'keyed-')); fsm.mkdirSync(pth.join(dir, 'button'));
   fsm.writeFileSync(pth.join(dir, 'button', 'figma.json'), JSON.stringify({ name: 'Button', key: 'kb', default: { children: [{ type: 'INSTANCE', instanceOf: 'Icon/x / Size=16', instanceOfKey: 'ki' }] } }));
   const k = keyedNames(dir); fsm.rmSync(dir, { recursive: true });
-  ok('the library\'s components by key, and each main its specs place (an icon), named as the library names it', k.kb === 'Button' && k.ki === 'Icon/x'); }
+  ok('the library\'s components by key, and each main its specs place (an icon), named as the library names it', k.names.kb === 'Button' && k.names.ki === 'Icon/x' && k.placedOnly.has('ki') && !k.placedOnly.has('kb')); }
 { // an input's label overridden, its field its own: trimmed, so the field is not hidden; the same with the field's
   // own look listed too: kept whole, so a layer it does not list is hidden
   const field = { component: 'Field', props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', color: 'A' }, input: { kind: 'container', parent: 'root', background: 'B' } }, variants: [] };
