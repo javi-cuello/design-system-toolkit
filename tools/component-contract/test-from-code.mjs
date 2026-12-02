@@ -510,7 +510,7 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
     G.pseudoOf.hover.on === '#root .chip' && G.pseudoOf.focus.on === '#root .chip__action' && G.pseudoOf.focus.pseudo === 'focus-visible');
   ok('each mapped layer is the contract element its stored path is, with the root; a layer mapped to nothing is left out',
     JSON.stringify(G.elements()) === '{"content":{"selector":"#root .chip__content"},"content/label":{"selector":"#root .chip__label"},"root":{"selector":"#root .chip"}}');
-  const refused = (layers) => { try { governedReading({ ...t, mapping: { ...t.mapping, layers } }, b, {}).elements(); return null; } catch (e) { return e.message; } };
+  const refused = (layers, ids = b.ids) => { try { governedReading({ ...t, mapping: { ...t.mapping, layers } }, { ...b, ids }, {}).elements(); return null; } catch (e) { return e.message; } };
   ok('a ruling, or a layer that is not exactly one element, is refused, never dropped', /carries a ruling/.test(refused({ Content: { selector: '.x', why: 'w' } })) && /several elements/.test(refused({ Twice: '.x' })) && /no layer of the design/.test(refused({ Elsewhere: '.x' })));
   {
     const read = (layers) => governedReading({ ...t, mapping: { ...t.mapping, layers } }, b, {}).elements();
@@ -534,6 +534,10 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
     // left it b and z and read b twice)
     const three = (() => { try { return governedReading({ ...t, mapping: { ...t.mapping, layers: { Btn: '.a', 'Btn#2': '.b', 'Btn#3': '.c' } } }, { ...b, ids: { Btn: ['b', 'z'], 'Btn#2': ['b', 'c'], 'Btn#3': ['c'] } }, {}).elements(); } catch (e) { return e.message; } })();
     ok('…narrowed until none narrows further: three namesakes each their own', three.z?.selector.endsWith('.a') && three.b?.selector.endsWith('.b') && three.c?.selector.endsWith('.c'), JSON.stringify(three));
+    // (2026-12-02, review: the plain path took its place among the ids left after narrowing, its #N among all of them, so
+    // with #2 mapped to nothing the plain path was read as the first of a and b_2 where a, b_2 and c say no order)
+    ok('…a plain path and its #N take their places in one pool: where it says no order, the plain path is refused too',
+      /the layer X is one of a, b_2, c, whose ids say no order/.test(refused({ X: '.1', 'X#2': null, 'X#3': '.3' }, { X: ['a', 'b_2', 'c'], 'X#3': ['c'] })));
     const twice = (() => { try { return governedReading({ ...t, mapping: { ...t.mapping, layers: { A: '.a1', B: '.a2' } } }, { ...b, ids: { A: ['a'], B: ['a'] } }, {}).elements(); } catch (e) { return e.message; } })();
     ok('two mapped paths that come to one element by two selectors are refused, never one read over the other', /another mapped layer already is/.test(twice), JSON.stringify(twice));
     const inside = read({ Content: '.c', 'Content > Icon': '.c .i' });

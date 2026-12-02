@@ -2578,8 +2578,10 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
         // boolean adds, are refused, never put in the alphabet's order)
         const rank = (x) => +(x.match(/_(\d+)$/) || [0, 1])[1];
         const order = (xs) => (new Set(xs.map(rank)).size === xs.length ? [...xs].sort((a, c) => rank(a) - rank(c)) : null);
+        // (a path narrowed to one is that one; else it and its `#N` take their places in one pool, every id the store keeps
+        // at the plain path, so a part of them is never ordered where the whole says no order)
         const direct = left.get(path) || [];
-        const pool = nth ? idsAt(nth[1]) || [] : direct, all = order(pool);
+        const pool = idsAt(nth ? nth[1] : path) || [], all = order(pool);
         const byPlace = direct.length !== 1 && pool.length > 1 && (nth || `${path}#2` in named);
         if (byPlace && !all) throw new Error(`the layer ${path} is one of ${pool.join(', ')}, whose ids say no order to number them by`);
         const ids = direct.length === 1 ? direct : byPlace ? [all[nth ? +nth[2] - 1 : 0]].filter(Boolean) : nth ? [] : direct;
