@@ -4,15 +4,37 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { scriptCalls, componentsCode, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ } from './mcp.mjs';
+import { scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ } from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
 
-// a whole run is two calls, the tokens call and the components call, so neither sits at the cap (one call held it in
-// 49 507 characters, 2026-11-28)
-const whole = scriptCalls(), code = componentsCode();
-ok(`a whole run is the tokens call then the components call, each within use_figma's ${CAP} characters (${whole.map((c) => c.code.length).join(' and ')})`, whole.length === 2 && whole[0].call === 'tokens' && whole[1].code === code && whole.every((c) => c.code.length <= CAP));
+// a whole run is the tokens call then the components call, its code in as many calls as keep each within SHARE (one call
+// held it all in 49 507 characters, 2026-11-28; the components call alone reached 50 084, 2026-12-03)
+const whole = scriptCalls(), code = componentsCalls();
+ok(`a whole run is the tokens call then the components call's, each within ${SHARE} of use_figma's ${CAP} characters (${whole.map((c) => c.code.length).join(', ')})`, whole.length >= 2 && whole[0].call === 'tokens' && whole.slice(1).every((c, i) => c.code === code[i]) && whole.every((c) => c.code.length <= SHARE));
+// the walk over the plugin's own names: what nothing reaches is cut, with what only it reaches
+{ const src = ['const HEADLESS = true;', 'if (!HEADLESS) shown();', 'function shown() {}', 'function used() {', '  return helper();', '}', 'function helper() {}', '// why', 'function orphan() {', '  return lonely();', '}', 'function lonely() {}', '/** @type {number} */ let a = 0, b = 0;', 'const c = () => b;', 'async function given() {}'].join('\n');
+  const out = reached(src, 'await (given() || used()); c();', { given: ['given'] });
+  const has = (name) => new RegExp(`^(?:/\\*.*\\*/ )?(?:async function|function|const|let) ${name}\\b`, 'm').test(out);
+  ok('reached(): a top-level function nothing reaches is cut, with what only it reaches; what the call or a statement run at load reaches stays, with what it reaches, a second name of one declaration too; a name given is cut',
+    ['used', 'helper', 'shown', 'a', 'c'].every(has) && !['orphan', 'lonely', 'given'].some(has) && /^const HEADLESS = true;\nif \(!HEADLESS\) shown\(\);$/m.test(out), out);
+}
+// code past SHARE goes in calls that each keep a part, the last joining them and running the whole as one call would
+{ const big = Array.from({ length: 30 }, (_, i) => `const f${i} = () => ${i}; // ${'x'.repeat(10)}\nconst g${i} = '${'y'.repeat(2000)}';`).join('\n');
+  const one = shipped('const HEADLESS = 1;', 'return 7;', {}, 't'), many = shipped(big, 'return f0() + f29() + g7.length;', {}, 't');
+  ok('code within SHARE is one call; past it, calls each within SHARE', one.length === 1 && one[0] === 'const HEADLESS = true;\nreturn 7;' && many.length === 2 && many.every((c) => c.length <= SHARE) && !many.some((c) => /\\u|\\\\/.test(c)));
+  const pageOf = () => { const d = {}; return { name: 'Snapshot (temporary)', setSharedPluginData: (ns, k, v) => { d[`${ns} ${k}`] = v; }, getSharedPluginData: (ns, k) => d[`${ns} ${k}`] || '' }; };
+  const fig = { root: { children: [] }, createPage() { const p = pageOf(); this.root.children.push(p); return p; } };
+  const runIn = (c) => new (Object.getPrototypeOf(async () => {}).constructor)('figma', c)(fig);
+  let refused = ''; try { await runIn(many[1]); } catch (e) { refused = e.message; }
+  ok('the last call refuses while a part is not kept, naming it', /part 1 of 2 of this code is not kept/.test(refused), refused);
+  const stale = shipped(big.replace('=> 0;', '=> 100;'), 'return f0() + f29() + g7.length;', {}, 't');
+  await runIn(stale[0]); refused = ''; try { await runIn(many[1]); } catch (e) { refused = e.message; }
+  ok('…and never joins a part another version of the code kept', /part 1 of 2/.test(refused), refused);
+  await runIn(many[0]);
+  ok('…and once each part is kept, runs the whole as one body', await runIn(many[1]) === 29 + 2000);
+}
 let parses = true; for (const c of whole) { try { new vm.Script(`(async () => {\n${c.code}\n})`); } catch { parses = false; } }
 ok('and each parses as the body use_figma runs', parses);
 ok('no \\u or \\\\ escape in it, since the tool call that carries it decodes them (probed 2026-10-30: a \\u2028 in a regex arrived as a line break)', whole.every((c) => !/\\u|\\\\/.test(c.code)));
@@ -60,9 +82,10 @@ const every = [planCode(), ...made.map((c) => c.code)];
 ok(`every call fits use_figma's ${CAP} characters, and holds no \\u or \\\\ escape`, every.every((c) => c.length <= CAP && !/\\u|\\\\/.test(c)));
 // the file's settings, as the router sends the plugin them, are put in every call where the plugin declares them
 { const own = { dividerPage: '^=+$', screenSectionMember: '^\\s*-', iconPages: "^Kit's icons$", darkModes: { Colour: 'Ink', "Brand's colour": 'Night "blue"' } };
-  const sent = [planCode(own), ...scriptCalls(own).map((c) => c.code), ...calls(plan, own).slice(0, 2).map((c) => c.code)];
+  // (a call whose code goes in parts is sent them in one of its parts)
+  const sent = [planCode(own), tokensCode(own), componentsCalls(own).join('\n'), ...calls(plan, own).slice(0, 2).map((c) => c.code)];
   const decl = (c) => c.split('\n').find((l) => /^let fileSettings ?=/.test(l));
-  ok("every call is sent the file's settings, as the router sends the plugin them, an apostrophe and a quote among them, with no escape in the code", sent.every((c) => !/\\u|\\\\/.test(decl(c)) && c.length <= CAP
+  ok("every call is sent the file's settings, as the router sends the plugin them, an apostrophe and a quote among them, with no escape in the code", [...scriptCalls(own).map((c) => c.code), ...sent.filter((c, i) => i !== 2)].every((c) => c.length <= CAP) && sent.every((c) => !/\\u|\\\\/.test(decl(c))
     && JSON.stringify(new Function(`${decl(c)}; return fileSettings;`)()) === JSON.stringify(own)));
 }
 let allParse = true; for (const c of every) { try { new vm.Script(`(async () => {\n${c}\n})`); } catch { allParse = false; } }
@@ -141,9 +164,10 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     // components, icons, graphics, previews and counts
     pages.push(page('Graphics', [['Hero', '6:1']]));
     asked = 0;
-    const [first, second] = scriptCalls(), t = (await run(first.code)).holder;
+    const [first, ...rest] = scriptCalls(), t = (await run(first.code)).holder;
     lookups = 0;
-    const c = (await run(second.code)).holder, again = lookups;
+    let c; for (const r of rest) c = (await run(r.code)).holder;
+    const again = lookups;
     const at = (id) => joined(asRest(tmp.children.find((h) => h.id === id)));
     const both = join([at(t), at(c)]);
     ok('…in which the variable Figma never answers is asked once, and the components call asks for no variable the tokens call read', asked === 1 && again === 0, `asked ${asked}, the components call looked up ${again}`);
@@ -169,7 +193,8 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     // names the list, and its walk still ran (each id asked by id)
     const real = globalThis.figma.variables.getLocalVariablesAsync;
     globalThis.figma.variables.getLocalVariablesAsync = () => new Promise(() => {});
-    const [first, second] = scriptCalls(), t = (await run(first.code)).holder, c = (await run(second.code)).holder;
+    const [first, ...rest] = scriptCalls(), t = (await run(first.code)).holder;
+    let c; for (const r of rest) c = (await run(r.code)).holder;
     globalThis.figma.variables.getLocalVariablesAsync = real;
     const at = (id) => joined(asRest(tmp.children.find((h) => h.id === id)));
     const p = join([at(t), at(c)]);

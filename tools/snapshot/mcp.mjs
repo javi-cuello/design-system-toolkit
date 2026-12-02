@@ -2,7 +2,7 @@
 /*
  * A library snapshot taken through the official Figma MCP (`use_figma`), with no Figma app open.
  *
- *   node mcp.mjs script                          # a whole run's two calls (tokens, then components), as JSON
+ *   node mcp.mjs script                          # a whole run's calls (tokens, then components, in parts), as JSON
  *   node mcp.mjs parts                           # a large library: the read-only code that plans its parts
  *   node mcp.mjs parts <plan.json>               #   the calls to make, given what the plan returned, as JSON
  *       [--project <name> [--file <key>]]        #   each sent the file's settings, as the router sends the plugin
@@ -17,7 +17,8 @@
  * The payload is the plugin's own: this serves plugins/design-system-snapshot/code.js, which falls back where
  * use_figma differs (loading pages, placing a node in a font the cloud lacks, measuring a line in one), never a copy
  * of its walk. What differs here (probed on a library, 2026-10-30):
- *   - the code is capped at 50 kB, so the file is served without its whole-line comments;
+ *   - the code is capped at 50 kB, so the file is served without its comments, cut to what each call reaches, and in
+ *     parts past 40 kB;
  *   - there is no network, and the only answer goes to the agent, never this machine: the payload is written as shared
  *     plugin data on frames on the plugin's temporary page, in entries under Figma's 100 kB, and read back here
  *     through the REST API with the machine's Figma token;
@@ -30,6 +31,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
@@ -139,50 +141,51 @@ return { removedNodeIds: [id] };`;
    is no fixed size, so the cap keeps a margin below the largest that failed. */
 export const LIMIT = 500;
 
-/* A top-level declaration of the plugin, from the line that opens it at column 0 to the line that closes it there
-   (a `{` block to its `}`, anything else to the first line that ends with `;`). */
-function span(lines, name) {
-  const start = lines.findIndex((l) => l.startsWith(`async function ${name}(`) || l.startsWith(`function ${name}(`) || l.startsWith(`const ${name} = `) || l.startsWith(`let ${name} = `));
-  if (start < 0) throw new Error(`the snapshot plugin no longer declares ${name} at the top level`);
-  const end = lines[start].endsWith('{') ? lines.findIndex((l, i) => i > start && l.startsWith('}')) : lines.findIndex((l, i) => i >= start && l.endsWith(';'));
-  return [start, end];
+/* The plugin's top-level statements, each from the line that opens it at column 0, outside a comment (a type note
+   before it on the line is no comment of its own), to the line before the next: the names a declaration gives
+   (`let a = 0, b = 0;` gives both), none for a statement that runs as the file loads. */
+function statements(lines) {
+  const out = [];
+  let block = false;
+  lines.forEach((l, at) => {
+    const t = l.trim();
+    if (block) { if (t.includes('*/')) block = false; return; }
+    const code = l.replace(/^\/\*.*?\*\/ ?/, '');
+    if (code === l && t.startsWith('/*')) { block = !t.includes('*/'); return; }
+    if (!/^[A-Za-z_$]/.test(code)) return;
+    const d = /^(?:async function\*? |function\*? |class |const |let |var )([A-Za-z_$][\w$]*)/.exec(code);
+    out.push({ at, names: !d ? [] : [d[1], ...(/^(?:const|let|var) /.test(code) ? [...code.matchAll(/, ?([A-Za-z_$][\w$]*) ?=(?![=>])/g)].map((m) => m[1]) : [])] });
+  });
+  return out.map((s, i) => ({ ...s, end: i + 1 < out.length ? out[i + 1].at : lines.length }));
 }
-export const picked = (source, names) => { const lines = source.split('\n'); return names.map((n) => { const [a, b] = span(lines, n); return lines.slice(a, b + 1).join('\n'); }).join('\n'); };
-/* The plugin without what a run with no icons never reaches: the declarations named, and every `if (withIcons) {`
-   block (the previews and their dark renders), cut to its closing brace at the same indent; `icons`, a run that sends
-   them (a whole run's components call), keeps those blocks. */
-export function cut(source, names, icons = false) {
-  let lines = source.split('\n');
-  for (const n of names) { const [a, b] = span(lines, n); lines.splice(a, b - a + 1); }
+/* The plugin as one call runs it, cut to what that call reaches: a walk over the plugin's own top-level names, from the
+   call's own code (`entry`) and every statement that runs as the file loads, through each declaration it meets; what
+   the walk never meets is cut. Any word that spells a name counts (a property's, one in a string), so the walk keeps
+   too much, never too little. A name in `given` is cut too: the call hands what it would compute in its place (a whole
+   run's components call is given the tokens its first call read). And unless `icons`, every `if (withIcons) {` block
+   (the previews and their dark renders), cut to its closing brace at the same indent, before the walk, so what only
+   those blocks reach goes with them. */
+export function reached(source, entry, { given = [], icons = false } = {}) {
+  const lines = source.split('\n');
   for (let a; !icons && (a = lines.findIndex((l) => /^\s+if \(withIcons\) \{$/.test(l))) >= 0;) {
     const indent = lines[a].match(/^\s+/)[0];
     const b = lines.findIndex((l, i) => i > a && l === `${indent}}`);
     if (b < 0) throw new Error('an `if (withIcons) {` block of the snapshot plugin does not close at its own indent');
     lines.splice(a, b - a + 1);
   }
-  return lines.join('\n');
+  const all = statements(lines);
+  const text = (s) => stripped(lines.slice(s.at, s.end).join('\n'));
+  const owner = new Map(all.flatMap((s) => s.names.filter((n) => !given.includes(n)).map((n) => [n, s])));
+  const kept = new Set(all.filter((s) => !s.names.length));
+  for (const todo = [entry, ...[...kept].map(text)]; todo.length;) {
+    for (const word of todo.pop().match(/[A-Za-z_$][\w$]*/g) || []) {
+      const s = owner.get(word);
+      if (s && !kept.has(s)) { kept.add(s); todo.push(text(s)); }
+    }
+  }
+  const head = all.length ? all[0].at : lines.length;
+  return [...lines.slice(0, head), ...all.filter((s) => kept.has(s)).flatMap((s) => lines.slice(s.at, s.end))].join('\n');
 }
-/* The names a part of the plugin declares at the top level, in order: from the line declaring `from` to the one
-   closing `to`. */
-export function declared(source, from, to) {
-  const lines = source.split('\n');
-  const [a] = span(lines, from);
-  const [, b] = span(lines, to);
-  return lines.slice(a, b + 1).map((l) => /^(?:async function|function|const|let) ([A-Za-z_$][\w$]*)/.exec(l)).filter(Boolean).map((m) => m[1]);
-}
-// never reached by a part; the parts also never read the tokens (collectScreens lives below CUT, never shipped)
-const UNUSED = ['collectLibrary', 'iconFacts', 'glyphFill', 'anatomyOf'];
-/* The tokens call reads no component: the walk and everything after it up to collectComponents goes, but the page
-   tests and componentSets that say which sets the parts must walk (proved on a 64-page library, 2026-11-25). */
-// (and what the icon page's test reads: the file's settings, which no headless run is sent, and the guesses it names)
-const PAGE_TEST = ['fileSettings', 'guessed', 'pageTest', 'ICON_PAGE_NAME', 'isIconPage'];
-const KEPT = [...PAGE_TEST, 'isScratchPage', 'componentSets'];
-export const DEAD = {
-  tokens: () => ['anatomyOf', ...declared(plugin(), 'slotPaths', 'collectComponents').filter((n) => !KEPT.includes(n))],
-  parts: () => [...UNUSED, 'collectTokens'],
-  // the second call of a whole run: everything but the tokens, which the first call read
-  components: () => ['collectTokens'],
-};
 
 /* The sets the walk takes, page by page in the file's order, each page by its index: collectComponents' own pages
    (no icon page, no scratch page) and its own componentSets. One expression for the plan, the tokens call (which
@@ -191,10 +194,10 @@ const PLANNED = `figma.root.children.map((p, index) => ({ p, index })).filter(({
 
 /* The plan: read-only, per page each set's id and its walks, variants × (1 + booleans), which is what a part costs. */
 export function planCode(settings = {}) {
-  return capped(`${withSettings(stripped(picked(plugin(), [...PAGE_TEST, 'isScratchPage', 'componentSets'])), settings)}
-for (const p of figma.root.children) await p.loadAsync();
+  const body = `for (const p of figma.root.children) await p.loadAsync();
 const walks = (s) => { let b = 0; try { b = Object.values(s.componentPropertyDefinitions).filter((d) => d.type === 'BOOLEAN').length; } catch (e) { b = 0; } return (s.type === 'COMPONENT_SET' ? s.children.length : 1) * (1 + b); };
-return ${PLANNED}.filter((pg) => pg.sets.length).map((pg) => ({ index: pg.index, name: pg.name, sets: pg.sets.map((s) => ({ id: s.id, walks: walks(s) })) }));`, 'plan code');
+return ${PLANNED}.filter((pg) => pg.sets.length).map((pg) => ({ index: pg.index, name: pg.name, sets: pg.sets.map((s) => ({ id: s.id, walks: walks(s) })) }));`;
+  return capped(`${withSettings(stripped(reached(plugin(), body)), settings)}\n${body}`, 'plan code');
 }
 
 /* Parts of at most `limit` walks, the plan's order kept; a set over the limit goes alone. A part names its pages,
@@ -262,14 +265,15 @@ ${written('{ components: __components, sets: __sets, unrecorded: __groups, unrea
 export function tokensCode(settings = {}) {
   const source = plugin();
   const lines = source.split('\n');
-  const [a, b] = span(lines, 'collectLibrary');
-  const own = lines.slice(a, b + 1);
+  const a = lines.findIndex((l) => l.startsWith('async function collectLibrary('));
+  const own = lines.slice(a, lines.findIndex((l, i) => i > a && l.startsWith('}')));
   const icons = ['iconPage', 'iconSets', 'groupOf', 'iconGroups', 'iconDescriptions'].map((n) => {
     const line = own.find((l) => l.startsWith(`  const ${n} = `));
     if (!line) throw new Error(`collectLibrary no longer reads ${n} on one line`);
     return line.trim();
   });
-  return capped(headless(cut(source, DEAD.tokens()), settings) + '\n' + TOKENS.replace('%ICONS%', icons.join('\n')), 'tokens call');
+  const run = TOKENS.replace('%ICONS%', icons.join('\n'));
+  return capped(headless(reached(source, run), settings) + '\n' + run, 'tokens call');
 }
 
 /* The second call of a whole run: the plugin's collectLibrary, icons, graphics and previews included, on the tokens the
@@ -286,18 +290,59 @@ const __groups = [];
 unrecordedSeen.push = function (...xs) { if (xs.length) __groups.push(xs); return Array.prototype.push.apply(this, xs); };
 const __r = await collectLibrary(true, { _meta: {} });
 ${written(`{ components: __r.components, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread, icons: __r.icons, graphics: __r.graphics, previews: __r.previews }`, ', components: __payload.components.length')}`;
-export function componentsCode(settings = {}) { return capped(headless(cut(plugin(), DEAD.components(), true), settings) + '\n' + COMPONENTS, 'components call'); }
+// (given the tokens the first call read, so collectLibrary's own read of them, collectTokens, never runs)
+export const componentsCalls = (settings = {}) => shipped(reached(plugin(), COMPONENTS, { given: ['collectTokens'], icons: true }), COMPONENTS, settings, 'components call');
 
-/* A whole run, as two calls (one held the plugin and its run in 49 507 of use_figma's 50 000 characters, 2026-11-28,
-   so the next change would not have fitted): the tokens call, then the components call; collect both holders. */
+/* Code past SHARE of the cap goes in as many calls as keep each under it (2026-12-03: the components call reached
+   50 084 of use_figma's 50 000 characters with its dead code already cut). The plugin's top-level statements are split
+   in runs of about equal size. Each call but the last keeps its run on the temporary page as the text of a function it
+   never calls (code carried as a string would need the escapes the tool call decodes), under the code's own stamp, so a
+   run another version of the code kept is never joined; the last joins every run kept, in order, with its own and the
+   call's code (`run`), and runs them as one body. Code within SHARE is one call, as it was. */
+export const SHARE = 40000;
+export function shipped(source, run, settings, what) {
+  const lines = source.split('\n'), all = statements(lines);
+  const pieces = [lines.slice(0, all.length ? all[0].at : lines.length), ...all.map((x) => lines.slice(x.at, x.end))].map((l) => headless(l.join('\n'), settings)).filter(Boolean);
+  const whole = pieces.join('\n');
+  if (whole.length + run.length < SHARE) return [capped(`${whole}\n${run}`, what)];
+  const n = Math.ceil((whole.length + run.length) / SHARE), each = (whole.length + run.length) / n;
+  const runs = [[]];
+  for (const piece of pieces) {
+    if (runs.length < n && runs.at(-1).join('\n').length + piece.length > each) runs.push([]);
+    runs.at(-1).push(piece);
+  }
+  const stamp = createHash('sha1').update(whole + run).digest('hex').slice(0, 8), key = (i) => `code ${stamp} ${i}`;
+  const page = `figma.root.children.find((p) => p.name === ${JSON.stringify(SCRATCH)})`;
+  const kept = runs.slice(0, -1).map((r, i) => capped(`const __page = ${page} || Object.assign(figma.createPage(), { name: ${JSON.stringify(SCRATCH)} });
+__page.setSharedPluginData('${NS}', '${key(i)}', (async function () {
+${r.join('\n')}
+}).toString());
+return { kept: '${i + 1} of ${runs.length}' };`, `${what}, part ${i + 1} of ${runs.length}`));
+  return [...kept, capped(`const __page = ${page};
+const __runs = [];
+for (let i = 0; i < ${runs.length - 1}; i++) {
+const t = __page ? __page.getSharedPluginData('${NS}', 'code ${stamp} ' + i) : '';
+if (!t) throw new Error('part ' + (i + 1) + ' of ${runs.length} of this code is not kept on the temporary page: make that call first');
+__runs.push(t);
+}
+__runs.push((async function () {
+${runs.at(-1).join('\n')}
+${run}
+}).toString());
+return await new (Object.getPrototypeOf(async () => {}).constructor)(__runs.map((t) => t.slice(t.indexOf('{') + 1, t.lastIndexOf('}'))).join(String.fromCharCode(10)))();`, `${what}, part ${runs.length} of ${runs.length}`)];
+}
+
+/* A whole run: the tokens call, then the components call on the tokens it read, in as many calls as its code takes
+   (shipped); collect the holders the tokens call and the last components call leave. */
 export function scriptCalls(settings = {}) {
-  return [{ call: 'tokens', code: tokensCode(settings) }, { call: 'components, icons, graphics and previews', code: componentsCode(settings) }];
+  const parts = componentsCalls(settings);
+  return [{ call: 'tokens', code: tokensCode(settings) }, ...parts.map((code, i) => ({ call: i < parts.length - 1 ? `components: its code, part ${i + 1} of ${parts.length}, kept for the last` : 'components, icons, graphics and previews', code }))];
 }
 
 const args = (part) => `${JSON.stringify(part.pages)}, ${JSON.stringify(part.scope)}`;
 /* The store call: the walk as one function, kept as shared plugin data on the temporary page, and its first part. */
 export function storeCode(first, settings = {}) {
-  const fn = `async function __snap(__PAGES, __SCOPE) {\n${headless(cut(plugin(), DEAD.parts()), settings)}\n${PART}}`;
+  const fn = `async function __snap(__PAGES, __SCOPE) {\n${headless(reached(plugin(), PART), settings)}\n${PART}}`;
   return capped(`${fn}
 const __page = figma.root.children.find((p) => p.name === ${JSON.stringify(SCRATCH)}) || Object.assign(figma.createPage(), { name: ${JSON.stringify(SCRATCH)} });
 __page.setSharedPluginData('${NS}', 'code', __snap.toString());
@@ -512,7 +557,7 @@ async function main(argv) {
   if (cmd === 'cleanup') return process.stdout.write(CLEANUP + '\n');
   if (cmd === 'parts') return process.stdout.write(name ? JSON.stringify(calls(JSON.parse(fs.readFileSync(name, 'utf8')), settingsOf()), null, 1) + '\n' : planCode(settingsOf()) + '\n');
   if (cmd === 'bridge') return bridge(name, flag);
-  if (cmd !== 'collect' || !name || !ids.length) { console.error('usage: mcp.mjs script (two calls, as JSON) | parts [<plan.json>] [--project <name> [--file <key>]] | collect <project> <holder id>… [--file <key>] [--repo <dir>] [--save <file>] | cleanup | bridge <project> [--file <key>] [--repo <dir>] [--save <file>]'); process.exit(2); }
+  if (cmd !== 'collect' || !name || !ids.length) { console.error('usage: mcp.mjs script (a whole run, as JSON) | parts [<plan.json>] [--project <name> [--file <key>]] | collect <project> <holder id>… [--file <key>] [--repo <dir>] [--save <file>] | cleanup | bridge <project> [--file <key>] [--repo <dir>] [--save <file>]'); process.exit(2); }
   const contract = require('./projects.cjs');
   const { deliver } = require('./deliver.cjs');
   const { tokenFor } = require('./version.cjs');

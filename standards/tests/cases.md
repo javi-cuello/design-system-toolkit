@@ -4,6 +4,8 @@ Cases for the standards themselves, not for any one skill (toolkit-standard §C 
 
 Three scripts live in this directory, all run from the repo root: `check-frontmatter.sh` (clause F), `check.sh` (skills, plugins, markdown shape and each standard's scope line, delegating clause F), and `scan-clause-d.py` (advisory: clause D needs a read). Rules, citations, histories and settings are `tools/toolkit-check/check-standards.mjs`'s, run by `bin/check`.
 
+**Walked: 2026-12-03, for snapshot-standard 2.29.2** — rule 26's calls cut to what they reach and sent in parts past 40,000 characters: `node tools/snapshot/test-mcp.mjs` 99 pass, a function nothing reaches cut and a reached one kept, a part not kept or kept by another version of the code refused, and the whole run's three calls joined into what one whole walk gives on a stand-in file.
+
 **Walked: 2026-12-02, for toolkit-standard 2.58.0 and skill-standard 1.14.0** — §D 26 and §A clause L, agent-agnostic: S31 added and walked (planted breaches in type-scale, `install.sh` into a temp home); no other case asserts a host's name.
 
 **Walked: 2026-12-02, for toolkit-standard 2.57.0** — §D 8 becomes "a project reports, the toolkit fixes": S30 added and walked (test-reports 19 passed; test-pre-push-names 25); §D 2's and §D 14's added sentence and §D 13's Learn row read against S30 and the `[D2]` case: neither asserts where a project's lesson is written, so both hold. `check-standards.mjs`: clean.

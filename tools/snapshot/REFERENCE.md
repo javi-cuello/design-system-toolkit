@@ -42,17 +42,21 @@ command and only the files it runs.
 An agent with the official Figma MCP can take a library snapshot with no Figma
 app open (snapshot-standard rule 26):
 
-    node tools/snapshot/mcp.mjs script            # the two calls of a whole run, as JSON: pass each to use_figma in turn
+    node tools/snapshot/mcp.mjs script            # the calls of a whole run, as JSON: pass each to use_figma in turn
     node tools/snapshot/mcp.mjs parts             # a large library: the read-only plan code, then
     node tools/snapshot/mcp.mjs parts <plan.json> #   the calls to make, as JSON, given what the plan returned
     node tools/snapshot/mcp.mjs collect <project> <holder id>…  # the id(s) the run returned; delivers through deliver.cjs
     node tools/snapshot/mcp.mjs cleanup           # the code that removes the temporary page; pass it to use_figma
 
-`script` is the plugin's own code.js, its whole-line comments dropped, in two
-calls: the tokens call, then the components call (icons, graphics and previews
-included) on the tokens it read. One call held it all in 49,507 of use_figma's
-50,000 characters (2026-11-28), so the next change would not have fitted. Each
-call leaves its payload as shared plugin data
+`script` is the plugin's own code.js, its comments dropped: the tokens call, then
+the components call (icons, graphics and previews included) on the tokens it
+read. Each call carries only the top-level code it reaches (`reached`, a walk
+over the plugin's own names), and code past 40,000 characters goes in parts
+(`shipped`): each part but the last keeps its code on the temporary page, and
+the last joins and runs them, so the plugin's size bounds no change. One call
+held it all in 49,507 of use_figma's 50,000 characters (2026-11-28); the
+components call alone reached 50,084 (2026-12-03). The tokens call and the last
+components call each leave their payload as shared plugin data
 on the plugin's temporary page, which `collect` reads back over the REST API
 with the machine's Figma token; collect both holders, the tokens one first or not. A token is looked for in this order (`version.cjs`
 `tokenFor`, the one reader): `FIGMA_TOKEN` in the environment; for release
