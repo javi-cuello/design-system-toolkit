@@ -144,9 +144,9 @@
     },
     {
       "id": "line-stroke-room-not-drawable",
-      "fact": "A LINE with a centre stroke takes no room in an auto layout frame including strokes in layout when drawn through the plugin API (the frame hugs to 0), whatever the order, rotation or bound stroke; a library's frame stored with that room (a 1 px divider) keeps it, its clone keeps it, but its line moved into a new frame loses it.",
+      "fact": "A LINE with a centre stroke takes no room in an auto layout frame including strokes in layout when drawn through the plugin API (the frame hugs to 0), whatever the order, rotation or bound stroke; a library's frame stored with that room (a 1 px divider) keeps it, its clone keeps it, but its line moved into a new frame loses it. The cause is Figma's auto layout version: the library's frame is on Legacy, where strokes in layout lays a stroked child out; under Latest, the default for new frames since July 2026, centre and outside strokes never take room and the setting reaches only the frame's own stroke. The plugin API reads and sets neither version.",
       "status": "checked",
-      "source": "probe through the bridge on a scratch library's divider: the library frame 1.00003 high, its clone 1 (0 with strokes in layout off, 1 on again), every freshly made frame 0 with a fresh or a cloned line; no script kept",
+      "source": "probe through the bridge on a scratch library's divider: the library frame 1.00003 high, its clone 1 (0 with strokes in layout off, 1 on again), every freshly made frame 0 with a fresh or a cloned line, again 2026-12-02 in every order and for a rectangle's 4 px outside stroke; the maintainer read the library frame's Layout setting as Legacy in Figma's auto layout settings (2026-12-02); help.figma.com/hc/articles/42031586813719; the API typings hold no layout version; no script kept",
       "on": "2026-12-01"
     },
     {
