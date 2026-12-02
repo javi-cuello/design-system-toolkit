@@ -26,17 +26,10 @@ const contract = require('../snapshot/projects.cjs');
 // what the code audit builds from, never its own output, a build or installed packages
 export const IGNORED = /(^|\/)(node_modules|storybook-static|dist|\.turbo|\.cache)(\/|$)/;
 
-/* A recursive watch's event for the watched folder itself. libuv's FSEvents backend names it by the folder's real
-   basename (uv__fsevents_event_cb), so watching `src` reports `src`, seconds late for its own creation; read as a child
-   it is `src/src`, which does not exist. Such an event starts nothing. The price: a child `src/src` moved away is not
-   seen until the next change. */
-export function selfName(d) {
-  // (read when the watch is made, as libuv reads it, never per event, and never thrown)
-  try { return path.basename(fs.realpathSync(d)); } catch { return path.basename(d); }
-}
-export function selfEvent(d, f, name = selfName(d)) {
-  return String(f) === name && !fs.existsSync(path.join(d, String(f)));
-}
+// A recursive watch's late event for its own folder starts nothing: the rule is tools/shared/fs-events.mjs's, shared
+// with the dashboard service's watchers, and re-exported here for this file's tests.
+export { selfName, selfEvent } from '../shared/fs-events.mjs';
+import { selfName, selfEvent } from '../shared/fs-events.mjs';
 
 // `script` is what a run spawns: the audit, or a test's stand-in
 export function watchCodeAudit(label, context, log = console.log, { delay = 10000, script = path.join(HERE, 'external.mjs') } = {}) {
