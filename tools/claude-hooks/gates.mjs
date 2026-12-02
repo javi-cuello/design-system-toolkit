@@ -41,8 +41,13 @@ export const FILES = 3;
 export const LINES = 100;
 export const WIDE = /^(standards|tools\/shared)\//;
 export const WIDE_LINES = 10;
-// A shell call running code it is handed: an interpreter fed a heredoc, stdin (-) or a -c / -e / -p string
-export const INLINE_SCRIPT = /(^|[\s;&|(])(?:[^\s;&|()]*\/)?(?:python3?|node|ruby|perl|deno|bun)\b[^\n;&|]*(?:<<|\s-(?:c|e|p|-eval)(?=\s|$)|\s-(?=\s|$))/;
+// A shell call running code it is handed: an interpreter, in a command's place, fed a heredoc, stdin (-) or code in a
+// flag (-c, -e, -p, perl's and ruby's -pe / -i -pe, --eval). The heredoc forms are read in the raw command (bareShell
+// drops a heredoc whole): the interpreter's own line opening one, or a heredoc piped into it.
+const INTERP = String.raw`(?:^|[;&|(]|&&|\|\|)\s*(?:[A-Za-z_]\w*=\S*\s+)*(?:[^\s;&|()]*\/)?(?:python3?|node|ruby|perl|deno|bun)(?=\s)`;
+export const INLINE_SCRIPT = new RegExp(INTERP + String.raw`[^\n;&|]*?\s(?:-[a-z]*[cep]|--eval|-)(?=[\s'"]|$)`, 'm');
+const HEREDOC_SCRIPT = new RegExp(INTERP + String.raw`[^\n;&|]*<<|<<[^\n]*\|\s*(?:[^\s;&|()]*\/)?(?:python3?|node|ruby|perl|deno|bun)(?=\s|$)`, 'm');
+export const inlineScript = (cmd) => INLINE_SCRIPT.test(bareShell(cmd || '')) || HEREDOC_SCRIPT.test(String(cmd || ''));
 // Bookkeeping that a change of any size carries; counting it made every
 // skill edit "full" (version, changelog, cases).
 // A worktree under a repo (.claude/worktrees/<name>) is a repo of its own: its tree, branch, size, check and
@@ -997,13 +1002,17 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   // an inline script (python, node, … fed a heredoc, -c or -e) writes what its code opens, which no reading of the
   // command sees: it is counted once it ran (scriptWrites), so the call that crossed the line passed. The next one in a
   // repo is held while the work counted so far is full-size and unplanned (2026-12-02: a session built two features
-  // through python heredocs and was never asked for a plan; only the Stop review fired)
-  const inline = call.name === 'Bash' && INLINE_SCRIPT.test(bareShell(call.input?.command)) && !!where(shellDir(bareShell(call.input?.command), cwd), repos);
-  if (!already && !add(pending, call, cwd, repos, sub).length && !inline) { save(session, st); return null; }
+  // through python heredocs and was never asked for a plan; only the Stop review fired). A heredoc is read in the raw
+  // command, since bareShell drops it whole. Judged on the session's own counted work, never lines inherited from
+  // other sessions, so a fresh session's first `| python3 -c` parse is never held. A subagent's script is not held: its
+  // writes are counted once it ran, as before.
+  const inline = call.name === 'Bash' && !sub && inlineScript(call.input?.command) && !!where(shellDir(bareShell(call.input?.command), cwd), repos);
+  const found = already || add(pending, call, cwd, repos, sub).length > 0;
+  if (!found && !inline) { save(session, st); return null; }
   // a subagent writing a worktree is the agent's own work, gated when its branch lands
   // (a file outside every repo, a scratch file, is nobody's work: it never makes the call the session's)
   if (sub && writes(call, cwd).every((f) => { const w = where(f, repos); return !w || (w.worktree && !(st.ownTrees || []).includes(w.repo)); })) { save(session, st); return null; }
-  const s = size(sessionsOwn(pending, pending.total, repos));
+  const s = size(sessionsOwn(pending, found ? pending.total : st.total, repos));
   if (!s.full) { save(session, st); return null; }
   if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; if (st.counted[call.id]) uncount(st, call.id); } // a refused call never ran, so it never counts
   save(session, st);

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { planGate, stopGate, shellWrites, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
+import { planGate, inlineScript, stopGate, shellWrites, planPath, size, advance, isReview, lineDiff, isPush, citing, openPlans, planDone, methodGaps, methodTerms, reviewedTrees, reviewHookGap, treeSig } from './gates.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = fs.realpathSync(path.resolve(HERE, '../..'));
@@ -142,6 +142,10 @@ test('plan gate: an inline script in a repo is held while the work so far is ful
   const bash = (command) => ({ name: 'Bash', input: { command } });
   assert.match(String(planGate(s.id, s.file, REPOS, bash('python3 - <<EOF\nopen("e.mjs","w").write("x")\nEOF'), TOOLKIT)), /full-size \(4 files\)/, 'a heredoc script');
   assert.match(String(planGate(s.id, s.file, REPOS, bash("node -e \"require('fs').writeFileSync('e.mjs','x')\""), TOOLKIT)), /full-size/, 'a -e script');
+  for (const cmd of ["python3 <<'EOF'\nopen('e.mjs','w')\nEOF", 'node <<EOF\nx\nEOF', "cat <<EOF | python3\nopen('e','w')\nEOF", "perl -i -pe 's/a/b/' x.mjs", "cd x && python3 -c'open(1)'"])
+    assert.match(String(planGate(s.id, s.file, REPOS, bash(cmd), TOOLKIT)), /full-size/, cmd);
+  for (const cmd of ['node-gyp rebuild -c x', 'grep -rn node -e foo .', 'node --test t.mjs', 'python3 -m http.server'])
+    assert.equal(inlineScript(cmd), false, cmd);
   assert.equal(planGate(s.id, s.file, REPOS, bash('git status'), TOOLKIT), null, 'a call that writes nothing passes');
   assert.equal(planGate(s.id, s.file, REPOS, bash('python3 - <<EOF\nprint(1)\nEOF'), os.tmpdir()), null, 'a script outside every repo passes');
   s.clean();
