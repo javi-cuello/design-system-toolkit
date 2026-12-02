@@ -172,7 +172,7 @@ ok('with nothing recorded, the rulings section says how to record one', html.inc
 ok('the run\'s scope has its heading', html.includes('<h2 id="aboutH">About this run</h2>') && html.includes('Not checked in this run'));
 
 // Recorded state: marks follow the finding; a ruling takes the row's note, and is read back by the full audit's reader.
-const kept = page(data, { done: ['1:3|Label|c'], rules: ['1:3|Label|c', 'Gone|x|a finding a later run dropped'], notes: { '1:3|Label|c': 'The label is decorative' } });
+const kept = page(data, { done: ['Button|Label|c'], rules: ['Button|Label|c', 'Gone|x|a finding a later run dropped'], notes: { 'Button|Label|c': 'The label is decorative' } });
 ok('a mark follows its finding, and one for a finding no longer listed is ignored', kept.includes('<li class="row" data-done="true"><input class="tick" type="checkbox" data-done-id="3.1"') && (kept.match(/Recorded from Audit lite/g) || []).length === 1);
 const rows = (kept.split('readonly aria-label="Rulings to take to the chat">')[1] || '').split('</textarea>')[0].replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
 ok('a recorded row becomes a rulings-log row with its note, naming its component', /^\| \d{4}-\d\d-\d\d \| Button \| Button › Label: The label is decorative\. \| Recorded from Audit lite, on Button, about: c\. \|$/.test(rows), rows);
@@ -198,7 +198,7 @@ ok('the instructions say what a draft request and the closing files are', LITE.i
   let stored = null;
   const m = mount(data, null, (v) => { stored = v; });
   m.click({ doneId: '3.1' }); m.click({ ruleId: '3.1' });
-  ok('done and recorded are stored for this browser, by finding', JSON.stringify(stored) === JSON.stringify({ done: ['1:3|Label|c'], rules: ['1:3|Label|c'], notes: {} }));
+  ok('done and recorded are stored for this browser, by finding', JSON.stringify(stored) === JSON.stringify({ done: ['Button|Label|c'], rules: ['Button|Label|c'], notes: {} }));
   ok('a recorded row reaches the rulings at once, with the default ruling', m.html().includes('Kept as is: intended.'));
   m.app.onchange({ target: { id: 'areaFilter', value: 'file' } });
   ok('the area filter shows only that area\'s rows, and says so', m.app.innerHTML.includes('Showing 1 of 4.') && !m.app.innerHTML.includes('rid-3-1"'));
@@ -212,6 +212,9 @@ ok('the instructions say what a draft request and the closing files are', LITE.i
   ok('ticking one of two same-named screens ticks only that one', stored.done.length === 1 && stored.done[0].startsWith('2:1|') && (m.app.innerHTML.match(/data-done="true"/g) || []).length === 1, JSON.stringify(stored));
   ok('the filter lists each, its node id telling them apart', m.app.innerHTML.includes('>Home (2:1) (1)</option>') && m.app.innerHTML.includes('>Home (7:1) (1)</option>'));
   ok('a screen row is tagged with the Screens area', m.app.innerHTML.includes('<span class="owner-tag">Screens</span>'));
+  const mixed = mount({ file: 'App', fileKey: 'K', date: 'd', rows: [home('2:1'), { bucket: 3, sev: 'warning', area: 'file', set: 'Page list', setId: '', layer: '', issue: 'p', fix: 'q' },
+    { bucket: 3, sev: 'warning', area: 'file', set: 'Page list', setId: '12:3', layer: '', issue: 'm', fix: 'n' }, { bucket: 3, sev: 'warning', set: 'Button', setId: '1:3', layer: 'Label', issue: 'c', fix: 'd' }] });
+  ok('rows other than screens keep their names: Page list is one place whatever node its rows carry, and no id is added', mixed.app.innerHTML.includes('>Page list (2)</option>') && !mixed.app.innerHTML.includes('Page list (12:3)') && !mixed.app.innerHTML.includes('Button (1:3)'));
   ok('each row names its node id where the name is shared', m.app.innerHTML.includes('>Home (2:1)</a>') && m.app.innerHTML.includes('Mark done 2.2 Home (7:1)'), m.app.innerHTML.slice(m.app.innerHTML.indexOf('where-2-1'), m.app.innerHTML.indexOf('where-2-1') + 80));
 }
 

@@ -120,12 +120,14 @@ let data = DATA, KEY = "", state = { done: [], rules: [], notes: {} };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
 function use(d) { data = d; KEY = d ? "audit-lite:" + (d.fileKey || d.file) + ":" + d.date : ""; state = Object.assign({ done: [], rules: [], notes: {} }, d ? load() : {}); render(data); }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ done: state.done, rules: state.rules, notes: state.notes })); } catch (e) {} };
-// a row is told by its node id where it has one, since two screens (or sets) may share a name; marks are kept per
-// report (KEY), so none from an older page is lost. A shared name shows its node id wherever the row is named.
-const whereOf = (r) => r.setId || r.set;
+// a screen row is told by its node id, since two screens may share a name ("Home" on Mobile and on Desktop); every
+// other row by its name, as its setId may be a layer's or a pinned frame's, or missing. A screen name two screens
+// share shows its node id wherever the row is named.
+const screenRow = (r) => areaOf(r) === "screens" && !!r.setId;
+const whereOf = (r) => screenRow(r) ? r.setId : r.set;
 const idOf = (r) => [whereOf(r), r.layer, r.issue].join("|");
 let twins = new Set();
-const named = (r) => r.set + (twins.has(r.set) && r.setId ? " (" + r.setId + ")" : "");
+const named = (r) => r.set + (screenRow(r) && twins.has(r.set) ? " (" + r.setId + ")" : "");
 const toggle = (list, id) => { const i = list.indexOf(id); if (i < 0) list.push(id); else list.splice(i, 1); };
 const view = { set: "", area: "" };
 let said = "";
@@ -160,7 +162,7 @@ function render(d) {
     .sort((x, y) => (y.visible === true) - (x.visible === true) || (RANK[x.sev] ?? 9) - (RANK[y.sev] ?? 9))
     .forEach((r, i) => numbered.push({ id: b + "." + (i + 1), b, r }));
   // names two places share: their rows then name the node id too
-  const seenAt = {}; for (const x of numbered) (seenAt[x.r.set] = seenAt[x.r.set] || new Set()).add(whereOf(x.r));
+  const seenAt = {}; for (const x of numbered.filter((x) => screenRow(x.r))) (seenAt[x.r.set] = seenAt[x.r.set] || new Set()).add(whereOf(x.r));
   twins = new Set(Object.keys(seenAt).filter((n) => seenAt[n].size > 1));
   const shown = (x) => (!view.set || whereOf(x.r) === view.set) && (!view.area || areaOf(x.r) === view.area);
   const done = (x) => state.done.includes(idOf(x.r));
