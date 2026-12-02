@@ -2545,6 +2545,11 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
       const byTrim = {};
       for (const [k, v] of Object.entries(b.ids)) if (trimmed(k) !== k) (byTrim[trimmed(k)] = byTrim[trimmed(k)] || []).push(...v);
       const idsAt = (x) => b.ids[x] || byTrim[trimmed(x)];
+      // a path the store keeps for two elements across variants (a Button one variant draws first and another second:
+      // plain in one tree, #2 in the other) is the one another mapped path does not already name alone; with none or
+      // several left, as before
+      const sole = new Set(Object.entries(t.mapping.layers || {}).filter(([, s]) => s !== null).map(([x]) => idsAt(x) || []).filter((xs) => xs.length === 1).map(([x]) => x));
+      const unclaimed = (xs) => { const left = xs.filter((x) => !sole.has(x)); return xs.length > 1 && left.length === 1 ? left : xs; };
       for (const [path, sel] of Object.entries(t.mapping.layers || {})) {
         if (sel === null) continue;
         if (typeof sel !== 'string') throw new Error(`the layer ${path} carries a ruling (${JSON.stringify(sel)}): a governed mapping rules in its waivers`);
@@ -2553,7 +2558,7 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
         // (x, x_2, …), and `#N` takes the N-th
         const nth = /^(.*)#(\d+)$/.exec(path), named = t.mapping.layers || {};
         const order = (xs) => [...xs].sort((a, c) => (+(a.match(/_(\d+)$/) || [0, 1])[1]) - (+(c.match(/_(\d+)$/) || [0, 1])[1]));
-        const direct = idsAt(path) || [];
+        const direct = unclaimed(idsAt(path) || []);
         const all = nth ? order(idsAt(nth[1]) || []) : order(direct);
         const ids = direct.length === 1 ? direct : all.length > 1 && (nth || `${path}#2` in named) ? [all[nth ? +nth[2] - 1 : 0]].filter(Boolean) : nth ? [] : direct;
         // a layer inside another component's instance (Feedback message > Icon) is that component's, compared in its
@@ -2563,6 +2568,8 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
         const up = ups.find((u) => (b.ids[u] || []).length === 1);
         if (!ids.length && up) { skipped.push({ path, up: b.ids[up][0] }); continue; }
         if (ids.length !== 1) throw new Error(`the layer ${path} is ${ids.length ? `several elements of the design (${ids.join(', ')})` : 'no layer of the design'}`);
+        // (two paths that come to one element with two selectors: one of them would be read in silence over the other)
+        if (out[ids[0]] && out[ids[0]].selector !== at(sel)) throw new Error(`the layer ${path} is ${ids[0]}, which another mapped layer already is, by another selector`);
         out[ids[0]] = { selector: at(sel) };
       }
       if (t.mapping.root && !out.root) out.root = { selector: at(t.mapping.root) };

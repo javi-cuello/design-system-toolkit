@@ -1489,7 +1489,28 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     return v ? drawnAt.get(v) : null;
   };
   const nameOf = (id, a = null) => { const e = (a && a[id]) || (parts.get(id) || {}).e || {}; const m = /_(\d+)$/.exec(id); return (e.name || partName(id)) + (m ? `#${m[1]}` : ''); };
-  const pathOf = (id) => { const a = drawnIn(id), names = []; for (let up = id; up && up !== 'root'; up = (parts.get(up) || {}).e?.parent) names.unshift(nameOf(up, a)); return names.join(' > '); };
+  const parentOf = (id) => (parts.get(id) || {}).e?.parent;
+  const plainPath = (id) => { const a = drawnIn(id), names = []; for (let up = id; up && up !== 'root'; up = parentOf(up)) names.unshift(nameOf(up, a)); return names.join(' > '); };
+  // two parts of one box at one path (a variant adds a second Button beside the first, under its own id): each takes the
+  // path the store gives it where a variant draws both, its place among that box's namesakes by order there (spec.cjs
+  // layerPaths: the first plain, the next #2), and its insides follow it; two never drawn together keep the one path,
+  // as the store spells it (each part's selector by its id beside it, byId)
+  const repeats = new Map(), byPlain = new Map();
+  for (const id of parts.keys()) if (id !== 'root') { const k = `${parentOf(id)}\n${plainPath(id).split(' > ').pop()}`; byPlain.set(k, [...(byPlain.get(k) || []), id]); }
+  const combos = [D, ...(c.variants || []).map((v) => ({ ...D, ...(v.when || {}) }))];
+  let drawings = null;
+  for (const group of byPlain.values()) {
+    if (group.length < 2 || group.some((id) => /#\d+$/.test(nameOf(id, drawnIn(id))))) continue;
+    drawings = drawings || combos.map((w) => expand(c, w));
+    const a = drawings.find((x) => group.filter((id) => x[id]).length > 1);
+    if (!a) continue;
+    const box = parentOf(group[0]), seg = (k) => nameOf(k, a);
+    const same = Object.keys(a).filter((k) => a[k].parent === box && seg(k) === seg(group[0])).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0));
+    // (an order two of them share says no place: left as it was)
+    if (new Set(same.map((k) => a[k].order ?? 0)).size !== same.length) continue;
+    same.forEach((k, i) => { if (i && group.includes(k)) repeats.set(k, i + 1); });
+  }
+  const pathOf = (id) => { const a = drawnIn(id), names = []; for (let up = id; up && up !== 'root'; up = parentOf(up)) names.unshift(nameOf(up, a) + (repeats.has(up) ? `#${repeats.get(up)}` : '')); return names.join(' > '); };
   const layers = {}, byId = {};
   // (the library kept on it, as to-code's heldOf keeps it, for what a placed component draws open)
   const mains = Object.assign((name, key = null) => placedOf(library, { component: name, key }), { library });

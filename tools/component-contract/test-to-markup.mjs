@@ -913,6 +913,22 @@ ok('one whose component the library does not hold is that component\'s, not read
   const m = toParity(sel, 'pick', { naming: ELEMENT, library: {}, framework: 'web-components' });
   ok('two parts at one stored path each keep their selector by id', !!m.byId && /search-value/.test(m.byId['box/searchValue']) && !!m.byId['box/value'] && !/search-value/.test(m.byId['box/value']));
   ok('and no path the store does not hold is written for them', Object.keys(m.layers).join(',') === 'Box,Box > ✏️ {value}' && !JSON.stringify(m).includes('byId')); }
+// two parts at one stored path drawn side by side (a boolean adds a second Button before the first): the store spells
+// them as that variant's tree does, the added one plain and the first #2, and the mapping names each by that path, so
+// the governed reading takes each as its own element (2026-12-02: the path was written once and the reading refused it)
+{ const { derive, bridge } = (await import('node:module')).createRequire(import.meta.url)('./derive.cjs');
+  const { governedReading } = await import('./from-code.mjs');
+  const btn = (t, index) => ({ name: 'Button', type: 'INSTANCE', instanceOf: `Button / Role=${t}`, index, layout: 'HORIZONTAL', w: 60, h: 24, children: [{ name: 'Label', type: 'TEXT', text: t, w: 40, h: 16 }] });
+  const v = (name, kids) => ({ name, type: 'COMPONENT', w: 200, h: 40, layout: 'HORIZONTAL', children: [{ name: 'Buttons', type: 'FRAME', layout: 'HORIZONTAL', w: 140, h: 24, children: kids }] });
+  const spec = { name: 'Toolbar', id: '9:1', key: 'k', props: { Extra: 'BOOLEAN', Size: ['md'] }, links: { Extra: { kind: 'visible', layers: [['Buttons', 'Button']] } },
+    variants: [v('Size=md', [btn('Go', 0)]), v('Size=md, Extra=True', [btn('More', 0), btn('Go', 1)])] };
+  const c = derive(spec, [], { settings: HOUSE });
+  const m = toParity(c, 'toolbar', { naming: ELEMENT, library: { Toolbar: c }, framework: 'web-components' });
+  let read = null, why = '';
+  try { read = governedReading({ mapping: m, variants: new Map() }, bridge(spec), {}).elements(); } catch (e) { why = e.message; }
+  ok('two parts a variant draws side by side under one name each take the path the store gives them, and the mapping reads both',
+    !!read && read['buttons/button'].selector !== read['buttons/extraButton'].selector && /extra-button/.test(read['buttons/extraButton'].selector) && !/extra-button/.test(read['buttons/button'].selector)
+    && read['buttons/button/label'].selector !== read['buttons/extraButton/label'].selector, why || JSON.stringify([m.layers, read])); }
 const rows = toParity(library['Nav panel'], 'nav-panel', { naming: ELEMENT, library, framework: 'web-components' }).layers;
 ok('a repeat is its place among its own, whatever else the box holds', rows['List > Item#2'] === 'ds-nav-panel > [data-part="list"] > [data-part="item"]:nth-child(2 of [data-part="item"])');
 ok('the story id is Storybook\'s for the title, a platform\'s library its own', toParity(library.Button, 'button', { naming: CLASS, library, platform: 'web' }).storyId === 'design-system-button-web--default' && storyIdOf('Design system/Nav item', 'Default') === 'design-system-nav-item--default');

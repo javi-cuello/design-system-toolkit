@@ -518,6 +518,13 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
     ok('a repeated layer and its #2 each take their own element, in order', two.a.selector.endsWith('.x > :nth-child(1)') && two.b.selector.endsWith('.x > :nth-child(2)'));
     const kept = governedReading({ ...t, mapping: { ...t.mapping, layers: { Pair: '.p1', 'Pair#2': '.p2' } } }, { ...b, ids: { ...b.ids, Pair: ['p'], 'Pair#2': ['p_2'] } }, {}).elements();
     ok('a #2 the store keeps under its own path is that element, not the first one again', kept.p.selector.endsWith('.p1') && kept.p_2.selector.endsWith('.p2'));
+    // (a part one variant draws first and another second: the plain path is both, its #2 the one alone, so the plain is the other)
+    const swapped = { ...b, ids: { ...b.ids, Btn: ['btn', 'extra'], 'Btn#2': ['btn'] } }, at = (layers) => governedReading({ ...t, mapping: { ...t.mapping, layers } }, swapped, {}).elements();
+    const both = at({ Btn: '.extra', 'Btn#2': '.btn' });
+    ok('a path two elements share is the one another mapped path does not already name alone', both.extra.selector.endsWith('.extra') && both.btn.selector.endsWith('.btn'));
+    ok('…and with no other path naming one of them, still refused', /several elements/.test(refused({ Twice: '.x', Other: '.y' })));
+    const twice = (() => { try { return governedReading({ ...t, mapping: { ...t.mapping, layers: { A: '.a1', B: '.a2' } } }, { ...b, ids: { A: ['a'], B: ['a'] } }, {}).elements(); } catch (e) { return e.message; } })();
+    ok('two mapped paths that come to one element by two selectors are refused, never one read over the other', /another mapped layer already is/.test(twice), JSON.stringify(twice));
     const inside = read({ Content: '.c', 'Content > Icon': '.c .i' });
     ok('a layer inside a layer that is one element (another component\'s instance) is passed over and said, not refused', !Object.values(inside).some((e) => e.selector.endsWith('.c .i')) && inside.skipped.length === 1 && inside.skipped[0].path === 'Content > Icon' && inside.skipped[0].up === 'content');
   }
