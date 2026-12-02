@@ -1515,7 +1515,9 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   };
   // (a drawing's order of a group: the namesakes it draws by their order there, then the rest in the order given)
   const placed = (group, same, base) => { const drawn = same.filter((k) => group.includes(k)); return [...drawn, ...group.filter((k) => !drawn.includes(k)).sort((x, y) => base.get(x) - base.get(y))]; };
-  const repeats = new Map(), numbered = [];
+  const repeats = new Map(), numbered = [], unnumbered = [];
+  // (a drawing's props as the variant names spell them, the prop's own key where they spell it nowhere)
+  const spellWhen = (w) => Object.entries(w).filter(([k, x]) => x !== D[k]).map(([k, x]) => (wordOf[k] ? `${wordOf[k].fig}=${wordOf[k].of(x)}` : `${k}=${x}`)).join(', ') || 'the defaults';
   for (const group of groups.values()) {
     if (group.length < 2 || new Set(group.map(stem)).size === 1) continue;
     const box = parentOf(group[0]), name = baseOf(group[0], drawnIn(group[0]));
@@ -1526,13 +1528,21 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     const sigs = new Map();
     const sigAt = (w) => { const k = JSON.stringify(w); if (!sigs.has(k)) sigs.set(k, JSON.stringify(placesIn(expand(c, { ...D, ...w }), box, name))); return sigs.get(k); };
     const candidates = [...new Set((c.variants || []).flatMap((v) => Object.keys(v.when || {})))].filter((k) => c.props[k]);
+    // (and a variant's props with those of each variant that draws, drops or moves a part it sets: a Spacer one prop
+    // adds and another renames Button moves them only with both, where no variant names the two)
+    const V = c.variants || [], idOf = (k) => k.slice(0, k.lastIndexOf('.'));
+    const placing = (u, id) => (u.add || {})[id] || (u.remove || []).includes(id) || `${id}.parent` in (u.set || {});
+    const joined = V.flatMap((v) => [v.when || {}, ...V.filter((u) => u !== v && Object.keys(v.set || {}).some((k) => placing(u, idOf(k))))
+      .filter((u) => Object.entries(u.when || {}).every(([k, x]) => !(k in (v.when || {})) || v.when[k] === x)).map((u) => ({ ...u.when, ...v.when }))]);
     const keys = [];
     for (let grew = true; grew;) {
       grew = false;
-      for (const w of everyWhen(keys)) {
+      let whens;
+      try { whens = everyWhen(keys); } catch (e) { throw new Error(`${e.message} (the props found so far: the search for more stopped there)`); }
+      for (const w of whens) {
         const here = sigAt(w), open = (k) => !keys.includes(k);
         const flips = [...candidates.filter(open).flatMap((k) => valuesOf(k).filter((x) => x !== D[k]).map((x) => ({ [k]: x }))),
-          ...(c.variants || []).map((v) => Object.fromEntries(Object.entries(v.when || {}).filter(([k]) => open(k) && c.props[k])))];
+          ...joined.map((j) => Object.fromEntries(Object.entries(j).filter(([k]) => open(k) && c.props[k])))];
         for (const f of flips) {
           if (!Object.keys(f).length) continue;
           const there = sigAt({ ...w, ...f });
@@ -1543,8 +1553,9 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     }
     const drawings = everyWhen(keys).map((w) => ({ w, same: placesIn(expand(c, { ...D, ...w }), box, name) }));
     // (a part from outside the group drawn among them, renamed or moved into the box: no place the paths written can
-    // give it, so they are left one path, refused)
-    if (drawings.some((d) => d.same && d.same.some((k) => !group.includes(k)))) continue;
+    // give it, so they are left one path, refused, the reading saying which part and where)
+    const outside = drawings.find((d) => d.same && d.same.some((k) => !group.includes(k)));
+    if (outside) { unnumbered.push({ id: group[0], why: `a part from outside (${outside.same.find((k) => !group.includes(k))}) is drawn among them at ${spellWhen(outside.w)}` }); continue; }
     // (one place for each namesake over every drawing of two or more, and one namesake for each place)
     const place = new Map(), at = new Map();
     let agreed = drawings.every((x) => x.same) && drawings.some((x) => x.same.length > 1);
@@ -1556,12 +1567,14 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     // (a drawing that numbers them otherwise needs its own paths, matched by the words its props are spelt with in
     // variant names: where one of them has none, they are left one path, refused, never numbered for some variants only)
     const moves = drawings.some((d) => placed(group, d.same, place).some((k, i) => place.get(k) !== i + 1));
-    if (moves && !keys.every((k) => wordOf[k])) continue;
+    if (moves && !keys.every((k) => wordOf[k])) { unnumbered.push({ id: group[0], why: `they are moved by ${keys.filter((k) => !wordOf[k]).join(', ')}, which no variant name spells` }); continue; }
     for (const [k, i] of place) repeats.set(k, i);
     if (moves) numbered.push({ group, box, name, keys });
   }
   const pathWith = (id, places) => { const a = drawnIn(id), names = []; for (let up = id; up && up !== 'root'; up = parentOf(up)) names.unshift(places.has(up) ? `${baseOf(up, a)}${places.get(up) > 1 ? `#${places.get(up)}` : ''}` : nameOf(up, a)); return names.join(' > '); };
   const pathOf = (id) => pathWith(id, repeats);
+  // why a path two namesakes keep is left one, for the reading to say where it refuses it
+  const whyOne = Object.fromEntries(unnumbered.map(({ id, why }) => [pathOf(id), why]));
   const layers = {}, byId = {}, vals = new Map();
   // (the library kept on it, as to-code's heldOf keeps it, for what a placed component draws open)
   const mains = Object.assign((name, key = null) => placedOf(library, { component: name, key }), { library });
@@ -1650,7 +1663,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     for (const id of under) { const p = pathWith(id, places), v = valueAt(id); if (v !== undefined && JSON.stringify(layers[p]) !== JSON.stringify(v)) over[p] = v; }
     if (Object.keys(over).length) layersWhen.push({ when: Object.fromEntries(keysAll.map((k) => { const x = w[k], o = wordOf[k]; return [o.fig, x === o.dflt ? [null, o.of(x)] : o.of(x)]; })), layers: over });
   }
-  return Object.defineProperty({ storyId: storyIdOf(titleOf(c, platform), 'Default'), root, state: root, axes, layers, ...(layersWhen.length && { layersWhen }), waivers: {} }, 'byId', { value: byId });
+  return Object.defineProperty({ storyId: storyIdOf(titleOf(c, platform), 'Default'), root, state: root, axes, layers, ...(layersWhen.length && { layersWhen }), ...(unnumbered.length && { unnumbered: whyOne }), waivers: {} }, 'byId', { value: byId });
 }
 
 /* The stories: the component at its defaults, and one for each value and each yes-or-no the contract draws, the

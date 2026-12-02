@@ -981,7 +981,7 @@ ok('one whose component the library does not hold is that component\'s, not read
     // (each adds a Button of its own to the box: thirteen props that change which namesakes are drawn)
     const moving = (() => { const c = base(); for (let i = 0; i < 12; i++) { c.props[`b${i}`] = { type: 'boolean', default: false, figma: `B${i}`, axis: true }; c.variants.push({ when: { [`b${i}`]: true }, add: { [`buttons/b${i}`]: { kind: 'container', parent: 'buttons', name: 'Button', order: 2 + i } } }); } return write(c); })();
     ok('…props that move the namesakes past 4096 ways are refused, those props named, never numbered from some of them',
-      typeof moving === 'string' && /\(extra, b0, .*b11\) draw them 8192 ways, past the 4096/.test(moving), moving); }
+      typeof moving === 'string' && /\(extra, b0, .*b11\) draw them 8192 ways, past the 4096.*\(the props found so far: the search for more stopped there\)$/.test(moving), moving); }
   // (2026-12-02, round-5 review) a part from outside the group a prop renames into it (a Spacer drawn as a third Button)
   // is drawn among the namesakes: the prop counts though it sets nothing on them, and as the paths written give the part
   // no place, they are left one path, refused, where the Spacer took Button#2 in the store and More was read there
@@ -991,7 +991,21 @@ ok('one whose component the library does not hold is that component\'s, not read
     c.variants.push({ when: { join: true }, set: { 'buttons/spacer.name': 'Button' } });
     const m = toParity(c, 'toolbar', { naming: ELEMENT, library: { Toolbar: c }, framework: 'web-components' });
     ok('…a part a prop renames into the namesakes from outside counts, by what is drawn: left one path, never read in its place',
-      !(`${B}#2` in m.layers) && !m.layersWhen && B in m.layers, JSON.stringify([m.layers, m.layersWhen])); }
+      !(`${B}#2` in m.layers) && !m.layersWhen && B in m.layers, JSON.stringify([m.layers, m.layersWhen]));
+    // (2026-12-02, round-6 review) and the reading's refusal says which part and where, not only "several elements"
+    let why = '';
+    try { governedReading({ mapping: m, variants: new Map() }, { props: {}, ids: { Buttons: ['buttons'], [B]: ['buttons/button', 'buttons/extraButton'], 'Buttons > Spacer': ['buttons/spacer'] } }, {}).elements(); } catch (e) { why = e.message; }
+    ok('…and the reading refuses that path saying the part from outside and the props it is drawn among them at',
+      /several elements of the design \(buttons\/button, buttons\/extraButton\): a part from outside \(buttons\/spacer\) is drawn among them at Join=True$/.test(why), why); }
+  // (2026-12-02, round-6 review) two props that move the namesakes only together, named by no one variant: one adds a
+  // Spacer, the other renames it Button. Each alone draws the same Buttons; both draw a third
+  { const c = derive(bar({ Extra: 'BOOLEAN', Size: ['md'] }, [['Size=md', ['Go']], ['Size=md, Extra=True', ['More', 'Go']]]), [], { settings: HOUSE });
+    c.props.sp = { type: 'boolean', default: false, figma: 'Sp', axis: true };
+    c.props.join = { type: 'boolean', default: false, figma: 'Join', axis: true };
+    c.variants.push({ when: { sp: true }, add: { 'buttons/spacer': { kind: 'container', parent: 'buttons', name: 'Spacer', order: 2 } } }, { when: { join: true }, set: { 'buttons/spacer.name': 'Button' } });
+    const m = toParity(c, 'toolbar', { naming: ELEMENT, library: { Toolbar: c }, framework: 'web-components' });
+    ok('…two props that move them only together, which no one variant names, are found: the part they draw among them leaves one path',
+      !(`${B}#2` in m.layers) && /: a part from outside \(buttons\/spacer\) is drawn among them at (Sp=True, Join=True|Join=True, Sp=True)$/.test(': ' + (m.unnumbered || {})[B] || ''), JSON.stringify([m.layers, m.unnumbered])); }
   // (2026-12-02, review) namesakes inside namesakes: a Label a boolean adds in front of the Go Button's own, inside the
   // Button the first boolean moves. One entry per group wrote the other's paths at its default numbering, and the default
   // variant read the added Label as the Button's own; each drawing now places both groups at once

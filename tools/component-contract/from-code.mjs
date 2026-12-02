@@ -2605,7 +2605,9 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
         const direct = left.get(path) || [];
         const pool = idsAt(nth ? nth[1] : path) || [], all = order(pool);
         const byPlace = direct.length !== 1 && pool.length > 1 && (nth || `${path}#2` in named);
-        if (byPlace && !all) throw new Error(`the layer ${path} is one of ${pool.join(', ')}, whose ids say no order to number them by`);
+        // (where to-markup left two namesakes one path, it says why: `unnumbered`)
+        const why = ((t.mapping.unnumbered || {})[nth ? nth[1] : path]) ? `: ${t.mapping.unnumbered[nth ? nth[1] : path]}` : '';
+        if (byPlace && !all) throw new Error(`the layer ${path} is one of ${pool.join(', ')}, whose ids say no order to number them by${why}`);
         const ids = direct.length === 1 ? direct : byPlace ? [all[nth ? +nth[2] - 1 : 0]].filter(Boolean) : nth ? [] : direct;
         // a layer inside another component's instance (Feedback message > Icon) is that component's, compared in its
         // own audit: the contract draws the instance, not its insides. Its nearest stored ancestor is said here, and
@@ -2613,7 +2615,7 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
         const ups = path.split(' > ').slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join(' > ')).reverse();
         const up = ups.find((u) => (b.ids[u] || []).length === 1);
         if (!ids.length && up) { skipped.push({ path, up: b.ids[up][0] }); continue; }
-        if (ids.length !== 1) throw new Error(`the layer ${path} is ${ids.length ? `several elements of the design (${ids.join(', ')})` : 'no layer of the design'}`);
+        if (ids.length !== 1) throw new Error(`the layer ${path} is ${ids.length ? `several elements of the design (${ids.join(', ')})${why}` : 'no layer of the design'}`);
         // (two paths that come to one element with two selectors: one of them would be read in silence over the other)
         if (out[ids[0]] && out[ids[0]].selector !== at(sel)) throw new Error(`the layer ${path} is ${ids[0]}, which another mapped layer already is, by another selector`);
         out[ids[0]] = { selector: at(sel) };
