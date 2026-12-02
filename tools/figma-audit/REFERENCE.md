@@ -162,17 +162,21 @@ project key overrides a house key per axis. The record holds results only. A lib
 entry makes the page refuse to audit, and say why, rather than scan without its
 rules.
 
-For the chat and the audit's judgement pass the service needs an Anthropic key,
-from `ANTHROPIC_API_KEY` or from `~/.figma-dashboard-key` (`--key-file <path>`
-names another file; the environment wins over either). Prefer the file: a
+For the chat and the audit's judgement pass the service needs a model provider's key:
+Anthropic's from `ANTHROPIC_API_KEY` or `~/.figma-dashboard-key` (`--key-file <path>`
+names another file; the environment wins over either), or, when Anthropic has none,
+OpenAI's from `OPENAI_API_KEY` or `~/.figma-dashboard-openai-key`. Anthropic wins when both
+are set. `providers.mjs` holds each provider's call, model and prices; the startup line `ai`
+names the one in use. Prefer the file: a
 launch agent's plist is world-readable and gets committed by accident, a 600 file
 in the home directory does not.
 
-    bin/set-key audit      # macOS; then copy the key: tested, written 600, linked from ~/.figma-dashboard-key, the service restarted
+    bin/set-key audit          # macOS; then copy the key: tested, written 600, linked from ~/.figma-dashboard-key, the service restarted
+    bin/set-key audit-openai   # the same for an OpenAI key, linked from ~/.figma-dashboard-openai-key
 
 On another system, write the key to `~/.figma-dashboard-key` yourself and `chmod 600` it. A `~/.figma-dashboard-key` you wrote by hand before is left alone by set-key, which says so: move it aside and run `bin/set-key audit --again`.
 
-The key must be scoped to a workspace (Default will do): an unscoped one is
+An Anthropic key must be scoped to a workspace (Default will do): an unscoped one is
 refused by the API for want of an `anthropic-workspace-id` header, which this
 service does not send.
 
@@ -180,9 +184,9 @@ Without a key the page still measures, sweeps and tracks; the drawer hides itsel
 rather than offering something that cannot answer. The key stays in the service
 and is never sent to the page.
 
-A key that is not shaped like one (`sk-ant-` plus a long token) is **ignored with
+A key that is not shaped like one (Anthropic's: `sk-ant-` plus a long token; OpenAI's: a long token that is not Anthropic's) is **ignored with
 a line on startup**, exactly as though none were set. A placeholder is worse than
-an absent key: `/status` would report Claude as available, the page would offer
+an absent key: `/status` would report the AI as available, the page would offer
 the judgement pass, and the run would fail at the end with an API error the reader
 can do nothing about.
 
@@ -265,7 +269,7 @@ Several skills write to one project's record, so they write rows the same way. T
 | `GET /data`, `PUT /data` | the whole record; a `lib` no record and no routing names is refused, as `/rows` refuses one |
 | `POST /patch` | one entry — how a tick or note is saved without racing the rest; a nested `null` is stored (readers take it as none), a top-level key set to `null` is refused (`rows` would lose every row), and so is an unknown `lib` |
 | `POST /exec` | `{ code, fileKey, timeout }` straight to the Figma plugin; the value comes back at `result.result`. A caller outside the page sends `origin: http://127.0.0.1:<port>`, or the answer is `cross_origin`. A script read from disk this way ran 280 s, where the bridge's own call stops at 300 s |
-| `POST /claude` | proxied to the Anthropic API |
+| `POST /claude` | proxied to the provider's API (Anthropic, else OpenAI); the route keeps its old name |
 | `GET /status` | is the plugin attached, and to which file |
 | `GET /scripts` | the **skills'** scripts: the components scanner, sweep, judgement and fix instructions and measures from `figma-components-audit/scanner/`, the file-level scanner from `figma-foundations-audit`, the live reader from `component-validator`, the link check from `figma-variable-audit`, the pairing instruction from `design-code-parity`, the snapshot plugin's code for headless use, and `stages`, the audit's one list of stages (`figma-project-audit/scripts/stages.json`), which the page runs in order |
 | `GET /context` | the project's settings (house defaults merged beneath) and its §6 rulings, read from the context document |

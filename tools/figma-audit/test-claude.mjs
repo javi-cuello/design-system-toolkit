@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// The /claude proxy against a fake API (FIGMA_AUDIT_TEST_API): what it sends, the cap on what a page may ask for, and
-// the port guard the other tests step around (FIGMA_AUDIT_TEST_PORT). No real key and no call out.
+// The /claude proxy against a fake API (FIGMA_AUDIT_TEST_API), for each provider (providers.mjs): what it sends, the cap
+// on what a page may ask for, the answer read back, and the port guard the other tests step around (FIGMA_AUDIT_TEST_PORT).
+// No real key and no call out.
 // Run: node tools/figma-audit/test-claude.mjs
 import fs from "node:fs";
 import os from "node:os";
@@ -18,26 +19,32 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "audit-claude-"));
 fs.mkdirSync(path.join(dir, "audit")); fs.mkdirSync(path.join(dir, "projects"));
 fs.writeFileSync(path.join(dir, "key"), "sk-ant-test-" + "x".repeat(40));
 
-// the fake API: keeps each body it is sent and answers as the Messages API does
+// the fake API: keeps each body it is sent and answers as the provider's API does (`answer`, swapped per provider)
 const sent = [];
+let answer = { model: "claude-sonnet-5", content: [{ type: "text", text: "fine" }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 2 } };
 const api = http.createServer((req, res) => {
   let b = ""; req.on("data", (c) => { b += c; });
-  req.on("end", () => { sent.push({ path: req.url, key: req.headers["x-api-key"], body: JSON.parse(b) }); res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ model: "claude-sonnet-5", content: [{ type: "text", text: "fine" }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 2 } })); });
+  req.on("end", () => { sent.push({ path: req.url, key: req.headers["x-api-key"], auth: req.headers.authorization, body: JSON.parse(b) }); res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(answer)); });
 });
 await new Promise((r) => api.listen(0, "127.0.0.1", r));
 
-let server = null, log = "";
+let server = null, log = "", PORT = 0;
 process.on("exit", () => { if (server) server.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
-const up = await onFreePort([await freePort()], async (port) => {
-  const s = server = spawn("node", [path.join(HERE, "server.mjs"), "--data", path.join(dir, "audit"), "--port", String(port), "--key-file", path.join(dir, "key")],
-    { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ANTHROPIC_API_KEY: "", FIGMA_AUDIT_TEST_PORT: "1", FIGMA_AUDIT_TEST_API: `http://127.0.0.1:${api.address().port}`, TOOLKIT_PROJECTS_ROOT: path.join(dir, "projects") } });
-  s.stdout.on("data", (c) => { log += c; }); s.stderr.on("data", (c) => { log += c; });
-  for (let i = 0; i < 80 && !log.includes("figma audit") && s.exitCode === null; i++) await sleep(100);
-  if (!log.includes("figma audit")) { s.kill(); throw new Error(`the service never started:\n${log}`); }
-});
-if (!up) throw new Error("the port the system picked was taken before the service bound it: run again");
-const PORT = up.port;
+// the service with one provider's key: Anthropic's from --key-file, OpenAI's from its file under a stand-in HOME
+async function start(args, env) {
+  log = "";
+  const up = await onFreePort([await freePort()], async (port) => {
+    const s = server = spawn("node", [path.join(HERE, "server.mjs"), "--data", path.join(dir, "audit"), "--port", String(port), ...args],
+      { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "", FIGMA_AUDIT_TEST_PORT: "1", FIGMA_AUDIT_TEST_API: `http://127.0.0.1:${api.address().port}`, TOOLKIT_PROJECTS_ROOT: path.join(dir, "projects"), ...env } });
+    s.stdout.on("data", (c) => { log += c; }); s.stderr.on("data", (c) => { log += c; });
+    for (let i = 0; i < 80 && !log.includes("figma audit") && s.exitCode === null; i++) await sleep(100);
+    if (!log.includes("figma audit")) { s.kill(); throw new Error(`the service never started:\n${log}`); }
+  });
+  if (!up) throw new Error("the port the system picked was taken before the service bound it: run again");
+  PORT = up.port;
+}
+await start(["--key-file", path.join(dir, "key")], { HOME: path.join(dir, "home") });
 const post = (body) => new Promise((resolve, reject) => {
   const req = http.request({ host: "127.0.0.1", port: PORT, method: "POST", path: "/claude", headers: { host: `localhost:${PORT}`, origin: `http://localhost:${PORT}`, "content-type": "application/json" } }, (res) => {
     let t = ""; res.on("data", (c) => { t += c; }); res.on("end", () => resolve(JSON.parse(t)));
@@ -53,6 +60,34 @@ ok("no max_tokens is 2000", sent[0].body.max_tokens === 2000);
 ok("a page's largest ask, the judge's 16000, is sent as asked", await asked(16000) === 16000);
 ok("more than that is capped at 16000", await asked(999999) === 16000 && await asked("1e400") === 16000);
 ok("a negative, zero, fraction or word never reaches the API as one", await asked(-5) === 1 && await asked(0.5) === 1 && await asked(100.7) === 100 && await asked("abc") === 2000);
+ok("Anthropic is the provider named at start", /ai +Claude, claude-sonnet-5/.test(log), log);
+const judged = await post({ prompt: "judge", use: "judge" });
+ok("the judge's model and effort come from judge.json", judged.ok && sent.at(-1).body.model === "claude-sonnet-5" && sent.at(-1).body.output_config.effort === "low", JSON.stringify(sent.at(-1).body));
+answer = { ...answer, stop_reason: "max_tokens" };
+ok("a cut-off answer is said to be truncated", (await post({ prompt: "x" })).truncated === true);
+server.kill();
+
+// OpenAI: no Anthropic key, OpenAI's in its file; the Responses API's shape both ways
+fs.mkdirSync(path.join(dir, "home2"));
+fs.writeFileSync(path.join(dir, "home2", ".figma-dashboard-openai-key"), "test-openai-" + "y".repeat(40));
+answer = { model: "gpt-6.2-sol", status: "completed", output: [{ type: "reasoning", content: [] }, { type: "message", content: [{ type: "output_text", text: "fine" }, { type: "output_text", text: " too" }] }], usage: { input_tokens: 1000000, output_tokens: 100000 } };
+sent.length = 0;
+await start(["--key-file", path.join(dir, "none")], { HOME: path.join(dir, "home2") });
+ok("with only an OpenAI key, OpenAI is the provider named at start", /ai +OpenAI, gpt-6.2-sol/.test(log), log);
+const o = await post({ prompt: "say fine", system: "be brief", max_tokens: 3000 });
+ok("OpenAI is called at /v1/responses with a bearer key, the prompt as input and the system as instructions", o.ok && sent[0].path === "/v1/responses" && /^Bearer test-openai-/.test(sent[0].auth) && !sent[0].key
+  && sent[0].body.input === "say fine" && sent[0].body.instructions === "be brief" && sent[0].body.max_output_tokens === 3000 && !("temperature" in sent[0].body), JSON.stringify(sent[0]));
+ok("its answer is every output_text joined, and its spend priced at gpt-6.2-sol's $2 and $10 a million", o.text === "fine too" && o.spend.usd === 3 && o.truncated === false, JSON.stringify(o));
+await post({ prompt: "judge", use: "judge" });
+ok("the judge's OpenAI model and effort come from judge.json's openai block", sent.at(-1).body.model === "gpt-6.2-sol" && sent.at(-1).body.reasoning.effort === "low", JSON.stringify(sent.at(-1).body));
+answer = { ...answer, status: "incomplete", incomplete_details: { reason: "max_output_tokens" } };
+ok("an answer stopped at max_output_tokens is said to be truncated", (await post({ prompt: "x" })).truncated === true);
+server.kill();
+
+// a key that does not look like one is no key: the page takes its no-AI branch
+fs.writeFileSync(path.join(dir, "bad"), "sk-ant-short");
+await start(["--key-file", path.join(dir, "bad")], { HOME: path.join(dir, "home") });
+ok("a short Anthropic key is ignored, said, and the AI disabled", /ignoring the Claude API key/.test(log) && /ai +disabled/.test(log) && (await post({ prompt: "x" })).error === "no_api_key", log);
 server.kill(); api.close();
 
 // the guard the seam steps around still holds without it

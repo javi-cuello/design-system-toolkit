@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.58.0 (2026-12-02): scanner/judge.json gains an `openai` block (gpt-6.2-sol, low effort), used when the dashboard service runs on an OpenAI key (toolkit-standard §D 26); the Anthropic settings are unchanged. Unmeasured as the judge until a run with a key.
 - 2.57.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 2.57.0 (2026-12-02): the composed walk returns `uses` (by component, name kept) and reads a main's layers once per `opts.ownOf`; `FCA.screensIn` (from the Adoption score widget) and `FCA.guidelines` join the probes, for figma-screens-audit. §3.13. A144.
 - 2.56.0 (2026-11-30): scanner/audit.js raises a Dev Mode note copied across components: the same text on layers of two or more differently named components is a review on each (rule `annotations`, bucket 3, full runs). §3.11 corrected. A143.

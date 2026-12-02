@@ -36,7 +36,7 @@ const strip = (v) => (Array.isArray(v) ? v.join(" ") : String(v == null ? "" : v
 function queueDigest() {
   const lines = [];
   for (const bucket of ["b1", "b2", "b3"]) {
-    const label = { b1: "Bucket 1 — Fix on approval (Claude applies the fix)", b2: "Bucket 2 — Quick manual fixes in Figma", b3: "Bucket 3 — Decide (a question for the maintainer)" }[bucket];
+    const label = { b1: "Bucket 1 — Fix on approval (the AI applies the fix)", b2: "Bucket 2 — Quick manual fixes in Figma", b3: "Bucket 3 — Decide (a question for the maintainer)" }[bucket];
     lines.push("\n" + label);
     for (const r of rowsIn(bucket).map((id) => Object.assign({ id: id }, state[id]))) {
       const s = state[r.id] || { done: false, note: "" };

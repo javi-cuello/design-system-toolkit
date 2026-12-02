@@ -693,7 +693,7 @@ export function build() {
                 '<span class="stamp" data-state="pending" id="stamp-' + esc(id) + '" hidden></span>' +
             '</div>' +
             '<div class="note-wrap" id="nwrap-' + esc(id) + '" hidden>' +
-              '<label class="note-label" id="nlabel-' + esc(id) + '" for="note-' + esc(id) + '">Note for Claude</label>' +
+              '<label class="note-label" id="nlabel-' + esc(id) + '" for="note-' + esc(id) + '">Note for the AI</label>' +
               '<textarea class="note" id="note-' + esc(id) + '" rows="1" aria-labelledby="nlabel-' + esc(id) + ' noteOn ' + row_ + '" placeholder="A ruling, or what you did"></textarea>' +
             '</div>' +
           '</div>';
@@ -734,13 +734,13 @@ export function build() {
         // a fix asks first for anything Claude should know, in the note dialog (the maintainer, 2026-11-26)
         if (allBtn) allBtn.addEventListener("click", async () => {
           if (doingAll || closedHere(id, "Fix all")) return;
-          if (!(await claudeReady())) return queueStatus("No API key — this needs Claude.", "warn");
+          if (!(await claudeReady())) return queueStatus("No API key — this needs the AI.", "warn");
           openNote(id, "fixall");
         });
         const doBtn = row.querySelector("[data-do]");
         if (doBtn) doBtn.addEventListener("click", async () => {
           if (closedHere(id, "Fix this")) return;
-          if (!(await claudeReady())) return queueStatus("No API key — this needs Claude.", "warn");
+          if (!(await claudeReady())) return queueStatus("No API key — this needs the AI.", "warn");
           openNote(id, "fix");
         });
         // painted before focus returns: a button paint hides cannot take focus
@@ -1000,7 +1000,7 @@ async function doRow(id, sharedNote) {
   // so it stops here, before Claude is asked, and says what to do (the maintainer's call, 2026-11-26).
   // Said in the row's own footer, under the button pressed (the maintainer, 2026-11-26: a toast sat far from the action).
   if (closedHere(id, "Fix this")) return "closed";
-  if (!(await claudeReady())) return queueStatus("No API key — this needs Claude.", "warn");
+  if (!(await claudeReady())) return queueStatus("No API key — this needs the AI.", "warn");
 
   queueStatus("Working on " + (r.where || id) + "\u2026");
   // The row's own button says which step it is on: "Working…" alone, with the
@@ -1040,10 +1040,10 @@ async function doRow(id, sharedNote) {
     // live press of Fix this — Sonnet 5 writes the code and the description
     // it sets at length) is asked once more with room, not every press.
     let plan;
-    step("Asking Claude\u2026");
+    step("Asking the AI\u2026");
     try { plan = await askClaude.json(fixPrompt, { max_tokens: 3000 }); }
     catch (e) { if (!e || e.code !== "truncated") throw e; plan = await askClaude.json(fixPrompt, { max_tokens: 8000 }); }
-    if (!plan || !plan.code) return queueStatus("Claude didn't return code to run.", "warn");
+    if (!plan || !plan.code) return queueStatus("The AI didn't return code to run.", "warn");
 
     // Shown before it runs, and run only on the maintainer's word: a model wrote it from text the
     // Figma file holds, and the file is what it changes.
@@ -1165,15 +1165,15 @@ function openNote(id, mode, blank) {
   const name = ((document.getElementById("rid-" + id) || {}).textContent || "") + " " + (where ? where.firstChild.textContent : "");
   const n = mode === "fixall" ? siblingsOf(id).length : 0;
   const words = {
-    fix: { title: "Fix " + name, label: "Note for Claude", hint: "Optional. Claude writes the change and shows it to you before it runs.", go: "Fix", need: false },
-    fixall: { title: "Fix all " + n + " like " + name, label: "Note for Claude", hint: "Optional, used for every row without its own note. Each change is shown to you before it runs; cancelling one stops the rest.", go: "Fix all " + n, need: false },
+    fix: { title: "Fix " + name, label: "Note for the AI", hint: "Optional. The AI writes the change and shows it to you before it runs.", go: "Fix", need: false },
+    fixall: { title: "Fix all " + n + " like " + name, label: "Note for the AI", hint: "Optional, used for every row without its own note. Each change is shown to you before it runs; cancelling one stops the rest.", go: "Fix all " + n, need: false },
     rule: { title: "Save " + name + " as a ruling", label: "The ruling", hint: "The audit stops raising this finding across the library.", go: "Save ruling", need: true },
   }[mode];
   document.getElementById("noteDialog-title").textContent = words.title;
   document.getElementById("noteDialogLabel").textContent = words.label;
   document.getElementById("noteDialogHint").textContent = words.hint;
   document.getElementById("noteDialogGo").textContent = words.go;
-  text.placeholder = words.need ? "How this should be" : "Anything Claude should know";
+  text.placeholder = words.need ? "How this should be" : "Anything the AI should know";
   text.required = words.need;
   // reopened after a ruling of spaces: empty, and the hint says why
   text.value = blank ? "" : r.note || "";
@@ -1207,7 +1207,7 @@ function approveFix(r, plan) {
 function askToRun(r, plan) {
   const dlg = document.getElementById("fixDialog");
   if (!dlg || dlg.open) return Promise.resolve(false);
-  document.getElementById("fixDialogSummary").textContent = sentence(plan.summary || "Claude wrote this change.");
+  document.getElementById("fixDialogSummary").textContent = sentence(plan.summary || "The AI wrote this change.");
   document.getElementById("fixDialogWhere").textContent = "In " + (r.where || "the file") + (r.node ? " (node " + r.node + ")" : "") + ".";
   document.getElementById("fixDialogCode").textContent = plan.code;
   dlg.returnValue = "";

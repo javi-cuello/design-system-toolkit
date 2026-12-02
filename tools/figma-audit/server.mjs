@@ -43,6 +43,7 @@
 // does not collide with the MCP servers Claude Code spawns from 9223 up.
 
 import { alreadyRead, selfName } from "../shared/fs-events.mjs";
+import { pickProvider, spendOf } from "./providers.mjs";
 import { createServer } from "node:http";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -247,32 +248,22 @@ const recordFor = (lib) => {
 // The key comes from the environment, or from a file. The file is what lets a
 // launch agent run this with no secret in its plist — a plist is world-readable
 // and gets committed by accident; a 600 file in the home directory does not.
-function readKey() {
-  if (process.env.ANTHROPIC_API_KEY) return process.env.ANTHROPIC_API_KEY.trim();
-  const f = arg("--key-file", join(process.env.HOME || "", ".figma-dashboard-key"));
-  try { return existsSync(f) ? readFileSync(f, "utf8").trim() : ""; } catch { return ""; }
-}
-// A placeholder or truncated key is worse than none: /status reports Claude as
+// A placeholder or truncated key is worse than none: /status reports the AI as
 // available, the page offers the judgement pass, and the run fails at the end
-// with an API error the reader can do nothing about. Shape-check it up front so
-// the page takes its honest scanner-only branch instead.
-const RAW_KEY = readKey();
-const KEY_LOOKS_REAL = /^sk-ant-\S{20,}$/.test(RAW_KEY);
-if (RAW_KEY && !KEY_LOOKS_REAL)
-  console.error("ignoring the API key: it does not look like one (expected sk-ant- followed by a long token).");
-const ANTHROPIC_KEY = KEY_LOOKS_REAL ? RAW_KEY : "";
+// with an API error the reader can do nothing about. So each provider shape-checks
+// its key, and the page takes its honest scanner-only branch instead.
+// The provider is Anthropic when its key is set, else OpenAI (providers.mjs, toolkit-standard §D 26).
+const PROVIDER = pickProvider({ keyFile: arg("--key-file", "") });
+const AI_KEY = PROVIDER ? PROVIDER.key : "";
 // Fix this and Ask. The audit's judgement takes its model and effort from the
 // skill (scanner/judge.json), read per call so an edit there needs no restart.
-const MODEL = "claude-sonnet-5";
-// where Claude is called. FIGMA_AUDIT_TEST_API is a test seam (a fake API that records what the proxy sends), honoured
+const MODEL = PROVIDER ? PROVIDER.model : "";
+// where the model is called. FIGMA_AUDIT_TEST_API is a test seam (a fake API that records what the proxy sends), honoured
 // only beside FIGMA_AUDIT_TEST_PORT=1 and only on this machine, so no environment set for anything else sends the key away
 const TEST_API = process.env.FIGMA_AUDIT_TEST_PORT === "1" && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.FIGMA_AUDIT_TEST_API || "") ? process.env.FIGMA_AUDIT_TEST_API : "";
-const API = TEST_API || "https://api.anthropic.com";
+const API = TEST_API || (PROVIDER ? PROVIDER.api : "");
 // the most one call may ask for: the page's largest is the judge's 16000, so no page spends past it
 const MAX_TOKENS = 16000;
-// USD per million tokens, input and output, from Anthropic's price list.
-// A model missing here still runs; its calls are recorded without a price.
-const PRICE = { "claude-sonnet-5": [2, 10], "claude-opus-5-5": [4, 20], "claude-opus-5": [5, 25] };
 
 // Where the skill's scanner lives. Default resolves to the skill in this repo;
 // --scanner points elsewhere when the skill is installed somewhere else.
@@ -887,7 +878,7 @@ const server = createServer(held(async (req, res) => {
         plugin: files.length > 0,
         files,                                   // every library currently open
         file: files[0] || null,                  // kept for the page's simple case
-        data: AUDIT_DIR, claude: !!ANTHROPIC_KEY, buildError: lastBuildError, loopback6Clash, loopback6Off, transient: TRANSIENT,
+        data: AUDIT_DIR, claude: !!AI_KEY, ai: PROVIDER ? PROVIDER.name : null, buildError: lastBuildError, loopback6Clash, loopback6Off, transient: TRANSIENT,
         // whether a supervisor brings it back when it restarts itself (check-services' judge, a plugin-held stale service)
         supervised: selfRestart.supervised()
       });
@@ -1299,37 +1290,37 @@ const server = createServer(held(async (req, res) => {
       return json(res, 200, { ok: true, ...out, fileName: walk.fileName || null });
     }
 
-    // Claude, proxied so the key never reaches the page.
+    // The model, proxied so the key never reaches the page. The route keeps its old name: the page calls it.
     if (url.pathname === "/claude" && req.method === "POST") {
-      if (!ANTHROPIC_KEY) return json(res, 200, { ok: false, error: "no_api_key" });
+      if (!AI_KEY) return json(res, 200, { ok: false, error: "no_api_key" });
       const { prompt, system, max_tokens, use } = JSON.parse(await body(req));
-      const judge = use === "judge" ? JSON.parse(await readFile(join(SCANNER, "judge.json"), "utf8")) : null;
+      // the judge's model and effort, per provider: judge.json's own for Anthropic, its `openai` block for OpenAI
+      const judgeAll = use === "judge" ? JSON.parse(await readFile(join(SCANNER, "judge.json"), "utf8")) : null;
+      const judge = judgeAll && (PROVIDER.id === "anthropic" ? judgeAll : judgeAll[PROVIDER.id]) || null;
       // logged like a plugin call: a page's Fix this that sat on "Working…" left nothing here to say where (2026-11-26)
       const c0 = Date.now();
-      console.log(`claude → ${String(prompt || "").length} chars${use ? ` (${use})` : ""}, ${max_tokens || 2000} tokens allowed`);
-      const r = await fetch(API + "/v1/messages", {
+      console.log(`${PROVIDER.id} → ${String(prompt || "").length} chars${use ? ` (${use})` : ""}, ${max_tokens || 2000} tokens allowed`);
+      const model = (judge && judge.model) || MODEL;
+      // NO SAMPLING PARAMETERS. `temperature: 0` was added here on
+      // 2026-09-22 to make the judge repeatable — the same 12 candidates
+      // survived as 12, 9, 11, 12, 12, 8, 12, 8, 12, 11 over ten runs of
+      // one unchanged file — and it was never exercised against the
+      // running service. Sonnet 5, like every current model except
+      // Haiku 4.5, rejects `temperature`, `top_p` and `top_k` with a 400
+      // ("`temperature` is deprecated for this model"), so from the
+      // moment the service restarted every judgement call failed and
+      // every audit ended at "Audit did not run". Found by pressing the
+      // page's Audit button rather than reading this route. Repeatability
+      // has to come from the prompt and the rulings, not the sampler.
+      const r = await fetch(API + PROVIDER.path, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({
-          model: (judge && judge.model) || MODEL, max_tokens: Math.max(1, Math.floor(Math.min(Number(max_tokens) || 2000, MAX_TOKENS))),
-          ...(judge && judge.effort && { output_config: { effort: judge.effort } }),
-          // NO SAMPLING PARAMETERS. `temperature: 0` was added here on
-          // 2026-09-22 to make the judge repeatable — the same 12 candidates
-          // survived as 12, 9, 11, 12, 12, 8, 12, 8, 12, 11 over ten runs of
-          // one unchanged file — and it was never exercised against the
-          // running service. Sonnet 5, like every current model except
-          // Haiku 4.5, rejects `temperature`, `top_p` and `top_k` with a 400
-          // ("`temperature` is deprecated for this model"), so from the
-          // moment the service restarted every judgement call failed and
-          // every audit ended at "Audit did not run". Found by pressing the
-          // page's Audit button rather than reading this route. Repeatability
-          // has to come from the prompt and the rulings, not the sampler.
-          system: system || undefined,
-          messages: [{ role: "user", content: prompt }]
-        })
+        headers: PROVIDER.headers(AI_KEY),
+        body: JSON.stringify(PROVIDER.body({ model, maxTokens: Math.max(1, Math.floor(Math.min(Number(max_tokens) || 2000, MAX_TOKENS))),
+          effort: judge && judge.effort, system, prompt })),
       });
       const out = await r.json();
-      console.log(`claude ← ${r.ok ? "answered" : "http " + r.status} in ${Math.round((Date.now() - c0) / 1000)}s${out.stop_reason ? ` (${out.stop_reason})` : ""}`);
+      const got = r.ok ? PROVIDER.read(out) : null;
+      console.log(`${PROVIDER.id} ← ${r.ok ? "answered" : "http " + r.status} in ${Math.round((Date.now() - c0) / 1000)}s${got && got.stop ? ` (${got.stop})` : ""}`);
       // A rejected key is the one failure the reader can act on, so it gets a
       // stable code rather than whatever prose the API happened to return.
       if (!r.ok) {
@@ -1338,16 +1329,10 @@ const server = createServer(held(async (req, res) => {
         return json(res, 200, { ok: false,
           error: code || ((out.error && out.error.message) || ("http " + r.status)) });
       }
-      const text = (out.content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
-      // `stop_reason` is the only reliable way to know the answer was cut off.
+      // The stop reason is the only reliable way to know the answer was cut off.
       // Inferring it from a failed parse cannot distinguish "ran out of budget"
       // from "answered in prose", and those need different responses.
-      // What the call cost, so a run can say what it cost. Output includes
-      // thinking tokens, which the API bills as output.
-      const u = out.usage || {}, p = PRICE[out.model] || PRICE[MODEL];
-      const spend = { model: out.model || MODEL, input: u.input_tokens || 0, output: u.output_tokens || 0,
-                      usd: p ? ((u.input_tokens || 0) * p[0] + (u.output_tokens || 0) * p[1]) / 1e6 : null };
-      return json(res, 200, { ok: true, text, truncated: out.stop_reason === "max_tokens", spend });
+      return json(res, 200, { ok: true, text: got.text, truncated: got.truncated, spend: spendOf(PROVIDER, got, model) });
     }
 
     if (req.method === "GET" || req.method === "HEAD") {
@@ -1484,9 +1469,8 @@ server.listen(PORT, "127.0.0.1", () => {
   server6.listen(PORT, HOST6);
   console.log("figma audit      http://127.0.0.1:" + PORT + (TRANSIENT ? " (transient: the bridge only, no site, no filing, nothing watched)" : ""));
   console.log("records          " + AUDIT_DIR + (LEGACY ? " (single record: audit.json)" : "/<library>.json"));
-  console.log("claude           " + (ANTHROPIC_KEY ? "enabled"
-    : RAW_KEY ? "disabled — the key in ~/.figma-dashboard-key is not a valid key"
-    : "disabled — put a key in ~/.figma-dashboard-key or set ANTHROPIC_API_KEY"));
+  console.log("ai               " + (PROVIDER ? PROVIDER.name + ", " + PROVIDER.model
+    : "disabled — bin/set-key audit (Anthropic) or bin/set-key audit-openai (OpenAI), or set ANTHROPIC_API_KEY or OPENAI_API_KEY"));
 });
 
 /*

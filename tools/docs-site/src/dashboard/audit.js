@@ -783,7 +783,7 @@ async function otherStages(scan, rules, runId) {
                      // Silence is only meaningful where the check ran.
                      (heldForJudge
                        ? " " + heldForJudge + " naming question" + (heldForJudge === 1 ? "" : "s") +
-                         " held back \u2014 no Claude key, so nothing could judge them against this project's rulings."
+                         " held back \u2014 no AI key, so nothing could judge them against this project's rulings."
                        : "") +
                      ((out.notRun || []).length
                        ? " NOT checked: " + out.notRun.join(", ") + " \u2014 the context document does not carry the setting each needs."

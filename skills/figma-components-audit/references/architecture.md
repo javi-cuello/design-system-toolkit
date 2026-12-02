@@ -67,7 +67,7 @@ scanner/                    THE audit: executable and data, and the only copy of
   audit.js                  every scanner check, given its settings by the rulebook
   sweep.js                  the fingerprint pass
   judge.txt                 the judgement layer's instruction ({{CONVENTIONS}}/{{RULINGS}}/{{CANDIDATES}})
-  judge.json                the model and effort every project's judgement pass runs with, and why
+  judge.json                the model and effort every project's judgement pass runs with, per provider (Anthropic; `openai`), and why
   fix.txt                   how a bucket-1 fix is written ({{FINDING}}/{{REC}}/{{DESCRIPTION_STRUCTURE}}…)
   buckets.json              which bucket a rule lands in: the reporting contract
   checks.json               the check catalogue, and the ONLY statement of what runs vs what is backlog

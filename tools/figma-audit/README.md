@@ -8,7 +8,7 @@ The audits belong to the skills, not to this service. It runs their scanners and
 
 - Node 22.23.4+ and the docs engine's packages, installed once. The steps are in [docs/setup.md](../../docs/setup.md).
 - Figma's desktop app with the [Desktop Bridge plugin](https://github.com/southleft/figma-console-mcp), for audits.
-- An Anthropic key in `~/.figma-dashboard-key`, for the chat and the audit's judgement pass. Without one the page still measures and tracks.
+- An Anthropic key in `~/.figma-dashboard-key`, or an OpenAI key in `~/.figma-dashboard-openai-key`, for the chat and the audit's judgement pass. Without one the page still measures and tracks.
 
 The key rules are under [Running it](REFERENCE.md#running-it).
 
@@ -19,7 +19,7 @@ The key rules are under [Running it](REFERENCE.md#running-it).
 ```sh
 node tools/figma-audit/server.mjs --all                                   # every project with a port
 node tools/figma-audit/server.mjs --data ~/Projects/acme/figma-design-system/audit --port 9231   # one project
-bin/set-key audit                                                         # macOS: store the Anthropic key
+bin/set-key audit                                                         # macOS: store the Anthropic key (audit-openai: an OpenAI key)
 ```
 
 To add a project, give its context document a free port from 9223 to 9232:

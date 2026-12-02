@@ -6,6 +6,12 @@
 #   ~/.figma-dashboard-key     the audit service's chat and judgement pass (tools/figma-audit)
 figma   figd_    link ~/.config/figma/token figma-console
 audit   sk-ant-  link ~/.figma-dashboard-key audit-service
+# The audit service with OpenAI instead, used only when the audit key above is not set (tools/figma-audit/providers.mjs).
+# sk- is the prefix set-key waits for on the clipboard; OpenAI's docs name none, so a key in another form needs it changed.
+# A keys.conf made before these lines lacks them:
+# add both there, then bin/set-key audit-openai.
+audit-openai sk- link ~/.figma-dashboard-openai-key audit-service
+test sk- k=$(cat); printf 'Authorization: Bearer %s\n' "$k" | curl -s -m 20 -o /dev/null -w '%{http_code}' -H @- https://api.openai.com/v1/models | grep -qx 200
 # The agent's own Figma account, for the replies it posts on prototype feedback (figma-prototype), so they are
 # not the maintainer's (a free viewer account, its token with file_comments:read and :write and current_user:read):
 # optional, and without it they post with the figma key. A keys.conf made before this line
