@@ -26,6 +26,14 @@ const contract = require('../snapshot/projects.cjs');
 // what the code audit builds from, never its own output, a build or installed packages
 export const IGNORED = /(^|\/)(node_modules|storybook-static|dist|\.turbo|\.cache)(\/|$)/;
 
+/* A recursive watch's event for the watched folder itself. libuv's FSEvents backend names it by the folder's real
+   basename (uv__fsevents_event_cb), so watching `src` reports `src`, seconds late for its own creation; read as a child
+   it is `src/src`, which does not exist. Such an event starts nothing. The price: a child `src/src` moved away is not
+   seen until the next change. */
+export function selfEvent(d, f) {
+  return String(f) === path.basename(fs.realpathSync(d)) && !fs.existsSync(path.join(d, String(f)));
+}
+
 // `script` is what a run spawns: the audit, or a test's stand-in
 export function watchCodeAudit(label, context, log = console.log, { delay = 10000, script = path.join(HERE, 'external.mjs') } = {}) {
   // a library built elsewhere that the project compares: its context document's code.parity (project.mjs loadParity)
@@ -57,7 +65,7 @@ export function watchCodeAudit(label, context, log = console.log, { delay = 1000
   };
   const soon = () => { clearTimeout(t); t = setTimeout(run, delay); };
   const watchers = [
-    ...codeDirs.map((d) => fs.watch(d, { recursive: true }, (_, f) => { if (f && !IGNORED.test(String(f))) soon(); })),
+    ...codeDirs.map((d) => fs.watch(d, { recursive: true }, (_, f) => { if (f && !selfEvent(d, f) && !IGNORED.test(String(f))) soon(); })),
     fs.watch(path.dirname(mapFile), (_, f) => { if (String(f) === path.basename(mapFile)) soon(); }),
     // the snapshot: its index (contracts) and its tokens, each rewritten by a library snapshot
     ...[index, tokens].filter((f) => f && fs.existsSync(path.dirname(f))).map((f) => fs.watch(path.dirname(f), (_, n) => { if (String(n) === path.basename(f)) soon(); })),
@@ -109,12 +117,9 @@ export function watchStories(label, log = console.log, { delay = 30000, script =
   // the build's own output (the folder, and its .next and .old beside it) never starts a build
   const outRel = path.relative(where.repo, out);
   const own = (rel) => outRel && !outRel.startsWith('..') && [outRel, `${outRel}.next`, `${outRel}.old`].some((o) => rel === o || rel.startsWith(o + path.sep));
-  // (macOS reports the watched folder's own events, its creation replayed late included, by its name inside itself:
-  // `src` watched says `src/src`, a path that does not exist and nothing to build from)
-  const self = (d, f) => String(f) === path.basename(d) && !fs.existsSync(path.join(d, String(f)));
   const watchers = dirs.map((d) => fs.watch(d, { recursive: true }, (_, f) => {
     const rel = path.relative(where.repo, path.join(d, String(f || '')));
-    if (f && !self(d, f) && !IGNORED.test(rel) && !own(rel)) soon();
+    if (f && !selfEvent(d, f) && !IGNORED.test(rel) && !own(rel)) soon();
   }));
   for (const w of watchers) w.on('error', (e) => log(`stopped watching: ${e.message}`));
   run();

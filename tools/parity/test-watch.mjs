@@ -39,20 +39,21 @@ fs.writeFileSync(fake, `import fs from 'node:fs'; fs.appendFileSync(${JSON.strin
 const count = () => (fs.existsSync(runs) ? fs.readFileSync(runs, 'utf8').trim().split('\n').filter(Boolean).length : 0);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const logs = [];
-const until = async (cond, ms = 4000) => { const t = Date.now(); while (!cond() && Date.now() - t < ms) await wait(25); return cond(); };
+const until = async (cond, ms = 15000) => { const t = Date.now(); while (!cond() && Date.now() - t < ms) await wait(25); return cond(); };
 
 ok('no mappings file: nothing is watched', watchCodeAudit(label, { libraries: { k: { code: { repo, parity: { mappings: { components: { json: 'parity/none.json' } } } } } } }, () => {}) === null);
 ok('no library with code.parity: nothing is watched', watchCodeAudit(label, { libraries: {} }, () => {}) === null);
 
 process.env.HOLD = '0';
-const w = watchCodeAudit(label, context, (l) => logs.push(l), { delay: 100, script: fake });
+const w = watchCodeAudit(label, context, (l) => logs.push(l), { delay: 500, script: fake });
 stop = w.close;
 ok('it watches the component folder and the Storybook inputs', w.watching.includes(path.join(repo, 'src')) && w.watching.includes(path.join(repo, 'stories')));
 ok('it runs once at start, for its project', await until(() => count() === 1 && logs.length === 1) && fs.readFileSync(runs, 'utf8').trim() === `--project ${label}`);
 ok('a finished run logs the audit\'s last line', /^measured \(\d+s\)$/.test(logs[0]));
-await wait(300); // fs.watch can deliver a late event for the folders made above
+await wait(3000); // fs.watch can deliver a late event for the folders made above, seconds late under load
 
-const settle = async () => { const before = count(); await wait(600); return count() - before; };
+// (long enough for the delay and a child's start on a loaded machine, a full bin/check beside it)
+const settle = async () => { const before = count(); await wait(4500); return count() - before; };
 let base = count();
 fs.writeFileSync(path.join(repo, 'src', 'storybook-static', 'iframe.html'), 'x');
 fs.writeFileSync(path.join(repo, 'src', 'node_modules', 'pkg.js'), 'x');
@@ -64,17 +65,17 @@ ok('another file beside the mappings starts no run', (await settle()) === 0);
 base = count();
 fs.writeFileSync(path.join(repo, 'src', 'button.tsx'), 'a');
 fs.writeFileSync(path.join(repo, 'src', 'card.tsx'), 'b');
-await until(() => count() > base, 3000);
+await until(() => count() > base, 15000);
 ok('changes to the code within the delay start one run', (await settle()) === 0 && count() === base + 1);
 
 base = count();
 fs.writeFileSync(path.join(repo, 'stories', 'button.stories.js'), 'a');
-ok('a change to a Storybook input starts a run', await until(() => count() === base + 1, 3000));
+ok('a change to a Storybook input starts a run', await until(() => count() === base + 1, 15000));
 await settle();
 
 base = count();
 fs.writeFileSync(mapFile, '{"button":{}}');
-ok('a change to the mappings starts a run', await until(() => count() === base + 1, 3000));
+ok('a change to the mappings starts a run', await until(() => count() === base + 1, 15000));
 await settle();
 
 // a run held open: two calls during it queue one more, never two
@@ -83,10 +84,10 @@ base = count();
 w.run();
 await until(() => count() === base + 1);
 w.run(); w.run();
-await until(() => count() === base + 2, 4000);
-await wait(1200);
+await until(() => count() === base + 2);
+await wait(3000);
 ok('calls during a run queue exactly one more', count() === base + 2);
-await until(() => logs.length >= 2 && count() === base + 2, 2000);
+await until(() => logs.length >= 2 && count() === base + 2);
 
 w.close();
 process.env.HOLD = '0';

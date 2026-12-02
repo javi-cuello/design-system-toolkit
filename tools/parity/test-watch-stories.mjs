@@ -13,7 +13,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-stories-'));
 let stop = () => {};
 process.on('exit', () => { stop(); fs.rmSync(tmp, { recursive: true, force: true }); });
 process.env.TOOLKIT_PROJECTS_ROOT = path.join(tmp, 'projects'); // projects-path: a fixture tree, no real project
-const { watchStories } = await import('./watch.mjs');
+const { watchStories, selfEvent } = await import('./watch.mjs');
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -46,16 +46,19 @@ ok('the build is asked for this project\'s stories', fs.readFileSync(runs, 'utf8
 let base = count();
 fs.writeFileSync(path.join(repo, 'storybook-static', 'index.json'), '{}');
 fs.writeFileSync(path.join(repo, 'node_modules', 'x.js'), 'x');
-await wait(2000);
+await wait(5000); // (the delay and a child's start under load)
 ok('a write into the Storybook folder or node_modules starts no build', count() === base);
 
 fs.writeFileSync(path.join(repo, 'src', 'button.tsx'), 'a');
 fs.writeFileSync(path.join(repo, 'src', 'card.tsx'), 'b');
-ok('changes to an input within the delay start one build', await until(() => count() === base + 1) && (await wait(2500), count() === base + 1));
+ok('changes to an input within the delay start one build', await until(() => count() === base + 1) && (await wait(5000), count() === base + 1));
 
 w.close();
 base = count();
 fs.writeFileSync(path.join(repo, 'src', 'button.tsx'), 'c');
-await wait(2000);
+await wait(5000);
 ok('closed, a change starts nothing', count() === base);
+// the watched folder's own event, as FSEvents names it, starts nothing; a real child of that name does
+ok('the watched folder\'s own event is told from a child of its name', selfEvent(path.join(repo, 'src'), 'src') && !selfEvent(path.join(repo, 'src'), 'button.tsx')
+  && (fs.mkdirSync(path.join(repo, 'src', 'src')), !selfEvent(path.join(repo, 'src'), 'src')));
 console.log(`${n}/${n} passed`);
