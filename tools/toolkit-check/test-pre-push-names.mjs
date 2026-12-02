@@ -64,7 +64,26 @@ try {
   r = names(join(tmp, 'empty'));
   ok('…and prints nothing, exiting 0, on an empty one', r.status === 0 && r.stdout.trim() === '', r.stdout + r.stderr);
   r = names(join(tmp, 'projects'));
-  ok('…and the project\'s name, separator optional, where there is one', r.status === 0 && r.stdout.trim() === 'acme[-_. ]?web', r.stdout + r.stderr);
+  ok('…and the project\'s name, separator optional, where there is one', r.status === 0 && r.stdout.trim() === '(acmeweb)|\\b(acme[-_. ]web)\\b', r.stdout + r.stderr);
+  // a long name inside an identifier, in any case; a three-letter one only as a word
+  const two = join(tmp, 'two');
+  for (const [dir, name] of [['acme-web', 'Acme web'], ['kit', 'Kit']]) {
+    mkdirSync(join(two, dir, 'figma-design-system'), { recursive: true });
+    writeFileSync(join(two, dir, 'figma-design-system', 'design-system-context.md'), `# x\n\n\`\`\`json project\n{ "name": "${name}" }\n\`\`\`\n`);
+  }
+  r = names(two);
+  const re = new RegExp(r.stdout.trim().replace(/\\b/g, '\\b'), 'i');
+  ok('…a name of five letters or more matches inside an identifier, a shorter one only as a word', r.status === 0 && r.stdout.trim() === '(acmeweb)|\\b(acme[-_. ]web|kit)\\b'
+    && ['useAcmeWebTheme', 'acmeweb_tokens.json', 'myacmeweb', 'the Acme web page', 'acme-web', 'the kit', 'KIT-2'].every((t) => re.test(t))
+    && !['toolkit', 'kitchen', 'a kitbash', 'it reads acme web-ish'.replace('acme web', 'xacme web')].some((t) => re.test(t)), r.stdout + r.stderr);
+  git('commit', '-q', '--allow-empty', '-m', 'parity: a fix\n\nThe theme hook useAcmeWebTheme drifted.');
+  const inside = git('rev-parse', 'HEAD');
+  r = push(inside, clean);
+  ok('the push refuses a message naming a project inside an identifier', r.status === 1 && r.stdout.includes(inside.slice(0, 7)), r.stdout + r.stderr);
+  git('commit', '-q', '--allow-empty', '-m', 'toolkit: a kitbash of the toolkit');
+  const short = git('rev-parse', 'HEAD');
+  r = push(short, inside, { TOOLKIT_PROJECTS_ROOT: two });
+  ok('…and passes a three-letter label inside other words', r.status === 0, r.stdout + r.stderr);
   // personal-info.mjs, as bin/check's step runs it: a repo whose maintainer and remote are stand-ins
   const pi = join(tmp, 'pi');
   mkdirSync(join(pi, 'notes'), { recursive: true });

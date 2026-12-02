@@ -387,7 +387,8 @@ live.
 
 *Checked:* `standards/tests/scan-clause-d.py` "no ID-shaped candidates" (no project data in `skills/`);
 `bin/check` "no project is named in the toolkit" (every label, every tracked
-file, and `tools/toolkit-check/personal-info.mjs` for an email, a home path or
+file, a name of five letters or more inside an identifier too, as the push
+reads commit messages: `tools/toolkit-check/test-pre-push-names.mjs` "a name of five letters or more matches inside an identifier"; and `tools/toolkit-check/personal-info.mjs` for an email, a home path or
 the maintainer's name read from git config; `tools/toolkit-check/test-pre-push-names.mjs`
 "the maintainer's name, read from git config, is refused by any word of it"); `bin/check` "no test needs this machine's home" (a test takes the repo's
 path from where it runs, so it passes off the owner's Mac); `bin/check` "no tool builds a
@@ -434,8 +435,9 @@ it gives); it never works around a mechanic in its own code or config, and
 makes no toolkit fix of its own. The toolkit session the report is routed to
 claims it, fixes it with a test, and lands it with a `Report: <id>` trailer,
 which settles it; the project reruns the repro and runs `bin/report confirm`.
-A fix's test and commit never carry a reporter's label: `bin/report` stores
-`<project>` in its place (§D 6).
+A fix's test and commit never carry a reporter's label: the push refuses a
+project's name, inside identifiers too, and `bin/report` stores `<project>`
+for the reporter's folder (§D 6).
 A report triaged `ruling` is a project fact: it goes back to the project's
 context document (§D 12). The project keeps the symptom; the toolkit keeps the
 lesson. The signal is a comment in a project stylesheet that explains why the

@@ -54,7 +54,7 @@ bin/report open --tool parity --where tools/parity/diff.mjs:40 --repro "<command
 | Fix it with a test | that session | a `Report: <id>` trailer, landed |
 | Rerun the repro | the project | `bin/report confirm <id>` |
 
-A second project reporting the same gap is added as a reporter. The session start lists what waits on each side, and `bin/closing` counts it. The header of [`reports.mjs`](reports.mjs) has the rest.
+A report on a tool and file that already has one asks which it is: `--same <id>` joins it, `--new` opens another. The session start lists what waits on each side, and `bin/closing` counts it. The header of [`reports.mjs`](reports.mjs) has the rest.
 
 ## Switches
 

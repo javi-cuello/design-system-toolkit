@@ -55,7 +55,7 @@ Every script's "am I the one being run" guard compares `realpathSync(process.arg
 
 ## `project-names.sh`
 
-The project names the toolkit may never carry, as one regex: bin/check searches the files for them and `.githooks/pre-push` the messages of the commits a push sends (`test-pre-push-names.mjs`). A names read that fails, or a projects root that is not there, is a failure, never no projects; an empty root (CI's) passes.
+The project names the toolkit may never carry, as one regex used whole (`grep -iE`); a name of five letters or more matches inside an identifier too, a shorter one only as a word: bin/check searches the files for them and `.githooks/pre-push` the messages of the commits a push sends (`test-pre-push-names.mjs`). A names read that fails, or a projects root that is not there, is a failure, never no projects; an empty root (CI's) passes.
 
 ## `personal-info.mjs`
 

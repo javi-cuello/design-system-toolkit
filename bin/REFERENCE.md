@@ -56,7 +56,7 @@ The end-of-work pass: what is uncommitted or unpushed across the toolkit and eve
 
 ### bin/report
 
-A thin wrapper over `tools/claude-hooks/reports.mjs`, whose header gives every subcommand. A project session files what it found wrong in a toolkit tool with `open`, naming the tool, the place, the command that shows it, and what it should give against what it gives; the toolkit session it is routed to claims it, fixes it with a test, and lands it with a `Report: <id>` trailer; the project reruns the repro and runs `confirm`. A `ruling` triage sends it back to the project as a decision of its own.
+A thin wrapper over `tools/claude-hooks/reports.mjs`, whose header gives every subcommand. A project session files what it found wrong in a toolkit tool with `open`, naming the tool, the place, the command that shows it, and what it should give against what it gives; the toolkit session it is routed to claims it, fixes it with a test, and lands it with a `Report: <id>` trailer; the project reruns the repro and runs `confirm`. A `ruling` triage sends it back to the project as a decision of its own. A report is known by its tool, its file and a counter, never its wording: where one already sits on that tool and file, `open` lists them and asks for `--same <id>` (join it, or reopen it once settled) or `--new`.
 
 ### bin/review
 
