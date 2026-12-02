@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.107.2] - 2026-12-02
+### Fixed
+- **A bound spread whose stored value reads 0 records its variable's value**, for the layer's own mode (a style's: its collection's default mode, an alias followed, an extension's override not seen), and the layer's effect kinds say `:spread`: re-binding an effect's colour sets the stored spread to 0 while the bound variable still draws the ring (tested in Figma, December 2026), so a ring was recorded with spread 0.
+
 ## [0.107.1] - 2026-12-02
 ### Fixed
 - **A page named Iconography is the icon page too**, where no setting names it (Icon or Icons before). A workshop attendee's library kept its icons on "Iconography", and Audit lite's Icons check never applied.

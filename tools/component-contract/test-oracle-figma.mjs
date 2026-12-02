@@ -100,6 +100,8 @@ const T = (x, y) => [[1, 0, x], [0, 1, y]];
   assert.equal(restWalk(fx(false), { ...ctx, walk: '0.99.1' }, 1, parent, 0).effect, undefined, 'all hidden, walk 0.99.1: no effect');
   assert.equal(restWalk(fx(false), { ...ctx, walk: '0.99.0' }, 1, parent, 0).effect, 'literal', 'all hidden, walk 0.99.0: the word, as it stored it');
   assert.equal(restWalk(fx(true), { ...ctx, walk: '0.99.1' }, 1, parent, 0).effect, 'literal', 'one shown: the word');
+  const ring = { ...frame, effects: [{ type: 'DROP_SHADOW', visible: true, radius: 0, spread: 0, offset: { x: 0, y: 0 }, color: { r: 0, g: 0, b: 0, a: 1 }, boundVariables: { spread: { type: 'VARIABLE_ALIAS', id: 'v' } } }] };
+  assert.deepEqual(restWalk(ring, ctx, 1, parent, 0).effects, ['DROP_SHADOW:spread'], 'a bound spread a colour re-bind stored as 0 is a spread, as the walk tags it');
   assert.equal(partOurs({ kind: 'container', visible: 'Show/Badge' }).visible, BOUND, 'the contract\'s variable name reads as bound');
   assert.ok(!('filled' in partOurs({ kind: 'slot', filled: true })), 'a slot\'s filled mark is derive\'s bookkeeping, no field Figma holds');
   assert.equal(restPart(frame, parent, ctx, {}).visible, undefined, 'none bound, none said');

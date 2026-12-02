@@ -31,9 +31,9 @@ The second failure is far worse. A false positive costs the user a moment's chec
 | Constraints | The full family — `maxWidth`, `minWidth`, `maxHeight`, `minHeight` — plus `constraints` for absolutely positioned nodes |
 | Paint | `fills` and `strokes`, variable bindings preferred over resolved values; per-side stroke weights |
 | Paint, continued | `strokeAlign`, `dashPattern`, `cornerRadius` |
-| Effects | Type, radius, spread, colour, offset, visibility, plus `effectStyleId` |
+| Effects | Type, radius, spread, colour, offset, visibility, plus `effectStyleId`. A bound radius, spread or colour is read by its variable. Re-binding a colour stores the bound spread as 0, so a style's hash leaves that value out. A library variable is read by its id and stored value, spread by its id alone |
 | Style links | `fillStyleId`, `strokeStyleId`, `effectStyleId`, `textStyleId`, resolved to style names |
-| Variables | Every entry in `boundVariables`, resolved to variable names rather than ids, so the comparison survives id differences |
+| Variables | Every entry in `boundVariables`, resolved to variable names rather than ids, so the comparison survives id differences. A library variable, not in this file's list, reads as EXT, effects excepted |
 | Text | `characters`, text style, font family and style, size, line height, letter spacing |
 | Text, continued | Auto-resize, both alignments, truncation, `maxLines` |
 | Instances | `componentProperties`, with key suffixes stripped |

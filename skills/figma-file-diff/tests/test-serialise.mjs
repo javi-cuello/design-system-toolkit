@@ -9,15 +9,15 @@ const src = fs.readFileSync(fileURLToPath(new URL("../scripts/serialise.js", imp
 const Async = Object.getPrototypeOf(async function () {}).constructor;
 const run = (file) => new Async("figma", src)(file);
 
-const fileOf = ({ description = "A button.", defaultValue = "Default", label = true } = {}) => {
-  const variant = (name) => ({ type: "COMPONENT", name, children: [], description: "" });
+const fileOf = ({ description = "A button.", defaultValue = "Default", label = true, effects } = {}) => {
+  const variant = (name) => ({ type: "COMPONENT", name, children: [], description: "", ...(effects && { effects }) });
   const set = { type: "COMPONENT_SET", name: "Button", description, children: [variant("Type=Default"), variant("Type=Ghost")],
     componentPropertyDefinitions: { Type: { type: "VARIANT", defaultValue, variantOptions: ["Default", "Ghost"] }, "Label#1:2": { type: "BOOLEAN", defaultValue: label } } };
   set.children.forEach((c) => { c.parent = set; });
   const page = { type: "PAGE", name: "Button", children: [set], loadAsync: async () => {}, findAllWithCriteria: () => [set, ...set.children] };
   set.parent = page; page.parent = { type: "DOCUMENT" };
   return { mixed: Symbol("mixed"), root: { name: "Library", children: [page] }, loadAllPagesAsync: async () => { throw new Error('in loadAllPagesAsync: "loadAllPagesAsync" is not a supported API'); },
-    variables: { getLocalVariablesAsync: async () => [] }, getLocalPaintStylesAsync: async () => [], getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [] };
+    variables: { getLocalVariablesAsync: async () => [{ id: "v", name: "Ring" }, { id: "w", name: "Halo" }] }, getLocalPaintStylesAsync: async () => [], getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [] };
 };
 
 let n = 0;
@@ -36,4 +36,8 @@ await ok("(planted) without the unescape, the escaped description hashes differe
   assert.notEqual((await r(fileOf({ description: "A &lt;b&gt;" }))).deepHash, (await r(fileOf({ description: "A <b>" }))).deepHash);
 });
 await ok("every page is loaded on its own, never all at once (use_figma refuses loadAllPagesAsync)", async () => assert.ok((await run(fileOf())).deepHash));
+const ring = (spread, bound, id = "v") => [{ type: "DROP_SHADOW", visible: true, radius: 0, spread, offset: { x: 0, y: 0 }, color: { r: 0, g: 0, b: 0, a: 1 }, ...(bound && { boundVariables: { spread: { type: "VARIABLE_ALIAS", id } } }) }];
+await ok("a bound spread hashes by its variable, so a colour re-bind's stored 0 is no difference", async () => assert.equal((await run(fileOf({ effects: ring(0, true) }))).deepHash, (await run(fileOf({ effects: ring(4, true) }))).deepHash));
+await ok("an unbound spread's value is still a difference", async () => assert.notEqual((await run(fileOf({ effects: ring(0) }))).deepHash, (await run(fileOf({ effects: ring(4) }))).deepHash));
+await ok("a ring bound to another variable is a difference, a library's by its id", async () => { assert.notEqual((await run(fileOf({ effects: ring(0, true, "w") }))).deepHash, (await run(fileOf({ effects: ring(0, true) }))).deepHash); assert.notEqual((await run(fileOf({ effects: ring(0, true, "lib:1") }))).deepHash, (await run(fileOf({ effects: ring(0, true, "lib:2") }))).deepHash); });
 console.log(`${n} passed`);

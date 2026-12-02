@@ -41,6 +41,10 @@ const fileOf = (fork = false) => {
   };
 };
 
+// an effect style whose bound spread a colour re-bind stored as 0 hashes as the one that kept it
+const fxFile = (spread, id = "V:1", bound = true) => ({ ...fileOf(), getLocalEffectStylesAsync: async () => [{ name: "Ring", description: "", effects: [{ type: "DROP_SHADOW", visible: true, radius: 0, spread, offset: { x: 0, y: 0 }, color: { r: 0, g: 0, b: 0, a: 1 }, ...(bound && { boundVariables: { spread: { type: "VARIABLE_ALIAS", id } } }) }] }] });
+const fxHash = async (...a) => (await run("manifest.js", fxFile(...a), "const VARS = [];")).effectStyles[0].h;
+const [fx0, fx4, fxOther, raw0, raw4] = [await fxHash(0), await fxHash(4), await fxHash(0, "V:2"), await fxHash(0, "V:1", false), await fxHash(4, "V:1", false)];
 const sideOf = async (file) => ({
   inventory: await run("inventory.js", file),
   manifest: await run("manifest.js", file, "const VARS = ['Space/Space/2'];"),
@@ -57,6 +61,8 @@ const ok = (name, fn) => {
   try { fn(); n++; console.log(`ok   ${name}`); }
   catch (e) { failed++; console.log(`FAIL ${name}\n     ${e.message.split("\n")[0]}`); }
 };
+ok("an effect style's bound spread is hashed without its stored value", () => assert.equal(fx0, fx4));
+ok("an effect style keeps its binding, and an unbound spread its value", () => { assert.notEqual(fx0, fxOther); assert.notEqual(raw0, raw4); });
 ok("the header names both files", () => assert.equal(lines[0], "Reference: `Library` · Target: `Library (fork)`"));
 ok("summary counts pages, variables, styles, components and nodes, with the direction", () => {
   assert.deepEqual(rowOf("Pages"), ["| Pages | 2 | 3 | target +1 |"]);

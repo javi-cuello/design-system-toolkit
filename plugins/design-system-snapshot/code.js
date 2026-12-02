@@ -1,4 +1,4 @@
-// Design system snapshot — v0.107.1 · plugin-standard v1.1.0
+// Design system snapshot — v0.107.2 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -608,7 +608,8 @@ const GRADIENTS = new Set(['GRADIENT_LINEAR', 'GRADIENT_RADIAL', 'GRADIENT_ANGUL
  * and a layer's own effects with no style, which recorded only the word `literal` until 2026-11-28, so no reader could
  * draw or compare them.
  */
-async function effectLayer(x) {
+/** @param {any} x @param {SceneNode} [node] the layer that owns the effect; none for a style's */
+async function effectLayer(x, node) {
   const blur = x.type === 'LAYER_BLUR' || x.type === 'BACKGROUND_BLUR';
   if (!blur && x.type !== 'DROP_SHADOW' && x.type !== 'INNER_SHADOW') return { type: x.type };
   // The variables each field is bound to, as for a text style: the token export kept a shadow's references and the
@@ -616,15 +617,33 @@ async function effectLayer(x) {
   // (`bound.blur`, 0.100.6: bindingCollections named its collection while no field recorded the binding)
   /** @type {Record<string, {collection: string | null, name: string}>} */ const bound = {};
   const bv = /** @type {Record<string, {id: string} | undefined>} */ (x.boundVariables || {});
+  let spread = x.spread || 0;
   for (const [field, key] of blur ? [['blur', 'radius']] : [['color', 'color'], ['x', 'offsetX'], ['y', 'offsetY'], ['blur', 'radius'], ['spread', 'spread']]) {
     const v = bv[key] ? await variable(/** @type {{id: string}} */ (bv[key]).id) : null;
     if (!v) continue;
-    const c = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId);
+    const c = await collectionOf(v.variableCollectionId);
     bound[field] = { collection: c ? c.name : null, name: v.name };
+    // a bound spread draws its variable's value, and re-binding the colour zeroes the stored one (tested 2026-12; the
+    // other fields untested): a stored 0 is read from the variable, for the layer's own mode where a layer owns it
+    if (field === 'spread' && !x.spread) {
+      const n = node ? (() => { try { return v.resolveForConsumer(node).value; } catch { return undefined; } })() : await defaultValue(v, c);
+      if (typeof n === 'number') spread = n;
+    }
   }
   const b = Object.keys(bound).length ? { bound } : {};
   if (blur) return { type: x.type, blur: x.radius, ...(x.blurType === 'PROGRESSIVE' && { blurType: 'PROGRESSIVE' }), ...b };
-  return { type: x.type, x: x.offset.x, y: x.offset.y, blur: x.radius, spread: x.spread || 0, color: colour(x.color), ...b };
+  return { type: x.type, x: x.offset.x, y: x.offset.y, blur: x.radius, spread, color: colour(x.color), ...b };
+}
+/* A style's variable in its collection's default mode, an alias followed (a few hops at most): a style has no layer to
+   resolve for, and an extension collection's override is not seen. Unknown when the collection or its default is. */
+async function defaultValue(v, c) {
+  for (let hop = 0; v && c && c.defaultModeId && hop < 5; hop++) {
+    const val = (v.valuesByMode || {})[c.defaultModeId];
+    if (!(val && typeof val === 'object' && val.type === 'VARIABLE_ALIAS')) return val;
+    v = await variable(val.id);
+    c = v ? await collectionOf(v.variableCollectionId) : null;
+  }
+  return undefined;
 }
 
 // (`all`: a style's own paints, or a stroke's, a clear one included: the style is a token whatever it paints, and a
@@ -1038,7 +1057,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.107.1';
+const VERSION = '0.107.2';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1337,10 +1356,10 @@ async function walk(n, depth, at, inInstance = false) {
   if ('effects' in n && Array.isArray(n.effects) && n.effects.length) {
     const kinds = n.effects.filter((e) => e.visible !== false).map((e) => e.type
       + (e.blurType === 'PROGRESSIVE' ? '_PROGRESSIVE' : '')
-      + ((e.type === 'INNER_SHADOW' || e.type === 'DROP_SHADOW') && e.spread ? ':spread' : ''));
+      + ((e.type === 'INNER_SHADOW' || e.type === 'DROP_SHADOW') && (e.spread || e.boundVariables?.spread) ? ':spread' : '')); // (bound counts as a spread, its variable 0 included: a colour re-bind stores 0, and the REST oracle cannot resolve the variable to tell)
     if (kinds.length) o.effects = kinds;
     // and with no style, each visible effect's values (effectLayer), in the order Figma lists them: a hidden one draws nothing
-    if (o.effect === 'literal' && kinds.length) o.effectLayers = await Promise.all(n.effects.filter((e) => e.visible !== false).map(effectLayer));
+    if (o.effect === 'literal' && kinds.length) o.effectLayers = await Promise.all(n.effects.filter((e) => e.visible !== false).map((e) => effectLayer(e, n)));
   }
   if (n.type === 'TEXT') {
     // whole, so copy the design decides can be compared with what renders (cut

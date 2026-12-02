@@ -568,8 +568,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const three = coll("s3", [{ name: "M", modeId: "c-m" }], ["vd", "vb3"]);
   const v = (id, name, col, values) => ({ id, name, key: "k" + id, scopes: [], remote: true, variableCollectionId: col, valuesByMode: values });
   const vars = { va: v("va", "pad/a", "s1", { "a-m": 1 }), vc: v("vc", "pad/c", "s1", { "a-m": 3 }), vb: v("vb", "pad/b", "s2", { "b-m": 2, "b-n": 5 }), vc2: v("vc2", "pad/c", "s2", { "b-m": 9, "b-n": 9 }), vd: v("vd", "pad/d", "s3", { "c-m": 7 }), vb3: v("vb3", "pad/b", "s3", { "c-m": 8 }) };
+  vars.vs = v("vs", "ring/alias", "s1", { "a-m": { type: "VARIABLE_ALIAS", id: "vb" } }); // (in no collection's list: read only through the style)
   const bound = { boundVariables: { paddingLeft: { type: "VARIABLE_ALIAS", id: "va" }, itemSpacing: { type: "VARIABLE_ALIAS", id: "vb" }, paddingTop: { type: "VARIABLE_ALIAS", id: "vc" }, paddingBottom: { type: "VARIABLE_ALIAS", id: "vd" } } };
-  const shadow = { type: "EFFECT", name: "Raised", key: "e1", remote: true, effects: [{ type: "DROP_SHADOW", visible: true, offset: { x: 0, y: 1 }, radius: 2, spread: 0, color: { r: 0, g: 0, b: 0, a: 0.1 }, boundVariables: {} }] };
+  const shadow = { type: "EFFECT", name: "Raised", key: "e1", remote: true, effects: [{ type: "DROP_SHADOW", visible: true, offset: { x: 0, y: 1 }, radius: 2, spread: 0, color: { r: 0, g: 0, b: 0, a: 0.1 }, boundVariables: { spread: { type: "VARIABLE_ALIAS", id: "vs" } } }] };
   const label = { type: "TEXT", name: "Label", effectStyleId: "S:e1", characters: "" };
   const comp = { type: "COMPONENT", name: "Box", parent: null, ...bound, findAll: (f) => [label].filter(f || (() => true)) };
   label.parent = comp;
@@ -584,6 +585,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const sp = t.collections.Space;
   ok("two other libraries' collections under one name are both kept, the first bound first even when bound again after the second: the second's variables join, by mode name whatever its case, a name both hold counted once", !!sp && sp.values.M["pad/a"] === 1 && sp.values.M["pad/b"] === 2 && sp.values.N["pad/b"] === 5 && sp.modes.join() === "M,N" && t._meta.collectionCounts.Space === 4);
   ok("…a name both hold keeps the first's value, and a third of that name keeps the second's where they meet", sp.values.M["pad/c"] === 3 && !("pad/c" in sp.values.N) && sp.values.M["pad/b"] === 2 && sp.values.M["pad/d"] === 7);
+  ok("…a style's bound spread its stored 0 lost is read in its collection's default mode of two, through an alias to another collection", t.effects[0].layers[0].spread === 2, JSON.stringify(t.effects[0].layers));
   ok("an effect style another library gives the components is recorded, marked remote, off a text layer too, and no drawing page is searched", t.effects.length === 1 && t.effects[0].name === "Raised" && t.effects[0].remote === true && t.effects[0].layers.length === 1);
 }
 
@@ -796,6 +798,16 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("…a visible blur with no style whose radius is bound records the binding with its collection, and names that collection",
     JSON.stringify(blurFx.effectLayers) === JSON.stringify([{ type: "LAYER_BLUR", blur: 4, bound: { blur: { collection: "Shades 2", name: "Pill Edge" } } }]) && JSON.stringify(blurFx.collections) === JSON.stringify({ "Pill Edge": "Shades 2" }),
     JSON.stringify([blurFx.effectLayers, blurFx.collections]));
+  // …a bound spread whose stored value a colour re-bind zeroed records its variable's value, for the layer's own mode;
+  // a stored value that is not 0 is already the drawn one, and a variable that does not resolve leaves the stored 0
+  const ring = (spread, sv) => ({ ...layer, strokes: [], effects: [{ ...shadow(true), spread, boundVariables: { color: alias("v:b"), spread: alias(sv) } }], boundVariables: { ...layer.boundVariables, effects: [alias("v:b")] } });
+  vars["v:s"] = { id: "v:s", name: "Ring", variableCollectionId: "c:2", valuesByMode: { m: 3 }, resolveForConsumer: () => ({ value: 3 }) };
+  vars["v:x"] = { id: "v:x", name: "Ring broken", variableCollectionId: "c:2", valuesByMode: { m: 3 }, resolveForConsumer: () => { throw new Error("gone"); } };
+  const [zeroed, kept, broken] = [await walk(ring(0, "v:s"), 0), await walk(ring(2, "v:s"), 0), await walk(ring(0, "v:x"), 0)];
+  delete vars["v:s"]; delete vars["v:x"];
+  ok("…a bound spread zeroed by a colour re-bind records its variable's value for the layer; a non-zero one and an unresolved one keep theirs",
+    zeroed.effectLayers[0].spread === 3 && zeroed.effects[0] === "DROP_SHADOW:spread" && zeroed.effectLayers[0].bound.spread.name === "Ring" && kept.effectLayers[0].spread === 2 && broken.effectLayers[0].spread === 0 && broken.effects[0] === "DROP_SHADOW:spread",
+    JSON.stringify([zeroed.effectLayers, kept.effectLayers, broken.effectLayers]));
   // …a text's own size, line height or spacing bound with no text style records no binding, so names no collection
   const typed = await walk({ ...layer, strokes: [], boundVariables: { ...layer.boundVariables, fontSize: [alias("v:b")], lineHeight: [alias("v:b")], letterSpacing: [alias("v:b")] } }, 0);
   ok("…a bound field numberBindings does not record (a text's size, line height, spacing) names no collection", !("collections" in typed), JSON.stringify(typed.collections));

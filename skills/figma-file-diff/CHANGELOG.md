@@ -1,5 +1,6 @@
 # Changelog — figma-file-diff
 
+- 1.7.3 (2026-12-02): a bound effect field is fingerprinted by its variable (a library's by its id), and a style's hash drops a bound spread's stored value, which a colour re-bind zeroes; runs before 1.7.3 are not compared with runs after. Case A12.
 - 1.7.2 (2026-12-02): a script comment names an agent's skills folder, not Claude Code's.
 - 1.7.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.7.0 (2026-11-27): a route without the bridge, the same scripts through `use_figma` (Step 1); `dump-node.js` and `serialise.js` load pages one by one; descriptions read as typed where Figma hands them back escaped. Case A11.

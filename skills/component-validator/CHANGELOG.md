@@ -1,5 +1,6 @@
 # Changelog — component-validator
 
+- 2.33.5 (2026-12-02): the live walk tags a shadow whose spread is bound `:spread` even when its stored value reads 0, which re-binding the effect's colour leaves (tested in Figma, December 2026); a ring lost its spread finding. Test in tests/test-walk-figma.mjs.
 - 2.33.4 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 2.33.3 (2026-12-02): walk-figma.js records a placed layer's `constraints` as the snapshot's walk does, so W13 and I2 read a stretched layer's smoothing as stored on a live run too. Case WF1.
 - 2.33.2 (2026-11-28): W11's diamond check reads a gradient stored as an object (snapshot 0.94.0 writes its stops) as well as the bare word older snapshots hold; it stopped firing on the object. Test in tools/component-validator/test-validate.mjs.

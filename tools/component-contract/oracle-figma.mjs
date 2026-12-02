@@ -376,8 +376,8 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
   const shownFx = (n.effects || []).some((e) => e.visible !== false), oldFx = !!ctx.walk && versionLess(ctx.walk, '0.99.1');
   if (es) o.effect = es; else if (shownFx || (oldFx && (n.effects || []).length)) o.effect = 'literal';
   if ((n.effects || []).length) {
-    const kinds = n.effects.filter((e) => e.visible !== false).map((e) => e.type + (e.blurType === 'PROGRESSIVE' ? '_PROGRESSIVE' : '') + ((e.type === 'INNER_SHADOW' || e.type === 'DROP_SHADOW') && e.spread ? ':spread' : ''));
-    if (kinds.length) o.effects = kinds;
+    const kinds = n.effects.filter((e) => e.visible !== false).map((e) => e.type + (e.blurType === 'PROGRESSIVE' ? '_PROGRESSIVE' : '') + ((e.type === 'INNER_SHADOW' || e.type === 'DROP_SHADOW') && (e.spread || e.boundVariables?.spread) ? ':spread' : ''));
+    if (kinds.length) o.effects = kinds; // (a bound spread may store 0 after a colour re-bind, as the walk tags it)
   }
   if (n.type === 'TEXT') {
     const st = n.style || {};

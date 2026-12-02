@@ -61,7 +61,8 @@ const textStyles = (await figma.getLocalTextStylesAsync()).map(s => ({
         JSON.stringify(s.letterSpacing), s.textCase, s.textDecoration, plain(s.description)].join('|'))
 }));
 const effectStyles = (await figma.getLocalEffectStylesAsync()).map(s => ({
-  name: s.name, h: h(JSON.stringify(s.effects) + (plain(s.description)))
+  // (a bound spread's stored value is dropped: a colour re-bind zeroes it while the variable draws)
+  name: s.name, h: h(JSON.stringify(s.effects.map((e) => (e.boundVariables && e.boundVariables.spread ? { ...e, spread: undefined } : e))) + (plain(s.description)))
 }));
 const paintStyles = (await figma.getLocalPaintStylesAsync()).map(s => ({
   name: s.name, h: h(JSON.stringify(s.paints) + (plain(s.description)))

@@ -1,4 +1,6 @@
-# Eval cases — component-validator (v2.33.4)
+# Eval cases — component-validator (v2.33.5)
+
+**Walked: 2026-12-02 for 2.33.5** — the live walk tags a bound spread `:spread` though its stored value reads 0; the new assertion fails on 2.33.4 and passes now. Other cases stand: `node skills/component-validator/tests/test-walk-figma.mjs` 5/5.
 
 **Walked: 2026-12-02 for 2.33.4** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds. Before, for 2.33.3: — WF1 asserts the live reader records a placed layer's constraints; its new assertion fails on 2.33.2 and passes now; `node tests/test-walk-figma.mjs` 4/4.
 

@@ -1,4 +1,6 @@
-# Eval cases — figma-file-diff (v1.6.0)
+# Eval cases — figma-file-diff (v1.7.3)
+
+**Walked: 2026-12-02 for 1.7.3** — A12 added for a bound effect field; other cases stand: `node tests/test-serialise.mjs` 10 passed, `node tests/test-report.mjs` 30 passed.
 
 **Walked: 2026-12-02 for 1.7.2** — skill-standard §A clause L, review round 2: every case read against the reworded lines; each still holds.
 
@@ -104,3 +106,9 @@ Assert: `serialise.js`, `dump-node.js` and the coverage body run without calling
 Assert the negative: planted to read the description as handed back, `serialise.js` hashes the two files differently.
 Recorded: 2026-11-27. The maintainer asked for a route without the bridge for the skills that can work without it. Each script was sent through `use_figma` to a scratch file: `inventory.js` and `manifest.js` ran; `dump-node.js`, `serialise.js` and the coverage body stopped on `loadAllPagesAsync`, and ran with that line alone removed (the coverage test: 39 checks, no blind spot). Variable, paint-style and plain component descriptions came back escaped; `figma.root.name` read "Document" for the file.
 Runs: node tests/test-serialise.mjs — "a description read back escaped hashes as the one typed (use_figma)", "(planted) without the unescape, the escaped description hashes differently", "every page is loaded on its own, never all at once (use_figma refuses loadAllPagesAsync)"; node tests/test-report.mjs — "a variable's description read back escaped hashes and reads as typed (use_figma)", "a text, paint and effect style's description read back escaped hash as typed (use_figma)", "(planted) without the unescape, each style kind hashes differently"; node tests/test-coverage-body.mjs — its existing assertions, now against a stub that refuses `loadAllPagesAsync`.
+
+## A12 · A bound effect field is compared by its variable, not its stored value — *executed* 2026-12-02
+Fixture: one component whose variants carry a ring, its spread bound to a variable and stored as 0 or as 4 (a colour re-bind stores 0 while the variable draws, tested in Figma, December 2026); the same ring unbound; bound to a second variable; bound to two library variables. An effect style of each kind.
+Assert: the bound ring hashes the same stored 0 or 4, in `serialise.js`'s `deepHash` and `manifest.js`'s style hash; an unbound spread's value and another variable each hash differently in both; another library variable in `serialise.js`'s.
+Assert the negative: a change of binding is never read as equal because the stored value matches.
+Runs: node tests/test-serialise.mjs — "a bound spread hashes by its variable, so a colour re-bind's stored 0 is no difference", "an unbound spread's value is still a difference", "a ring bound to another variable is a difference, a library's by its id"; node tests/test-report.mjs — "an effect style's bound spread is hashed without its stored value", "an effect style keeps its binding, and an unbound spread its value"

@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.21.2] - 2026-12-02
+### Fixed
+- **A bound spread is read from its variable** (the snapshot's facts mode, 0.107.2): a ring whose colour was re-bound read as spread 0.
+
 ## [0.21.1] - 2026-12-02
 ### Changed
 - **Any AI chat**: the window, the report's instructions, the results page and the README name the chat, not Claude, so the report works in ChatGPT, Copilot or Gemini as well (toolkit-standard §D 26). The embedded context template says the same. Where a chat cannot load the Figma connector's skills or call tools in parallel, the instructions say what to do instead; without the connector, fixes come as steps. check.sh now reads every plugin's files for a host named alone.

@@ -86,10 +86,15 @@ function ser(n){
     p.push('ST['+n.strokes.map(paint).join('|')+']sw'+
       [n.strokeTopWeight,n.strokeRightWeight,n.strokeBottomWeight,n.strokeLeftWeight].map(x=>typeof x==='number'?r(x):'?').join('/')+
       (n.strokeAlign||'')+'dash'+JSON.stringify(n.dashPattern||[]));
-  if (n.effects && n.effects.length)
-    p.push('EF'+n.effects.map(e=>[e.type,r(e.radius),r(e.spread),
-      e.color?[e.color.r,e.color.g,e.color.b,e.color.a].map(r).join(','):'',
+  if (n.effects && n.effects.length) {
+    // a bound field by its variable's name: a colour re-bind stores the bound spread as 0 while the variable draws
+    // (a library's variable, not in this file's list, by its id and the stored value: one library variable is not another;
+    // fills, strokes and node bindings still read every library variable as EXT)
+    const eb=(e,k,v)=>{const b=e.boundVariables&&e.boundVariables[k]; return !b?v:vn[b.id]?'var:'+vn[b.id]:'var:EXT:'+b.id+(k==='spread'?'':':'+v);};
+    p.push('EF'+n.effects.map(e=>[e.type,eb(e,'radius',r(e.radius)),eb(e,'spread',r(e.spread)),
+      eb(e,'color',e.color?[e.color.r,e.color.g,e.color.b,e.color.a].map(r).join(','):''),
       e.offset?r(e.offset.x)+'/'+r(e.offset.y):'', e.visible===false?'off':''].join(':')).join('|'));
+  }
 
   if (n.effectStyleId) p.push('ES'+(sn[n.effectStyleId]||'EXT'));
   if (n.fillStyleId && n.fillStyleId!==figma.mixed) p.push('FS'+(sn[n.fillStyleId]||'EXT'));

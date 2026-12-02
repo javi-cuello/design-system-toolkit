@@ -33,7 +33,7 @@ const walk = async (n) => {
   if ('fills' in n) { const f = paintKinds(n.fills); if (f && f.length) o.fills = f; }
   if ('strokes' in n && n.strokes.length) { o.strokes = paintKinds(n.strokes); o.strokeAlign = n.strokeAlign; o.strokeWeight = n.strokeWeight === figma.mixed ? 'mixed' : n.strokeWeight; if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout; }
   if ('cornerRadius' in n && n.cornerRadius) { o.radius = n.cornerRadius === figma.mixed ? 'mixed' : n.cornerRadius; if (n.cornerSmoothing) o.smoothing = n.cornerSmoothing; }
-  if ('effects' in n && n.effects.length) { o.effect = n.effectStyleId ? 'style' : 'literal'; o.effects = n.effects.filter((e) => e.visible !== false).map((e) => e.type + (e.blurType === 'PROGRESSIVE' ? '_PROGRESSIVE' : '') + (e.type === 'INNER_SHADOW' || e.type === 'DROP_SHADOW' ? (e.spread ? ':spread' : '') : '')); }
+  if ('effects' in n && n.effects.length) { o.effect = n.effectStyleId ? 'style' : 'literal'; o.effects = n.effects.filter((e) => e.visible !== false).map((e) => e.type + (e.blurType === 'PROGRESSIVE' ? '_PROGRESSIVE' : '') + (e.type === 'INNER_SHADOW' || e.type === 'DROP_SHADOW' ? (e.spread || (e.boundVariables && e.boundVariables.spread) ? ':spread' : '') : '')); }
   if ('blendMode' in n && n.blendMode !== 'PASS_THROUGH' && n.blendMode !== 'NORMAL') o.blendMode = n.blendMode;
   if ('opacity' in n && n.opacity < 1) o.opacity = n.opacity;
   if (n.isMask) o.mask = true;
