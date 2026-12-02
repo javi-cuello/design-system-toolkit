@@ -1,7 +1,7 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
-## [0.108.0] - 2026-12-02
+## [0.108.0] - 2026-12-03
 ### Changed
 - **A component set records its own stroke, minimum and maximum, as a frame does** (`set.strokes`, `strokeSides`, `strokeAlign`, `strokesInLayout`, `bindings.strokeWeight`, `minWidth`, `maxWidth`, `minHeight`, `maxHeight`; one owner each, `strokeOf` and `sizeLimits`, for a frame and a set). A set whose stroke takes room in its auto layout keeps its variants that far in from its padding, and a drawing that could not see it took none: 38 components of one library drawn 2 px short, each variant 1 px off. A set in auto layout says whether it takes room either way, so one with no stroke is told from an older walk's. A library snapshotted again records them.
 ### Fixed
