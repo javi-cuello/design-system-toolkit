@@ -1,6 +1,6 @@
 # Design System Toolkit — working rules
 
-This repo is the live source for the skills installed at `~/.claude/skills`: those are symlinks into `skills/` (`install.sh`), so an edit here is live at once.
+This repo is the live source for the skills each agent loads: `install.sh` links them into each agent's skills folder, so an edit here is live at once. The hooks named below run only in Claude Code (`tools/claude-hooks`); in another agent, run `bin/check --quick` before and after the work and `bin/closing` at its end yourself.
 
 The rules live in the standards. This file says how a session works and points at them; it never restates a rule a standard owns. `check.sh` warns when it outgrows its budget (`[CL]`). Each line below was bought by a real loss, and the account of each is in `git log -p CLAUDE.md`.
 

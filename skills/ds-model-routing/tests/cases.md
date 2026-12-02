@@ -1,4 +1,6 @@
-# Eval cases — ds-model-routing (v1.4.1)
+# Eval cases — ds-model-routing (v1.4.2)
+
+**Walked: 2026-12-02 for 1.4.2** — skill-standard §A clause L, review round 2: every case read against the reworded lines; each still holds.
 
 **Walked: 2026-12-02 for 1.4.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 

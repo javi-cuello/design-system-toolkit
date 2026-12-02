@@ -363,6 +363,8 @@ OUT=$( { git clone -q --sparse "file://$REPO" "$SP/t" && cd "$SP/t" && git spars
   && node bin/get skills/figma-plugin-creator skills/figma-foundations-audit > /dev/null 2>&1 && cp "$REPO/install.sh" install.sh \
   && HOME="$SP/home" PATH="$SP/fake:$PATH" ./install.sh \
   && [ "$(ls "$SP/home/.claude/skills" | tr '\n' ' ')" = "figma-foundations-audit figma-plugin-creator " ] \
+  && [ "$(ls "$SP/home/.agents/skills" | tr '\n' ' ')" = "figma-foundations-audit figma-plugin-creator " ] \
+  && [ "$(ls "$SP/home/.copilot/skills" | tr '\n' ' ')" = "figma-foundations-audit figma-plugin-creator " ] \
   && [ ! -e "$SP/launchctl.log" ] && [ ! -e "$SP/home/Library/LaunchAgents" ] \
   || { echo "FAIL: ~/.claude/skills holds: $(ls "$SP/home/.claude/skills" 2>&1 | tr '\n' ' '); launchctl: $(cat "$SP/launchctl.log" 2>&1)"; exit 1; }; } 2>&1)
 RC=$?

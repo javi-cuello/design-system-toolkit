@@ -10,7 +10,9 @@
 # Severity: only what breaks at load time errors. Folded frontmatter stops a
 # skill firing; an unparseable manifest or a wrong documentAccess stops a plugin
 # running; a ui-base copy that differs (plugins/_shared/sync.mjs) renders differently from the
-# baseline it claims to inline. Everything else is debt and warns, because
+# baseline it claims to inline. Two skill clauses also error: K (a script the
+# use_figma route refuses fails with no fallback) and L (a step another agent
+# reads as not for it fails silently there). Everything else is debt and warns, because
 # refusing to install over debt leaves you with no toolkit rather than an
 # imperfect one. --strict promotes warnings, for a release gate.
 #
@@ -99,13 +101,17 @@ if [ -d skills ]; then
         n=$({ cat "$f"; find "${d}references" -name '*.md' -exec cat {} + 2>/dev/null; } | grep -oiE 'client[a-z]*' | grep -ciE '^clients?$')
         [ "$n" -eq 0 ] || warn "[C] $s — $n bare 'client'; the vocabulary is 'project'"
 
-        # skill-standard §A clause L: the mode, never one agent host alone; a ~/.claude path never.
-        # A code span is a name unless it holds .claude or CLAUDE.md; a **Host:** line exempts the skill.
-        if ! grep -q '^\*\*Host:\*\* ' "$f"; then
+        # skill-standard §A clause L: the mode, never one agent host alone; a path under one host's home never.
+        # Read: SKILL.md and references/ (assets/ joins once Audit lite, which embeds the context template, is
+        # reworded in the same change). A code span is a name
+        # unless it holds a host's path, file or address. A `**Host:** <host> — <why>` line in the first 15
+        # lines exempts the skill.
+        if ! head -15 "$f" | grep -q '^\*\*Host:\*\* .* — .'; then
             hosts=$(for m in "$f" $(find "${d}references" -name '*.md' 2>/dev/null | sort); do
-                perl -ne 's/`([^`]*)`/ do { my $x = $1; $x =~ m{\.claude|CLAUDE\.md|AGENTS\.md} ? $x : "" } /ge;
-                    next unless /Claude Code|claude\.ai|\bClaude\b|CLAUDE\.md|~\/\.claude/;
-                    next if !m{~/\.claude} && /Codex|Copilot|Gemini|ChatGPT|Cursor|AGENTS\.md/;
+                perl -ne 's/`([^`]*)`/ do { my $x = $1; $x =~ m{\.claude|CLAUDE\.md|AGENTS\.md|claude\.ai|\/mnt\/user-data}i ? $x : "" } /ge;
+                    my $home = m{(~|\$HOME|\$\{HOME\}|/Users/[^/\s]+)/\.claude|/mnt/user-data};
+                    next unless $home || /\bclaude\b|claude\.ai|CLAUDE\.md|anthropic/i;
+                    next if !$home && /Codex|Copilot|Gemini|ChatGPT|Cursor|AGENTS\.md/;
                     print "$ARGV:$.\n"; close ARGV if eof' "$m"; done | sed "s|^$d||" | head -3)
             [ -n "$hosts" ] && err "[L] $s names one agent host alone: $(printf '%s' "$hosts" | paste -sd' ' -)"
         fi

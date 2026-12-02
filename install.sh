@@ -41,20 +41,33 @@ fi
 [ "$sparse" = true ] || git -C "$repo" config core.hooksPath .githooks
 
 # The skills are Agent Skills, read from each agent's own folder: Claude Code ~/.claude/skills,
-# Copilot (VS Code, CLI) ~/.copilot/skills, Codex, Copilot CLI and Gemini CLI ~/.agents/skills
-# (skill-standard §A clause L, which names the vendor pages)
-skill_dirs="$HOME/.claude/skills $HOME/.copilot/skills $HOME/.agents/skills"
-for dir in $skill_dirs; do mkdir -p "$dir"; done
+# Copilot in VS Code ~/.copilot/skills, Codex, Copilot CLI and Gemini CLI ~/.agents/skills
+# (toolkit-standard §D 26; docs/setup.md, *Another agent*, names the vendor pages). Copilot CLI reads
+# both of its folders, so it meets each skill twice, as two links to one folder.
+# A skill with a **Host:** line works in that host alone, so it is linked into Claude Code's folder only,
+# and a link of ours left in another folder is taken away.
+skill_dirs=("$HOME/.claude/skills" "$HOME/.copilot/skills" "$HOME/.agents/skills")
+for dir in "${skill_dirs[@]}"; do mkdir -p "$dir"; done
 for s in "$repo"/skills/*/; do
   # a skill bin/get took only part of (its scripts, for a tool) is not in the checkout's list as a whole folder
   [ "$sparse" != true ] || git -C "$repo" sparse-checkout list | grep -qx "skills/$(basename "$s")" || continue
   name=$(basename "$s")
-  for dir in $skill_dirs; do
+  host_bound=false
+  grep -q '^\*\*Host:\*\* ' "$s/SKILL.md" 2>/dev/null && host_bound=true
+  for dir in "${skill_dirs[@]}"; do
     target=$dir/$name
-    if [ -e "$target" ] && [ ! -L "$target" ]; then mv "$target" "$target.backup-$(date +%s)"; fi
+    if [ "$host_bound" = true ] && [ "$dir" != "$HOME/.claude/skills" ]; then
+      # only a link into this repo is ours to take away
+      if [ -L "$target" ] && [ "$(readlink "$target")" = "${s%/}" ]; then rm "$target"; fi
+      continue
+    fi
+    # a real folder of the same name is moved out of the skills folder, where an agent would load it as a second skill
+    if [ -e "$target" ] && [ ! -L "$target" ]; then
+      mkdir -p "$dir.backup"; mv "$target" "$dir.backup/$name-$(date +%s)"; echo "moved aside: $target, to $dir.backup/"
+    fi
     ln -sfn "${s%/}" "$target"
   done
-  echo "linked: $name"
+  echo "linked: $name$([ "$host_bound" = true ] && echo ' (Claude Code only)')"
 done
 # The services, installed or refreshed here so a new machine gets them with
 # the skills: one launch agent, com.toolkit, runs the snapshot router and the

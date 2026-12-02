@@ -5,9 +5,9 @@ description: Advise on the right Claude model and Effort setting before starting
 
 # Design systems model routing
 
-**Version 1.4.1** — history in CHANGELOG.md.
+**Version 1.4.2** — history in CHANGELOG.md.
 
-**Host:** Claude Code — it advises on Claude models and effort; other vendors' models are not researched yet.
+**Host:** Claude (Claude Code, claude.ai) — it advises on Claude models and effort; other vendors' models are not researched yet.
 
 This skill checks a design systems task against the routing table before work starts. When the session's model or effort does not fit the task, it tells the user so they can switch. Only the user can change the model or Effort setting, via the model picker; Claude cannot change either. If the current model and effort already fit, say nothing about routing and just proceed.
 

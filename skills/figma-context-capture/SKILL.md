@@ -5,7 +5,7 @@ description: "Reverse-engineer a Figma library's conventions and fill (or update
 
 # Figma Context Capture
 
-**Version 2.19.1** — history in CHANGELOG.md.
+**Version 2.19.2** — history in CHANGELOG.md.
 
 This skill reads one or more Figma files and writes the project's **context document**. Every other figma-* skill reads its conventions instead of running discovery again. Use it to capture a new project, add a library to a project, or refresh a library that changed. It also keeps the project's other documents: the product file, the decisions in §6 and guidance pages.
 
@@ -73,7 +73,7 @@ Read [discovery-passes.md](references/discovery-passes.md) before the first `fig
 
 6. **Assemble the document** by filling the template, following [assembly.md](references/assembly.md). It records rules and identity, never state. It cites evidence rather than enumerating it, writes §1 last for humans, and tags only the exceptions. Step 5's corrections become dated §6 rulings; fields no pass reached stay `[TBD]`. Keep the template's routing preamble verbatim.
 
-7. **Write the document.** In a coding agent, write `<project home>/design-system-context.md`, creating the home folder for a new project. In the other modes, update it in place. It is committed in the project's repo. Only in a chat app, write it as a file the user downloads and present it ([assembly.md](references/assembly.md), *Where the document goes*).
+7. **Write the document.** In a coding agent, write `<project home>/design-system-context.md`, creating the home folder for a new project. In add and refresh, update it in place. It is committed in the project's repo. Only in a chat app, write it as a file the user downloads and present it ([assembly.md](references/assembly.md), *Where the document goes*).
 
 8. **Report the house defaults this project overrode**, as a closing block: `<standard> rule N overridden — this project does X instead`. Rule number and the shape of the divergence only, no project name and no project data ([assembly.md](references/assembly.md), *Overrides*).
 

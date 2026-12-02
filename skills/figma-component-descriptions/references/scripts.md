@@ -206,7 +206,7 @@ An input it cannot read, or a flag with no value, exits 2 in one line. **Never d
 
 ## Without the bridge
 
-Where the Figma Console bridge is off, as in a chat app, the scripts run unchanged through the official Figma MCP's `use_figma`. It runs them in Figma's cloud, not the desktop app. Each `.js` script in `scripts/` has run this way against a small real file (case D26). On a large library, whether `verify.js`'s whole-file sweep fits in one call is unproved. A failed call is reported, never read as a clean result.
+In a chat app with the Figma connector, which has no Figma Console bridge, the scripts run unchanged through the official Figma MCP's `use_figma`. It runs them in Figma's cloud, not the desktop app. Each `.js` script in `scripts/` has run this way against a small real file (case D26). On a large library, whether `verify.js`'s whole-file sweep fits in one call is unproved. A failed call is reported, never read as a clean result.
 
 Step 0 becomes:
 

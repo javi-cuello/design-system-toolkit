@@ -19,7 +19,7 @@ description: |
 
 # Design Systems Research
 
-**Version 3.15.1** — history in CHANGELOG.md.
+**Version 3.15.2** — history in CHANGELOG.md.
 
 This skill researches how real design systems handle a topic, from what they actually ship, and turns that into practical guidance. The best evidence is in the shipping systems: their docs, token repos, migration guides and public arguments in issues, PRs and RFC threads. A blog post tells you what one person believes. A v10 to v11 migration guide tells you what a team with millions of users learned the hard way. Use it whenever someone asks how design systems do something, wants approaches compared, or asks for research or best practice on a design system topic.
 
@@ -36,7 +36,7 @@ This skill researches how real design systems handle a topic, from what they act
 
 **Deep mode** runs when the user asks for deep or comprehensive research, or for a guide or report. It also runs when Step 1 finds 3 or more independent axes, each needing its own multi-system comparison. That is an investigation of 20 or more searches. It has two stages:
 
-1. **Kick off.** First give a useful direct answer: a compressed light-mode pass, never a bare hand-off. Then offer the chat app's research feature, such as Claude's Research or ChatGPT's Deep Research, in the reply's final sentences. Offer it through the app's own control where it has one. The control is the user's consent; where the host has none, say deep mode needs one. Don't ask for it in prose, and don't claim research has started.
+1. **Kick off.** First give a useful direct answer: a compressed light-mode pass, never a bare hand-off. Then offer the chat app's research feature, such as Claude's Research or ChatGPT's Deep Research, in the reply's final sentences. Offer it through the app's own control where it has one, which is the user's consent. Where the host has none, run deep mode yourself after the light answer, or ask once. Don't ask for it in prose, and don't claim research has started.
 2. **Transform.** When the research completes, never deliver raw findings as a report. The same applies if the user declines the feature and asks you to go deep yourself. Read [deep-mode-voice.md](references/deep-mode-voice.md) before writing, every time: its rules are the deliverable's identity. Write an educational markdown file in that voice, then save it and present it.
 
 ⚠️ **The most common failure of this skill happens at Transform.** The Research feature returns a polished report artifact that renders in the conversation. That artifact is *raw material*, never the deliverable. It is built as findings (TL;DR, Key Findings, Details), not as the guide this skill produces. In the same turn the result arrives:

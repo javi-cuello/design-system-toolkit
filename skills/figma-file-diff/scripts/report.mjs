@@ -261,7 +261,7 @@ export function stable(first, again) {
   return { file: a, moved };
 }
 
-// through the real path: run from ~/.claude/skills, argv[1] is the symlink and never equals this module
+// through the real path: run from an agent's skills folder, argv[1] is the symlink and never equals this module
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
   const args = process.argv.slice(2), mode = args[0] === "--next" || args[0] === "--stable" ? args.shift() : null;
   const [a, b] = args;

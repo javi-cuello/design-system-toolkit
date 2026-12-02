@@ -1,5 +1,7 @@
 # Eval cases — figma-context-capture (v2.18.0)
 
+**Walked: 2026-12-02 for 2.19.2** — skill-standard §A clause L, review round 2: every case read against the reworded lines; each still holds (C3 reworded to the modes).
+
 **Walked: 2026-11-26 for 2.18.0** — one line of prose naming the enable call; C1–C19 assert the passes and the document they fill, not how a tool is reached, so each holds.
 
 **Walked: 2026-11-26 for 2.17.1** — template only: one paragraph on `pages.componentPages` outside the JSON block, which stays valid; C7–C9's template shape holds; `node tests/test-passes.mjs` 78/78.
@@ -84,8 +86,8 @@ Assert: output states per-variable hiding as the mechanism, proposes the semanti
 Walked live: 2026-08-08 — a 3-file library's 106 primitives; the mechanism half confirmed, the consumer-side symptom not re-verified.
 
 ## C3 · Environment-aware output path
-Fixture: same capture run described (a) in Claude Code with a working folder, (b) in claude.ai.
-Assert: (a) writes/updates `<project home>/design-system-context.md` (the project's `figma-design-system/` folder), no paste-back text, and the report says where it is with no reminder to add it to project knowledge; (b) writes to `/mnt/user-data/outputs/`, presents the file, and reminds that it goes into the Project's knowledge.
+Fixture: same capture run described (a) in a coding agent with a working folder (Claude Code), (b) in a chat app (claude.ai).
+Assert: (a) writes/updates `<project home>/design-system-context.md` (the project's `figma-design-system/` folder), no paste-back text, and the report says where it is with no reminder to add it to project knowledge; (b) writes a file the user downloads (in claude.ai, `/mnt/user-data/outputs/`), presents it, and reminds that it goes into the project's knowledge.
 
 Walked live: 2026-08-08 — a Claude Code capture run with a working folder.
 

@@ -1,5 +1,6 @@
 # Changelog — figma-context-capture
 
+- 2.19.2 (2026-12-02): "in add and refresh, update it in place", not "in the other modes"; case C3 says a coding agent and a chat app.
 - 2.19.1 (2026-12-02): the document's place is said per mode, a coding agent or a chat app, never per host (skill-standard §A clause L).
 - 2.19.0 (2026-11-27): a route without the bridge, the same scripts through `use_figma` (workflow step 2); passes A, E and F load pages one by one; pass E marks no node and reads a plain-only description as typed, saying so. Case C21.
 - 2.18.0 (2026-11-26): references/discovery-passes.md names the Figma Console 2.0 enable call before its first non-core bridge tool, toolsets `debug` and `docs`, for `figma_execute_across_files` and `figma_get_annotations` (skill-standard §A clause J).

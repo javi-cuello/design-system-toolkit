@@ -251,22 +251,22 @@ The skill-level form of toolkit-standard §D 26. A skill says the mode it runs i
 
 *Why:* the skills are Agent Skills, which Copilot, Codex and Gemini CLI read from `~/.copilot/skills` and `~/.agents/skills`, where `install.sh` links them; a step that says "in Claude Code" or reads `~/.claude/skills` tells any other agent that the step is not for it, or sends it to a folder it does not have.
 
-*Evidence:* on 2026-12-02 the frontmatter of all 26 skills already met the Agent Skills limits, but 65 lines of their SKILL.md named Claude Code, claude.ai, `CLAUDE.md`, `~/.claude` or Claude alone. Skill folders read: docs.github.com (Copilot "add skills"), code.visualstudio.com (agent skills reference), learn.chatgpt.com (Codex "build skills"), geminicli.com (skills), each read 2026-12-02.
+*Evidence:* on 2026-12-02 the frontmatter of all 26 skills already met the Agent Skills limits, but 48 lines of their SKILL.md and 12 of their references named Claude Code, claude.ai, `CLAUDE.md`, `~/.claude` or Claude alone. Skill folders read: docs.github.com (Copilot "add skills"), code.visualstudio.com (agent skills reference), learn.chatgpt.com (Codex "build skills"), geminicli.com (skills), each read 2026-12-02.
 
-*Checked:* `standards/tests/check.sh` "names one agent host alone". It reads SKILL.md and `references/*.md`, not scripts; a code span is a name, not wording, unless it holds `.claude` or `CLAUDE.md`.
+*Checked:* `standards/tests/check.sh` "names one agent host alone". It reads SKILL.md and `references/*.md`, not scripts; a code span is a name, not wording, unless it holds a host's path, file or address. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — a plugin's text handed to an agent (Part B) is read for one host named alone, and a line that names a second host only to exclude it.
 
 ### Verifying a skill
 
 Run the checks over every skill at once, from the repo root:
 
 ```sh
-standards/tests/check.sh            # A, C, E, F, G over all skills; B as information
+standards/tests/check.sh            # A, C, E, F, G, K, L over all skills; B as information
 standards/tests/check.sh --strict    # warnings become errors — the release gate
 ```
 
 `install.sh` runs it before linking, so nothing reaches any agent's skills folder while clause F is failing. Every design-systems skill also has a row in `ds-model-routing`'s table, which names the skills outside its scope; no script checks it, so it is read when a skill is added.
 
-**Severity is part of the standard, not an implementation detail.** Clause F is an **error**: folded frontmatter breaks the skill at load time, and refusing to install is the correct response. A, C, E and G are **warnings** — real conformance debt, but the skill still works, and blocking every install over a missing `cases.md` would leave a maintainer with no toolkit rather than an imperfect one. `--strict` collapses the distinction; use it as a release gate once standing debt is paid off, not as the daily command.
+**Severity is part of the standard, not an implementation detail.** Clause F is an **error**: folded frontmatter breaks the skill at load time, and refusing to install is the correct response. K and L are errors too: a script `use_figma` refuses fails where there is no fallback, and a step written for one host fails silently in every other agent; each is fixed by an edit, never by waiting. A, C, E and G are **warnings** — real conformance debt, but the skill still works, and blocking every install over a missing `cases.md` would leave a maintainer with no toolkit rather than an imperfect one. `--strict` collapses the distinction; use it as a release gate once standing debt is paid off, not as the daily command.
 
 The per-clause greps, for checking one skill by hand:
 

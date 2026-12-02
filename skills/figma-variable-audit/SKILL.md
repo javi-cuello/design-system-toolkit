@@ -5,7 +5,7 @@ description: Audit whether Figma variables and/or styles (color, spacing/number,
 
 # Figma Variable & Style Audit (link validity, not values)
 
-**Version 1.28.2** — history in CHANGELOG.md.
+**Version 1.28.3** — history in CHANGELOG.md.
 
 This skill checks whether each variable and style that a file's own components use still exists, by stable key, in a source library. It finds links left broken after a library was restructured, renamed or had tokens removed. It is a link check, never a value comparison. Two checks in the source library come with it: descriptions that name other variables, and brand extensions. Use it when someone asks whether tokens are "still linked", "broken" or "orphaned" against a library.
 

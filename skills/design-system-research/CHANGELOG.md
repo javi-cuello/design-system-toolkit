@@ -1,6 +1,7 @@
 # Changelog — design-system-research
 
-- 3.15.1 (2026-12-02): deep mode offers the chat app's research feature (Claude's Research, ChatGPT's or Gemini's Deep Research), and the humanizer's scan runs from any skills folder (skill-standard §A clause L).
+- 3.15.2 (2026-12-02): where the host has no research feature, deep mode runs after the light answer, or asks once (review of 3.15.1).
+- 3.15.1 (2026-12-02): deep mode offers the chat app's research feature (such as Claude's Research or ChatGPT's Deep Research), and the humanizer's scan runs from any skills folder (skill-standard §A clause L).
 - 3.15.0 (2026-11-26): deep-mode-voice.md names the chapter essay as a third rejected shape, and correcting toward the register never overshoots into another (moved from memory).
 - 3.14.0 (2026-11-26): the checklist's deep-mode finish line: no dashes, scan-tells clean, cross-references linked by title, a guide merged into the one it overlaps.
 - 3.13.0 (2026-11-21): SKILL.md and references meet skill-standard §A clause I; collection rules move to references/research-collection.md, the roster becomes tables, voice greps sit in one block (§13). No rule changed.
