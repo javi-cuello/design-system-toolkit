@@ -1,4 +1,4 @@
-// Design system snapshot — v0.107.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.107.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1038,7 +1038,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.107.0';
+const VERSION = '0.107.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1520,7 +1520,7 @@ const pageTest = (key, byName) => (/** @type {PageNode} */ page) => {
   return hit;
 };
 // (the name an icon page has where nothing says: audit-lite copies it, as it reads a file no router speaks for)
-const ICON_PAGE_NAME = /^\W*\s*Icons?$/i;
+const ICON_PAGE_NAME = /^\W*\s*(Icons?|Iconography)$/i;
 const isIconPage = pageTest('iconPages', ICON_PAGE_NAME);
 /* The collection's mode the dark previews take: the project's (`darkModes`); unsaid, the one mode named Dark, as the
    token build reads a Light/Dark axis, a guess said; none so named, none, and said where a mode's name holds "dark". */

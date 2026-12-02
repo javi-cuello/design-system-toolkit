@@ -318,7 +318,7 @@
       "familyCategories": "categories whose members drop the family word, beyond those the data pairs by plural (`TABLES` holding `Table`); figma-standard rule 9, project",
       "dividerPage": "regular expression for divider pages (figma-standard rule 11)",
       "screenSectionMember": "regular expression for a screens file's page that sits in the section above it; any page neither it nor a divider heads a section (snapshot-standard rule 24; the snapshot plugin's sectionRole, sent by the router)",
-      "iconPages": "regular expression for the page a library's icons sit on; absent, a page named Icon or Icons is taken by its name and the snapshot says it guessed (the snapshot plugin, sent by the router; project)",
+      "iconPages": "regular expression for the page a library's icons sit on; absent, a page named Icon, Icons or Iconography is taken by its name and the snapshot says it guessed (the snapshot plugin, sent by the router; project)",
       "graphicPages": "regular expression for the page a library's graphics sit on; absent, a page named Graphic or Graphics is taken by its name and the snapshot says it guessed (the snapshot plugin, sent by the router; project)",
       "pageMarker": "regular expression for the leading marker stripped from page names when they are compared (figma-standard rule 11); compiled with the u flag where it allows, so \\p{L} keeps a page name's accented first letter",
       "pageSections": "the component page's section cards, in order (figma-standard rule 15)",

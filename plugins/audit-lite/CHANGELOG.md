@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.17.25] - 2026-12-02
+### Fixed
+- Carries snapshot 0.107.1: an "Iconography" page counts as the icon page, so the Icons check runs on it.
+
 ## [0.17.24] - 2026-12-01
 ### Changed
 - Carries snapshot 0.107.0: a vector of mixed corners records each rounded vertex's radius.

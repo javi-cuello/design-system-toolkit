@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.107.1] - 2026-12-02
+### Fixed
+- **A page named Iconography is the icon page too**, where no setting names it (Icon or Icons before). A workshop attendee's library kept its icons on "Iconography", and Audit lite's Icons check never applied.
+
 ## [0.107.0] - 2026-12-01
 ### Changed
 - **A vector of mixed corners records each rounded vertex's radius** (`vertexRadii`: `[x, y, radius]` per vertex with one, from its vector network, in its paths' coordinates), beside its radius, still `mixed`. A vector has no per-corner fields, so an arrow's rounded tip was recorded as `mixed` alone and drawn square (2 rows of one library's round trip). A library snapshotted again records them.
