@@ -845,10 +845,11 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
       // recorded a visibility override in it)
       const emptied = new Set(trees[i].list.filter(({ node }) => node && node.type === 'INSTANCE' && Array.isArray(node.children) && !node.children.length && (node.overrides || []).some((o) => String(o).split(',').includes('visible'))).map(({ segs }) => idOf(segs)));
       const here = new Set(), fo = new Set(), cuts = new Set(); ownInsides(f.anatomy, mains, { whole, found: here, folded: fo, emptied, cuts }); if (found) found.set(JSON.stringify(f.when), [...here]); if (fo.size) FOLDED.set(f, fo);
-      // (`cut`: by the same `when`, the instances under one kept whole there that their own turn cut to their overrides:
-      // a layer of one the contract does not list is its component's own, showing, though the outer one lists in full.
-      // derive's word, as only its own `mains` says which it cut: a drawing resolving more never guesses)
-      if (cut) { const under = (k) => { for (let x = (f.anatomy[k] || {}).parent; x; x = (f.anatomy[x] || {}).parent) if (whole.has(x) || here.has(x)) return true; return false; };
+      // (`cut`: by the same `when`, the instances under one `found` kept whole there that their own turn cut to their
+      // overrides: a layer of one the contract does not list is its component's own, showing, though the outer one lists
+      // in full. derive's word, as only its own `mains` says which it cut: a drawing resolving more never guesses. Under
+      // one found there only, as a drawing holds a level to its list there alone)
+      if (cut) { const under = (k) => { for (let x = (f.anatomy[k] || {}).parent; x; x = (f.anatomy[x] || {}).parent) if (here.has(x)) return true; return false; };
         cut.set(JSON.stringify(f.when), [...cuts].filter((k) => f.anatomy[k] && under(k)).sort()); }
     }
   }

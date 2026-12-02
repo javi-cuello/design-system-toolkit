@@ -783,13 +783,19 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // `cut` says, by the same `when`, the nested instances under one kept whole that their own turn cut to their
   // overrides; not one derive's mains does not resolve (drawn open, listed as walked), nor one outside a kept-whole one.
   // 2026-12-02: a drawing guessed the cut with its own mains, which resolve more than derive's
-  const hid = { name: 'Row', id: '9:10', props: {}, variants: [{ name: 'Row', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
-    { name: 'Chip', type: 'INSTANCE', instanceOf: 'Chip', layout: 'HORIZONTAL', sizing: 'HUG/HUG', overrides: ['fills'], children: [inTag([dot, text])] },
-    { name: 'Tag', type: 'INSTANCE', instanceOf: 'Tag', layout: 'HORIZONTAL', sizing: 'HUG/HUG', overrides: ['fills'], children: [dot, text] }] }] };
-  const cutOf = (mains) => { const f = new Map(), k = new Map(); derive(hid, ['Chip', 'Tag'], { mains: mainsFrom(mains), found: f, cut: k }); return { found: [...f.values()].flat(), cut: [...k.values()].flat() }; };
+  // (per variant, as `found` says it: where the outer one is not found kept whole, its nested one is in no cut, though
+  // derive lists it whole there too for the other variant's hide)
+  const chipIn = (kids) => ({ name: 'Chip', type: 'INSTANCE', instanceOf: 'Chip', layout: 'HORIZONTAL', sizing: 'HUG/HUG', overrides: ['fills'], children: kids });
+  const loose = { name: 'Tag', type: 'INSTANCE', instanceOf: 'Tag', layout: 'HORIZONTAL', sizing: 'HUG/HUG', overrides: ['fills'], children: [dot, text] };
+  const hid = { name: 'Row', id: '9:10', props: { Wide: ['False', 'True'] }, variants: [
+    { name: 'Wide=False', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [chipIn([inTag([dot, text])]), loose] },
+    { name: 'Wide=True', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [chipIn([inTag([dot, text]), text]), loose] }] };
+  const cutOf = (mains) => { const f = new Map(), k = new Map(); derive(hid, ['Chip', 'Tag'], { mains: mainsFrom(mains), found: f, cut: k });
+    const at = (m, w) => [...m].find(([x]) => JSON.parse(x).Wide === w)?.[1]; return { found: { F: at(f, 'False'), T: at(f, 'True') }, cut: { F: at(k, 'False'), T: at(k, 'True') } }; };
   const both = cutOf({ Chip: chip, Tag: tag }), noTag = cutOf({ Chip: chip });
-  ok('derive\'s cut: a nested instance cut to its overrides under one kept whole, by when; not one outside it, nor one its mains do not resolve',
-    both.found.includes('chip') && both.cut.includes('chip/tag') && !both.cut.includes('tag') && !noTag.cut.includes('chip/tag'), [both, noTag]);
+  ok('derive\'s cut, per variant: a nested instance cut to its overrides under one found kept whole there; none where that one is not found, nor one outside it, nor one its mains do not resolve',
+    JSON.stringify(both.found) === JSON.stringify({ F: ['chip'], T: [] }) && JSON.stringify(both.cut) === JSON.stringify({ F: ['chip/tag'], T: [] })
+    && JSON.stringify(noTag.cut) === JSON.stringify({ F: [], T: [] }), [both, noTag]);
   // a host swapped to another component in one variant is held to that component there: kept whole for what it hides
   // in its own variant, it lists in the other what that one's component draws, never a layer the first one hides
   const badge = { name: 'Badge', id: '9:9', props: {}, variants: [{ name: 'Badge', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [text] }] };

@@ -348,6 +348,44 @@ try {
   } finally { process.env.TOOLKIT_PROJECTS_ROOT = wasRoot; fs.rmSync(label, { recursive: true, force: true }); }
 }
 
+// derive's `cut` carried end to end: offline-figma and the run's drawingOf pass it into the drawing, and drawingKey
+// moves with it. A row whose Chip hides its own label (kept whole there) holds a Tag its own turn cut to its overrides
+// (2026-12-02: a sidebar's menu items drawn with their label hidden; then a cut guessed with the drawing's mains)
+{
+  const txt = { name: 'Text', type: 'TEXT', text: 'Hi', textStyle: 'literal', fontFamily: 'Inter', fontStyle: 'Regular', fontSize: 12, sizing: 'HUG/HUG' };
+  const dot = { name: 'Dot', type: 'FRAME', sizing: 'FIXED/FIXED', w: 6, h: 6 };
+  const box = { layout: 'HORIZONTAL', sizing: 'HUG/HUG' };
+  const one = (name, children) => ({ name, id: `${name.length}:9`, page: 'Rules', props: {}, default: { name, type: 'COMPONENT', ...box, children }, variants: [] });
+  const tagOf = (kids) => ({ name: 'Tag', type: 'INSTANCE', instanceOf: 'Tag', ...box, overrides: ['fills'], children: kids });
+  const specs = { tag: one('Tag', [dot, txt]), chip: one('Chip', [{ name: 'Tag', type: 'INSTANCE', instanceOf: 'Tag', ...box, children: [] }, txt]),
+    row: one('Row', [{ name: 'Chip', type: 'INSTANCE', instanceOf: 'Chip', ...box, overrides: ['fills'], children: [tagOf([dot, txt])] }]) };
+  for (const [f, s] of Object.entries(specs)) { fs.mkdirSync(path.join(comps, f), { recursive: true }); fs.writeFileSync(path.join(comps, f, 'figma.json'), JSON.stringify(s)); }
+  const wasRoot = process.env.TOOLKIT_PROJECTS_ROOT;
+  process.env.TOOLKIT_PROJECTS_ROOT = root;
+  try {
+    const given = [];
+    const watch = { ...T, pluginCode: (c, k, o) => { const code = T.pluginCode(c, k, o); given.push({ o, code }); return code; } };
+    const drawn = await drawLibrary('p', { only: ['row'], toFigma: watch });
+    const packedOf = (code) => JSON.parse(code.match(/const P = (\{.*?\}); for \(const v of P\.variants\)/s)[1]);
+    const { o = {}, code = '' } = given[0] || {}, at = (o.cut && Object.values(o.cut)[0]) || [], P = packedOf(code);
+    ok('offline-figma passes derive\'s cut into the drawing: the Tag under the Chip kept whole, the variant drawn holding it', !(drawn.row || {}).error && Object.values(o.whole || {}).flat().includes('chip') && at.includes('chip/tag') && (P.variants[0].cut || []).includes('chip/tag'), { o, drawn: drawn.row && drawn.row.error, v: P.variants[0] });
+    // (the run's drawingOf: its contract the library's own, so derive is read beside it)
+    const derive = (await import('./derive.cjs')).default, projects = (await import('../snapshot/projects.cjs')).default;
+    const where = projects.layout(null, 'p'), dir = where.paths.components, opts = projects.deriveOptionsFor(dir);
+    const c = derive.derive(specs.row, ['Row', 'Chip', 'Tag'], opts('row'));
+    fs.writeFileSync(path.join(dir, 'row', 'contract.json'), JSON.stringify(c));
+    const S = T.drawSettings({ libKey: 'L', lib: {} }), tokenFile = { collections: {}, textStyles: [], effects: [] };
+    const args = (deriveOptions) => ({ settings: S, into: 'F', folder: 'row', mains: opts('row').mains, tokenFile, index: {}, deriveOptions });
+    const d = T.drawingOf(c, where, args(opts));
+    // (derive read with mains that do not resolve the Tag: the same contract, kept whole the same, no cut)
+    const blind = (f) => { const x = opts(f), m = x.mains; return { ...x, mains: (n, k) => (n === 'Tag' ? null : m(n, k)) }; };
+    const b = T.drawingOf(c, where, args(blind));
+    ok('drawingOf carries derive\'s cut beside whole, by the variant\'s name; one derive did not cut is in none', Object.values(d.opts.cut || {}).flat().includes('chip/tag')
+      && JSON.stringify(d.opts.whole) === JSON.stringify(b.opts.whole) && !Object.values(b.opts.cut || {}).flat().length, [d.opts, b.opts]);
+    ok('drawingKey moves with the cut alone', T.drawingKey(c, where, args(opts)) !== T.drawingKey(c, where, args(blind)) && T.drawingKey(c, where, args(opts)) === T.drawingKey(c, where, args(opts)));
+  } finally { process.env.TOOLKIT_PROJECTS_ROOT = wasRoot; for (const f of Object.keys(specs)) fs.rmSync(path.join(comps, f), { recursive: true, force: true }); }
+}
+
 // Figma's value-time refusals: what only an auto layout takes throws on a node without one (2026-11-30: a set's
 // strokesIncludedInLayout, written on every set with no auto layout, threw in the live redraw and passed here)
 {
