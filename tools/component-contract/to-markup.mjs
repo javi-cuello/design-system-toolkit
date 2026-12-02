@@ -1498,7 +1498,9 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   // variant puts them in one order, else the path stays one and the reading refuses it, never a guess. A variant that
   // draws fewer numbers them otherwise (the second alone is plain there): its paths are written for it (layersWhen).
   // Two never drawn together keep the one path, as the store spells it (each part's selector by its id beside it, byId)
-  const baseOf = (id, a) => { const e = (a && a[id]) || (parts.get(id) || {}).e || {}; return e.name || partName(id); };
+  // (a part's name as drawn: its own, else the one its id says, as expand leaves a name set to null unset)
+  const namedAs = (id, e) => (e && e.name) || partName(id);
+  const baseOf = (id, a) => namedAs(id, (a && a[id]) || (parts.get(id) || {}).e);
   const stem = (id) => id.replace(/_\d+$/, '');
   const groups = new Map();
   for (const id of parts.keys()) if (id !== 'root') { const k = `${parentOf(id)}\n${baseOf(id, drawnIn(id))}`; groups.set(k, [...(groups.get(k) || []), id]); }
@@ -1515,30 +1517,43 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   };
   // (a drawing's order of a group: the namesakes it draws by their order there, then the rest in the order given)
   const placed = (group, same, base) => { const drawn = same.filter((k) => group.includes(k)); return [...drawn, ...group.filter((k) => !drawn.includes(k)).sort((x, y) => base.get(x) - base.get(y))]; };
+  // every parent and name a part could be drawn with, from the contract alone (never from combinations, so no chain of
+  // variants is missed): its own, each a variant adds it with, each a variant sets, a value set to null resolved as
+  // expand resolves it (no parent; the name its id says), with the variants that give each (`edits`)
+  const could = new Map([...parts.keys()].filter((id) => id !== 'root').map((id) => {
+    const e = (parts.get(id) || {}).e || {}, edits = [];
+    const parents = new Set([e.parent]), names = new Set([namedAs(id, e), baseOf(id, drawnIn(id))]);
+    for (const v of c.variants || []) {
+      const a = (v.add || {})[id], set = v.set || {}, x = { v };
+      if (a) { x.parent = a.parent; x.name = namedAs(id, a); }
+      if (`${id}.parent` in set) x.parent = set[`${id}.parent`] ?? undefined;
+      if (`${id}.name` in set) x.name = namedAs(id, { name: set[`${id}.name`] });
+      if ('parent' in x) parents.add(x.parent);
+      if ('name' in x) names.add(x.name);
+      if ('parent' in x || 'name' in x) edits.push(x);
+    }
+    return [id, { parents, names, edits }];
+  }));
+  const said = (k) => (wordOf[k] ? wordOf[k].fig : (c.props[k] || {}).figma || k);
   const repeats = new Map(), numbered = [], unnumbered = [];
   for (const group of groups.values()) {
-    if (group.length < 2 || new Set(group.map(stem)).size === 1) continue;
     const box = parentOf(group[0]), name = baseOf(group[0], drawnIn(group[0]));
-    // (a part from outside the group that could ever be drawn among them, or a namesake that could leave them: read from
-    // the contract alone, never from combinations, so no chain of variants is missed. A part is among them where it is
-    // the box's child under their name, so one that could be both (in any variant's edit, together or not) is enough;
-    // left one path, refused, the part and the props that could put it there said)
-    const loose = [...parts.keys()].filter((id) => id !== 'root').map((id) => {
-      const e = (parts.get(id) || {}).e || {}, by = new Set();
-      const parents = new Set([e.parent]), names = new Set([e.name || partName(id), baseOf(id, drawnIn(id))]);
-      for (const v of c.variants || []) {
-        const a = (v.add || {})[id], set = v.set || {};
-        const moved = (a && (parents.add(a.parent), names.add(a.name || partName(id)), true)) | (`${id}.parent` in set && (parents.add(set[`${id}.parent`]), true)) | (`${id}.name` in set && (names.add(set[`${id}.name`]), true));
-        if (moved) Object.keys(v.when || {}).forEach((k) => by.add(k));
-      }
+    // (a part from outside the group that could ever be drawn among them, or a namesake that could leave them: a part
+    // is among them where it is the box's child under their name, so one that could be both, in any variant's edit,
+    // together or not, is enough; left one path, refused, the part and the props that could put it there said. A group
+    // of one, or one Figma numbers itself (item, item_2), keeps its paths, its cause said where a part could join it)
+    const own = group.length < 2 || new Set(group.map(stem)).size === 1;
+    // (the props said: for a namesake, those of the variants that take it away; for a part from outside, those of every
+    // variant that edits where or what it is, as it may take several together to bring it in)
+    const propsOf = (xs) => new Set(xs.flatMap((y) => Object.keys(y.v.when || {})));
+    const loose = [...could].map(([id, x]) => {
       const inside = group.includes(id);
-      return (inside ? [...parents].some((x) => x !== box) || [...names].some((x) => x !== name) : parents.has(box) && names.has(name)) ? { id, inside, by } : null;
+      if (inside && own) return null;
+      if (inside) { const out = x.edits.filter((y) => ('parent' in y && y.parent !== box) || ('name' in y && y.name !== name)); return out.length || [...x.parents].some((y) => y !== box) || [...x.names].some((y) => y !== name) ? { id, inside, by: propsOf(out) } : null; }
+      return x.parents.has(box) && x.names.has(name) ? { id, inside, by: propsOf(x.edits) } : null;
     }).filter(Boolean);
-    if (loose.length) {
-      const said = (k) => (wordOf[k] ? wordOf[k].fig : (c.props[k] || {}).figma || k);
-      unnumbered.push({ id: group[0], why: loose.map(({ id, inside, by }) => `${inside ? `a namesake (${id}) can leave them` : `a part from outside (${id}) can be drawn among them`}${by.size ? ` by ${[...by].map(said).join(', ')}` : ''}`).join('; ') });
-      continue;
-    }
+    if (loose.length) unnumbered.push({ id: group[0], why: loose.map(({ id, inside, by }) => `${inside ? `a namesake (${id}) can leave them` : `a part from outside (${id}) can be drawn among them`}${by.size ? ` by ${[...by].map(said).join(', ')}` : ''}`).join('; ') });
+    if (own || loose.length) continue;
     // the props that reorder its own namesakes, read from what is drawn: one counts where a value of it changes which of
     // them the box draws or their order, alone or with the others a variant names it with (each kept only where the
     // drawing needs it), at every combination of those already counted; an opacity moves nothing

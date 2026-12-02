@@ -987,8 +987,9 @@ ok('one whose component the library does not hold is that component\'s, not read
   // (2026-12-02, round-5 to round-7 reviews) a part from outside the group that could be drawn among them, by any
   // variant's edits together or not, leaves them one path, said, and read from the contract alone: no chain of variants
   // is searched for, so none is missed. (derive names a layer renamed or moved in Figma anew, an add and a remove, so
-  // these edits are written on the derived contract: `readOf`'s edit.) The reading's refusal is the store's own, through
-  // derive and bridge, with the part and the props said
+  // these edits are written on the derived contract, `readOf`'s edit, and the store read, through bridge, is the Figma
+  // tree's, which draws the two Buttons but not the edit; a second refusal below reads ids that hold the part too.) The
+  // reading's refusal says the part and the props
   const pair = () => bar({ Extra: 'BOOLEAN', Size: ['md'] }, [['Size=md', ['Go']], ['Size=md, Extra=True', ['More', 'Go']]]);
   const axis = (c, k, figma) => { c.props[k] = { type: 'boolean', default: false, figma, axis: true }; };
   const outside = (edit) => readOf(pair(), edit);
@@ -1007,6 +1008,43 @@ ok('one whose component the library does not hold is that component\'s, not read
     !(`${B}#2` in chain.m.layers) && /\(spacer\) can be drawn among them by A, B, C/.test((chain.m.unnumbered || {})[B] || '') && /by A, B, C$/.test(chain.why || ''), chain.why || JSON.stringify([chain.m.layers, chain.m.unnumbered]));
   // and a box with another part beside them no variant renames or moves in: numbered as before
   const beside = outside((c) => { axis(c, 'sp', 'Sp'); c.variants.push({ when: { sp: true }, add: { 'buttons/spacer': { kind: 'container', parent: 'buttons', name: 'Spacer', order: 2 } } }); });
+  // (round 6's store-side refusal, beside it: ids that hold the part from outside at the path too, as a store whose
+  // tree draws it there has them)
+  { let why = '';
+    try { governedReading({ mapping: join.m, variants: new Map() }, { props: {}, ids: { Buttons: ['buttons'], [B]: ['buttons/button', 'buttons/extraButton', 'buttons/spacer'], 'Buttons > Spacer': ['buttons/spacer'] } }, {}).elements(); } catch (e) { why = e.message; }
+    ok('…and where the store holds the part at their path too, the refusal names it there', /several elements of the design \(buttons\/button, buttons\/extraButton, buttons\/spacer\): a part from outside \(buttons\/spacer\) can be drawn among them by Join$/.test(why), why); }
+  // (2026-12-02, round-8 review) a name set to null is the one the part's id says, as expand draws it: button_9, a Spacer
+  // in the box, is a Button where a variant unsets its name
+  const unset = outside((c) => { c.anatomy['buttons/button_9'] = { kind: 'container', parent: 'buttons', name: 'Spacer', order: 2 }; axis(c, 'plain', 'Plain'); c.variants.push({ when: { plain: true }, set: { 'buttons/button_9.name': null } }); });
+  ok('…a name set to null is the one its id says: a Spacer unnamed into a Button leaves them one path, said',
+    !(`${B}#2` in unset.m.layers) && /a part from outside \(buttons\/button_9\) can be drawn among them by Plain/.test((unset.m.unnumbered || {})[B] || ''), JSON.stringify([unset.m.layers, unset.m.unnumbered]));
+  // (2026-12-02, round-8 review) a namesake a prop renames away leaves the rest numbered otherwise: one path, said
+  const away = outside((c) => { axis(c, 'alt', 'Alt'); c.variants.push({ when: { alt: true }, set: { 'buttons/extraButton.name': 'Other' } }); });
+  ok('…a namesake a prop renames away leaves them one path, said',
+    !(`${B}#2` in away.m.layers) && /a namesake \(buttons\/extraButton\) can leave them by Alt/.test((away.m.unnumbered || {})[B] || ''), JSON.stringify([away.m.layers, away.m.unnumbered]));
+  // (2026-12-02, round-8 review) two groups whose paths come to one (each Button's Labels, the Buttons left one path)
+  // each say their cause there, neither over the other's
+  const twoAt = outside((c) => {
+    axis(c, 'join', 'Join'); axis(c, 'p', 'P'); axis(c, 'q', 'Q');
+    c.anatomy['buttons/spacer'] = { kind: 'container', parent: 'buttons', name: 'Spacer', order: 2 };
+    c.variants.push({ when: { join: true }, set: { 'buttons/spacer.name': 'Button' } });
+    for (const [b, k] of [['buttons/button', 'p'], ['buttons/extraButton', 'q']]) {
+      const into = c.anatomy[b] ? c.anatomy : c.variants.find((v) => (v.add || {})[b]).add;
+      into[`${b}/icon`] = { kind: 'container', parent: b, name: 'Icon', order: 1 };
+      c.variants.push({ when: { [k]: true }, set: { [`${b}/icon.name`]: 'Label' } });
+    }
+  });
+  const at2 = (twoAt.m.unnumbered || {})[`${B} > Label`] || '';
+  ok('…two groups whose paths come to one each say their cause there, joined',
+    /\(buttons\/button\/icon\) can be drawn among them by P/.test(at2) && /\(buttons\/extraButton\/icon\) can be drawn among them by Extra, Q/.test(at2) && /; /.test(at2), JSON.stringify([twoAt.m.layers, twoAt.m.unnumbered]));
+  // (2026-12-02, round-8 review) a group of one says the cause too, where a part could join it: the reading's refusal
+  // of its path names the part
+  const single = readOf(bar({ Size: ['md'] }, [['Size=md', ['Go']]]), (c) => { c.anatomy['buttons/spacer'] = { kind: 'container', parent: 'buttons', name: 'Spacer', order: 1 }; axis(c, 'join', 'Join'); c.variants.push({ when: { join: true }, set: { 'buttons/spacer.name': 'Button' } }); });
+  ok('…a group of one a part could join says it: the mapping\'s cause names the part and the prop',
+    /a part from outside \(buttons\/spacer\) can be drawn among them by Join/.test((single.m.unnumbered || {})[B] || ''), JSON.stringify([single.m.layers, single.m.unnumbered]));
+  { let why = '';
+    try { governedReading({ mapping: single.m, variants: new Map() }, { props: {}, ids: { Buttons: ['buttons'], [B]: ['buttons/button', 'buttons/spacer'], 'Buttons > Spacer': ['buttons/spacer'] } }, {}).elements(); } catch (e) { why = e.message; }
+    ok('…and the reading\'s refusal of its path, where the store holds both there, names the part', /several elements of the design \(buttons\/button, buttons\/spacer\): a part from outside \(buttons\/spacer\) can be drawn among them by Join$/.test(why), why); }
   ok('…a part beside them that never takes their name or place leaves them numbered, each read by its own',
     `${B}#2` in beside.m.layers && !beside.m.unnumbered && !!beside.read && beside.read['buttons/button'].selector === beside.m.byId['buttons/button'] && beside.read['buttons/extraButton'].selector === beside.m.byId['buttons/extraButton'], beside.why || JSON.stringify(beside.m.layers));
   // (2026-12-02, review) namesakes inside namesakes: a Label a boolean adds in front of the Go Button's own, inside the
