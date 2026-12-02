@@ -3,12 +3,12 @@
 // FCA.composedFrame, handed in as FCA), and turned into candidates for Claude to judge. The body of a function of FCA;
 // it returns its parts, so a runner walks the open file and a test calls the pure half on stand-in results.
 //
-//   pages()          the pages that hold screens: a page with no component of its own (a library's pages hold
-//                    components, and their doc frames are not screens)
-//   hasScreens()     whether any such page holds a screen (the stage's `screens` fact)
-//   walk()           every screen on those pages, walked: [{ screen, id, page, result }]
+//   pages(exempt)    the pages that hold screens: none in a library (a file with a component page: its other pages
+//                    are its cover and docs), else every page but those `exempt` names (the project's exemptPages)
+//   hasScreens(ex)   whether any such page holds a screen (the stage's `screens` fact), stopping at the first
+//   walk(exempt)     every screen on those pages, walked: { walked: [{ screen, id, page, result }], failed: [names] }
 //   candidatesOf(s)  one walked screen's candidates, in the audit's shape: { set, id, page, candidates: [...] }
-//   run()            walk, then candidates for every screen with any: { audited, screens, pages }
+//   run(exempt)      walk, then candidates for every screen with any: { audited, screens, pages, failed }
 
 // a list of layers is cut here, the count of the rest kept, so one screen's row stays readable
 const LIST = 8;
@@ -16,25 +16,31 @@ const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 const listOf = (items) => items.slice(0, LIST).join("; ") + (items.length > LIST ? "; and " + (items.length - LIST) + " more" : "");
 const SEV_ORDER = { error: 0, warning: 1, review: 2 };
 
-async function pages() {
+// a component page holds a component or set at its top, or in a section there; one made inside a screen does not count
+const holdsComponents = (nodes) => nodes.some((c) => c.type === "COMPONENT" || c.type === "COMPONENT_SET" || (c.type === "SECTION" && holdsComponents(c.children || [])));
+
+async function pages(exempt) {
   await figma.loadAllPagesAsync();
-  return figma.root.children.filter((p) => p.findAllWithCriteria({ types: ["COMPONENT", "COMPONENT_SET"] }).length === 0);
+  const all = figma.root.children;
+  if (all.some((p) => holdsComponents(p.children))) return [];
+  return all.filter((p) => !(exempt || []).includes(p.name));
 }
 
-async function hasScreens() {
-  return (await pages()).some((p) => FCA.screensIn(p.children).length > 0);
+async function hasScreens(exempt) {
+  return (await pages(exempt)).some((p) => FCA.screensIn(p.children).length > 0);
 }
 
-async function walk() {
-  const out = [];
-  // instance children Figma hides are never read: the walk skips hidden layers anyway, and this keeps a large file quick
-  const was = figma.skipInvisibleInstanceChildren;
-  figma.skipInvisibleInstanceChildren = true;
-  try {
-    for (const page of await pages())
-      for (const s of FCA.screensIn(page.children)) out.push({ screen: s.name, id: s.id, page: page.name, result: await FCA.composedFrame(s) });
-  } finally { figma.skipInvisibleInstanceChildren = was; }
-  return out;
+// Each screen walked on its own: one that cannot be read (its node gone mid-run, a main that will not load) is named
+// in `failed`, and the rest still walked. skipInvisibleInstanceChildren stays as Figma has it, as for the components
+// stage: with it on, a main's hidden nested layers go unread, and a slot's default would read as the designer's own.
+async function walk(exempt) {
+  const walked = [], failed = [], ownOf = new Map();
+  for (const page of await pages(exempt))
+    for (const s of FCA.screensIn(page.children)) {
+      try { walked.push({ screen: s.name, id: s.id, page: page.name, result: await FCA.composedFrame(s, undefined, { ownOf }) }); }
+      catch (e) { failed.push(s.name); }
+    }
+  return { walked, failed };
 }
 
 // One screen's candidates. A kind of defect is one candidate per screen, listing its layers; a component with
@@ -53,7 +59,8 @@ function candidatesOf({ screen, id, page, result }) {
   add("screen-orphan", "error", f.filter((x) => x.kind === "orphan").map((x) => x.path),
     ["instance whose component is missing", "instances whose component is missing"], "They no longer follow any library.",
     "Swap each for the library's current component.");
-  add("screen-raw", "warning", f.filter((x) => x.kind === "raw" && x.type !== "TEXT").map((x) => x.path + " (" + x.type.toLowerCase() + ")"),
+  // a group only holds layers, which are judged on their own; the shapes are what was drawn
+  add("screen-raw", "warning", f.filter((x) => x.kind === "raw" && x.type !== "TEXT" && x.type !== "GROUP").map((x) => x.path + " (" + x.type.toLowerCase() + ")"),
     ["layer drawn by hand", "layers drawn by hand"], "The library does not own them, so a change to it misses them.",
     "Use the library's component for each, or add the drawing to the library if it is new.");
   add("screen-text", "warning", f.filter((x) => x.kind === "raw" && x.type === "TEXT" && !x.styled).map((x) => x.path),
@@ -62,13 +69,15 @@ function candidatesOf({ screen, id, page, result }) {
   add("screen-unbound", "warning", f.filter((x) => x.kind === "unbound").map((x) => x.path + " " + x.prop),
     ["value not bound to a token", "values not bound to tokens"], "A theme or token change misses them.",
     "Bind each to its token: a colour variable or style, a spacing or radius variable.");
-  const uses = Object.entries(result.uses || {});
-  const placed = (name, u) => name + " ×" + u.count;
-  for (const [name, u] of uses) {
+  const uses = Object.values(result.uses || {});
+  // two components of one name are told apart by a count, so neither row reads as the other's
+  const named = (u) => u.name + (uses.filter((x) => x.name === u.name).length > 1 ? " #" + (uses.filter((x) => x.name === u.name).indexOf(u) + 1) : "");
+  for (const u of uses) {
+    const name = named(u);
     const g = FCA.guidelines(u.description);
     if (!g.usage.length && !g.dont.length) continue;
     const variants = Object.entries(u.variants || {}).map(([v, n]) => v + " ×" + n);
-    const others = uses.filter(([n]) => n !== name).map(([n, x]) => placed(n, x));
+    const others = uses.filter((x) => x !== u).map((x) => named(x) + " ×" + x.count);
     out.push({
       sev: "review", rule: "screen-usage", key: "screen-usage|" + id + "|" + name,
       text: name + " is placed " + plural(u.count, "time", "times") + " on " + screen + (variants.length ? " (" + variants.join(", ") + ")" : "") + "."
@@ -82,9 +91,9 @@ function candidatesOf({ screen, id, page, result }) {
   return { set: screen, id, page, candidates: out };
 }
 
-async function run() {
-  const walked = await walk();
-  return { audited: walked.map(candidatesOf).filter((s) => s.candidates.length), screens: walked.length, pages: new Set(walked.map((s) => s.page)).size };
+async function run(exempt) {
+  const { walked, failed } = await walk(exempt);
+  return { audited: walked.map(candidatesOf).filter((s) => s.candidates.length), screens: walked.length, pages: new Set(walked.map((s) => s.page)).size, failed };
 }
 
 return { pages, hasScreens, walk, candidatesOf, run };

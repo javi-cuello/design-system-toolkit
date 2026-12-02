@@ -67,9 +67,9 @@
       "description": "Detached, hand-drawn and unbound layers, and component use.",
       "owner": "figma-screens-audit",
       "target": "screens",
-      "gather": { "script": "skills/figma-screens-audit/scripts/screens.js", "call": "run", "timeout": 600000 },
+      "gather": { "script": "skills/figma-screens-audit/scripts/screens.js", "timeout": 600000 },
       "checks": null,
-      "buckets": { "rules": { "screen-unbound": "b1", "screen-orphan": "b2", "screen-detached": "b2", "screen-raw": "b2", "screen-text": "b2", "screen-usage": "b3" }, "default": "b3" },
+      "buckets": { "rules": { "screen-unbound": "b2", "screen-orphan": "b2", "screen-detached": "b2", "screen-raw": "b2", "screen-text": "b2", "screen-usage": "b3" }, "default": "b3" },
       "applies": { "fact": "screens" },
       "runners": ["lite"]
     },

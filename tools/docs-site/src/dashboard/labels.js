@@ -9,6 +9,7 @@ export const OWNER = "figma-components-audit";
 export const OWNER_LABEL = {
   "figma-components-audit": "Components",
   "figma-foundations-audit": "Library file",
+  "figma-screens-audit": "Screens",
   "component-validator": "Code build",
   "figma-variable-audit": "Broken tokens",
   "design-code-parity": "Code parity",

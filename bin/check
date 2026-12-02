@@ -543,6 +543,7 @@ skills/figma-file-diff/tests/test-coverage-body.mjs              -
 skills/figma-file-diff/tests/test-report.mjs                     -
 skills/figma-file-diff/tests/test-serialise.mjs                  -
 skills/figma-foundations-audit/tests/test-foundations.mjs        -
+skills/figma-screens-audit/tests/test-screens.mjs                -
 skills/figma-plugin-creator/tests/test-conformance.mjs           -
 skills/figma-plugin-creator/tests/test-fetch-queue.mjs           -
 skills/figma-plugin-creator/tests/test-scaffold.mjs              -

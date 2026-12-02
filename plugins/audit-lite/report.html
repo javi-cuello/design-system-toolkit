@@ -87,7 +87,7 @@ textarea::placeholder{color:var(--fg-soft)}
      scanned: { sets: <n>, variants: <n> }, coverage: <token coverage % or null>,
      kept: <n>, dropped: <n, or null for rows read from an audit record (fix-queue.mjs --page)>, notScanned: ["<plain words>", …], contextName: "<the context document's file name, or null>",
      rows: [{ bucket: 1|2|3, breaking: true|false, sev: "error|warning|review|preference|hygiene", visible: true|false,
-              area: "components|file", set: "<component set, or Page list>", setId: "<node id or empty>", layer: "<layer path or empty>",
+              area: "components|file|screens", set: "<component set, screen, or Page list>", setId: "<node id or empty>", layer: "<layer path or empty>",
               issue: "<one sentence>", fix: "<one sentence>" }, …] } */
 const DATA = null;
 
@@ -101,13 +101,13 @@ const NOTES = {
 // a severity as the dashboard's chip names and colours it
 const SEV = { error: "error", warning: "warn", warn: "warn", review: "rule", rule: "rule", preference: "pref", pref: "pref", hygiene: "hygiene" };
 const RANK = { error: 0, warning: 1, review: 2, preference: 3, hygiene: 4 };
-const AREA = { components: "figma-components-audit", file: "figma-foundations-audit" };
+const AREA = { components: "figma-components-audit", file: "figma-foundations-audit", screens: "figma-screens-audit" };
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 // "b1", "1" and 1 are one bucket; a breaking fix sits in Decide with its tag, as on the dashboard
 const bucketNo = (r) => Number(String(r.bucket).replace(/\D/g, "")) || 3;
 const bucketOf = (r) => Math.min(3, bucketNo(r));
 const breaking = (r) => r.breaking === true || bucketNo(r) === 4;
-const areaOf = (r) => r.area === "file" || r.set === "Page list" ? "file" : "components";
+const areaOf = (r) => r.area === "file" || r.set === "Page list" ? "file" : r.area === "screens" ? "screens" : "components";
 const areaLabel = (a) => (DASH.owners || {})[AREA[a]] || a;
 const sevLabel = (s) => (DASH.sev || {})[SEV[s] || s] || s;
 const link = (d, r) => d.fileKey && r.setId ? "https://www.figma.com/design/" + encodeURIComponent(d.fileKey) + "?node-id=" + encodeURIComponent(String(r.setId).replace(/:/g, "-")) : null;

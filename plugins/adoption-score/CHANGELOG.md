@@ -3,7 +3,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.7.4] - 2026-12-02
 ### Changed
-- Its screens are found by the probes' `FCA.screensIn`, the same walk the screens audit uses, in place of a copy of its own. The same screens as before.
+- Its screens are found by the probes' `FCA.screensIn`, the same walk the screens audit uses, in place of a copy of its own. The same screens as before, and a component placed many times has its own layers read once per screen.
 
 ## [0.7.3] - 2026-11-24
 ### Fixed

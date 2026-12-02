@@ -83,15 +83,15 @@ ok('a report with no file key says it has no links', report(r, { fileName: 'X', 
   const { screensAudit, FCA_FACTORY } = /** @type {any} */ (mod.exports);
   const walked = screensAudit(FCA_FACTORY()).candidatesOf({ screen: 'Checkout', id: '5:1', page: 'Flows', result: {
     findings: [{ kind: 'unbound', path: 'Checkout / Row', prop: 'itemSpacing' }, { kind: 'detached', path: 'Checkout / Card', by: 'figma' }],
-    uses: { Button: { count: 2, variants: { 'Variant=Primary': 2 }, description: "Don't\nTwo primaries in one view" } } } });
-  const pr = { audited: [Object.assign({}, walked, { stage: 'screens' })], ran: [], scope: [], screens: { screens: 3, pages: 1 },
+    uses: { k: { name: 'Button', count: 2, variants: { 'Variant=Primary': 2 }, description: "Don't\nTwo primaries in one view" } } } });
+  const pr = { audited: [Object.assign({}, walked, { stage: 'screens' })], ran: [], scope: [], screens: { screens: 3, pages: 1, failed: ['Cart'] },
     stages: [{ id: 'components', label: 'Components', status: 'n/a' }, { id: 'screens', label: 'Screens', status: 'ran' }] };
   const pmd = report(pr, { fileName: 'Product', fileKey: 'P1', date: 'd' });
   const pc = JSON.parse(pmd.split('## Candidates')[1].replace(/^\s*```json\n/, '').replace(/\n```\s*$/, ''))[0];
   const bucketOf = (rule) => pc.candidates.find((c) => c.rule === rule).bucket;
   ok('screen rows reach the report under their screen, bucketed by the Screens stage\'s rules',
-    pc.set === 'Checkout' && pc.setId === '5:1' && bucketOf('screen-unbound') === 1 && bucketOf('screen-detached') === 2 && bucketOf('screen-usage') === 3, JSON.stringify(pc));
-  ok('the screens audit\'s judging rules come with them, once the stage ran', pmd.includes('## Judging screen rows') && pmd.includes('Screens walked: 3, on 1 page.') && pmd.includes('A usage row is a question'));
+    pc.set === 'Checkout' && pc.setId === '5:1' && pc.area === 'screens' && bucketOf('screen-unbound') === 2 && bucketOf('screen-detached') === 2 && bucketOf('screen-usage') === 3, JSON.stringify(pc));
+  ok('the screens audit\'s judging rules come with them, once the stage ran', pmd.includes('## Judging screen rows') && pmd.includes('Screens walked: 3, on 1 page. Not read, so not judged: Cart.') && pmd.includes('A usage row is a question'));
   ok('a run with no screens carries no screen judging', !md.includes('## Judging screen rows'));
   ok('the report says the components check did not apply, and that Screens ran', pmd.includes('- Checks run: Screens'));
 }

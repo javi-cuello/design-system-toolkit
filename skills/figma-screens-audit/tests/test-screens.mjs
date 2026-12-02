@@ -23,13 +23,14 @@ const result = {
     { kind: 'detached', path: 'Checkout / Panel', by: 'name' },
     { kind: 'orphan', path: 'Checkout / Gone' },
     { kind: 'raw', path: 'Checkout / Divider', type: 'RECTANGLE' },
+    { kind: 'raw', path: 'Checkout / Buttons', type: 'GROUP' },
     { kind: 'raw', path: 'Checkout / Title', type: 'TEXT', styled: true },
     { kind: 'raw', path: 'Checkout / Note', type: 'TEXT', styled: false },
     ...Array.from({ length: 10 }, (_, i) => ({ kind: 'unbound', path: 'Checkout / Row ' + i, prop: 'itemSpacing' })),
   ],
   uses: {
-    Button: { count: 3, variants: { 'Variant=Primary': 2, 'Variant=Ghost': 1 }, description: "Usage\nThe main action of a view\n\nDon't\nTwo primaries in one view" },
-    Badge: { count: 1, variants: {}, description: 'Shows a count.' },
+    k1: { name: 'Button', count: 3, variants: { 'Variant=Primary': 2, 'Variant=Ghost': 1 }, description: "Usage\nThe main action of a view\n\nDon't\nTwo primaries in one view" },
+    k2: { name: 'Badge', count: 1, variants: {}, description: 'Shows a count.' },
   },
 };
 const s = candidatesOf({ screen: 'Checkout', id: '1:2', page: 'Flows', result });
@@ -40,7 +41,7 @@ ok('one candidate per kind of defect on the screen, plus a usage row for the com
 ok('a detach Figma marks inside the screen counts; the screen itself, detached from a template, and a frame only named like a component do not',
   by['screen-detached'].text.startsWith('1 detached copy of a component on Checkout: Checkout / Card.'));
 ok('a styled text is the designer\'s own; an unstyled one is a row', by['screen-text'].text.includes('Checkout / Note') && !by['screen-text'].text.includes('Title'));
-ok('a hand-drawn layer names its type', by['screen-raw'].text.includes('Checkout / Divider (rectangle)'));
+ok('a hand-drawn layer names its type; a group, which only holds layers, is not one', by['screen-raw'].text.includes('Checkout / Divider (rectangle)') && !by['screen-raw'].text.includes('Buttons'));
 ok('a long list keeps eight and counts the rest', /^10 values not bound to tokens on Checkout: .*Row 7 itemSpacing; and 2 more\./.test(by['screen-unbound'].text), by['screen-unbound'].text);
 const u = by['screen-usage'];
 ok('a usage row carries the count, the variants, the guidelines and the neighbours',
@@ -48,20 +49,28 @@ ok('a usage row carries the count, the variants, the guidelines and the neighbou
 ok('a component whose description has no guidelines gets no usage row', !s.candidates.some((c) => c.key.endsWith('|Badge')));
 ok('the missing component leads, the usage row comes last', s.candidates[0].rule === 'screen-orphan' && s.candidates[s.candidates.length - 1].rule === 'screen-usage');
 ok('every candidate has what the report needs', s.candidates.every((c) => c.sev && c.rule && c.key && c.text && c.advice));
+const twin = candidatesOf({ screen: 'Cart', id: '4:1', page: 'Flows', result: { findings: [], uses: { a: { name: 'Button', count: 1, variants: {}, description: "Don't\nX" }, b: { name: 'Button', count: 2, variants: {}, description: "Don't\nY" } } } });
+ok('two components of one name are told apart in their rows and keys', twin.candidates.map((c) => c.text.split(' is placed')[0]).join() === 'Button #1,Button #2' && new Set(twin.candidates.map((c) => c.key)).size === 2, JSON.stringify(twin.candidates.map((c) => c.text)));
 ok('a clean screen has no candidates', candidatesOf({ screen: 'Home', id: '3:1', page: 'Flows', result: { findings: [], uses: {} } }).candidates.length === 0);
 
-// the walk over a stand-in file: a library page (it holds components) is never read for screens
+// the walk over a stand-in file. A library (a page with components at its top or in a section there) holds no
+// screens, its cover and docs pages included; a product file's pages all do, but those the project exempts, and a
+// component made inside a screen leaves its page a product page.
 const node = (type, name, extra = {}) => ({ type, name, id: name, visible: true, children: [], ...extra });
-const page = (name, children, components = 0) => ({ name, children, findAllWithCriteria: () => Array(components).fill({}) });
-const fakeFigma = (pages) => ({ root: { children: pages }, loadAllPagesAsync: async () => {}, skipInvisibleInstanceChildren: false });
-const lib = page('❖ Button', [node('FRAME', 'Doc frame')], 3);
-const flows = page('Flows', [node('FRAME', 'Checkout', { fills: [] }), node('SECTION', 'Onboarding', { children: [node('FRAME', 'Welcome')] })]);
-const f1 = fakeFigma([lib, flows]);
-const api = load(f1);
-ok('only pages without components hold screens', (await api.pages()).map((p) => p.name).join() === 'Flows');
-ok('the screens fact: a product page with a screen', await api.hasScreens() === true);
-ok('a library alone has no screens', await load(fakeFigma([lib])).hasScreens() === false);
-const ran = await api.run();
-ok('run: every screen walked, those with candidates kept, skipInvisibleInstanceChildren put back', ran.screens === 2 && ran.pages === 1 && f1.skipInvisibleInstanceChildren === false, JSON.stringify(ran));
+const page = (name, children) => ({ type: 'PAGE', name, children });
+const fakeFigma = (pages) => ({ root: { children: pages }, loadAllPagesAsync: async () => {} });
+const cover = page('Cover', [node('FRAME', 'Thumbnail')]);
+const lib = page('❖ Button', [node('SECTION', 'Button', { children: [node('COMPONENT_SET', 'Button')] }), node('FRAME', 'Doc frame')]);
+const flows = page('Flows', [node('FRAME', 'Checkout', { fills: [], children: [node('COMPONENT', 'List item')] }), node('SECTION', 'Onboarding', { children: [node('FRAME', 'Welcome')] })]);
+ok('a library holds no screens: its cover and docs pages are not read', (await load(fakeFigma([cover, lib, page('Changelog', [node('FRAME', 'Notes')])])).pages()).length === 0);
+ok('a library has no screens fact', await load(fakeFigma([cover, lib])).hasScreens() === false);
+const api = load(fakeFigma([cover, flows]));
+ok('in a product file every page is read but an exempt one, a component made inside a screen notwithstanding', (await api.pages(['Cover'])).map((p) => p.name).join() === 'Flows');
+ok('the screens fact: a product page with a screen', await api.hasScreens(['Cover']) === true);
+const ran = await api.run(['Cover']);
+ok('run: every screen walked, on the pages read', ran.screens === 2 && ran.pages === 1 && ran.failed.length === 0, JSON.stringify(ran));
+const brokenFCA = Object.assign({}, FCA, { composedFrame: async (s) => { if (s.name === 'Checkout') throw new Error('gone'); return FCA.composedFrame(s); } });
+const partial = await new Function('FCA', 'figma', src)(brokenFCA, fakeFigma([flows])).run();
+ok('a screen that cannot be read is named, and the rest still walked', partial.failed.join() === 'Checkout' && partial.screens === 1, JSON.stringify(partial));
 
 console.log(`pass — ${n} of ${n} assertions`);

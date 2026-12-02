@@ -394,6 +394,8 @@ const FCA_FACTORY = function () {
   FCA.composedFindings = async (root, mainOf, componentNames, opts) => {
     const findings = [], seen = new Set(componentNames || []), frames = [], detached = new Set();
     const checked = { values: 0, paints: 0, texts: 0 }, keys = {}, uses = {};
+    // a caller walking many frames hands one map (`opts.ownOf`), so a main's layers are read once for all of them
+    const ownOf = (opts && opts.ownOf) || new Map();
     let instances = 0;
     const at = (trail) => trail.join(" / ");
     const num = (n, k, t) => {
@@ -439,14 +441,19 @@ const FCA_FACTORY = function () {
       if (!main || (!main.parent && !main.key)) findings.push({ kind: "orphan", path: at(t), id: n.id });
       if (main && main.key) keys[main.key] = (keys[main.key] || 0) + 1;
       if (main) { seen.add(main.name); if (main.parent && main.parent.type === "COMPONENT_SET") seen.add(main.parent.name); }
-      // what was placed, by component: its set when it is a variant, how often, in which variants, and the description its guidelines are in
+      // what was placed, by component (its set when it is a variant), keyed by the component itself so two of one name
+      // stay apart: its name, how often, in which variants, and the description its guidelines are in (a set's own)
       if (main) {
         const set = main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : null;
-        const u = (uses[set ? set.name : main.name] = uses[set ? set.name : main.name] || { count: 0, variants: {}, description: (set && set.description) || main.description || "" });
+        const c = set || main, id = c.key || c.id;
+        const u = (uses[id] = uses[id] || { name: c.name, count: 0, variants: {}, description: c.description || "" });
         u.count++;
         if (set) u.variants[main.name] = (u.variants[main.name] || 0) + 1;
       }
-      const own = new Set(main && main.findAll ? main.findAll(() => true).map((x) => x.id) : []);
+      // a main's own layers, read once per main however often it is placed
+      const readOwn = () => new Set(main && main.findAll ? main.findAll(() => true).map((x) => x.id) : []);
+      if (main && main.id && !ownOf.has(main.id)) ownOf.set(main.id, readOwn());
+      const own = main && main.id ? ownOf.get(main.id) : readOwn();
       const pre = (String(n.id).startsWith("I") ? n.id : "I" + n.id) + ";"; // an instance inside another is already I-prefixed
       const isDefault = (c) => { if (!String(c.id).startsWith(pre)) return false; const rel = c.id.slice(pre.length); return own.has(rel.includes(";") ? "I" + rel : rel); };
       const stack = [...(n.children || [])];

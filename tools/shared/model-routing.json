@@ -262,6 +262,22 @@
   },
   {
     "keys": [
+      "figma-screens-audit"
+    ],
+    "task": "Screens audit (detaches, hand-drawn layers, component use on a product file)",
+    "skills": [
+      "figma-screens-audit"
+    ],
+    "model": "Sonnet",
+    "effort": "Low–medium",
+    "agent": {
+      "model": "sonnet",
+      "effort": "low"
+    },
+    "why": "The walk is a tested script; what is left is judging usage rows against a description's lines"
+  },
+  {
+    "keys": [
       "figma-project-audit"
     ],
     "task": "Whole-project audit (every audit into one record and dashboard)",

@@ -286,7 +286,12 @@ delete globalThis.figma;
   const used = await FCA.composedFindings(frame("8:1", "Screen", {}, [inst("8:2", "A", { ...main("Variant=Primary"), parent: set }), inst("8:3", "B", { ...main("Variant=Primary"), parent: set }),
     inst("8:4", "C", { ...main("Variant=Ghost"), parent: set }), inst("8:5", "D", { ...main("Badge"), description: "Use for counts" }), inst("8:6", "E", null)]), async (x) => x.main);
   expect("composed: what was placed is counted by its set, with its variants and the description its guidelines are in; an orphan is not",
-    used.uses, { Button: { count: 3, variants: { "Variant=Primary": 2, "Variant=Ghost": 1 }, description: set.description }, Badge: { count: 1, variants: {}, description: "Use for counts" } });
+    Object.values(used.uses), [{ name: "Button", count: 3, variants: { "Variant=Primary": 2, "Variant=Ghost": 1 }, description: set.description }, { name: "Badge", count: 1, variants: {}, description: "Use for counts" }]);
+  const twins = await FCA.composedFindings(frame("8:7", "Screen", {}, [inst("8:8", "A", { ...main("Button"), key: "lib" }), inst("8:9", "B", { ...main("Button"), key: "local" })]), async (x) => x.main);
+  expect("composed: two components of one name stay apart, keyed by the component", Object.entries(twins.uses).map(([k, u]) => k + " " + u.name + " " + u.count), ["lib Button 1", "local Button 1"]);
+  let reads = 0; const shared = { ...main("Card"), id: "m:1", findAll: () => { reads++; return []; } }, ownOf = new Map();
+  for (const id of ["10:1", "10:2"]) await FCA.composedFindings(frame(id, "Screen", {}, [inst(id + "a", "A", shared), inst(id + "b", "B", shared)]), async (x) => x.main, undefined, { ownOf });
+  expect("composed: a main's layers are read once across the frames that share a map", reads, 1);
   expect("guidelines: a heading alone on its line opens its section, a closing heading ends it unread, a bullet is dropped",
     FCA.guidelines("Lead line\nUsage:\nOne per screen\nBehaviour\nOpens a menu\nDon\u2019t\n\u2022 Two primaries"), { usage: ["One per screen"], dont: ["Two primaries"] });
   expect("guidelines: no description, none", FCA.guidelines(undefined), { usage: [], dont: [] });
