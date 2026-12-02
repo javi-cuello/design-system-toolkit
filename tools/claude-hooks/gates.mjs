@@ -575,7 +575,9 @@ function add(st, c, cwd, repos, sub = false) {
     if (w && sub && w.worktree && !(st.agentTrees ||= []).includes(w.repo)) st.agentTrees.push(w.repo);
     if (w && !sub && w.worktree && !(st.ownTrees ||= []).includes(w.repo)) st.ownTrees.push(w.repo);
     if (w && path.basename(w.rel) === 'README.md' && !st.docs.includes(w.file)) st.docs.push(w.file);
-    if (!w || BOOKKEEPING.test(w.rel)) continue;
+    // a checkout's own .claude (its settings, its local permissions) is the harness's, never the work: an edit to it
+    // counted the file's whole length (271 lines of settings.local.json) and made a one-line change full-size
+    if (!w || BOOKKEEPING.test(w.rel) || /^\.claude\//.test(w.rel)) continue;
     const n = changed(c, st.measured);
     got.push([w.file, n]);
     for (const a of [st.total, st.since]) {

@@ -531,6 +531,8 @@ test('a repo that lands through bin/land is edited in a worktree; a session alre
     assert.match(said, /worked on in a worktree[\s\S]*bin\/worktree <work-name>[\s\S]*<folder>\/tools\/x\.mjs/, 'the edit is sent to a worktree, with the command and the path to use');
     assert.equal(planGate(s.id, s.file, REPOS, W('r2', '.claude/worktrees/w1/tools/x.mjs'), TOOLKIT), null, 'its worktree takes the edit');
     assert.equal(planGate(s.id, s.file, REPOS, W('r3', '.claude/settings.local.json'), TOOLKIT), null, "the checkout's own .claude is not work");
+    const long = { id: 'r3b', name: 'Write', input: { file_path: path.join(TOOLKIT, '.claude', 'gate-test-absent.json'), content: 'x\n'.repeat(300) } };
+    assert.equal(planGate(s.id, s.file, REPOS, long, TOOLKIT), null, "however long, a file in the checkout's .claude is never counted");
     assert.equal(planGate(s.id, s.file, REPOS, W('r3b', '.git/info/exclude'), TOOLKIT), null, 'nor is its .git');
     assert.equal(planGate(s.id, s.file, REPOS, W('r3c', 'node_modules/x.js'), TOOLKIT), null, 'nor an ignored file');
     assert.match(String(planGate(s.id, s.file, REPOS, { id: 'r4', name: 'Bash', input: { command: `echo x > ${path.join(TOOLKIT, 'tools/y.mjs')}` } }, TOOLKIT)), /worked on in a worktree/, 'a shell write too');
