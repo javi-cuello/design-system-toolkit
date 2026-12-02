@@ -273,7 +273,7 @@ if (mode === 'start') {
     reports = startLines(payload.cwd || process.cwd(), TOOLKIT, { session: payload.session_id, nameOf: sessionName });
   } catch (e) { reports = [`The reports did not load (${e.message}): bin/report list shows them.`]; }
   const planNote = plans.length ? `\nPlans still open (no "Status: done"): read each; take one up by moving it to this session's plan (mv <it> ${planPath(payload.session_id)}) and carrying on, revise it, or mark it "Status: done". One untouched for two weeks is not listed.\n${plans.join('\n')}` : '';
-  console.log(`The toolkit's loop (toolkit-standard §D 13) is not optional. Before the work: read the standard that governs it and run the repo's check. Every project commit carries a "Toolkit:" trailer naming where its lesson went, or "none — <why>"; one that touches interface files also a "Knowledge:" trailer naming the knowledge pages it followed, or "none — <why>".${open ? `\nInherited, open now:\n${items}` : '\nNothing the closing pass can see is open.'}${planNote}${reports.length ? `\n${reports.join('\n')}` : ''}${hookGap ? `\n${hookGap}` : ''}`);
+  console.log(`The toolkit's loop (toolkit-standard §D 13) is not optional. Before the work: read the standard that governs it and run the repo's check. Every project commit carries a "Toolkit:" trailer naming where its lesson went ("report <id>" for a gap filed with bin/report, which the toolkit fixes), or "none — <why>"; one that touches interface files also a "Knowledge:" trailer naming the knowledge pages it followed, or "none — <why>".${open ? `\nInherited, open now:\n${items}` : '\nNothing the closing pass can see is open.'}${planNote}${reports.length ? `\n${reports.join('\n')}` : ''}${hookGap ? `\n${hookGap}` : ''}`);
   process.exit(0);
 }
 

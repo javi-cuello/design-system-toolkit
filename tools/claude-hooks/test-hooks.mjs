@@ -262,3 +262,26 @@ test('the session a /clear left goes to the Trash with its folder, once, only wh
   for (const f of [`${id(9)}.jsonl`, path.basename(talk), `${'a'.repeat(8)}-aaaa-aaaa-aaaa-${'a'.repeat(12)}.jsonl`, `${id(2)}.jsonl`]) assert.equal(fs.existsSync(path.join(dir, f)), true, f);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// a report this session claimed (reports.mjs), neither settled nor released: the stop refuses once, and a stop that
+// follows the block passes
+test('the stop refuses a claimed report once, through hooks.mjs', (t) => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-claim-')));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const env = { ...process.env, TMPDIR: tmp, TOOLKIT_STATE_DIR: tmp, TOOLKIT_VALIDATE: 'off', TOOLKIT_RULES: 'off' };
+  delete env.TOOLKIT_GATES; delete env.TOOLKIT_EVAL_COPY;
+  const session_id = `test-claim-${process.pid}`;
+  const transcript_path = path.join(tmp, `${session_id}.jsonl`);
+  fs.writeFileSync(transcript_path, '');
+  const hook = (pl) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'stop'], { input: JSON.stringify(pl), encoding: 'utf8', env });
+  const stop = (active) => hook({ session_id, transcript_path, cwd: TOOLKIT, last_assistant_message: 'Done.', stop_hook_active: active });
+  assert.equal(stop(true).stdout, '', 'no claim: nothing');
+  fs.writeFileSync(path.join(tmp, 'reports.jsonl'), [
+    { at: Date.now(), kind: 'open', id: 'c1a1c1a1', tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' },
+    { at: Date.now(), kind: 'claim', id: 'c1a1c1a1', session: session_id },
+  ].map((e) => JSON.stringify(e)).join('\n') + '\n');
+  const out = JSON.parse(stop(false).stdout || '{}');
+  assert.equal(out.decision, 'block');
+  assert.match(out.reason, /c1a1c1a1.*bin\/report release/);
+  assert.equal(stop(true).stdout, '', 'the stop after the block passes');
+});

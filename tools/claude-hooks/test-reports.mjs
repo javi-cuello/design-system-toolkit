@@ -71,6 +71,7 @@ test('a claim shows while its session acted within the hour, then lapses', () =>
   assert.equal(R.fold(R.events(), [], { now: 1000 + 61 * 60e3, activeAt: quiet }).get(id).claimedBy, null);
   // the session's own gate state kept fresh keeps it
   assert.equal(R.fold(R.events(), [], { now: 1000 + 61 * 60e3, activeAt: () => 1000 + 50 * 60e3 }).get(id).claimedBy, 'sess-a');
+  assert.throws(() => R.release(id, 'sess-b'), /only its claimer/);
   R.release(id, 'sess-a', 2000);
   assert.equal(R.fold(R.events(), [], { now: 3000, activeAt: quiet }).get(id).claimedBy, null);
 });
@@ -104,10 +105,12 @@ test('a trailer on a commit that touches a test settles; one that does not, neve
 test('confirm closes a settled report for the project that runs it', () => {
   fresh();
   const tk = repo('kit'), p = repo('proj');
+  const early = R.open({ tool: 't', where: 'b', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
+  assert.throws(() => R.confirm(early, 'proj', tk), /is open/, 'an open report is not confirmed');
   const id = R.open({ tool: 't', where: 'a', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
   commit(tk, 'tests/cases.md', `fix\n\nReport: ${id}`);
-  const r = cli(p, 'confirm', id);
-  assert.equal(r.status, 0, r.stderr);
+  assert.throws(() => R.confirm(id, 'other', tk), /only a reporter/);
+  R.confirm(id, 'proj', tk);
   const got = R.fold(R.events(), R.settling(tk)).get(id);
   assert.deepEqual(got.confirmed, ['proj']);
   assert.equal(got.done, true);
@@ -149,11 +152,15 @@ test('a project commit may name a report as its Toolkit: value', () => {
   const TOOLKIT = path.resolve(HERE, '../..');
   assert.equal(where(`report ${id}`, TOOLKIT), null);
   assert.match(where('report 0badc0de', TOOLKIT), /no report/);
+  assert.equal(where(`report ${id}.`, TOOLKIT), null, 'trailing punctuation is not the id');
+  fresh();
+  assert.equal(where('report 0badc0de', TOOLKIT), null, 'no store here: an id-shaped value passes, unchecked');
+  assert.match(where('report nonsense', TOOLKIT), /no report/);
 });
 
 test('the stop refuses only a claim this session holds, unsettled and unreleased', () => {
   fresh();
-  const tk = repo('kit');
+  const tk = repo('kit'); commit(tk, 'x.txt', 'main');
   const id = R.open({ tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
   assert.equal(R.claimNote('sess-x', tk), null);
   R.claim(id, 'sess-x');
@@ -188,10 +195,84 @@ test('each report is routed to the toolkit session that fixes it, and the start 
   assert.deepEqual([rt, kb, gen].map((id) => all.get(id).session), ['round-trip', 'toolkit-kb', 'toolkit-general']);
   assert.equal(R.route({ tool: 'snapshot', where: 'row 3' }), 'round-trip', 'a bare tool name is read as tools/<name>');
   assert.equal(R.route({ tool: 'x', where: 'tools/parity-extra/a.mjs' }), 'toolkit-general', 'a prefix is a whole folder');
-  const tk = repo('kit');
+  const tk = repo('kit'); commit(tk, 'x.txt', 'main');
   const kit = R.startLines(tk, tk, { session: 's', nameOf: () => 'toolkit-kb (session s)' });
   assert.match(kit.join('\n'), new RegExp(kb));
   assert.doesNotMatch(kit.join('\n'), new RegExp(`${rt}|${gen}`));
   assert.match(kit.at(-1), /2 others/);
   assert.match(cli(repo('p2'), 'open', '--tool', 'parity', '--where', 'tools/parity/z.mjs:1', '--repro', 'r', '--expected', 'e', '--actual', 'a').stdout, /round-trip/);
+});
+
+test('the same gap: its line may move, its wording may differ, and --same joins it', () => {
+  fresh();
+  const base = { tool: 'parity', where: 'tools/parity/x.mjs:10', repro: 'r', expected: '4px', actual: '5px' };
+  const a = R.open(base, { project: 'one', head: 'h' });
+  const moved = R.open({ ...base, where: 'tools/parity/x.mjs:57', expected: '  4PX' }, { project: 'two', head: 'h' });
+  assert.equal(moved.id, a.id, 'a line that moved and spacing are the same report');
+  const worded = R.open({ ...base, expected: 'a 4px border' }, { project: 'three', head: 'h' });
+  assert.notEqual(worded.id, a.id);
+  assert.deepEqual(worded.near.map((r) => r.id), [a.id], 'the open one on that tool and file is offered');
+  const joined = R.open({ ...base, expected: 'four pixels' }, { project: 'four', head: 'h', same: a.id });
+  assert.equal(joined.id, a.id);
+  assert.deepEqual(R.fold(R.events()).get(a.id).reporters, ['one', 'two', 'four']);
+  assert.throws(() => R.open(base, { project: 'five', head: 'h', same: 'ffffffff' }), /no report/);
+});
+
+test('a gap seen again after its fix reopens it: older settles and closes no longer count', () => {
+  fresh();
+  const tk = repo('kit');
+  const f = { tool: 't', where: 'a.mjs:1', repro: 'r', expected: 'e', actual: 'a' };
+  const id = R.open(f, { project: 'p', head: 'h', at: 1000, toolkit: tk }).id;
+  commit(tk, 'tools/test-a.mjs', `fix\n\nReport: ${id}`);
+  assert.equal(R.fold(R.events(), R.settling(tk)).get(id).status, 'settled');
+  const again = R.open(f, { project: 'p', head: 'h', toolkit: tk });
+  assert.equal(again.reopened, true);
+  assert.equal(R.fold(R.events(), R.settling(tk)).get(id).status, 'open');
+  const closed = R.open({ ...f, where: 'b.mjs' }, { project: 'p', head: 'h', toolkit: tk }).id;
+  R.close(closed, 'wrong');
+  R.open({ ...f, where: 'b.mjs' }, { project: 'p', head: 'h', toolkit: tk });
+  assert.equal(R.fold(R.events()).get(closed).status, 'open');
+});
+
+test('a reporter\'s label and folder never reach the store', () => {
+  fresh();
+  const p = repo('acme-site');
+  const r = cli(p, 'open', '--tool', 'parity', '--where', `${p}/src/x.css:4`, '--repro', 'node eval.mjs --project acme-site', '--expected', 'acme-site draws 4px', '--actual', '5px');
+  assert.equal(r.status, 0, r.stderr);
+  const text = fs.readFileSync(R.storePath(), 'utf8');
+  assert.doesNotMatch(text.replace(/"project":"acme-site"/, ''), /acme-site/);
+  assert.match(text, /--project <project>/);
+  const id = r.stdout.slice(0, 8);
+  R.triage(id, 'ruling');
+  assert.match(R.startLines(p, repo('kit')).join('\n'), /acme-site/, 'shown back to the project with its own label');
+});
+
+test('a flag with no value is refused', () => {
+  assert.throws(() => R.flags(['--tool', '--where', 'x']), /--tool takes a value/);
+  assert.throws(() => R.flags(['--note']), /--note takes a value/);
+  assert.deepEqual(R.flags(['--open']), { _: [], open: true });
+  assert.notEqual(cli(repo('p'), 'open', '--tool').status, 0);
+});
+
+test('a main that cannot be read is said, and refuses no claim; a Report: line that is no trailer is said', () => {
+  fresh();
+  const none = repo('kit');
+  const id = R.open({ tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', toolkit: none }).id;
+  R.claim(id, 'sess-z');
+  assert.match(R.readMain(none).unread, /origin\/main/);
+  assert.equal(R.claimNote('sess-z', none), null);
+  assert.match(R.startLines(none, none).join('\n'), /settling not read/);
+  const tk = repo('kit');
+  commit(tk, 'tools/test-x.mjs', `fix\n\nReport: ${id}\n\nmore words after it`);
+  const m = R.readMain(tk);
+  assert.equal(m.commits.length, 0);
+  assert.equal(m.strays.length, 1);
+  assert.match(R.countsLine(R.counts(R.fold(R.events(), m.commits), m.commits, Date.now(), m)), /does not read as a trailer/);
+});
+
+test('a torn last line is skipped, and the next event starts a line of its own', () => {
+  fresh();
+  fs.writeFileSync(R.storePath(), '{"at":1,"kind":"open","id":"torn');
+  const id = R.open({ tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h' }).id;
+  assert.deepEqual([...R.fold(R.events()).keys()], [id]);
 });

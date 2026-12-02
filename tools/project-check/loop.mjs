@@ -51,12 +51,18 @@ function thinNone(t) {
 
 export function where(text, toolkit) {
   const t = String(text || '').trim();
-  if (!t) return 'empty: name the toolkit file the lesson went to, or "none — <why nothing here helps another project>"';
+  if (!t) return 'empty: name the report it filed ("report <id>", bin/report), the toolkit file the lesson went to, or "none — <why nothing here helps another project>"';
   const none = thinNone(t);
   if (none !== undefined) return none;
   // a gap filed with bin/report: the toolkit fixes it, so the lesson's home is that report (§D 8)
   const rep = t.match(/^report\s+(\S+)/i);
-  if (rep) return known(rep[1]) ? null : `"${t}": no report ${rep[1]} in the store (bin/report list)`;
+  if (rep) {
+    const id = rep[1].replace(/[.,;:)\]]+$/, '');
+    const k = known(id);
+    // a machine with no store cannot check it: an id-shaped value passes, said as unchecked
+    if (k === null && /^[0-9a-f]{8}$/.test(id)) { process.stderr.write(`Toolkit: report ${id} — unchecked: no report store on this machine\n`); return null; }
+    return k ? null : `"${t}": no report ${id} in the store (bin/report list)`;
+  }
   const file = t.split(/\s+/)[0].replace(/[#:,;].*$/, '');
   const at = path.resolve(toolkit, file), rel = path.relative(toolkit, at);
   // a file, inside the toolkit, and not git's own: `.`, `..`, `tools` and `.git/HEAD` all exist and name nothing
@@ -98,7 +104,7 @@ export function undeclared(repo, range, exempt = [], toolkit) {
 export function trailerReport(bad, range) {
   if (!bad.length) return null;
   if (!bad[0].sha) return bad[0].why;
-  return `${bad.length} commit(s) in ${range}:\n${bad.map((b) => `  ${b.sha} ${b.subject.slice(0, 60)} — ${b.why}`).join('\n')}\n  add a trailer: "Toolkit: <toolkit file>" or "Toolkit: none — <why>" (git commit --amend, or rebase -x for several)`;
+  return `${bad.length} commit(s) in ${range}:\n${bad.map((b) => `  ${b.sha} ${b.subject.slice(0, 60)} — ${b.why}`).join('\n')}\n  add a trailer: "Toolkit: report <id>" (a gap filed with bin/report), "Toolkit: <toolkit file>" or "Toolkit: none — <why>" (git commit --amend, or rebase -x for several)`;
 }
 
 /* A Knowledge: value: "none — <why>", or knowledge pages, each a file under

@@ -1,6 +1,6 @@
 # Changelog — design-code-parity
 
-- 1.72.0 (2026-12-02): habits.md, *A fix that is not about this project goes to the toolkit*: a toolkit gap is reported with `bin/report open` (`Toolkit: report <id>`) and fixed by the toolkit, never worked around in the project (toolkit-standard 2.57.0 §D 8); T86 amended.
+- 1.72.0 (2026-12-02): habits.md and SKILL.md step 9: a toolkit gap is reported with `bin/report open` (`Toolkit: report <id>`), never worked around (toolkit-standard 2.57.0 §D 8); T86 amended.
 - 1.71.1 (2026-11-23): the story example and the rename trap name the axis `Appearance`, code `appearance` (a `Role` axis becomes `appearance`), as figma-standard 2.33.0 rule 1 and code-standard 1.37.0 rule 9 do; no rule changed.
 - 1.71.0 (2026-11-21): SKILL.md meets skill-standard §A clause I: a lead, numbered workflow steps and gates table stay; parts 1–6, running, comparison mode, pixels, habits and traps move to eleven references/ files; no rule changed.
 - 1.70.3 (2026-11-20): the mapping format and *Fast by default* are cited in `tools/parity/REFERENCE.md`, where the README rewrite moved them; no rule changed.

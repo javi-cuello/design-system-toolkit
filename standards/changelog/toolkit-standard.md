@@ -7,7 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
-- 2.57.0 (2026-12-02): §D 8 becomes "a project reports, the toolkit fixes" (`bin/report`); §D 2, §D 13's Learn row and §D 14: a project never works around a mechanic in its own code or config, it reports it.
+- 2.57.0 (2026-12-02): §D 8 becomes "a project reports, the toolkit fixes" (`bin/report`); §D 2, §D 13's Learn row and §D 14: a project reports a mechanic, never works around it; reports carry no label.
 - 2.56.0 (2026-12-02): §D 14: a ruling decides only what is open to choice; a tool's deterministic behaviour is a probed fact the compare follows, never a ruling.
 - 2.55.0 (2026-12-01): §D 13's review row: the review that opens a worktree's third round (the tree changed since each) is refused, uncounted, until its prompt has a `Root cause:` line; after four rounds of patches on one fix.
 - 2.54.0 (2026-11-27): §D 25: stale side sessions are folded and pruned by `/checkout --prune`, at the user's request.

@@ -80,7 +80,7 @@ Six parts, each with one job. A project that has all six can answer "does the co
 6. **Build each screen**. Mark its frame Ready for dev, snapshot, and propose the map with `tools/parity/propose.mjs` rather than typing it ([running.md](references/running.md)).
 7. **Run the check** with `node tools/parity/run.mjs --repo <dir>`, or the project's `bin/parity`. Scope runs while iterating, and run the whole suite once before the commit ([habits.md](references/habits.md)).
 8. **Read a red report in order**: release gate, coverage, stale waivers, then measured differences ([running.md](references/running.md)). Answer each row with one of the three honest answers ([waivers.md](references/waivers.md)).
-9. **Triage each new ruling** in the commit that writes it: project fact or toolkit lesson ([habits.md](references/habits.md)). `--accept` refuses until `--triaged` names where it went.
+9. **Triage each new ruling** in the commit that writes it ([habits.md](references/habits.md)). It is a project fact, or a toolkit gap for `bin/report open`. `--accept` refuses until `--triaged` names where it went.
 10. **Accept the measurement baseline from a full run only** (gate 12, [traps.md](references/traps.md)).
 11. **Look before calling it done**. Take the pictures with `--shots`, read them against the frames, and open the product at a real window size ([habits.md](references/habits.md), [pixels.md](references/pixels.md), gate 23).
 

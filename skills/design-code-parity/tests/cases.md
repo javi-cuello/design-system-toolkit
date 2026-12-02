@@ -1,6 +1,6 @@
 # Eval cases — design-code-parity (v1.72.0)
 
-**Walked: 2026-12-02 against v1.72.0** — T86's §D 8 assertion amended and re-read against habits.md (a toolkit gap reported with `bin/report open`, `Toolkit: report <id>`); `node tools/parity/test-lessons.mjs` green, and `--triaged "report <id>"` is accepted by loop.mjs `where` (tools/claude-hooks/test-reports.mjs, "a project commit may name a report"). No other case reads the section.
+**Walked: 2026-12-02 against v1.72.0** — T86's §D 8 assertion amended and re-read against habits.md and SKILL.md step 9 (a toolkit gap reported with `bin/report open`, `Toolkit: report <id>`); `node tools/parity/test-lessons.mjs` green, and `--triaged "report <id>"` is accepted by loop.mjs `where` (tools/claude-hooks/test-reports.mjs, "a project commit may name a report"). No other case reads the section.
 
 **Walked: 2026-11-21 against v1.71.0** — SKILL.md split into references/ for skill-standard §A clause I; no rule changed. The 26 `node tools/parity/test-*.mjs` suites green. Every Traced pointer moved to its new home (§1–§4 loop-parts.md, §5 measurement.md and adapter.md, §6 waivers.md and gates.md / gates-16-31.md, Running it running.md, Comparison mode comparison-mode.md, Traps traps.md, *The loop to work in* habits.md); a literals case pointed at gate 4 now names gate 5. Every code span of the old text was checked present in the references, bar a few illustrative names.
 

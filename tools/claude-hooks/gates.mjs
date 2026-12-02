@@ -28,9 +28,9 @@ import { createHash } from 'node:crypto';
 import { written } from './stop-items.mjs';
 import { realPath, expandHome } from '../shared/real-path.mjs';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { rulesOf, citations } from '../toolkit-check/rules.mjs';
 import { holder, describe, sessionName } from '../shared/lock.mjs';
-import { claimNote } from './reports.mjs';
 // the toolkit as a message names it: this checkout, ~ for the home folder
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHOWN = HERE.startsWith(os.homedir() + path.sep) ? '~' + HERE.slice(os.homedir().length) : HERE;
@@ -1122,5 +1122,7 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
   carry(session, st);
   save(session, st);
   // a report this session claimed and neither settled nor released (reports.mjs, §D 8): once a turn
-  return stopHookActive ? null : claimNote(session, HERE);
+  // loaded here, inside a try: a broken reports.mjs costs this note, never the gates (require of an ES module, Node 22.12+)
+  if (stopHookActive) return null;
+  try { return createRequire(import.meta.url)('./reports.mjs').claimNote(session, HERE); } catch { return null; }
 }

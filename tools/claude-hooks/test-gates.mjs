@@ -1124,3 +1124,18 @@ test('plans and gate state live where a reboot leaves them; an older gate\'s fil
   assert.equal(fs.readFileSync(path.join(to, 'toolkit-plan-b.md'), 'utf8'), 'newer');
   assert.deepEqual(fs.readdirSync(to).sort(), ['toolkit-gates-a.json', 'toolkit-gates-carry.json', 'toolkit-pending-a', 'toolkit-plan-a.md', 'toolkit-plan-b.md', 'toolkit-plan-d.md', 'toolkit-plan-e-' + fs.readdirSync(to).find((n) => n.startsWith('toolkit-plan-e-')).slice(15)].sort(), 'an open plan and the carry are never swept');
 });
+
+test('claim gate: a report this session holds refuses the stop, unless the stop follows a block', () => {
+  const s = session([]);
+  try {
+    const store = path.join(process.env.TOOLKIT_STATE_DIR, 'reports.jsonl');
+    fs.writeFileSync(store, [
+      { at: Date.now(), kind: 'open', id: 'ca11ab1e', tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' },
+      { at: Date.now(), kind: 'claim', id: 'ca11ab1e', session: s.id },
+    ].map((e) => JSON.stringify(e)).join('\n') + '\n');
+    assert.match(stopGate(s.id, s.file, REPOS, DONE, TOOLKIT, false) || '', /ca11ab1e/);
+    assert.equal(stopGate(s.id, s.file, REPOS, DONE, TOOLKIT, true), null);
+    assert.equal(stopGate(`${s.id}-other`, s.file, REPOS, DONE, TOOLKIT, false), null, "another session's claim is not this one's");
+    fs.rmSync(store, { force: true });
+  } finally { s.clean(); }
+});

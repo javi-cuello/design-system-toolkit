@@ -34,7 +34,7 @@ import { rulesOf } from './rules.mjs';
 import { areas } from '../claude-hooks/standards-read.mjs';
 import { sweep, reapChromes, chromeItems } from './leftovers.mjs';
 import { sessions, sessionDir } from '../memory-check/sessions.mjs';
-import { events as reportEvents, fold as foldReports, settling, counts as reportCounts, countsLine } from '../claude-hooks/reports.mjs';
+import { events as reportEvents, fold as foldReports, readMain, counts as reportCounts, countsLine } from '../claude-hooks/reports.mjs';
 
 /* Headless Chromes: the reap is said, on stderr in brief mode (the Stop hook reads stdout as open items, and a reap
    is done, not open); one a living parent has held over a day is an item. */
@@ -348,7 +348,7 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
     if (so.unread) say(`  (sessions not read: ${so.unread})`);
     if (name === 'toolkit') for (const l of cadence(repo)) flag(l);
     // the report loop's own measure (§D 8): counted, never a gate
-    if (name === 'toolkit') { try { const c = settling(repo); say(`  ${countsLine(reportCounts(foldReports(reportEvents(), c), c))}`); } catch (e) { say(`  (reports not read: ${e.message})`); } }
+    if (name === 'toolkit') { try { const m = readMain(repo); say(`  ${countsLine(reportCounts(foldReports(reportEvents(), m.commits), m.commits, Date.now(), m))}`); } catch (e) { say(`  (reports not read: ${e.message})`); } }
     // headless Chromes the toolkit left go here too; one a live run has held over 24 hours is said, never silent
     if (name === 'toolkit') {
       const c = chromeOutput({ brief: BRIEF });
