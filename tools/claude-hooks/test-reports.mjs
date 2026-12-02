@@ -421,3 +421,53 @@ test('the close-cycle walk follows a duplicate named by an old id', () => {
   ].map((e) => JSON.stringify(e)).join('\n') + '\n');
   assert.throws(() => R.close('bbbb0001', 'same', 'cccc0001'), /cycle/);
 });
+
+test('a place in other case is the file as the disk spells it, on macOS: its tool and route are the canonical ones', { skip: process.platform !== 'darwin' }, () => {
+  const TK = path.resolve(HERE, '../..');
+  const w = R.whereOf('Tools/Parity/Run.mjs:3', TK);
+  assert.equal(w, 'tools/parity/run.mjs:3');
+  assert.equal(R.toolFromWhere(w), 'tools/parity');
+  assert.equal(R.route({ tool: R.toolFromWhere(w), where: w }), 'round-trip');
+  assert.equal(R.toolOf('PARITY', TK), 'tools/parity');
+});
+
+test('an old report whose file is gone keeps the tool it named, as a folder where one has that name', () => {
+  fresh();
+  const old = (id, tool, where) => ({ at: 1, kind: 'open', id, tool, where, repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' });
+  fs.writeFileSync(R.storePath(), [old('abcd0011', 'parity', 'tools/gone/away.mjs:4'), old('abcd0012', 'free words', 'tools/gone/away.mjs'), old('abcd0013', 'from-code', 'tools/parity/run.mjs:9')].map((e) => JSON.stringify(e)).join('\n') + '\n');
+  const all = R.fold(R.events());
+  assert.equal(all.get('abcd0011').tool, 'tools/parity', 'a tool name is its folder');
+  assert.equal(all.get('abcd0012').tool, 'free words', 'else the words it was given');
+  assert.equal(all.get('abcd0013').tool, 'tools/parity', 'a file still there decides');
+});
+
+test('a --tool on a root file is told to leave it out; an exact top folder a tool folder also names is refused with both', () => {
+  fresh();
+  const tk = fs.mkdtempSync(path.join(TMP, 'top-'));
+  for (const d of ['bin', 'tools/bin', 'tools/parity']) fs.mkdirSync(path.join(tk, d), { recursive: true });
+  fs.writeFileSync(path.join(tk, 'README.md'), '');
+  assert.throws(() => R.open({ tool: 'parity', where: 'README.md', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', toolkit: tk }), /in no tool's folder .* leave --tool out/);
+  assert.throws(() => R.toolOf('bin', tk), /more than one tool: bin, tools\/bin/);
+  assert.equal(R.toolOf('tools/bin', tk), 'tools/bin');
+});
+
+test('a held claim is left by the stop for a day, listed as held, then refused again', () => {
+  fresh();
+  const tk = repo('kit-h'); commit(tk, 'x.txt', 'main');
+  const id = O({ tool: 't', where: 'held.mjs', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
+  R.claim(id, 'sess-h', 1000);
+  assert.throws(() => R.hold(id, 'sess-o', 'waits'), /only its claimer/);
+  assert.throws(() => R.hold(id, 'sess-h', ' '), /--why/);
+  assert.match(R.claimNote('sess-h', tk, 2000), new RegExp(id));
+  R.hold(id, 'sess-h', 'waits on a project run', 2000);
+  assert.equal(R.claimNote('sess-h', tk, 2000 + 23 * 3600e3), null);
+  const all = R.fold(R.events(), [], { now: 3000, activeAt: () => 0 });
+  assert.match(R.lines([all.get(id)], 3000)[0], /held: waits on a project run/);
+  assert.match(R.claimNote('sess-h', tk, 2000 + 25 * 3600e3), new RegExp(id), 'past a day it is owed again');
+  assert.equal(R.fold(R.events(), [], { now: 2000 + 25 * 3600e3 }).get(id).held, null);
+  // a new claim starts without the hold
+  R.release(id, 'sess-h'); R.claim(id, 'sess-h', 4000);
+  assert.match(R.claimNote('sess-h', tk, 5000), new RegExp(id));
+  const p = repo('proj-h');
+  assert.equal(cli(p, 'hold', id, '--why', 'waits').status, 1, 'the CLI holds only for the claimer');
+});

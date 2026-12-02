@@ -51,10 +51,11 @@ bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected 
 |---|---|---|
 | Report the gap | the project | `bin/report open …` |
 | Take it up | the toolkit session it is routed to | `bin/report claim <id>` |
+| Wait on another session | that session | `bin/report hold <id> --why "…"` |
 | Fix it with a test | that session | a `Report: <id>` trailer, landed |
 | Rerun the repro | the project | `bin/report confirm <id>` |
 
-The tool is read from the file. A report on a file that already has one asks which it is: `--same <id>` joins it, `--new` opens another. The session start lists what waits on each side, and `bin/closing` counts it. The header of [`reports.mjs`](reports.mjs) has the rest.
+The tool is read from the file. A held claim is left alone by the Stop hook for a day. A report on a file that already has one asks which it is: `--same <id>` joins it, `--new` opens another. The session start lists what waits on each side, and `bin/closing` counts it. The header of [`reports.mjs`](reports.mjs) has the rest.
 
 ## Switches
 

@@ -11,6 +11,8 @@
  *                                                 it, or reopen it once settled) or --new. The reporter's folder becomes
  *                                                 <project>; its label is kept out by the push's name check (§D 6)
  *   bin/report claim <id> | release <id>          the session working on it (CLAUDE_CODE_SESSION_ID); only it releases
+ *   bin/report hold <id> --why "…"                its claimer, while the fix waits on something outside it: the Stop
+ *                                                 hook leaves the claim alone for a day, and lists it as held
  *   bin/report triage <id> fact|mechanic|ruling|gap [--note "…"]   a ruling goes back to its reporters' projects
  *   bin/report confirm <id>                       in a reporting project, once settled, after its repro was rerun against the fix
  *   bin/report close <id> --why "…" [--same <id>]  a report that was wrong, or a duplicate of another (--same; no cycle)
@@ -105,10 +107,14 @@ export const toolFromWhere = (where) => {
    hold no tool of their own. A bare name is the tool folder that has it (parity → tools/parity). */
 const TOP = ['bin', 'standards', 'knowledge', 'research'];
 export const toolsOf = (toolkit = TOOLKIT) => [...['tools', 'plugins', 'skills'].flatMap((d) => { try { return fs.readdirSync(path.join(toolkit, d), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `${d}/${e.name}`); } catch { return []; } }), ...TOP.filter((d) => fs.existsSync(path.join(toolkit, d)))];
+// (without case on macOS; a name two folders share, a top folder's included, is refused with both)
 export function toolOf(tool, toolkit = TOOLKIT) {
-  const t = clean(tool, toolkit).replace(/\/+$/, ''), all = toolsOf(toolkit);
-  if (all.includes(t)) return t;
-  const named = all.filter((x) => x.split('/').pop() === t).sort();
+  const low = (x) => (ci ? x.toLowerCase() : x);
+  const t = low(clean(tool, toolkit).replace(/\/+$/, '')), all = toolsOf(toolkit);
+  const exact = all.find((x) => low(x) === t);
+  const named = all.filter((x) => x !== exact && low(x.split('/').pop()) === t).sort();
+  if (exact && !exact.includes('/') && named.length) throw new Error(`--tool ${tool} names more than one tool: ${[exact, ...named].join(', ')}; give the folder`);
+  if (exact) return exact;
   if (named.length > 1) throw new Error(`--tool ${tool} names more than one tool: ${named.join(', ')}; give the folder`);
   if (!named.length) throw new Error(`--tool ${tool} is not a toolkit tool; one of: ${all.join(', ')}`);
   return named[0];
@@ -118,7 +124,9 @@ export function whereOf(where, toolkit = TOOLKIT) {
   const w = clean(where, toolkit), file = w.split(/[:#\s]/)[0];
   const isFile = (() => { try { return fs.statSync(path.join(toolkit, file)).isFile(); } catch { return false; } })();
   if (!file || file.startsWith('..') || path.isAbsolute(file) || !isFile) throw new Error(`--where ${where}: ${file || 'nothing'} is not a file in the toolkit; name the toolkit file (file:line, or file and row) that is wrong`);
-  return w;
+  // the file as the disk spells it (macOS finds Tools/Parity/run.mjs too), so its tool, key and route are one
+  const disk = (() => { try { return path.relative(fs.realpathSync.native(toolkit), fs.realpathSync.native(path.join(toolkit, file))); } catch { return file; } })();
+  return (disk.startsWith('..') ? file : disk) + w.slice(file.length);
 }
 const under = (s, folder) => s === folder || s.startsWith(folder + '/');
 export function route({ tool, where }) {
@@ -166,7 +174,13 @@ export const settling = (toolkit = TOOLKIT, ref = 'origin/main') => readMain(too
 const gatesActive = (session) => { try { return fs.statSync(path.join(stateDir(), `toolkit-gates-${session}.json`)).mtimeMs; } catch { return 0; } };
 
 const resolve = (all, id) => { for (let i = 0; i < 20 && all.aliases?.has(id); i++) id = all.aliases.get(id); return id; };
-export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActive } = {}) {
+/* A report from before tools were read from the place: its tool read the same way where its file is still in the
+   toolkit, so its key meets new ones; else the tool it named, as a tool folder where one has that name. */
+const oldTool = (e, toolkit) => {
+  try { return toolFromWhere(whereOf(e.where, toolkit)); } catch { /* the file moved or went: its named tool */ }
+  try { return toolOf(e.tool, toolkit); } catch { return e.tool; }
+};
+export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActive, toolkit = TOOLKIT } = {}) {
   const all = new Map();
   // an id a report had before a migrate still finds it (a Report: trailer, a claim, --same): never lost
   all.aliases = new Map();
@@ -175,8 +189,7 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
       // an open under an old id joins the report it now names
       const id = resolve(all, e.id);
       let r = all.get(id);
-      // a report from before tools were read from the place gets its tool the same way, so its key meets new ones
-      if (!r) all.set(id, r = { v2: e.v === 2, id, tool: e.v === 2 ? e.tool : toolFromWhere(e.where), where: e.where, repro: e.repro, expected: e.expected, actual: e.actual, fix: e.fix, opened: e.at, head: e.head, reporters: [], confirmed: [], claim: null, triage: null, settledBy: null, closed: null, dupOf: null, reopened: 0, before: null, session: route(e) });
+      if (!r) all.set(id, r = { v2: e.v === 2, id, tool: e.v === 2 ? e.tool : oldTool(e, toolkit), where: e.where, repro: e.repro, expected: e.expected, actual: e.actual, fix: e.fix, opened: e.at, head: e.head, reporters: [], confirmed: [], claim: null, triage: null, settledBy: null, closed: null, dupOf: null, reopened: 0, before: null, session: route(e) });
       if (e.project && !r.reporters.includes(e.project)) r.reporters.push(e.project);
       continue;
     }
@@ -185,6 +198,8 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
     const r = all.get(resolve(all, e.id));
     if (!r) continue;
     if (e.kind === 'claim') r.claim = { session: e.session, at: e.at };
+    // a claim whose fix waits on something outside the session (another session's work, a project's run)
+    else if (e.kind === 'hold') { if (r.claim?.session === e.session) r.claim.held = { why: e.why, at: e.at }; }
     else if (e.kind === 'release') r.claim = null;
     else if (e.kind === 'triage') r.triage = { class: e.class, note: e.note || '' };
     else if (e.kind === 'confirm' && !r.confirmed.includes(e.project)) r.confirmed.push(e.project);
@@ -199,6 +214,8 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
     r.status = r.closed ? 'closed' : r.settledBy ? 'settled' : r.triage?.class === 'ruling' ? 'routed' : 'open';
     r.done = r.status === 'closed' || (r.status !== 'open' && r.reporters.every((p) => r.confirmed.includes(p)));
     r.claimedBy = r.claim && Math.max(r.claim.at, activeAt(r.claim.session)) > now - HOUR ? r.claim.session : null;
+    // a hold lasts a day: past it, the claim is the session's to settle or release again
+    r.held = r.claim?.held && now - r.claim.held.at < DAY ? r.claim.held.why : null;
     r.stale = r.status === 'open' && now - r.opened > STALE;
   }
   return all;
@@ -232,7 +249,7 @@ export function open(raw, { project, head, dir, at = Date.now(), same, isNew, to
   const f = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v === undefined || !SCRUBBED.includes(k) ? v : unlabel(v, dir)]));
   f.where = whereOf(raw.where, toolkit); f.tool = toolFromWhere(f.where);
   // a tool named must be the one the place is in: the place decides
-  if (String(raw.tool || '').trim() && toolOf(raw.tool, toolkit) !== f.tool) throw new Error(`--tool ${raw.tool} is not the tool ${f.where} is in (${f.tool}): leave --tool out, or name that one`);
+  if (String(raw.tool || '').trim() && toolOf(raw.tool, toolkit) !== f.tool) throw new Error(f.tool === '(root)' ? `--tool ${raw.tool}: ${f.where} is in no tool's folder (a root file, a README): leave --tool out` : `--tool ${raw.tool} is not the tool ${f.where} is in (${f.tool}): leave --tool out, or name that one`);
   main ??= readMain(toolkit);
   const all = stored(main.commits);
   const entry = (id) => append({ at, kind: 'open', v: 2, id, tool: all.get(id)?.tool ?? f.tool, where: all.get(id)?.where ?? f.where, repro: f.repro, expected: f.expected, actual: f.actual, ...(f.fix ? { fix: f.fix } : {}), project, head });
@@ -259,6 +276,13 @@ export const release = (id, session, at) => {
   const r = need(stored(), id);
   if (r.claim?.session !== session) throw new Error(`${id} is ${r.claim ? `claimed by ${r.claim.session.slice(0, 8)}` : 'not claimed'}: only its claimer releases it`);
   return act('release', () => ({ session, ...(at !== undefined ? { at } : {}) }))(id);
+};
+// the claimer says its fix waits on something outside it; the Stop hook leaves the claim alone for a day
+export const hold = (id, session, why, at) => {
+  if (!String(why || '').trim()) throw new Error('hold takes --why: what the fix waits on');
+  const r = need(stored(), id);
+  if (r.claim?.session !== session) throw new Error(`${id} is ${r.claim ? `claimed by ${r.claim.session.slice(0, 8)}` : 'not claimed'}: only its claimer holds it`);
+  return act('hold', () => ({ session, why, ...(at !== undefined ? { at } : {}) }))(id);
 };
 export const triage = (id, cls, note) => { if (!CLASSES.includes(cls)) throw new Error(`triage takes one of ${CLASSES.join('|')}`); return act('triage', () => ({ class: cls, ...(note ? { note } : {}) }))(id); };
 // a project confirms only what it reported, once the toolkit settled it or ruled it back to the project
@@ -305,7 +329,7 @@ export const ranked = (all) => [...all.values()].filter((r) => r.status === 'ope
 export const forProject = (all, label) => [...all.values()].filter((r) => (r.status === 'settled' || r.status === 'routed') && r.reporters.includes(label) && !r.confirmed.includes(label));
 
 const age = (ms) => (ms >= DAY ? `${Math.floor(ms / DAY)}d` : `${Math.max(0, Math.floor(ms / HOUR))}h`);
-export const lines = (list, now = Date.now()) => list.map((r) => `${r.id} · ${r.tool} · ${r.where} · ${r.reporters.length} reporter${r.reporters.length === 1 ? '' : 's'} · ${age(now - r.opened)}${r.stale ? ' (stale: open past 14 days)' : ''}${r.claimedBy ? ` · claimed by ${r.claimedBy.slice(0, 8)}` : ''}`);
+export const lines = (list, now = Date.now()) => list.map((r) => `${r.id} · ${r.tool} · ${r.where} · ${r.reporters.length} reporter${r.reporters.length === 1 ? '' : 's'} · ${age(now - r.opened)}${r.stale ? ' (stale: open past 14 days)' : ''}${r.claimedBy ? ` · claimed by ${r.claimedBy.slice(0, 8)}` : ''}${r.held ? ` · held: ${r.held}` : ''}`);
 // a project reads its own report with its label put back
 const withLabel = (text, label) => (label ? text.replace(/<project>/g, label) : text);
 const projectLine = (r, label) => withLabel(`${r.id} · ${r.tool} · ${r.where} · ${r.status === 'settled' ? `settled by ${r.settledBy}: rerun \`${r.repro}\`, then bin/report confirm ${r.id}` : `a ruling for this project${r.triage.note ? ` (${r.triage.note})` : ''}, shown by \`${r.repro}\`: record it in the context document, then bin/report confirm ${r.id}`}`, label);
@@ -327,16 +351,17 @@ export function counts(all, commits = [], now = Date.now(), main = {}) {
 export const countsLine = (c) => `reports (bin/report): ${c.open} open${c.oldest ? ` (oldest ${c.oldest}, ${c.stale} stale)` : ''}, ${c.settled} settled awaiting their projects' confirm, ${c.multi} of ${c.settling} settling commit(s) settled more than one${c.unread ? `; settling unread (${c.unread})` : ''}${c.strays?.length ? `; ${c.strays.length} commit(s) with a Report: line git does not read as a trailer: ${c.strays.join(', ')}` : ''}`;
 
 /* The Stop hook's one refusal here: a report this session claimed, neither settled nor released. */
-export function claimNote(session, toolkit = TOOLKIT) {
+export function claimNote(session, toolkit = TOOLKIT, now = Date.now()) {
   if (!session) return null;
   const evs = events();
   if (!evs.some((e) => e.kind === 'claim' && e.session === session)) return null;
   // a main that cannot be read cannot say the claim was not settled: no refusal on that basis
   const main = readMain(toolkit);
   if (main.unread) return null;
-  const held = [...fold(evs, main.commits).values()].filter((r) => r.claim?.session === session && r.status === 'open');
-  if (!held.length) return null;
-  return `This session claimed report(s) ${held.map((r) => r.id).join(', ')} (toolkit-standard §D 8): land the fix with a test and a "Report: <id>" trailer, or hand it back with bin/report release <id>.`;
+  // a claim held (bin/report hold) within the day waits on something else: not this turn's to finish
+  const owed = [...fold(evs, main.commits, { now, toolkit }).values()].filter((r) => r.claim?.session === session && r.status === 'open' && !r.held);
+  if (!owed.length) return null;
+  return `This session claimed report(s) ${owed.map((r) => r.id).join(', ')} (toolkit-standard §D 8): land the fix with a test and a "Report: <id>" trailer, hand it back with bin/report release <id>, or, while it waits on something outside this session, bin/report hold <id> --why "…" (a day at a time).`;
 }
 
 /* The session start: in the toolkit, the open reports, this session's first; in a project, what waits on it. */
@@ -378,7 +403,7 @@ export function flags(args) {
 
 // before a reopen or a confirm: the toolkit's main as it is now, or a word that it may be stale
 // TOOLKIT_REPORTS_FETCH=off: the tests', which must not reach the network
-const fetchMain = () => { if (process.env.TOOLKIT_REPORTS_FETCH === 'off') return; const r = spawnSync('git', ['-C', TOOLKIT, 'fetch', '-q', 'origin', 'main'], { stdio: 'ignore', timeout: 10000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }); if (r.status !== 0) console.error(`bin/report: origin could not be fetched (${r.error ? r.error.code || r.error.message : `exit ${r.status}`}): the toolkit's main may be stale`); };
+const fetchMain = () => { if (process.env.TOOLKIT_REPORTS_FETCH === 'off') return; const r = spawnSync('git', ['-C', TOOLKIT, 'fetch', '-q', 'origin', 'main'], { stdio: 'ignore', timeout: 10000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' } }); if (r.status !== 0) console.error(`bin/report: origin could not be fetched (${r.error ? r.error.code || r.error.message : `exit ${r.status}`}): the toolkit's main may be stale`); };
 
 if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const [cmd, ...rest] = process.argv.slice(2);
@@ -401,6 +426,9 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
         process.exit(3);
       }
       console.log(`${r.id} ${r.reopened ? 'reopened: seen again after it was settled or closed' : r.opened ? 'opened' : r.joined ? 'joined: this project added as a reporter' : 'already reported by this project'}, routed to ${r.session}`);
+    } else if (cmd === 'hold') {
+      if (!session) throw new Error('hold needs CLAUDE_CODE_SESSION_ID: run it from a Claude Code session');
+      hold(id, session, o.why); console.log(`${id} held: ${o.why} (the Stop hook leaves it for a day)`);
     } else if (cmd === 'claim' || cmd === 'release') {
       if (!session) throw new Error(`${cmd} needs CLAUDE_CODE_SESSION_ID: run it from a Claude Code session`);
       (cmd === 'claim' ? claim : release)(id, session);
@@ -417,6 +445,6 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
         const list = o.open ? ranked(all) : [...all.values()].filter((r) => !r.done);
         for (const [l, r] of lines(list).map((l, i) => [l, list[i]])) console.log(`${l} · ${r.status} · ${r.session}`);
       }
-    } else { console.error('usage: bin/report open|claim|release|triage|confirm|close|list|migrate (tools/claude-hooks/reports.mjs, the header)'); process.exit(2); }
+    } else { console.error('usage: bin/report open|claim|release|hold|triage|confirm|close|list|migrate (tools/claude-hooks/reports.mjs, the header)'); process.exit(2); }
   } catch (e) { console.error(`bin/report: ${e.message}`); process.exit(1); }
 }
