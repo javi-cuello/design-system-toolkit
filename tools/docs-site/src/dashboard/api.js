@@ -196,15 +196,16 @@ export async function askClaude(input, opts) {
   const prompt = typeof input === "string" ? input : JSON.stringify(input);
   // `use: "judge"` asks the service for the audit skill's judge settings.
   const r = await api.claude(prompt, null, (opts && opts.max_tokens) || 2000, opts && opts.use);
-  if (!r.ok) throw Object.assign(new Error(r.error || "claude failed"), { code: r.error });
   // `opts.spend` is a running total the caller owns: a run passes one and
   // records it, so its cost is its own and not whatever else the page asked.
+  // Counted before a failure is thrown: a refused or filtered answer is billed too.
   const t = opts && opts.spend, sp = r.spend;
   if (t && sp) {
     t.model = sp.model; t.calls = (t.calls || 0) + 1;
     t.input = (t.input || 0) + sp.input; t.output = (t.output || 0) + sp.output;
     t.usd = sp.usd == null || t.usd === null ? null : (t.usd || 0) + sp.usd;
   }
+  if (!r.ok) throw Object.assign(new Error(r.error || "claude failed"), { code: r.error });
   return { text: r.text, truncated: !!r.truncated };
 }
 // THROWS rather than returning null. Swallowing a parse failure here is the

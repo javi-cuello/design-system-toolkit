@@ -12,7 +12,7 @@ audit   sk-ant-  link ~/.figma-dashboard-key audit-service
 # A keys.conf made before these lines lacks them:
 # add both there, then bin/set-key audit-openai.
 audit-openai sk- link ~/.figma-dashboard-openai-key audit-service
-test sk- k=$(cat); case "$k" in sk-ant-*) echo "that is an Anthropic key: bin/set-key audit takes it" >&2; exit 1;; esac; printf 'Authorization: Bearer %s\n' "$k" | curl -s -m 20 -o /dev/null -w '%{http_code}' -H @- https://api.openai.com/v1/models | grep -qx 200
+test sk- k=$(cat); case "$k" in sk-ant-*) exit 1;; esac; printf 'Authorization: Bearer %s\n' "$k" | curl -s -m 20 -o /dev/null -w '%{http_code}' -H @- https://api.openai.com/v1/models | grep -qx 200
 # The agent's own Figma account, for the replies it posts on prototype feedback (figma-prototype), so they are
 # not the maintainer's (a free viewer account, its token with file_comments:read and :write and current_user:read):
 # optional, and without it they post with the figma key. A keys.conf made before this line

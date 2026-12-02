@@ -198,7 +198,7 @@ ok('as a script it gives one verdict', /^dashboards: /.test(out) && (code === 0 
     fs.mkdirSync(path.join(dir, 'audit'));
     // started as the README starts it, by a path relative to the toolkit's folder
     const srv = spawn(process.execPath, ['tools/figma-audit/server.mjs', '--data', path.join(dir, 'audit'), '--port', String(port), '--key-file', path.join(dir, 'no-key'), '--openai-key-file', path.join(dir, 'no-key')],
-      { cwd: fileURLToPath(new URL('../..', import.meta.url)), stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ANTHROPIC_API_KEY: '', OPENAI_API_KEY: '', TOOLKIT_PROJECTS_ROOT: path.join(dir, 'none') } }); // projects-path: none
+      { cwd: fileURLToPath(new URL('../..', import.meta.url)), stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ANTHROPIC_API_KEY: '', OPENAI_API_KEY: '', FIGMA_AUDIT_TEST_PORT: '1', TOOLKIT_PROJECTS_ROOT: path.join(dir, 'none') } }); // projects-path: none
     try {
       let log = '';
       srv.stdout.on('data', (d) => { log += d; }); srv.stderr.on('data', (d) => { log += d; });

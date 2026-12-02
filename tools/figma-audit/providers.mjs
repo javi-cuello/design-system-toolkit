@@ -35,6 +35,7 @@ export const PROVIDERS = {
       stop: out.stop_reason || "",
       // a refusal is no answer: said, never shown as empty text
       failed: out.stop_reason === "refusal",
+      refused: out.stop_reason === "refusal",
       model: out.model,
       input: (out.usage || {}).input_tokens || 0,
       output: (out.usage || {}).output_tokens || 0,
@@ -64,10 +65,12 @@ export const PROVIDERS = {
     }),
     read: (out) => ({
       text: (out.output || []).flatMap((o) => o.content || []).filter((c) => c.type === "output_text").map((c) => c.text).join(""),
+      refused: (out.output || []).flatMap((o) => o.content || []).some((c) => c.type === "refusal"),
       truncated: out.status === "incomplete" && (out.incomplete_details || {}).reason === "max_output_tokens",
       stop: out.status === "incomplete" ? (out.incomplete_details || {}).reason || "incomplete" : out.status || "",
       // failed, cancelled, or cut off by a filter: an answer that is not one, said rather than shown as empty text
-      failed: out.status !== "completed" && !(out.status === "incomplete" && (out.incomplete_details || {}).reason === "max_output_tokens"),
+      failed: (out.status !== "completed" && !(out.status === "incomplete" && (out.incomplete_details || {}).reason === "max_output_tokens"))
+        || (out.output || []).flatMap((o) => o.content || []).some((c) => c.type === "refusal"),
       model: out.model,
       input: (out.usage || {}).input_tokens || 0,
       output: (out.usage || {}).output_tokens || 0,

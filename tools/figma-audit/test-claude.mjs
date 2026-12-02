@@ -32,14 +32,15 @@ await new Promise((r) => api.listen(0, "127.0.0.1", r));
 
 let server = null, log = "", PORT = 0;
 process.on("exit", () => { if (server) server.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
-// the service with one provider's key: Anthropic's from --key-file, OpenAI's from its file under a stand-in HOME
+// the service with one provider's key, from --key-file or --openai-key-file: under the test seam it reads nothing else
 async function start(args, env) {
   log = "";
   const up = await onFreePort([await freePort()], async (port) => {
     const s = server = spawn("node", [path.join(HERE, "server.mjs"), "--data", path.join(dir, "audit"), "--port", String(port), ...args],
       { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "", FIGMA_AUDIT_TEST_PORT: "1", FIGMA_AUDIT_TEST_API: `http://127.0.0.1:${api.address().port}`, TOOLKIT_PROJECTS_ROOT: path.join(dir, "projects"), ...env } });
     s.stdout.on("data", (c) => { log += c; }); s.stderr.on("data", (c) => { log += c; });
-    for (let i = 0; i < 80 && !log.includes("figma audit") && s.exitCode === null; i++) await sleep(100);
+    // the startup's last line, ai, so the lines a case reads have all been written
+    for (let i = 0; i < 80 && !/^ai +/m.test(log) && s.exitCode === null; i++) await sleep(100);
     if (!log.includes("figma audit")) { s.kill(); throw new Error(`the service never started:\n${log}`); }
   });
   if (!up) throw new Error("the port the system picked was taken before the service bound it: run again");
@@ -47,7 +48,7 @@ async function start(args, env) {
 }
 // stderr and stdout are two pipes, so a line on one can land after the start line on the other: wait for it
 const seen = async (re) => { for (let i = 0; i < 30 && !re.test(log); i++) await sleep(100); return re.test(log); };
-await start(["--key-file", path.join(dir, "key"), "--openai-key-file", path.join(dir, "none")], { HOME: path.join(dir, "home") });
+await start(["--key-file", path.join(dir, "key"), "--openai-key-file", path.join(dir, "none")], {});
 const post = (body) => new Promise((resolve, reject) => {
   const req = http.request({ host: "127.0.0.1", port: PORT, method: "POST", path: "/claude", headers: { host: `localhost:${PORT}`, origin: `http://localhost:${PORT}`, "content-type": "application/json" } }, (res) => {
     let t = ""; res.on("data", (c) => { t += c; }); res.on("end", () => resolve(JSON.parse(t)));
@@ -74,7 +75,7 @@ answer = { ...answer, stop_reason: "end_turn", model: "claude-unknown-9" };
 ok("a model missing from the price table is priced at the default's, as before", (await post({ prompt: "x" })).spend.usd === (10 * 2 + 2 * 10) / 1e6);
 answer = { ...answer, model: "claude-sonnet-5", content: [], stop_reason: "refusal" };
 const refused = await post({ prompt: "x" });
-ok("a refusal is an error, not empty text", refused.ok === false && /refusal/.test(refused.error), JSON.stringify(refused));
+ok("a refusal is the refused code, not empty text", refused.ok === false && refused.error === "refused" && refused.spend.input === 10, JSON.stringify(refused));
 status = 401; answer = { error: { message: "invalid x-api-key" } };
 ok("a rejected key is bad_api_key", (await post({ prompt: "x" })).error === "bad_api_key");
 status = 429; answer = { error: { type: "rate_limit_error" } };
@@ -101,7 +102,10 @@ await post({ prompt: "judge", use: "judge" });
 ok("the judge's OpenAI model and effort come from judge.json's openai block", sent.at(-1).body.model === "gpt-6.2-sol" && sent.at(-1).body.reasoning.effort === "low", JSON.stringify(sent.at(-1).body));
 answer = { ...answer, status: "incomplete", incomplete_details: { reason: "max_output_tokens" } };
 ok("an answer stopped at max_output_tokens is said to be truncated", (await post({ prompt: "x" })).truncated === true);
-answer = { ...answer, status: "incomplete", incomplete_details: { reason: "content_filter" } };
+answer = { ...answer, status: "completed", output: [{ type: "message", content: [{ type: "refusal", refusal: "no" }] }], usage: { input_tokens: 1000000, output_tokens: 0 } };
+const oref = await post({ prompt: "x" });
+ok("an OpenAI refusal is the refused code, its spend still returned", oref.ok === false && oref.error === "refused" && oref.spend.usd === 2, JSON.stringify(oref));
+answer = { ...answer, output: [], status: "incomplete", incomplete_details: { reason: "content_filter" } };
 const filtered = await post({ prompt: "x" });
 ok("an answer stopped by a filter is an error, not empty text", filtered.ok === false && /content_filter/.test(filtered.error), JSON.stringify(filtered));
 status = 429; answer = { error: { type: "insufficient_quota", code: "credit_balance_exhausted", message: "You exceeded your current quota." } };
@@ -122,7 +126,7 @@ ok("an Anthropic key given as OpenAI's is ignored, said, and the AI off", await 
 server.kill();
 
 // a key that does not look like one is no key: the page takes its no-AI branch
-await start(["--key-file", path.join(dir, "bad")], { HOME: path.join(dir, "home") });
+await start(["--key-file", path.join(dir, "bad")], {});
 ok("a short Anthropic key is ignored, said, and the AI disabled", await seen(/ignoring the Claude API key/) && /ai +disabled/.test(log) && (await post({ prompt: "x" })).error === "no_api_key", log);
 fs.mkdirSync(path.join(dir, "home3")); fs.writeFileSync(path.join(dir, "home3", ".figma-dashboard-openai-key"), "test-openai-" + "q".repeat(40));
 await start([], { HOME: path.join(dir, "home3"), ANTHROPIC_API_KEY: "sk-ant-test-" + "e".repeat(40), OPENAI_API_KEY: "test-openai-" + "e".repeat(40) });
@@ -130,7 +134,22 @@ ok("under the test seam no key is read from the environment or the home folder",
 server.kill(); api.close();
 
 // the guard the seam steps around still holds without it
-const out = spawnSync("node", [path.join(HERE, "server.mjs"), "--data", path.join(dir, "audit"), "--port", "9999"], { encoding: "utf8", env: { ...process.env, FIGMA_AUDIT_TEST_PORT: "" }, timeout: 20000 });
+const out = spawnSync("node", [path.join(HERE, "server.mjs"), "--data", path.join(dir, "audit"), "--port", "9999", "--key-file", path.join(dir, "none"), "--openai-key-file", path.join(dir, "none")], { encoding: "utf8", env: { ...process.env, FIGMA_AUDIT_TEST_PORT: "", HOME: dir, ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "" }, timeout: 20000 });
 ok("a port outside the bridge's range is refused without the test seam", out.status !== 0 && /--port must be a whole number in 9223–9232/.test(out.stderr), out.stderr);
+// how a key is read outside the seam, the production path: pickProvider with an injected environment and home
+const { pickProvider } = await import("./providers.mjs");
+const h = path.join(dir, "uh"); fs.mkdirSync(h);
+const quiet = () => {}, A = "sk-ant-test-" + "a".repeat(40), O = "test-openai-" + "o".repeat(40);
+const pick = (o) => { const p = pickProvider({ say: quiet, home: h, ...o }); return p && p.id + ":" + p.key.slice(-3); };
+ok("no key anywhere: no provider", pick({ env: {} }) === null);
+fs.writeFileSync(path.join(h, ".figma-dashboard-openai-key"), O);
+ok("only OpenAI's home file: OpenAI", pick({ env: {} }) === "openai:ooo");
+fs.writeFileSync(path.join(h, ".figma-dashboard-key"), A);
+ok("both home files: Anthropic", pick({ env: {} }) === "anthropic:aaa");
+ok("ANTHROPIC_API_KEY wins over its file", pick({ env: { ANTHROPIC_API_KEY: "sk-ant-test-" + "b".repeat(40) } }) === "anthropic:bbb");
+ok("--key-file names Anthropic's file in place of the home one", pick({ env: {}, keyFiles: { anthropic: path.join(dir, "none") } }) === "openai:ooo");
+ok("OPENAI_API_KEY wins over its file", pick({ env: {}, keyFiles: { anthropic: path.join(dir, "none") }, }) === "openai:ooo" && pickProvider({ say: quiet, home: h, env: { OPENAI_API_KEY: "test-openai-" + "p".repeat(40) }, keyFiles: { anthropic: path.join(dir, "none") } }).key.endsWith("ppp"));
+ok("a malformed first key: no provider, never the next", pick({ env: { ANTHROPIC_API_KEY: "sk-ant-short" } }) === null);
+ok("sealed reads neither the environment nor the home folder", pick({ env: { ANTHROPIC_API_KEY: A }, sealed: true }) === null);
 console.log(`${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

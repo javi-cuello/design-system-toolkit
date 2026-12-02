@@ -1337,7 +1337,9 @@ const server = createServer(held(async (req, res) => {
       // The stop reason is the only reliable way to know the answer was cut off.
       // Inferring it from a failed parse cannot distinguish "ran out of budget"
       // from "answered in prose", and those need different responses.
-      if (got.failed) return json(res, 200, { ok: false, error: "the model did not answer (" + got.stop + ")" });
+      // no answer, but billed: the spend goes back with the error so a run's cost counts it. A refusal has its own
+      // code, since trying again does not help it
+      if (got.failed) return json(res, 200, { ok: false, error: got.refused ? "refused" : "the model did not answer (" + got.stop + ")", spend: spendOf(PROVIDER, got) });
       return json(res, 200, { ok: true, text: got.text, truncated: got.truncated, spend: spendOf(PROVIDER, got) });
     }
 
@@ -1476,6 +1478,7 @@ server.listen(PORT, "127.0.0.1", () => {
   console.log("figma audit      http://127.0.0.1:" + PORT + (TRANSIENT ? " (transient: the bridge only, no site, no filing, nothing watched)" : ""));
   console.log("records          " + AUDIT_DIR + (LEGACY ? " (single record: audit.json)" : "/<library>.json"));
   console.log("ai               " + (PROVIDER ? PROVIDER.name + ", " + PROVIDER.model
+    : process.env.FIGMA_AUDIT_TEST_PORT === "1" ? "disabled — test seam: keys are read only from --key-file and --openai-key-file"
     : "disabled — bin/set-key audit (Anthropic) or bin/set-key audit-openai (OpenAI), or set ANTHROPIC_API_KEY or OPENAI_API_KEY"));
 });
 

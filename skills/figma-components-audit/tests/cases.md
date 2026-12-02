@@ -1,6 +1,6 @@
 # Eval cases — figma-components-audit (v2.58.0)
 
-**Walked: 2026-12-02 for 2.58.0** — judge.json gains an `openai` block the service reads only on an OpenAI key; the Anthropic fields every A-case's judge reads are unchanged, so each holds. `node tools/figma-audit/test-claude.mjs` 28 of 28, both providers' judge settings included.
+**Walked: 2026-12-02 for 2.58.0** — judge.json gains an `openai` block the service reads only on an OpenAI key; the Anthropic fields every A-case's judge reads are unchanged, so each holds. `node tools/figma-audit/test-claude.mjs` 37 of 37, both providers' judge settings included.
 
 **Walked: 2026-12-02 for 2.57.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 

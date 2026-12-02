@@ -148,7 +148,7 @@ async function ask() {
     // all of that.
     const res = await ctx.askSample(buildPrompt(q));
     // a cut-off reply is said as one, never kept as the whole answer
-    pending.a = res.truncated ? (res.text || "") + " \u2026 (cut off)" : res.text;
+    pending.a = !res.truncated ? res.text : res.text ? res.text + " \u2026 (cut off)" : "The answer was cut off before it began. Ask again.";
     thread = thread.concat([pending]).slice(-MAX_TURNS);
     pending = null;
     renderThread();
@@ -157,6 +157,7 @@ async function ask() {
     const code = e && e.code;
     pending.a =
       code === "rate_limited" ? "Rate limited \u2014 give it a minute and ask again."
+      : code === "refused" ? "The model declined to answer this. Asking the same again will not change that."
       : code === "no_api_key" ? "No API key, so there is nothing to ask. Run bin/set-key audit (Anthropic) or bin/set-key audit-openai (OpenAI), then restart the service."
       : code === "bad_api_key" ? "The API key was rejected. Run bin/set-key audit or bin/set-key audit-openai with a working one, then restart the service."
       : "That didn\u2019t go through" + (e && e.message ? " \u2014 " + e.message : "") + ". Try again.";

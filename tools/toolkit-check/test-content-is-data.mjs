@@ -53,7 +53,7 @@ const CALLERS = {
   'tools/toolkit-check/review-run.mjs': "its brief frames the queue as data (test-review-run.mjs)",
   'tools/toolkit-check/route-probe.mjs': 'sends the prompt it is given, nothing read from a file',
 };
-const CALLS = /api\.anthropic\.com|api\.openai\.com|max_output_tokens|fetch\(\s*['"`]\/claude|CLAUDE_BIN|['"]claude['"],\s*\[|max_tokens/;
+const CALLS = /api\.anthropic\.com|api\.openai\.com|max_output_tokens|\/v1\/responses|responses\.create|chat\.completions|fetch\(\s*['"`]\/claude|CLAUDE_BIN|['"]claude['"],\s*\[|max_tokens/;
 const tracked = execFileSync('git', ['-C', REPO, 'ls-files', '-z'], { encoding: 'utf8' }).split('\0')
   .filter((f) => /\.(c?m?js|ts|py|sh)$|^bin\//.test(f) && !/(^|\/)test-[^/]*$|node_modules|\/vendor\//.test(f) && fs.existsSync(path.join(REPO, f)) && fs.statSync(path.join(REPO, f)).isFile());
 const unread = tracked.filter((f) => !PROMPTS[f] && !CALLERS[f] && CALLS.test(read(f)));
