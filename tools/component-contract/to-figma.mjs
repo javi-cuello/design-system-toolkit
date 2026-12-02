@@ -1394,7 +1394,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const [container] = await Promise.all([
     K.iconContainer ? tried('icon container', () => own(K.iconContainer, () => figma.importComponentSetByKeyAsync(K.iconContainer))) : null,
     ...typos.map(async (t) => { const key = K.styles && K.styles[t]; if (key) styles[key] = await tried(t, () => own(key, () => figma.importStyleByKeyAsync(key))); }),
-    ...assets.map(async (a) => { if (K.icons && K.icons[a]) icons[a] = await importMain(`icon ${a}`, K.icons[a]); }),
+    // (an icon imported as a component, once per key in the drawing's cache of mains: one the library lacks is its one
+    // row, never a refusal; a key that turns out a set's places its default variant)
+    ...assets.map(async (a) => { const key = K.icons && K.icons[a]; if (!key) return; if (!mains.has(key)) mains.set(key, tried(`icon ${a}`, () => own(key, () => figma.importComponentByKeyAsync(key)))); const m = await mains.get(key); icons[a] = m && m.type === 'COMPONENT_SET' ? m.defaultVariant : m; }),
     // the font a new text is made in, as Figma gives it (no font named here): loaded before any text is written
     (async () => { const f = await tried('the font of a new text', () => { const t = figma.createText(), f = t.fontName; t.remove(); return f; }, 'font'); newFont = !!f && await loadFont(f); })(),
     // a component Figma never publishes (`_`, `.`) has no key that imports: placed from this file's own page instead
@@ -1856,7 +1858,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // recorded the moment it exists, so a drawing that fails partway is this tool's to clear, not a stranger
       if (id === 'root') { n = unplaced(figma.createComponent()); page.appendChild(n); n.name = variant.name; mine(n.id); }
       else if (e.kind === 'text') {
-        n = figma.createText(); nodes[e.parent].appendChild(n);
+        n = unplaced(figma.createText()); nodes[e.parent].appendChild(n); placed(n);
         const key = K.styles && K.styles[e.typography];
         const st = key && styles[key];
         const lit = literals[e.typography];

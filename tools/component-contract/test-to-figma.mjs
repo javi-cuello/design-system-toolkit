@@ -3379,6 +3379,22 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const refusedCopy = await next();
     ok("…a person's node still refuses the page, and so does a copy of a marked node, its mark naming another",
       /holds something this tool did not draw: Theirs, Copy/.test(refusedBoth.refused || '') && /did not draw: Copy$/.test(refusedCopy.refused || ''), { refusedBoth, refusedCopy });
+    // a text made after a newer run's sweep removed the variant it goes in: Figma refuses the append, and the text stays
+    fake = setUp();
+    const textContract = { ...contract, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', text: 'Hi' } } };
+    const mkT = fake.figma.createText;
+    fake.figma.createText = () => { const root = pageOf().children.find((c) => c.type === 'COMPONENT'); if (root) { figma.root.setPluginData('to-figma-running', ''); root.remove(); } return mkT(); };
+    const third = await new Async(runCode(textContract, keys, { token: 13 }))().then((r) => r, (e) => ({ threw: String(e && e.message || e) }));
+    const left3 = pageOf().children.map((c) => c.type);
+    const again3 = await next();
+    ok('…so too a text made after the variant it goes in was swept: Figma refuses the append, and the next drawing sweeps the text',
+      /was removed/.test(third.threw || '') && left3.includes('TEXT') && again3.drew === true && !pageOf().children.length, { third, left3, again3 });
+    // a drawing that ends well leaves no mark on anything it made
+    fake = setUp(); figma.root.setPluginData('to-figma-running', '');
+    const good = await new Async(runCode({ ...contract, props: { kind: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Kind', figmaValues: ['A', 'B'] } }, anatomy: { ...contract.anatomy, label: { kind: 'text', parent: 'root', text: 'Hi' }, box: { kind: 'container', parent: 'root' } } }, { variants: { Button: { Button: 'kB' } } }, { token: 14 }))();
+    const marked = fake.nodes.filter((x) => !x.removed && x.getPluginData(MADE));
+    ok('…a drawing that ends well leaves no mark on anything it made: its set, its variants, their parts',
+      good && good.set && fake.nodes.some((x) => x.type === 'COMPONENT_SET') && !marked.length, { good, marked: marked.map((x) => [x.type, x.name]) });
     ok('…the mark RUNTIME writes is the one BEFORE reads', pluginCode(contract, keys).includes(`setPluginData('${MADE}'`));
   } finally { globalThis.setTimeout = quietT; }
 }

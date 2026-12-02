@@ -410,12 +410,29 @@ try {
   for (const f of ['importComponentByKeyAsync', 'importComponentSetByKeyAsync']) { const was = fake.figma[f]; fake.figma[f] = (k) => (k === 'kS' ? (asked++, new Promise(() => {})) : was(k)); }
   const N = 3, anatomy = { root: { kind: 'container' } };
   for (let i = 0; i < N; i++) anatomy[`b${i}`] = { kind: 'instance', parent: 'root', component: 'Button', name: `Button ${i}`, with: { Icon: 'Star' } };
-  const quietT = globalThis.setTimeout;
-  globalThis.setTimeout = (f, ms) => quietT(f, ms === 8000 ? 0 : ms);
-  let r;
-  try { r = await runOffline(T.pluginCode({ contract: 1, component: 'Bar', props: {}, anatomy, variants: [] }, { variants: { Button: { Button: 'kB' }, Star: { Star: 'kS' } } }), fake); } finally { globalThis.setTimeout = quietT; }
+  // (only the import's wait shortened, in the code itself: no other timer touched)
+  const code = T.pluginCode({ contract: 1, component: 'Bar', props: {}, anatomy, variants: [] }, { variants: { Button: { Button: 'kB' }, Star: { Star: 'kS' } } });
+  assert.ok(code.includes('import: { ms: 8000,'), 'the import wait is where the test shortens it');
+  const r = await runOffline(code.replace('import: { ms: 8000,', 'import: { ms: 5,'), fake);
   ok(`${N} nested instances swapped to a component whose key Figma never answers ask Figma for it once (its two waits, set and component each), never once per instance`,
     !r.error && asked === 4 && r.missing.some((m) => /Star.*no answer/.test(m)), { asked, r });
+}
+{ // an icon is imported as a component, once per key: one the library does not have is one row and the drawing is kept;
+  // a key that is a set's places its default variant
+  const known = { kC: { name: 'Icon container', props: { 'Icon#1:0': { type: 'INSTANCE_SWAP', defaultValue: 'none' } }, variants: { 'Size=24': 'kC24' } },
+    kSet: { name: 'Stars', variants: { 'Style=Filled': 'kSetF' } } };
+  const fake = fakeFigma({ known });
+  const asks = [];
+  // (kSet answered with its set, as the library's own file answers a set's key, own(): the drawing takes its default variant)
+  const setOf = fake.figma.importComponentSetByKeyAsync;
+  for (const f of ['importComponentByKeyAsync', 'importComponentSetByKeyAsync']) { const was = fake.figma[f]; fake.figma[f] = (k) => { asks.push(`${f === 'importComponentByKeyAsync' ? 'c' : 's'}:${k}`); return k === 'kGone' ? Promise.reject(new Error('not found')) : k === 'kSet' ? setOf(k) : was(k); }; }
+  const anatomy = { root: { kind: 'container' } };
+  for (const [i, asset] of ['gone', 'gone', 'stars', 'stars'].entries()) anatomy[`i${i}`] = { kind: 'graphic', parent: 'root', name: `Icon ${i}`, asset, width: 24, height: 24 };
+  const r = await runOffline(T.pluginCode({ contract: 1, component: 'Bar', props: {}, anatomy, variants: [] }, { iconContainer: 'kC', icons: { gone: 'kGone', stars: 'kSet' } }), fake);
+  const rows = (r.missing || []).filter((m) => /gone/.test(m)), placed = Object.values(r.shape || {}).filter((x) => x.props && x.props.Icon);
+  ok('an icon the library does not have is one row and the drawing kept; each icon key asked once, as a component; a set\'s key places its default variant',
+    !r.error && rows.length === 1 && asks.filter((a) => a === 'c:kGone').length === 1 && asks.filter((a) => a === 'c:kSet').length === 1 && !asks.some((a) => a === 's:kGone' || a === 's:kSet')
+    && placed.length === 2 && placed.every((x) => x.props.Icon === 'node Style=Filled'), { r, asks });
 }
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

@@ -271,8 +271,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       if ((dw || dh) && vals.layoutPositioning !== 'ABSOLUTE') rehug(vals.parent);
     };
     const impl = {
-      appendChild(c) { const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.push(c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
-      insertChild(i, c) { const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.splice(i, 0, c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
+      appendChild(c) { if (vals.removed) throw new Error(`in appendChild: the node ${vals.id} was removed`); const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.push(c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
+      insertChild(i, c) { if (vals.removed) throw new Error(`in insertChild: the node ${vals.id} was removed`); const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.splice(i, 0, c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
       appendChildAt(c, i) { impl.insertChild(i, c); },
       remove() { if ((vals.__refuses || []).includes('remove')) throw new Error(`in remove: refused (${type} ${vals.name})`); vals.removed = true; detach(proxy); vals.parent = null; },
       resize(w, h) { sized(w, h); }, resizeWithoutConstraints(w, h) { sized(w, h); },
