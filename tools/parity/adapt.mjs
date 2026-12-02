@@ -33,6 +33,7 @@ import { parseColour, figmaWeight, radialOf, shadowOrder } from './values.mjs';
 import { cssName, tokenProperty } from '../tokens/names.mjs';
 import { propAttr } from '../shared/prop-attr.mjs';
 import { css, KINDS } from './schema.mjs';
+import { componentOfInstance } from '../component-contract/layers.mjs';
 
 const require = createRequire(import.meta.url);
 const { nameOf } = require("../snapshot/graph.cjs");
@@ -756,8 +757,7 @@ export function assertionsFor(at, ctx) {
       // (`Prop=Value, …`; a value may hold a slash), so `Table - Cell / Fill` stays whole; and, as before 1.70.1,
       // the first part's last folder segment. Never the whole name's last segment: `Fill` would reach every `… / Fill`
       const io = String(node.instanceOf || '');
-      const cut = io.split(' / ').findIndex((part, i) => i > 0 && /^[^=,/]+=/.test(part));
-      const full = cut > 0 ? io.split(' / ').slice(0, cut).join(' / ') : io;
+      const full = componentOfInstance(io);
       const names = new Set([full, io.split(' / ')[0].split('/').pop()]);
       if (propType(node, key) === 'TEXT' || (P.skip || []).some((s) => s === key || [...names].some((n) => s === `${n}.${key}`))) continue;
       // the attribute to-code styles the prop by, where it writes the project's sheets (prop-attr.mjs), else the prop's words

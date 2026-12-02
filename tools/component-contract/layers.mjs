@@ -126,8 +126,9 @@ export const hiddenFromPublishing = (name) => String(name || '').split('/').some
 /* The component an instance's `instanceOf` names, its variant cut off: the walk writes a set's variant after its name
    as ` / Prop=Value, …`, and a component's own name may hold ` / ` too (`_Label / Default`), so the cut is at the
    first ` / ` part holding `=`, everything after it the variant (a value with a slash of its own, `Ratio=16/_9`,
-   included). The one cut for every reader of a placed component's name. */
-export const componentOfInstance = (instanceOf) => { const parts = String(instanceOf || '').split(' / '), at = parts.findIndex((x) => x.includes('=')); return (at < 0 ? parts : parts.slice(0, at)).join(' / '); };
+   included); never the first part. The cut to-figma, propose and parity's skip scope share (graph.cjs nameOf resolves against
+   known names instead). */
+export const componentOfInstance = (instanceOf) => { const parts = String(instanceOf || '').split(' / '), at = parts.findIndex((x, i) => i > 0 && /^[^=,/]+=/.test(x)); return (at < 0 ? parts : parts.slice(0, at)).join(' / '); };
 /* The component a placed instance `e` is, in a library keyed by name: by its key where the library holds it, else by
    its name where the key does not say otherwise. (Looked up each time: a reader replaces a library's entries as it goes.) */
 /* The components a variant swaps in for a part: `<part>.component` set to a name, its `<part>.key` beside it, each
