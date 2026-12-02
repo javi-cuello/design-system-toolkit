@@ -1544,13 +1544,23 @@ delete globalThis.figma;
     theirs.children[0].instanceOfKey === 'x1' && ours.children[0].instanceOfKey === 'kw' && top.instanceOfKey === 'kw', JSON.stringify(walk));
   let refused = null; try { namedByKey({}, { kd: 'Dialog' }); } catch (e) { refused = e.message; }
   ok('namedByKey refuses names by key without their placement-only keys: losing them is an error, never a guess', /keyedNames' \{ names, placedOnly \}/.test(refused || ''), refused); }
-{ // named once, never twice: a stand-in whose library name ends in the walk's (Forms/_Label for _Label), and one the
-  // walk already names as the library does (_Label on a page _Label: componentName sets the `_` aside), each take the
-  // library's name with the variant kept, never the folder doubled
-  const walk = { children: [{ instanceOf: '_Label / Size=sm', instanceOfKey: 's1' }, { instanceOf: '_Dot / On=true', instanceOfKey: 's2' }] };
-  namedByKey(walk, { names: { kl: 'Forms/_Label', kd: '_Dot' }, placedOnly: new Set() });
-  ok('a stand-in is named as the library names it exactly once: a folder taken once, a name the walk already gives kept',
-    walk.children[0].instanceOf === 'Forms/_Label / Size=sm' && walk.children[0].instanceOfKey === 'kl' && walk.children[1].instanceOf === '_Dot / On=true' && walk.children[1].instanceOfKey === 'kd', JSON.stringify(walk)); }
+{ // named once, never twice: a stand-in whose library name ends in the walk's and holds ` / ` of its own (Forms/_Label /
+  // Default for _Label / Default), and one the walk already names as the library does (_Dot), each take the library's
+  // name with the variant kept, never the folder doubled nor the name cut at its own ` / `
+  const walk = { children: [{ instanceOf: '_Label / Default / Size=sm', instanceOfKey: 's1' }, { instanceOf: '_Dot / On=true', instanceOfKey: 's2' }] };
+  namedByKey(walk, { names: { kl: 'Forms/_Label / Default', kd: '_Dot' }, placedOnly: new Set() });
+  ok('a stand-in is named as the library names it exactly once: a folder taken once, a name holding ` / ` kept whole, a name the walk already gives kept',
+    walk.children[0].instanceOf === 'Forms/_Label / Default / Size=sm' && walk.children[0].instanceOfKey === 'kl' && walk.children[1].instanceOf === '_Dot / On=true' && walk.children[1].instanceOfKey === 'kd', JSON.stringify(walk)); }
+{ // a hidden name holding ` / ` of its own: the instance's component is cut at its variant, never at its first ` / `
+  const walk = { children: [{ instanceOf: '_Label / Default / Required=True', instanceOfKey: 'scratch' }] };
+  namedByKey(walk, { names: { ka: '_Label', kb: '_Label / Default' }, placedOnly: new Set() });
+  ok('a stand-in of a hidden name holding ` / ` (_Label / Default) is keyed back to that spec, not to the one its first part names',
+    walk.children[0].instanceOfKey === 'kb' && walk.children[0].instanceOf === '_Label / Default / Required=True', JSON.stringify(walk)); }
+{ // a placement-only main of a spec's name, with no placed name clashing a stand-in's: still another library's
+  const walk = { children: [{ instanceOf: 'Dialog', instanceOfKey: 'their-dialog', children: [{ instanceOf: '_Week', instanceOfKey: 'x1' }] }] };
+  namedByKey(walk, { names: { kd: 'Dialog', kw: '_Week', 'their-dialog': 'Dialog' }, placedOnly: new Set(['their-dialog']) });
+  ok('a placement-only main named like a spec, no name clashing, is another library\'s: nothing below it is keyed back',
+    walk.children[0].children[0].instanceOfKey === 'x1', JSON.stringify(walk)); }
 { // a main held only as one a spec places (keyedNames' placedOnly), with no spec of its name, is another library's
   // for what is below it; one a spec of its own holds is this library's
   const os = await import('node:os'); const fsm = await import('node:fs'); const pth = await import('node:path');

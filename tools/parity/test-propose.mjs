@@ -144,7 +144,8 @@ ok('…a new screen takes the word the file uses, its route and its page compone
   ok('…an instance of an unpublished component counts, whatever the instance is called; a hidden folder hides it too (layers.mjs hiddenFromPublishing), a variant value never',
     pageComponent({ children: [{ ...page, name: 'Page', instanceOf: 'Templates/_Page' }] }) === 'Page' && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: '_Templates/Page' }] }) === 'Page'
     && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: '.Templates/Page' }] }) === 'Page' && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: 'Templates/Page / Device=.x' }] }) === null
-    && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: 'Media/Card / Ratio=16/_9' }] }) === null);
+    && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: 'Media/Card / Ratio=16/_9' }] }) === null
+    && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: 'Pages/Card / _Hero / Size=lg' }] }) === 'Page');
   ok('…and a published instance, or one beside others, is not taken for one', pageComponent({ children: [{ ...page, name: 'Page', instanceOf: 'Templates/Page' }] }) === null && pageComponent({ children: [page, page] }) === null && pageComponent(tree) === null);
 }
 

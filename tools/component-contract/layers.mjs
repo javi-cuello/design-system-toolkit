@@ -123,6 +123,11 @@ export const keyMatches = (own, key) => !own || !key || own === key;
    observed to publish without. The one rule for the drawing (placed from its own page, never imported), its draw order
    (drawn before what places it), the panel's pick and the compare's stand-ins. Inlined into the plugin code. */
 export const hiddenFromPublishing = (name) => String(name || '').split('/').some((x) => /^\s*[._]/.test(x));
+/* The component an instance's `instanceOf` names, its variant cut off: the walk writes a set's variant after its name
+   as ` / Prop=Value, …`, and a component's own name may hold ` / ` too (`_Label / Default`), so the cut is at the
+   first ` / ` part holding `=`, everything after it the variant (a value with a slash of its own, `Ratio=16/_9`,
+   included). The one cut for every reader of a placed component's name. */
+export const componentOfInstance = (instanceOf) => { const parts = String(instanceOf || '').split(' / '), at = parts.findIndex((x) => x.includes('=')); return (at < 0 ? parts : parts.slice(0, at)).join(' / '); };
 /* The component a placed instance `e` is, in a library keyed by name: by its key where the library holds it, else by
    its name where the key does not say otherwise. (Looked up each time: a reader replaces a library's entries as it goes.) */
 /* The components a variant swaps in for a part: `<part>.component` set to a name, its `<part>.key` beside it, each

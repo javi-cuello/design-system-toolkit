@@ -30,7 +30,7 @@ import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { layerAt, layerIndex } from './layers.mjs';
-import { hiddenFromPublishing } from '../component-contract/layers.mjs';
+import { hiddenFromPublishing, componentOfInstance } from '../component-contract/layers.mjs';
 import { screenCoverage } from './gates.mjs';
 import { resolveBases } from './project.mjs';
 
@@ -223,10 +223,8 @@ export function serialise(text, map) {
 export function pageComponent(tree) {
   const kids = tree.children || [];
   const k = kids[0];
-  // the component's own name: its folder steps and its set's, cut at the variant (the first ` / ` part holding `=`), all
-  // of the variant left out, a value with a slash of its own too (`Ratio=16/_9`)
-  const parts = String(k && k.instanceOf || '').split(' / '), at = parts.findIndex((s) => s.includes('='));
-  const own = (at < 0 ? parts : parts.slice(0, at)).join('/');
+  // the component's own name, its variant cut off (layers.mjs componentOfInstance)
+  const own = componentOfInstance(k && k.instanceOf);
   return kids.length === 1 && k.type === 'INSTANCE' && (hiddenFromPublishing(k.name) || hiddenFromPublishing(own)) ? k.name : null;
 }
 

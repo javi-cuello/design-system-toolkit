@@ -37,7 +37,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, stacked as stackedCombos } from './layers.mjs';
+import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos } from './layers.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, belowZero, sameAsRead } from './rules.mjs';
 import { variantValues } from '../shared/names.js';
@@ -3148,7 +3148,7 @@ export function keyedNames(dir) {
   // each component's own key, and each main its specs place (an icon, which has no spec of its own: Icon/x), named as
   // the library's walk names it there, where the main is the library's own and so has its page
   const placed = {};
-  const walk = (o) => { if (!o || typeof o !== 'object') return; if (typeof o.instanceOfKey === 'string' && typeof o.instanceOf === 'string') placed[o.instanceOfKey] ||= o.instanceOf.split(' / ')[0]; for (const v of Object.values(o)) if (v && typeof v === 'object') walk(v); };
+  const walk = (o) => { if (!o || typeof o !== 'object') return; if (typeof o.instanceOfKey === 'string' && typeof o.instanceOf === 'string') placed[o.instanceOfKey] ||= componentOfInstance(o.instanceOf); for (const v of Object.values(o)) if (v && typeof v === 'object') walk(v); };
   for (const f of folders) { try { const s = JSON.parse(fs.readFileSync(path.join(dir, f, 'figma.json'), 'utf8')); if (s.key && s.name) names[s.key] = s.name; walk(s); } catch { /* no spec */ } }
   for (const [k, n] of Object.entries(placed)) if (!names[k]) { names[k] = n; placedOnly.add(k); }
   return { names, placedOnly };
@@ -3163,7 +3163,9 @@ export function keyedNames(dir) {
    - a key the library does not hold at all is the drawing's own stand-in where its name is a spec's (placed from its
      page in the scratch file: a component hidden from publishing imports nowhere, and a published one whose import
      failed is drawn there too), else another library's.
-   Below another library's instance nothing is keyed back: a hidden name there is that component's own part. A stand-in
+   An instance's component is its `instanceOf` cut at the variant (layers.mjs componentOfInstance: a name may hold
+   ` / ` of its own, _Label / Default). Below another library's instance nothing is keyed back: a hidden name there is
+   that component's own part. A stand-in
    of a hidden name (layers.mjs hiddenFromPublishing) is keyed back to the library's one spec of that name, by its whole
    name or its last part (the walk names a stand-in bare, _Panel for Drawer/_Panel; a name two specs hold, by either, is
    left out), and named as the library names it, its variant kept: the walk's componentName (the snapshot plugin's
@@ -3178,24 +3180,27 @@ export function namedByKey(node, keyed, foreign = false, keyOf = null) {
   if (!node || typeof node !== 'object') return node;
   if (Array.isArray(node)) { for (const x of node) namedByKey(x, keyed, foreign, keyOf); return node; }
   const unheld = !!node.instanceOfKey && !names[node.instanceOfKey] && typeof node.instanceOf === 'string';
-  const base = unheld ? node.instanceOf.split(' / ')[0] : null, named = unheld ? keyOf.whole.get(base) || keyOf.last.get(base.split('/').pop()) : null;
+  const base = unheld ? componentOfInstance(node.instanceOf) : null, named = unheld ? keyOf.whole.get(base) || keyOf.last.get(lastPart(base)) : null;
   if (!foreign && named && hiddenFromPublishing(names[named])) { node.instanceOfKey = named; node.instanceOf = names[named] + node.instanceOf.slice(base.length); }
   const inner = foreign || (unheld && !named) || (!!node.instanceOfKey && placedOnly.has(node.instanceOfKey));
   const full = node.instanceOfKey && names[node.instanceOfKey];
   if (full && typeof node.instanceOf === 'string' && node.instanceOf !== full) {
     // (its own name may hold a slash: Icon/arrow on a page Icons is the library's Icons/Icon/arrow)
-    const b = node.instanceOf.split(' / ')[0];
+    const b = componentOfInstance(node.instanceOf);
     if (full.endsWith(`/${b}`)) node.instanceOf = full + node.instanceOf.slice(b.length);
   }
   for (const v of Object.values(node)) if (v && typeof v === 'object') namedByKey(v, keyed, inner, keyOf);
   return node;
 }
+/* A name's last folder part: its page's folders are joined by a bare `/` (Drawer/_Panel), a name's own parts by ` / `
+   (_Label / Default), which stay whole. */
+const lastPart = (n) => String(n).split(/(?<! )\/(?! )/).pop();
 /* The library's specs' names (no key held only by placement), by the whole name (`whole`) and by its last part
    (`last`): name → key, a name two keys hold left out (namedByKey's stand-ins). */
 const specKeysByName = (names, placedOnly) => {
   const own = Object.entries(names).filter(([k]) => !placedOnly.has(k));
   const of = (nameOf) => { const keys = new Map(); for (const [k, n] of own) { const x = nameOf(String(n)); keys.set(x, keys.has(x) && keys.get(x) !== k ? null : k); } return new Map([...keys].filter(([, k]) => k)); };
-  return { whole: of((n) => n), last: of((n) => n.split('/').pop()) };
+  return { whole: of((n) => n), last: of(lastPart) };
 };
 
 /* With no project, the house's own settings (audit-defaults, derived as for a library): its axis order and size axis. */
@@ -3500,7 +3505,7 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   const keys = { styles: inStore.styles, icons: {}, iconContainer: null };
   // an image fill is the library's asset, not the contract's: the library's own component of this name, by its key, so
   // the drawing paints each image layer with the picture the library's layer of the same name holds
-  if (JSON.stringify(c).includes('"IMAGE:')) { const { names } = keyedNames(where.paths.components); keys.image = Object.keys(names).find((k) => names[k] === c.component) || null; }
+  if (JSON.stringify(c).includes('"IMAGE:')) { const { names, placedOnly } = keyedNames(where.paths.components); keys.image = Object.keys(names).find((k) => !placedOnly.has(k) && names[k] === c.component) || null; }
   // a colour style's key, looked up where the library uses it (the snapshot records none); its colour from the snapshot
   keys.fillStyles = {};
   keys.fillStyleColours = styleColours(tokenFile, want.fillStyles);

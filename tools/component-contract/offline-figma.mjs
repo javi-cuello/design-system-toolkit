@@ -456,7 +456,7 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
     // (each swap's component by the key the walk found it by, imported as that key's component, named by the swap's value)
     if (swapKeys.size) keys.swapKeys = Object.fromEntries(swapKeys);
     if (groups.size) keys.groups = T.groupsByName(groups);
-    if (JSON.stringify(c).includes('"IMAGE:')) { const { names } = T.keyedNames(dir); keys.image = Object.keys(names).find((k) => names[k] === c.component) || null; }
+    if (JSON.stringify(c).includes('"IMAGE:')) { const { names, placedOnly } = T.keyedNames(dir); keys.image = Object.keys(names).find((k) => !placedOnly.has(k) && names[k] === c.component) || null; }
     // what each key names, so a shape says a style or a variable by its name
     const names = {};
     for (const [n, k] of [...Object.entries(keys.styles), ...Object.entries(keys.vars), ...Object.entries(keys.effects), ...Object.entries(keys.fillStyles)]) names[k] = n;
