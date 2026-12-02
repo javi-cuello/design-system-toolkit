@@ -1,6 +1,7 @@
 #!/bin/bash
 # Link skills from this repo into each agent's skills folder (repo = single source of truth).
-# Re-run any time; safe. If a real folder exists there, it is backed up first.
+# Re-run any time; safe. A real folder of a skill's name is moved to <folder>.backup/ first;
+# a host-bound skill goes into Claude Code's folder only.
 #
 #   ./install.sh                   the standards guard, the skills, the push hook and (macOS) the services
 #   SKIP_CHECKS=1 ./install.sh     link even though the standards guard fails
@@ -45,18 +46,21 @@ fi
 # (toolkit-standard §D 26; docs/setup.md, *Another agent*, names the vendor pages). Copilot CLI reads
 # both of its folders, so it meets each skill twice, as two links to one folder.
 # A skill with a **Host:** line works in that host alone, so it is linked into Claude Code's folder only,
-# and a link of ours left in another folder is taken away.
+# and a link from this checkout left in another folder is taken away. A folder that resolves to
+# Claude Code's (an agent pointed at it) is Claude Code's, never pruned.
 skill_dirs=("$HOME/.claude/skills" "$HOME/.copilot/skills" "$HOME/.agents/skills")
 for dir in "${skill_dirs[@]}"; do mkdir -p "$dir"; done
+claude_dir=$(cd "$HOME/.claude/skills" && pwd -P)
 for s in "$repo"/skills/*/; do
   # a skill bin/get took only part of (its scripts, for a tool) is not in the checkout's list as a whole folder
   [ "$sparse" != true ] || git -C "$repo" sparse-checkout list | grep -qx "skills/$(basename "$s")" || continue
   name=$(basename "$s")
   host_bound=false
-  grep -q '^\*\*Host:\*\* ' "$s/SKILL.md" 2>/dev/null && host_bound=true
+  # the test check.sh's clause L exemption uses: a reasoned Host line in the first 15 lines
+  head -15 "$s/SKILL.md" 2>/dev/null | grep -q '^\*\*Host:\*\* .* — .' && host_bound=true
   for dir in "${skill_dirs[@]}"; do
     target=$dir/$name
-    if [ "$host_bound" = true ] && [ "$dir" != "$HOME/.claude/skills" ]; then
+    if [ "$host_bound" = true ] && [ "$(cd "$dir" && pwd -P)" != "$claude_dir" ]; then
       # only a link into this repo is ours to take away
       if [ -L "$target" ] && [ "$(readlink "$target")" = "${s%/}" ]; then rm "$target"; fi
       continue

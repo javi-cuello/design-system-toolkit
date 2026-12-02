@@ -108,9 +108,9 @@ if [ -d skills ]; then
         # lines exempts the skill.
         if ! head -15 "$f" | grep -q '^\*\*Host:\*\* .* — .'; then
             hosts=$(for m in "$f" $(find "${d}references" -name '*.md' 2>/dev/null | sort); do
-                perl -ne 's/`([^`]*)`/ do { my $x = $1; $x =~ m{\.claude|CLAUDE\.md|AGENTS\.md|claude\.ai|\/mnt\/user-data}i ? $x : "" } /ge;
+                perl -ne 's/`([^`]*)`/ do { my $x = $1; $x =~ m{\.claude|CLAUDE\.md|CLAUDE_[A-Z]|AGENTS\.md|claude\.ai|\/mnt\/user-data}i ? $x : "" } /ge;
                     my $home = m{(~|\$HOME|\$\{HOME\}|/Users/[^/\s]+)/\.claude|/mnt/user-data};
-                    next unless $home || /\bclaude\b|claude\.ai|CLAUDE\.md|anthropic/i;
+                    next unless $home || /\bclaude\b|claude_|claude\.ai|CLAUDE\.md|\banthropic\b/i;
                     next if !$home && /Codex|Copilot|Gemini|ChatGPT|Cursor|AGENTS\.md/;
                     print "$ARGV:$.\n"; close ARGV if eof' "$m"; done | sed "s|^$d||" | head -3)
             [ -n "$hosts" ] && err "[L] $s names one agent host alone: $(printf '%s' "$hosts" | paste -sd' ' -)"

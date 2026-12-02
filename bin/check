@@ -366,7 +366,7 @@ OUT=$( { git clone -q --sparse "file://$REPO" "$SP/t" && cd "$SP/t" && git spars
   && [ "$(ls "$SP/home/.agents/skills" | tr '\n' ' ')" = "figma-foundations-audit figma-plugin-creator " ] \
   && [ "$(ls "$SP/home/.copilot/skills" | tr '\n' ' ')" = "figma-foundations-audit figma-plugin-creator " ] \
   && [ ! -e "$SP/launchctl.log" ] && [ ! -e "$SP/home/Library/LaunchAgents" ] \
-  || { echo "FAIL: ~/.claude/skills holds: $(ls "$SP/home/.claude/skills" 2>&1 | tr '\n' ' '); launchctl: $(cat "$SP/launchctl.log" 2>&1)"; exit 1; }; } 2>&1)
+  || { echo "FAIL: ~/.claude/skills holds: $(ls "$SP/home/.claude/skills" 2>&1 | tr '\n' ' '); .agents: $(ls "$SP/home/.agents/skills" 2>&1 | tr '\n' ' '); .copilot: $(ls "$SP/home/.copilot/skills" 2>&1 | tr '\n' ' '); launchctl: $(cat "$SP/launchctl.log" 2>&1)"; exit 1; }; } 2>&1)
 RC=$?
 rm -rf "$SP"
 [ $RC -eq 0 ] && ok || bad "$(printf '%s' "$OUT" | tail -6)"

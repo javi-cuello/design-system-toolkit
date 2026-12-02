@@ -1,5 +1,7 @@
 # Eval cases — figma-context-capture (v2.18.0)
 
+**Walked: 2026-12-02 for 2.19.3** — C3 read against step 7 as reworded: it holds.
+
 **Walked: 2026-12-02 for 2.19.2** — skill-standard §A clause L, review round 2: every case read against the reworded lines; each still holds (C3 reworded to the modes).
 
 **Walked: 2026-11-26 for 2.18.0** — one line of prose naming the enable call; C1–C19 assert the passes and the document they fill, not how a tool is reached, so each holds.
