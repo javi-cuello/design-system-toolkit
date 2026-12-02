@@ -37,7 +37,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos } from './layers.mjs';
+import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName } from './layers.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, belowZero, sameAsRead } from './rules.mjs';
 import { variantValues } from '../shared/names.js';
@@ -53,7 +53,6 @@ const { nameOf } = req('../snapshot/graph.cjs');
 const { expand } = req('./derive.cjs');
 
 // a slot's layer is named as its prop is in Figma: Figma names the slot property after it
-const slotName = (e, props) => { const ref = e.kind === 'slot' && typeof e.content === 'string' && /^\{(.+)\}$/.exec(e.content); return ref ? (props[ref[1]] || {}).figma ?? null : null; };
 
 /* A drawing from code held to the library's own component: each combination the library draws (its enums and booleans,
    every one: 1,440 take 0.1 s; a caller's `limit` cuts them, and the cut is said), expanded from both contracts and compared field by field, so how a contract is worded (its default,
@@ -787,17 +786,6 @@ function ranked(x, other) {
   return out;
 }
 
-// a boolean's own layer is named for the prop that shows it in its id (derive.cjs idOf: Show icon's Icon is
-// showIconIcon): the layer is the name after it, else reading it back names it twice (showIconShowIconIcon). Only a
-// boolean off by default (`off`, its keys: two booleans may share a name): derive's alignFlip names a layer for its prop only where the flip adds
-// it, and a layer one on by default shows is in the base already, read back by its own name (a button's Icon spacer,
-// under Icon, on by default, was drawn Spacer and read back as spacer, not iconSpacer)
-const ownId = (id, e, off = null) => {
-  if (!e.shownBy || (off && !off.has(e.shownKey))) return id;
-  const segs = id.split('/'), last = segs.at(-1), pre = camel(e.shownBy);
-  // at a word's edge only (showIconIcon, not showMore under Show)
-  return last.startsWith(pre) && /^[A-Z]/.test(last.slice(pre.length)) ? [...segs.slice(0, -1), last[pre.length].toLowerCase() + last.slice(pre.length + 1)].join('/') : id;
-};
 
 /* Whether a combination (a contract's `invalid` entry, a `clipFolded` or `hugHeld` one: props by their values, a key left out any
    value) holds at a point of the grid: every key it names alike. */
@@ -846,12 +834,11 @@ export function plan(contract, { axisOrder = [] } = {}) {
   // ordering, which a boolean property cannot; one that only shares a layer with an axis stays a property
   // nor one that hides a layer when on (button's Loading takes its label away): a boolean shows layers, and every
   // variant is drawn with every boolean on, so that layer was drawn nowhere
-  const styles = (k) => props[k].axis === true || contract.variants.some((v) => !v.combination && Object.keys(v.when).join() === k && (Object.keys(v.set || {}).some((f) => !/\.order$/.test(f)) || (v.when[k] === true && (v.remove || []).length > 0)));
+  // (layers.mjs booleanRoles)
   // a prop that takes the whole component away (a dialog's Open, off) draws nothing to show or hide (figma-fact:component-root-not-hidden, believed): Figma cannot hide
   // a component's own root, so the drawing is at its default and the prop is not drawn
   // an enum loses only the values that do (a State's hidden), and keeps its axis
-  const gone = (k) => contract.variants.filter((v) => Object.keys(v.when).join() === k && (v.remove || []).includes('root')).map((v) => v.when[k]);
-  const whole = (k) => props[k].type !== 'enum' && gone(k).length > 0;
+  const { styles, gone, whole, off: offByDefault } = booleanRoles(contract);
   const booleans = Object.entries(props).filter(([k, p]) => p.type === 'boolean' && !whole(k) && !styles(k)).map(([k, p]) => ({ key: k, figma: p.figma, default: p.default, shows: p.shows || [] }));
   const axes = Object.entries(props).filter(([k, p]) => !whole(k) && (p.type === 'enum' || (p.type === 'boolean' && styles(k))))
     .map(([k, p]) => ({ key: k, figma: p.figma, values: p.type === 'enum' ? [p.default, ...p.values.filter((v) => v !== p.default && !gone(k).includes(v))] : [p.default, !p.default], boolean: p.type === 'boolean' }))
@@ -878,7 +865,6 @@ export function plan(contract, { axisOrder = [] } = {}) {
   // (a remove that also asks another boolean is off is one a Figma boolean cannot say: not counted)
   const axisKeys = new Set(axes.map((a) => a.key));
   const hides = (key, id) => (contract.variants || []).some((v) => v.when && v.when[key] === false && Object.keys(v.when).every((k) => k === key || axisKeys.has(k)) && (v.remove || []).includes(id));
-  const offByDefault = new Set(booleans.filter((b) => !b.default).map((b) => b.key));
   const variants = grid.map((w) => {
     const on = Object.fromEntries(booleans.map((b) => [b.key, true]));
     const anatomy = expand(contract, { ...w, ...on });
@@ -913,7 +899,7 @@ export function plan(contract, { axisOrder = [] } = {}) {
     const heldHere = (id) => ['width', 'height'].filter((ax) => ((contract.hugHeld || {})[`${id}.${ax}`] || []).some((c) => holdsAt(c, at)));
     for (const [id, e] of Object.entries(anatomy)) { const ax = heldHere(id); if (ax.length) anatomy[id] = { ...e, hugHeld: ax }; }
     for (const [id, e] of Object.entries(anatomy)) if (e.kind === 'instance' && !e.folded && ((contract.asWalked || {})[id] || []).includes(e.key ? `${e.component}#${e.key}` : e.component)) anatomy[id] = { ...e, walked: true };
-    return { name: axes.map((a) => `${a.figma}=${show(a, w[a.key])}`).join(', '), cell: cellOf(w), anatomy: Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, { ...e, name: slotName(e, contract.props || {}) ?? e.name ?? partName(ownId(id, e, offByDefault)) }])) };
+    return { name: axes.map((a) => `${a.figma}=${show(a, w[a.key])}`).join(', '), cell: cellOf(w), anatomy: Object.fromEntries(Object.entries(anatomy).map(([id, e]) => [id, { ...e, name: layerName(id, e, contract.props || {}, offByDefault) }])) };
   });
   const slots = Object.values(contract.props || {}).filter((p) => p.type === 'slot' && p.figma).map((p) => ({ figma: p.figma, settings: p.settings || null, description: p.description || '', preferred: p.preferred || [], ...(p.preferredTypes && { types: p.preferredTypes }) }));
   return { name: /^[a-z][A-Za-z0-9-]*$/.test(contract.component) ? sentence(contract.component) : contract.component, slots, axes: axes.map((a) => a.figma), asSet: (contract.code || {}).from !== 'code' && axes.some((a) => props[a.key].figmaValues), booleans: booleans.map((b) => ({ key: b.key, figma: b.figma, default: b.default })), swaps: swaps.map((x) => ({ key: x.key, figma: x.figma })), text: text.map((t) => ({ key: t.key, figma: t.figma, default: t.default })), unplaced: variants.flatMap((v) => Object.entries(v.anatomy).filter(([, e]) => e.placeUnrecorded).map(([id]) => `${id} at ${v.name}: no point recorded (placeUnrecorded), drawn centred in its parent`)), notDrawn: Object.keys(props).filter((k) => gone(k).length).map((k) => (whole(k) ? `${props[k].figma || k} (it takes the whole component away)` : `${props[k].figma || k}=${gone(k).join(', ')} (takes the whole component away)`)), order: Object.entries(props).filter(([, p]) => p.figma).map(([k]) => k), fromCode: (contract.code || {}).from === 'code', walked: !!(contract.figma && contract.figma.id) && (contract.code || {}).from !== 'code', align: ALIGN_DATA.toFigma, size: Object.fromEntries(SIZE_ROWS), cleared: CLEARED, rows: Math.max(rowKeys.length, 1), cols: last ? last.values.length : 1, variants };

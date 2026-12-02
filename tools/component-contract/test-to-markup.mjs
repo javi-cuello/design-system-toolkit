@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys } from './to-markup.mjs';
 import { siteFiles, serveSite } from './site.mjs';
+import { plan } from './to-figma.mjs';
 import { codeFigma } from './from-code.mjs';
 import { combinations, toCss, namer, drawn, entryOf, sampleSelector, HOUSE } from './to-code.mjs';
 import { createRequire } from 'node:module';
@@ -795,7 +796,7 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
     const el = toElement(held, 'panel', { naming: ELEMENT, library: {} }), re = toReact(held, 'panel', { naming: CLASS, library: {} }), kb = toSnippet(held, 'panel', { naming: KIRBY, library: {} });
     ok('a slot\'s sample is drawn while the caller passes nothing', /body,\s*\(body == null\) && h\("span", \{ "data-part": "words" \},\s*heading\)/.test(el) && /\(body == null && \(more\)\) && h\("span", \{ "data-part": "extra" \}/.test(el), el);
     ok('in React and a snippet too', /\{body == null && \(\s*<span className="ds-panel__words">\{heading\}<\/span>/.test(re) && /<\?php if \(\$slots->body\(\) == null\): \?>/.test(kb), re);
-    ok('the sample is mapped by its own selector, never skipped', toParity(held, 'panel', { naming: ELEMENT, library: {}, framework: 'web-components' }).layers['Head > Words'] === 'ds-panel > [data-part="head"] > [data-part="words"]');
+    ok('the sample is mapped by its own selector, never skipped', toParity(held, 'panel', { naming: ELEMENT, library: {}, framework: 'web-components' }).layers['Body > Words'] === 'ds-panel > [data-part="head"] > [data-part="words"]');
     ok('a slot holding a sample says so to its reader', propsOf(held, {}).find((x) => x.key === 'body').sample === true && !propsOf(titled, {}).find((x) => x.key === 'title').sample); }
   // a variant that draws the slot elsewhere (a dialog's content moved to the root when immersive): that part shows the slot too
   { const moved = { ...titled, props: { ...titled.props, wide: { type: 'boolean', default: false, axis: true, figma: 'Wide' } }, anatomy: { ...titled.anatomy, box: { kind: 'container', parent: 'root' }, 'box/head': { kind: 'slot', parent: 'box', content: '{title}' } },
@@ -1005,7 +1006,7 @@ ok('one whose component the library does not hold is that component\'s, not read
   const chain = outside((c) => { axis(c, 'a', 'A'); axis(c, 'b', 'B'); axis(c, 'cc', 'C');
     c.variants.push({ when: { a: true }, add: { 'spacer': { kind: 'container', parent: 'root', name: 'Spacer', order: 1 } } }, { when: { b: true }, set: { 'spacer.parent': 'buttons', 'spacer.order': 2 } }, { when: { cc: true }, set: { 'spacer.name': 'Button' } }); });
   ok('…a chain of three that puts it there: left one path, the part and every prop said',
-    !(`${B}#2` in chain.m.layers) && /\(spacer\) can be drawn among them by A, B, C/.test((chain.m.unnumbered || {})[B] || '') && /by A, B, C$/.test(chain.why || ''), chain.why || JSON.stringify([chain.m.layers, chain.m.unnumbered]));
+    !(`${B}#2` in chain.m.layers) && /\(spacer\) can be drawn among them by B, C/.test((chain.m.unnumbered || {})[B] || '') && /by B, C$/.test(chain.why || ''), chain.why || JSON.stringify([chain.m.layers, chain.m.unnumbered]));
   // and a box with another part beside them no variant renames or moves in: numbered as before
   const beside = outside((c) => { axis(c, 'sp', 'Sp'); c.variants.push({ when: { sp: true }, add: { 'buttons/spacer': { kind: 'container', parent: 'buttons', name: 'Spacer', order: 2 } } }); });
   // (round 6's store-side refusal, beside it: ids that hold the part from outside at the path too, as a store whose
@@ -1045,6 +1046,19 @@ ok('one whose component the library does not hold is that component\'s, not read
   { let why = '';
     try { governedReading({ mapping: single.m, variants: new Map() }, { props: {}, ids: { Buttons: ['buttons'], [B]: ['buttons/button', 'buttons/spacer'], 'Buttons > Spacer': ['buttons/spacer'] } }, {}).elements(); } catch (e) { why = e.message; }
     ok('…and the reading\'s refusal of its path, where the store holds both there, names the part', /several elements of the design \(buttons\/button, buttons\/spacer\): a part from outside \(buttons\/spacer\) can be drawn among them by Join$/.test(why), why); }
+  // (2026-12-02, round-9 review) names as to-figma draws them (layers.mjs layerName): a part a boolean off by default
+  // shows (showExtraButton, shown by Show extra) is a Button where a variant unsets its name; a slot bound to a prop is
+  // named for that prop
+  const shown = outside((c) => { c.props.showExtra = { type: 'boolean', default: false, figma: 'Show extra', shows: ['buttons/showExtraButton'] };
+    c.anatomy['buttons/showExtraButton'] = { kind: 'container', parent: 'buttons', name: 'Spacer', order: 2, shownBy: 'Show extra', shownKey: 'showExtra' };
+    axis(c, 'plain', 'Plain'); c.variants.push({ when: { plain: true }, set: { 'buttons/showExtraButton.name': null } }); });
+  ok('…a part a boolean shows, its name unset, is named as to-figma draws it (Button, for the prop it shows for): one path, said',
+    !(`${B}#2` in shown.m.layers) && /a part from outside \(buttons\/showExtraButton\) can be drawn among them by Plain$/.test((shown.m.unnumbered || {})[B] || ''), JSON.stringify([shown.m.layers, shown.m.unnumbered]));
+  { const c = derive(pair(), [], { settings: HOUSE });
+    c.props.tools = { type: 'slot', figma: 'Tools' };
+    c.anatomy['buttons/holder'] = { kind: 'slot', parent: 'buttons', name: 'Holder', order: 2, content: '{tools}' };
+    const m = toParity(c, 'toolbar', { naming: ELEMENT, library: { Toolbar: c }, framework: 'web-components' }), drawn = plan(c).variants[0].anatomy['buttons/holder'].name;
+    ok('…a slot bound to a prop is named for it, as to-figma draws it, in the paths too', drawn === 'Tools' && 'Buttons > Tools' in m.layers && !('Buttons > Holder' in m.layers), JSON.stringify([drawn, Object.keys(m.layers)])); }
   ok('…a part beside them that never takes their name or place leaves them numbered, each read by its own',
     `${B}#2` in beside.m.layers && !beside.m.unnumbered && !!beside.read && beside.read['buttons/button'].selector === beside.m.byId['buttons/button'] && beside.read['buttons/extraButton'].selector === beside.m.byId['buttons/extraButton'], beside.why || JSON.stringify(beside.m.layers));
   // (2026-12-02, review) namesakes inside namesakes: a Label a boolean adds in front of the Go Button's own, inside the

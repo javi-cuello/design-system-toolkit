@@ -32,10 +32,14 @@ function applyTo(out, d) {
   for (const [k, v] of Object.entries(d.set || {})) {
     const i = k.indexOf('.'); const id = k.slice(0, i), f = k.slice(i + 1);
     if (!out[id]) continue;
-    if (v === null) delete out[id][f]; else out[id][f] = structuredClone(v);
+    const x = setValue(v);
+    if (x === undefined) delete out[id][f]; else out[id][f] = structuredClone(x);
   }
   return out;
 }
+/* What a layer's `set` leaves a field at: null unsets it (no parent; the name the layer's id says), anything else is the
+   value. The one rule every reader of a set's field takes (applyTo here, to-markup's bound on where a part can go). */
+export const setValue = (v) => (v === null ? undefined : v);
 
 /* The anatomy one combination draws: the default, every layer whose props
    all match (one-prop layers before pairs, in the order derive() wrote them),
@@ -274,6 +278,35 @@ export const sentence = (k) => { const w = String(k).replace(/([a-z0-9])([A-Z])/
 
 /* A part's name as its id says it: content/showIconIcon is "Show icon icon", a repeat's number dropped. A part whose
    Figma name this cannot say (a repeat, a name a boolean's link was folded into) carries its own `name`. */
+/* The booleans of a contract by what Figma makes of them: one that styles beyond adding, removing and ordering is an
+   axis (`styles`), one that takes the whole component away is not drawn (`whole`, the values that do: `gone`), and the
+   rest are properties, those off by default (`off`) naming the layers they show for the prop (layerName's ownLayerId).
+   to-figma's plan reads them so, and to-markup names the layers the same way. */
+export function booleanRoles(contract) {
+  const props = (contract && contract.props) || {}, vs = (contract && contract.variants) || [];
+  const styles = (k) => props[k].axis === true || vs.some((v) => !v.combination && Object.keys(v.when).join() === k && (Object.keys(v.set || {}).some((f) => !/\.order$/.test(f)) || (v.when[k] === true && (v.remove || []).length > 0)));
+  const gone = (k) => vs.filter((v) => Object.keys(v.when).join() === k && (v.remove || []).includes('root')).map((v) => v.when[k]);
+  const whole = (k) => props[k].type !== 'enum' && gone(k).length > 0;
+  const off = new Set(Object.entries(props).filter(([k, p]) => p.type === 'boolean' && !whole(k) && !styles(k) && !p.default).map(([k]) => k));
+  return { styles, gone, whole, off };
+}
+// a boolean's own layer is named for the prop that shows it in its id (derive.cjs idOf: Show icon's Icon is
+// showIconIcon): the layer is the name after it, else reading it back names it twice (showIconShowIconIcon). Only a
+// boolean off by default (`off`, its keys: two booleans may share a name): derive's alignFlip names a layer for its prop only where the flip adds
+// it, and a layer one on by default shows is in the base already, read back by its own name (a button's Icon spacer,
+// under Icon, on by default, was drawn Spacer and read back as spacer, not iconSpacer)
+export const ownLayerId = (id, e, off = null) => {
+  if (!e.shownBy || (off && !off.has(e.shownKey))) return id;
+  const segs = id.split('/'), last = segs.at(-1), pre = camel(e.shownBy);
+  // at a word's edge only (showIconIcon, not showMore under Show)
+  return last.startsWith(pre) && /^[A-Z]/.test(last.slice(pre.length)) ? [...segs.slice(0, -1), last[pre.length].toLowerCase() + last.slice(pre.length + 1)].join('/') : id;
+};
+// a slot bound to a slot prop is named for that prop in Figma
+export const slotLayerName = (e, props) => { const ref = e.kind === 'slot' && typeof e.content === 'string' && /^\{(.+)\}$/.exec(e.content); return ref ? (props[ref[1]] || {}).figma ?? null : null; };
+/* A layer's name as Figma draws it: a bound slot's prop, else its own name, else the one its id says (for the boolean
+   that shows it where it is off by default). Missing or null falls through (a set to null unsets it, setValue); an empty
+   name is a name. The one reading for to-figma's drawing and to-markup's paths. */
+export const layerName = (id, e, props, off) => slotLayerName(e || {}, props || {}) ?? (e || {}).name ?? partName(ownLayerId(id, e || {}, off));
 export const partName = (id) => String(id).split('/').pop().replace(/_\d+$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
 /* A value as a library drawn from the contract writes it (figma-standard rule 18: neutral → Neutral, a boolean

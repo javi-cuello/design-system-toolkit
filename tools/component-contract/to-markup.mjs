@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { declarations, borderBox } from './css.mjs';
 import { entryProps, combinations, condition, tokenNames, namesFor, withTokenNames, missingSaid, namer, partSeg, copyOf, markupOrder, partsOf, pointerAt, pointerWordsOf, pointerWithOf, ownPointerOf, placedPseudo, heldOf, pointerModesOf, childrenOf, entryOf, controlOf, selectorOf, nestedSelector, sampleSelector, copySelector, ringOf, placedIn, PREFIX, said, HOUSE, pseudoClasses, disabledKey, turnedParts, isDrawing } from './to-code.mjs';
 import { officials, homeIn } from './official.mjs';
-import { partName, figmaWord, camel, argId, placedOf, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked } from './layers.mjs';
+import { partName, figmaWord, camel, argId, placedOf, expand, variantDefaults, bareProp, openForeign, foreignOpened, swapsOf, swapIn, stacked, booleanRoles, layerName, setValue } from './layers.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
 const require = createRequire(import.meta.url);
@@ -1490,7 +1490,10 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     if (v && !drawnAt.has(v)) drawnAt.set(v, expand(c, { ...D, ...(v.when || {}) }));
     return v ? drawnAt.get(v) : null;
   };
-  const nameOf = (id, a = null) => { const e = (a && a[id]) || (parts.get(id) || {}).e || {}; const m = /_(\d+)$/.exec(id); return (e.name || partName(id)) + (m ? `#${m[1]}` : ''); };
+  // (a layer's name as to-figma draws it, layers.mjs layerName: a bound slot's prop, its own, else the one its id says)
+  const offShown = booleanRoles(c).off;
+  const namedAs = (id, e) => layerName(id, e, c.props, offShown);
+  const nameOf = (id, a = null) => { const e = (a && a[id]) || (parts.get(id) || {}).e || {}; const m = /_(\d+)$/.exec(id); return namedAs(id, e) + (m ? `#${m[1]}` : ''); };
   const parentOf = (id) => (parts.get(id) || {}).e?.parent;
   // two parts of one box under one name (a variant adds a second Button beside the first, under its own id): the store
   // numbers a box's namesakes by their order in each variant's tree (spec.cjs layerPaths: the first plain, the next #2),
@@ -1498,8 +1501,6 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   // variant puts them in one order, else the path stays one and the reading refuses it, never a guess. A variant that
   // draws fewer numbers them otherwise (the second alone is plain there): its paths are written for it (layersWhen).
   // Two never drawn together keep the one path, as the store spells it (each part's selector by its id beside it, byId)
-  // (a part's name as drawn: its own, else the one its id says, as expand leaves a name set to null unset)
-  const namedAs = (id, e) => (e && e.name) || partName(id);
   const baseOf = (id, a) => namedAs(id, (a && a[id]) || (parts.get(id) || {}).e);
   const stem = (id) => id.replace(/_\d+$/, '');
   const groups = new Map();
@@ -1526,8 +1527,9 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     for (const v of c.variants || []) {
       const a = (v.add || {})[id], set = v.set || {}, x = { v };
       if (a) { x.parent = a.parent; x.name = namedAs(id, a); }
-      if (`${id}.parent` in set) x.parent = set[`${id}.parent`] ?? undefined;
-      if (`${id}.name` in set) x.name = namedAs(id, { name: set[`${id}.name`] });
+      // (a set value as applyTo takes it, layers.mjs setValue: null unsets the field)
+      if (`${id}.parent` in set) x.parent = setValue(set[`${id}.parent`]);
+      if (`${id}.name` in set) x.name = namedAs(id, { ...e, ...(a || {}), name: setValue(set[`${id}.name`]) });
       if ('parent' in x) parents.add(x.parent);
       if ('name' in x) names.add(x.name);
       if ('parent' in x || 'name' in x) edits.push(x);
@@ -1543,14 +1545,14 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     // together or not, is enough; left one path, refused, the part and the props that could put it there said. A group
     // of one, or one Figma numbers itself (item, item_2), keeps its paths, its cause said where a part could join it)
     const own = group.length < 2 || new Set(group.map(stem)).size === 1;
-    // (the props said: for a namesake, those of the variants that take it away; for a part from outside, those of every
-    // variant that edits where or what it is, as it may take several together to bring it in)
+    // (the props said: for a namesake, those of the variants that take it away; for a part from outside, those of the
+    // variants whose edits could bring it in, into the box or under their name)
     const propsOf = (xs) => new Set(xs.flatMap((y) => Object.keys(y.v.when || {})));
     const loose = [...could].map(([id, x]) => {
       const inside = group.includes(id);
       if (inside && own) return null;
       if (inside) { const out = x.edits.filter((y) => ('parent' in y && y.parent !== box) || ('name' in y && y.name !== name)); return out.length || [...x.parents].some((y) => y !== box) || [...x.names].some((y) => y !== name) ? { id, inside, by: propsOf(out) } : null; }
-      return x.parents.has(box) && x.names.has(name) ? { id, inside, by: propsOf(x.edits) } : null;
+      return x.parents.has(box) && x.names.has(name) ? { id, inside, by: propsOf(x.edits.filter((y) => y.parent === box || y.name === name)) } : null;
     }).filter(Boolean);
     if (loose.length) unnumbered.push({ id: group[0], why: loose.map(({ id, inside, by }) => `${inside ? `a namesake (${id}) can leave them` : `a part from outside (${id}) can be drawn among them`}${by.size ? ` by ${[...by].map(said).join(', ')}` : ''}`).join('; ') });
     if (own || loose.length) continue;
