@@ -121,8 +121,8 @@ const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; }
 function use(d) { data = d; KEY = d ? "audit-lite:" + (d.fileKey || d.file) + ":" + d.date : ""; state = Object.assign({ done: [], rules: [], notes: {} }, d ? load() : {}); render(data); }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ done: state.done, rules: state.rules, notes: state.notes })); } catch (e) {} };
 // a screen row is told by its node id, since two screens may share a name ("Home" on Mobile and on Desktop); every
-// other row by its name, as its setId may be a layer's or a pinned frame's, or missing. A screen name two screens
-// share shows its node id wherever the row is named.
+// other row by its name, as its setId may be a layer's or a pinned frame's, or missing. A screen whose name any other
+// row shares shows its node id wherever the row is named, and a ruling on a screen always names its node.
 const screenRow = (r) => areaOf(r) === "screens" && !!r.setId;
 const whereOf = (r) => screenRow(r) ? r.setId : r.set;
 const idOf = (r) => [whereOf(r), r.layer, r.issue].join("|");
