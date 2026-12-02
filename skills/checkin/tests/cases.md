@@ -1,6 +1,6 @@
 # Eval cases — checkin (v1.0.1)
 
-**Walked: 2026-12-02 for 1.0.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
+**Walked: 2026-12-02 for 1.0.1** — skill-standard §A clause L: marked host-bound (its Host line); every case read again, and each still holds.
 
 **Walked: 2026-11-28 for 1.0.0** — C1–C4 traced to the steps; C1 walked live in the toolkit the same day (before the review's fixes): both memory files read whole, `git log` 15 commits. The review's 13 findings changed the steps, now 1–6; C1–C4 retraced to them.
 
