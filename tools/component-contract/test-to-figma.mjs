@@ -269,7 +269,25 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
   const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
   // the drawing's own stroke on a set takes no room: counted in an auto layout set's layout, every variant sat 1 in and
   // each hugging side grew by 2 (2026-11-30); the walk records no stroke of a set, so none of the library's to follow
-  ok('a set\'s stroke is drawn outside its layout, said only of a set in auto layout (Figma refuses it on one without)', /set\.strokes = \[[^\n]*if \(set\.layoutMode !== 'NONE'\) set\.strokesIncludedInLayout = false/.test(src));
+  ok('a set\'s stroke is drawn outside its layout unless the library\'s keeps room for its own, said only of a set in auto layout (Figma refuses it on one without)', /set\.strokes = \[[^\n]*if \(set\.layoutMode !== 'NONE'\) set\.strokesIncludedInLayout = !!setRoomAt/.test(src));
+  // the library's set keeping room for its own stroke (a project's radio: pad 24, every variant at 25, the set 506 x 74 for
+  // 504 x 72 of padding and variants): drawn taking that room, so each variant sits where the library's does and the set
+  // hugs to its size (2026-12-02: 38 sets drawn 2 px short once the walk recorded their auto layout); a set whose
+  // variants sit on its padding keeps its stroke out (2026-11-30)
+  {
+    const two = { contract: 1, component: 'r', props: { a: { type: 'enum', values: ['p', 'q'], default: 'p', figmaValues: ['P', 'Q'], figma: 'A' } }, anatomy: { root: { kind: 'container' } }, variants: [] };
+    const vn = plan(two, {}).variants.map((v) => v.name);
+    const radio = (room, sizing = 'HUG/HUG', w = 24 * 2 + 24 + 48 + 2 * room) => ({ name: 'R', set: { w, h: 24 + 48 + 2 * room, layout: 'HORIZONTAL', pad: [24, 24, 24, 24], gap: 24, wrap: false, align: 'MIN/CENTER', sizing },
+      variants: [{ name: 'A=P', type: 'COMPONENT', w: 24, h: 24, place: { x: 24 + room, y: 24 + room } }, { name: 'A=Q', type: 'COMPONENT', w: 24, h: 24, place: { x: 72 + room, y: 24 + room } }] });
+    const kept = arrangementOf(radio(1), vn), none = arrangementOf(radio(0), vn), fixed = arrangementOf(radio(1, 'FIXED/HUG', 430), vn);
+    ok('the room a set keeps for its own stroke is read from its places on each side that hugs; none where its variants sit on its padding',
+      kept.set.room === 1 && !('room' in none.set) && fixed.set.room === 1 && !('room' in arrangementOf(radio(1, 'FIXED/FIXED', 430), vn).set), [kept.set, none.set, fixed.set]);
+    const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+    const setOf = (r) => Object.entries(r.shape).find(([k]) => !k.includes('/'))[1];
+    const withRoom = setOf(await runOffline(pluginCode(two, {}, { arrangement: kept }), fakeFigma())), without = setOf(await runOffline(pluginCode(two, {}, { arrangement: none }), fakeFigma()));
+    ok('…drawn so: the set\'s stroke at that weight in its layout, and out of it where the library keeps no room',
+      withRoom.strokesIncludedInLayout === true && withRoom.strokeWeight === 1 && withRoom.paddingLeft === 24 && without.strokesIncludedInLayout === false, JSON.stringify([withRoom, without]));
+  }
   ok('…and the set drawn at the library\'s places is styled as the grid\'s is', /\n  if \(!single\) \{ set\.fills = \[\];/.test(src) && (src.match(/set\.dashPattern = /g) || []).length === 1); }
 // a False/True axis the library spells its own way (lower case, true first): derived, drawn and placed by that
 // spelling, so the drawn names find the library's places

@@ -2333,10 +2333,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   }
   }
   // a set's own look, in either arrangement: the walk records none of a set's fills, strokes or corners (its size only);
-  // its stroke the drawing's, outside the layout, so a variant sits where the library's does and a hug is the library's;
-  // said only of a set in auto layout, as Figma refuses it on one without (2026-11-30: every set arranged as the library's
-  // threw, and went undrawn)
-  if (!single) { set.fills = []; set.strokes = [{ type: 'SOLID', color: { r: 0.59, g: 0.28, b: 1 } }]; if (set.layoutMode !== 'NONE') set.strokesIncludedInLayout = false; set.dashPattern = [10, 5]; set.cornerRadius = 5; }
+  // its stroke the drawing's, outside the layout, so a variant sits where the library's does and a hug is the library's,
+  // unless the library's set keeps room for its own (arrangementOf's `room`): then at that weight, in its layout (2026-12-02:
+  // a project's 38 sets drawn 2 px short, each variant 1 px off, once the walk recorded their auto layout); said only of
+  // a set in auto layout, as Figma refuses it on one without (2026-11-30: every set arranged as the library's threw, and
+  // went undrawn)
+  const setRoomAt = !single && set.layoutMode !== 'NONE' && P.setSize && P.setSize.room;
+  if (!single) { set.fills = []; set.strokes = [{ type: 'SOLID', color: { r: 0.59, g: 0.28, b: 1 } }]; if (setRoomAt) set.strokeWeight = setRoomAt; if (set.layoutMode !== 'NONE') set.strokesIncludedInLayout = !!setRoomAt; set.dashPattern = [10, 5]; set.cornerRadius = 5; }
   // properties in the contract's order, which the panel keeps (figma-standard rules 1 and 5: a boolean, then what it
   // reveals); a variant axis is placed by Figma, and only a drag in its panel moves one
   const refs = {};
@@ -2447,7 +2450,21 @@ export function arrangementOf(stored, names) {
   vs.forEach((v, i) => { if (v.place) { at.set(axes(v.name), v.place); nth.set(axes(v.name), i); } });
   const places = {}, order = {};
   for (const n of names) { const pl = at.get(axes(n)); if (!pl) return null; places[n] = pl; order[n] = nth.get(axes(n)); }
-  return { set: stored.set, places, order };
+  const room = setRoom(stored.set, vs.filter((v) => v.place));
+  return { set: room ? { ...stored.set, room } : stored.set, places, order };
+}
+
+/* The room an auto layout set keeps between its padding and its variants, read from its stored places: on a side that
+   hugs, nothing but the set's own inside stroke taking room in its layout puts space there
+   (figma-fact:stroke-room-own-inside-only), and the walk records no stroke of a set. Said where every hugging side
+   keeps the same room (one stroke all round); 0 where none does, or no side hugs (a fixed side's free space is its
+   alignment's, not a stroke's). */
+export function setRoom(set, placed) {
+  if (!set || (set.layout !== 'HORIZONTAL' && set.layout !== 'VERTICAL') || !placed.length) return 0;
+  const [t, r, b, l] = set.pad || [0, 0, 0, 0], [h, v] = String(set.sizing || '').split('/');
+  const lo = (k) => Math.min(...placed.map((p) => p.place[k])), hi = (k, d) => Math.max(...placed.map((p) => p.place[k] + (p[d] || 0)));
+  const sides = [...(h === 'HUG' ? [lo('x') - l, set.w - r - hi('x', 'w')] : []), ...(v === 'HUG' ? [lo('y') - t, set.h - b - hi('y', 'h')] : [])];
+  return sides.length && sides[0] > 0 && sides.every((x) => Math.abs(x - sides[0]) < 0.01) ? sides[0] : 0;
 }
 
 /* Each variant at its place, in a set laid out by hand at the library's size: the plugin's own, written into its code.
