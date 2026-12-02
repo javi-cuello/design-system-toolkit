@@ -17,7 +17,9 @@
  * because two projects wrote them and both are clear:
  *
  *   axes      `axes: { Size: { lg: { size: 'lg' } }, State: { Hover: { pseudo: 'hover' } } }`,
- *             a value's `layers` naming a layer's element where that value draws it
+ *             a value's `layers` naming a layer's element where that value draws it,
+ *             and `layersWhen: [{ when: { Axis: word | [null, word] }, layers }]`
+ *             where values together do (null: the name leaves the axis out)
  *             or `variants: { 'Size=lg': { size: 'lg' } }` — each variant the
  *             spec holds expanded from what each axis value means
  *   list      `variants: [{ figma, props, nodes?, waivers? }]` with `nodes`
@@ -203,6 +205,10 @@ export function expand(mapping, variants, conventions = {}) {
       Object.assign(args, rule && rule.args ? rule.args : rule);
     }
     if (!ok) continue;
+    // and a path that is another element at some values together (`layersWhen`: the second of two Buttons is plain
+    // where the first is not drawn): each entry whose every axis is at one of its words, null an axis the name leaves out
+    const at = variantValues(v.name);
+    for (const w of mapping.layersWhen || []) if (Object.entries(w.when || {}).every(([a, x]) => [].concat(x).includes(at[a] ?? null))) Object.assign(layers, w.layers);
     delete args.pseudo; delete args.on; delete args.layers;
     rendered.set(v.name, { args, pseudo, on, layers, own: {} });
   }

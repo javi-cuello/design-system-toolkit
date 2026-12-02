@@ -514,8 +514,11 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
   ok('a ruling, or a layer that is not exactly one element, is refused, never dropped', /carries a ruling/.test(refused({ Content: { selector: '.x', why: 'w' } })) && /several elements/.test(refused({ Twice: '.x' })) && /no layer of the design/.test(refused({ Elsewhere: '.x' })));
   {
     const read = (layers) => governedReading({ ...t, mapping: { ...t.mapping, layers } }, b, {}).elements();
-    const two = read({ Twice: '.x > :nth-child(1)', 'Twice#2': '.x > :nth-child(2)' });
-    ok('a repeated layer and its #2 each take their own element, in order', two.a.selector.endsWith('.x > :nth-child(1)') && two.b.selector.endsWith('.x > :nth-child(2)'));
+    const two = governedReading({ ...t, mapping: { ...t.mapping, layers: { Rep: '.x > :nth-child(1)', 'Rep#2': '.x > :nth-child(2)' } } }, { ...b, ids: { ...b.ids, Rep: ['r_2', 'r'] } }, {}).elements();
+    ok('a repeated layer and its #2 each take their own element, in the order their ids number', two.r.selector.endsWith('.x > :nth-child(1)') && two.r_2.selector.endsWith('.x > :nth-child(2)'));
+    // (2026-12-02, review: ids no number tells apart were put in the alphabet's order, and a Button and the one a boolean
+    // adds came out swapped with no error)
+    ok('…ids no number orders are refused, never put in the alphabet\'s order', /say no order/.test(refused({ Twice: '.x > :nth-child(1)', 'Twice#2': '.x > :nth-child(2)' })));
     const kept = governedReading({ ...t, mapping: { ...t.mapping, layers: { Pair: '.p1', 'Pair#2': '.p2' } } }, { ...b, ids: { ...b.ids, Pair: ['p'], 'Pair#2': ['p_2'] } }, {}).elements();
     ok('a #2 the store keeps under its own path is that element, not the first one again', kept.p.selector.endsWith('.p1') && kept.p_2.selector.endsWith('.p2'));
     // (a part one variant draws first and another second: the plain path is both, its #2 the one alone, so the plain is the other)
@@ -523,6 +526,8 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
     const both = at({ Btn: '.extra', 'Btn#2': '.btn' });
     ok('a path two elements share is the one another mapped path does not already name alone', both.extra.selector.endsWith('.extra') && both.btn.selector.endsWith('.btn'));
     ok('…and with no other path naming one of them, still refused', /several elements/.test(refused({ Twice: '.x', Other: '.y' })));
+    const three = governedReading({ ...t, mapping: { ...t.mapping, layers: { Btn: '.a', 'Btn#2': '.b', 'Btn#3': '.c' } } }, { ...b, ids: { Btn: ['a', 'b'], 'Btn#2': ['b', 'c'], 'Btn#3': ['c'] } }, {}).elements();
+    ok('…narrowed until none narrows further: three namesakes each their own', three.a.selector.endsWith('.a') && three.b.selector.endsWith('.b') && three.c.selector.endsWith('.c'));
     const twice = (() => { try { return governedReading({ ...t, mapping: { ...t.mapping, layers: { A: '.a1', B: '.a2' } } }, { ...b, ids: { A: ['a'], B: ['a'] } }, {}).elements(); } catch (e) { return e.message; } })();
     ok('two mapped paths that come to one element by two selectors are refused, never one read over the other', /another mapped layer already is/.test(twice), JSON.stringify(twice));
     const inside = read({ Content: '.c', 'Content > Icon': '.c .i' });

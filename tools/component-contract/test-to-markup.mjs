@@ -918,17 +918,37 @@ ok('one whose component the library does not hold is that component\'s, not read
 // the governed reading takes each as its own element (2026-12-02: the path was written once and the reading refused it)
 { const { derive, bridge } = (await import('node:module')).createRequire(import.meta.url)('./derive.cjs');
   const { governedReading } = await import('./from-code.mjs');
-  const btn = (t, index) => ({ name: 'Button', type: 'INSTANCE', instanceOf: `Button / Role=${t}`, index, layout: 'HORIZONTAL', w: 60, h: 24, children: [{ name: 'Label', type: 'TEXT', text: t, w: 40, h: 16 }] });
-  const v = (name, kids) => ({ name, type: 'COMPONENT', w: 200, h: 40, layout: 'HORIZONTAL', children: [{ name: 'Buttons', type: 'FRAME', layout: 'HORIZONTAL', w: 140, h: 24, children: kids }] });
-  const spec = { name: 'Toolbar', id: '9:1', key: 'k', props: { Extra: 'BOOLEAN', Size: ['md'] }, links: { Extra: { kind: 'visible', layers: [['Buttons', 'Button']] } },
-    variants: [v('Size=md', [btn('Go', 0)]), v('Size=md, Extra=True', [btn('More', 0), btn('Go', 1)])] };
-  const c = derive(spec, [], { settings: HOUSE });
-  const m = toParity(c, 'toolbar', { naming: ELEMENT, library: { Toolbar: c }, framework: 'web-components' });
-  let read = null, why = '';
-  try { read = governedReading({ mapping: m, variants: new Map() }, bridge(spec), {}).elements(); } catch (e) { why = e.message; }
-  ok('two parts a variant draws side by side under one name each take the path the store gives them, and the mapping reads both',
-    !!read && read['buttons/button'].selector !== read['buttons/extraButton'].selector && /extra-button/.test(read['buttons/extraButton'].selector) && !/extra-button/.test(read['buttons/button'].selector)
-    && read['buttons/button/label'].selector !== read['buttons/extraButton/label'].selector, why || JSON.stringify([m.layers, read])); }
+  const { expand: rendered } = await import('../parity/project.mjs');
+  // (`leaf`: Buttons with no layers inside, the reviewer's layout that read swapped: a label under each was refused instead)
+  const btn = (t, index, leaf) => ({ name: 'Button', type: 'INSTANCE', instanceOf: `Button / Role=${t}`, index, layout: 'HORIZONTAL', w: 60, h: 24, children: leaf ? [] : [{ name: 'Label', type: 'TEXT', text: t, w: 40, h: 16 }] });
+  const v = (name, kids, leaf) => ({ name, type: 'COMPONENT', w: 200, h: 40, layout: 'HORIZONTAL', children: [{ name: 'Buttons', type: 'FRAME', layout: 'HORIZONTAL', w: 200, h: 24, children: kids.map((t, i) => btn(t, i, leaf)) }] });
+  const bar = (props, variants, leaf = false) => ({ name: 'Toolbar', id: '9:1', key: 'k', props, links: { Extra: { kind: 'visible', layers: [['Buttons', 'Button']] } }, variants: variants.map(([n, kids]) => v(n, kids, leaf)) });
+  // the mapping to-markup writes for a stored set, and the governed reading of it: each element by its own selector
+  // (byId, the writer's own), or a refusal; never one element read by another's selector
+  const readOf = (spec) => {
+    const c = derive(spec, [], { settings: HOUSE }), m = toParity(c, 'toolbar', { naming: ELEMENT, library: { Toolbar: c }, framework: 'web-components' });
+    try { return { m, read: governedReading({ mapping: m, variants: new Map() }, bridge(spec), {}).elements() }; } catch (e) { return { m, why: e.message }; }
+  };
+  const own = ({ m, read }) => !!read && Object.keys(m.byId).every((id) => !read[id] || read[id].selector === m.byId[id]);
+  const one = readOf(bar({ Extra: 'BOOLEAN', Size: ['md'] }, [['Size=md', ['Go']], ['Size=md, Extra=True', ['More', 'Go']]]));
+  ok('two parts a variant draws side by side under one name each take the path the store gives them, and the mapping reads both, each by its own selector',
+    own(one) && one.read['buttons/button'] && one.read['buttons/extraButton'] && one.read['buttons/button/label'] && one.read['buttons/extraButton/label'], one.why || JSON.stringify([one.m.layers, one.read]));
+  // (2026-12-02, review) a variant drawing only one of them numbers it plain: its paths are written for it, each the part
+  // the store puts there (the second path the one it does not draw, measured absent), as the engine renders that variant
+  const at = rendered(one.m, [{ name: 'Size=md' }, { name: 'Size=md, Extra=True' }]);
+  const lone = at.get('Size=md').layers, both = at.get('Size=md, Extra=True').layers, B = 'Buttons > Button';
+  ok('…and a variant that draws one of them has its own paths, each the part the store puts there',
+    lone[B] === one.m.byId['buttons/button'] && lone[`${B}#2`] === one.m.byId['buttons/extraButton'] && lone[`${B} > Label`] === one.m.byId['buttons/button/label']
+    && both[B] === one.m.byId['buttons/extraButton'] && both[`${B}#2`] === one.m.byId['buttons/button'], JSON.stringify([one.m.layersWhen, lone, both]));
+  // two variants drawing both in opposite orders: no one numbering holds, so the reading refuses, never swaps
+  const flip = readOf(bar({ Extra: 'BOOLEAN', Side: ['Left', 'Right'] }, [['Side=Left', ['Go']], ['Side=Right', ['Go']], ['Side=Left, Extra=True', ['More', 'Go']], ['Side=Right, Extra=True', ['Go', 'More']]], true));
+  ok('…two variants that draw them in opposite orders are refused, never read swapped', !flip.read ? /several elements|say no order/.test(flip.why) : own(flip), flip.why || JSON.stringify([flip.m.layers, flip.read]));
+  // a repeated Button with a boolean adding a third in front: the first two change places, refused or each its own
+  const front = readOf(bar({ Extra: 'BOOLEAN', Size: ['md'] }, [['Size=md', ['Go', 'Two']], ['Size=md, Extra=True', ['More', 'Go', 'Two']]], true));
+  ok('…a third added in front of a repeated pair is refused or read each by its own, never swapped', !front.read ? /several elements|say no order/.test(front.why) : own(front), front.why || JSON.stringify([front.m.layers, front.read]));
+  // and added behind them, the third is #3, the pair's own numbering kept
+  const behind = readOf(bar({ Extra: 'BOOLEAN', Size: ['md'] }, [['Size=md', ['Go', 'Two']], ['Size=md, Extra=True', ['Go', 'Two', 'More']]]));
+  ok('…a third added behind a repeated pair is #3, all three read by their own', own(behind) && Object.keys(behind.read).filter((id) => /^buttons\/[^/]+$/.test(id)).length === 3 && `${B}#3` in behind.m.layers, behind.why || JSON.stringify([behind.m.layers, behind.read])); }
 const rows = toParity(library['Nav panel'], 'nav-panel', { naming: ELEMENT, library, framework: 'web-components' }).layers;
 ok('a repeat is its place among its own, whatever else the box holds', rows['List > Item#2'] === 'ds-nav-panel > [data-part="list"] > [data-part="item"]:nth-child(2 of [data-part="item"])');
 ok('the story id is Storybook\'s for the title, a platform\'s library its own', toParity(library.Button, 'button', { naming: CLASS, library, platform: 'web' }).storyId === 'design-system-button-web--default' && storyIdOf('Design system/Nav item', 'Default') === 'design-system-nav-item--default');

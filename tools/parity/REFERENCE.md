@@ -17,6 +17,7 @@ One format for every project, keyed by Figma's own names, wherever it lives (a g
 | `axes` | Figma prop → option → the args it sets, `{ pseudo }` for a forced state, or `{ skip: why }` |
 | `props` | Figma prop → what no option says: `arg`, `code` (the component's own prop), `fixed` |
 | `layers` | stored layer path (`Content > Label`, `Aside#2`) → selector, or a ruling `{ selector, fields, why }` / `{ skip: why }` |
+| `layersWhen` | `[{ when: { Axis: word \| [null, word] }, layers }]`: paths that are another element in the variants whose every axis is at one of its words (null: the name leaves the axis out), laid over `layers` there; to-markup writes it where a variant numbers two namesakes otherwise (the second alone is plain) |
 | `page` | what puts the page in the state measured (`click`, `hover`, `press`, `fill`, `scroll`) |
 | `variants`, `waivers`, `unmeasured`, `controls`, `sample` | the governed run's own (gates) |
 

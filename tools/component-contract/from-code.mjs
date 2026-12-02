@@ -398,6 +398,14 @@ export function glyphsDrawn(n, sels, iconRe, isRoot, ownLayer) {
     layerGlyphs: found.map(([id, e]) => [id, names([...(e.matches(ICON) ? [e] : []), ...e.querySelectorAll(ICON)])]) };
 }
 
+/* Another component's parts its mapping cannot place (a path two of its elements share, which its reading refuses):
+   none, said once per component on stderr, so the booleans that show them read nothing for a reason that is named. */
+const UNREAD_PARTS = new Set();
+export function unreadParts(slug, e) {
+  if (!UNREAD_PARTS.has(slug)) { UNREAD_PARTS.add(slug); console.error(`${slug}: its parts are not read where it is placed: ${e.message}`); }
+  return null;
+}
+
 /* Each layer's selector under `container`, by the writer's own id (`mapping`, the self site's, drawn here), never back through the stored paths: two parts may
    share one (a select's two value texts). None for a contract that cannot be drawn: every reading asks this of the whole
    library, and only those that place it need it. */
@@ -2546,10 +2554,17 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
       for (const [k, v] of Object.entries(b.ids)) if (trimmed(k) !== k) (byTrim[trimmed(k)] = byTrim[trimmed(k)] || []).push(...v);
       const idsAt = (x) => b.ids[x] || byTrim[trimmed(x)];
       // a path the store keeps for two elements across variants (a Button one variant draws first and another second:
-      // plain in one tree, #2 in the other) is the one another mapped path does not already name alone; with none or
-      // several left, as before
-      const sole = new Set(Object.entries(t.mapping.layers || {}).filter(([, s]) => s !== null).map(([x]) => idsAt(x) || []).filter((xs) => xs.length === 1).map(([x]) => x));
-      const unclaimed = (xs) => { const left = xs.filter((x) => !sole.has(x)); return xs.length > 1 && left.length === 1 ? left : xs; };
+      // plain in one tree, #2 in the other) is the ones no other mapped path names alone, until none narrows further;
+      // with none left, as the store has it
+      const left = new Map(Object.entries(t.mapping.layers || {}).filter(([, s]) => s !== null).map(([x]) => [x, idsAt(x) || []]));
+      for (let moved = true; moved;) {
+        moved = false;
+        const alone = new Map([...left].filter(([, xs]) => xs.length === 1).map(([x, [id]]) => [id, x]));
+        for (const [x, xs] of left) {
+          const rest = xs.filter((id) => !alone.has(id));
+          if (xs.length > 1 && rest.length && rest.length < xs.length) { left.set(x, rest); moved = true; }
+        }
+      }
       for (const [path, sel] of Object.entries(t.mapping.layers || {})) {
         if (sel === null) continue;
         if (typeof sel !== 'string') throw new Error(`the layer ${path} carries a ruling (${JSON.stringify(sel)}): a governed mapping rules in its waivers`);
@@ -2557,10 +2572,15 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
         // it; where one of them is hidden in some variant the store keeps both under the plain path, in tree order
         // (x, x_2, …), and `#N` takes the N-th
         const nth = /^(.*)#(\d+)$/.exec(path), named = t.mapping.layers || {};
-        const order = (xs) => [...xs].sort((a, c) => (+(a.match(/_(\d+)$/) || [0, 1])[1]) - (+(c.match(/_(\d+)$/) || [0, 1])[1]));
-        const direct = unclaimed(idsAt(path) || []);
-        const all = nth ? order(idsAt(nth[1]) || []) : order(direct);
-        const ids = direct.length === 1 ? direct : all.length > 1 && (nth || `${path}#2` in named) ? [all[nth ? +nth[2] - 1 : 0]].filter(Boolean) : nth ? [] : direct;
+        // (in that order only where each id's number says its place: ids no number tells apart, a Button and the one a
+        // boolean adds, are refused, never put in the alphabet's order)
+        const rank = (x) => +(x.match(/_(\d+)$/) || [0, 1])[1];
+        const order = (xs) => (new Set(xs.map(rank)).size === xs.length ? [...xs].sort((a, c) => rank(a) - rank(c)) : null);
+        const direct = left.get(path) || [];
+        const pool = nth ? idsAt(nth[1]) || [] : direct, all = order(pool);
+        const byPlace = direct.length !== 1 && pool.length > 1 && (nth || `${path}#2` in named);
+        if (byPlace && !all) throw new Error(`the layer ${path} is one of ${pool.join(', ')}, whose ids say no order to number them by`);
+        const ids = direct.length === 1 ? direct : byPlace ? [all[nth ? +nth[2] - 1 : 0]].filter(Boolean) : nth ? [] : direct;
         // a layer inside another component's instance (Feedback message > Icon) is that component's, compared in its
         // own audit: the contract draws the instance, not its insides. Its nearest stored ancestor is said here, and
         // held to being an instance once the contract is open; any other missing layer is refused
@@ -2631,7 +2651,7 @@ export async function governedSource(project, name) {
     partsOf: (slug) => {
       const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug);
       if (!x || !x.mapping) return null;
-      try { return Object.fromEntries(Object.entries(governedReading(x, bridge(req('../snapshot/store.cjs').readSpec(project.paths.components, slug, { compact: true }))).elements()).map(([id, e]) => [id, e.selector])); } catch { return null; }
+      try { return Object.fromEntries(Object.entries(governedReading(x, bridge(req('../snapshot/store.cjs').readSpec(project.paths.components, slug, { compact: true }))).elements()).map(([id, e]) => [id, e.selector])); } catch (e) { return unreadParts(slug, e); }
     },
     // another component's mapping axes, by its folder: the props an instance of it is drawn at
     axesOf: (slug) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug); return x && x.mapping ? x.mapping.axes || null : null; },
@@ -2907,7 +2927,7 @@ async function selfSource(project, name, { second = false } = {}) {
     figmaOf: (folder) => codeFigma(files[`components/${folder}/${folder}.js`]),
     instanceOf: (slug) => `ds-${slug}`,
     instancePattern: rootPattern('ds-{slug}'),
-    partsOf: (slug) => { const x = Object.values(library).find((y) => y.folder === slug); if (!x) return null; try { return Object.fromEntries(Object.entries(governedReading(targetOf(x), bridge(store.readSpec(project.paths.components, slug, { compact: true }))).elements()).map(([id, e]) => [id, e.selector])); } catch { return null; } },
+    partsOf: (slug) => { const x = Object.values(library).find((y) => y.folder === slug); if (!x) return null; try { return Object.fromEntries(Object.entries(governedReading(targetOf(x), bridge(store.readSpec(project.paths.components, slug, { compact: true }))).elements()).map(([id, e]) => [id, e.selector])); } catch (e) { return unreadParts(slug, e); } },
     // (a swap's layers alone by the writer's ids: a boolean keeps the lookup by stored paths, since a layer drawn is not
     // what the boolean says, where its host states it and a variant draws the layer anyway)
     swapPartsOf: (slug) => { const x = Object.values(library).find((y) => y.folder === slug); return x ? partsById(() => drawnMapping(x), container) : null; },

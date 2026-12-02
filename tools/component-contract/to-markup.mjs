@@ -1451,7 +1451,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   const entry = entryOf(c);
   // the mapping's `pseudo` is the class without its colon (tools/parity/REFERENCE.md, The mapping format)
   const PSEUDO = Object.fromEntries(Object.entries(pseudoClasses(settings)).map(([v, ps]) => [v, ps.replace(/^:/, '')]));
-  const axes = {};
+  const axes = {}, wordOf = {};
   for (const [key, p] of Object.entries(c.props || {})) {
     const fig = p.figma || key, x = byKey.get(key), name = x ? x.name : key;
     const word = (v, i) => (p.figmaValues || [])[i] ?? figmaWord(v);
@@ -1474,6 +1474,8 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     } else if (p.type === 'boolean' && (p.axis || (p.shows || []).length || key === disabledKey(c, settings))) {
       axes[fig] = { [spelt(false)]: p.default === true ? { [name]: false } : {}, [spelt(true)]: p.default === true ? {} : { [name]: true } };
     }
+    // (each value as the variant names spell it, for a layer path that holds another part at some values: layersWhen)
+    if (axes[fig]) wordOf[key] = { fig, of: (v) => (p.type === 'boolean' ? spelt(v === true) : word(v, (p.values || []).indexOf(v))), dflt: p.default };
   }
   const parts = partsOf(c, settings);
   const root = selectorOf(c, n, 'root');
@@ -1490,28 +1492,44 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   };
   const nameOf = (id, a = null) => { const e = (a && a[id]) || (parts.get(id) || {}).e || {}; const m = /_(\d+)$/.exec(id); return (e.name || partName(id)) + (m ? `#${m[1]}` : ''); };
   const parentOf = (id) => (parts.get(id) || {}).e?.parent;
-  const plainPath = (id) => { const a = drawnIn(id), names = []; for (let up = id; up && up !== 'root'; up = parentOf(up)) names.unshift(nameOf(up, a)); return names.join(' > '); };
-  // two parts of one box at one path (a variant adds a second Button beside the first, under its own id): each takes the
-  // path the store gives it where a variant draws both, its place among that box's namesakes by order there (spec.cjs
-  // layerPaths: the first plain, the next #2), and its insides follow it; two never drawn together keep the one path,
-  // as the store spells it (each part's selector by its id beside it, byId)
-  const repeats = new Map(), byPlain = new Map();
-  for (const id of parts.keys()) if (id !== 'root') { const k = `${parentOf(id)}\n${plainPath(id).split(' > ').pop()}`; byPlain.set(k, [...(byPlain.get(k) || []), id]); }
-  const combos = [D, ...(c.variants || []).map((v) => ({ ...D, ...(v.when || {}) }))];
-  let drawings = null;
-  for (const group of byPlain.values()) {
-    if (group.length < 2 || group.some((id) => /#\d+$/.test(nameOf(id, drawnIn(id))))) continue;
-    drawings = drawings || combos.map((w) => expand(c, w));
-    const a = drawings.find((x) => group.filter((id) => x[id]).length > 1);
-    if (!a) continue;
-    const box = parentOf(group[0]), seg = (k) => nameOf(k, a);
-    const same = Object.keys(a).filter((k) => a[k].parent === box && seg(k) === seg(group[0])).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0));
-    // (an order two of them share says no place: left as it was)
-    if (new Set(same.map((k) => a[k].order ?? 0)).size !== same.length) continue;
-    same.forEach((k, i) => { if (i && group.includes(k)) repeats.set(k, i + 1); });
+  // two parts of one box under one name (a variant adds a second Button beside the first, under its own id): the store
+  // numbers a box's namesakes by their order in each variant's tree (spec.cjs layerPaths: the first plain, the next #2),
+  // so each takes its place among them where variants draw two or more, its insides following it; only where every such
+  // variant puts them in one order, else the path stays one and the reading refuses it, never a guess. A variant that
+  // draws fewer numbers them otherwise (the second alone is plain there): its paths are written for it (layersWhen).
+  // Two never drawn together keep the one path, as the store spells it (each part's selector by its id beside it, byId)
+  const baseOf = (id, a) => { const e = (a && a[id]) || (parts.get(id) || {}).e || {}; return e.name || partName(id); };
+  const stem = (id) => id.replace(/_\d+$/, '');
+  const groups = new Map();
+  for (const id of parts.keys()) if (id !== 'root') { const k = `${parentOf(id)}\n${baseOf(id, drawnIn(id))}`; groups.set(k, [...(groups.get(k) || []), id]); }
+  // (the props whose variants add, remove or reorder a namesake or its box: the drawings that can number them otherwise)
+  const touches = (v, ids) => ids.some((id) => (v.add || {})[id] || (v.remove || []).includes(id) || Object.keys(v.set || {}).some((k) => k.startsWith(`${id}.`)));
+  const valuesOf = (k) => { const p = c.props[k] || {}; return p.type === 'boolean' ? [false, true] : p.values || [p.default]; };
+  const placesIn = (a, box, name) => {
+    const same = Object.keys(a).filter((k) => a[k].parent === box && baseOf(k, a) === name).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0));
+    return new Set(same.map((k) => a[k].order ?? 0)).size === same.length ? same : null;
+  };
+  const repeats = new Map(), numbered = [];
+  for (const group of groups.values()) {
+    if (group.length < 2 || new Set(group.map(stem)).size === 1) continue;
+    const box = parentOf(group[0]), name = baseOf(group[0], drawnIn(group[0]));
+    const keys = [...new Set((c.variants || []).filter((v) => touches(v, [...group, box])).flatMap((v) => Object.keys(v.when || {})))];
+    const whens = keys.reduce((acc, k) => acc.flatMap((m) => valuesOf(k).map((x) => ({ ...m, [k]: x }))), [{}]);
+    const drawings = whens.map((w) => ({ w, same: placesIn(expand(c, { ...D, ...w }), box, name) }));
+    // (one place for each namesake over every drawing of two or more, and one namesake for each place)
+    const place = new Map(), at = new Map();
+    let agreed = drawings.every((x) => x.same) && drawings.some((x) => x.same.length > 1);
+    for (const { same } of agreed ? drawings : []) if (same.length > 1) same.forEach((k, i) => {
+      if ((place.has(k) && place.get(k) !== i + 1) || (at.has(i + 1) && at.get(i + 1) !== k)) agreed = false;
+      place.set(k, i + 1); at.set(i + 1, k);
+    });
+    if (!agreed || !group.every((k) => place.has(k))) continue;
+    for (const [k, i] of place) repeats.set(k, i);
+    numbered.push({ group, drawings, keys });
   }
-  const pathOf = (id) => { const a = drawnIn(id), names = []; for (let up = id; up && up !== 'root'; up = parentOf(up)) names.unshift(nameOf(up, a) + (repeats.has(up) ? `#${repeats.get(up)}` : '')); return names.join(' > '); };
-  const layers = {}, byId = {};
+  const pathWith = (id, places) => { const a = drawnIn(id), names = []; for (let up = id; up && up !== 'root'; up = parentOf(up)) names.unshift(places.has(up) ? `${baseOf(up, a)}${places.get(up) > 1 ? `#${places.get(up)}` : ''}` : nameOf(up, a)); return names.join(' > '); };
+  const pathOf = (id) => pathWith(id, repeats);
+  const layers = {}, byId = {}, vals = new Map();
   // (the library kept on it, as to-code's heldOf keeps it, for what a placed component draws open)
   const mains = Object.assign((name, key = null) => placedOf(library, { component: name, key }), { library });
   // what this component puts in a placed component's slot, at any depth there: that slot's selector, then each box's own
@@ -1545,7 +1563,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     if (!(pathOf(x.id) in layers) || (typeof at === 'string' && typeof layers[pathOf(x.id)] !== 'string')) layers[pathOf(x.id)] = at;
     // each part's selector by its id too (not in the mapping written): a stored path may be two parts never drawn
     // together, where the self leg needs each one's own (from-code swapPartsOf)
-    if (typeof at === 'string') byId[x.id] = at;
+    if (typeof at === 'string') byId[x.id] = at; else vals.set(x.id, at);
   }
   // a layer the markup adds inside a placed instance, where that component has no part for it (insideOf's `add`): read
   // under the part it is added to, by the name it is drawn with (a web component's alone: React and a snippet keep the gap)
@@ -1562,7 +1580,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
       const at = selOf(x.id);
       if (at) { layers[pathOf(x.id)] = at; byId[x.id] = at; }
       // (one with no hook to read it by keeps none of the placed component's part's either: said as a skip)
-      else if (redrawn.has(x.id)) layers[pathOf(x.id)] = { skip: 'drawn open by this component in a placed component\'s part, with no hook of its own to read it by' };
+      else if (redrawn.has(x.id)) vals.set(x.id, layers[pathOf(x.id)] = { skip: 'drawn open by this component in a placed component\'s part, with no hook of its own to read it by' });
     }
   }
   // a placed component the markup draws a copy of per pointer state (to-code's pointerWithOf): read as the copy the
@@ -1579,7 +1597,24 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     for (const k of Object.keys(layers)) layers[k] = shown(layers[k]);
     for (const k of Object.keys(byId)) byId[k] = shown(byId[k]);
   }
-  return Object.defineProperty({ storyId: storyIdOf(titleOf(c, platform), 'Default'), root, state: root, axes, layers, waivers: {} }, 'byId', { value: byId });
+  // the paths a variant that draws fewer namesakes numbers otherwise (the second alone is plain there), each by the part
+  // the store puts at it there: the namesakes it draws by their order, then the rest in their own, so a path it leaves
+  // undrawn names one it does not draw and its absence is measured. Matched by the props that move them, a value
+  // the variant names leave out at the default ([null, word]); none written where one of those props has no word
+  const layersWhen = [];
+  const valueAt = (id) => (typeof byId[id] === 'string' ? byId[id] : vals.get(id));
+  for (const { group, drawings, keys } of numbered) {
+    if (!keys.every((k) => wordOf[k])) continue;
+    const under = [...parts.keys()].filter((id) => { for (let up = id; up && up !== 'root'; up = parentOf(up)) if (group.includes(up)) return true; return false; });
+    for (const { w, same } of drawings) {
+      const drawn = same.filter((k) => group.includes(k)), places = new Map(repeats);
+      [...drawn, ...group.filter((k) => !drawn.includes(k)).sort((x, y) => repeats.get(x) - repeats.get(y))].forEach((k, i) => places.set(k, i + 1));
+      const over = {};
+      for (const id of under) { const p = pathWith(id, places), v = valueAt(id); if (v !== undefined && JSON.stringify(layers[p]) !== JSON.stringify(v)) over[p] = v; }
+      if (Object.keys(over).length) layersWhen.push({ when: Object.fromEntries(keys.map((k) => { const x = w[k], o = wordOf[k]; return [o.fig, x === o.dflt ? [null, o.of(x)] : o.of(x)]; })), layers: over });
+    }
+  }
+  return Object.defineProperty({ storyId: storyIdOf(titleOf(c, platform), 'Default'), root, state: root, axes, layers, ...(layersWhen.length && { layersWhen }), waivers: {} }, 'byId', { value: byId });
 }
 
 /* The stories: the component at its defaults, and one for each value and each yes-or-no the contract draws, the
