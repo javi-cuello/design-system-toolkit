@@ -1,4 +1,4 @@
-This file is a design system audit made by the **Audit lite** Figma plugin. It holds a scanner's raw findings on one Figma file (a library, or a product file's screens), the rules for judging them, and the shape of the results file its results page reads. It is meant to be uploaded to Claude by the person who ran the plugin.
+This file is a design system audit made by the **Audit lite** Figma plugin. It holds a scanner's raw findings on one Figma file (a library, or a product file's screens), the rules for judging them, and the shape of the results file its results page reads. It is meant to be uploaded to an AI chat by the person who ran the plugin.
 
 ## What to do when the person asks for the results
 

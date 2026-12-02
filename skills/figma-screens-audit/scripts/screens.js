@@ -1,6 +1,6 @@
 // figma-screens-audit — scripts/screens.js
 // The Screens stage: each screen of a product file read by the composed-frame walk (figma-components-audit's
-// FCA.composedFrame, handed in as FCA), and turned into candidates for Claude to judge. The body of a function of FCA;
+// FCA.composedFrame, handed in as FCA), and turned into candidates for the agent to judge. The body of a function of FCA;
 // it returns its parts, so a runner walks the open file and a test calls the pure half on stand-in results.
 //
 //   pages(exempt)    the pages that hold screens: none in a library (a file with a component page: its other pages

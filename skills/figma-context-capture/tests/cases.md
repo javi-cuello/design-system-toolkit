@@ -1,5 +1,7 @@
 # Eval cases — figma-context-capture (v2.18.0)
 
+**Walked: 2026-12-02 for 2.19.4** — the template's header and deployment note reworded; no case reads their words (C-cases read the sections' structure), so each holds.
+
 **Walked: 2026-12-02 for 2.19.3** — C3 read against step 7 as reworded: it holds.
 
 **Walked: 2026-12-02 for 2.19.2** — skill-standard §A clause L, review round 2: every case read against the reworded lines; each still holds (C3 reworded to the modes).

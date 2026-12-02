@@ -102,12 +102,11 @@ if [ -d skills ]; then
         [ "$n" -eq 0 ] || warn "[C] $s — $n bare 'client'; the vocabulary is 'project'"
 
         # skill-standard §A clause L: the mode, never one agent host alone; a path under one host's home never.
-        # Read: SKILL.md and references/ (assets/ joins once Audit lite, which embeds the context template, is
-        # reworded in the same change). A code span is a name
+        # Read: SKILL.md, references/ and assets/ (the context template, which Audit lite embeds). A code span is a name
         # unless it holds a host's path, file or address. A `**Host:** <host> — <why>` line in the first 15
         # lines exempts the skill.
         if ! sh "$here/../../bin/host-bound" "$f"; then
-            hosts=$(for m in "$f" $(find "${d}references" -name '*.md' 2>/dev/null | sort); do
+            hosts=$(for m in "$f" $(find "${d}references" "${d}assets" -name '*.md' 2>/dev/null | sort); do
                 perl -ne 's/`([^`]*)`/ do { my $x = $1; $x =~ m{\.claude|CLAUDE\.md|CLAUDE_[A-Z]|AGENTS\.md|claude\.ai|\/mnt\/user-data}i ? $x : "" } /ge;
                     my $home = m{(~|\$HOME|\$\{HOME\}|/Users/[^/\s]+)/\.claude|/mnt/user-data};
                     next unless $home || /\bclaude\b|claude_|claude\.ai|CLAUDE\.md|\banthropic\b/i;

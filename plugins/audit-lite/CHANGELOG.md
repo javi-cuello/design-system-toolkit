@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.21.1] - 2026-12-02
+### Changed
+- **Any AI chat**: the window, the report's instructions, the results page and the README name the chat, not Claude, so the report works in ChatGPT, Copilot or Gemini as well (toolkit-standard §D 26). The embedded context template says the same.
+
 ## [0.21.0] - 2026-12-02
 ### Added
 - **Screens on a selection**: with no component selected, on a file with screens and the check on, the screens a selection covers (a screen, a layer in one, a section) that the audit walks scope the Screens check, figma-screens-audit 0.2.0. The window offers that check alone and says how many screens; the Scope line names them, and any on an exempt page or in a hidden section. A library's frames scope nothing. A page is everything on it selected.

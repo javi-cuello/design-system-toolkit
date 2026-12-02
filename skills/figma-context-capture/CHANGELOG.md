@@ -1,5 +1,6 @@
 # Changelog — figma-context-capture
 
+- 2.19.4 (2026-12-02): assets/context-template.md names the agent and a chat app's project, not one host (skill-standard §A clause L); check.sh's [L] now reads assets/.
 - 2.19.3 (2026-12-02): step 7 puts new project, add and refresh under the coding agent, and the chat app apart.
 - 2.19.2 (2026-12-02): "in add and refresh, update it in place", not "in the other modes"; case C3 says a coding agent and a chat app.
 - 2.19.1 (2026-12-02): the document's place is said per mode, a coding agent or a chat app, never per host (skill-standard §A clause L).

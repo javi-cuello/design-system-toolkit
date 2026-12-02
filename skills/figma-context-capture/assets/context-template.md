@@ -1,6 +1,6 @@
 # Design System Context — {PROJECT NAME}
 
-> **For Claude / figma-* skills:**
+> **For the agent / figma-* skills:**
 >
 > 1. Match the connected file's `fileKey` in §2; apply that library's rules (§4) + shared conventions (§3) + policies (§5).
 >
@@ -14,7 +14,7 @@
 >
 > 6. Stale-copy check: file evidence showing a queued fix already completed, or conventions this document doesn't know, suggests an outdated copy of this document — prompt the maintainer to swap in the latest version before treating it as a conflict.
 >
-> > **Deployment (once):** in Claude Code, none: this doc lives at `<project home>/design-system-context.md`, where the tools and skills read it. In a claude.ai Project, add this doc to the Project's knowledge, and add to
+> > **Deployment (once):** in a coding agent, none: this doc lives at `<project home>/design-system-context.md`, where the tools and skills read it. In a chat app's project, add this doc to the project's knowledge, and add to
 >
 > custom instructions: `Before any figma-* skill, load the design system context doc and match by fileKey.`
 >
