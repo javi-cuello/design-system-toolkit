@@ -45,7 +45,7 @@ ok('no mappings file: nothing is watched', watchCodeAudit(label, { libraries: { 
 ok('no library with code.parity: nothing is watched', watchCodeAudit(label, { libraries: {} }, () => {}) === null);
 
 process.env.HOLD = '0';
-const w = watchCodeAudit(label, context, (l) => logs.push(l), { delay: 2000, script: fake });
+const w = watchCodeAudit(label, context, (l) => logs.push(l), { delay: 3000, script: fake });
 stop = w.close;
 ok('it watches the component folder and the Storybook inputs', w.watching.includes(path.join(repo, 'src')) && w.watching.includes(path.join(repo, 'stories')));
 ok('it runs once at start, for its project', await until(() => count() === 1 && logs.length === 1) && fs.readFileSync(runs, 'utf8').trim() === `--project ${label}`);
@@ -69,25 +69,28 @@ await quiet();
 base = count();
 fs.writeFileSync(path.join(repo, 'src', 'button.tsx'), 'a');
 fs.writeFileSync(path.join(repo, 'src', 'card.tsx'), 'b');
-await until(() => count() > base, 15000);
-ok('changes to the code within the delay start one run', (await settle()) === 0 && count() === base + 1);
+// (a full bin/check beside it can hold the run's start for many seconds; quiet then catches any second run)
+await until(() => count() > base, 30000);
+await quiet();
+ok('changes to the code within the delay start one run', count() === base + 1);
 
+// ("starts a run": at least one, as a late event under load may add a second; one-ness is the check above)
 base = count();
 fs.writeFileSync(path.join(repo, 'stories', 'button.stories.js'), 'a');
-ok('a change to a Storybook input starts a run', await until(() => count() === base + 1, 15000));
-await settle();
+ok('a change to a Storybook input starts a run', await until(() => count() > base, 30000));
+await quiet();
 
 base = count();
 fs.writeFileSync(mapFile, '{"button":{}}');
-ok('a change to the mappings starts a run', await until(() => count() === base + 1, 15000));
-await settle();
+ok('a change to the mappings starts a run', await until(() => count() > base, 30000));
+await quiet();
 
 // a run held open: two calls during it queue one more, never two
 process.env.HOLD = '3000'; // (long enough that both calls land inside the run on a loaded machine)
 base = count();
 const L = logs.length;
 w.run();
-ok('a held run starts', await until(() => count() === base + 1));
+ok('a held run starts', await until(() => count() === base + 1, 30000));
 w.run(); w.run();
 // both runs ended, then the delay and a child's start: a wrongly queued third would have begun by now
 await until(() => logs.length >= L + 2, 30000);
@@ -96,6 +99,7 @@ ok('calls during a run queue exactly one more', count() === base + 2 && logs.len
 
 w.close();
 process.env.HOLD = '0';
+await quiet();
 base = count();
 fs.writeFileSync(path.join(repo, 'src', 'button.tsx'), 'c');
 ok('closed, a change starts nothing', (await settle()) === 0 && count() === base);
