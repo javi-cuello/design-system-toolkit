@@ -1503,7 +1503,10 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   const groups = new Map();
   for (const id of parts.keys()) if (id !== 'root') { const k = `${parentOf(id)}\n${baseOf(id, drawnIn(id))}`; groups.set(k, [...(groups.get(k) || []), id]); }
   // (the props whose variants add, remove or reorder a namesake or its box: the drawings that can number them otherwise)
-  const touches = (v, ids) => ids.some((id) => (v.add || {})[id] || (v.remove || []).includes(id) || Object.keys(v.set || {}).some((k) => k.startsWith(`${id}.`)));
+  // (only what can change their order: a namesake or its box added or removed, or set a place, a parent, a name or a
+  // visibility; an opacity or a fill moves nothing)
+  const MOVES = new Set(['order', 'parent', 'name', 'visible']);
+  const touches = (v, ids) => ids.some((id) => (v.add || {})[id] || (v.remove || []).includes(id) || Object.keys(v.set || {}).some((k) => k.startsWith(`${id}.`) && MOVES.has(k.slice(id.length + 1))));
   const valuesOf = (k) => { const p = c.props[k] || {}; return p.type === 'boolean' ? [false, true] : p.values || [p.default]; };
   // (every combination of those props, as many as the stories are drawn at at most: past 4096, refused, never some of them)
   const everyWhen = (keys) => {
