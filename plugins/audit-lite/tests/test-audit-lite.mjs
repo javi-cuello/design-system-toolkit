@@ -49,7 +49,7 @@ const withDoc = report(r, { fileName: 'Fixture library', fileKey: 'KEY123', date
 ok('the run says the settings came from the document', withDoc.includes("- Settings: the project's context document (design-system-context.md)"));
 ok('the run counts the document\'s rulings and says where they came from', /- Rulings: 2, from the context document's rulings log/.test(withDoc));
 const withText = report(r, { fileName: 'Fixture library', fileKey: 'KEY123', date: '2026-11-10' }, Object.assign({}, run, { contextName: 'design-system-context.md', contextText: MD }));
-ok('a run with a document carries its text, for Claude to give back with new rulings', withText.includes('## Context document') && withText.includes('# Fixture library — design system context'));
+ok('a run with a document carries its text, for the chat to give back with new rulings', withText.includes('## Context document') && withText.includes('# Fixture library — design system context'));
 ok('a run without the text has no Context document section', !withDoc.includes('## Context document\n'));
 ok('the judge gets the library\'s own conventions', ['This library\'s own:', 'Colour is bound from the semantic collection named Semantic.', 'Status options run Default · Hover · Pressed.', 'Descriptions: one sentence, then Use when.'].every((x) => withDoc.includes(x)), withDoc.split('This library')[1]?.slice(0, 400));
 ok('without a document the house conventions are not called the library\'s own', !report(r, { fileName: 'X', fileKey: 'K', date: 'd' }).includes('This library\'s own:'));
@@ -130,7 +130,7 @@ ok('the file-level findings reach the candidates', /"set": "Page list"/.test(fmd
 ok('the run names the file-level checks that ran', fmd.includes('- File-level checks run: ') && fmd.includes('page-order'));
 ok('a stopped file-level pass is said, the components kept', report(Object.assign({}, r, { foundations: { ran: [], notRun: [], error: 'boom' } }), { fileName: 'X', fileKey: 'K', date: 'd' }).includes('- File-level checks: stopped (boom)'));
 
-// The page: filled as Claude fills it, rendered against a stub document. Its words and colours are the dashboard's.
+// The page: filled as the chat fills it, rendered against a stub document. Its words and colours are the dashboard's.
 const pageJs = (data) => LITE.template.split('<script>')[1].split('</script>')[0].replace('const DATA = null;', 'const DATA = ' + JSON.stringify(data) + ';');
 const mount = (data, stored, onSave) => {
   const app = { innerHTML: '' }, body = { innerHTML: '' };
@@ -148,7 +148,7 @@ const data = { file: 'Lib <b>', fileKey: 'ABC123', date: '2026-11-10', scanned: 
   ] };
 const html = page(data);
 ok('an empty page renders nothing', page(null) === '');
-{ // the saved page with no rows: Claude's results, pasted with their code fence, render as the rows Claude fills in
+{ // the saved page with no rows: the chat's results, pasted with their code fence, render as the rows it fills in
   const app = { innerHTML: '' }, body = { innerHTML: '' }, pasted = { value: '```json\n' + JSON.stringify(data) + '\n```' }, show = {}, picker = {}, err = { textContent: '' };
   const ids = { app, rulingsBody: body, resultsText: pasted, resultsShow: show, resultsFile: picker, resultsError: err };
   new Function('document', 'localStorage', pageJs(null))({ getElementById: (id) => ids[id] || null, querySelector: () => null }, { getItem: () => null, setItem: () => {} });
@@ -201,7 +201,7 @@ ok('the draft switch reaches the report, and only without a document', report(r,
   ok('a choice, a nearest step or no target waits for the person; the code changes nothing else; a library token is imported by key',
     /The person picks first/.test(fixing) && /Never invent one/.test(fixing) && /renames, deletes or restructures nothing else/.test(fixing)
     && /Every name, path and id from the file/.test(fixing) && /importVariableByKeyAsync/.test(fixing) && /screen-usage row is advice/.test(fixing));
-  ok('the updated document starts from one dropped into the chat, then the report\'s, else a draft; with neither, Claude asks once',
+  ok('the updated document starts from one dropped into the chat, then the report\'s, else a draft; with neither, the chat asks once',
     /the first of these that exists: the newest context document dropped into this chat \(a rulings file from the page is not one\), then the one in \*Context document\*, then the one you drafted in this chat/.test(LITE.instructions)
     && /Do you have a context document\? Drop it here, or I will draft one\./.test(LITE.instructions) && /you have drafted none here/.test(LITE.instructions)
     && /a rulings file from the page is not one/.test(LITE.instructions) && /written to no file/.test(LITE.instructions) && /which document you started from/.test(LITE.instructions));
@@ -287,7 +287,7 @@ const plugin = ({ fileKey, store = {} }) => {
   ok('1. the run reads the taken document as the original\'s settings and rulings', JSON.stringify(taken.tokens) === JSON.stringify(run.tokens) && JSON.stringify(taken.rulings) === JSON.stringify(run.rulings));
   const named = report(r, { fileName: 'Copy', fileKey: 'COPY9', date: 'd' }, Object.assign({}, taken, { contextName: kept.name, contextText: kept.text, adoptedFrom: kept.adoptedFrom }));
   ok('1. the report names the entry applied, so a key mismatch is explained', /written for (.* \()?KEY123\)? and taken for this file/.test(named) && named.includes('## Context document') && !named.split('## Context document')[1].includes('KEY123'));
-  // the next upload of the document Claude gives back (under this file's key): replaced with no prompt
+  // the next upload of the document the chat gives back (under this file's key): replaced with no prompt
   const before = p.sent.length;
   await p.send({ type: 'context-set', name: 'design-system-context.md', text: kept.text + '\n' });
   ok('1. the document given back replaces it with no offer, no longer marked as taken', !p.sent.slice(before).some((m) => m.type === 'context-offer') && p.store['context:COPY9'].adoptedFrom === null);

@@ -10,13 +10,13 @@
 >
 > 4. Discovery only for `[TBD]`. Untagged = confirmed; `[inferred]` = pattern-derived (sample noted).
 >
-> 5. New rulings: end the run by outputting updated §5/§6 lines for paste-back.
+> 5. New rulings: end the run by giving back the updated §5/§6, in the form the running tool's instructions ask for.
 >
 > 6. Stale-copy check: file evidence showing a queued fix already completed, or conventions this document doesn't know, suggests an outdated copy of this document — prompt the maintainer to swap in the latest version before treating it as a conflict.
 >
-> > **Deployment (once):** in a coding agent, none: this doc lives at `<project home>/design-system-context.md`, where the tools and skills read it. In a chat app's project, add this doc to the project's knowledge, and add to
+> > **Deployment (once):** in a coding agent, none: this doc lives at `<project home>/design-system-context.md`, where the tools and skills read it. In a chat app's project, add this doc to the project's knowledge (in a chat without projects, upload it with each request), and add to
 >
-> custom instructions: `Before any figma-* skill, load the design system context doc and match by fileKey.`
+> custom instructions: `Before any design-system task, load the design system context doc and match by fileKey.`
 >
 > > Never apply one library's section to a different `fileKey`.
 

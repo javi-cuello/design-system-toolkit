@@ -70,6 +70,19 @@ if [ -d skills ]; then
         named_missing=$(printf '%s\n' "$named_missing" | grep 'which the toolkit does not have')
     fi
 
+    # file:line of each line naming one agent host alone (skill-standard §A clause L, toolkit-standard §D 26): read by
+    # the skills' [L] below and the plugins' check at the end. A code span is a name unless it holds a host's path,
+    # file or address; a line that also names another host is a list of them, and passes.
+    one_host() {
+        for m in "$@"; do
+            perl -ne 's/`([^`]*)`/ do { my $x = $1; $x =~ m{\.claude|CLAUDE\.md|CLAUDE_[A-Z]|AGENTS\.md|claude\.ai|\/mnt\/user-data}i ? $x : "" } /ge;
+                my $home = m{(~|\$HOME|\$\{HOME\}|/Users/[^/\s]+)/\.claude|/mnt/user-data};
+                next unless $home || /\bclaude\b|claude_|claude\.ai|CLAUDE\.md|\banthropic\b/i;
+                next if !$home && /Codex|Copilot|Gemini|ChatGPT|Cursor|AGENTS\.md/;
+                print "$ARGV:$.\n"; close ARGV if eof' "$m"
+        done
+    }
+
     for d in skills/*/; do
         s=$(basename "$d"); f="${d}SKILL.md"
         [ -f "$f" ] || { warn "[A] $s — no SKILL.md"; continue; }
@@ -102,16 +115,13 @@ if [ -d skills ]; then
         [ "$n" -eq 0 ] || warn "[C] $s — $n bare 'client'; the vocabulary is 'project'"
 
         # skill-standard §A clause L: the mode, never one agent host alone; a path under one host's home never.
-        # Read: SKILL.md, references/ and assets/ (the context template, which Audit lite embeds). A code span is a name
+        # Read: SKILL.md, references/, assets/ (the context template, which Audit lite embeds) and scanner/*.txt (its
+        # judging prompt, embedded too). A code span is a name
         # unless it holds a host's path, file or address. A `**Host:** <host> — <why>` line in the first 15
         # lines exempts the skill.
         if ! sh "$here/../../bin/host-bound" "$f"; then
-            hosts=$(for m in "$f" $(find "${d}references" "${d}assets" -name '*.md' 2>/dev/null | sort); do
-                perl -ne 's/`([^`]*)`/ do { my $x = $1; $x =~ m{\.claude|CLAUDE\.md|CLAUDE_[A-Z]|AGENTS\.md|claude\.ai|\/mnt\/user-data}i ? $x : "" } /ge;
-                    my $home = m{(~|\$HOME|\$\{HOME\}|/Users/[^/\s]+)/\.claude|/mnt/user-data};
-                    next unless $home || /\bclaude\b|claude_|claude\.ai|CLAUDE\.md|\banthropic\b/i;
-                    next if !$home && /Codex|Copilot|Gemini|ChatGPT|Cursor|AGENTS\.md/;
-                    print "$ARGV:$.\n"; close ARGV if eof' "$m"; done | sed "s|^$d||" | head -3)
+            hosts=$(one_host "$f" $(find "${d}references" "${d}assets" -name '*.md' 2>/dev/null | sort) \
+                $(find "${d}scanner" -name '*.txt' 2>/dev/null | sort) | sed "s|^$d||" | head -3)
             [ -n "$hosts" ] && err "[L] $s names one agent host alone: $(printf '%s' "$hosts" | paste -sd' ' -)"
         fi
 
@@ -243,6 +253,14 @@ if [ -d plugins ]; then
     # audit-lite carries the components scanner and its prompts as a generated block
     out=$(node plugins/audit-lite/sync.mjs --check 2>&1) || err "audit-lite: $out"
     out=$(node plugins/adoption-score/sync.mjs --check 2>&1) || err "adoption-score: $out"
+
+    # toolkit-standard §D 26: a plugin's words, what it hands a chat and its tests name the chat, never one host alone
+    # (the same reading as the skills' [L]); its CHANGELOG is history and is not read
+    for pd in plugins/*/; do
+        [ "$pd" = plugins/_shared/ ] && continue
+        hosts=$(one_host $(find "$pd" -path "${pd}node_modules" -prune -o -type f \( -name '*.md' -o -name '*.html' -o -name '*.mjs' -o -name '*.js' \) ! -name CHANGELOG.md -print 2>/dev/null | sort) | head -3)
+        [ -n "$hosts" ] && err "[L] plugin $(basename "$pd") names one agent host alone: $(printf '%s' "$hosts" | paste -sd' ' -)"
+    done
 fi
 
 # ─── markdown structure ────────────────────────────────────────────────────

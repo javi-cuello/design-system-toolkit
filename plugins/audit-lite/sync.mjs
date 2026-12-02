@@ -139,7 +139,7 @@ ${gatherCode(live[0], snapshotSrc)}
 const probes = `const FCA_FACTORY = ${globalThis.__FCA_PROBES_FACTORY.toString()};`;
 
 // The screens stage (figma-screens-audit scripts/screens.js), the body of a function of the probes, as the list names it;
-// and how Claude judges its rows, the skill's own section, carried into the report where the stage ran.
+// and how the chat judges its rows, the skill's own section, carried into the report where the stage ran.
 const screensStage = registry.stages.find((s) => s.id === 'screens');
 if (!screensStage) throw new Error('sync: ' + REGISTRY_FILE + ' has no screens stage');
 const screensSrc = read(screensStage.gather.script);

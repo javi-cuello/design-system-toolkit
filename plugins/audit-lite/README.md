@@ -1,6 +1,6 @@
 # Audit lite
 
-This Figma plugin audits a library's components, variables, styles and icons, or a product file's screens. It saves one Markdown report. You upload it to any AI chat and type **show me results**. The chat asks: chat or page? It judges the findings and shows the fix queue in the dashboard's three buckets.
+This Figma plugin audits a library's components, variables, styles and icons, or a product file's screens. It saves one Markdown report. You upload it to any AI chat and type **show me results**. It asks: in the conversation, or as a page? It judges the findings into the dashboard's three buckets.
 
 It needs no bridge plugin, no toolkit checkout, no Node and no project setup. It runs the stages that [figma-project-audit](../../skills/figma-project-audit/SKILL.md)'s `stages.json` gives it, with the full audit's own scripts. `sync.mjs` copies them in.
 
@@ -12,7 +12,7 @@ It needs no bridge plugin, no toolkit checkout, no Node and no project setup. It
 4. Without one, turn on the **Draft one** switch there. The chat then drafts one from the file along with the results.
 5. Untick any check you do not want. Only checks that apply to the file are shown.
 6. Press **Run audit**. Nothing selected audits the whole file. Selected components, or a frame or section holding them, scope it to those. Otherwise, selected screens scope the Screens check. The report downloads as `audit-<file>-<date>.md`.
-7. Upload the report to the chat, type `show me results`, and answer chat or page.
+7. Upload the report to the chat, type `show me results`, and say where to show them.
 8. For a page, the chat gives only the rows, as a file. Press **Save page** on the Audit tab once, open `audit-lite-results.html` and drop the file on it.
 
 The chat writes a Markdown results file only when asked. A 71-component library takes about a minute.
@@ -21,7 +21,7 @@ A changed manifest needs a re-import, not "Run last plugin".
 
 ## The results page
 
-The page looks like the dashboard's queue, in its words and colours (`sync.mjs` copies them). It is the same for every run: the chat's results file fills it. It has a card per finding, filtered by component and area. Each card has a Done mark, a note, **Ask about this row** and **Record as ruling**. Ask copies a question for the chat.
+The page looks like the dashboard's queue (`sync.mjs` copies its words and colours). It is the same for every run: the chat's results file fills it. It has a card per finding, filtered by component and area. Each card has a Done mark, a note, **Ask about this row** and **Record as ruling**. Ask copies a question for the chat.
 
 Rulings live only in the context document. To record them:
 
@@ -40,7 +40,7 @@ Every later run judges by them. Marks and notes stay in that browser.
 - It does not check icon names against a published icon set.
 - On screens it never sees layout. Use is judged from descriptions and counts ([figma-screens-audit](../../skills/figma-screens-audit/SKILL.md)).
 - Unused tokens: only this file's own uses count.
-- It changes nothing itself; the chat fixes the rows you name through its Figma connector. It keeps no record and has no dashboard: [figma-project-audit](../../skills/figma-project-audit/SKILL.md) does.
+- It changes nothing itself; the chat fixes the rows you name through Figma's connector, or as steps without it. It keeps no record and has no dashboard: [figma-project-audit](../../skills/figma-project-audit/SKILL.md) does.
 
 ## Files
 

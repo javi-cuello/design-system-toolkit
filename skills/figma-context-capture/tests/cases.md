@@ -1,4 +1,4 @@
-# Eval cases — figma-context-capture (v2.18.0)
+# Eval cases — figma-context-capture (v2.19.4)
 
 **Walked: 2026-12-02 for 2.19.4** — the template's header and deployment note reworded; no case reads their words (C-cases read the sections' structure), so each holds.
 
