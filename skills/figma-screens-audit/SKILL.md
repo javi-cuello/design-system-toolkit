@@ -5,7 +5,7 @@ description: Audit the screens of a Figma product file against the design system
 
 # Figma Screens Audit
 
-**Version 0.1.1** — history in CHANGELOG.md.
+**Version 0.2.0** — history in CHANGELOG.md.
 
 This skill audits the screens of a product file: the files where designers compose pages from a library, not the library itself. It reports what breaks the link to the system and asks whether each component is used as its description says.
 
@@ -63,7 +63,7 @@ Candidates whose rule starts with `screen-` are about a screen of a product file
 
 ## Running it
 
-- **Audit lite:** tick **Screens** and run. The check shows only on a file with screens.
+- **Audit lite:** tick **Screens** and run. The check shows only on a file with screens. With nothing selected it walks every screen. A selection walks only the screens it covers: a selected screen, the screen a selected layer sits in, or every screen in a selected section. To audit one page, select everything on it.
 - **A session:** no runner of the toolkit runs this stage yet (its `runners` names Audit lite alone). Use Audit lite on the file.
 
 ## Limits

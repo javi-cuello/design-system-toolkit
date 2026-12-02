@@ -84,4 +84,17 @@ const brokenFCA = Object.assign({}, FCA, { composedFrame: async (s) => { if (s.n
 const partial = await new Function('FCA', 'figma', src)(brokenFCA, fakeFigma([flows])).run();
 ok('a screen that cannot be read is named with its node id, and the rest still walked', JSON.stringify(partial.failed) === JSON.stringify([{ screen: 'Checkout', id: 'Checkout' }]) && partial.screens === 1, JSON.stringify(partial));
 
+// a selection scopes the run to the screens it covers (parents linked as Figma's are)
+const link = (n, parent) => { n.parent = parent; for (const c of n.children || []) link(c, n); return n; };
+const flows2 = link(page('Flows', [node('FRAME', 'Checkout', { fills: [], children: [node('FRAME', 'Row', { children: [node('TEXT', 'Label')] })] }), node('SECTION', 'Onboarding', { children: [node('FRAME', 'Welcome'), node('FRAME', 'Sign in')] })]), null);
+const api2 = load(fakeFigma([flows2]));
+const [checkout, onboarding] = flows2.children, label = checkout.children[0].children[0];
+ok('a selected screen covers itself', JSON.stringify(api2.selected([onboarding.children[0]])) === '["Welcome"]');
+ok('a selected layer covers the screen it sits in', JSON.stringify(api2.selected([label])) === '["Checkout"]');
+ok('a selected section covers every screen in it', JSON.stringify(api2.selected([onboarding])) === '["Welcome","Sign in"]');
+ok('nothing selected covers no screen', api2.selected([]).length === 0);
+const scoped = await api2.run([], ['Sign in']);
+ok('run on a selection walks those screens alone and names them', scoped.screens === 1 && JSON.stringify(scoped.names) === '["Sign in"]', JSON.stringify(scoped));
+ok('run with no selection walks every screen', (await api2.run([], [])).screens === 3);
+
 console.log(`pass — ${n} of ${n} assertions`);

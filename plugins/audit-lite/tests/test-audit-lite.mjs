@@ -345,7 +345,8 @@ const plugin = ({ fileKey, store = {} }) => {
   const scoped = report(Object.assign({}, r, { scope: ['Button', 'Chip'] }), { fileName: 'X', fileKey: 'K', date: 'd' });
   ok('a selection run says its scope, and that the rest was not looked at', /- Scope: the selection only, 2 components \(Button, Chip\); every other component, and the file-level checks, were not looked at/.test(scoped));
   ok('a selected set the settings keep out is named as not scanned', /Not scanned, as the settings keep their page or section out of the audit: Chip/.test(report(Object.assign({}, r, { scope: ['Button', 'Chip'], unscanned: ['Chip'] }), { fileName: 'X', fileKey: 'K', date: 'd' })));
-  ok('a selection holding no component says so, not "nothing was selected"', /- Scope: the whole file \(the selection held no component\)/.test(report(Object.assign({}, r, { selectionHeldNone: true }), { fileName: 'X', fileKey: 'K', date: 'd' })));
+  ok('a run on selected screens names them and says nothing about the rest', /- Scope: the selection only, 2 screens \(Checkout, Welcome\); every other screen, and the file-level checks, were not looked at/.test(report(Object.assign({}, r, { screens: { screens: 2, pages: 1, failed: [], only: ['Checkout', 'Welcome'] } }), { fileName: 'X', fileKey: 'K', date: 'd' })));
+  ok('a selection holding no component says so, not "nothing was selected"', /- Scope: the whole file \(the selection held no component or screen\)/.test(report(Object.assign({}, r, { selectionHeldNone: true }), { fileName: 'X', fileKey: 'K', date: 'd' })));
   ok('a whole-file run says so', /- Scope: the whole file \(nothing was selected\)/.test(report(r, { fileName: 'X', fileKey: 'K', date: 'd' })));
 }
 
@@ -449,7 +450,7 @@ const plugin = ({ fileKey, store = {} }) => {
   posted.length = 0;
   await figma.ui.onmessage({ type: 'run', id: 2 });
   const sel = posted.find((m) => m.type === 'done');
-  ok('on a selection, a whole-file check says a run on a selection checks only the selected components', sel && sel.text.includes('File (a run on a selection checks only the selected components)') && !sel.text.includes('File (switched off'), sel && sel.text.split('## Run')[1].slice(0, 900));
+  ok('on a selection, a whole-file check says a run on a selection checks only what is selected', sel && sel.text.includes('File (a run on a selection checks only what is selected)') && !sel.text.includes('File (switched off'), sel && sel.text.split('## Run')[1].slice(0, 900));
   figma.currentPage.selection = [];
 
   // a document taken for this file: the next run uses it and its report names the entry it was written for

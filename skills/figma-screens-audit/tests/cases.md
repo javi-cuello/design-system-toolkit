@@ -1,6 +1,6 @@
-# Eval cases — figma-screens-audit (v0.1.1)
+# Eval cases — figma-screens-audit (v0.2.0)
 
-**Walked: 2026-12-02 for 0.1.1** — S1's long list now also carries every node id ("a long list still carries every layer's node id…"). Before: — S1–S3 executed after review: `node tests/test-screens.mjs` 21 of 21; S3's report path through `plugins/audit-lite/tests/test-audit-lite.mjs`. Not yet run live on a product file (the Figma bridge was disconnected).
+**Walked: 2026-12-02 for 0.2.0** — S4 added (a selection's scope). Before, for 0.1.1: — S1's long list now also carries every node id ("a long list still carries every layer's node id…"). Before: — S1–S3 executed after review: `node tests/test-screens.mjs` 21 of 21; S3's report path through `plugins/audit-lite/tests/test-audit-lite.mjs`. Not yet run live on a product file (the Figma bridge was disconnected).
 
 ## S1 · The defects on one screen
 
@@ -32,3 +32,13 @@ Assert:
 - Both screens are walked; a screen that throws is named in `failed`, and the rest are still walked.
 
 Runs: node tests/test-screens.mjs — "a library holds no screens…", "a library has no screens fact", "in a product file every page is read…", "run: every screen walked…", "a screen that cannot be read is named…"; node plugins/audit-lite/tests/test-audit-lite.mjs — "a product file offers the file and screens checks…".
+
+## S4 · A selection's scope
+
+Fixture: a product page with a screen holding a row and a label, and a section holding two screens; parents linked as Figma's are.
+Assert:
+- A selected screen covers itself; a selected layer covers the screen it sits in; a selected section covers every screen in it; nothing selected covers none.
+- A run on a selection walks those screens alone and names them; with none it walks every screen.
+- The report's Scope line names the selected screens and says the rest were not looked at.
+
+Runs: node tests/test-screens.mjs — "a selected screen covers itself", "a selected layer covers the screen it sits in", "a selected section covers every screen in it", "nothing selected covers no screen", "run on a selection walks those screens alone…", "run with no selection walks every screen"; node plugins/audit-lite/tests/test-audit-lite.mjs — "a run on selected screens names them…".

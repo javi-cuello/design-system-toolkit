@@ -6,9 +6,11 @@
 //   pages(exempt)    the pages that hold screens: none in a library (a file with a component page: its other pages
 //                    are its cover and docs), else every page but those `exempt` names (the project's exemptPages)
 //   hasScreens(ex)   whether any such page holds a screen (the stage's `screens` fact), stopping at the first
-//   walk(exempt)     every screen on those pages, walked: { walked: [{ screen, id, page, pageId, result }], failed: [{ screen, id }] }
+//   selected(sel)    the ids of the screens a selection covers: a selected screen, the screen a selected layer sits
+//                    in, every screen in a selected section; [] when it covers none
+//   walk(exempt, only) every screen on those pages (only those ids, when given), walked: { walked: [{ screen, id, page, pageId, result }], failed: [{ screen, id }] }
 //   candidatesOf(s)  one walked screen's candidates, in the audit's shape: { set, id, page, candidates: [...] }
-//   run(exempt)      walk, then candidates for every screen with any: { audited, screens, pages, failed }
+//   run(exempt, only) walk, then candidates for every screen with any: { audited, screens, names, pages, failed }
 
 // a list of layers is cut here, the count of the rest kept, so one screen's row stays readable
 const LIST = 8;
@@ -30,13 +32,26 @@ async function hasScreens(exempt) {
   return (await pages(exempt)).some((p) => FCA.screensIn(p.children).length > 0);
 }
 
+// A selection lives on one page, so selecting everything on a page scopes the run to that page.
+function selected(selection) {
+  const ids = new Set();
+  for (const n of selection || []) {
+    if (n.type === "SECTION") { for (const s of FCA.screensIn([n])) ids.add(s.id); continue; }
+    let up = n;
+    while (up && up.parent && up.parent.type !== "PAGE" && up.parent.type !== "SECTION") up = up.parent;
+    if (up && FCA.screensIn([up]).length) ids.add(up.id);
+  }
+  return [...ids];
+}
+
 // Each screen walked on its own: one that cannot be read (its node gone mid-run, a main that will not load) is named
 // in `failed`, and the rest still walked. skipInvisibleInstanceChildren stays as Figma has it, as for the components
 // stage: with it on, a main's hidden nested layers go unread, and a slot's default would read as the designer's own.
-async function walk(exempt) {
-  const walked = [], failed = [], ownOf = new Map();
+async function walk(exempt, only) {
+  const walked = [], failed = [], ownOf = new Map(), keep = only && only.length ? new Set(only) : null;
   for (const page of await pages(exempt))
     for (const s of FCA.screensIn(page.children)) {
+      if (keep && !keep.has(s.id)) continue;
       // read before the walk: a node removed mid-run throws on any read, its name included
       const screen = s.name, id = s.id;
       try { walked.push({ screen, id, page: page.name, pageId: page.id, result: await FCA.composedFrame(s, undefined, { ownOf }) }); }
@@ -98,9 +113,9 @@ function candidatesOf({ screen, id, page, result }) {
   return { set: screen, id, page, candidates: out };
 }
 
-async function run(exempt) {
-  const { walked, failed } = await walk(exempt);
-  return { audited: walked.map(candidatesOf).filter((s) => s.candidates.length), screens: walked.length, pages: new Set(walked.map((s) => s.pageId)).size, failed };
+async function run(exempt, only) {
+  const { walked, failed } = await walk(exempt, only);
+  return { audited: walked.map(candidatesOf).filter((s) => s.candidates.length), screens: walked.length, names: walked.map((s) => s.screen), pages: new Set(walked.map((s) => s.pageId)).size, failed };
 }
 
-return { pages, hasScreens, walk, candidatesOf, run };
+return { pages, hasScreens, selected, walk, candidatesOf, run };
