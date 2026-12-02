@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt } from './to-figma.mjs';
+import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 let n = 0;
@@ -269,26 +269,53 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
   const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
   // the drawing's own stroke on a set takes no room: counted in an auto layout set's layout, every variant sat 1 in and
   // each hugging side grew by 2 (2026-11-30); the walk records no stroke of a set, so none of the library's to follow
-  ok('a set\'s stroke is drawn outside its layout unless the library\'s keeps room for its own, said only of a set in auto layout (Figma refuses it on one without)', /set\.strokes = \[[^\n]*if \(set\.layoutMode !== 'NONE'\) set\.strokesIncludedInLayout = !!setRoomAt/.test(src));
-  // the library's set keeping room for its own stroke (a project's radio: pad 24, every variant at 25, the set 506 x 74 for
-  // 504 x 72 of padding and variants): drawn taking that room, so each variant sits where the library's does and the set
-  // hugs to its size (2026-12-02: 38 sets drawn 2 px short once the walk recorded their auto layout); a set whose
-  // variants sit on its padding keeps its stroke out (2026-11-30)
+  ok('a set\'s stroke is drawn in its layout only as the library\'s is (setStroke), said only of a set in auto layout (Figma refuses it on one without)', /if \(auto\) set\.strokesIncludedInLayout = !!st\.inLayout/.test(src));
+  // the library's set keeping room for its own stroke (a project's radio: pad 24, every variant at 25, the set 506 x 74
+  // for 504 x 72 of padding and variants): drawn taking that room, so each variant sits where the library's does and the
+  // set hugs to its size (2026-12-02: 38 sets drawn 2 px short once the walk recorded their auto layout); a set whose
+  // variants sit on its padding keeps its stroke out (2026-11-30). From snapshot 0.108.0 the walk records the set's
+  // stroke; an older walk's set is read from its places
   {
-    const two = { contract: 1, component: 'r', props: { a: { type: 'enum', values: ['p', 'q'], default: 'p', figmaValues: ['P', 'Q'], figma: 'A' } }, anatomy: { root: { kind: 'container' } }, variants: [] };
-    const vn = plan(two, {}).variants.map((v) => v.name);
-    const radio = (room, sizing = 'HUG/HUG', w = 24 * 2 + 24 + 48 + 2 * room) => ({ name: 'R', set: { w, h: 24 + 48 + 2 * room, layout: 'HORIZONTAL', pad: [24, 24, 24, 24], gap: 24, wrap: false, align: 'MIN/CENTER', sizing },
-      variants: [{ name: 'A=P', type: 'COMPONENT', w: 24, h: 24, place: { x: 24 + room, y: 24 + room } }, { name: 'A=Q', type: 'COMPONENT', w: 24, h: 24, place: { x: 72 + room, y: 24 + room } }] });
-    const kept = arrangementOf(radio(1), vn), none = arrangementOf(radio(0), vn), fixed = arrangementOf(radio(1, 'FIXED/HUG', 430), vn);
-    ok('the room a set keeps for its own stroke is read from its places on each side that hugs; none where its variants sit on its padding',
-      kept.set.room === 1 && !('room' in none.set) && fixed.set.room === 1 && !('room' in arrangementOf(radio(1, 'FIXED/FIXED', 430), vn).set), [kept.set, none.set, fixed.set]);
+    const vals = Array.from({ length: 10 }, (_, i) => `v${i}`);
+    const ten = { contract: 1, component: 'r', props: { a: { type: 'enum', values: vals, default: 'v0', figmaValues: vals.map((x) => x.toUpperCase()), figma: 'A' } }, anatomy: { root: { kind: 'container', width: 24, height: 24 } }, variants: [] };
+    const vn = plan(ten, {}).variants.map((v) => v.name);
+    const radio = (room, set = {}, extra = []) => ({ name: 'R', set: { w: 10 * 24 + 9 * 24 + 48 + 2 * room, h: 24 + 48 + 2 * room, layout: 'HORIZONTAL', pad: [24, 24, 24, 24], gap: 24, wrap: false, align: 'MIN/CENTER', sizing: 'HUG/HUG', ...set },
+      variants: [...vals.map((x, i) => ({ name: `A=${x.toUpperCase()}`, type: 'COMPONENT', w: 24, h: 24, place: { x: 24 + room + 48 * i, y: 24 + room } })), ...extra] });
+    const older = arrangementOf(radio(1), vn), none = arrangementOf(radio(0), vn);
+    ok('an older walk\'s set: the room it keeps round its variants on its hugging sides is read as its own stroke, taking room; none where they sit on its padding',
+      isDeepStrictEqual(older.set.stroke, { sides: [1, 1, 1, 1], inLayout: true }) && !('stroke' in none.set) && !('strokeUnread' in none.set), [older.set, none.set]);
+    const walked = arrangementOf(radio(1, { strokes: ['#9747FF'], strokeSides: [1, 1, 1, 1], strokeAlign: 'INSIDE', strokesInLayout: true }), vn);
+    const unpainted = arrangementOf(radio(0, { strokesInLayout: true }), vn);
+    ok('a walk that records the set\'s stroke is drawn by it, as Figma draws: room only where it paints one',
+      isDeepStrictEqual(walked.set.stroke, { sides: [1, 1, 1, 1], align: 'INSIDE', inLayout: true }) && isDeepStrictEqual(unpainted.set.stroke, { inLayout: false }), [walked.set.stroke, unpainted.set.stroke]);
     const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
-    const setOf = (r) => Object.entries(r.shape).find(([k]) => !k.includes('/'))[1];
-    const withRoom = setOf(await runOffline(pluginCode(two, {}, { arrangement: kept }), fakeFigma())), without = setOf(await runOffline(pluginCode(two, {}, { arrangement: none }), fakeFigma()));
-    ok('…drawn so: the set\'s stroke at that weight in its layout, and out of it where the library keeps no room',
-      withRoom.strokesIncludedInLayout === true && withRoom.strokeWeight === 1 && withRoom.paddingLeft === 24 && without.strokesIncludedInLayout === false, JSON.stringify([withRoom, without]));
+    const drawn = async (arrangement) => { const fake = fakeFigma(); const r = await runOffline(pluginCode(ten, {}, { arrangement }), fake); const set = fake.nodes.find((n) => n.type === 'COMPONENT_SET'); return { r, set, kids: set ? [...set.children] : [] }; };
+    for (const [how, arr] of [['read from its places', older], ['recorded by the walk', walked]]) {
+      const { r, set, kids } = await drawn(arr);
+      ok(`…drawn so (${how}): the set 506 x 74, every variant 1 in from its padding, at 25`,
+        !r.error && set.width === 506 && set.height === 74 && set.strokesIncludedInLayout === true && kids[0].x === 25 && kids[0].y === 25 && kids[1].x === 73, JSON.stringify(r.error || [set.width, set.height, kids.map((k) => [k.x, k.y])]));
+    }
+    const out = await drawn(none);
+    ok('…and a set whose variants sit on its padding draws its stroke out of its layout: 504 x 72, variants at 24',
+      out.set.width === 504 && out.set.height === 72 && out.set.strokesIncludedInLayout === false && out.kids[0].x === 24, JSON.stringify([out.set.width, out.kids.map((k) => k.x)]));
+    // (what the places cannot say is said, never guessed: room a clamp may hold, unequal sides, no plausible stroke)
+    const unread = (stored) => setStroke(stored.set, stored.variants.filter((v) => v.place && !v.absolute));
+    const clamp = radio(2, { minWidth: 520, align: 'CENTER/CENTER' });
+    const uneven = radio(1, { h: 24 + 48 + 4 });
+    const wide = radio(10);
+    ok('a room a minimum or maximum may hold, unequal hugging sides, or no plausible stroke weight is not read as a stroke, and is said',
+      /minimum or maximum/.test(unread(clamp).strokeUnread) && /unequal/.test(unread(uneven).strokeUnread) && /plausibly/.test(unread(wide).strokeUnread) && ![clamp, uneven, wide].some((x) => 'stroke' in unread(x)), JSON.stringify([unread(clamp), unread(uneven), unread(wide)]));
+    const r = (await drawn(arrangementOf(uneven, vn))).r;
+    ok('…in the drawing\'s report', (r.missing || []).some((m) => /not read as its stroke: its hugging sides keep unequal room/.test(m)), JSON.stringify(r.missing));
+    // (a vertical set whose narrower variants leave room on the side its widest fills: none; a variant placed absolutely,
+    // out of the flow, says nothing of the room)
+    const column = { set: { w: 148, h: 24 * 3 + 48 + 2 * 24, layout: 'VERTICAL', pad: [24, 24, 24, 24], gap: 24, align: 'MIN/MIN', sizing: 'HUG/HUG' },
+      variants: [100, 60, 40].map((w, i) => ({ name: `A=V${i}`, w, h: 24, place: { x: 24, y: 24 + 48 * i } })) };
+    const loose = radio(0, {}, [{ name: 'A=X', w: 24, h: 24, absolute: true, place: { x: 600, y: 0 } }]);
+    ok('a vertical set on its padding, its narrower variants inside its widest, keeps no room; nor does one with a variant placed absolutely outside it',
+      isDeepStrictEqual(unread(column), {}) && isDeepStrictEqual(unread(loose), {}), JSON.stringify([unread(column), unread(loose)]));
   }
-  ok('…and the set drawn at the library\'s places is styled as the grid\'s is', /\n  if \(!single\) \{ set\.fills = \[\];/.test(src) && (src.match(/set\.dashPattern = /g) || []).length === 1); }
+  ok('…and the set drawn at the library\'s places is styled as the grid\'s is', /\n  if \(!single\) \{\n[^\n]*\n    set\.fills = \[\];/.test(src) && (src.match(/set\.dashPattern = /g) || []).length === 1); }
 // a False/True axis the library spells its own way (lower case, true first): derived, drawn and placed by that
 // spelling, so the drawn names find the library's places
 { const { createRequire } = await import('node:module');

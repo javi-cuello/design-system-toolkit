@@ -154,6 +154,25 @@ try {
   ok('…its flow along its direction with its gaps and padding, the largest across', g.width === 48 && g.height === 22, JSON.stringify([g.width, g.height]));
 }
 
+// …its own inside stroke, visible and included in its layout, takes room on each side by its weight, on top of its
+// padding; excluded, centred, outside or unpainted it takes none (figma-fact:stroke-room-own-inside-only, the bridge probe
+// of 2026-12-02: a 4 px stroke round a 20 x 20 child, 28 x 28 with the child at 4,4; 22 x 24 at 2,4 with top 4 and left 2)
+{
+  const { figma } = fakeFigma();
+  const framed = (set) => { const f = figma.createFrame(); f.layoutMode = 'HORIZONTAL'; f.layoutSizingHorizontal = 'HUG'; f.layoutSizingVertical = 'HUG'; const k = figma.createRectangle(); f.appendChild(k); k.resize(20, 20);
+    f.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]; f.strokeWeight = 4; set(f); return [f.width, f.height, k.x, k.y]; };
+  const got = {
+    inside: framed(() => {}),
+    sides: framed((f) => { f.strokeTopWeight = 4; f.strokeRightWeight = 0; f.strokeBottomWeight = 0; f.strokeLeftWeight = 2; }),
+    padded: framed((f) => { f.paddingLeft = 2; f.paddingTop = 2; f.strokeWeight = 5; }),
+    excluded: framed((f) => { f.strokesIncludedInLayout = false; }),
+    centre: framed((f) => { f.strokeAlign = 'CENTER'; }),
+    hidden: framed((f) => { f.strokes = [{ type: 'SOLID', visible: false, color: { r: 0, g: 0, b: 0 } }]; }),
+  };
+  ok('the stand-in gives an included inside stroke its room, side by side and on top of padding, and every other stroke none',
+    JSON.stringify(got) === '{"inside":[28,28,4,4],"sides":[22,24,2,4],"padded":[32,32,7,7],"excluded":[20,20,0,0],"centre":[20,20,0,0],"hidden":[20,20,0,0]}', JSON.stringify(got));
+}
+
 // a radius the drawing asks for before it writes reaches the shape; each child's place among its siblings is kept
 {
   const draw = (order) => runOffline(`const c = figma.createComponent(); c.name = 'C'; const r = figma.createRectangle(); r.name = 'R'; const t = figma.createText(); t.name = 'T';

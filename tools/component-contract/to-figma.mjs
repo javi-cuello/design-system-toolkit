@@ -2332,14 +2332,22 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     set.resizeWithoutConstraints(Math.max(...comps.map((c) => c.node.x + c.node.width)) + 24, Math.max(...comps.map((c) => c.node.y + c.node.height)) + 24);
   }
   }
-  // a set's own look, in either arrangement: the walk records none of a set's fills, strokes or corners (its size only);
-  // its stroke the drawing's, outside the layout, so a variant sits where the library's does and a hug is the library's,
-  // unless the library's set keeps room for its own (arrangementOf's `room`): then at that weight, in its layout (2026-12-02:
-  // a project's 38 sets drawn 2 px short, each variant 1 px off, once the walk recorded their auto layout); said only of
-  // a set in auto layout, as Figma refuses it on one without (2026-11-30: every set arranged as the library's threw, and
-  // went undrawn)
-  const setRoomAt = !single && set.layoutMode !== 'NONE' && P.setSize && P.setSize.room;
-  if (!single) { set.fills = []; set.strokes = [{ type: 'SOLID', color: { r: 0.59, g: 0.28, b: 1 } }]; if (setRoomAt) set.strokeWeight = setRoomAt; if (set.layoutMode !== 'NONE') set.strokesIncludedInLayout = !!setRoomAt; set.dashPattern = [10, 5]; set.cornerRadius = 5; }
+  // a set's own look, in either arrangement: the walk records none of a set's fills or corners;
+  // its stroke's paint and dash the drawing's; the weight of each side, alignment and room in the layout the library's
+  // (arrangementOf's `stroke`, setStroke), so a variant sits where the library's does and a hug is the library's (2026-12-02:
+  // a project's 38 sets drawn 2 px short, each variant 1 px off, their stroke taking room in the library's), out of the
+  // layout where it says nothing; room said only of a set in auto layout, as Figma refuses it on one without (2026-11-30:
+  // every set arranged as the library's threw, and went undrawn); its minimum and maximum the library's
+  if (!single) {
+    const S = P.setSize || {}, st = S.stroke || {}, auto = set.layoutMode !== 'NONE';
+    set.fills = []; set.strokes = [{ type: 'SOLID', color: { r: 0.59, g: 0.28, b: 1 } }];
+    if (st.sides) { set.strokeWeight = Math.max(...st.sides); for (const [i, f] of ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].entries()) set[f] = st.sides[i]; }
+    if (st.align) set.strokeAlign = st.align;
+    if (auto) set.strokesIncludedInLayout = !!st.inLayout;
+    if (S.strokeUnread) missing.add(S.strokeUnread);
+    if (auto) for (const k of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight']) if (typeof S[k] === 'number') set[k] = S[k];
+    set.dashPattern = [10, 5]; set.cornerRadius = 5;
+  }
   // properties in the contract's order, which the panel keeps (figma-standard rules 1 and 5: a boolean, then what it
   // reveals); a variant axis is placed by Figma, and only a drag in its panel moves one
   const refs = {};
@@ -2450,21 +2458,37 @@ export function arrangementOf(stored, names) {
   vs.forEach((v, i) => { if (v.place) { at.set(axes(v.name), v.place); nth.set(axes(v.name), i); } });
   const places = {}, order = {};
   for (const n of names) { const pl = at.get(axes(n)); if (!pl) return null; places[n] = pl; order[n] = nth.get(axes(n)); }
-  const room = setRoom(stored.set, vs.filter((v) => v.place));
-  return { set: room ? { ...stored.set, room } : stored.set, places, order };
+  const stroke = setStroke(stored.set, vs.filter((v) => v.place && !v.absolute));
+  return { set: Object.keys(stroke).length ? { ...stored.set, ...stroke } : stored.set, places, order };
 }
 
-/* The room an auto layout set keeps between its padding and its variants, read from its stored places: on a side that
-   hugs, nothing but the set's own inside stroke taking room in its layout puts space there
-   (figma-fact:stroke-room-own-inside-only), and the walk records no stroke of a set. Said where every hugging side
-   keeps the same room (one stroke all round); 0 where none does, or no side hugs (a fixed side's free space is its
-   alignment's, not a stroke's). */
-export function setRoom(set, placed) {
-  if (!set || (set.layout !== 'HORIZONTAL' && set.layout !== 'VERTICAL') || !placed.length) return 0;
+/* How a drawing strokes a set the library arranges (placeVariants' set look): the paint and dash are the drawing's own,
+   the weight of each side, alignment and room in the layout the library's. Recorded by the walk from 0.108.0, read as
+   Figma draws by them (spec.cjs strokeEffect: no room where it paints nothing). An older walk's auto layout set records
+   none, and its places say the room: on a side that hugs, nothing but the set's own inside stroke taking room puts space
+   between its padding and its variants (figma-fact:stroke-room-own-inside-only). Read so only where every hugging side
+   keeps the same room, a weight a stroke plausibly has (above 0, at most 4, in half pixels), and the set records no
+   minimum or maximum (a clamp makes room too); any other room is said, `strokeUnread`, never guessed. Variants placed
+   absolutely (`placed`, those in its flow) say nothing of it. { stroke: { sides, align, inLayout } } | { strokeUnread } | {} */
+export function setStroke(set, placed) {
+  if (!set) return {};
+  const { drawsStroke, strokeEffect } = req('../snapshot/spec.cjs');
+  if (['strokes', 'strokeSides', 'strokeAlign', 'strokesInLayout'].some((k) => k in set)) {
+    const draws = drawsStroke(set);
+    return { stroke: { ...(draws && { sides: set.strokeSides, align: set.strokeAlign }), inLayout: strokeEffect(set, 'strokesInLayout') === true } };
+  }
+  if ((set.layout !== 'HORIZONTAL' && set.layout !== 'VERTICAL') || !placed.length) return {};
   const [t, r, b, l] = set.pad || [0, 0, 0, 0], [h, v] = String(set.sizing || '').split('/');
   const lo = (k) => Math.min(...placed.map((p) => p.place[k])), hi = (k, d) => Math.max(...placed.map((p) => p.place[k] + (p[d] || 0)));
-  const sides = [...(h === 'HUG' ? [lo('x') - l, set.w - r - hi('x', 'w')] : []), ...(v === 'HUG' ? [lo('y') - t, set.h - b - hi('y', 'h')] : [])];
-  return sides.length && sides[0] > 0 && sides.every((x) => Math.abs(x - sides[0]) < 0.01) ? sides[0] : 0;
+  const at = (x) => Math.round(x * 100) / 100;
+  const sides = [...(h === 'HUG' ? [['start', lo('x') - l], ['end', set.w - r - hi('x', 'w')]] : []), ...(v === 'HUG' ? [['top', lo('y') - t], ['bottom', set.h - b - hi('y', 'h')]] : [])].map(([k, x]) => [k, at(x)]);
+  if (!sides.length || sides.every(([, x]) => Math.abs(x) < 0.01)) return {};
+  const room = sides[0][1];
+  const why = !sides.every(([, x]) => Math.abs(x - room) < 0.01) ? 'its hugging sides keep unequal room'
+    : !(room > 0 && room <= 4 && Math.abs(room * 2 - Math.round(room * 2)) < 0.01) ? 'no stroke a set plausibly has'
+      : ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'].some((k) => set[k] != null) ? 'a minimum or maximum may hold it' : null;
+  if (!why) return { stroke: { sides: [room, room, room, room], inLayout: true } };
+  return { strokeUnread: `the room the library's set keeps round its variants (${sides.map(([k, x]) => `${k} ${x}`).join(', ')}), not read as its stroke: ${why} (a walk from snapshot 0.108.0 records the set's stroke)` };
 }
 
 /* Each variant at its place, in a set laid out by hand at the library's size: the plugin's own, written into its code.

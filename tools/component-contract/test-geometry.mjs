@@ -144,6 +144,16 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('a grid set drawn by hand at its size is no row', geometry(one(grid), one({ w: 200, h: 100 })).length === 0, geometry(one(grid), one({ w: 200, h: 100 })));
   ok('…at another size it is one', geometry(one(grid), one({ w: 240, h: 100 })).some((r) => r.at === 'G.set'));
   ok('…and a row or column layout the drawing repeats is still held whole', geometry(one({ ...grid, layout: 'VERTICAL' }), one({ w: 200, h: 100 })).some((r) => r.at === 'G.set')); }
+// a set's stroke (snapshot 0.108.0): its paint is the drawing's own, never a row; its sides, alignment and room are held
+// where the library's set paints one; an older walk's set, which records none, holds only its size and layout
+{ const one = (set) => ({ name: 'R', set, variants: [{ name: 'A=p', type: 'COMPONENT', w: 10, h: 10 }] });
+  const lay = { w: 506, h: 74, layout: 'HORIZONTAL', pad: [24, 24, 24, 24], gap: 24, wrap: false, align: 'MIN/CENTER', sizing: 'HUG/HUG' };
+  const lib = { ...lay, strokes: ['#9747FF'], strokeSides: [1, 1, 1, 1], strokeAlign: 'INSIDE', strokesInLayout: true };
+  const drawn = { ...lib, strokes: ['#9647FF'] };
+  ok('a set\'s stroke drawn in another paint, at the library\'s sides and room, is no row', geometry(one(lib), one(drawn)).length === 0, geometry(one(lib), one(drawn)));
+  ok('…out of its layout where the library\'s takes room, it is one', geometry(one(lib), one({ ...drawn, strokesInLayout: false })).some((r) => r.at === 'R.set'));
+  ok('…and an older walk\'s set, recording no stroke, holds only its size and layout, whatever the drawing\'s stroke', geometry(one(lay), one(drawn)).length === 0
+    && geometry(one({ ...lay, strokesInLayout: false }), one({ ...drawn, strokesInLayout: false })).length === 0, geometry(one(lay), one(drawn))); }
 // an instance's layers are recorded only where something inside it is overridden: one side recorded them (a fill style
 // set again to its own value), the other did not, and its layers are its main's, held layer by layer, never every
 // layer missing (2026-11-30: 2,146 rows in 29 components of three libraries)

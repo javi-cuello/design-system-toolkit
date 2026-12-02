@@ -88,6 +88,7 @@ const startOf = (type) => ({
 });
 /* The properties a write to one sets too, as Figma's shorthands do. */
 const BOUNDS = new Set(['minWidth', 'maxWidth', 'minHeight', 'maxHeight']);
+const STROKE_ROOM = new Set(['strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'strokesIncludedInLayout']);
 const ALSO = { strokeWeight: ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'], cornerRadius: ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'] };
 /* The node methods the stand-in does not act out that a drawing may call: each call kept in the shape (`calls`), with its
    arguments, and nothing done. Any other method the stand-in lacks throws, so a new call is met, never passed by. */
@@ -152,15 +153,31 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
   // placed absolutely leaves it as it stands (figma-facts.json hug-follows-flow-child, empty-hug-keeps-size). A wrap is
   // not acted out; the size it reaches is never written by the drawing, so a shape says it only where the drawing set
   // the size too. Its own parent follows where it is in that parent's flow)
+  // (its own inside stroke takes room on each side by its weight, where it is visible and included in the layout, on
+  // top of its padding; any other stroke takes none: figma-fact:stroke-room-own-inside-only. Its flow's layers are
+  // placed in what is left, along by its main alignment and across by its cross one, as read back (x, y), never as the
+  // drawing's writes)
+  const roomOf = (p) => (p.strokesIncludedInLayout && (p.strokes || []).some((x) => x.visible !== false) && (p.strokeAlign || 'INSIDE') === 'INSIDE'
+    ? ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].map((k) => p[k] ?? p.strokeWeight ?? 0) : [0, 0, 0, 0]);
   const rehug = (p) => {
     if (!p || !/^(HORIZONTAL|VERTICAL)$/.test(p.layoutMode || '') || p.layoutWrap === 'WRAP') return;
     const kids = (p.children || []).filter((c) => c.layoutPositioning !== 'ABSOLUTE' && c.visible !== false);
     if (!kids.length) return;
     const row = p.layoutMode === 'HORIZONTAL', along = (c) => (row ? c.width : c.height), across = (c) => (row ? c.height : c.width);
-    const main = kids.reduce((x, c) => x + along(c), 0) + (p.itemSpacing || 0) * (kids.length - 1) + (row ? p.paddingLeft + p.paddingRight : p.paddingTop + p.paddingBottom);
-    const cross = Math.max(...kids.map(across)) + (row ? p.paddingTop + p.paddingBottom : p.paddingLeft + p.paddingRight);
+    const [st, sr, sb, sl] = roomOf(p), [pt, pr, pb, pl] = [p.paddingTop + st, p.paddingRight + sr, p.paddingBottom + sb, p.paddingLeft + sl];
+    const content = kids.reduce((x, c) => x + along(c), 0) + (p.itemSpacing || 0) * (kids.length - 1);
+    const main = content + (row ? pl + pr : pt + pb);
+    const cross = Math.max(...kids.map(across)) + (row ? pt + pb : pl + pr);
     let moved = false;
     for (const [side, k, v] of [['layoutSizingHorizontal', 'width', row ? main : cross], ['layoutSizingVertical', 'height', row ? cross : main]]) if (p[side] === 'HUG' && Math.abs(p[k] - v) > 0.001) { p.__set(k, v); moved = true; }
+    const free = (row ? p.width - pl - pr : p.height - pt - pb) - content, roomAcross = row ? p.height - pt - pb : p.width - pl - pr;
+    const between = p.primaryAxisAlignItems === 'SPACE_BETWEEN' && kids.length > 1;
+    let at = (row ? pl : pt) + (between ? 0 : p.primaryAxisAlignItems === 'CENTER' ? free / 2 : p.primaryAxisAlignItems === 'MAX' ? free : 0);
+    for (const c of kids) {
+      const off = p.counterAxisAlignItems === 'CENTER' ? (roomAcross - across(c)) / 2 : p.counterAxisAlignItems === 'MAX' ? roomAcross - across(c) : 0;
+      c.__set(row ? 'x' : 'y', at); c.__set(row ? 'y' : 'x', (row ? pt : pl) + off);
+      at += along(c) + (between ? (p.itemSpacing || 0) + free / (kids.length - 1) : p.itemSpacing || 0);
+    }
     if (moved && p.parent && p.layoutPositioning !== 'ABSOLUTE') rehug(p.parent);
   };
   const mk = (type, init = {}) => {
@@ -253,6 +270,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       // (set to hug, it takes what its flow holds; a layer back in its parent's flow, its parent does)
       if (flows() && (v === 'HUG' || v === 'AUTO') && /^(layoutSizing(Horizontal|Vertical)|(primary|counter)AxisSizingMode)$/.test(k)) rehug(proxy);
       if (k === 'layoutPositioning' && v === 'AUTO') rehug(vals.parent);
+      // (its stroke changed: the room it takes, rehug's roomOf)
+      if (flows() && STROKE_ROOM.has(k)) rehug(proxy);
     };
     // (a resize fixes the axis whose size it changes, as Figma's does: an auto layout's mode on that axis turns fixed
     // (figma-facts.json resize-pins-fixed-sizing; the live leg reads a hugging width kept where only the height was

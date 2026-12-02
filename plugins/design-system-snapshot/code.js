@@ -1,4 +1,4 @@
-// Design system snapshot — v0.107.2 · plugin-standard v1.1.0
+// Design system snapshot — v0.108.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1057,7 +1057,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.107.2';
+const VERSION = '0.108.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1161,6 +1161,36 @@ async function componentNotesOf(n) {
   return got.length ? got : null;
 }
 
+/* A layer's stroke, as the walk records it on any frame and on a component set (one owner, 0.108.0): its paints, the
+   weight of each side, its alignment and whether it takes room in an auto layout. */
+/** @param {any} n @param {Record<string, unknown>} o */
+async function strokeOf(n, o) {
+  if ('strokes' in n && Array.isArray(n.strokes) && n.strokes.length) {
+    o.strokes = await paintNames(n.strokes, true);
+    o.strokeSides = 'strokeTopWeight' in n
+      ? [n.strokeTopWeight, n.strokeRightWeight, n.strokeBottomWeight, n.strokeLeftWeight]
+      : [clean(n.strokeWeight), clean(n.strokeWeight), clean(n.strokeWeight), clean(n.strokeWeight)];
+    o.strokeAlign = n.strokeAlign;
+    // Whether an inside stroke SHRINKS the box or is drawn over it. Two nodes
+    // in one library disagreed — a text field's stroke took its pixel from the
+    // inner frame, a list's did not — and without the flag a comparison has to
+    // map both to a CSS border and be two pixels wrong on one of them.
+    if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout;
+  }
+  // …and on a frame with no stroke of its own where its auto layout includes strokes: the setting lays its stroked
+  // children out too under Legacy auto layout only (a divider's line 1 down in a frame 1 high:
+  // figma-fact:line-stroke-room-not-drawable; under Latest it draws nothing, spec.cjs strokeEffect), and read only off
+  // a stroked node it was lost (0.104.0)
+  else if (n.strokesIncludedInLayout === true && 'layoutMode' in n && n.layoutMode !== 'NONE') o.strokesInLayout = true;
+}
+/* A layer's minimum and maximum sizes, where it has any (a frame's and a component set's, 0.108.0). */
+/** @param {any} n @param {Record<string, unknown>} o */
+function sizeLimits(n, o) {
+  if (!('minWidth' in n)) return;
+  if (n.minWidth) o.minWidth = n.minWidth; if (n.maxWidth) o.maxWidth = n.maxWidth;
+  if (n.minHeight) o.minHeight = n.minHeight; if (n.maxHeight) o.maxHeight = n.maxHeight;
+}
+
 // An instance Figma has not built yet hands over no children while skipInvisibleInstanceChildren is on, visible ones
 // included: a placed icon and switch were recorded empty in some variants though REST lists their layers. One read with
 // the flag off builds them; it is put back at once, and the walk drops the hidden ones as everywhere.
@@ -1244,10 +1274,7 @@ async function walk(n, depth, at, inInstance = false) {
   // kept at its centre), left out at Figma's default, pinned top left (0.61.0)
   const placed = o.absolute || !(n.parent && 'layoutMode' in n.parent && n.parent.layoutMode !== 'NONE');
   if (placed && n.type !== 'COMPONENT' && n.constraints && (n.constraints.horizontal !== 'MIN' || n.constraints.vertical !== 'MIN')) o.constraints = n.constraints.horizontal + '/' + n.constraints.vertical;
-  if ('minWidth' in n) {
-    if (n.minWidth) o.minWidth = n.minWidth; if (n.maxWidth) o.maxWidth = n.maxWidth;
-    if (n.minHeight) o.minHeight = n.minHeight; if (n.maxHeight) o.maxHeight = n.maxHeight;
-  }
+  sizeLimits(n, o);
   if ('cornerRadius' in n && clean(n.cornerRadius) !== 0) {
     o.radius = clean(n.cornerRadius) === 'mixed' && 'topLeftRadius' in n
       ? [n.topLeftRadius, n.topRightRadius, n.bottomRightRadius, n.bottomLeftRadius] : clean(n.cornerRadius);
@@ -1329,23 +1356,7 @@ async function walk(n, depth, at, inInstance = false) {
   } else if (turned(n)) o.rotation = turned(n);
   if ('fills' in n && Array.isArray(n.fills) && n.fills.length) { const f = await paintNames(n.fills); if (f.length) o.fills = f; }
   if ('fillStyleId' in n) { const fs = await styleName(clean(n.fillStyleId)); if (fs) o.fillStyle = fs; }
-  if ('strokes' in n && Array.isArray(n.strokes) && n.strokes.length) {
-    o.strokes = await paintNames(n.strokes, true);
-    o.strokeSides = 'strokeTopWeight' in n
-      ? [n.strokeTopWeight, n.strokeRightWeight, n.strokeBottomWeight, n.strokeLeftWeight]
-      : [clean(n.strokeWeight), clean(n.strokeWeight), clean(n.strokeWeight), clean(n.strokeWeight)];
-    o.strokeAlign = n.strokeAlign;
-    // Whether an inside stroke SHRINKS the box or is drawn over it. Two nodes
-    // in one library disagreed — a text field's stroke took its pixel from the
-    // inner frame, a list's did not — and without the flag a comparison has to
-    // map both to a CSS border and be two pixels wrong on one of them.
-    if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout;
-  }
-  // …and on a frame with no stroke of its own where its auto layout includes strokes: the setting lays its stroked
-  // children out too under Legacy auto layout only (a divider's line 1 down in a frame 1 high:
-  // figma-fact:line-stroke-room-not-drawable; under Latest it draws nothing, spec.cjs strokeEffect), and read only off
-  // a stroked node it was lost (0.104.0)
-  else if (n.strokesIncludedInLayout === true && 'layoutMode' in n && n.layoutMode !== 'NONE') o.strokesInLayout = true;
+  await strokeOf(n, o);
   if ('effectStyleId' in n && n.effectStyleId) o.effect = await styleName(n.effectStyleId);
   // (only where one of them draws: a layer whose effects are all hidden draws none, as a reading of it shows, so it
   // records no effect, never a `literal` with no layers no reader could tell from one it lost)
@@ -2197,7 +2208,19 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       // the set's size, with its variants' places above
       // and its own auto layout where it has one (0.102.0): a variant filling its set fills that layout's room, which a
       // drawing of the set laid out by hand cannot give it
-      if (s.type === 'COMPONENT_SET') { const al = autoLayout(s); base.set = { w: round(s.width), h: round(s.height), ...al, ...(al.layout && 'layoutSizingHorizontal' in s && { sizing: s.layoutSizingHorizontal + '/' + s.layoutSizingVertical }) }; }
+      // …and its own stroke, minimum and maximum, as a frame's (0.108.0): a set whose stroke takes room in its layout
+      // keeps its variants that far in from its padding, which a drawing taking none put 1 px off (38 components of one
+      // library); in auto layout whether it takes room is said either way, so an older walk's set is told from a set
+      // with no stroke
+      if (s.type === 'COMPONENT_SET') {
+        const al = autoLayout(s);
+        base.set = { w: round(s.width), h: round(s.height), ...al, ...(al.layout && 'layoutSizingHorizontal' in s && { sizing: s.layoutSizingHorizontal + '/' + s.layoutSizingVertical }) };
+        await strokeOf(s, base.set);
+        if (al.layout && !('strokesInLayout' in base.set) && 'strokesIncludedInLayout' in s) base.set.strokesInLayout = s.strokesIncludedInLayout;
+        const bound = await numberBindings(s);
+        if (bound && bound.strokeWeight) base.set.bindings = { strokeWeight: bound.strokeWeight };
+        sizeLimits(s, base.set);
+      }
       if (Object.keys(slots).length) base.slots = slots;
       if (Object.keys(links).length) base.links = links;
       // which variant Figma treats as the default, so a contract's defaults are Figma's

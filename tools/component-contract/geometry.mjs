@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 import { near } from '../parity/schema.mjs';
 
 const req = createRequire(import.meta.url);
-const { resolve, layerPaths, boxOnly, variantKey, pairVariants, versionLess, releaseOf, oldestRelease, strokeEffect, STROKE_FIELDS, smoothingEffect } = req('../snapshot/spec.cjs');
+const { resolve, layerPaths, boxOnly, variantKey, pairVariants, versionLess, releaseOf, oldestRelease, strokeEffect, drawsStroke, STROKE_FIELDS, smoothingEffect } = req('../snapshot/spec.cjs');
 const { knownFor } = req('../snapshot/store.cjs');
 
 /* The walk keeps two decimals (code.js round()): one value read twice can land a step apart across a rounding edge. */
@@ -345,10 +345,20 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
   // its size is held, its layout the drawing never claims to repeat)
   // (and a set that fills on an axis fills the frame it is documented in, which the drawing does not draw: there it is
   // its size, held as a number, as FIXED, figma-fact:size-binding-inert-under-fill; a hug is the set's own and compared)
+  // (a set's stroke paint is the drawing's own, to-figma's set look: never compared; its sides, alignment and room in the
+  // layout only where the library's set paints a stroke, as Figma draws by them (spec.cjs strokeEffect), a walk before
+  // snapshot 0.108.0 recording none of them)
   const placed = (x) => (x && x.sizing ? { ...x, sizing: String(x.sizing).split('/').map((a) => (a === 'FILL' ? 'FIXED' : a)).join('/') } : x);
+  const look = (s) => {
+    if (!s) return s;
+    const { strokes, ...rest } = s, draws = drawsStroke(library.set);
+    for (const k of ['strokeSides', 'strokeAlign', 'strokesInLayout']) { if (draws && strokeEffect(s, k) !== undefined) rest[k] = strokeEffect(s, k); else delete rest[k]; }
+    if (!draws && rest.bindings) { const { strokeWeight, ...b } = rest.bindings; if (Object.keys(b).length) rest.bindings = b; else delete rest.bindings; }
+    return rest;
+  };
   const grid = library.set && !DRAWN_LAYOUTS.includes(library.set.layout) && library.set.layout;
-  const held = grid ? { w: library.set.w, h: library.set.h } : placed(library.set);
-  const got = grid && drawn.set ? { w: drawn.set.w, h: drawn.set.h } : placed(drawn.set);
+  const held = grid ? { w: library.set.w, h: library.set.h } : look(placed(library.set));
+  const got = grid && drawn.set ? { w: drawn.set.w, h: drawn.set.h } : look(placed(drawn.set));
   if (held && !same(held, got, tolerance)) row(`${seg(library.name)}.set`, held, got);
   return rows;
 }

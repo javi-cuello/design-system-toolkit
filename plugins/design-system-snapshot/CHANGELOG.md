@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.108.0] - 2026-12-02
+### Changed
+- **A component set records its own stroke, minimum and maximum, as a frame does** (`set.strokes`, `strokeSides`, `strokeAlign`, `strokesInLayout`, `bindings.strokeWeight`, `minWidth`, `maxWidth`, `minHeight`, `maxHeight`; one owner each, `strokeOf` and `sizeLimits`, for a frame and a set). A set whose stroke takes room in its auto layout keeps its variants that far in from its padding, and a drawing that could not see it took none: 38 components of one library drawn 2 px short, each variant 1 px off. A set in auto layout says whether it takes room either way, so one with no stroke is told from an older walk's. A library snapshotted again records them.
+
 ## [0.107.2] - 2026-12-02
 ### Fixed
 - **A bound spread whose stored value reads 0 records its variable's value**, for the layer's own mode (a style's: its collection's default mode, an alias followed, an extension's override not seen), and the layer's effect kinds say `:spread`: re-binding an effect's colour sets the stored spread to 0 while the bound variable still draws the ring (tested in Figma, December 2026), so a ring was recorded with spread 0.

@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.21.3] - 2026-12-03
+### Changed
+- Carries snapshot 0.108.0: a component set records its own stroke, minimum and maximum, as a frame does.
+
 ## [0.21.2] - 2026-12-02
 ### Fixed
 - **A bound spread is read from its variable** (the snapshot's facts mode, 0.107.2): a ring whose colour was re-bound read as spread 0.

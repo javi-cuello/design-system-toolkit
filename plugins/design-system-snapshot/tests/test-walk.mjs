@@ -249,6 +249,21 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
   ok("a set's own auto layout is recorded beside its size, as a frame's is", JSON.stringify(got.set) === '{"w":240,"h":120,"layout":"VERTICAL","pad":[20,20,20,20],"gap":0,"wrap":false,"align":"MIN/MIN","sizing":"FIXED/HUG"}', JSON.stringify(got.set));
 }
+// 0.108.0: a set's own stroke, minimum and maximum, as a frame's: a set whose stroke takes room in its layout keeps its
+// variants that far in from its padding, which a drawing taking none put 1 px off (38 components of one library); in
+// auto layout whether it takes room is said either way, so a set with no stroke is told from an older walk's
+{
+  const v = (name, x) => ({ type: "COMPONENT", name, id: "8:" + x, x, y: 25, width: 24, height: 24, children: [], componentPropertyDefinitions: {} });
+  const setOf = (extra) => ({ type: "COMPONENT_SET", name: "Radio", id: "8:0", width: 122, height: 74, layoutMode: "HORIZONTAL", paddingTop: 24, paddingRight: 24, paddingBottom: 24, paddingLeft: 24, itemSpacing: 24, layoutWrap: "NO_WRAP",
+    primaryAxisAlignItems: "MIN", counterAxisAlignItems: "CENTER", layoutSizingHorizontal: "HUG", layoutSizingVertical: "HUG", children: [v("On=False", 25), v("On=True", 73)],
+    componentPropertyDefinitions: { On: { type: "VARIANT", defaultValue: "False", variantOptions: ["False", "True"] } }, ...extra });
+  const read = async (set) => { for (const c of set.children) c.parent = set; const p = { type: "PAGE", name: "Radio", children: [set] }; set.parent = p; p.findAll = (f) => p.children.filter(f); figma.root = { children: [p] }; return (await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] }))[0].set; };
+  const stroked = await read(setOf({ strokes: [{ type: "SOLID", visible: true, color: { r: 0.59, g: 0.28, b: 1 }, opacity: 1 }], strokeWeight: 1, strokeTopWeight: 1, strokeRightWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1, strokeAlign: "INSIDE", strokesIncludedInLayout: true, minWidth: 100 }));
+  ok("a set records its own stroke's sides, alignment and room in its layout, and its minimum, as a frame does",
+    JSON.stringify(stroked.strokeSides) === "[1,1,1,1]" && stroked.strokeAlign === "INSIDE" && stroked.strokesInLayout === true && Array.isArray(stroked.strokes) && stroked.minWidth === 100, JSON.stringify(stroked));
+  const bare = await read(setOf({ strokes: [], strokesIncludedInLayout: false }));
+  ok("…and a set in auto layout with no stroke says it takes no room, so it is told from an older walk's", bare.strokesInLayout === false && !("strokeSides" in bare) && !("minWidth" in bare), JSON.stringify(bare));
+}
 // 0.102.0: a turn the walk's rounding reads as none is none: a float left over from a turn and back recorded rotation 0
 // and a visual box (130 rows in four components)
 {
