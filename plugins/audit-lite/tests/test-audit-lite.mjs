@@ -207,7 +207,7 @@ ok('the draft switch reaches the report, and only without a document', report(r,
     && /a rulings file from the page is not one/.test(LITE.instructions) && /written to no file/.test(LITE.instructions) && /which document you started from/.test(LITE.instructions));
   ok('the report leaves out the rules a script fully decides, keeps the ones judged', (() => { const md = report(r, { fileName: 'X', fileKey: 'K', date: 'd' });
     return !/^\*\*\[scanner\]/m.test(md) && !/The absence is found only by whoever looks/.test(md) && !/A main with no locally visible parent/.test(md) && !/^\*\*Hygiene\*\*, always/m.test(md)
-      && /On non-canonical pages, flag any `FRAME` or `GROUP`/.test(md) && /Flag any `visible: false` layer inside a component set/.test(md) && !/Every visible fill and stroke colour is bound/.test(md) && /\*\*\[agent\]/.test(md) && /\*\*\[scanner→agent\]/.test(md) && /applied in the candidates, so its rules are left out here/.test(md); })());
+      && /On non-canonical pages, flag any `FRAME` or `GROUP`/.test(md) && /Flag any `visible: false` layer inside a component set/.test(md) && !/Every visible fill and stroke colour is bound/.test(md) && /\*\*\[agent\]/.test(md) && /\*\*\[scanner→agent\]/.test(md) && /applied in the candidates, so only those an \[agent\] rule reads from are kept here/.test(md); })());
   ok('the closing lines offer fixing by number', /or to fix rows, by number/.test(LITE.instructions));
 }
 ok('the instructions say what a draft request and the closing files are', LITE.instructions.includes('Draft a context document: yes') && LITE.instructions.includes('8. **Offer the files**'));
