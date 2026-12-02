@@ -6171,9 +6171,11 @@ if (typeof figma !== 'undefined') {
   /** @type {Promise<any>|null} */ let factsP = null; // one read of the file shared by refreshes that overlap
   const refresh = async () => {
     const seq = ++selSeq;
+    const p = factsP = factsP || (facts ? null : fileFacts());
     try {
-      if (!facts) facts = await (factsP = factsP || fileFacts());
-    } catch (e) { factsP = null; if (seq === selSeq) figma.ui.postMessage({ type: 'load-failed', why: String((e && /** @type {any} */ (e).message) || e) }); return; }
+      if (!facts && p) { const f = await p; if (p === factsP) facts = f; }
+      if (!facts) return; // a retry started meanwhile: its own refresh posts
+    } catch (e) { if (p === factsP) factsP = null; if (seq === selSeq) figma.ui.postMessage({ type: 'load-failed', why: String((e && /** @type {any} */ (e).message) || e) }); return; }
     try {
       const sel = figma.currentPage.selection, sets = selectedSets(sel).length;
       let screens = 0;
@@ -6184,10 +6186,12 @@ if (typeof figma !== 'undefined') {
       figma.ui.postMessage({ type: 'stages', stages: offered(facts, sets > 0, screens > 0), off });
     } catch (e) {
       // the screens count could not be read: the window still gets its checks, as with no screen selected
+      let sets = 0;
+      try { sets = selectedSets(figma.currentPage.selection).length; } catch (e2) { sets = 0; }
+      const off = await readOff();
       if (seq !== selSeq) return;
-      const sets = selectedSets(figma.currentPage.selection).length;
       figma.ui.postMessage({ type: 'selection', selected: sets, screens: 0 });
-      figma.ui.postMessage({ type: 'stages', stages: offered(facts, sets > 0, false), off: await readOff().catch(() => []) });
+      figma.ui.postMessage({ type: 'stages', stages: offered(facts, sets > 0, false), off });
     }
   };
   figma.ui.onmessage = async (msg) => {
