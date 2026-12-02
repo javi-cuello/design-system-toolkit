@@ -1789,5 +1789,6 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const { sameDrawnSmoothing } = require('../snapshot/spec.cjs');
   const node = (s, extra = {}) => ({ cornerSmoothing: s, cornerRadius: 16, width: 97, height: 48, ...extra });
   ok('the patch keeps a library\'s smoothing only where the drawing\'s draws the same corner: alike when fixed, written when the layer hugs', sameDrawnSmoothing(node(0.5, { layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED' }), node(0.6)) && !sameDrawnSmoothing(node(0.5, { layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG' }), node(0.6)) && !sameDrawnSmoothing(node(0.5, { constraints: { horizontal: 'SCALE', vertical: 'MIN' } }), node(0.6)));
+  ok('…and a stretch auto layout places says nothing: capped alike, kept', sameDrawnSmoothing(node(0.5, { layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', constraints: { horizontal: 'STRETCH', vertical: 'STRETCH' }, parent: { layoutMode: 'HORIZONTAL' } }), node(0.6)));
 }
 console.log(`${n}/${n} passed`);
