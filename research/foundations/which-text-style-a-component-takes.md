@@ -23,7 +23,7 @@ For how the roles are named see [naming text styles](naming-text-styles.md); for
 Only two systems have a style named label, and they do not split it on the same thing.
 
 - **Carbon** defines `label-01` (12/16) "for field labels in components, error messages, and captions. It should not be used for body copy." Its other split is by length, not by interaction: `body-compact` is "for short paragraphs with no more than four lines and is commonly used in components"; `body-01` is for "long paragraphs with more than four lines". Buttons, tabs, menu items, options and table cells all take `body-compact-01` (14/18).
-- **Material 3** has a label role. The only official statement fetched, from its Wear OS page, reads: "Label is used for component level text that describes an action that would happen if interacted with", and body is "content text like paragraphs of body copy". Title is "not recommended for interactive components". Its token source does not hold to this everywhere: tabs take `title-small`, and menu items take `body-large` while select options take `label-large`.
+- **Material 3** has a label role. The only official statement fetched, from its Wear OS page, reads: "Label is used for component level text that describes an action that would happen if interacted with", and body is "content text like paragraphs of body copy". Title is "not recommended for interactive components". Its Compose library, the official Material 3 implementation, defines the roles in source: `labelLarge` "is a call to action used in different types of buttons (such as text, outlined and contained buttons) and in tabs, dialogs, and cards"; `labelMedium` and `labelSmall` are "used sparingly to annotate imagery or to introduce a headline"; each body style "is typically used for long-form writing as it works well for small text sizes" ([Typography.kt](https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Typography.kt)). Its token source does not hold to this everywhere: tabs take `title-small`, and menu items take `body-large` while select options take `label-large`.
 
 The rest have no label style. Polaris: "Body is used everywhere else… Buttons, inputs, paragraphs, navigation elements, etc. Any element that is part of the usable UI uses body type." Primer lists `form-label`, `button-text` and `navigation` under body medium. Atlassian and Fluent 2 give no rule, and their controls use the 14px body step with a heavier weight. Spectrum splits `ui` from `body` in code, and the only reason is a comment: `body` has "spacious line height, 1.5", `ui` interpolates 1.3 to 1.15.
 
@@ -89,7 +89,7 @@ Two cases the table does not settle:
 
 ## What is not found
 
-- No official statement of label against body for phone or web Material 3: its pages are rendered by script and the fetch returned only a title. The quote above is from its Wear OS page.
+- Material 3's own role pages: they are rendered by script and the fetch returned only a title. The definitions above are from its Wear OS page and its Compose source.
 - Carbon card title and nav link, Polaris table cell and modal body, Primer dialog body and nav link, Atlassian select option, card and nav link, and Fluent table cell, list item and card were not found.
 - Spectrum's role-definition prose was not found; only its code comments.
 - Atlassian's typography quotes passed through a summarising fetch and were not re-read against source.
