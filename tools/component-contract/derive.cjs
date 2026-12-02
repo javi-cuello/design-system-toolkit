@@ -1149,7 +1149,9 @@ function strokeForm(e, reading) {
   if (e.kind === 'graphic' && (e.width === 0 || e.height === 0) && b.align === 'center') delete b.align;
   return { ...e, border: b };
 }
-function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, found = null, folded = null, emptied = null, cuts = null, written = writtenBy(mains) } = {}) {
+// (`named`: whether a layer's name inside an instance is the instance's to say, an override (the design's, and wholeIn's
+// question of it); a reading from code names no layer, so it matches by place alone)
+function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, written = writtenBy(mains) } = {}) {
   ownStyling(anatomy, mains, written);
   // (a nested instance an outer instance's turn kept as drawing another style, stroke, fill or effect than that
   // instance's component draws there: an inner instance's component drawing it alike does not make it that one's, as
@@ -1339,6 +1341,10 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       const mk = match[k.slice(id.length + 1)], x1 = mk && M[mk], x2 = x1 && emptyless(x1), x0 = x2 && x2.kind === 'slot' && anatomy[k].content === undefined ? (({ content: _, ...r }) => r)(x2) : x2, x3 = x0 && x0.paths && !anatomy[k].paths ? (({ paths: _, ...r }) => r)(x0) : x0;
       // (a key is no look, but two that differ are two components: a swap to another library's Icon of one name)
       if (!x3 || !keyMatches(anatomy[k].key, x3.key)) return false;
+      // (a layer the instance names otherwise than its component's part, matched to it by its place: a name no swap gives,
+      // as a swap keeps the layer's name (figma-fact:swap-keeps-layer-name), so the instance's own, an override kept for
+      // the drawing to set. 2026-12-02: a pager's second icon, renamed arrow-right in the library, drawn as Icon)
+      if (named && (anatomy[k].name ?? partName(k.slice(k.lastIndexOf('/') + 1))) !== (x3.name ?? partName(mk.slice(mk.lastIndexOf('/') + 1)))) return false;
       // (a mode its part sets that the layer cleared is an override: kept, to say it, sayCleared)
       if (!reading && anatomy[k].kind !== 'instance' && modesCleared(anatomy[k], x3).length) return false;
       // (a layer of an instance nested in this one has its position-less constraints left out at that instance's own
@@ -1961,7 +1967,9 @@ function wholeIn(all, mains, { reading = false } = {}) {
     if (!x || x.kind !== 'instance' || !mains(x.component, x.key)) continue;
     const sub = Object.fromEntries(Object.entries(all).filter(([k]) => k === id || k.startsWith(`${id}/`)).map(([k, v]) => [k, JSON.parse(JSON.stringify(v))]));
     const n = Object.keys(sub).length;
-    ownInsides(sub, mains, { partial: true, reading });
+    // (a layer the design names otherwise than its component is the design's override, never a sign of a hidden one: the
+    // reading cuts it by place, the design keeps it, and neither makes the instance whole)
+    ownInsides(sub, mains, { partial: true, reading, named: true });
     if (Object.keys(sub).length < n) out.add(id);
   }
   return out;

@@ -165,6 +165,13 @@
       "on": "2026-12-01"
     },
     {
+      "id": "swap-keeps-layer-name",
+      "fact": "Swapping a nested instance's component through the plugin API, by setProperties on its INSTANCE_SWAP property or by swapComponent, leaves the swapped layer's name as it was, whatever it was before (\"Icon\", \"Icon/plus\"), and the instance's overrides then list \"name\" for it: the API never renames on a swap, so a layer a library shows under its new component's name holds a name a drawing must set itself.",
+      "status": "checked",
+      "source": "probe through the toolkit's service on the battery's scratch file, 2026-12-02: a component holding an icon instance linked to an INSTANCE_SWAP property, two instances of it, one swapped by setProperties and one by swapComponent, the child named Icon and then Icon/plus; each read back unrenamed, its overrides listing name. No script kept",
+      "on": "2026-12-02"
+    },
+    {
       "id": "explicit-mode-reaches-style-variables",
       "fact": "A variable mode set on a frame (setExplicitVariableModeForCollection) reaches the variables a text style binds on the texts inside it, in a file that imports the style from another library: the style's boundVariables name its variables, getVariableByIdAsync answers each and getVariableCollectionByIdAsync its remote collection, which takes the mode, though every variable of it is hidden from publishing.",
       "status": "checked",

@@ -298,7 +298,10 @@ export function ownModes(side, mains) {
   return out;
 }
 
-export function ownInPlaced(library, drawn, mains, whole = new Set()) {
+// (`byPlace`: the drawn side names no layer (a reading from code), so a part the library names otherwise than its
+// component (the instance's own name, kept as an override: derive's own, figma-fact:swap-keeps-layer-name) is its
+// component's part at its place, filled under the library's name: a name is no fact code can say)
+export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace = false } = {}) {
   if (!mains || !library || !drawn) return drawn;
   const { placedAs, atProps } = req('./derive.cjs');
   const out = { ...drawn }, seen = new Map();
@@ -321,7 +324,10 @@ export function ownInPlaced(library, drawn, mains, whole = new Set()) {
       const e = out[h], m = e && e.kind === 'instance' && e.component && mains(e.component, e.key);
       if (!m) continue;
       if (!seen.has(h)) seen.set(h, placedAs(out, h, m, mains).M);
-      const M = seen.get(h), x = M[id.slice(h.length + 1)], y = library[id];
+      const M = seen.get(h), rel = id.slice(h.length + 1), y = library[id];
+      const upRel = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : 'root';
+      const placedAt = byPlace && !M[rel] && y ? Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === upRel && M[mk].kind === y.kind && (M[mk].order ?? 0) === (y.order ?? 0)) : [];
+      const x = M[rel] || (placedAt.length === 1 ? { ...M[placedAt[0]], ...(y.name != null && { name: y.name }) } : undefined);
       if (!x) continue;
       // (the same part: of its kind, and an instance of the same component; another under that name stays missing, but
       // where an instance between them states a prop the outer one places it at otherwise: there the inner one draws it,
@@ -684,7 +690,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // (the drawn side held to the library as filled, so a part filled there is the library's to compare a field of too)
       const A2 = loose.length || open.length ? ownInPlaced(theirsIn, A, mains, here) : A;
       // (each side's layers inside a placed instance at their component's own modes, said as the walk says them: none)
-      const a = same(ownModes(A2, mains)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole), mains)), a, layoutUnit);
+      const a = same(ownModes(A2, mains)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code' }), mains)), a, layoutUnit);
       if (layoutUnit) lone(a, b, belowNames);
       return [unswapped(pinned(ranked(a, b), b, design), b), unswapped(pinned(ranked(b, a), a), a)];
     };

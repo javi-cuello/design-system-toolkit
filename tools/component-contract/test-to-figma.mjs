@@ -2779,6 +2779,17 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('a lent style whose copy withholds its font is drawn in the font the snapshot recorded for it; with none recorded, said, never drawn silently',
       a.loaded.some((x) => x && x.family === 'Glyphic Sans' && x.style === 'Regular') && l1.textStyleId === 'S:k1' && !r1.missing.some((x) => /withholds/.test(x))
       && !l2.textStyleId && r2.missing.some((x) => /^font of Old\/Body \(its copy withholds its font/.test(x)), JSON.stringify([l1, r1.missing, l2, r2.missing])); }
+  // (2026-12-02: a pager's second icon renamed arrow-right in the library, its own name kept by derive (a swap keeps a
+  // layer's name, figma-fact:swap-keeps-layer-name): a drawing that leaves it Icon is a row; code, which names no layer,
+  // drawing the component's icon there is none)
+  { const btn = { contract: 1, component: 'Button', props: {}, anatomy: { root: { kind: 'container' }, content: { kind: 'container', parent: 'root', order: 0 }, 'content/icon': { kind: 'instance', parent: 'content', component: 'Icon/plus', with: { Size: '16' }, order: 0 } }, variants: [] };
+    const mains = (n) => (n === 'Button' ? btn : null);
+    const page = (inner, code) => ({ contract: 1, component: 'Pager', ...(code && { code: { from: 'code' } }), props: {}, variants: [], anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Button', with: {}, order: 0 }, ...inner } });
+    const renamed = { 'b/content': { kind: 'container', parent: 'b', order: 0 }, 'b/content/arrowRight': { kind: 'instance', parent: 'b/content', component: 'Icon/plus', with: { Size: '16' }, order: 0, name: 'arrow-right' } };
+    const lib = page(renamed);
+    ok('a layer the library renames inside an instance, left unnamed by code, is its component\'s at its place: no row; a drawing that leaves it unrenamed is one',
+      !roundTrip(lib, page({}, true), { mains }).rows.length && roundTrip(lib, page({}), { mains }).rows.some((r) => r.at === 'b/content/arrowRight'),
+      JSON.stringify([roundTrip(lib, page({}, true), { mains }).rows, roundTrip(lib, page({}), { mains }).rows])); }
   // (2026-12-02: a card's type pinned to Mobile on its root, the collection's every variable hidden from publishing and
   // bound only by its text styles, was drawn at Desktop, said unreachable; a mode reaches a style's variables through the
   // frame above the text, figma-fact:explicit-mode-reaches-style-variables)
@@ -3041,6 +3052,10 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const swapped = await drawn({ ...c, anatomy: { ...c.anatomy, 'i/icon': { kind: 'instance', parent: 'i', name: 'Icon', component: 'Icon', order: starAt }, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', with: { On: true }, order: 20 } } }, {}, { whole: { [name]: ['i'] } });
     rebuilds = false;
     ok('…an instance a swap renamed, rebuilt away under its old name, is not hidden; said', lastHost.find('Star').visible === true && swapped.missing.some((x) => /^Icon \(not found again after props set on I rebuilt it/.test(x)), [lastHost.inst.children.map((x) => `${x.name}:${x.visible}`), swapped.missing]);
+    // (and the name the library gives a swapped instance, which no swap gives it (figma-fact:swap-keeps-layer-name), set on
+    // the instance at its place once its host is placed: 2026-12-02, a pager's arrow-right drawn as Icon)
+    await drawn({ ...c, anatomy: { ...c.anatomy, 'i/arrowRight': { kind: 'instance', parent: 'i', name: 'arrow-right', component: 'Icon', order: starAt } } }, {}, { whole: { [name]: ['i'] } });
+    ok('…an instance the library names otherwise than the swap leaves it is named so at its place', !!lastHost.find('arrow-right') && !lastHost.find('Star'), lastHost.inst.children.map((x) => x.name));
     // (the case Figma makes: props set on an instance once layers under it were found make those layers again, each
     // found again by its name; here the host made again as its component has them. Its unlisted layers hidden on the
     // layers made again, its listed ones shown, a colour style queued for one set on the one made again, nothing said gone)
