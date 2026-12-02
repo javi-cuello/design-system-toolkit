@@ -81,13 +81,14 @@ await settle();
 // a run held open: two calls during it queue one more, never two
 process.env.HOLD = '3000'; // (long enough that both calls land inside the run on a loaded machine)
 base = count();
+const L = logs.length;
 w.run();
 await until(() => count() === base + 1);
 w.run(); w.run();
-await until(() => count() === base + 2);
-await wait(3000);
-ok('calls during a run queue exactly one more', count() === base + 2);
-await until(() => logs.length >= 2 && count() === base + 2);
+// both runs ended, then the delay and a child's start: a wrongly queued third would have begun by now
+await until(() => logs.length >= L + 2, 30000);
+await settle();
+ok('calls during a run queue exactly one more', count() === base + 2 && logs.length === L + 2);
 
 w.close();
 process.env.HOLD = '0';

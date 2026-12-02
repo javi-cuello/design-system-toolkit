@@ -30,12 +30,12 @@ export const IGNORED = /(^|\/)(node_modules|storybook-static|dist|\.turbo|\.cach
    basename (uv__fsevents_event_cb), so watching `src` reports `src`, seconds late for its own creation; read as a child
    it is `src/src`, which does not exist. Such an event starts nothing. The price: a child `src/src` moved away is not
    seen until the next change. */
-const realNames = new Map();
-export function selfEvent(d, f) {
-  // (the real name read once per folder, never per event, and never thrown: a folder removed under its watcher
-  // still delivers events, and a throw in the listener would stop the service)
-  if (!realNames.has(d)) { let n = path.basename(d); try { n = path.basename(fs.realpathSync(d)); } catch {} realNames.set(d, n); }
-  return String(f) === realNames.get(d) && !fs.existsSync(path.join(d, String(f)));
+export function selfName(d) {
+  // (read when the watch is made, as libuv reads it, never per event, and never thrown)
+  try { return path.basename(fs.realpathSync(d)); } catch { return path.basename(d); }
+}
+export function selfEvent(d, f, name = selfName(d)) {
+  return String(f) === name && !fs.existsSync(path.join(d, String(f)));
 }
 
 // `script` is what a run spawns: the audit, or a test's stand-in
@@ -69,7 +69,7 @@ export function watchCodeAudit(label, context, log = console.log, { delay = 1000
   };
   const soon = () => { clearTimeout(t); t = setTimeout(run, delay); };
   const watchers = [
-    ...codeDirs.map((d) => fs.watch(d, { recursive: true }, (_, f) => { if (f && !selfEvent(d, f) && !IGNORED.test(String(f))) soon(); })),
+    ...codeDirs.map((d) => { const me = selfName(d); return fs.watch(d, { recursive: true }, (_, f) => { if (f && !selfEvent(d, f, me) && !IGNORED.test(String(f))) soon(); }); }),
     fs.watch(path.dirname(mapFile), (_, f) => { if (String(f) === path.basename(mapFile)) soon(); }),
     // the snapshot: its index (contracts) and its tokens, each rewritten by a library snapshot
     ...[index, tokens].filter((f) => f && fs.existsSync(path.dirname(f))).map((f) => fs.watch(path.dirname(f), (_, n) => { if (String(n) === path.basename(f)) soon(); })),
@@ -121,10 +121,10 @@ export function watchStories(label, log = console.log, { delay = 30000, script =
   // the build's own output (the folder, and its .next and .old beside it) never starts a build
   const outRel = path.relative(where.repo, out);
   const own = (rel) => outRel && !outRel.startsWith('..') && [outRel, `${outRel}.next`, `${outRel}.old`].some((o) => rel === o || rel.startsWith(o + path.sep));
-  const watchers = dirs.map((d) => fs.watch(d, { recursive: true }, (_, f) => {
+  const watchers = dirs.map((d) => { const me = selfName(d); return fs.watch(d, { recursive: true }, (_, f) => {
     const rel = path.relative(where.repo, path.join(d, String(f || '')));
-    if (f && !selfEvent(d, f) && !IGNORED.test(rel) && !own(rel)) soon();
-  }));
+    if (f && !selfEvent(d, f, me) && !IGNORED.test(rel) && !own(rel)) soon();
+  }); });
   for (const w of watchers) w.on('error', (e) => log(`stopped watching: ${e.message}`));
   run();
   return { run, close: () => { closed = true; clearTimeout(t); for (const w of watchers) w.close(); if (child) child.kill(); }, watching: dirs };
