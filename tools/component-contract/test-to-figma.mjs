@@ -1494,6 +1494,21 @@ delete globalThis.figma;
   namedByKey(walk, byKey);
   ok('a remote main the walk names bare is named back by its key, as the library names it with its folder; another key, or another name, stays',
     JSON.stringify(walk.children.map((x) => x.instanceOf)) === JSON.stringify(['Graphic/gold cup', 'Button / Size=md', 'gold cup', 'Close', 'Icons/Icon/arrow'])); }
+{ // a component hidden from publishing is placed from its own drawing in the scratch file, under that file's key: keyed
+  // back to the library's one component of that name; a published one under another key, or a hidden name two keys
+  // hold, stays as walked
+  const byKey = { kl: '_Label', kb: 'Button', kd1: '_Dot', kd2: '_Dot' };
+  const walk = { children: [{ instanceOf: '_Label / Required=True', instanceOfKey: 'scratch1', children: [{ instanceOf: '_Label', instanceOfKey: 'scratch2' }] }, { instanceOf: 'Button / Size=md', instanceOfKey: 'scratch3' }, { instanceOf: '_Dot', instanceOfKey: 'scratch4' }, { instanceOf: '_Label', instanceOfKey: 'kl' }] };
+  namedByKey(walk, byKey);
+  ok('a stand-in drawn in the scratch file for a component hidden from publishing is held under the library\'s key; a published name, or a hidden one two keys hold, keeps its own',
+    JSON.stringify([walk.children[0].instanceOfKey, walk.children[0].children[0].instanceOfKey, ...walk.children.slice(1).map((x) => x.instanceOfKey)]) === JSON.stringify(['kl', 'kl', 'scratch3', 'scratch4', 'kl'])); }
+{ // only a swap's value is a component to look up: a placed slot item's words and variant values are not, where its
+  // main is the library's; an instance whose main the library does not hold keeps every word, drawn by name
+  const item = { component: '_Menu item', figma: { key: 'km' }, props: { label: { type: 'text', figma: 'Label' }, state: { type: 'variant', figma: 'State' }, checked: { type: 'boolean', figma: 'Checked' }, icon: { type: 'instance', figma: 'Icon#12:3' } }, anatomy: {}, variants: [] };
+  const mains = (await import('./derive.cjs')).default.byComponentName([item]);
+  const p = { variants: [{ anatomy: { root: { kind: 'container' }, slot: { kind: 'slot', parent: 'root' }, item: { kind: 'instance', parent: 'slot', component: '_Menu item', key: 'km', with: { Label: 'Caption', State: 'Rest', Checked: 'False', Icon: 'user-round' } }, other: { kind: 'instance', parent: 'root', component: 'Elsewhere', with: { Size: '16' } } } }] };
+  ok('a slot item\'s text and variant values are not looked up as swaps; its swap\'s value is, and an unheld main\'s every word',
+    JSON.stringify(needs(p, undefined, mains).swaps) === JSON.stringify(['user-round', '16']), needs(p, undefined, mains).swaps); }
 { const os = await import('node:os'); const fsm = await import('node:fs'); const pth = await import('node:path');
   const dir = fsm.mkdtempSync(pth.join(os.tmpdir(), 'keyed-')); fsm.mkdirSync(pth.join(dir, 'button'));
   fsm.writeFileSync(pth.join(dir, 'button', 'figma.json'), JSON.stringify({ name: 'Button', key: 'kb', default: { children: [{ type: 'INSTANCE', instanceOf: 'Icon/x / Size=16', instanceOfKey: 'ki' }] } }));

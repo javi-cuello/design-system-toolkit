@@ -440,7 +440,7 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
     let c;
     const found = new Map(), swapKeys = new Map(), groups = new Map();
     try { c = of(derive.derive(specOf(folder), knownNames, { ...optionsOf(folder), found, swapKeys, groups }), folder); } catch (e) { out[folder] = { error: `no contract derived: ${e.message.split('\n')[0]}` }; continue; }
-    const p = T.plan(c, { axisOrder: settings.axisOrder }), want = T.needs(p, isVar);
+    const p = T.plan(c, { axisOrder: settings.axisOrder }), want = T.needs(p, isVar, mains);
     const inStore = T.storeKeys(want, tokenFile, dir, settings.iconContainer);
     const m = inStore.missing;
     const made = (kind, n) => `${kind}:${n}`;

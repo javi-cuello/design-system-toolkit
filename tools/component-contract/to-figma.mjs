@@ -2630,13 +2630,23 @@ export function textVarsOf(p, tokenFile) {
   return out;
 }
 
-export function needs(p, isVar = varNamer()) {
+/* What a drawing wants from the library, by name. `mains` (derive's byComponentName over the library) types each placed
+   instance's props: a value is a swap's component only for a prop its main types as a swap (instance); a text's words or
+   a variant's value is no component, and looked up as one it was said unfound and keyed by any set of that last name
+   (2026-12-02). An instance whose main the library does not hold keeps every word as a possible swap, drawn by name. */
+export function needs(p, isVar = varNamer(), mains = null) {
   const els = p.variants.flatMap((v) => Object.values(v.anatomy));
+  const low = (x) => String(x).toLowerCase();
+  const swapsOf = (e) => {
+    const m = mains && e.kind === 'instance' && e.component ? mains(e.component, e.key || null) : null;
+    const typed = m && new Set(Object.entries(m.props || {}).filter(([, q]) => q && q.type === 'instance').map(([pk, q]) => low(bareProp(q.figma || pk))));
+    return Object.entries(e.with || {}).filter(([k, v]) => typeof v === 'string' && (!typed || typed.has(low(bareProp(k))))).map(([, v]) => v);
+  };
   const vars = new Set();
   for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
   // (and each name a part binds from the collection it says, `collection\0name`: a name two collections hold)
   const held = [...new Set(els.flatMap((e) => Object.entries(e.collections || {}).filter(([n, c]) => typeof c === 'string' && vars.has(n)).map(([n, c]) => `${c}\0${n}`)))];
-  return { held, styles: [...new Set(els.map((e) => e.typography).filter(Boolean))], icons: [...new Set(els.map((e) => e.asset).filter(Boolean))], vars: [...vars], components: [...new Set(els.filter((e) => e.kind === 'instance' && e.component).map((e) => e.component))], swaps: [...new Set(els.flatMap((e) => Object.values(e.with || {})).filter((v) => typeof v === 'string'))], effects: [...new Set(els.map((e) => e.shadow).filter((x) => x && x !== CLEARED && !/\(/.test(x)))], fillStyles: [...new Set(els.map((e) => e.fillStyle).filter((x) => x && x !== CLEARED))] };
+  return { held, styles: [...new Set(els.map((e) => e.typography).filter(Boolean))], icons: [...new Set(els.map((e) => e.asset).filter(Boolean))], vars: [...vars], components: [...new Set(els.filter((e) => e.kind === 'instance' && e.component).map((e) => e.component))], swaps: [...new Set(els.flatMap(swapsOf))], effects: [...new Set(els.map((e) => e.shadow).filter((x) => x && x !== CLEARED && !/\(/.test(x)))], fillStyles: [...new Set(els.map((e) => e.fillStyle).filter((x) => x && x !== CLEARED))] };
 }
 
 /** Each mode axis's collections, as the drawing sets a layer's mode on them: { axis: [{ collection, key, name, names }] },
@@ -3143,19 +3153,29 @@ export function keyedNames(dir) {
 /* A drawing places the library's components as remote mains, which have no page: the snapshot's walk names one by
    its own name alone (gold cup), where the library names it with its page's folder (Graphic/gold cup), so no reader
    finds its main. Each instance is named back by its key, where the library holds that key and the walk's name is the
-   library's less its folder. */
-export function namedByKey(node, byKey) {
+   library's less its folder. A component the library hides from publishing (`_`, `.`) imports nowhere, so the drawing
+   places its own drawing of it from the scratch file, whose key is that file's: an instance of such a name under a key
+   the library does not hold is keyed back to the library's one component of that name, the only identity it can have
+   (a stand-in's key read as another component left its props and layout unheld, 2026-12-02). */
+export function namedByKey(node, byKey, keyOf = keyByHiddenName(byKey)) {
   if (!node || typeof node !== 'object') return node;
-  if (Array.isArray(node)) { for (const x of node) namedByKey(x, byKey); return node; }
+  if (Array.isArray(node)) { for (const x of node) namedByKey(x, byKey, keyOf); return node; }
+  if (node.instanceOfKey && !byKey[node.instanceOfKey] && typeof node.instanceOf === 'string') { const k = keyOf.get(node.instanceOf.split(' / ')[0]); if (k) node.instanceOfKey = k; }
   const full = node.instanceOfKey && byKey[node.instanceOfKey];
   if (full && typeof node.instanceOf === 'string' && node.instanceOf !== full) {
     // (its own name may hold a slash: Icon/arrow on a page Icons is the library's Icons/Icon/arrow)
     const base = node.instanceOf.split(' / ')[0];
     if (full.endsWith(`/${base}`)) node.instanceOf = full + node.instanceOf.slice(base.length);
   }
-  for (const v of Object.values(node)) if (v && typeof v === 'object') namedByKey(v, byKey);
+  for (const v of Object.values(node)) if (v && typeof v === 'object') namedByKey(v, byKey, keyOf);
   return node;
 }
+/* Each name hidden from publishing the library holds under one key alone: name → key (namedByKey's stand-ins). */
+const keyByHiddenName = (byKey) => {
+  const keys = new Map();
+  for (const [k, n] of Object.entries(byKey || {})) if (/^[_.]/.test(n)) keys.set(n, keys.has(n) ? null : k);
+  return new Map([...keys].filter(([, k]) => k));
+};
 
 /* With no project, the house's own settings (audit-defaults, derived as for a library): its axis order and size axis. */
 export const houseSettings = () => req('../snapshot/projects.cjs').flatSettings(JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../standards/audit-settings.json'), 'utf8'))['audit-defaults'], {});
@@ -3453,7 +3473,7 @@ export const groupsByName = (groups) => Object.fromEntries([...groups].map(([whe
 export function drawingOf(c, where, { settings, into, folder = null, mains, tokenFile, index = {}, specsOf = undefined, deriveOptions = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components) }) {
   const { libKey, axisOrder, sizeAxis, imageVariant } = settings;
   const isVar = varNamer(Object.values(tokenFile.collections || {}).flatMap((col) => [...Object.keys(col.keys || {}), ...Object.values(col.values || {}).flatMap((m) => Object.keys(m || {}))]));
-  const p = plan(c, { axisOrder }), want = needs(p, isVar);
+  const p = plan(c, { axisOrder }), want = needs(p, isVar, mains);
   const pageName = drawingPage(p.name, !!libKey && into === libKey);
   const inStore = storeKeys(want, tokenFile, where.paths.components, settings.iconContainer, specsOf);
   const keys = { styles: inStore.styles, icons: {}, iconContainer: null };
@@ -3589,14 +3609,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // the project's stored tokens, read once: the check below and the drawing both name variables from them
   const tokenFile = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8'));
   const isVar = varNamer(Object.values(tokenFile.collections || {}).flatMap((col) => [...Object.keys(col.keys || {}), ...Object.values(col.values || {}).flatMap((m) => Object.keys(m || {}))]));
-  const p = plan(c, { axisOrder }), want = needs(p, isVar);
+  const p = plan(c, { axisOrder });
   const pageName = drawingPage(p.name, !!libKey && into === libKey);
   const container = settings.iconContainer;
   const lookupCode = (missing) => `const styleIdsOf = ${styleIdsOf.toString()};\nconst DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)};\nconst drawnPageOf = ${drawnPageOf.toString()};\nreturn (${LOOKUP.toString()})(${JSON.stringify(missing)});`;
   if (lookupOut) {
     if (!libKey) { console.log('no library file to look keys up in: each drawing takes what the snapshot keys'); process.exit(0); }
     const tokenFile = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8'));
-    const wants = lookupWants(argv.map((f) => { const x = JSON.parse(fs.readFileSync(f, 'utf8')); return storeKeys(needs(plan(x.asFigma || x, { axisOrder }), isVar), tokenFile, where.paths.components, container).missing; }));
+    // (each placed instance's props typed by the library's own components: only a swap's value is looked up as one)
+    const mains = req('./derive.cjs').byComponentName((await import('./official.mjs')).contracts(where).map(({ contract }) => contract));
+    const wants = lookupWants(argv.map((f) => { const x = JSON.parse(fs.readFileSync(f, 'utf8')); return storeKeys(needs(plan(x.asFigma || x, { axisOrder }), isVar, mains), tokenFile, where.paths.components, container).missing; }));
     const t = Date.now();
     const found = await exec(lookupCode(wants), libKey, 180000).catch((e) => { console.error(`not looked up: the library file (${libKey}) did not answer: ${e.message.split('\n')[0]}`); process.exit(1); });
     fs.writeFileSync(lookupOut, JSON.stringify({ wants, found }));
