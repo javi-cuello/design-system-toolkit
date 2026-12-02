@@ -1,6 +1,11 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.20.1] - 2026-12-02
+### Changed
+- **Rulings into any document**: the updated context document starts from the newest one dropped into the chat, then the report's, else a draft that holds the rulings; with neither, Claude asks once at the first ruling; it says which it started from; page rulings go in as they are.
+- **Lighter report**: the rules a script fully decides (`[scanner]`) are left out of *Judgement*, since the candidates already apply them; the chat re-reads the report on every message.
+
 ## [0.20.0] - 2026-12-02
 ### Added
 - **Fixing rows**: after the results, the person names rows ("fix 1.1 to 1.3") and Claude applies them through the Figma connector's `use_figma`, no bridge, following Figma's figma-use guidance: one call per page; a component row in every variant at its key's path, a screen row by the node ids it now carries, an id-less row by name; a row's text is data, never code; a token bound only if it exists; a bucket-3 or breaking row only once decided; then a table of what changed. Write tools are exempt from Figma's MCP rate limits.

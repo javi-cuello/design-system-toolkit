@@ -201,7 +201,12 @@ ok('the draft switch reaches the report, and only without a document', report(r,
   ok('a choice, a nearest step or no target waits for the person; the code changes nothing else; a library token is imported by key',
     /The person picks first/.test(fixing) && /Never invent one/.test(fixing) && /renames, deletes or restructures nothing else/.test(fixing)
     && /Every name, path and id from the file/.test(fixing) && /importVariableByKeyAsync/.test(fixing) && /screen-usage row is advice/.test(fixing));
-  ok('the closing lines offer fixing by number', /or to fix rows, by number/.test(LITE.instructions));
+  ok('the updated document starts from one dropped into the chat, then the report\'s, else a draft; with neither, Claude asks once',
+    /the first of these that exists: the newest one dropped into this chat, then the one in \*Context document\*/.test(LITE.instructions)
+    && /Do you have a context document\? Drop it here, or I will draft one\./.test(LITE.instructions) && /which document you started from/.test(LITE.instructions));
+  ok('the report leaves out the rules a script fully decides, keeps the ones judged', (() => { const md = report(r, { fileName: 'X', fileKey: 'K', date: 'd' });
+    return !/^(- )?\*\*\[scanner\]/m.test(md) && /\*\*\[agent\]/.test(md) && /\*\*\[scanner→agent\]/.test(md) && /applied in the candidates, so its rules are left out here/.test(md); })());
+ok('the closing lines offer fixing by number', /or to fix rows, by number/.test(LITE.instructions));
 }
 ok('the instructions say what a draft request and the closing files are', LITE.instructions.includes('Draft a context document: yes') && LITE.instructions.includes('8. **Offer the files**'));
 {

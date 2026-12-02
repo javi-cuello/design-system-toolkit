@@ -71,9 +71,9 @@ Options: `--if-owed` (what the daily launch agent passes), `--dry-run` (everythi
 
 ### bin/audit
 
-`bin/audit <project> [fileKey]` runs two stages of a project's Figma audit from a Claude session, with no API key ([tools/figma-audit](../tools/figma-audit/README.md)).
+`bin/audit <project> [fileKey]` runs the session's stages of a project's Figma audit from a Claude session, with no API key ([tools/figma-audit](../tools/figma-audit/README.md)).
 
-- The two stages are the components scanner and the file-level (foundations) scanner.
+- The stages are those `skills/figma-project-audit/scripts/stages.json` gives the `session` runner: today the file (foundations), components, variables and styles (tokens), and icons.
 - It runs them through the project's audit service, and writes a payload for the session to judge.
 - `bin/audit --file <payload>` shows what filing it would add and close, and `--write` files it.
 - The page's **Audit** also runs the validator and the token-link stages. From a session, run those skills: [component-validator](../skills/component-validator/SKILL.md) and [figma-variable-audit](../skills/figma-variable-audit/SKILL.md).
