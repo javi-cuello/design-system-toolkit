@@ -530,8 +530,10 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
     // other Icon by .icon, where the store says nothing of which is which)
     const renamed = (() => { try { return governedReading({ ...t, mapping: { ...t.mapping, layers: { Icon: '.icon', Glyph: '.glyph' } } }, { ...b, ids: { Icon: ['p', 'p_2'], Glyph: ['p'] } }, {}).elements(); } catch (e) { return e.message; } })();
     ok('…narrowed only by its namesakes: a path another name holds alone (a part a variant renames) leaves it refused', /several elements of the design \(p, p_2\)/.test(renamed), JSON.stringify(renamed));
-    const three = governedReading({ ...t, mapping: { ...t.mapping, layers: { Btn: '.a', 'Btn#2': '.b', 'Btn#3': '.c' } } }, { ...b, ids: { Btn: ['a', 'b'], 'Btn#2': ['b', 'c'], 'Btn#3': ['c'] } }, {}).elements();
-    ok('…narrowed until none narrows further: three namesakes each their own', three.a.selector.endsWith('.a') && three.b.selector.endsWith('.b') && three.c.selector.endsWith('.c'));
+    // (ids out of the alphabet's order: the plain path is z only once Btn#3 takes c and so Btn#2 takes b; a single pass
+    // left it b and z and read b twice)
+    const three = (() => { try { return governedReading({ ...t, mapping: { ...t.mapping, layers: { Btn: '.a', 'Btn#2': '.b', 'Btn#3': '.c' } } }, { ...b, ids: { Btn: ['b', 'z'], 'Btn#2': ['b', 'c'], 'Btn#3': ['c'] } }, {}).elements(); } catch (e) { return e.message; } })();
+    ok('…narrowed until none narrows further: three namesakes each their own', three.z?.selector.endsWith('.a') && three.b?.selector.endsWith('.b') && three.c?.selector.endsWith('.c'), JSON.stringify(three));
     const twice = (() => { try { return governedReading({ ...t, mapping: { ...t.mapping, layers: { A: '.a1', B: '.a2' } } }, { ...b, ids: { A: ['a'], B: ['a'] } }, {}).elements(); } catch (e) { return e.message; } })();
     ok('two mapped paths that come to one element by two selectors are refused, never one read over the other', /another mapped layer already is/.test(twice), JSON.stringify(twice));
     const inside = read({ Content: '.c', 'Content > Icon': '.c .i' });
