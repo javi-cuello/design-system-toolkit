@@ -732,7 +732,7 @@ function untakenPlaces(rows, flat, trees, props, { L = null, figmaProps = {} } =
 const FOLDED = new WeakMap();
 // (the parts that hug in Figma at the size they are written at, by flat entry: deriveWith's hugHeld)
 const HELD = new WeakMap();
-function anatomies(trees, characters, known, L, mains = null, found = null, axes = [], figmaProps = {}, turned = null) {
+function anatomies(trees, characters, known, L, mains = null, found = null, axes = [], figmaProps = {}, turned = null, cut = null) {
   const kinds = recordsKinds(trees), flat = trees.map((t) => ({ when: t.when, anatomy: flatten(t.list, characters, known, axes, turned, kinds) }));
   // (the sizes a part hugs at in Figma while it holds only layers placed out of its flow, element's hugHeld: taken off
   // the part at once, by flat entry, for deriveWith's contract-level hugHeld)
@@ -844,7 +844,12 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
       // (an empty list alone is no hide: an older walk, or a read that failed, records one too; only where the walk
       // recorded a visibility override in it)
       const emptied = new Set(trees[i].list.filter(({ node }) => node && node.type === 'INSTANCE' && Array.isArray(node.children) && !node.children.length && (node.overrides || []).some((o) => String(o).split(',').includes('visible'))).map(({ segs }) => idOf(segs)));
-      const here = new Set(), fo = new Set(); ownInsides(f.anatomy, mains, { whole, found: here, folded: fo, emptied }); if (found) found.set(JSON.stringify(f.when), [...here]); if (fo.size) FOLDED.set(f, fo);
+      const here = new Set(), fo = new Set(), cuts = new Set(); ownInsides(f.anatomy, mains, { whole, found: here, folded: fo, emptied, cuts }); if (found) found.set(JSON.stringify(f.when), [...here]); if (fo.size) FOLDED.set(f, fo);
+      // (`cut`: by the same `when`, the instances under one kept whole there that their own turn cut to their overrides:
+      // a layer of one the contract does not list is its component's own, showing, though the outer one lists in full.
+      // derive's word, as only its own `mains` says which it cut: a drawing resolving more never guesses)
+      if (cut) { const under = (k) => { for (let x = (f.anatomy[k] || {}).parent; x; x = (f.anatomy[x] || {}).parent) if (whole.has(x) || here.has(x)) return true; return false; };
+        cut.set(JSON.stringify(f.when), [...cuts].filter((k) => f.anatomy[k] && under(k)).sort()); }
     }
   }
   return flat;
@@ -1143,7 +1148,7 @@ function strokeForm(e, reading) {
   if (e.kind === 'graphic' && (e.width === 0 || e.height === 0) && b.align === 'center') delete b.align;
   return { ...e, border: b };
 }
-function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, found = null, folded = null, emptied = null, written = writtenBy(mains) } = {}) {
+function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, found = null, folded = null, emptied = null, cuts = null, written = writtenBy(mains) } = {}) {
   ownStyling(anatomy, mains, written);
   // (a nested instance an outer instance's turn kept as drawing another style, stroke, fill or effect than that
   // instance's component draws there: an inner instance's component drawing it alike does not make it that one's, as
@@ -1320,6 +1325,9 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     const asOwn = (mk) => mk.split('/').some((_, i, a) => cutAsOwn.has(`${id}/${a.slice(0, i + 1).join('/')}`));
     const hidesHere = !partial && Object.keys(M).some((mk) => mk !== 'root' && !drawnAs.has(mk) && !delegated(mk) && !sampled(mk) && !asOwn(mk));
     if (whole.has(id) || hidesHere) { if (found && hidesHere) found.add(id); sayCleared(inner); sayStopped(inner); inherit(); continue; }
+    // (`cuts`: where given, collects each instance cut here to its overrides; not one its component has no root at its
+    // props for, which the contract's `open` keeps as walked)
+    if (cuts && atProps(m, e.with).root) cuts.add(id);
     const own = (k) => {
       // (one the walk opened with nothing showing in it, `emptied`, is never its component's own: it hides what that
       // draws, said by its own turn, and cut here every layer under it would read as drawn, asOwn)
@@ -1606,14 +1614,14 @@ function groupsOf(trees, out) {
   }
   return out;
 }
-function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, swapKeys = null, groups = null, modeAxes = [] } = {}, turned = null) {
+function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, swapKeys = null, groups = null, modeAxes = [] } = {}, turned = null) {
   const pointer = new Set(pointerStates.map(kebab));
   const { spec, trees, hides, characters } = read(stored);
   if (swapKeys) swapKeysOf(trees, known, mains, swapKeys);
   if (groups) groupsOf(trees, groups);
   const figmaProps = spec.props || {};
   const L = spec.links || {};
-  const flat = anatomies(trees, characters, known, L, mains, found, modeAxes, figmaProps, turned);
+  const flat = anatomies(trees, characters, known, L, mains, found, modeAxes, figmaProps, turned, cut);
   const addresses = new Map();
   for (const t of trees) for (const e of t.list) addresses.set(keyOf(e.segs), e.segs);
   const base = flat[0];

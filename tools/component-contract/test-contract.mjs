@@ -780,6 +780,16 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const at4 = (w) => [...f4].find(([k]) => JSON.parse(k).Wide === (w ? "True" : "False"))?.[1] || [];
   ok('a nested instance kept whole where it hides a layer lists what it shows in another variant, and found says where it hides',
     'chip/tag/dot' in expand(c4, { wide: false }) && !('chip/tag/dot' in expand(c4, { wide: true })) && at4(true).includes('chip/tag') && !at4(false).includes('chip/tag'));
+  // `cut` says, by the same `when`, the nested instances under one kept whole that their own turn cut to their
+  // overrides; not one derive's mains does not resolve (drawn open, listed as walked), nor one outside a kept-whole one.
+  // 2026-12-02: a drawing guessed the cut with its own mains, which resolve more than derive's
+  const hid = { name: 'Row', id: '9:10', props: {}, variants: [{ name: 'Row', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [
+    { name: 'Chip', type: 'INSTANCE', instanceOf: 'Chip', layout: 'HORIZONTAL', sizing: 'HUG/HUG', overrides: ['fills'], children: [inTag([dot, text])] },
+    { name: 'Tag', type: 'INSTANCE', instanceOf: 'Tag', layout: 'HORIZONTAL', sizing: 'HUG/HUG', overrides: ['fills'], children: [dot, text] }] }] };
+  const cutOf = (mains) => { const f = new Map(), k = new Map(); derive(hid, ['Chip', 'Tag'], { mains: mainsFrom(mains), found: f, cut: k }); return { found: [...f.values()].flat(), cut: [...k.values()].flat() }; };
+  const both = cutOf({ Chip: chip, Tag: tag }), noTag = cutOf({ Chip: chip });
+  ok('derive\'s cut: a nested instance cut to its overrides under one kept whole, by when; not one outside it, nor one its mains do not resolve',
+    both.found.includes('chip') && both.cut.includes('chip/tag') && !both.cut.includes('tag') && !noTag.cut.includes('chip/tag'), [both, noTag]);
   // a host swapped to another component in one variant is held to that component there: kept whole for what it hides
   // in its own variant, it lists in the other what that one's component draws, never a layer the first one hides
   const badge = { name: 'Badge', id: '9:9', props: {}, variants: [{ name: 'Badge', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [text] }] };

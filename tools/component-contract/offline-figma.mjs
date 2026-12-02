@@ -508,8 +508,8 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
   for (const folder of panel) {
     if (!folders.includes(folder)) { out[folder] = { error: 'no stored figma.json' }; continue; }
     let c;
-    const found = new Map(), swapKeys = new Map(), groups = new Map();
-    try { c = of(derive.derive(specOf(folder), knownNames, { ...optionsOf(folder), found, swapKeys, groups }), folder); } catch (e) { out[folder] = { error: `no contract derived: ${e.message.split('\n')[0]}` }; continue; }
+    const found = new Map(), cutBy = new Map(), swapKeys = new Map(), groups = new Map();
+    try { c = of(derive.derive(specOf(folder), knownNames, { ...optionsOf(folder), found, cut: cutBy, swapKeys, groups }), folder); } catch (e) { out[folder] = { error: `no contract derived: ${e.message.split('\n')[0]}` }; continue; }
     const p = T.plan(c, { axisOrder: settings.axisOrder }), arrangement = T.arrangementOf(specOf(folder), p.variants.map((v) => v.name)), want = T.needs(p, isVar, mains, arrangement && arrangement.set);
     const inStore = T.storeKeys(want, tokenFile, dir, settings.iconContainer);
     const m = inStore.missing;
@@ -534,7 +534,7 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
     for (const [n, k] of [...Object.entries(keys.icons), ...Object.entries(keys.sets)]) wk[k] ||= { name: n };
     if (keys.iconContainer) wk[keys.iconContainer] ||= { name: m.container, variants: {} };
     const whole = Object.fromEntries([...found].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), ids]));
-    const code = T.pluginCode(c, keys, { axisOrder: settings.axisOrder, sizeAxis: settings.sizeAxis, imageVariant: settings.imageVariant, mains, whole, arrangement });
+    const code = T.pluginCode(c, keys, { axisOrder: settings.axisOrder, sizeAxis: settings.sizeAxis, imageVariant: settings.imageVariant, mains, whole, cut: T.groupsByName(cutBy), arrangement });
     out[folder] = await runOffline(code, fakeFigma({ known: wk, names, families: familiesOf(c, tokenFile) }));
   }
   return out;

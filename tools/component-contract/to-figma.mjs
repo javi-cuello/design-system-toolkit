@@ -2549,7 +2549,7 @@ export function imageOptionOf(k, options, given) {
   if (imgs.length > 1) return { option: null, said: `${k} has ${imgs.join(' and ')}, so no image variant is taken: say which in audit-settings variants.imageVariant` };
   return imgs.length ? { option: imgs[0], said: `${k}=${imgs[0]} guessed by its name for an image: audit-settings variants.imageVariant says` } : { option: null };
 }
-export function pluginCode(contract, keys, { before = '', after = '', failed = '', axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, arrangement = null } = {}) {
+export function pluginCode(contract, keys, { before = '', after = '', failed = '', axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, cut = null, arrangement = null } = {}) {
   const p = plan(contract, { axisOrder }), table = [], at = new Map();
   // the library's arrangement (arrangementOf) only where it places every variant drawn: else the grid places them all
   // (a set of one variant too, which the library spells as a set (P.asSet): its one variant at its place, the set at its
@@ -2582,19 +2582,21 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
   const booleanNames = new Set(p.booleans.map((b) => b.figma));
   const wholeOf = (v) => {
     const own = whole && whole[norm(v.name)], here = pairsOf(v.name);
-    const shown = whole ? Object.entries(whole).filter(([k]) => { const w = pairsOf(k), extra = Object.keys(w).filter((a) => !(a in here));
-      return extra.length > 0 && extra.every((a) => booleanNames.has(a) && /^true$/i.test(w[a])) && Object.entries(here).every(([a, x]) => (w[a] ?? p.axisDefaults[a]) === x); }).flatMap(([, ids]) => ids) : [];
+    const shownAt = whole ? Object.keys(whole).filter((k) => { const w = pairsOf(k), extra = Object.keys(w).filter((a) => !(a in here));
+      return extra.length > 0 && extra.every((a) => booleanNames.has(a) && /^true$/i.test(w[a])) && Object.entries(here).every(([a, x]) => (w[a] ?? p.axisDefaults[a]) === x); }) : [];
+    const shown = shownAt.flatMap((k) => whole[k]);
     const base = own || (mains ? keptWhole(v.anatomy, mains) : null);
     if (!base && !shown.length) return {};
     const kept = [...new Set([...(base || []), ...shown])];
-    // (and the instances nested in one kept whole that derive cut to their overrides at their own turn (`cut`): each of
-    // the library's (ownInsides holds it to its component, as only one it has no contract for is kept as walked) and
-    // not kept whole itself. A layer under one the contract does not list is that component's own, showing, as anywhere
-    // else: the outer instance kept whole says nothing of what a nested one cut. 2026-12-02: a sidebar's menu, kept
-    // whole, had its items' label, texts and check hidden, each item cut to its avatar)
-    const up = (k) => { const out = []; for (let x = (v.anatomy[k] || {}).parent, n = 0; x && n < 50; x = (v.anatomy[x] || {}).parent, n++) out.push(x); return out; };
-    const cut = mains ? Object.keys(v.anatomy).filter((k) => { const e = v.anatomy[k]; return e && e.kind === 'instance' && !kept.includes(k) && mains(e.component, e.key) && up(k).some((x) => kept.includes(x)); }) : [];
-    return { whole: kept, ...(cut.length && { cut }) };
+    // (and the instances nested in one kept whole that derive cut to their overrides at their own turn: derive's `cut`,
+    // by the same names as `whole`, never guessed here with mains (the drawing's resolve more components than derive's).
+    // A layer under one the contract does not list is that component's own, showing, as anywhere else. Not one kept whole
+    // itself, nor one the contract keeps open (its layers listed as walked). Only where derive read this variant: the
+    // drawing's own cut (keptWhole) says nothing of what is nested, so all under one kept whole stays held to its list.
+    // 2026-12-02: a sidebar's menu, kept whole, had its items' label, texts and check hidden, each item cut to its avatar)
+    const cutHere = own && cut ? [...new Set([norm(v.name), ...shownAt].flatMap((k) => cut[k] || []))]
+      .filter((k) => !kept.includes(k) && v.anatomy[k] && v.anatomy[k].kind === 'instance' && !v.anatomy[k].open) : [];
+    return { whole: kept, ...(cutHere.length && { cut: cutHere }) };
   };
   const packed = { ...p, weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...wholeOf(v), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(keyed(id, e, v))])) })) };
   // a layer hidden inside an instance is one to draw and match too: the snapshot's walk, run in the same plugin
@@ -3356,10 +3358,10 @@ export const houseSettings = () => req('../snapshot/projects.cjs').flatSettings(
    { res, p, ms, notes }; throws a refusal (`refused: …`) or the failure. */
 /* The plugin code drawRun runs: an update in place (`patch`, a set id) under PATCH_BEFORE, a new drawing on
    drawingPage(name, own) under the run's `token`. drawingKey hashes it, with token 0, as what a drawing would be. */
-export function runCode(contract, keys, { own = false, patch = null, token = 0, axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, arrangement = null } = {}) {
+export function runCode(contract, keys, { own = false, patch = null, token = 0, axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, cut = null, arrangement = null } = {}) {
   const p = plan(contract, { axisOrder });
-  return patch ? pluginCode(contract, keys, { before: PATCH_BEFORE(patch), after: PATCH_AFTER, failed: PATCH_FAILED, axisOrder, sizeAxis, imageVariant, mains, whole })
-    : pluginCode(contract, keys, { before: BEFORE(drawingPage(p.name, own), token), after: AFTER(p.name), failed: FAILED, axisOrder, sizeAxis, imageVariant, mains, whole, arrangement });
+  return patch ? pluginCode(contract, keys, { before: PATCH_BEFORE(patch), after: PATCH_AFTER, failed: PATCH_FAILED, axisOrder, sizeAxis, imageVariant, mains, whole, cut })
+    : pluginCode(contract, keys, { before: BEFORE(drawingPage(p.name, own), token), after: AFTER(p.name), failed: FAILED, axisOrder, sizeAxis, imageVariant, mains, whole, cut, arrangement });
 }
 /* What the runner reads while a drawing runs: where it says it is (RUNTIME's step, BEFORE's, AFTER's), when it said so,
    and whose token the file holds. */
@@ -3408,7 +3410,7 @@ export const busyRead = (exec, what, now = Date.now) => async (code, ms) => {
     throw Object.assign(new Error(`refused: Figma busy: refused at ${what}, reading the drawing back; nothing was changed. Where it stopped: ${what}, unanswered in ${s} s${heldBy(heard, now())}.`), { unanswered: [`${what} (no answer: Figma busy)`] });
   }
 };
-export async function drawRun(exec, contract, keys, { into = 'the file', project = null, own = false, patch = null, axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, arrangement = null } = {}) {
+export async function drawRun(exec, contract, keys, { into = 'the file', project = null, own = false, patch = null, axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, cut = null, arrangement = null } = {}) {
   const p = plan(contract, { axisOrder });
   if (!patch) {
     // the file's owner, the drawing's first read of the file's own: a minute, as any such read (RUNTIME's `local`), its
@@ -3431,7 +3433,7 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
   const awake = (async () => { while (drawing) { const r = await exec(HEARD, 5000).catch(() => null); if (Array.isArray(r)) { heard = r; answered = Date.now(); } await new Promise((r) => setTimeout(r, 2000)); } })();
   // this run's token, chosen here so the runner can take back its own and no other
   const token = Date.now();
-  const code = runCode(contract, keys, { own, patch, token, axisOrder, sizeAxis, imageVariant, mains, whole, arrangement });
+  const code = runCode(contract, keys, { own, patch, token, axisOrder, sizeAxis, imageVariant, mains, whole, cut, arrangement });
   // nine minutes for either: a drawing of 300 variants that import their graphics outran two in a background Figma, and a
   // run the runner gives up on goes on in Figma, holding the file; one that times out here may still be changing it
   let res;
@@ -3672,20 +3674,21 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   keys.textVars = textVarsOf(p, tokenFile);
   // the instances the library's own spec keeps whole (a layer hidden in them), as derive found them reading it: where
   // the component has a spec, the drawing hides what the contract does not list there and nowhere else
-  // (and, with them, the component each placed instance's swap puts in by key, as derive found it in the walk: keys.swapKeys)
-  const whole = (() => {
+  // (and, with them, the component each placed instance's swap puts in by key, as derive found it in the walk: keys.swapKeys;
+  // and the instances nested in them derive cut to their overrides, `cut`, by the same names)
+  const { whole, cut } = (() => {
     const stored = read('figma.json'), own = read('contract.json');
     // only for the library's own contract: another (a report from code) names its parts its own way
-    if (!stored || !own || JSON.stringify(own) !== JSON.stringify(c)) return null;
-    const found = new Map(), swapKeys = new Map(), groups = new Map();
-    try { req('./derive.cjs').derive(stored, Object.values(index).map((x) => x.name), { ...deriveOptions(folder), found, swapKeys, groups }); } catch { return null; }
+    if (!stored || !own || JSON.stringify(own) !== JSON.stringify(c)) return { whole: null, cut: null };
+    const found = new Map(), cutBy = new Map(), swapKeys = new Map(), groups = new Map();
+    try { req('./derive.cjs').derive(stored, Object.values(index).map((x) => x.name), { ...deriveOptions(folder), found, cut: cutBy, swapKeys, groups }); } catch { return { whole: null, cut: null }; }
     if (swapKeys.size) keys.swapKeys = Object.fromEntries(swapKeys);
     // (and the parts the library drew as groups, drawn as groups: keys.groups)
     if (groups.size) keys.groups = groupsByName(groups);
     // by the variant's name as the plan gives it (Breakpoint=md, State=Initial)
-    return Object.fromEntries([...found].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), ids]));
+    return { whole: Object.fromEntries([...found].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), ids])), cut: groupsByName(cutBy) };
   })();
-  return { p, want, isVar, pageName, keys, missing: inStore.missing, opts: { axisOrder, sizeAxis, imageVariant, mains, whole, arrangement } };
+  return { p, want, isVar, pageName, keys, missing: inStore.missing, opts: { axisOrder, sizeAxis, imageVariant, mains, whole, cut, arrangement } };
 }
 /* What a Figma reading was drawn from, as one hash: the plugin code a new drawing of `c` runs, less what the library
    file is asked (drawingOf; that file is not keyed: a change made there is seen only by drawing again) and the run's
@@ -3918,8 +3921,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (process.env.DEBUG) console.error('keys', JSON.stringify(keys));
   // the instances the library's own spec keeps whole, and a new drawing takes the library's arrangement of the set
   // (drawingOf; an update in place keeps the set's own)
-  const { whole: wholeFrom, arrangement: arranged } = prepared.opts, arrangement = target ? null : arranged;
-  const { res, ms, notes } = await drawRun((code, timeout) => exec(code, into, timeout), c, keys, { into, project: label, own: !!libKey && into === libKey, patch: target, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom, arrangement }).catch((e) => {
+  const { whole: wholeFrom, cut: cutFrom, arrangement: arranged } = prepared.opts, arrangement = target ? null : arranged;
+  const { res, ms, notes } = await drawRun((code, timeout) => exec(code, into, timeout), c, keys, { into, project: label, own: !!libKey && into === libKey, patch: target, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom, cut: cutFrom, arrangement }).catch((e) => {
     if (target && !/^refused:/.test(e.message)) console.error(`failed: ${e.message.split('\n')[0]}${/version history|given up on/.test(e.message) ? '' : `; the library set may have been changed partway: restore the version named Before the contract editor updated ${p.name} from the version history`}`);
     else console.error(e.message);
     // (both written, then the exit: a pipe on macOS is written later, and an exit at once can cut the line)
