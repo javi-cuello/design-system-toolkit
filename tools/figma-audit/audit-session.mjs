@@ -59,7 +59,7 @@ if (args[0] === '--file') {
     console.log('dry run: nothing written; add --write to file it');
     process.exit(0);
   }
-  // Both stages are dry-run again first, so a stage the writer refuses stops the filing before anything lands.
+  // Every stage is dry-run again first, so a stage the writer refuses stops the filing before anything lands.
   for (const p of stages) await call(port, '/rows', Object.assign({}, p, { dryRun: true }));
   let found = 0, cleared = 0;
   for (const p of stages) { const r = await call(port, '/rows', p); found += r.added + r.reopened; cleared += r.closed; console.log(`${p.owner}${p.target ? ' ' + p.target : ''}: added ${r.added}, updated ${r.updated}, reopened ${r.reopened}, closed ${r.closed}`); }
