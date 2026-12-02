@@ -67,7 +67,7 @@ const md = report(r, { fileName: 'Fixture library', fileKey: 'ABC123', date: '20
 let inFence = null;
 const top = md.split('\n').filter((l) => { const f = /^(`{3,})/.exec(l); if (f && (!inFence || f[1] === inFence)) { inFence = inFence ? null : f[1]; return false; } return !inFence && /^#{1,2} /.test(l); });
 ok('the report\'s outline is its own sections, the conventions nested below',
-  JSON.stringify(top) === JSON.stringify(['# Audit lite report: Fixture library', '## What to do when the person asks for the results', '## Rules for the rows',
+  JSON.stringify(top) === JSON.stringify(['# Audit lite report: Fixture library', '## What to do when the person asks for the results', '## Rules for the rows', '## Fixing rows',
     '## The settings this run used', '## Run', '## Judgement', '## Buckets', '## Results file', '## Discovery', '## Context document template', '## Candidates']), JSON.stringify(top));
 ok('without a document the template reaches the report whole', md.includes(LITE.contextTemplate.trim()));
 ok('no placeholder of the judge prompt is left', !/\{\{[A-Z]+\}\}/.test(md));
@@ -182,6 +182,13 @@ ok('the judge reads the ruling with its component and finding', report(r, { file
 const withPasted = report(r, { fileName: 'X', fileKey: 'K', date: 'd' }, settingsFor(null, null));
 ok('without a context document the report says there are no rulings', withPasted.includes('- Rulings: none, as there is no context document.'));
 ok('the draft switch reaches the report, and only without a document', report(r, { fileName: 'X', fileKey: 'K', date: 'd' }, Object.assign(settingsFor(null, null), { draft: true })).includes('- Draft a context document: yes') && !withPasted.includes('- Draft a context document: yes'));
+{
+  const fixing = (LITE.instructions.split('## Fixing rows')[1] || '').split('\n## ')[0];
+  ok('fixing rows goes through the Figma connector, only the rows named, in one call, by node id, never creating a token',
+    /`use_figma`/.test(fixing) && /Never through any other route/.test(fixing) && /Only the rows named/.test(fixing) && /one `use_figma` call/.test(fixing)
+    && /getNodeByIdAsync\(<its setId>\)/.test(fixing) && /never creates one/.test(fixing) && /bucket 3, or one marked breaking, is fixed only once the person has said/.test(fixing), fixing.slice(0, 200));
+  ok('the closing lines offer fixing by number', /or to fix rows, by number/.test(LITE.instructions));
+}
 ok('the instructions say what a draft request and the closing files are', LITE.instructions.includes('Draft a context document: yes') && LITE.instructions.includes('8. **Offer the files**'));
 {
   const withDoc = (LITE.instructions.split('**From the project\'s context document.**')[1] || '').split('**From the toolkit\'s defaults.**')[0];

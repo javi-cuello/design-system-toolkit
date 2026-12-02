@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.20.0] - 2026-12-02
+### Added
+- **Fixing rows**: after the results, the person names rows ("fix 1.1 to 1.3") and Claude applies them through the Figma connector's `use_figma`, no bridge: one call, each row found by its node id, only its fix made, a token bound only if it exists, a bucket-3 or breaking row only once decided; then a table of what changed. Write tools are exempt from Figma's MCP rate limits; outside drafts it needs a Full seat.
+
 ## [0.19.0] - 2026-12-02
 ### Added
 - **Screens**: on a product file, a check for each screen (a frame or instance at the top of a page with no components): detached copies, missing components, hand-drawn layers, unstyled texts and unbound values, and each component's use against its description's Usage and Don't lines, for Claude to judge. figma-screens-audit's stage; its judging rules travel in the report.

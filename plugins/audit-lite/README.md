@@ -40,7 +40,7 @@ Every later run judges by them. Marks and notes stay in that browser.
 - It does not check icon names against a published icon set.
 - On screens it never sees layout. Use is judged from descriptions and counts ([figma-screens-audit](../../skills/figma-screens-audit/SKILL.md)).
 - Unused tokens: only this file's own uses count.
-- It fixes nothing, keeps no record and has no dashboard. The full audit, [figma-project-audit](../../skills/figma-project-audit/SKILL.md), does all of that.
+- It changes nothing itself; Claude fixes the rows you name through Figma's connector. It keeps no record and has no dashboard: [figma-project-audit](../../skills/figma-project-audit/SKILL.md) does.
 
 ## Files
 
