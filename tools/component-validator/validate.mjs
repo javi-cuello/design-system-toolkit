@@ -16,7 +16,7 @@
  * need being absent from the trees (`(partly)` where only half could).
  */
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
+import spec from '../snapshot/spec.cjs';
 
 const STATE_WORDS = /^(checked|selected|open|active|expanded|pressed|disabled|hovered?|focused|current|is[A-Z]\w*)$/i;
 const CSS_BLENDS = new Set(['MULTIPLY', 'SCREEN', 'OVERLAY', 'DARKEN', 'LIGHTEN', 'COLOR_DODGE', 'COLOR_BURN', 'HARD_LIGHT', 'SOFT_LIGHT', 'DIFFERENCE', 'EXCLUSION', 'HUE', 'SATURATION', 'COLOR', 'LUMINOSITY']);
@@ -50,7 +50,7 @@ const mainName = (n, known = []) => {
   for (const k of known) if (k.length > best.length && (s === k || s.startsWith(k + ' / '))) best = k;
   return best || s.split(' / ')[0].trim();
 };
-const { smoothingEffect } = createRequire(import.meta.url)('../snapshot/spec.cjs');
+const { smoothingEffect } = spec; // a default import, so the docs site's bundle carries it (a createRequire path did not survive the bundle)
 const isIcon = n => n.type === 'INSTANCE' && /\bicons?\b/i.test(n.instanceOf || n.name) && !ICON_NOT.test(n.instanceOf || n.name);
 const distinctFills = n => { const s = new Set(); const go = m => { for (const f of m.fills || []) s.add(f); (m.children || []).forEach(go); }; go(n); return s.size; };
 const ring = name => /focus|ring|selection/i.test(name);
