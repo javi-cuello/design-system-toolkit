@@ -5,7 +5,7 @@ description: Audit whether Figma variables and/or styles (color, spacing/number,
 
 # Figma Variable & Style Audit (link validity, not values)
 
-**Version 1.28.1** — history in CHANGELOG.md.
+**Version 1.28.2** — history in CHANGELOG.md.
 
 This skill checks whether each variable and style that a file's own components use still exists, by stable key, in a source library. It finds links left broken after a library was restructured, renamed or had tokens removed. It is a link check, never a value comparison. Two checks in the source library come with it: descriptions that name other variables, and brand extensions. Use it when someone asks whether tokens are "still linked", "broken" or "orphaned" against a library.
 
@@ -13,9 +13,9 @@ This skill checks whether each variable and style that a file's own components u
 
 ## Project context first
 
-A **design system context document**, where one is available, is the authoritative per-project configuration. In Claude Code it is a file in the working folder, which the project's CLAUDE.md names. In claude.ai it comes from Project knowledge or the conversation. Match the audited file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
+A **design system context document**, where one is available, is the authoritative per-project configuration. In a coding agent it is a file in the working folder, which the project's agent instructions (AGENTS.md or CLAUDE.md) name. In a chat app it comes from the project's knowledge or the conversation. Match the audited file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
 
-Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (Claude Code), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
+Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
 
 For this skill, the document owns Step 0's two questions. One is **which libraries are the source of truth**, with their keys. The other is **what scope** the project audits by default. Where it answers one, Step 0 states the answer in one line and does not ask it again. Where it is silent or marks it `[TBD]`, ask as written and record the answer back.
 

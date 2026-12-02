@@ -1,4 +1,6 @@
-# Eval cases — figma-tokens-examples (v1.6.0)
+# Eval cases — figma-tokens-examples (v1.6.1)
+
+**Walked: 2026-12-02 for 1.6.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
 **Walked: 2026-11-21 against v1.6.0** — prose restructured to skill-standard §A clause I; old §1–§6 now SKILL.md steps 1–10, references/anatomy.md and references/building.md. Each case read against the new text: every asserted rule is still stated (T1 *Finding the swatch layer*, T2 Content table, T3 step 5, T4 `Empy` convention, T5 step 4 and *The audit*, T6 step 10, T7 and T8 the script). Section pointers in the assertions updated; walk notes below keep their old § numbers. `node tests/test-tokens-mapping.mjs` passes.
 

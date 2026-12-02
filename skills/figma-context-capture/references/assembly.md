@@ -34,19 +34,19 @@ The template is organised by **half-life**, and assembly respects it. That is wh
 
 | Environment | Mode | Where |
 |---|---|---|
-| Claude Code | New project | `<project home>/design-system-context.md`, creating the home folder |
-| Claude Code | Add a library, refresh | The same file, updated in place |
-| claude.ai | New project | `/mnt/user-data/outputs/design-system-context-{project}.md`, the full document |
-| claude.ai | Add a library, refresh | A `-delta` file in `/mnt/user-data/outputs/`, holding only the changed sections |
+| Coding agent | New project | `<project home>/design-system-context.md`, creating the home folder |
+| Coding agent | Add a library, refresh | The same file, updated in place |
+| Chat app | New project | `design-system-context-{project}.md`, the full document, as a file the user downloads |
+| Chat app | Add a library, refresh | A `-delta` file the user downloads, holding only the changed sections |
 
-In Claude Code the document is committed in the project's repo. Only claude.ai, which has no home folder, writes to outputs, and the run presents the file.
+A coding agent commits the document in the project's repo. Only a chat app, which has no home folder, writes a download, and the run presents the file.
 
 ## Overrides
 
 Report which house defaults this project overrode. A §6 ruling from this run that contradicts a figma-standard rule is evidence that the rule has started to vary between projects.
 
 - This run is the only moment that is visible. The override is a decision taken in the session, and nothing reads it back when it is taken.
-- A capture in claude.ai writes to outputs, so it may never reach the toolkit. Where it does, coverage is recomputed only when someone challenges a rule.
+- A capture in a chat app writes a download, so it may never reach the toolkit. Where it does, coverage is recomputed only when someone challenges a rule.
 - List them as a closing block, one line each: `<standard> rule N overridden — this project does X instead`, such as `figma-standard rule 4` or `figma-standard rule 18`.
 - No project names and no project data: the rule number and the shape of the divergence are the whole payload.
 
@@ -60,8 +60,8 @@ End the chat report with these, in order:
 2. Where the document is, and that it is to be committed.
 3. In add or refresh mode, which sections changed.
 
-In claude.ai only, items 2 and 3 change:
+In a chat app only, items 2 and 3 change:
 
-- Item 2 reminds the user to add the document to the Claude Project's knowledge by hand, since Claude cannot write project knowledge.
+- Item 2 reminds the user to add the document to the project's knowledge by hand, since the chat app's agent cannot write project knowledge.
 - Item 3 says exactly which sections of the existing document to replace.
 - The template's **Deployment** block, in its preamble, carries the custom-instructions line to paste into the Project. Point the user at it rather than restating it in chat.

@@ -5,7 +5,9 @@ description: The housekeeping to run when the user is done in a session, over th
 
 # Checkout — close this session and what it leaves behind
 
-**Version 2.3.0** — history in CHANGELOG.md.
+**Version 2.3.1** — history in CHANGELOG.md.
+
+**Host:** Claude Code — it closes Claude Code sessions, their memory and plans.
 
 This skill is the housekeeping for the end of a session, and covers that session only. It closes the work the session started and settles its plan. It folds what it learned into its project's memory, in the shape toolkit-standard §D 25 sets. The project is the folder the session runs in. Run it when the user types `/checkout`; `/checkout --prune` also folds and prunes the project's stale side sessions.
 

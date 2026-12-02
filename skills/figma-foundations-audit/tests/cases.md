@@ -1,4 +1,6 @@
-# Eval cases — figma-foundations-audit (v1.31.0)
+# Eval cases — figma-foundations-audit (v1.31.1)
+
+**Walked: 2026-12-02 for 1.31.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
 **Walked: 2026-11-21 for 1.31.0** — merge of main's clause-I rewrite (1.28.0) with the one-audit work, renumbered 1.29.0–1.31.0: the live stages, the watch and `selfUsed` moved into references/libraries.md, Audit lite's stages into gather.md; F28 and F29 read against them, every assertion's rule survives. `node tests/test-foundations.mjs` 104 of 104.
 

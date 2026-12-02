@@ -1,5 +1,6 @@
 # Changelog — figma-project-audit
 
+- 1.10.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.10.0 (2026-12-02): `stages.json` gains the Screens stage, owned by figma-screens-audit and run by Audit lite on a file whose pages hold screens (fact `screens`). Case O9.
 - 1.9.0 (2026-11-23): the dashboard's one *Audit* runs the ticked files, whole or changed; a closed tokens or icons file is checked from its snapshot. Case O8.
 - 1.8.0 (2026-11-23): `stages.json`: each Figma stage carries `gather.timeout`, read by every runner through `stages.mjs` `gatherTimeout`. Case O7.

@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.58.0 (2026-12-02): §D 26: agent-agnostic by construction; what the toolkit hands an agent works in any agent, checked for skills by `check.sh` [L] (skill-standard §A clause L).
 - 2.57.0 (2026-12-02): §D 8 becomes "a project reports, the toolkit fixes" (`bin/report`); §D 2, §D 13's Learn row, §D 14: report a mechanic, never work around it; §D 6: names match inside identifiers.
 - 2.56.0 (2026-12-02): §D 14: a ruling decides only what is open to choice; a tool's deterministic behaviour is a probed fact the compare follows, never a ruling.
 - 2.55.0 (2026-12-01): §D 13's review row: the review that opens a worktree's third round (the tree changed since each) is refused, uncounted, until its prompt has a `Root cause:` line; after four rounds of patches on one fix.

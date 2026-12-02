@@ -99,6 +99,17 @@ if [ -d skills ]; then
         n=$({ cat "$f"; find "${d}references" -name '*.md' -exec cat {} + 2>/dev/null; } | grep -oiE 'client[a-z]*' | grep -ciE '^clients?$')
         [ "$n" -eq 0 ] || warn "[C] $s — $n bare 'client'; the vocabulary is 'project'"
 
+        # skill-standard §A clause L: the mode, never one agent host alone; a ~/.claude path never.
+        # A code span is a name unless it holds .claude or CLAUDE.md; a **Host:** line exempts the skill.
+        if ! grep -q '^\*\*Host:\*\* ' "$f"; then
+            hosts=$(for m in "$f" $(find "${d}references" -name '*.md' 2>/dev/null | sort); do
+                perl -ne 's/`([^`]*)`/ do { my $x = $1; $x =~ m{\.claude|CLAUDE\.md|AGENTS\.md} ? $x : "" } /ge;
+                    next unless /Claude Code|claude\.ai|\bClaude\b|CLAUDE\.md|~\/\.claude/;
+                    next if !m{~/\.claude} && /Codex|Copilot|Gemini|ChatGPT|Cursor|AGENTS\.md/;
+                    print "$ARGV:$.\n"; close ARGV if eof' "$m"; done | sed "s|^$d||" | head -3)
+            [ -n "$hosts" ] && err "[L] $s names one agent host alone: $(printf '%s' "$hosts" | paste -sd' ' -)"
+        fi
+
         c="${d}tests/cases.md"
         if [ ! -f "$c" ]; then
             warn "[E] $s — no tests/cases.md"

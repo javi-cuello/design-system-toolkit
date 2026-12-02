@@ -5,7 +5,7 @@ description: Write and apply high-quality descriptions to Figma design system co
 
 # Figma Component Descriptions
 
-**Version 1.25.0** — history in CHANGELOG.md.
+**Version 1.25.1** — history in CHANGELOG.md.
 
 This skill writes the descriptions of the components in a Figma library and applies them through the Figma bridge, or the official Figma MCP. A public component gets the full structured form. A private part gets a compact form of one or two sentences. Scripts read the file, generate the Behaviour and Composition lists, write the text and check it. Use it to document, fill in, audit or review component descriptions; auditing how a component is built is `figma-components-audit`'s job.
 
@@ -13,9 +13,9 @@ This skill writes the descriptions of the components in a Figma library and appl
 
 ## Project context first
 
-A **design system context document**, where one is available, is the authoritative per-project configuration. In Claude Code it is a file in the working folder, which the project's CLAUDE.md names. In claude.ai it comes from Project knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
+A **design system context document**, where one is available, is the authoritative per-project configuration. In a coding agent it is a file in the working folder, which the project's agent instructions (AGENTS.md or CLAUDE.md) name. In a chat app it comes from the project's knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
 
-Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (Claude Code), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
+Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
 
 The settings are the library's **rulebook**. The document is a living one: a ruling on an open question is recorded there, not derived again on every run. **Never treat a rulebook as portable**. A rule found in one library's evidence (a prefix, a dialect, a heading spelling) has no authority over another library.
 
@@ -27,7 +27,7 @@ Step 0 confirms the target and loads its settings. Steps 1 to 3 gather, step 4 a
 
 Every Figma call below is a script in `scripts/`, sent whole as the `figma_execute` code with its `CONFIG` filled in. **Never retype a script's logic from memory or an old transcript**. How each script is sent, and what it returns: [scripts.md](references/scripts.md).
 
-**Without the bridge**, as in claude.ai with the Figma connector, the same scripts go unchanged to the official Figma MCP's `use_figma`. How: [scripts.md](references/scripts.md), *Without the bridge*.
+**Without the bridge**, as in a chat app with the Figma connector, the same scripts go unchanged to the official Figma MCP's `use_figma`. How: [scripts.md](references/scripts.md), *Without the bridge*.
 
 **0. Confirm the target and load the settings**.
 

@@ -1,5 +1,6 @@
 # Changelog — figma-plugin-creator
 
+- 1.20.3 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.20.2 (2026-11-22): the template and assets carry ui-base v5: a `fig-checkbox`'s or `fig-switch`'s own label in text colour unless the control is disabled (FigUI3 greys every `label`). Case P7.
 - 1.20.1 (2026-11-21): `conformance.mjs` leaves out only a generated block whose markers both name a generator in `GENERATORS` (each run with `--check` by `check.sh`); owned-check reads the same list. Cases P2 and P3.
 - 1.20.0 (2026-11-21): `conformance.mjs` §3 reads code.js without its generated blocks, as §2 does and as it already read ui.html: audit-lite now carries the snapshot plugin's facts mode, whose router posts never run headless. A fetch outside a block is still found. Case P3.

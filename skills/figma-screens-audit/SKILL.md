@@ -5,7 +5,7 @@ description: Audit the screens of a Figma product file against the design system
 
 # Figma Screens Audit
 
-**Version 0.2.0** — history in CHANGELOG.md.
+**Version 0.2.1** — history in CHANGELOG.md.
 
 This skill audits the screens of a product file: the files where designers compose pages from a library, not the library itself. It reports what breaks the link to the system and asks whether each component is used as its description says.
 
@@ -15,7 +15,7 @@ It is stand-alone, and it is the Screens stage of `figma-project-audit` (`skills
 
 ## Project context first
 
-A **design system context document**, where one is available, is the authoritative per-project configuration. In Claude Code it is a file in the working folder, which the project's CLAUDE.md names. In claude.ai it comes from Project knowledge or the conversation; Audit lite carries it in its report. Match the file's `fileKey` against its registry.
+A **design system context document**, where one is available, is the authoritative per-project configuration. In a coding agent it is a file in the working folder, which the project's agent instructions (AGENTS.md or CLAUDE.md) name. In a chat app it comes from the project's knowledge or the conversation; Audit lite carries it in its report. Match the file's `fileKey` against its registry.
 
 This skill reads two things from it: `exemptPages`, the pages never read for screens (house default: Cover), and the rulings, which outrank its rows. Record a run's new rulings in the document, or output them for the maintainer to paste back.
 

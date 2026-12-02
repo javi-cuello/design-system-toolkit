@@ -5,7 +5,7 @@ description: Build and audit an interface — a Figma design, a built front end,
 
 # Front-end build and audit — interfaces that look, behave, read and build right
 
-**Version 3.5.0** — history in CHANGELOG.md.
+**Version 3.5.1** — history in CHANGELOG.md.
 
 This skill builds and audits an interface against the toolkit's design standard and code standard. **Build** turns a Figma design, or a brief, into simple, accessible, token-driven HTML, Sass and CSS. **Audit** checks a design, a built page, or both, and reports what breaks a rule. Use it to build a design, set up a stylesheet, wire tokens, choose breakpoints or add a theme. Use it too to review how a page looks, behaves and reads, and how its code is built.
 
@@ -52,7 +52,7 @@ A design that fails contrast or hides focus is a design bug to report, not a spe
 
 **The project's own code is authoritative.** Read it before applying any default here. A convention in the codebase wins over this skill, because consistency inside a project is worth more than any single rule. Change one deliberately and all at once, or not at all.
 
-**A design system context document** is authoritative for what varies per project. The project's `CLAUDE.md` names it, or it arrives through Project knowledge.
+**A design system context document** is authoritative for what varies per project. The project's agent instructions (`AGENTS.md` or `CLAUDE.md`) name it, or it arrives through a chat app's project knowledge.
 
 - It holds the token vocabulary, naming, page anatomy, accepted deviations, and any `**Overrides:**` of a design or code rule.
 - Hydrate from it by the connected file's key. Run discovery only for what it marks unresolved.

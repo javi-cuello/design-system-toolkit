@@ -5,7 +5,7 @@ description: Run a project's whole Figma audit by sequencing the stand-alone aud
 
 # Figma Project Audit
 
-**Version 1.10.0** — history in CHANGELOG.md.
+**Version 1.10.1** — history in CHANGELOG.md.
 
 This skill runs a project's whole Figma audit by sequencing the stand-alone audit skills into one audit record. Each of those skills owns one subject: the components, the file as a whole, the code target, the token links, a product file's screens. This skill runs them in the one order that keeps their results consistent, so the dashboard shows the whole library. Use it to audit everything, check the whole library, update the dashboard, or run some audits together.
 
@@ -19,9 +19,9 @@ This skill runs a project's whole Figma audit by sequencing the stand-alone audi
 
 ## Project context first
 
-A **design system context document**, where one is available, is the authoritative per-project configuration. In Claude Code it is a file in the working folder, which the project's CLAUDE.md names. In claude.ai it comes from Project knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
+A **design system context document**, where one is available, is the authoritative per-project configuration. In a coding agent it is a file in the working folder, which the project's agent instructions (AGENTS.md or CLAUDE.md) name. In a chat app it comes from the project's knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
 
-Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (Claude Code), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
+Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
 
 This skill reads from the document only what decides the sequence. Every stage reads its own settings itself.
 

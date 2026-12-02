@@ -5,7 +5,7 @@ description: "Set up and run the loop that keeps a coded design system measurabl
 
 # Design–code parity
 
-**Version 1.72.0** — history in CHANGELOG.md.
+**Version 1.72.1** — history in CHANGELOG.md.
 
 This skill sets up and runs the loop that keeps a coded design system measurably equal to its Figma source. A script copies the design out of Figma, and another measures the rendered code against that copy. A check then goes red naming the component, the variant, the layer and the property, with both values. Use it when a project wants design-to-code parity, a snapshot pipeline or a drift check in CI, or when a parity report is red. Comparison mode runs the same measurement as a report with nothing blocking.
 
@@ -47,7 +47,7 @@ A project supplies only its facts (toolkit-standard §D 2). They are its paths, 
 
 ## Project context first
 
-**The project's own code and its design system context document are authoritative**. In Claude Code the document is a file in the working folder, named by the project's `CLAUDE.md`. In claude.ai it arrives through Project knowledge or the conversation.
+**The project's own code and its design system context document are authoritative**. In a coding agent the document is a file in the working folder, named by the project's agent instructions (`AGENTS.md` or `CLAUDE.md`). In a chat app it arrives through the project's knowledge or the conversation.
 
 - Hydrate from it: the token vocabulary, the collection and style-group names, and the component folder layout.
 - Take from it too the two Figma files, where their release stamps live, and the deviations already waived.

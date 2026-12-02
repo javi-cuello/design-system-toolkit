@@ -1,4 +1,6 @@
-# Eval cases — figma-component-pass (v1.11.0)
+# Eval cases — figma-component-pass (v1.11.1)
+
+**Walked: 2026-12-02 for 1.11.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
 **Since 1.11.0, old stages map to SKILL.md steps:** Stage 0 → steps 1–3, Stage 1 → step 4, the checkpoint → step 5, Stage 2 → step 6, Stage 3 → step 7.
 

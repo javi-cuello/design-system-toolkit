@@ -5,7 +5,7 @@ description: Generate and insert a Properties table into a Figma component docum
 
 # Figma Properties Table Generator
 
-**Version 1.15.3** — history in CHANGELOG.md.
+**Version 1.15.4** — history in CHANGELOG.md.
 
 This skill fills the Properties table on a Figma component's documentation page, in any file. Each table lists every variant axis, boolean, text property, instance swap and slot the component exposes. The rows come from the component's contract, read live from the open file by the snapshot plugin's own walk. Use it to generate, add, refresh or check the properties section of a component page.
 
@@ -13,9 +13,9 @@ This skill fills the Properties table on a Figma component's documentation page,
 
 ## Project context first
 
-A **design system context document**, where one is available, is the authoritative per-project configuration. In Claude Code it is a file in the working folder, which the project's CLAUDE.md names. In claude.ai it comes from Project knowledge or the conversation. Match the target file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
+A **design system context document**, where one is available, is the authoritative per-project configuration. In a coding agent it is a file in the working folder, which the project's agent instructions (AGENTS.md or CLAUDE.md) name. In a chat app it comes from the project's knowledge or the conversation. Match the target file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
 
-Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (Claude Code), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
+Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
 
 For this skill, the document owns four things:
 

@@ -1,4 +1,6 @@
-# Eval cases — ds-model-routing (v1.4.0)
+# Eval cases — ds-model-routing (v1.4.1)
+
+**Walked: 2026-12-02 for 1.4.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
 **Walked: 2026-11-21 for 1.4.0** — rewrite to skill-standard §A clause I, no rule changed. A1 → steps 6–7 (was step 3); A2 → lead and step 5; A3 → lead and step 8; A4 → *Context beats model choice*; A5 → steps 1–3, *Modes that move the tier*, *Skills with no row*. `node tools/shared/test-model-routing.mjs` re-run.
 

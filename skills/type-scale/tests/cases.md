@@ -1,4 +1,6 @@
-# Eval cases — type-scale (v1.2.0)
+# Eval cases — type-scale (v1.2.1)
+
+**Walked: 2026-12-02 for 1.2.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
 **Walked: 2026-11-21 — pass (13/13).** `node tests/test-generate.mjs` 24/24. Rewritten to clause I: the choices are in references/choices.md, the script's rules in references/script-rules.md (A4, A9–A12 read against it). Review findings closed: `none` for a number is refused (it had made every heading a display), `--phone no` asks nothing more. Failing direction checked: a grid tie rounding up gives 12/20 and fails A3; a default label weight of 400 fails A8. A1 is also traced to SKILL.md's *Ask before generating*.
 

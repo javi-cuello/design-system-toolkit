@@ -1,5 +1,6 @@
 # Changelog — oklch-color-scale-system
 
+- 2.4.2 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 2.4.1 (2026-11-21): review fixes: contrastWarning fires in any mode; steps 3 and 7 read hue-families.md and alpha.md before generating; drift limitation says the free/grey anchor drifts too.
 - 2.4.0 (2026-11-21): meets skill-standard §A clause I: a 136-line SKILL.md, the rules in nine references/ files; dated stories dropped, rules kept; a stale drift limitation corrected.
 - 2.3.2 (2026-11-15): an alpha step's description names the solid step with its `-source`/`-anchor` suffix, the variable it really composites to; it named `Grey/9` beside a `Grey/9-source`. Two suite checks.

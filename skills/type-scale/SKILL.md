@@ -5,7 +5,7 @@ description: Generate a design system's type scale (the published size list, lin
 
 # Type scale
 
-**Version 1.2.0** — history in CHANGELOG.md.
+**Version 1.2.1** — history in CHANGELOG.md.
 
 This skill builds one type scale for a design system: the size list, line heights, weights, tracking, style names and a phone mode. A ratio gives every size a reason, and the rounded list is what gets published. Each text style takes its line height, weight and tracking from its role. The skill asks the project's preferences first, and `scripts/generate.mjs` does the arithmetic. Use it for a type scale, a type ramp, text styles, or the variables behind text styles in Figma.
 
@@ -13,9 +13,9 @@ This skill builds one type scale for a design system: the size list, line height
 
 ## Project context first
 
-A **design system context document**, where one is available, is the authoritative per-project configuration. In Claude Code it is a file in the working folder, which the project's CLAUDE.md names. In claude.ai it comes from Project knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
+A **design system context document**, where one is available, is the authoritative per-project configuration. In a coding agent it is a file in the working folder, which the project's agent instructions (AGENTS.md or CLAUDE.md) name. In a chat app it comes from the project's knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
 
-Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (Claude Code), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
+Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
 
 The settings this skill needs are the nine choices in [choices.md](references/choices.md), recorded in the document's rulings log (§6). A choice recorded there is used as it stands and never asked again.
 

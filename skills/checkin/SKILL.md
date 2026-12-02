@@ -5,7 +5,9 @@ description: The start of a session, the counterpart of /checkout — reads the 
 
 # Checkin — pick up where the last session left off
 
-**Version 1.0.0** — history in CHANGELOG.md.
+**Version 1.0.1** — history in CHANGELOG.md.
+
+**Host:** Claude Code — it reads Claude Code's session memory, hooks and plans.
 
 This skill starts a session. It reads the project's memory, checks it against the repo now, and says where things stand and what comes next. It is the counterpart of `/checkout`, which closes a session and writes the memory this skill reads. The project is the folder the session runs in.
 

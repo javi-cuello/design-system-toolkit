@@ -10,7 +10,7 @@ description: |
   Carbon, Material, Fluent, Atlassian, Apple HIG, Spectrum, Ant Design and
   GOV.UK actually ship.
   Two modes: light (a few targeted searches, a cited conversational answer)
-  and deep (Claude's Research feature plus an educational markdown guide).
+  and deep (the chat app's research feature plus an educational markdown guide).
   Use whenever the user asks how design systems do something, wants approaches
   compared, asks for "deep research" or "best practices" on a design system or
   design token topic, mentions specific systems by name, or wants Figma
@@ -19,7 +19,7 @@ description: |
 
 # Design Systems Research
 
-**Version 3.15.0** — history in CHANGELOG.md.
+**Version 3.15.1** — history in CHANGELOG.md.
 
 This skill researches how real design systems handle a topic, from what they actually ship, and turns that into practical guidance. The best evidence is in the shipping systems: their docs, token repos, migration guides and public arguments in issues, PRs and RFC threads. A blog post tells you what one person believes. A v10 to v11 migration guide tells you what a team with millions of users learned the hard way. Use it whenever someone asks how design systems do something, wants approaches compared, or asks for research or best practice on a design system topic.
 
@@ -36,7 +36,7 @@ This skill researches how real design systems handle a topic, from what they act
 
 **Deep mode** runs when the user asks for deep or comprehensive research, or for a guide or report. It also runs when Step 1 finds 3 or more independent axes, each needing its own multi-system comparison. That is an investigation of 20 or more searches. It has two stages:
 
-1. **Kick off.** First give a useful direct answer: a compressed light-mode pass, never a bare hand-off. Then offer Claude's Research feature through its suggestion mechanism, as the reply's final sentences. The button is the user's consent. Don't ask for it in prose, and don't claim research has started.
+1. **Kick off.** First give a useful direct answer: a compressed light-mode pass, never a bare hand-off. Then offer the chat app's research feature, such as Claude's Research or ChatGPT's Deep Research, in the reply's final sentences. Offer it through the app's own control where it has one. The control is the user's consent; where the host has none, say deep mode needs one. Don't ask for it in prose, and don't claim research has started.
 2. **Transform.** When the research completes, never deliver raw findings as a report. The same applies if the user declines the feature and asks you to go deep yourself. Read [deep-mode-voice.md](references/deep-mode-voice.md) before writing, every time: its rules are the deliverable's identity. Write an educational markdown file in that voice, then save it and present it.
 
 ⚠️ **The most common failure of this skill happens at Transform.** The Research feature returns a polished report artifact that renders in the conversation. That artifact is *raw material*, never the deliverable. It is built as findings (TL;DR, Key Findings, Details), not as the guide this skill produces. In the same turn the result arrives:
@@ -228,7 +228,7 @@ These are hard limits:
 - Every table passed both keeping tests: it is clear from the surrounding prose alone, and removing it would lose information, not tidiness. A table that introduces its own concepts is a paragraph not yet written.
 - Balance: at least one system sits outside the Western corporate cluster or the big-team context. Consensus claims passed the lineage check. Recommendations state the constraints their evidence depends on. User-outcome research was searched for, and its absence noted if not found.
 - Quotes: at most one per source, each under 15 words.
-- Deep mode, before calling the guide done: `grep -c '[—–]'` on it prints 0, and, where the humanizer is installed, `python3 ~/.claude/skills/humanizer/scripts/scan-tells.py <file>` exits 0. Every cross-reference is a link on the other article's title, and it resolves. A guide on a question an article already covers is merged into it. Ask before deleting the superseded one.
+- Deep mode, before calling the guide done: `grep -c '[—–]'` on it prints 0, and, where the humanizer is installed, `python3 <skills folder>/humanizer/scripts/scan-tells.py <file>` exits 0. Every cross-reference is a link on the other article's title, and it resolves. A guide on a question an article already covers is merged into it. Ask before deleting the superseded one.
 - Deep mode, the collection ([research-collection.md](references/research-collection.md)): every backticked identifier the draft cites was grepped across `research/`, and each article hit was read. Neighbours were read before searching, and each one the finding touches was corrected with its `updated` day set. The guide is 4,760 words or fewer, figures and comments left out.
 - Deep mode: [deep-mode-voice.md](references/deep-mode-voice.md) was read in the same turn the guide was written. The file presented is the rewritten guide, never a raw report artifact. A cheat sheet and a standalone short version are present, and the short version works alone. The opening's list of sections is linked, grouped by part past about fifteen sections, with anchors that resolve.
 - Deep mode: voice §13's three register greps were run over the body, excluding *Sources* and *What to re-check later*. Revision narrated in the body moves to *What to re-check later*. No narrator ("I", "my") appears outside quoted titles and proper nouns. Every "you" sits in a worked case, the advice, the cheat sheet, the short version or a quotation.

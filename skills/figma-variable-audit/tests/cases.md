@@ -1,4 +1,6 @@
-# Eval cases — figma-variable-audit (v1.28.1)
+# Eval cases — figma-variable-audit (v1.28.2)
+
+**Walked: 2026-12-02 for 1.28.2** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
 **Walked: 2026-11-21 for 1.28.1** — references/link-check.md corrected against `links.js` and the dashboard after review; A7, A10 and A11 re-read and hold; the four suites pass.
 

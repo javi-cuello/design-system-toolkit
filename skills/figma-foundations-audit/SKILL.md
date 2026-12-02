@@ -5,7 +5,7 @@ description: Audit a Figma library file as a whole rather than component by comp
 
 # Figma Foundations Audit
 
-**Version 1.31.0** — history in CHANGELOG.md.
+**Version 1.31.1** — history in CHANGELOG.md.
 
 This skill audits a Figma library file as a whole, not one component at a time. It checks the order of pages, names that collide on export, grouped-name separators, and whether a part carries its parent's name. A walk over component sets never reaches these rules, so one script reads the page list and every component's name and parents instead. Use it to check page order, naming across the library or the file's structure, and as the foundations stage of `figma-project-audit`.
 
@@ -15,9 +15,9 @@ It is stand-alone. It reads the project's settings itself, needs no other skill'
 
 ## Project context first
 
-A **design system context document**, where one is available, is the authoritative per-project configuration. In Claude Code it is a file in the working folder, which the project's CLAUDE.md names. In claude.ai it comes from Project knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
+A **design system context document**, where one is available, is the authoritative per-project configuration. In a coding agent it is a file in the working folder, which the project's agent instructions (AGENTS.md or CLAUDE.md) name. In a chat app it comes from the project's knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
 
-Rulings recorded there outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (Claude Code), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
+Rulings recorded there outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
 
 **The settings** are the library's entry in the document's `audit-settings` block, merged over the `audit-defaults` in `standards/audit-settings.json`. That file's `audit-keys` lists every key with the rule it serves. Rulings are the rows of the document's §6 table.
 

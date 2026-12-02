@@ -1,5 +1,6 @@
 # Changelog — figma-doc-generator
 
+- 1.27.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.27.0 (2026-11-26): references/discovery.md route 4 names the Figma Console 2.0 enable call before its first non-core bridge tool, toolsets `inspect`, for `figma_get_library_components` (skill-standard §A clause J).
 - 1.26.1 (2026-11-23): discovery's example `Pill` carries an `Appearance` variant, the house name since figma-standard 2.33.0. References only.
 - 1.26.0 (2026-11-21): SKILL.md and references meet skill-standard §A clause I; Steps 0–4 detail moves to four new references (discovery, colour-and-units, structure, generation).

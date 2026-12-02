@@ -1,4 +1,6 @@
-# Eval cases — figma-properties-table (v1.15.3)
+# Eval cases — figma-properties-table (v1.15.4)
+
+**Walked: 2026-12-02 for 1.15.4** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
 **Walked: 2026-11-30 for 1.15.3** — A11: `node tools/component-contract/test-contract-rows.mjs` 28 passed (7 of the 8 new several-parts assertions failed first; after review, the inexact-union case added, failing first; the single-part case added after the second review, failing first); `node tests/test-properties-table.js` 54 passed.
 

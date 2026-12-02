@@ -1,6 +1,6 @@
 # Design System Toolkit
 
-Claude skills, tools, Figma plugins and standards for building, documenting and checking a design system, in Figma and in code:
+Agent skills, tools, Figma plugins and standards for building, documenting and checking a design system, in Figma and in code:
 
 - **Audit a Figma library**: how each component is built, and the file's structure and naming. Broken variable links, the differences between two files, and what a platform (web, iOS, Android) cannot build as drawn.
 - **Document it**: component descriptions, properties tables and token pages in Figma, and a documentation site generated from the library.
@@ -21,7 +21,7 @@ The toolkit holds no project. Each project keeps its design-system files in its 
 | [`stock-ui/`](stock-ui/README.md) | The toolkit's own design system, in code. The docs site, dashboard and contract editor are built on its stylesheet and theme switch. A project can build on it and extend it. |
 | [`plugins/`](plugins/README.md) | Figma plugins: the snapshot plugin every other tool starts from, smaller helpers, and the Adoption score widget. |
 | [`tools/`](tools/README.md) | The shared code: the snapshot router, the docs site and audit service, the token build, the parity engine, the checks. |
-| [`skills/`](skills/README.md) | Claude skills, one job each: audits, documentation, tokens, building and checking code. |
+| [`skills/`](skills/README.md) | Agent skills for any AI agent that reads them, one job each: audits, documentation, tokens, building and checking code. |
 | [`standards/`](standards/README.md) | The rules everything is held to, each with its reason and the check that enforces it. |
 | [`knowledge/`](knowledge/README.md) | Guidance past the rules, with sources: UI fundamentals, patterns and code practice. |
 | [`research/`](research/README.md) | Long-form research articles on how design systems are built; not part of the knowledge base. |

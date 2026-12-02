@@ -1,4 +1,6 @@
-# Eval cases — frontend-build (v3.5.0)
+# Eval cases — frontend-build (v3.5.1)
+
+**Walked: 2026-12-02 for 3.5.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
 **Walked: 2026-12-02 for 3.5.0** — T9 amended and re-traced to SKILL.md step 6 and build-steps.md's *Components* table (a project fact to the context document, a toolkit gap to `bin/report open`); no other case reads that step's routing.
 

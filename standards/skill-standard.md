@@ -1,6 +1,6 @@
 # Skill standard — definition of done for a skill and a plugin
 
-**Version 1.13.0** — history in [`changelog/skill-standard.md`](changelog/skill-standard.md).
+**Version 1.14.0** — history in [`changelog/skill-standard.md`](changelog/skill-standard.md).
 
 What a skill (`skills/`) and a plugin (`plugins/`) must be before they are committed. What every standard shares, including how these clauses are enforced and changed, is [`toolkit-standard.md`](toolkit-standard.md)'s; this file adds only what is particular to a skill or a plugin.
 
@@ -53,7 +53,7 @@ Such a skill carries a `## Project context first` section immediately after its 
 
 1. **The context document is authoritative.** It is the per-project configuration; the skill's own defaults apply only where the document is silent.
 2. **Hydrate by `fileKey`.** Match the connected file's key against the document's registry and load the matching sections. Run discovery *only* for items the document marks `[TBD]` — never re-derive what is recorded.
-3. **Environment-aware retrieval.** In Claude Code, the document is a file in the working folder, named by the project's `CLAUDE.md`. In claude.ai, it arrives via Project knowledge or in the conversation. State both paths; do not assume either.
+3. **Environment-aware retrieval.** In a coding agent, the document is a file in the working folder, named by the project's agent instructions (`AGENTS.md` or `CLAUDE.md`). In a chat app, it arrives via the project's knowledge or in the conversation. State both paths; do not assume either (clause L).
 4. **Rulings are written back.** New rulings produced by a run go into the document — updated in place in the same turn where it is a writable file, otherwise emitted as sections for the maintainer to paste back.
 
 Copy the wording from `skills/figma-components-audit/SKILL.md`, which is the reference implementation. Rulings recorded in the document outrank file evidence; conflicts get reported, not silently re-derived.
@@ -239,11 +239,21 @@ It checks a result by reading nodes back, never by `use_figma`'s `get_screenshot
 
 Where its prose relies on the file's name, it says that `figma.root.name` reads "Document" through `use_figma`, and takes identity from the `fileKey` each call names. A skill that cannot work without the bridge (a script over the limit, a library too large for one call) offers no route and owes nothing here.
 
-*Why:* a route is offered to people who have no bridge at all, as in claude.ai with the Figma connector, so a script that fails there fails with no fallback, and a description read escaped compares unequal to the same text read through the bridge.
+*Why:* a route is offered to people who have no bridge at all, as in a chat app with the Figma connector, so a script that fails there fails with no fallback, and a description read escaped compares unequal to the same text read through the bridge.
 
 *Evidence:* every script of figma-component-descriptions, figma-file-diff, figma-context-capture and figma-contrast-matrix sent through `use_figma` to scratch files (2026-11-27): eight stopped on `loadAllPagesAsync`, one on a flag read off a node, and one found its grid on one call and nothing on the next; variable, style and plain component descriptions came back escaped; every file read "Document". Each ran once the fallback was in. Cases D26, A11, C21 and A18.
 
 *Checked:* `standards/tests/check.sh` "calls loadAllPagesAsync, which use_figma refuses"; `standards/tests/check.sh` "is over use_figma's 50,000 characters". *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — the unescaped read, no mark on a node and the file's name are a read when such a skill changes.
+
+### L — A skill runs in any agent that reads Agent Skills
+
+The skill-level form of toolkit-standard §D 26. A skill says the mode it runs in, never one agent's product: **a coding agent** (one with the working folder, such as Claude Code, Codex, Copilot or Gemini CLI) or **a chat app** (one with project knowledge and uploads, such as claude.ai, ChatGPT or Copilot). A host's name, home folder or instructions file appears only beside another's: `AGENTS.md or CLAUDE.md`, never `CLAUDE.md` alone; a path under `~/.claude` never, since the skill is installed in several agents' folders. A skill that can only work in one host (it reads that host's session files, hooks or models) says so in a `**Host:** <host> — <why>` line under its version, and is exempt.
+
+*Why:* the skills are Agent Skills, which Copilot, Codex and Gemini CLI read from `~/.copilot/skills` and `~/.agents/skills`, where `install.sh` links them; a step that says "in Claude Code" or reads `~/.claude/skills` tells any other agent that the step is not for it, or sends it to a folder it does not have.
+
+*Evidence:* on 2026-12-02 the frontmatter of all 26 skills already met the Agent Skills limits, but 65 lines of their SKILL.md named Claude Code, claude.ai, `CLAUDE.md`, `~/.claude` or Claude alone. Skill folders read: docs.github.com (Copilot "add skills"), code.visualstudio.com (agent skills reference), learn.chatgpt.com (Codex "build skills"), geminicli.com (skills), each read 2026-12-02.
+
+*Checked:* `standards/tests/check.sh` "names one agent host alone". It reads SKILL.md and `references/*.md`, not scripts; a code span is a name, not wording, unless it holds `.claude` or `CLAUDE.md`.
 
 ### Verifying a skill
 
@@ -254,7 +264,7 @@ standards/tests/check.sh            # A, C, E, F, G over all skills; B as inform
 standards/tests/check.sh --strict    # warnings become errors — the release gate
 ```
 
-`install.sh` runs it before linking, so nothing reaches `~/.claude/skills` while clause F is failing. Every design-systems skill also has a row in `ds-model-routing`'s table, which names the skills outside its scope; no script checks it, so it is read when a skill is added.
+`install.sh` runs it before linking, so nothing reaches any agent's skills folder while clause F is failing. Every design-systems skill also has a row in `ds-model-routing`'s table, which names the skills outside its scope; no script checks it, so it is read when a skill is added.
 
 **Severity is part of the standard, not an implementation detail.** Clause F is an **error**: folded frontmatter breaks the skill at load time, and refusing to install is the correct response. A, C, E and G are **warnings** — real conformance debt, but the skill still works, and blocking every install over a missing `cases.md` would leave a maintainer with no toolkit rather than an imperfect one. `--strict` collapses the distinction; use it as a release gate once standing debt is paid off, not as the daily command.
 

@@ -1,5 +1,6 @@
 # Changelog — figma-foundations-audit
 
+- 1.31.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.31.0 (2026-11-21): the snapshot watch runs the tokens checks for every library whose stored source owns a collection, text style or effect, not only the `tokens` role (`watchTargets`), so a components library's own unused tokens are checked. Case F29.
 - 1.30.0 (2026-11-21): live and stored agree on who uses a token: `liveChecks` `selfUsed`, from the file's roles (`selfUsedOf`); an icon's glyph colour counts as a use on both paths. Case F28, each path from its own input.
 - 1.29.1 (2026-11-21): Audit lite carries the tokens and icons checks too, and runs the file stage first, in the audit's list order; the SKILL says so.

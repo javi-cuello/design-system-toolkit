@@ -5,7 +5,7 @@ description: Audit and fix components in a Figma component-library file, reporti
 
 # Figma Components Audit
 
-**Version 2.57.0** — history in CHANGELOG.md.
+**Version 2.57.1** — history in CHANGELOG.md.
 
 This skill audits the components in a Figma library file and reports only what needs attention. A script scans every variant, and the agent verifies each candidate before it reaches the maintainer. The output is a fix queue, grouped by the action each finding needs. Use it to check, lint, review or fix how components are built, or to update the audit a previous run left. On request only, it also scores components from 0 to 100.
 
@@ -13,9 +13,9 @@ This skill audits the components in a Figma library file and reports only what n
 
 ## Project context first
 
-A **design system context document**, where one is available, is the authoritative per-project configuration. In Claude Code it is a file in the working folder, which the project's CLAUDE.md names. In claude.ai it comes from Project knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
+A **design system context document**, where one is available, is the authoritative per-project configuration. In a coding agent it is a file in the working folder, which the project's agent instructions (AGENTS.md or CLAUDE.md) name. In a chat app it comes from the project's knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
 
-Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (Claude Code), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
+Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
 
 `systems/` is an **optional local cache** of a resolved rulebook, for persistent environments. It is never authoritative over the document, and never packaged or shared with the skill.
 

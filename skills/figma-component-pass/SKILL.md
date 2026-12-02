@@ -5,7 +5,7 @@ description: Runs the full quality-and-documentation pass on a Figma component b
 
 # Figma Component Pass
 
-**Version 1.11.0** — history in CHANGELOG.md.
+**Version 1.11.1** — history in CHANGELOG.md.
 
 This skill runs three skills on a Figma component, always in this order: `figma-components-audit`, then `figma-properties-table`, then `figma-component-descriptions`. The audit is the only stage that can change the component's interface, and the table and the description both mirror that interface. So the audit goes first, and a fix it makes never leaves a stale table or description behind. Use it when two or more of the three are wanted, or when a component was just built, reworked or handed over.
 
@@ -13,9 +13,9 @@ This skill runs three skills on a Figma component, always in this order: `figma-
 
 ## Project context first
 
-A **design system context document**, where one is available, is the authoritative per-project configuration. In Claude Code it is a file in the working folder, which the project's CLAUDE.md names. In claude.ai it comes from Project knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
+A **design system context document**, where one is available, is the authoritative per-project configuration. In a coding agent it is a file in the working folder, which the project's agent instructions (AGENTS.md or CLAUDE.md) name. In a chat app it comes from the project's knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
 
-Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (Claude Code), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
+Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
 
 Per-library files under `systems/` are an **optional local cache** for persistent environments. They are never authoritative over the document, and never packaged or shared with the skill.
 

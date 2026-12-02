@@ -1,4 +1,6 @@
-# Eval cases — oklch-color-scale-system (v2.4.1)
+# Eval cases — oklch-color-scale-system (v2.4.2)
+
+**Walked: 2026-12-02 for 2.4.2** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
 **Walked: 2026-11-21 for 2.4.1** — wording fixes after review; A5's Assert points at `references/`; A1–A16 hold as written.
 

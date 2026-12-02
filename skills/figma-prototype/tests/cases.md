@@ -1,4 +1,6 @@
-# Eval cases — figma-prototype (v1.4.0)
+# Eval cases — figma-prototype (v1.5.0)
+
+**Walked: 2026-12-02 for 1.5.0** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds. `node --test tests/` 8/8, both marks read as the agent's (test-feedback).
 
 **Walked: 2026-11-30 for 1.4.0** — only figma-feedback.mjs's transport changed (a 429 waited once, 60 s at most, by the shared rule; a 429 on the soft read said as one); P2 and P3 assert which threads are open, the replies and the log, which hold; P2 now also runs the two 429 tests. P1, P4 and P5 do not reach the script's REST calls.
 

@@ -1,4 +1,6 @@
-# Eval cases — design-code-parity (v1.72.0)
+# Eval cases — design-code-parity (v1.72.1)
+
+**Walked: 2026-12-02 for 1.72.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
 **Walked: 2026-12-02 against v1.72.0** — T86's §D 8 assertion amended and re-read against habits.md and SKILL.md step 9 (a toolkit gap reported with `bin/report open`, `Toolkit: report <id>`); `node tools/parity/test-lessons.mjs` green, and `--triaged "report <id>"` is accepted by loop.mjs `where` (tools/claude-hooks/test-reports.mjs, "a project commit may name a report"). No other case reads the section.
 

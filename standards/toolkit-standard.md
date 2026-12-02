@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.57.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.58.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -805,3 +805,13 @@ Claude Code keeps a memory folder for each project (`~/.claude/projects/<folder>
 *Evidence:* maintainer-decreed 2026-11-26 ("we need to enforce that nothing that should be a rule is saved in the memory"), after the memory audit found five files of the `feedback` type holding 27 KB of rules, and 18 undated sections in project files holding traps, decisions and ways of working. The consolidation of 2026-11-26 folded 157 transcripts and eleven memory folders: the toolkit's own how-to-work and project-state had grown to 33 KB and 32 KB, most of it rules the standards already held; four folders split one project across two to five files; one project's section in the toolkit's memory was six weeks stale and still named a component renamed in code; and four of 63 open items the sessions left were recorded nowhere. Maintainer-decreed 2026-11-27 ("make the checkout skill focus on the session where it's been run only"): pruning stale side sessions moved from every `/checkout` to `/checkout --prune` (the user, the same day), run when the user asks.
 
 *Checked:* `tools/memory-check/test-check.mjs` "two memory files are one too many"; `tools/memory-check/test-check.mjs` "a dated heading"; `tools/memory-check/test-check.mjs` "a rule is never memory"; `tools/memory-check/test-check.mjs` "every section of a project file is dated state"; `tools/claude-hooks/test-hooks.mjs` "breaks toolkit-standard §D 25"; `tools/memory-check/test-sessions.mjs` "nothing else" — every memory folder by `node tools/memory-check/check.mjs`, a session's own memory writes by the Stop hook, and side sessions by `/checkout --prune` when the user asks. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — whether a memory holds something with another home is read at `/checkout` and at the closing pass.
+
+### 26 · Agent-agnostic by construction
+
+**What the toolkit hands to an agent works in any agent, as §D 6 makes it work for any project.** A skill, a plugin's report and an MCP server's setup are written for the mode they run in, a coding agent with the working folder or a chat app with project knowledge, never for one vendor's product: they name a host only beside others, the project's agent instructions as `AGENTS.md` or `CLAUDE.md`, and no path under one host's home folder. `install.sh` links the skills into every agent's skills folder it knows. What enforces the toolkit's own loop on a session (the hooks, `bin/review`, memory under §D 25) or calls one vendor's model (the dashboard's chat and its judgement pass) may be bound to one host, and says so where it is described: a skill in a `**Host:**` line, a tool in its README.
+
+*Why:* the toolkit is handed to every project, and a project's people work in the agent their organisation gives them. Copilot, Codex and Gemini CLI read the same Agent Skills format from their own folders; a step that says "in Claude Code" tells their agent the step is not for it.
+
+*Evidence:* maintainer-decreed 2026-12-02 ("make it work beyond claude and be agent-agnostic … this should be part of toolkit checks"). That day the 26 skills' frontmatter already met the Agent Skills limits, but 65 lines of their SKILL.md named one host alone.
+
+*Checked:* `standards/tests/check.sh` "names one agent host alone", for skills (skill-standard §A clause L). *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — a plugin's report, an MCP setup guide or a tool that calls a model is read for one host named alone when it changes.

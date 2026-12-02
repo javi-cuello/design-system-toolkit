@@ -1,4 +1,6 @@
-# Eval cases — figma-doc-generator (v1.27.0)
+# Eval cases — figma-doc-generator (v1.27.1)
+
+**Walked: 2026-12-02 for 1.27.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
 **Walked: 2026-11-26 for 1.27.0** — one line of prose naming the enable call; no case reads route 4's tool call, so each holds.
 

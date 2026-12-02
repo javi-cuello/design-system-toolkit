@@ -5,7 +5,7 @@ description: Auto-generate or regenerate documentation pages that mirror a Figma
 
 # Figma Documentation Generator
 
-**Version 1.27.0** — history in CHANGELOG.md.
+**Version 1.27.1** — history in CHANGELOG.md.
 
 This skill writes documentation pages that mirror a Figma library: a page per variable collection, a Shadows page and text-style pages. Every name, count and value comes from the source file at run time. Only the frame chrome (padding, corner radius, spacing) is the skill's own fixed design, and verification asserts it on purpose.
 
@@ -15,9 +15,9 @@ Use it to generate or refill a docs file, or to build token reference tables. It
 
 ## Project context first
 
-A **design system context document**, where one is available, is the authoritative per-project configuration. In Claude Code it is a file in the working folder, which the project's CLAUDE.md names. In claude.ai it comes from Project knowledge or the conversation. Match the target file's `fileKey` against its registry and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
+A **design system context document**, where one is available, is the authoritative per-project configuration. In a coding agent it is a file in the working folder, which the project's agent instructions (AGENTS.md or CLAUDE.md) name. In a chat app it comes from the project's knowledge or the conversation. Match the target file's `fileKey` against its registry and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
 
-Rulings recorded there outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (Claude Code), update it in place in the same turn. Otherwise, output the updated sections for the user to paste back.
+Rulings recorded there outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the user to paste back.
 
 For this skill, the document holds these settings once settled. Step 0 must **not** ask again for any it answers:
 

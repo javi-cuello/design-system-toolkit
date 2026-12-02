@@ -1,6 +1,6 @@
-# Eval cases — component-validator (v2.33.3)
+# Eval cases — component-validator (v2.33.4)
 
-**Walked: 2026-12-02 for 2.33.3** — WF1 asserts the live reader records a placed layer's constraints; its new assertion fails on 2.33.2 and passes now; `node tests/test-walk-figma.mjs` 4/4.
+**Walked: 2026-12-02 for 2.33.4** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds. Before, for 2.33.3: — WF1 asserts the live reader records a placed layer's constraints; its new assertion fails on 2.33.2 and passes now; `node tests/test-walk-figma.mjs` 4/4.
 
 **Walked: 2026-11-28 for 2.33.2** — W11's diamond check reads a gradient fill stored as an object (snapshot 0.94.0) as well as the bare word; the new assertion in `tools/component-validator/test-validate.mjs` fails on 2.33.1 and passes now. The E, MU, ST, CV, CLI and WF cases stand: `node tools/component-validator/test-validate.mjs` 158/158, `node skills/component-validator/tests/test-walk-figma.mjs` 3/3.
 

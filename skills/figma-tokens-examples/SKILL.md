@@ -5,7 +5,7 @@ description: Builds, extends, or repairs the "Tokens mapping" example tables on 
 
 # Figma Tokens Examples
 
-**Version 1.6.0** — history in CHANGELOG.md.
+**Version 1.6.1** — history in CHANGELOG.md.
 
 This skill builds, extends or repairs the "Tokens mapping" example tables on a Figma page. Each table shows how the design system's Role, Type, Emphasis and State taxonomy maps onto real colour variables. The tables are examples, not a mirror of every variable: a representative set of rows is usually enough. A script lays out the rows, binds the swatches and audits the result; the agent chooses the sample and clones the frames. Use it to build or fix a mapping table, add a category section, or fill missing rows.
 
@@ -13,11 +13,11 @@ This skill builds, extends or repairs the "Tokens mapping" example tables on a F
 
 ## Project context first
 
-A **design system context document**, where one is available, is the authoritative per-project configuration. In Claude Code it is a file in the working folder, which the project's CLAUDE.md names. In claude.ai it comes from Project knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
+A **design system context document**, where one is available, is the authoritative per-project configuration. In a coding agent it is a file in the working folder, which the project's agent instructions (AGENTS.md or CLAUDE.md) name. In a chat app it comes from the project's knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
 
 Section names (such as "1 - Colour - Background") and the taxonomy are per-project conventions from that document, not fixed by this skill.
 
-Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (Claude Code), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
+Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
 
 Files under `systems/` are an **optional local cache** for persistent environments. They are never authoritative over the document, and never packaged or shared with the skill.
 

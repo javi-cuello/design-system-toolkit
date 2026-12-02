@@ -1,5 +1,6 @@
 # Changelog — figma-component-descriptions
 
+- 1.25.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.25.0 (2026-11-27): a route without the bridge, the same scripts through `use_figma` (scripts.md, *Without the bridge*); `enumerate.js` and `verify.js` load pages one by one and read a plain-only description unescaped. Case D26.
 - 1.24.0 (2026-11-26): SKILL.md step 0 (and scripts.md's tools table) names the Figma Console 2.0 enable call, before the skill reaches either non-core bridge tool: toolsets `components` and `inspect`, for `figma_set_description` and `figma_get_component_details` (skill-standard §A clause J).
 - 1.23.1 (2026-11-23): the guide's Button example names its emphasis axis `Appearance`, as figma-standard 2.33.0 rule 1 does; no rule changed.

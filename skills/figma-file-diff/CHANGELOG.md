@@ -1,5 +1,6 @@
 # Changelog — figma-file-diff
 
+- 1.7.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.7.0 (2026-11-27): a route without the bridge, the same scripts through `use_figma` (Step 1); `dump-node.js` and `serialise.js` load pages one by one; descriptions read as typed where Figma hands them back escaped. Case A11.
 - 1.6.0 (2026-11-26): SKILL.md's not-for list names the Figma Console 2.0 enable call before its first non-core bridge tool, toolsets `docs`, for `figma_diff_versions` (skill-standard §A clause J).
 - 1.5.0 (2026-11-21): SKILL.md and references meet skill-standard §A clause I: workflow as numbered steps, compared areas and scripts as tables, Step 7's table shape and row rules moved to `references/output-tables.md`, the dated clientStorage note undated. No rule changed.

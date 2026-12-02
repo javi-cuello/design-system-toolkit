@@ -1,4 +1,6 @@
-# Eval cases — figma-project-audit (v1.10.0)
+# Eval cases — figma-project-audit (v1.10.1)
+
+**Walked: 2026-12-02 for 1.10.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
 **Walked: 2026-12-02 against v1.10.0** — O9 added and executed: `node tests/test-stages.mjs` 111 of 111, and Audit lite's suite; O1 to O8 re-read against the longer stage list, none changed (the dashboard and bin/audit do not run Screens).
 

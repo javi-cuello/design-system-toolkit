@@ -94,7 +94,7 @@ systems/                    OPTIONAL local cache, generated, never shipped
 
 **`scanner/` is the source of truth, and there is exactly one of it**. A session runs its files, and the dashboard fetches the same files and runs them too. So an audit gives the same result whoever launched it, which is the whole requirement. A second scanner drifts, and then nothing says which audit just ran.
 
-The **Audit lite** plugin (`plugins/audit-lite`) is the third launcher, for a library with nothing else set up. It carries the scanner, the judge prompt, the bucket map and the universal conventions as a generated block. Its sync script writes that block, and `bin/check` checks it. It runs them on the house settings and hands the judgement to whichever Claude the report is uploaded to.
+The **Audit lite** plugin (`plugins/audit-lite`) is the third launcher, for a library with nothing else set up. It carries the scanner, the judge prompt, the bucket map and the universal conventions as a generated block. Its sync script writes that block, and `bin/check` checks it. It runs them on the house settings and hands the judgement to whichever AI chat the report is uploaded to.
 
 **Everything the audit decides is in `scanner/`, not in whatever launched it.**
 

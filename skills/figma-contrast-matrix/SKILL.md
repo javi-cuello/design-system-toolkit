@@ -5,7 +5,7 @@ description: Populates a "_Ratios grid" contrast matrix component in a Foundatio
 
 # Figma Contrast Matrix
 
-**Version 3.9.0** — history in CHANGELOG.md.
+**Version 3.9.1** — history in CHANGELOG.md.
 
 This skill fills a `_Ratios grid` instance in Figma with the WCAG contrast ratios between the steps of one or two 12-step colour scales. Scripts find the grid, map its nodes, read the hexes, do the maths in Python and write the cells in batches. Then every cell is read back. Use it to fill a contrast matrix, compare colour steps, or check which pairs pass WCAG AA.
 
@@ -13,9 +13,9 @@ This skill fills a `_Ratios grid` instance in Figma with the WCAG contrast ratio
 
 ## Project context first
 
-A **design system context document**, where one is available, is the authoritative per-project configuration. In Claude Code it is a file in the working folder, which the project's CLAUDE.md names. In claude.ai it comes from Project knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
+A **design system context document**, where one is available, is the authoritative per-project configuration. In a coding agent it is a file in the working folder, which the project's agent instructions (AGENTS.md or CLAUDE.md) name. In a chat app it comes from the project's knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
 
-Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (Claude Code), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
+Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
 
 Per-library files under `systems/` are an **optional local cache** for persistent environments. They are never authoritative over the document, and never packaged or shared with the skill.
 
@@ -26,7 +26,7 @@ Each instance is a `Title` over a grid of 12 by 12 result blocks, with a header 
 ## Workflow
 
 1. **Confirm the bridge.** Check with `figma_get_status` that the Desktop Bridge is connected to the intended file, per the context document's registry.
-   - **Without the bridge**, as in claude.ai with the Figma connector, every script below goes unchanged through the official Figma MCP's `use_figma`.
+   - **Without the bridge**, as in a chat app with the Figma connector, every script below goes unchanged through the official Figma MCP's `use_figma`.
    - Load its `figma-use` skill first, and name it in each call's `skillNames`. Call `create_session` with the file key from its URL, and pass the `sessionId` on.
    - Each call starts on the file's first page. So set `PAGE_ID` in step 2's script, and beside `FRAME_NAME` in step 4.
    - `create_session` refuses a file the account cannot edit.

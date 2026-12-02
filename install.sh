@@ -1,5 +1,5 @@
 #!/bin/bash
-# Link skills from this repo into ~/.claude/skills (repo = single source of truth).
+# Link skills from this repo into each agent's skills folder (repo = single source of truth).
 # Re-run any time; safe. If a real folder exists there, it is backed up first.
 #
 #   ./install.sh                   the standards guard, the skills, the push hook and (macOS) the services
@@ -40,14 +40,20 @@ fi
 # The toolkit's own push hook (.githooks/pre-push): a push runs bin/check.
 [ "$sparse" = true ] || git -C "$repo" config core.hooksPath .githooks
 
-mkdir -p ~/.claude/skills
+# The skills are Agent Skills, read from each agent's own folder: Claude Code ~/.claude/skills,
+# Copilot (VS Code, CLI) ~/.copilot/skills, Codex, Copilot CLI and Gemini CLI ~/.agents/skills
+# (skill-standard §A clause L, which names the vendor pages)
+skill_dirs="$HOME/.claude/skills $HOME/.copilot/skills $HOME/.agents/skills"
+for dir in $skill_dirs; do mkdir -p "$dir"; done
 for s in "$repo"/skills/*/; do
   # a skill bin/get took only part of (its scripts, for a tool) is not in the checkout's list as a whole folder
   [ "$sparse" != true ] || git -C "$repo" sparse-checkout list | grep -qx "skills/$(basename "$s")" || continue
   name=$(basename "$s")
-  target=~/.claude/skills/$name
-  if [ -e "$target" ] && [ ! -L "$target" ]; then mv "$target" "$target.backup-$(date +%s)"; fi
-  ln -sfn "${s%/}" "$target"
+  for dir in $skill_dirs; do
+    target=$dir/$name
+    if [ -e "$target" ] && [ ! -L "$target" ]; then mv "$target" "$target.backup-$(date +%s)"; fi
+    ln -sfn "${s%/}" "$target"
+  done
   echo "linked: $name"
 done
 # The services, installed or refreshed here so a new machine gets them with

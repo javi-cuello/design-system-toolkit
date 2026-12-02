@@ -77,5 +77,5 @@ Each was proposed, measured and rejected. Propose it again only with the run tha
 - **Context document**: a project's `design-system-context.md`, the one place a decision about that project is written (its naming, its libraries, its audit settings, its decisions).
 - **Gate**: a check that fails a run, as opposed to one that reports.
 - **Parity**: how far a coded component is from its Figma design, measured in a browser.
-- **Desktop Bridge**: the Figma plugin that lets Claude and the audit service read and change an open Figma file.
+- **Desktop Bridge**: the Figma plugin that lets an AI agent and the audit service read and change an open Figma file.
 - A handle like `toolkit-standard §D 12` or `code-standard rule 51` points at a rule in [`standards/`](../standards/README.md).

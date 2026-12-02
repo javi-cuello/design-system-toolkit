@@ -1,5 +1,6 @@
 # Changelog — figma-variable-audit
 
+- 1.28.2 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.28.1 (2026-11-21): review fixes: link-check.md on SELF's published object, SCOPE filters and the spelling fold; SKILL.md Steps 0 and 3 and the source checks reworded.
 - 1.28.0 (2026-11-21): SKILL.md and references meet skill-standard §A clause I: the workflow is numbered steps (record filing becomes Step 7), and detail moves to references/link-check.md, results-and-record.md and source-checks.md; no rule dropped.
 - 1.27.1 (2026-11-06): the script's "am I the one being run" guard resolves argv[1] inside a try, so importing it from a process whose argv[1] is no file does not throw.

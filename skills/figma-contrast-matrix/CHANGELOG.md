@@ -1,5 +1,6 @@
 # Changelog — figma-contrast-matrix
 
+- 3.9.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 3.9.0 (2026-11-27): a route without the bridge through `use_figma` (step 1); `discover-node-map.js` loads pages one by one; `find-grid-instances.js` and `read-ramp-hexes.js` take a `PAGE_ID`, as each call starts on the first page; the build refuses a script over 50,000 characters. Case A18.
 - 3.8.0 (2026-11-21): SKILL.md and references meet skill-standard §A clause I: a lead paragraph, seven one-action steps, detail in `references/component.md` and `references/running.md`. Workflow renumbered; script comments and cases follow. No rule changed.
 - 3.7.2 (2026-10-31): `discover-node-map.js` reads a variant's options from the component set's definitions: an instance's properties carry none, so a Light/Dark header was never switched. Case A17.

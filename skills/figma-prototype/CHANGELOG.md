@@ -1,5 +1,6 @@
 # Changelog — figma-prototype
 
+- 1.5.0 (2026-12-02): a comment posted without the agent's own account starts `From the agent:`, so any agent can post it; `From Claude:` is still read as the agent's (skill-standard §A clause L).
 - 1.4.0 (2026-11-30): scripts/figma-feedback.mjs sends its Figma REST calls through the shared 429 rule (tools/shared/figma-rest.cjs), once, at most 60 s, the wait said; a 429 on the soft me read is thrown, not read as a missing scope.
 - 1.3.0 (2026-11-26): references/compose.md names the Figma Console 2.0 enable call before its first non-core bridge tool, toolsets `docs` and `inspect`, for `figma_get_comments` and `figma_get_library_components` (skill-standard §A clause J).
 - 1.2.0 (2026-11-21): SKILL.md meets skill-standard §A clause I (grade 12.3 to 7, 31 long sentences to 0); each step's detail moves to references/compose.md and references/feedback.md, rules unchanged; the dated stories (font loading, the returned header button) leave the text, their rules stay.

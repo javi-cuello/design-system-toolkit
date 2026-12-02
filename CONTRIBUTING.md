@@ -9,4 +9,4 @@ How a change to the toolkit is made, checked and shipped.
 - **The Claude Code hooks** ([tools/claude-hooks](tools/claude-hooks/README.md)) keep a session to this loop: they say what is open at its start and what a turn left open with the next message.
 - **Full-size work is gated, small work is not.** A script measures the change; past [the line](tools/claude-hooks/README.md#the-gates-for-full-size-work) the work is planned before it is built (the plan's sections are in its [reference](tools/claude-hooks/REFERENCE.md#full-size-work)), reviewed by fresh agents before it is reported or pushed, and ends saying what went back to the toolkit, what stays open and which READMEs it updated. Nobody has to ask for any of it.
 
-Because `install.sh` links the skills rather than copying them, an edit here is live in Claude Code at once.
+Because `install.sh` links the skills rather than copying them, an edit here is live at once in every agent that reads them.

@@ -5,7 +5,7 @@ description: "Reverse-engineer a Figma library's conventions and fill (or update
 
 # Figma Context Capture
 
-**Version 2.19.0** — history in CHANGELOG.md.
+**Version 2.19.1** — history in CHANGELOG.md.
 
 This skill reads one or more Figma files and writes the project's **context document**. Every other figma-* skill reads its conventions instead of running discovery again. Use it to capture a new project, add a library to a project, or refresh a library that changed. It also keeps the project's other documents: the product file, the decisions in §6 and guidance pages.
 
@@ -24,7 +24,7 @@ Every other figma-* skill reads the context document; this one **writes** it. It
 - Emit only changed sections, and never rewrite the rulings log except to append.
 - Only **new-project** mode has no document, and then the whole run exists to produce one.
 
-The document's sections mirror the `systems/<library>.md` schema that figma-components-audit, figma-component-descriptions, figma-doc-generator, figma-properties-table and figma-component-pass expect. It lives at `<project home>/design-system-context.md`, in the project's `figma-design-system/` folder ([docs/setup.md](../../docs/setup.md), *A project's home*). The snapshot router, the audit service and every tool read it there. In claude.ai, which has no home folder, it goes into the Claude Project's knowledge instead.
+The document's sections mirror the `systems/<library>.md` schema that figma-components-audit, figma-component-descriptions, figma-doc-generator, figma-properties-table and figma-component-pass expect. It lives at `<project home>/design-system-context.md`, in the project's `figma-design-system/` folder ([docs/setup.md](../../docs/setup.md), *A project's home*). The snapshot router, the audit service and every tool read it there. In a chat app, which has no home folder, it goes into the project's knowledge instead.
 
 ## Workflow
 
@@ -43,7 +43,7 @@ Read [discovery-passes.md](references/discovery-passes.md) before the first `fig
    - In refresh, `[confirmed]` rulings survive unless the file now contradicts them, and a contradiction is reported, never overwritten.
 
 2. **Pin the target file.** List the connected files with `figma_list_open_files`, and ask if more than one is connected and the user named none. Pin it with `figma_navigate({ lock: true })` and verify with `figma_get_status({ probe: true })`. Capture one file at a time, pinning each in turn.
-   - **Without the bridge**, as in claude.ai with the Figma connector, the same scripts go unchanged through the official Figma MCP's `use_figma`.
+   - **Without the bridge**, as in a chat app with the Figma connector, the same scripts go unchanged through the official Figma MCP's `use_figma`.
    - Load its `figma-use` skill first, and name it in each call's `skillNames`.
    - Call `create_session` with the file key from its URL, and pass the `sessionId` on. Each call names its file, so nothing is listed or pinned.
    - `create_session` refuses a file the account cannot edit.
@@ -73,11 +73,11 @@ Read [discovery-passes.md](references/discovery-passes.md) before the first `fig
 
 6. **Assemble the document** by filling the template, following [assembly.md](references/assembly.md). It records rules and identity, never state. It cites evidence rather than enumerating it, writes §1 last for humans, and tags only the exceptions. Step 5's corrections become dated §6 rulings; fields no pass reached stay `[TBD]`. Keep the template's routing preamble verbatim.
 
-7. **Write the document.** In Claude Code, write `<project home>/design-system-context.md`, creating the home folder for a new project, and update it in place in the other modes. It is committed in the project's repo. Only in claude.ai, write to `/mnt/user-data/outputs/` and present it ([assembly.md](references/assembly.md), *Where the document goes*).
+7. **Write the document.** In a coding agent, write `<project home>/design-system-context.md`, creating the home folder for a new project. In the other modes, update it in place. It is committed in the project's repo. Only in a chat app, write it as a file the user downloads and present it ([assembly.md](references/assembly.md), *Where the document goes*).
 
 8. **Report the house defaults this project overrode**, as a closing block: `<standard> rule N overridden — this project does X instead`. Rule number and the shape of the divergence only, no project name and no project data ([assembly.md](references/assembly.md), *Overrides*).
 
-9. **End the chat report** with three items, in order. First the open questions, which block `[TBD]` → `[confirmed]`. Then where the document is, and that it is to be committed. Last, in add or refresh mode, which sections changed. claude.ai changes the last two ([assembly.md](references/assembly.md), *The closing report*).
+9. **End the chat report** with three items, in order. First the open questions, which block `[TBD]` → `[confirmed]`. Then where the document is, and that it is to be committed. Last, in add or refresh mode, which sections changed. A chat app changes the last two ([assembly.md](references/assembly.md), *The closing report*).
 
 ## The project's other documents
 
@@ -122,4 +122,4 @@ Strike a dead decision through where it stands, with the reason in its Why. Wher
 - [ ] Shared-conventions section holds only values evidenced in every captured library
 - [ ] Add and refresh modes emitted deltas only and preserved the rulings log
 - [ ] Contradictions with existing rulings reported, never overwritten
-- [ ] Report ends with open questions and where the document was written (claude.ai: the paste-into-project-knowledge reminder)
+- [ ] Report ends with open questions and where the document was written (a chat app: the paste-into-project-knowledge reminder)

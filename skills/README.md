@@ -1,6 +1,6 @@
 # Skills
 
-Agent skills for design-system work. Each folder teaches Claude one job, such as auditing a Figma library, exporting its tokens or keeping code equal to the design.
+Agent skills for design-system work. Each folder teaches an AI agent one job, such as auditing a Figma library, exporting its tokens or keeping code equal to the design.
 
 A skill is a folder with these files:
 
@@ -11,13 +11,13 @@ A skill is a folder with these files:
 
 ## Install
 
-From the repo root, link every skill into Claude Code:
+From the repo root, link every skill into each agent's skills folder:
 
 ```sh
-./install.sh            # links skills/ into ~/.claude/skills; the repo becomes the live source
+./install.sh            # links skills/ into ~/.claude/skills, ~/.copilot/skills and ~/.agents/skills
 ```
 
-Claude Code then loads each skill when a task matches its `description`. To use one in claude.ai, zip its folder and upload it under Settings → Capabilities → Skills. A skill that works on a project reads that project's context document (`~/Projects/<label>/figma-design-system/design-system-context.md`); without one it runs discovery and asks.
+The skills follow the Agent Skills format. Claude Code, GitHub Copilot (VS Code and CLI), Codex and Gemini CLI each load one when a task matches its `description`. The repo stays the live source. To use one in a chat app, upload its folder zipped where the app accepts skills (claude.ai: Settings → Capabilities → Skills). A skill that works on a project reads that project's context document (`~/Projects/<label>/figma-design-system/design-system-context.md`); without one it runs discovery and asks.
 
 ## The skills
 

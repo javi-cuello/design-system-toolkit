@@ -5,15 +5,15 @@ description: Generates perceptually consistent 12-step OKLCH color scales for UI
 
 # OKLCH Color Scale System
 
-**Version 2.4.1** — history in CHANGELOG.md.
+**Version 2.4.2** — history in CHANGELOG.md.
 
 This skill generates perceptually consistent 12-step colour scales in OKLCH, light and dark, from any source colour. Each scale covers every UI role, from app-shell background to headings. Its text steps meet WCAG AAA contrast in free and grey mode. The script `scripts/generate.js` builds the scale, and `scripts/recover.js` finds the settings behind an existing one. Use it to create a palette, a colour scale, design tokens or alpha variants, or to re-source or audit a scale that already exists.
 
 ## Project context first
 
-A **design system context document**, where one is available, is the authoritative per-project configuration. In Claude Code it is a file in the working folder, which the project's CLAUDE.md names. In claude.ai it comes from Project knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
+A **design system context document**, where one is available, is the authoritative per-project configuration. In a coding agent it is a file in the working folder, which the project's agent instructions (AGENTS.md or CLAUDE.md) name. In a chat app it comes from the project's knowledge or the conversation. Match the connected file's `fileKey` against its registry, and take every setting this skill needs from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
 
-Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (Claude Code), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
+Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
 
 **The one setting this skill reads is the dialect**: the `language` key in the document's `audit-settings` block, which the toolkit's other tools read too. Absent means en-GB. The generator writes one dialect-bearing word, the neutral mode's name in provenance.
 

@@ -1,4 +1,6 @@
-# Eval cases — figma-plugin-creator (v1.20.2)
+# Eval cases — figma-plugin-creator (v1.20.3)
+
+**Walked: 2026-12-02 for 1.20.3** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
 **Walked: 2026-11-22 for 1.20.2** — ui-base v5 synced into the template and assets: P1 and P7 executed (`node tests/test-scaffold.mjs` 9 passed, `node tests/test-conformance.mjs` 29 passed); the new rule sits in the ui-base block, so §5c reads no restyle; `conformance.mjs plugins` 0 errors, 0 warnings.
 

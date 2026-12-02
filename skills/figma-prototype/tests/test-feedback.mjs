@@ -26,7 +26,7 @@ test('a thread whose last message is Claude\'s is handled; a person replying aft
 });
 
 test('Claude\'s own question waits for the designer; their answer opens it; a resolved thread never is', () => {
-  const ask = c('1', 'From Claude:\nSort in a toolbar menu\n- …', '2026-11-11T10:00:00Z');
+  const ask = c('1', 'From the agent:\nSort in a toolbar menu\n- …', '2026-11-11T10:00:00Z');
   assert.equal(openThreads([ask]).length, 0);
   const answer = c('2', 'Keep the toolbar sort, headers are too small', '2026-11-11T11:00:00Z', { parent_id: '1', client_meta: null });
   assert.equal(openThreads([ask, answer]).length, 1);

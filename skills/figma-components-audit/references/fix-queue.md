@@ -109,7 +109,7 @@ A bucket can fail to render as a table for reasons its author cannot see. So bef
 
 ## Matching the surface
 
-In chats a browser renders (claude.ai), markdown links collapse to their label, so Where cells wrap their deep links inline. In a terminal (Claude Code), an inline link prints as its full raw URL, and a queue of long Figma URLs is unreadable.
+In chats a browser renders, markdown links collapse to their label, so Where cells wrap their deep links inline. In a coding agent's terminal (Claude Code, Codex), an inline link prints as its full raw URL. A queue of long Figma URLs is then unreadable.
 
 So in a terminal the chat report carries **no inline URLs**. Where cells are plain code paths (set › layer), and the deep links move to the `.md` mirror. The mirror is then **mandatory**, and the chat names its path. A finding the maintainer cannot locate is unverified, so the links must exist somewhere. Everything else about the template holds on any surface.
 

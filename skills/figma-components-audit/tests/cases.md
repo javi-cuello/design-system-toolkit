@@ -1,4 +1,6 @@
-# Eval cases — figma-components-audit (v2.57.0)
+# Eval cases — figma-components-audit (v2.57.1)
+
+**Walked: 2026-12-02 for 2.57.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
 **Walked: 2026-12-02 for 2.57.0** — A144 added and executed: `node tests/test-probes.mjs` 65 of 65 (`uses`, `FCA.screensIn`, `FCA.guidelines`). The composed walk's findings are unchanged, so A-cases reading them hold. 2.56.0's A143 walked 2026-11-30.
 

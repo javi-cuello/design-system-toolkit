@@ -105,7 +105,7 @@ Post it with this command:
 node skills/figma-prototype/scripts/figma-feedback.mjs <fileKey> --on <nodeId> <message>
 ```
 
-It posts as the agent's own Figma account where `figma-claude` holds its key. Otherwise it posts with the toolkit's key and puts `From Claude:` first, so a run knows its own messages.
+It posts as the agent's own Figma account where `figma-claude` holds its key. Otherwise it posts with the toolkit's key and puts `From the agent:` first, so a run knows its own messages. It also knows the older mark, `From Claude:`.
 
 **A comment, not an annotation.** A comment reaches the file's people by their notification settings, takes a reply and is resolved. The answer is feedback, handled as [feedback.md](feedback.md) says. This step is skipped when step 3 was.
 

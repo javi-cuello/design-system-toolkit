@@ -18,11 +18,12 @@
 //
 // Prints JSON: [{ id, node, offset, by, at, text, thread: [{ by, at, text }] }], one
 // per open thread. A thread is open while it is unresolved and its last
-// message is a person's. Claude's messages are those by the agent's own Figma
+// message is a person's. The agent's messages are those by its own Figma
 // account (its key at ~/.config/keys/figma-claude, `bin/set-key figma-claude`,
 // with file_comments:read and :write and current_user:read),
-// and those whose first line is `From Claude:`, the mark it uses when it posts
-// under the maintainer's token for want of that account. A Claude reply is
+// and those whose first line is `From the agent:` (or `From Claude:`, the mark
+// before 2026-12-02), the mark it uses when it posts
+// under the maintainer's token for want of that account. An agent's reply is
 // what marks a thread handled, since the API cannot resolve one; a person
 // replying after it, while unresolved, opens the thread again. `node` is the
 // layer the thread is pinned to (client_meta.node_id), null for one pinned to
@@ -30,7 +31,7 @@
 // (client_meta.node_offset): a pin on a whole frame names its layer only
 // through it. `--reply` answers a thread and `--on` comments on a layer, as the
 // agent's account, so the file's people are notified and see who wrote it;
-// without one, with the token below and `From Claude:` put first. Never a
+// without one, with the token below and `From the agent:` put first. Never a
 // bridge's own comment tool (one held a revoked token, 2026-11-11).
 // The token: tools/snapshot/version.cjs `tokenFor` (bin/set-key figma).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -56,7 +57,7 @@ export const send = (path, as, init = {}, { fetch: f = globalThis.fetch, sleep =
 export const reach = (path, as, init = {}, soft = false, opts) =>
   send(path, as, init, opts).then((r) => (soft && !r.ok ? null : r), (e) => { if (soft && e.status !== 429) return null; throw e; });
 
-export const CLAUDE = /^From Claude:/;
+export const AGENT = /^From (the agent|Claude):/;
 export const AREAS = ['ux', 'interaction', 'visual', 'content', 'accessibility'];
 export const LEVELS = ['frame', 'ruling', 'open-item', 'general', 'reported'];
 export const EVERY = 10;
@@ -69,7 +70,7 @@ export function kinds(lines) {
 }
 
 export function openThreads(comments, agent = null) {
-  const claudes = (c) => (agent && c.user && c.user.id === agent) || CLAUDE.test(String(c.message || '').trim());
+  const claudes = (c) => (agent && c.user && c.user.id === agent) || AGENT.test(String(c.message || '').trim());
   const byRoot = new Map();
   for (const c of comments || []) if (!c.parent_id) byRoot.set(c.id, { root: c, replies: [] });
   for (const c of comments || []) if (c.parent_id && byRoot.has(c.parent_id)) byRoot.get(c.parent_id).replies.push(c);
@@ -121,7 +122,7 @@ if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } ca
     // read the thread first, so a log line is never written for a reply that went nowhere
     const root = logged ? ((await call(`files/${key}/comments`, token || own)).comments || []).find((c) => c.id === target) : null;
     if (logged && !root) { console.error(`figma-feedback: no thread ${target} in ${key}`); process.exit(1); }
-    const message = own || CLAUDE.test(text.trim()) ? text : `From Claude:\n${text}`;
+    const message = own || AGENT.test(text.trim()) ? text : `From the agent:\n${text}`;
     const body = flag === '--reply' ? { message, comment_id: target } : { message, client_meta: { node_id: target, node_offset: { x: 0, y: 0 } } };
     const made = await call(`files/${key}/comments`, own || token, { method: 'POST', body: JSON.stringify(body) });
     console.log(`posted ${made.id}`);

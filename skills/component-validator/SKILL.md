@@ -5,7 +5,7 @@ description: "Validate Figma components for a target platform before anyone buil
 
 # Component validator
 
-**Version 2.33.3** — history in CHANGELOG.md.
+**Version 2.33.4** — history in CHANGELOG.md.
 
 This skill checks Figma components against one code target (web, iOS or Android) before anyone builds them. Each platform refuses some part of a drawing, and documents it: the web has no centre stroke, SwiftUI no line height. The skill reads the component trees, applies the target's rule set and puts each difference to the designer as a decision. Use it before a component is built, when someone asks whether it can be built as drawn, or as the validator stage of an audit.
 
@@ -23,7 +23,7 @@ The skill is stand-alone. It depends on no other skill's output. Each rule is ad
 
 ## Project context first
 
-**The project's design system context document is authoritative.** In Claude Code it is a file in the working folder, named by the project's `CLAUDE.md`. In claude.ai it arrives through Project knowledge or the conversation. Where there is no document, the project's design-system README stands in.
+**The project's design system context document is authoritative.** In a coding agent it is a file in the working folder. The project's `AGENTS.md` or `CLAUDE.md` names it. In a chat app it arrives through the project's knowledge or the conversation. Where there is no document, the project's design-system README stands in.
 
 Take from it:
 
