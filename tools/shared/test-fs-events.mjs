@@ -35,5 +35,6 @@ const since2 = Date.now(); await sleep(20);
 fs.renameSync(outside, path.join(d, "moved.json"));
 ok("a file moved in after the build began is news, though its mtime is old", !alreadyRead(d, "moved.json", since2));
 
+ok("an atomic save's temporary file starts nothing", alreadyRead(d, "rec.json.123.4.tmp", since2));
 console.log(`${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

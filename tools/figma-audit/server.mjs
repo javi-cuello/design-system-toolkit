@@ -1849,15 +1849,17 @@ if (!TRANSIENT) {
     }
     // a folder not there yet (a Storybook first built after the service starts) is looked for every 30 s and
     // watched once it appears, with a build then, rather than missed until a restart
-    const attach = (d, opts, fn) => {
-      if (existsSync(d)) { try { watch(d, opts, fn).on("error", (e) => console.error(`docs site      stopped watching ${d}: ${e.message}`)); } catch (e) { console.error(`docs site      could not watch ${d}: ${e.message}`); } return; }
-      const t = setInterval(() => { if (!existsSync(d)) return; clearInterval(t); try { watch(d, opts, fn).on("error", (e) => console.error(`docs site      stopped watching ${d}: ${e.message}`)); } catch (e) { console.error(`docs site      could not watch ${d}: ${e.message}`); } soon(); }, 30000);
+    // fn(d) makes the listener when the watch is made, so what it reads of the folder (its real name) is read then
+    const attach = (d, opts, make) => {
+      const fn = () => make(d);
+      if (existsSync(d)) { try { watch(d, opts, fn()).on("error", (e) => console.error(`docs site      stopped watching ${d}: ${e.message}`)); } catch (e) { console.error(`docs site      could not watch ${d}: ${e.message}`); } return; }
+      const t = setInterval(() => { if (!existsSync(d)) return; clearInterval(t); try { watch(d, opts, fn()).on("error", (e) => console.error(`docs site      stopped watching ${d}: ${e.message}`)); } catch (e) { console.error(`docs site      could not watch ${d}: ${e.message}`); } soon(); }, 30000);
       t.unref();
     };
     // macOS delivers events late, for files written before the watch and for a watched folder itself: one already in
     // the last build starts none (2026-12-02: the sample site built twice, and every land went red on test-own-pages)
-    for (const [d, names] of byDir) attach(d, {}, (_, name) => { if (name && names.has(String(name)) && !alreadyRead(d, name, since)) soon(); });
-    for (const d of trees) { const me = selfName(d); attach(d, { recursive: true }, (_, name) => { if (!alreadyRead(d, name, since, me)) soon(); }); }
+    for (const [d, names] of byDir) attach(d, {}, () => (_, name) => { if (name && names.has(String(name)) && !alreadyRead(d, name, since)) soon(); });
+    for (const d of trees) attach(d, { recursive: true }, () => { const me = selfName(d); return (_, name) => { if (!alreadyRead(d, name, since, me)) soon(); }; });
     // its official contracts, where it takes the contract as its source (component-contract's official.mjs): watched
     // from the home, so a folder a switch makes while the service runs is seen without a restart
     if (where.projectDir && existsSync(where.projectDir)) watch(where.projectDir, { recursive: true }, (_, name) => { if (/^contracts([\\/]|$)/.test(String(name || "")) && !alreadyRead(where.projectDir, name, since)) soon(); }).on("error", (e) => console.error(`docs site      stopped watching ${where.projectDir}: ${e.message}`));
