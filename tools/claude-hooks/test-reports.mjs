@@ -38,6 +38,8 @@ const FIX = fs.mkdtempSync(path.join(TMP, 'fix-'));
 const TOPS = ['bin', 'standards', 'knowledge', 'research'];
 function O(f, opts = {}) {
   const tk = opts.toolkit || FIX;
+  // a bare place is a file in the tool's own folder, where the tool is read from
+  if (!String(f.where).includes('/')) f = { ...f, where: `tools/${f.tool}/${f.where}` };
   fs.mkdirSync(path.join(tk, f.tool.includes('/') || TOPS.includes(f.tool) ? f.tool : `tools/${f.tool}`), { recursive: true });
   const file = path.join(tk, String(f.where).split(/[:#\s]/)[0]);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -151,7 +153,7 @@ test('the toolkit lists open reports by reporters, then age, stale past 14 days'
   const all = R.fold(R.events(), [], { now });
   assert.deepEqual(R.ranked(all).map((r) => r.id), [many, old, young]);
   const lines = R.lines(R.ranked(all), now);
-  assert.match(lines[0], new RegExp(`^${many} · tools/t · many · 2 reporters · 2d`));
+  assert.match(lines[0], new RegExp(`^${many} · tools/t · tools/t/many · 2 reporters · 2d`));
   assert.match(lines[1], /stale/);
   assert.doesNotMatch(lines[2], /stale/);
 });
@@ -381,4 +383,41 @@ test('a torn last line is skipped, and the next event starts a line of its own',
 
 test('a place names its file whatever form its line takes', () => {
   for (const w of ['a/b.mjs:12', 'a/b.mjs:12-14', 'a/b.mjs#L12', 'a/b.mjs#L12-L20', 'a/b.mjs line 12', 'a/b.mjs, line 12', 'a/b.mjs (line 12)', 'a/b.mjs L12', 'a/b.mjs lines 12-14']) assert.equal(R.fileOf(w), 'a/b.mjs', w);
+});
+
+test('the tool is read from the place: a new report on a file an old one names is asked, a --tool that disagrees refused', () => {
+  fresh();
+  fs.mkdirSync(path.join(FIX, 'tools/component-contract'), { recursive: true });
+  fs.writeFileSync(path.join(FIX, 'tools/component-contract/from-code.mjs'), '');
+  // an old report, its tool written freely
+  fs.writeFileSync(R.storePath(), JSON.stringify({ at: 1, kind: 'open', id: 'abcd0001', tool: 'from-code', where: 'tools/component-contract/from-code.mjs:3363', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' }) + '\n');
+  assert.equal(R.fold(R.events()).get('abcd0001').tool, 'tools/component-contract');
+  const f = { where: 'tools/component-contract/from-code.mjs:10', repro: 'r', expected: 'e', actual: 'a' };
+  const asked = R.open(f, { project: 'q', head: 'h', toolkit: FIX });
+  assert.equal(asked.id, null);
+  assert.deepEqual(asked.near.map((r) => r.id), ['abcd0001']);
+  assert.throws(() => R.open({ ...f, tool: 't' }, { project: 'q', head: 'h', toolkit: FIX, isNew: true }), /not the tool .* is in \(tools\/component-contract\)/);
+  assert.ok(R.open({ ...f, tool: 'component-contract' }, { project: 'q', head: 'h', toolkit: FIX, isNew: true }).id, 'a --tool that agrees is taken');
+  assert.equal(R.toolFromWhere('standards/audit-settings.json sameJob'), 'standards');
+  assert.equal(R.toolFromWhere('skills/type-scale/scripts/scale.mjs:4'), 'skills/type-scale');
+});
+
+test('a bare tool name two folders share is refused with both; a checkout path in other case is the toolkit\'s on macOS', () => {
+  const tk = fs.mkdtempSync(path.join(TMP, 'amb-'));
+  for (const d of ['tools/x', 'plugins/x', 'tools/y']) fs.mkdirSync(path.join(tk, d), { recursive: true });
+  assert.throws(() => R.toolOf('x', tk), /more than one tool: plugins\/x, tools\/x/);
+  assert.equal(R.toolOf('y', tk), 'tools/y');
+  const TK = path.resolve(HERE, '../..');
+  if (process.platform === 'darwin') assert.equal(R.whereOf(`${TK.toUpperCase()}/tools/parity/run.mjs`, TK), 'tools/parity/run.mjs');
+});
+
+test('the close-cycle walk follows a duplicate named by an old id', () => {
+  fresh();
+  fs.writeFileSync(R.storePath(), [
+    { at: 1, kind: 'open', id: 'aaaa0001', tool: 'tools/t', where: 'tools/t/a.mjs', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' },
+    { at: 2, kind: 'migrate', from: 'aaaa0001', id: 'bbbb0001' },
+    { at: 3, kind: 'open', v: 2, id: 'cccc0001', tool: 'tools/t', where: 'tools/t/c.mjs', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' },
+    { at: 4, kind: 'close', id: 'cccc0001', why: 'same', same: 'aaaa0001' },
+  ].map((e) => JSON.stringify(e)).join('\n') + '\n');
+  assert.throws(() => R.close('bbbb0001', 'same', 'cccc0001'), /cycle/);
 });

@@ -44,7 +44,7 @@ Second, files the session wrote but did not commit block the turn once. See [The
 A project session that finds a gap in a toolkit tool reports it. It never works around the gap in its own code (toolkit-standard §D 8).
 
 ```sh
-bin/report open --tool parity --where tools/parity/diff.mjs:40 --repro "<command>" --expected "…" --actual "…"
+bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected "…" --actual "…"
 ```
 
 | Step | Who | Command |
@@ -54,7 +54,7 @@ bin/report open --tool parity --where tools/parity/diff.mjs:40 --repro "<command
 | Fix it with a test | that session | a `Report: <id>` trailer, landed |
 | Rerun the repro | the project | `bin/report confirm <id>` |
 
-A report on a tool and file that already has one asks which it is: `--same <id>` joins it, `--new` opens another. The session start lists what waits on each side, and `bin/closing` counts it. The header of [`reports.mjs`](reports.mjs) has the rest.
+The tool is read from the file. A report on a file that already has one asks which it is: `--same <id>` joins it, `--new` opens another. The session start lists what waits on each side, and `bin/closing` counts it. The header of [`reports.mjs`](reports.mjs) has the rest.
 
 ## Switches
 

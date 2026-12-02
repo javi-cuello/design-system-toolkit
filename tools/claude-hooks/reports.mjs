@@ -4,7 +4,7 @@
  * (toolkit-standard §D 8). One place a project session files a toolkit gap,
  * and the toolkit's sessions take it up from there (bin/report).
  *
- *   bin/report open --tool <toolkit tool folder> --where <toolkit file[:line or row]> --repro "<command>" --expected "…" --actual "…" [--fix "…"]
+ *   bin/report open --where <toolkit file[:line or row]> [--tool <its tool folder>] --repro "<command>" --expected "…" --actual "…" [--fix "…"]
  *                   [--same <id> | --new]          run in the project. A report is known by its tool and file (the line
  *                                                 aside) and a random part, never by its wording: where open or settled ones
  *                                                 sit on that tool and file, open lists them and asks for --same <id> (join
@@ -86,10 +86,20 @@ export const unlabel = (text, dir) => {
 const underDir = (where, dir) => forms(dir).some((d) => new RegExp(`${esc(d)}(?=[/\\s'"\`.):,]|$)`, ci).test(String(where || '')));
 
 // a place as the toolkit names it: relative to its root, whatever checkout or home form it was written in
+// (without case on macOS, whose disk ignores it)
 const clean = (s, toolkit = TOOLKIT) => {
   let t = String(s || '').trim().replace(/^\.\//, '');
-  for (const root of [toolkit, TOOLKIT, '~/Projects/toolkit']) if (t.startsWith(root + '/')) t = t.slice(root.length + 1);
+  const fold_ = (x) => (ci ? x.toLowerCase() : x);
+  for (const root of [toolkit, TOOLKIT, '~/Projects/toolkit']) if (fold_(t).startsWith(fold_(root) + '/')) t = t.slice(root.length + 1);
   return t.replace(/^\.claude\/worktrees\/[^/]+\//, '');
+};
+/* The tool a place belongs to, read from its file: the folder under tools/, plugins/ or skills/ that holds it, else
+   its top folder (bin, standards, knowledge…), else the root. One owner for a report's tool, so two reports on one
+   file always share a key, whatever each reporter called the tool. */
+export const toolFromWhere = (where) => {
+  const parts = clean(where).split(/[:#\s]/)[0].split('/').filter(Boolean);
+  if (['tools', 'plugins', 'skills'].includes(parts[0]) && parts.length > 2) return `${parts[0]}/${parts[1]}`;
+  return parts.length > 1 ? parts[0] : '(root)';
 };
 /* The tools a report may name: each folder under tools/, plugins/ and skills/, and the toolkit's top folders that
    hold no tool of their own. A bare name is the tool folder that has it (parity → tools/parity). */
@@ -97,9 +107,11 @@ const TOP = ['bin', 'standards', 'knowledge', 'research'];
 export const toolsOf = (toolkit = TOOLKIT) => [...['tools', 'plugins', 'skills'].flatMap((d) => { try { return fs.readdirSync(path.join(toolkit, d), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `${d}/${e.name}`); } catch { return []; } }), ...TOP.filter((d) => fs.existsSync(path.join(toolkit, d)))];
 export function toolOf(tool, toolkit = TOOLKIT) {
   const t = clean(tool, toolkit).replace(/\/+$/, ''), all = toolsOf(toolkit);
-  const hit = all.find((x) => x === t) || all.filter((x) => x.split('/').pop() === t).sort()[0];
-  if (!hit) throw new Error(`--tool ${tool} is not a toolkit tool; one of: ${all.join(', ')}`);
-  return hit;
+  if (all.includes(t)) return t;
+  const named = all.filter((x) => x.split('/').pop() === t).sort();
+  if (named.length > 1) throw new Error(`--tool ${tool} names more than one tool: ${named.join(', ')}; give the folder`);
+  if (!named.length) throw new Error(`--tool ${tool} is not a toolkit tool; one of: ${all.join(', ')}`);
+  return named[0];
 }
 // the file a place names must be in the toolkit's tree: a project path (src/Button.tsx) is not a toolkit gap's place
 export function whereOf(where, toolkit = TOOLKIT) {
@@ -163,7 +175,8 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
       // an open under an old id joins the report it now names
       const id = resolve(all, e.id);
       let r = all.get(id);
-      if (!r) all.set(id, r = { v2: e.v === 2, id, tool: e.tool, where: e.where, repro: e.repro, expected: e.expected, actual: e.actual, fix: e.fix, opened: e.at, head: e.head, reporters: [], confirmed: [], claim: null, triage: null, settledBy: null, closed: null, dupOf: null, reopened: 0, before: null, session: route(e) });
+      // a report from before tools were read from the place gets its tool the same way, so its key meets new ones
+      if (!r) all.set(id, r = { v2: e.v === 2, id, tool: e.v === 2 ? e.tool : toolFromWhere(e.where), where: e.where, repro: e.repro, expected: e.expected, actual: e.actual, fix: e.fix, opened: e.at, head: e.head, reporters: [], confirmed: [], claim: null, triage: null, settledBy: null, closed: null, dupOf: null, reopened: 0, before: null, session: route(e) });
       if (e.project && !r.reporters.includes(e.project)) r.reporters.push(e.project);
       continue;
     }
@@ -192,24 +205,36 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
 }
 
 // null where this machine has no store: the id cannot be checked here
-export const known = (id) => { if (!fs.existsSync(storePath())) return null; const all = fold(events()); return all.has(resolve(all, id)); };
+/* The store folded without main's commits, once per state of the file: a command reads it once, and again only
+   after it wrote. */
+let memo = null;
+const NONE = [];
+const stored = (commits = NONE) => {
+  let key = '';
+  try { const st = fs.statSync(storePath()); key = `${storePath()}:${st.size}:${st.mtimeMs}`; } catch { key = `${storePath()}:none`; }
+  if (!memo || memo.key !== key || memo.commits !== commits) memo = { key, commits, all: fold(events(), commits) };
+  return memo.all;
+};
+export const known = (id) => { if (!fs.existsSync(storePath())) return null; const all = stored(); return all.has(resolve(all, id)); };
 // the report an id names, a migrated one's old id included
 const need = (all, id) => { const r = all.get(resolve(all, id)); if (!r) throw new Error(`no report ${id} in ${storePath()} (bin/report list)`); return r; };
 // the id a report has now, for an old one given
-export const current = (id) => resolve(fold(events()), id);
+export const current = (id) => resolve(stored(), id);
 
 /* A report: refused without what shows it, or with a place in the reporter's own repo (a report is the toolkit's).
    Where open or settled reports sit on the same tool and file, the reporter says which: `same` joins one (reopening
    it once settled, closed as wrong, or ruled and confirmed), `isNew` opens another. Nothing is guessed from wording. */
 const SCRUBBED = ['repro', 'expected', 'actual', 'fix'];
-export function open(raw, { project, head, dir, at = Date.now(), same, isNew, toolkit = TOOLKIT } = {}) {
-  for (const k of ['tool', 'where', 'repro', 'expected', 'actual']) if (!String(raw[k] || '').trim()) throw new Error(`--${k} is required: a report says what to run, what it should give and what it gives`);
+export function open(raw, { project, head, dir, at = Date.now(), same, isNew, toolkit = TOOLKIT, main } = {}) {
+  for (const k of ['where', 'repro', 'expected', 'actual']) if (!String(raw[k] || '').trim()) throw new Error(`--${k} is required: a report says what to run, what it should give and what it gives`);
   if (same && isNew) throw new Error('--same and --new: one or the other');
   if (dir && underDir(raw.where, dir)) throw new Error(`--where names a place in this project (${raw.where}): name the toolkit file or row that is wrong`);
   const f = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v === undefined || !SCRUBBED.includes(k) ? v : unlabel(v, dir)]));
-  f.tool = toolOf(raw.tool, toolkit); f.where = whereOf(raw.where, toolkit);
-  const main = readMain(toolkit);
-  const all = fold(events(), main.commits, { now: at });
+  f.where = whereOf(raw.where, toolkit); f.tool = toolFromWhere(f.where);
+  // a tool named must be the one the place is in: the place decides
+  if (String(raw.tool || '').trim() && toolOf(raw.tool, toolkit) !== f.tool) throw new Error(`--tool ${raw.tool} is not the tool ${f.where} is in (${f.tool}): leave --tool out, or name that one`);
+  main ??= readMain(toolkit);
+  const all = stored(main.commits);
   const entry = (id) => append({ at, kind: 'open', v: 2, id, tool: all.get(id)?.tool ?? f.tool, where: all.get(id)?.where ?? f.where, repro: f.repro, expected: f.expected, actual: f.actual, ...(f.fix ? { fix: f.fix } : {}), project, head });
   if (same) {
     const r = need(all, same);
@@ -228,18 +253,17 @@ export function open(raw, { project, head, dir, at = Date.now(), same, isNew, to
   entry(id);
   return { id, opened: true, near, session: route(f) };
 }
-const act = (kind, extra) => (id, ...a) => { const r = need(fold(events()), id); const ev = { at: Date.now(), kind, id: r.id, ...extra(...a) }; append(ev); return ev; };
+const act = (kind, extra) => (id, ...a) => { const r = need(stored(), id); const ev = { at: Date.now(), kind, id: r.id, ...extra(...a) }; append(ev); return ev; };
 export const claim = act('claim', (session, at) => ({ session, ...(at !== undefined ? { at } : {}) }));
 export const release = (id, session, at) => {
-  const r = need(fold(events()), id);
+  const r = need(stored(), id);
   if (r.claim?.session !== session) throw new Error(`${id} is ${r.claim ? `claimed by ${r.claim.session.slice(0, 8)}` : 'not claimed'}: only its claimer releases it`);
   return act('release', () => ({ session, ...(at !== undefined ? { at } : {}) }))(id);
 };
 export const triage = (id, cls, note) => { if (!CLASSES.includes(cls)) throw new Error(`triage takes one of ${CLASSES.join('|')}`); return act('triage', () => ({ class: cls, ...(note ? { note } : {}) }))(id); };
 // a project confirms only what it reported, once the toolkit settled it or ruled it back to the project
-export const confirm = (id, project, toolkit = TOOLKIT) => {
-  const main = readMain(toolkit);
-  const r = need(fold(events(), main.commits), id);
+export const confirm = (id, project, toolkit = TOOLKIT, main = readMain(toolkit)) => {
+  const r = need(stored(main.commits), id);
   if (!r.reporters.includes(project)) throw new Error(`${id} was not reported by ${project}: only a reporter confirms it`);
   if (r.status === 'open' && main.unread) throw new Error(`${id} cannot be confirmed here: the toolkit's main is unreadable (${main.unread})`);
   if (r.status !== 'settled' && r.status !== 'routed') throw new Error(`${id} is ${r.status}: confirm once a commit with its Report: trailer and a test is on origin/main (or it was ruled back to the project)`);
@@ -250,10 +274,10 @@ export const confirm = (id, project, toolkit = TOOLKIT) => {
 export const close = (id, why, same) => {
   if (!String(why || '').trim()) throw new Error('close takes --why');
   if (same) {
-    const all = fold(events());
+    const all = stored();
     same = need(all, same).id; id = need(all, id).id;
-    // a duplicate of a duplicate of itself would leave no report open for the gap
-    for (let at = same, seen = new Set(); at; at = all.get(at)?.dupOf) { if (at === id || seen.has(at)) throw new Error(`closing ${id} as a duplicate of ${same} makes a cycle`); seen.add(at); }
+    // a duplicate of a duplicate of itself would leave no report open for the gap (each step through the aliases)
+    for (let at = same, seen = new Set(); at; at = all.get(at)?.dupOf && resolve(all, all.get(at).dupOf)) { if (at === id || seen.has(at)) throw new Error(`closing ${id} as a duplicate of ${same} makes a cycle`); seen.add(at); }
   }
   return act('close', () => ({ why, ...(same ? { same } : {}) }))(id);
 };
@@ -261,7 +285,7 @@ export const close = (id, why, same) => {
 /* Once: every report opened before ids were tool, file and a random part gets one (a migrate event; the log stays
    append-only, and the old id stays an alias). */
 export function migrate() {
-  const all = fold(events());
+  const all = stored();
   const out = [];
   const taken = new Map(all);
   taken.aliases = all.aliases;
@@ -354,21 +378,24 @@ export function flags(args) {
 
 // before a reopen or a confirm: the toolkit's main as it is now, or a word that it may be stale
 // TOOLKIT_REPORTS_FETCH=off: the tests', which must not reach the network
-const fetchMain = () => { if (process.env.TOOLKIT_REPORTS_FETCH === 'off') return; const r = spawnSync('git', ['-C', TOOLKIT, 'fetch', '-q', 'origin', 'main'], { stdio: 'ignore', timeout: 10000 }); if (r.status !== 0) console.error(`bin/report: origin could not be fetched (${r.error ? r.error.code || r.error.message : `exit ${r.status}`}): the toolkit's main may be stale`); };
+const fetchMain = () => { if (process.env.TOOLKIT_REPORTS_FETCH === 'off') return; const r = spawnSync('git', ['-C', TOOLKIT, 'fetch', '-q', 'origin', 'main'], { stdio: 'ignore', timeout: 10000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }); if (r.status !== 0) console.error(`bin/report: origin could not be fetched (${r.error ? r.error.code || r.error.message : `exit ${r.status}`}): the toolkit's main may be stale`); };
 
 if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const [cmd, ...rest] = process.argv.slice(2);
   const session = process.env.CLAUDE_CODE_SESSION_ID || '';
   try {
     const o = flags(rest), given = o._[0];
-    // an old id (before a migrate) is said with the one it has now
-    const id = given && known(given) ? current(given) : given;
-    if (id !== given) console.log(`${given} is now ${id}`);
+    // one read of main and one fold of the store for the whole command (a write refolds only what it changed)
     if ((cmd === 'open' && o.same) || cmd === 'confirm') fetchMain();
+    const main = ['open', 'confirm', 'list'].includes(cmd) ? readMain() : null;
+    const all = stored(main ? main.commits : undefined);
+    // an old id (before a migrate) is said with the one it has now
+    const id = given ? resolve(all, given) : given;
+    if (id !== given) console.log(`${given} is now ${id}`);
     if (cmd === 'open') {
       if (isToolkit(process.cwd(), TOOLKIT)) throw new Error('open is run from the project that found the gap, never from the toolkit: the toolkit fixes what it finds itself');
       const label = labelOf(process.cwd()), dir = rootOf(process.cwd());
-      const r = open({ tool: o.tool, where: o.where, repro: o.repro, expected: o.expected, actual: o.actual, fix: o.fix }, { project: label, dir, head: git(TOOLKIT, ['rev-parse', '--short', 'HEAD']), same: o.same && current(o.same), isNew: o.new === true });
+      const r = open({ tool: o.tool, where: o.where, repro: o.repro, expected: o.expected, actual: o.actual, fix: o.fix }, { project: label, dir, head: git(TOOLKIT, ['rev-parse', '--short', 'HEAD']), same: o.same && resolve(all, o.same), isNew: o.new === true, main });
       if (!r.id) {
         console.error(`bin/report: reports already sit on this tool and file; say which:\n${lines(r.near).map((l, i) => `  ${l} · ${r.near[i].status}`).join('\n')}\n  the same gap: bin/report open … --same <id> (joins it; reopens it once settled)\n  another gap: bin/report open … --new`);
         process.exit(3);
@@ -379,14 +406,12 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
       (cmd === 'claim' ? claim : release)(id, session);
       console.log(`${id} ${cmd === 'claim' ? 'claimed' : 'released'}`);
     } else if (cmd === 'triage') { triage(id, o._[1], typeof o.note === 'string' ? o.note : ''); console.log(`${id} triaged ${o._[1]}${o._[1] === 'ruling' ? ': routed back to its reporters' : ''}`); }
-    else if (cmd === 'confirm') { const label = labelOf(process.cwd()); confirm(id, label); console.log(`${id} confirmed by ${label}`); }
+    else if (cmd === 'confirm') { const label = labelOf(process.cwd()); confirm(id, label, TOOLKIT, main); console.log(`${id} confirmed by ${label}`); }
     else if (cmd === 'close') { close(id, o.why, o.same); console.log(`${id} closed${o.same ? `: a repeat joins ${o.same}` : ''}`); }
     else if (cmd === 'migrate') { const m = migrate(); console.log(m.length ? m.map(([a, b]) => `${a} → ${b}`).join('\n') : 'nothing to migrate'); }
     else if (cmd === 'list') {
-      const main = readMain();
       if (main.unread) console.error(`settling not read: ${main.unread}`);
       if (main.strays.length) console.error(`a Report: line git does not read as a trailer, in ${main.strays.join(', ')}: those settle nothing`);
-      const all = fold(events(), main.commits);
       if (o['settled-for']) for (const r of forProject(all, o['settled-for'])) console.log(projectLine(r, o['settled-for']));
       else {
         const list = o.open ? ranked(all) : [...all.values()].filter((r) => !r.done);
