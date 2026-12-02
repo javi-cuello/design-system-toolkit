@@ -5,13 +5,14 @@
  * and the toolkit's sessions take it up from there (bin/report).
  *
  *   bin/report open --tool <tool> --where <file:line or row> --repro "<command>" --expected "…" --actual "…" [--fix "…"]
- *                                                 the reporter's label and folder become <project>; the same tool, file
+ *                                                 run in the project; its label and folder become <project> in the repro,
+ *                                                 expected, actual and fix; the same tool, file
  *                                                 (its line aside) and wrong result is the same report; [--same <id>] joins
  *                                                 one worded otherwise, and the open ones on that tool and file are listed
  *   bin/report claim <id> | release <id>          the session working on it (CLAUDE_CODE_SESSION_ID); only it releases
  *   bin/report triage <id> fact|mechanic|ruling|gap [--note "…"]   a ruling goes back to its reporters' projects
  *   bin/report confirm <id>                       in a reporting project, once settled, after its repro was rerun against the fix
- *   bin/report close <id> --why "…"               a duplicate or a report that was wrong
+ *   bin/report close <id> --why "…" [--same <id>]  a report that was wrong, or a duplicate of another (--same)
  *   bin/report list [--open | --settled-for <label>]
  *
  * The store is one append-only file of events, reports.jsonl in the state
@@ -64,16 +65,32 @@ const append = (ev) => {
 
 const norm = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 // the file a place names, its line left out: a line moves with every edit above it
-export const fileOf = (where) => norm(where).replace(/:\d+(?:[-:]\d+)*$/, '');
+export const fileOf = (where) => norm(where).replace(/(?::\d+(?:[-:]\d+)*|#l\d+(?:-l?\d+)?|,? line \d+(?:-\d+)?)$/, '');
 // the key a repeat is known by: the tool, the file and what is wrong, never the line or who found it
 export const idOf = ({ tool, where, expected, actual }) => createHash('sha256').update([norm(tool), fileOf(where), norm(expected), norm(actual)].join('\u0000')).digest('hex').slice(0, 8);
-// what a reporter's label and folder become before a report is stored: a fix's test copies the report, and the toolkit names no project (§D 6)
-export const unlabel = (text, label, dir) => {
+/* What a reporter's label and folder become in what a report says (repro, expected, actual, fix; never the tool or
+   the place, which the id is made of): `<project>`, since a fix's test copies the report and the toolkit names no
+   project (§D 6). The folder whole, by segment (`acme-old` is not `acme`), without case on macOS, whose disk ignores
+   it; the label inside names too (AcmeButton, acme_tokens.json), unless the match is a whole path segment the
+   toolkit's own tree has (a project called `web` leaves knowledge/web/ alone). */
+const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+let segments = null;
+const toolkitSegments = (toolkit) => {
+  if (!segments) segments = new Set(git(toolkit, ['ls-files']).split('\n').flatMap((f) => f.toLowerCase().split('/')).flatMap((x) => [x, x.replace(/\.[^.]*$/, '')]));
+  return segments;
+};
+export const unlabel = (text, label, dir, toolkit = TOOLKIT) => {
   let t = String(text ?? '');
-  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const home = process.env.HOME || '';
-  for (const d of [dir, dir && home && dir.startsWith(home + '/') ? '~' + dir.slice(home.length) : null].filter(Boolean)) t = t.replace(new RegExp(esc(d), 'g'), '<project>');
-  return label ? t.replace(new RegExp(`(?<![\\w-])${esc(label)}(?![\\w-])`, 'gi'), '<project>') : t;
+  const flags = process.platform === 'darwin' ? 'gi' : 'g';
+  for (const d of [dir, dir && home && dir.startsWith(home + '/') ? '~' + dir.slice(home.length) : null].filter(Boolean)) t = t.replace(new RegExp(`${esc(d)}(?=[/\\s'"\`]|$)`, flags), '<project>');
+  if (!label) return t;
+  const own = toolkitSegments(toolkit).has(label.toLowerCase());
+  return t.replace(new RegExp(`(?<![a-z0-9])${esc(label)}`, 'gi'), (m, at, whole) => {
+    const before = whole[at - 1], after = whole[at + m.length];
+    const segment = (before === '/' || after === '/') && (before === undefined || /[/\s'"`]/.test(before)) && (after === undefined || /[/\s'"`]/.test(after));
+    return own && segment ? m : '<project>';
+  });
 };
 
 const clean = (s) => String(s || '').trim().replace(/^~\/Projects\/toolkit\/|^\.\//, '');
@@ -102,13 +119,14 @@ const TEST = /(^|\/)(tests?|__tests__)\/|(^|\/)test-[^/]+$|\.(test|spec)\.[^/]+$
 const ID = /^[0-9a-f]{8}$/;
 export function readMain(toolkit = TOOLKIT, ref = 'origin/main') {
   if (!git(toolkit, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])) return { commits: [], strays: [], unread: `${ref} not found in ${toolkit}` };
-  const out = git(toolkit, ['log', ref, '-E', '--grep=^Report:', '--format=%x00%H%x01%ct%x01%(trailers:key=Report,valueonly,separator=%x02)%x01%B%x01', '--name-only']);
+  const out = git(toolkit, ['log', ref, '-E', '--grep=^Report:', '--format=%x00%H%x01%ct %at%x01%(trailers:key=Report,valueonly,separator=%x02)%x01%B%x01', '--name-only']);
   const commits = [], strays = [];
   for (const c of out.split('\u0000').filter((x) => x.trim())) {
     const [sha, ct, trailers, body, files] = c.split('\u0001');
     const ids = [...new Set((trailers || '').split(/[\u0002,\s]+/).filter((x) => ID.test(x)))];
     if (!ids.length) { if (/^Report:/m.test(body || '')) strays.push(sha.slice(0, 10)); continue; }
-    commits.push({ sha: sha.slice(0, 10), at: Number(ct) * 1000, ids, tests: (files || '').split('\n').some((f) => TEST.test(f.trim())) });
+    // the later of the commit and author dates: a rebase moves the first, a cherry-pick keeps the second
+    commits.push({ sha: sha.slice(0, 10), at: Math.max(...ct.split(' ').map(Number)) * 1000, ids, tests: (files || '').split('\n').some((f) => TEST.test(f.trim())) });
   }
   return { commits, strays, unread: null };
 }
@@ -122,7 +140,7 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
   for (const e of evs) {
     if (e.kind === 'open') {
       let r = all.get(e.id);
-      if (!r) all.set(e.id, r = { id: e.id, tool: e.tool, where: e.where, repro: e.repro, expected: e.expected, actual: e.actual, fix: e.fix, opened: e.at, head: e.head, reporters: [], confirmed: [], claim: null, triage: null, settledBy: null, closed: null, reopened: 0, session: route(e) });
+      if (!r) all.set(e.id, r = { id: e.id, tool: e.tool, where: e.where, repro: e.repro, expected: e.expected, actual: e.actual, fix: e.fix, opened: e.at, head: e.head, reporters: [], confirmed: [], claim: null, triage: null, settledBy: null, closed: null, dupOf: null, reopened: 0, session: route(e) });
       if (e.project && !r.reporters.includes(e.project)) r.reporters.push(e.project);
       continue;
     }
@@ -132,12 +150,12 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
     else if (e.kind === 'release') r.claim = null;
     else if (e.kind === 'triage') r.triage = { class: e.class, note: e.note || '' };
     else if (e.kind === 'confirm' && !r.confirmed.includes(e.project)) r.confirmed.push(e.project);
-    else if (e.kind === 'close') r.closed = e.why || 'closed';
+    else if (e.kind === 'close') { r.closed = e.why || 'closed'; r.dupOf = e.same || null; }
     // the same gap seen again after its fix: what closed or settled it before no longer does
-    else if (e.kind === 'reopen') { r.reopened = e.at; r.closed = null; r.confirmed = []; }
+    else if (e.kind === 'reopen') { r.reopened = e.at; r.opened = e.at; r.closed = null; r.dupOf = null; r.confirmed = []; r.triage = null; r.claim = null; }
   }
   // newest first from git log: the first test-touching commit after the last reopen settles
-  for (const c of commits) if (c.tests) for (const id of c.ids) { const r = all.get(id); if (r && !r.settledBy && !(c.at < r.reopened)) r.settledBy = c.sha; }
+  for (const c of commits) if (c.tests) for (const id of c.ids) { const r = all.get(id); if (r && !r.settledBy && !(c.at < r.reopened - 1000)) r.settledBy = c.sha; }
   for (const r of all.values()) {
     r.status = r.closed ? 'closed' : r.settledBy ? 'settled' : r.triage?.class === 'ruling' ? 'routed' : 'open';
     r.done = r.status === 'closed' || (r.status !== 'open' && r.reporters.every((p) => r.confirmed.includes(p)));
@@ -154,16 +172,20 @@ const need = (all, id) => { const r = all.get(id); if (!r) throw new Error(`no r
 /* A report: refused without what shows it; a reporter's label and folder are taken out first. The same tool, file
    and wrong result is the same report (another reporter, or a reopen once settled or closed); `same` joins one by id
    that is worded otherwise; open reports on the same tool and file are returned as `near`, for the reporter to join. */
+const SCRUBBED = ['repro', 'expected', 'actual', 'fix'];
 export function open(raw, { project, head, dir, at = Date.now(), same, toolkit = TOOLKIT } = {}) {
   for (const k of ['tool', 'where', 'repro', 'expected', 'actual']) if (!String(raw[k] || '').trim()) throw new Error(`--${k} is required: a report says what to run, what it should give and what it gives`);
-  const f = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v === undefined ? v : unlabel(v, project, dir)]));
+  const f = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v === undefined || !SCRUBBED.includes(k) ? v : unlabel(v, project, dir, toolkit)]));
   const all = fold(events(), settling(toolkit), { now: at });
   if (same) need(all, same);
-  const id = same || idOf(f);
+  let id = same || idOf(f);
+  // a report closed as a duplicate is its target: a repeat joins that one
+  for (let hops = 0; all.get(id)?.dupOf && hops < 10; hops++) id = all.get(id).dupOf;
   const was = all.get(id);
   const added = !was || !was.reporters.includes(project);
   if (added) append({ at, kind: 'open', id, tool: was ? was.tool : f.tool, where: was ? was.where : f.where, repro: f.repro, expected: f.expected, actual: f.actual, ...(f.fix ? { fix: f.fix } : {}), project, head });
-  const reopened = !!was && (was.status === 'settled' || was.status === 'closed');
+  // seen again after its fix, after a close as wrong, or after its ruling was confirmed: open again
+  const reopened = !!was && (was.status === 'settled' || was.status === 'closed' || (was.status === 'routed' && was.done));
   if (reopened) append({ at, kind: 'reopen', id, project });
   const near = was ? [] : ranked(all).filter((r) => norm(r.tool) === norm(f.tool) && fileOf(r.where) === fileOf(f.where));
   return { id, repeat: !!was, added, reopened, near, session: route(was || f) };
@@ -178,12 +200,19 @@ export const release = (id, session, at) => {
 export const triage = (id, cls, note) => { if (!CLASSES.includes(cls)) throw new Error(`triage takes one of ${CLASSES.join('|')}`); return act('triage', () => ({ class: cls, ...(note ? { note } : {}) }))(id); };
 // a project confirms only what it reported, once the toolkit settled it or ruled it back to the project
 export const confirm = (id, project, toolkit = TOOLKIT) => {
-  const r = need(fold(events(), settling(toolkit)), id);
+  const main = readMain(toolkit);
+  const r = need(fold(events(), main.commits), id);
   if (!r.reporters.includes(project)) throw new Error(`${id} was not reported by ${project}: only a reporter confirms it`);
+  if (r.status === 'open' && main.unread) throw new Error(`${id} cannot be confirmed here: the toolkit's main is unreadable (${main.unread})`);
   if (r.status !== 'settled' && r.status !== 'routed') throw new Error(`${id} is ${r.status}: confirm once a commit with its Report: trailer and a test is on origin/main (or it was ruled back to the project)`);
   return act('confirm', () => ({ project }))(id);
 };
-export const close = (id, why) => { if (!String(why || '').trim()) throw new Error('close takes --why'); return act('close', () => ({ why }))(id); };
+// a duplicate is closed with the report it repeats (same), so a later repeat joins that one
+export const close = (id, why, same) => {
+  if (!String(why || '').trim()) throw new Error('close takes --why');
+  if (same) { const all = fold(events()); need(all, same); if (same === id) throw new Error('a report is not its own duplicate'); }
+  return act('close', () => ({ why, ...(same ? { same } : {}) }))(id);
+};
 
 // the toolkit's to fix: open, most reporters first, then the oldest
 export const ranked = (all) => [...all.values()].filter((r) => r.status === 'open').sort((a, b) => b.reporters.length - a.reporters.length || a.opened - b.opened);
@@ -194,7 +223,7 @@ const age = (ms) => (ms >= DAY ? `${Math.floor(ms / DAY)}d` : `${Math.max(0, Mat
 export const lines = (list, now = Date.now()) => list.map((r) => `${r.id} · ${r.tool} · ${r.where} · ${r.reporters.length} reporter${r.reporters.length === 1 ? '' : 's'} · ${age(now - r.opened)}${r.stale ? ' (stale: open past 14 days)' : ''}${r.claimedBy ? ` · claimed by ${r.claimedBy.slice(0, 8)}` : ''}`);
 // a project reads its own report with its label put back
 const withLabel = (text, label) => (label ? text.replace(/<project>/g, label) : text);
-const projectLine = (r, label) => withLabel(`${r.id} · ${r.tool} · ${r.where} · ${r.status === 'settled' ? `settled by ${r.settledBy}: rerun \`${r.repro}\`, then bin/report confirm ${r.id}` : `a ruling for this project${r.triage.note ? ` (${r.triage.note})` : ''}: record it in the context document, then bin/report confirm ${r.id}`}`, label);
+const projectLine = (r, label) => withLabel(`${r.id} · ${r.tool} · ${r.where} · ${r.status === 'settled' ? `settled by ${r.settledBy}: rerun \`${r.repro}\`, then bin/report confirm ${r.id}` : `a ruling for this project${r.triage.note ? ` (${r.triage.note})` : ''}, shown by \`${r.repro}\`: record it in the context document, then bin/report confirm ${r.id}`}`, label);
 
 export function counts(all, commits = [], now = Date.now(), main = {}) {
   const open = ranked(all);
@@ -252,6 +281,8 @@ export function flags(args) {
   const o = { _: [] };
   for (let i = 0; i < args.length; i++) {
     if (!args[i].startsWith('--')) { o._.push(args[i]); continue; }
+    const eq = args[i].indexOf('=');
+    if (eq > 2) { o[args[i].slice(2, eq)] = args[i].slice(eq + 1); continue; }
     const k = args[i].slice(2);
     if (SWITCHES.has(k)) { o[k] = true; continue; }
     if (args[i + 1] === undefined || args[i + 1].startsWith('--')) throw new Error(`--${k} takes a value`);
@@ -266,6 +297,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   try {
     const o = flags(rest), id = o._[0];
     if (cmd === 'open') {
+      if (isToolkit(process.cwd(), TOOLKIT)) throw new Error('open is run from the project that found the gap, never from the toolkit: the toolkit fixes what it finds itself');
       const dir = rootOf(process.cwd());
       const r = open({ tool: o.tool, where: o.where, repro: o.repro, expected: o.expected, actual: o.actual, fix: o.fix }, { project: labelOf(process.cwd()), dir, head: git(TOOLKIT, ['rev-parse', '--short', 'HEAD']), same: o.same });
       console.log(`${r.id} ${r.reopened ? 'reopened: settled or closed before, seen again' : !r.repeat ? 'opened' : r.added ? 'already open: this project added as a reporter' : 'already reported by this project'}, routed to ${r.session}`);
@@ -276,7 +308,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
       console.log(`${id} ${cmd === 'claim' ? 'claimed' : 'released'}`);
     } else if (cmd === 'triage') { triage(id, o._[1], typeof o.note === 'string' ? o.note : ''); console.log(`${id} triaged ${o._[1]}${o._[1] === 'ruling' ? ': routed back to its reporters' : ''}`); }
     else if (cmd === 'confirm') { const label = labelOf(process.cwd()); confirm(id, label); console.log(`${id} confirmed by ${label}`); }
-    else if (cmd === 'close') { close(id, o.why); console.log(`${id} closed`); }
+    else if (cmd === 'close') { close(id, o.why, o.same); console.log(`${id} closed${o.same ? `: a repeat joins ${o.same}` : ''}`); }
     else if (cmd === 'list') {
       const main = readMain();
       if (main.unread) console.error(`settling not read: ${main.unread}`);

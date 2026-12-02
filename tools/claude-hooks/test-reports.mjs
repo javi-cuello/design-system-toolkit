@@ -106,6 +106,8 @@ test('confirm closes a settled report for the project that runs it', () => {
   fresh();
   const tk = repo('kit'), p = repo('proj');
   const early = R.open({ tool: 't', where: 'b', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
+  assert.throws(() => R.confirm(early, 'proj', tk), /main is unreadable/, 'an unreadable main is said as such');
+  commit(tk, 'x.txt', 'main');
   assert.throws(() => R.confirm(early, 'proj', tk), /is open/, 'an open report is not confirmed');
   const id = R.open({ tool: 't', where: 'a', repro: 'r', expected: 'e', actual: 'a' }, { project: 'proj', head: 'h', at: 0 }).id;
   commit(tk, 'tests/cases.md', `fix\n\nReport: ${id}`);
@@ -225,32 +227,68 @@ test('a gap seen again after its fix reopens it: older settles and closes no lon
   const id = R.open(f, { project: 'p', head: 'h', at: 1000, toolkit: tk }).id;
   commit(tk, 'tools/test-a.mjs', `fix\n\nReport: ${id}`);
   assert.equal(R.fold(R.events(), R.settling(tk)).get(id).status, 'settled');
-  const again = R.open(f, { project: 'p', head: 'h', toolkit: tk });
+  R.claim(id, 'sess-r'); R.triage(id, 'gap');
+  const later = Date.now() + 5000;
+  const again = R.open(f, { project: 'p', head: 'h', toolkit: tk, at: later });
   assert.equal(again.reopened, true);
-  assert.equal(R.fold(R.events(), R.settling(tk)).get(id).status, 'open');
+  const back = R.fold(R.events(), R.settling(tk), { now: later });
+  assert.equal(back.get(id).status, 'open');
+  assert.deepEqual([back.get(id).opened, back.get(id).claim, back.get(id).triage], [later, null, null], 'age, claim and triage start again');
+  // a fix landed in the same second as the reopen still counts: git keeps seconds
+  const r2 = R.open({ ...f, where: 'c.mjs' }, { project: 'p', head: 'h', toolkit: tk, at: 1000 }).id;
+  commit(tk, 'tools/test-c.mjs', `fix\n\nReport: ${r2}`);
+  R.open({ ...f, where: 'c.mjs' }, { project: 'p', head: 'h', toolkit: tk, at: R.settling(tk)[0].at + 900 });
+  assert.equal(R.fold(R.events(), R.settling(tk)).get(r2).status, 'settled');
+  // closed as wrong: a repeat opens it again
   const closed = R.open({ ...f, where: 'b.mjs' }, { project: 'p', head: 'h', toolkit: tk }).id;
   R.close(closed, 'wrong');
   R.open({ ...f, where: 'b.mjs' }, { project: 'p', head: 'h', toolkit: tk });
   assert.equal(R.fold(R.events()).get(closed).status, 'open');
+  // closed as a duplicate: a repeat joins the one it repeats, and the duplicate stays closed
+  const target = R.open({ ...f, where: 'd.mjs' }, { project: 'p', head: 'h', toolkit: tk }).id;
+  const dup = R.open({ ...f, where: 'e.mjs' }, { project: 'p', head: 'h', toolkit: tk }).id;
+  assert.throws(() => R.close(dup, 'same', 'ffffffff'), /no report/);
+  R.close(dup, 'same gap', target);
+  const rep2 = R.open({ ...f, where: 'e.mjs' }, { project: 'q', head: 'h', toolkit: tk });
+  assert.equal(rep2.id, target);
+  const all = R.fold(R.events());
+  assert.equal(all.get(dup).status, 'closed');
+  assert.deepEqual(all.get(target).reporters, ['p', 'q']);
+  // a confirmed ruling raised again is open again
+  const ruled = R.open({ ...f, where: 'g.mjs' }, { project: 'p', head: 'h', toolkit: tk }).id;
+  R.triage(ruled, 'ruling'); R.confirm(ruled, 'p', tk);
+  assert.equal(R.open({ ...f, where: 'g.mjs' }, { project: 'p', head: 'h', toolkit: tk }).reopened, true);
+  assert.equal(R.fold(R.events()).get(ruled).status, 'open');
 });
 
-test('a reporter\'s label and folder never reach the store', () => {
+test('a reporter\'s label and folder never reach what a report says; its tool and place stay as given', () => {
   fresh();
   const p = repo('acme-site');
-  const r = cli(p, 'open', '--tool', 'parity', '--where', `${p}/src/x.css:4`, '--repro', 'node eval.mjs --project acme-site', '--expected', 'acme-site draws 4px', '--actual', '5px');
+  const r = cli(p, 'open', '--tool', 'parity', '--where', 'tools/parity/x.mjs:4', '--repro', `cd ${p} && node eval.mjs --project acme-site`, '--expected', 'acme-site draws 4px', '--actual', '5px');
   assert.equal(r.status, 0, r.stderr);
   const text = fs.readFileSync(R.storePath(), 'utf8');
   assert.doesNotMatch(text.replace(/"project":"acme-site"/, ''), /acme-site/);
-  assert.match(text, /--project <project>/);
+  assert.match(text, /cd <project> && node eval\.mjs --project <project>/);
   const id = r.stdout.slice(0, 8);
   R.triage(id, 'ruling');
   assert.match(R.startLines(p, repo('kit')).join('\n'), /acme-site/, 'shown back to the project with its own label');
+  const TK = path.resolve(HERE, '../..');
+  const u = (t, label = 'acme', dir = '/home-dir/projects/acme') => R.unlabel(t, label, dir, TK);
+  assert.equal(u('AcmeButton reads acme_tokens.json'), '<project>Button reads <project>_tokens.json');
+  assert.equal(R.unlabel('cd /home-dir/projects/acme-old/y', 'zeta', '/home-dir/projects/acme', TK), 'cd /home-dir/projects/acme-old/y', 'another folder that starts the same stays');
+  if (process.platform === 'darwin') assert.equal(u('cd /HOME-DIR/Projects/ACME/src', 'zeta'), 'cd <project>/src', 'a folder in other case is the same folder on macOS');
+  assert.equal(u('read knowledge/web/forms.md for web', 'web', '/p/web'), 'read knowledge/web/forms.md for <project>', 'a segment of the toolkit\'s own tree stays');
+  assert.equal(u('the toolkit runs tools/parity', 'acme'), 'the toolkit runs tools/parity');
+  assert.equal(R.open({ tool: 'acme', where: 'acme/x.mjs', repro: 'acme', expected: 'e', actual: 'a' }, { project: 'acme', head: 'h' }).id, R.idOf({ tool: 'acme', where: 'acme/x.mjs', expected: 'e', actual: 'a' }), 'the id is the same whoever reports it');
+  const own = cli(TK, 'open', '--tool', 't', '--where', 'w', '--repro', 'r', '--expected', 'e', '--actual', 'a');
+  assert.notEqual(own.status, 0); assert.match(own.stderr, /never from the toolkit/);
 });
 
 test('a flag with no value is refused', () => {
   assert.throws(() => R.flags(['--tool', '--where', 'x']), /--tool takes a value/);
   assert.throws(() => R.flags(['--note']), /--note takes a value/);
   assert.deepEqual(R.flags(['--open']), { _: [], open: true });
+  assert.deepEqual(R.flags(['--tool=parity', 'x']), { _: ['x'], tool: 'parity' });
   assert.notEqual(cli(repo('p'), 'open', '--tool').status, 0);
 });
 
@@ -275,4 +313,8 @@ test('a torn last line is skipped, and the next event starts a line of its own',
   fs.writeFileSync(R.storePath(), '{"at":1,"kind":"open","id":"torn');
   const id = R.open({ tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h' }).id;
   assert.deepEqual([...R.fold(R.events()).keys()], [id]);
+});
+
+test('a place names its file whatever form its line takes', () => {
+  for (const w of ['a/b.mjs:12', 'a/b.mjs:12-14', 'a/b.mjs#L12', 'a/b.mjs#L12-L20', 'a/b.mjs line 12', 'a/b.mjs, line 12']) assert.equal(R.fileOf(w), 'a/b.mjs', w);
 });

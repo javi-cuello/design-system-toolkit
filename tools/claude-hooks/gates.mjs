@@ -1124,5 +1124,5 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
   // a report this session claimed and neither settled nor released (reports.mjs, §D 8): once a turn
   // loaded here, inside a try: a broken reports.mjs costs this note, never the gates (require of an ES module, Node 22.12+)
   if (stopHookActive) return null;
-  try { return createRequire(import.meta.url)('./reports.mjs').claimNote(session, HERE); } catch { return null; }
+  try { return createRequire(import.meta.url)('./reports.mjs').claimNote(session, HERE); } catch (e) { process.stderr.write(`toolkit gates: the claim check (reports.mjs) did not run: ${String(e?.message ?? e).split('\n')[0]}\n`); return null; }
 }
