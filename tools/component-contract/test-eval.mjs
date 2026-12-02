@@ -1772,9 +1772,13 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     sg('s/t.content', { library: '{title}', drawn: 'Title' }) === 'stored-slot-link' && sg('u.content', { library: '{title}', drawn: 'Title' }) === null && sg('s/t.content', { library: 'Title', drawn: 'Other' }) === null
     && sg('s/t.content', { library: '{title}', drawn: 'Other words' }) === null);
   const dash = storedGap(spec([{ name: 'Bg', type: 'RECTANGLE', dashed: [1, 2], fills: ['c'] }, { name: 'Edge', type: 'RECTANGLE', dashed: [1, 2], strokes: ['c'] }]), { anatomy: {} });
-  ok('stored-unstroked-dash: a dash on a layer with no stroke, drawn without it, is the library\'s; on a stroked layer, ours',
+  ok('stored-unstroked-dash, -weight: a dash or a stroke weight (bound or not) on a layer with no stroke, drawn without it, is the library\'s; on a stroked layer, or drawn with another, ours',
     dash('State=A/Bg.dashed', { library: [1, 2], drawn: null }) === 'stored-unstroked-dash' && dash('State=A/Edge.dashed', { library: [1, 2], drawn: null }) === null
-    && dash('State=A/Bg.dashed', { library: [1, 2], drawn: [2, 2] }) === null);
+    && dash('State=A/Bg.dashed', { library: [1, 2], drawn: [2, 2] }) === null
+    && dash('State=A/Bg.bindings.strokeWeight', { library: ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1'], drawn: null }) === 'stored-unstroked-weight'
+    && dash('State=A/Bg.strokeWeight', { library: [1, 1, 1, 1], drawn: null }) === 'stored-unstroked-weight'
+    && dash('State=A/Edge.bindings.strokeWeight', { library: ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1'], drawn: null }) === null
+    && dash('State=A/Bg.bindings.strokeWeight', { library: ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1'], drawn: ['Stroke/2', null, null, null] }) === null);
   const bar = (kids) => storedGap(spec([{ name: 'Trail', type: 'FRAME', w: 48, h: 48, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], align: 'SPACE_BETWEEN/CENTER', sizing: 'FIXED/FIXED', children: kids }]), { anatomy: {} });
   const av = { name: 'Avatar', type: 'INSTANCE', w: 32, h: 32, x: 8 };
   ok('stored-lone-centred: a lone child of a frame spacing between, stored centred, drawn at the start, is the library\'s; with a sibling, or drawn elsewhere, ours',
