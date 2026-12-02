@@ -173,6 +173,20 @@ try {
     JSON.stringify(got) === '{"inside":[28,28,4,4],"sides":[22,24,2,4],"padded":[32,32,7,7],"excluded":[20,20,0,0],"centre":[20,20,0,0],"hidden":[20,20,0,0]}', JSON.stringify(got));
 }
 
+// …its flow placed again when its padding, spacing, alignment or size change; a place written on a layer in its flow
+// changes nothing, as Figma keeps it
+{
+  const { figma } = fakeFigma();
+  const f = figma.createFrame(); f.layoutMode = 'HORIZONTAL'; f.resize(100, 40);
+  const a = figma.createRectangle(), b = figma.createRectangle(); f.appendChild(a); f.appendChild(b); a.resize(20, 20); b.resize(20, 20);
+  f.paddingLeft = 10; f.itemSpacing = 5; const padded = [a.x, b.x];
+  f.primaryAxisAlignItems = 'MAX'; f.counterAxisAlignItems = 'CENTER'; const aligned = [a.x, b.x, a.y];
+  f.resize(200, 60); const grown = [a.x, b.x, a.y];
+  b.x = 3; b.y = 3; const kept = [b.x, b.y];
+  ok('the stand-in places its flow again on a change of padding, spacing, alignment or size, and keeps a flow layer\'s place against a write',
+    JSON.stringify([padded, aligned, grown, kept]) === '[[10,35],[55,80,10],[155,180,20],[180,20]]', JSON.stringify([padded, aligned, grown, kept]));
+}
+
 // a radius the drawing asks for before it writes reaches the shape; each child's place among its siblings is kept
 {
   const draw = (order) => runOffline(`const c = figma.createComponent(); c.name = 'C'; const r = figma.createRectangle(); r.name = 'R'; const t = figma.createText(); t.name = 'T';

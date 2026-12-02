@@ -152,6 +152,9 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const drawn = { ...lib, strokes: ['#9647FF'] };
   ok('a set\'s stroke drawn in another paint, at the library\'s sides and room, is no row', geometry(one(lib), one(drawn)).length === 0, geometry(one(lib), one(drawn)));
   ok('…out of its layout where the library\'s takes room, it is one', geometry(one(lib), one({ ...drawn, strokesInLayout: false })).some((r) => r.at === 'R.set'));
+  const bound = { ...lib, bindings: { strokeWeight: ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1'] } };
+  ok('…its weight bound as the library\'s is no row; drawn unbound where the library binds it, a row',
+    geometry(one(bound), one({ ...bound, strokes: ['#9647FF'] })).length === 0 && geometry(one(bound), one(drawn)).some((r) => r.at === 'R.set'), geometry(one(bound), one(drawn)));
   ok('…and an older walk\'s set, recording no stroke, holds only its size and layout, whatever the drawing\'s stroke', geometry(one(lay), one(drawn)).length === 0
     && geometry(one({ ...lay, strokesInLayout: false }), one({ ...drawn, strokesInLayout: false })).length === 0, geometry(one(lay), one(drawn))); }
 // an instance's layers are recorded only where something inside it is overridden: one side recorded them (a fill style

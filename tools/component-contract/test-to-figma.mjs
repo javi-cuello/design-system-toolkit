@@ -298,6 +298,20 @@ ok('the plugin code carries each variant\'s cell', /"cell":\[1,2\]/.test(pluginC
     const out = await drawn(none);
     ok('…and a set whose variants sit on its padding draws its stroke out of its layout: 504 x 72, variants at 24',
       out.set.width === 504 && out.set.height === 72 && out.set.strokesIncludedInLayout === false && out.kids[0].x === 24, JSON.stringify([out.set.width, out.kids.map((k) => k.x)]));
+    // (a set fixed on one side reads its room from the side that hugs, a filling variant given the rest; a hidden variant
+    // says nothing of it)
+    const fixedHug = arrangementOf(radio(1, { w: 600, sizing: 'FIXED/HUG' }), vn);
+    const hidden = arrangementOf(radio(0, {}, [{ name: 'A=H', w: 24, h: 24, visible: false, place: { x: 900, y: 0 } }]), vn);
+    ok('a set fixed across and hugging down reads its room from its hugging sides; a hidden variant is left out of it',
+      isDeepStrictEqual(fixedHug.set.stroke, { sides: [1, 1, 1, 1], inLayout: true }) && !('stroke' in hidden.set) && !('strokeUnread' in hidden.set), [fixedHug.set, hidden.set]);
+    // (a recorded weight bound to a variable is drawn bound to it, through the same import as every binding)
+    const boundSet = arrangementOf(radio(1, { strokes: ['#9747FF'], strokeSides: [1, 1, 1, 1], strokeAlign: 'INSIDE', strokesInLayout: true, bindings: { strokeWeight: ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1'] } }), vn);
+    const keysFor = { vars: { 'Stroke/1': 'k-stroke-1' }, values: { 'Stroke/1': 1 } };
+    const bfake = fakeFigma({ names: { 'k-stroke-1': 'Stroke/1' } }), br = await runOffline(pluginCode(ten, keysFor, { arrangement: boundSet }), bfake);
+    const bshape = br.shape && Object.entries(br.shape).find(([k]) => !k.includes('/'))[1];
+    ok('a set\'s stroke weight the library binds is drawn bound to that variable, on every side; the variable asked for as every binding\'s is',
+      isDeepStrictEqual(boundSet.set.stroke.bound, ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1']) && needs(plan(ten, {}), () => true, null, boundSet.set).vars.includes('Stroke/1')
+      && !!bshape && ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].every((f) => bshape.bound && /Stroke\/1$/.test(bshape.bound[f])), JSON.stringify(br.error || bshape && bshape.bound));
     // (what the places cannot say is said, never guessed: room a clamp may hold, unequal sides, no plausible stroke)
     const unread = (stored) => setStroke(stored.set, stored.variants.filter((v) => v.place && !v.absolute));
     const clamp = radio(2, { minWidth: 520, align: 'CENTER/CENTER' });

@@ -88,7 +88,7 @@ const startOf = (type) => ({
 });
 /* The properties a write to one sets too, as Figma's shorthands do. */
 const BOUNDS = new Set(['minWidth', 'maxWidth', 'minHeight', 'maxHeight']);
-const STROKE_ROOM = new Set(['strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'strokesIncludedInLayout']);
+const RELAYS = new Set(['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'strokesIncludedInLayout']);
 const ALSO = { strokeWeight: ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'], cornerRadius: ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'] };
 /* The node methods the stand-in does not act out that a drawing may call: each call kept in the shape (`calls`), with its
    arguments, and nothing done. Any other method the stand-in lacks throws, so a new call is met, never passed by. */
@@ -248,6 +248,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     // (`drawn`: a write the drawing made, held to what the typings let it write; else the stand-in's own, a method's)
     const write = (k, v, drawn = false) => {
       if (!sets.props.has(k)) throw new TypeError(`Cannot add property ${k}, object is not extensible (${type} ${vals.name})`);
+      // (a place written on a layer its parent's auto layout places is Figma's to keep: the write changes nothing)
+      if ((k === 'x' || k === 'y') && drawn && vals.parent && /^(HORIZONTAL|VERTICAL)$/.test(vals.parent.layoutMode || '') && vals.layoutPositioning !== 'ABSOLUTE') return;
       if (drawn && sets.readonly.has(k)) throw new TypeError(`Cannot assign to read only property '${k}' of object (${type} ${vals.name})`);
       refuse(k, v);
       vals[k] = v;
@@ -270,8 +272,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       // (set to hug, it takes what its flow holds; a layer back in its parent's flow, its parent does)
       if (flows() && (v === 'HUG' || v === 'AUTO') && /^(layoutSizing(Horizontal|Vertical)|(primary|counter)AxisSizingMode)$/.test(k)) rehug(proxy);
       if (k === 'layoutPositioning' && v === 'AUTO') rehug(vals.parent);
-      // (its stroke changed: the room it takes, rehug's roomOf)
-      if (flows() && STROKE_ROOM.has(k)) rehug(proxy);
+      // (its stroke, padding, spacing or alignment changed: its size where it hugs, and its flow's places)
+      if (flows() && RELAYS.has(k)) rehug(proxy);
     };
     // (a resize fixes the axis whose size it changes, as Figma's does: an auto layout's mode on that axis turns fixed
     // (figma-facts.json resize-pins-fixed-sizing; the live leg reads a hugging width kept where only the height was
@@ -288,6 +290,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
         if ((flows() || type === 'TEXT') && vals[side] === 'HUG') fix(side, 'FIXED');
       }
       if ((dw || dh) && vals.layoutPositioning !== 'ABSOLUTE') rehug(vals.parent);
+      // (and its own flow placed again in the size it now has)
+      if (dw || dh) rehug(proxy);
     };
     const impl = {
       appendChild(c) { if (vals.removed) throw new Error(`in appendChild: the node ${vals.id} was removed`); const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.push(c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
@@ -506,7 +510,7 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
     let c;
     const found = new Map(), swapKeys = new Map(), groups = new Map();
     try { c = of(derive.derive(specOf(folder), knownNames, { ...optionsOf(folder), found, swapKeys, groups }), folder); } catch (e) { out[folder] = { error: `no contract derived: ${e.message.split('\n')[0]}` }; continue; }
-    const p = T.plan(c, { axisOrder: settings.axisOrder }), want = T.needs(p, isVar, mains);
+    const p = T.plan(c, { axisOrder: settings.axisOrder }), arrangement = T.arrangementOf(specOf(folder), p.variants.map((v) => v.name)), want = T.needs(p, isVar, mains, arrangement && arrangement.set);
     const inStore = T.storeKeys(want, tokenFile, dir, settings.iconContainer);
     const m = inStore.missing;
     const made = (kind, n) => `${kind}:${n}`;
@@ -530,7 +534,6 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
     for (const [n, k] of [...Object.entries(keys.icons), ...Object.entries(keys.sets)]) wk[k] ||= { name: n };
     if (keys.iconContainer) wk[keys.iconContainer] ||= { name: m.container, variants: {} };
     const whole = Object.fromEntries([...found].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), ids]));
-    const arrangement = T.arrangementOf(specOf(folder), p.variants.map((v) => v.name));
     const code = T.pluginCode(c, keys, { axisOrder: settings.axisOrder, sizeAxis: settings.sizeAxis, imageVariant: settings.imageVariant, mains, whole, arrangement });
     out[folder] = await runOffline(code, fakeFigma({ known: wk, names, families: familiesOf(c, tokenFile) }));
   }

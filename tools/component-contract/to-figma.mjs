@@ -1043,6 +1043,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // here hung for a minute at a time)
   const els = P.variants.flatMap((v) => Object.values(v.anatomy));
   const names = new Set();
+  // (and the variables the library's set binds its stroke's weight to, setStroke's `bound`)
+  for (const t of ((P.setSize || {}).stroke || {}).bound || []) if (typeof t === 'string') names.add(t);
   for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && (t.includes('/') || (K.vars && t in K.vars))) names.add(t);
   // in the library's own file, each variable its own component binds, by name: the one to draw with, over the snapshot's
   // key, which can name another variable of that name (two collections of one name, from two copies of a library)
@@ -2341,7 +2343,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   if (!single) {
     const S = P.setSize || {}, st = S.stroke || {}, auto = set.layoutMode !== 'NONE';
     set.fills = []; set.strokes = [{ type: 'SOLID', color: { r: 0.59, g: 0.28, b: 1 } }];
-    if (st.sides) { set.strokeWeight = Math.max(...st.sides); for (const [i, f] of ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].entries()) set[f] = st.sides[i]; }
+    // (each side's weight bound to the variable the library's binds it to, through the same import as every binding, else its number)
+    if (st.sides) { set.strokeWeight = Math.max(...st.sides); for (const [i, f] of ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].entries()) await num(set, f, (st.bound || [])[i] || st.sides[i]); }
     if (st.align) set.strokeAlign = st.align;
     if (auto) set.strokesIncludedInLayout = !!st.inLayout;
     if (S.strokeUnread) missing.add(S.strokeUnread);
@@ -2458,7 +2461,7 @@ export function arrangementOf(stored, names) {
   vs.forEach((v, i) => { if (v.place) { at.set(axes(v.name), v.place); nth.set(axes(v.name), i); } });
   const places = {}, order = {};
   for (const n of names) { const pl = at.get(axes(n)); if (!pl) return null; places[n] = pl; order[n] = nth.get(axes(n)); }
-  const stroke = setStroke(stored.set, vs.filter((v) => v.place && !v.absolute));
+  const stroke = setStroke(stored.set, vs.filter((v) => v.place && !v.absolute && v.visible !== false));
   return { set: Object.keys(stroke).length ? { ...stored.set, ...stroke } : stored.set, places, order };
 }
 
@@ -2469,13 +2472,15 @@ export function arrangementOf(stored, names) {
    between its padding and its variants (figma-fact:stroke-room-own-inside-only). Read so only where every hugging side
    keeps the same room, a weight a stroke plausibly has (above 0, at most 4, in half pixels), and the set records no
    minimum or maximum (a clamp makes room too); any other room is said, `strokeUnread`, never guessed. Variants placed
-   absolutely (`placed`, those in its flow) say nothing of it. { stroke: { sides, align, inLayout } } | { strokeUnread } | {} */
+   absolutely or hidden (`placed`, those in its flow) say nothing of it. A recorded weight's variables, `bound`, one a side.
+   { stroke: { sides, align, bound, inLayout } } | { strokeUnread } | {} */
 export function setStroke(set, placed) {
   if (!set) return {};
   const { drawsStroke, strokeEffect } = req('../snapshot/spec.cjs');
   if (['strokes', 'strokeSides', 'strokeAlign', 'strokesInLayout'].some((k) => k in set)) {
     const draws = drawsStroke(set);
-    return { stroke: { ...(draws && { sides: set.strokeSides, align: set.strokeAlign }), inLayout: strokeEffect(set, 'strokesInLayout') === true } };
+    const bound = draws && (set.bindings || {}).strokeWeight;
+    return { stroke: { ...(draws && { sides: set.strokeSides, align: set.strokeAlign }), ...(bound && { bound: [].concat(bound) }), inLayout: strokeEffect(set, 'strokesInLayout') === true } };
   }
   if ((set.layout !== 'HORIZONTAL' && set.layout !== 'VERTICAL') || !placed.length) return {};
   const [t, r, b, l] = set.pad || [0, 0, 0, 0], [h, v] = String(set.sizing || '').split('/');
@@ -2707,7 +2712,7 @@ export function textVarsOf(p, tokenFile) {
    instance's props: a value is a swap's component only for a prop its main types as a swap (instance); a text's words or
    a variant's value is no component, and looked up as one it was said unfound and keyed by any set of that last name
    (2026-12-02). An instance whose main the library does not hold keeps every word as a possible swap, drawn by name. */
-export function needs(p, isVar = varNamer(), mains = null) {
+export function needs(p, isVar = varNamer(), mains = null, set = null) {
   const els = p.variants.flatMap((v) => Object.values(v.anatomy));
   const low = (x) => String(x).toLowerCase();
   const swapsOf = (e) => {
@@ -2717,6 +2722,8 @@ export function needs(p, isVar = varNamer(), mains = null) {
   };
   const vars = new Set();
   for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, ...Object.values((e.layout && e.layout.padding) || {}), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
+  // (and the variables the library's set binds its stroke's weight to, as arrangementOf gives the set: setStroke's `bound`)
+  for (const t of ((set && set.stroke) || {}).bound || []) if (isVar(t)) vars.add(t);
   // (and each name a part binds from the collection it says, `collection\0name`: a name two collections hold)
   const held = [...new Set(els.flatMap((e) => Object.entries(e.collections || {}).filter(([n, c]) => typeof c === 'string' && vars.has(n)).map(([n, c]) => `${c}\0${n}`)))];
   return { held, styles: [...new Set(els.map((e) => e.typography).filter(Boolean))], icons: [...new Set(els.map((e) => e.asset).filter(Boolean))], vars: [...vars], components: [...new Set(els.filter((e) => e.kind === 'instance' && e.component).map((e) => e.component))], swaps: [...new Set(els.flatMap(swapsOf))], effects: [...new Set(els.map((e) => e.shadow).filter((x) => x && x !== CLEARED && !/\(/.test(x)))], fillStyles: [...new Set(els.map((e) => e.fillStyle).filter((x) => x && x !== CLEARED))] };
@@ -3608,7 +3615,11 @@ export const groupsByName = (groups) => Object.fromEntries([...groups].map(([whe
 export function drawingOf(c, where, { settings, into, folder = null, mains, tokenFile, index = {}, specsOf = undefined, deriveOptions = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components) }) {
   const { libKey, axisOrder, sizeAxis, imageVariant } = settings;
   const isVar = varNamer(Object.values(tokenFile.collections || {}).flatMap((col) => [...Object.keys(col.keys || {}), ...Object.values(col.values || {}).flatMap((m) => Object.keys(m || {}))]));
-  const p = plan(c, { axisOrder }), want = needs(p, isVar, mains);
+  const read = (f) => { try { return folder && JSON.parse(fs.readFileSync(path.join(where.paths.components, folder, f), 'utf8')); } catch { return null; } };
+  const p = plan(c, { axisOrder });
+  // a new drawing takes the library's arrangement of the set where its stored spec places every variant
+  const arrangement = arrangementOf(read('figma.json'), p.variants.map((v) => v.name));
+  const want = needs(p, isVar, mains, arrangement && arrangement.set);
   const pageName = drawingPage(p.name, !!libKey && into === libKey);
   const inStore = storeKeys(want, tokenFile, where.paths.components, settings.iconContainer, specsOf);
   const keys = { styles: inStore.styles, icons: {}, iconContainer: null };
@@ -3634,7 +3645,6 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   // a literal text's typography variables, each on the one field its scopes name, keyed from the collection the layer
   // took it from
   keys.textVars = textVarsOf(p, tokenFile);
-  const read = (f) => { try { return folder && JSON.parse(fs.readFileSync(path.join(where.paths.components, folder, f), 'utf8')); } catch { return null; } };
   // the instances the library's own spec keeps whole (a layer hidden in them), as derive found them reading it: where
   // the component has a spec, the drawing hides what the contract does not list there and nowhere else
   // (and, with them, the component each placed instance's swap puts in by key, as derive found it in the walk: keys.swapKeys)
@@ -3650,8 +3660,6 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
     // by the variant's name as the plan gives it (Breakpoint=md, State=Initial)
     return Object.fromEntries([...found].map(([when, ids]) => [Object.entries(JSON.parse(when)).map(([k, v]) => `${k}=${v}`).sort().join(', '), ids]));
   })();
-  // a new drawing takes the library's arrangement of the set where its stored spec places every variant
-  const arrangement = arrangementOf(read('figma.json'), p.variants.map((v) => v.name));
   return { p, want, isVar, pageName, keys, missing: inStore.missing, opts: { axisOrder, sizeAxis, imageVariant, mains, whole, arrangement } };
 }
 /* What a Figma reading was drawn from, as one hash: the plugin code a new drawing of `c` runs, less what the library
@@ -3756,7 +3764,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const tokenFile = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8'));
     // (each placed instance's props typed by the library's own components: only a swap's value is looked up as one)
     const mains = req('./derive.cjs').byComponentName((await import('./official.mjs')).contracts(where).map(({ contract }) => contract));
-    const wants = lookupWants(argv.map((f) => { const x = JSON.parse(fs.readFileSync(f, 'utf8')); return storeKeys(needs(plan(x.asFigma || x, { axisOrder }), isVar, mains), tokenFile, where.paths.components, container).missing; }));
+    // (and each set's own bound stroke weight, from the spec beside its contract: drawingOf's arrangement)
+    const wants = lookupWants(argv.map((f) => { const x = JSON.parse(fs.readFileSync(f, 'utf8')), q = plan(x.asFigma || x, { axisOrder }); let spec = null; try { spec = JSON.parse(fs.readFileSync(path.join(path.dirname(f), 'figma.json'), 'utf8')); } catch { /* no spec beside it */ } const arr = arrangementOf(spec, q.variants.map((v) => v.name)); return storeKeys(needs(q, isVar, mains, arr && arr.set), tokenFile, where.paths.components, container).missing; }));
     const t = Date.now();
     const found = await exec(lookupCode(wants), libKey, 180000).catch((e) => { console.error(`not looked up: the library file (${libKey}) did not answer: ${e.message.split('\n')[0]}`); process.exit(1); });
     fs.writeFileSync(lookupOut, JSON.stringify({ wants, found }));
