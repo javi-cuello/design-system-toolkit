@@ -288,11 +288,15 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
   const rows = [];
   const row = (at, l, d, why) => rows.push({ at, library: l ?? null, drawn: d ?? null, ...(why && { why }) });
   // (a loose vector the walk recorded an outline for and no paths, past its cap: the drawing had only its box to draw)
+  const roomUnrecorded = libraryRelease !== undefined && (!libraryRelease || versionLess(libraryRelease, '0.104.0'));
   const fields = (x, y, at, loose = false) => {
     // (paths that say nothing beyond each side's box, a line along it, are that box however each
     // is written, so neither they nor their digest is a row: the box's own size is, spec.cjs boxOnly)
     const boxes = boxOnly(x.paths, x.w, x.h) && boxOnly(y.paths, y.w, y.h);
     for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
+      // (a frame with no stroke of its own including strokes in layout, which no walk before 0.104.0 recorded: unknown on
+      // a library that older walk took, never read as off)
+      if (k === 'strokesInLayout' && x[k] === undefined && !(x.strokes || []).length && roomUnrecorded) continue;
       if (IDS.has(k) || (known && !known.has(k) && x[k] === undefined) || (boxes && (k === 'outline' || k === 'paths'))) continue;
       if (k === 'bindings') {
         const bx = x.bindings || {}, by = y.bindings || {};

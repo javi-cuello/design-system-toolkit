@@ -198,6 +198,11 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const set = (i) => ({ name: 'List', variants: [{ name: 'Size=md', type: 'COMPONENT', w: 60, h: 20, children: [i] }] });
   const mainOf = mainsIn({ r: main });
   const hidden = set(inst(['visible'], [{ name: 'Text', type: 'TEXT', w: 40, h: 20, x: 20, y: 0, text: 'Row' }])), lib = set(inst(null, null));
+  { const frame = (extra) => ({ name: 'Radio', variants: [{ name: 'State=Rest', type: 'COMPONENT', w: 20, h: 20, layout: 'HORIZONTAL', ...extra }] });
+    const room = geometry(frame({}), frame({ strokesInLayout: true }), { libraryRelease: '0.86.0' });
+    ok('an unstroked frame\'s strokes in layout, which a walk before 0.104.0 never recorded, is no row on a library it took; on a newer one, or a stroked frame, it is',
+      room.length === 0 && geometry(frame({}), frame({ strokesInLayout: true }), { libraryRelease: '0.104.0' }).some((r) => r.at.endsWith('.strokesInLayout'))
+      && geometry(frame({ strokes: ['c'] }), frame({ strokes: ['c'], strokesInLayout: true }), { libraryRelease: '0.86.0' }).some((r) => r.at.endsWith('.strokesInLayout')), room); }
   ok('a library walked before 0.101.0, the drawing\'s insides recorded only for a hidden layer: unknown there, no row', geometry(lib, hidden, { mainOf, libraryRelease: '0.100.5' }).length === 0, geometry(lib, hidden, { mainOf, libraryRelease: '0.100.5' }));
   ok('…walked by 0.101.0 on, the hidden layer is a difference', geometry(lib, hidden, { mainOf, libraryRelease: '0.101.0' }).some((r) => r.at.endsWith('/Icon') && r.drawn === null));
   const recoloured = set(inst(['fills'], [{ name: 'Icon', type: 'FRAME', w: 16, h: 16, x: 0, y: 2, fills: ['Brand'] }, { name: 'Text', type: 'TEXT', w: 40, h: 20, x: 20, y: 0, text: 'Row' }]));
