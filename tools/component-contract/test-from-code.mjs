@@ -566,13 +566,15 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
       // (2026-12-02, round-6 review) and one that reads: the stored spec of the component found, read by its mapping
       const fsx = await import('node:fs'), pathx = await import('node:path'), osx = await import('node:os');
       const dir = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'parts-'));
-      fsx.mkdirSync(pathx.join(dir, 'chip'));
-      fsx.writeFileSync(pathx.join(dir, 'chip', 'figma.json'), JSON.stringify({ name: 'Chip', id: '1:1', key: 'k', props: { Size: ['md'] }, variants: [{ name: 'Size=md', type: 'COMPONENT', w: 80, h: 24, layout: 'HORIZONTAL', children: [{ name: 'Label', type: 'TEXT', text: 'Hi', w: 40, h: 16 }] }] }));
-      const read = sourceParts({ paths: { components: dir } }, 'governed', false, (slug) => (slug === 'chip' ? { mapping: { root: '.chip', layers: { Label: '.chip__label' } }, variants: new Map() } : null));
-      const chip = read('chip'), none = read('none');
-      fsx.rmSync(dir, { recursive: true });
+      let chip, none;
+      try {
+        fsx.mkdirSync(pathx.join(dir, 'chip'));
+        fsx.writeFileSync(pathx.join(dir, 'chip', 'figma.json'), JSON.stringify({ name: 'Chip', id: '1:1', key: 'k', props: { Size: ['md'] }, variants: [{ name: 'Size=md', type: 'COMPONENT', w: 80, h: 24, layout: 'HORIZONTAL', children: [{ name: 'Label', type: 'TEXT', text: 'Hi', w: 40, h: 16 }] }] }));
+        const read = sourceParts({ paths: { components: dir } }, 'governed', false, (slug) => (slug === 'chip' ? { mapping: { root: '.chip', layers: { Label: '.chip__label' } }, variants: new Map() } : null));
+        chip = read('chip'); none = read('none');
+      } finally { fsx.rmSync(dir, { recursive: true, force: true }); }
       ok('…and a component it reads is each element\'s selector, from its stored spec by its mapping; one it does not find, none',
-        JSON.stringify(chip) === '{"label":".chip__label","root":".chip"}' && none === null, JSON.stringify(chip)); }
+        (await import('node:util')).isDeepStrictEqual(chip, { label: '.chip__label', root: '.chip' }) && none === null, JSON.stringify(chip)); }
     // (2026-12-02, round-3 review) namesakes found as idsAt finds them, each segment trimmed
     const spaced = governedReading({ ...t, mapping: { ...t.mapping, layers: { 'Box  > Btn': '.extra', 'Box > Btn#2': '.btn' } } }, { ...b, ids: { 'Box  > Btn': ['btn', 'extra'], 'Box  > Btn#2': ['btn'] } }, {}).elements();
     ok('…namesakes are found with each segment trimmed, as the paths themselves are', spaced.extra?.selector.endsWith('.extra') && spaced.btn?.selector.endsWith('.btn'), JSON.stringify(spaced));
