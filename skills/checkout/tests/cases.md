@@ -1,6 +1,6 @@
 # Eval cases — checkout (v2.3.1)
 
-**Walked: 2026-12-02 for 2.3.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds. Before, for 2.3.0: — C8 added for this session's own older copy and traced to step 1; C1–C7 unchanged. `node tools/memory-check/test-sessions.mjs` 4 of 4.
+**Walked: 2026-12-02 for 2.3.1** — skill-standard §A clause L: marked host-bound (its Host line); every case read again, and each still holds. Before, for 2.3.0: — C8 added for this session's own older copy and traced to step 1; C1–C7 unchanged. `node tools/memory-check/test-sessions.mjs` 4 of 4.
 
 **Walked: 2026-11-28 for 2.2.0** — C7 added for older copies of a name and traced to step 3; C1–C6 unchanged. `node tools/memory-check/test-sessions.mjs` 3 of 3.
 
