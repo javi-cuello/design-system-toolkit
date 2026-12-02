@@ -30,6 +30,7 @@ import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { layerAt, layerIndex } from './layers.mjs';
+import { hiddenFromPublishing } from '../component-contract/layers.mjs';
 import { screenCoverage } from './gates.mjs';
 import { resolveBases } from './project.mjs';
 
@@ -216,16 +217,15 @@ export function serialise(text, map) {
   return JSON.stringify(map, null, indentOf(text)).replace(/\n/g, eol) + (/\n$/.test(text) ? eol : '');
 }
 
-/* A frame drawn as one page component, an instance Figma keeps unpublished
-   (`_` or `.` before its name, or its component's own) and the frame's only child: the screen is that
-   instance's contents, named under it, as a mapping's `rootLayer` says. */
+/* A frame drawn as one page component, an instance Figma keeps unpublished (its name, or its component's, hidden
+   from publishing: layers.mjs hiddenFromPublishing, a folder of it included) and the frame's only child: the screen is
+   that instance's contents, named under it, as a mapping's `rootLayer` says. */
 export function pageComponent(tree) {
   const kids = tree.children || [];
   const k = kids[0];
-  const hidden = (s) => /^[_.]/.test(String(s || '').trim());
-  // the component's own name: its folder steps and its set's, the variant's `Prop=Value` left out, the last one
-  const own = String(k && k.instanceOf || '').split(/\s*\/\s*/).filter((s) => s && !s.includes('=')).pop();
-  return kids.length === 1 && k.type === 'INSTANCE' && (hidden(k.name) || hidden(own)) ? k.name : null;
+  // the component's own name: its folder steps and its set's, the variant's `Prop=Value` left out
+  const own = String(k && k.instanceOf || '').split(/\s*\/\s*/).filter((s) => s && !s.includes('=')).join('/');
+  return kids.length === 1 && k.type === 'INSTANCE' && (hiddenFromPublishing(k.name) || hiddenFromPublishing(own)) ? k.name : null;
 }
 
 /* The target for a screen key: the mapped screen, or a frame the map does

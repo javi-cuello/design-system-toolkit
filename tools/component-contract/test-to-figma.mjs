@@ -1521,6 +1521,33 @@ delete globalThis.figma;
   const [own] = walk.children;
   ok('inside the drawing\'s own stand-in for a published component, a hidden stand-in is keyed back; the published one keeps the key it was drawn under',
     own.instanceOfKey === 'scratchB' && own.children[0].children[0].instanceOfKey === 'kl', JSON.stringify(walk)); }
+{ // a `.` stand-in the walk names after its page (Label/.Label): keyed back, and named as the library names it, its
+  // variant kept
+  const byKey = { kd: '.Label' };
+  const walk = { children: [{ instanceOf: 'Label/.Label / Size=sm', instanceOfKey: 'scratch' }] };
+  namedByKey(walk, byKey);
+  ok('a stand-in walked after its page (Label/.Label) is keyed back and named as the library names it, its variant kept',
+    walk.children[0].instanceOfKey === 'kd' && walk.children[0].instanceOf === '.Label / Size=sm', JSON.stringify(walk)); }
+{ // the limit namedByKey states: another library's _Label under its own key, where this library holds _Label once, is
+  // read as this one's (the walk records nothing that tells them apart); a published stand-in whose name two keys hold
+  // is no stand-in, so what is below it is another library's
+  const walk = { children: [{ instanceOf: '_Label', instanceOfKey: 'their-label' }, { instanceOf: 'Button', instanceOfKey: 'scratch', children: [{ instanceOf: '_Label', instanceOfKey: 'scratch2' }] }] };
+  namedByKey(walk, { kl: '_Label', kb1: 'Web/Button', kb2: 'Mobile/Button' });
+  ok('the stated limit: another library\'s hidden component of a name this library holds once is keyed as this one\'s',
+    walk.children[0].instanceOfKey === 'kl', JSON.stringify(walk));
+  ok('a stand-in of a published name two keys hold is not this library\'s: nothing below it is keyed back',
+    walk.children[1].instanceOfKey === 'scratch' && walk.children[1].children[0].instanceOfKey === 'scratch2', JSON.stringify(walk)); }
+{ // a main held only as one a spec places (keyedNames' placedOnly), with no spec of its name, is another library's
+  // for what is below it; one a spec of its own holds is this library's
+  const os = await import('node:os'); const fsm = await import('node:fs'); const pth = await import('node:path');
+  const dir = fsm.mkdtempSync(pth.join(os.tmpdir(), 'keyed-placed-'));
+  for (const [f, spec] of [['label', { name: '_Label', key: 'kl' }], ['card', { name: 'Card', key: 'kc', default: { children: [{ type: 'INSTANCE', instanceOf: 'Their chip / Size=sm', instanceOfKey: 'kx' }] } }]]) { fsm.mkdirSync(pth.join(dir, f)); fsm.writeFileSync(pth.join(dir, f, 'figma.json'), JSON.stringify(spec)); }
+  const byKey = keyedNames(dir); fsm.rmSync(dir, { recursive: true });
+  const walk = { children: [{ instanceOf: 'Their chip / Size=sm', instanceOfKey: 'kx', children: [{ instanceOf: '_Label', instanceOfKey: 'theirs' }] }, { instanceOf: 'Card', instanceOfKey: 'kc', children: [{ instanceOf: '_Label', instanceOfKey: 'scratch' }] }] };
+  namedByKey(walk, byKey);
+  ok('keyedNames keeps the keys held only as a placed main apart; below such a main with no spec of its name nothing is keyed back, below a spec\'s own it is',
+    byKey.placedOnly.has('kx') && !byKey.placedOnly.has('kc') && Object.keys(byKey).length === 3
+    && walk.children[0].children[0].instanceOfKey === 'theirs' && walk.children[1].children[0].instanceOfKey === 'kl', JSON.stringify(walk)); }
 { // only a swap's value is a component to look up: a placed slot item's words and variant values are not, where its
   // main is the library's; an instance whose main the library does not hold keeps every word, drawn by name
   const item = { component: '_Menu item', figma: { key: 'km' }, props: { label: { type: 'text', figma: 'Label' }, state: { type: 'variant', figma: 'State' }, checked: { type: 'boolean', figma: 'Checked' }, icon: { type: 'instance', figma: 'Icon#12:3' } }, anatomy: {}, variants: [] };
@@ -2678,6 +2705,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('a swap derive could key no main for, its name two folders\', is drawn by name and says why',
       unkeyed.to === 'k1' && unkeyed.r.missing.some((x) => /^\S.* Icon=settings \(no key for it: its main's name, Button, is two folders'; drawn by its name\)$/.test(x)), JSON.stringify(unkeyed.r.missing));
     ok('the keys of the swaps ride on their parts, never in the keys the drawing is handed', /"withKeys":\{"Icon":"k2"\}/.test(pluginCode(bar, { swapKeys: { btn: { Icon: { settings: 'k2' } } } })) && !/"swapKeys"/.test(pluginCode(bar, { swapKeys: { btn: { Icon: { settings: 'k2' } } } }))); }
+  // the plugin code carries the one rule for a name hidden from publishing, and imports no set it hides (a folder of
+  // its name included): placed from this file's own page instead
+  { const card = { contract: 1, component: 'Card', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 10, height: 10 } } };
+    const f = fakeFigma({ known: { 'k-part': { name: 'Part', variants: { 'A=1': 'k-p1' } }, 'k-pub': { name: 'Pub', variants: { 'A=1': 'k-q1' } } } }), asked = [], set = f.figma.importComponentSetByKeyAsync;
+    f.figma.importComponentSetByKeyAsync = (k) => (asked.push(k), set(k));
+    const code = pluginCode(card, { sets: { 'Cards/.Building Blocks/Part': 'k-part', Pub: 'k-pub' } });
+    await runOffline(code, f);
+    ok('the plugin code holds hiddenFromPublishing, and imports no set in a hidden folder; a published one it does',
+      code.includes('const hiddenFromPublishing =') && !asked.includes('k-part') && asked.includes('k-pub'), JSON.stringify(asked)); }
   // (2026-12-01: a slot's preferred set answered neither import, and its silence refused the whole drawing)
   // (and, from the review: a key a part imported is taken from its answer, never asked again; a silence is not kept, so
   // a second slot preferring that key asks again, and says it again)

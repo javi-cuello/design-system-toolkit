@@ -140,9 +140,10 @@ ok('…a new screen takes the word the file uses, its route and its page compone
     && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: 'Templates/_Page / Device=Desktop' }] }) === 'Page'
     && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: 'Templates/Page / Device=_x' }] }) === null
     && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: 'Pages / _Home / Device=Desktop' }] }) === 'Page'
-    && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: '_Pages / Home / Device=Desktop' }] }) === null);
-  ok('…an instance of an unpublished component counts, whatever the instance is called; only the component\'s own name is read, not where it is kept',
-    pageComponent({ children: [{ ...page, name: 'Page', instanceOf: 'Templates/_Page' }] }) === 'Page' && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: '_Templates/Page' }] }) === null);
+    && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: '_Pages / Home / Device=Desktop' }] }) === 'Page');
+  ok('…an instance of an unpublished component counts, whatever the instance is called; a hidden folder hides it too (layers.mjs hiddenFromPublishing), a variant value never',
+    pageComponent({ children: [{ ...page, name: 'Page', instanceOf: 'Templates/_Page' }] }) === 'Page' && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: '_Templates/Page' }] }) === 'Page'
+    && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: '.Templates/Page' }] }) === 'Page' && pageComponent({ children: [{ ...page, name: 'Page', instanceOf: 'Templates/Page / Device=.x' }] }) === null);
   ok('…and a published instance, or one beside others, is not taken for one', pageComponent({ children: [{ ...page, name: 'Page', instanceOf: 'Templates/Page' }] }) === null && pageComponent({ children: [page, page] }) === null && pageComponent(tree) === null);
 }
 

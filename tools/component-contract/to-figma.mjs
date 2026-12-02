@@ -3148,7 +3148,11 @@ export function keyedNames(dir) {
   const placed = {};
   const walk = (o) => { if (!o || typeof o !== 'object') return; if (typeof o.instanceOfKey === 'string' && typeof o.instanceOf === 'string') placed[o.instanceOfKey] ||= o.instanceOf.split(' / ')[0]; for (const v of Object.values(o)) if (v && typeof v === 'object') walk(v); };
   for (const f of folders) { try { const s = JSON.parse(fs.readFileSync(path.join(dir, f, 'figma.json'), 'utf8')); if (s.key && s.name) out[s.key] = s.name; walk(s); } catch { /* no spec */ } }
-  for (const [k, n] of Object.entries(placed)) if (!out[k]) out[k] = n;
+  // (the keys held only as a main some spec places, which may be another library's: `placedOnly`, not enumerable, so
+  // every reader of the names by key reads them as before; namedByKey reads it)
+  const only = new Set();
+  for (const [k, n] of Object.entries(placed)) if (!out[k]) { out[k] = n; only.add(k); }
+  Object.defineProperty(out, 'placedOnly', { value: only });
   return out;
 }
 /* A drawing places the library's components as remote mains, which have no page: the snapshot's walk names one by
@@ -3164,16 +3168,22 @@ export function keyedNames(dir) {
    Never inside another library's component (an instance whose key the library does not hold and whose name it does
    not hold either): a hidden name there is that component's own part. The drawing's own stand-in for a published one
    (placed from its page here where its import failed) bears a name the library holds, and is no other library's.
-   (Another library's component of a name this one holds once is read as this one's: the walk records no more.) */
+   (Another library's component of a name this one holds once is read as this one's: the walk records no more.) A main
+   held only as one some spec places (keyedNames' `placedOnly`: an icon, or another library's component) with no spec
+   of its name is another library's for what is below it. A key the stand-in rule assigned names the instance as the
+   library does, its variant kept: the walk names a stand-in after its page (Label/.Label for .Label). */
 export function namedByKey(node, byKey, keyOf = keyByName(byKey), foreign = false) {
   if (!node || typeof node !== 'object') return node;
   if (Array.isArray(node)) { for (const x of node) namedByKey(x, byKey, keyOf, foreign); return node; }
   const unheld = !!node.instanceOfKey && !byKey[node.instanceOfKey] && typeof node.instanceOf === 'string';
   const base = unheld ? node.instanceOf.split(' / ')[0] : null, named = unheld ? keyOf.whole.get(base) || keyOf.last.get(base.split('/').pop()) : null;
-  if (!foreign && named && hiddenFromPublishing(byKey[named])) node.instanceOfKey = named;
+  const assigned = !foreign && !!named && hiddenFromPublishing(byKey[named]);
+  if (assigned) { node.instanceOfKey = named; node.instanceOf = byKey[named] + node.instanceOf.slice(base.length); }
   // (below another library's instance, nothing is keyed back)
-  const inner = foreign || (unheld && !named);
-  const full = node.instanceOfKey && byKey[node.instanceOfKey];
+  const specNames = keyOf.specNames;
+  const placedOnly = !!node.instanceOfKey && !!(byKey.placedOnly && byKey.placedOnly.has(node.instanceOfKey)) && typeof node.instanceOf === 'string' && !specNames.has(node.instanceOf.split(' / ')[0]) && !specNames.has(byKey[node.instanceOfKey]);
+  const inner = foreign || (unheld && !named) || placedOnly;
+  const full = !assigned && node.instanceOfKey && byKey[node.instanceOfKey];
   if (full && typeof node.instanceOf === 'string' && node.instanceOf !== full) {
     // (its own name may hold a slash: Icon/arrow on a page Icons is the library's Icons/Icon/arrow)
     const b = node.instanceOf.split(' / ')[0];
@@ -3186,7 +3196,8 @@ export function namedByKey(node, byKey, keyOf = keyByName(byKey), foreign = fals
    bare, _Panel for Drawer/_Panel): name → key, a name two keys hold left out (namedByKey's stand-ins). */
 const keyByName = (byKey) => {
   const of = (nameOf) => { const keys = new Map(); for (const [k, n] of Object.entries(byKey || {})) { const x = nameOf(String(n)); keys.set(x, keys.has(x) && keys.get(x) !== k ? null : k); } return new Map([...keys].filter(([, k]) => k)); };
-  return { whole: of((n) => n), last: of((n) => n.split('/').pop()) };
+  const placed = byKey && byKey.placedOnly ? byKey.placedOnly : new Set();
+  return { whole: of((n) => n), last: of((n) => n.split('/').pop()), specNames: new Set(Object.entries(byKey || {}).filter(([k]) => !placed.has(k)).map(([, n]) => n)) };
 };
 
 /* With no project, the house's own settings (audit-defaults, derived as for a library): its axis order and size axis. */

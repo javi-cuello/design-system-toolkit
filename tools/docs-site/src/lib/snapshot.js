@@ -14,7 +14,7 @@ import { variantValues } from '../../../shared/names.js';
 // A component's props come from its contract, read as the properties-table skill reads it.
 import { propsOf } from '../../../component-contract/contract-rows.mjs';
 // Its interaction states from the contract too, by the rule the contract editor uses (component-contract's layers.mjs).
-import { statesOf as contractStates } from '../../../component-contract/layers.mjs';
+import { statesOf as contractStates, hiddenFromPublishing } from '../../../component-contract/layers.mjs';
 import { pathToFileURL } from 'node:url';
 import { compareNames } from '../../../shared/output.mjs';
 // loaded where they are, not bundled: they require their neighbours by relative path, as project.js's tools do
@@ -88,10 +88,12 @@ export const isColour = (v) => typeof v === 'string' && /^(#|rgb|hsl|oklch)/.tes
 
 export const leaf = (name) => name.split('/').at(-1);
 
-// Figma marks a component or a variable private by a leading underscore on
-// any part of its name (figma-standard rule 8): a part other files are not
-// meant to use, so the site does not document it as one.
-export const isPrivateName = (name) => /^\s*_|\/\s*_/.test(name);
+// A component or a variable is private where a part of its name starts `_`
+// or `.` (figma-standard rule 8; Figma's own hide-when-publishing marks): a
+// part other files are not meant to use, so the site does not document it as
+// one. The rule's one owner is component-contract/layers.mjs
+// hiddenFromPublishing, imported here as the drawing and the compare take it.
+export const isPrivateName = hiddenFromPublishing;
 
 const collectionVariables = (collection) => [...(byCollection.get(collection) || new Map()).values()];
 
