@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 import { near } from '../parity/schema.mjs';
 
 const req = createRequire(import.meta.url);
-const { resolve, layerPaths, boxOnly, variantKey, pairVariants, versionLess, releaseOf, oldestRelease, strokeEffect, STROKE_FIELDS } = req('../snapshot/spec.cjs');
+const { resolve, layerPaths, boxOnly, variantKey, pairVariants, versionLess, releaseOf, oldestRelease, strokeEffect, STROKE_FIELDS, smoothingEffect } = req('../snapshot/spec.cjs');
 const { knownFor } = req('../snapshot/store.cjs');
 
 /* The walk keeps two decimals (code.js round()): one value read twice can land a step apart across a rounding edge. */
@@ -305,6 +305,9 @@ export function geometry(library, drawn, { known = null, tolerance = TOLERANCE, 
       // (a stroke's fields by what Figma draws with them, spec.cjs strokeEffect: none where it paints nothing, strokes in
       // layout only where it takes room; what an older walk never recorded there is then never asked)
       if (STROKE_FIELDS.includes(k) && !(known && !known.has(k) && x[k] === undefined)) { const a = strokeEffect(x, k), b = strokeEffect(y, k); if (!same(a, b, tolerance)) row(`${at}.${k}`, a, b); continue; }
+      // (a corner's smoothing by what Figma draws with it, spec.cjs smoothingEffect: cut to the side's room, none on a pill;
+      // so a library's stored 0.6 and a drawing's 0.33 on one corner are one corner, figma-fact:smoothing-capped-by-side)
+      if (k === 'smoothing') { const a = smoothingEffect(x.smoothing, x.radius, x.w, x.h), b = smoothingEffect(y.smoothing, y.radius, y.w, y.h); if (!same(a, b, tolerance)) row(`${at}.${k}`, x[k], y[k]); continue; }
       if (IDS.has(k) || (known && !known.has(k) && x[k] === undefined) || (boxes && (k === 'outline' || k === 'paths'))) continue;
       if (k === 'bindings') {
         const bx = x.bindings || {}, by = y.bindings || {};

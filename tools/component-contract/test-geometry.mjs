@@ -395,5 +395,12 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('a text linked only to a layer the main\'s variant hides: the main is the answer', !!mainsIn({ r: row([label]) })(inst));
   ok('…one linked through a layer whose own the walk did not record: no answer, as before', mainsIn({ r: { ...row([label]), links: { ...row([]).links, Caption: { kind: 'characters', layers: [['Content', 'Nested', 'Caption']] } }, variants: [{ ...row([]).variants[0], children: [{ ...row([]).variants[0].children[0], children: [label, { name: 'Nested', type: 'INSTANCE', w: 10, h: 10, x: 0, y: 0 }] }] }] } })(inst) === null);
   ok('…one whose layer shows at another value: no answer, as before', mainsIn({ r: row([label, { ...label, name: 'Caption', text: 'Other' }]) })(inst) === null); }
+// a corner's smoothing by what Figma draws (spec.cjs smoothingEffect): a 40-high box at radius 15 has room for 0.33
+{
+  const sm = (s) => ({ ...copy(library), variants: library.variants.map((v) => ({ ...copy(v), radius: 15, smoothing: s })) });
+  ok('smoothing stored as 0.6 and drawn as the 0.33 the side has room for is one corner: no row', geometry(sm(0.6), sm(0.33)).length === 0, geometry(sm(0.6), sm(0.33)));
+  ok('…but a smoothing that draws otherwise is a row', geometry(sm(0.6), sm(0.1)).some((r) => /\.smoothing$/.test(r.at)), geometry(sm(0.6), sm(0.1)));
+  ok('…and smoothing against none, where it has room to draw, is a row', geometry(sm(0.6), sm(undefined)).some((r) => /\.smoothing$/.test(r.at)));
+}
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);
