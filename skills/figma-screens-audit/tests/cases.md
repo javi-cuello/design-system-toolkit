@@ -1,6 +1,6 @@
-# Eval cases — figma-screens-audit (v0.1.0)
+# Eval cases — figma-screens-audit (v0.1.1)
 
-**Walked: 2026-12-02 for 0.1.0** — S1–S3 executed after review: `node tests/test-screens.mjs` 20 of 20; S3's report path through `plugins/audit-lite/tests/test-audit-lite.mjs`. Not yet run live on a product file (the Figma bridge was disconnected).
+**Walked: 2026-12-02 for 0.1.1** — S1's long list now also carries every node id ("a long list still carries every layer's node id…"). Before: — S1–S3 executed after review: `node tests/test-screens.mjs` 21 of 21; S3's report path through `plugins/audit-lite/tests/test-audit-lite.mjs`. Not yet run live on a product file (the Figma bridge was disconnected).
 
 ## S1 · The defects on one screen
 

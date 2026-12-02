@@ -26,7 +26,7 @@ const result = {
     { kind: 'raw', path: 'Checkout / Buttons', type: 'GROUP' },
     { kind: 'raw', path: 'Checkout / Title', type: 'TEXT', styled: true },
     { kind: 'raw', path: 'Checkout / Note', type: 'TEXT', styled: false },
-    ...Array.from({ length: 10 }, (_, i) => ({ kind: 'unbound', path: 'Checkout / Row ' + i, prop: 'itemSpacing' })),
+    ...Array.from({ length: 10 }, (_, i) => ({ kind: 'unbound', path: 'Checkout / Row ' + i, prop: 'itemSpacing', id: '9:' + i })),
   ],
   uses: {
     k1: { name: 'Button', count: 3, variants: { 'Variant=Primary': 2, 'Variant=Ghost': 1 }, descriptions: ["Usage\nThe main action of a view\n\nDon't\nTwo primaries in one view"] },
@@ -42,6 +42,7 @@ ok('a detach Figma marks inside the screen counts; the screen itself, detached f
   by['screen-detached'].text.startsWith('1 detached copy of a component on Checkout: Checkout / Card.'));
 ok('a styled text is the designer\'s own; an unstyled one is a row', by['screen-text'].text.includes('Checkout / Note') && !by['screen-text'].text.includes('Title'));
 ok('a hand-drawn layer names its type; a group, which only holds layers, is not one', by['screen-raw'].text.includes('Checkout / Divider (rectangle)') && !by['screen-raw'].text.includes('Buttons'));
+ok('a long list still carries every layer\'s node id, for a fix to reach them all', by['screen-unbound'].nodes.length === 10 && by['screen-unbound'].nodes[9] === '9:9');
 ok('a long list keeps eight and counts the rest', /^10 values not bound to tokens on Checkout: .*Row 7 itemSpacing; and 2 more\./.test(by['screen-unbound'].text), by['screen-unbound'].text);
 const u = by['screen-usage'];
 ok('a usage row carries the count, the variants, the guidelines and the neighbours',

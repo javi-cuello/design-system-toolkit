@@ -50,25 +50,27 @@ async function walk(exempt) {
 function candidatesOf({ screen, id, page, result }) {
   const f = result.findings || [];
   const out = [];
-  const add = (rule, sev, hits, what, cost, advice) => {
-    if (!hits.length) return;
-    out.push({ sev, rule, key: rule + "|" + id, text: plural(hits.length, what[0], what[1]) + " on " + screen + ": " + listOf(hits) + ". " + cost, advice });
+  // each defect row names its layers (up to eight) and carries every one's node id, so a fix reaches them all
+  const add = (rule, sev, found, label, what, cost, advice) => {
+    if (!found.length) return;
+    const hits = found.map(label);
+    out.push({ sev, rule, key: rule + "|" + id, text: plural(hits.length, what[0], what[1]) + " on " + screen + ": " + listOf(hits) + ". " + cost, advice, nodes: found.map((x) => x.id).filter(Boolean) });
   };
   // a whole screen detached from a template was meant to be; a frame only named like a component may be the designer's own
-  add("screen-detached", "warning", f.filter((x) => x.kind === "detached" && x.by === "figma" && !x.root).map((x) => x.path),
+  add("screen-detached", "warning", f.filter((x) => x.kind === "detached" && x.by === "figma" && !x.root), (x) => x.path,
     ["detached copy of a component", "detached copies of components"], "Library updates never reach them.",
     "Swap each for an instance of its component, then set the same properties and overrides.");
-  add("screen-orphan", "error", f.filter((x) => x.kind === "orphan").map((x) => x.path),
+  add("screen-orphan", "error", f.filter((x) => x.kind === "orphan"), (x) => x.path,
     ["instance whose component is missing", "instances whose component is missing"], "They no longer follow any library.",
     "Swap each for the library's current component.");
   // a group only holds layers, which are judged on their own; the shapes are what was drawn
-  add("screen-raw", "warning", f.filter((x) => x.kind === "raw" && x.type !== "TEXT" && x.type !== "GROUP").map((x) => x.path + " (" + x.type.toLowerCase() + ")"),
+  add("screen-raw", "warning", f.filter((x) => x.kind === "raw" && x.type !== "TEXT" && x.type !== "GROUP"), (x) => x.path + " (" + x.type.toLowerCase() + ")",
     ["layer drawn by hand", "layers drawn by hand"], "The library does not own them, so a change to it misses them.",
     "Use the library's component for each, or add the drawing to the library if it is new.");
-  add("screen-text", "warning", f.filter((x) => x.kind === "raw" && x.type === "TEXT" && !x.styled).map((x) => x.path),
+  add("screen-text", "warning", f.filter((x) => x.kind === "raw" && x.type === "TEXT" && !x.styled), (x) => x.path,
     ["text without a text style", "texts without a text style"], "A type change in the library misses them.",
     "Apply the library's text style each one is meant to be.");
-  add("screen-unbound", "warning", f.filter((x) => x.kind === "unbound").map((x) => x.path + " " + x.prop),
+  add("screen-unbound", "warning", f.filter((x) => x.kind === "unbound"), (x) => x.path + " " + x.prop,
     ["value not bound to a token", "values not bound to tokens"], "A theme or token change misses them.",
     "Bind each to its token: a colour variable or style, a spacing or radius variable.");
   // in key order, so two components of one name keep their numbers from screen to screen and run to run

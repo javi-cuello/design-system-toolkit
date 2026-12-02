@@ -5,7 +5,7 @@ description: Audit the screens of a Figma product file against the design system
 
 # Figma Screens Audit
 
-**Version 0.1.0** — history in CHANGELOG.md.
+**Version 0.1.1** — history in CHANGELOG.md.
 
 This skill audits the screens of a product file: the files where designers compose pages from a library, not the library itself. It reports what breaks the link to the system and asks whether each component is used as its description says.
 

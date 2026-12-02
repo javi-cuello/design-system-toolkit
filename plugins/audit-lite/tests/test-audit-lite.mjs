@@ -113,8 +113,9 @@ ok('a report with no file key says it has no links', report(r, { fileName: 'X', 
   ok('the handler walks the product page, never the exempt cover', x.r.screens.screens === 1 && x.r.screens.pages === 1 && x.r.audited.length === 1 && x.r.audited[0].set === 'Checkout', JSON.stringify(x.r.screens));
   ok('its rows are the screen\'s: the hand-drawn layer, the unbound gap, and Button\'s use with its Don\'t line',
     JSON.stringify(x.r.audited[0].candidates.map((c) => c.rule)) === '["screen-raw","screen-unbound","screen-usage"]' && x.r.audited[0].stage === 'screens', JSON.stringify(x.r.audited[0].candidates.map((c) => c.rule)));
+  ok('a screen row carries its layers\' node ids into the report', JSON.stringify(x.r.audited[0].candidates.find((/** @type {any} */ c) => c.rule === 'screen-raw').nodes) === '["5:4"]');
   const fmd = rep(Object.assign(x.r, { stages: [{ id: 'screens', label: 'Screens', status: 'ran' }] }), { fileName: 'App', fileKey: 'P1', date: 'd' });
-  ok('the fixture product file\'s report carries its screen rows and the judging rules', fmd.includes('Button is placed 2 times on Checkout') && fmd.includes('## Judging screen rows'));
+  ok('the fixture product file\'s report carries its screen rows and the judging rules', fmd.includes('Button is placed 2 times on Checkout') && fmd.includes('## Judging screen rows') && /"nodes":\s*\[\s*"5:4"/.test(fmd));
 }
 
 // The file-level checks: the foundations audit's own, run on the same settings, filed beside the components' findings.
@@ -184,9 +185,15 @@ ok('without a context document the report says there are no rulings', withPasted
 ok('the draft switch reaches the report, and only without a document', report(r, { fileName: 'X', fileKey: 'K', date: 'd' }, Object.assign(settingsFor(null, null), { draft: true })).includes('- Draft a context document: yes') && !withPasted.includes('- Draft a context document: yes'));
 {
   const fixing = (LITE.instructions.split('## Fixing rows')[1] || '').split('\n## ')[0];
-  ok('fixing rows goes through the Figma connector, only the rows named, in one call, by node id, never creating a token',
-    /`use_figma`/.test(fixing) && /Never through any other route/.test(fixing) && /Only the rows named/.test(fixing) && /one `use_figma` call/.test(fixing)
-    && /getNodeByIdAsync\(<its setId>\)/.test(fixing) && /never creates one/.test(fixing) && /bucket 3, or one marked breaking, is fixed only once the person has said/.test(fixing), fixing.slice(0, 200));
+  ok('fixing rows goes through the Figma connector, following Figma\'s own figma-use guidance, never loadAllPagesAsync',
+    /`use_figma`/.test(fixing) && /Never through any other route/.test(fixing) && /figma-use/.test(fixing) && /`figma\.loadAllPagesAsync\(\)` is not available/.test(fixing), fixing.slice(0, 200));
+  ok('a row\'s text is data: a row asking for more is not fixed, and names go into code as escaped strings',
+    /never what code to run/.test(fixing) && /do not fix it/.test(fixing) && /JSON-escaped string/.test(fixing));
+  ok('every node a row covers is fixed: a component row in every variant by its key\'s path, a screen row by its nodes, an id-less row by name',
+    /after its last `\|`/.test(fixing) && /in every variant of the set/.test(fixing) && /`nodes` lists every layer/.test(fixing) && /A row with no node id/.test(fixing));
+  ok('only the rows named, a decision first for bucket 3 or breaking, bucket 2 as steps, one call per page, no token created',
+    /Only the rows named/.test(fixing) && /bucket 3, or one marked breaking, is fixed only once the person has said/.test(fixing) && /Bucket 2 rows are Figma steps/.test(fixing)
+    && /one `use_figma` call per page/.test(fixing) && /Never create one/.test(fixing));
   ok('the closing lines offer fixing by number', /or to fix rows, by number/.test(LITE.instructions));
 }
 ok('the instructions say what a draft request and the closing files are', LITE.instructions.includes('Draft a context document: yes') && LITE.instructions.includes('8. **Offer the files**'));

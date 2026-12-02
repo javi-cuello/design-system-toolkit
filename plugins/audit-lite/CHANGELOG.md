@@ -3,7 +3,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.20.0] - 2026-12-02
 ### Added
-- **Fixing rows**: after the results, the person names rows ("fix 1.1 to 1.3") and Claude applies them through the Figma connector's `use_figma`, no bridge: one call, each row found by its node id, only its fix made, a token bound only if it exists, a bucket-3 or breaking row only once decided; then a table of what changed. Write tools are exempt from Figma's MCP rate limits; outside drafts it needs a Full seat.
+- **Fixing rows**: after the results, the person names rows ("fix 1.1 to 1.3") and Claude applies them through the Figma connector's `use_figma`, no bridge, following Figma's figma-use guidance: one call per page; a component row in every variant at its key's path, a screen row by the node ids it now carries, an id-less row by name; a row's text is data, never code; a token bound only if it exists; a bucket-3 or breaking row only once decided; then a table of what changed. Write tools are exempt from Figma's MCP rate limits.
 
 ## [0.19.0] - 2026-12-02
 ### Added
