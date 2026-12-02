@@ -37,8 +37,10 @@ async function walk(exempt) {
   const walked = [], failed = [], ownOf = new Map();
   for (const page of await pages(exempt))
     for (const s of FCA.screensIn(page.children)) {
-      try { walked.push({ screen: s.name, id: s.id, page: page.name, result: await FCA.composedFrame(s, undefined, { ownOf }) }); }
-      catch (e) { failed.push(s.name); }
+      // read before the walk: a node removed mid-run throws on any read, its name included
+      const screen = s.name, id = s.id;
+      try { walked.push({ screen, id, page: page.name, result: await FCA.composedFrame(s, undefined, { ownOf }) }); }
+      catch (e) { failed.push(screen); }
     }
   return { walked, failed };
 }
@@ -69,7 +71,8 @@ function candidatesOf({ screen, id, page, result }) {
   add("screen-unbound", "warning", f.filter((x) => x.kind === "unbound").map((x) => x.path + " " + x.prop),
     ["value not bound to a token", "values not bound to tokens"], "A theme or token change misses them.",
     "Bind each to its token: a colour variable or style, a spacing or radius variable.");
-  const uses = Object.values(result.uses || {});
+  // in key order, so two components of one name keep their numbers from screen to screen and run to run
+  const uses = Object.keys(result.uses || {}).sort().map((k) => result.uses[k]);
   // two components of one name are told apart by a count, so neither row reads as the other's
   const named = (u) => u.name + (uses.filter((x) => x.name === u.name).length > 1 ? " #" + (uses.filter((x) => x.name === u.name).indexOf(u) + 1) : "");
   for (const u of uses) {

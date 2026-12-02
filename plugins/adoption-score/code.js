@@ -442,11 +442,11 @@ const FCA_FACTORY = function () {
       if (main && main.key) keys[main.key] = (keys[main.key] || 0) + 1;
       if (main) { seen.add(main.name); if (main.parent && main.parent.type === "COMPONENT_SET") seen.add(main.parent.name); }
       // what was placed, by component (its set when it is a variant), keyed by the component itself so two of one name
-      // stay apart: its name, how often, in which variants, and the description its guidelines are in (a set's own)
+      // stay apart: its name, how often, in which variants, and the description its guidelines are in (the set's, else the variant's)
       if (main) {
         const set = main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : null;
         const c = set || main, id = c.key || c.id;
-        const u = (uses[id] = uses[id] || { name: c.name, count: 0, variants: {}, description: c.description || "" });
+        const u = (uses[id] = uses[id] || { name: c.name, count: 0, variants: {}, description: c.description || main.description || "" });
         u.count++;
         if (set) u.variants[main.name] = (u.variants[main.name] || 0) + 1;
       }

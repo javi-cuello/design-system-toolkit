@@ -49,8 +49,12 @@ ok('a usage row carries the count, the variants, the guidelines and the neighbou
 ok('a component whose description has no guidelines gets no usage row', !s.candidates.some((c) => c.key.endsWith('|Badge')));
 ok('the missing component leads, the usage row comes last', s.candidates[0].rule === 'screen-orphan' && s.candidates[s.candidates.length - 1].rule === 'screen-usage');
 ok('every candidate has what the report needs', s.candidates.every((c) => c.sev && c.rule && c.key && c.text && c.advice));
-const twin = candidatesOf({ screen: 'Cart', id: '4:1', page: 'Flows', result: { findings: [], uses: { a: { name: 'Button', count: 1, variants: {}, description: "Don't\nX" }, b: { name: 'Button', count: 2, variants: {}, description: "Don't\nY" } } } });
-ok('two components of one name are told apart in their rows and keys', twin.candidates.map((c) => c.text.split(' is placed')[0]).join() === 'Button #1,Button #2' && new Set(twin.candidates.map((c) => c.key)).size === 2, JSON.stringify(twin.candidates.map((c) => c.text)));
+const twinUses = { b: { name: 'Button', count: 2, variants: {}, description: "Don't\nY" }, a: { name: 'Button', count: 1, variants: {}, description: "Don't\nX" } };
+const twin = candidatesOf({ screen: 'Cart', id: '4:1', page: 'Flows', result: { findings: [], uses: twinUses } });
+const swapped = candidatesOf({ screen: 'Cart', id: '4:1', page: 'Flows', result: { findings: [], uses: { a: twinUses.a, b: twinUses.b } } });
+ok('two components of one name are told apart in their rows and keys, numbered by key whatever the order met',
+  twin.candidates.map((c) => c.text.split(' on ')[0]).join() === 'Button #1 is placed 1 time,Button #2 is placed 2 times' && new Set(twin.candidates.map((c) => c.key)).size === 2
+  && JSON.stringify(twin.candidates) === JSON.stringify(swapped.candidates), JSON.stringify(twin.candidates.map((c) => c.text)));
 ok('a clean screen has no candidates', candidatesOf({ screen: 'Home', id: '3:1', page: 'Flows', result: { findings: [], uses: {} } }).candidates.length === 0);
 
 // the walk over a stand-in file. A library (a page with components at its top or in a section there) holds no
@@ -69,7 +73,8 @@ ok('in a product file every page is read but an exempt one, a component made ins
 ok('the screens fact: a product page with a screen', await api.hasScreens(['Cover']) === true);
 const ran = await api.run(['Cover']);
 ok('run: every screen walked, on the pages read', ran.screens === 2 && ran.pages === 1 && ran.failed.length === 0, JSON.stringify(ran));
-const brokenFCA = Object.assign({}, FCA, { composedFrame: async (s) => { if (s.name === 'Checkout') throw new Error('gone'); return FCA.composedFrame(s); } });
+// the screen is removed mid-walk: after the walk starts, even its name throws
+const brokenFCA = Object.assign({}, FCA, { composedFrame: async (s) => { if (s.name === 'Checkout') { Object.defineProperty(s, 'name', { get() { throw new Error('removed'); } }); throw new Error('gone'); } return FCA.composedFrame(s); } });
 const partial = await new Function('FCA', 'figma', src)(brokenFCA, fakeFigma([flows])).run();
 ok('a screen that cannot be read is named, and the rest still walked', partial.failed.join() === 'Checkout' && partial.screens === 1, JSON.stringify(partial));
 

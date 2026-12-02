@@ -558,11 +558,11 @@ const FCA_FACTORY = function () {
       if (main && main.key) keys[main.key] = (keys[main.key] || 0) + 1;
       if (main) { seen.add(main.name); if (main.parent && main.parent.type === "COMPONENT_SET") seen.add(main.parent.name); }
       // what was placed, by component (its set when it is a variant), keyed by the component itself so two of one name
-      // stay apart: its name, how often, in which variants, and the description its guidelines are in (a set's own)
+      // stay apart: its name, how often, in which variants, and the description its guidelines are in (the set's, else the variant's)
       if (main) {
         const set = main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : null;
         const c = set || main, id = c.key || c.id;
-        const u = (uses[id] = uses[id] || { name: c.name, count: 0, variants: {}, description: c.description || "" });
+        const u = (uses[id] = uses[id] || { name: c.name, count: 0, variants: {}, description: c.description || main.description || "" });
         u.count++;
         if (set) u.variants[main.name] = (u.variants[main.name] || 0) + 1;
       }
@@ -3796,8 +3796,10 @@ async function walk(exempt) {
   const walked = [], failed = [], ownOf = new Map();
   for (const page of await pages(exempt))
     for (const s of FCA.screensIn(page.children)) {
-      try { walked.push({ screen: s.name, id: s.id, page: page.name, result: await FCA.composedFrame(s, undefined, { ownOf }) }); }
-      catch (e) { failed.push(s.name); }
+      // read before the walk: a node removed mid-run throws on any read, its name included
+      const screen = s.name, id = s.id;
+      try { walked.push({ screen, id, page: page.name, result: await FCA.composedFrame(s, undefined, { ownOf }) }); }
+      catch (e) { failed.push(screen); }
     }
   return { walked, failed };
 }
@@ -3828,7 +3830,8 @@ function candidatesOf({ screen, id, page, result }) {
   add("screen-unbound", "warning", f.filter((x) => x.kind === "unbound").map((x) => x.path + " " + x.prop),
     ["value not bound to a token", "values not bound to tokens"], "A theme or token change misses them.",
     "Bind each to its token: a colour variable or style, a spacing or radius variable.");
-  const uses = Object.values(result.uses || {});
+  // in key order, so two components of one name keep their numbers from screen to screen and run to run
+  const uses = Object.keys(result.uses || {}).sort().map((k) => result.uses[k]);
   // two components of one name are told apart by a count, so neither row reads as the other's
   const named = (u) => u.name + (uses.filter((x) => x.name === u.name).length > 1 ? " #" + (uses.filter((x) => x.name === u.name).indexOf(u) + 1) : "");
   for (const u of uses) {
@@ -6005,8 +6008,9 @@ async function fileFacts() {
   });
   await figma.loadAllPagesAsync();
   return { componentSets: figma.root.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).length > 0, tokens: live.tokens, icons: live.icons,
-    // a product file's page holds a screen (figma-screens-audit), its cover exempt by the house settings
-    screens: await screensAudit(FCA_FACTORY()).hasScreens(LITE.tokens.exemptPages) };
+    // a product file's page holds a screen (figma-screens-audit); no page is exempt here, since the project's own
+    // exemptPages are known only once a run reads its document, and the run applies them
+    screens: await screensAudit(FCA_FACTORY()).hasScreens() };
 }
 
 /**

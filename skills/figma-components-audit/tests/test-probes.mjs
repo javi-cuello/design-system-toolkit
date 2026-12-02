@@ -288,6 +288,8 @@ delete globalThis.figma;
   expect("composed: what was placed is counted by its set, with its variants and the description its guidelines are in; an orphan is not",
     Object.values(used.uses), [{ name: "Button", count: 3, variants: { "Variant=Primary": 2, "Variant=Ghost": 1 }, description: set.description }, { name: "Badge", count: 1, variants: {}, description: "Use for counts" }]);
   const twins = await FCA.composedFindings(frame("8:7", "Screen", {}, [inst("8:8", "A", { ...main("Button"), key: "lib" }), inst("8:9", "B", { ...main("Button"), key: "local" })]), async (x) => x.main);
+  const bare2 = await FCA.composedFindings(frame("8:10", "Screen", {}, [inst("8:11", "A", { ...main("Size=S"), description: "Don't\nX", parent: { type: "COMPONENT_SET", name: "Chip", description: "" } })]), async (x) => x.main);
+  expect("composed: a set with no description takes its variant's", Object.values(bare2.uses).map((u) => u.description), ["Don't\nX"]);
   expect("composed: two components of one name stay apart, keyed by the component", Object.entries(twins.uses).map(([k, u]) => k + " " + u.name + " " + u.count), ["lib Button 1", "local Button 1"]);
   let reads = 0; const shared = { ...main("Card"), id: "m:1", findAll: () => { reads++; return []; } }, ownOf = new Map();
   for (const id of ["10:1", "10:2"]) await FCA.composedFindings(frame(id, "Screen", {}, [inst(id + "a", "A", shared), inst(id + "b", "B", shared)]), async (x) => x.main, undefined, { ownOf });
