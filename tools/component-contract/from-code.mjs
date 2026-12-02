@@ -402,6 +402,7 @@ export function glyphsDrawn(n, sels, iconRe, isRoot, ownLayer) {
    none, said once per component in each project and leg (`where`) on stderr, so the booleans that show them read
    nothing for a reason that is named; a second project or leg read in the same process says it again. */
 const UNREAD_PARTS = new Set();
+export const unreadWhere = (leg, project) => `the ${leg} leg of ${project.paths.components}`;
 export function unreadParts(where, slug, e) {
   const k = `${where}\n${slug}`;
   if (!UNREAD_PARTS.has(k)) { UNREAD_PARTS.add(k); console.error(`${slug}: its parts are not read where it is placed (${where}): ${e.message}`); }
@@ -2559,7 +2560,8 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
       // plain in one tree, #2 in the other) is the ones none of its namesakes (the same path but for its numbers: X, X#2,
       // X#2 > Label beside X > Label) names alone, until none narrows further; with none left, as the store has it. Only
       // its namesakes: a path another name holds alone (a variant that renames the Icon a Glyph) says nothing of its place
-      const kin = (x) => x.split(' > ').map((g) => g.replace(/#\d+$/, '')).join(' > ');
+      // (each segment trimmed, as idsAt finds a path: a mapping spelling one namesake "Frame " and another "Frame")
+      const kin = (x) => x.split(' > ').map((g) => g.trim().replace(/#\d+$/, '')).join(' > ');
       const left = new Map(Object.entries(t.mapping.layers || {}).filter(([, s]) => s !== null).map(([x]) => [x, idsAt(x) || []]));
       for (let moved = true; moved;) {
         moved = false;
@@ -2657,7 +2659,7 @@ export async function governedSource(project, name) {
     partsOf: (slug) => {
       const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug);
       if (!x || !x.mapping) return null;
-      try { return Object.fromEntries(Object.entries(governedReading(x, bridge(req('../snapshot/store.cjs').readSpec(project.paths.components, slug, { compact: true }))).elements()).map(([id, e]) => [id, e.selector])); } catch (e) { return unreadParts(`the governed leg of ${project.paths.components}`, slug, e); }
+      try { return Object.fromEntries(Object.entries(governedReading(x, bridge(req('../snapshot/store.cjs').readSpec(project.paths.components, slug, { compact: true }))).elements()).map(([id, e]) => [id, e.selector])); } catch (e) { return unreadParts(unreadWhere('governed', project), slug, e); }
     },
     // another component's mapping axes, by its folder: the props an instance of it is drawn at
     axesOf: (slug) => { const x = project.targets.find((y) => y.kind === 'component' && y.folder === slug); return x && x.mapping ? x.mapping.axes || null : null; },
@@ -2933,7 +2935,7 @@ async function selfSource(project, name, { second = false } = {}) {
     figmaOf: (folder) => codeFigma(files[`components/${folder}/${folder}.js`]),
     instanceOf: (slug) => `ds-${slug}`,
     instancePattern: rootPattern('ds-{slug}'),
-    partsOf: (slug) => { const x = Object.values(library).find((y) => y.folder === slug); if (!x) return null; try { return Object.fromEntries(Object.entries(governedReading(targetOf(x), bridge(store.readSpec(project.paths.components, slug, { compact: true }))).elements()).map(([id, e]) => [id, e.selector])); } catch (e) { return unreadParts(`the ${second ? 'second' : 'self'} leg of ${project.paths.components}`, slug, e); } },
+    partsOf: (slug) => { const x = Object.values(library).find((y) => y.folder === slug); if (!x) return null; try { return Object.fromEntries(Object.entries(governedReading(targetOf(x), bridge(store.readSpec(project.paths.components, slug, { compact: true }))).elements()).map(([id, e]) => [id, e.selector])); } catch (e) { return unreadParts(unreadWhere(second ? 'second' : 'self', project), slug, e); } },
     // (a swap's layers alone by the writer's ids: a boolean keeps the lookup by stored paths, since a layer drawn is not
     // what the boolean says, where its host states it and a variant draws the layer anyway)
     swapPartsOf: (slug) => { const x = Object.values(library).find((y) => y.folder === slug); return x ? partsById(() => drawnMapping(x), container) : null; },
