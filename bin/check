@@ -363,18 +363,20 @@ SP=$(mktemp -d)
 mkdir -p "$SP/fake" && printf '#!/bin/sh\necho "$@" >> "%s/launchctl.log"\nexit 1\n' "$SP" > "$SP/fake/launchctl" && chmod +x "$SP/fake/launchctl"
 sparse() { git clone -q --sparse "file://$REPO" "$SP/$1" && cd "$SP/$1" && git sparse-checkout set bin \
   && cp "$REPO/bin/get" bin/get && cp "$REPO/bin/host-bound" bin/host-bound && shift \
-  && node bin/get "$@" > /dev/null 2>&1 && cp "$REPO/install.sh" install.sh; }
+  && node bin/get "$@" > /dev/null && cp "$REPO/install.sh" install.sh; }
 held() { ls "$SP/$1/$2/skills" 2>&1 | tr '\n' ' '; }
 TWO="figma-foundations-audit figma-plugin-creator "
+NAMED="figma-context-capture figma-prototype "  # what checkin's prose names, through bin/closing
 OUT=$( { ( sparse t skills/figma-plugin-creator skills/figma-foundations-audit && HOME="$SP/home" PATH="$SP/fake:$PATH" ./install.sh ) \
   && [ "$(held home .claude)" = "$TWO" ] && [ "$(held home .agents)" = "$TWO" ] && [ "$(held home .copilot)" = "$TWO" ] \
   && [ ! -e "$SP/launchctl.log" ] && [ ! -e "$SP/home/Library/LaunchAgents" ] \
   || { echo "FAIL: .claude: $(held home .claude); .agents: $(held home .agents); .copilot: $(held home .copilot); launchctl: $(cat "$SP/launchctl.log" 2>&1)"; exit 1; }
   ( sparse h skills/checkin && [ ! -d standards/tests ] && HOME="$SP/h-home" PATH="$SP/fake:$PATH" ./install.sh ) \
-  && held h-home .claude | grep -q '^checkin ' && ! held h-home .agents | grep -q checkin && ! held h-home .copilot | grep -q checkin \
+  && [ "$(held h-home .claude)" = "checkin $NAMED" ] && [ "$(held h-home .agents)" = "$NAMED" ] && [ "$(held h-home .copilot)" = "$NAMED" ] \
+  && [ ! -e "$SP/launchctl.log" ] && [ ! -e "$SP/h-home/Library/LaunchAgents" ] \
   || { echo "FAIL: checkin alone: .claude: $(held h-home .claude); .agents: $(held h-home .agents); .copilot: $(held h-home .copilot); standards/tests in its clone: $([ -d "$SP/h/standards/tests" ] && echo yes || echo no)"; exit 1; }; } 2>&1)
 RC=$?
-rm -rf "$SP"
+rm -rf "$SP"; unset -f sparse held; unset TWO NAMED
 [ $RC -eq 0 ] && ok || bad "$(printf '%s' "$OUT" | tail -6)"
 }
 
