@@ -99,6 +99,8 @@ function trouble(e, verb) {
     return "Figma refused the code: " + (e.message || "no detail");
   if (code === "truncated")
     return "The judgement ran out of room before it finished, so nothing was filed. Audit fewer components at once.";
+  if (code === "refused")
+    return "The model declined to judge this batch, so nothing was filed. Running it again will not change that.";
   if (code === "bad_json")
     return "The judgement did not come back as JSON, so nothing was filed. Try the audit again.";
   if (code === "bad_api_key" || code === "no_api_key") {
