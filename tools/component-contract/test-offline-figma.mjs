@@ -423,16 +423,24 @@ try {
     kSet: { name: 'Stars', variants: { 'Style=Filled': 'kSetF' } } };
   const fake = fakeFigma({ known });
   const asks = [];
-  // (kSet answered with its set, as the library's own file answers a set's key, own(): the drawing takes its default variant)
+  // (kSet answered with its set, stubbed: the defensive branch that only the library's own file reaches, own() answering a
+  // key it holds as a set's; an import by a set's key outside it is not probed here)
   const setOf = fake.figma.importComponentSetByKeyAsync;
   for (const f of ['importComponentByKeyAsync', 'importComponentSetByKeyAsync']) { const was = fake.figma[f]; fake.figma[f] = (k) => { asks.push(`${f === 'importComponentByKeyAsync' ? 'c' : 's'}:${k}`); return k === 'kGone' ? Promise.reject(new Error('not found')) : k === 'kSet' ? setOf(k) : was(k); }; }
   const anatomy = { root: { kind: 'container' } };
   for (const [i, asset] of ['gone', 'gone', 'stars', 'stars'].entries()) anatomy[`i${i}`] = { kind: 'graphic', parent: 'root', name: `Icon ${i}`, asset, width: 24, height: 24 };
   const r = await runOffline(T.pluginCode({ contract: 1, component: 'Bar', props: {}, anatomy, variants: [] }, { iconContainer: 'kC', icons: { gone: 'kGone', stars: 'kSet' } }), fake);
   const rows = (r.missing || []).filter((m) => /gone/.test(m)), placed = Object.values(r.shape || {}).filter((x) => x.props && x.props.Icon);
-  ok('an icon the library does not have is one row and the drawing kept; each icon key asked once, as a component; a set\'s key places its default variant',
+  ok('an icon the library does not have is one row and the drawing kept; each icon key asked once, as a component; (defensive, stubbed) one answered with a set places its default variant',
     !r.error && rows.length === 1 && asks.filter((a) => a === 'c:kGone').length === 1 && asks.filter((a) => a === 'c:kSet').length === 1 && !asks.some((a) => a === 's:kGone' || a === 's:kSet')
     && placed.length === 2 && placed.every((x) => x.props.Icon === 'node Style=Filled'), { r, asks });
+}
+{ // a removed node, and every node it held, takes no change, as Figma's
+  const { figma } = fakeFigma();
+  const thrown = (fn) => { try { fn(); return null; } catch (e) { return e.message; } };
+  const f = figma.createFrame(), c = figma.createFrame(); f.appendChild(c); f.remove();
+  ok('a removed node and what it held are removed, and refuse a property set or a child',
+    c.removed && /was removed/.test(thrown(() => { c.name = 'x'; }) || '') && /was removed/.test(thrown(() => { f.opacity = 0.5; }) || '') && /was removed/.test(thrown(() => c.appendChild(figma.createFrame())) || ''));
 }
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

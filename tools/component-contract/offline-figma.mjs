@@ -274,7 +274,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       appendChild(c) { if (vals.removed) throw new Error(`in appendChild: the node ${vals.id} was removed`); const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.push(c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
       insertChild(i, c) { if (vals.removed) throw new Error(`in insertChild: the node ${vals.id} was removed`); const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.splice(i, 0, c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
       appendChildAt(c, i) { impl.insertChild(i, c); },
-      remove() { if ((vals.__refuses || []).includes('remove')) throw new Error(`in remove: refused (${type} ${vals.name})`); vals.removed = true; detach(proxy); vals.parent = null; },
+      remove() { if ((vals.__refuses || []).includes('remove')) throw new Error(`in remove: refused (${type} ${vals.name})`); vals.removed = true; for (const d of all(proxy).slice(1)) d.__set('removed', true); detach(proxy); vals.parent = null; },
       resize(w, h) { sized(w, h); }, resizeWithoutConstraints(w, h) { sized(w, h); },
       setBoundVariable(f, v) { if (v) refuse(f, 0); written.add('bound'); vals.boundVariables = { ...vals.boundVariables, [f]: v ? { type: 'VARIABLE_ALIAS', id: v.id } : undefined }; },
       setExplicitVariableModeForCollection(col, mode) { written.add('modes'); data.modes = { ...(data.modes || {}), [typeof col === 'string' ? col : col.name || col.id]: mode }; },
@@ -321,7 +321,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
         }
         return undefined;
       },
-      set: (o, k, v) => { if (typeof k === 'string' && k.startsWith('__')) { o[k] = v; return true; } write(k, v, true); return true; },
+      // (a removed node, and each it held, takes no change: Figma refuses any write to one)
+      set: (o, k, v) => { if (typeof k === 'string' && k.startsWith('__')) { o[k] = v; return true; } if (o.removed) throw new Error(`in set_${String(k)}: the node ${o.id} was removed`); write(k, v, true); return true; },
     });
     nodes.push(proxy);
     return proxy;

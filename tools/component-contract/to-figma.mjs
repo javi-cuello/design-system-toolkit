@@ -1395,7 +1395,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     K.iconContainer ? tried('icon container', () => own(K.iconContainer, () => figma.importComponentSetByKeyAsync(K.iconContainer))) : null,
     ...typos.map(async (t) => { const key = K.styles && K.styles[t]; if (key) styles[key] = await tried(t, () => own(key, () => figma.importStyleByKeyAsync(key))); }),
     // (an icon imported as a component, once per key in the drawing's cache of mains: one the library lacks is its one
-    // row, never a refusal; a key that turns out a set's places its default variant)
+    // row, never a refusal. The icons fill the cache first, so a set reaches here only from the library's own file
+    // (own, ownKeys), a key it holds as a set's: its default variant placed, a defensive branch)
     ...assets.map(async (a) => { const key = K.icons && K.icons[a]; if (!key) return; if (!mains.has(key)) mains.set(key, tried(`icon ${a}`, () => own(key, () => figma.importComponentByKeyAsync(key)))); const m = await mains.get(key); icons[a] = m && m.type === 'COMPONENT_SET' ? m.defaultVariant : m; }),
     // the font a new text is made in, as Figma gives it (no font named here): loaded before any text is written
     (async () => { const f = await tried('the font of a new text', () => { const t = figma.createText(), f = t.fontName; t.remove(); return f; }, 'font'); newFont = !!f && await loadFont(f); })(),
