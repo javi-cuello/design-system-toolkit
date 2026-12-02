@@ -978,9 +978,20 @@ ok('one whose component the library does not hold is that component\'s, not read
     const styled = write(many(12, { 'buttons/button.opacity': 0.5 }));
     ok('…props that only style a namesake count for nothing: twelve of them leave it read, numbered by the one that moves it',
       typeof styled === 'object' && `${B}#2` in styled.layers && (styled.layersWhen || []).length === 1 && JSON.stringify(Object.keys(styled.layersWhen[0].when)) === '["Extra"]', JSON.stringify(styled));
-    const moving = write(many(12, { 'buttons/button.order': 1 }));
+    // (each adds a Button of its own to the box: thirteen props that change which namesakes are drawn)
+    const moving = (() => { const c = base(); for (let i = 0; i < 12; i++) { c.props[`b${i}`] = { type: 'boolean', default: false, figma: `B${i}`, axis: true }; c.variants.push({ when: { [`b${i}`]: true }, add: { [`buttons/b${i}`]: { kind: 'container', parent: 'buttons', name: 'Button', order: 2 + i } } }); } return write(c); })();
     ok('…props that move the namesakes past 4096 ways are refused, those props named, never numbered from some of them',
       typeof moving === 'string' && /\(extra, b0, .*b11\) draw them 8192 ways, past the 4096/.test(moving), moving); }
+  // (2026-12-02, round-5 review) a part from outside the group a prop renames into it (a Spacer drawn as a third Button)
+  // is drawn among the namesakes: the prop counts though it sets nothing on them, and as the paths written give the part
+  // no place, they are left one path, refused, where the Spacer took Button#2 in the store and More was read there
+  { const c = derive(bar({ Extra: 'BOOLEAN', Size: ['md'] }, [['Size=md', ['Go']], ['Size=md, Extra=True', ['More', 'Go']]]), [], { settings: HOUSE });
+    c.anatomy['buttons/spacer'] = { kind: 'container', parent: 'buttons', name: 'Spacer', order: 2 };
+    c.props.join = { type: 'boolean', default: false, figma: 'Join', axis: true };
+    c.variants.push({ when: { join: true }, set: { 'buttons/spacer.name': 'Button' } });
+    const m = toParity(c, 'toolbar', { naming: ELEMENT, library: { Toolbar: c }, framework: 'web-components' });
+    ok('…a part a prop renames into the namesakes from outside counts, by what is drawn: left one path, never read in its place',
+      !(`${B}#2` in m.layers) && !m.layersWhen && B in m.layers, JSON.stringify([m.layers, m.layersWhen])); }
   // (2026-12-02, review) namesakes inside namesakes: a Label a boolean adds in front of the Go Button's own, inside the
   // Button the first boolean moves. One entry per group wrote the other's paths at its default numbering, and the default
   // variant read the added Label as the Button's own; each drawing now places both groups at once
