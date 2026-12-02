@@ -1523,7 +1523,8 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && !isSameApartFromForeign({ rows: [], left: [f('foreign-own')], predicted: 2 }) && !isSameApartFromForeign({ rows: [], left: [f('foreign-own')], cut: 1 }) && !isSameApartFromForeign({ rows: [], lacks: true }) && !isSameApartFromForeign({ skipped: 'x' }));
   ok('apart from what the library holds back: foreign rows and overrides no prop carries; one on an exposed instance is ours',
     isSameApartFromLibrary({ rows: [], left: [f('inside-foreign'), f('unexposed-override')] }) && !isSameApartFromForeign({ rows: [], left: [f('unexposed-override')] })
-    && !isSameApartFromLibrary({ rows: [], left: [f('exposed-unforwarded')] }) && !isSameApartFromLibrary({ rows: [{ at: 'x' }], left: [f('unexposed-override')] }));
+    && !isSameApartFromLibrary({ rows: [], left: [f('exposed-unforwarded')] }) && !isSameApartFromLibrary({ rows: [{ at: 'x' }], left: [f('unexposed-override')] })
+    && isSameApartFromLibrary({ rows: [], left: [f('stroke-room')] }) && !isSame({ rows: [], left: [f('stroke-room')] }));
   const said = []; const log = console.log; console.log = (l) => said.push(l);
   try { (await import('./eval.mjs')).report('lib', { legs: { self: { a: { rows: [], left: [f('inside-foreign')], assisted: {}, foreign: { open: 1, closed: 2 } }, b: { rows: [], assisted: {}, foreign: { open: 0, closed: 1 } }, c: { rows: [], left: [f('pointer-only-part')], assisted: {} } } } }); } finally { console.log = log; }
   ok('the headline says the weaker tier beside the same and the strict', said.some((l) => /^lib self: 1 of 3 the same; strictly 1; 2 the same apart from another library's insides; 2 the same apart from what the library holds back; measured/.test(l)), said);
