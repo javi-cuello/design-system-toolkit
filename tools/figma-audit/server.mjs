@@ -42,6 +42,7 @@
 // scans and the only range its manifest permits. 9231 is near the top so it
 // does not collide with the MCP servers Claude Code spawns from 9223 up.
 
+import { alreadyRead, selfName } from "../shared/fs-events.mjs";
 import { createServer } from "node:http";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -1751,7 +1752,8 @@ if (!TRANSIENT) {
 
   // The engine's own build (tools/docs-site/build.mjs) holds the lock that keeps two builds of any project
   // apart, hand builds included, and swaps the finished site in; this only says when to build.
-  let timer = null, building = false, again = false, retried = 0;
+  // `since`: when the last build began; an event for a path no newer than that is already in it (fs-events.mjs)
+  let timer = null, building = false, again = false, retried = 0, since = Date.now();
   const build = () => {
     if (building) { again = true; return; }
     // The build reads this same layout: a project that does not resolve crashed every build, retried
@@ -1767,7 +1769,7 @@ if (!TRANSIENT) {
     }
     building = true;
     const releaseBuild = hold();
-    const started = Date.now();
+    const started = since = Date.now();
     const env = { ...process.env, DOCS_PROJECT: label };
     delete env.DOCS_OUT;
     const child = spawn(process.execPath, [join(docs, "build.mjs")], { cwd: docs, env, stdio: ["ignore", "ignore", "pipe"] });
@@ -1852,11 +1854,13 @@ if (!TRANSIENT) {
       const t = setInterval(() => { if (!existsSync(d)) return; clearInterval(t); try { watch(d, opts, fn).on("error", (e) => console.error(`docs site      stopped watching ${d}: ${e.message}`)); } catch (e) { console.error(`docs site      could not watch ${d}: ${e.message}`); } soon(); }, 30000);
       t.unref();
     };
-    for (const [d, names] of byDir) attach(d, {}, (_, name) => { if (name && names.has(String(name))) soon(); });
-    for (const d of trees) attach(d, { recursive: true }, soon);
+    // macOS delivers events late, for files written before the watch and for a watched folder itself: one already in
+    // the last build starts none (2026-12-02: the sample site built twice, and every land went red on test-own-pages)
+    for (const [d, names] of byDir) attach(d, {}, (_, name) => { if (name && names.has(String(name)) && !alreadyRead(d, name, since)) soon(); });
+    for (const d of trees) { const me = selfName(d); attach(d, { recursive: true }, (_, name) => { if (!alreadyRead(d, name, since, me)) soon(); }); }
     // its official contracts, where it takes the contract as its source (component-contract's official.mjs): watched
     // from the home, so a folder a switch makes while the service runs is seen without a restart
-    if (where.projectDir && existsSync(where.projectDir)) watch(where.projectDir, { recursive: true }, (_, name) => { if (/^contracts([\\/]|$)/.test(String(name || ""))) soon(); }).on("error", (e) => console.error(`docs site      stopped watching ${where.projectDir}: ${e.message}`));
+    if (where.projectDir && existsSync(where.projectDir)) watch(where.projectDir, { recursive: true }, (_, name) => { if (/^contracts([\\/]|$)/.test(String(name || "")) && !alreadyRead(where.projectDir, name, since)) soon(); }).on("error", (e) => console.error(`docs site      stopped watching ${where.projectDir}: ${e.message}`));
     console.log(`docs site      ${label}: built now, and again on change to ${files.length} files and ${trees.length} folders`);
     if (process.env.DOCS_WATCH_ENGINE === "0") console.log(`docs site      ${label}: DOCS_WATCH_ENGINE=0, so a change to the docs engine (tools/docs-site/src) does not rebuild it`);
     build();

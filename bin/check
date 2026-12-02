@@ -646,6 +646,7 @@ tools/project-check/test-pre-push.mjs                            -
 tools/service/test-supervisor.mjs                                -
 tools/shared/test-cdp.mjs                                        chrome
 tools/shared/test-check-cache.mjs                                -
+tools/shared/test-fs-events.mjs                                  -
 tools/shared/test-code-inventory.mjs                             -
 tools/shared/test-colour.mjs                                     -
 tools/shared/test-dialect.mjs                                    -

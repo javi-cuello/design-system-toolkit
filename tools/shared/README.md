@@ -32,6 +32,7 @@ node tools/shared/kb-quotes.mjs <page.md> --fresh                  # fetch again
 | `push-hook.mjs` | whether a repo's pushes run its check |
 | `check-cache.mjs` | `bin/check`'s lock and green-run cache |
 | `lock.mjs` | the one measuring lock |
+| `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
 | `worktree.mjs` | a worktree per piece of work |
 | `land.mjs` | `bin/land`, the one way work reaches main |
 | `cdp.mjs` | the Chrome DevTools client |
