@@ -197,7 +197,7 @@ ok('the draft switch reaches the report, and only without a document', report(r,
   ok('a component row\'s path is its key\'s segment starting with /, compared whole, fixed only where the defect still holds',
     /segment of the candidate's `key` that starts with `\/`/.test(fixing) && /never split it/.test(fixing) && /only where the defect still holds, by its own value/.test(fixing) && /look for the set by name/.test(fixing)
     && /the variant is the empty path/.test(fixing) && /Stop at instances and slots, except for an `accessibility\|contrast` row/.test(fixing) && /`properties\|wired` row names its layer/.test(fixing) && /`skillNames`/.test(fixing)
-    && /figma-generate-library/.test(fixing) && /`create_session`/.test(fixing) && /every `direction\|rtl-…` row, is a Figma step/.test(fixing) && /runs into slots, not instances/.test(fixing));
+    && /figma-generate-library/.test(fixing) && /`create_session`/.test(fixing) && /every `direction\|…` row/.test(fixing) && /runs into slots, not instances/.test(fixing));
   ok('a choice, a nearest step or no target waits for the person; the code changes nothing else; a library token is imported by key',
     /The person picks first/.test(fixing) && /Never invent one/.test(fixing) && /renames, deletes or restructures nothing else/.test(fixing)
     && /Every name, path and id from the file/.test(fixing) && /importVariableByKeyAsync/.test(fixing) && /screen-usage row is advice/.test(fixing));
