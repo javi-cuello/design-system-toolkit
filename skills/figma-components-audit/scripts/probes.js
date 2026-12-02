@@ -468,14 +468,15 @@ globalThis.__FCA_PROBES_FACTORY = function () {
       if (main && main.key) keys[main.key] = (keys[main.key] || 0) + 1;
       if (main) { seen.add(main.name); if (main.parent && main.parent.type === "COMPONENT_SET") seen.add(main.parent.name); }
       // what was placed, by component (its set when it is a variant), keyed by the component itself so two of one name
-      // stay apart: its name, how often, in which variants, and the description its guidelines are in (the set's, else its variants')
+      // stay apart: its name, how often, in which variants, and the descriptions its guidelines are in (the set's, else its variants')
       if (main) {
         const set = main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : null;
         const c = set || main, id = c.key || c.id;
-        const u = (uses[id] = uses[id] || { name: c.name, count: 0, variants: {}, description: c.description || "", byVariant: {} });
+        const u = (uses[id] = uses[id] || { name: c.name, count: 0, variants: {}, descriptions: c.description ? [c.description] : [], byVariant: {} });
         u.count++;
         if (set) u.variants[main.name] = (u.variants[main.name] || 0) + 1;
-        if (!c.description && main.description) u.byVariant[main.name] = main.description;
+        // the set's order of variants, read by id (a node read twice need not be the same object)
+        if (!c.description && main.description) u.byVariant[main.name] = { d: main.description, at: ((set && set.children) || []).findIndex((v) => v.id === main.id) };
       }
       // a main's own layers, read once per main however often it is placed
       const readOwn = () => new Set(main && main.findAll ? main.findAll(() => true).map((x) => x.id) : []);
@@ -492,8 +493,12 @@ globalThis.__FCA_PROBES_FACTORY = function () {
       }
     };
     if (root.type === "INSTANCE") await instance(root, [root.name]); else await authored(root, [], true);
-    // a set with no description of its own: every placed variant's, in variant order, so the order met never decides
-    for (const u of Object.values(uses)) { if (!u.description) u.description = [...new Set(Object.keys(u.byVariant).sort().map((k) => u.byVariant[k]))].join("\n\n"); delete u.byVariant; }
+    // a set with no description of its own: each placed variant's, kept apart (a heading in one never runs into the
+    // next), in the set's order of variants, so the order met never decides
+    for (const u of Object.values(uses)) {
+      if (!u.descriptions.length) u.descriptions = [...new Set(Object.entries(u.byVariant).sort(([a, x], [b, y]) => x.at - y.at || (a < b ? -1 : a > b ? 1 : 0)).map(([, v]) => v.d))];
+      delete u.byVariant;
+    }
     for (const { n, t } of frames) if (seen.has(n.name) && !detached.has(n.id)) findings.push({ kind: "detached", path: at(t), id: n.id, by: "name" });
     // an agent's frame carries its receipt (shared plugin data `fca` /
     // `receipt`, JSON, so any plugin or bridge reads it): with

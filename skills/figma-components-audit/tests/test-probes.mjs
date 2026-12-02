@@ -286,14 +286,14 @@ delete globalThis.figma;
   const used = await FCA.composedFindings(frame("8:1", "Screen", {}, [inst("8:2", "A", { ...main("Variant=Primary"), parent: set }), inst("8:3", "B", { ...main("Variant=Primary"), parent: set }),
     inst("8:4", "C", { ...main("Variant=Ghost"), parent: set }), inst("8:5", "D", { ...main("Badge"), description: "Use for counts" }), inst("8:6", "E", null)]), async (x) => x.main);
   expect("composed: what was placed is counted by its set, with its variants and the description its guidelines are in; an orphan is not",
-    Object.values(used.uses), [{ name: "Button", count: 3, variants: { "Variant=Primary": 2, "Variant=Ghost": 1 }, description: set.description }, { name: "Badge", count: 1, variants: {}, description: "Use for counts" }]);
+    Object.values(used.uses), [{ name: "Button", count: 3, variants: { "Variant=Primary": 2, "Variant=Ghost": 1 }, descriptions: [set.description] }, { name: "Badge", count: 1, variants: {}, descriptions: ["Use for counts"] }]);
   const twins = await FCA.composedFindings(frame("8:7", "Screen", {}, [inst("8:8", "A", { ...main("Button"), key: "lib" }), inst("8:9", "B", { ...main("Button"), key: "local" })]), async (x) => x.main);
   const bare2 = await FCA.composedFindings(frame("8:10", "Screen", {}, [inst("8:11", "A", { ...main("Size=S"), description: "Don't\nX", parent: { type: "COMPONENT_SET", name: "Chip", description: "" } })]), async (x) => x.main);
-  expect("composed: a set with no description takes its variant's", Object.values(bare2.uses).map((u) => u.description), ["Don't\nX"]);
-  const chip = { type: "COMPONENT_SET", name: "Chip", description: "" };
-  const chipUses = async (order) => Object.values((await FCA.composedFindings(frame("8:12", "Screen", {}, order.map((v, i) => inst("8:1" + (3 + i), "C" + i, { ...main(v.name), description: v.d, parent: chip }))), async (x) => x.main)).uses).map((u) => u.description);
+  expect("composed: a set with no description takes its variant's", Object.values(bare2.uses).map((u) => u.descriptions), [["Don't\nX"]]);
+  const chip = { type: "COMPONENT_SET", name: "Chip", description: "", children: [{ id: "v:M" }, { id: "v:S" }, { id: "v:L" }] };
+  const chipUses = async (order) => Object.values((await FCA.composedFindings(frame("8:12", "Screen", {}, order.map((v, i) => inst("8:1" + (3 + i), "C" + i, { ...main(v.name), id: "v:" + v.name.slice(5), description: v.d, parent: chip }))), async (x) => x.main)).uses).map((u) => u.descriptions);
   const S = { name: "Size=S", d: "Don't\nX" }, L = { name: "Size=L", d: "" }, M = { name: "Size=M", d: "Usage\nY" };
-  expect("composed: with no set description, every placed variant's, the same whatever order they are met", [await chipUses([L, S, M]), await chipUses([M, S, L])], [["Usage\nY\n\nDon't\nX"], ["Usage\nY\n\nDon't\nX"]]);
+  expect("composed: with no set description, each placed variant's apart, in the set's order whatever order they are met", [await chipUses([L, S, M]), await chipUses([S, L, M])], [[["Usage\nY", "Don't\nX"]], [["Usage\nY", "Don't\nX"]]]);
   expect("composed: two components of one name stay apart, keyed by the component", Object.entries(twins.uses).map(([k, u]) => k + " " + u.name + " " + u.count), ["lib Button 1", "local Button 1"]);
   let reads = 0; const shared = { ...main("Card"), id: "m:1", findAll: () => { reads++; return []; } }, ownOf = new Map();
   for (const id of ["10:1", "10:2"]) await FCA.composedFindings(frame(id, "Screen", {}, [inst(id + "a", "A", shared), inst(id + "b", "B", shared)]), async (x) => x.main, undefined, { ownOf });

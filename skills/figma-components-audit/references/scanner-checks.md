@@ -731,7 +731,7 @@ A `detached` finding's `by` says which test caught it (`figma` or `name`). Its `
 - A raw text says whether it carries a text style (`styled`; a mixed one does).
 - `checked` counts what was judged, bound or not: non-zero values, visible solid paints, texts. A caller turns findings into a share.
 - `keys` counts the placed instances by their main component's key, so a caller can tell which library they come from. The Adoption score widget (`plugins/adoption-score`) does.
-- `uses` holds each placed component, or its set for a variant. It is keyed by the component's key (its id where it has none), so two of one name stay apart. Each entry gives a `name`, a count and the variants placed. It also gives the description holding the guidelines: the set's, else every placed variant's, in variant order. figma-screens-audit reads it.
+- `uses` holds each placed component, or its set for a variant. It is keyed by the component's key (its id where it has none), so two of one name stay apart. Each entry gives a `name`, a count and the variants placed. It also gives `descriptions`, where the guidelines are: the set's own, else each placed variant's, in the set's order. figma-screens-audit reads it.
 - Hidden layers are skipped. Gradients, images and fully transparent paints are not judged.
 
 **Its companions**, both read by figma-screens-audit:

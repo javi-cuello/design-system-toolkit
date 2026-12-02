@@ -29,8 +29,8 @@ const result = {
     ...Array.from({ length: 10 }, (_, i) => ({ kind: 'unbound', path: 'Checkout / Row ' + i, prop: 'itemSpacing' })),
   ],
   uses: {
-    k1: { name: 'Button', count: 3, variants: { 'Variant=Primary': 2, 'Variant=Ghost': 1 }, description: "Usage\nThe main action of a view\n\nDon't\nTwo primaries in one view" },
-    k2: { name: 'Badge', count: 1, variants: {}, description: 'Shows a count.' },
+    k1: { name: 'Button', count: 3, variants: { 'Variant=Primary': 2, 'Variant=Ghost': 1 }, descriptions: ["Usage\nThe main action of a view\n\nDon't\nTwo primaries in one view"] },
+    k2: { name: 'Badge', count: 1, variants: {}, descriptions: ['Shows a count.'] },
   },
 };
 const s = candidatesOf({ screen: 'Checkout', id: '1:2', page: 'Flows', result });
@@ -49,12 +49,15 @@ ok('a usage row carries the count, the variants, the guidelines and the neighbou
 ok('a component whose description has no guidelines gets no usage row', !s.candidates.some((c) => c.key.endsWith('|Badge')));
 ok('the missing component leads, the usage row comes last', s.candidates[0].rule === 'screen-orphan' && s.candidates[s.candidates.length - 1].rule === 'screen-usage');
 ok('every candidate has what the report needs', s.candidates.every((c) => c.sev && c.rule && c.key && c.text && c.advice));
-const twinUses = { b: { name: 'Button', count: 2, variants: {}, description: "Don't\nY" }, a: { name: 'Button', count: 1, variants: {}, description: "Don't\nX" } };
+const twinUses = { b: { name: 'Button', count: 2, variants: {}, descriptions: ["Don't\nY"] }, a: { name: 'Button', count: 1, variants: {}, descriptions: ["Don't\nX"] } };
 const twin = candidatesOf({ screen: 'Cart', id: '4:1', page: 'Flows', result: { findings: [], uses: twinUses } });
 const swapped = candidatesOf({ screen: 'Cart', id: '4:1', page: 'Flows', result: { findings: [], uses: { a: twinUses.a, b: twinUses.b } } });
 ok('two components of one name are told apart in their rows and keys, numbered by key whatever the order met',
   twin.candidates.map((c) => c.text.split(' on ')[0]).join() === 'Button #1 is placed 1 time,Button #2 is placed 2 times' && new Set(twin.candidates.map((c) => c.key)).size === 2
   && JSON.stringify(twin.candidates) === JSON.stringify(swapped.candidates), JSON.stringify(twin.candidates.map((c) => c.text)));
+// one variant's Don't never claims the next variant's plain prose
+const kept2 = candidatesOf({ screen: 'Cart', id: '4:1', page: 'Flows', result: { findings: [], uses: { c: { name: 'Chip', count: 2, variants: {}, descriptions: ["Don't\n- Nest in a card", 'Compact chip for dense tables.'] } } } });
+ok('each description is read on its own: prose after another variant\'s Don\'t stays out of it', kept2.candidates[0].text.includes("Its Don't: Nest in a card.") && !kept2.candidates[0].text.includes('Compact chip'), kept2.candidates[0].text);
 const alone = candidatesOf({ screen: 'Cart', id: '4:1', page: 'Flows', result: { findings: [], uses: { b: twinUses.b } } });
 ok('a usage row keeps its key when a component of the same name joins the screen', alone.candidates[0].key === twin.candidates.find((c) => c.text.startsWith('Button #2')).key);
 ok('a clean screen has no candidates', candidatesOf({ screen: 'Home', id: '3:1', page: 'Flows', result: { findings: [], uses: {} } }).candidates.length === 0);

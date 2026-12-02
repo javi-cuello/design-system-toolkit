@@ -77,7 +77,8 @@ function candidatesOf({ screen, id, page, result }) {
   const named = (u) => u.name + (uses.filter((x) => x.name === u.name).length > 1 ? " #" + (uses.filter((x) => x.name === u.name).indexOf(u) + 1) : "");
   for (const u of uses) {
     const name = named(u);
-    const g = FCA.guidelines(u.description);
+    // each description read on its own, so one variant's heading never claims the next one's prose
+    const g = (u.descriptions || []).map(FCA.guidelines).reduce((m, x) => ({ usage: m.usage.concat(x.usage), dont: m.dont.concat(x.dont) }), { usage: [], dont: [] });
     if (!g.usage.length && !g.dont.length) continue;
     const variants = Object.entries(u.variants || {}).map(([v, n]) => v + " ×" + n);
     const others = uses.filter((x) => x !== u).map((x) => named(x) + " ×" + x.count);

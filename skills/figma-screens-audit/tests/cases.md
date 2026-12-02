@@ -1,6 +1,6 @@
 # Eval cases — figma-screens-audit (v0.1.0)
 
-**Walked: 2026-12-02 for 0.1.0** — S1–S3 executed after review: `node tests/test-screens.mjs` 19 of 19; S3's report path through `plugins/audit-lite/tests/test-audit-lite.mjs`. Not yet run live on a product file (the Figma bridge was disconnected).
+**Walked: 2026-12-02 for 0.1.0** — S1–S3 executed after review: `node tests/test-screens.mjs` 20 of 20; S3's report path through `plugins/audit-lite/tests/test-audit-lite.mjs`. Not yet run live on a product file (the Figma bridge was disconnected).
 
 ## S1 · The defects on one screen
 
@@ -21,7 +21,7 @@ Assert:
 - No usage candidate for Badge.
 - Judged per *Judging screen rows*, the row is kept: two Primaries break the Don't line.
 
-Runs: node tests/test-screens.mjs — "a usage row carries the count, the variants, the guidelines and the neighbours", "a component whose description has no guidelines gets no usage row", "two components of one name are told apart…", "a usage row keeps its key when a component of the same name joins the screen". The judgement itself is read, not run.
+Runs: node tests/test-screens.mjs — "a usage row carries the count, the variants, the guidelines and the neighbours", "a component whose description has no guidelines gets no usage row", "two components of one name are told apart…", "a usage row keeps its key when a component of the same name joins the screen", "each description is read on its own…". The judgement itself is read, not run.
 
 ## S3 · Which pages hold screens
 
