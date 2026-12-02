@@ -29,6 +29,15 @@ ok('each variant drawn with every boolean on, the layers a boolean shows marked 
 const linked = plan({ contract: 1, component: 'tag', props: { showIcon: { type: 'boolean', default: false, figma: 'Show icon', shows: ['icon'] } },
   anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/check' } }, variants: [] }, {});
 ok('a part a boolean shows is bound to it, though no variant removes it', linked.variants[0].anatomy.icon.shownBy === 'Show icon' && !linked.variants[0].anatomy.root.shownBy);
+// (2026-12-02: a main is drawn with every boolean on; an absolute part took the place a boolean's entry gives it, a
+// loading button's spinner at its place beside an icon Show icon (off by default) does not show)
+{ const b = plan({ contract: 1, component: 'btn', props: { showIcon: { type: 'boolean', default: false, figma: 'Show icon', shows: ['icon'] }, state: { type: 'enum', values: ['rest', 'loading'], default: 'rest', figma: 'State' } },
+    anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/check' } },
+    variants: [{ when: { showIcon: false }, remove: ['icon'] },
+      { when: { state: 'loading' }, add: { spin: { kind: 'container', parent: 'root', position: 'absolute', absolute: { x: 21, y: 10 } } } },
+      { when: { showIcon: true, state: 'loading' }, set: { 'spin.absolute': { x: 35, y: 10 } } }] }, {});
+  const loading = b.variants.find((v) => /State=Loading/i.test(v.name));
+  ok('an absolute part rests where the booleans\' defaults place it', b.booleans.some((x) => x.key === 'showIcon') && loading && loading.anatomy.spin.absolute.x === 21); }
 // a label's Optional: Indicator takes the layer away when required, and the contract adds it back when not
 const optional = plan({ contract: 1, component: 'label', props: { indicator: { type: 'boolean', default: true, figma: 'Indicator', shows: ['mark'] }, required: { type: 'boolean', default: true, axis: true, figma: 'Required' } },
   anatomy: { root: { kind: 'container' }, mark: { kind: 'text', parent: 'root', content: '*' } },

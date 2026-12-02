@@ -879,6 +879,11 @@ export function plan(contract, { axisOrder = [] } = {}) {
   const variants = grid.map((w) => {
     const on = Object.fromEntries(booleans.map((b) => [b.key, true]));
     const anatomy = expand(contract, { ...w, ...on });
+    // (an absolute part rests where the booleans' defaults put it: Figma moves it by its constraints only on a resize,
+    // not when a sibling a boolean shows comes and goes, so a main drawn with every boolean on kept the place one of
+    // them gives, a loading button's spinner beside an icon it does not show)
+    const rest = expand(contract, { ...w });
+    for (const [id, e] of Object.entries(anatomy)) if (e.absolute && rest[id] && rest[id].absolute) e.absolute = rest[id].absolute;
     // each element a boolean shows: there with it on, gone with it off
     // not where the contract has it stay with the boolean off that elsewhere takes it away (a label's Optional, there
     // whatever its Indicator says, when not required); a layer one boolean names is its; one gone only with its parent goes by that parent's (a button by its own
