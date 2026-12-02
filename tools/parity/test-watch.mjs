@@ -79,7 +79,7 @@ ok('a change to the mappings starts a run', await until(() => count() === base +
 await settle();
 
 // a run held open: two calls during it queue one more, never two
-process.env.HOLD = '800';
+process.env.HOLD = '3000'; // (long enough that both calls land inside the run on a loaded machine)
 base = count();
 w.run();
 await until(() => count() === base + 1);

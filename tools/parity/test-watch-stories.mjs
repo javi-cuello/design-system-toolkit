@@ -61,4 +61,9 @@ ok('closed, a change starts nothing', count() === base);
 // the watched folder's own event, as FSEvents names it, starts nothing; a real child of that name does
 ok('the watched folder\'s own event is told from a child of its name', selfEvent(path.join(repo, 'src'), 'src') && !selfEvent(path.join(repo, 'src'), 'button.tsx')
   && (fs.mkdirSync(path.join(repo, 'src', 'src')), !selfEvent(path.join(repo, 'src'), 'src')));
+// …named by the folder's real name, as FSEvents names it: an input that is a link reports its target's name
+fs.mkdirSync(path.join(repo, 'target')); fs.symlinkSync(path.join(repo, 'target'), path.join(repo, 'alias'));
+ok('a linked input\'s own event is named by its target', selfEvent(path.join(repo, 'alias'), 'target') && !selfEvent(path.join(repo, 'alias'), 'alias'));
+// …and a folder removed under its watcher answers without throwing
+ok('a removed folder\'s event is read without a throw', (() => { const gone = path.join(tmp, 'gone'); fs.mkdirSync(gone); fs.rmSync(gone, { recursive: true }); return selfEvent(gone, 'gone') === true; })());
 console.log(`${n}/${n} passed`);

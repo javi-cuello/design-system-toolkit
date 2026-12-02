@@ -30,8 +30,12 @@ export const IGNORED = /(^|\/)(node_modules|storybook-static|dist|\.turbo|\.cach
    basename (uv__fsevents_event_cb), so watching `src` reports `src`, seconds late for its own creation; read as a child
    it is `src/src`, which does not exist. Such an event starts nothing. The price: a child `src/src` moved away is not
    seen until the next change. */
+const realNames = new Map();
 export function selfEvent(d, f) {
-  return String(f) === path.basename(fs.realpathSync(d)) && !fs.existsSync(path.join(d, String(f)));
+  // (the real name read once per folder, never per event, and never thrown: a folder removed under its watcher
+  // still delivers events, and a throw in the listener would stop the service)
+  if (!realNames.has(d)) { let n = path.basename(d); try { n = path.basename(fs.realpathSync(d)); } catch {} realNames.set(d, n); }
+  return String(f) === realNames.get(d) && !fs.existsSync(path.join(d, String(f)));
 }
 
 // `script` is what a run spawns: the audit, or a test's stand-in
