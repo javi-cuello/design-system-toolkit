@@ -552,6 +552,9 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       if (unplaced) add(at ? `${at}.placeUnrecorded` : 'placeUnrecorded', { placeUnrecorded: true, notChecked: ['absolute', 'constraints', 'a width or height its stretched insets give'] }, null);
       for (const k of ks) {
         if (k === 'key' && other) continue;
+        // (a slot's `filled`, derive's word from what the slot holds: those layers are compared themselves, so a fill
+        // is never counted twice)
+        if (k === 'filled' && (a.kind || b.kind) === 'slot') continue;
         if (unplaced && (['absolute', 'placeUnrecorded', 'constraints'].includes(k) || ((k === 'width' || k === 'height') && stretched(k)))) continue;
         const before = adds;
         diff(a[k], b[k], at ? `${at}.${k}` : k);
@@ -1741,7 +1744,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const nodes = {};
     // the parts that are an instance's own layers, and, by the layer each is in, those of its layers the contract
     // lists: one it does not list was hidden where it was read (a snapshot skips hidden layers inside an instance)
-    const inner = new Set(), levels = new Map();
+    // (`inSlots`: a placed instance's slots the contract lists layers in, held to them once every part is drawn where it
+    // lists all they hold: one derive marks `filled`, or one in an instance kept whole)
+    const inner = new Set(), levels = new Map(), inSlots = new Set();
     // an instance's layer as it is now: props set on an instance rebuild its descendants, never its siblings
     // (figma-fact:nested-props-rebuild-descendants), so a layer found before props are set on an instance above it is
     // gone; found again by its name and number below its parent
@@ -1802,24 +1807,41 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const nth = nthOf(id);
         const kids = 'children' in up ? up.children : [];
         let at = kids.filter((c) => c.name === e.name)[nth];
+        if (up.type === 'SLOT') inSlots.add(e.parent);
         // an instance a swap renamed after its new component ("x" for an Icon): the instance at its place, named back
         const named = (c) => Object.values(variant.anatomy).some((x) => x.parent === e.parent && x.name === c.name);
-        if (!at && e.kind === 'instance' && kids[e.order ?? 0] && kids[e.order ?? 0].type === 'INSTANCE' && !named(kids[e.order ?? 0])) { at = kids[e.order ?? 0]; at.name = e.name; }
+        // (never in a slot: what fills one is the caller's, never a sample renamed, as derive's placedMatch holds it)
+        if (!at && up.type !== 'SLOT' && e.kind === 'instance' && kids[e.order ?? 0] && kids[e.order ?? 0].type === 'INSTANCE' && !named(kids[e.order ?? 0])) { at = kids[e.order ?? 0]; at.name = e.name; }
+        if (!levels.has(e.parent)) levels.set(e.parent, new Set());
+        // a placed instance's slot holds what the design put in it, not its component's samples: a layer the design adds
+        // there that the samples do not hold (a component, a text, a frame and what it holds) is drawn in it, as a caller
+        // fills a slot; the samples it does not list go once every part is drawn (slotsHeld)
+        const placeIn = !at && up.type === 'SLOT';
         // not there (the instance draws another variant than the one read): an icon's colour still goes on its vectors
         // (only where that is an instance's own: a frame above it holds others' vectors)
-        if (!at) { if (e.kind === 'graphic' && e.background && up.type === 'INSTANCE') recolour(up, await solid(e.background)); else missing.add(`${e.name} inside ${up.name}`); nodes[id] = up; lost.add(id); continue; }
-        if (!levels.has(e.parent)) levels.set(e.parent, new Set());
+        if (!at && !placeIn) { if (e.kind === 'graphic' && e.background && up.type === 'INSTANCE') recolour(up, await solid(e.background)); else missing.add(`${e.name} inside ${up.name}`); nodes[id] = up; lost.add(id); continue; }
         levels.get(e.parent).add(id);
-        // (its nearest instance above, one drawn open: the plan's `open`, the contract's)
-        let host = e.parent; while (host && variant.anatomy[host] && variant.anatomy[host].kind !== 'instance') host = variant.anatomy[host].parent;
-        foundAs.set(at, id);
-        nodes[id] = at;
-        shownInside(at, e, P.booleans, missing);
-        await override(at, e);
-        if (host && (variant.anatomy[host] || {}).open) { unpaintOpen(at, e); unstyleOpen(at, e); }
-        for (const k of e.hugHeld || []) heldInside.push([id, k]);
-        if (e.modes) setModes(at, e, id);
-        continue;
+        // (placed in a slot the contract does not list whole, neither filled nor in a host kept whole: said. Where the
+        // contract says which hosts are kept whole and the slot's instance is placed directly, the design's layer there
+        // overrides a sample the drawn instance lacks; with no such word, or under a nested instance, only that it is not there)
+        if (placeIn && !variant.anatomy[e.parent].filled && !(Array.isArray(variant.whole) && variant.whole.some((w) => e.parent === w || e.parent.startsWith(w + '/')))) {
+          const hostOf = (k) => { for (let x = variant.anatomy[k].parent; x && variant.anatomy[x]; x = variant.anatomy[x].parent) if (variant.anatomy[x].kind === 'instance') return x; return null; };
+          const host = hostOf(e.parent), direct = !!host && !hostOf(host);
+          missing.add(`${e.name} in ${up.name} (placed: ${Array.isArray(variant.whole) && direct ? 'the drawn instance has no such sample' : 'not in the drawn instance'})`);
+        }
+        if (at) {
+          // (its nearest instance above, one drawn open: the plan's `open`, the contract's)
+          let host = e.parent; while (host && variant.anatomy[host] && variant.anatomy[host].kind !== 'instance') host = variant.anatomy[host].parent;
+          foundAs.set(at, id);
+          nodes[id] = at;
+          shownInside(at, e, P.booleans, missing);
+          await override(at, e);
+          if (host && (variant.anatomy[host] || {}).open) { unpaintOpen(at, e); unstyleOpen(at, e); }
+          for (const k of e.hugHeld || []) heldInside.push([id, k]);
+          if (e.modes) setModes(at, e, id);
+          continue;
+        }
+        inner.delete(id);
       }
       let n;
       // recorded the moment it exists, so a drawing that fails partway is this tool's to clear, not a stranger
@@ -2148,6 +2170,22 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // a layer the contract does not list is hidden only inside an instance it keeps whole (keptWhole): elsewhere it is
     // the component's own, left as it shows (a text input's field beside its overridden label)
     const wholeAt = (pid) => !variant.whole || variant.whole.some((w) => pid === w || pid.startsWith(w + '/'));
+    // (slotsHeld) a placed instance's slot the contract lists all the layers of holds those, in the contract's order: one
+    // derive marks `filled` (it lists all such a slot holds, fillsSlot) or one in an instance the contract says is kept
+    // whole (derive lists every layer that shows there; none said, as code printed alone, is no word either way). A sample of its component's it does not list is taken out, as the library's instance had it
+    // taken out; one Figma will not take out is hidden, said. Elsewhere an unlisted sample is its component's, left as it
+    // shows. 2026-12-02: a menu placed with five samples where the design held three, a tab bar with six where it held
+    // four, each drawn with its component's samples
+    for (const sid of inSlots) {
+      if (!variant.anatomy[sid].filled && !(Array.isArray(variant.whole) && wholeAt(sid))) continue;
+      const slot = live(sid);
+      if (!slot || slot.type !== 'SLOT') continue;
+      const want = ids.filter((k) => variant.anatomy[k].parent === sid).sort((a, b) => (variant.anatomy[a].order ?? 0) - (variant.anatomy[b].order ?? 0)).map(live);
+      if (want.some((x) => !x)) continue;
+      const keep = new Set(want.map((x) => x.id));
+      for (const c of [...slot.children]) if (!keep.has(c.id)) { try { c.remove(); } catch (err) { c.visible = false; missing.add(`${c.name} in ${slot.name} (Figma would not take it out: ${String(err && err.message || err).split('\n')[0]}; hidden)`); } }
+      want.forEach((x, i) => { if ((slot.children[i] || {}).id !== x.id) slot.insertChild(i, x); });
+    }
     // (each found again: the parent, or a layer it lists, rebuilt away is said and that parent left as it is, as which
     // of its layers is the listed one is no longer known)
     for (const [pid, kids] of levels) {
@@ -3000,7 +3038,8 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
   // the properties made the drawing's: removed, added and given their defaults; a variant's are its values, set below
   const ids = {};
   // a slot new to the set: made with its layer below, in each variant that draws it, then given the drawing's settings
-  const newSlots = [], slotMade = {};
+  // (a slot property new to the set, by the drawing's id: its key on the set is ids[], once a slot layer made it)
+  const newSlots = [], merged = new Set();
   // each drawn property paired with one of the library's of its name and type, each taken once and in order: two of
   // one name (Title, Title) are two properties, neither folded into the other
   const { paired, gone } = pairProps(defsOf(target), defsOf(fresh));
@@ -3008,7 +3047,7 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
   for (const [k, d] of Object.entries(defsOf(fresh))) {
     if (d.type === 'VARIANT') continue;
     const was = paired.get(k);
-    if (!was) { if (d.type === 'SLOT') { newSlots.push([nameOf(k), d]); continue; } ids[k] = target.addComponentProperty(nameOf(k), d.type, d.defaultValue, d.preferredValues ? { preferredValues: d.preferredValues } : undefined); continue; }
+    if (!was) { if (d.type === 'SLOT') { newSlots.push([k, d]); continue; } ids[k] = target.addComponentProperty(nameOf(k), d.type, d.defaultValue, d.preferredValues ? { preferredValues: d.preferredValues } : undefined); continue; }
     ids[k] = was;
     if (d.type !== 'SLOT' && JSON.stringify(defsOf(target)[was].defaultValue) !== JSON.stringify(d.defaultValue)) target.editComponentProperty(was, { defaultValue: d.defaultValue });
     if (d.preferredValues && JSON.stringify(defsOf(target)[was].preferredValues) !== JSON.stringify(d.preferredValues)) target.editComponentProperty(was, { preferredValues: d.preferredValues });
@@ -3047,10 +3086,30 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
   };
   // a layer brought over whole into the set: Figma drops a layer's links to properties as it leaves the drawing, and
   // lets one be set only inside the set, so they are read before the move and set, as the set's, after it
+  // (a variant moved over has its slots relinked to the set's property of their name, figma-fact:slot-merges-on-move:
+  // one whose drawn property the set has no key for yet takes that as its key, unless another drawn property already
+  // holds it, two never folded into one; one left the set's unheld is deleted, and the one the move leaves behind on
+  // the drawing too, once nothing there references it)
+  const slotsIn = (n) => [n, ...('findAll' in n ? n.findAll(() => true) : [])].filter((x) => x.type === 'SLOT').map((x) => (x.componentPropertyReferences || {}).slotContentId);
+  // (a variant moved has its name rewritten, figma-fact:slot-merges-on-move: set back at once, before anything else)
   const bring = (n, move) => {
+    const from = n.parent, name = n.name;
     const links = [n, ...('findAll' in n ? n.findAll(() => true) : [])].map((x) => [x, x.componentPropertyReferences]).filter(([, r]) => r && Object.keys(r).length);
     move();
-    for (const [x, r] of links) { try { x.componentPropertyReferences = refs(r); } catch (e) { missing.push(`${x.name}'s link (${e.message})`); } }
+    if (n.type === 'COMPONENT' && n.name !== name) { try { n.name = name; } catch (e) { missing.push(`variant ${name}'s name (Figma made it ${n.name}: ${e.message})`); } }
+    for (const [x, r] of links) {
+      const now = (x.componentPropertyReferences || {}).slotContentId, k = r.slotContentId;
+      let taken = false;
+      if (x.type === 'SLOT' && k && !ids[k] && now && defsOf(target)[now]) { if (!Object.values(ids).includes(now)) ids[k] = now; else { merged.add(k); taken = true; } }
+      try { x.componentPropertyReferences = refs(r); } catch (e) { missing.push(`${x.name}'s link (${e.message})`); }
+      // (a slot's links cleared reads back empty, figma-fact:slot-references-cleared: said by what it reads)
+      const then = (x.componentPropertyReferences || {}).slotContentId;
+      if (taken) missing.push(`slot ${nameOf(k)} (Figma linked it on the move to ${now}, another of the drawing's properties; ${then ? `still linked to ${then}` : 'left unlinked'})`);
+      try {
+        if (x.type === 'SLOT' && now && now !== then && defsOf(target)[now] && !slotsIn(target).includes(now)) target.deleteComponentProperty(now);
+        if (x.type === 'SLOT' && k && from && from.type === 'COMPONENT_SET' && from !== target && !from.removed && defsOf(from)[k] && !slotsIn(from).includes(k)) from.deleteComponentProperty(k);
+      } catch (e) { missing.push(`slot ${nameOf(k || now)}'s property left by the move (${e.message})`); }
+    }
   };
   // a layer and what it holds made the drawing's, matched by name and number; an instance's layers are overrides,
   // never added or removed
@@ -3078,10 +3137,15 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
       else if (!inInstance && to.type !== 'INSTANCE' && c.type === 'SLOT') {
         let comp = to; while (comp && comp.type !== 'COMPONENT') comp = comp.parent;
         const sl = comp.createSlot(); sl.name = c.name; to.appendChild(sl);
-        // each variant's createSlot makes a property of its own: the first one made stands, the others' slots are
-        // linked to it and their own properties deleted, so the set has one, as a drawing's combined variants do
-        const made = sl.componentPropertyReferences.slotContentId;
-        if (slotMade[c.name]) { sl.componentPropertyReferences = { slotContentId: slotMade[c.name] }; target.deleteComponentProperty(made); } else slotMade[c.name] = made;
+        // each createSlot makes a property of its own, on the set (figma-fact:slot-on-variant-goes-to-set), never merged
+        // by name: a slot whose drawn property the set already has a key for (paired with the library's, or made by an
+        // earlier variant's slot) is linked to it and its own deleted; else its own is that property's key. By the
+        // drawing's id, never the name: two slots of one name are two properties (figma-fact:slot-same-name-in-component-kept-apart)
+        const made = sl.componentPropertyReferences.slotContentId, drawn = (c.componentPropertyReferences || {}).slotContentId;
+        if (drawn && ids[drawn] && ids[drawn] !== made) {
+          try { sl.componentPropertyReferences = { slotContentId: ids[drawn] }; target.deleteComponentProperty(made); }
+          catch (e) { sl.componentPropertyReferences = { slotContentId: made }; missing.push(`slot ${c.name}'s link to ${ids[drawn]} (${e.message}; kept on its own ${made})`); }
+        } else if (drawn) ids[drawn] = made;
         await copy(c, sl);
         for (const kid of [...c.children]) bring(kid, () => sl.appendChild(kid));
         kept.push(sl); changed.layers++;
@@ -3118,8 +3182,10 @@ export const PATCH_AFTER = `{ __res = await (${(async (res, target, token, patch
       if (target.layoutMode === 'NONE') { f.x = x; f.y = bottom + 24; x += f.width + 24; }
     }
   }
-  for (const [name, d] of newSlots) {
-    const key = Object.keys(defsOf(target)).find((x) => nameOf(x) === name && defsOf(target)[x].type === 'SLOT');
+  for (const [k, d] of newSlots) {
+    // (the key its first slot layer gave it on the set, by the drawing's id: never another the set holds of that name)
+    const key = ids[k] && defsOf(target)[ids[k]] ? ids[k] : null, name = nameOf(k);
+    if (merged.has(k)) continue;
     if (!key) { missing.push(`slot ${name} (Figma made no property for it)`); continue; }
     const edit = Object.fromEntries(['slotSettings', 'description', 'preferredValues'].filter((f) => d[f] != null && !(Array.isArray(d[f]) && !d[f].length)).map((f) => [f, d[f]]));
     if (Object.keys(edit).length) try { target.editComponentProperty(key, edit); } catch (e) { missing.push(`slot ${name}'s settings (${e.message})`); }

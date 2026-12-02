@@ -375,5 +375,14 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   const two = { ...main, links: { Value: { kind: 'characters', layers: [['Text']] } }, variants: [{ ...main.variants[0], children: [{ ...main.variants[0].children[0], visible: false, text: 'Hidden' }, main.variants[0].children[0]] }] };
   const got = mainsIn({ f: two }).withText(inst);
   ok('withText: the linked layer is the first shown of its name, a hidden one before it left as it is', got && got.children[0].text === 'Hidden' && got.children[1].text === 'Typed', got); }
+// a text prop linked to a layer the main's variant hides (a menu row's caption, hidden by its boolean) sets nothing
+// there: the main is the answer; one whose path runs into a layer the walk did not record may still set one (2026-12-02)
+{ const row = (kids) => ({ name: 'Row', key: 'kr', props: { Label: 'TEXT', Caption: 'TEXT' }, links: { Label: { kind: 'characters', layers: [['Content', 'Label']] }, Caption: { kind: 'characters', layers: [['Content', 'Caption']] } },
+    variants: [{ name: 'Row', type: 'COMPONENT', w: 240, h: 48, children: [{ name: 'Content', type: 'FRAME', w: 240, h: 48, x: 0, y: 0, children: kids }] }] });
+  const label = { name: 'Label', type: 'TEXT', w: 60, h: 20, x: 12, y: 12, text: 'Label' };
+  const inst = { name: 'Item', type: 'INSTANCE', w: 240, h: 48, instanceOf: 'Row', instanceOfKey: 'kr', props: { Label: 'Label', Caption: 'Caption' } };
+  ok('a text linked only to a layer the main\'s variant hides: the main is the answer', !!mainsIn({ r: row([label]) })(inst));
+  ok('…one linked through a layer whose own the walk did not record: no answer, as before', mainsIn({ r: { ...row([label]), links: { ...row([]).links, Caption: { kind: 'characters', layers: [['Content', 'Nested', 'Caption']] } }, variants: [{ ...row([]).variants[0], children: [{ ...row([]).variants[0].children[0], children: [label, { name: 'Nested', type: 'INSTANCE', w: 10, h: 10, x: 0, y: 0 }] }] }] } })(inst) === null);
+  ok('…one whose layer shows at another value: no answer, as before', mainsIn({ r: row([label, { ...label, name: 'Caption', text: 'Other' }]) })(inst) === null); }
 console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
 process.exit(failed ? 1 : 0);

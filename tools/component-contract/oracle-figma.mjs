@@ -730,7 +730,8 @@ function typeOurs(v) {
 export function partOurs(e) {
   const o = {};
   for (const [k, v] of Object.entries(e)) {
-    if (['parent', 'order', 'name', 'paths', 'modes', 'whileEmpty', 'canvas', 'shows'].includes(k)) continue;
+    // (`filled`: derive's word that an instance fills a slot, bookkeeping Figma's JSON holds no field for)
+    if (['parent', 'order', 'name', 'paths', 'modes', 'whileEmpty', 'canvas', 'shows', 'filled'].includes(k)) continue;
     // a colour style or stroke an instance clears (rules.mjs CLEARED), as said: none (fields)
     if (v === CLEARED && (k === 'border' || k === 'fillStyle' || k === 'background' || k === 'shadow')) { o[k] = CLEARED; continue; }
     if (k === 'width' || k === 'height') o[k] = v === 'hug' || v === 'fill' ? v : num(v);

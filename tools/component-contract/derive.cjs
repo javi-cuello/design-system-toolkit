@@ -1198,6 +1198,9 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     // a slot's sample children are what the component shows until a caller fills it: an instance that fills it otherwise
     // hides none of them; one left unfilled shows its samples, so a sample not drawn there is hidden after all
     const filled = (p) => { const k = Object.keys(match).find((r) => match[r] === p); return !!k && inner.some((x) => anatomy[x].parent === `${id}/${k}` && !match[x.slice(id.length + 1)]); };
+    // (a slot the instance fills is said so on its entry, `filled`, the one word a drawing holds it by: to-figma's
+    // slotsHeld takes out the samples of a slot so marked, never one it merely failed to find a layer in)
+    for (const [r, mk] of Object.entries(match)) if (M[mk] && M[mk].kind === 'slot' && filled(mk) && anatomy[`${id}/${r}`]) anatomy[`${id}/${r}`] = { ...anatomy[`${id}/${r}`], filled: true };
     const sampled = (mk) => { for (let p = M[mk] && M[mk].parent; p && p !== 'root'; p = M[p] && M[p].parent) if (M[p] && M[p].kind === 'slot') return filled(p); return false; };
     // an icon coloured as code colours it (on the instance, or the svg that stands for it until from-code's asIcon; no
     // glyph read) at the colour its component gives the one
@@ -1375,7 +1378,10 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
       const unstated = (m, by) => { const r = { ...m }; for (const f of ['absolute', 'constraints']) if (by[f] === undefined) delete r[f]; return r; };
       return reading && look(arcForm(sized(y))) === look(arcForm(unstated(sized(x), y)));
     };
-    const kept = new Set(inner.filter((k) => stated.has(k) || !own(k)));
+    // (and a slot the instance fills holds what its caller put there, every layer of it said, one like a sample too: a
+    // drawing then holds the slot to them alone, its samples taken out, which a cut one would be, to-figma's slotsHeld)
+    const fillsSlot = (k) => { const p = anatomy[k].parent, mp = p && p.startsWith(id + '/') && match[p.slice(id.length + 1)]; return !!mp && !!M[mp] && M[mp].kind === 'slot' && filled(mp); };
+    const kept = new Set(inner.filter((k) => stated.has(k) || fillsSlot(k) || !own(k)));
 
     for (const k of inner) if (!kept.has(k) && ![...kept].some((x) => x.startsWith(k + '/'))) { delete anatomy[k]; cutAsOwn.add(k); }
     // a layer kept for another field whose variable modes are its component's part's there: those modes are that

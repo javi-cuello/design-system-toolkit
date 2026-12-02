@@ -174,6 +174,39 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       for (const c of vals.children || []) for (const [k, v] of Object.entries(c.variantProperties || {})) { out[k] ||= { type: 'VARIANT', defaultValue: v, variantOptions: [] }; if (!out[k].variantOptions.includes(v)) out[k].variantOptions.push(v); }
       return out;
     };
+    // (a variant joining a set gives its slot properties to the set, one per name, each under a new id, and every slot
+    // of that name in the set references it: figma-fact:slot-properties-merge-by-name; one joining later whose slot's
+    // name the set holds takes the set's property, its own gone: figma-fact:slot-merges-on-join. Only on joining: a slot
+    // made on a variant already in the set, or renamed there, never merges, figma-fact:slot-on-variant-goes-to-set, nor
+    // do two of one name inside one component, figma-fact:slot-same-name-in-component-kept-apart. A component joining
+    // with two slots of one name is not probed: acted out as the merge, each taking the set's property of that name.
+    // A variant moved in from another set: its slots relinked to this set's property of their name, the other set
+    // keeping its own unreferenced, and its name rewritten, figma-fact:slot-merges-on-move; one whose slot's name this
+    // set does not hold is not probed, acted out as the join, a new property)
+    const takeSlots = (c, was) => {
+      if (type !== 'COMPONENT_SET' || c.type !== 'COMPONENT') return;
+      if (was && was !== proxy && was.type === 'COMPONENT_SET') {
+        const theirs = was.componentPropertyDefinitions;
+        for (const n of all(c)) {
+          const k = n.type === 'SLOT' && (n.componentPropertyReferences || {}).slotContentId;
+          if (!k || !theirs[k]) continue;
+          const name = k.split('#')[0], had = Object.keys(defs).find((x) => x.split('#')[0] === name && defs[x].type === 'SLOT');
+          const to = had || `${name}#${++ids}:0`;
+          if (!had) defs[to] = { ...theirs[k] };
+          n.__set('componentPropertyReferences', { slotContentId: to }); n.__set('__slotOf', proxy);
+        }
+        // (its first axis takes the source set's name, each value one axis on, the last under a new Property N)
+        const pairs = String(c.name).split(',').map((x) => x.split('=').map((y) => y.trim())), axes = pairs.map(([a]) => a), values = [was.name, ...pairs.map(([, v]) => v)];
+        c.name = values.map((v, i) => `${axes[i] || `Property ${i + 1}`}=${v}`).join(', ');
+      }
+      for (const [k, d] of Object.entries(c.__slotDefs)) {
+        const name = k.split('#')[0], had = Object.keys(defs).find((x) => x.split('#')[0] === name && defs[x].type === 'SLOT');
+        const to = had || `${name}#${++ids}:0`;
+        if (!had) defs[to] = d;
+        c.__dropDef(k);
+        for (const n of all(c)) if (n.type === 'SLOT' && (n.componentPropertyReferences || {}).slotContentId === k) { n.__set('componentPropertyReferences', { slotContentId: to }); n.__set('__slotOf', proxy); }
+      }
+    };
     const detach = (c) => { const up = c.parent; if (up && up.children) up.children.splice(up.children.indexOf(c), 1); };
     // (Figma's own refusals at a value: a FILL only in an auto layout parent, a HUG only on an auto layout frame or a
     // text (the typings say both); a wrap only on a horizontal or vertical auto layout, its tracks' spacing changed only
@@ -181,7 +214,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     // throw, 2026-11-30, which the typings do not say)
     const flows = () => !!vals.layoutMode && vals.layoutMode !== 'NONE';
     const refuse = (k, v) => {
-      // (a refusal a case says Figma makes there, that the stand-in cannot tell for itself: `__refuses`, by property)
+      // (a refusal a case says Figma makes there, that the stand-in cannot tell for itself: `__refuses`, by property, or a method: remove)
       if ((vals.__refuses || []).includes(k)) throw new Error(`in set_${k}: refused (${type} ${vals.name})`);
       if (k === 'strokesIncludedInLayout' && !flows()) throw new Error(`in set_${k}: Can only set ${k} on nodes with layoutMode !== NONE (${type} ${vals.name})`);
       if (k === 'layoutWrap' && !/^(HORIZONTAL|VERTICAL)$/.test(vals.layoutMode || '')) throw new Error(`in set_${k}: ${k} can only be set on layers with layoutMode HORIZONTAL or VERTICAL (${type} ${vals.name})`);
@@ -212,6 +245,10 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
         else { const side = (k === 'primaryAxisSizingMode') === (vals.layoutMode === 'VERTICAL') ? 'layoutSizingVertical' : 'layoutSizingHorizontal'; if (v === 'AUTO') link(side, 'HUG'); else if (vals[side] === 'HUG') link(side, 'FIXED'); }
       }
       for (const x of ALSO[k] || []) if (sets.props.has(x) && typeof v === 'number') vals[x] = v;
+      // (a slot renamed renames its property, its id kept: figma-fact:slot-property-follows-layer-name)
+      // (a variant's name is its values, figma-fact:slot-merges-on-move's rewrite read back through them)
+      if (k === 'name' && type === 'COMPONENT' && vals.parent && vals.parent.type === 'COMPONENT_SET') vals.variantProperties = Object.fromEntries(String(v).split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2));
+      if (k === 'name' && vals.__slotOf && (vals.componentPropertyReferences || {}).slotContentId) { const nk = vals.__slotOf.__renameSlot(vals.componentPropertyReferences.slotContentId, v); if (nk) vals.componentPropertyReferences = { slotContentId: nk }; }
       if (!SKIP.has(k)) written.add(k);
       // (set to hug, it takes what its flow holds; a layer back in its parent's flow, its parent does)
       if (flows() && (v === 'HUG' || v === 'AUTO') && /^(layoutSizing(Horizontal|Vertical)|(primary|counter)AxisSizingMode)$/.test(k)) rehug(proxy);
@@ -234,10 +271,10 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       if ((dw || dh) && vals.layoutPositioning !== 'ABSOLUTE') rehug(vals.parent);
     };
     const impl = {
-      appendChild(c) { const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.push(c); if (was && was !== proxy) rehug(was); rehug(proxy); },
-      insertChild(i, c) { const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.splice(i, 0, c); if (was && was !== proxy) rehug(was); rehug(proxy); },
+      appendChild(c) { const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.push(c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
+      insertChild(i, c) { const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.splice(i, 0, c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
       appendChildAt(c, i) { impl.insertChild(i, c); },
-      remove() { vals.removed = true; detach(proxy); vals.parent = null; },
+      remove() { if ((vals.__refuses || []).includes('remove')) throw new Error(`in remove: refused (${type} ${vals.name})`); vals.removed = true; detach(proxy); vals.parent = null; },
       resize(w, h) { sized(w, h); }, resizeWithoutConstraints(w, h) { sized(w, h); },
       setBoundVariable(f, v) { if (v) refuse(f, 0); written.add('bound'); vals.boundVariables = { ...vals.boundVariables, [f]: v ? { type: 'VARIABLE_ALIAS', id: v.id } : undefined }; },
       setExplicitVariableModeForCollection(col, mode) { written.add('modes'); data.modes = { ...(data.modes || {}), [typeof col === 'string' ? col : col.name || col.id]: mode }; },
@@ -255,7 +292,9 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       findAllWithCriteria({ types = [] } = {}) { return all(proxy).slice(1).filter((n) => !types.length || types.includes(n.type)); },
       getPluginData: (k) => data[`pd:${k}`] || '', setPluginData: (k, v) => { data[`pd:${k}`] = v; }, getSharedPluginData: () => '',
       getRangeAllFontNames() { return [vals.fontName]; }, getRangeFontName() { return vals.fontName; },
-      createSlot() { const s = mk('SLOT'); impl.appendChild(s); return s; },
+      // (a SLOT layer named Slot and, with it, a SLOT property Slot#<id> it references: figma-fact:slot-property-follows-layer-name)
+      // (on a variant already in a set, the property is the set's: figma-fact:slot-on-variant-goes-to-set)
+      createSlot() { const s = mk('SLOT'); impl.appendChild(s); const k = `Slot#${++ids}:0`, owner = vals.parent && vals.parent.type === 'COMPONENT_SET' ? vals.parent : proxy; owner.__addDef(k, { type: 'SLOT', description: null, preferredValues: [] }); s.__set('componentPropertyReferences', { slotContentId: k }); s.__set('__slotOf', owner); return s; },
     };
     const proxy = new Proxy(vals, {
       has: (o, k) => typeof k !== 'string' || k.startsWith('__') || sets.props.has(k) || sets.methods.has(k),
@@ -265,6 +304,10 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
         if (k === '__written') return written;
         if (k === '__data') return data;
         if (k === '__set') return (x, v) => { o[x] = v; };
+        if (k === '__renameSlot') return (key, name) => { if (!defs[key]) return null; const nk = `${name}#${key.split('#').pop()}`; const d = defs[key]; delete defs[key]; defs[nk] = d; return nk; };
+        if (k === '__dropDef') return (key) => { delete defs[key]; };
+        if (k === '__addDef') return (key, d) => { defs[key] = d; };
+        if (k === '__slotDefs') return Object.fromEntries(Object.entries(defs).filter(([, d]) => d.type === 'SLOT'));
         if (k.startsWith('__')) return o[k];
         if (k === 'componentPropertyDefinitions' && sets.props.has(k)) return type === 'COMPONENT_SET' ? { ...variantDefs(), ...(o.__defs || {}), ...defs } : { ...(o.__defs || {}), ...defs };
         if (k === 'defaultVariant' && type === 'COMPONENT_SET') return o.defaultVariant || (o.children || [])[0] || null;

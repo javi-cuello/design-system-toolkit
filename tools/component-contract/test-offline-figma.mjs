@@ -357,5 +357,50 @@ try {
   ok('in CI, where no round-trip library can be, the step is not applicable, never a skip that fails it', /\[ \$RC -eq 77 \] && \[ -n "\$\{CI:-\}" \]; then echo "not applicable in CI/.test(step), step);
   ok('bin/check prints every skipped library, not the first', /grep -E 'as at the base\|is its base\|as the change says\|\^skip:\|\^refused:'/.test(step) && /skip "\$\(printf '%s\\n' "\$OUT" \| grep '\^skip:'\)"/.test(step), step);
 }
+// a slot's property made with its layer and renamed with it, its id kept; a set lists its variants' slot properties
+// (figma-fact:slot-property-follows-layer-name; 2026-12-02: every drawing with a slot was said to draw no layer of it)
+{ const { figma } = fakeFigma();
+  const c = figma.createComponent(), s = c.createSlot(), k0 = s.componentPropertyReferences.slotContentId;
+  const made = s.name === 'Slot' && /^Slot#/.test(k0) && c.componentPropertyDefinitions[k0].type === 'SLOT' && c.componentPropertyDefinitions[k0].description === null;
+  s.name = 'Items';
+  const k1 = s.componentPropertyReferences.slotContentId, two = c.createSlot();
+  ok('the stand-in\'s createSlot makes a Slot and its property; a rename renames it, id kept; a second has its own', made && k1 === `Items#${k0.split('#')[1]}` && !!c.componentPropertyDefinitions[k1] && !c.componentPropertyDefinitions[k0]
+    && two.componentPropertyReferences.slotContentId !== k0 && /^Slot#/.test(two.componentPropertyReferences.slotContentId), JSON.stringify(c.componentPropertyDefinitions));
+  // (two variants' slots of one name merge on combineAsVariants into one property under a new id, both referencing it;
+  // one appended after with another name has its own: figma-fact:slot-properties-merge-by-name)
+  const variant = (name) => { const v = figma.createComponent(), sl = v.createSlot(); sl.name = name; return [v, sl]; };
+  const [a, sa] = variant('Content'), [b, sb] = variant('Content'), was = [sa, sb].map((x) => x.componentPropertyReferences.slotContentId);
+  const set = figma.combineAsVariants([a, b], figma.currentPage), slots = Object.entries(set.componentPropertyDefinitions).filter(([, d]) => d.type === 'SLOT');
+  const merged = slots.length === 1 && /^Content#/.test(slots[0][0]) && !was.includes(slots[0][0]) && [sa, sb].every((x) => x.componentPropertyReferences.slotContentId === slots[0][0])
+    && !Object.keys(a.componentPropertyDefinitions).length && !Object.keys(b.componentPropertyDefinitions).length;
+  const [o, so] = variant('Other'), own = so.componentPropertyReferences.slotContentId; set.appendChild(o);
+  const other = so.componentPropertyReferences.slotContentId;
+  ok('…and combined, same-named slots share one new property; one appended with another name has its own; an edit reaches it through the set',
+    merged && /^Other#/.test(other) && other !== own && !set.componentPropertyDefinitions[own] && !!set.componentPropertyDefinitions[other] && Object.values(set.componentPropertyDefinitions).filter((d) => d.type === 'SLOT').length === 2
+    && (set.editComponentProperty(slots[0][0], { description: 'x' }), set.componentPropertyDefinitions[slots[0][0]].description === 'x'), JSON.stringify([was, set.componentPropertyDefinitions]));
+  // (a slot made on a variant already in the set: the set's property; renamed to a name the set holds, never merged; a
+  // further one its own: figma-fact:slot-on-variant-goes-to-set)
+  const late = a.createSlot(), lk = late.componentPropertyReferences.slotContentId, onSet = !!set.componentPropertyDefinitions[lk] && !a.componentPropertyDefinitions[lk];
+  late.name = 'Content';
+  const contents = Object.keys(set.componentPropertyDefinitions).filter((k) => k.startsWith('Content#'));
+  const extra = a.createSlot(); extra.name = 'Extra';
+  ok('…a slot made on a variant in a set is the set\'s; renamed to a name the set holds it stays its own, id kept; a further one its own too',
+    onSet && contents.length === 2 && late.componentPropertyReferences.slotContentId === `Content#${lk.split('#')[1]}` && sa.componentPropertyReferences.slotContentId === slots[0][0]
+    && /^Extra#/.test(extra.componentPropertyReferences.slotContentId) && !!set.componentPropertyDefinitions[extra.componentPropertyReferences.slotContentId], JSON.stringify(set.componentPropertyDefinitions)); }
+{ // a variant moved from one set into another: its slot relinked to the target's property of its name, the source's
+  // left unreferenced, its name rewritten, the first axis the source set's name and each value one axis on
+  // (figma-fact:slot-merges-on-move); a slot's links cleared read back empty (figma-fact:slot-references-cleared)
+  const { figma } = fakeFigma();
+  const v = (name) => { const c = figma.createComponent(); c.name = name; const sl = c.createSlot(); sl.name = 'Content'; return [c, sl]; };
+  const [ta, tsl] = v('State=A, Size=sm'), target = figma.combineAsVariants([ta], figma.currentPage);
+  const [sc, ssl] = v('State=C, Size=lg'), source = figma.combineAsVariants([sc], figma.currentPage); source.name = 'Component 2';
+  const theirs = ssl.componentPropertyReferences.slotContentId;
+  target.appendChild(sc);
+  const name = sc.name, relinked = ssl.componentPropertyReferences.slotContentId === tsl.componentPropertyReferences.slotContentId;
+  sc.name = 'State=C, Size=lg'; ssl.componentPropertyReferences = {};
+  ok('a variant moved into another set: its slot on the set\'s property of its name, the source\'s kept, its name rewritten by the probed rule, set back; a slot unlinked reads {}',
+    relinked && !!source.componentPropertyDefinitions[theirs] && name === 'State=Component 2, Size=C, Property 3=lg'
+    && JSON.stringify(sc.variantProperties) === '{"State":"C","Size":"lg"}' && JSON.stringify(ssl.componentPropertyReferences) === '{}', JSON.stringify([name, sc.variantProperties]));
+}
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

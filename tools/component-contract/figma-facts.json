@@ -190,6 +190,55 @@
       "status": "checked",
       "source": "probe through the bridge: a new component's createSlot(), its definition read back as { type, description: null, preferredValues: [] } with no slotSettings, alone and combined as a variant set; after editComponentProperty(slot, { slotSettings: { minChildren: 1 } }) it read back all five keys, minChildren 1 and the rest at those defaults; no script kept",
       "on": "2026-12-01"
+    },
+    {
+      "id": "slot-property-follows-layer-name",
+      "fact": "createSlot() makes a SLOT layer named Slot and, with it, a SLOT component property Slot#<id> (description null, preferredValues []) that the layer references as componentPropertyReferences { slotContentId }; renaming the layer renames the property, its id kept (Items gives Items#<same id>), and a second createSlot makes another Slot with a Slot#<id> of its own.",
+      "status": "checked",
+      "source": "probe through the bridge: createSlot() on a component, its layer's name, the component's componentPropertyDefinitions and the layer's componentPropertyReferences read back; the layer renamed Items and both read again; a second createSlot() read the same way; no script kept",
+      "on": "2026-12-02"
+    },
+    {
+      "id": "slot-properties-merge-by-name",
+      "fact": "combineAsVariants merges its variants' slot properties by name: two variants each with a slot named Content (Content#3:0, Content#3:1) leave the set one SLOT property under a new id (Content#3:2), which both slot layers reference as slotContentId; a variant appended later with a slot of another name (Other) gives the set a property of its own (Other#3:4).",
+      "status": "checked",
+      "source": "probe through the bridge in a scratch file: two components each with createSlot() renamed Content, combined with combineAsVariants, the set's componentPropertyDefinitions and each slot layer's componentPropertyReferences read back; a third component with a slot renamed Other appended to the set and both read again; no script kept",
+      "on": "2026-12-02"
+    },
+    {
+      "id": "slot-on-variant-goes-to-set",
+      "fact": "createSlot() on a variant already in a component set adds its SLOT property to the set, not the variant (Slot#4:11), the slot referencing it; renaming that slot to a name the set already holds does not merge: the set then holds two properties named Content (Content#4:9, Content#4:11), each slot keeping its own, the rename keeping the id; a further createSlot and rename gives another of its own (Extra#4:14). Merging by name happens only as variants join a set (slot-properties-merge-by-name).",
+      "status": "checked",
+      "source": "probe through the bridge, 2026-12-02, no script kept",
+      "on": "2026-12-02"
+    },
+    {
+      "id": "slot-merges-on-join",
+      "fact": "Appending to a component set a component whose slot's name the set already holds merges it into the set's property: its slot then references the set's (Content#6:18), the set holds one Content, and the component's own (Content#6:20) is gone.",
+      "status": "checked",
+      "source": "probe through the bridge, 2026-12-02, no script kept",
+      "on": "2026-12-02"
+    },
+    {
+      "id": "slot-same-name-in-component-kept-apart",
+      "fact": "Two slots named Content in one component have two SLOT properties (Content#6:21, Content#6:22), each referenced by its own slot: no merge by name inside a component.",
+      "status": "checked",
+      "source": "probe through the bridge, 2026-12-02, no script kept",
+      "on": "2026-12-02"
+    },
+    {
+      "id": "slot-merges-on-move",
+      "fact": "Moving a variant out of one component set into another relinks its slot to the target set's property of the same name (Content#6:24, the one State=A's slot uses); the source set keeps its own (Content#6:27) with nothing referencing it. The move rewrites the variant's name: its first axis takes the source set's name and each value moves one axis on, the last under a new Property N axis (\"State=C, Size=lg\" from set \"Component 2\" became \"State=Component 2, Size=C, Property 3=lg\"; \"State=C\" became \"State=Component 2, Property 2=C\"), and the target set reported \"Component set has existing errors\". Setting the name back at once is accepted, and the set's properties then read without error. Deleting the property left on the source set works.",
+      "status": "checked",
+      "source": "probe through the bridge, 2026-12-02, no script kept",
+      "on": "2026-12-02"
+    },
+    {
+      "id": "slot-references-cleared",
+      "fact": "Setting componentPropertyReferences = {} on a SLOT is accepted and reads back {}: the slot is unlinked from its property.",
+      "status": "checked",
+      "source": "probe through the bridge, 2026-12-02, no script kept",
+      "on": "2026-12-02"
     }
   ]
 }

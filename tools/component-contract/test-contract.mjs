@@ -871,6 +871,15 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const unfilled = { root: { kind: 'container' }, m: { kind: 'instance', parent: 'root', component: 'Menu' }, 'm/head': { kind: 'text', parent: 'm', color: 'C/text', order: 0 }, 'm/list': { kind: 'slot', parent: 'm', content: '{list}', order: 1 } };
   ownInsides(unfilled, (n) => (n === 'Menu' ? menu : null));
   ok('and one whose slot shows none of its samples, filled with nothing, hides them: the instance is kept whole', !!unfilled['m/head']);
+  // (and a filled slot holding one like its sample beside its own: every layer it holds said, so a drawing holds the slot
+  // to them alone, 2026-12-02)
+  const both = { root: { kind: 'container' }, m: { kind: 'instance', parent: 'root', component: 'Menu' }, 'm/head': { kind: 'text', parent: 'm', color: 'C/text', order: 0 }, 'm/list': { kind: 'slot', parent: 'm', content: '{list}', order: 1 }, 'm/list/sample': { kind: 'text', parent: 'm/list', color: 'C/text', order: 0 }, 'm/list/mine': { kind: 'text', parent: 'm/list', color: 'C/red', order: 1 } };
+  ownInsides(both, (n) => (n === 'Menu' ? menu : null));
+  ok('a filled slot\'s layer equal to its sample is said with the rest it holds; the instance\'s other layers still go', JSON.stringify(Object.keys(both).filter((k) => k.startsWith('m/'))) === JSON.stringify(['m/list', 'm/list/sample', 'm/list/mine']));
+  // (and it is marked filled, the one word a drawing holds a slot by; a slot holding its samples alone is not)
+  const plain = { root: { kind: 'container' }, m: { kind: 'instance', parent: 'root', component: 'Menu' }, 'm/head': { kind: 'text', parent: 'm', color: 'C/red', order: 0 }, 'm/list': { kind: 'slot', parent: 'm', content: '{list}', order: 1 }, 'm/list/sample': { kind: 'text', parent: 'm/list', color: 'C/red', order: 0 } };
+  ownInsides(plain, (n) => (n === 'Menu' ? menu : null));
+  ok('a slot the instance fills is marked filled; one holding its samples alone is not', both['m/list'].filled === true && filled['m/list'].filled === true && !!plain['m/list'] && !plain['m/list'].filled, JSON.stringify([both['m/list'], plain['m/list']]));
   // a nested instance a placed component clips that this instance draws unclipped has stopped the clip: said `visible`
   // where its own component's root does not clip (none resolved: its styling as walked), as unsaid it reads the part's
   const list = { contract: 1, component: 'List', props: {}, anatomy: { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root', component: 'Item', key: 'k', overflow: 'hidden', order: 0 } }, variants: [] };

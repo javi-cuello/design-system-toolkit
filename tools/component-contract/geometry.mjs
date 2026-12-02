@@ -185,6 +185,12 @@ export { releaseOf };
    are not that instance's, unless they hold no text and no instance it could set (its layer hidden there: a dot badge's
    label). null where the store holds none. Its `copies` is the variant even so, for its nested instances (baseOf).
    `release`: the walk's release that took the store (releaseOf), which decides what a link left out says. */
+// (a layer by its path of names, `name[2]` the second shown of that name, a hidden one not counted, as the walk's
+// propLinks writes it; one not found is hidden there, where it sets nothing. `here`: a link's variants, none for all)
+// (the layer a property link reaches: the first SHOWN of its name at each step, `Name[2]` the second; not parity's
+// layerAt, which finds the store's exact path, hidden layers counted)
+const linkedLayer = (root, segs) => segs.reduce((x, s) => { if (!x) return null; const m = /^(.*)\[(\d+)\]$/.exec(s), name = m ? m[1] : s, i = m ? +m[2] - 1 : 0; return (x.children || []).filter((c) => c.name === name && c.visible !== false)[i] || null; }, root);
+const here = (mine, vs) => !Array.isArray(vs) || vs.some((v) => variantKey(v).split(', ').every((a) => mine.has(a)));
 export function mainsIn(specs, { release = null } = {}) {
   const all = Object.values(specs || {}).filter((x) => x && x.name).map((x) => ({ spec: x, name: x.name, key: x.key || null }));
   const cache = new Map();
@@ -229,7 +235,13 @@ export function mainsIn(specs, { release = null } = {}) {
     const links = hit.spec.links || {}, linked = Object.keys(links).length > 0, mine = new Set(variantKey(main.name).split(', '));
     const unlinkedDrive = !release || versionLess(release, '0.90.2');
     const drives = (k) => !linked || (!links[k] ? unlinkedDrive : !Array.isArray(links[k].variants) || links[k].variants.some((v) => variantKey(v).split(', ').every((a) => mine.has(a))));
-    const off = Object.entries(types).filter(([k, t]) => SETTERS.has(t) && k in props && props[k] != null && drives(k) && settable(main, new Set([t]))
+    // (and, where the links name the layers a prop drives, only where one of them shows in the main's variant: a caption
+    // the variant hides, its words the instance's, sets nothing there. 2026-12-02: a menu's rows in its slot, each
+    // hiding its caption, were refused their main and read as missing their layers, 76 rows over two components)
+    // (a path running into a layer whose own the walk did not record, a bare instance or a cut frame, may reach one)
+    const shows = (segs) => { for (let j = 0; j < segs.length; j++) { const up = linkedLayer(main, segs.slice(0, j)); if (!up) return false; if (!Array.isArray(up.children)) return true; } return !!linkedLayer(main, segs); };
+    const reaches = (k) => { const l = links[k]; return !l || !Array.isArray(l.layers) || l.layers.some((segs, i) => here(mine, (l.layerVariants || [])[i]) && shows([].concat(segs))); };
+    const off = Object.entries(types).filter(([k, t]) => SETTERS.has(t) && k in props && props[k] != null && drives(k) && reaches(k) && settable(main, new Set([t]))
       && !shown.some((x) => { const v = String(props[k]); return t === 'TEXT' ? x === v : x === v || x.startsWith(`${v} / `) || x.endsWith(`/${v}`) || x.includes(`/${v} / `); }));
     const unshown = new Set(off.map(([, t]) => t));
     return { main, unshown: unshown.size ? unshown : null, off, links, props };
@@ -246,15 +258,12 @@ export function mainsIn(specs, { release = null } = {}) {
     const p = pick(n);
     if (!p || !p.unshown) return p ? p.main : null;
     if (p.unshown.has('INSTANCE_SWAP')) return null;
-    const mine = new Set(variantKey(p.main.name).split(', ')), here = (vs) => !Array.isArray(vs) || vs.some((v) => variantKey(v).split(', ').every((a) => mine.has(a)));
+    const mine = new Set(variantKey(p.main.name).split(', '));
     const copy = JSON.parse(JSON.stringify(p.main));
-    // (a layer by its path of names, `name[2]` the second shown of that name, a hidden one not counted, as the walk's propLinks writes it; one not
-    // found is hidden there, where it sets nothing)
-    const find = (segs) => segs.reduce((x, s) => { if (!x) return null; const m = /^(.*)\[(\d+)\]$/.exec(s), name = m ? m[1] : s, i = m ? +m[2] - 1 : 0; return (x.children || []).filter((c) => c.name === name && c.visible !== false)[i] || null; }, copy);
     for (const [k] of p.off) {
       const l = p.links[k];
       if (!l || l.kind !== 'characters' || !Array.isArray(l.layers)) return null;
-      l.layers.forEach((segs, i) => { const x = here((l.layerVariants || [])[i]) ? find([].concat(segs)) : null; if (x && x.type === 'TEXT') x.text = String(p.props[k]); });
+      l.layers.forEach((segs, i) => { const x = here(mine, (l.layerVariants || [])[i]) ? linkedLayer(copy, [].concat(segs)) : null; if (x && x.type === 'TEXT') x.text = String(p.props[k]); });
     }
     return copy;
   };

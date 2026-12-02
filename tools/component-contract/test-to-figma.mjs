@@ -313,6 +313,12 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
   const f = figmaSide(two);
   ok('a code-only prop is no axis of the drawing; a combination at its default stays, one away from it goes',
     !('graphic' in f.props) && f.variants.length === 2 && JSON.stringify(f.variants[1].when) === '{"size":"lg"}' && plan(two).variants.length === 2);
+  { // (a slot's filled mark is no row of its own: what the slot holds is compared layer by layer, review of 2026-12-02)
+    const held = (filled) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, s: { kind: 'slot', parent: 'root', order: 0, ...(filled && { filled: true }) } }, variants: [] });
+    const child = (filled) => { const c = held(filled); if (filled) c.anatomy['s/item'] = { kind: 'instance', parent: 's', order: 0, component: 'Row', key: 'k-row', name: 'Item', with: {} }; return c; };
+    const rows = (x, y) => roundTrip(x, y).rows.map((r) => r.at);
+    ok('…but a child one side fills it with and the other lacks is a row', rows(child(true), child(false)).some((r) => r.startsWith('s/item')) && rows(child(false), child(true)).some((r) => r.startsWith('s/item')), JSON.stringify(roundTrip(child(true), child(false)).rows));
+    ok('a slot\'s filled mark is never a row of its own', roundTrip(held(true), held(false)).rows.length === 0 && roundTrip(held(false), held(true)).rows.length === 0, JSON.stringify(roundTrip(held(true), held(false)).rows)); }
   { const pin = (y) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container' }, dot: { kind: 'graphic', parent: 'root', absolute: { x: 0, y } } }, variants: [] });
     const n = (a, b, o = { layoutUnit: true }) => roundTrip(pin(a), pin(b), o).rows.filter((r) => r.at.startsWith('dot.absolute')).length;
     ok('a place within a browser\'s layout unit (1/64 px) of the design\'s is the same place where a browser read it; one further is not, nor any difference between Figma\'s own numbers', n(30.78, 30.77) === 0 && n(-15.76, -15.75) === 0 && n(30.78, 30.75) === 1 && n(30.78, 30.76) === 0 && n(30.78, 30.77, {}) === 1);
@@ -2748,8 +2754,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const set = f.figma.importComponentSetByKeyAsync, comp = f.figma.importComponentByKeyAsync, make = f.figma.createComponent;
     const asked = {}, count = (k) => { asked[k] = (asked[k] || 0) + 1; };
     f.figma.importComponentSetByKeyAsync = (k) => (count(k), k === 'k-silent' ? never() : set(k)); f.figma.importComponentByKeyAsync = (k) => (count(k), k === 'k-silent' ? never() : comp(k));
-    // (Figma makes a slot's property with its layer; the stand-in makes none, so the drawn component is given it)
-    f.figma.createComponent = () => { const c = make(); c.addComponentProperty('Items', 'SLOT'); c.addComponentProperty('More', 'SLOT'); return c; };
+    // (Figma makes a slot's property with its layer, as the stand-in does; More has no layer here, so it is given its property)
+    f.figma.createComponent = () => { const c = make(); c.addComponentProperty('More', 'SLOT'); return c; };
     const quiet = globalThis.setTimeout; globalThis.setTimeout = (fn, ms) => quiet(fn, ms === 8000 ? 0 : ms);
     const r = await runOffline(pluginCode(card, { variants: { Row: { Row: 'k-comp' } } }), f).finally(() => { globalThis.setTimeout = quiet; });
     const owner = f.nodes.find((n) => ['COMPONENT', 'COMPONENT_SET'].includes(n.type) && Object.values(n.componentPropertyDefinitions || {}).some((d) => d.preferredValues));
@@ -3146,10 +3152,9 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const card = { contract: 1, component: 'Card', variants: [], props: { items: { type: 'slot', figma: 'Items', preferred: ['k-silent', 'k-comp'], preferredTypes: { 'k-silent': 'COMPONENT_SET' } } },
     anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 'hug', height: 'hug' }, items: { kind: 'slot', parent: 'root', order: 0, name: 'Items', layout: { direction: 'column', gap: 0 }, width: 100, height: 100 } } };
   const f = fakeFigma({ known: { 'k-comp': { name: 'Row' } } }), never = () => new Promise(() => {});
-  const set = f.figma.importComponentSetByKeyAsync, comp = f.figma.importComponentByKeyAsync, make = f.figma.createComponent;
+  const set = f.figma.importComponentSetByKeyAsync, comp = f.figma.importComponentByKeyAsync;
   const asked = [];
   f.figma.importComponentSetByKeyAsync = (k) => (asked.push(k), k === 'k-silent' ? never() : set(k)); f.figma.importComponentByKeyAsync = (k) => (asked.push(k), k === 'k-silent' ? never() : comp(k));
-  f.figma.createComponent = () => { const c = make(); c.addComponentProperty('Items', 'SLOT'); return c; };
   const quiet = globalThis.setTimeout; globalThis.setTimeout = (fn, ms) => quiet(fn, ms === 8000 ? 0 : ms);
   const r = await runOffline(pluginCode(card, {}), f).finally(() => { globalThis.setTimeout = quiet; });
   const owner = f.nodes.find((n) => ['COMPONENT', 'COMPONENT_SET'].includes(n.type) && Object.values(n.componentPropertyDefinitions || {}).some((d) => d.preferredValues));
@@ -3168,5 +3173,162 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const verts = call && JSON.parse(call.slice('setVectorNetworkAsync('.length, -1)).vertices;
   ok('a vector\'s recorded vertex radii are written on its network, at the vertex in their place, the others left square',
     !!verts && verts.filter((v) => v.cornerRadius === 2).length >= 1 && verts.filter((v) => v.cornerRadius === 2).every((v) => v.x === 7.5 && v.y === 0) && verts.some((v) => !v.cornerRadius), JSON.stringify([r.error, carat, r.missing]));
+}
+{ // a placed instance's slot holds what the design put in it, never its component's samples: a menu whose component
+  // holds five rows where the design kept three (the instance kept whole) is drawn with three, and one whose slot the
+  // design fills with rows of its own (none named as a sample) is drawn holding them alone, each placed, in order
+  // (2026-12-02: a project's menus drawn with their component's samples, two extra rows and a tab bar 540 wide for 360)
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const row = (id, name, order, extra = {}) => [id, { kind: 'instance', parent: 'menu/options', component: 'Row', key: 'k-row', name, order, with: {}, ...extra }];
+  const bar = (rows, filled = false) => ({ contract: 1, component: 'Bar', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 } },
+    menu: { kind: 'instance', parent: 'root', order: 0, component: 'Menu', key: 'k-menu', with: {} },
+    'menu/options': { kind: 'slot', parent: 'menu', order: 0, name: 'Options', layout: { direction: 'column', gap: 0 }, ...(filled && { filled: true }) }, ...Object.fromEntries(rows) } });
+  // (`whole` the instances kept whole, undefined for none said; `refused` the sample Figma will not take out)
+  const drawn = async (c, samples, whole, refused = -1) => {
+    const f = fakeFigma({ known: { 'k-menu': { name: 'Menu' }, 'k-row': { name: 'Row' } } }), imp = f.figma.importComponentByKeyAsync;
+    // (the menu's component holds a slot of sample rows, which the stand-in's stub main does not: each instance made with them)
+    f.figma.importComponentByKeyAsync = async (k) => { const c0 = await imp(k); if (k !== 'k-menu') return c0; const rowMain = await imp('k-row');
+      return new Proxy(c0, { get: (o, p) => (p === 'createInstance' ? () => { const i = o.createInstance(), s = f.figma.createComponent().createSlot(); s.name = 'Options'; s.layoutMode = 'VERTICAL'; i.appendChild(s); for (let j = 0; j < samples; j++) { const r = rowMain.createInstance(); r.name = 'Item'; s.appendChild(r); if (j === refused) r.__set('__refuses', ['remove']); } return i; } : o[p]) }); };
+    const r = await runOffline(pluginCode(c, { variants: { Menu: { Menu: 'k-menu' }, Row: { Row: 'k-row' } } }, whole === undefined ? {} : { whole: { '': whole || [] } }), f);
+    if (r.error) throw new Error(r.error);
+    const slot = f.nodes.find((x) => x.type === 'SLOT' && !x.removed && x.parent && x.parent.type === 'INSTANCE');
+    return { names: slot.children.filter((x) => x.visible !== false).map((x) => x.name), all: slot.children.length, missing: r.missing };
+  };
+  const kept = await drawn(bar([row('menu/options/item', 'Item', 0), row('menu/options/item_2', 'Item', 1), row('menu/options/item_3', 'Item', 2)]), 5, ['menu']);
+  ok('a slot of an instance kept whole holds the rows the design lists, its other samples taken out', JSON.stringify(kept.names) === '["Item","Item","Item"]', JSON.stringify(kept));
+  const filled = await drawn(bar([row('menu/options/tab', 'Tab', 0), row('menu/options/tab_2', 'Tab', 1), row('menu/options/item', 'Item', 2)], true), 3, null);
+  ok('…a slot the design fills holds what fills it, a component the samples do not hold placed there, in order, the samples it does not list gone',
+    JSON.stringify(filled.names) === '["Tab","Tab","Item"]' && !filled.missing.some((m) => /inside Options|placed:/.test(m)), JSON.stringify(filled));
+  // (derive's own mark carried through: a placed menu whose slot holds rows of its own, cut by derive's ownInsides
+  // against the menu's contract, is marked filled there and drawn holding them alone)
+  const { ownInsides } = (await import('node:module')).createRequire(import.meta.url)('./derive.cjs');
+  const menuMain = { contract: 1, component: 'Menu', props: {}, variants: [], anatomy: { root: { kind: 'container' }, options: { kind: 'slot', parent: 'root', order: 0, name: 'Options' },
+    ...Object.fromEntries([0, 1, 2].map((i) => [`options/item${i ? `_${i + 1}` : ''}`, { kind: 'instance', parent: 'options', component: 'Row', key: 'k-row', name: 'Item', order: i }])) } };
+  const viaDerive = bar([row('menu/options/tab', 'Tab', 0), row('menu/options/tab_2', 'Tab', 1)]);
+  ownInsides(viaDerive.anatomy, (name) => (name === 'Menu' ? menuMain : null));
+  const derived = await drawn(viaDerive, 3, null);
+  ok('…derive marks the slot the design fills, and the drawing holds it to what fills it by that mark', viaDerive.anatomy['menu/options'].filled === true && JSON.stringify(derived.names) === '["Tab","Tab"]', JSON.stringify([viaDerive.anatomy['menu/options'], derived]));
+  // (and one filled with a text and a frame holding a text, no component: each drawn there, never said missing)
+  const own = await drawn(bar([['menu/options/note', { kind: 'text', parent: 'menu/options', name: 'Note', order: 0, typography: 'literal Inter Regular 14', text: 'Hi' }],
+    ['menu/options/box', { kind: 'container', parent: 'menu/options', name: 'Box', order: 1, layout: { direction: 'row', gap: 0 } }], ['menu/options/box/label', { kind: 'text', parent: 'menu/options/box', name: 'Label', order: 0, typography: 'literal Inter Regular 14', text: 'In' }]], true), 2, null);
+  ok('…a slot filled with a text and a frame, no component, holds them, drawn there in order, its samples gone, nothing said missing',
+    JSON.stringify(own.names) === '["Note","Box"]' && !own.missing.some((m) => /inside (Options|Box)/.test(m)), JSON.stringify(own));
+  const asIs = await drawn(bar([row('menu/options/item_2', 'Item', 1, { with: { Label: 'Two' } })]), 3, null);
+  ok('…one listing only an override among its samples, kept neither whole nor filled, keeps every sample as its component\'s', JSON.stringify(asIs.names) === '["Item","Item","Item"]', JSON.stringify(asIs));
+  // (review of 2026-12-02: a slot is held only where derive marks it filled, never because a layer was not found; only
+  // where the contract says which instances are kept whole; and a sample Figma will not take out is hidden, said)
+  const short = await drawn(bar([row('menu/options/item_5', 'Item', 4, { with: { Label: 'Five' } })]), 4, null);
+  ok('…one whose listed override the drawn instance lacks (an unfilled slot): the row placed and said, every sample kept', JSON.stringify(short.names) === '["Item","Item","Item","Item","Item"]'
+    && short.missing.includes('Item in Options (placed: the drawn instance has no such sample)') && !kept.missing.some((m) => /placed:/.test(m)), JSON.stringify(short));
+  const unsaid = await drawn(bar([row('menu/options/item', 'Item', 0), row('menu/options/item_2', 'Item', 1)]), 4, undefined);
+  ok('…with no word on which instances are kept whole, no sample is taken out', unsaid.all === 4, JSON.stringify(unsaid));
+  const vague = await drawn(bar([row('menu/options/item_5', 'Item', 4, { with: { Label: 'Five' } })]), 4, undefined);
+  ok('…with no word on which instances are kept whole, a listed row the instance lacks is placed and said only as not there',
+    vague.missing.includes('Item in Options (placed: not in the drawn instance)') && !vague.missing.some((m) => /no such sample/.test(m)), JSON.stringify(vague));
+  const stuck = await drawn(bar([row('menu/options/item', 'Item', 0), row('menu/options/item_2', 'Item', 1)]), 4, ['menu'], 3);
+  ok('…a sample Figma will not take out is hidden and said', JSON.stringify(stuck.names) === '["Item","Item"]' && stuck.all === 3
+    && stuck.missing.some((m) => /^Item in Options \(Figma would not take it out: in remove: refused .*; hidden\)$/.test(m)), JSON.stringify(stuck));
+}
+{ // an update in place that brings a slot new to the set: each variant's createSlot puts its property on the set
+  // (figma-fact:slot-on-variant-goes-to-set), one kept, both variants' slots referencing it, the drawing's settings on
+  // it, never on a property of that name the set held before (review of 2026-12-02)
+  const { fakeFigma } = await import('./offline-figma.mjs');
+  const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
+  const after = new Function('pairProps', 'bareProp', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''));
+  const { figma: F } = fakeFigma(), saved = globalThis.figma;
+  const variant = (name, slot) => { const v = F.createComponent(); v.name = name; v.layoutMode = 'VERTICAL'; if (slot) { const sl = v.createSlot(); sl.name = slot; const r = F.createFrame(); r.name = 'Row'; sl.appendChild(r); } return v; };
+  const target = F.combineAsVariants([variant('Size=sm'), variant('Size=lg')], F.currentPage);
+  const fresh = F.combineAsVariants([variant('Size=sm', 'Content'), variant('Size=lg', 'Content')], F.currentPage);
+  fresh.editComponentProperty(Object.keys(fresh.componentPropertyDefinitions).find((k) => k.startsWith('Content#')), { description: 'Rows' });
+  const token = Date.now(); F.root.setPluginData('to-figma-running', String(token));
+  globalThis.figma = F;
+  let res; try { res = await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
+  const slots = Object.entries(target.componentPropertyDefinitions).filter(([, d]) => d.type === 'SLOT');
+  const refs = target.children.map((v) => (v.children.find((c) => c.type === 'SLOT') || { componentPropertyReferences: {} }).componentPropertyReferences.slotContentId);
+  ok('an update in place bringing a slot new to the set gives the set one property of its name, both variants\' slots referencing it, its settings on it',
+    !res.refused && slots.length === 1 && /^Content#/.test(slots[0][0]) && refs.every((r) => r === slots[0][0]) && slots[0][1].description === 'Rows' && !(res.missing || []).some((m) => /slot Content/.test(m)), JSON.stringify([res, slots, refs]));
+}
+{ // the update path matches a slot's property by the drawing's id, never its name: two slots of one name are two
+  // properties (figma-fact:slot-same-name-in-component-kept-apart); every slot references a property the set holds,
+  // and none is left that no slot references (review round 3, 2026-12-02)
+  const { fakeFigma } = await import('./offline-figma.mjs');
+  const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
+  const after = new Function('pairProps', 'bareProp', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''));
+  const run = async (build) => {
+    const { figma: F } = fakeFigma(), saved = globalThis.figma;
+    const variant = (name, slots = 0) => { const v = F.createComponent(); v.name = name; v.layoutMode = 'VERTICAL'; for (let i = 0; i < slots; i++) { const sl = v.createSlot(); sl.name = 'Content'; } return v; };
+    // a slot made on a variant already in a set: its property is the set's and merges with none (figma-fact:slot-on-variant-goes-to-set)
+    const later = (v, link) => { const sl = v.createSlot(); sl.name = 'Content'; if (link) { const own = sl.componentPropertyReferences.slotContentId; sl.componentPropertyReferences = { slotContentId: link }; v.parent.deleteComponentProperty(own); } return sl; };
+    const { target, fresh } = build(F, variant, later);
+    const token = Date.now(); F.root.setPluginData('to-figma-running', String(token));
+    globalThis.figma = F;
+    let res; try { res = await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
+    const defs = Object.entries(target.componentPropertyDefinitions).filter(([, d]) => d.type === 'SLOT').map(([k]) => k);
+    const slots = Object.fromEntries(target.children.map((v) => [v.name, v.children.filter((c) => c.type === 'SLOT').map((c) => (c.componentPropertyReferences || {}).slotContentId)]));
+    const used = new Set(Object.values(slots).flat());
+    // (a variant missing under its name, Figma's rewrite of it left, reads as holding no slot)
+    return { res, defs, slots: new Proxy(slots, { get: (o, k) => o[k] || [] }), names: target.children.map((v) => v.name), sound: Object.values(slots).flat().every((r) => defs.includes(r)) && defs.every((k) => used.has(k)) };
+  };
+  const a = await run((F, variant, later) => {
+    const target = F.combineAsVariants([variant('Size=sm', 1), variant('Size=lg', 1)], F.currentPage);
+    const fresh = F.combineAsVariants([variant('Size=sm', 1), variant('Size=lg', 1)], F.currentPage);
+    later(fresh.children[0]);
+    return { target, fresh };
+  });
+  ok('an update in place: the set holds Content and the drawing has a second Content slot, new: two properties, the old slots on the old one, the new on its own',
+    a.sound && a.defs.length === 2 && a.slots['Size=sm'].length === 2 && a.slots['Size=sm'][0] !== a.slots['Size=sm'][1] && a.slots['Size=lg'][0] === a.slots['Size=sm'][0], JSON.stringify(a));
+  const a2 = await run((F, variant, later) => {
+    const target = F.combineAsVariants([variant('Size=sm'), variant('Size=lg')], F.currentPage);
+    const fresh = F.combineAsVariants([variant('Size=sm'), variant('Size=lg')], F.currentPage);
+    later(fresh.children[0]); later(fresh.children[0]);
+    return { target, fresh };
+  });
+  ok('…two slots of one name, both new, in one variant: two properties, each slot on its own, never folded by the name',
+    a2.sound && a2.defs.length === 2 && a2.slots['Size=sm'].length === 2 && a2.slots['Size=sm'][0] !== a2.slots['Size=sm'][1], JSON.stringify(a2));
+  const b = await run((F, variant, later) => {
+    const target = F.combineAsVariants([variant('Size=sm')], F.currentPage);
+    const fresh = F.combineAsVariants([variant('Size=sm'), variant('Size=lg')], F.currentPage);
+    const sl = later(fresh.children[0]); later(fresh.children[1], sl.componentPropertyReferences.slotContentId);
+    return { target, fresh };
+  });
+  ok('…an added variant carrying a slot a kept variant also gains: its slot keeps the link to the property made for it, one in the set',
+    b.sound && b.defs.length === 1 && b.slots['Size=lg'].length === 1 && b.slots['Size=lg'][0] === b.slots['Size=sm'][0], JSON.stringify(b));
+  const b2 = await run((F, variant, later) => {
+    const target = F.combineAsVariants([variant('Size=sm')], F.currentPage);
+    const fresh = F.combineAsVariants([variant('Size=sm'), variant('Size=lg')], F.currentPage);
+    later(fresh.children[1]);
+    return { target, fresh };
+  });
+  ok('…an added variant alone carrying it, the set holding none of its name: the property the move gives it kept, one, its name the drawing\'s',
+    b2.sound && b2.defs.length === 1 && (b2.slots['Size=lg'] || []).length === 1 && JSON.stringify(b2.names) === '["Size=sm","Size=lg"]' && !b2.res.missing.length, JSON.stringify(b2));
+  // (the probe's own shape, figma-fact:slot-merges-on-move: the set's State=A holds Content, a variant moved in with a
+  // slot of that name is relinked to it; the drawing's A has no slot, so its property is the moved one's)
+  const moved = await run((F, variant, later) => {
+    const target = F.combineAsVariants([variant('State=A', 1), variant('State=B')], F.currentPage);
+    const fresh = F.combineAsVariants([variant('State=A'), variant('State=B'), variant('State=C')], F.currentPage);
+    later(fresh.children[2]);
+    return { target, fresh };
+  });
+  ok('…a variant moved in whose slot Figma relinks to the set\'s property of its name: that one its key, no stray, its name set back',
+    moved.sound && moved.defs.length === 1 && (moved.slots['State=C'] || []).length === 1 && JSON.stringify(moved.names) === '["State=A","State=B","State=C"]', JSON.stringify(moved));
+  // (the set's Content held by another of the drawing's properties: the moved slot is left unlinked and said, the two
+  // never folded into one)
+  const two = await run((F, variant, later) => {
+    const target = F.combineAsVariants([variant('State=A', 1), variant('State=B')], F.currentPage);
+    const fresh = F.combineAsVariants([variant('State=A', 1), variant('State=B'), variant('State=C')], F.currentPage);
+    later(fresh.children[2]);
+    return { target, fresh };
+  });
+  ok('…a variant moved in whose slot Figma relinks to a property another drawn one holds: left unlinked and said, never merged silently',
+    two.defs.length === 1 && two.slots['State=A'][0] === two.defs[0] && !(two.slots['State=C'] || [])[0] && two.res.missing.some((m) => /^slot Content \(Figma linked it on the move to .*; left unlinked\)$/.test(m))
+    && !two.res.missing.includes('slot Content (Figma made no property for it)'), JSON.stringify(two));
+  const c = await run((F, variant, later) => {
+    const target = F.combineAsVariants([variant('Size=sm', 1), variant('Size=lg')], F.currentPage);
+    const fresh = F.combineAsVariants([variant('Size=sm', 1), variant('Size=lg')], F.currentPage);
+    later(fresh.children[1], fresh.children[0].children[0].componentPropertyReferences.slotContentId);
+    return { target, fresh };
+  });
+  ok('…a variant gaining a slot whose property the set already holds: linked to it, its own made one deleted, no stray',
+    c.sound && c.defs.length === 1 && c.slots['Size=lg'].length === 1 && c.slots['Size=lg'][0] === c.slots['Size=sm'][0], JSON.stringify(c));
 }
 console.log(`${n}/${n} passed`);
