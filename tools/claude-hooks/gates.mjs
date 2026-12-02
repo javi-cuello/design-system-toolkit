@@ -41,6 +41,8 @@ export const FILES = 3;
 export const LINES = 100;
 export const WIDE = /^(standards|tools\/shared)\//;
 export const WIDE_LINES = 10;
+// A shell call running code it is handed: an interpreter fed a heredoc, stdin (-) or a -c / -e / -p string
+export const INLINE_SCRIPT = /(^|[\s;&|(])(?:[^\s;&|()]*\/)?(?:python3?|node|ruby|perl|deno|bun)\b[^\n;&|]*(?:<<|\s-(?:c|e|p|-eval)(?=\s|$)|\s-(?=\s|$))/;
 // Bookkeeping that a change of any size carries; counting it made every
 // skill edit "full" (version, changelog, cases).
 // A worktree under a repo (.claude/worktrees/<name>) is a repo of its own: its tree, branch, size, check and
@@ -992,7 +994,12 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   // the call may already be in the transcript (it is written before its hook runs): then it is counted, and judged as it stands
   const pending = { ...st, total: plus(st.total, st.inherited), since: empty(), docs: [...st.docs] };
   const already = call.id && st.counted[call.id];
-  if (!already && !add(pending, call, cwd, repos, sub).length) { save(session, st); return null; }
+  // an inline script (python, node, … fed a heredoc, -c or -e) writes what its code opens, which no reading of the
+  // command sees: it is counted once it ran (scriptWrites), so the call that crossed the line passed. The next one in a
+  // repo is held while the work counted so far is full-size and unplanned (2026-12-02: a session built two features
+  // through python heredocs and was never asked for a plan; only the Stop review fired)
+  const inline = call.name === 'Bash' && INLINE_SCRIPT.test(bareShell(call.input?.command)) && !!where(shellDir(bareShell(call.input?.command), cwd), repos);
+  if (!already && !add(pending, call, cwd, repos, sub).length && !inline) { save(session, st); return null; }
   // a subagent writing a worktree is the agent's own work, gated when its branch lands
   // (a file outside every repo, a scratch file, is nobody's work: it never makes the call the session's)
   if (sub && writes(call, cwd).every((f) => { const w = where(f, repos); return !w || (w.worktree && !(st.ownTrees || []).includes(w.repo)); })) { save(session, st); return null; }

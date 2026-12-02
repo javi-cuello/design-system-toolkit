@@ -137,6 +137,19 @@ test('a tracked file changed and put back is no longer work; one still changed, 
   } finally { fs.writeFileSync(abs, was); }
 });
 
+test('plan gate: an inline script in a repo is held while the work so far is full-size and unplanned', () => {
+  const s = session([edit('a.mjs'), edit('b.mjs'), edit('c.mjs'), edit('d.mjs')]);
+  const bash = (command) => ({ name: 'Bash', input: { command } });
+  assert.match(String(planGate(s.id, s.file, REPOS, bash('python3 - <<EOF\nopen("e.mjs","w").write("x")\nEOF'), TOOLKIT)), /full-size \(4 files\)/, 'a heredoc script');
+  assert.match(String(planGate(s.id, s.file, REPOS, bash("node -e \"require('fs').writeFileSync('e.mjs','x')\""), TOOLKIT)), /full-size/, 'a -e script');
+  assert.equal(planGate(s.id, s.file, REPOS, bash('git status'), TOOLKIT), null, 'a call that writes nothing passes');
+  assert.equal(planGate(s.id, s.file, REPOS, bash('python3 - <<EOF\nprint(1)\nEOF'), os.tmpdir()), null, 'a script outside every repo passes');
+  s.clean();
+  const small = session([edit('a.mjs')]);
+  assert.equal(planGate(small.id, small.file, REPOS, bash('python3 - <<EOF\nprint(1)\nEOF'), TOOLKIT), null, 'small work: the script runs and is counted after');
+  small.clean();
+});
+
 test('plan gate: the call that makes the work full is refused until a plan with an Impact section exists', () => {
   const s = session([edit('a.mjs'), edit('b.mjs'), edit('c.mjs')]);
   const next = { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'd.mjs'), old_string: 'a', new_string: 'b' } };
