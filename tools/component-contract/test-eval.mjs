@@ -1793,7 +1793,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       && inst([{ ...words, name: 'Hidden', w: 72 }], 'FIXED/FIXED')('State=A/Base.w', { library: 72, drawn: 112 }) === null
       && inst([{ ...words, name: 'Hidden', w: 72, textAutoResize: 'HEIGHT' }])('State=A/Base/Hidden.w', { library: 72, drawn: 112 }) === null
       && inst([{ ...words, text: 'other', name: 'Hidden', w: 72 }])('State=A/Base/Hidden.w', { library: 72, drawn: 112 }) === null
-      && storedGap(spec([{ ...words, name: 'Hidden', w: 72 }]), { anatomy: {} }, { textWidth: tw })('State=A/Hidden.w', { library: 72, drawn: 112 }) === nul
+      && storedGap(spec([{ ...words, name: 'Hidden', w: 72 }]), { anatomy: {} }, { textWidth: tw })('State=A/Hidden.w', { library: 72, drawn: 112 }) === null
       && inst([{ ...words, textStyle: 'Body', name: 'Hidden', w: 72 }])('State=A/Base/Hidden.w', { library: 72, drawn: 112 }) === null
       && inst([{ ...words, textCase: 'UPPER', name: 'Hidden', w: 72 }])('State=A/Base/Hidden.w', { library: 72, drawn: 112 }) === null
       && inst([{ name: 'Box', type: 'FRAME', sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', children: [{ ...words, name: 'Hidden', w: 72 }] }])('State=A/Base.w', { library: 72, drawn: 112 }) === null
