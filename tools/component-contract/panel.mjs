@@ -17,7 +17,8 @@ export const acceptedFile = (home) => path.join(home, 'round-trip', 'accepted.js
 export const readDrawSet = (home) => {
   const panel = readPanel(home);
   if (panel) return panel;
-  let a; try { a = JSON.parse(fs.readFileSync(acceptedFile(home), 'utf8')); } catch { return null; }
+  if (!fs.existsSync(acceptedFile(home))) return null;
+  let a; try { a = JSON.parse(fs.readFileSync(acceptedFile(home), 'utf8')); } catch (e) { throw new Error(`${acceptedFile(home)} does not parse (${e.message}): mend it by hand`); }
   const c = Object.keys((a && a.figma) || {}).sort();
   return c.length ? c : null;
 };

@@ -749,10 +749,11 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
   for (const label of labels) {
     const at = out[label];
     if (at.skip) { say(`skip: ${label}: ${at.skip}`); continue; }
-    judged++;
     const changed = compareLibrary(at.shapes, now[label]);
     const fresh = firstDrawn(at.shapes, now[label]);
     if (fresh.length) say(`${label}: ${fresh.length} component(s) the base did not draw, drawn here first, nothing to measure against: ${fresh.join(', ')}`);
+    if (!Object.keys(at.shapes).length) { say(`skip: ${label}: the base drew none of its components, so none is judged`); continue; }
+    judged++;
     const n = Object.keys(changed).length;
     const drawnAt = `${took[label]}, the base's ${at.cached ? 'drawing reused' : 'drawn'}`;
     if (!n) { say(`${label}: every offline drawing as at the base (${Object.keys(now[label]).length}, ${drawnAt})`); continue; }

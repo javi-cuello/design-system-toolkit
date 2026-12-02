@@ -219,6 +219,9 @@ try {
   for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE, '..', '..', d), path.join(repo, d), { recursive: true, filter: (s) => !s.includes(`${path.sep}node_modules`) });
   // (two libraries under the default root: the fixture, and a copy of it)
   for (const l of ['p', 'q']) fs.cpSync(path.dirname(home), path.join(R, l), { recursive: true });
+  // (q is a project's own library: no panel, drawn whole from its accepted Figma leg, panel.mjs readDrawSet)
+  fs.rmSync(path.join(R, 'q', 'figma-design-system', 'round-trip', 'panel.json'));
+  fs.writeFileSync(path.join(R, 'q', 'figma-design-system', 'round-trip', 'accepted.json'), JSON.stringify({ browser: { other: 1 }, figma: { rule: 0 } }));
   const git = (...a) => spawnSync('git', ['-C', repo, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
   git('init', '-q', '-b', 'main'); git('add', '.'); git('commit', '-qm', 'base');
   git('checkout', '-q', '-b', 'work');
@@ -450,6 +453,8 @@ try {
   ok('a library with neither a panel nor an accepted Figma leg is not drawn by the gate', readDrawSet(h) === null);
   fs.writeFileSync(path.join(rt, 'accepted.json'), JSON.stringify({ browser: { zeta: 1 }, figma: { beta: 2, alpha: 0 } }));
   ok('a project with no panel is drawn whole: every component its Figma leg accepted, and only that leg\'s', JSON.stringify(readDrawSet(h)) === '["alpha","beta"]');
+  fs.writeFileSync(path.join(rt, 'accepted.json'), '{ not json');
+  ok('an accepted.json that does not parse is refused, never taken for no set', (() => { try { readDrawSet(h); return false; } catch (e) { return /does not parse/.test(e.message); } })());
   fs.writeFileSync(path.join(rt, 'panel.json'), JSON.stringify({ components: ['gamma'] }));
   ok('a panel, where there is one, is the set', JSON.stringify(readDrawSet(h)) === '["gamma"]');
   fs.rmSync(h, { recursive: true, force: true });
