@@ -356,7 +356,8 @@ else [ $RC -eq 0 ] && { ok; printf '%s\n' "$OUT" | grep -E ' passed' | tail -1 |
 # and figma-foundations-audit brings part of other skills and both services' folders: only the two whole skills
 # are linked, into every agent's folder, and no service is touched (launchctl is a stand-in that records any call;
 # launchd is not per HOME). Then checkin alone, host-bound, in a clone without standards/tests: it goes into Claude
-# Code's folder only (bin/host-bound, in bin/, which every sparse clone holds), with what its prose names.
+# Code's folder only (bin/host-bound, in bin/, which every sparse clone holds); the whole skills bin/get brought
+# beside it, read from the clone, go into every folder.
 s_skills_install() {
 step "skills, from bin/get, install"
 SP=$(mktemp -d)
@@ -366,18 +367,18 @@ sparse() { git clone -q --sparse "file://$REPO" "$SP/$1" && cd "$SP/$1" && git s
   && node bin/get "$@" > /dev/null && cp "$REPO/install.sh" install.sh; }
 held() { ls "$SP/$1/$2/skills" 2>&1 | tr '\n' ' '; }
 TWO="figma-foundations-audit figma-plugin-creator "
-NAMED="figma-context-capture figma-prototype "  # what checkin's prose names, through bin/closing
 OUT=$( { ( sparse t skills/figma-plugin-creator skills/figma-foundations-audit && HOME="$SP/home" PATH="$SP/fake:$PATH" ./install.sh ) \
   && [ "$(held home .claude)" = "$TWO" ] && [ "$(held home .agents)" = "$TWO" ] && [ "$(held home .copilot)" = "$TWO" ] \
   && [ ! -e "$SP/launchctl.log" ] && [ ! -e "$SP/home/Library/LaunchAgents" ] \
   || { echo "FAIL: .claude: $(held home .claude); .agents: $(held home .agents); .copilot: $(held home .copilot); launchctl: $(cat "$SP/launchctl.log" 2>&1)"; exit 1; }
   ( sparse h skills/checkin && [ ! -d standards/tests ] && HOME="$SP/h-home" PATH="$SP/fake:$PATH" ./install.sh ) \
+  && NAMED=$(git -C "$SP/h" sparse-checkout list | sed -n 's#^skills/\([^/]*\)$#\1#p' | grep -vx checkin | tr '\n' ' ') \
   && [ "$(held h-home .claude)" = "checkin $NAMED" ] && [ "$(held h-home .agents)" = "$NAMED" ] && [ "$(held h-home .copilot)" = "$NAMED" ] \
   && [ ! -e "$SP/launchctl.log" ] && [ ! -e "$SP/h-home/Library/LaunchAgents" ] \
-  || { echo "FAIL: checkin alone: .claude: $(held h-home .claude); .agents: $(held h-home .agents); .copilot: $(held h-home .copilot); standards/tests in its clone: $([ -d "$SP/h/standards/tests" ] && echo yes || echo no)"; exit 1; }; } 2>&1)
+  || { echo "FAIL: checkin alone: .claude: $(held h-home .claude); .agents: $(held h-home .agents); .copilot: $(held h-home .copilot); launchctl: $(cat "$SP/launchctl.log" 2>&1); standards/tests in its clone: $([ -d "$SP/h/standards/tests" ] && echo yes || echo no)"; exit 1; }; } 2>&1)
 RC=$?
 rm -rf "$SP"; unset -f sparse held; unset TWO NAMED
-[ $RC -eq 0 ] && ok || bad "$(printf '%s' "$OUT" | tail -6)"
+[ $RC -eq 0 ] && ok || bad "$(printf '%s' "$OUT" | grep -v '^then: ' | tail -6)"
 }
 
 # Every skill alone, each in turn in one sparse clone: bin/get takes the toolkit paths its SKILL.md and
