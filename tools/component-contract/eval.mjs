@@ -208,7 +208,6 @@ export const GAPS = {
   'pointer-modes': 'variable modes only a pointer state sets, or drops by drawing the part again (a card\'s at focus, a link\'s icon at press): the markup holds modes as attributes, which no pointer state changes',
   'pointer-modes-no-css': 'variable modes only a pointer state sets, of collections the token build declares no custom property under (one holding booleans alone, which no CSS value carries): the mode changes nothing code draws, so there is nothing to re-declare at that state',
   'path-radius': 'a radius the design holds only as mixed on a path, or its corners rounded vertex by vertex (vertexRadii), which no box\'s corners say',
-  'stroke-room': 'strokes taking room in, or left out of, the auto layout of a part with no stroke of its own (Figma\'s strokesIncludedInLayout, contract strokesInLayout): CSS has no such setting, a border always takes its room, so no sheet says it',
   'unwritten-visibility': 'a layer a variable the snapshot holds as a boolean shows or hides per mode (contract `visible`): no token build writes a boolean, so no sheet draws it',
   'one-css-name': 'a token the design names that code spells as the same custom property as another (a name marked with an emoji beside the plain one), the two the same in every mode, so the token build writes them as one (from-snapshot `deduped`): no sheet can tell the two apart',
   'placed-own-look': 'a placed component\'s own look the design overrides on the instance',
@@ -446,14 +445,8 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
   // the same in every mode (tokenFacts): at other values they differ, whatever CSS name they share
   // (each only where the reading drew what the sheet writes instead: a path's corners as none, null or 0; anything else
   // drawn there is code's, a difference)
-  // strokes taking room on a part none of whose forms has a border (derive's strokesInLayout, snapshot 0.104.0), or
-  // leaving them out, as derive says from that release on: Figma's auto layout setting, which no CSS says. gapOf runs
-  // only where one side is a reading from code (the self and second legs, mutate's split); a Figma drawing is held to
-  // it by to-figma --verify, which no gap reaches
-  const borderless = (el) => { const rs = [contract.anatomy?.[el], ...vs.map((v) => (v.add || {})[el])].filter(Boolean); return rs.length > 0 && rs.every((e) => e.border == null) && !vs.some((v) => Object.keys(v.set || {}).some((k) => k === `${el}.border` || k.startsWith(`${el}.border.`))); };
   const unwritten = (at, row) => (!row ? null : row.library === 'mixed' && /\.radius$/.test(at) && onPath(at.slice(0, -'.radius'.length)) && (row.drawn == null || row.drawn === 0) ? 'path-radius'
     : Array.isArray(row.library) && row.drawn == null && /\.vertexRadii$/.test(at) && onPath(at.slice(0, -'.vertexRadii'.length)) ? 'path-radius'
-    : typeof row.library === 'boolean' && row.drawn == null && /^[^.]+\.strokesInLayout$/.test(at) && borderless(at.slice(0, -'.strokesInLayout'.length)) ? 'stroke-room'
     : typeof row.library === 'string' && row.drawn == null && /\.visible$/.test(at) && isBoolean(row.library) ? 'unwritten-visibility'
     : typeof row.library === 'string' && typeof row.drawn === 'string' && row.library !== row.drawn && /\.(background|color|radius|border|shadow|type|typography|width|height|min\w*|max\w*|opacity|layout)(\.|$)/.test(at) && !/^(#|rgba?\(|literal$|mixed$|scale$)/.test(row.library) && tokenNames.token(row.library) === tokenNames.token(row.drawn) && oneToken(at.split('.')[0], row.library, row.drawn) ? 'one-css-name' : null);
   // a placed instance's props only a pointer state gives: one of its own (a definition drawn hovered, its State Hover), or
@@ -717,7 +710,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered, storedGap].map(String), stored: STORED_SOURCE });
@@ -963,8 +956,7 @@ export const isSameApartFromForeign = (x) => !!x.rows && !x.rows.length && !x.st
    and holds a component out of this tier), and a prop a placed component declares and binds to nothing (unbound-prop).
    The user's ruling, 2026-11-26: what Figma allows and no code can express is counted apart, never among the toolkit's
    differences. */
-// (and a setting Figma has that no code can express, `stroke-room`: counted apart, never in the count (the user's ruling, 2026-11-26))
-const LIBRARY = new Set([...FOREIGN, 'unexposed-override', 'unbound-prop', 'stroke-room', ...Object.keys(STORED_GAPS)]);
+const LIBRARY = new Set([...FOREIGN, 'unexposed-override', 'unbound-prop', ...Object.keys(STORED_GAPS)]);
 export const isSameApartFromLibrary = (x) => !!x.rows && !x.rows.length && !x.stale && !x.lacks && !x.predicted && !x.cut && (x.left || []).every((r) => LIBRARY.has(r.gap));
 /* A component's strict count: its rows, its rows left to code and its fields guessed from the design. */
 const assistedFields = (x) => Object.values(x.assisted || {}).reduce((a, l) => a + l.length, 0);

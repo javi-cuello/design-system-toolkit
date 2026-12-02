@@ -38,6 +38,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { layerIndex } from './layers.mjs';
 import { SPEC_KEYS, unreadRules, propTypeIn } from './adapt.mjs';
+const { drawsStroke } = createRequire(import.meta.url)('../snapshot/spec.cjs');
 import { checkContract, checkDeclarations, staleExcuses as staleKeys } from './spec-keys.mjs';
 import { staleAcross as staleWaivers, checkWaiver, keyParts, glob } from './waivers.mjs';
 
@@ -270,7 +271,7 @@ export function rawValues(node) {
   if (node.pad && node.pad.some(Boolean) && !(b.pad && b.pad.every((x, i) => x || !node.pad[i]))) raws.push(['padding', node.pad.join(' ')]);
   if (node.gap && !b.gap && !/^SPACE_BETWEEN/.test(node.align || '')) raws.push(['gap', node.gap]);
   if (node.radius && !b.radius) raws.push(['radius', node.radius]);
-  if (node.strokeSides && node.strokeSides.some(Boolean) && !(b.strokeWeight && b.strokeWeight.every((x, i) => x || !node.strokeSides[i]))) raws.push(['stroke width', node.strokeSides.join(' ')]);
+  if (node.strokeSides && drawsStroke(node) && !(b.strokeWeight && b.strokeWeight.every((x, i) => x || !node.strokeSides[i]))) raws.push(['stroke width', node.strokeSides.join(' ')]);
   if (node.opacity !== undefined && !b.opacity) raws.push(['opacity', node.opacity]);
   return raws;
 }

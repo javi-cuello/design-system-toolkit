@@ -203,7 +203,7 @@
   "figma": "strokesIncludedInLayout: true | false",
   "css": "box-sizing / border width counts in layout (always for border; never for outline)",
   "relation": "synonym",
-  "note": "Figma strokes do not take space by default; CSS borders do. (CSS side unverified: MDN page not read)",
+  "note": "Only an auto layout frame's own visible INSIDE stroke takes room, when included; centre and outside strokes and a child's never do (figma-fact:stroke-room-own-inside-only). A CSS border under box-sizing: border-box takes room the same way; excluded, the stroke is drawn over the content (an inset ring).",
   "source": "https://developers.figma.com/docs/plugins/api/FrameNode/"
  },
  {

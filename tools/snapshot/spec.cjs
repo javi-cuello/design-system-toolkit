@@ -205,4 +205,20 @@ const oldestRelease = (tokens) => {
   return all.filter(Boolean).reduce((a, b) => (versionLess(b, a) ? b : a), all.filter(Boolean)[0] || null);
 };
 
-module.exports = { versionLess, releaseOf, oldestRelease, compact, resolve, slug, sameShape, layerPaths, repeatOf, boxOnly, variantKey, pairVariants };
+/* What a walked layer's stroke draws, by Figma's mechanics (figma-fact:stroke-draws-where-painted,
+   figma-fact:stroke-room-own-inside-only): a stroke draws where a visible paint and a side's weight both are (the walk
+   keeps visible paints only); it takes room only as an auto layout frame's own inside stroke, included in layout,
+   where it is a CSS border; a child's stroke never does. Every other stroke field is inert where it draws nothing. */
+const drawsStroke = (n) => !!n && Array.isArray(n.strokes) && n.strokes.length > 0 && !(Array.isArray(n.strokeSides) && n.strokeSides.every((w) => !w));
+const STROKE_FIELDS = ['strokes', 'strokeSides', 'strokeAlign', 'dashed', 'strokeCap', 'strokesInLayout'];
+/* (node, field) -> what Figma draws by for a stroke field: the value where it draws, undefined where it draws nothing
+   (a field another kind of field, the node's own value). bindings.strokeWeight reads as `strokeWeight`. */
+function strokeEffect(n, k) {
+  if (!n) return undefined;
+  const draws = drawsStroke(n);
+  if (k === 'strokesInLayout') return draws && !!n.layout && n.layout !== 'NONE' && (n.strokeAlign || 'INSIDE') === 'INSIDE' ? n.strokesInLayout === true : undefined;
+  if (k === 'strokeWeight') return draws ? (n.bindings || {}).strokeWeight : undefined;
+  return STROKE_FIELDS.includes(k) ? (draws ? n[k] : undefined) : n[k];
+}
+
+module.exports = { versionLess, drawsStroke, strokeEffect, STROKE_FIELDS, releaseOf, oldestRelease, compact, resolve, slug, sameShape, layerPaths, repeatOf, boxOnly, variantKey, pairVariants };

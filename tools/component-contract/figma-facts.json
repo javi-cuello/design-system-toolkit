@@ -239,6 +239,20 @@
       "status": "checked",
       "source": "probe through the bridge, 2026-12-02, no script kept",
       "on": "2026-12-02"
+    },
+    {
+      "id": "stroke-room-own-inside-only",
+      "fact": "Under Figma's Latest auto layout (the default for new frames since July 2026), strokes in layout changes a frame's size only for that auto layout frame's own visible INSIDE stroke, side by side by its weights, dashed or not, and on top of its padding; with the setting off, or a CENTER or OUTSIDE stroke, or no visible paint, it changes nothing, and a child's stroke never takes room. A frame with no auto layout is not laid out by it. Legacy frames (a library's older ones) also lay stroked children out: figma-fact:line-stroke-room-not-drawable.",
+      "status": "checked",
+      "source": "probe through the bridge on a scratch library, 2026-12-02, Latest layout: a hugging auto layout frame around a 20x20 child, 4 px stroke: INSIDE included 28x28, child at 4,4; INSIDE excluded, CENTER or OUTSIDE included or not, a hidden paint or no paint 20x20, child at 0,0; per side top 4 left 2 inside included 22x24, child at 2,4; inside 4 with padding 2 adds both; a dashed inside stroke takes the same room; a frame with no auto layout keeps its child at 0,0; children's inside or outside strokes in a frame including strokes take no room; help.figma.com/hc/articles/42031586813719 (outside and centre strokes are not counted in layout; the setting affects only the frame it is set on); no script kept",
+      "on": "2026-12-02"
+    },
+    {
+      "id": "stroke-draws-where-painted",
+      "fact": "A stroke draws only where a visible paint and a weight on that side both are: a weight, a bound weight, a dash pattern, a cap, an alignment or strokes in layout on a layer with no visible stroke paint, or with every side's weight 0, draws nothing and changes no size.",
+      "status": "checked",
+      "source": "probe through the bridge on the battery's scratch file, 2026-12-02, an auto layout frame including strokes around a 20x20 child, each exported as SVG: a painted stroke with every side's weight 0, 20x20, no stroke drawn; no paint with weight 4, a dash [2, 2] and a round cap, 20x20, no stroke in the SVG; a hidden paint at weight 4, 20x20, none; the control, a visible paint at 4, 28x28, one stroke drawn. A bound weight is a weight by its value (not probed apart). No script kept",
+      "on": "2026-12-02"
     }
   ]
 }

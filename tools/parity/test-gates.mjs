@@ -199,7 +199,9 @@ ok('what a project leaves off is said, and what it turns on is not', (() => {
 /* ── literals (gate 5), and the glob every excuse table shares ─────────── */
 ok('a typed hex, an unbound gap and an unbound radius are raw; a bound one and a space-between gap are not',
   eq(rawValues({ fills: ['#fff'], gap: 8, radius: 4, bindings: { radius: 'Corner/4' } }).map(([k]) => k), ['fill', 'gap'])
-  && !rawValues({ gap: 8, align: 'SPACE_BETWEEN/CENTER' }).length);
+  && !rawValues({ gap: 8, align: 'SPACE_BETWEEN/CENTER' }).length
+  // (a weight on a layer painting no stroke draws nothing: no raw value to bind)
+  && !rawValues({ strokeSides: [1, 1, 1, 1] }).length && eq(rawValues({ strokes: ['#000'], strokeSides: [1, 1, 1, 1] }).map(([k]) => k), ['stroke', 'stroke width']));
 ok('a glob spans anything and keeps the rest literal', glob('Main > Section* > Card*.width').test('Main > Section#2 > Card#3.width') && !glob('A.b').test('Axb'));
 // gate 29: one library key reached through two imported copies is a stale copy
 {

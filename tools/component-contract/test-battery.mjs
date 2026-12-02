@@ -121,6 +121,9 @@ export function battery({ styles = NAMES.styles, colour = NAMES.colour } = {}) {
   const L = (direction, extra = {}) => ({ direction, gap: 4, padding: { top: 0, end: 0, bottom: 0, start: 0 }, align: 'start', crossAlign: 'start', ...extra });
   const label = {};
   const covers = {};
+  // (the capabilities a case holds on the browser path where they differ from its own: what that path reads back, and the
+  // size the box renders at, by Figma's rule, where a case says one)
+  const browserCovers = {}, renders = {};
   // a case, and the capabilities (capabilities.json) it holds
   const box = (name, e, caps = []) => { const id = `k${k}`; label[id] = name; covers[id] = caps; part(id, { parent: 'root', order: k++, ...e }); return id; };
   const filler = (p, order) => part(`${p}/a${order}`, { parent: p, order, width: 40, height: 20 });
@@ -157,6 +160,23 @@ export function battery({ styles = NAMES.styles, colour = NAMES.colour } = {}) {
   // (on a part with no auto layout of its own, held by one: Figma takes it there too, to-figma sets it once placed)
   id = box('a minimum and a maximum on a part an auto layout holds', { layout: L('row'), width: 200, height: 'hug' }, ['min-width', 'max-width']); part(`${id}/m`, { parent: id, order: 0, width: 'fill', height: 20, minWidth: 40, maxWidth: 160 });
   id = box('padding per side', { layout: L('row', { padding: { top: 1, end: 2, bottom: 3, start: 4 } }), width: 'hug', height: 'hug' }, ['padding']); filler(id, 0);
+  // strokes, by Figma's mechanics (figma-fact:stroke-room-own-inside-only): an auto layout's own inside stroke takes room
+  // when included (a CSS border), and draws over the content when not; a centre or an outside one never takes room
+  // (the browser path reads no stroke back, only the size the box renders at: there a case holds strokes taking room, by
+  // the box's size, and nothing of the stroke's paint, which the Figma path holds as a border)
+  const ring = (border, caps, name) => {
+    id = box(`a stroke: ${name}`, { layout: L('row', { padding: { top: 4, end: 4, bottom: 4, start: 4 } }), width: 'hug', height: 'hug', border: { color: colour, ...border } }, ['stroke-solid', ...caps]); filler(id, 0);
+    const w = border.sides ? [border.sides.top, border.sides.end, border.sides.bottom, border.sides.start] : [0, 0, 0, 0].map(() => border.width);
+    const room = border.inLayout && (border.align || 'inside') === 'inside' ? w : [0, 0, 0, 0];
+    renders[id] = { width: 40 + 8 + room[1] + room[3], height: 20 + 8 + room[0] + room[2] };
+    browserCovers[id] = caps.includes('strokes-in-layout') ? ['strokes-in-layout'] : [];
+  };
+  ring({ width: 2, inLayout: true }, ['stroke-inside', 'stroke-weight', 'strokes-in-layout'], 'inside, taking room');
+  ring({ width: 2 }, ['stroke-inside', 'stroke-weight'], 'inside, over the content');
+  ring({ width: 2, align: 'center' }, ['stroke-center'], 'on its centre');
+  ring({ width: 2, align: 'outside' }, ['stroke-outside'], 'outside');
+  ring({ sides: { top: 1, end: 0, bottom: 3, start: 0 }, inLayout: true }, ['stroke-per-side', 'strokes-in-layout'], 'a weight per side, taking room');
+  ring({ width: 1, dash: [4, 4] }, ['stroke-dash'], 'dashed');
   // text: its style, colour and alignment, how it resizes (its sizes, rules.mjs), and where it is cut
   // (a text that hugs its width holds more words than its box has room for: it grows on one line on both sides)
   const words = 'The quick brown fox jumps over the lazy dog';
@@ -168,10 +188,10 @@ export function battery({ styles = NAMES.styles, colour = NAMES.colour } = {}) {
     id = box(`text cut at ${lines} line${lines > 1 ? 's' : ''}`, { layout: L('column'), width: 120, height: 'hug' }, lines > 1 ? ['max-lines'] : ['truncation-ending']);
     part(`${id}/t`, { kind: 'text', parent: id, order: 0, width: 'fill', height: 'hug', typography: styles[1], color: colour, textAlign: 'start', autoResize: 'height', maxLines: lines, truncate: true, content: `${words}, twice: ${words}` });
   }
-  return { contract: { contract: 1, component: 'Battery', props: {}, anatomy: A, variants: [] }, label, covers };
+  return { contract: { contract: 1, component: 'Battery', props: {}, anatomy: A, variants: [] }, label, covers, browserCovers, renders };
 }
 
-const { contract, label, covers } = battery(NAMES);
+const { contract, label, covers, browserCovers, renders } = battery(NAMES);
 const A = contract.anatomy;
 const cases = Object.keys(label);
 // a row's case: the id before its first '/' or '.' (a case box's own field is `k12.layout.gap`)
@@ -187,13 +207,13 @@ const report = (side, rows) => {
 /* Coverage: of every capability Figma and CSS can say for a component (capabilities.json, read from Figma's plugin
    API reference and MDN), the share the battery holds, a capability counted only where every case holding it came
    back the same on the path run, said once per path. */
-function coverage(paths, failedCases) {
+function coverage(paths, failedCases, held_ = covers) {
   const caps = JSON.parse(fs.readFileSync(path.join(HERE, 'capabilities.json'), 'utf8'));
   const known = new Set(caps.map((r) => r.id));
   const unknown = [...new Set(Object.values(covers).flat())].filter((x) => !known.has(x));
   if (unknown.length) throw new Error(`a case names a capability capabilities.json does not have: ${unknown.join(', ')}`);
   const held = new Set(), lost = new Set();
-  for (const [c, ids] of Object.entries(covers)) for (const x of ids) (failedCases.includes(c) ? lost : held).add(x);
+  for (const [c, ids] of Object.entries(held_)) for (const x of ids) (failedCases.includes(c) ? lost : held).add(x);
   const fam = {};
   for (const r of caps) { const f = (fam[r.family] = fam[r.family] || [0, 0]); f[1]++; if (held.has(r.id) && !lost.has(r.id)) f[0]++; }
   const all = Object.values(fam).reduce((t, [a, b]) => [t[0] + a, t[1] + b], [0, 0]);
@@ -213,7 +233,11 @@ async function browserSide() {
   const kids = (id) => Object.keys(A).filter((x) => A[x].parent === id).sort((a, b) => A[a].order - A[b].order);
   const esc = (t) => String(t).replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch]);
   const html = (id) => `<div class="${cls[id]}" data-id="${id}">${A[id].kind === 'text' ? esc(A[id].content) : kids(id).map(html).join('')}</div>`;
-  const page = `<!doctype html><html><head><style>html{font-size:16px}body{margin:0}${css}</style></head><body><main style="display:block;width:1200px">${html('root')}</main></body></html>`;
+  // (the colour token the cases paint with, defined as the token build would: a var() with nothing behind it makes a whole
+  // border declaration invalid, drawing nothing and taking no room)
+  const tokenVar = /var\((--[^),]+)/.exec(tokenNames.token(NAMES.colour)), c = FIXTURE_SPEC.colour.value;
+  const tokens = tokenVar ? `:root{${tokenVar[1]}:rgb(${[c.r, c.g, c.b].map((v) => Math.round(v * 255)).join(' ')})}` : '';
+  const page = `<!doctype html><html><head><style>html{font-size:16px}body{margin:0}${tokens}${css}</style></head><body><main style="display:block;width:1200px">${html('root')}</main></body></html>`;
   const b = await launch({});
   const rows = {};
   try {
@@ -238,6 +262,8 @@ async function browserSide() {
       readAny += Object.values(own).filter((v) => v != null).length;
       if (own.display == null) own.display = shown[id][0];
       if (up.display == null) up.display = shown[id][1];
+      // (the size it renders at, where a case says one by Figma's rule: a stroke taking room or not)
+      if (renders[id]) { const r = await call(tab, (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { width: Math.round(b.width * 100) / 100, height: Math.round(b.height * 100) / 100 }; }, `[data-id="${id}"]`); diff(id, 'rendered size', renders[id], r); }
       const place = placeFromCss(own);
       if (e.position === 'absolute' || e.constraints || e.absolute) { diff(id, 'constraints', e.constraints || { horizontal: 'min', vertical: 'min' }, place && place.constraints); continue; }
       if (place) diff(id, 'placed', null, place.constraints);
@@ -422,7 +448,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   let failed = await fixturesSelfTest();
   const b = await browserSide();
   if (b === null && !into) process.exit(failed ? 1 : 77);
-  if (b) { failed += b.failed; coverage('the browser path', b.bad); }
+  if (b) { failed += b.failed; coverage('the browser path', b.bad, { ...covers, ...browserCovers }); }
   if (into) { const f = await figmaSide(into); failed += f.failed; coverage('the Figma path', f.bad); }
   process.exit(failed ? 1 : 0);
 }

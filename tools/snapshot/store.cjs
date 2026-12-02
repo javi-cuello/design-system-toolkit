@@ -722,7 +722,9 @@ function gradeOf(changes) {
  *   0.102.0  a rotation the walk's rounding reads as none, and its visual box (the earlier walk recorded `rotation: 0`):
  *            taken out of the earlier spec; and a component set's auto layout beside its size: out of the later spec;
  *   0.104.0  strokes taking room (`strokesInLayout`) on a layer with no stroke (the earlier walk read it only off a
- *            stroked one): taken out of the later spec;
+ *            stroked one): taken out of the later spec. Between two walks that both record it, its flip stays a change:
+ *            a Legacy library frame lays its stroked children out by it (figma-fact:line-stroke-room-not-drawable),
+ *            and the plugin API cannot read which layout version a frame is on;
  *   0.106.0  an instance's layers where it exposes nested instances and has no override (the earlier walk went inside
  *            only for an override): taken out of the later spec.
  * Gated on the earlier side's release (olderThan, never where both sides share one): per component the release of the
@@ -1260,8 +1262,6 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
   const tokens = mergeTokens(tokensBefore, p.tokens, { iconSets: p.iconSets || [...new Set(p.icons.map((i) => i.name))], iconPage: p.iconPage || null, iconGroups: p.iconGroups || null, iconDescriptions: p.iconDescriptions || null, icons: p.icons, ref: fileRef, ids: [...thisFile], orphan });
   const axes = require('../tokens/modes.cjs').axesOfTokens(tokens);
   if (axes.length) deriveWith = { ...deriveWith, modeAxes: axes };
-  // (and the release of the walk that took this delivery, by which derive says what it recorded, as deriveOptions gives it)
-  { const release = require('./spec.cjs').releaseOf(tokens, fileRef); if (release) deriveWith = { ...deriveWith, libraryRelease: release }; }
   // (and the names the token build writes per collection, from the DTCG files stored beside the tokens, as
   // deriveOptionsFor gives write.cjs and check-specs them: every path derives under the same build; projects.cjs prefixedOf)
   const { prefixedOf, dtcgOf } = require('./projects.cjs'), prefixed = prefixedOf(dtcgOf(P));

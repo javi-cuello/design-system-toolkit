@@ -36,6 +36,11 @@ import { css, KINDS } from './schema.mjs';
 import { componentOfInstance } from '../component-contract/layers.mjs';
 
 const require = createRequire(import.meta.url);
+const { strokeEffect, drawsStroke } = require('../snapshot/spec.cjs');
+/* Whether an INSIDE stroke is a CSS border (taking room) or a ring over the content: where the box holds children, as
+   Figma lays them out (spec.cjs strokeEffect, figma-fact:stroke-room-own-inside-only: only an auto layout's own stroke,
+   included); on a leaf the two draw alike at a border-box size, so a border, as the stroke says it unless left out. */
+const borderRoom = (node) => ((node.children || []).length ? strokeEffect(node, 'strokesInLayout') === true : node.strokesInLayout !== false);
 const { nameOf } = require("../snapshot/graph.cjs");
 const { valueOf } = require('../snapshot/tokens.cjs');
 const { slug } = require('../snapshot/spec.cjs');
@@ -271,7 +276,7 @@ export function assertionsFor(at, ctx) {
      in CSS: 186 hugging frames in two snapshots have exactly 1px of "free"
      space and a 1px stroke, and asserting an alignment there judged a choice
      nobody can see (item 13 of the 2026-10-02 review). */
-  const stroked = Array.isArray(node.strokes) && node.strokes.length && node.strokeAlign === 'INSIDE' && node.strokesInLayout !== false
+  const stroked = Array.isArray(node.strokes) && node.strokes.length && node.strokeAlign === 'INSIDE' && borderRoom(node)
     ? (Array.isArray(node.strokeSides) ? node.strokeSides : [1, 1, 1, 1].map(() => node.strokeWeight || 1)) : [0, 0, 0, 0];
   const pad = (Array.isArray(node.pad) ? node.pad : [0, 0, 0, 0]).map((p, i) => p + (stroked[i] || 0));
   const extent = (c, axis) => (axis === 'v' ? c.h : c.w);
@@ -475,7 +480,7 @@ export function assertionsFor(at, ctx) {
   if (gradedStroke) {
     const weights = Array.isArray(node.strokeSides) ? node.strokeSides : [1, 1, 1, 1];
     const square = !node.radius || (Array.isArray(node.radius) ? node.radius.every((r) => !r) : false);
-    if (node.strokeAlign === 'INSIDE' && node.strokesInLayout !== false && weights.every((x) => x > 0 && x === weights[0]) && square && !(node.dash && node.dash.length)) {
+    if (node.strokeAlign === 'INSIDE' && borderRoom(node) && weights.every((x) => x > 0 && x === weights[0]) && square && !(node.dashed && node.dashed.length)) {
       SIDES.forEach((side, i) => put('strokeWidth', `border-${side}-width`, bound(node, 'strokeWeight', i) ? V.length(bound(node, 'strokeWeight', i)) : { value: `${weights[i]}px` }, bound(node, 'strokeWeight', i) || weights[i]));
       if (/^GRADIENT_(LINEAR|RADIAL)$/.test(strokes[0].type)) gradient(strokes[0], 'gradient stroke', 'borderGradient', 'border-image-source');
       else out.push({ kind: 'unresolved', prop: 'border-image-source', expected: null, from: `a ${strokes[0].type.toLowerCase().replace(/_/g, ' ')} stroke, which no CSS gradient draws as Figma does` });
@@ -515,8 +520,8 @@ export function assertionsFor(at, ctx) {
       const bad = [colour, ...widths].find((r) => r.unresolved !== undefined);
       const w = widths.map((r) => r.value);
       const ring = on.every(Boolean) && w.every((x) => x === w[0]);
-      if (bad && (align !== 'INSIDE' || node.strokesInLayout === false)) shadowUnresolved = bad;
-      else if (align === 'INSIDE' && node.strokesInLayout !== false) {
+      if (bad && (align !== 'INSIDE' || !borderRoom(node))) shadowUnresolved = bad;
+      else if (align === 'INSIDE' && borderRoom(node)) {
         on.forEach((drawn, i) => {
           if (!drawn) { add('strokeWidth', `border-${SIDES[i]}-width`, '0px', 'no stroke on this side'); return; }
           put('strokeWidth', `border-${SIDES[i]}-width`, widths[i], bound(node, 'strokeWeight', i) || weights[i]);
@@ -681,7 +686,7 @@ export function assertionsFor(at, ctx) {
   if (node.blendMode === 'LINEAR_BURN') out.push({ kind: 'unresolved', prop: 'mix-blend-mode', expected: null, from: 'LINEAR_BURN, which CSS has no mix-blend-mode for' });
   else if (node.blendMode) add('text', 'mix-blend-mode', node.blendMode === 'LINEAR_DODGE' ? 'plus-lighter' : node.blendMode.toLowerCase().replace(/_/g, '-'), node.blendMode);
   // dashed on the edge the stroke draws, the first side with a weight
-  if (node.dashed) {
+  if (node.dashed && drawsStroke(node)) {
     const side = SIDES[Math.max(0, (Array.isArray(node.strokeSides) ? node.strokeSides : [1]).findIndex((w) => w > 0))];
     add('text', `border-${side}-style`, 'dashed', 'dashed', { hint: 'border-style: dashed' });
   }

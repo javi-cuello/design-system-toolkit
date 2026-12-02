@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.56.0 (2026-12-02): §D 14: a ruling decides only what is open to choice; a tool's deterministic behaviour is a probed fact the compare follows, never a ruling.
 - 2.55.0 (2026-12-01): §D 13's review row: the review that opens a worktree's third round (the tree changed since each) is refused, uncounted, until its prompt has a `Root cause:` line; after four rounds of patches on one fix.
 - 2.54.0 (2026-11-27): §D 25: stale side sessions are folded and pruned by `/checkout --prune`, at the user's request.
 - 2.53.0 (2026-11-27): §D 25: `/checkout` covers its own session only, at the user's request; stale side sessions are pruned by `sessions.mjs --prune` when the user asks, no longer by checkout. A loosening: nothing prunes them unasked now.

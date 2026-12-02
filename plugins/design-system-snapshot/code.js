@@ -1323,7 +1323,9 @@ async function walk(n, depth, at, inInstance = false) {
     if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout;
   }
   // …and on a frame with no stroke of its own where its auto layout includes strokes: the setting lays its stroked
-  // children out too (a divider's line 1 down in a frame 1 high), and read only off a stroked node it was lost (0.104.0)
+  // children out too under Legacy auto layout only (a divider's line 1 down in a frame 1 high:
+  // figma-fact:line-stroke-room-not-drawable; under Latest it draws nothing, spec.cjs strokeEffect), and read only off
+  // a stroked node it was lost (0.104.0)
   else if (n.strokesIncludedInLayout === true && 'layoutMode' in n && n.layoutMode !== 'NONE') o.strokesInLayout = true;
   if ('effectStyleId' in n && n.effectStyleId) o.effect = await styleName(n.effectStyleId);
   // (only where one of them draws: a layer whose effects are all hidden draws none, as a reading of it shows, so it

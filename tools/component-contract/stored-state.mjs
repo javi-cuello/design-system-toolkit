@@ -10,8 +10,6 @@ const { resolve, layerPaths, variantKey } = createRequire(import.meta.url)('../s
 export const STORED_GAPS = {
   'stored-below-padding': 'an empty auto layout frame fixed on an axis smaller than its padding, which Figma draws at its padding\'s size whatever the order (figma-fact:fixed-size-clamped-to-padding): the library\'s stored size, not one a drawing can give',
   'stored-line-room': 'room of at most a 1 px stroke that a hugging frame including strokes in layout keeps for its unturned centre-stroked lines, which no frame drawn through the plugin API gives (figma-fact:line-stroke-room-not-drawable): the library\'s stored layout',
-  'stored-unstroked-dash': 'a dash pattern stored on a layer with no stroke: it draws nothing, so the contract, which says what a layer draws, holds none and the drawing sets none (the user\'s ruling, 2026-11-26: what Figma allows and no code can express is counted apart)',
-  'stored-unstroked-weight': 'a stroke weight, or the variable it binds, stored on a layer with no stroke: it draws nothing, so the contract holds none and the drawing sets none (the user\'s ruling, 2026-11-26: what Figma allows and no code can express is counted apart)',
   'stored-lone-centred': 'a lone child a frame spacing its children between stores centred, which Figma now places at the start of any frame drawn (figma-fact:space-between-lone-child-stored-centred): the library\'s stored layout',
   'stored-text-measure': 'an auto-width text an instance stores at a width its words no longer take, which Figma measures anew, as the component\'s own layers store the same words, once a drawing sets them (figma-fact:instance-text-keeps-stale-measure): the library\'s stored measure',
   'stored-slot-link': 'a text inside a slot linked to a text property, which Figma refuses on a slot\'s sublayer and drops on a move into one (figma-fact:slot-sublayer-refuses-links, figma-fact:slot-property-on-frame-drops-links), so the drawing holds the property\'s default words',
@@ -41,8 +39,7 @@ export function storedGap(spec, contract, { textWidth = () => null } = {}) {
   const padSum = (pad, ix) => (Array.isArray(pad) && ix.every((i) => typeof pad[i] === 'number') ? pad[ix[0]] + pad[ix[1]] : null);
   return (at, row) => {
     const dot = at.lastIndexOf('.'), where = at.slice(0, dot), field = at.slice(dot + 1);
-    // (a bound field's row names the layer, then `bindings`, then the field)
-    const bound = where.endsWith('.bindings'), p = places.get(bound ? where.slice(0, -'.bindings'.length) : where);
+    const p = places.get(where);
     if (p && (field === 'h' || field === 'w')) {
       const n = p.node, ax = AXIS[field], sizing = String(n.sizing || '').split('/')[ax.sizing];
       // (an empty frame laid out and fixed on the axis, below its padding: drawn at the padding)
@@ -67,10 +64,6 @@ export function storedGap(spec, contract, { textWidth = () => null } = {}) {
         : stale.length === 1 && stale[0].up === p.node && p.node.type === 'INSTANCE' && !!p.node.layout && String(p.node.sizing || '').split('/')[0] === 'HUG'
           && close(row.drawn - row.library, stale[0].own - stale[0].w)) return 'stored-text-measure';
     }
-    // (a dash on a layer stroking nothing, drawn without it)
-    // (a stroke weight on a layer stroking nothing, bound or not, drawn without it)
-    if (p && field === 'strokeWeight' && row.drawn === null && row.library !== null && !(p.node.strokes || []).length) return 'stored-unstroked-weight';
-    if (p && !bound && field === 'dashed' && row.drawn === null && Array.isArray(p.node.dashed) && !(p.node.strokes || []).length) return 'stored-unstroked-dash';
     if (p && field === 'y' && p.node.type === 'LINE' && p.node.strokeAlign === 'CENTER') {
       const parent = p.up.at(-1);
       if (parent && lineRoom(parent) && !(Array.isArray(parent.pad) && parent.pad[0]) && row.drawn === 0 && row.library > 0 && row.library <= ROOM) return 'stored-line-room';

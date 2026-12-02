@@ -22,7 +22,7 @@
 
 const { nameOf } = require('../snapshot/graph.cjs');
 const MODES = require('../tokens/modes.cjs');
-const { resolve, layerPaths, boxOnly } = require('../snapshot/spec.cjs');
+const { resolve, layerPaths, boxOnly, strokeEffect, drawsStroke } = require('../snapshot/spec.cjs');
 
 const SHAPE = 1;
 const j = (x) => JSON.stringify(x);
@@ -56,7 +56,7 @@ const TEXT_ALIGN = { LEFT: 'start', CENTER: 'center', RIGHT: 'end', JUSTIFIED: '
    an unbound one is the number Figma drew. Position (x, y) and the size a
    hug or fill resolves to are drawing, not intent, and are left to the
    snapshot. */
-function element(n, parent, known, up = null, axes = [], turned = false, kinds = false, room = false) {
+function element(n, parent, known, up = null, axes = [], turned = false, kinds = false) {
   const b = n.bindings || {};
   const e = { kind: KIND[n.type] || 'graphic' };
   if (parent) e.parent = parent;
@@ -153,18 +153,15 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     if (n.strokeSides) e.border.sides = { top: n.strokeSides[0], end: n.strokeSides[1], bottom: n.strokeSides[2], start: n.strokeSides[3] };
     // drawn on its centre or outside the box rather than inside, taking room in the layout, dashed
     if (n.strokeAlign && n.strokeAlign !== 'INSIDE') e.border.align = n.strokeAlign.toLowerCase();
-    if (n.strokesInLayout) e.border.inLayout = true;
+    // (taking room only as Figma gives it: an auto layout's own inside stroke, spec.cjs strokeEffect)
+    if (strokeEffect(n, 'strokesInLayout') === true) e.border.inLayout = true;
     if (n.dashed) e.border.dash = n.dashed;
     if (n.strokeCap) e.border.cap = n.strokeCap.toLowerCase();
+    // (a painted stroke every side of which weighs 0 draws nothing: no border, spec.cjs drawsStroke)
+    if (e.border.color != null && !drawsStroke(n)) delete e.border;
   }
-  // a part with no stroke of its own whose auto layout includes strokes (snapshot 0.104.0): the setting lays its stroked
-  // children out (a divider's line 1 down in a frame 1 high), so it is the part's own, apart from any border
-  // (only where the walk records it, snapshot 0.104.0 on (`room`), either way: an auto layout that leaves strokes out
-  // says false, a frame to-figma makes taking room by default, and only a contract that says false lets it draw the
-  // library's. Under an older library's release neither is said: its walk recorded nothing on a frame with no stroke,
-  // so a newer walk of a drawing held to it (heldToLibrary) says nothing either, and no row compares what one side
-  // could not record)
-  else if (room && n.layout && n.layout !== 'NONE') e.strokesInLayout = !!n.strokesInLayout;
+  // (strokes in layout on a part painting no stroke draws nothing, in Figma's layout today: figma-fact:stroke-room-own-inside-only;
+  // a library frame's older layout that drew room there is the library's stored state, geometry's)
   // an effect with no style, its values recorded (snapshot 0.94.0, effectLayers): its layers, each a shadow's type, offset,
   // blur, spread and colour (the colour's variable where one binds it) as an effect style's are, or a blur's radius; only
   // an older snapshot's, which recorded the word alone, stays `literal`. One with no visible effect's kind beside it
@@ -447,18 +444,15 @@ const PLACE_ASIDE = new WeakMap();
    visible effects' kinds, `effects`; corner smoothing, a mask, a text's auto resize, its place among its siblings, an
    effect's layers). One that carries none may be older, or hold nothing those fields describe: never taken for newer. */
 const SINCE_033 = ['effects', 'smoothing', 'mask', 'textAutoResize', 'index', 'effectLayers'];
-/* Whether the walk that took a spec recorded strokes taking room on a frame with no stroke (snapshot 0.104.0 on), by the
-   library's release (`libraryRelease`, deriveOptions' and the store's): none known, never taken for newer. */
-const recordsRoom = (release) => !!release && !require('../snapshot/spec.cjs').versionLess(release, '0.104.0');
 const recordsKinds = (trees) => trees.some((t) => t.list.some(({ node }) => node && SINCE_033.some((k) => node[k] != null)));
-function flatten(list, characters = new Map(), known = [], axes = [], turned = null, kinds = false, room = false) {
+function flatten(list, characters = new Map(), known = [], axes = [], turned = null, kinds = false) {
   const out = {}, aside = new Map();
   PLACE_ASIDE.set(out, aside);
   const nodeAt = new Map(list.map((x) => [keyOf(x.segs), x.node])), byKey = new Map(list.map((x) => [keyOf(x.segs), x]));
   for (const { node, segs, parent, order } of list) {
     // in a box no auto layout places (nor an instance, whose own layers it are), a part is at its point in it
     const up = parent == null ? null : nodeAt.get(keyOf(parent));
-    const e = element(node, parent == null ? null : idOf(parent), known, up, axes, !!turned && turned.has(idOf(segs)), kinds, room);
+    const e = element(node, parent == null ? null : idOf(parent), known, up, axes, !!turned && turned.has(idOf(segs)), kinds);
     const inInstance = segs.slice(0, -1).some((_, i) => (nodeAt.get(keyOf(segs.slice(0, i + 1))) || {}).type === 'INSTANCE');
     const place = (e, inInstance) => {
       if (up && !up.layout && !inInstance && !e.absolute && node.x != null) e.absolute = boxAt(node);
@@ -737,8 +731,8 @@ function untakenPlaces(rows, flat, trees, props, { L = null, figmaProps = {} } =
 const FOLDED = new WeakMap();
 // (the parts that hug in Figma at the size they are written at, by flat entry: deriveWith's hugHeld)
 const HELD = new WeakMap();
-function anatomies(trees, characters, known, L, mains = null, found = null, axes = [], figmaProps = {}, turned = null, release = null) {
-  const kinds = recordsKinds(trees), room = recordsRoom(release), flat = trees.map((t) => ({ when: t.when, anatomy: flatten(t.list, characters, known, axes, turned, kinds, room) }));
+function anatomies(trees, characters, known, L, mains = null, found = null, axes = [], figmaProps = {}, turned = null) {
+  const kinds = recordsKinds(trees), flat = trees.map((t) => ({ when: t.when, anatomy: flatten(t.list, characters, known, axes, turned, kinds) }));
   // (the sizes a part hugs at in Figma while it holds only layers placed out of its flow, element's hugHeld: taken off
   // the part at once, by flat entry, for deriveWith's contract-level hugHeld)
   for (const f of flat) { const m = new Map(); for (const [k, x] of Object.entries(f.anatomy)) if (x && x.hugHeld) { m.set(k, x.hugHeld); delete x.hugHeld; } if (m.size) HELD.set(f, m); }
@@ -1127,8 +1121,6 @@ function unsayable(x, y, reading, overlap = true) {
   // (and whether a nested instance is exposed, the Figma component's API, which no reading from code holds: to-figma's
   // roundTrip never compares it; a notification's close button's Close icon, read as an override in every combination)
   if (r.exposed !== undefined && y.exposed === undefined) delete r.exposed;
-  // (and strokes taking room on a part with no stroke, Figma's auto layout setting, which a reading from code never says)
-  if (r.strokesInLayout !== undefined && y.strokesInLayout === undefined) delete r.strokesInLayout;
   // (and which child paints on top, a layout's firstOnTop, where its children cannot overlap (`overlap` false: no gap
   // below 0, none placed absolutely): there the order they paint in shows nowhere, and a reading says none when it cuts,
   // from-code's stackLikeDesign taking the design's after by the same rule (a menu item's content). Where they can
@@ -1611,14 +1603,14 @@ function groupsOf(trees, out) {
   }
   return out;
 }
-function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, swapKeys = null, groups = null, modeAxes = [], libraryRelease = null } = {}, turned = null) {
+function deriveWith(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, swapKeys = null, groups = null, modeAxes = [] } = {}, turned = null) {
   const pointer = new Set(pointerStates.map(kebab));
   const { spec, trees, hides, characters } = read(stored);
   if (swapKeys) swapKeysOf(trees, known, mains, swapKeys);
   if (groups) groupsOf(trees, groups);
   const figmaProps = spec.props || {};
   const L = spec.links || {};
-  const flat = anatomies(trees, characters, known, L, mains, found, modeAxes, figmaProps, turned, libraryRelease);
+  const flat = anatomies(trees, characters, known, L, mains, found, modeAxes, figmaProps, turned);
   const addresses = new Map();
   for (const t of trees) for (const e of t.list) addresses.set(keyOf(e.segs), e.segs);
   const base = flat[0];
@@ -1832,7 +1824,7 @@ function selfChecked(stored, contract, known, options) {
   contract = contract || derive(stored, known, options);
   const { spec, trees, characters } = read(stored);
   const figmaProps = spec.props || {};
-  const flat = anatomies(trees, characters, known, spec.links || {}, options.mains || null, null, options.modeAxes || [], figmaProps, turnedOf(contract), options.libraryRelease || null);
+  const flat = anatomies(trees, characters, known, spec.links || {}, options.mains || null, null, options.modeAxes || [], figmaProps, turnedOf(contract));
   const bad = [], rows = [];
   for (const [i, t] of trees.entries()) {
     const when = Object.fromEntries(Object.entries(t.when).filter(([p]) => p in figmaProps).map(([p, v]) => [propId(figmaProps, p), valueFor(figmaProps, p, v)]));

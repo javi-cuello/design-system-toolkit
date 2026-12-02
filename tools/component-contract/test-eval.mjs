@@ -1546,8 +1546,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && !isSameApartFromForeign({ rows: [], left: [f('foreign-own')], predicted: 2 }) && !isSameApartFromForeign({ rows: [], left: [f('foreign-own')], cut: 1 }) && !isSameApartFromForeign({ rows: [], lacks: true }) && !isSameApartFromForeign({ skipped: 'x' }));
   ok('apart from what the library holds back: foreign rows and overrides no prop carries; one on an exposed instance is ours',
     isSameApartFromLibrary({ rows: [], left: [f('inside-foreign'), f('unexposed-override')] }) && !isSameApartFromForeign({ rows: [], left: [f('unexposed-override')] })
-    && !isSameApartFromLibrary({ rows: [], left: [f('exposed-unforwarded')] }) && !isSameApartFromLibrary({ rows: [{ at: 'x' }], left: [f('unexposed-override')] })
-    && isSameApartFromLibrary({ rows: [], left: [f('stroke-room')] }) && !isSame({ rows: [], left: [f('stroke-room')] }));
+    && !isSameApartFromLibrary({ rows: [], left: [f('exposed-unforwarded')] }) && !isSameApartFromLibrary({ rows: [{ at: 'x' }], left: [f('unexposed-override')] }));
   const said = []; const log = console.log; console.log = (l) => said.push(l);
   try { (await import('./eval.mjs')).report('lib', { legs: { self: { a: { rows: [], left: [f('inside-foreign')], assisted: {}, foreign: { open: 1, closed: 2 } }, b: { rows: [], assisted: {}, foreign: { open: 0, closed: 1 } }, c: { rows: [], left: [f('pointer-only-part')], assisted: {} } } } }); } finally { console.log = log; }
   ok('the headline says the weaker tier beside the same and the strict', said.some((l) => /^lib self: 1 of 3 the same; strictly 1; 2 the same apart from another library's insides; 2 the same apart from what the library holds back; measured/.test(l)), said);
@@ -1567,16 +1566,10 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && g('tip.visible', { library: 'Show/Tip', drawn: null }) === null && g('tip.layout.padding.start', { library: '⚠️ Space025', drawn: 'Space025' }) === null
     && g('slot/sample.content', { library: 'Label', drawn: 'label' }) === null && g('tip.content', { library: 'Label', drawn: 'label' }) === null);
   // (a path's corners rounded vertex by vertex, snapshot 0.107.0: path-radius too, only where the reading drew none; and
-  // strokes taking room on a part with no stroke, Figma's auto layout setting no CSS says, only where the reading drew none
-  // and no form of the part has a border; gapOf runs on code readings' legs alone, so a Figma drawing is held to both)
+  // (strokes in layout on a part painting no stroke draws nothing in Figma, so no contract says it and no gap excuses it)
   const radii = [[7.5, 0, 2]], bar = { kind: 'container', parent: 'root', strokesInLayout: true };
-  const room = leftToCode({ ...c, anatomy: { ...c.anatomy, bar } }), framed = gapOf({ ...c, anatomy: { ...c.anatomy, bar: { ...bar, border: { width: 1 } } } });
-  const restyled = gapOf({ ...c, anatomy: { ...c.anatomy, bar }, variants: [...c.variants, { when: { state: 'focus' }, set: { 'bar.border': { width: 1 } } }] });
-  ok('a path\'s vertex radii are path-radius where the reading drew none; strokes taking room on a borderless part are their own gap',
-    g('tip.vertexRadii', { library: radii, drawn: null }) === 'path-radius' && g('tip.vertexRadii', { library: radii, drawn: [[7.5, 0, 4]] }) === null && g('root.vertexRadii', { library: radii, drawn: null }) === null
-    && room('bar.strokesInLayout', { library: true, drawn: null }) && gapOf({ ...c, anatomy: { ...c.anatomy, bar } })('bar.strokesInLayout', { library: true, drawn: null }) === 'stroke-room'
-    && gapOf({ ...c, anatomy: { ...c.anatomy, bar: { ...bar, strokesInLayout: false } } })('bar.strokesInLayout', { library: false, drawn: null }) === 'stroke-room'
-    && !room('bar.strokesInLayout', { library: true, drawn: false }) && framed('bar.strokesInLayout', { library: true, drawn: null }) === null && restyled('bar.strokesInLayout', { library: true, drawn: null }) === null);
+  ok('a path\'s vertex radii are path-radius where the reading drew none; strokes in layout on a part painting no stroke is no gap', gapOf({ ...c, anatomy: { ...c.anatomy, bar } })('bar.strokesInLayout', { library: true, drawn: null }) === null
+    && g('tip.vertexRadii', { library: radii, drawn: null }) === 'path-radius' && g('tip.vertexRadii', { library: radii, drawn: [[7.5, 0, 4]] }) === null && g('root.vertexRadii', { library: radii, drawn: null }) === null);
   // the gaps that hang on what the snapshot recorded, held to it: tokens as the snapshot's tokens.json holds them
   const tokens = (second) => ({ collections: {
     Space: { modes: ['Compact', 'Roomy'], values: { Compact: { Space025: 2, '⚠️ Space025': 2, Space050: 4 }, Roomy: { Space025: 4, '⚠️ Space025': second, Space050: 8 } } },
@@ -1629,7 +1622,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
       && gd('root.modes', { library: { theme: 'a', density: 'b' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
       && gm('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
       && gb('root.modes', { library: { theme: 'a' }, drawn: { theme: 'z' }, pointer: true, rest: null }) === null); }
-  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'stroke-room', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'pointer-modes-no-css', 'unwritten-visibility', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop'].every((id) => typeof GAPS[id] === 'string'));
+  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'pointer-modes-no-css', 'unwritten-visibility', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop'].every((id) => typeof GAPS[id] === 'string'));
   ok('leftToCode is gapOf said as yes or no', leftToCode(c)('picker/hint') === true && leftToCode(c)('root.width') === false); }
 
 // a count derived from an accepted leg (`self strict`) that accepted.json does not hold yet is said, never failed on: it
@@ -1795,14 +1788,9 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('stored-slot-link: a text a property sets, inside a slot, drawn with its default words, is the library\'s; outside a slot, or with other words, ours',
     sg('s/t.content', { library: '{title}', drawn: 'Title' }) === 'stored-slot-link' && sg('u.content', { library: '{title}', drawn: 'Title' }) === null && sg('s/t.content', { library: 'Title', drawn: 'Other' }) === null
     && sg('s/t.content', { library: '{title}', drawn: 'Other words' }) === null);
-  const dash = storedGap(spec([{ name: 'Bg', type: 'RECTANGLE', dashed: [1, 2], fills: ['c'] }, { name: 'Edge', type: 'RECTANGLE', dashed: [1, 2], strokes: ['c'] }]), { anatomy: {} });
-  ok('stored-unstroked-dash, -weight: a dash or a stroke weight (bound or not) on a layer with no stroke, drawn without it, is the library\'s; on a stroked layer, or drawn with another, ours',
-    dash('State=A/Bg.dashed', { library: [1, 2], drawn: null }) === 'stored-unstroked-dash' && dash('State=A/Edge.dashed', { library: [1, 2], drawn: null }) === null
-    && dash('State=A/Bg.dashed', { library: [1, 2], drawn: [2, 2] }) === null
-    && dash('State=A/Bg.bindings.strokeWeight', { library: ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1'], drawn: null }) === 'stored-unstroked-weight'
-    && dash('State=A/Bg.strokeWeight', { library: [1, 1, 1, 1], drawn: null }) === 'stored-unstroked-weight'
-    && dash('State=A/Edge.bindings.strokeWeight', { library: ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1'], drawn: null }) === null
-    && dash('State=A/Bg.bindings.strokeWeight', { library: ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1'], drawn: ['Stroke/2', null, null, null] }) === null);
+  // (a dash on a layer painting no stroke is no tier: geometry never compares it, spec.cjs strokeEffect)
+  const dash = storedGap(spec([{ name: 'Bg', type: 'RECTANGLE', dashed: [1, 2], fills: ['c'] }]), { anatomy: {} });
+  ok('a dash or a stroke weight on a layer with no stroke is no stored gap: what draws nothing is no row at all', dash('State=A/Bg.dashed', { library: [1, 2], drawn: null }) === null && dash('State=A/Bg.bindings.strokeWeight', { library: ['Stroke/1', 'Stroke/1', 'Stroke/1', 'Stroke/1'], drawn: null }) === null);
   const bar = (kids) => storedGap(spec([{ name: 'Trail', type: 'FRAME', w: 48, h: 48, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], align: 'SPACE_BETWEEN/CENTER', sizing: 'FIXED/FIXED', children: kids }]), { anatomy: {} });
   const av = { name: 'Avatar', type: 'INSTANCE', w: 32, h: 32, x: 8 };
   ok('stored-lone-centred: a lone child of a frame spacing between, stored centred, drawn at the start, is the library\'s; with a sibling, or drawn elsewhere, ours',

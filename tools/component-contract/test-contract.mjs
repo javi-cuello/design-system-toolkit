@@ -316,7 +316,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     ok('a line is a line, its length its width, turned as it is; a rectangle of no width stays a rectangle', D.anatomy.rule.shape === 'line' && D.anatomy.rule.width === 20 && D.anatomy.rule.height === 0
       && D.anatomy.rule.rotation === -90 && D.anatomy.box.shape === 'rectangle' && selfCheck(spec, D).length === 0, JSON.stringify(D.anatomy)); }
   ok('a corner bound to a token is said by it at 0, and an opacity by its token', A1.root.radius === 'R/0' && A1.root.opacity === 'O/half');
-  ok('a stroke a side, each bound side by its token and the others by their width, drawn on its centre and taking room', JSON.stringify(A1.box.border.width) === '["S/1",0,"S/1",0]' && A1.box.border.align === 'center' && A1.box.border.inLayout === true);
+  ok('a stroke a side, each bound side by its token and the others by their width, drawn on its centre, which takes no room in Figma\'s layout whatever its frame includes (figma-fact:stroke-room-own-inside-only)', JSON.stringify(A1.box.border.width) === '["S/1",0,"S/1",0]' && A1.box.border.align === 'center' && A1.box.border.inLayout === undefined);
   ok('a rectangle is one, turned as it is, following its parent as it does, and a weight bound with no stroke painted is no stroke (nothing draws it)', A1['free/ring'].constraints.horizontal === 'stretch' && A1['free/ring'].constraints.vertical === 'center' && A1['free/ring'].shape === 'rectangle' && A1['free/ring'].rotation === 45 && A1['free/ring'].border === undefined);
   // a focus ring 4 outside its chip, stretched with it, and a badge pinned 2 in from its end: their far edges, and the
   // ring no size of its own, which would be one label's
@@ -1753,22 +1753,18 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('a minimum or maximum bound to a variable is kept by its token where the walk recorded no value (a 0); one unbound with none is none',
     zero.minWidth === 'Space/0' && zero.maxHeight === 'Space/0' && set.minWidth === 'Space/40' && !('minWidth' in bare) && !selfCheck(block(null, both)).length, JSON.stringify([zero, set, bare, selfCheck(block(null, both))]));
 }
-// strokes taking room is the auto layout's setting, carried on a part with no stroke of its own (a divider's frame round its
-// line); on a stroked one it stays the border's
+{ const z = derive({ name: 'Z', props: {}, variants: [{ name: 'Z', type: 'COMPONENT', w: 20, h: 20, children: [{ name: 'Edge', type: 'RECTANGLE', w: 20, h: 20, strokes: ['C/line'], strokeSides: [0, 0, 0, 0], dashed: [2, 2], strokeCap: 'ROUND' }, { name: 'Ink', type: 'RECTANGLE', w: 20, h: 20, strokes: ['C/line'], strokeSides: [0, 0, 1, 0] }] }] }).anatomy;
+  ok('a painted stroke every side of which weighs 0 draws nothing, so is no border (figma-fact:stroke-draws-where-painted); one side at 1 is one', z.edge.border === undefined && z.ink.border && z.ink.border.sides.bottom === 1, JSON.stringify([z.edge, z.ink])); }
+// strokes taking room by Figma's mechanics (spec.cjs strokeEffect, figma-fact:stroke-room-own-inside-only): only a part's own
+// inside stroke takes it, so a frame with no stroke, or a centre-stroked line in it, says nothing either way, whatever walk
+// took it; a Legacy frame's stored room round its line is the library's state (stored-state.mjs stored-line-room)
 {
-  const d = derive({ name: 'Rule', props: {}, variants: [{ name: 'Rule', type: 'COMPONENT', layout: 'VERTICAL', strokesInLayout: true, w: 320, h: 1, children: [
-    { name: 'Line', type: 'LINE', w: 320, h: 0, x: 0, y: 1, strokes: ['C/line'], strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }] }] }, [], { libraryRelease: '0.104.0' }).anatomy;
-  ok('a frame with no stroke that includes strokes in its layout says so on its part, apart from any border', d.root.strokesInLayout === true && d.root.border === undefined && d.line.strokesInLayout === undefined);
-  const older = derive({ name: 'Rule', props: {}, variants: [{ name: 'Rule', type: 'COMPONENT', layout: 'VERTICAL', strokesInLayout: true, w: 320, h: 1, children: [] }] }, [], { libraryRelease: '0.103.2' }).anatomy;
-  ok('under a release before 0.104.0 neither true nor false is said: a newer walk of a drawing held to that library says nothing its walk could not', older.root.strokesInLayout === undefined);
-}
-// one that leaves strokes out says so only where the walk that took it records the setting (snapshot 0.104.0 on, the
-// library's release): an older walk recorded nothing on a frame with no stroke, so its false is not known
-{
-  const spec = { name: 'Rule', props: {}, variants: [{ name: 'Rule', type: 'COMPONENT', layout: 'VERTICAL', w: 320, h: 1, children: [
-    { name: 'Line', type: 'LINE', w: 320, h: 0, x: 0, y: 0, strokes: ['C/line'], strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }] }] };
-  const now = derive(spec, [], { libraryRelease: '0.107.0' }).anatomy, old = derive(spec, [], { libraryRelease: '0.103.2' }).anatomy, none = derive(spec).anatomy;
-  ok('a frame that leaves strokes out of its layout says false where the walk records it (0.104.0 on), nothing before or with no release known', now.root.strokesInLayout === false && now.line.strokesInLayout === undefined && old.root.strokesInLayout === undefined && none.root.strokesInLayout === undefined, JSON.stringify([now.root, old.root]));
+  const spec = (room) => ({ name: 'Rule', props: {}, variants: [{ name: 'Rule', type: 'COMPONENT', layout: 'VERTICAL', ...(room != null && { strokesInLayout: room }), w: 320, h: 1, children: [
+    { name: 'Line', type: 'LINE', w: 320, h: 0, x: 0, y: 1, strokes: ['C/line'], strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER', strokesInLayout: true }] }] });
+  const box = (align, room) => derive({ name: 'Box', props: {}, variants: [{ name: 'Box', type: 'COMPONENT', layout: 'HORIZONTAL', w: 28, h: 28, strokes: ['C/line'], strokeSides: [4, 4, 4, 4], strokeAlign: align, strokesInLayout: room, children: [] }] }).anatomy.root.border;
+  const said = [true, false, undefined].flatMap((r) => [derive(spec(r)).anatomy]).filter((a) => a.root.strokesInLayout !== undefined || a.line.strokesInLayout !== undefined || (a.line.border || {}).inLayout !== undefined);
+  ok('strokes in layout is said only on a part\'s own inside stroke: never on a frame painting none or a centre-stroked line, whatever the release',
+    !said.length && box('INSIDE', true).inLayout === true && box('INSIDE', false).inLayout === undefined && box('OUTSIDE', true).inLayout === undefined && box('CENTER', true).inLayout === undefined, JSON.stringify(said));
 }
 // a slot's preferred values carry the type the walk recorded for each (snapshot 0.105.0), by key, so a drawing writes it
 // without importing; a key with none recorded has none

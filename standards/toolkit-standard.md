@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.55.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.56.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -652,9 +652,11 @@ which `tools/claude-hooks/README.md` (*Install*) says how to fix.
 
 A finding is `auto-fixable`, `needs-ruling` or `manual`; a deviation the maintainer accepts becomes a ruling in the context document, never a silent skip.
 
+A ruling decides only what is open to choice. What a tool does deterministically (how Figma lays out, draws or measures a field) is probed and recorded as a fact (`figma-facts.json`), and the compare follows it; no ruling stands in for a mechanic or overrides one, and a ruling found doing so is replaced by the probed fact.
+
 *Why:* the three buckets differ by **who has to act**, which is the only thing a maintainer needs from a queue before deciding what to do with their afternoon. An unclassified list reads as uniformly blocking, so it gets deferred whole. The second clause matters more than the first: a deviation accepted in conversation and skipped silently is indistinguishable next run from a check that never fired, and gets re-litigated forever.
 
-*Evidence:* in the toolkit's first set of defaults (2026-08-05), distilled from two projects; no incident is recorded.
+*Evidence:* in the toolkit's first set of defaults (2026-08-05), distilled from two projects; no incident is recorded. The second paragraph: maintainer-decreed 2026-12-02 ("we shouldn't have rulings overwriting mechanic deterministic behaviour"), after strokes taking room was counted apart under a ruling when it is how Figma's auto layout works (only a frame's own inside stroke takes room), probed and recorded as figma-fact:stroke-room-own-inside-only.
 
 *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — at the closing pass, question 10 of §D 0.
 

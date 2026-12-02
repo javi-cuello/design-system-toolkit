@@ -3143,8 +3143,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const rootOf = (r) => Object.entries(r.shape || {}).find(([k]) => !k.includes('/'))[1];
   const on = await runOffline(pluginCode(rule(true), {}), fakeFigma()), off = await runOffline(pluginCode(rule(false), {}), fakeFigma());
   const unsaid = await runOffline(pluginCode(rule(null), {}), fakeFigma());
-  ok('an auto layout frame with no stroke includes strokes in its layout where the contract says, and is set not to where it does not (a frame made here takes room by default)', rootOf(on).strokesIncludedInLayout === true && rootOf(off).strokesIncludedInLayout === false, JSON.stringify([rootOf(on), on.error]));
-  ok('a contract that says nothing of strokes taking room (a walk before 0.104.0) leaves the frame at Figma\'s default (taking room: 12,184 rows of drawings, 2026-12-01), never a guess an update in place would write onto the library', !('strokesIncludedInLayout' in rootOf(unsaid)), JSON.stringify([rootOf(unsaid), unsaid.error]));
+  ok('strokes in layout on a frame painting no stroke is never written: it draws nothing in Figma (figma-fact:stroke-room-own-inside-only), so an update in place leaves the library\'s as it is', ['on', 'off'].every((k, i) => !('strokesIncludedInLayout' in rootOf([on, off][i])) || rootOf([on, off][i]).strokesIncludedInLayout === rootOf(unsaid).strokesIncludedInLayout), JSON.stringify([rootOf(on), rootOf(unsaid)].map((r) => r.strokesIncludedInLayout)));
 }
 { // a slot's preferred value with the type the walk recorded is written with it, importing nothing: an import only learns a
   // type Figma stores unchecked (figma-fact:slot-preferred-unchecked), and one that never answered dropped the key

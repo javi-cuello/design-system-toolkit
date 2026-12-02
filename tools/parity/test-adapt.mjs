@@ -259,6 +259,13 @@ ok('an opacity bound to a token resolves through the token', of(F({ opacity: 0, 
 
 // ---- strokes (A1–A4) ------------------------------------------------------------------------
 const S = (o) => F({ strokes: ['Colour/Text/inverse'], strokeAlign: 'INSIDE', ...o });
+// strokes by what Figma draws (spec.cjs strokeEffect): a dash on a layer painting no stroke is no border style; a box
+// with no auto layout holding children draws its inside stroke over them (a ring), with auto layout including strokes a border
+{ const kid = [{ name: 'k', type: 'FRAME', w: 4, h: 4 }];
+  ok('a dash draws only where a stroke does; an inside stroke takes room only on an auto layout of its own, where children sit',
+    !Object.keys(of(F({ dashed: [2, 2] }))).some((k) => /border-.*-style/.test(k)) && Object.keys(of(S({ dashed: [2, 2], strokeSides: [1, 1, 1, 1] }))).some((k) => /border-.*-style/.test(k))
+    && of(S({ strokeSides: [1, 1, 1, 1], strokesInLayout: true, children: kid }))['-inner-ring-width'] === '1px'
+    && of(S({ strokeSides: [1, 1, 1, 1], strokesInLayout: true, layout: 'HORIZONTAL', children: kid }))['border-top-width'] !== undefined); }
 // A1: Project D's adapter read strokeSides as flags and asserted 1px
 ok('a side\'s stroke width is its weight, or its bound token', of(S({ strokeSides: [0, 0, 3, 0], strokesInLayout: true }))['border-bottom-width'] === '3px'
   && of(S({ strokeSides: [2, 2, 2, 2], strokesInLayout: true, bindings: { strokeWeight: ['Stroke/2', 'Stroke/2', 'Stroke/2', 'Stroke/2'] } }))['border-left-width'] === '2px');
