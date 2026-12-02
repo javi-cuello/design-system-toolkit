@@ -333,10 +333,11 @@ License: https://github.com/rogie/figui3/blob/main/LICENSE
 <script>
 var $ = function (id) { return document.getElementById(id); };
 var last = null, busy = false, scoped = 0;
-// what Run audit will scan: the selected components, or every one when nothing is selected
-function scope(n) {
-  scoped = n;
-  $('what').textContent = n ? 'Saves a report on ' + (n === 1 ? 'the selected component.' : n + ' selected components.') + ' Deselect for the whole file.' : 'Saves a report to upload to Claude.';
+// what Run audit will scan: the selected components, else the selected screens, or the whole file when nothing is selected
+function scope(n, s) {
+  scoped = n || s || 0;
+  $('what').textContent = n ? 'Saves a report on ' + (n === 1 ? 'the selected component.' : n + ' selected components.') + ' Deselect for the whole file.'
+    : s ? 'Saves a report on ' + (s === 1 ? 'the selected screen.' : s + ' selected screens.') + ' Deselect for the whole file.' : 'Saves a report to upload to Claude.';
 }
 // while an audit runs the settings links ignore a click rather than show disabled: FigUI3 draws a disabled link as a grey filled button
 var HINT = 'Kept on this computer; nothing is saved in the Figma file.';
@@ -428,7 +429,7 @@ onmessage = function (e) {
   var msg = e.data.pluginMessage;
   if (!msg) return;
   if (msg.type === 'init') { $('file').textContent = msg.file; $('version').textContent = 'v' + msg.version; context(msg.context); scope(msg.selected || 0); return; }
-  if (msg.type === 'selection') { scope(msg.selected); return; }
+  if (msg.type === 'selection') { scope(msg.selected, msg.screens); return; }
   if (msg.type === 'stages') { if ($('status').getAttribute('data-load') === 'failed') { $('status').hidden = true; $('status').removeAttribute('data-load'); } showStages(msg.stages, msg.off); return; }
   // the file's facts could not be read on opening: said as that, Run held until Try again reads them
   if (msg.type === 'load-failed') { loaded = false; canRun(); $('retry').hidden = false; say('error', 'This file could not be read', msg.why + '. Press Try again; if it fails again, reload the plugin.'); $('status').setAttribute('data-load', 'failed'); return; }
@@ -447,7 +448,7 @@ onmessage = function (e) {
   busy = false; canRun();
   if (msg.type === 'done') {
     last = msg; download(msg); $('save').hidden = false;
-    say('done', 'Saved ' + msg.name, (msg.sets != null ? msg.sets + (msg.scoped ? ' selected' : '') + ' components, ' : '') + msg.found + ' possible issues for Claude to review' + (msg.from === 'context' ? ', judged by the context document' : '') + '. Upload the file and type "show me results".');
+    say('done', 'Saved ' + msg.name, (msg.sets != null ? msg.sets + (msg.scoped ? ' selected' : '') + ' components, ' : '') + (msg.screens ? msg.screens + ' selected screen' + (msg.screens === 1 ? '' : 's') + ', ' : '') + msg.found + ' possible issues for Claude to review' + (msg.from === 'context' ? ', judged by the context document' : '') + '. Upload the file and type "show me results".');
   } else if (msg.type === 'failed') {
     say('error', 'The audit stopped', msg.why + '. Press Run audit to try again.');
   }

@@ -6,8 +6,10 @@
 //   pages(exempt)    the pages that hold screens: none in a library (a file with a component page: its other pages
 //                    are its cover and docs), else every page but those `exempt` names (the project's exemptPages)
 //   hasScreens(ex)   whether any such page holds a screen (the stage's `screens` fact), stopping at the first
-//   selected(sel)    the ids of the screens a selection covers: a selected screen, the screen a selected layer sits
-//                    in, every screen in a selected section; [] when it covers none
+//   covered(sel)     the screens a selection covers, as nodes: a selected screen, the screen a selected layer sits in,
+//                    every screen in a selected section
+//   selected(sel, exempt) of those, the ones this audit walks: { screens: [{ id, name }], dropped: [names on a page
+//                    it does not read] }; none in a library, so a selected docs frame there scopes nothing
 //   walk(exempt, only) every screen on those pages (only those ids, when given), walked: { walked: [{ screen, id, page, pageId, result }], failed: [{ screen, id }] }
 //   candidatesOf(s)  one walked screen's candidates, in the audit's shape: { set, id, page, candidates: [...] }
 //   run(exempt, only) walk, then candidates for every screen with any: { audited, screens, names, pages, failed }
@@ -33,15 +35,24 @@ async function hasScreens(exempt) {
 }
 
 // A selection lives on one page, so selecting everything on a page scopes the run to that page.
-function selected(selection) {
-  const ids = new Set();
+function covered(selection) {
+  const out = new Map();
   for (const n of selection || []) {
-    if (n.type === "SECTION") { for (const s of FCA.screensIn([n])) ids.add(s.id); continue; }
+    if (n.type === "SECTION") { for (const s of FCA.screensIn([n])) out.set(s.id, s); continue; }
     let up = n;
     while (up && up.parent && up.parent.type !== "PAGE" && up.parent.type !== "SECTION") up = up.parent;
-    if (up && FCA.screensIn([up]).length) ids.add(up.id);
+    for (const s of FCA.screensIn(up ? [up] : [])) out.set(s.id, s);
   }
-  return [...ids];
+  return [...out.values()];
+}
+
+// only what walk() reaches counts: a screen on a page the project exempts, or in a hidden section, is named as dropped
+async function selected(selection, exempt) {
+  const want = covered(selection);
+  if (!want.length) return { screens: [], dropped: [] };
+  const walkable = new Set();
+  for (const p of await pages(exempt)) for (const s of FCA.screensIn(p.children)) walkable.add(s.id);
+  return { screens: want.filter((s) => walkable.has(s.id)).map((s) => ({ id: s.id, name: s.name })), dropped: want.filter((s) => !walkable.has(s.id)).map((s) => s.name) };
 }
 
 // Each screen walked on its own: one that cannot be read (its node gone mid-run, a main that will not load) is named
@@ -118,4 +129,4 @@ async function run(exempt, only) {
   return { audited: walked.map(candidatesOf).filter((s) => s.candidates.length), screens: walked.length, names: walked.map((s) => s.screen), pages: new Set(walked.map((s) => s.pageId)).size, failed };
 }
 
-return { pages, hasScreens, selected, walk, candidatesOf, run };
+return { pages, hasScreens, covered, selected, walk, candidatesOf, run };

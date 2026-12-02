@@ -1,9 +1,9 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
-## [0.20.3] - 2026-12-02
+## [0.21.0] - 2026-12-02
 ### Added
-- **Screens on a selection**: with no component selected, the screens a selection covers (a screen, a layer in one, a section) scope the Screens check, figma-screens-audit 0.2.0; the whole-file checks are left out and the Scope line names the screens. A page is everything on it selected.
+- **Screens on a selection**: with no component selected, on a file with screens and the check on, the screens a selection covers (a screen, a layer in one, a section) that the audit walks scope the Screens check, figma-screens-audit 0.2.0. The window offers that check alone and says how many screens; the Scope line names them, and any on an exempt page or in a hidden section. A library's frames scope nothing. A page is everything on it selected.
 
 ## [0.20.1] - 2026-12-02
 ### Changed

@@ -36,7 +36,7 @@ The bands are **Good** at 75 and up, **Fair** from 60 to 74, and **Poor** below 
 - A text with mixed styles counts as styled.
 - Some detached copies were made before Figma's flag existed. Figma no longer marks them, so they are not counted as a detach.
 - A detached frame costs twice. It counts once as a detach. Its own layers, now drawn by hand, count again as raw layers, unbound values and texts.
-- It lists no offenders. The composed-frame check names each one, and `figma-components-audit` reports them per screen.
+- It lists no offenders. The composed-frame check names each one, and [figma-screens-audit](../../skills/figma-screens-audit/SKILL.md) reports them per screen.
 
 ## Files
 

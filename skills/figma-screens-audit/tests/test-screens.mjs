@@ -86,15 +86,23 @@ ok('a screen that cannot be read is named with its node id, and the rest still w
 
 // a selection scopes the run to the screens it covers (parents linked as Figma's are)
 const link = (n, parent) => { n.parent = parent; for (const c of n.children || []) link(c, n); return n; };
-const flows2 = link(page('Flows', [node('FRAME', 'Checkout', { fills: [], children: [node('FRAME', 'Row', { children: [node('TEXT', 'Label')] })] }), node('SECTION', 'Onboarding', { children: [node('FRAME', 'Welcome'), node('FRAME', 'Sign in')] })]), null);
-const api2 = load(fakeFigma([flows2]));
-const [checkout, onboarding] = flows2.children, label = checkout.children[0].children[0];
-ok('a selected screen covers itself', JSON.stringify(api2.selected([onboarding.children[0]])) === '["Welcome"]');
-ok('a selected layer covers the screen it sits in', JSON.stringify(api2.selected([label])) === '["Checkout"]');
-ok('a selected section covers every screen in it', JSON.stringify(api2.selected([onboarding])) === '["Welcome","Sign in"]');
-ok('nothing selected covers no screen', api2.selected([]).length === 0);
-const scoped = await api2.run([], ['Sign in']);
+const flows2 = link(page('Flows', [node('FRAME', 'Checkout', { fills: [], children: [node('FRAME', 'Row', { children: [node('TEXT', 'Label')] })] }),
+  node('SECTION', 'Onboarding', { children: [node('FRAME', 'Welcome'), node('FRAME', 'Sign in'), node('SECTION', 'Inner', { children: [node('FRAME', 'Deep')] })] }),
+  node('SECTION', 'Old', { visible: false, children: [node('FRAME', 'Gone')] }), node('FRAME', 'Draft', { visible: false }), node('TEXT', 'Note')]), null);
+const archive = link(page('Archive', [node('FRAME', 'Legacy')]), null);
+const api2 = load(fakeFigma([flows2, archive]));
+const [checkout, onboarding, old, draft, note] = flows2.children, label = checkout.children[0].children[0];
+const names = (xs) => JSON.stringify(xs.map((x) => x.name));
+ok('a selected screen covers itself', names(api2.covered([onboarding.children[0]])) === '["Welcome"]');
+ok('a selected layer covers the screen it sits in', names(api2.covered([label])) === '["Checkout"]');
+ok('a selected section covers every screen in it, a nested section too', names(api2.covered([onboarding])) === '["Welcome","Sign in","Deep"]');
+ok('a hidden frame, a loose text and nothing selected cover no screen', !api2.covered([draft]).length && !api2.covered([note]).length && !api2.covered([]).length);
+const kept = await api2.selected([onboarding.children[1], old.children[0], archive.children[0]], ['Archive']);
+ok('selected keeps only the screens the audit walks, naming the rest: an exempt page, a hidden section', JSON.stringify(kept) === JSON.stringify({ screens: [{ id: 'Sign in', name: 'Sign in' }], dropped: ['Gone', 'Legacy'] }), JSON.stringify(kept));
+const libPage = link(page('❖ Button', [node('COMPONENT_SET', 'Button'), node('FRAME', 'Doc frame')]), null);
+ok('in a library a selected docs frame scopes nothing', (await load(fakeFigma([libPage])).selected([libPage.children[1]])).screens.length === 0);
+const scoped = await api2.run(['Archive'], ['Sign in']);
 ok('run on a selection walks those screens alone and names them', scoped.screens === 1 && JSON.stringify(scoped.names) === '["Sign in"]', JSON.stringify(scoped));
-ok('run with no selection walks every screen', (await api2.run([], [])).screens === 3);
+ok('run with no selection walks every screen', (await api2.run(['Archive'], [])).screens === 4);
 
 console.log(`pass — ${n} of ${n} assertions`);

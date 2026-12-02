@@ -11,7 +11,7 @@ It needs no bridge plugin, no toolkit checkout, no Node and no project setup. It
 3. If the project has a context document, upload it. Use **Upload…** in the Context document section of the **Settings** tab.
 4. Without one, turn on the **Draft one** switch there. Claude then drafts one from the file along with the results.
 5. Untick any check you do not want. Only checks that apply to the file are shown.
-6. Press **Run audit**. With nothing selected, it audits every component. With components or screens selected, or a section holding them, it audits only those, and the report says so. The report downloads as `audit-<file>-<date>.md`.
+6. Press **Run audit**. Nothing selected audits the whole file. Selected components, or a frame or section holding them, scope it to those. Otherwise, selected screens scope the Screens check. The report downloads as `audit-<file>-<date>.md`.
 7. Upload the report to a Claude chat, type `show me results`, and answer chat or page.
 8. For a page, Claude gives only the rows, as a file. Press **Save page** on the Audit tab once, open `audit-lite-results.html` and drop the file on it.
 
