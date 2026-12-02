@@ -2,7 +2,9 @@
 // node tools/parity/test-watch.mjs — the code audit's watcher re-runs on what the audit builds from and
 // nothing else: a change to the code or the mappings starts one run, a change during a run queues exactly one
 // more, and the audit's own output (storybook-static, a build, installed packages) starts none — else the audit
-// would loop on what it writes. Over a temp folder, with a stand-in for external.mjs that counts its runs.
+// would loop on what it writes. Over a temp folder, with a stand-in for external.mjs that counts its runs, and a
+// stand-in for fs.watch that hands the watcher each event: FSEvents under load stalls a minute and merges events
+// (2026-12-02), so a real write cannot say when, or whether, a run starts. The delay, the queue and the child are real.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -39,69 +41,67 @@ fs.writeFileSync(fake, `import fs from 'node:fs'; fs.appendFileSync(${JSON.strin
 const count = () => (fs.existsSync(runs) ? fs.readFileSync(runs, 'utf8').trim().split('\n').filter(Boolean).length : 0);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const logs = [];
-const until = async (cond, ms = 15000) => { const t = Date.now(); while (!cond() && Date.now() - t < ms) await wait(25); return cond(); };
+const until = async (cond, ms = 30000) => { const t = Date.now(); while (!cond() && Date.now() - t < ms) await wait(25); return cond(); };
+
+// fs.watch's stand-in: each watcher made, its folder, options and listener; fire() is an event for a name in it
+const made = [];
+const watch = (dir, opts, fn) => { const w = { dir, recursive: Boolean(opts && opts.recursive), fn: fn || opts, closed: false, on() {}, close() { w.closed = true; } }; made.push(w); return w; };
+const fire = (dir, name) => { const ws = made.filter((w) => w.dir === dir && !w.closed); assert.ok(ws.length, `a watcher on ${dir}`); for (const w of ws) w.fn('rename', name); };
 
 ok('no mappings file: nothing is watched', watchCodeAudit(label, { libraries: { k: { code: { repo, parity: { mappings: { components: { json: 'parity/none.json' } } } } } } }, () => {}) === null);
 ok('no library with code.parity: nothing is watched', watchCodeAudit(label, { libraries: {} }, () => {}) === null);
 
 process.env.HOLD = '0';
-const w = watchCodeAudit(label, context, (l) => logs.push(l), { delay: 3000, script: fake });
+const DELAY = 300;
+const w = watchCodeAudit(label, context, (l) => logs.push(l), { delay: DELAY, script: fake, watch });
 stop = w.close;
-ok('it watches the component folder and the Storybook inputs', w.watching.includes(path.join(repo, 'src')) && w.watching.includes(path.join(repo, 'stories')));
+const src = path.join(repo, 'src'), stories = path.join(repo, 'stories'), parity = path.join(home, 'parity');
+ok('it watches the component folder and the Storybook inputs, recursively', w.watching.includes(src) && w.watching.includes(stories)
+  && made.some((m) => m.dir === src && m.recursive) && made.some((m) => m.dir === stories && m.recursive));
 ok('it runs once at start, for its project', await until(() => count() === 1 && logs.length === 1) && fs.readFileSync(runs, 'utf8').trim() === `--project ${label}`);
 ok('a finished run logs the audit\'s last line', /^measured \(\d+s\)$/.test(logs[0]));
-await wait(3000); // fs.watch can deliver a late event for the folders made above, seconds late under load
 
-// (long enough for the delay and a child's start on a loaded machine, a full bin/check beside it)
-const settle = async () => { const before = count(); await wait(6000); return count() - before; };
-// quiet: no run for a whole settle, so a late event from the setup lands before a count is taken, never inside it
-const quiet = async () => { for (let i = 0; i < 6 && (await settle()) !== 0; i++); };
-await quiet();
+// none: nothing that would start a run can begin after this long (the delay, and a child's start on a loaded machine)
+const none = async () => { const before = count(); await wait(DELAY + 3000); return count() === before; };
+// one: a run began, ended, and no second followed it
+const one = async (base) => (await until(() => count() > base && logs.length >= count())) && (await none()) && count() === base + 1;
+
+fire(src, 'storybook-static/iframe.html');
+fire(src, 'node_modules/pkg.js');
+ok('a write into storybook-static or node_modules starts no run', await none());
+fire(parity, 'other.json');
+ok('another file beside the mappings starts no run', await none());
+fire(src, 'src');
+ok('the watched folder\'s own late event starts no run', await none());
+
 let base = count();
-fs.writeFileSync(path.join(repo, 'src', 'storybook-static', 'iframe.html'), 'x');
-fs.writeFileSync(path.join(repo, 'src', 'node_modules', 'pkg.js'), 'x');
-ok('a write into storybook-static or node_modules starts no run', (await settle()) === 0 && count() === base);
-
-fs.writeFileSync(path.join(home, 'parity', 'other.json'), '{}');
-ok('another file beside the mappings starts no run', (await settle()) === 0);
-
-await quiet();
-base = count();
-fs.writeFileSync(path.join(repo, 'src', 'button.tsx'), 'a');
-fs.writeFileSync(path.join(repo, 'src', 'card.tsx'), 'b');
-// (a full bin/check beside it can hold the run's start for many seconds; quiet then catches any second run)
-await until(() => count() > base, 30000);
-await quiet();
-ok('changes to the code within the delay start one run', count() === base + 1);
-
-// ("starts a run": at least one, as a late event under load may add a second; one-ness is the check above)
-base = count();
-fs.writeFileSync(path.join(repo, 'stories', 'button.stories.js'), 'a');
-ok('a change to a Storybook input starts a run', await until(() => count() > base, 30000));
-await quiet();
+fire(src, 'button.tsx');
+fire(src, 'card.tsx');
+ok('changes to the code within the delay start one run', await one(base));
 
 base = count();
-fs.writeFileSync(mapFile, '{"button":{}}');
-ok('a change to the mappings starts a run', await until(() => count() > base, 30000));
-await quiet();
+fire(stories, 'button.stories.js');
+ok('a change to a Storybook input starts a run', await one(base));
+
+base = count();
+fire(parity, 'components.json');
+ok('a change to the mappings starts a run', await one(base));
 
 // a run held open: two calls during it queue one more, never two
 process.env.HOLD = '3000'; // (long enough that both calls land inside the run on a loaded machine)
 base = count();
 const L = logs.length;
 w.run();
-ok('a held run starts', await until(() => count() === base + 1, 30000));
+ok('a held run starts', await until(() => count() === base + 1));
 w.run(); w.run();
-// both runs ended, then the delay and a child's start: a wrongly queued third would have begun by now
-await until(() => logs.length >= L + 2, 30000);
-await settle();
-ok('calls during a run queue exactly one more', count() === base + 2 && logs.length === L + 2);
+await until(() => logs.length >= L + 2);
+ok('calls during a run queue exactly one more', (await none()) && count() === base + 2 && logs.length === L + 2);
 
-w.close();
+// closed while a change waits out its delay: that change starts nothing, and every watcher is closed
 process.env.HOLD = '0';
-await quiet();
 base = count();
-fs.writeFileSync(path.join(repo, 'src', 'button.tsx'), 'c');
-ok('closed, a change starts nothing', (await settle()) === 0 && count() === base);
+fire(src, 'button.tsx');
+w.close();
+ok('closed, a waiting change starts nothing and every watcher is closed', (await none()) && count() === base && made.filter((m) => !m.closed).length === 0);
 
 console.log(`${n}/${n} passed`);

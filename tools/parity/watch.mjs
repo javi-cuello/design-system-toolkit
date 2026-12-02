@@ -31,8 +31,10 @@ export const IGNORED = /(^|\/)(node_modules|storybook-static|dist|\.turbo|\.cach
 export { selfName, selfEvent } from '../shared/fs-events.mjs';
 import { selfName, selfEvent } from '../shared/fs-events.mjs';
 
-// `script` is what a run spawns: the audit, or a test's stand-in
-export function watchCodeAudit(label, context, log = console.log, { delay = 10000, script = path.join(HERE, 'external.mjs') } = {}) {
+// `script` is what a run spawns: the audit, or a test's stand-in; `watch` is fs.watch, or a test's, which hands the
+// watcher its events: macOS's FSEvents can stall for a minute under load and then send merged events, so a test of
+// what starts a run cannot wait on real ones (test-watch, 2026-12-02: six runs at once all stalled 60 s)
+export function watchCodeAudit(label, context, log = console.log, { delay = 10000, script = path.join(HERE, 'external.mjs'), watch = fs.watch } = {}) {
   // a library built elsewhere that the project compares: its context document's code.parity (project.mjs loadParity)
   const lib = Object.values((context && context.libraries) || {}).find((l) => l.code && l.code.repo && l.code.parity);
   const P = lib && lib.code.parity;
@@ -62,13 +64,13 @@ export function watchCodeAudit(label, context, log = console.log, { delay = 1000
   };
   const soon = () => { clearTimeout(t); t = setTimeout(run, delay); };
   const watchers = [
-    ...codeDirs.map((d) => { const me = selfName(d); return fs.watch(d, { recursive: true }, (_, f) => { if (f && !selfEvent(d, f, me) && !IGNORED.test(String(f))) soon(); }); }),
-    fs.watch(path.dirname(mapFile), (_, f) => { if (String(f) === path.basename(mapFile)) soon(); }),
+    ...codeDirs.map((d) => { const me = selfName(d); return watch(d, { recursive: true }, (_, f) => { if (f && !selfEvent(d, f, me) && !IGNORED.test(String(f))) soon(); }); }),
+    watch(path.dirname(mapFile), (_, f) => { if (String(f) === path.basename(mapFile)) soon(); }),
     // the snapshot: its index (contracts) and its tokens, each rewritten by a library snapshot
-    ...[index, tokens].filter((f) => f && fs.existsSync(path.dirname(f))).map((f) => fs.watch(path.dirname(f), (_, n) => { if (String(n) === path.basename(f)) soon(); })),
+    ...[index, tokens].filter((f) => f && fs.existsSync(path.dirname(f))).map((f) => watch(path.dirname(f), (_, n) => { if (String(n) === path.basename(f)) soon(); })),
     // the official contracts, where the project takes the contract as its source (component-contract's official.mjs)
     // watched from the home, so a folder a switch makes while this runs is seen without a restart
-    ...[where && !where.error && where.projectDir].filter((d) => d && fs.existsSync(d)).map((d) => fs.watch(d, { recursive: true }, (_, f) => { if (/^contracts([\\/]|$)/.test(String(f || ''))) soon(); })),
+    ...[where && !where.error && where.projectDir].filter((d) => d && fs.existsSync(d)).map((d) => watch(d, { recursive: true }, (_, f) => { if (/^contracts([\\/]|$)/.test(String(f || ''))) soon(); })),
   ];
   // a folder removed under a watcher ends that watcher; said, never thrown into the service
   for (const w of watchers) w.on('error', (e) => log(`stopped watching: ${e.message}`));
@@ -88,7 +90,7 @@ export function watchCodeAudit(label, context, log = console.log, { delay = 1000
  *
  *   watchStories(label, log) → { run, close } | null
  */
-export function watchStories(label, log = console.log, { delay = 30000, script = fileURLToPath(import.meta.url) } = {}) {
+export function watchStories(label, log = console.log, { delay = 30000, script = fileURLToPath(import.meta.url), watch = fs.watch } = {}) {
   const where = contract.layout(null, label);
   if (!where || where.error || !where.repo) return null;
   const out = where.paths && where.paths.storybook && where.paths.storybook.dir;
@@ -114,7 +116,7 @@ export function watchStories(label, log = console.log, { delay = 30000, script =
   // the build's own output (the folder, and its .next and .old beside it) never starts a build
   const outRel = path.relative(where.repo, out);
   const own = (rel) => outRel && !outRel.startsWith('..') && [outRel, `${outRel}.next`, `${outRel}.old`].some((o) => rel === o || rel.startsWith(o + path.sep));
-  const watchers = dirs.map((d) => { const me = selfName(d); return fs.watch(d, { recursive: true }, (_, f) => {
+  const watchers = dirs.map((d) => { const me = selfName(d); return watch(d, { recursive: true }, (_, f) => {
     const rel = path.relative(where.repo, path.join(d, String(f || '')));
     if (f && !selfEvent(d, f, me) && !IGNORED.test(rel) && !own(rel)) soon();
   }); });

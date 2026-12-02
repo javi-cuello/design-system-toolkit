@@ -3,7 +3,8 @@
 // when a build input changes and for nothing else: a change in an input starts one build, a write into the
 // Storybook folder itself (the build's own output) starts none, and a project that states no build is not
 // watched. One project's docs served a Storybook seven weeks behind its code (2026-11-11). Over a temp
-// project, with a stand-in for the build that counts its runs; buildStories' reuse is test-session's.
+// project, with a stand-in for the build that counts its runs and one for fs.watch that hands the watcher each
+// event (FSEvents under load stalls a minute and merges events, 2026-12-02); buildStories' reuse is test-session's.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -38,26 +39,33 @@ const count = () => (fs.existsSync(runs) ? fs.readFileSync(runs, 'utf8').trim().
 const until = async (f, ms = 15000) => // (a loaded machine, a full bin/check beside it, takes seconds to start a child)
   { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return true; await wait(50); } return f(); };
 
-const w = watchStories('p', () => {}, { delay: 1000, script: fake });
+// fs.watch's stand-in: each watcher made, its folder and listener; fire() is an event for a name in it
+const made = [];
+const watch = (dir, opts, fn) => { const m = { dir, fn: fn || opts, closed: false, on() {}, close() { m.closed = true; } }; made.push(m); return m; };
+const fire = (dir, name) => { const ws = made.filter((m) => m.dir === dir && !m.closed); assert.ok(ws.length, `a watcher on ${dir}`); for (const m of ws) m.fn('rename', name); };
+const DELAY = 300;
+const none = async () => { const before = count(); await wait(DELAY + 3000); return count() === before; };
+
+const w = watchStories('p', () => {}, { delay: DELAY, script: fake, watch });
 stop = () => w && w.close();
 ok('a project with a story build and a Storybook folder is watched, and built once at start', Boolean(w) && await until(() => count() === 1));
 ok('the build is asked for this project\'s stories', fs.readFileSync(runs, 'utf8').includes('--stories p'));
 
+const src = path.join(repo, 'src'), out = path.join(repo, 'storybook-static');
 let base = count();
-fs.writeFileSync(path.join(repo, 'storybook-static', 'index.json'), '{}');
-fs.writeFileSync(path.join(repo, 'node_modules', 'x.js'), 'x');
-await wait(5000); // (the delay and a child's start under load)
-ok('a write into the Storybook folder or node_modules starts no build', count() === base);
+fire(out, 'index.json');
+fire(src, 'node_modules/x.js');
+fire(src, 'src');
+ok('a write into the Storybook folder or node_modules, or the folder\'s own event, starts no build', await none());
 
-fs.writeFileSync(path.join(repo, 'src', 'button.tsx'), 'a');
-fs.writeFileSync(path.join(repo, 'src', 'card.tsx'), 'b');
-ok('changes to an input within the delay start one build', await until(() => count() === base + 1) && (await wait(5000), count() === base + 1));
+fire(src, 'button.tsx');
+fire(src, 'card.tsx');
+ok('changes to an input within the delay start one build', await until(() => count() === base + 1) && (await none()) && count() === base + 1);
 
-w.close();
 base = count();
-fs.writeFileSync(path.join(repo, 'src', 'button.tsx'), 'c');
-await wait(5000);
-ok('closed, a change starts nothing', count() === base);
+fire(src, 'button.tsx');
+w.close();
+ok('closed, a waiting change starts nothing', (await none()) && count() === base && made.every((m) => m.closed));
 // the watched folder's own event, as FSEvents names it, starts nothing; a real child of that name does
 ok('the watched folder\'s own event is told from a child of its name', selfEvent(path.join(repo, 'src'), 'src') && !selfEvent(path.join(repo, 'src'), 'button.tsx')
   && (fs.mkdirSync(path.join(repo, 'src', 'src')), !selfEvent(path.join(repo, 'src'), 'src')));
