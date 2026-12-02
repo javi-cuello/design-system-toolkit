@@ -565,6 +565,7 @@ function carry(session, st) {
 const writes = (c, cwd) => (c.name === 'Bash' ? shellWrites(c.input?.command, cwd) : written(c, cwd));
 
 /* Count a call's writes; returns [file, lines] for each, so a failed call can be taken back. */
+const ignored = (w) => spawnSync('git', ['-C', w.repo, 'check-ignore', '-q', '--', w.rel]).status === 0;
 function add(st, c, cwd, repos, sub = false) {
   const got = [];
   for (const f of writes(c, cwd)) {
@@ -575,9 +576,10 @@ function add(st, c, cwd, repos, sub = false) {
     if (w && sub && w.worktree && !(st.agentTrees ||= []).includes(w.repo)) st.agentTrees.push(w.repo);
     if (w && !sub && w.worktree && !(st.ownTrees ||= []).includes(w.repo)) st.ownTrees.push(w.repo);
     if (w && path.basename(w.rel) === 'README.md' && !st.docs.includes(w.file)) st.docs.push(w.file);
-    // a checkout's own .claude (its settings, its local permissions) is the harness's, never the work: an edit to it
-    // counted the file's whole length (271 lines of settings.local.json) and made a one-line change full-size
-    if (!w || BOOKKEEPING.test(w.rel) || /^\.claude\//.test(w.rel)) continue;
+    // a file its repo ignores (a checkout's settings.local.json, a build's output) is no one's work, as the sweep
+    // holds: counting it took the file's whole length (271 lines) and made a one-line change full-size. A tracked file
+    // under .claude (a repo's hook script, its shared settings) is work like any other.
+    if (!w || BOOKKEEPING.test(w.rel) || ignored(w)) continue;
     const n = changed(c, st.measured);
     got.push([w.file, n]);
     for (const a of [st.total, st.since]) {
