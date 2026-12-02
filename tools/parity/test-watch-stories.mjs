@@ -41,15 +41,17 @@ const until = async (f, ms = 15000) => // (a loaded machine, a full bin/check be
 
 // fs.watch's stand-in: each watcher made, its folder and listener; fire() is an event for a name in it
 const made = [];
-const watch = (dir, opts, fn) => { const m = { dir, fn: fn || opts, closed: false, on() {}, close() { m.closed = true; } }; made.push(m); return m; };
+const watch = (dir, opts, fn) => { const m = { dir, recursive: Boolean(opts && opts.recursive), fn: fn || opts, closed: false, on() {}, close() { m.closed = true; } }; made.push(m); return m; };
 const fire = (dir, name) => { const ws = made.filter((m) => m.dir === dir && !m.closed); assert.ok(ws.length, `a watcher on ${dir}`); for (const m of ws) m.fn('rename', name); };
 const DELAY = 300;
-const none = async () => { const before = count(); await wait(DELAY + 3000); return count() === before; };
+// (the delay and a child's start on a loaded machine: a run counts only once its child writes)
+const none = async () => { const before = count(); await wait(DELAY + 8000); return count() === before; };
 
 const w = watchStories('p', () => {}, { delay: DELAY, script: fake, watch });
 stop = () => w && w.close();
 ok('a project with a story build and a Storybook folder is watched, and built once at start', Boolean(w) && await until(() => count() === 1));
 ok('the build is asked for this project\'s stories', fs.readFileSync(runs, 'utf8').includes('--stories p'));
+ok('every input is watched recursively, so a nested file is seen', made.length > 0 && made.every((m) => m.recursive));
 
 const src = path.join(repo, 'src'), out = path.join(repo, 'storybook-static');
 let base = count();

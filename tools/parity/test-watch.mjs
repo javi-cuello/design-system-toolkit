@@ -61,8 +61,9 @@ ok('it watches the component folder and the Storybook inputs, recursively', w.wa
 ok('it runs once at start, for its project', await until(() => count() === 1 && logs.length === 1) && fs.readFileSync(runs, 'utf8').trim() === `--project ${label}`);
 ok('a finished run logs the audit\'s last line', /^measured \(\d+s\)$/.test(logs[0]));
 
-// none: nothing that would start a run can begin after this long (the delay, and a child's start on a loaded machine)
-const none = async () => { const before = count(); await wait(DELAY + 3000); return count() === before; };
+// none: nothing that would start a run can begin after this long: the delay, and a child's start, which on a loaded
+// machine takes seconds; a run is counted only once its child writes, so a short window would let a wrong run pass
+const none = async () => { const before = count(); await wait(DELAY + 8000); return count() === before; };
 // one: a run began, ended, and no second followed it
 const one = async (base) => (await until(() => count() > base && logs.length >= count())) && (await none()) && count() === base + 1;
 
