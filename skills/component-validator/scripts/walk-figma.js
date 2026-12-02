@@ -26,6 +26,9 @@ const walk = async (n) => {
   if ('layoutSizingHorizontal' in n) o.sizing = n.layoutSizingHorizontal + '/' + n.layoutSizingVertical;
   if ('minWidth' in n && (n.minWidth || n.maxWidth || n.minHeight || n.maxHeight)) o.minmax = [n.minWidth, n.maxWidth, n.minHeight, n.maxHeight];
   if ('layoutPositioning' in n && n.layoutPositioning === 'ABSOLUTE') o.absolute = true;
+  // how a layer no auto layout places follows its parent's size, as the snapshot's walk records it (smoothing reads it)
+  const placed = o.absolute || !(n.parent && 'layoutMode' in n.parent && n.parent.layoutMode !== 'NONE');
+  if (placed && n.type !== 'COMPONENT' && n.constraints && (n.constraints.horizontal !== 'MIN' || n.constraints.vertical !== 'MIN')) o.constraints = n.constraints.horizontal + '/' + n.constraints.vertical;
   if ('clipsContent' in n && n.clipsContent) o.clips = true;
   if ('fills' in n) { const f = paintKinds(n.fills); if (f && f.length) o.fills = f; }
   if ('strokes' in n && n.strokes.length) { o.strokes = paintKinds(n.strokes); o.strokeAlign = n.strokeAlign; o.strokeWeight = n.strokeWeight === figma.mixed ? 'mixed' : n.strokeWeight; if ('strokesIncludedInLayout' in n) o.strokesInLayout = n.strokesIncludedInLayout; }

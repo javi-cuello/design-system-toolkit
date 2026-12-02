@@ -1,4 +1,6 @@
-# Eval cases — component-validator (v2.33.2)
+# Eval cases — component-validator (v2.33.3)
+
+**Walked: 2026-12-02 for 2.33.3** — WF1 asserts the live reader records a placed layer's constraints; its new assertion fails on 2.33.2 and passes now; `node tests/test-walk-figma.mjs` 4/4.
 
 **Walked: 2026-11-28 for 2.33.2** — W11's diamond check reads a gradient fill stored as an object (snapshot 0.94.0) as well as the bare word; the new assertion in `tools/component-validator/test-validate.mjs` fails on 2.33.1 and passes now. The E, MU, ST, CV, CLI and WF cases stand: `node tools/component-validator/test-validate.mjs` 158/158, `node skills/component-validator/tests/test-walk-figma.mjs` 3/3.
 
@@ -219,5 +221,5 @@ Runs: node tools/component-validator/test-validate.mjs — "W12 · a component w
 
 ## WF1 · The live reader takes a prepended SCOPE and marks every hidden layer
 Fixture: a fake page of two sets, `Chip` and `Tag`, each variant holding a hidden TEXT layer and a shown VECTOR, run through `scripts/walk-figma.js` as `figma_execute` runs it (a function body).
-Assert: no SCOPE walks both sets; `const SCOPE = ["2:2"];` prepended walks `Tag` alone; the hidden leaf carries `hidden: true` and the shown one no `hidden`. Found by a review on 2026-10-30: SCOPE was declared inside the walk, so a prepended one was shadowed, and `hidden` was recorded on containers only.
-Runs: node tests/test-walk-figma.mjs — "walk-figma · no SCOPE walks every set on the page", "walk-figma · a prepended SCOPE walks those sets alone", "walk-figma · a hidden leaf layer is recorded hidden, a shown one is not"
+Assert: no SCOPE walks both sets; `const SCOPE = ["2:2"];` prepended walks `Tag` alone; the hidden leaf carries `hidden: true` and the shown one no `hidden`; a placed `Ring` stretched both ways records `constraints: "STRETCH/STRETCH"`, a `Pinned` one at MIN/MIN none. Found by a review on 2026-10-30: SCOPE was declared inside the walk, so a prepended one was shadowed, and `hidden` was recorded on containers only.
+Runs: node tests/test-walk-figma.mjs — "walk-figma · no SCOPE walks every set on the page", "walk-figma · a prepended SCOPE walks those sets alone", "walk-figma · a hidden leaf layer is recorded hidden, a shown one is not", "walk-figma · a placed layer's constraints are recorded as the snapshot's walk records them, none at the default"

@@ -315,6 +315,14 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const c = contract(); c.anatomy.root.radius = [12, 12, 12, 12]; c.anatomy.root.smoothing = 0.6;
     assert.ok(!kinds(compareContract('chip', at('HUG'), c, ctx)).includes('contract:smoothing'), 'a hugging layer keeps its stored smoothing: no row');
     assert.ok(kinds(compareContract('chip', at('FIXED'), c, ctx)).includes('contract:smoothing'), 'a fixed one draws it cut to the side: a row against the stored'); }
+  // a stretched layer, in REST's words (LEFT_RIGHT), grows with its parent: its smoothing kept as stored, as the walk's
+  // STRETCH keeps it in derive; one pinned at REST's default, or placed by auto layout, is cut to its side
+  { const ctx0 = { styles: {}, components: {}, componentSets: {}, clearIds: new Set() };
+    const ring = (constraints, parent) => restPart({ id: 'r', name: 'Ring', type: 'RECTANGLE', size: { x: 80, y: 32 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], cornerRadius: 12, cornerSmoothing: 0.6, constraints }, parent, ctx0, {}).smoothing;
+    const free = { type: 'FRAME', layoutMode: 'NONE' }, flow = { type: 'FRAME', layoutMode: 'HORIZONTAL' };
+    assert.equal(ring({ horizontal: 'LEFT_RIGHT', vertical: 'TOP' }, free), 0.6, 'a REST stretch keeps the stored smoothing');
+    assert.equal(ring({ horizontal: 'LEFT', vertical: 'TOP' }, free), 0.33, 'REST\'s default is cut to the side');
+    assert.equal(ring({ horizontal: 'LEFT_RIGHT', vertical: 'TOP' }, flow), 0.33, 'auto layout places it: its constraints say nothing'); }
   // a radius of four zeros (an instance squaring off its component's corners) is what REST says by leaving it out
   { const c = contract(); c.anatomy.root.radius = 0; const square = structuredClone(setNode); for (const v of square.children) delete v.cornerRadius;
     assert.ok(!kinds(compareContract('chip', square, c, ctx)).includes('contract:radius'), 'a 0 radius is REST\'s none');

@@ -14,7 +14,8 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const node = (type, name, extra = {}) => ({ type, name, width: 10, height: 10, visible: true, ...extra });
   const set = (id, name) => {
     const s = node('COMPONENT_SET', name, { id, componentPropertyDefinitions: {} });
-    const v = node('COMPONENT', 'State=Rest', { parent: s, children: [node('TEXT', 'Hint', { visible: false, characters: 'x', lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PIXELS', value: 0 }, fontSize: 12 }), node('VECTOR', 'Icon')] });
+    const v = node('COMPONENT', 'State=Rest', { parent: s, children: [node('TEXT', 'Hint', { visible: false, characters: 'x', lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PIXELS', value: 0 }, fontSize: 12 }), node('VECTOR', 'Icon'), node('RECTANGLE', 'Ring', { constraints: { horizontal: 'STRETCH', vertical: 'STRETCH' } }), node('RECTANGLE', 'Pinned', { constraints: { horizontal: 'MIN', vertical: 'MIN' } })] });
+    for (const c of v.children) c.parent = v;
     s.children = [v];
     return s;
   };
@@ -26,6 +27,8 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   ok('walk-figma · a prepended SCOPE walks those sets alone', (await run('const SCOPE = ["2:2"];')).map((c) => c.name).join() === 'Tag');
   const [hint, icon] = all[0].variants[0].children;
   ok('walk-figma · a hidden leaf layer is recorded hidden, a shown one is not', hint.hidden === true && icon.hidden === undefined);
+  const [, , ring, pinned] = all[0].variants[0].children;
+  ok('walk-figma · a placed layer\'s constraints are recorded as the snapshot\'s walk records them, none at the default', ring.constraints === 'STRETCH/STRETCH' && pinned.constraints === undefined);
 }
 
 console.log(`${n}/${n} passed`);

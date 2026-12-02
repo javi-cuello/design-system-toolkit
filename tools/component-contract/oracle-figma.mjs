@@ -73,6 +73,14 @@ const refId = (propIds, ref) => (!ref || (propIds[ONLY] && !propIds[ONLY].has(re
 const clear = (a) => a < 0.5 / 255;
 const H = { LEFT: 'MIN', RIGHT: 'MAX', CENTER: 'CENTER', LEFT_RIGHT: 'STRETCH', SCALE: 'SCALE' };
 const V = { TOP: 'MIN', BOTTOM: 'MAX', CENTER: 'CENTER', TOP_BOTTOM: 'STRETCH', SCALE: 'SCALE' };
+// a placed layer's constraints in the walk's words and on the walk's terms (code.js): REST names mapped, none on a
+// component, a group or a layer auto layout places, none at Figma's default MIN/MIN
+const constraintsOf = (n, parent) => {
+  const placed = n.layoutPositioning === 'ABSOLUTE' || !(parent && parent.layoutMode && parent.layoutMode !== 'NONE');
+  if (!placed || n.type === 'COMPONENT' || n.type === 'GROUP' || !n.constraints) return undefined;
+  const c = `${H[n.constraints.horizontal] || n.constraints.horizontal}/${V[n.constraints.vertical] || n.constraints.vertical}`;
+  return c === 'MIN/MIN' ? undefined : c;
+};
 const ALIGN = { MIN: 'start', CENTER: 'center', MAX: 'end', SPACE_BETWEEN: 'space-between', BASELINE: 'baseline' };
 const TEXT_ALIGN = { LEFT: 'start', CENTER: 'center', RIGHT: 'end', JUSTIFIED: 'justify' };
 const KIND = { TEXT: 'text', INSTANCE: 'instance', SLOT: 'slot', FRAME: 'container', GROUP: 'container', COMPONENT: 'container', COMPONENT_SET: 'container', SECTION: 'container' };
@@ -655,7 +663,7 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
   const rb = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'];
   const radius = radii ? radii.map((x, i) => (bv[rb[i]] ? BOUND : x)) : n.cornerRadius ? [0, 1, 2, 3].map((i) => (bv[rb[i]] ? BOUND : n.cornerRadius)) : rb.some((k) => bv[k]) ? rb.map((k) => (bv[k] ? BOUND : 0)) : undefined;
   if (radius && radius.some((x) => x !== 0)) e.radius = radius;
-  { const bb = n.size ? {} : n.rotation ? {} : n.absoluteBoundingBox || {}, s = smoothingEffect(n.cornerSmoothing, radii || n.cornerRadius, n.size ? n.size.x : bb.width, n.size ? n.size.y : bb.height, n.layoutSizingHorizontal ? `${n.layoutSizingHorizontal}/${n.layoutSizingVertical}` : undefined, n.constraints ? `${n.constraints.horizontal}/${n.constraints.vertical}` : undefined); if (s) e.smoothing = r2(s); }
+  { const bb = n.size ? {} : n.rotation ? {} : n.absoluteBoundingBox || {}, s = smoothingEffect(n.cornerSmoothing, radii || n.cornerRadius, n.size ? n.size.x : bb.width, n.size ? n.size.y : bb.height, n.layoutSizingHorizontal ? `${n.layoutSizingHorizontal}/${n.layoutSizingVertical}` : undefined, constraintsOf(n, parent)); if (s) e.smoothing = r2(s); }
   if (bv.opacity) e.opacity = BOUND; else if (typeof n.opacity === 'number' && n.opacity !== 1) e.opacity = r2(n.opacity);
   if (bv.visible) e.visible = BOUND;
   if (n.clipsContent) e.overflow = 'hidden';

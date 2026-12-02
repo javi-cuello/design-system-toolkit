@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createRequire } from 'node:module';
 // tools/component-contract/to-figma.mjs: the plan a contract is drawn from.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -3246,6 +3247,24 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const refs = target.children.map((v) => (v.children.find((c) => c.type === 'SLOT') || { componentPropertyReferences: {} }).componentPropertyReferences.slotContentId);
   ok('an update in place bringing a slot new to the set gives the set one property of its name, both variants\' slots referencing it, its settings on it',
     !res.refused && slots.length === 1 && /^Content#/.test(slots[0][0]) && refs.every((r) => r === slots[0][0]) && slots[0][1].description === 'Rows' && !(res.missing || []).some((m) => /slot Content/.test(m)), JSON.stringify([res, slots, refs]));
+}
+{ // the patch keeps a library's corner smoothing only where the drawing's draws the same corner, on the drawing's
+  // sizing (spec.cjs sameDrawnSmoothing): a hugging layer's 0.5 against a drawing's 0.6 is written; a fixed one, where
+  // both are cut to 0.5 by its 48 high side, is kept (review of 2748e948f)
+  const { fakeFigma } = await import('./offline-figma.mjs');
+  const spec = createRequire(import.meta.url)('../snapshot/spec.cjs');
+  const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
+  const after = new Function('pairProps', 'bareProp', 'smoothingEffect', 'sameDrawnSmoothing', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), spec.smoothingEffect, spec.sameDrawnSmoothing);
+  const run = async (sizing) => {
+    const { figma: F } = fakeFigma(), saved = globalThis.figma;
+    const variant = (s) => { const v = F.createComponent(); v.name = 'Size=md'; v.layoutMode = 'HORIZONTAL'; const c = F.createFrame(); c.name = 'Container'; c.layoutMode = 'HORIZONTAL'; v.appendChild(c); c.resize(97, 48); c.cornerRadius = 16; c.cornerSmoothing = s; c.layoutSizingHorizontal = sizing; c.layoutSizingVertical = sizing; return v; };
+    const target = F.combineAsVariants([variant(0.5)], F.currentPage), fresh = F.combineAsVariants([variant(0.6)], F.currentPage);
+    const token = Date.now(); F.root.setPluginData('to-figma-running', String(token));
+    globalThis.figma = F;
+    try { await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
+    return target.children[0].children[0].cornerSmoothing;
+  };
+  ok('the patch writes a hugging layer\'s smoothing that draws differently, and keeps a fixed one\'s that draws alike', (await run('HUG')) === 0.6 && (await run('FIXED')) === 0.5, JSON.stringify([await run('HUG'), await run('FIXED')]));
 }
 { // the update path matches a slot's property by the drawing's id, never its name: two slots of one name are two
   // properties (figma-fact:slot-same-name-in-component-kept-apart); every slot references a property the set holds,

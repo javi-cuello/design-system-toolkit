@@ -209,7 +209,8 @@ const oldestRelease = (tokens) => {
    each side, cut where it would pass half the shorter side, so the smoothing drawn is min(s, (min(w,h)/2)/r − 1) and a
    corner at half the side or more (a pill) is a plain arc. Kept as stored where the radius is not one number or the
    size is not known (per-corner radii are not probed), and where the layer's size is not fixed on both axes (`sizing`,
-   the walk's "H/V") or it is constrained to grow with its parent (`constraints`, "H/V", STRETCH or SCALE on an axis):
+   the walk's "H/V") or it is constrained to grow with its parent (`constraints`, "H/V" in the plugin's words as the
+   walk records them, on a placed layer only, STRETCH or SCALE on an axis; a REST reader maps LEFT_RIGHT first):
    a hug, a fill or a stretch can grow the side, and the stored smoothing draws more there, so it is the one value that
    holds at every size; undefined where none is drawn. */
 function smoothingEffect(s, radius, w, h, sizing, constraints) {
@@ -243,7 +244,8 @@ function strokeEffect(n, k) {
    its source, so it reads only its arguments and smoothingEffect, which is injected beside it. */
 function sameDrawnSmoothing(from, to) {
   const sz = 'layoutSizingHorizontal' in from ? from.layoutSizingHorizontal + '/' + from.layoutSizingVertical : undefined;
-  const cs = from.constraints ? from.constraints.horizontal + '/' + from.constraints.vertical : undefined;
+  const p = from.parent, placed = from.layoutPositioning === 'ABSOLUTE' || !(p && 'layoutMode' in p && p.layoutMode !== 'NONE');
+  const cs = placed && from.type !== 'COMPONENT' && from.constraints ? from.constraints.horizontal + '/' + from.constraints.vertical : undefined;
   const a = smoothingEffect(from.cornerSmoothing, from.cornerRadius, from.width, from.height, sz, cs), b = smoothingEffect(to.cornerSmoothing, to.cornerRadius, from.width, from.height, sz, cs);
   return a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 0.01);
 }
