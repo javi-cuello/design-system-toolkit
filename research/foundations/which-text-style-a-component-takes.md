@@ -11,7 +11,7 @@ A library has `label`, `body` and `heading` roles, and a designer is drawing an 
 - [Do systems have a label role](#do-systems-have-a-label-role): who splits label from body, and on what
 - [What each component takes](#what-each-component-takes): the table
 - [The pattern](#the-pattern): what the table agrees on
-- [A rule to start from](#a-rule-to-start-from): four questions, in order
+- [A rule to start from](#a-rule-to-start-from): five questions, in order
 - [What is not found](#what-is-not-found)
 
 For how the roles are named see [naming text styles](naming-text-styles.md); for sizes and line height by role see [one type scale for an interface and its articles](one-type-scale-for-ui-and-content.md).
@@ -77,7 +77,8 @@ This is the reading of the table, not a statement from any system. Ask in order 
 1. **Does it title a container (dialog, card, banner, section)?** Heading.
 2. **Does it run over more than one line, or explain?** Body.
 3. **Is it secondary to a control (helper, error, tooltip, badge, meta)?** The smallest label step.
-4. **Otherwise: does it name something the person acts on or fills (button, tab, menu item, option, field label, input value)?** Label, at the control size.
+4. **Is it what the person typed (input value, placeholder)?** Body, at the control size and regular weight. Every column of the table sets it from the body family or the control step, never from a label style; the knowledge page counts 14 systems doing so ([text input](../../knowledge/ui/components/text-input.md)).
+5. **Otherwise: does it name something the person acts on or fills (button, tab, menu item, option, field label)?** Label, at the control size.
 
 Two cases the table does not settle:
 
@@ -101,7 +102,8 @@ Two cases the table does not settle:
 |---|---|---|
 | Title of a dialog, card, banner | Heading | names a container |
 | Dialog body, rich tooltip, card description | Body | runs to several lines |
-| Button, tab, menu item, option, input value | Label, control size, heavier weight where the system does | acts or fills |
+| Button, tab, menu item, option | Label, control size, heavier weight where the system does | acts |
+| Input value, placeholder | Body, control size, regular weight | typed by the person |
 | Field label | Label, control size or one step down | names what is filled |
 | Helper, error, tooltip, badge | Smallest label step | secondary to a control |
 | Menu item description | Body at the small step | explains the row |
