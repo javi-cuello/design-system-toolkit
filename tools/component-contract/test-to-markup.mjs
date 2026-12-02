@@ -948,7 +948,37 @@ ok('one whose component the library does not hold is that component\'s, not read
   ok('…a third added in front of a repeated pair is refused or read each by its own, never swapped', !front.read ? /several elements|say no order/.test(front.why) : own(front), front.why || JSON.stringify([front.m.layers, front.read]));
   // and added behind them, the third is #3, the pair's own numbering kept
   const behind = readOf(bar({ Extra: 'BOOLEAN', Size: ['md'] }, [['Size=md', ['Go', 'Two']], ['Size=md, Extra=True', ['Go', 'Two', 'More']]]));
-  ok('…a third added behind a repeated pair is #3, all three read by their own', own(behind) && Object.keys(behind.read).filter((id) => /^buttons\/[^/]+$/.test(id)).length === 3 && `${B}#3` in behind.m.layers, behind.why || JSON.stringify([behind.m.layers, behind.read])); }
+  ok('…a third added behind a repeated pair is #3, all three read by their own', own(behind) && Object.keys(behind.read).filter((id) => /^buttons\/[^/]+$/.test(id)).length === 3 && `${B}#3` in behind.m.layers, behind.why || JSON.stringify([behind.m.layers, behind.read]));
+  // (2026-12-02, review) a prop that moves them with no word in variant names (no axis) cannot match the variant that
+  // numbers them otherwise: its paths were dropped in silence and the default variant read the More Button as Go. Now
+  // they are left one path, which the reading refuses
+  { const spec = bar({ Extra: 'BOOLEAN', Size: ['md'] }, [['Size=md', ['Go']], ['Size=md, Extra=True', ['More', 'Go']]]);
+    const c = derive(spec, [], { settings: HOUSE }); delete c.props.extra.shows;
+    const m = toParity(c, 'toolbar', { naming: ELEMENT, library: { Toolbar: c }, framework: 'web-components' });
+    let why = '';
+    try { governedReading({ mapping: m, variants: new Map() }, bridge(spec), {}).elements(); } catch (e) { why = e.message; }
+    ok('…moved by a prop variant names do not spell: not numbered, the one path refused, never read wrong where it moves them',
+      !(`${B}#2` in m.layers) && !m.layersWhen && /several elements/.test(why), JSON.stringify([m.layers, m.layersWhen, why])); }
+  // (2026-12-02, review) namesakes inside namesakes: a Label a boolean adds in front of the Go Button's own, inside the
+  // Button the first boolean moves. One entry per group wrote the other's paths at its default numbering, and the default
+  // variant read the added Label as the Button's own; each drawing now places both groups at once
+  { const c = derive(bar({ Extra: 'BOOLEAN', Size: ['md'] }, [['Size=md', ['Go']], ['Size=md, Extra=True', ['More', 'Go']]]), [], { settings: HOUSE });
+    c.props.sub = { type: 'boolean', default: false, figma: 'Sub', shows: ['buttons/button/subLabel'] };
+    c.variants.push({ when: { sub: true }, set: { 'buttons/button/label.order': 1 }, add: { 'buttons/button/subLabel': { kind: 'text', parent: 'buttons/button', content: 'Sub', order: 0, name: 'Label' } } });
+    const m = toParity(c, 'toolbar', { naming: ELEMENT, library: { Toolbar: c }, framework: 'web-components' });
+    const names = ['Size=md', 'Size=md, Extra=True', 'Size=md, Sub=True', 'Size=md, Extra=True, Sub=True'];
+    const at = rendered(m, names.map((name) => ({ name }))), inv = Object.fromEntries(Object.entries(m.byId).map(([k, x]) => [x, k]));
+    const ids = (n) => Object.fromEntries(Object.entries(at.get(n).layers).map(([k, x]) => [k, inv[x]]));
+    // what the store puts at each path in each variant (a path the variant does not draw names one it leaves out)
+    const want = {
+      'Size=md': { [B]: 'buttons/button', [`${B} > Label`]: 'buttons/button/label', [`${B} > Label#2`]: 'buttons/button/subLabel', [`${B}#2`]: 'buttons/extraButton' },
+      'Size=md, Extra=True': { [B]: 'buttons/extraButton', [`${B} > Label`]: 'buttons/extraButton/label', [`${B}#2`]: 'buttons/button', [`${B}#2 > Label`]: 'buttons/button/label', [`${B}#2 > Label#2`]: 'buttons/button/subLabel' },
+      'Size=md, Sub=True': { [B]: 'buttons/button', [`${B} > Label`]: 'buttons/button/subLabel', [`${B} > Label#2`]: 'buttons/button/label' },
+      'Size=md, Extra=True, Sub=True': { [B]: 'buttons/extraButton', [`${B}#2`]: 'buttons/button', [`${B}#2 > Label`]: 'buttons/button/subLabel', [`${B}#2 > Label#2`]: 'buttons/button/label' },
+    };
+    ok('…namesakes inside namesakes each have their place in every variant, neither group\'s paths laid over the other\'s',
+      names.every((n) => Object.entries(want[n]).every(([k, id]) => ids(n)[k] === id)), JSON.stringify([m.layersWhen, names.map(ids)])); }
+}
 const rows = toParity(library['Nav panel'], 'nav-panel', { naming: ELEMENT, library, framework: 'web-components' }).layers;
 ok('a repeat is its place among its own, whatever else the box holds', rows['List > Item#2'] === 'ds-nav-panel > [data-part="list"] > [data-part="item"]:nth-child(2 of [data-part="item"])');
 ok('the story id is Storybook\'s for the title, a platform\'s library its own', toParity(library.Button, 'button', { naming: CLASS, library, platform: 'web' }).storyId === 'design-system-button-web--default' && storyIdOf('Design system/Nav item', 'Default') === 'design-system-nav-item--default');

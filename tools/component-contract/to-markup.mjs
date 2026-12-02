@@ -1509,6 +1509,8 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     const same = Object.keys(a).filter((k) => a[k].parent === box && baseOf(k, a) === name).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0));
     return new Set(same.map((k) => a[k].order ?? 0)).size === same.length ? same : null;
   };
+  // (a drawing's order of a group: the namesakes it draws by their order there, then the rest in the order given)
+  const placed = (group, same, base) => { const drawn = same.filter((k) => group.includes(k)); return [...drawn, ...group.filter((k) => !drawn.includes(k)).sort((x, y) => base.get(x) - base.get(y))]; };
   const repeats = new Map(), numbered = [];
   for (const group of groups.values()) {
     if (group.length < 2 || new Set(group.map(stem)).size === 1) continue;
@@ -1524,8 +1526,12 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
       place.set(k, i + 1); at.set(i + 1, k);
     });
     if (!agreed || !group.every((k) => place.has(k))) continue;
+    // (a drawing that numbers them otherwise needs its own paths, matched by the words its props are spelt with in
+    // variant names: where one of them has none, they are left one path, refused, never numbered for some variants only)
+    const moves = drawings.some(({ same }) => placed(group, same, place).some((k, i) => place.get(k) !== i + 1));
+    if (moves && !keys.every((k) => wordOf[k])) continue;
     for (const [k, i] of place) repeats.set(k, i);
-    numbered.push({ group, drawings, keys });
+    if (moves) numbered.push({ group, box, name, keys });
   }
   const pathWith = (id, places) => { const a = drawnIn(id), names = []; for (let up = id; up && up !== 'root'; up = parentOf(up)) names.unshift(places.has(up) ? `${baseOf(up, a)}${places.get(up) > 1 ? `#${places.get(up)}` : ''}` : nameOf(up, a)); return names.join(' > '); };
   const pathOf = (id) => pathWith(id, repeats);
@@ -1600,19 +1606,22 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   // the paths a variant that draws fewer namesakes numbers otherwise (the second alone is plain there), each by the part
   // the store puts at it there: the namesakes it draws by their order, then the rest in their own, so a path it leaves
   // undrawn names one it does not draw and its absence is measured. Matched by the props that move them, a value
-  // the variant names leave out at the default ([null, word]); none written where one of those props has no word
+  // the variant names leave out at the default ([null, word]). Every group that moves is placed in each drawing at once,
+  // so namesakes inside namesakes (a Label a boolean adds inside a Button another moves) each have their place there,
+  // where one entry per group wrote the other's paths at its default numbering and the last laid over the first
   const layersWhen = [];
   const valueAt = (id) => (typeof byId[id] === 'string' ? byId[id] : vals.get(id));
-  for (const { group, drawings, keys } of numbered) {
-    if (!keys.every((k) => wordOf[k])) continue;
-    const under = [...parts.keys()].filter((id) => { for (let up = id; up && up !== 'root'; up = parentOf(up)) if (group.includes(up)) return true; return false; });
-    for (const { w, same } of drawings) {
-      const drawn = same.filter((k) => group.includes(k)), places = new Map(repeats);
-      [...drawn, ...group.filter((k) => !drawn.includes(k)).sort((x, y) => repeats.get(x) - repeats.get(y))].forEach((k, i) => places.set(k, i + 1));
-      const over = {};
-      for (const id of under) { const p = pathWith(id, places), v = valueAt(id); if (v !== undefined && JSON.stringify(layers[p]) !== JSON.stringify(v)) over[p] = v; }
-      if (Object.keys(over).length) layersWhen.push({ when: Object.fromEntries(keys.map((k) => { const x = w[k], o = wordOf[k]; return [o.fig, x === o.dflt ? [null, o.of(x)] : o.of(x)]; })), layers: over });
-    }
+  const keysAll = [...new Set(numbered.flatMap((g) => g.keys))];
+  const whensAll = numbered.length ? keysAll.reduce((acc, k) => acc.flatMap((m) => valuesOf(k).map((x) => ({ ...m, [k]: x }))), [{}]) : [];
+  const moved = new Set(numbered.flatMap((g) => g.group));
+  const under = [...parts.keys()].filter((id) => { for (let up = id; up && up !== 'root'; up = parentOf(up)) if (moved.has(up)) return true; return false; });
+  for (const w of whensAll) {
+    const a = expand(c, { ...D, ...w }), places = new Map(repeats);
+    for (const { group, box, name } of numbered) placed(group, placesIn(a, box, name) || [], repeats).forEach((k, i) => places.set(k, i + 1));
+    if ([...moved].every((k) => places.get(k) === repeats.get(k))) continue;
+    const over = {};
+    for (const id of under) { const p = pathWith(id, places), v = valueAt(id); if (v !== undefined && JSON.stringify(layers[p]) !== JSON.stringify(v)) over[p] = v; }
+    if (Object.keys(over).length) layersWhen.push({ when: Object.fromEntries(keysAll.map((k) => { const x = w[k], o = wordOf[k]; return [o.fig, x === o.dflt ? [null, o.of(x)] : o.of(x)]; })), layers: over });
   }
   return Object.defineProperty({ storyId: storyIdOf(titleOf(c, platform), 'Default'), root, state: root, axes, layers, ...(layersWhen.length && { layersWhen }), waivers: {} }, 'byId', { value: byId });
 }
