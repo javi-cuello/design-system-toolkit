@@ -3802,14 +3802,12 @@ async function hasScreens(exempt) {
 }
 
 // A selection lives on one page, so selecting everything on a page scopes the run to that page.
+// the node at a screen's level above a selected one: itself when its parent is a page or a section
+const atScreenLevel = (n) => { let up = n; while (up && up.parent && up.parent.type !== "PAGE" && up.parent.type !== "SECTION") up = up.parent; return up; };
+
 function covered(selection) {
   const out = new Map();
-  for (const n of selection || []) {
-    if (n.type === "SECTION") { for (const s of FCA.screensIn([n])) out.set(s.id, s); continue; }
-    let up = n;
-    while (up && up.parent && up.parent.type !== "PAGE" && up.parent.type !== "SECTION") up = up.parent;
-    for (const s of FCA.screensIn(up ? [up] : [])) out.set(s.id, s);
-  }
+  for (const n of selection || []) for (const s of FCA.screensIn([n.type === "SECTION" ? n : atScreenLevel(n)].filter(Boolean))) out.set(s.id, s);
   return [...out.values()];
 }
 
@@ -3817,8 +3815,8 @@ function covered(selection) {
 // named as dropped; a library has no screens, so there nothing is either
 async function selected(selection, exempt) {
   const want = covered(selection);
-  // only a hidden node that would be a screen (or a section of them) at its own level; a hidden layer inside a screen is the screen's
-  const hidden = (selection || []).filter((n) => n.visible === false && n.parent && /^(PAGE|SECTION)$/.test(n.parent.type) && /^(FRAME|INSTANCE|SECTION)$/.test(n.type)).map((n) => n.name);
+  // a hidden screen or section, selected or above a selected layer, is named; a hidden layer inside a visible screen is that screen's
+  const hidden = [...new Set((selection || []).map(atScreenLevel).filter((u) => u && u.visible === false && /^(FRAME|INSTANCE|SECTION)$/.test(u.type)).map((u) => u.name))];
   if (!want.length && !hidden.length) return { screens: [], dropped: [] };
   if (!(await pages([])).length) return { screens: [], dropped: [] };
   const read = await pages(exempt);
@@ -6159,38 +6157,31 @@ if (typeof figma !== 'undefined') {
   /** @type {any} */ let facts = null;
   // the checks the window offers: read once the window asks, and again when the selection changes; a file that cannot
   // be read is said as such, with Run held until a retry reads it
-  const sendStages = async (/** @type {number|undefined} */ screens) => {
-    try { if (!facts) facts = await fileFacts(); }
-    catch (e) { figma.ui.postMessage({ type: 'load-failed', why: String((e && /** @type {any} */ (e).message) || e) }); return; }
-    const n = screens === undefined ? await screensSelected() : screens;
-    figma.ui.postMessage({ type: 'stages', stages: offered(facts, selectedSets(figma.currentPage.selection).length > 0, n > 0), off: await readOff() });
-  };
-  // the screens the selection covers that a run would walk, for the window: none when a component is selected or the
-  // file has no screens; the stored document's exempt pages apply, as in the run
-  /** @type {any} */ let SA = null;
   // the stored document's exempt pages, read once until the document changes (context-set / context-clear)
-  /** @type {string[]|null} */ let exemptCache = null;
-  const exemptNow = async () => {
-    if (exemptCache) return exemptCache;
+  /** @type {Promise<string[]>|null} */ let exemptP = null;
+  const exemptNow = () => exemptP || (exemptP = (async () => {
     const saved = await figma.clientStorage.getAsync(contextKey());
-    try { exemptCache = settingsFor(saved ? saved.text : null, figma.fileKey || null).tokens.exemptPages || []; } catch (e) { exemptCache = []; }
-    return exemptCache;
-  };
-  const screensSelected = async () => {
-    if (!facts || !facts.screens || selectedSets(figma.currentPage.selection).length) return 0;
-    SA = SA || screensAudit(FCA_FACTORY());
-    return (await SA.selected(figma.currentPage.selection, await exemptNow())).screens.length;
-  };
-  // a selection change: one count for both messages, and only the newest change posts, so a slow older one never lands last
+    try { return settingsFor(saved ? saved.text : null, figma.fileKey || null).tokens.exemptPages || []; } catch (e) { return []; }
+  })());
+  /** @type {any} */ let SA = null;
+  // The window's view of the selection: the components it scopes, else the screens a run would walk (the run's own
+  // rule, the stored document's exempt pages), and the checks offered. One count per change, and only the newest
+  // change posts, so a slow older one never lands last. A file that cannot be read is said, Run held until a retry.
   let selSeq = 0;
-  const onSelection = async () => {
+  const refresh = async () => {
     const seq = ++selSeq;
     try {
-      const screens = await screensSelected();
+      if (!facts) facts = await fileFacts();
+    } catch (e) { if (seq === selSeq) figma.ui.postMessage({ type: 'load-failed', why: String((e && /** @type {any} */ (e).message) || e) }); return; }
+    try {
+      const sel = figma.currentPage.selection, sets = selectedSets(sel).length;
+      let screens = 0;
+      if (!sets && facts.screens) { SA = SA || screensAudit(FCA_FACTORY()); screens = (await SA.selected(sel, await exemptNow())).screens.length; }
+      const off = await readOff();
       if (seq !== selSeq) return;
-      figma.ui.postMessage({ type: 'selection', selected: selectedSets(figma.currentPage.selection).length, screens });
-      await sendStages(screens);
-    } catch (e) { /* the next change or Run reads it again */ }
+      figma.ui.postMessage({ type: 'selection', selected: sets, screens });
+      figma.ui.postMessage({ type: 'stages', stages: offered(facts, sets > 0, screens > 0), off });
+    } catch (e) { /* the next change, or Run, reads it again */ }
   };
   figma.ui.onmessage = async (msg) => {
     try {
@@ -6199,17 +6190,16 @@ if (typeof figma !== 'undefined') {
       if (msg.type === 'hello') {
         const saved = await figma.clientStorage.getAsync(contextKey());
         figma.ui.postMessage({ type: 'init', file: figma.root.name, version: VERSION, context: saved ? saved.name : null, selected: selectedSets(figma.currentPage.selection).length });
-        if (!watching) { watching = true; figma.on('selectionchange', onSelection); }
-        await sendStages();
-        await onSelection();
+        if (!watching) { watching = true; figma.on('selectionchange', refresh); }
+        await refresh();
         return;
       }
       // the window's Try again after the file could not be read
-      if (msg.type === 'stages-get') { facts = null; await sendStages(); return; }
+      if (msg.type === 'stages-get') { facts = null; await refresh(); return; }
       // a check switched on or off: kept for the next run, in this file or any other
       if (msg.type === 'stages-set') { await setOff(String(msg.id), !!msg.on); return; }
       // a context document is kept per file, on this machine (README, *Data this plugin stores*)
-      if (msg.type === 'context-set' || msg.type === 'context-clear') exemptCache = null;
+      if (msg.type === 'context-set' || msg.type === 'context-clear') exemptP = null;
       if (msg.type === 'context-set') {
         const key = figma.fileKey || null;
         // a document written for one other file, as a duplicate of a library's is: offered for this file, never refused
@@ -6223,10 +6213,11 @@ if (typeof figma !== 'undefined') {
         const adoptedFrom = other ? other.name ? other.name + ' (' + other.key + ')' : other.key : null;
         await figma.clientStorage.setAsync(contextKey(), { name: msg.name, text, adoptedFrom });
         figma.ui.postMessage({ type: 'context', name: msg.name, adoptedFrom });
+        await refresh();
         return;
       }
       if (msg.type === 'page') { figma.ui.postMessage({ type: 'page', name: 'audit-lite-results.html', text: LITE.template }); return; }
-      if (msg.type === 'context-clear') { await figma.clientStorage.deleteAsync(contextKey()); figma.ui.postMessage({ type: 'context', name: null }); return; }
+      if (msg.type === 'context-clear') { await figma.clientStorage.deleteAsync(contextKey()); figma.ui.postMessage({ type: 'context', name: null }); await refresh(); return; }
       if (msg.type !== 'run') return;
       const saved = await figma.clientStorage.getAsync(contextKey());
       const run = Object.assign(settingsFor(saved ? saved.text : null, figma.fileKey || null), { contextName: saved ? saved.name : null, contextText: saved ? saved.text : null, adoptedFrom: saved ? saved.adoptedFrom || null : null });

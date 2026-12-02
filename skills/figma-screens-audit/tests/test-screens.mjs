@@ -104,6 +104,8 @@ ok('in a library a selected docs frame scopes nothing and drops nothing, exempt 
 ok('a hidden frame selected is named as dropped, not silently nothing', JSON.stringify((await api2.selected([draft], [])).dropped) === '["Draft"]');
 { const icon = link(node('INSTANCE', 'Icon', { visible: false }), checkout);
   const r2 = await api2.selected([icon], []);
+  const inHidden = link(node('FRAME', 'Card'), draft);
+  ok('a layer inside a hidden screen names that screen as dropped', JSON.stringify(await api2.selected([inHidden], [])) === '{"screens":[],"dropped":["Draft"]}');
   ok('a hidden layer inside a visible screen keeps the screen and drops nothing', JSON.stringify(r2) === '{"screens":[{"id":"Checkout","name":"Checkout"}],"dropped":[]}', JSON.stringify(r2)); }
 const scoped = await api2.run(['Archive'], ['Sign in']);
 ok('run on a selection walks those screens alone and names them', scoped.screens === 1 && JSON.stringify(scoped.names) === '["Sign in"]', JSON.stringify(scoped));
@@ -120,6 +122,11 @@ ok('run with no selection walks every screen', (await api2.run(['Archive'], []))
   ok('the session script walks every screen with the real probes and finds the hand-drawn layer', whole.screens === 2 && whole.scope.whole === true && whole.audited.some((a) => a.set === 'Checkout' && a.candidates.some((c) => c.rule === 'screen-raw')), JSON.stringify(whole.scope));
   const sel = await new AF('figma', sessionScript({ selection: true }))(fig);
   ok('with --selection it walks the selected screen alone and names it', sel.screens === 1 && JSON.stringify(sel.scope.screens) === '["Welcome"]');
+  const { houseExempt } = await import('../scripts/session.mjs');
+  const settings = JSON.parse(fs.readFileSync(new URL('../../../standards/audit-settings.json', import.meta.url), 'utf8'));
+  ok('the session\'s default exempt pages are the house\'s, from the one settings file', JSON.stringify(houseExempt()) === JSON.stringify(settings['audit-defaults'].pages.exemptPages));
+  const withCover = { root: { children: [link({ type: 'PAGE', name: 'Cover', id: 'C', children: [n2('FRAME', 'Thumbnail')] }, null), pg] }, loadAllPagesAsync: async () => {}, currentPage: pg, mixed: Symbol('mixed') };
+  ok('with no --exempt, the house\'s Cover page is left out', (await new AF('figma', sessionScript())(withCover)).screens === 2);
   ok('--exempt reaches the walk', (await new AF('figma', sessionScript({ exempt: ['Flows'] }))(fig)).screens === 0);
 }
 

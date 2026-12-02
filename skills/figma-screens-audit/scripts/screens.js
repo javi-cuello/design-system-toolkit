@@ -35,14 +35,12 @@ async function hasScreens(exempt) {
 }
 
 // A selection lives on one page, so selecting everything on a page scopes the run to that page.
+// the node at a screen's level above a selected one: itself when its parent is a page or a section
+const atScreenLevel = (n) => { let up = n; while (up && up.parent && up.parent.type !== "PAGE" && up.parent.type !== "SECTION") up = up.parent; return up; };
+
 function covered(selection) {
   const out = new Map();
-  for (const n of selection || []) {
-    if (n.type === "SECTION") { for (const s of FCA.screensIn([n])) out.set(s.id, s); continue; }
-    let up = n;
-    while (up && up.parent && up.parent.type !== "PAGE" && up.parent.type !== "SECTION") up = up.parent;
-    for (const s of FCA.screensIn(up ? [up] : [])) out.set(s.id, s);
-  }
+  for (const n of selection || []) for (const s of FCA.screensIn([n.type === "SECTION" ? n : atScreenLevel(n)].filter(Boolean))) out.set(s.id, s);
   return [...out.values()];
 }
 
@@ -50,8 +48,8 @@ function covered(selection) {
 // named as dropped; a library has no screens, so there nothing is either
 async function selected(selection, exempt) {
   const want = covered(selection);
-  // only a hidden node that would be a screen (or a section of them) at its own level; a hidden layer inside a screen is the screen's
-  const hidden = (selection || []).filter((n) => n.visible === false && n.parent && /^(PAGE|SECTION)$/.test(n.parent.type) && /^(FRAME|INSTANCE|SECTION)$/.test(n.type)).map((n) => n.name);
+  // a hidden screen or section, selected or above a selected layer, is named; a hidden layer inside a visible screen is that screen's
+  const hidden = [...new Set((selection || []).map(atScreenLevel).filter((u) => u && u.visible === false && /^(FRAME|INSTANCE|SECTION)$/.test(u.type)).map((u) => u.name))];
   if (!want.length && !hidden.length) return { screens: [], dropped: [] };
   if (!(await pages([])).length) return { screens: [], dropped: [] };
   const read = await pages(exempt);

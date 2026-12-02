@@ -44,8 +44,12 @@ export function sessionScript({ exempt = houseExempt(), selection = false } = {}
 
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const args = process.argv.slice(2);
-  const at = args.indexOf('--exempt'), value = at >= 0 ? args[at + 1] : undefined;
-  if (at >= 0 && (value === undefined || value.startsWith('--'))) { console.error('--exempt needs page names, comma-separated (an empty string for none)'); process.exit(2); }
-  const exempt = at >= 0 ? value.split(',').map((s) => s.trim()).filter(Boolean) : houseExempt();
+  const eq = args.find((a) => a.startsWith('--exempt='));
+  const at = eq ? 0 : args.indexOf('--exempt'), value = eq ? eq.slice('--exempt='.length) : at >= 0 ? args[at + 1] : undefined;
+  const known = new Set(['--exempt', '--selection']);
+  const unknown = args.filter((a, i) => a.startsWith('--') && !known.has(a) && !a.startsWith('--exempt=') && !(i === at + 1 && !eq && at >= 0 && args[at] === '--exempt'));
+  if (unknown.length) { console.error('unknown option: ' + unknown.join(' ')); process.exit(2); }
+  if ((eq || at >= 0) && (value === undefined || value.startsWith('--'))) { console.error('--exempt needs page names, comma-separated (an empty string for none)'); process.exit(2); }
+  const exempt = eq || at >= 0 ? value.split(',').map((s) => s.trim()).filter(Boolean) : houseExempt();
   process.stdout.write(sessionScript({ exempt, selection: args.includes('--selection') }) + '\n');
 }
