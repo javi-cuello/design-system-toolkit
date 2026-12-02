@@ -1394,7 +1394,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const [container] = await Promise.all([
     K.iconContainer ? tried('icon container', () => own(K.iconContainer, () => figma.importComponentSetByKeyAsync(K.iconContainer))) : null,
     ...typos.map(async (t) => { const key = K.styles && K.styles[t]; if (key) styles[key] = await tried(t, () => own(key, () => figma.importStyleByKeyAsync(key))); }),
-    ...assets.map(async (a) => { if (K.icons && K.icons[a]) icons[a] = await tried(`icon ${a}`, () => own(K.icons[a], () => figma.importComponentByKeyAsync(K.icons[a]))); }),
+    ...assets.map(async (a) => { if (K.icons && K.icons[a]) icons[a] = await importMain(`icon ${a}`, K.icons[a]); }),
     // the font a new text is made in, as Figma gives it (no font named here): loaded before any text is written
     (async () => { const f = await tried('the font of a new text', () => { const t = figma.createText(), f = t.fontName; t.remove(); return f; }, 'font'); newFont = !!f && await loadFont(f); })(),
     // a component Figma never publishes (`_`, `.`) has no key that imports: placed from this file's own page instead
@@ -1501,7 +1501,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         if (!byKey && e.swapUnkeyed) missing.add(`${e.component} ${k}=${v} (no key for it: ${e.swapUnkeyed}; drawn by its name)`);
         if (!cname) { missing.add(`${k}=${v} (not found in the library)`); continue; }
         const first = byKey || Object.values(K.variants[cname])[0];
-        const got = await tried(`${cname}`, () => either(first));
+        // (imported once per key, importMain: each instance asking again made a key Figma never answers cost every instance
+        // its two waits, and one variant of three dozen nested icon buttons outran the drawing's nine minutes, 74eb0ecf)
+        const got = await importMain(cname, first);
         const same = (c) => cur && cur.variantProperties && c.variantProperties && Object.entries(cur.variantProperties).every(([pk, pv]) => c.variantProperties[pk] === pv);
         const to = got && got.type === 'COMPONENT_SET' ? got.children.find(same) || got.defaultVariant : got;
         if (to) { step(`setProperties on ${n.name}`); try { n.setProperties({ [key]: to.id }); } catch (err) { missing.add(`${e.component} ${k}=${v} (${err.message})`); } } else missing.add(`${k}=${v} (its key would not import)`);

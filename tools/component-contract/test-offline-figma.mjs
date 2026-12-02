@@ -402,5 +402,20 @@ try {
     relinked && !!source.componentPropertyDefinitions[theirs] && name === 'State=Component 2, Size=C, Property 3=lg'
     && JSON.stringify(sc.variantProperties) === '{"State":"C","Size":"lg"}' && JSON.stringify(ssl.componentPropertyReferences) === '{}', JSON.stringify([name, sc.variantProperties]));
 }
+{ // a swap's component imported once per key, however many instances swap to it: a key Figma never answers cost each
+  // instance its two waits, and a component with three dozen nested icon buttons outran the drawing's nine minutes at its
+  // first variant (report 74eb0ecf)
+  const fake = fakeFigma({ known: { kB: { name: 'Button', props: { 'Icon#1:0': { type: 'INSTANCE_SWAP', defaultValue: 'none' } } } } });
+  let asked = 0;
+  for (const f of ['importComponentByKeyAsync', 'importComponentSetByKeyAsync']) { const was = fake.figma[f]; fake.figma[f] = (k) => (k === 'kS' ? (asked++, new Promise(() => {})) : was(k)); }
+  const N = 3, anatomy = { root: { kind: 'container' } };
+  for (let i = 0; i < N; i++) anatomy[`b${i}`] = { kind: 'instance', parent: 'root', component: 'Button', name: `Button ${i}`, with: { Icon: 'Star' } };
+  const quietT = globalThis.setTimeout;
+  globalThis.setTimeout = (f, ms) => quietT(f, ms === 8000 ? 0 : ms);
+  let r;
+  try { r = await runOffline(T.pluginCode({ contract: 1, component: 'Bar', props: {}, anatomy, variants: [] }, { variants: { Button: { Button: 'kB' }, Star: { Star: 'kS' } } }), fake); } finally { globalThis.setTimeout = quietT; }
+  ok(`${N} nested instances swapped to a component whose key Figma never answers ask Figma for it once (its two waits, set and component each), never once per instance`,
+    !r.error && asked === 4 && r.missing.some((m) => /Star.*no answer/.test(m)), { asked, r });
+}
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);
