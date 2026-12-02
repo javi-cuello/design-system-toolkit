@@ -64,6 +64,7 @@ ok('the watched folder\'s own event is told from a child of its name', selfEvent
 // …named by the folder's real name, as FSEvents names it: an input that is a link reports its target's name
 fs.mkdirSync(path.join(repo, 'target')); fs.symlinkSync(path.join(repo, 'target'), path.join(repo, 'alias'));
 ok('a linked input\'s own event is named by its target', selfEvent(path.join(repo, 'alias'), 'target') && !selfEvent(path.join(repo, 'alias'), 'alias'));
-// …and a folder removed under its watcher answers without throwing
-ok('a removed folder\'s event is read without a throw', (() => { const gone = path.join(tmp, 'gone'); fs.mkdirSync(gone); fs.rmSync(gone, { recursive: true }); return selfEvent(gone, 'gone') === true; })()); // (an event naming the removed folder itself is dropped: its watcher has ended)
+// …and a folder removed under its watcher answers without throwing; an event naming the removed folder itself is
+// dropped, as its watcher has ended
+ok('a removed folder\'s event is read without a throw', (() => { const gone = path.join(tmp, 'gone'); fs.mkdirSync(gone); fs.rmSync(gone, { recursive: true }); return selfEvent(gone, 'gone') === true; })());
 console.log(`${n}/${n} passed`);

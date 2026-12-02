@@ -45,7 +45,7 @@ ok('no mappings file: nothing is watched', watchCodeAudit(label, { libraries: { 
 ok('no library with code.parity: nothing is watched', watchCodeAudit(label, { libraries: {} }, () => {}) === null);
 
 process.env.HOLD = '0';
-const w = watchCodeAudit(label, context, (l) => logs.push(l), { delay: 500, script: fake });
+const w = watchCodeAudit(label, context, (l) => logs.push(l), { delay: 2000, script: fake });
 stop = w.close;
 ok('it watches the component folder and the Storybook inputs', w.watching.includes(path.join(repo, 'src')) && w.watching.includes(path.join(repo, 'stories')));
 ok('it runs once at start, for its project', await until(() => count() === 1 && logs.length === 1) && fs.readFileSync(runs, 'utf8').trim() === `--project ${label}`);
@@ -53,7 +53,10 @@ ok('a finished run logs the audit\'s last line', /^measured \(\d+s\)$/.test(logs
 await wait(3000); // fs.watch can deliver a late event for the folders made above, seconds late under load
 
 // (long enough for the delay and a child's start on a loaded machine, a full bin/check beside it)
-const settle = async () => { const before = count(); await wait(4500); return count() - before; };
+const settle = async () => { const before = count(); await wait(6000); return count() - before; };
+// quiet: no run for a whole settle, so a late event from the setup lands before a count is taken, never inside it
+const quiet = async () => { for (let i = 0; i < 6 && (await settle()) !== 0; i++); };
+await quiet();
 let base = count();
 fs.writeFileSync(path.join(repo, 'src', 'storybook-static', 'iframe.html'), 'x');
 fs.writeFileSync(path.join(repo, 'src', 'node_modules', 'pkg.js'), 'x');
@@ -62,6 +65,7 @@ ok('a write into storybook-static or node_modules starts no run', (await settle(
 fs.writeFileSync(path.join(home, 'parity', 'other.json'), '{}');
 ok('another file beside the mappings starts no run', (await settle()) === 0);
 
+await quiet();
 base = count();
 fs.writeFileSync(path.join(repo, 'src', 'button.tsx'), 'a');
 fs.writeFileSync(path.join(repo, 'src', 'card.tsx'), 'b');
@@ -83,7 +87,7 @@ process.env.HOLD = '3000'; // (long enough that both calls land inside the run o
 base = count();
 const L = logs.length;
 w.run();
-await until(() => count() === base + 1);
+ok('a held run starts', await until(() => count() === base + 1));
 w.run(); w.run();
 // both runs ended, then the delay and a child's start: a wrongly queued third would have begun by now
 await until(() => logs.length >= L + 2, 30000);
