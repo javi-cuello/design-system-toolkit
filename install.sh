@@ -50,17 +50,17 @@ fi
 # Claude Code's (an agent pointed at it) is Claude Code's, never pruned.
 skill_dirs=("$HOME/.claude/skills" "$HOME/.copilot/skills" "$HOME/.agents/skills")
 for dir in "${skill_dirs[@]}"; do mkdir -p "$dir"; done
-claude_dir=$(cd "$HOME/.claude/skills" && pwd -P)
 for s in "$repo"/skills/*/; do
   # a skill bin/get took only part of (its scripts, for a tool) is not in the checkout's list as a whole folder
   [ "$sparse" != true ] || git -C "$repo" sparse-checkout list | grep -qx "skills/$(basename "$s")" || continue
   name=$(basename "$s")
   host_bound=false
-  # one test, shared with check.sh's clause L exemption; a sparse checkout without it links everywhere
-  [ -x "$repo/standards/tests/host-bound.sh" ] && "$repo/standards/tests/host-bound.sh" "$s/SKILL.md" && host_bound=true
+  # one test, shared with check.sh's clause L exemption (bin/ is in every checkout, sparse ones included)
+  sh "$repo/bin/host-bound" "$s/SKILL.md" && host_bound=true
   for dir in "${skill_dirs[@]}"; do
     target=$dir/$name
-    if [ "$host_bound" = true ] && [ "$(cd "$dir" && pwd -P)" != "$claude_dir" ]; then
+    # -ef compares the folders themselves, so an alias in another case or path is still Claude Code's
+    if [ "$host_bound" = true ] && ! [ "$dir" -ef "$HOME/.claude/skills" ]; then
       # only a link into this repo is ours to take away
       if [ -L "$target" ] && [ "$(readlink "$target")" = "${s%/}" ]; then rm "$target"; fi
       continue

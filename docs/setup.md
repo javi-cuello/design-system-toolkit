@@ -37,7 +37,7 @@ Everything on one machine: the skills in your AI agent, the services, and a firs
 
 ## Another agent
 
-The skills follow the Agent Skills format, and `install.sh` links them into each of these agents' folders. Each agent registers the figma-console MCP server in its own file:
+The skills follow the Agent Skills format, and `install.sh` links them into each of these agents' folders. A skill with a `**Host:**` line (checkin, checkout, ds-model-routing) goes into Claude Code's only. Each agent registers the figma-console MCP server in its own file:
 
 | Agent | Skills folder | MCP servers in |
 |---|---|---|
