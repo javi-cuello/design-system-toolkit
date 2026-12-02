@@ -1505,6 +1505,12 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   // (the props whose variants add, remove or reorder a namesake or its box: the drawings that can number them otherwise)
   const touches = (v, ids) => ids.some((id) => (v.add || {})[id] || (v.remove || []).includes(id) || Object.keys(v.set || {}).some((k) => k.startsWith(`${id}.`)));
   const valuesOf = (k) => { const p = c.props[k] || {}; return p.type === 'boolean' ? [false, true] : p.values || [p.default]; };
+  // (every combination of those props, as many as the stories are drawn at at most: past 4096, refused, never some of them)
+  const everyWhen = (keys) => {
+    const n = keys.reduce((x, k) => x * valuesOf(k).length, 1);
+    if (n > 4096) throw new Error(`${c.component}: the props that move its namesakes (${keys.join(', ')}) draw them ${n} ways, past the 4096 a component is drawn at: their paths cannot be numbered`);
+    return keys.reduce((acc, k) => acc.flatMap((m) => valuesOf(k).map((x) => ({ ...m, [k]: x }))), [{}]);
+  };
   const placesIn = (a, box, name) => {
     const same = Object.keys(a).filter((k) => a[k].parent === box && baseOf(k, a) === name).sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0));
     return new Set(same.map((k) => a[k].order ?? 0)).size === same.length ? same : null;
@@ -1515,8 +1521,8 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   for (const group of groups.values()) {
     if (group.length < 2 || new Set(group.map(stem)).size === 1) continue;
     const box = parentOf(group[0]), name = baseOf(group[0], drawnIn(group[0]));
-    const keys = [...new Set((c.variants || []).filter((v) => touches(v, [...group, box])).flatMap((v) => Object.keys(v.when || {})))];
-    const whens = keys.reduce((acc, k) => acc.flatMap((m) => valuesOf(k).map((x) => ({ ...m, [k]: x }))), [{}]);
+    const touching = [...new Set((c.variants || []).filter((v) => touches(v, [...group, box])).flatMap((v) => Object.keys(v.when || {})))];
+    const whens = everyWhen(touching);
     const drawings = whens.map((w) => ({ w, same: placesIn(expand(c, { ...D, ...w }), box, name) }));
     // (one place for each namesake over every drawing of two or more, and one namesake for each place)
     const place = new Map(), at = new Map();
@@ -1528,7 +1534,14 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     if (!agreed || !group.every((k) => place.has(k))) continue;
     // (a drawing that numbers them otherwise needs its own paths, matched by the words its props are spelt with in
     // variant names: where one of them has none, they are left one path, refused, never numbered for some variants only)
-    const moves = drawings.some(({ same }) => placed(group, same, place).some((k, i) => place.get(k) !== i + 1));
+    const order = ({ same }) => placed(group, same, place).join('\n');
+    const moves = drawings.some((d) => placed(group, d.same, place).some((k, i) => place.get(k) !== i + 1));
+    // (only the props whose value changes that order: one that only styles a namesake, spelt in no name, moves nothing)
+    const keys = touching.filter((k) => {
+      const at = new Map();
+      for (const d of drawings) { const rest = JSON.stringify(touching.map((j) => (j === k ? null : d.w[j]))), o = order(d); if ((at.get(rest) ?? o) !== o) return true; at.set(rest, o); }
+      return false;
+    });
     if (moves && !keys.every((k) => wordOf[k])) continue;
     for (const [k, i] of place) repeats.set(k, i);
     if (moves) numbered.push({ group, box, name, keys });
@@ -1612,7 +1625,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   const layersWhen = [];
   const valueAt = (id) => (typeof byId[id] === 'string' ? byId[id] : vals.get(id));
   const keysAll = [...new Set(numbered.flatMap((g) => g.keys))];
-  const whensAll = numbered.length ? keysAll.reduce((acc, k) => acc.flatMap((m) => valuesOf(k).map((x) => ({ ...m, [k]: x }))), [{}]) : [];
+  const whensAll = numbered.length ? everyWhen(keysAll) : [];
   const moved = new Set(numbered.flatMap((g) => g.group));
   const under = [...parts.keys()].filter((id) => { for (let up = id; up && up !== 'root'; up = parentOf(up)) if (moved.has(up)) return true; return false; });
   for (const w of whensAll) {

@@ -960,6 +960,21 @@ ok('one whose component the library does not hold is that component\'s, not read
     try { governedReading({ mapping: m, variants: new Map() }, bridge(spec), {}).elements(); } catch (e) { why = e.message; }
     ok('…moved by a prop variant names do not spell: not numbered, the one path refused, never read wrong where it moves them',
       !(`${B}#2` in m.layers) && !m.layersWhen && /several elements/.test(why), JSON.stringify([m.layers, m.layersWhen, why])); }
+  // (2026-12-02, round-3 review) a prop that only styles a namesake, spelt in no variant name, moves nothing: the group
+  // stays numbered by the prop that does move it, where its wordlessness left it one path
+  { const spec = bar({ Extra: 'BOOLEAN', Size: ['md'] }, [['Size=md', ['Go']], ['Size=md, Extra=True', ['More', 'Go']]]);
+    const c = derive(spec, [], { settings: HOUSE });
+    c.props.dim = { type: 'boolean', default: false };
+    c.variants.push({ when: { dim: true }, set: { 'buttons/button.opacity': 0.5 } });
+    const m = toParity(c, 'toolbar', { naming: ELEMENT, library: { Toolbar: c }, framework: 'web-components' });
+    ok('…a wordless prop that only styles a namesake leaves the group numbered by the prop that moves it',
+      `${B}#2` in m.layers && (m.layersWhen || []).length === 1 && JSON.stringify(Object.keys(m.layersWhen[0].when)) === '["Extra"]', JSON.stringify([m.layers, m.layersWhen])); }
+  // (2026-12-02, round-3 review) the drawings that number them are as many as the stories at most: past 4096, refused
+  { const c = derive(bar({ Extra: 'BOOLEAN', Size: ['md'] }, [['Size=md', ['Go']], ['Size=md, Extra=True', ['More', 'Go']]]), [], { settings: HOUSE });
+    for (let i = 0; i < 12; i++) { c.props[`b${i}`] = { type: 'boolean', default: false, figma: `B${i}`, axis: true }; c.variants.push({ when: { [`b${i}`]: true }, set: { 'buttons/button.opacity': 0.5 } }); }
+    let why = '';
+    try { toParity(c, 'toolbar', { naming: ELEMENT, library: { Toolbar: c }, framework: 'web-components' }); } catch (e) { why = e.message; }
+    ok('…props that draw the namesakes past 4096 ways are refused, said, never numbered from some of them', /8192 ways, past the 4096/.test(why), why); }
   // (2026-12-02, review) namesakes inside namesakes: a Label a boolean adds in front of the Go Button's own, inside the
   // Button the first boolean moves. One entry per group wrote the other's paths at its default numbering, and the default
   // variant read the added Label as the Button's own; each drawing now places both groups at once
