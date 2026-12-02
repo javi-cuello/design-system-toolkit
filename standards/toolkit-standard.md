@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.56.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.57.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -221,7 +221,9 @@ skill earns a row or replaces one.
 ### 2 · Nothing shared stays buried in a project
 
 **A mechanism that would help the next project belongs in the toolkit, in the
-same change that writes it.** A project keeps what is genuinely its own: its
+same change that writes it; a project that needs one the toolkit lacks, or
+finds one wrong, reports it (`bin/report`, §D 8) and never works around it in
+its own code or config.** A project keeps what is genuinely its own: its
 paths, its tolerances, its content, what it builds after a snapshot. Everything
 else — the writer, the reader, the gate, the parser, the report — is the
 toolkit's, and the project calls it.
@@ -422,19 +424,22 @@ tool is run over the new project before that day closes (the toolkit's
 `bin/check` runs the suites, the project's own `bin/check` the gates). A tool is not
 portable until it has read a second project.
 
-### 8 · What one project learns, the toolkit keeps
+### 8 · A project reports, the toolkit fixes
 
-**A fix, a trap or a rule found while working in a project is written where
-every project reads it, in the same change.** The project keeps the symptom;
-the toolkit keeps the lesson. **The moment is the moment of discovery, not the
-session's close.** When implementing a design reveals a Figma↔code mismatch, a
-workaround, a trap or a ruling, the change that writes it decides whether it is
-a project fact (the project's context document, §D 12) or a toolkit lesson (a
-code- or figma-standard rule, a scaffold file, an engine rule in
-`tools/parity`, a skill rule), and writes it there in the same commit. The
-signal is a comment in a project stylesheet that explains why the code differs
-from the design ("Figma draws X, so…"), or a waiver, a decision or an `'unset'`
-ruling in its parity mapping.
+**A fix, a trap or a rule found while working in a project reaches the toolkit
+as a report, at the moment of discovery, and the toolkit fixes it.** A project
+session that finds a toolkit tool wrong or missing files it with `bin/report
+open` (the tool, where, the command that shows it, what it should give and what
+it gives); it never works around a mechanic in its own code or config, and
+makes no toolkit fix of its own. The toolkit session the report is routed to
+claims it, fixes it with a test, and lands it with a `Report: <id>` trailer,
+which settles it; the project reruns the repro and runs `bin/report confirm`.
+A report triaged `ruling` is a project fact: it goes back to the project's
+context document (§D 12). The project keeps the symptom; the toolkit keeps the
+lesson. The signal is a comment in a project stylesheet that explains why the
+code differs from the design ("Figma draws X, so…"), or a waiver, a decision or
+an `'unset'` ruling in its parity mapping: each is a project fact or a report,
+decided in the change that writes it.
 
 *Why:* a lesson kept in one repo is a lesson the next project pays for again,
 and the person paying will not know it was already known. And a closing
@@ -445,9 +450,14 @@ nine rules, four scripts and two gates that had all been learned before, in the
 other repo, and forgotten. Then, for a month, the closing question answered
 "nothing" while Inter 3.19, the focus ring's geometry, the hairline and the
 disabled dim — each found while implementing a design — sat in two projects'
-stylesheets, and reached the toolkit only through a review (2026-10-02).
+stylesheets, and reached the toolkit only through a review (2026-10-02). On
+2026-12-02 gaps a project found reached the toolkit only as messages to
+whichever toolkit session was open, and the maintainer asked for a standing
+channel: "make sure other projects use your tools and if they find anything
+report it back to you", and "this should be a more permanent workflow rather
+than send things to a session".
 
-*Checked:* `standards/tests/check.sh` "changed since HEAD but still" for a skill, and `tools/toolkit-check/check-standards.mjs` "no line for v" for a standard; design-code-parity's `--accept` lists every ruling new
+*Checked:* `tools/claude-hooks/test-reports.mjs` "open refuses without a repro"; `tools/claude-hooks/test-reports.mjs` "a trailer on a commit that touches a test settles" — the report loop, whose counts `bin/closing` prints; `standards/tests/check.sh` "changed since HEAD but still" for a skill, and `tools/toolkit-check/check-standards.mjs` "no line for v" for a standard; design-code-parity's `--accept` lists every ruling new
 since the last accepted run — the mapping's waivers, decisions and `'unset'`
 rulings, and the stylesheet comments that explain a deviation from the design
 (`parity.stylesheets` names the folders) — as *lessons to triage*, and names a
@@ -601,7 +611,7 @@ fires whether or not anyone remembers it:
 | Plan, for full-size work | what done means, who reads what this touches, what the result rests on and how that is known, what nearby is broken, what it may cost | the edit hook refuses the call that makes the session's work full-size (the line is `FILES`, `LINES`, `WIDE` and `WIDE_LINES` in `tools/claude-hooks/gates.mjs`: files and lines changed since the work began, bookkeeping aside, or a file in a standard or shared tool changed by more than `WIDE_LINES` lines, counting what subagents write, what a script's own code writes (found on disk inside the call, beyond what the file held before it), and unreviewed work another session left uncommitted in the repo the session starts in; measured, never asked) until the session's transcript holds a `bin/check` run whose closing line came back (one after the work's first edit said as `late:`) and its plan file holds a Before (that closing line, pasted, and the answers to §D 1, §D 2 and §D 5), an Aim (the main goal the work serves, as agreed with the person, kept unchanged from piece to piece unless they agree to change it), a Goal, a Measure (a `before:` line: the goal measured end to end before any part is built, the command that runs the whole path and what it said, so the parts are chosen from what the whole shows, top down, and the work is closed by running it again), an Impact (the output of `tools/claude-hooks/impact.mjs`: every reader of the touched files, across the toolkit and every project), a Claims (each claim the output's correctness or the work's scope rests on, so the result can be trusted: checked, by the probe run or the primary source read, or only believed; what being wrong would cost; and the check that settles a believed one before the work relies on it, a "cannot" that would drop or shrink the work probed first), a Beyond scope (what nearby is broken, missing or stale, and whether this change fixes it), a Budget and a Review; and, where the Aim lists a method agreed with the person (a line starting `Method`, then bullets), a Method section whose line for this piece, starting with the Goal's first piece label, answers each bullet's lead term (how the piece kept it, or why not), and a Course review whose latest entry, dated and saying `after N` course lines, is less than three course lines old and, once a piece has closed since, from today: a zoom-out over the measure's trend, whether the method holds and what to stop |
 | Work, held the same way everywhere | did every gate the toolkit owns run | `tools/project-check/check.mjs`, the one entry each project's check calls; a gate a project cannot feed fails until the project supplies the fact or rules it out in `check.without` with a reason |
 | Review, for full-size work | did someone who never saw the reasoning read it | the Stop hook blocks a turn whose edits since the last review are full-size until a review runs: the checks first, then fresh read-only agents (never a fork, never an implementer), each on one area, re-verified findings, repeated until a round finds no new High within the plan's budget, every Medium and Low fixed on the way or named under *Open:* with what blocks it; the review that opens a worktree's third round (a round opens with the tree's state read from it, HEAD, status and changed files' content, and the next opens only once that state has changed; reviewers in one message are one round) is refused, and never counted, until its prompt carries a `Root cause:` line naming what the earlier rounds' findings share and why the change now addresses it (`rootless` in `gates.mjs`: rounds kept per existing tree, lapsing a day after the last); a small fix after a review needs no second one, and a `git push` of a repo with full-size work since the last review, or while a review is still running, is refused. The close waits for each review launched in the background to report (a day at most). A different model for one reviewer is optional: no study found shows it catches more, and a fresh context is what the evidence supports |
-| Learn | where did what this change taught go | a `Toolkit:` trailer on every project commit, naming the toolkit file it went to or `none — <why>`, and a `Knowledge:` trailer on every commit touching interface files, naming the knowledge pages it followed or `none — <why>` (§D 21), both checked at push (`loop.mjs`); parity's `--accept --triaged` asks the same of the rulings it lists, through the same verifier |
+| Learn | where did what this change taught go | a `Toolkit:` trailer on every project commit, naming the toolkit file it went to, the report it filed (`report <id>`, `bin/report`, §D 8: a project never works around a mechanic in its own code or config, it reports it) or `none — <why>`, and a `Knowledge:` trailer on every commit touching interface files, naming the knowledge pages it followed or `none — <why>` (§D 21), both checked at push (`loop.mjs`); parity's `--accept --triaged` asks the same of the rulings it lists, through the same verifier |
 | Feed back | is it written where every project reads it, with its evidence | §C for a standard's rule, skill-standard §A clause E for a skill's case, the context document for a project's fact (§D 12) |
 | Close | what is left open, and what nobody asked | the Stop hook (`hooks.mjs stop`) keeps each open item not yet handed over (`stop-items.mjs`), and the prompt hook (`hooks.mjs prompt`) gives them to the session with the user's next message: each that is the session's is closed, an item another session owns is not worked on, and the user hears only what needs their decision. The hooks speak to the session, never on screen: a Stop block printed on nearly every turn, and the maintainer (15 Oct): "you can check what you want but I don't need to see it". The toolkit question and one unasked finding close a finished task, in a line each (the user's own rules); reviewed full-size work is blocked from ending until its plan holds an `after:` line under Measure written since the piece began (the measure run again) and a `course:` line under its Goal (what the measure says of the direction toward the Aim: kept or corrected, and why), the Goal updated to match, the plan staying open for the next piece until it says `Status: done` (a new session is handed every plan another left open, to take up, revise or mark done), and its last message carries a `Measure:` line (before → after), a `Toolkit:` line answering it, an `Open:` line naming what is unfinished, untested or left beyond the scope (anything closable is closed first), and, when a README describing the changed files was left alone, a `Docs:` line saying it was updated or is still right (§D 22). A turn that leaves this session's own edits uncommitted is blocked once (`hooks.mjs stop`, `ownUncommitted` in `stop-items.mjs`), never on another session's paths, since an uncommitted tree blocks every other session's push. The gates are the exception to speaking only to the session: they refuse, and a refusal shows |
 | Prove | did a skill change make the agent better or worse | `tools/skill-evals`: a task an agent runs in a history-free copy of a project, graded by that project's own gates, a transcript that read the original repo, or ran git where a repository was reachable or pointed it elsewhere, scoring 0; `bin/closing` asks for a run whenever a skill changed |
@@ -652,7 +662,7 @@ which `tools/claude-hooks/README.md` (*Install*) says how to fix.
 
 A finding is `auto-fixable`, `needs-ruling` or `manual`; a deviation the maintainer accepts becomes a ruling in the context document, never a silent skip.
 
-A ruling decides only what is open to choice. What a tool does deterministically (how Figma lays out, draws or measures a field) is probed and recorded as a fact (`figma-facts.json`), and the compare follows it; no ruling stands in for a mechanic or overrides one, and a ruling found doing so is replaced by the probed fact.
+A ruling decides only what is open to choice. What a tool does deterministically (how Figma lays out, draws or measures a field) is probed and recorded as a fact (`figma-facts.json`), and the compare follows it; no ruling stands in for a mechanic or overrides one, and a ruling found doing so is replaced by the probed fact. Where a toolkit tool's mechanic is wrong or missing, a project never works around it in its own code or config, nor rules it away: it reports it (`bin/report`, §D 8), and the toolkit fixes it.
 
 *Why:* the three buckets differ by **who has to act**, which is the only thing a maintainer needs from a queue before deciding what to do with their afternoon. An unclassified list reads as uniformly blocking, so it gets deferred whole. The second clause matters more than the first: a deviation accepted in conversation and skipped silently is indistinguishable next run from a check that never fired, and gets re-litigated forever.
 

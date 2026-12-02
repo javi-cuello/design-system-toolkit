@@ -44,7 +44,7 @@ const ownerOf = (w) => (w.decision === 'unset' ? 'unset' : w.decision ? 'decisio
    stopped to file them; the maintainer asked for the loop enforced, not asked. */
 export function triage(found, answer, toolkit) {
   if (!found.length) return null;
-  if (answer === undefined || answer === null) return `${found.length} lesson(s) new since the last accepted run, and nothing says where they went: file each as the project's fact (its context document's rulings log) or the toolkit's (a standard, a skill, an engine rule), then accept again with --triaged "<toolkit file>" or --triaged "none — <why>" (toolkit-standard §D 8)`;
+  if (answer === undefined || answer === null) return `${found.length} lesson(s) new since the last accepted run, and nothing says where they went: file each as the project's fact (its context document's rulings log) or report it for the toolkit to fix (bin/report open), then accept again with --triaged "report <id>", --triaged "<toolkit file>" or --triaged "none — <why>" (toolkit-standard §D 8)`;
   const bad = where(answer, toolkit);
   return bad ? `--triaged ${bad}` : null;
 }
