@@ -3243,18 +3243,27 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     menu: { kind: 'instance', parent: 'root', order: 0, component: 'Menu', key: 'k-menu', with: {} },
     'menu/options': { kind: 'slot', parent: 'menu', order: 0, name: 'Options', layout: { direction: 'column', gap: 0 }, ...(filled && { filled: true }) }, ...Object.fromEntries(rows) } });
   // (`whole` the instances kept whole, undefined for none said; `refused` the sample Figma will not take out)
-  const drawn = async (c, samples, whole, refused = -1) => {
+  const drawn = async (c, samples, whole, refused = -1, byWhen = null) => {
     const f = fakeFigma({ known: { 'k-menu': { name: 'Menu' }, 'k-row': { name: 'Row' } } }), imp = f.figma.importComponentByKeyAsync;
     // (the menu's component holds a slot of sample rows, which the stand-in's stub main does not: each instance made with them)
     f.figma.importComponentByKeyAsync = async (k) => { const c0 = await imp(k); if (k !== 'k-menu') return c0; const rowMain = await imp('k-row');
       return new Proxy(c0, { get: (o, p) => (p === 'createInstance' ? () => { const i = o.createInstance(), s = f.figma.createComponent().createSlot(); s.name = 'Options'; s.layoutMode = 'VERTICAL'; i.appendChild(s); for (let j = 0; j < samples; j++) { const r = rowMain.createInstance(); r.name = 'Item'; s.appendChild(r); if (j === refused) r.__set('__refuses', ['remove']); } return i; } : o[p]) }); };
-    const r = await runOffline(pluginCode(c, { variants: { Menu: { Menu: 'k-menu' }, Row: { Row: 'k-row' } } }, whole === undefined ? {} : { whole: { '': whole || [] } }), f);
+    const r = await runOffline(pluginCode(c, { variants: { Menu: { Menu: 'k-menu' }, Row: { Row: 'k-row' } } }, byWhen ? { whole: byWhen } : whole === undefined ? {} : { whole: { '': whole || [] } }), f);
     if (r.error) throw new Error(r.error);
     const slot = f.nodes.find((x) => x.type === 'SLOT' && !x.removed && x.parent && x.parent.type === 'INSTANCE');
     return { names: slot.children.filter((x) => x.visible !== false).map((x) => x.name), all: slot.children.length, missing: r.missing };
   };
   const kept = await drawn(bar([row('menu/options/item', 'Item', 0), row('menu/options/item_2', 'Item', 1), row('menu/options/item_3', 'Item', 2)]), 5, ['menu']);
   ok('a slot of an instance kept whole holds the rows the design lists, its other samples taken out', JSON.stringify(kept.names) === '["Item","Item","Item"]', JSON.stringify(kept));
+  // (one a boolean shows, kept whole where derive read it on (its `when` Show menu=True, the runner's key): the variant is
+  // drawn with every boolean on, so it holds there too. 2026-12-02: a sidebar's two menus, each behind a boolean, drew
+  // their component's five samples for the design's three and two)
+  const behind = bar([row('menu/options/item', 'Item', 0), row('menu/options/item_2', 'Item', 1), row('menu/options/item_3', 'Item', 2)]);
+  const menuOn = Object.fromEntries(Object.entries(behind.anatomy).filter(([k]) => k.startsWith('menu')));
+  for (const k of Object.keys(menuOn)) delete behind.anatomy[k];
+  Object.assign(behind, { props: { showMenu: { type: 'boolean', default: false, figma: 'Show menu', shows: ['menu'] } }, variants: [{ when: { showMenu: true }, add: menuOn }] });
+  const shownKept = await drawn(behind, 5, undefined, -1, { '': [], 'Show menu=True': ['menu'] });
+  ok('…and one a boolean shows, kept whole where that boolean is on, holds the rows the design lists there', JSON.stringify(shownKept.names) === '["Item","Item","Item"]', JSON.stringify(shownKept));
   const filled = await drawn(bar([row('menu/options/tab', 'Tab', 0), row('menu/options/tab_2', 'Tab', 1), row('menu/options/item', 'Item', 2)], true), 3, null);
   ok('…a slot the design fills holds what fills it, a component the samples do not hold placed there, in order, the samples it does not list gone',
     JSON.stringify(filled.names) === '["Tab","Tab","Item"]' && !filled.missing.some((m) => /inside Options|placed:/.test(m)), JSON.stringify(filled));
