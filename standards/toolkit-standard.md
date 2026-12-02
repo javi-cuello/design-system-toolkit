@@ -814,4 +814,4 @@ Claude Code keeps a memory folder for each project (`~/.claude/projects/<folder>
 
 *Evidence:* maintainer-decreed 2026-12-02 ("make it work beyond claude and be agent-agnostic … this should be part of toolkit checks"). That day the 26 skills' frontmatter already met the Agent Skills limits, but 48 lines of their SKILL.md and 12 of their references named one host alone.
 
-*Checked:* `standards/tests/check.sh` "names one agent host alone", for skills (skill-standard §A clause L). *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — a plugin's report, an MCP setup guide or a tool that calls a model is read for one host named alone when it changes.
+*Checked:* `standards/tests/check.sh` "names one agent host alone", for skills (skill-standard §A clause L) and for each plugin's words, what it hands a chat and its tests. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — an MCP setup guide or a tool that calls a model is read for one host named alone when it changes.
