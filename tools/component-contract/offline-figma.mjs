@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { importClosure } from '../shared/import-closure.mjs';
-import { readPanel, readHeldOut } from './panel.mjs';
+import { readDrawSet, readHeldOut } from './panel.mjs';
 
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -464,7 +464,7 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
   const dir = where.paths.components;
   const tokenFile = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8'));
   let index = {}; try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index */ }
-  const panel = only || readPanel(where.projectDir) || [];
+  const panel = only || readDrawSet(where.projectDir) || [];
   const isVar = T.varNamer(Object.values(tokenFile.collections || {}).flatMap((col) => [...Object.keys(col.keys || {}), ...Object.values(col.values || {}).flatMap((m) => Object.keys(m || {}))]));
   const folders = fs.readdirSync(dir).filter((d) => fs.existsSync(path.join(dir, d, 'figma.json')));
   const specOf = (d) => JSON.parse(fs.readFileSync(path.join(dir, d, 'figma.json'), 'utf8'));
@@ -686,10 +686,14 @@ export function shapeDiff(was, now) {
   if (ma !== mb) rows.push({ at: '', field: 'missing', was: (was && was.missing) || [], now: (now && now.missing) || [] });
   return rows;
 }
-/* A library's drawing at the base against HEAD's: { folder: rows } for each component drawn otherwise. */
+/* A library's drawing at the base against HEAD's: { folder: rows } for each component drawn otherwise. A component the
+   base did not draw at all (its draw set did not hold it: a project's set before readDrawSet, a component new to a
+   panel) has nothing to be measured against, so it is not a move; firstDrawn() names those. One the base drew and HEAD
+   does not is a move. */
+export const firstDrawn = (base, now) => Object.keys(now).filter((f) => !(f in base)).sort();
 export function compareLibrary(base, now) {
   const changed = {};
-  for (const f of [...new Set([...Object.keys(base), ...Object.keys(now)])].sort()) { const rows = shapeDiff(base[f] || { error: 'not drawn' }, now[f] || { error: 'not drawn' }); if (rows.length) changed[f] = rows; }
+  for (const f of [...new Set([...Object.keys(base), ...Object.keys(now)])].sort()) { if (!(f in base)) continue; const rows = shapeDiff(base[f] || { error: 'not drawn' }, now[f] || { error: 'not drawn' }); if (rows.length) changed[f] = rows; }
   return changed;
 }
 const short = (v) => { const s = JSON.stringify(v); return s && s.length > 90 ? `${s.slice(0, 87)}...` : s; };
@@ -737,7 +741,7 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
     const t = Date.now();
     now[label] = await drawLibrary(label, { toFigma });
     took[label] = `${((Date.now() - t) / 1000).toFixed(1)}s`;
-    inputs[label] = await drawInputs(label, readPanel(where.projectDir) || []);
+    inputs[label] = await drawInputs(label, readDrawSet(where.projectDir) || []);
   }
   const tb = Date.now();
   const { out, drawn } = baseDrawings(repo, base, inputs);
@@ -747,6 +751,8 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
     if (at.skip) { say(`skip: ${label}: ${at.skip}`); continue; }
     judged++;
     const changed = compareLibrary(at.shapes, now[label]);
+    const fresh = firstDrawn(at.shapes, now[label]);
+    if (fresh.length) say(`${label}: ${fresh.length} component(s) the base did not draw, drawn here first, nothing to measure against: ${fresh.join(', ')}`);
     const n = Object.keys(changed).length;
     const drawnAt = `${took[label]}, the base's ${at.cached ? 'drawing reused' : 'drawn'}`;
     if (!n) { say(`${label}: every offline drawing as at the base (${Object.keys(now[label]).length}, ${drawnAt})`); continue; }
@@ -800,7 +806,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const env = { ...process.env };
     if (root) env.TOOLKIT_PROJECTS_ROOT = root; else delete env.TOOLKIT_PROJECTS_ROOT;
     const h = spawnSync(process.execPath, [path.join(HERE, '..', 'snapshot', 'projects.cjs'), 'homes'], { encoding: 'utf8', env });
-    const labels = (h.stdout || '').split('\n').filter(Boolean).map((l) => l.split('\t')).filter(([, home]) => home && fs.existsSync(path.join(home, 'round-trip', 'panel.json'))).map(([label]) => label);
+    const labels = (h.stdout || '').split('\n').filter(Boolean).map((l) => l.split('\t')).filter(([, home]) => { try { return home && readDrawSet(home); } catch { return true; } }).map(([label]) => label);
     if (!labels.length) continue;
     seen += labels.length;
     const r = spawnSync(process.execPath, [path.join(HERE, 'eval.mjs'), '--projects', labels.join(','), '--offline-figma', '--check'], { encoding: 'utf8', env, maxBuffer: 1 << 26 }); // not-shared: eval.mjs's --offline-figma --check draws in Node, never the lock or Chrome its other routes take
@@ -809,6 +815,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (r.status !== 77) checked++;
   }
   if (failed) process.exit(1);
-  if (!checked) { console.log(`skip: ${seen ? 'no library could be judged here (each said above)' : 'no round-trip library with a panel under the projects root or a registered one'}`); process.exit(77); }
+  if (!checked) { console.log(`skip: ${seen ? 'no library could be judged here (each said above)' : 'no round-trip library with a panel or an accepted Figma leg under the projects root or a registered one'}`); process.exit(77); }
   process.exit(0);
 }

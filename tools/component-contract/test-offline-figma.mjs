@@ -8,7 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { compareLibrary, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, closureAt, codeFiles, drawLibrary } from './offline-figma.mjs';
+import { compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, closureAt, codeFiles, drawLibrary } from './offline-figma.mjs';
+import { readDrawSet } from './panel.mjs';
 import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, counts } from './eval.mjs';
 import * as T from './to-figma.mjs';
 
@@ -441,6 +442,20 @@ try {
   const f = figma.createFrame(), c = figma.createFrame(); f.appendChild(c); f.remove();
   ok('a removed node and what it held are removed, and refuse a property set or a child',
     c.removed && /was removed/.test(thrown(() => { c.name = 'x'; }) || '') && /was removed/.test(thrown(() => { f.opacity = 0.5; }) || '') && /was removed/.test(thrown(() => c.appendChild(figma.createFrame())) || ''));
+}
+// (the gate's draw set: a panel, else a project's accepted Figma leg, so a land guards a project's own components)
+{
+  const h = fs.mkdtempSync(path.join(os.tmpdir(), 'draw-set-')), rt = path.join(h, 'round-trip');
+  fs.mkdirSync(rt);
+  ok('a library with neither a panel nor an accepted Figma leg is not drawn by the gate', readDrawSet(h) === null);
+  fs.writeFileSync(path.join(rt, 'accepted.json'), JSON.stringify({ browser: { zeta: 1 }, figma: { beta: 2, alpha: 0 } }));
+  ok('a project with no panel is drawn whole: every component its Figma leg accepted, and only that leg\'s', JSON.stringify(readDrawSet(h)) === '["alpha","beta"]');
+  fs.writeFileSync(path.join(rt, 'panel.json'), JSON.stringify({ components: ['gamma'] }));
+  ok('a panel, where there is one, is the set', JSON.stringify(readDrawSet(h)) === '["gamma"]');
+  fs.rmSync(h, { recursive: true, force: true });
+  const shape = (w) => ({ shape: { root: { type: 'COMPONENT_SET', w } }, missing: [] });
+  ok('a component the base never drew is drawn first, not a move', Object.keys(compareLibrary({ a: shape(1) }, { a: shape(1), b: shape(2) })).length === 0 && firstDrawn({ a: shape(1) }, { a: shape(1), b: shape(2) }).join() === 'b');
+  ok('…but one the base drew and HEAD does not is a move, and one drawn otherwise is too', Object.keys(compareLibrary({ a: shape(1), b: shape(2) }, { a: shape(3) })).sort().join() === 'a,b');
 }
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

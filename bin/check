@@ -422,7 +422,7 @@ s_project_list() {
 # The round trip's Figma leg, drawn in Node against a stand-in for Figma (tools/component-contract/offline-figma.mjs).
 # The live leg needs a redraw through a bridge (about 45 minutes), so no land measured it: on 2026-11-30 two landed
 # changes cut it from 28 of 90 to 9 of 90 unseen. The gate keeps no copy and runs this tree's own code: for each
-# library with a panel, under the projects root and each root a run registered, it draws the panel under this change's
+# library with a panel, or a project with an accepted Figma leg (drawn whole: panel.mjs readDrawSet), under the projects root and each root a run registered, it draws the panel under this change's
 # base code (its merge base with origin/main, taken out once with git archive, one run for every library, 120 s at
 # most) and under the working tree's, with the same library inputs. It is red where this change moved a component's
 # shape that no commit since the base names in a trailer "Figma-shape: <library>/<component>[, …]: <why>". Where the
