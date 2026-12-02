@@ -21,11 +21,12 @@ fs.writeFileSync(path.join(dir, "key"), "sk-ant-test-" + "x".repeat(40));
 
 // the fake API: keeps each body it is sent and answers as the provider's API does (`answer`, swapped per provider)
 const sent = [];
+let status = 200;
 let answer = { model: "claude-sonnet-5", content: [{ type: "text", text: "fine" }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 2 } };
 const api = http.createServer((req, res) => {
   let b = ""; req.on("data", (c) => { b += c; });
-  req.on("end", () => { sent.push({ path: req.url, key: req.headers["x-api-key"], auth: req.headers.authorization, body: JSON.parse(b) }); res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify(answer)); });
+  req.on("end", () => { sent.push({ path: req.url, key: req.headers["x-api-key"], version: req.headers["anthropic-version"], auth: req.headers.authorization, body: JSON.parse(b) }); res.writeHead(status, { "content-type": "application/json" });
+    res.end(typeof answer === "string" ? answer : JSON.stringify(answer)); });
 });
 await new Promise((r) => api.listen(0, "127.0.0.1", r));
 
@@ -44,7 +45,7 @@ async function start(args, env) {
   if (!up) throw new Error("the port the system picked was taken before the service bound it: run again");
   PORT = up.port;
 }
-await start(["--key-file", path.join(dir, "key")], { HOME: path.join(dir, "home") });
+await start(["--key-file", path.join(dir, "key"), "--openai-key-file", path.join(dir, "none")], { HOME: path.join(dir, "home") });
 const post = (body) => new Promise((resolve, reject) => {
   const req = http.request({ host: "127.0.0.1", port: PORT, method: "POST", path: "/claude", headers: { host: `localhost:${PORT}`, origin: `http://localhost:${PORT}`, "content-type": "application/json" } }, (res) => {
     let t = ""; res.on("data", (c) => { t += c; }); res.on("end", () => resolve(JSON.parse(t)));
@@ -57,6 +58,8 @@ const first = await post({ prompt: "say fine" });
 ok("the proxy calls the API with the key and the prompt, and answers with its text and spend", first.ok && first.text === "fine" && first.spend.input === 10
   && sent[0].path === "/v1/messages" && /^sk-ant-test-/.test(sent[0].key) && sent[0].body.messages[0].content === "say fine", JSON.stringify({ first, sent: sent[0] }));
 ok("no max_tokens is 2000", sent[0].body.max_tokens === 2000);
+ok("Anthropic's call is as before: its version header, these keys only, no empty system", sent[0].version === "2023-06-01" && !sent[0].auth
+  && JSON.stringify(Object.keys(sent[0].body)) === '["model","max_tokens","messages"]', JSON.stringify(sent[0]));
 ok("a page's largest ask, the judge's 16000, is sent as asked", await asked(16000) === 16000);
 ok("more than that is capped at 16000", await asked(999999) === 16000 && await asked("1e400") === 16000);
 ok("a negative, zero, fraction or word never reaches the API as one", await asked(-5) === 1 && await asked(0.5) === 1 && await asked(100.7) === 100 && await asked("abc") === 2000);
@@ -65,8 +68,18 @@ const judged = await post({ prompt: "judge", use: "judge" });
 ok("the judge's model and effort come from judge.json", judged.ok && sent.at(-1).body.model === "claude-sonnet-5" && sent.at(-1).body.output_config.effort === "low", JSON.stringify(sent.at(-1).body));
 answer = { ...answer, stop_reason: "max_tokens" };
 ok("a cut-off answer is said to be truncated", (await post({ prompt: "x" })).truncated === true);
+answer = { ...answer, stop_reason: "end_turn", model: "claude-unknown-9" };
+ok("a model missing from the price table is priced at the default's, as before", (await post({ prompt: "x" })).spend.usd === (10 * 2 + 2 * 10) / 1e6);
+status = 401; answer = { error: { message: "invalid x-api-key" } };
+ok("a rejected key is bad_api_key", (await post({ prompt: "x" })).error === "bad_api_key");
+status = 429; answer = { error: { type: "rate_limit_error" } };
+ok("a 429 is rate_limited", (await post({ prompt: "x" })).error === "rate_limited");
+status = 502; answer = "<html>bad gateway</html>";
+ok("an error page that is not JSON is said by its status", (await post({ prompt: "x" })).error === "http 502");
+status = 200;
 server.kill();
 
+fs.writeFileSync(path.join(dir, "bad"), "sk-ant-short");
 // OpenAI: no Anthropic key, OpenAI's in its file; the Responses API's shape both ways
 fs.mkdirSync(path.join(dir, "home2"));
 fs.writeFileSync(path.join(dir, "home2", ".figma-dashboard-openai-key"), "test-openai-" + "y".repeat(40));
@@ -76,16 +89,33 @@ await start(["--key-file", path.join(dir, "none")], { HOME: path.join(dir, "home
 ok("with only an OpenAI key, OpenAI is the provider named at start", /ai +OpenAI, gpt-6.2-sol/.test(log), log);
 const o = await post({ prompt: "say fine", system: "be brief", max_tokens: 3000 });
 ok("OpenAI is called at /v1/responses with a bearer key, the prompt as input and the system as instructions", o.ok && sent[0].path === "/v1/responses" && /^Bearer test-openai-/.test(sent[0].auth) && !sent[0].key
-  && sent[0].body.input === "say fine" && sent[0].body.instructions === "be brief" && sent[0].body.max_output_tokens === 3000 && !("temperature" in sent[0].body), JSON.stringify(sent[0]));
+  && sent[0].body.input === "say fine" && sent[0].body.instructions === "be brief" && sent[0].body.max_output_tokens === 3000 && !("temperature" in sent[0].body) && !sent[0].version, JSON.stringify(sent[0]));
+ok("OpenAI's call is not stored and reasons at low when the page names no effort", sent[0].body.store === false && sent[0].body.reasoning.effort === "low", JSON.stringify(sent[0].body));
 ok("its answer is every output_text joined, and its spend priced at gpt-6.2-sol's $2 and $10 a million", o.text === "fine too" && o.spend.usd === 3 && o.truncated === false, JSON.stringify(o));
 await post({ prompt: "judge", use: "judge" });
 ok("the judge's OpenAI model and effort come from judge.json's openai block", sent.at(-1).body.model === "gpt-6.2-sol" && sent.at(-1).body.reasoning.effort === "low", JSON.stringify(sent.at(-1).body));
 answer = { ...answer, status: "incomplete", incomplete_details: { reason: "max_output_tokens" } };
 ok("an answer stopped at max_output_tokens is said to be truncated", (await post({ prompt: "x" })).truncated === true);
+answer = { ...answer, status: "incomplete", incomplete_details: { reason: "content_filter" } };
+const filtered = await post({ prompt: "x" });
+ok("an answer stopped by a filter is an error, not empty text", filtered.ok === false && /content_filter/.test(filtered.error), JSON.stringify(filtered));
+status = 429; answer = { error: { type: "insufficient_quota", code: "credit_balance_exhausted", message: "You exceeded your current quota." } };
+ok("out of credit is said in OpenAI's words, not as a rate limit", (await post({ prompt: "x" })).error === "You exceeded your current quota.");
+status = 200;
+server.kill();
+
+// with both keys Anthropic is used; with a malformed Anthropic key the AI is off, never OpenAI instead
+await start(["--key-file", path.join(dir, "key")], { HOME: path.join(dir, "home2") });
+ok("with both keys set, Anthropic is the provider", /ai +Claude/.test(log), log);
+server.kill();
+await start(["--key-file", path.join(dir, "bad")], { HOME: path.join(dir, "home2") });
+ok("a malformed Anthropic key beside a good OpenAI one leaves the AI off", /ai +disabled/.test(log) && !/ai +OpenAI/.test(log), log);
+server.kill();
+await start(["--key-file", path.join(dir, "none")], { HOME: path.join(dir, "home"), OPENAI_API_KEY: "sk-ant-test-" + "z".repeat(40) });
+ok("an Anthropic key given as OpenAI's is ignored, said, and the AI off", /ignoring the OpenAI API key/.test(log) && /ai +disabled/.test(log), log);
 server.kill();
 
 // a key that does not look like one is no key: the page takes its no-AI branch
-fs.writeFileSync(path.join(dir, "bad"), "sk-ant-short");
 await start(["--key-file", path.join(dir, "bad")], { HOME: path.join(dir, "home") });
 ok("a short Anthropic key is ignored, said, and the AI disabled", /ignoring the Claude API key/.test(log) && /ai +disabled/.test(log) && (await post({ prompt: "x" })).error === "no_api_key", log);
 server.kill(); api.close();

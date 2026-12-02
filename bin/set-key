@@ -17,7 +17,8 @@
 #                               a hand-on of your own, kept in your keys.conf, never here
 # and, for a prefix this script cannot test, one line:
 #   test <prefix> <command…>    the rest of the line, run by sh with the key on stdin: exit 0 when the key works
-# The toolkit tests its own two, Figma (figd_) and Anthropic (sk-ant-). A key whose prefix has no test is saved and
+# The toolkit tests its own two, Figma (figd_) and Anthropic (sk-ant-), here; its OpenAI key by a test line in
+# keys.conf.example. A key whose prefix has no test is saved and
 # said to be untested, never reported as working.
 set -eu
 command -v pbpaste >/dev/null 2>&1 || { echo "bin/set-key runs on macOS only: it reads the key from the clipboard with pbpaste" >&2; exit 2; }
@@ -28,7 +29,7 @@ conf="$dir/keys.conf"
 if [ ! -f "$conf" ]; then
   mkdir -p "$dir" && chmod 700 "$dir"
   (umask 077; cp "$here/keys.conf.example" "$conf")
-  echo "no $conf: wrote one from the toolkit's keys.conf.example (figma, audit)"
+  echo "no $conf: wrote one from the toolkit's keys.conf.example (figma, audit, audit-openai)"
 fi
 lines() { grep -v '^[[:space:]]*\(#\|$\)' "$conf"; }
 

@@ -33,8 +33,8 @@ process.on("exit", done);
 // dials in (it scans 9223–9232, the flake this had), and a machine whose ten bridge ports are all held still runs it
 const up = await onFreePort([await freePort()], async (port) => {
   log = "";
-  const s = server = spawn("node", [path.join(HERE, "server.mjs"), "--data", path.join(dir, "audit"), "--port", String(port), "--key-file", path.join(dir, "no-key")],
-  { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, FIGMA_TOKEN: "", FIGMA_TOKEN_FILE: path.join(dir, "no-figma-token"), ANTHROPIC_API_KEY: "", FIGMA_AUDIT_TEST_PORT: "1", TOOLKIT_PROJECTS_ROOT: path.join(dir, "projects") } });
+  const s = server = spawn("node", [path.join(HERE, "server.mjs"), "--data", path.join(dir, "audit"), "--port", String(port), "--key-file", path.join(dir, "no-key"), "--openai-key-file", path.join(dir, "no-key")],
+  { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, FIGMA_TOKEN: "", FIGMA_TOKEN_FILE: path.join(dir, "no-figma-token"), ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "", FIGMA_AUDIT_TEST_PORT: "1", TOOLKIT_PROJECTS_ROOT: path.join(dir, "projects") } });
   s.stdout.on("data", (c) => { log += c; });
   s.stderr.on("data", (c) => { log += c; });
   for (let i = 0; i < 80 && !log.includes("figma audit") && s.exitCode === null; i++) await sleep(100);

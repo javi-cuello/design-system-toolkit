@@ -50,10 +50,13 @@ export const PROVIDERS = {
     model: "gpt-6.2-sol",
     price: { "gpt-6.2-astra": [8, 40], "gpt-6.2-sol": [2, 10], "gpt-6.1-terra": [1, 5], "gpt-6-luna": [0.1, 0.5] },
     headers: (key) => ({ "content-type": "application/json", authorization: "Bearer " + key }),
-    // max_output_tokens counts reasoning too; temperature is left out, as the latest models want
+    // max_output_tokens counts reasoning too, so a call with no effort of its own (Fix this, Ask) reasons at low
+    // rather than the model's default and leaves its budget for the answer. temperature is left out, as the latest
+    // models want. store: false, since a response is otherwise kept on OpenAI's side for 30 days (conversation-state guide).
     body: ({ model, maxTokens, effort, system, prompt }) => ({
       model, max_output_tokens: maxTokens,
-      ...(effort && { reasoning: { effort } }),
+      reasoning: { effort: effort || "low" },
+      store: false,
       instructions: system || undefined,
       input: prompt,
     }),
@@ -61,6 +64,8 @@ export const PROVIDERS = {
       text: (out.output || []).flatMap((o) => o.content || []).filter((c) => c.type === "output_text").map((c) => c.text).join(""),
       truncated: out.status === "incomplete" && (out.incomplete_details || {}).reason === "max_output_tokens",
       stop: out.status === "incomplete" ? (out.incomplete_details || {}).reason || "incomplete" : out.status || "",
+      // failed, cancelled, or cut off by a filter: an answer that is not one, said rather than shown as empty text
+      failed: out.status !== "completed" && !(out.status === "incomplete" && (out.incomplete_details || {}).reason === "max_output_tokens"),
       model: out.model,
       input: (out.usage || {}).input_tokens || 0,
       output: (out.usage || {}).output_tokens || 0,
@@ -68,21 +73,25 @@ export const PROVIDERS = {
   },
 };
 
-// The provider the service runs with, and its key: Anthropic's when set, else OpenAI's, else none. A key that
-// does not look like one is said on stderr and ignored. keyFile overrides Anthropic's file (the service's --key-file).
-export function pickProvider({ env = process.env, home = env.HOME || "", keyFile = "", say = console.error } = {}) {
+// The provider the service runs with, and its key: Anthropic's when set, else OpenAI's, else none. The first key
+// found decides: one that does not look like one is said on stderr and leaves the AI off, never falls through to
+// the next provider, so a typo in the key you set never sends your prompts to another company. keyFiles overrides
+// a provider's file (the service's --key-file and --openai-key-file).
+export function pickProvider({ env = process.env, home = env.HOME || "", keyFiles = {}, say = console.error } = {}) {
   for (const id of ["anthropic", "openai"]) {
     const p = PROVIDERS[id];
-    const key = (env[p.env] || "").trim() || fromFile(id === "anthropic" && keyFile ? keyFile : join(home, p.file));
+    const key = (env[p.env] || "").trim() || fromFile(keyFiles[id] || join(home, p.file));
     if (!key) continue;
     if (p.looksReal(key)) return { id, ...p, key };
-    say(`ignoring the ${p.name} API key: it does not look like one (expected ${p.shape}).`);
+    say(`ignoring the ${p.name} API key: it does not look like one (expected ${p.shape}); the AI is off.`);
+    return null;
   }
   return null;
 }
 
 // What a call cost: output includes thinking or reasoning tokens, which both APIs bill as output.
-export function spendOf(p, r, model) {
-  const price = p.price[r.model] || p.price[model];
-  return { model: r.model || model, input: r.input, output: r.output, usd: price ? (r.input * price[0] + r.output * price[1]) / 1e6 : null };
+// A model missing from the table is priced at the provider's default, as before; one with no price records none.
+export function spendOf(p, r) {
+  const price = p.price[r.model] || p.price[p.model];
+  return { model: r.model || p.model, input: r.input, output: r.output, usd: price ? (r.input * price[0] + r.output * price[1]) / 1e6 : null };
 }

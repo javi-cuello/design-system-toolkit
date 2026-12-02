@@ -156,8 +156,8 @@ async function ask() {
     const code = e && e.code;
     pending.a =
       code === "rate_limited" ? "Rate limited \u2014 give it a minute and ask again."
-      : code === "no_api_key" ? "No API key, so there is nothing to ask. Put one in ~/.figma-dashboard-key and restart the service."
-      : code === "bad_api_key" ? "The API key was rejected. Put a working one in ~/.figma-dashboard-key and restart the service."
+      : code === "no_api_key" ? "No API key, so there is nothing to ask. Run bin/set-key audit (Anthropic) or bin/set-key audit-openai (OpenAI), then restart the service."
+      : code === "bad_api_key" ? "The API key was rejected. Run bin/set-key audit or bin/set-key audit-openai with a working one, then restart the service."
       : "That didn\u2019t go through" + (e && e.message ? " \u2014 " + e.message : "") + ". Try again.";
     renderThread();
     pending = null;           // a failed turn is not written to the store

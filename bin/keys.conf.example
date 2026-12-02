@@ -8,6 +8,7 @@ figma   figd_    link ~/.config/figma/token figma-console
 audit   sk-ant-  link ~/.figma-dashboard-key audit-service
 # The audit service with OpenAI instead, used only when the audit key above is not set (tools/figma-audit/providers.mjs).
 # sk- is the prefix set-key waits for on the clipboard; OpenAI's docs name none, so a key in another form needs it changed.
+# The test reads /v1/models, so a restricted key needs Models read (OpenAI answers 401 without it, as for a bad key).
 # A keys.conf made before these lines lacks them:
 # add both there, then bin/set-key audit-openai.
 audit-openai sk- link ~/.figma-dashboard-openai-key audit-service

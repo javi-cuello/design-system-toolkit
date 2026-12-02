@@ -28,7 +28,7 @@ fs.writeFileSync(path.join(home, "design-system-context.md"), "# Project A\n\n" 
 const recordFile = path.join(audit, KEY + ".json");
 const old = { where: "Card", check: "Card: a layer is named Frame 12", key: "card|naming|frame-12", rule: "naming", owner: "figma-components-audit", bucket: "b2", sev: "warn", fix: ["Card: a layer is named Frame 12"], rec: ["Name it for what it holds."], done: false, firstSeen: "2026-10-01" };
 fs.writeFileSync(recordFile, JSON.stringify({ rows: { "r-old": old }, libraries: {}, runs: {} }, null, 2));
-const env = { ...process.env, ANTHROPIC_API_KEY: "", FIGMA_AUDIT_TEST_PORT: "1", TOOLKIT_PROJECTS_ROOT: ROOT };
+const env = { ...process.env, ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "", FIGMA_AUDIT_TEST_PORT: "1", TOOLKIT_PROJECTS_ROOT: ROOT };
 
 // the service is given an empty project list, so it builds no docs site for the scratch project (where Astro is
 // installed, as in CI, it would); it files rows by its audit folder, which is the one bin/audit finds it by
@@ -39,7 +39,7 @@ process.on("exit", () => { if (server) server.kill(); fs.rmSync(dir, { recursive
 // dials in (it scans 9223–9232, the flake this had), and a machine whose ten bridge ports are all held still runs it
 const up = await onFreePort([await freePort()], async (port) => {
   log = "";
-  const s = server = spawn("node", [path.join(HERE, "server.mjs"), "--data", audit, "--port", String(port), "--key-file", path.join(dir, "no-key")], { stdio: ["ignore", "pipe", "pipe"], env: { ...env, TOOLKIT_PROJECTS_ROOT: path.join(dir, "none") } });
+  const s = server = spawn("node", [path.join(HERE, "server.mjs"), "--data", audit, "--port", String(port), "--key-file", path.join(dir, "no-key"), "--openai-key-file", path.join(dir, "no-key")], { stdio: ["ignore", "pipe", "pipe"], env: { ...env, TOOLKIT_PROJECTS_ROOT: path.join(dir, "none") } });
   s.stdout.on("data", (c) => { log += c; });
   s.stderr.on("data", (c) => { log += c; });
   for (let i = 0; i < 80 && !log.includes("figma audit") && s.exitCode === null; i++) await sleep(100);

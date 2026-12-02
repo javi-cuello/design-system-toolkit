@@ -23,7 +23,8 @@
 //
 // Also: --transient, a service a run starts and stops (eval.mjs --projects … --draw): the bridge only (TRANSIENT
 // below); --context <doc> (default: beside the audit folder), --key-file <path>
-// (default ~/.figma-dashboard-key; ANTHROPIC_API_KEY wins), and --scanner,
+// (default ~/.figma-dashboard-key; ANTHROPIC_API_KEY wins), --openai-key-file <path> (default
+// ~/.figma-dashboard-openai-key; OPENAI_API_KEY wins; read only with no Anthropic key), and --scanner,
 // --foundations, --validator, --links, --pairing for a skill installed outside
 // this repo (README, Reference).
 //
@@ -253,7 +254,7 @@ const recordFor = (lib) => {
 // with an API error the reader can do nothing about. So each provider shape-checks
 // its key, and the page takes its honest scanner-only branch instead.
 // The provider is Anthropic when its key is set, else OpenAI (providers.mjs, toolkit-standard §D 26).
-const PROVIDER = pickProvider({ keyFile: arg("--key-file", "") });
+const PROVIDER = pickProvider({ keyFiles: { anthropic: arg("--key-file", ""), openai: arg("--openai-key-file", "") } });
 const AI_KEY = PROVIDER ? PROVIDER.key : "";
 // Fix this and Ask. The audit's judgement takes its model and effort from the
 // skill (scanner/judge.json), read per call so an edit there needs no restart.
@@ -1318,21 +1319,26 @@ const server = createServer(held(async (req, res) => {
         body: JSON.stringify(PROVIDER.body({ model, maxTokens: Math.max(1, Math.floor(Math.min(Number(max_tokens) || 2000, MAX_TOKENS))),
           effort: judge && judge.effort, system, prompt })),
       });
-      const out = await r.json();
+      // a proxy's HTML error page is not JSON: say its status rather than throw
+      const out = await r.json().catch(() => ({}));
       const got = r.ok ? PROVIDER.read(out) : null;
       console.log(`${PROVIDER.id} ← ${r.ok ? "answered" : "http " + r.status} in ${Math.round((Date.now() - c0) / 1000)}s${got && got.stop ? ` (${got.stop})` : ""}`);
       // A rejected key is the one failure the reader can act on, so it gets a
       // stable code rather than whatever prose the API happened to return.
       if (!r.ok) {
+        // OpenAI also answers 429 when the account is out of credit (error.type insufficient_quota): its own message
+        // says so, where "rate limited" would send the reader to wait for nothing
+        const quota = out.error && out.error.type === "insufficient_quota";
         const code = (r.status === 401 || r.status === 403) ? "bad_api_key"
-                   : r.status === 429 ? "rate_limited" : null;
+                   : r.status === 429 && !quota ? "rate_limited" : null;
         return json(res, 200, { ok: false,
           error: code || ((out.error && out.error.message) || ("http " + r.status)) });
       }
       // The stop reason is the only reliable way to know the answer was cut off.
       // Inferring it from a failed parse cannot distinguish "ran out of budget"
       // from "answered in prose", and those need different responses.
-      return json(res, 200, { ok: true, text: got.text, truncated: got.truncated, spend: spendOf(PROVIDER, got, model) });
+      if (got.failed) return json(res, 200, { ok: false, error: "the model did not answer (" + got.stop + ")" });
+      return json(res, 200, { ok: true, text: got.text, truncated: got.truncated, spend: spendOf(PROVIDER, got) });
     }
 
     if (req.method === "GET" || req.method === "HEAD") {

@@ -6,7 +6,7 @@ The detail behind [README.md](README.md), moved here word for word. The README i
 
 `install.sh` at the repo root installs it as part of the toolkit's one login item (macOS launchd agent `com.toolkit`, [tools/service](../service/README.md)), together with the snapshot router. It serves every project whose context document states a `port`. By hand, from the repo root: the `server.mjs` commands in the [README](README.md).
 
-**Needs:** Node 22.23.4+ (Astro's floor for the docs site it builds), the docs engine's packages (`(cd tools/docs-site && pnpm install --frozen-lockfile)` once; pnpm 12 first if it is not installed, as `docs/setup.md` says), Figma's desktop app with the [Desktop Bridge plugin](https://github.com/southleft/figma-console-mcp) for audits, and, for the chat and the audit's judgement pass, an Anthropic key in `~/.figma-dashboard-key` (see [Running it](#running-it) below).
+**Needs:** Node 22.23.4+ (Astro's floor for the docs site it builds), the docs engine's packages (`(cd tools/docs-site && pnpm install --frozen-lockfile)` once; pnpm 12 first if it is not installed, as `docs/setup.md` says), Figma's desktop app with the [Desktop Bridge plugin](https://github.com/southleft/figma-console-mcp) for audits, and, for the chat and the audit's judgement pass, an Anthropic key in `~/.figma-dashboard-key` (or an OpenAI key in `~/.figma-dashboard-openai-key`) (see [Running it](#running-it) below).
 
 ## Adding a project: the port
 
@@ -174,7 +174,7 @@ in the home directory does not.
     bin/set-key audit          # macOS; then copy the key: tested, written 600, linked from ~/.figma-dashboard-key, the service restarted
     bin/set-key audit-openai   # the same for an OpenAI key, linked from ~/.figma-dashboard-openai-key
 
-On another system, write the key to `~/.figma-dashboard-key` yourself and `chmod 600` it. A `~/.figma-dashboard-key` you wrote by hand before is left alone by set-key, which says so: move it aside and run `bin/set-key audit --again`.
+On another system, write the key to `~/.figma-dashboard-key` (or an OpenAI one to `~/.figma-dashboard-openai-key`) yourself and `chmod 600` it. A keys.conf made before the OpenAI key existed lacks its two lines: copy them from `bin/keys.conf.example` first. A `~/.figma-dashboard-key` you wrote by hand before is left alone by set-key, which says so: move it aside and run `bin/set-key audit --again`.
 
 An Anthropic key must be scoped to a workspace (Default will do): an unscoped one is
 refused by the API for want of an `anthropic-workspace-id` header, which this
@@ -185,7 +185,7 @@ rather than offering something that cannot answer. The key stays in the service
 and is never sent to the page.
 
 A key that is not shaped like one (Anthropic's: `sk-ant-` plus a long token; OpenAI's: a long token that is not Anthropic's) is **ignored with
-a line on startup**, exactly as though none were set. A placeholder is worse than
+a line on startup**, exactly as though none were set, and the AI stays off: an Anthropic key that is set but malformed never falls through to OpenAI. A placeholder is worse than
 an absent key: `/status` would report the AI as available, the page would offer
 the judgement pass, and the run would fail at the end with an API error the reader
 can do nothing about.
@@ -270,7 +270,7 @@ Several skills write to one project's record, so they write rows the same way. T
 | `POST /patch` | one entry — how a tick or note is saved without racing the rest; a nested `null` is stored (readers take it as none), a top-level key set to `null` is refused (`rows` would lose every row), and so is an unknown `lib` |
 | `POST /exec` | `{ code, fileKey, timeout }` straight to the Figma plugin; the value comes back at `result.result`. A caller outside the page sends `origin: http://127.0.0.1:<port>`, or the answer is `cross_origin`. A script read from disk this way ran 280 s, where the bridge's own call stops at 300 s |
 | `POST /claude` | proxied to the provider's API (Anthropic, else OpenAI); the route keeps its old name |
-| `GET /status` | is the plugin attached, and to which file |
+| `GET /status` | is the plugin attached, and to which file; `claude` says whether a model is set up, `ai` names its provider |
 | `GET /scripts` | the **skills'** scripts: the components scanner, sweep, judgement and fix instructions and measures from `figma-components-audit/scanner/`, the file-level scanner from `figma-foundations-audit`, the live reader from `component-validator`, the link check from `figma-variable-audit`, the pairing instruction from `design-code-parity`, the snapshot plugin's code for headless use, and `stages`, the audit's one list of stages (`figma-project-audit/scripts/stages.json`), which the page runs in order |
 | `GET /context` | the project's settings (house defaults merged beneath) and its §6 rulings, read from the context document |
 | `POST /ruling` | `{text, where, dryRun?}` appended as a row to the context document's §6 rulings table, answering the `date` cell it wrote (never one a row of the audit still holds as its `ruledOn`); refuses a ruling already there; `dryRun` answers without writing. With `remove: true`, takes back a ruling the dashboard recorded (`{removed}`, or `{absent}` when it is not there); given the `where` the record call took, only the row whose Why names that component goes, and when none is under it, the page's `ruledOn` (the `date` cell the record call answered; `ruledAt`'s day from an older row) tells a renamed component from another: that row goes, and no other; one under another component stays (`{absent, elsewhere}`), as that component's finding still stands on it; several that day are refused, to be struck in the document; with no `where`, every row the dashboard wrote with that text goes; a struck row never; one written by hand is refused (`{byHand}`), to be struck in the document. Every read and write of the document goes through one queue, so two rulings at once both land |
