@@ -76,7 +76,7 @@ This is the reading of the table, not a statement from any system. Ask in order 
 
 1. **Does it title a container (dialog, card, banner, section)?** Heading.
 2. **Does it run over more than one line, or explain?** Body.
-3. **Is it secondary to a control (helper, error, tooltip, badge, meta)?** The smallest label step.
+3. **Is it secondary to a control (helper, error, tooltip, badge, meta)?** The small step. Whether that step is a label or a body style is split: Carbon sets errors on `label-01`, while Material 3's supporting text is `BodySmall` (`FilledTextFieldTokens.kt`) and Primer's field caption and validation are `body-small`. GOV.UK, USWDS and Polaris keep hint and error at body size; GOV.UK's error is 19px bold (`error-message/_mixin.scss`). No system gives a reason for the smaller size.
 4. **Is it what the person typed (input value, placeholder)?** Body, at the control size and regular weight. Every column of the table sets it from the body family or the control step, never from a label style; the knowledge page counts 14 systems doing so ([text input](../../knowledge/ui/components/text-input.md)).
 5. **Otherwise: does it name something the person acts on or fills (button, tab, menu item, option, field label)?** Label, at the control size.
 
@@ -105,7 +105,7 @@ Two cases the table does not settle:
 | Button, tab, menu item, option | Label, control size, heavier weight where the system does | acts |
 | Input value, placeholder | Body, control size, regular weight | typed by the person |
 | Field label | Label, control size or one step down | names what is filled |
-| Helper, error, tooltip, badge | Smallest label step | secondary to a control |
+| Helper, error, tooltip, badge | The small step (label in Carbon, body in Material 3 and Primer) | secondary to a control |
 | Menu item description | Body at the small step | explains the row |
 
 ---
