@@ -265,19 +265,23 @@ function wire() {
 }
 // Claude's results as a file or pasted text: the JSON, with or without its code fence
 function take(text) {
-  const err = document.getElementById("resultsError");
+  const before = data;
   try {
     const d = JSON.parse(String(text).replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
     if (!d || !Array.isArray(d.rows)) throw new Error("no rows");
     use(d);
-  } catch (e) { if (err) err.textContent = "That is not the results file Claude gave you. Ask Claude for it again."; }
+  } catch (e) { if (data !== before) use(before); refuse("That is not the results file Claude gave you. Ask Claude for it again."); }
 }
+// before any rows, under the loader; after, in the line the page's copy messages use
+function refuse(text) { const err = document.getElementById("resultsError"); if (err) err.textContent = text; else say(text); }
+const read = (f) => f.text().then(take, () => refuse("That file could not be read. Choose it again."));
 const picker = document.getElementById("resultsFile");
 if (!data && picker) {
-  picker.onchange = (e) => { const f = e.target.files && e.target.files[0]; if (f) f.text().then(take); };
+  picker.onchange = (e) => { const f = e.target.files && e.target.files[0]; if (f) read(f); };
   document.getElementById("resultsShow").onclick = () => take(document.getElementById("resultsText").value);
-  if (document.addEventListener) document.addEventListener("dragover", (e) => { if (!data) e.preventDefault(); });
-  if (document.addEventListener) document.addEventListener("drop", (e) => { const f = !data && e.dataTransfer && e.dataTransfer.files[0]; if (f) { e.preventDefault(); f.text().then(take); } });
+  // a later drop loads that file in place of the one shown, never the browser's own opening of it
+  if (document.addEventListener) document.addEventListener("dragover", (e) => e.preventDefault());
+  if (document.addEventListener) document.addEventListener("drop", (e) => { e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) read(f); });
 }
 use(data);
 wire();

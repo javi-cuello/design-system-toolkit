@@ -116,6 +116,8 @@ ok('an empty page renders nothing', page(null) === '');
   ok('pasted results render as the filled page does', app.innerHTML === mount(data).app.innerHTML && app.innerHTML.includes('rid-1-1'));
   pasted.value = 'not json'; show.onclick();
   ok('text that is not the results says so', /not the results file/.test(err.textContent));
+  err.textContent = ''; pasted.value = JSON.stringify(Object.assign({}, data, { rows: [null] })); show.onclick();
+  ok('results the page cannot draw are refused, the page shown before kept', /not the results file/.test(err.textContent) && app.innerHTML.includes('rid-1-1'));
 }
 ok('the dashboard\'s colour tokens are filled in, the slot gone', /:root\{--[\w-]+:light-dark\(/.test(LITE.template) && !LITE.template.includes('--dash-tokens'));
 ok('the dashboard\'s bucket titles head the three buckets', ['Fix on approval', 'Quick manual fixes', 'Decide'].every((t) => html.includes('>' + t + '</h2>')) && !html.includes('b4H'));
