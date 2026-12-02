@@ -30,6 +30,7 @@ import { realPath, expandHome } from '../shared/real-path.mjs';
 import { fileURLToPath } from 'node:url';
 import { rulesOf, citations } from '../toolkit-check/rules.mjs';
 import { holder, describe, sessionName } from '../shared/lock.mjs';
+import { claimNote } from './reports.mjs';
 // the toolkit as a message names it: this checkout, ~ for the home folder
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHOWN = HERE.startsWith(os.homedir() + path.sep) ? '~' + HERE.slice(os.homedir().length) : HERE;
@@ -1075,7 +1076,7 @@ const SLACK = 2000;
 /* Stop: a turn that edited, whose edits since the last review are full-size,
    ends only after a review; work a review closed ends with the toolkit
    question answered and what stays open named. */
-export function stopGate(session, transcript, repos, lastMessage, cwd = process.cwd()) {
+export function stopGate(session, transcript, repos, lastMessage, cwd = process.cwd(), stopHookActive = false) {
   if (off()) return null;
   const st = advance(session, transcript, repos);
   inherit(st, session, repos, cwd);
@@ -1120,5 +1121,6 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
   // after any close, so closed work is not handed on as unreviewed
   carry(session, st);
   save(session, st);
-  return null;
+  // a report this session claimed and neither settled nor released (reports.mjs, §D 8): once a turn
+  return stopHookActive ? null : claimNote(session, HERE);
 }

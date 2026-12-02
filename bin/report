@@ -1,0 +1,6 @@
+#!/bin/sh
+# A project reports a toolkit gap here, and the toolkit's sessions take it up
+# (toolkit-standard §D 8): open, claim, release, triage, confirm, close, list.
+# The usage is in the header of tools/claude-hooks/reports.mjs.
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+exec node "$REPO/tools/claude-hooks/reports.mjs" "$@"

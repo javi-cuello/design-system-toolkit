@@ -15,9 +15,11 @@
  *
  *   Toolkit: standards/code-standard.md rule 64
  *   Toolkit: none — the copy of one job posting
+ *   Toolkit: report 3f9a01c2
  *
  * A path is a file in the toolkit (a standard, a skill, a tool), checked to
- * exist; `none` carries the
+ * exist; `report <id>` names a gap filed with bin/report, checked to be in
+ * the store; `none` carries the
  * reason the change teaches nothing another project could use. A commit that
  * touches only the paths a project marks exempt (its content) says nothing.
  * Written 2026-10-03: the closing question asked this once a day and answered
@@ -36,6 +38,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { uiFile } from '../shared/knowledge.mjs';
+import { known } from '../claude-hooks/reports.mjs';
 
 const git = (repo, args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
@@ -51,6 +54,9 @@ export function where(text, toolkit) {
   if (!t) return 'empty: name the toolkit file the lesson went to, or "none — <why nothing here helps another project>"';
   const none = thinNone(t);
   if (none !== undefined) return none;
+  // a gap filed with bin/report: the toolkit fixes it, so the lesson's home is that report (§D 8)
+  const rep = t.match(/^report\s+(\S+)/i);
+  if (rep) return known(rep[1]) ? null : `"${t}": no report ${rep[1]} in the store (bin/report list)`;
   const file = t.split(/\s+/)[0].replace(/[#:,;].*$/, '');
   const at = path.resolve(toolkit, file), rel = path.relative(toolkit, at);
   // a file, inside the toolkit, and not git's own: `.`, `..`, `tools` and `.git/HEAD` all exist and name nothing

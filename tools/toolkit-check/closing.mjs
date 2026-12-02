@@ -19,6 +19,7 @@
  *     fonts, scripts — so the pages they draw are looked at before they ship
  *   - the parity run's time against its accepted time (§D 0's third question)
  *   - the rulings and deviating comments new since the last accepted run (§D 8)
+ *   - the report loop's counts (bin/report): open, oldest, settled and unconfirmed
  *   - cases changed since the upstream that were traced, not executed
  *   - the judgement rules (*Reviewed:*) of every standard the change touches,
  *     by handle: a rule no script checks is read here, or nowhere
@@ -33,6 +34,7 @@ import { rulesOf } from './rules.mjs';
 import { areas } from '../claude-hooks/standards-read.mjs';
 import { sweep, reapChromes, chromeItems } from './leftovers.mjs';
 import { sessions, sessionDir } from '../memory-check/sessions.mjs';
+import { events as reportEvents, fold as foldReports, settling, counts as reportCounts, countsLine } from '../claude-hooks/reports.mjs';
 
 /* Headless Chromes: the reap is said, on stderr in brief mode (the Stop hook reads stdout as open items, and a reap
    is done, not open); one a living parent has held over a day is an item. */
@@ -345,6 +347,8 @@ if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); 
     for (const l of so.items) flag(l);
     if (so.unread) say(`  (sessions not read: ${so.unread})`);
     if (name === 'toolkit') for (const l of cadence(repo)) flag(l);
+    // the report loop's own measure (§D 8): counted, never a gate
+    if (name === 'toolkit') { try { const c = settling(repo); say(`  ${countsLine(reportCounts(foldReports(reportEvents(), c), c))}`); } catch (e) { say(`  (reports not read: ${e.message})`); } }
     // headless Chromes the toolkit left go here too; one a live run has held over 24 hours is said, never silent
     if (name === 'toolkit') {
       const c = chromeOutput({ brief: BRIEF });

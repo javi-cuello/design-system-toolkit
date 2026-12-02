@@ -219,7 +219,7 @@ if (mode === 'stop') {
   let reason;
   try {
     const { stopGate } = await import('./gates.mjs');
-    reason = stopGate(payload.session_id, payload.transcript_path, ecosystemDirs(), payload.last_assistant_message, payload.cwd || process.cwd());
+    reason = stopGate(payload.session_id, payload.transcript_path, ecosystemDirs(), payload.last_assistant_message, payload.cwd || process.cwd(), !!payload.stop_hook_active);
   } catch (e) {
     // said once a turn, only where the gates act, and never where they are switched off
     const off = process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY;
@@ -265,8 +265,15 @@ if (mode === 'start') {
     hookGap = g.reviewHookGap([path.join(os.homedir(), '.claude', 'settings.json'), path.join(root, '.claude', 'settings.json'), path.join(root, '.claude', 'settings.local.json')]);
   } catch (e) { plans = []; console.log(`The gates did not load (${e.message}): plans left open are not listed.`); }
   plans = plans.map((p) => `  - "${p.title}", last changed ${p.at.toISOString().slice(0, 16).replace('T', ' ')}: ${p.path}${p.live ? ' (its session acted within the hour and may still hold it: ask before moving it)' : ''}`);
+  // reports from projects (reports.mjs, §D 8): in the toolkit, the open ones, this session's first; in a project, what waits on it
+  let reports = [];
+  try {
+    const { startLines } = await import('./reports.mjs');
+    const { sessionName } = await import('../shared/lock.mjs');
+    reports = startLines(payload.cwd || process.cwd(), TOOLKIT, { session: payload.session_id, nameOf: sessionName });
+  } catch (e) { reports = [`The reports did not load (${e.message}): bin/report list shows them.`]; }
   const planNote = plans.length ? `\nPlans still open (no "Status: done"): read each; take one up by moving it to this session's plan (mv <it> ${planPath(payload.session_id)}) and carrying on, revise it, or mark it "Status: done". One untouched for two weeks is not listed.\n${plans.join('\n')}` : '';
-  console.log(`The toolkit's loop (toolkit-standard §D 13) is not optional. Before the work: read the standard that governs it and run the repo's check. Every project commit carries a "Toolkit:" trailer naming where its lesson went, or "none — <why>"; one that touches interface files also a "Knowledge:" trailer naming the knowledge pages it followed, or "none — <why>".${open ? `\nInherited, open now:\n${items}` : '\nNothing the closing pass can see is open.'}${planNote}${hookGap ? `\n${hookGap}` : ''}`);
+  console.log(`The toolkit's loop (toolkit-standard §D 13) is not optional. Before the work: read the standard that governs it and run the repo's check. Every project commit carries a "Toolkit:" trailer naming where its lesson went, or "none — <why>"; one that touches interface files also a "Knowledge:" trailer naming the knowledge pages it followed, or "none — <why>".${open ? `\nInherited, open now:\n${items}` : '\nNothing the closing pass can see is open.'}${planNote}${reports.length ? `\n${reports.join('\n')}` : ''}${hookGap ? `\n${hookGap}` : ''}`);
   process.exit(0);
 }
 

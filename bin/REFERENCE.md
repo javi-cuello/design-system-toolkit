@@ -54,6 +54,10 @@ The end-of-work pass: what is uncommitted or unpushed across the toolkit and eve
 - `--queue` prints, as JSON, what was left for later since the last periodic review.
 - `--judgement <standard>… [--prompt <file>]` prints those standards' judgement rules, by handle and title. With `--prompt`, only those whose *Reviewed:* names that file.
 
+### bin/report
+
+A thin wrapper over `tools/claude-hooks/reports.mjs`, whose header gives every subcommand. A project session files what it found wrong in a toolkit tool with `open`, naming the tool, the place, the command that shows it, and what it should give against what it gives; the toolkit session it is routed to claims it, fixes it with a test, and lands it with a `Report: <id>` trailer; the project reruns the repro and runs `confirm`. A `ruling` triage sends it back to the project as a decision of its own.
+
 ### bin/review
 
 The periodic independent review ([toolkit-standard](../standards/toolkit-standard.md) §D 11), run without the maintainer.

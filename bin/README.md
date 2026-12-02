@@ -21,6 +21,7 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 | `bin/check-lib.sh` | Sourced by `bin/check`, not run: its step helpers and the closing summary. |
 | `bin/get [--list] <folder>` | Takes one tool from the toolkit, for someone who wants only it, with every toolkit folder it uses. |
 | `bin/closing` | The end-of-work pass: what is left uncommitted or unpushed, and the questions no script can answer. |
+| `bin/report open …` | Files a gap a project found in a toolkit tool, for the toolkit to fix. `bin/report list` shows the open ones. |
 | `bin/review` | The periodic independent review, run without the maintainer. |
 | `bin/audit <project> [fileKey]` | Runs two stages of a project's Figma audit from a Claude session, with no API key. |
 | `bin/deploy <project> --public` or `--password` | Publishes a project's built docs site to Cloudflare ([tools/docs-site](../tools/docs-site/README.md)). |

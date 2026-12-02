@@ -55,6 +55,7 @@ They act only inside the toolkit or a project repo (one with a `figma-design-sys
 | `gates.mjs` | The plan, review, push and feedback gates: the work's size and the last review, read from the transcript where the last call stopped, from disk for a script's writes, and from the carry file for an earlier session's. |
 | `validate-turn.mjs` | The Stop check above: the turn's uncommitted code in a project with `check.validate`, through the system's checker. |
 | `state-dir.mjs` | Where plans, the gates' state, the carry and the handed-over open items live: `~/.claude/toolkit-state/`, or `TOOLKIT_STATE_DIR`. Its own module so the prompt and stop hooks still run when `gates.mjs` will not load; the start then says the gates did not load. |
+| `reports.mjs` | `bin/report`: the append-only store of reports projects file (`reports.jsonl` in the state folder), folded into each report's state on every read; settled by a `Report: <id>` trailer on a commit on origin/main that touches a test. The start lists them, `bin/closing` counts them, the Stop hook refuses once a turn while this session holds a claim it has not settled or released, and `loop.mjs` takes `Toolkit: report <id>`. |
 | `impact.mjs` | Who reads the files a change touches, across the toolkit and every project: the plan's Impact section. `node tools/claude-hooks/impact.mjs <file>...` |
 
 ## The end-to-end test

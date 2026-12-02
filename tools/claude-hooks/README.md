@@ -39,6 +39,23 @@ At every stop the hooks check three more things. First, a memory file the sessio
 
 Second, files the session wrote but did not commit block the turn once. See [The session's own edits](REFERENCE.md#the-sessions-own-edits-committed-before-a-turn-ends). Third, in a project with a built docs site, the turn's code also goes through the system's checker. See [The system's checker](REFERENCE.md#the-systems-checker-at-the-end-of-a-turn).
 
+## Reports from projects
+
+A project session that finds a gap in a toolkit tool reports it. It never works around the gap in its own code (toolkit-standard §D 8).
+
+```sh
+bin/report open --tool parity --where tools/parity/diff.mjs:40 --repro "<command>" --expected "…" --actual "…"
+```
+
+| Step | Who | Command |
+|---|---|---|
+| Report the gap | the project | `bin/report open …` |
+| Take it up | the toolkit session it is routed to | `bin/report claim <id>` |
+| Fix it with a test | that session | a `Report: <id>` trailer, landed |
+| Rerun the repro | the project | `bin/report confirm <id>` |
+
+A second project reporting the same gap is added as a reporter. The session start lists what waits on each side, and `bin/closing` counts it. The header of [`reports.mjs`](reports.mjs) has the rest.
+
 ## Switches
 
 | Variable | Turns off |
@@ -63,6 +80,7 @@ Second, files the session wrote but did not commit block the turn once. See [The
 | `validate-turn.mjs` | the system's checker at a stop |
 | `state-dir.mjs` | where plans and gate state live |
 | `impact.mjs` | who reads the files a change touches |
+| `reports.mjs` | the reports projects file for the toolkit to fix (`bin/report`) |
 | `clear-prune.mjs` | moves the session a `/clear` left, and a same-named stub with no messages, to the Trash |
 
 Each file's full job is under [What each file does](REFERENCE.md#what-each-file-does). A plan's Impact section comes from this command:
@@ -86,6 +104,7 @@ node tools/claude-hooks/test-stop-items.mjs
 node tools/claude-hooks/test-validate-turn.mjs
 node tools/claude-hooks/test-gates.mjs
 node tools/claude-hooks/test-knowledge-read.mjs
+node tools/claude-hooks/test-reports.mjs
 ```
 
 `test-hooks.mjs` runs the whole loop end to end. See [The end-to-end test](REFERENCE.md#the-end-to-end-test).

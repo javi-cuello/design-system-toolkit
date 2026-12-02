@@ -562,6 +562,7 @@ skills/type-scale/tests/test-generate.mjs                        -
 tools/claude-hooks/test-gates.mjs                                -
 tools/claude-hooks/test-hooks.mjs                                -
 tools/claude-hooks/test-knowledge-read.mjs                       -
+tools/claude-hooks/test-reports.mjs                              -
 tools/claude-hooks/test-standards-read.mjs                       -
 tools/claude-hooks/test-stop-items.mjs                           -
 tools/claude-hooks/test-validate-turn.mjs                        -
