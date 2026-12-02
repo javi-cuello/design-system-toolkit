@@ -1091,7 +1091,7 @@ Researched November 2026.
 - **Figma's inside stroke.** An earlier version called "excluded from layout" Figma's default; since July 2026 new frames include inside strokes in layout ([Figma help](https://help.figma.com/hc/en-us/articles/42031586813719-Use-auto-layout-with-CSS-Flexbox-in-mind)).
 - **Fluent's documented values differ from its tokens** (24% and 20% on the elevation page, 14% and 12% in the tokens); the tokens were followed.
 - **Unresolved:** Ant Design's `colorShadow` base value; which Polaris popover uses `shadow-300` or `-400`; Fluent's Windows stroke values (the figure is illustrative); half-pixel ring rendering on 1× (unchecked in browsers).
-- **Figma effect variables.** A 2023 report of binding `color` resetting `spread` to 0 was not confirmed fixed.
+- **Figma effect variables.** Binding `color` still resets the stored `spread` to 0 (tested December 2026), though a bound spread still draws.
 - **The DTCG module** had a newer draft dated 8 September 2026; re-read section 9.6 before writing a converter.
 - **Figures** approximate `box-shadow` with SVG filters; spread on rounded corners is squarer than in a browser.
 - **Apple** publishes no shadow values; see [materials and translucency](materials-and-translucency.md).
