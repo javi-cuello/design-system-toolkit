@@ -59,6 +59,8 @@ if (args[0] === '--file') {
     console.log('dry run: nothing written; add --write to file it');
     process.exit(0);
   }
+  // filing writes the project's audit record (through its service): refused from a toolkit branch (shared/trial.cjs)
+  createRequire(import.meta.url)('../shared/trial.cjs').refuseProjectWrite(contract.layout(null, project));
   // Every stage is dry-run again first, so a stage the writer refuses stops the filing before anything lands.
   for (const p of stages) await call(port, '/rows', Object.assign({}, p, { dryRun: true }));
   let found = 0, cleared = 0;

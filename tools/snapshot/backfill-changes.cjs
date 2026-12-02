@@ -36,6 +36,8 @@ const TOOLKIT = path.join(__dirname, '..', '..');
 // `--projects` is how a test drives this over a scratch folder, and how a
 // router serving another folder is backfilled.
 const where = contract.layout(arg('--projects') || null, label);
+// --write keeps the replayed log in the project: refused from a toolkit branch (shared/trial.cjs); without it, it only prints
+if (args.includes('--write') && where && !where.error) require('../shared/trial.cjs').refuseProjectWrite(where);
 if (!where || where.error) { console.error(`no such project: ${label}`); process.exit(2); }
 // A file has two ids (snapshot-standard 2) and the index has recorded it
 // under either, depending on how the plugin was run; both fold to the routing

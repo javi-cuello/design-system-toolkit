@@ -101,6 +101,9 @@ if (fullRun || GATES) {
   failed += await TIME.timed('gates', async () => gates.printGates(gates.staticGates(project), (l) => say(`  ${l}`)));
 }
 if (GATES) { say(`\n${failed ? 'RED' : 'green'}`); process.exit(failed ? 1 : 0); }
+// a measuring run writes the project's report, baseline and pictures: refused from a toolkit branch (shared/trial.cjs);
+// --gates only reads
+createRequire(import.meta.url)('../shared/trial.cjs').refuseProjectWrite({ repo: project.repo, paths: project.paths });
 if (!targets.length) { say('nothing to measure: the project maps no component and no screen'); process.exit(1); }
 
 /* ── the facts, per variant ────────────────────────────────────────────── */

@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { parityMode } from './project.mjs';
 import { contracts } from '../component-contract/official.mjs';
 
@@ -56,6 +57,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const why = w < 0 ? null : argv.splice(w, 2)[1];
   const [folder, designProp, codeProp] = argv;
   if (!label || !codeProp || why === null) { console.error('usage: same-as.mjs --project <label> <component folder> <design prop> <code prop> --why <reason>'); process.exit(2); }
+  // it writes the project's parity mappings: refused from a toolkit branch (shared/trial.cjs)
+  createRequire(import.meta.url)('../shared/trial.cjs').refuseLabelWrite(label);
   const r = sameAs(label, folder, designProp, codeProp, why);
   if (r.refused) { console.error(`same-as: ${r.refused}`); process.exit(1); }
   console.log(r.said);

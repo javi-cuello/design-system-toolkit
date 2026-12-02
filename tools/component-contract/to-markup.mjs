@@ -1842,6 +1842,8 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const only = args.filter((a) => !a.startsWith('--'));
   // (a draft, read by no loader, under the settings of the folder the store would give it)
   const jobs = draft ? [((f) => [f, require('../snapshot/projects.cjs').recordSettings(draft, settingsOf(f))])(require('../snapshot/store.cjs').folderOf(draft.component, platform))] : stored.filter((f) => !only.length || only.includes(f)).map((f) => [f, folderOf[f]]);
+  // every run writes the project's markup and stories: refused from a toolkit branch (shared/trial.cjs)
+  require('../shared/trial.cjs').refuseProjectWrite(where);
   let wrote = 0, kept = 0;
   const write = (file, body) => {
     // the project's own file (one never generated, or one whose banner was taken out) is never written over

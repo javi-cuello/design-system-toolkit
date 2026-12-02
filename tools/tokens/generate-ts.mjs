@@ -23,6 +23,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { createRequire } from 'module';
 import { discover, camel, keyIn, moduleName } from './discover.mjs';
 
 const [, , TOKENS_DIR, OUT_ARG] = process.argv;
@@ -37,6 +38,8 @@ const DIR = path.resolve(TOKENS_DIR);
 // dist/ (gitignored, published). Style Dictionary prescribes nothing here and
 // DTCG says nothing about directories at all — this is convention, not a rule.
 const OUT = path.resolve(OUT_ARG ?? path.join(DIR, 'dist', 'ts'));
+// into a project's tree only from a toolkit checkout on its upstream (shared/trial.cjs)
+createRequire(import.meta.url)('../shared/trial.cjs').refuseProjectWrite(OUT);
 const load = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
 
 /* ---- discovery ---- */

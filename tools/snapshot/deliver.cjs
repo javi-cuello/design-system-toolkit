@@ -88,6 +88,19 @@ async function newestOf(project, config, { version }, say, key) {
  * what to do. "See the router's output" sent them to a terminal they were not
  * looking at, for a cause this already knew.
  */
+/* Why a delivery to `project` may not write, or null (shared/trial.cjs): where it writes, its repo and its store's
+   paths, never its context document, which a delivery does not write (mcp.mjs --repo moves the store elsewhere). `P`,
+   where the caller has the store's paths; mcp.mjs asks before it reads Figma. */
+function refusalOf(project, P) {
+  if (!P) {
+    const { contract, store } = load();
+    const config = configOf(project, contract);
+    if (config.error) return null;
+    P = pathsOf(project, store, config);
+  }
+  return require('../shared/trial.cjs').projectWriteRefusal({ repo: project.repo, paths: P });
+}
+
 async function deliver(project, kind, payload, { say, under } = {}) {
   const mods = load();
   const { contract, store } = mods;
@@ -97,6 +110,10 @@ async function deliver(project, kind, payload, { say, under } = {}) {
   // the default layout would put files on disk that no reader will admit to.
   if (config.error) { say('refused', config.error); return { result: 'refused', why: `the project's setup is broken: ${config.error}. Fix it, then snapshot again.` }; }
   const P = pathsOf(project, store, config);
+  // a toolkit branch writes no real project's store (shared/trial.cjs): asked here, so the router and mcp.mjs, which
+  // call this in process, are held as the command is, and a refusal has written nothing
+  const no = refusalOf(project, P);
+  if (no) { say('refused', no); return { result: 'refused', why: no }; }
   // The file's own routing entry may name a platform (a mobile library beside a web one).
   const id = contract.identify(payload);
   const entry = contract.entries(project.files[kind]).find((e) => e.id === id || e.key === id) || {};
@@ -196,6 +213,9 @@ async function repin(project) {
   // null every stamp the last snapshot pinned.
   if (!version.tokenFor(project.repo, config)) { contract.say('skipped', 'no Figma token — the stored stamps are kept'); return 'skipped'; }
   const P = pathsOf(project, store, config);
+  // (a toolkit branch writes no real project's stamps: shared/trial.cjs)
+  const no = refusalOf(project, P);
+  if (no) { contract.say('refused', no); return 'refused'; }
   const tokens = JSON.parse(fs.readFileSync(P.tokens, 'utf8'));
   const libs = contract.entries(project.files.library).filter((e) => e.key);
   let top = null;
@@ -272,7 +292,7 @@ async function pinned(project) {
   return { stale, notes };
 }
 
-module.exports = { toolkitSteps, deliver, repin, pinned, routedScreens, runs };
+module.exports = { toolkitSteps, deliver, repin, pinned, routedScreens, runs, refusalOf };
 
 if (require.main === module) {
   const [name, kind, file] = process.argv.slice(2);
@@ -280,6 +300,9 @@ if (require.main === module) {
   const { list, errors } = contract.projects();
   const project = list.find((p) => p.name === name);
   if (!project) { for (const e of errors) console.error(e); console.error(`usage: deliver.cjs <project> library|screens <payload.json> | <project> --pin | <project> --pinned — no project "${name}"`); process.exit(2); }
+  // a delivery and a repin write the project's store: refused from a toolkit branch (shared/trial.cjs), here with exit 2
+  // and in deliver() and repin() themselves for their callers in process; --pinned only reads
+  if (kind !== '--pinned') { const no = refusalOf(project); if (no) { console.error(no); process.exit(2); } }
   if (kind === '--pin') repin(project).then((r) => process.exit(r === 'refused' ? contract.EXIT.REFUSED : 0), (e) => { console.error(e.stack || e); process.exit(1); });
   else if (kind === '--pinned') pinned(project).then((r) => {
     if (r.skipped) { console.log(`skipped (${r.skipped})`); return; }

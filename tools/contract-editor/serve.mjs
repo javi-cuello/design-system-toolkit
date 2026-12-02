@@ -181,6 +181,11 @@ const run = (args) => new Promise((resolve) => execFile(process.execPath, args, 
   (e, out, err) => resolve({ ok: !e, output: `${out || ''}${err || ''}`.trim() })));
 // a component among the contracts by its Figma key, else by its name (a draft from before keys were sent)
 const byKey = (list, c) => (!c ? null : c.figma && c.figma.key ? list.find((x) => x.figma && x.figma.key === c.figma.key) || null : list.find((x) => x.component === c.component) || null);
+/* A write into a project's tree refused from a toolkit branch not on its upstream (shared/trial.cjs): asked at the write
+   itself, after every check of the request, so a request refused for its own reason says that reason; a drawing into
+   Figma and a read are never asked. The answer, or null. The code tools the editor runs (to-code, to-markup,
+   from-code, init) ask it themselves. */
+const treeRefusal = (where, opts) => { const why = require('../shared/trial.cjs').projectWriteRefusal(where && !where.error ? where : null, opts); return why ? { status: 409, ok: false, output: why } : null; };
 async function sync(body) {
   const { action, label, component, contract, base } = body;
   /* A project made for an editor started on none: its home and context document, by the registry's one maker
@@ -194,8 +199,9 @@ async function sync(body) {
     if (code && !kept) return { status: 400, ok: false, output: 'No snapshot is kept under that code: run the plugin in the library again, and copy the code it shows.' };
     // where the snapshot says which file it is (a plugin run from Development does not), it is the library named
     if (kept && kept.key && kept.key !== body.library) return { status: 400, ok: false, output: `That snapshot came from another file (${kept.key}), not the library you named.` };
+    // (projects.create asks the project-write guard itself, after its own checks)
     const made = projects.create(body.project, { library: body.library, id: kept ? kept.id : body.id });
-    if (made.error) return { status: 400, ok: false, output: made.error };
+    if (made.error) return { status: made.refused ? 409 : 400, ok: false, output: made.error };
     start = body.project;
     if (!kept) return { status: 200, ok: true, project: start, output: `${start} made, at ${made.home}. Snapshot the library to bring its components in.` };
     const r = await run([path.join(HERE, '..', 'snapshot', 'deliver.cjs'), start, 'library', kept.file]);
@@ -221,6 +227,7 @@ async function sync(body) {
     try { config = fs.existsSync(cfg) ? JSON.parse(fs.readFileSync(cfg, 'utf8')) : null; } catch { return { status: 400, ok: false, output: `${cfg} is not JSON.` }; }
     if (config && config.project && config.project !== label) return { status: 400, ok: false, output: `${repo} is ${config.project}'s repo already.` };
     if (config && !(config.toolkit && config.project)) return { status: 400, ok: false, output: `${cfg} names no "toolkit" and "project": add both, or move it aside.` };
+    if (body.confirm) { const no = treeRefusal(projects.layout(null, label)); if (no) return no; }
     const r = await run([path.join(HERE, '..', 'project-check', 'init.mjs'), '--repo', repo, '--project', label, ...(body.confirm ? [] : ['--dry-run'])]);
     if (!r.ok || !body.confirm) return { status: r.ok ? 200 : 400, ...r };
     cache.delete(label);
@@ -262,12 +269,14 @@ async function sync(body) {
     const fw = codeSet && (next.framework || (naming && naming.kind === 'element' && 'web-components'));
     const fault = fw && namingFault(fw, naming);
     if (fault) return { status: 400, ok: false, output: `Not saved: ${fault}.` };
-    // the one that can be refused goes first, so a refusal has written nothing
+    // the one that can be refused goes first, so a refusal has written nothing (switchTo asks the project-write guard
+    // itself, after its own answers); the rest are asked it here, after the switch's
     if (body.source) {
       const r = switchTo(label, body.source, { confirm: !!body.confirm });
       if (r.refused) return { status: 409, ok: false, refused: true, output: r.said };
       said.push(r.said);
     }
+    if ('scratch' in body || codeSet) { const no = treeRefusal(projects.layout(null, label)); if (no) return no; }
     if ('scratch' in body) {
       projects.setLibrary(projects.layout(null, label).doc, libKey, (lib) => {
         if (body.scratch) lib.draw = { ...lib.draw, scratch: body.scratch };
@@ -315,6 +324,7 @@ async function sync(body) {
     const o = officials(where);
     const reading = o.source === 'contract' && readings(where).find((r) => r.contract.figma && r.contract.figma.key === now.figma.key);
     // the official contract is the source: the draft becomes it first, so Figma is then brought up to it, never ahead of it
+    if (reading) { const no = treeRefusal(where); if (no) { fs.rmSync(dir, { recursive: true, force: true }); return no; } }
     if (reading) fs.writeFileSync(o.fileOf(now.figma.key), JSON.stringify({ ...contract, figma: now.figma }, null, 2) + '\n');
     const was = path.join(dir, 'base.json');
     fs.writeFileSync(was, JSON.stringify(reading ? reading.contract : base));
@@ -374,13 +384,16 @@ async function sync(body) {
     if (action === 'save-official') {
       if (!contract || !contract.component) return { status: 400, ok: false, output: 'No draft to save.' };
       if (!same(now, base)) return { status: 409, ok: false, output: `${name}'s official contract has changed since this draft was made. Open it again and make the changes there.` };
+      { const no = treeRefusal(where); if (no) return no; }
       fs.writeFileSync(file, JSON.stringify({ ...contract, figma: now.figma }, null, 2) + '\n');
     } else if (action === 'take-figma') {
       const late = facts.behind.find((d) => d.key === now.figma.key && d.figma);
       if (!late) return { status: 400, ok: false, output: `Figma is not behind on ${name}.` };
+      { const no = treeRefusal(where); if (no) return no; }
       fs.writeFileSync(file, JSON.stringify(late.figma, null, 2) + '\n');
     } else {
       if (!fs.existsSync(file)) return { status: 400, ok: false, output: `${name} has no official contract file to drop.` };
+      { const no = treeRefusal(where); if (no) return no; }
       fs.rmSync(file);
     }
     cache.delete(label);

@@ -5,6 +5,8 @@ The two triggers a project repo fires: its check and its push. Toolkit-standard 
 ## Use
 
 ```sh
+# from a toolkit branch not on origin/main, the commands here that write refuse a real project; run them on a copy:
+# node tools/shared/trial.cjs copy <label>, then under the TOOLKIT_PROJECTS_ROOT it prints (tools/shared/trial.cjs)
 node tools/project-check/check.mjs --repo <dir> [--quick] [--no-browser] [--plan]
 ```
 

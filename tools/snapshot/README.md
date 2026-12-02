@@ -15,6 +15,8 @@ Working, and run as a macOS login agent. The repo's `install.sh` sets that up, s
 ## Run it
 
 ```sh
+# from a toolkit branch not on origin/main, the commands here that write refuse a real project; run them on a copy:
+# node tools/shared/trial.cjs copy <label>, then under the TOOLKIT_PROJECTS_ROOT it prints (tools/shared/trial.cjs)
 node tools/snapshot/router.mjs                      # listens on port 9317 [--projects <dir>] [--port <n>]
 node tools/snapshot/pairing.cjs                     # print this machine's pairing code for the plugin
 launchctl kickstart -k gui/$(id -u)/com.toolkit   # restart the login agent (the audit service too)
@@ -50,7 +52,7 @@ node tools/snapshot/projects.cjs stores                       # each project's c
 
 It reads each project's context document to learn which Figma files the project owns. It routes by the file's key, or the id it stamped, never by a name. It writes tokens, component specs, icons, previews, screens, a changes log and an index, at the paths the project's `snapshot.config.json` gives. Then it runs the steps that file lists under `after`.
 
-A file no project claims is refused. When a write fails, the router keeps the payload and prints the command to re-run it.
+A file no project claims is refused. When a write fails, the router keeps the payload and prints the command to re-run it. The router writes only from main's code (`tools/shared/trial.cjs`). With the main checkout off origin/main, or with changes under `tools/` not committed, each snapshot is answered 409 with the reason. Nothing is written until that checkout is clean on main again.
 
 ## What is in the folder
 

@@ -520,11 +520,14 @@ async function main(argv) {
   if (!project) { console.error(`no project called ${name}`); process.exit(2); }
   const { key: fileKey, error } = libraryKey(contract.entries(project.files.library), flag('--file'));
   if (error) { console.error(`${name}: ${error}`); process.exit(2); }
+  // a toolkit branch writes no real project's store: asked before Figma is read (shared/trial.cjs, deliver.cjs's answer)
+  const target = flag('--repo') ? { ...project, repo: path.resolve(flag('--repo')) } : project;
+  { const no = require('./deliver.cjs').refusalOf(target); if (no) { console.error(no); process.exit(2); } }
   const token = tokenFor(project.repo, {});
   if (!token) { console.error('no Figma token: bin/set-key figma'); process.exit(2); }
   const payload = await read(fileKey, ids, token);
   if (flag('--save')) fs.writeFileSync(flag('--save'), JSON.stringify(payload));
-  const r = await deliver(flag('--repo') ? { ...project, repo: path.resolve(flag('--repo')) } : project, 'library', payload);
+  const r = await deliver(target, 'library', payload);
   console.log(`${name}: ${r.result}${r.why ? ` — ${r.why}` : ''}`);
   console.log('Then remove the temporary page: pass `node mcp.mjs cleanup` to use_figma.');
   process.exit(r.result === 'written' ? 0 : 1);
@@ -587,6 +590,9 @@ async function bridge(name, flag) {
   if (!token) { console.error('no Figma token: bin/set-key figma'); process.exit(2); }
   const where = contract.layout(null, contract.labelOf(project.home));
   if (where.error) { console.error(where.error); process.exit(2); }
+  // (asked before the bridge draws or reads anything: shared/trial.cjs, deliver.cjs's answer)
+  const target = flag('--repo') ? { ...project, repo: path.resolve(flag('--repo')) } : project;
+  { const no = require('./deliver.cjs').refusalOf(target); if (no) { console.error(no); process.exit(2); } }
   const { serviceFor, figmaExec, statusOf, running, connectedService } = await import('../figma-audit/services.mjs');
   // no docs service for the library: one started for this run alone (serviceForRun)
   const log = path.join((await import('node:os')).tmpdir(), `bridge-service-${process.pid}.log`);
@@ -622,7 +628,7 @@ async function bridge(name, flag) {
   off();
   await stopStarted();
   if (flag('--save')) fs.writeFileSync(flag('--save'), JSON.stringify(payload));
-  const r = await deliver(flag('--repo') ? { ...project, repo: path.resolve(flag('--repo')) } : project, 'library', payload);
+  const r = await deliver(target, 'library', payload);
   console.log(`${name}: ${r.result}${r.why ? ` — ${r.why}` : ''}`);
   process.exit(r.result === 'written' ? 0 : 1);
 }

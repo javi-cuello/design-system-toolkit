@@ -1294,6 +1294,8 @@ async function main() {
   // --auto-pair: every element paired by rule, the map's own ignored (to measure the rule against it)
   const autoPair = argv.includes('--auto-pair'); if (autoPair) argv.splice(argv.indexOf('--auto-pair'), 1);
   if (!label) { console.error('usage: external.mjs --project <label> [component …] [--draft] [--rebuild] [--auto-pair]'); process.exit(2); }
+  // every run writes the project's parity report: refused from a toolkit branch (shared/trial.cjs)
+  req('../shared/trial.cjs').refuseLabelWrite(label);
   const { expand } = req('../component-contract/derive.cjs');
   const { valueOf } = req('../snapshot/tokens.cjs');
   const { navigate, forceState, call, waitFor } = await import('../shared/cdp.mjs');

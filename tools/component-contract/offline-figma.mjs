@@ -667,7 +667,9 @@ export function baseDrawings(repo, base, inputs) {
 
 /* Whether a folder is under the system's temp folder (a test's, a scratch root): a run under one writes no root into
    this machine's registry. */
-const underTemp = (dir) => { const real = (x) => { try { return fs.realpathSync(x); } catch { return path.resolve(x); } }; const t = real(os.tmpdir()), d = real(dir); return d === t || d.startsWith(t + path.sep); };
+// (the machine's temp folder, and the trial copies in <default root>/temp/trial/: neither registers; a round-trip library
+// under <default root>/temp/ does, and is real to the guard: shared/trial.cjs, the guard's own answer)
+export const underTemp = (dir) => req('../shared/trial.cjs').underTemp(dir);
 
 /* What moved between two components' drawings: rows { at, field, was, now }, a node gone or new as its whole shape. */
 export function shapeDiff(was, now) {

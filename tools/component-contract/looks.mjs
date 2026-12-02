@@ -140,6 +140,8 @@ async function main() {
   const dir = where.paths.components;
   const folders = args.length ? args : fs.readdirSync(dir).filter((f) => fs.existsSync(path.join(dir, f, 'figma.json'))).sort();
   const out = outOpt || path.join(path.dirname(where.doc), 'round-trip', 'looks');
+  // into a project's tree only from a toolkit checkout on its upstream (shared/trial.cjs)
+  createRequire(import.meta.url)('../shared/trial.cjs').refuseProjectWrite(path.resolve(out));
   fs.mkdirSync(out, { recursive: true });
   for (const f of fs.readdirSync(out)) if (f.endsWith('.png') && (!args.length || args.some((a) => f.startsWith(`${a}--`)))) fs.unlinkSync(path.join(out, f));
   const { serviceFor, figmaExec } = await import('../figma-audit/services.mjs');

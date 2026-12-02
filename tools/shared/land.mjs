@@ -203,7 +203,7 @@ async function step(main, me, state) {
   tryGit(main, 'fetch', '-q', 'origin');
   if (tryGit(main, 'symbolic-ref', '-q', 'HEAD').out === 'refs/heads/main') {
     const ff = tryGit(main, 'merge', '-q', '--ff-only', 'origin/main');
-    if (!ff.ok) say(`the main checkout stays where it was (${ff.out.split('\n')[0]}); main itself is landed`);
+    if (!ff.ok) say(`the main checkout stays where it was (${ff.out.split('\n')[0]}); main itself is landed. Until it is pulled, project writes from it are refused (shared/trial.cjs), the router's included: git pull --ff-only there`);
   }
   // the files the dashboards run from have just moved: restarted now, under the lock, so the next queued land's check
   // never meets services this landing left stale (2026-11-28: a land queued before another landed was failed by the
@@ -265,7 +265,9 @@ function rederive(dir, base, sha) {
     try { return { ok: true, out: execFileSync(args[0], args.slice(1), { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26, timeout }).trim() }; }
     catch (e) {
       const why = e.code === 'ETIMEDOUT' ? `stopped after ${timeout / 1000} s` : [e.stderr, e.message].map((s) => String(s || '').trim()).find(Boolean) || 'failed';
-      return { ok: false, out: String(e.stdout || '').trim(), err: why.split('\n').pop(), whole: why.split('\n').map((l) => l.trim()).filter(Boolean).join('; ') };
+      // (the last line, but a refusal's own reason where there is one: the project-write guard ends on its hint)
+      const lines = why.split('\n').map((l) => l.trim()).filter(Boolean);
+      return { ok: false, out: String(e.stdout || '').trim(), err: lines.find((l) => /^refused: /.test(l)) || why.split('\n').pop(), whole: why.split('\n').map((l) => l.trim()).filter(Boolean).join('; ') };
     }
   };
   const node = (...a) => run([process.execPath, ...a], { timeout: 900000 });

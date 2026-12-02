@@ -52,6 +52,8 @@ export async function tokenBuild(repo, { check = false, quiet = false } = {}) {
   const P = paths(repo, cfg.config.paths);
   if (!P.styles) { err.push(`  ${repo}/snapshot.config.json names no paths.styles — where the token stylesheets go`); return done(2); }
   if (!existsSync(P.tokens)) { err.push(`  no snapshot at ${relative(repo, P.tokens)} — take one in Figma first`); return done(1, true); }
+  // a build that writes is refused into a real project from a toolkit branch (shared/trial.cjs), for every caller
+  if (!check) { const no = require_('../shared/trial.cjs').projectWriteRefusal({ repo, paths: P }); if (no) { err.push(no); return done(2); } }
 
   let SD;
   try {
@@ -169,6 +171,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // Without --repo, indexOf is -1 and argv[0] (say --check) became the repo.
   const at = argv.indexOf('--repo');
   const repo = resolve(at >= 0 && argv[at + 1] ? argv[at + 1] : '.');
+  // a build writes the project's DTCG files and stylesheets: refused from a toolkit branch (shared/trial.cjs); --check reads
+  if (!argv.includes('--check')) require_('../shared/trial.cjs').refuseProjectWrite(repo);
   const r = await tokenBuild(repo, { check: argv.includes('--check') });
   for (const l of r.out) console.log(l);
   for (const l of r.err) console.error(l);

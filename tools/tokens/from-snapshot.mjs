@@ -331,6 +331,9 @@ export function toDtcgSnapshot(t) {
 
 /** Write DTCG files for a snapshot tokens file into `dir`, replacing what is there. */
 export function writeDtcg(tokens, dir, opts = {}) {
+  // (into a real project only from main's code: shared/trial.cjs; refused as a collision is, before anything is built)
+  const no = require('../shared/trial.cjs').projectWriteRefusal(require('node:path').resolve(dir));
+  if (no) throw Object.assign(new Error(no), { refused: true });
   const snap = toDtcgSnapshot(tokens);
   // Two names of one property in one collection (toDtcgSnapshot `clashes`): refused before anything is built, never
   // the first kept and the other skipped or dropped (code-standard rule 52)
@@ -419,6 +422,8 @@ export function tokensOf(json) {
 if ((process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url))) {
   const [src, dir] = process.argv.slice(2);
   if (!src || !dir) { console.error('usage: from-snapshot.mjs <tokens.json | downloaded snapshot.json> <out-dir>'); process.exit(2); }
+  // a project's own DTCG folder is refused from a toolkit branch (shared/trial.cjs)
+  require('../shared/trial.cjs').refuseProjectWrite(require('node:path').resolve(dir));
   // a missing or unreadable input is one line naming it, never a stack (as tools/figma-audit/scores.mjs)
   const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch (e) { console.error(`${f}: ${e.code === 'ENOENT' ? 'no such file' : e.code === 'EISDIR' ? 'a folder, not a file' : 'not JSON (' + e.message + ')'}`); process.exit(1); } };
   let built;

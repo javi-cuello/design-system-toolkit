@@ -57,6 +57,9 @@ const argv = process.argv.slice(2);
 const arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
 // the on-disk spelling, so a shell that entered through ~/projects still matches the registry
 const REPO = realPath(arg('--repo') || '.');
+// the project's own gates write inside its repo whatever branch the toolkit checkout is on: the project-write guard
+// (shared/trial.cjs) lets this one repo through, and only it, for this run and the gates it starts
+process.env.TOOLKIT_WRITE_REPO = REPO;
 const PLAN = argv.includes('--plan');
 // --quick: every gate but those that measure (a browser, or the measuring lock), so work can start on a check that takes under a minute; the push runs them all
 const QUICK = argv.includes('--quick');

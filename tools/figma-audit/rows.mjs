@@ -57,7 +57,7 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { readFileSync, writeFileSync, renameSync, copyFileSync, existsSync, mkdirSync, realpathSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /*
@@ -625,6 +625,8 @@ if ((process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } c
   try { out = applyRows(record, Object.assign(given, dry ? { dryRun: true } : {})); }
   catch (e) { console.error(e.message); process.exit(1); }
   if (!dry) {
+    // a project's record is refused from a toolkit branch not on its upstream (shared/trial.cjs); --dry-run only reads
+    createRequire(import.meta.url)("../shared/trial.cjs").refuseProjectWrite(resolvePath(data));
     // A project's first run has no audit folder yet — one record per library
     // means the folder is created by whoever files first, and that is this.
     // Without it the first audit of a new project died on ENOENT after doing

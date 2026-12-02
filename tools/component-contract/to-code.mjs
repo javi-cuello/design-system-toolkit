@@ -2110,6 +2110,8 @@ if (isMain) {
     if (stale.length || gone.length) { console.error(`to-code: ${[...stale.map((f) => `${f} differs from what the contract generates`), ...gone.map((f) => `${f} has no contract`)].join('; ')} (code-standard rule 23)`); process.exit(1); }
     console.log(`to-code: ${files.size} stylesheet(s) match their contracts`);
   } else {
+    // a toolkit branch writes no real project's sheets (shared/trial.cjs); --check only reads
+    createRequire(import.meta.url)('../shared/trial.cjs').refuseProjectWrite(path.resolve(out));
     fs.mkdirSync(out, { recursive: true });
     // a draft never replaces a sheet it did not write: one generated, or written by hand
     const taken = draft && [...files.keys()].find((f) => fs.existsSync(path.join(out, f)) && !fs.readFileSync(path.join(out, f), 'utf8').includes(DRAFT));

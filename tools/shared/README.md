@@ -9,6 +9,9 @@ Most files are libraries that other tools import. A few also run as commands beh
 ## The commands
 
 ```sh
+# a trial: from a toolkit branch not on origin/main, every command that writes refuses a real project (trial.cjs);
+# copy the project's tracked files (every repo it spans; no node_modules, no built Storybook) under ~/Projects/temp/trial/<branch>/ and run under the root this prints
+node tools/shared/trial.cjs copy <label>
 node tools/shared/check-cache.mjs <repo> [--quick] [--no-fix] [--serial | --workers=N]   # bin/check's front door
 node tools/shared/check-cache.mjs --commit <repo> <commit>         # the pre-push check of one commit
 node tools/shared/lock.mjs --run <what> -- <command…>              # run a command under the measuring lock
@@ -41,6 +44,7 @@ node tools/shared/kb-quotes.mjs <page.md> --fresh                  # fetch again
 | `origin.mjs` | whether a request comes from Figma |
 | `figma-rest.cjs` | the one rule for a Figma REST call that is rate-limited (429) |
 | `real-path.mjs` | a path in its on-disk spelling |
+| `trial.cjs` | a branch's guard against writing a real project, and the copy to try on |
 | `output.mjs` | the same written file for the same input |
 | `import-closure.mjs` | the files a module runs through |
 | `stale-self.mjs` | a service restarting once a file it bound changes |

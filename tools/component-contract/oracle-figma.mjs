@@ -1386,6 +1386,7 @@ async function main(argv) {
   }
   if (!opt.projects.length || !['snapshot', 'latest'].includes(opt.version) || !(opt.interval >= 0)) { console.error('usage: oracle-figma.mjs --project <label>[,<label>…] [--cache <dir>] [--out <file>] [--version snapshot|latest] [--interval <s>] [--offline] [--top <n>] [components…]'); return 2; }
   const projects = require('../snapshot/projects.cjs');
+  if (opt.out) require('../shared/trial.cjs').refuseProjectWrite(path.resolve(opt.out));
   const { tokenFor } = require('../snapshot/version.cjs');
   const all = [], reports = [];
   for (const label of opt.projects) {
@@ -1397,6 +1398,9 @@ async function main(argv) {
     if (!token) { console.error(`${label}: no Figma token (FIGMA_TOKEN, the project's figmaToken command, or ~/.config/figma/token)`); return 2; }
     const get = client(token, { interval: opt.interval * 1000, log: (s) => console.error(s) });
     const cache = opt.cache ? path.join(opt.cache, label) : path.join(w.projectDir, 'round-trip', 'oracle-figma', 'cache');
+    // a run that fills the cache writes into the project where it keeps it there: refused from a toolkit branch
+    // (shared/trial.cjs); --offline only reads it
+    if (!opt.offline) createRequire(import.meta.url)('../shared/trial.cjs').refuseProjectWrite(cache);
     let index = {};
     try { index = JSON.parse(fs.readFileSync(w.paths.index, 'utf8')).components || {}; } catch { /* every folder under its spec's own file below */ }
     let changes = [];

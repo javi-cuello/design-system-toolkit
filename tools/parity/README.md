@@ -20,6 +20,8 @@ Both write their mappings in [one format](REFERENCE.md#the-mapping-format), and 
 ## Run it
 
 ```sh
+# from a toolkit branch not on origin/main, the commands here that write refuse a real project; run them on a copy:
+# node tools/shared/trial.cjs copy <label>, then under the TOOLKIT_PROJECTS_ROOT it prints (tools/shared/trial.cjs)
 # governed, from the project repo (its bin/parity calls this)
 node ~/Projects/toolkit/tools/parity/run.mjs --repo .              # every gate and every variant; exit 0 is green
 node ~/Projects/toolkit/tools/parity/run.mjs --repo . --gates      # only the gates that need no browser

@@ -50,6 +50,9 @@ export function unpack(json, outDir) {
   const { kind, ...payload } = json;
   if (kind !== 'library' && kind !== 'screens') throw new Error('not a downloaded snapshot: it has no "kind" (plugin 0.59.0 or later writes one)');
   const P = store.paths(resolve(outDir));
+  // (a toolkit branch writes no real project's store: shared/trial.cjs)
+  const no = createRequire(import.meta.url)('../shared/trial.cjs').projectWriteRefusal(resolve(outDir));
+  if (no) return { lines: [], refused: no };
   return kind === 'library' ? store.writeLibrary(payload, P) : store.writeScreens(payload, P);
 }
 
@@ -69,6 +72,8 @@ if ((process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } c
     rmSync(stage, { recursive: true, force: true });
     console.log(`${files.length} files → ${out}\n  run: node snapshot-unpack/${relative(root, fileURLToPath(import.meta.url))} <file>.json <out-dir>`);
   } else if (args.length === 2) {
+    // a project's own store is refused from a toolkit branch, as from-snapshot.mjs's out folder is (shared/trial.cjs)
+    createRequire(import.meta.url)('../shared/trial.cjs').refuseProjectWrite(resolve(args[1]));
     const r = unpack(JSON.parse(readFileSync(args[0], 'utf8')), args[1]);
     for (const l of r.lines) console.log(`${l.label}: ${l.text}`);
     if (r.refused) { console.error(`refused: ${r.refused}`); process.exit(1); }

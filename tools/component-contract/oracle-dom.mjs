@@ -593,6 +593,8 @@ async function main(argv) {
   const P = req('../snapshot/projects.cjs');
   const where = P.layout(null, label);
   if (where.error) { console.error(where.error); return 2; }
+  // the files it is told to write, never into a real project from a toolkit branch (shared/trial.cjs)
+  for (const f of [out, images]) if (f) req('../shared/trial.cjs').refuseProjectWrite(path.resolve(f));
   const { contracts } = await import('./official.mjs');
   const library = Object.fromEntries(contracts(where).filter((x) => x.contract).map(({ folder, contract }) => [contract.component, { ...contract, folder }]));
   let names = argv.filter((a) => !a.startsWith('--'));

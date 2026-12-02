@@ -14,6 +14,8 @@ How this folder's own tests find Style Dictionary is under [What it needs](REFER
 A project's `bin/tokens` and `bin/check` call these from its repo:
 
 ```sh
+# from a toolkit branch not on origin/main, the commands here that write refuse a real project; run them on a copy:
+# node tools/shared/trial.cjs copy <label>, then under the TOOLKIT_PROJECTS_ROOT it prints (tools/shared/trial.cjs)
 node ~/Projects/toolkit/tools/tokens/build.mjs --repo .            # write the token files
 node ~/Projects/toolkit/tools/tokens/build.mjs --repo . --check    # regenerate beside them and diff
 node ~/Projects/toolkit/tools/tokens/check.mjs --repo .            # the token gates, exit 1 on a finding

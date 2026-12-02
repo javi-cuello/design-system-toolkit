@@ -82,6 +82,9 @@ export { importClosure, closureOf, readPanel };
 
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+/* The modes that write into a project refuse a real one from a toolkit branch not on its upstream (shared/trial.cjs);
+   the reports, --check, --diff and --mechanisms only read, and run anywhere. */
+const guardLabels = (labels) => { const { refuseLabelWrite } = req('../shared/trial.cjs'); for (const l of labels) refuseLabelWrite(l); };
 
 /* A row's field, with the element said as * (a field that differs in many elements is one cause). */
 export const fieldOf = (at) => (at.includes('.') ? `*.${at.split('.').slice(1).join('.')}` : at).replace(/\.\d+(?=\.|$)/g, '.N');
@@ -1866,6 +1869,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // library; --check is the land's gate, each library drawn under this change's base code and under HEAD's
     const check = flag('--check'), accept = flag('--accept');
     if (argv.length || accept) { console.error(`${accept ? '--accept: no copy is kept; a change that moves a shape names it in its commit, Figma-shape: <library>/<component>: <why>' : `${argv[0]} is not taken with --offline-figma`}\nusage: eval.mjs --projects <label,label…> --offline-figma [--check]`); process.exit(2); }
+    if (!check) guardLabels(all.split(',').filter(Boolean));
     const { offlineRun } = await import('./offline-figma.mjs');
     process.exit(await offlineRun(all.split(',').filter(Boolean), { check }));
   }
@@ -1884,6 +1888,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       return { scratch: ((libraryOf(label).lib || {}).draw || {}).scratch, panel };
     });
     if (t.error) { console.error(t.error); process.exit(2); }
+    guardLabels(all.split(',').filter(Boolean));
     const opened = log ? openLog(path.resolve(process.cwd(), log)) : { fd: null };
     if (opened.error) { console.error(opened.error); process.exit(2); }
     const { fd } = opened;
@@ -1903,6 +1908,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // no lock here: each measuring leg is its own eval.mjs, which takes it, so it is let go between steps
     const o = projectsOptions({ projects: all, legs: opt('--legs'), jobs: opt('--jobs'), log: opt('--log'), rest: argv }, { cwd: process.cwd(), labelError: (p) => req('../snapshot/projects.cjs').layout(null, p).error });
     if (o.error) { console.error(o.error); process.exit(2); }
+    guardLabels(o.projects);
     const { legs, log, jobs } = o;
     const opened = log ? openLog(log) : { fd: null };
     if (opened.error) { console.error(opened.error); process.exit(2); }
@@ -1932,6 +1938,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
+  if (makePanel || makeHeld || into || self || second || browser || accept || round) req('../shared/trial.cjs').refuseProjectWrite(where);
   if (makePanel) {
     // fixed once made: a panel that moved would make the trend it exists for compare other components
     if (readPanel(where.projectDir)) { console.error(`${panelFile(where.projectDir)} exists: a panel is fixed once made`); process.exit(2); }

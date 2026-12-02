@@ -565,6 +565,9 @@ function create(label, { library, id } = {}) {
   if (all.errors.length) return { error: `A project's routing cannot be read, so whether it claims this file is unknown:\n${all.errors.join('\n')}` };
   const claim = all.list.find((p) => KINDS.some((k) => namesOf(p.files[k]).some((n) => n === library || n === id)));
   if (claim) return { error: `${claim.name} already claims this file` };
+  // a new project's home is a real project's tree: refused from a toolkit branch (shared/trial.cjs), after every check above
+  const no = require('../shared/trial.cjs').projectWriteRefusal(home, { newProject: true });
+  if (no) return { error: no, refused: true };
   fs.mkdirSync(home, { recursive: true });
   const block = (tag, v) => '```json ' + tag + '\n' + JSON.stringify(v, null, 2) + '\n```\n';
   // never over a document there, though another process made it a moment ago

@@ -22,6 +22,8 @@ None of the toolkit's projects is needed.
 4. In the editor's **Settings**, name the project, paste the library's address and type the code.
 
 ```sh
+# from a toolkit branch not on origin/main, the commands here that write refuse a real project; run them on a copy:
+# node tools/shared/trial.cjs copy <label>, then under the TOOLKIT_PROJECTS_ROOT it prints (tools/shared/trial.cjs)
 node tools/contract-editor/serve.mjs                       # no project yet; Settings makes one
 node tools/contract-editor/serve.mjs --project <label>     # one registered project's library
 node tools/contract-editor/serve.mjs --snapshot <dir>      # any snapshot folder, no project needed

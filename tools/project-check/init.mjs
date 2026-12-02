@@ -38,11 +38,16 @@ const tilde = (p) => (p.startsWith(os.homedir() + path.sep) ? `~${p.slice(os.hom
 const git = (...a) => { try { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
 
 if (git('rev-parse', '--is-inside-work-tree') !== 'true') { console.error(`${REPO} is not a git repo`); process.exit(2); }
+// it writes the project's config and gates, naming this checkout: refused from a toolkit branch (shared/trial.cjs); --dry-run reads
+// (anywhere under a real projects root, a repo no project routes to yet included: it is about to be one)
+if (!DRY) req('../shared/trial.cjs').refuseProjectWrite(REPO, { newProject: true });
 
 const TK = tilde(TOOLKIT);
 const configFile = path.join(REPO, 'snapshot.config.json');
 const existing = fs.existsSync(configFile) ? JSON.parse(fs.readFileSync(configFile, 'utf8')) : null;
 const LABEL = (existing && existing.project) || arg('--project') || path.basename(REPO);
+// (and the project it routes: init writes its context document, wherever the repo sits)
+if (!DRY) req('../shared/trial.cjs').refuseLabelWrite(LABEL);
 const PAST = { write: 'wrote', set: 'set', route: 'routed' };
 const did = (verb, what) => console.log((DRY ? `would ${verb}` : PAST[verb]).padEnd(12) + what);
 const kept = (what, note = '') => console.log('kept'.padEnd(12) + what + (note ? ` — ${note}` : ''));

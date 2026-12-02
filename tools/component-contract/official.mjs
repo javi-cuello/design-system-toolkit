@@ -170,8 +170,11 @@ export function switchTo(label, to, { confirm = false } = {}) {
   const { libKey } = libraryOf(label);
   if (!libKey) throw new Error(`${label} has no components library`);
   const o = officials(where);
+  // (a toolkit branch writes no real project's contracts or context document: shared/trial.cjs)
+  const guard = () => require('../shared/trial.cjs').projectWriteRefusal(where);
   if (to === 'contract') {
     if (o.source === 'contract') return { said: `${label} already takes the contract as its source.` };
+    { const no = guard(); if (no) return { refused: true, said: no }; }
     fs.mkdirSync(o.dir, { recursive: true });
     let n = 0;
     for (const r of readings(where)) {
@@ -186,6 +189,7 @@ export function switchTo(label, to, { confirm = false } = {}) {
   if (to !== 'figma') throw new Error(`--switch figma or --switch contract, not ${to}`);
   if (o.source !== 'contract') return { said: `${label} already takes Figma as its source.` };
   const lost = behind(where);
+  if (!lost.length || confirm) { const no = guard(); if (no) return { refused: true, said: no }; }
   if (lost.length && !confirm) return { refused: true, said: `Figma is behind on ${lost.length} component(s); switching back drops the official contracts, and with them:\n${lost.map(figmaBrief).join('\n')}\nRun again with --confirm to switch anyway.` };
   fs.rmSync(o.dir, { recursive: true, force: true });
   setSource(where, libKey, 'figma');
@@ -199,6 +203,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (!label) { console.error('official: --project <label>'); process.exit(2); }
   try {
     if (flag('--switch')) {
+      // a switch writes the project's official contracts and its context document: refused from a toolkit branch (shared/trial.cjs)
+      require('../shared/trial.cjs').refuseLabelWrite(label);
       const r = switchTo(label, flag('--switch'), { confirm: argv.includes('--confirm') });
       console.log(r.said);
       process.exit(r.refused ? 1 : 0);

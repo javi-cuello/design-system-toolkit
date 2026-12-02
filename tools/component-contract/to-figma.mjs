@@ -3677,6 +3677,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (target && !check) run = true;
   const [report, keysFile] = argv;
   if (!report || (!run && !check && !lookupOut && !keysFile) || ((run || check) && (!label || !into)) || (lookupOut && !label)) { console.error('usage: to-figma.mjs <from-code report> <keys.json>            prints the plugin code\n       to-figma.mjs <from-code report> --run --project <label> --into <scratch fileKey>   draws it through the project\'s docs service\n       to-figma.mjs <contract> --patch <set id> [--base <contract>] --project <label> --into <fileKey>   updates that component set in place, refused where the set is no longer the base\n       to-figma.mjs <contract> --verify --project <label> --into <scratch fileKey> [--patch <set id>] [--library <contract> --folder <component folder>]   reads the drawing back and holds it to the contract, and to the library\'s own (its contract.json, or the one --library names)\n       to-figma.mjs <contract>… --lookup <keys file> --project <label>   looks up in the library file, once, the keys every one of them wants; a --run given --looked <keys file> takes its own from there'); process.exit(2); }
+  // --verify writes its reading beside the contract it is given, --lookup the file it names: into a real project only from
+  // a toolkit checkout on its upstream (shared/trial.cjs); a drawing goes to Figma, never the tree
+  { const { refuseProjectWrite } = req('../shared/trial.cjs'); if (check) refuseProjectWrite(path.resolve(report)); if (lookupOut) refuseProjectWrite(path.resolve(lookupOut)); }
   const r = JSON.parse(fs.readFileSync(report, 'utf8'));
   const c = r.asFigma || r;
   // with no project, the house's own axis order

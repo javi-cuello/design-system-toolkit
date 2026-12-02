@@ -17,6 +17,8 @@ The key rules are under [Running it](REFERENCE.md#running-it).
 `install.sh` at the repo root installs the service as a login item. To run it by hand, from the repo root:
 
 ```sh
+# from a toolkit branch not on origin/main, the commands here that write refuse a real project; run them on a copy:
+# node tools/shared/trial.cjs copy <label>, then under the TOOLKIT_PROJECTS_ROOT it prints (tools/shared/trial.cjs)
 node tools/figma-audit/server.mjs --all                                   # every project with a port
 node tools/figma-audit/server.mjs --data ~/Projects/acme/figma-design-system/audit --port 9231   # one project
 bin/set-key audit                                                         # macOS: store the Anthropic key (audit-openai: an OpenAI key)

@@ -679,6 +679,7 @@ tools/shared/test-push-hook.mjs                                  -
 tools/shared/test-real-path.mjs                                  -
 tools/shared/test-stale-self.mjs                                 -
 tools/shared/test-text-units.mjs                                 -
+tools/shared/test-trial.mjs                                      -
 tools/shared/test-worktree.mjs                                   -
 tools/skill-evals/test-eval.mjs                                  -
 tools/skill-evals/test-figma.mjs                                 -

@@ -269,6 +269,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (i >= 0 && (!argv[i + 1] || argv[i + 1].startsWith('-'))) stop(USAGE);
   const REPO = i < 0 ? process.cwd() : argv.splice(i, 2)[1];
   const write = argv.includes('--write');
+  // --write merges into the project's screens map: refused from a toolkit branch (shared/trial.cjs); printing only reads
+  if (write) require('../shared/trial.cjs').refuseProjectWrite(path.resolve(REPO));
   const rest = argv.filter((a) => a !== '--write');
   const keys = rest.filter((a) => !a.startsWith('-') && !a.startsWith('/'));
   const routes = rest.filter((a) => a.startsWith('/'));

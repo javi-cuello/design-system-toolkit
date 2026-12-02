@@ -423,21 +423,26 @@ test('deliveries to one project are serialised, and two projects still run at on
       `\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: { id: `${name}-lib` }, screens: { id: `${name}-scr` } } })}\n\`\`\`\n`);
     made.push({ name, log });
   }
-  const started = Date.now();
+  /* Two projects in parallel, measured against this machine in the same run: one project's delivery alone, then one
+     each of two projects at once. At once they take about one delivery's time, never two: well under twice the
+     single run. A fixed number of seconds failed lands on a loaded machine (2026-12-02); this ratio holds on any. */
+  let single, pair;
   await serving(path.join(root, 'projects'), async ({ post }) => {
-    await Promise.all([
-      post('/library', lib('slow-lib')),
-      post('/screens', scr('slow-scr')),
-      post('/library', lib('other-lib')),
-    ]);
+    // (one delivery first, untimed: a router's first loads its modules and reads the projects, which the pair never pays)
+    await post('/library', lib('other-lib'));
+    let t = Date.now();
+    await post('/library', lib('other-lib'));
+    single = Date.now() - t;
+    t = Date.now();
+    await Promise.all([post('/library', lib('slow-lib')), post('/library', lib('other-lib'))]);
+    pair = Date.now() - t;
+    await Promise.all([post('/library', lib('slow-lib')), post('/screens', scr('slow-scr'))]);
   });
+  assert.ok(pair < 1.5 * single, `the other project waited its turn: two projects at once took ${pair} ms, one alone ${single} ms`);
   const lines = fs.readFileSync(made[0].log, 'utf8').trim().split('\n');
-  assert.equal(lines.length, 4, "both of slow's payloads ran");
+  assert.equal(lines.length, 6, "each of slow's payloads ran");
   /* in, out, in, out — never in, in: one at a time over one repo's files. */
-  assert.deepEqual(lines, ['in', 'out', 'in', 'out']);
-  /* Two projects in parallel: three one-second runs, serialised only per
-     project, so well under three seconds. */
-  assert.ok(Date.now() - started < 2800, 'the other project did not wait its turn');
+  assert.deepEqual(lines, ['in', 'out', 'in', 'out', 'in', 'out']);
 });
 
 test('the payload it routed is kept, newest three per project and kind', async () => {

@@ -28,6 +28,8 @@ if (at > 1 && !storeLibraries(dir)) {
   console.error(`no project under this projects root registers ${dir}: run TOOLKIT_PROJECTS_ROOT=${other} node tools/component-contract/write.cjs ${dir}`);
   process.exit(2);
 }
+// a toolkit branch writes no real project's contracts (shared/trial.cjs): bin/land's re-derive runs from main
+require('../shared/trial.cjs').refuseProjectWrite(path.resolve(dir));
 let written = 0, same = 0;
 const bad = [];
 // the project's state axis and pointer states, as the snapshot router derives under them
