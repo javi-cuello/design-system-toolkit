@@ -29,11 +29,11 @@ Each habit below was bought at the cost of a day.
 
 ### A fix that is not about this project goes to the toolkit
 
-This loop is the same in every project that runs it. So a fix made inside one repo belongs in `tools/parity/`, or in this skill if it is method, with the repo calling it. Examples: a waiver that should have been bounded, a parser that met an unknown spelling, a gate that let something through.
+This loop is the same in every project that runs it. So a gap found inside one repo is reported with `bin/report open`. The toolkit fixes it in `tools/parity/`, or in this skill if it is method. Examples: a waiver that should have been bounded, a parser that met an unknown spelling, a gate that let something through. The project never works around it in its own code or config.
 
 Decide at the moment the mismatch is found, not at the session's close (toolkit-standard §D 8). The signals are a red row that ends in a waiver, a decision or an `'unset'` ruling. A stylesheet comment saying why the code differs from the design ("Figma draws X, so…") is the same signal.
 
-That change says whether it is the project's fact or the toolkit's lesson, and writes it there in the same commit. A project's fact goes to its context document (§D 12). A toolkit lesson goes to a code- or figma-standard rule, a scaffold file, an engine rule, or a skill rule.
+That change says whether it is the project's fact or a toolkit gap. A project's fact goes to its context document (§D 12), in the same commit. A toolkit gap is reported with `bin/report open`, naming the command that shows it, and the commit's trailer is `Toolkit: report <id>`.
 
 The run helps. `--accept` lists every ruling new since the last accepted run as *lessons to triage*. That covers the mapping's rulings and the stylesheet comments that explain a deviation, in the folders `parity.stylesheets` names. It prints one line per ruling, however many targets share it.
 

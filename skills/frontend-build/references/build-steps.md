@@ -69,10 +69,10 @@ Add a breakpoint only where the layout changes (code-standard rules 3, 46, 54; `
 
 | It is | It goes to |
 |---|---|
-| A project fact | The project's context document |
-| A toolkit lesson | A standard's rule, a scaffold file or an engine |
+| A project fact | The project's context document, in the same commit |
+| A toolkit gap | A report: `bin/report open`, with the command that shows it |
 
-Write it there in the same commit. The comment you are about to write, explaining why the code differs from the design, is the lesson.
+The toolkit fixes a reported gap; the project never works around it in its own code or config. The comment you are about to write, explaining why the code differs from the design, is the signal.
 
 ### Audit and look
 

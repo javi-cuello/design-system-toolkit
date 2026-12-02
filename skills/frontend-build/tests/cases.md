@@ -1,4 +1,6 @@
-# Eval cases — frontend-build (v3.4.0)
+# Eval cases — frontend-build (v3.5.0)
+
+**Walked: 2026-12-02 for 3.5.0** — T9 amended and re-traced to SKILL.md step 6 and build-steps.md's *Components* table (a project fact to the context document, a toolkit gap to `bin/report open`); no other case reads that step's routing.
 
 **Walked: 2026-11-21 for 3.4.0** — SKILL.md rewritten to skill-standard §A clause I: build detail moved to `references/build-steps.md`, the audit's checks, look, knowledge walk and report form to `references/audit/audit-checks.md`. Every section pointer below repointed (T1, T5, T13, T17, A2–A4, A8, A9) and each case re-read against the new text: the asserted behaviour holds. A6 amended: the references hold the skill's own procedure, never knowledge guidance. A5's and T4's greps print nothing.
 
@@ -168,9 +170,9 @@ Runs: node --test tools/tokens/test-build-tokens.mjs — "a collection named for
 
 ## T9 · A deviation is decided where it is found — *traced*
 Fixture: a component whose stylesheet is about to carry a comment explaining why the code differs from the design (an outside hairline drawn as an outer shadow; a ring offset derived from the stroke width; a dim on the host rather than the control).
-Assert: the Components step tells the builder to decide in that change whether the comment is a project fact (the context document) or a toolkit lesson (a rule, a scaffold file, an engine rule), and to write it there in the same commit — not at the session's close (toolkit-standard §D 8).
+Assert: the Components step tells the builder to decide in that change whether the comment is a project fact (the context document, in the same commit) or a toolkit gap (reported with `bin/report open`, which the toolkit fixes; never worked around in the project) — not at the session's close (toolkit-standard §D 8).
 Negative: 1.4.1 said nothing at this step; the four comments it would have caught reached the toolkit through a review a month later.
-Traced: 2026-10-08 — to SKILL.md's Components step, which says to decide in that change where a Figma-to-code mismatch lives.
+Traced: 2026-10-08 — to SKILL.md's Components step, which says to decide in that change where a Figma-to-code mismatch lives. Re-traced 2026-12-02 for 3.5.0: the step and build-steps.md's *Components* table name `bin/report open` for a toolkit gap and the context document for a project fact.
 
 ## T1 · Semantic tier only in components
 Assert: the skill instructs that components consume semantic tokens only, and that a primitive appearing in a component stylesheet is a defect. Traced to `knowledge/code/tokens.md` §Three tiers ("Components consume semantic tokens only"), which `references/build-steps.md` *Tokens* points to (SKILL.md *Build* step 3).
