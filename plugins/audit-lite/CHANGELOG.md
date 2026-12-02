@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.19.0] - 2026-12-02
+### Added
+- **Screens**: on a product file, a check for each screen (a frame or instance at the top of a page with no components): detached copies, missing components, hand-drawn layers, unstyled texts and unbound values, and each component's use against its description's Usage and Don't lines, for Claude to judge. figma-screens-audit's stage; its judging rules travel in the report.
+
 ## [0.18.0] - 2026-12-02
 ### Changed
 - **Claude no longer retypes the page.** For a page, it writes only the rows, as `audit-results-<file>.json` (or a code block to paste), and the person opens them on the results page that **Save page** on the Audit tab saves once. The report carries the rows' shape, not the 23 KB page, so Claude reads less too. The page needs no artifact, so the chat-or-page question is asked everywhere.

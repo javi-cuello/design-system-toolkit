@@ -731,7 +731,13 @@ A `detached` finding's `by` says which test caught it (`figma` or `name`). Its `
 - A raw text says whether it carries a text style (`styled`; a mixed one does).
 - `checked` counts what was judged, bound or not: non-zero values, visible solid paints, texts. A caller turns findings into a share.
 - `keys` counts the placed instances by their main component's key, so a caller can tell which library they come from. The Adoption score widget (`plugins/adoption-score`) does.
+- `uses` names each placed component by its set, or itself when single. It says how often it is placed, in which variants, and which description holds its guidelines: the set's, else the variant's. figma-screens-audit reads it.
 - Hidden layers are skipped. Gradients, images and fully transparent paints are not judged.
+
+**Its companions**, both read by figma-screens-audit:
+
+- `FCA.screensIn(nodes)` lists the screens among a page's children: each visible frame or placed instance at the top, or in a section there. The Adoption score widget uses it too.
+- `FCA.guidelines(description)` reads a description's Usage and Don't lines, as the Component guidelines plugin does. A heading alone on its line opens each.
 
 **Why:** a composition trial built a page from library instances. Its own background was a raw white that only a probe of this shape caught. **Walked live** on that page, rebuilt from its template: 9 placed instances, no finding. A copy with a rectangle and an unbound white frame in its content slot gave exactly one `raw` and two `unbound`. A fresh template instance, slots at their defaults, gave none.
 

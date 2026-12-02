@@ -19,8 +19,8 @@ const ok = (name, cond, why = "") => { n++; assert.ok(cond, `${name}${why ? `\n$
 // ---- the list itself
 const ids = registry.stages.map((s) => s.id);
 ok("each stage has an id of its own", new Set(ids).size === ids.length && ids.every(Boolean));
-ok("the stages run in figma-project-audit's order: foundations, components, tokens and icons, validator, links, parity",
-  JSON.stringify(ids) === JSON.stringify(["foundations", "components", "tokens", "icons", "validator", "links", "parity"]), ids.join(", "));
+ok("the stages run in figma-project-audit's order: foundations, components, tokens and icons, screens, validator, links, parity",
+  JSON.stringify(ids) === JSON.stringify(["foundations", "components", "tokens", "icons", "screens", "validator", "links", "parity"]), ids.join(", "));
 const RUNNERS = ["dashboard", "session", "lite"];
 for (const s of registry.stages) {
   ok(`${s.id}: its owner is a skill of this toolkit`, existsSync(join(ROOT, "skills", s.owner, "SKILL.md")), s.owner);
@@ -33,7 +33,7 @@ for (const s of registry.stages) {
   ok(`${s.id}: it has a label and a one-line description, a sentence for a designer`, typeof s.label === "string" && s.label.length > 0 && s.label.length <= 24
     && typeof s.description === "string" && /^[A-Z].{10,70}\.$/.test(s.description) && !/\n/.test(s.description), `${s.label} — ${s.description}`);
   const a = s.applies || {};
-  ok(`${s.id}: it says when it applies, in the list's vocabulary`, a.always === true || ["componentSets", "tokens", "icons"].includes(a.fact) || typeof a.setting === "string");
+  ok(`${s.id}: it says when it applies, in the list's vocabulary`, a.always === true || ["componentSets", "tokens", "icons", "screens"].includes(a.fact) || typeof a.setting === "string");
 }
 
 const skill = readFileSync(join(HERE, "..", "SKILL.md"), "utf8");
@@ -68,7 +68,7 @@ const RUNNER_FILES = {
 // A runner's handlers, run through the one loop as stubs that record each call: every stage the list gives it gets a
 // row, in the list's order, and none is left unhandled. `problems` names what is wrong with such a run.
 const stubs = (keys, calls) => Object.fromEntries(keys.map((k) => [k, async () => { calls.push(k); }]));
-const always = { componentSets: true, tokens: true, icons: true }, set = { codeTarget: "web", sourceLibrary: "S", code: "repo" };
+const always = { componentSets: true, tokens: true, icons: true, screens: true }, set = { codeTarget: "web", sourceLibrary: "S", code: "repo" };
 const problems = (runner, rows, calls) => {
   const given = stagesFor(registry, runner).map((s) => s.id);
   return [
@@ -125,7 +125,7 @@ for (const [runner, file] of Object.entries(RUNNER_FILES)) {
     { facts: async (stage) => { if ((stage.applies || {}).fact === "tokens" || (stage.applies || {}).fact === "icons") throw new Error("the facts read timed out"); return { componentSets: true }; } });
   ok("runStages: a facts read that fails stops the stages that need it, and only those", JSON.stringify(rows4.map((r) => r.status)) === JSON.stringify(["ran", "ran", "stopped", "stopped"]), JSON.stringify(rows4));
   // a handler's own word, and an object answer
-  const rows5 = await runStages(registry, "lite", { foundations: async () => "empty", components: async () => ({ status: "skipped", why: "no judge" }), tokens: async () => {}, icons: async () => {} }, { facts: always });
+  const rows5 = await runStages(registry, "lite", { foundations: async () => "empty", components: async () => ({ status: "skipped", why: "no judge" }), tokens: async () => {}, icons: async () => {}, screens: async () => {} }, { facts: always });
   ok("runStages: a handler's word and an object answer are its row's status", rows5[0].status === "empty" && rows5[1].status === "skipped" && rows5[1].why === "no judge" && rows5[2].status === "ran");
   // bin/audit: a stopped stage is a plain line naming it, and a non-zero exit, the partial payload still written
   ok("stoppedLines: one plain line per stopped or unhandled stage, naming it and why; none for ran, n/a, empty or a skip",

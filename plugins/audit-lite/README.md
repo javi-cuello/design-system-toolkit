@@ -1,6 +1,6 @@
 # Audit lite
 
-This Figma plugin audits the open library: its components, the file as a whole, its variables and styles, and its icons. It saves one Markdown report. You upload it to Claude and type **show me results**. Claude asks: chat or page? It judges the findings and shows the fix queue in the dashboard's three buckets.
+This Figma plugin audits a library's components, variables, styles and icons, or a product file's screens. It saves one Markdown report. You upload it to Claude and type **show me results**. Claude asks: chat or page? It judges the findings and shows the fix queue in the dashboard's three buckets.
 
 It needs no bridge plugin, no toolkit checkout, no Node and no project setup. It runs the stages that [figma-project-audit](../../skills/figma-project-audit/SKILL.md)'s `stages.json` gives it, with the full audit's own scripts. `sync.mjs` copies them in.
 
@@ -33,11 +33,12 @@ Every later run judges by them. Marks and notes stay in that browser.
 
 ## What it does not do
 
-- Without a context document, it uses the toolkit's house conventions, not the library's own. The report lists them. Claude drops a finding that only says the library follows a different convention. It offers to draft a starter context document from what it found in the file.
+- Without a context document, it uses the toolkit's house conventions, listed in the report. Claude drops a finding that only says the library follows a different convention, and offers to draft a starter document.
 - Checks whose settings are not set do not run, and the report says which.
 - With a document, it reads that file's settings and the rulings, as the full audit does. A document for another file is taken for this one. It never writes the document.
 - It skips the stages only the full audit runs: the code-target validator, the token link check and the design-to-code comparison. The report names them.
 - It does not check icon names against a published icon set.
+- On screens it never sees layout. Use is judged from descriptions and counts ([figma-screens-audit](../../skills/figma-screens-audit/SKILL.md)).
 - Unused tokens: only this file's own uses count.
 - It fixes nothing, keeps no record and has no dashboard. The full audit, [figma-project-audit](../../skills/figma-project-audit/SKILL.md), does all of that.
 
@@ -62,7 +63,7 @@ A document written for one other file, as for a library you duplicated, is taken
 
 It keeps the checks you unticked, as `stages-off`, in the same storage. That list is one for every file.
 
-Nothing is written to the Figma file, because rulings travel in the context document. Versions 0.7 to 0.10 kept uploaded rulings as plugin data on the document. Version 0.11 neither reads nor writes it. The report is a download.
+Nothing is written to the Figma file: rulings travel in the context document, and the report is a download. Versions 0.7 to 0.10 kept rulings as plugin data; 0.11 on neither reads nor writes it.
 
 The `teamlibrary` permission lets discovery read the variable collections that the file's enabled libraries publish.
 

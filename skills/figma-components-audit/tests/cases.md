@@ -1,4 +1,6 @@
-# Eval cases — figma-components-audit (v2.55.0)
+# Eval cases — figma-components-audit (v2.57.0)
+
+**Walked: 2026-12-02 for 2.57.0** — A144 added and executed: `node tests/test-probes.mjs` 61 of 61 (`uses`, `FCA.screensIn`, `FCA.guidelines`). The composed walk's findings are unchanged, so A-cases reading them hold. 2.56.0's A143 walked 2026-11-30.
 
 **Walked: 2026-11-26 for 2.55.0** — one line of prose naming the enable call; no case reads the Tools table or how a bridge tool is reached, so each holds.
 
@@ -2053,3 +2055,8 @@ Also: a note on the component set itself is compared; a straight quote in a note
 Negative: an instance reporting its main component's note; the same note across one set's variants; a note with no text (properties only); two different notes; a targeted run, even with both components in scope, raises none and does not claim the family, so it closes no row.
 Runs: node tests/test-audit.mjs — "the same note, whitespace and case aside, on two components is one review on each", "each names the other component and the layer", "both rows carry one key, so the note is one subject", "and its rule lands in Decide", "a note on three components names the two others on each", "the same note across one set's variants is not raised: they are one component", "a note with no text (properties only) is not compared", "two different notes are not a copy", "a targeted run raises none, even with both components in scope", "and does not claim the family, so it closes no row", "a note on the component set itself is compared too", "a straight quote in the note is curled, so the quoted note stays one quote", "the plain label is compared, not its markdown, so bold text is the same note", "an instance reporting its main component's note is not a copy", "nor one reporting its main's set's note", "but an instance's own note is compared".
 Walked live: 2026-11-30, read-only on a chart library after its copies were fixed: reads return `label`, `labelMarkdown` and `categoryId`; five instances of an annotated part reported none of their main's notes; no note shared across components, so none raised.
+
+## A144 · A composed frame says what was placed, and the screens and guidelines companions — WALKED 2026-12-02
+Fixture: stand-in nodes (`tests/test-probes.mjs`): a screen with three Button variants (two Primary, one Ghost) in a set whose description has Usage and Don't lines, a single Badge with a plain description, and an orphan; a page of a frame, a section holding an instance and a hidden frame, a component and a text.
+Assert: `uses` counts Button by its set, 3, with each variant's count and the set's description, and Badge by itself; the orphan is not counted; `FCA.guidelines` opens a section on a heading alone on its line (a colon allowed), closes it unread on Behaviour, drops a bullet; `FCA.screensIn` returns the frame and the section's instance, never the hidden frame, the component or the text.
+Runs: node tests/test-probes.mjs — "composed: what was placed is counted by its set…", "guidelines: a heading alone on its line opens its section…", "guidelines: no description, none", "screens: frames and placed instances at the top or in a section…".

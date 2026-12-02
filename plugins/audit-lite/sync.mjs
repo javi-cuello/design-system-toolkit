@@ -138,7 +138,21 @@ ${gatherCode(live[0], snapshotSrc)}
 // The full audit's discovery and probes (figma-components-audit scripts/probes.js), its factory by source.
 const probes = `const FCA_FACTORY = ${globalThis.__FCA_PROBES_FACTORY.toString()};`;
 
-const block = `/* audit-lite generated start — written by plugins/audit-lite/sync.mjs from ${SCANNER}, ${FOUNDATIONS}/foundations.js, ${REGISTRY_FILE}, tools/figma-audit/stages.mjs, ${LIBRARY_FILE}, ${OWNS_FILE}, ${live[0].gather.script}, skills/figma-components-audit/scripts/probes.js, ${REFERENCES}/conventions-universal.md, tools/snapshot/projects.cjs, tools/figma-audit/judge-rules.mjs, skills/figma-context-capture/assets/context-template.md, standards/audit-settings.json, standards/naming-preferences.json, instructions.md, report.html, and the audit dashboard's words and tokens (tools/docs-site/src/dashboard, stock-ui); never edit by hand */
+// The screens stage (figma-screens-audit scripts/screens.js), the body of a function of the probes, as the list names it;
+// and how Claude judges its rows, the skill's own section, carried into the report where the stage ran.
+const screensStage = registry.stages.find((s) => s.id === 'screens');
+if (!screensStage) throw new Error('sync: ' + REGISTRY_FILE + ' has no screens stage');
+const screensSrc = read(screensStage.gather.script);
+const SCREENS_SKILL = 'skills/' + screensStage.owner + '/SKILL.md';
+const judging = /^## Judging screen rows\n([\s\S]*?)(?=^## )/m.exec(read(SCREENS_SKILL));
+if (!judging) throw new Error('sync: ' + SCREENS_SKILL + ' has no "## Judging screen rows" section');
+LITE.screensJudge = judging[1].trim();
+const screens = `/** The screens audit's stage, unchanged: its parts over the probes (pages, hasScreens, walk, candidatesOf, run). */
+function screensAudit(/** @type {any} */ FCA) {
+${screensSrc}
+}`;
+
+const block = `/* audit-lite generated start — written by plugins/audit-lite/sync.mjs from ${SCANNER}, ${FOUNDATIONS}/foundations.js, ${REGISTRY_FILE}, tools/figma-audit/stages.mjs, ${LIBRARY_FILE}, ${OWNS_FILE}, ${live[0].gather.script}, skills/figma-components-audit/scripts/probes.js, ${screensStage.gather.script}, ${SCREENS_SKILL}, ${REFERENCES}/conventions-universal.md, tools/snapshot/projects.cjs, tools/figma-audit/judge-rules.mjs, skills/figma-context-capture/assets/context-template.md, standards/audit-settings.json, standards/naming-preferences.json, instructions.md, report.html, and the audit dashboard's words and tokens (tools/docs-site/src/dashboard, stock-ui); never edit by hand */
 const LITE = ${JSON.stringify(LITE)};
 ${readers}
 ${judgeRules}
@@ -147,6 +161,7 @@ const REGISTRY = ${JSON.stringify(registry)};
 ${strip(stagesSrc)}
 ${library}
 ${snapshot}
+${screens}
 /** The components audit's scanner, unchanged: TARGETS [] scans every set. @returns {Promise<any>} */
 async function scan(/** @type {string[]} */ TARGETS, /** @type {any} */ SCALES, /** @type {any} */ TOKENS) {
 ${scanner}

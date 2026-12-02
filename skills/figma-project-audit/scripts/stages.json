@@ -9,7 +9,7 @@
     "gather": "what runs in Figma: `script` from the repo root; `shadow` globals declared undefined first, so a plugin's own `__html__` leaves the snapshot plugin headless; `set` the constants prepended (a list: values the runner supplies from settings; an object: these values); `call` the function whose value the body returns; `served` its key in the dashboard service's GET /scripts; `timeout` how long, in ms, every runner waits for the one call (stages.mjs gatherTimeout), sized to the largest library it has met: a whole-library walk is one call, since its checks compare sets with each other",
     "checks": "what runs on the gathered facts outside Figma, where that is a separate step: `script` and its exported `call`, or the service `route` that runs it",
     "buckets": "the fix-queue bucket of each finding: `from` a rules file (rule → b1/b2/b3, `_default`), `rules` with a `default`, or `finding` for checks that set their own",
-    "applies": "when the stage runs on a file: `always`; `fact` a fact of the open file (componentSets: it has components, in sets or single; tokens and icons: library.mjs liveApplies), as stages.mjs appliesTo reads it; `setting` a key of the library's audit settings that must be set. runStages asks appliesTo for every runner; the one stage outside it is the dashboard's components stage, which is the page's Audit itself and runs before the loop",
+    "applies": "when the stage runs on a file: `always`; `fact` a fact of the open file (componentSets: it has components, in sets or single; tokens and icons: library.mjs liveApplies; screens: a page with no component holds a screen, figma-screens-audit's hasScreens), as stages.mjs appliesTo reads it; `setting` a key of the library's audit settings that must be set. runStages asks appliesTo for every runner; the one stage outside it is the dashboard's components stage, which is the page's Audit itself and runs before the loop",
     "runners": "which of dashboard, session and lite run it"
   },
   "stages": [
@@ -60,6 +60,18 @@
       "buckets": { "finding": true },
       "applies": { "fact": "icons" },
       "runners": ["dashboard", "session", "lite"]
+    },
+    {
+      "id": "screens",
+      "label": "Screens",
+      "description": "Detached, hand-drawn and unbound layers, and component use.",
+      "owner": "figma-screens-audit",
+      "target": "screens",
+      "gather": { "script": "skills/figma-screens-audit/scripts/screens.js", "call": "run", "timeout": 600000 },
+      "checks": null,
+      "buckets": { "rules": { "screen-unbound": "b1", "screen-orphan": "b2", "screen-detached": "b2", "screen-raw": "b2", "screen-text": "b2", "screen-usage": "b3" }, "default": "b3" },
+      "applies": { "fact": "screens" },
+      "runners": ["lite"]
     },
     {
       "id": "validator",

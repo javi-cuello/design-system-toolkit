@@ -282,6 +282,17 @@ delete globalThis.figma;
     counted.checked, { values: 1, paints: 2, texts: 3 });
   const keyed = await FCA.composedFindings(frame("7:1", "Screen", {}, [inst("7:2", "A", { ...main("Button"), key: "kb" }), inst("7:3", "B", { ...main("Button"), key: "kb" }), inst("7:4", "C", { ...main("Card"), key: "kc" }), inst("7:5", "D", null)]), async (x) => x.main);
   expect("composed: placed instances are counted by their main's key; an orphan has none", keyed.keys, { kb: 2, kc: 1 });
+  const set = { type: "COMPONENT_SET", name: "Button", description: "Usage\nOne per screen\n\nDon't\n- Two primaries side by side" };
+  const used = await FCA.composedFindings(frame("8:1", "Screen", {}, [inst("8:2", "A", { ...main("Variant=Primary"), parent: set }), inst("8:3", "B", { ...main("Variant=Primary"), parent: set }),
+    inst("8:4", "C", { ...main("Variant=Ghost"), parent: set }), inst("8:5", "D", { ...main("Badge"), description: "Use for counts" }), inst("8:6", "E", null)]), async (x) => x.main);
+  expect("composed: what was placed is counted by its set, with its variants and the description its guidelines are in; an orphan is not",
+    used.uses, { Button: { count: 3, variants: { "Variant=Primary": 2, "Variant=Ghost": 1 }, description: set.description }, Badge: { count: 1, variants: {}, description: "Use for counts" } });
+  expect("guidelines: a heading alone on its line opens its section, a closing heading ends it unread, a bullet is dropped",
+    FCA.guidelines("Lead line\nUsage:\nOne per screen\nBehaviour\nOpens a menu\nDon\u2019t\n\u2022 Two primaries"), { usage: ["One per screen"], dont: ["Two primaries"] });
+  expect("guidelines: no description, none", FCA.guidelines(undefined), { usage: [], dont: [] });
+  expect("screens: frames and placed instances at the top or in a section; hidden ones, components and loose layers are not",
+    FCA.screensIn([frame("9:1", "Home", {}), n("9:2", "SECTION", "Flow", { children: [inst("9:3", "Checkout", null), frame("9:4", "Old", { visible: false })] }), n("9:5", "COMPONENT", "Button"), n("9:6", "TEXT", "Note")]).map((x) => x.name),
+    ["Home", "Checkout"]);
   expect("composed: a raw text says whether it carries a text style; a mixed one does",
     counted.findings.filter((f) => f.type === "TEXT").map((f) => f.path + " " + f.styled), ["Screen / Styled true", "Screen / Plain false", "Screen / Mixed true"]);
   expect("composed: a frame Figma marks as detached is detached, named like a component or not, and only once",

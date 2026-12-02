@@ -78,6 +78,24 @@ ok('a candidate carries what the rows need', cands.every((s) => s.setId && s.can
 ok('the page\'s data shape reaches the report, the page itself does not', md.includes('rows: [{ bucket: 1|2|3') && !md.includes('<!DOCTYPE') && !md.includes(LITE.template.trim()));
 ok('a report with no file key says it has no links', report(r, { fileName: 'X', fileKey: null, date: 'd' }).includes('no Figma links'));
 
+// A product file's screens: the screens audit's candidates, filed by its stage's buckets, with its judging rules
+{
+  const { screensAudit, FCA_FACTORY } = /** @type {any} */ (mod.exports);
+  const walked = screensAudit(FCA_FACTORY()).candidatesOf({ screen: 'Checkout', id: '5:1', page: 'Flows', result: {
+    findings: [{ kind: 'unbound', path: 'Checkout / Row', prop: 'itemSpacing' }, { kind: 'detached', path: 'Checkout / Card', by: 'figma' }],
+    uses: { Button: { count: 2, variants: { 'Variant=Primary': 2 }, description: "Don't\nTwo primaries in one view" } } } });
+  const pr = { audited: [Object.assign({}, walked, { stage: 'screens' })], ran: [], scope: [], screens: { screens: 3, pages: 1 },
+    stages: [{ id: 'components', label: 'Components', status: 'n/a' }, { id: 'screens', label: 'Screens', status: 'ran' }] };
+  const pmd = report(pr, { fileName: 'Product', fileKey: 'P1', date: 'd' });
+  const pc = JSON.parse(pmd.split('## Candidates')[1].replace(/^\s*```json\n/, '').replace(/\n```\s*$/, ''))[0];
+  const bucketOf = (rule) => pc.candidates.find((c) => c.rule === rule).bucket;
+  ok('screen rows reach the report under their screen, bucketed by the Screens stage\'s rules',
+    pc.set === 'Checkout' && pc.setId === '5:1' && bucketOf('screen-unbound') === 1 && bucketOf('screen-detached') === 2 && bucketOf('screen-usage') === 3, JSON.stringify(pc));
+  ok('the screens audit\'s judging rules come with them, once the stage ran', pmd.includes('## Judging screen rows') && pmd.includes('Screens walked: 3, on 1 page.') && pmd.includes('A usage row is a question'));
+  ok('a run with no screens carries no screen judging', !md.includes('## Judging screen rows'));
+  ok('the report says the components check did not apply, and that Screens ran', pmd.includes('- Checks run: Screens'));
+}
+
 // The file-level checks: the foundations audit's own, run on the same settings, filed beside the components' findings.
 const fcheck = await foundations(LITE.tokens);
 ok('the foundations checks are carried as written', typeof fcheck === 'function');
@@ -269,9 +287,10 @@ const plugin = ({ fileKey, store = {} }) => {
   const { REGISTRY, HANDLERS, ON_SELECTION, LIBRARY, offered, bucketFor: liteBucket, stagesFor } = /** @type {any} */ (mod.exports);
   const registry = JSON.parse(fs.readFileSync(path.join(ROOT, 'skills/figma-project-audit/scripts/stages.json'), 'utf8'));
   ok('the bundled list is the registry, unchanged', JSON.stringify(REGISTRY) === JSON.stringify(registry));
-  ok('Audit lite runs file, components, variables and styles, and icons, in the list\'s order', JSON.stringify(stagesFor(REGISTRY, 'lite').map((s) => s.id)) === '["foundations","components","tokens","icons"]');
+  ok('Audit lite runs file, components, variables and styles, icons and screens, in the list\'s order', JSON.stringify(stagesFor(REGISTRY, 'lite').map((s) => s.id)) === '["foundations","components","tokens","icons","screens"]');
   ok('every stage it runs has a handler, and only the components stage runs on a selection', stagesFor(REGISTRY, 'lite').every((s) => typeof HANDLERS[s.id] === 'function') && ON_SELECTION.join() === 'components');
-  const all = { componentSets: true, tokens: true, icons: true };
+  const all = { componentSets: true, tokens: true, icons: true, screens: true };
+  ok('a product file offers the file and screens checks, no components check', JSON.stringify(offered({ componentSets: false, tokens: false, icons: false, screens: true }, false).map((s) => s.id)) === '["foundations","screens"]');
   ok('a file with everything offers every check, each with the list\'s label and description', JSON.stringify(offered(all, false)) === JSON.stringify(stagesFor(registry, 'lite').map((s) => ({ id: s.id, label: s.label, description: s.description }))));
   ok('a check that does not apply is not offered: no variables, no icon page', JSON.stringify(offered({ componentSets: true, tokens: false, icons: false }, false).map((s) => s.id)) === '["foundations","components"]');
   ok('a file with no components offers no components check', !offered({ componentSets: false, tokens: true, icons: false }, false).some((s) => s.id === 'components'));

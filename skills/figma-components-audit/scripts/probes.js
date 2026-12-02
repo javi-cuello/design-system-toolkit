@@ -419,7 +419,7 @@ globalThis.__FCA_PROBES_FACTORY = function () {
   const FRAME_NUMS = ["paddingLeft", "paddingRight", "paddingTop", "paddingBottom", "topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius"];
   FCA.composedFindings = async (root, mainOf, componentNames, opts) => {
     const findings = [], seen = new Set(componentNames || []), frames = [], detached = new Set();
-    const checked = { values: 0, paints: 0, texts: 0 }, keys = {};
+    const checked = { values: 0, paints: 0, texts: 0 }, keys = {}, uses = {};
     let instances = 0;
     const at = (trail) => trail.join(" / ");
     const num = (n, k, t) => {
@@ -465,6 +465,13 @@ globalThis.__FCA_PROBES_FACTORY = function () {
       if (!main || (!main.parent && !main.key)) findings.push({ kind: "orphan", path: at(t), id: n.id });
       if (main && main.key) keys[main.key] = (keys[main.key] || 0) + 1;
       if (main) { seen.add(main.name); if (main.parent && main.parent.type === "COMPONENT_SET") seen.add(main.parent.name); }
+      // what was placed, by component: its set when it is a variant, how often, in which variants, and the description its guidelines are in
+      if (main) {
+        const set = main.parent && main.parent.type === "COMPONENT_SET" ? main.parent : null;
+        const u = (uses[set ? set.name : main.name] = uses[set ? set.name : main.name] || { count: 0, variants: {}, description: (set && set.description) || main.description || "" });
+        u.count++;
+        if (set) u.variants[main.name] = (u.variants[main.name] || 0) + 1;
+      }
       const own = new Set(main && main.findAll ? main.findAll(() => true).map((x) => x.id) : []);
       const pre = (String(n.id).startsWith("I") ? n.id : "I" + n.id) + ";"; // an instance inside another is already I-prefixed
       const isDefault = (c) => { if (!String(c.id).startsWith(pre)) return false; const rel = c.id.slice(pre.length); return own.has(rel.includes(";") ? "I" + rel : rel); };
@@ -488,9 +495,29 @@ globalThis.__FCA_PROBES_FACTORY = function () {
       if (!r) findings.push({ kind: "no-receipt", path: root.name, id: root.id });
       else if (!r.reference) findings.push({ kind: "no-reference", path: root.name, id: root.id });
     }
-    return { frame: root.name, instances, checked, keys, findings };
+    return { frame: root.name, instances, checked, keys, uses, findings };
   };
   FCA.composedFrame = (frame, componentNames, opts) => FCA.composedFindings(frame, (n) => n.getMainComponentAsync(), componentNames, opts);
+  // What a page holds that is a screen: a visible frame or placed instance at the page's top level, or inside a
+  // section there (a section only groups screens). A component, a widget, a sticky or a loose layer is not one.
+  FCA.screensIn = (nodes) => nodes.flatMap((n) =>
+    n.visible === false ? [] : n.type === "SECTION" ? FCA.screensIn(n.children || []) : n.type === "FRAME" || n.type === "INSTANCE" ? [n] : []);
+  // A description's guidelines: a heading alone on its line (Usage, Don't; Behaviour, Composition and Code gen notes
+  // close a section unread), then one guideline per line, a leading - • or * dropped. The Component guidelines
+  // plugin reads descriptions the same way.
+  const GUIDE = { "usage": "usage", "don\u2019t": "dont", "don't": "dont", "dont": "dont", "behavior": null, "behaviour": null, "composition": null, "code gen notes": null };
+  FCA.guidelines = (description) => {
+    const out = { usage: [], dont: [] };
+    let section = null;
+    for (const raw of String(description || "").split("\n")) {
+      const line = raw.trim(), norm = line.toLowerCase().replace(/:$/, "");
+      if (!line) continue;
+      if (Object.prototype.hasOwnProperty.call(GUIDE, norm)) { section = GUIDE[norm]; continue; }
+      const item = line.replace(/^[-\u2022*]\s*/, "").trim();
+      if (section && item) out[section].push(item);
+    }
+    return out;
+  };
 
   // ---- the reference screens built on a template ------------------------
   // Before composing, list every screen in the file that places the

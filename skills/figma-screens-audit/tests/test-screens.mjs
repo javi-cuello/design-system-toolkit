@@ -1,0 +1,67 @@
+// The Screens stage's candidates, from stand-in walk results and a stand-in `figma`, with the real probes.
+//   node skills/figma-screens-audit/tests/test-screens.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '../../..');
+const FCA = createRequire(import.meta.url)(path.join(ROOT, 'skills/figma-components-audit/scripts/probes.js'));
+const src = fs.readFileSync(path.join(HERE, '..', 'scripts', 'screens.js'), 'utf8');
+const load = (figma) => new Function('FCA', 'figma', src)(FCA, figma);
+
+let n = 0;
+const ok = (name, cond, why = '') => { n++; assert.ok(cond, name + (why ? '\n' + why : '')); };
+
+const { candidatesOf } = load(undefined);
+const result = {
+  findings: [
+    { kind: 'detached', path: 'Checkout / Card', by: 'figma' },
+    { kind: 'detached', path: 'Checkout', by: 'figma', root: true },
+    { kind: 'detached', path: 'Checkout / Panel', by: 'name' },
+    { kind: 'orphan', path: 'Checkout / Gone' },
+    { kind: 'raw', path: 'Checkout / Divider', type: 'RECTANGLE' },
+    { kind: 'raw', path: 'Checkout / Title', type: 'TEXT', styled: true },
+    { kind: 'raw', path: 'Checkout / Note', type: 'TEXT', styled: false },
+    ...Array.from({ length: 10 }, (_, i) => ({ kind: 'unbound', path: 'Checkout / Row ' + i, prop: 'itemSpacing' })),
+  ],
+  uses: {
+    Button: { count: 3, variants: { 'Variant=Primary': 2, 'Variant=Ghost': 1 }, description: "Usage\nThe main action of a view\n\nDon't\nTwo primaries in one view" },
+    Badge: { count: 1, variants: {}, description: 'Shows a count.' },
+  },
+};
+const s = candidatesOf({ screen: 'Checkout', id: '1:2', page: 'Flows', result });
+const by = Object.fromEntries(s.candidates.map((c) => [c.rule, c]));
+ok('a screen is the row\'s set, with its node id and page', s.set === 'Checkout' && s.id === '1:2' && s.page === 'Flows');
+ok('one candidate per kind of defect on the screen, plus a usage row for the component with guidelines',
+  JSON.stringify(Object.keys(by).sort()) === JSON.stringify(['screen-detached', 'screen-orphan', 'screen-raw', 'screen-text', 'screen-unbound', 'screen-usage']), Object.keys(by).join());
+ok('a detach Figma marks inside the screen counts; the screen itself, detached from a template, and a frame only named like a component do not',
+  by['screen-detached'].text.startsWith('1 detached copy of a component on Checkout: Checkout / Card.'));
+ok('a styled text is the designer\'s own; an unstyled one is a row', by['screen-text'].text.includes('Checkout / Note') && !by['screen-text'].text.includes('Title'));
+ok('a hand-drawn layer names its type', by['screen-raw'].text.includes('Checkout / Divider (rectangle)'));
+ok('a long list keeps eight and counts the rest', /^10 values not bound to tokens on Checkout: .*Row 7 itemSpacing; and 2 more\./.test(by['screen-unbound'].text), by['screen-unbound'].text);
+const u = by['screen-usage'];
+ok('a usage row carries the count, the variants, the guidelines and the neighbours',
+  u.text === "Button is placed 3 times on Checkout (Variant=Primary ×2, Variant=Ghost ×1). Its description's Usage: The main action of a view. Its Don't: Two primaries in one view. Also on the screen: Badge ×1.", u.text);
+ok('a component whose description has no guidelines gets no usage row', !s.candidates.some((c) => c.key.endsWith('|Badge')));
+ok('the missing component leads, the usage row comes last', s.candidates[0].rule === 'screen-orphan' && s.candidates[s.candidates.length - 1].rule === 'screen-usage');
+ok('every candidate has what the report needs', s.candidates.every((c) => c.sev && c.rule && c.key && c.text && c.advice));
+ok('a clean screen has no candidates', candidatesOf({ screen: 'Home', id: '3:1', page: 'Flows', result: { findings: [], uses: {} } }).candidates.length === 0);
+
+// the walk over a stand-in file: a library page (it holds components) is never read for screens
+const node = (type, name, extra = {}) => ({ type, name, id: name, visible: true, children: [], ...extra });
+const page = (name, children, components = 0) => ({ name, children, findAllWithCriteria: () => Array(components).fill({}) });
+const fakeFigma = (pages) => ({ root: { children: pages }, loadAllPagesAsync: async () => {}, skipInvisibleInstanceChildren: false });
+const lib = page('❖ Button', [node('FRAME', 'Doc frame')], 3);
+const flows = page('Flows', [node('FRAME', 'Checkout', { fills: [] }), node('SECTION', 'Onboarding', { children: [node('FRAME', 'Welcome')] })]);
+const f1 = fakeFigma([lib, flows]);
+const api = load(f1);
+ok('only pages without components hold screens', (await api.pages()).map((p) => p.name).join() === 'Flows');
+ok('the screens fact: a product page with a screen', await api.hasScreens() === true);
+ok('a library alone has no screens', await load(fakeFigma([lib])).hasScreens() === false);
+const ran = await api.run();
+ok('run: every screen walked, those with candidates kept, skipInvisibleInstanceChildren put back', ran.screens === 2 && ran.pages === 1 && f1.skipInvisibleInstanceChildren === false, JSON.stringify(ran));
+
+console.log(`pass — ${n} of ${n} assertions`);

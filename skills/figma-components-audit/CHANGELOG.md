@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.57.0 (2026-12-02): the composed walk returns `uses`; `FCA.screensIn` (from the Adoption score widget) and `FCA.guidelines` join the probes, for figma-screens-audit. §3.13. A144.
 - 2.56.0 (2026-11-30): scanner/audit.js raises a Dev Mode note copied across components: the same text on layers of two or more differently named components is a review on each (rule `annotations`, bucket 3, full runs). §3.11 corrected. A143.
 - 2.55.0 (2026-11-26): references/scan-and-probes.md names the Figma Console 2.0 enable call before its first non-core bridge tool, toolsets `docs`, for the annotation tools (`inspect` for `figma_get_file_data`) (skill-standard §A clause J).
 - 2.54.2 (2026-11-26): deleting a hidden layer is breaking unless no instance shows it (conventions §10); a visibility-only axis made a boolean orphans its deleted variants' instances (§3); both in judgment-protocol's kind-1 list. A142.
