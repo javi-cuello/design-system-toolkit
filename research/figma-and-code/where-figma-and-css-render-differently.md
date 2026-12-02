@@ -238,7 +238,7 @@ Researched October 2026; re-checked November 2026.
 - **Re-read in November 2026.** Figma's help article on auto layout with flexbox in mind (inside strokes in layout by default for frames from July 2026), and `corner-shape` in MDN's compatibility data 8.1.9 (Chrome and Edge 139, Safari 27.3 beta, Firefox Nightly only). An earlier version said Firefox 162 had shipped it; 162 is the Nightly build.
 - **Auto layout versions.** From January 2027 the legacy toggle becomes an Update button; re-check whether legacy behaviour survives.
 - **`corner-shape`.** When Safari and Firefox ship it, the advice on [corner smoothing](#radii-and-corner-smoothing) changes.
-- **Tested once.** Five behaviours were tested once on a scratch file on 1 October 2026: shadow source and Clip content, inner shadow over children, stroke over children, per-corner clamping and effects-array order. Effects-array order held in a second test in December 2026. A renderer change could alter any of them.
+- **Tested once, one twice.** Five behaviours were tested once on a scratch file on 1 October 2026: shadow source and Clip content, inner shadow over children, stroke over children, per-corner clamping and effects-array order. Effects-array order held in a second test in December 2026. A renderer change could alter any of them.
 - **Not verified.** Figma's rounding of fractional strokes; the corner join of unequal side strokes; an SVG filter in `backdrop-filter` across browsers.
 - **Evidence quality.** The blur factors rest on one measurement (Bjango) and one Figma staff answer.
 
