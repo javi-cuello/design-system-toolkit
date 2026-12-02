@@ -326,8 +326,9 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       if (!seen.has(h)) seen.set(h, placedAs(out, h, m, mains).M);
       const M = seen.get(h), rel = id.slice(h.length + 1), y = library[id];
       const upRel = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : 'root';
+      // (only where the drawn side holds no layer of its own at that place: one it holds is that part, said its own way)
       const placedAt = byPlace && !M[rel] && y ? Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === upRel && M[mk].kind === y.kind && (M[mk].order ?? 0) === (y.order ?? 0)) : [];
-      const x = M[rel] || (placedAt.length === 1 ? { ...M[placedAt[0]], ...(y.name != null && { name: y.name }) } : undefined);
+      const x = M[rel] || (placedAt.length === 1 && !(`${h}/${placedAt[0]}` in drawn) ? { ...M[placedAt[0]], ...(y.name != null && { name: y.name }) } : undefined);
       if (!x) continue;
       // (the same part: of its kind, and an instance of the same component; another under that name stays missing, but
       // where an instance between them states a prop the outer one places it at otherwise: there the inner one draws it,

@@ -2789,7 +2789,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const lib = page(renamed);
     ok('a layer the library renames inside an instance, left unnamed by code, is its component\'s at its place: no row; a drawing that leaves it unrenamed is one',
       !roundTrip(lib, page({}, true), { mains }).rows.length && roundTrip(lib, page({}), { mains }).rows.some((r) => r.at === 'b/content/arrowRight'),
-      JSON.stringify([roundTrip(lib, page({}, true), { mains }).rows, roundTrip(lib, page({}), { mains }).rows])); }
+      JSON.stringify([roundTrip(lib, page({}, true), { mains }).rows, roundTrip(lib, page({}), { mains }).rows]));
+    // (review: a reading that holds its own layer at that place, an override of it, is never filled beside it: one layer
+    // at order 0, not two)
+    const own = page({ 'b/content': { kind: 'container', parent: 'b', order: 0 }, 'b/content/icon': { kind: 'instance', parent: 'b/content', component: 'Icon/plus', with: { Size: '16' }, order: 0, opacity: 0.5 } }, true);
+    const rows = roundTrip(lib, own, { mains }).rows;
+    ok('…a reading holding its own layer at that place is not filled beside it: no order rows doubled', !rows.some((r) => /\.order$/.test(r.at)) && rows.filter((r) => r.at === 'b/content/icon').length <= 1, JSON.stringify(rows)); }
   // (2026-12-02: a card's type pinned to Mobile on its root, the collection's every variable hidden from publishing and
   // bound only by its text styles, was drawn at Desktop, said unreachable; a mode reaches a style's variables through the
   // frame above the text, figma-fact:explicit-mode-reaches-style-variables)
@@ -2802,7 +2807,16 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const r = await runOffline(pluginCode(typed, { styles: { 'Heading/md': 'k-head' }, modes: { 'responsive-type': [{ collection: '5. Responsive type', names: { mobile: 'Mobile', desktop: 'Desktop' } }] } }), f);
     const rootShape = (r.shape || {}).Card;
     ok('a mode whose collection only the text styles under the layer bind is reached through them and set',
-      JSON.stringify(rootShape.modes) === JSON.stringify({ '5. Responsive type': 'M:m' }) && !(r.missing || []).some((x) => /mode/.test(x)), JSON.stringify([r.error, rootShape && rootShape.modes, r.missing])); }
+      JSON.stringify(rootShape.modes) === JSON.stringify({ '5. Responsive type': 'M:m' }) && !(r.missing || []).some((x) => /mode/.test(x)), JSON.stringify([r.error, rootShape && rootShape.modes, r.missing]));
+    // (review: and the style a text already has, none queued for it (a text inside a placed instance), read by its id)
+    const g = fakeFigma(), asked = [];
+    for (const k of ['importStyleByKeyAsync']) g.figma[k] = f.figma[k];
+    g.figma.getStyleByIdAsync = async (id) => { asked.push(id); return f.figma.importStyleByKeyAsync(id.slice(2)); };
+    g.figma.variables.getVariableByIdAsync = f.figma.variables.getVariableByIdAsync; g.figma.variables.getVariableCollectionByIdAsync = f.figma.variables.getVariableCollectionByIdAsync;
+    const make = g.figma.createText; g.figma.createText = () => { const t = make(); t.__set('textStyleId', 'S:k-had'); return t; };
+    const bare = { ...typed, anatomy: { ...typed.anatomy, label: { kind: 'text', parent: 'root', order: 0, content: 'Hi' } } };
+    const r2 = await runOffline(pluginCode(bare, { modes: { 'responsive-type': [{ collection: '5. Responsive type', names: { mobile: 'Mobile', desktop: 'Desktop' } }] } }), g);
+    ok('…and through the style a text already has, by its id, none queued for it', JSON.stringify(((r2.shape || {}).Card || {}).modes) === JSON.stringify({ '5. Responsive type': 'M:m' }) && asked.includes('S:k-had'), JSON.stringify([r2.error, asked, r2.shape && r2.shape.Card && r2.shape.Card.modes, r2.missing])); }
   // (2026-12-01: a library held two components of one last name, and a swap to it, said by that name, drew the first)
   { const bar = { contract: 1, component: 'Bar', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }, btn: { kind: 'instance', parent: 'root', order: 0, component: 'Button', key: 'kb', with: { Icon: 'settings' } } }, variants: [] };
     const known = { kb: { name: 'Button', props: { 'Icon#1:0': { type: 'INSTANCE_SWAP', defaultValue: '' } } }, k1: { name: 'Icons/settings' }, k2: { name: 'Icons/settings' } };
