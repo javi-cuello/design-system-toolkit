@@ -2554,14 +2554,16 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
       for (const [k, v] of Object.entries(b.ids)) if (trimmed(k) !== k) (byTrim[trimmed(k)] = byTrim[trimmed(k)] || []).push(...v);
       const idsAt = (x) => b.ids[x] || byTrim[trimmed(x)];
       // a path the store keeps for two elements across variants (a Button one variant draws first and another second:
-      // plain in one tree, #2 in the other) is the ones no other mapped path names alone, until none narrows further;
-      // with none left, as the store has it
+      // plain in one tree, #2 in the other) is the ones none of its namesakes (the same path but for its numbers: X, X#2,
+      // X#2 > Label beside X > Label) names alone, until none narrows further; with none left, as the store has it. Only
+      // its namesakes: a path another name holds alone (a variant that renames the Icon a Glyph) says nothing of its place
+      const kin = (x) => x.split(' > ').map((g) => g.replace(/#\d+$/, '')).join(' > ');
       const left = new Map(Object.entries(t.mapping.layers || {}).filter(([, s]) => s !== null).map(([x]) => [x, idsAt(x) || []]));
       for (let moved = true; moved;) {
         moved = false;
-        const alone = new Map([...left].filter(([, xs]) => xs.length === 1).map(([x, [id]]) => [id, x]));
+        const alone = new Map([...left].filter(([, xs]) => xs.length === 1).map(([x, [id]]) => [`${kin(x)}\n${id}`, x]));
         for (const [x, xs] of left) {
-          const rest = xs.filter((id) => !alone.has(id));
+          const rest = xs.filter((id) => !alone.has(`${kin(x)}\n${id}`));
           if (xs.length > 1 && rest.length && rest.length < xs.length) { left.set(x, rest); moved = true; }
         }
       }

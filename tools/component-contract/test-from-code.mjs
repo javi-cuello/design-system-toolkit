@@ -526,6 +526,10 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
     const both = at({ Btn: '.extra', 'Btn#2': '.btn' });
     ok('a path two elements share is the one another mapped path does not already name alone', both.extra.selector.endsWith('.extra') && both.btn.selector.endsWith('.btn'));
     ok('…and with no other path naming one of them, still refused', /several elements/.test(refused({ Twice: '.x', Other: '.y' })));
+    // (2026-12-02, review: any mapped path naming one alone narrowed it, so an Icon a variant renames a Glyph read the
+    // other Icon by .icon, where the store says nothing of which is which)
+    const renamed = (() => { try { return governedReading({ ...t, mapping: { ...t.mapping, layers: { Icon: '.icon', Glyph: '.glyph' } } }, { ...b, ids: { Icon: ['p', 'p_2'], Glyph: ['p'] } }, {}).elements(); } catch (e) { return e.message; } })();
+    ok('…narrowed only by its namesakes: a path another name holds alone (a part a variant renames) leaves it refused', /several elements of the design \(p, p_2\)/.test(renamed), JSON.stringify(renamed));
     const three = governedReading({ ...t, mapping: { ...t.mapping, layers: { Btn: '.a', 'Btn#2': '.b', 'Btn#3': '.c' } } }, { ...b, ids: { Btn: ['a', 'b'], 'Btn#2': ['b', 'c'], 'Btn#3': ['c'] } }, {}).elements();
     ok('…narrowed until none narrows further: three namesakes each their own', three.a.selector.endsWith('.a') && three.b.selector.endsWith('.b') && three.c.selector.endsWith('.c'));
     const twice = (() => { try { return governedReading({ ...t, mapping: { ...t.mapping, layers: { A: '.a1', B: '.a2' } } }, { ...b, ids: { A: ['a'], B: ['a'] } }, {}).elements(); } catch (e) { return e.message; } })();
