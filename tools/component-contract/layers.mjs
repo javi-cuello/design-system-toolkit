@@ -117,6 +117,12 @@ export function propKey(drafts, d) {
    component, a contract authored by hand or read from code), or the two are one. The one rule for every reader that
    places a component by name: a name is a fallback, never a match the key contradicts. */
 export const keyMatches = (own, key) => !own || !key || own === key;
+/* Whether a component's name hides it from publishing: a part of it (`/`-separated) starting `.` or `_`. Figma's help
+   page "Hide styles, components, and variables when publishing" (help.figma.com/hc/en-us/articles/360039238193)
+   documents a leading `.` for a component; `_`, and a hidden folder (`.Building Blocks/…`), are what libraries are
+   observed to publish without. The one rule for the drawing (placed from its own page, never imported), its draw order
+   (drawn before what places it), the panel's pick and the compare's stand-ins. Inlined into the plugin code. */
+export const hiddenFromPublishing = (name) => String(name || '').split('/').some((x) => /^\s*[._]/.test(x));
 /* The component a placed instance `e` is, in a library keyed by name: by its key where the library holds it, else by
    its name where the key does not say otherwise. (Looked up each time: a reader replaces a library's entries as it goes.) */
 /* The components a variant swaps in for a part: `<part>.component` set to a name, its `<part>.key` beside it, each

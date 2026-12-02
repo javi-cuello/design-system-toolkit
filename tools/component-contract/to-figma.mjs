@@ -37,7 +37,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, stacked as stackedCombos } from './layers.mjs';
+import { partName, figmaWord, camel, sentence, variantDefaults, bareProp, keyMatches, hiddenFromPublishing, stacked as stackedCombos } from './layers.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, belowZero, sameAsRead } from './rules.mjs';
 import { variantValues } from '../shared/names.js';
@@ -1388,7 +1388,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // the font a new text is made in, as Figma gives it (no font named here): loaded before any text is written
     (async () => { const f = await tried('the font of a new text', () => { const t = figma.createText(), f = t.fontName; t.remove(); return f; }, 'font'); newFont = !!f && await loadFont(f); })(),
     // a component Figma never publishes (`_`, `.`) has no key that imports: placed from this file's own page instead
-    ...Object.entries(K.sets || {}).filter(([name]) => !/^[_.]/.test(name)).map(async ([name, key]) => { sets[name] = await tried(name, () => own(key, () => figma.importComponentSetByKeyAsync(key))); }),
+    ...Object.entries(K.sets || {}).filter(([name]) => !hiddenFromPublishing(name)).map(async ([name, key]) => { sets[name] = await tried(name, () => own(key, () => figma.importComponentSetByKeyAsync(key))); }),
     ...Object.entries(K.effects || {}).map(async ([name, key]) => { effects[name] = await tried(name, () => own(key, () => figma.importStyleByKeyAsync(key))); }),
     ...fillNames.map(async (t) => { const key = K.fillStyles && K.fillStyles[t]; if (key) fillStyles[key] = await tried(t, () => own(key, () => figma.importStyleByKeyAsync(key))); }),
   ]);
@@ -1516,8 +1516,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     locals.set(name, hit);
     return hit;
   };
-  // a component the library hides from publishing (`_`, `.`) imports nowhere: one drawn here is placed without trying
-  const hiddenName = (name) => /^[_.]/.test(name);
+  // (a component the library hides from publishing imports nowhere: one drawn here is placed without trying,
+  // hiddenFromPublishing)
   // a placed component's set and variants, as its name finds them, where its key does not say it is another (an icon
   // named Checkbox beside the Checkbox set: layers.mjs keyMatches); a key the snapshot met nowhere else is its own entry
   const setOf = (e) => (sets[e.component] && keyMatches(sets[e.component].key, e.key) ? sets[e.component] : null);
@@ -1881,7 +1881,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // valued in pixels), a photo where the code shows an image (a Content axis whose options name one); not in the library, a plain frame
         // the library's, else one drawn in this file (a component the library hides from publishing, `_`, imports
         // nowhere; drawn from its own code on its own page here, it is placed rather than a frame standing in)
-        const local = !setOf(e) && (hiddenName(e.component) || !Object.keys(variantsOf(e)).length) ? await localOf(e.component) : null;
+        const local = !setOf(e) && (hiddenFromPublishing(e.component) || !Object.keys(variantsOf(e)).length) ? await localOf(e.component) : null;
         const set = setOf(e) || (local && local.type === 'COMPONENT_SET' ? local : null);
         if (local && local.type === 'COMPONENT') { n = local.createInstance(); await withProps(n, e); }
         else if (set) {
@@ -2512,6 +2512,7 @@ const faceFor = ${faceFor.toString()};
 const blendLook = ${blendLook.toString()};
 const shownInside = ${shownInside.toString()};
 const keyMatches = ${keyMatches.toString()};
+const hiddenFromPublishing = ${hiddenFromPublishing.toString()};
 const sizingAxes = ${sizingAxes.toString()};
 const placeVariants = ${placeVariants.toString()};
 let __res; try { __res = await (${RUNTIME.toString()})(P, ${JSON.stringify(K)}${before ? ', __page, typeof __given !== \'undefined\' ? __given : [], typeof __started !== \'undefined\' ? __started : globalThis.__drawingStarted' : ''});\n${after}} catch (e) { if (e && e.busy && typeof __drop !== 'undefined') await __drop(); ${failed} if (e && e.busy) return { refused: e.message, unanswered: [e.busy] }; throw e; }\nreturn __res;`;
@@ -3159,33 +3160,33 @@ export function keyedNames(dir) {
    key read as another component left its props and layout unheld, 2026-12-02), then named back by that key as above.
    Hidden is a part of its name starting `.` or `_`: Figma's help page "Hide styles, components, and variables when
    publishing" (help.figma.com/hc/en-us/articles/360039238193) documents a leading `.` for components; `_`, and a hidden
-   folder (`.Building Blocks/…`), are what libraries are observed to publish without. Never inside an instance whose
-   key the library does not hold (another library's component): a hidden name there is that component's own part. */
-export function namedByKey(node, byKey, keyOf = keyByHiddenName(byKey), foreign = false) {
+   folder (`.Building Blocks/…`), are what libraries are observed to publish without (layers.mjs hiddenFromPublishing).
+   Never inside another library's component (an instance whose key the library does not hold and whose name it does
+   not hold either): a hidden name there is that component's own part. The drawing's own stand-in for a published one
+   (placed from its page here where its import failed) bears a name the library holds, and is no other library's.
+   (Another library's component of a name this one holds once is read as this one's: the walk records no more.) */
+export function namedByKey(node, byKey, keyOf = keyByName(byKey), foreign = false) {
   if (!node || typeof node !== 'object') return node;
   if (Array.isArray(node)) { for (const x of node) namedByKey(x, byKey, keyOf, foreign); return node; }
-  if (!foreign && node.instanceOfKey && !byKey[node.instanceOfKey] && typeof node.instanceOf === 'string') {
-    const base = node.instanceOf.split(' / ')[0], k = keyOf.get(base) || keyOf.get(base.split('/').pop());
-    if (k) node.instanceOfKey = k;
-  }
-  // (below an instance the library does not hold, nothing is keyed back)
-  const inner = foreign || (!!node.instanceOfKey && !byKey[node.instanceOfKey]);
+  const unheld = !!node.instanceOfKey && !byKey[node.instanceOfKey] && typeof node.instanceOf === 'string';
+  const base = unheld ? node.instanceOf.split(' / ')[0] : null, named = unheld ? keyOf.whole.get(base) || keyOf.last.get(base.split('/').pop()) : null;
+  if (!foreign && named && hiddenFromPublishing(byKey[named])) node.instanceOfKey = named;
+  // (below another library's instance, nothing is keyed back)
+  const inner = foreign || (unheld && !named);
   const full = node.instanceOfKey && byKey[node.instanceOfKey];
   if (full && typeof node.instanceOf === 'string' && node.instanceOf !== full) {
     // (its own name may hold a slash: Icon/arrow on a page Icons is the library's Icons/Icon/arrow)
-    const base = node.instanceOf.split(' / ')[0];
-    if (full.endsWith(`/${base}`)) node.instanceOf = full + node.instanceOf.slice(base.length);
+    const b = node.instanceOf.split(' / ')[0];
+    if (full.endsWith(`/${b}`)) node.instanceOf = full + node.instanceOf.slice(b.length);
   }
   for (const v of Object.values(node)) if (v && typeof v === 'object') namedByKey(v, byKey, keyOf, inner);
   return node;
 }
-/* Each name hidden from publishing the library holds (a part of it starting `.` or `_`), by its whole name and by its
-   last part (the walk names a stand-in bare: _Panel for Drawer/_Panel): name → key, a name two keys hold left out
-   (namedByKey's stand-ins). */
-const keyByHiddenName = (byKey) => {
-  const keys = new Map(), add = (n, k) => keys.set(n, keys.has(n) && keys.get(n) !== k ? null : k);
-  for (const [k, n] of Object.entries(byKey || {})) if (String(n).split('/').some((x) => /^[_.]/.test(x.trim()))) { add(n, k); if (n.includes('/')) add(n.split('/').pop(), k); }
-  return new Map([...keys].filter(([, k]) => k));
+/* Each name the library holds, by its whole name (`whole`) and by its last part (`last`: the walk names a stand-in
+   bare, _Panel for Drawer/_Panel): name → key, a name two keys hold left out (namedByKey's stand-ins). */
+const keyByName = (byKey) => {
+  const of = (nameOf) => { const keys = new Map(); for (const [k, n] of Object.entries(byKey || {})) { const x = nameOf(String(n)); keys.set(x, keys.has(x) && keys.get(x) !== k ? null : k); } return new Map([...keys].filter(([, k]) => k)); };
+  return { whole: of((n) => n), last: of((n) => n.split('/').pop()) };
 };
 
 /* With no project, the house's own settings (audit-defaults, derived as for a library): its axis order and size axis. */

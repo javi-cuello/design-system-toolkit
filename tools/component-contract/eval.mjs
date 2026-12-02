@@ -66,7 +66,7 @@ import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
 import { partsOf, unexposed, pointerWords, swapKeysOf } from './to-markup.mjs';
-import { expand, variantDefaults, foreignOpened, placedOf } from './layers.mjs';
+import { expand, variantDefaults, foreignOpened, placedOf, hiddenFromPublishing } from './layers.mjs';
 import { tokenNames, pointerModesOf, pointerWithOf, ownPointerOf, placedPseudo } from './to-code.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
@@ -1219,7 +1219,7 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
   const failed = (folder, what, out) => { deaf = 0; console.log(`${folder}: ${what} — ${out.trim().split('\n').pop()}`); process.exitCode = 1; if (++fails < 3) return false; console.log('three failures in a row: stopped'); process.exitCode = 1; return true; };
   // a component Figma never publishes (`_`, `.`) is placed from its own page in the scratch file, so it is drawn before
   // the components that place it: a modal drawn first placed its dialog as it was before this run
-  const unpublished = (c) => /^[_.]/.test(c.component || '');
+  const unpublished = (c) => hiddenFromPublishing(c.component);
   const all = contracts(where);
   const order = [...all].sort((a, b) => unpublished(b.contract) - unpublished(a.contract));
   // what each drawing is drawn from, taken as the run starts: a reading taken from other ones reads stale (measure)
@@ -1946,7 +1946,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     let index = {}; try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index: no pages */ }
     const selfDir = path.join(where.projectDir, 'round-trip', 'self', 'from-code');
     const read = (() => { try { return fs.readdirSync(selfDir).map((f) => f.replace(/\.json$/, '')); } catch { return []; } })();
-    const components = pickPanel(contracts(where).map(({ folder, contract }) => ({ folder, page: (index[folder] || {}).page, hidden: (contract.component || '').split('/').some((s) => /^\s*[._]/.test(s)) })), read, Math.max(1, +makePanel || 30));
+    const components = pickPanel(contracts(where).map(({ folder, contract }) => ({ folder, page: (index[folder] || {}).page, hidden: hiddenFromPublishing(contract.component) })), read, Math.max(1, +makePanel || 30));
     if (!components.length) { console.error(`${label}: no components to pick from (snapshot the library first)`); process.exit(2); }
     fs.mkdirSync(path.dirname(panelFile(where.projectDir)), { recursive: true });
     fs.writeFileSync(panelFile(where.projectDir), JSON.stringify({ made: new Date().toISOString().slice(0, 10), how: 'eval.mjs --make-panel: components already read, then one per page in a fixed hash order', components }, null, 2) + '\n');
@@ -1959,7 +1959,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (fs.existsSync(heldOutFile(where.projectDir))) { console.error(`${heldOutFile(where.projectDir)} exists: a held-out set is fixed once made`); process.exit(2); }
     let index = {}; try { index = JSON.parse(fs.readFileSync(where.paths.index, 'utf8')).components || {}; } catch { /* no index: no pages */ }
     // (none of the panel's preference for components already read: those are the ones worked on, which a guard must not favour)
-    const components = pickPanel(contracts(where).filter(({ folder }) => !p.includes(folder)).map(({ folder, contract }) => ({ folder, page: (index[folder] || {}).page, hidden: (contract.component || '').split('/').some((x) => /^\s*[._]/.test(x)) })), [], +makeHeld, heldSeed);
+    const components = pickPanel(contracts(where).filter(({ folder }) => !p.includes(folder)).map(({ folder, contract }) => ({ folder, page: (index[folder] || {}).page, hidden: hiddenFromPublishing(contract.component) })), [], +makeHeld, heldSeed);
     if (!components.length) { console.error(`${label}: no component off the panel to pick from`); process.exit(2); }
     fs.writeFileSync(heldOutFile(where.projectDir), JSON.stringify({ made: new Date().toISOString().slice(0, 10), how: 'eval.mjs --make-held-out: components off the panel, one per page in a hash order salted by the seed', seed: heldSeed, components }, null, 2) + '\n');
     console.log(`${label}: a held-out set of ${components.length} written to ${heldOutFile(where.projectDir)}`);

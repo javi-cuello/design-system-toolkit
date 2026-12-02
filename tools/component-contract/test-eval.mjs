@@ -1170,6 +1170,29 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('--check: a Figma count that rose against its accepted one is said', worse({ figma: { a: 3, b: 0 } }, acc).some((w) => /figma a: 1 → 3/.test(w)));
   ok('--diff: the Figma leg\'s moves are listed', diff({ figma: { a: 3, b: 0 } }, acc).some((l) => /^figma: 1 → 3/.test(l))); }
 
+// draw: a component hidden from publishing by a folder of its name (`.Building Blocks/…`), not only its own first
+// character, is drawn before the components that place it (layers.mjs hiddenFromPublishing)
+{ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-hidden-'));
+  const lockWas = process.env.TOOLKIT_LOCK_DIR; const lockTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-hidden-lock-')); process.env.TOOLKIT_LOCK_DIR = lockTmp;
+  for (const [f, name] of [['a-card', 'Card'], ['b-part', 'Cards/.Building Blocks/Part'], ['c-dot', '_Dot']]) {
+    fs.mkdirSync(path.join(home, 'components', f), { recursive: true });
+    fs.writeFileSync(path.join(home, 'components', f, 'contract.json'), JSON.stringify({ contract: 1, component: name, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }));
+  }
+  const where = { projectDir: home, paths: { components: path.join(home, 'components') } };
+  const order = [];
+  const fake = (args) => {
+    const folder = args[args.indexOf('--folder') + 1];
+    if (args.includes('--lookup')) { fs.writeFileSync(args[args.indexOf('--lookup') + 1], '{}'); return { ok: true, out: 'keys looked up once for 3 component(s) in 1.0s\n' }; } // not-shared: a stand-in writing where the code under test asks, a temp folder
+    if (args.includes('--run')) { order.push(folder); return { ok: true, out: `${folder}: 1 variants into F; keys looked up: 0 variable(s), 0 style(s), 0 icon(s) in 0.1s; drawn in 1.0s\n` }; }
+    fs.writeFileSync(path.join(home, 'round-trip', `${folder}.roundtrip.json`), JSON.stringify({ rows: [], combinations: 1, geometry: [] }));
+    return { ok: true, out: `${folder} as drawn, against the library's own: the same over 1 combination(s), geometry the same\n` };
+  };
+  const log = console.log; console.log = () => {};
+  try { draw(where, 'x', 'F', [], { run: fake, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
+  ok('draw: a component in a hidden folder, like one of a hidden name, is drawn before the components that place it', order.indexOf('b-part') < order.indexOf('a-card') && order.indexOf('c-dot') < order.indexOf('a-card'), order);
+  fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
+  fs.rmSync(home, { recursive: true, force: true }); }
+
 // draw: the Figma leg's runner, to-figma faked: its keys looked up once for the run, each step timed, an unchanged
 // drawing kept
 {

@@ -1513,6 +1513,14 @@ delete globalThis.figma;
     a.instanceOfKey === 'kp' && a.instanceOf === 'Drawer/_Panel / Size=md' && b.instanceOfKey === 'kc' && b.instanceOf === 'App bars/.Building Blocks/Content', JSON.stringify(walk));
   ok('inside another library\'s instance, at any depth, a hidden name is that component\'s own part: never keyed back',
     c.children[0].instanceOfKey === 'theirs' && c.children[1].children[0].instanceOfKey === 'theirs2', JSON.stringify(walk)); }
+{ // the drawing's own stand-in for a published component (its import failed: placed from its page here, under this
+  // file's key) is no other library's: a hidden stand-in inside it is still keyed back; the published one keeps its key
+  const byKey = { kb: 'Buttons/Button', kl: '_Label' };
+  const walk = { children: [{ instanceOf: 'Button / Size=md', instanceOfKey: 'scratchB', children: [{ children: [{ instanceOf: '_Label', instanceOfKey: 'scratchL' }] }] }] };
+  namedByKey(walk, byKey);
+  const [own] = walk.children;
+  ok('inside the drawing\'s own stand-in for a published component, a hidden stand-in is keyed back; the published one keeps the key it was drawn under',
+    own.instanceOfKey === 'scratchB' && own.children[0].children[0].instanceOfKey === 'kl', JSON.stringify(walk)); }
 { // only a swap's value is a component to look up: a placed slot item's words and variant values are not, where its
   // main is the library's; an instance whose main the library does not hold keeps every word, drawn by name
   const item = { component: '_Menu item', figma: { key: 'km' }, props: { label: { type: 'text', figma: 'Label' }, state: { type: 'variant', figma: 'State' }, checked: { type: 'boolean', figma: 'Checked' }, icon: { type: 'instance', figma: 'Icon#12:3' } }, anatomy: {}, variants: [] };
