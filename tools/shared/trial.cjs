@@ -79,10 +79,13 @@ function standing() {
   if (held.value && held.of === TOOLKIT && Date.now() - held.at < 2000) return held.value;
   return Object.assign(held, { value: readStanding(), at: Date.now(), of: TOOLKIT }).value;
 }
-/* The paths the writers read, relative to the toolkit: tools/ and every derive input outside it. */
+/* The paths the writers read, relative to the toolkit: tools/ and every derive input outside it. Asked of check-specs.cjs
+   --inputs as a process, never required: this file is itself in the derive's import closure, and a require would put
+   check-specs.cjs there too. */
 function readPaths() {
   let extra = ['standards'];
-  try { extra = require('../snapshot/check-specs.cjs').deriveInputs(TOOLKIT).filter((f) => !f.startsWith('tools/')); } catch { /* the folder whole */ }
+  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'snapshot', 'check-specs.cjs'), '--inputs'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  if (r.status === 0 && r.stdout.trim()) extra = r.stdout.split('\n').filter((f) => f && !f.startsWith('tools/'));
   return ['tools', ...extra];
 }
 function readStanding() {
