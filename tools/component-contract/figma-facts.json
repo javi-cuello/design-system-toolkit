@@ -165,6 +165,13 @@
       "on": "2026-12-01"
     },
     {
+      "id": "explicit-mode-reaches-style-variables",
+      "fact": "A variable mode set on a frame (setExplicitVariableModeForCollection) reaches the variables a text style binds on the texts inside it, in a file that imports the style from another library: the style's boundVariables name its variables, getVariableByIdAsync answers each and getVariableCollectionByIdAsync its remote collection, which takes the mode, though every variable of it is hidden from publishing.",
+      "status": "checked",
+      "source": "probe through the toolkit's service on a project's scratch file, 2026-12-02: importStyleByKeyAsync of a library's Heading/md-medium gave boundVariables fontSize, fontStyle and fontFamily; its fontSize variable Heading/md-medium/size in the remote collection 5. Responsive type (Desktop, Mobile); a text in that style at 28 became 22 once its parent frame was set to Mobile, no error. No script kept",
+      "on": "2026-12-02"
+    },
+    {
       "id": "space-between-lone-child-stored-centred",
       "fact": "An auto layout frame spacing its children between, holding one child, places it at its start when drawn through the plugin API; a library's frame stored with that child centred keeps it centred, its clone too, after a relayout, with no property the API reads differing; a fresh frame alike in every one, clipping and strokes in layout included, places it at the start, with or without a hidden sibling.",
       "status": "checked",

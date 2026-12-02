@@ -2779,6 +2779,19 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('a lent style whose copy withholds its font is drawn in the font the snapshot recorded for it; with none recorded, said, never drawn silently',
       a.loaded.some((x) => x && x.family === 'Glyphic Sans' && x.style === 'Regular') && l1.textStyleId === 'S:k1' && !r1.missing.some((x) => /withholds/.test(x))
       && !l2.textStyleId && r2.missing.some((x) => /^font of Old\/Body \(its copy withholds its font/.test(x)), JSON.stringify([l1, r1.missing, l2, r2.missing])); }
+  // (2026-12-02: a card's type pinned to Mobile on its root, the collection's every variable hidden from publishing and
+  // bound only by its text styles, was drawn at Desktop, said unreachable; a mode reaches a style's variables through the
+  // frame above the text, figma-fact:explicit-mode-reaches-style-variables)
+  { const typed = { contract: 1, component: 'Card', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug', modes: { 'responsive-type': 'mobile' } }, label: { kind: 'text', parent: 'root', order: 0, typography: 'Heading/md', content: 'Hi' } }, variants: [] };
+    const f = fakeFigma();
+    f.figma.importStyleByKeyAsync = async (key) => ({ id: `S:${key}`, key, name: 'Heading/md', type: 'TEXT', fontName: { family: 'Inter', style: 'Regular' }, fontSize: 28, boundVariables: { fontSize: { type: 'VARIABLE_ALIAS', id: 'V:size' } } });
+    f.figma.getStyleByIdAsync = async (id) => f.figma.importStyleByKeyAsync(id.slice(2));
+    f.figma.variables.getVariableByIdAsync = async (id) => (id === 'V:size' ? { id, key: 'k-size', name: 'Heading/md/size', variableCollectionId: 'C:type' } : null);
+    f.figma.variables.getVariableCollectionByIdAsync = async (id) => (id === 'C:type' ? { id, name: '5. Responsive type', modes: [{ name: 'Desktop', modeId: 'M:d' }, { name: 'Mobile', modeId: 'M:m' }], defaultModeId: 'M:d' } : null);
+    const r = await runOffline(pluginCode(typed, { styles: { 'Heading/md': 'k-head' }, modes: { 'responsive-type': [{ collection: '5. Responsive type', names: { mobile: 'Mobile', desktop: 'Desktop' } }] } }), f);
+    const rootShape = (r.shape || {}).Card;
+    ok('a mode whose collection only the text styles under the layer bind is reached through them and set',
+      JSON.stringify(rootShape.modes) === JSON.stringify({ '5. Responsive type': 'M:m' }) && !(r.missing || []).some((x) => /mode/.test(x)), JSON.stringify([r.error, rootShape && rootShape.modes, r.missing])); }
   // (2026-12-01: a library held two components of one last name, and a swap to it, said by that name, drew the first)
   { const bar = { contract: 1, component: 'Bar', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }, btn: { kind: 'instance', parent: 'root', order: 0, component: 'Button', key: 'kb', with: { Icon: 'settings' } } }, variants: [] };
     const known = { kb: { name: 'Button', props: { 'Icon#1:0': { type: 'INSTANCE_SWAP', defaultValue: '' } } }, k1: { name: 'Icons/settings' }, k2: { name: 'Icons/settings' } };

@@ -1218,12 +1218,26 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const colOfVar = new Map();
   // the collections of the variables a layer binds, [its own (it and what it holds), its instance's main's] (the main's
   // layers too: what it binds there stays bound whatever the drawing overrode here, a glyph's fill it cleared)
+  // (and those a text's style binds, the style it is given (toStyle, set once every variant is drawn) or the one it has:
+  // a mode reaches them through the frame above the text (figma-fact:explicit-mode-reaches-style-variables), and a
+  // collection only text styles bind, its variables hidden from publishing, is reached by no other way. 2026-12-02: a
+  // card's type pinned to Mobile on its root, drawn at Desktop)
+  const textStyles = new Map();
+  const styleOfText = (x) => {
+    const queued = toStyle.find((q) => q[0] === x);
+    if (queued) return queued[1];
+    const id = typeof x.textStyleId === 'string' ? x.textStyleId : '';
+    if (!id) return null;
+    if (!textStyles.has(id)) textStyles.set(id, read(`the text style of ${x.name}`, () => figma.getStyleByIdAsync(id)));
+    return textStyles.get(id);
+  };
   const collectionsUnder = async (n) => {
     const ofLayers = async (xs) => {
       const ids = new Set();
       const take = (v) => { if (!v) return; if (Array.isArray(v)) v.forEach(take); else if (typeof v === 'object') { if (v.type === 'VARIABLE_ALIAS' && v.id) ids.add(v.id); else Object.values(v).forEach(take); } };
       for (const x of xs) {
         try { take(x.boundVariables); for (const p of [].concat(Array.isArray(x.fills) ? x.fills : [], Array.isArray(x.strokes) ? x.strokes : [])) take(p.boundVariables); } catch { /* a layer of another library's instance Figma cannot read now: passed by */ }
+        try { if (x.type === 'TEXT') { const st = await styleOfText(x); if (st) take(st.boundVariables); } } catch { /* a style Figma cannot read now: passed by */ }
       }
       const out = new Map();
       for (const vid of ids) {
