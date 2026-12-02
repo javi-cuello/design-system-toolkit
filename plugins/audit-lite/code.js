@@ -3807,7 +3807,7 @@ const atScreenLevel = (n) => { let up = n; while (up && up.parent && up.parent.t
 
 function covered(selection) {
   const out = new Map();
-  for (const n of selection || []) for (const s of FCA.screensIn([n.type === "SECTION" ? n : atScreenLevel(n)].filter(Boolean))) out.set(s.id, s);
+  for (const n of selection || []) for (const s of FCA.screensIn([atScreenLevel(n)].filter(Boolean))) out.set(s.id, s);
   return [...out.values()];
 }
 
@@ -6168,11 +6168,12 @@ if (typeof figma !== 'undefined') {
   // rule, the stored document's exempt pages), and the checks offered. One count per change, and only the newest
   // change posts, so a slow older one never lands last. A file that cannot be read is said, Run held until a retry.
   let selSeq = 0;
+  /** @type {Promise<any>|null} */ let factsP = null; // one read of the file shared by refreshes that overlap
   const refresh = async () => {
     const seq = ++selSeq;
     try {
-      if (!facts) facts = await fileFacts();
-    } catch (e) { if (seq === selSeq) figma.ui.postMessage({ type: 'load-failed', why: String((e && /** @type {any} */ (e).message) || e) }); return; }
+      if (!facts) facts = await (factsP = factsP || fileFacts());
+    } catch (e) { factsP = null; if (seq === selSeq) figma.ui.postMessage({ type: 'load-failed', why: String((e && /** @type {any} */ (e).message) || e) }); return; }
     try {
       const sel = figma.currentPage.selection, sets = selectedSets(sel).length;
       let screens = 0;
@@ -6181,7 +6182,13 @@ if (typeof figma !== 'undefined') {
       if (seq !== selSeq) return;
       figma.ui.postMessage({ type: 'selection', selected: sets, screens });
       figma.ui.postMessage({ type: 'stages', stages: offered(facts, sets > 0, screens > 0), off });
-    } catch (e) { /* the next change, or Run, reads it again */ }
+    } catch (e) {
+      // the screens count could not be read: the window still gets its checks, as with no screen selected
+      if (seq !== selSeq) return;
+      const sets = selectedSets(figma.currentPage.selection).length;
+      figma.ui.postMessage({ type: 'selection', selected: sets, screens: 0 });
+      figma.ui.postMessage({ type: 'stages', stages: offered(facts, sets > 0, false), off: await readOff().catch(() => []) });
+    }
   };
   figma.ui.onmessage = async (msg) => {
     try {
@@ -6195,7 +6202,7 @@ if (typeof figma !== 'undefined') {
         return;
       }
       // the window's Try again after the file could not be read
-      if (msg.type === 'stages-get') { facts = null; await refresh(); return; }
+      if (msg.type === 'stages-get') { facts = null; factsP = null; await refresh(); return; }
       // a check switched on or off: kept for the next run, in this file or any other
       if (msg.type === 'stages-set') { await setOff(String(msg.id), !!msg.on); return; }
       // a context document is kept per file, on this machine (README, *Data this plugin stores*)
@@ -6213,11 +6220,12 @@ if (typeof figma !== 'undefined') {
         const adoptedFrom = other ? other.name ? other.name + ' (' + other.key + ')' : other.key : null;
         await figma.clientStorage.setAsync(contextKey(), { name: msg.name, text, adoptedFrom });
         figma.ui.postMessage({ type: 'context', name: msg.name, adoptedFrom });
+        exemptP = null; // a refresh during the write may have read the old document
         await refresh();
         return;
       }
       if (msg.type === 'page') { figma.ui.postMessage({ type: 'page', name: 'audit-lite-results.html', text: LITE.template }); return; }
-      if (msg.type === 'context-clear') { await figma.clientStorage.deleteAsync(contextKey()); figma.ui.postMessage({ type: 'context', name: null }); await refresh(); return; }
+      if (msg.type === 'context-clear') { await figma.clientStorage.deleteAsync(contextKey()); exemptP = null; figma.ui.postMessage({ type: 'context', name: null }); await refresh(); return; }
       if (msg.type !== 'run') return;
       const saved = await figma.clientStorage.getAsync(contextKey());
       const run = Object.assign(settingsFor(saved ? saved.text : null, figma.fileKey || null), { contextName: saved ? saved.name : null, contextText: saved ? saved.text : null, adoptedFrom: saved ? saved.adoptedFrom || null : null });

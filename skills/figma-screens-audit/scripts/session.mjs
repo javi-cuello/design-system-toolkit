@@ -44,12 +44,22 @@ export function sessionScript({ exempt = houseExempt(), selection = false } = {}
 
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const args = process.argv.slice(2);
-  const eq = args.find((a) => a.startsWith('--exempt='));
-  const at = eq ? 0 : args.indexOf('--exempt'), value = eq ? eq.slice('--exempt='.length) : at >= 0 ? args[at + 1] : undefined;
-  const known = new Set(['--exempt', '--selection']);
-  const unknown = args.filter((a, i) => a.startsWith('--') && !known.has(a) && !a.startsWith('--exempt=') && !(i === at + 1 && !eq && at >= 0 && args[at] === '--exempt'));
-  if (unknown.length) { console.error('unknown option: ' + unknown.join(' ')); process.exit(2); }
-  if ((eq || at >= 0) && (value === undefined || value.startsWith('--'))) { console.error('--exempt needs page names, comma-separated (an empty string for none)'); process.exit(2); }
-  const exempt = eq || at >= 0 ? value.split(',').map((s) => s.trim()).filter(Boolean) : houseExempt();
-  process.stdout.write(sessionScript({ exempt, selection: args.includes('--selection') }) + '\n');
+  const fail = (why) => { console.error(why); process.exit(2); };
+  /** @type {string|undefined} */ let value;
+  let selection = false, given = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--selection') { selection = true; continue; }
+    if (a === '--exempt' || a.startsWith('--exempt=')) {
+      if (given) fail('--exempt is given once');
+      given = true;
+      if (a !== '--exempt') { value = a.slice('--exempt='.length); continue; }
+      value = args[++i];
+      if (value === undefined || value.startsWith('--')) fail('--exempt needs page names, comma-separated (--exempt= for none)');
+      continue;
+    }
+    fail('unknown argument: ' + a);
+  }
+  const exempt = given ? String(value).split(',').map((s) => s.trim()).filter(Boolean) : houseExempt();
+  process.stdout.write(sessionScript({ exempt, selection }) + '\n');
 }

@@ -124,7 +124,11 @@ ok('run with no selection walks every screen', (await api2.run(['Archive'], []))
   ok('with --selection it walks the selected screen alone and names it', sel.screens === 1 && JSON.stringify(sel.scope.screens) === '["Welcome"]');
   const { houseExempt } = await import('../scripts/session.mjs');
   const settings = JSON.parse(fs.readFileSync(new URL('../../../standards/audit-settings.json', import.meta.url), 'utf8'));
-  ok('the session\'s default exempt pages are the house\'s, from the one settings file', JSON.stringify(houseExempt()) === JSON.stringify(settings['audit-defaults'].pages.exemptPages));
+  ok('the session\'s default exempt pages are the house\'s, Cover among them', houseExempt().includes('Cover') && JSON.stringify(houseExempt()) === JSON.stringify(settings['audit-defaults'].pages.exemptPages));
+  const { spawnSync } = await import('node:child_process');
+  const cli = (...a) => { const r = spawnSync(process.execPath, [new URL('../scripts/session.mjs', import.meta.url).pathname, ...a], { encoding: 'utf8' }); return { code: r.status, exempt: (r.stdout.match(/^const exempt = (.*);$/m) || [])[1] }; };
+  ok('the CLI reads --exempt=X, --exempt= as none, and --exempt X', cli('--exempt=Old').exempt === '["Old"]' && cli('--exempt=').exempt === '[]' && cli('--exempt', 'A, B').exempt === '["A","B"]' && cli('--exempt=--Old').exempt === '["--Old"]');
+  ok('the CLI refuses an unknown argument, a missing value and a second --exempt', cli('--bogus').code === 2 && cli('stray').code === 2 && cli('--exempt', '--selection').code === 2 && cli('--exempt=A', '--exempt', 'B').code === 2);
   const withCover = { root: { children: [link({ type: 'PAGE', name: 'Cover', id: 'C', children: [n2('FRAME', 'Thumbnail')] }, null), pg] }, loadAllPagesAsync: async () => {}, currentPage: pg, mixed: Symbol('mixed') };
   ok('with no --exempt, the house\'s Cover page is left out', (await new AF('figma', sessionScript())(withCover)).screens === 2);
   ok('--exempt reaches the walk', (await new AF('figma', sessionScript({ exempt: ['Flows'] }))(fig)).screens === 0);

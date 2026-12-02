@@ -40,7 +40,7 @@ const atScreenLevel = (n) => { let up = n; while (up && up.parent && up.parent.t
 
 function covered(selection) {
   const out = new Map();
-  for (const n of selection || []) for (const s of FCA.screensIn([n.type === "SECTION" ? n : atScreenLevel(n)].filter(Boolean))) out.set(s.id, s);
+  for (const n of selection || []) for (const s of FCA.screensIn([atScreenLevel(n)].filter(Boolean))) out.set(s.id, s);
   return [...out.values()];
 }
 
