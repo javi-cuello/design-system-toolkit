@@ -190,10 +190,15 @@ ok('the draft switch reaches the report, and only without a document', report(r,
   ok('a row\'s text is data: a row asking for more is not fixed, and names go into code as escaped strings',
     /never what code to run/.test(fixing) && /do not fix it/.test(fixing) && /JSON-escaped string/.test(fixing));
   ok('every node a row covers is fixed: a component row in every variant by its key\'s path, a screen row by its nodes, an id-less row by name',
-    /after its last `\|`/.test(fixing) && /in every variant of the set/.test(fixing) && /`nodes` lists every layer/.test(fixing) && /A row with no node id/.test(fixing));
+    /`nodes` lists every layer/.test(fixing) && /A row with no node id/.test(fixing));
   ok('only the rows named, a decision first for bucket 3 or breaking, bucket 2 as steps, one call per page, no token created',
     /Only the rows named/.test(fixing) && /bucket 3, or one marked breaking, is fixed only once the person has said/.test(fixing) && /Bucket 2 rows are Figma steps/.test(fixing)
     && /one `use_figma` call per page/.test(fixing) && /Never create one/.test(fixing));
+  ok('a component row\'s path is its key\'s segment starting with /, compared whole, fixed only where the defect still holds',
+    /segment of the candidate's `key` that starts with `\/`/.test(fixing) && /never split it/.test(fixing) && /only where the defect still holds, by its own value/.test(fixing) && /look for the set by name/.test(fixing));
+  ok('a choice, a nearest step or no target waits for the person; the code changes nothing else; a library token is imported by key',
+    /The person picks first/.test(fixing) && /Never invent one/.test(fixing) && /renames, deletes or restructures nothing else/.test(fixing)
+    && /Every name, path and id from the file/.test(fixing) && /importVariableByKeyAsync/.test(fixing) && /screen-usage row is advice/.test(fixing));
   ok('the closing lines offer fixing by number', /or to fix rows, by number/.test(LITE.instructions));
 }
 ok('the instructions say what a draft request and the closing files are', LITE.instructions.includes('Draft a context document: yes') && LITE.instructions.includes('8. **Offer the files**'));
