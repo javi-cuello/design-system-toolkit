@@ -929,7 +929,8 @@ ok('one whose component the library does not hold is that component\'s, not read
     const c = derive(spec, [], { settings: HOUSE }), m = toParity(c, 'toolbar', { naming: ELEMENT, library: { Toolbar: c }, framework: 'web-components' });
     try { return { m, read: governedReading({ mapping: m, variants: new Map() }, bridge(spec), {}).elements() }; } catch (e) { return { m, why: e.message }; }
   };
-  const own = ({ m, read }) => !!read && Object.keys(m.byId).every((id) => !read[id] || read[id].selector === m.byId[id]);
+  // (every part the writer draws read, each by its own: one missing is not passed over; 2026-12-02, review)
+  const own = ({ m, read }) => !!read && Object.keys(m.byId).every((id) => read[id] && read[id].selector === m.byId[id]);
   const one = readOf(bar({ Extra: 'BOOLEAN', Size: ['md'] }, [['Size=md', ['Go']], ['Size=md, Extra=True', ['More', 'Go']]]));
   ok('two parts a variant draws side by side under one name each take the path the store gives them, and the mapping reads both, each by its own selector',
     own(one) && one.read['buttons/button'] && one.read['buttons/extraButton'] && one.read['buttons/button/label'] && one.read['buttons/extraButton/label'], one.why || JSON.stringify([one.m.layers, one.read]));
