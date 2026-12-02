@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, closureAt, codeFiles, drawLibrary } from './offline-figma.mjs';
+import { compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, aliasOf, closureAt, codeFiles, drawLibrary } from './offline-figma.mjs';
 import { readDrawSet } from './panel.mjs';
 import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, counts } from './eval.mjs';
 import * as T from './to-figma.mjs';
@@ -239,6 +239,10 @@ try {
   ok('…and one naming a held-out component excuses nothing and is said: it is measured, never fixed by name', !held.excused.has('p/rule') && !held.excused.has('p/chip') && /p\/chip: held-out components are measured, never fixed by name/.test(held.refused.join('\n')), held.refused);
   const unread = shapeExcuses(g, baseOf(g, ['main']), () => { throw new Error('does not parse'); });
   ok('…and where a library\'s held-out set cannot be read, its trailer is refused, never taken as excusing', !unread.excused.size && /held-out set unreadable: does not parse/.test(unread.refused.join('\n')), unread.refused);
+  git('commit', '-q', '--allow-empty', '-m', `five\n\nFigma-shape: ${aliasOf('p')}/box, p-00000000/rule: a box takes its stroke from its set now`);
+  const aliased = shapeExcuses(g, baseOf(g, ['main']), (lib) => (lib === 'p' ? ['chip'] : []), (lib) => (lib === aliasOf('p') ? 'p' : lib));
+  ok('a library named by its alias (p- and 8 hex of its label\'s sha1) is its label\'s: its component excused under the label, a wrong alias excusing nothing of it', /^p-[0-9a-f]{8}$/.test(aliasOf('p')) && aliased.excused.get('p/box') === 'a box takes its stroke from its set now' && aliased.excused.has('p-00000000/rule') && !aliased.excused.has('p/rule'), [...aliased.excused]);
+  ok('…and its held-out set is its label\'s', /p\/chip: held-out/.test(aliased.refused.join('\n')), aliased.refused);
   fs.rmSync(g, { recursive: true, force: true });
 }
 
@@ -284,6 +288,14 @@ try {
   git('commit', '-qam', 'lines unstroked');
   const moved = gate();
   ok('a land that moves a shape is red, naming the component and the line\'s strokes, and how to name it', moved.status === 1 && /p: this change moves 1 component/.test(moved.stdout) && /Divider strokes: \[/.test(moved.stdout) && /Figma-shape: <library>\/<component>/.test(moved.stdout), said(moved));
+  const suggested = moved.stdout.split('\n').filter((l) => /the trailer, where each is meant/.test(l));
+  ok('…the trailer it suggests, for a library under the default projects root, names it by its alias, never its label', suggested.length === 2 && suggested.every((l) => !/ (p|q)\//.test(l)) && suggested.some((l) => l.includes(`Figma-shape: ${aliasOf('p')}/rule: <why>`)) && /by its alias \(p-…\), never its label/.test(moved.stdout), said(moved));
+  git('commit', '-q', '--amend', '-m', `lines unstroked\n\nFigma-shape: p-00000000/rule, ${aliasOf('q')}/rule: a line takes its stroke from its style now`);
+  const wrong = gate();
+  ok('…a wrong alias excuses nothing, a right one its own library\'s component', wrong.status === 1 && /p: this change moves 1 component\(s\)' drawing, 1 not named/.test(wrong.stdout) && /q: every offline drawing|q: this change moves 1 component\(s\)' drawing, 0 not named/.test(wrong.stdout), said(wrong));
+  git('commit', '-q', '--amend', '-m', `lines unstroked\n\nFigma-shape: ${aliasOf('p')}/rule, ${aliasOf('q')}/rule: a line takes its stroke from its style now`);
+  const byAlias = gate();
+  ok('…and both by their aliases pass', byAlias.status === 0, said(byAlias));
   git('commit', '-q', '--amend', '-m', 'lines unstroked\n\nFigma-shape: p/rule: a line takes its stroke from its style now');
   const half = gate();
   ok('…a trailer naming one library\'s component excuses it alone: the other library\'s stays red', half.status === 1 && /rule: \d+ change\(s\), as the change says: a line takes its stroke/.test(half.stdout) && /q: this change moves 1 component\(s\)' drawing, 1 not named/.test(half.stdout), said(half));

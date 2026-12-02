@@ -13,7 +13,7 @@
  * the props set on it). A by-hand run writes it to <home>/round-trip/<folder>.drawn-offline.json. The land's gate
  * (--check, bin/check's --check-registered) keeps no copy: it draws the panel under this change's base code and under
  * HEAD's, with the same library inputs, and is red only where this change moved a shape and no commit since the base
- * names it (`Figma-shape: <library>/<component>[, …]: <why>`). eval.mjs --projects … --offline-figma [--check] runs it.
+ * names it (`Figma-shape: <library>/<component>[, …]: <why>`; a private project's library by its alias, aliasOf). eval.mjs --projects … --offline-figma [--check] runs it.
  *
  * What it cannot see, by construction: where Figma's auto layout puts and sizes things (a width it computes is never
  * written; a hugging auto layout is re-hugged round the sizes its flow's layers have, with no text measured, no fill
@@ -578,20 +578,25 @@ export function baseOf(repo, mains = ['origin/main', 'main']) {
 const sha = (x) => createHash('sha1').update(x).digest('hex');
 const sameKey = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort());
 
+/* A library's name in a trailer, where its label must not be written: a private project's, since the repo is public
+   and its commits name no project. `p-` and the first 8 hex of the label's sha1, stable and opaque; the gate prints it. */
+export const aliasOf = (label) => `p-${sha(label).slice(0, 8)}`;
 /* What a change says it moves on purpose: each `Figma-shape: <library>/<component>[, …]: <why>` trailer of a commit
-   since the base, read as git reads trailers. { excused: Map("library/component" → why), refused: [line] }: a trailer
+   since the base, read as git reads trailers, the library named by its label or its alias (`labelOf` gives the label
+   an alias stands for, or the name as it is). { excused: Map("label/component" → why), refused: [line] }: a trailer
    with no component named, or a why that is empty or a placeholder, excuses nothing and is said. */
 const PLACEHOLDER = /^(<.*>|\.+|-+|why|todo|tbd|tk|fixme|xxx|placeholder|n\/?a|none|see above|\?+)$/i;
-export function shapeExcuses(repo, base, heldOutOf = () => []) {
+export function shapeExcuses(repo, base, heldOutOf = () => [], labelOf = (lib) => lib) {
   const excused = new Map(), refused = [], sets = new Map();
   let out = '';
   try { out = git(repo, 'log', '--format=%(trailers:key=Figma-shape,valueonly,unfold)%x00', `${base}..HEAD`); } catch { /* none */ }
   for (const v of out.split(/[\0\n]/).map((x) => x.trim()).filter(Boolean)) {
     const m = /^([^:]+):(.*)$/.exec(v);
-    const names = m ? m[1].split(',').map((x) => x.trim()).filter(Boolean) : [];
+    let names = m ? m[1].split(',').map((x) => x.trim()).filter(Boolean) : [];
     const why = m ? m[2].trim() : '';
     if (!names.length || !names.every((x) => /^[^/\s]+\/[^/\s]+$/.test(x))) { refused.push(`Figma-shape: ${v} (name each as <library>/<component>, then a colon and why)`); continue; }
     if (!why || why.length < 4 || PLACEHOLDER.test(why)) { refused.push(`Figma-shape: ${v} (no why: say why the shape moves)`); continue; }
+    names = names.map((x) => { const [lib, c] = x.split('/'); return `${labelOf(lib)}/${c}`; });
     // (a held-out component is measured, never fixed by name: panel.mjs readHeldOut)
     // (each library's set read once; one that cannot be read refuses its trailer, never excuses a name it may hold)
     const setOf = (lib) => { if (!sets.has(lib)) { try { sets.set(lib, heldOutOf(lib) || []); } catch (e) { sets.set(lib, e); } } return sets.get(lib); };
@@ -756,7 +761,11 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
   if (!base) { say(`skip: no base to measure this change from (no origin/main or main): ${labels.join(', ')} not judged`); return 77; }
   const head = codeKey(repo);
   if (sameKey(head, keyAt(repo, base, Object.keys(head)))) { say(`the drawing code is its base's (${base.slice(0, 9)}): no shape can move (${labels.join(', ')})`); return 0; }
-  const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); });
+  // (a library under the default projects root is a private project's: its trailer names it by its alias alone)
+  const aliases = new Map(labels.map((l) => [aliasOf(l), l]));
+  const own = !process.env.TOOLKIT_PROJECTS_ROOT || path.resolve(projects.expand(process.env.TOOLKIT_PROJECTS_ROOT)) === path.resolve(projects.defaultRoot());
+  const named = (label) => (own ? aliasOf(label) : label);
+  const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); }, (lib) => aliases.get(lib) || lib);
   for (const r of refused) say(`refused: ${r}`);
   const now = {}, inputs = {}, took = {};
   for (const label of labels) {
@@ -784,9 +793,9 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
     const unsaid = Object.keys(changed).filter((f) => !excused.has(`${label}/${f}`));
     say(`${label}: this change moves ${n} component(s)' drawing, ${unsaid.length} not named in a Figma-shape trailer (${drawnAt}):`);
     for (const [f, rows] of Object.entries(changed)) { const why = excused.get(`${label}/${f}`); say(`  ${f}: ${rows.length} change(s)${why ? `, as the change says: ${why}` : ''}`); for (const l of sayRows(rows)) say(l); }
-    if (unsaid.length) code = 1;
+    if (unsaid.length) { code = 1; say(`  the trailer, where each is meant: Figma-shape: ${unsaid.map((f) => `${named(label)}/${f}`).join(', ')}: <why>`); }
   }
-  if (code) say('the drawing moved: for each change above that is meant, the commit that makes it says so in a trailer line "Figma-shape: <library>/<component>[, …]: <why>"');
+  if (code) say(`the drawing moved: for each change above that is meant, the commit that makes it says so in a trailer line "Figma-shape: <library>/<component>[, …]: <why>"${own ? ', a library under the default projects root named by its alias (p-…), never its label' : ''}`);
   if (labels.length > 1) say(`offline Figma leg: ${((Date.now() - t0) / 1000).toFixed(1)}s for ${labels.length} libraries`);
   return code || (!judged ? 77 : 0);
 }
