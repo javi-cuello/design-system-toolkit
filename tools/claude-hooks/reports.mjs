@@ -191,7 +191,7 @@ function flags(args) {
   return o;
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const [cmd, ...rest] = process.argv.slice(2);
   const o = flags(rest), id = o._[0];
   const session = process.env.CLAUDE_CODE_SESSION_ID || '';
