@@ -86,9 +86,10 @@ node ~/Projects/toolkit/tools/project-check/check.mjs --repo . --plan
 Every commit in a project names where what it taught went:
 
     Toolkit: standards/code-standard.md rule 64
+    Toolkit: report 3f9a01c2
     Toolkit: none — the copy of one posting
 
-A path must exist in the toolkit; `none` takes three words of reason. A commit that touches only `check.exempt` paths needs none.
+A path must exist in the toolkit; `report <id>` names a gap filed with `bin/report open`, which the toolkit fixes (toolkit-standard §D 8); `none` takes three words of reason. A commit that touches only `check.exempt` paths needs none.
 
 A commit that touches an interface file also names the knowledge pages it was built from (toolkit-standard §D 21). An interface file is markup, a component or a stylesheet, not a story or a parity fixture (`tools/shared/knowledge.mjs`). Each page is a file under the toolkit's `knowledge/`:
 
