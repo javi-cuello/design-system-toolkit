@@ -1,12 +1,12 @@
 # Setting up the whole toolkit
 
-Everything on one machine: the skills in Claude Code, the services, and a first project. For one tool alone, see [the root README](../README.md#getting-started); the words used here are in [how-it-fits.md](how-it-fits.md#words-used-here).
+Everything on one machine: the skills in your AI agent, the services, and a first project. The steps use Claude Code; [another agent](#another-agent) says what changes for Copilot, Codex or Gemini CLI. For one tool alone, see [the root README](../README.md#getting-started); the words used here are in [how-it-fits.md](how-it-fits.md#words-used-here).
 
 **You need:**
 - a Mac (the services install as launchd agents; on Linux, run them by hand);
 - Node 22.12 or later (22.23.4 for the docs site, Astro's floor) ([nodejs.org](https://nodejs.org), or `brew install node`), pnpm 12 (`brew install pnpm` or `npm install -g pnpm@12`; Node 25 and later no longer ship corepack), [Google Chrome](https://www.google.com/chrome/) (or `CHROME=/path/to/chrome` for another Chromium), and python3 (the Xcode Command Line Tools provide it: `xcode-select --install`);
 - the Figma desktop app;
-- Claude Code with the [figma-console MCP server](https://github.com/southleft/figma-console-mcp) and its Desktop Bridge plugin, for the skills that read or change a Figma file (last run with 1.46.0, as `figma-console-mcp@latest` resolved on 2026-11-01). Text edits go through it, not through Figma's own cloud MCP (`use_figma`): the cloud one loads only Figma's hosted fonts, so a library set in a font installed only on your machine (Inter Display, here) fails its first text edit with "font family does not exist" (seen 2026-11-01);
+- an AI agent (Claude Code, Copilot, Codex or Gemini CLI) with the [figma-console MCP server](https://github.com/southleft/figma-console-mcp) and its Desktop Bridge plugin, for the skills that read or change a Figma file (last run with 1.46.0, as `figma-console-mcp@latest` resolved on 2026-11-01). Text edits go through it, not through Figma's own cloud MCP (`use_figma`): the cloud one loads only Figma's hosted fonts, so a library set in a font installed only on your machine (Inter Display, here) fails its first text edit with "font family does not exist" (seen 2026-11-01);
 - optionally, an Anthropic API key in `~/.figma-dashboard-key`, put there by `bin/set-key audit` on macOS (for the audit page's chat and judgement pass; see [tools/figma-audit](../tools/figma-audit/README.md)) and a Cloudflare account with `npx wrangler login` (to publish a docs site).
 
 1. **Clone and install.** Projects are found beside the toolkit, in the folder that holds its checkout (`TOOLKIT_PROJECTS_ROOT` points elsewhere), so put it where your projects will live. These steps use `~/Projects`:
@@ -15,12 +15,12 @@ Everything on one machine: the skills in Claude Code, the services, and a first 
    git clone https://github.com/javi-cuello/design-system-toolkit.git ~/Projects/toolkit && cd ~/Projects/toolkit
    (cd tools/docs-site && pnpm install --frozen-lockfile)  # the docs site's engine
    (cd tools/tokens && pnpm install --frozen-lockfile)     # the Style Dictionary the token suites run through
-   ./install.sh                            # checks the repo, links the skills into Claude Code, installs the services and the push hook
+   ./install.sh                            # checks the repo, links the skills into each agent's folder, installs the services and the push hook
    ```
 
    `install.sh` runs the standards guard first and stops on its errors; `SKIP_CHECKS=1 ./install.sh` links anyway, and `SKIP_SERVICES=1` leaves the services alone; The services run under one login item, `com.toolkit` ([tools/service](../tools/service/README.md)). `REVIEW=on ./install.sh` adds the daily periodic review (`bin/review`, `review.log` and `.err`), which spends API credit and is the maintainer's to opt into; a later run keeps it. Each service logs to `~/Library/Logs/toolkit/` (`figma-snapshot.log` and `.err`, `figma-audit.log` and `.err`, the supervisor's own `toolkit.log` and `.err`). Then `bin/check` checks the whole toolkit (minutes, not seconds), or `bin/check --quick` for the standards and scanners alone, in under a minute.
 
-2. **Connect Claude Code to Figma.** Follow the figma-console MCP's setup (register the server with a Figma access token, import its Desktop Bridge plugin in Figma), then import this repo's snapshot plugin: **Plugins → Development → Import plugin from manifest…** → `plugins/design-system-snapshot/manifest.json`. Two sessions at once each take a bridge port in 9223–9232, and the plugin connects over `::1`: set `FIGMA_WS_HOST: "::1"` in `~/.claude.json` (it takes effect on `/mcp` reconnect), and stop another session's bridge only with its owner's go.
+2. **Connect your agent to Figma.** Follow the figma-console MCP's setup (register the server with a Figma access token, import its Desktop Bridge plugin in Figma), then import this repo's snapshot plugin: **Plugins → Development → Import plugin from manifest…** → `plugins/design-system-snapshot/manifest.json`. Two sessions at once each take a bridge port in 9223–9232, and the plugin connects over `::1`: set `FIGMA_WS_HOST: "::1"` in the server's entry (in Claude Code, `~/.claude.json`, taking effect on `/mcp` reconnect), and stop another session's bridge only with its owner's go.
 
 3. **Set up a project.** Create `~/Projects/<label>/figma-design-system/`, open the library in Figma with the Desktop Bridge running, and ask Claude Code to "capture the context of this Figma library into ~/Projects/<label>/figma-design-system" ([figma-context-capture](../skills/figma-context-capture/SKILL.md)). The document it writes needs three blocks, all in [the template](../skills/figma-context-capture/assets/context-template.md):
    - `project`: a display name, and a `port` in 9223–9232 that no other project uses, counting down from 9232 (the Figma MCP takes ports from 9223 up). The port is optional in the template, but without it the audit service does not serve the project, so step 5 has no site;
@@ -34,6 +34,41 @@ Everything on one machine: the skills in Claude Code, the services, and a first 
 5. **Open the docs site** at `http://127.0.0.1:<port>/` (it builds within a minute). To audit: with the service already running, open Figma, run the Desktop Bridge plugin in the library, and press **Audit** on the site's Audits page ([tools/figma-audit](../tools/figma-audit/README.md)).
 
 **If the project has a code repo**, connect it so its tokens, checks and parity run from the toolkit: `node tools/project-check/init.mjs --repo ~/Projects/<label>` writes the files and hook, then lists the gates and decisions still open ([Connect a code repo](../tools/project-check/README.md#connect-a-code-repo)). Then publish the docs site with `bin/deploy`, or ask Claude to use any [skill](../skills/README.md).
+
+## Another agent
+
+The skills follow the Agent Skills format, and `install.sh` links them into each of these agents' folders. Each agent registers the figma-console MCP server in its own file:
+
+| Agent | Skills folder | MCP servers in |
+|---|---|---|
+| Claude Code | `~/.claude/skills` | `~/.claude.json`, `mcpServers` |
+| GitHub Copilot (VS Code, CLI) | `~/.copilot/skills` | `~/.copilot/mcp-config.json`, `mcpServers` |
+| Codex | `~/.agents/skills` | `~/.codex/config.toml`, `[mcp_servers.<name>]` |
+| Gemini CLI | `~/.agents/skills` | `~/.gemini/settings.json`, `mcpServers` |
+
+In a JSON file, the entry is the same for each; Copilot also takes `"type": "stdio"` and `"tools": ["*"]`:
+
+```json
+"figma-console": {
+  "command": "npx",
+  "args": ["-y", "figma-console-mcp@latest"],
+  "env": { "FIGMA_ACCESS_TOKEN": "<token>", "FIGMA_WS_HOST": "::1" }
+}
+```
+
+In Codex's TOML:
+
+```toml
+[mcp_servers.figma-console]
+command = "npx"
+args = ["-y", "figma-console-mcp@latest"]
+
+[mcp_servers.figma-console.env]
+FIGMA_ACCESS_TOKEN = "<token>"
+FIGMA_WS_HOST = "::1"
+```
+
+The project's [system MCP server](../tools/system-mcp/README.md) is registered the same way, with its own command and `DOCS_URL`. Cursor is not listed: its documentation could not be read to confirm its folders. Sources: GitHub's Copilot docs, VS Code's agent skills and MCP references, OpenAI's Codex docs, and Gemini CLI's docs.
 
 ## A project's home
 

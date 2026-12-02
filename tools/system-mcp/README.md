@@ -44,7 +44,7 @@ drawn by script, and its data is `get_audit`.
     (cd tools/system-mcp && pnpm install --frozen-lockfile)
     DOCS_URL=http://localhost:9232 node tools/system-mcp/server.mjs      # one project's port
 
-In the Claude app, `~/Library/Application Support/Claude/claude_desktop_config.json`:
+In the Claude app, `~/Library/Application Support/Claude/claude_desktop_config.json`, and in the same shape in another agent's file ([docs/setup.md](../../docs/setup.md#another-agent)):
 
     "mcpServers": {
       "system-<label>": {
