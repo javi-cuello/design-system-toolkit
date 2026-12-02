@@ -381,7 +381,7 @@ try {
     const blind = (f) => { const x = opts(f), m = x.mains; return { ...x, mains: (n, k) => (n === 'Tag' ? null : m(n, k)) }; };
     const b = T.drawingOf(c, where, args(blind));
     ok('drawingOf carries derive\'s cut beside whole, by the variant\'s name; one derive did not cut is in none', Object.values(d.opts.cut || {}).flat().includes('chip/tag')
-      && JSON.stringify(d.opts.whole) === JSON.stringify(b.opts.whole) && !Object.values(b.opts.cut || {}).flat().length, [d.opts, b.opts]);
+      && JSON.stringify(d.opts.whole) === JSON.stringify(b.opts.whole) && JSON.stringify(d.keys) === JSON.stringify(b.keys) && !Object.values(b.opts.cut || {}).flat().length, [d.opts, b.opts]);
     ok('drawingKey moves with the cut alone', T.drawingKey(c, where, args(opts)) !== T.drawingKey(c, where, args(blind)) && T.drawingKey(c, where, args(opts)) === T.drawingKey(c, where, args(opts)));
   } finally { process.env.TOOLKIT_PROJECTS_ROOT = wasRoot; for (const f of Object.keys(specs)) fs.rmSync(path.join(comps, f), { recursive: true, force: true }); }
 }
