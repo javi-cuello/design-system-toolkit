@@ -1745,6 +1745,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // (`inSlots`: a placed instance's slots the contract lists layers in, held to them once every part is drawn where it
     // lists all they hold: one derive marks `filled`, or one in an instance kept whole)
     const inner = new Set(), levels = new Map(), inSlots = new Set();
+    // a layer the contract does not list is hidden only inside an instance it keeps whole (keptWhole): elsewhere it is
+    // the component's own, left as it shows (a text input's field beside its overridden label); and so inside a nested
+    // instance derive cut to its overrides (`cut`), though one above it is kept whole: the nearest of the two above decides
+    const cutAt = (pid) => { for (let x = pid, n = 0; x && n < 50; x = (variant.anatomy[x] || {}).parent, n++) { if (variant.whole.includes(x)) return false; if (variant.cut.includes(x)) return true; } return false; };
+    const wholeAt = (pid) => !variant.whole || (variant.whole.some((w) => pid === w || pid.startsWith(w + '/')) && !(Array.isArray(variant.cut) && cutAt(pid)));
     // an instance's layer as it is now: props set on an instance rebuild its descendants, never its siblings
     // (figma-fact:nested-props-rebuild-descendants), so a layer found before props are set on an instance above it is
     // gone; found again by its name and number below its parent
@@ -1822,7 +1827,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // (placed in a slot the contract does not list whole, neither filled nor in a host kept whole: said. Where the
         // contract says which hosts are kept whole and the slot's instance is placed directly, the design's layer there
         // overrides a sample the drawn instance lacks; with no such word, or under a nested instance, only that it is not there)
-        if (placeIn && !variant.anatomy[e.parent].filled && !(Array.isArray(variant.whole) && variant.whole.some((w) => e.parent === w || e.parent.startsWith(w + '/')))) {
+        if (placeIn && !variant.anatomy[e.parent].filled && !(Array.isArray(variant.whole) && wholeAt(e.parent))) {
           const hostOf = (k) => { for (let x = variant.anatomy[k].parent; x && variant.anatomy[x]; x = variant.anatomy[x].parent) if (variant.anatomy[x].kind === 'instance') return x; return null; };
           const host = hostOf(e.parent), direct = !!host && !hostOf(host);
           missing.add(`${e.name} in ${up.name} (placed: ${Array.isArray(variant.whole) && direct ? 'the drawn instance has no such sample' : 'not in the drawn instance'})`);
@@ -2159,9 +2164,6 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (what was queued for the frame: its effect style the group's, the rest, a place or a fill, its layers' or none)
       for (const q of [toPlace, toStyle, toEffect, toFill, toCentre, toHold]) for (let i = q.length - 1; i >= 0; i--) if (q[i][0] === f) { if (q === toEffect) q[i][0] = g; else q.splice(i, 1); }
     }
-    // a layer the contract does not list is hidden only inside an instance it keeps whole (keptWhole): elsewhere it is
-    // the component's own, left as it shows (a text input's field beside its overridden label)
-    const wholeAt = (pid) => !variant.whole || variant.whole.some((w) => pid === w || pid.startsWith(w + '/'));
     // (slotsHeld) a placed instance's slot the contract lists all the layers of holds those, in the contract's order: one
     // derive marks `filled` (it lists all such a slot holds, fillsSlot) or one in an instance the contract says is kept
     // whole (derive lists every layer that shows there; none said, as code printed alone, is no word either way). A sample of its component's it does not list is taken out, as the library's instance had it
@@ -2584,7 +2586,15 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
       return extra.length > 0 && extra.every((a) => booleanNames.has(a) && /^true$/i.test(w[a])) && Object.entries(here).every(([a, x]) => (w[a] ?? p.axisDefaults[a]) === x); }).flatMap(([, ids]) => ids) : [];
     const base = own || (mains ? keptWhole(v.anatomy, mains) : null);
     if (!base && !shown.length) return {};
-    return { whole: [...new Set([...(base || []), ...shown])] };
+    const kept = [...new Set([...(base || []), ...shown])];
+    // (and the instances nested in one kept whole that derive cut to their overrides at their own turn (`cut`): each of
+    // the library's (ownInsides holds it to its component, as only one it has no contract for is kept as walked) and
+    // not kept whole itself. A layer under one the contract does not list is that component's own, showing, as anywhere
+    // else: the outer instance kept whole says nothing of what a nested one cut. 2026-12-02: a sidebar's menu, kept
+    // whole, had its items' label, texts and check hidden, each item cut to its avatar)
+    const up = (k) => { const out = []; for (let x = (v.anatomy[k] || {}).parent, n = 0; x && n < 50; x = (v.anatomy[x] || {}).parent, n++) out.push(x); return out; };
+    const cut = mains ? Object.keys(v.anatomy).filter((k) => { const e = v.anatomy[k]; return e && e.kind === 'instance' && !kept.includes(k) && mains(e.component, e.key) && up(k).some((x) => kept.includes(x)); }) : [];
+    return { whole: kept, ...(cut.length && { cut }) };
   };
   const packed = { ...p, weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...wholeOf(v), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(keyed(id, e, v))])) })) };
   // a layer hidden inside an instance is one to draw and match too: the snapshot's walk, run in the same plugin

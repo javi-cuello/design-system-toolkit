@@ -2928,8 +2928,8 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // for here, made when a Sub of its, one beside Held or one a level down in Pad, has its own set; that Sub is kept, so
   // its own call returns. The guards these cases check are kept for such a late set)
   const subOf = () => { const sub = mk('INSTANCE', { name: 'Sub', componentProperties: { 'On#1:2': { type: 'BOOLEAN', value: false } } }); sub.getMainComponentAsync = async () => ({ name: 'Sub' });
-    sub.setProperties = () => { if (rebuilds) rebuildHost(sub); }; return sub; };
-  let rebuilds = false, without = true, hostFlows = false, failMain = false, hostModes = {};
+    sub.setProperties = () => { if (rebuilds) rebuildHost(sub); }; if (subKids) { sub.appendChild(mk('FRAME', { name: 'Tag' })); sub.appendChild(mk('TEXT', { name: 'Note' })); } return sub; };
+  let subKids = false, rebuilds = false, without = true, hostFlows = false, failMain = false, hostModes = {};
   host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host', explicitVariableModes: hostModes, ...(hostFlows && { layoutMode: 'HORIZONTAL' }) }); if (noModes) delete i.setExplicitVariableModeForCollection; i.getMainComponentAsync = async () => { if (failMain) throw new Error('main unreadable'); return host; }; for (const l of layers()) i.appendChild(l); return (lastHost.inst = i); };
   base.createInstance = () => { const i = mk('INSTANCE', { name: 'Base' }); i.getMainComponentAsync = async () => base; i.appendChild(mk('FRAME', { name: 'A' })); i.appendChild(mk('VECTOR', { name: 'Glyph', fills: [paint()] })); i.appendChild(mk('VECTOR', { name: 'B', fills: [paint()] })); return (lastBase.inst = i); };
   const saved = globalThis.figma;
@@ -3044,6 +3044,18 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       && lastHost.inst.children.every((x) => x.visible) && black(lastHost.find('Unlisted')), [lastHost.find('Pad').paddingBottom, ghost.missing, lastHost.find('Unlisted').fills]);
     const spot = lastHost.find('Held').children.find((x) => x.name === 'Spot');
     ok('…a graphic not found under a frame (not an instance) leaves that frame\'s vectors as they are, said', black(spot) && ghost.missing.includes('Mark inside Held'), [spot.fills, ghost.missing]);
+    // (a nested instance in one kept whole that derive cut to its overrides at its own turn: a layer of it the contract
+    // does not list is its component's own, showing; the host's own unlisted layer still hidden. 2026-12-02: a sidebar's
+    // menu, kept whole, drew its items' label, texts and check hidden, each item cut to its avatar)
+    subKids = true;
+    const nested = { ...c, anatomy: { ...c.anatomy, 'i/sub': { kind: 'instance', parent: 'i', name: 'Sub', component: 'Sub', key: 'k-sub', order: 20 }, 'i/sub/tag': { kind: 'container', parent: 'i/sub', name: 'Tag', order: 0 } } };
+    await drawn(nested, {}, { whole: { [name]: ['i'] }, mains: (n) => (n === 'Sub' ? { component: 'Sub', anatomy: { root: { kind: 'container' } } } : null) });
+    const sub = () => lastHost.inst.children.filter((x) => x.name === 'Sub').find((x) => x.children.length);
+    ok('…a nested instance cut to its overrides inside one kept whole: its unlisted layer shows, the host\'s is hidden', sub().children.find((x) => x.name === 'Note').visible === true && sub().children.find((x) => x.name === 'Tag').visible === true && lastHost.find('Unlisted').visible === false, [sub().children.map((x) => `${x.name}:${x.visible}`), lastHost.find('Unlisted').visible]);
+    // (one with no contract of its own is listed as walked (derive keeps what it shows), so there its unlisted layer stays hidden)
+    await drawn(nested, {}, { whole: { [name]: ['i'] }, mains: () => null });
+    ok('…one the library has no contract for is listed as walked: its unlisted layer hidden', sub().children.find((x) => x.name === 'Note').visible === false && sub().children.find((x) => x.name === 'Tag').visible === true, sub().children.map((x) => `${x.name}:${x.visible}`));
+    subKids = false;
     await drawn({ ...c, open: {} }, {}, { whole: { [name]: [] } });
     ok('…not open, no fill is cleared; without whole, nothing hidden', lastHost.find('Glyph').fills.length === 1 && lastBase.find('A').visible === true);
     // (2026-12-01: an image on a layer inside a placed instance was painted as a solid, grey: the library's picture of
