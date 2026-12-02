@@ -1516,15 +1516,32 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   // (a drawing's order of a group: the namesakes it draws by their order there, then the rest in the order given)
   const placed = (group, same, base) => { const drawn = same.filter((k) => group.includes(k)); return [...drawn, ...group.filter((k) => !drawn.includes(k)).sort((x, y) => base.get(x) - base.get(y))]; };
   const repeats = new Map(), numbered = [], unnumbered = [];
-  // (a drawing's props as the variant names spell them, the prop's own key where they spell it nowhere)
-  const spellWhen = (w) => Object.entries(w).filter(([k, x]) => x !== D[k]).map(([k, x]) => (wordOf[k] ? `${wordOf[k].fig}=${wordOf[k].of(x)}` : `${k}=${x}`)).join(', ') || 'the defaults';
   for (const group of groups.values()) {
     if (group.length < 2 || new Set(group.map(stem)).size === 1) continue;
     const box = parentOf(group[0]), name = baseOf(group[0], drawnIn(group[0]));
-    // the props that move them, read from what is drawn: one counts where a value of it changes which namesakes the box
-    // draws or their order, alone or with the others a variant names it with (each kept only where the drawing needs it),
-    // at every combination of those already counted; an opacity moves nothing, and a part renamed or moved into the box
-    // from outside does
+    // (a part from outside the group that could ever be drawn among them, or a namesake that could leave them: read from
+    // the contract alone, never from combinations, so no chain of variants is missed. A part is among them where it is
+    // the box's child under their name, so one that could be both (in any variant's edit, together or not) is enough;
+    // left one path, refused, the part and the props that could put it there said)
+    const loose = [...parts.keys()].filter((id) => id !== 'root').map((id) => {
+      const e = (parts.get(id) || {}).e || {}, by = new Set();
+      const parents = new Set([e.parent]), names = new Set([e.name || partName(id), baseOf(id, drawnIn(id))]);
+      for (const v of c.variants || []) {
+        const a = (v.add || {})[id], set = v.set || {};
+        const moved = (a && (parents.add(a.parent), names.add(a.name || partName(id)), true)) | (`${id}.parent` in set && (parents.add(set[`${id}.parent`]), true)) | (`${id}.name` in set && (names.add(set[`${id}.name`]), true));
+        if (moved) Object.keys(v.when || {}).forEach((k) => by.add(k));
+      }
+      const inside = group.includes(id);
+      return (inside ? [...parents].some((x) => x !== box) || [...names].some((x) => x !== name) : parents.has(box) && names.has(name)) ? { id, inside, by } : null;
+    }).filter(Boolean);
+    if (loose.length) {
+      const said = (k) => (wordOf[k] ? wordOf[k].fig : (c.props[k] || {}).figma || k);
+      unnumbered.push({ id: group[0], why: loose.map(({ id, inside, by }) => `${inside ? `a namesake (${id}) can leave them` : `a part from outside (${id}) can be drawn among them`}${by.size ? ` by ${[...by].map(said).join(', ')}` : ''}`).join('; ') });
+      continue;
+    }
+    // the props that reorder its own namesakes, read from what is drawn: one counts where a value of it changes which of
+    // them the box draws or their order, alone or with the others a variant names it with (each kept only where the
+    // drawing needs it), at every combination of those already counted; an opacity moves nothing
     const sigs = new Map();
     const sigAt = (w) => { const k = JSON.stringify(w); if (!sigs.has(k)) sigs.set(k, JSON.stringify(placesIn(expand(c, { ...D, ...w }), box, name))); return sigs.get(k); };
     const candidates = [...new Set((c.variants || []).flatMap((v) => Object.keys(v.when || {})))].filter((k) => c.props[k]);
@@ -1552,10 +1569,6 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
       }
     }
     const drawings = everyWhen(keys).map((w) => ({ w, same: placesIn(expand(c, { ...D, ...w }), box, name) }));
-    // (a part from outside the group drawn among them, renamed or moved into the box: no place the paths written can
-    // give it, so they are left one path, refused, the reading saying which part and where)
-    const outside = drawings.find((d) => d.same && d.same.some((k) => !group.includes(k)));
-    if (outside) { unnumbered.push({ id: group[0], why: `a part from outside (${outside.same.find((k) => !group.includes(k))}) is drawn among them at ${spellWhen(outside.w)}` }); continue; }
     // (one place for each namesake over every drawing of two or more, and one namesake for each place)
     const place = new Map(), at = new Map();
     let agreed = drawings.every((x) => x.same) && drawings.some((x) => x.same.length > 1);
@@ -1574,7 +1587,9 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   const pathWith = (id, places) => { const a = drawnIn(id), names = []; for (let up = id; up && up !== 'root'; up = parentOf(up)) names.unshift(places.has(up) ? `${baseOf(up, a)}${places.get(up) > 1 ? `#${places.get(up)}` : ''}` : nameOf(up, a)); return names.join(' > '); };
   const pathOf = (id) => pathWith(id, repeats);
   // why a path two namesakes keep is left one, for the reading to say where it refuses it
-  const whyOne = Object.fromEntries(unnumbered.map(({ id, why }) => [pathOf(id), why]));
+  // (two groups whose paths come to one, namesakes inside namesakes left one path, each say theirs)
+  const whyOne = {};
+  for (const { id, why } of unnumbered) { const p = pathOf(id); if (!(whyOne[p] || '').split('; ').includes(why)) whyOne[p] = whyOne[p] ? `${whyOne[p]}; ${why}` : why; }
   const layers = {}, byId = {}, vals = new Map();
   // (the library kept on it, as to-code's heldOf keeps it, for what a placed component draws open)
   const mains = Object.assign((name, key = null) => placedOf(library, { component: name, key }), { library });
