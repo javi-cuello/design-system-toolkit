@@ -1406,10 +1406,10 @@ async function answerNote(r, rules) {
     "If the record does NOT settle it, say so plainly — do not infer a rule, do not invent one,",
     "and do not repeat the advice already given. Saying 'nothing recorded covers this' is a complete answer.",
   ].join("\n");
-  // a cut-off reply is said as one, never shown as the whole answer
+  // a cut-off reply is said as one; one with no text at all is no answer, so an earlier one is kept
   const out = await askClaude(said, { max_tokens: 400 });
   const text = (out && out.text ? out.text : "").trim();
-  return out && out.truncated ? (text ? text + " \u2026 (cut off)" : "The answer ran out of room; ask again more narrowly.") : text;
+  return out && out.truncated && text ? text + " \u2026 (cut off)" : text || null;
 }
 
 async function verifyTicked() {

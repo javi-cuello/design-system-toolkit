@@ -254,7 +254,7 @@ const recordFor = (lib) => {
 // with an API error the reader can do nothing about. So each provider shape-checks
 // its key, and the page takes its honest scanner-only branch instead.
 // The provider is Anthropic when its key is set, else OpenAI (providers.mjs, toolkit-standard §D 26).
-const PROVIDER = pickProvider({ keyFiles: { anthropic: arg("--key-file", ""), openai: arg("--openai-key-file", "") } });
+const PROVIDER = pickProvider({ keyFiles: { anthropic: arg("--key-file", ""), openai: arg("--openai-key-file", "") }, sealed: process.env.FIGMA_AUDIT_TEST_PORT === "1" });
 const AI_KEY = PROVIDER ? PROVIDER.key : "";
 // Fix this and Ask. The audit's judgement takes its model and effort from the
 // skill (scanner/judge.json), read per call so an edit there needs no restart.

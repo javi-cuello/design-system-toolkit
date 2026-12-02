@@ -147,7 +147,8 @@ async function ask() {
     // the audit split a judgement batch and retry. This comment used to deny
     // all of that.
     const res = await ctx.askSample(buildPrompt(q));
-    pending.a = res.text;
+    // a cut-off reply is said as one, never kept as the whole answer
+    pending.a = res.truncated ? (res.text || "") + " \u2026 (cut off)" : res.text;
     thread = thread.concat([pending]).slice(-MAX_TURNS);
     pending = null;
     renderThread();

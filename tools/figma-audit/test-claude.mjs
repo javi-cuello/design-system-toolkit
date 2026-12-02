@@ -45,6 +45,8 @@ async function start(args, env) {
   if (!up) throw new Error("the port the system picked was taken before the service bound it: run again");
   PORT = up.port;
 }
+// stderr and stdout are two pipes, so a line on one can land after the start line on the other: wait for it
+const seen = async (re) => { for (let i = 0; i < 30 && !re.test(log); i++) await sleep(100); return re.test(log); };
 await start(["--key-file", path.join(dir, "key"), "--openai-key-file", path.join(dir, "none")], { HOME: path.join(dir, "home") });
 const post = (body) => new Promise((resolve, reject) => {
   const req = http.request({ host: "127.0.0.1", port: PORT, method: "POST", path: "/claude", headers: { host: `localhost:${PORT}`, origin: `http://localhost:${PORT}`, "content-type": "application/json" } }, (res) => {
@@ -70,6 +72,9 @@ answer = { ...answer, stop_reason: "max_tokens" };
 ok("a cut-off answer is said to be truncated", (await post({ prompt: "x" })).truncated === true);
 answer = { ...answer, stop_reason: "end_turn", model: "claude-unknown-9" };
 ok("a model missing from the price table is priced at the default's, as before", (await post({ prompt: "x" })).spend.usd === (10 * 2 + 2 * 10) / 1e6);
+answer = { ...answer, model: "claude-sonnet-5", content: [], stop_reason: "refusal" };
+const refused = await post({ prompt: "x" });
+ok("a refusal is an error, not empty text", refused.ok === false && /refusal/.test(refused.error), JSON.stringify(refused));
 status = 401; answer = { error: { message: "invalid x-api-key" } };
 ok("a rejected key is bad_api_key", (await post({ prompt: "x" })).error === "bad_api_key");
 status = 429; answer = { error: { type: "rate_limit_error" } };
@@ -85,7 +90,7 @@ fs.mkdirSync(path.join(dir, "home2"));
 fs.writeFileSync(path.join(dir, "home2", ".figma-dashboard-openai-key"), "test-openai-" + "y".repeat(40));
 answer = { model: "gpt-6.2-sol", status: "completed", output: [{ type: "reasoning", content: [] }, { type: "message", content: [{ type: "output_text", text: "fine" }, { type: "output_text", text: " too" }] }], usage: { input_tokens: 1000000, output_tokens: 100000 } };
 sent.length = 0;
-await start(["--key-file", path.join(dir, "none")], { HOME: path.join(dir, "home2") });
+await start(["--key-file", path.join(dir, "none"), "--openai-key-file", path.join(dir, "home2", ".figma-dashboard-openai-key")], {});
 ok("with only an OpenAI key, OpenAI is the provider named at start", /ai +OpenAI, gpt-6.2-sol/.test(log), log);
 const o = await post({ prompt: "say fine", system: "be brief", max_tokens: 3000 });
 ok("OpenAI is called at /v1/responses with a bearer key, the prompt as input and the system as instructions", o.ok && sent[0].path === "/v1/responses" && /^Bearer test-openai-/.test(sent[0].auth) && !sent[0].key
@@ -105,19 +110,23 @@ status = 200;
 server.kill();
 
 // with both keys Anthropic is used; with a malformed Anthropic key the AI is off, never OpenAI instead
-await start(["--key-file", path.join(dir, "key")], { HOME: path.join(dir, "home2") });
+await start(["--key-file", path.join(dir, "key"), "--openai-key-file", path.join(dir, "home2", ".figma-dashboard-openai-key")], {});
 ok("with both keys set, Anthropic is the provider", /ai +Claude/.test(log), log);
 server.kill();
-await start(["--key-file", path.join(dir, "bad")], { HOME: path.join(dir, "home2") });
+await start(["--key-file", path.join(dir, "bad"), "--openai-key-file", path.join(dir, "home2", ".figma-dashboard-openai-key")], {});
 ok("a malformed Anthropic key beside a good OpenAI one leaves the AI off", /ai +disabled/.test(log) && !/ai +OpenAI/.test(log), log);
 server.kill();
-await start(["--key-file", path.join(dir, "none")], { HOME: path.join(dir, "home"), OPENAI_API_KEY: "sk-ant-test-" + "z".repeat(40) });
-ok("an Anthropic key given as OpenAI's is ignored, said, and the AI off", /ignoring the OpenAI API key/.test(log) && /ai +disabled/.test(log), log);
+fs.writeFileSync(path.join(dir, "ant-as-openai"), "sk-ant-test-" + "z".repeat(40));
+await start(["--key-file", path.join(dir, "none"), "--openai-key-file", path.join(dir, "ant-as-openai")], {});
+ok("an Anthropic key given as OpenAI's is ignored, said, and the AI off", await seen(/ignoring the OpenAI API key/) && /ai +disabled/.test(log), log);
 server.kill();
 
 // a key that does not look like one is no key: the page takes its no-AI branch
 await start(["--key-file", path.join(dir, "bad")], { HOME: path.join(dir, "home") });
-ok("a short Anthropic key is ignored, said, and the AI disabled", /ignoring the Claude API key/.test(log) && /ai +disabled/.test(log) && (await post({ prompt: "x" })).error === "no_api_key", log);
+ok("a short Anthropic key is ignored, said, and the AI disabled", await seen(/ignoring the Claude API key/) && /ai +disabled/.test(log) && (await post({ prompt: "x" })).error === "no_api_key", log);
+fs.mkdirSync(path.join(dir, "home3")); fs.writeFileSync(path.join(dir, "home3", ".figma-dashboard-openai-key"), "test-openai-" + "q".repeat(40));
+await start([], { HOME: path.join(dir, "home3"), ANTHROPIC_API_KEY: "sk-ant-test-" + "e".repeat(40), OPENAI_API_KEY: "test-openai-" + "e".repeat(40) });
+ok("under the test seam no key is read from the environment or the home folder", /ai +disabled/.test(log), log);
 server.kill(); api.close();
 
 // the guard the seam steps around still holds without it

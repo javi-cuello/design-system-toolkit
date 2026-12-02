@@ -33,6 +33,8 @@ export const PROVIDERS = {
       text: (out.content || []).filter((c) => c.type === "text").map((c) => c.text).join(""),
       truncated: out.stop_reason === "max_tokens",
       stop: out.stop_reason || "",
+      // a refusal is no answer: said, never shown as empty text
+      failed: out.stop_reason === "refusal",
       model: out.model,
       input: (out.usage || {}).input_tokens || 0,
       output: (out.usage || {}).output_tokens || 0,
@@ -76,11 +78,12 @@ export const PROVIDERS = {
 // The provider the service runs with, and its key: Anthropic's when set, else OpenAI's, else none. The first key
 // found decides: one that does not look like one is said on stderr and leaves the AI off, never falls through to
 // the next provider, so a typo in the key you set never sends your prompts to another company. keyFiles overrides
-// a provider's file (the service's --key-file and --openai-key-file).
-export function pickProvider({ env = process.env, home = env.HOME || "", keyFiles = {}, say = console.error } = {}) {
+// a provider's file (the service's --key-file and --openai-key-file). sealed (the service's test seam) reads only
+// the files named, never the environment or the home folder, so no test reaches a real key it did not mean to.
+export function pickProvider({ env = process.env, home = env.HOME || "", keyFiles = {}, sealed = false, say = console.error } = {}) {
   for (const id of ["anthropic", "openai"]) {
     const p = PROVIDERS[id];
-    const key = (env[p.env] || "").trim() || fromFile(keyFiles[id] || join(home, p.file));
+    const key = sealed ? fromFile(keyFiles[id] || "") : (env[p.env] || "").trim() || fromFile(keyFiles[id] || join(home, p.file));
     if (!key) continue;
     if (p.looksReal(key)) return { id, ...p, key };
     say(`ignoring the ${p.name} API key: it does not look like one (expected ${p.shape}); the AI is off.`);
