@@ -560,14 +560,15 @@ export function childrenMeet(box, style) {
    sits outline-offset + 1px past a borderless box and outline-offset past a bordered one, in this file's terms (the
    ring's outer edge at offset + width) offset less 1 or less 2, that shift kept as `auto` (the offset snapping below
    and the stroke reads take it off: the width is no property's). Its colour is the computed outline-color, read beside
-   it. An auto ring on an element `n` that cannot take focus and is not written as auto there is none: a forced
-   :focus-visible on a wrapper meets the UA's rule, which real focus never would (one display: contents paints nothing).
+   it. An auto ring on an element `n` that cannot take focus (none in its tab order, disabled, inert) is none: a forced
+   :focus-visible there meets the UA's rule, which real focus never would (a wrapper; a disabled button at a design's
+   focus-and-disabled render; one display: contents paints nothing).
    Passed into the page as source. Tested by test-from-code.mjs. */
 export function outlineDrawn(s, n) {
   const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
   if (s.outlineStyle === 'none') return null;
   if (s.outlineStyle === 'auto') {
-    if (n && (s.display === 'contents' || !(n.tabIndex >= 0 || n.isContentEditable))) return null;
+    if (n && (s.display === 'contents' || !(n.tabIndex >= 0 || n.isContentEditable) || n.matches(':disabled') || !!n.closest('[inert]'))) return null;
     const bordered = ['Top', 'Right', 'Bottom', 'Left'].some((k) => s[`border${k}Style`] !== 'none' && px(s[`border${k}Width`]) > 0), auto = bordered ? 2 : 1;
     return { width: 2, offset: px(s.outlineOffset) - auto, auto };
   }

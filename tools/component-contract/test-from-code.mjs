@@ -1045,12 +1045,12 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     const browser = await launch({});
     try {
       const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, 'http://outline.test/', { html: '<!doctype html><input id="w" style="outline-width: 0"><input id="o" style="outline: 0"><div id="d" style="outline-width: 0"></div>' });
+      await navigate(tab, 'http://outline.test/', { html: '<!doctype html><input id="w" style="outline-width: 0"><input id="o" style="outline: 0"><div id="d" style="outline-width: 0"></div><button id="x" disabled style="outline-style: auto"></button>' });
       const got = await call(tab, (src) => { const at = new Function(`return ${src}`)(); const out = ['w', 'o'].map((id) => { const n = document.getElementById(id); n.focus({ focusVisible: true }); return at(getComputedStyle(n), n); });
         // (a wrapper that takes no focus, given auto as a forced :focus-visible would give it: never painted by real focus)
-        const d = document.getElementById('d'); d.style.outlineStyle = 'auto'; return [...out, at(getComputedStyle(d), d), at(getComputedStyle(d))]; }, outlineDrawn.toString());
-      ok('a focused input with `outline-width: 0` reads the browser\'s ring; with `outline: 0`, none; an auto ring on an element that takes no focus, none',
-        JSON.stringify(got[0]) === '{"width":2,"offset":-2,"auto":2}' && got[1] === null && got[2] === null && JSON.stringify(got[3]) === '{"width":2,"offset":-1,"auto":1}', JSON.stringify(got));
+        const d = document.getElementById('d'); d.style.outlineStyle = 'auto'; const x = document.getElementById('x'); return [...out, at(getComputedStyle(d), d), at(getComputedStyle(d)), at(getComputedStyle(x), x)]; }, outlineDrawn.toString());
+      ok('a focused input with `outline-width: 0` reads the browser\'s ring; with `outline: 0`, none; an auto ring on an element that takes no focus (a wrapper, a disabled button), none',
+        JSON.stringify(got[0]) === '{"width":2,"offset":-2,"auto":2}' && got[1] === null && got[2] === null && JSON.stringify(got[3]) === '{"width":2,"offset":-1,"auto":1}' && got[4] === null, JSON.stringify(got));
     } finally { await browser.close(); }
   }
 }
