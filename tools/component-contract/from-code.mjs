@@ -1074,6 +1074,34 @@ export function heldOn(id, x, heldAt) {
   return x;
 }
 
+/* The colour token the design binds at a reading's spot (`at`, `<id>.<field>` as from-code's tok is asked for it), in
+   `D`, the design expanded at the combination read: a fill's or a text's own, a stroke's or an outline's the border's
+   colour, a glyph's (`icon`) the part's own fill, else that of the one graphic the design places in it (an icon
+   instance's vector). Null where the design binds no token there. Tested by test-from-code.mjs. */
+export function designedAt(D, at) {
+  const i = String(at).lastIndexOf('.'), id = at.slice(0, i), f = at.slice(i + 1), e = (D || {})[id] || {};
+  const str = (x) => (typeof x === 'string' ? x : null);
+  if (f === 'background' || f === 'color') return str(e[f]);
+  if (f === 'border' || f === 'outline') return str(e.border && e.border.color);
+  if (f === 'icon') {
+    if (str(e.background)) return e.background;
+    const g = Object.values(D || {}).filter((x) => x && x.parent === id && x.kind === 'graphic');
+    return g.length === 1 ? str(g[0].background) : null;
+  }
+  return null;
+}
+/* The contract path a tok spot's field lands at, for its tag: a stroke's and an outline's colour the border's, a glyph's
+   colour its part's fill. */
+const designedPath = (at) => at.replace(/\.(border|outline)$/, '.border.color').replace(/\.icon$/, '.background');
+/* The design's token (`designed`) where it holds `value` exactly, in any of its modes, as designTokenFor holds a value
+   (no other token's scope or count weighs); else null. Several tokens of one value differ in nothing code can show,
+   so the one the design names there is the reading's, as styleFor takes the design's style. Tested by test-from-code.mjs. */
+export function designedToken(kind, value, table, designed, under = null) {
+  if (!designed) return null;
+  const mine = table.filter((t) => t[0] === designed);
+  return mine.length && designTokenFor(kind, value, mine, under).token === designed ? designed : null;
+}
+
 /* Whether a custom property is a token's: the name the toolkit's own code
    gives it (tools/tokens/names.mjs cssName), or one that ends in the token's
    words, whole (`--ds-color-background-primary` for Color/Background/Primary; never `--xprimary` for Primary). */
@@ -4334,6 +4362,13 @@ async function main() {
         if (!r && (!guess || (self && css.length))) return ['background', 'text', 'icon', 'stroke'].includes(kind) ? asRgba(v) : v;
         // a bare 0 is no token by value (Spacing/0 and a raw 0 look alike): zeroTokens gives it the design's where it binds one
         if (!r && (kind === 'space' || kind === 'radius') && parseFloat(v) === 0) return 0;
+        // the token the design binds at this spot, where it holds this very value and the code's words named none: that
+        // one, never another of the same value found by guess (a selected row's stroke at disabled read as a text token;
+        // a glyph's colour two tokens hold, left raw), tagged where the guess alone would have said otherwise
+        if (!r && figmaContract) {
+          const d = designedToken(kind, v, table, designedAt(drawnHere(), field), under);
+          if (d) { const plain = designTokenFor(kind, v, table, under, judge, offered); if (plain.token !== d) A.add('design-token-tie', `anatomy.${designedPath(field)}`); r = { token: d }; }
+        }
         if (!r) r = designTokenFor(kind, v, table, under, judge, offered);
         if (r.tie) ties.push({ at, token: r.token, tie: r.tie });
         return r.token ?? (['background', 'text', 'icon', 'stroke'].includes(kind) ? asRgba(r.value) : r.value);

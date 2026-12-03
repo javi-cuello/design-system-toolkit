@@ -114,6 +114,17 @@ ok('a value takes the token its field offers that holds it: a background among t
   designTokenFor('background', 'rgb(238, 238, 238)', table, null, null, offered).token === 'Color/Background/Neutral/secondary'
   && designTokenFor('space', 8, table, null, null, offered).token === 'Spacing/8' && designTokenFor('radius', 8, table, null, null, offered).token === 'Corner radius/8'
   && designTokenFor('text', '#5e0007', table, null, null, offered).token === 'Color/Text/Feedback/Danger/primary' && designTokenFor('space', 7, table, null, null, offered).value === 7);
+// 2026-12-03: where the code's words name no token and several hold the value read (or one the field offers, of another
+// group), the one the design binds at that spot is the reading's: a selected row's stroke, the same at disabled, never a
+// text token of its value; an avatar's glyph, two tokens of one purple, never left raw
+{ const { designedAt, designedToken } = await import('./from-code.mjs');
+  const D = { root: { kind: 'container', border: { color: 'Color/Stroke/Neutral/selected', width: 3 } }, icon: { kind: 'instance', parent: 'root' }, 'icon/icon': { kind: 'graphic', parent: 'icon', background: 'Color/Icon/Supportive/Purple/medium' }, label: { kind: 'text', color: 'Color/Text/Feedback/Danger/primary' } };
+  const t = [['Color/Text/Neutral/strong', '#222'], ['Color/Stroke/Neutral/selected', '#222'], ['Color/Icon/Supportive/Purple/medium', '#b887d5'], ['Palette/Purple/9', '#b887d5']];
+  ok('the design\'s token at a spot is read where it holds the value: a stroke\'s colour, a glyph\'s inside an icon, a text\'s; none where it holds another',
+    designedAt(D, 'root.border') === 'Color/Stroke/Neutral/selected' && designedAt(D, 'icon.icon') === 'Color/Icon/Supportive/Purple/medium' && designedAt(D, 'label.color') === 'Color/Text/Feedback/Danger/primary'
+    && designedToken('stroke', 'rgb(34, 34, 34)', t, designedAt(D, 'root.border')) === 'Color/Stroke/Neutral/selected'
+    && designedToken('icon', 'rgb(184, 135, 213)', t, designedAt(D, 'icon.icon')) === 'Color/Icon/Supportive/Purple/medium'
+    && designedToken('stroke', 'rgb(200, 0, 0)', t, designedAt(D, 'root.border')) === null && designedAt(D, 'root.background') === null); }
 { const gap = [['Link/gap', 4.800000190734863, null, 'Link', [4.199999809265137, 4.800000190734863]], ['Link/gapWide', 4.809999942779541, null, 'Link']];
   const both = [cssName('Link', 'Link/gapWide'), cssName('Link', 'Link/gap')];
   ok('the token the code wrote holds the value read to two decimals: Figma\'s 4.800000190734863 is the 4.8 read back, 4.9 is not; of two the code wrote, 4.8 is the one that holds it, never the 4.81 beside it',
