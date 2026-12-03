@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.59.0 (2026-12-03): §D 13 Review: owed once per batch, at the push or `bin/land`, sized by risk (test files not counted); a turn's end no longer demands one. Maintainer-decreed: three review rounds on one branch in a day.
 - 2.58.0 (2026-12-02): §D 26: agent-agnostic by construction; what the toolkit hands an agent works in any agent, checked for skills by `check.sh` [L] (skill-standard §A clause L). §D 26's check also reads each plugin's files.
 - 2.57.0 (2026-12-02): §D 8 becomes "a project reports, the toolkit fixes" (`bin/report`); §D 2, §D 13's Learn row, §D 14: report a mechanic, never work around it; §D 6: names match inside identifiers.
 - 2.56.0 (2026-12-02): §D 14: a ruling decides only what is open to choice; a tool's deterministic behaviour is a probed fact the compare follows, never a ruling.

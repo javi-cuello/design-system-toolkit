@@ -167,8 +167,8 @@ test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   out = hook('edit', { ...pre, tool_use_id: 'e1' });
   assert.ok(!denied(out) && !/failed/.test(out.stdout), `a planned edit goes through: ${out.stdout}`);
   add(result('e1'));
-  // 3. the turn ends unreviewed: held, and the push too
-  assert.match(blocked(hook('stop', { session_id, transcript_path, cwd: TOOLKIT, last_assistant_message: 'Done.' })) || '', /^Not done yet/);
+  // 3. the turn ends unreviewed without a review demand (one review per batch, 2026-12-03); the push is held
+  assert.equal(blocked(hook('stop', { session_id, transcript_path, cwd: TOOLKIT, last_assistant_message: 'Done.' })), null);
   const push = { session_id, transcript_path, cwd: TOOLKIT, tool_name: 'Bash', tool_input: { command: 'git push' } };
   assert.ok(denied(hook('edit', push)), 'unreviewed full-size work is not pushed');
   // 4. a fresh read-only reviewer reports: the close's lines are owed

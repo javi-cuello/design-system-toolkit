@@ -4,6 +4,8 @@ Cases for the standards themselves, not for any one skill (toolkit-standard §C 
 
 Three scripts live in this directory, all run from the repo root: `check-frontmatter.sh` (clause F), `check.sh` (skills, plugins, markdown shape and each standard's scope line, delegating clause F), and `scan-clause-d.py` (advisory: clause D needs a read). Rules, citations, histories and settings are `tools/toolkit-check/check-standards.mjs`'s, run by `bin/check`.
 
+**Walked: 2026-12-03, for toolkit-standard 2.59.0** — §D 13's Review row, one review per batch at the push or `bin/land`, test files not counted: `node tools/claude-hooks/test-gates.mjs` 55 pass (the nine tests that checkpointed at the Stop review demand now observe the push, the plan gate or the closing block; new: a full-size turn ends with no demand, its push is refused until a review, a change made only of test files is small), `test-hooks.mjs` 9 pass. `check-standards.mjs`: clean.
+
 **Walked: 2026-12-03, for snapshot-standard 2.29.2** — rule 26's calls cut to what they reach and sent in parts past 40,000 characters: `node tools/snapshot/test-mcp.mjs` 99 pass, a function nothing reaches cut and a reached one kept, a part not kept or kept by another version of the code refused, and the whole run's three calls joined into what one whole walk gives on a stand-in file.
 
 **Walked: 2026-12-02, for toolkit-standard 2.58.0 and skill-standard 1.14.0** — §D 26 and §A clause L, agent-agnostic: S31 added and walked (planted breaches in type-scale, `install.sh` into a temp home); no other case asserts a host's name.

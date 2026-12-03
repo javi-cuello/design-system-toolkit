@@ -306,17 +306,28 @@ test('plan gate: a small session passes, and skill-evals copies are never gated'
   big.clean();
 });
 
-test('review gate: a turn with full-size edits since the last review is blocked; a fresh review after them clears it', () => {
+test('review gate: full-size edits are reviewed once per batch, at the push, never at a turn\'s end; a fresh review after them clears it', () => {
+  const push = (x, id) => planGate(x.id, x.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT);
   const s = session([user('build it'), edit('a.mjs', 200)]);
-  assert.match(stopGate(s.id, s.file, REPOS, 'Done.'), /^Not done yet: 200 lines[\s\S]*Explore, never a fork/);
-  assert.match(stopGate(s.id, s.file, REPOS, 'Done.'), /Mediums and Lows too/, 'a review leaves no Medium or Low behind (toolkit-standard §D 13)');
+  assert.equal(stopGate(s.id, s.file, REPOS, 'Done.'), null, 'a turn with full-size edits ends without a review demand (maintainer-decreed 2026-12-03)');
+  assert.match(push(s, 'v1'), /^Not pushed: 200 lines[\s\S]*Explore, never a fork/, 'the push of that work is refused until a review runs');
+  assert.match(push(s, 'v2'), /Mediums and Lows too/, 'a review leaves no Medium or Low behind (toolkit-standard §D 13)');
   s.clean();
   const forked = session([user('build it'), edit('a.mjs', 200), review({ subagent_type: 'fork' })]);
-  assert.match(stopGate(forked.id, forked.file, REPOS, 'Done.'), /^Not done yet/, 'a fork shares the reasoning, so it is not a review');
+  assert.match(push(forked, 'v3'), /^Not pushed/, 'a fork shares the reasoning, so it is not a review');
   forked.clean();
   const fixed = session([user('build it'), edit('a.mjs', 200), review(), edit('a.mjs', 3)]);
-  assert.equal(stopGate(fixed.id, fixed.file, REPOS, DONE + '\nDocs: README.md still right.'), null, 'a small fix after the review needs no second one');
+  assert.equal(push(fixed, 'v4'), null, 'a small fix after the review needs no second one');
+  assert.equal(stopGate(fixed.id, fixed.file, REPOS, DONE + '\nDocs: README.md still right.'), null);
   fixed.clean();
+  // a test's own lines carry no risk of their own: a change made only of tests is not full-size
+  const tests = session([user('pin it'), edit('tools/claude-hooks/test-gates.mjs', 300), edit('skills/x/tests/cases.md', 300), edit('tools/test-a.mjs', 300), edit('tools/b/test-c.mjs', 300), edit('tools/b/test-d.mjs', 300)]);
+  assert.equal(size(advance(tests.id, tests.file, REPOS).since).full, false, 'five test files, 1500 lines: small');
+  assert.equal(push(tests, 'v5'), null, 'and pushed without a review');
+  tests.clean();
+  const mixed = session([user('fix it'), edit('tools/claude-hooks/test-gates.mjs', 300), edit('a.mjs', 101)]);
+  assert.match(push(mixed, 'v6'), /^Not pushed: 101 lines[\s\S]*lines: tools\/claude-hooks\/test-gates\.mjs \(300\), a\.mjs \(101\)/, 'the code beside them is counted alone, and the review still covers the tests');
+  mixed.clean();
 });
 
 test('review rounds: the review that opens a tree\'s third round is refused until its prompt names the root cause the findings share', () => {
@@ -447,14 +458,14 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   // with no hook on the call (an older matcher), the third round runs but is never counted as a review; a push names only its own repo's
   // the session whose third round counts goes first: the refused one's unreviewed work is carried into the next session in its repo
   const fixed = flow();
-  touch('w1'); fixed.add(ed('w1', 200), on('w1', 'k1')); touch('w1'); fixed.add(ed('w1', 200), on('w1', 'k2')); touch('w1'); fixed.add(ed('w1', 200), on('w1', 'k3', ROOT));
-  assert.doesNotMatch(String(stopGate(fixed.id, fixed.file, RS, DONE, W('w1'))), /^Not done yet/, 'named, it counts');
+  touch('w1'); fixed.add(ed('w1', 200), on('w1', 'k1'), result('k1', false)); touch('w1'); fixed.add(ed('w1', 200), on('w1', 'k2'), result('k2', false)); touch('w1'); fixed.add(ed('w1', 200), on('w1', 'k3', ROOT), result('k3', false));
+  fs.writeFileSync(planPath(fixed.id), PLAN_TEXT);
+  assert.equal(planGate(fixed.id, fixed.file, RS, { id: 'push0', name: 'Bash', input: { command: `cd ${W('w1')} && bin/land` } }, W('w1')), null, 'named, it counts: the work lands');
   fixed.clean();
   const ran = flow();
   touch('w1'); ran.add(ed('w1', 200), on('w1', 'k1')); touch('w1'); ran.add(ed('w1', 200), on('w1', 'k2')); touch('w1'); ran.add(ed('w1', 200), on('w1', 'k3'));
-  assert.match(String(stopGate(ran.id, ran.file, RS, DONE, W('w1'))), /^Not done yet[\s\S]*A review launched on w1 was not counted: Third review round/, 'refused in the transcript: still owed, and why said');
   fs.writeFileSync(planPath(ran.id), PLAN_TEXT);
-  assert.match(String(planGate(ran.id, ran.file, RS, { id: 'push1', name: 'Bash', input: { command: `cd ${W('w1')} && bin/land` } }, W('w1'))), /not counted: Third review round of w1/, "the push of w1 says why");
+  assert.match(String(planGate(ran.id, ran.file, RS, { id: 'push1', name: 'Bash', input: { command: `cd ${W('w1')} && bin/land` } }, W('w1'))), /^Not pushed[\s\S]*A review launched on w1 was not counted: Third review round of w1/, 'refused in the transcript: still owed at the push of w1, and why said');
   assert.doesNotMatch(String(planGate(ran.id, ran.file, RS, { id: 'push2', name: 'Bash', input: { command: `cd ${W('w2')} && bin/land` } }, W('w2'))), /not counted/, 'a push of another tree does not');
   ran.clean();
   for (const r of RS) fs.rmSync(r, { recursive: true, force: true });
@@ -518,7 +529,7 @@ test('worktrees: each is its own repo; bin/land is its push; its reviewers diff 
   assert.match(String(planGate(s.id, s.file, REPOS, { id: 'l3', name: 'Bash', input: { command: 'bin/land worktree-w1' } }, TOOLKIT)), /^Not pushed/, 'a branch named from the main checkout is its worktree');
   assert.match(String(planGate(s.id, s.file, REPOS, { id: 'l4', name: 'Bash', input: { command: 'bin/land w1' } }, TOOLKIT)), /^Not pushed/, 'and so is its work name');
   assert.match(String(planGate(s.id, s.file, REPOS, { id: 'l5', name: 'Bash', input: { command: `bin/land ${W1}` } }, TOOLKIT)), /^Not pushed/, 'and its folder');
-  assert.match(String(stopGate(s.id, s.file, REPOS, 'Done.', W1)), new RegExp(`git -C ${W1.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} diff \\$\\(git -C [^)]* merge-base origin/main HEAD\\)`), 'the reviewers see the committed work too');
+  assert.match(String(planGate(s.id, s.file, REPOS, { id: 'l6', name: 'Bash', input: { command: `cd ${W1} && bin/land` } }, W1)), new RegExp(`git -C ${W1.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} diff \\$\\(git -C [^)]* merge-base origin/main HEAD\\)`), 'the reviewers see the committed work too');
   s.clean();
 });
 
@@ -589,7 +600,7 @@ test("a script's own writes are found on disk inside the call's span, and nothin
   const st = advance(s.id, s.file, [dir]);
   assert.deepEqual(Object.keys(st.total.files), [path.join(dir, 'gen.mjs')]);
   assert.equal(st.total.files[path.join(dir, 'gen.mjs')], 150);
-  assert.match(stopGate(s.id, s.file, [dir], 'Done.'), /^Not done yet: 150 lines/);
+  assert.match(planGate(s.id, s.file, [dir], { id: 'b2', name: 'Bash', input: { command: `git -C ${dir} push` } }, dir), /^Not pushed: 150 lines/);
   s.clean(); fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -656,12 +667,16 @@ test('small work one session leaves uncommitted is carried into the next session
   const b = session([user('more'), editOf('next.mjs', 60)]);
   const c = session([user('again'), editOf('other.mjs', 30)]);
   try {
+    // the next edit is where the halves are measured together: it needs a plan once they are full-size
+    const more = (x, id, f) => planGate(x.id, x.file, [dir], { id, name: 'Edit', input: { file_path: path.join(dir, f), old_string: 'x', new_string: 'y' } }, dir);
     assert.equal(stopGate(a.id, a.file, [dir], 'Fixed.', dir), null, 'small on its own');
-    assert.match(stopGate(b.id, b.file, [dir], 'Done.', dir), /^Not done yet: 120 lines/, 'the halves add up');
-    assert.equal(stopGate(b.id, b.file, [dir], 'Done.', path.join(os.tmpdir())), null, 'only in the repo the session works in');
+    assert.equal(more(a, 'm0', 'base.mjs'), null, 'small on its own');
+    assert.match(String(more(b, 'm1', 'next.mjs')), /^This work is full-size \(12\d lines\)/, 'the halves add up');
+    assert.equal(planGate(b.id, b.file, [dir], { id: 'm2', name: 'Edit', input: { file_path: path.join(dir, 'next.mjs'), old_string: 'x', new_string: 'y' } }, os.tmpdir()), null, 'only in the repo the session works in');
     git('add', '.'); git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'a');
     fs.appendFileSync(c.file, JSON.stringify(user('go on')) + '\n' + JSON.stringify(editOf('other.mjs', 20)) + '\n');
-    assert.equal(stopGate(c.id, c.file, [dir], 'Done.', dir), null, "committed by its session: no longer anyone else's to review");
+    assert.equal(stopGate(c.id, c.file, [dir], 'Done.', dir), null);
+    assert.equal(more(c, 'm4', 'other.mjs'), null, "committed by its session: no longer anyone else's to review");
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(os.tmpdir(), 'toolkit-gates-carry.json'), 'utf8')), {}, 'the carry file empties');
   } finally { for (const x of [a, b, c]) x.clean(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
@@ -693,18 +708,24 @@ test('the transcript is read from where the last call stopped, and a line still 
 });
 
 test('hooks.mjs speaks the gates in the harness forms: a deny before the tool, a block at Stop', () => {
-  const s = session([user('build it'), edit('a.mjs', 200)]);
+  const s = session([user('build it'), edit('a.mjs', 200), review()]);
   const run = (mode, payload) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), mode], { input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, TOOLKIT_RULES: 'off' } });
   const pre = JSON.parse(run('edit', { session_id: s.id, transcript_path: s.file, cwd: TOOLKIT, tool_name: 'Edit', tool_input: { file_path: path.join(TOOLKIT, 'b.mjs'), old_string: 'a', new_string: 'b' } }).stdout).hookSpecificOutput;
   assert.equal(pre.permissionDecision, 'deny');
   const stop = JSON.parse(run('stop', { session_id: s.id, transcript_path: s.file, cwd: TOOLKIT, last_assistant_message: 'Done.' }).stdout);
   assert.equal(stop.decision, 'block');
+  assert.match(stop.reason, /^Reviewed full-size work ends/, 'the block is the closing lines reviewed work owes');
   s.clean();
 });
 
-test("the harness's own records are not a person speaking: a Stop block's feedback does not let the next stop through", () => {
-  const s = session([user('build it'), edit('a.mjs', 200), harness('Stop hook feedback:\nNot done yet'), harness('Base directory for this skill: x'), { type: 'user', message: { content: '<task-notification>\n<task-id>x</task-id>' } }]);
-  assert.match(stopGate(s.id, s.file, REPOS, 'Done.'), /^Not done yet/);
+test("the harness's own records are not a person speaking: only its notification closes a running review", () => {
+  const launched = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'h1', content: 'Async agent launched successfully.' }] } };
+  const note = '<task-notification>\n<tool-use-id>h1</tool-use-id>\n<status>completed</status>';
+  const s = session([user('build it'), edit('a.mjs', 200), withId(review(), 'h1'), launched, harness('Stop hook feedback:\nReviewed full-size work ends'), harness('Base directory for this skill: x'), user(note)]);
+  const push = (id) => planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT);
+  assert.match(push('h2'), /a review is still running/, "a person pasting a notification is not the harness's: the review still runs");
+  fs.appendFileSync(s.file, JSON.stringify({ type: 'user', message: { content: note } }) + '\n');
+  assert.equal(push('h3'), null, "the harness's notification closes it");
   s.clean();
 });
 
@@ -713,7 +734,7 @@ test('a review is a read-only reviewer: an implementer applying review fixes, or
   assert.equal(isReview({ name: 'Agent', input: { description: 'Apply review fixes', subagent_type: 'general-purpose' } }), false);
   assert.equal(isReview({ name: 'Agent', input: { description: 'Review it', subagent_type: 'fork' } }), false);
   assert.equal(isReview({ name: 'Agent', input: { description: 'Build it', prompt: 'then review', subagent_type: 'Explore' } }), false);
-  assert.equal(isReview({ name: 'Agent', input: { description: 'Review the plan', subagent_type: 'Plan' } }), false, 'only Explore, as the Stop gate says');
+  assert.equal(isReview({ name: 'Agent', input: { description: 'Review the plan', subagent_type: 'Plan' } }), false, 'only Explore, as the push gate says');
   assert.equal(isReview({ name: 'Agent', input: { description: 'Review it', subagent_type: 'code-reviewer' } }), false, 'a custom type may write');
   assert.equal(isReview({ name: 'Skill', input: { skill: 'code-review' } }), true);
 });
@@ -723,8 +744,8 @@ test("a subagent's edits are the session's work; its own reviews are not", () =>
   const dir = path.join(s.file.replace(/\.jsonl$/, ''), 'subagents');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'agent-1.jsonl'), [edit('a.mjs', 150), review()].map((l) => JSON.stringify(l)).join('\n') + '\n');
-  // a subagent's edits mark the turn too: they are written while it runs
-  assert.match(stopGate(s.id, s.file, REPOS, 'Done.'), /^Not done yet: 150 lines/);
+  // a subagent's edits are the session's to have reviewed before they leave; its own review covers nothing
+  assert.match(planGate(s.id, s.file, REPOS, { id: 'sa1', name: 'Bash', input: { command: 'git push' } }, TOOLKIT), /^Not pushed: 150 lines/);
   fs.rmSync(path.dirname(dir), { recursive: true, force: true });
   s.clean();
 });
@@ -749,7 +770,7 @@ test("a background agent's work in a worktree it made itself (bin/worktree, no a
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'agent-1.jsonl'), JSON.stringify(edit('.claude/worktrees/diag-x/a.mjs', 150)) + '\n');
   fs.writeFileSync(planPath(s.id), PLAN_TEXT);
-  assert.doesNotMatch(String(stopGate(s.id, s.file, REPOS, 'Waiting on the agent.')), /^Not done yet/, 'the Stop gate leaves an agent mid-work alone');
+  assert.equal(planGate(s.id, s.file, REPOS, { id: 'p0', name: 'Bash', input: { command: 'git push' } }, TOOLKIT), null, 'a push of the main checkout leaves an agent mid-work alone');
   assert.equal(planGate(s.id, s.file, REPOS, { id: 'p1', name: 'Write', input: { file_path: path.join(W, 'b.mjs'), content: lines(900) } }, W, true), null, 'and the plan gate lets it write its own tree');
   assert.match(String(planGate(s.id, s.file, REPOS, { id: 'p2', name: 'Bash', input: { command: `cd ${W} && bin/land` } }, W)), /^Not pushed/, 'but its branch never lands unreviewed');
   fs.rmSync(path.dirname(dir), { recursive: true, force: true });
@@ -789,7 +810,7 @@ test("a background agent's work in a worktree it made itself (bin/worktree, no a
   const fd = path.join(f.file.replace(/\.jsonl$/, ''), 'subagents');
   fs.mkdirSync(fd, { recursive: true });
   fs.writeFileSync(path.join(fd, 'agent-2.jsonl'), JSON.stringify(edit('.claude/worktrees/diag-y/b.mjs', 300)) + '\n');
-  assert.match(String(stopGate(f.id, f.file, REPOS, 'Done.')), /^Not done yet/, 'the session\'s own tree is never exempt');
+  assert.match(String(planGate(f.id, f.file, REPOS, { id: 'p11', name: 'Bash', input: { command: `cd ${path.join(TOOLKIT, '.claude/worktrees/diag-y')} && bin/land` } }, TOOLKIT)), /^Not pushed: 310 lines/, 'the session\'s own tree is never exempt');
   fs.rmSync(path.dirname(fd), { recursive: true, force: true }); f.clean();
 });
 
@@ -953,16 +974,6 @@ test("the work's first edit is the earliest, though a subagent's file is read af
   fs.rmSync(dir.replace(/\/subagents$/, ''), { recursive: true, force: true }); s.clean();
 });
 
-test("a background subagent's edits from before the person spoke do not mark the new turn", () => {
-  const s = session([{ ...user('build it'), timestamp: '2026-10-28T10:00:00.000Z' }, call('Agent', { description: 'Build', prompt: 'x', subagent_type: 'general-purpose', run_in_background: true }), { ...user('what is 2+2?'), timestamp: '2026-10-28T10:05:00.000Z' }]);
-  const dir = path.join(s.file.replace(/\.jsonl$/, ''), 'subagents');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'agent-1.jsonl'), JSON.stringify({ ...edit('a.mjs', 150), timestamp: '2026-10-28T10:02:00.000Z' }) + '\n');
-  assert.equal(stopGate(s.id, s.file, REPOS, '4.'), null);
-  fs.rmSync(path.dirname(dir), { recursive: true, force: true });
-  s.clean();
-});
-
 test('the Docs gate names the guides that cite a rule the work changed, and only those', () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'citing-')));
   const git = (...a) => spawnSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
@@ -1023,7 +1034,7 @@ test('the plan gate says who holds the measuring lock when it asks for a bin/che
   release(); s.clean();
 });
 
-test("the stop gate names the session whose uncommitted work counts in this one's size", () => {
+test("the plan gate names the session whose uncommitted work counts in this one's size", () => {
   const dir = repo();
   fs.writeFileSync(path.join(dir, 'base.mjs'), lines(61));
   const editOf = (f, n) => call('Edit', { file_path: path.join(dir, f), old_string: 'x', new_string: lines(n) });
@@ -1031,7 +1042,8 @@ test("the stop gate names the session whose uncommitted work counts in this one'
   const b = session([user('more'), editOf('next.mjs', 60)]);
   try {
     assert.equal(stopGate(a.id, a.file, [dir], 'Fixed.', dir), null);
-    const said = stopGate(b.id, b.file, [dir], 'Done.', dir);
+    const said = planGate(b.id, b.file, [dir], { id: 't1', name: 'Edit', input: { file_path: path.join(dir, 'next.mjs'), old_string: 'x', new_string: 'y' } }, dir);
+    assert.match(said, /^This work is full-size/);
     assert.match(said, new RegExp(`another session's uncommitted work.*session ${a.id.slice(0, 8)} \\(not running\\): base\\.mjs`), 'named, with its file');
     assert.doesNotMatch(said, /next\.mjs\./, "this session's own file is not said to be another's");
   } finally { for (const x of [a, b]) x.clean(); fs.rmSync(dir, { recursive: true, force: true }); }

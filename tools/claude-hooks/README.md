@@ -28,8 +28,7 @@ Small work that is committed as it goes never meets a gate. Full-size work is me
 | The edit that makes work full-size | a plan in the state folder |
 | A commit naming a knowledge page not read whole | reading every line of it |
 | The first write to a component without its knowledge page | opening the page |
-| The end of a turn with full-size work | a fresh review |
-| A push before that review | the review, reported |
+| A push or `bin/land` of full-size work (tests not counted) | one fresh review of the batch, reported |
 | A third review round of one worktree | a `Root cause:` line in its prompt |
 | The end of reviewed work | the plan updated with its end lines |
 

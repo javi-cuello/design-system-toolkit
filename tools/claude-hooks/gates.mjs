@@ -63,8 +63,8 @@ export const inlineScript = (cmd) => INLINE_SCRIPT.test(bareShell(cmd || '')) ||
 const IN_WORKTREE = /^\.claude\/worktrees\/([^/]+)(?:\/|$)/;
 const subagentTree = (w) => !!w?.worktree && w.worktree.startsWith('agent-');
 // A worktree a background subagent writes in that it made itself (bin/worktree: diag-<cause>) is the agent's work: its
-// writes count as ever, so its landing (bin/land, the push gate) needs their review, but the session's own gates (the
-// Stop review demand, the plan gate) leave that tree to the agent, which is still at work (2026-11-21: counted as the
+// writes count as ever, so its landing (bin/land, the push gate) needs their review, but the session's own gate (the
+// plan gate) leaves that tree to the agent, which is still at work (2026-11-21: counted as the
 // session's, those gates fired on agents mid-work and on shelved branches: six reviews of unfinished diffs, five forced
 // WIP commits in one night; counting it only at landing let a branch land unreviewed, so it is counted as written).
 // (never a tree the session writes in itself: a fork or helper in the session's own worktree leaves it the session's)
@@ -117,7 +117,7 @@ const VERSION = 4;
 // A state of a version listed here is carried forward; any other is read afresh, from the
 // transcript's start, which on a long session outlasts the hook's timeout (2026-11-01 review).
 const CARRIES = [3, VERSION];
-const fresh = () => ({ version: VERSION, closedAt: '', turnStart: '', offsets: {}, total: empty(), since: empty(), docs: [], turnEdited: false, owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewedAt: '', wrote: {}, rounds: {}, rootless: [], held: {} });
+const fresh = () => ({ version: VERSION, closedAt: '', offsets: {}, total: empty(), since: empty(), docs: [], owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewedAt: '', wrote: {}, rounds: {}, rootless: [], held: {} });
 // Read afresh, the work a closed plan already ended stays ended: its edits are not counted again.
 const closedBefore = (session) => { try { const pre = path.basename(planPath(session)).replace(/\.md$/, '-'); return fs.readdirSync(stateDir()).map((f) => f.startsWith(pre) && Number(f.slice(pre.length).replace(/\.done\.md$/, ''))).filter(Boolean).reduce((a, b) => Math.max(a, b), 0); } catch { return 0; } };
 const load = (session) => {
@@ -264,8 +264,8 @@ const isRound = (r) => !!r && !Array.isArray(r) && Number.isFinite(r.n) && Array
 const shown = (keys) => [...new Set(keys.map((k) => path.basename(k)))].join(', ');
 export const rootCause = (trees) => `Third review round of ${shown(trees)}: ${ROUNDS} rounds already reviewed it, the tree changed after each, and a defect each round finds anew in the same area is the sign of a flaw beneath the patches (toolkit-standard §D 13). `
   + 'Before this review, step back: name the root cause the findings share (a design flaw, not a patch), test a different design if the findings point to one, and put a line "Root cause: <what the findings share, and why the change now addresses it>" in this review\'s prompt. Until then the review is refused and never counted as one.';
-// the refused reviews' trees, those of one repo when a push names it
-const rootNote = (st, repo) => { const t = st.rootless.flatMap((r) => r.trees).filter((k) => !repo || k === repo); return t.length ? ` A review launched on ${shown(t)} was not counted: ${rootCause(t)}` : ''; };
+// the refused reviews' trees, those of the repo a push names
+const rootNote = (st, repo) => { const t = st.rootless.flatMap((r) => r.trees).filter((k) => k === repo); return t.length ? ` A review launched on ${shown(t)} was not counted: ${rootCause(t)}` : ''; };
 /* For the start hook: the gate refuses a review only where the edit hook sees Agent calls; elsewhere it can only leave
    the review uncounted. Says so when a settings file runs hooks.mjs edit and none of them matches Agent. */
 export function reviewHookGap(files) {
@@ -485,7 +485,6 @@ function scriptWrites(st, win, repos) {
       a.files[file] = (a.files[file] || 0) + n;
       if (WIDE.test(rel) && !a.wide.includes(file)) a.wide.push(file);
     }
-    if (win.this) st.turnEdited = true;
   }
 }
 
@@ -676,9 +675,8 @@ export function size(a) {
 }
 
 /* A person's message, as opposed to the harness's: a background task's
-   notification or a reminder arrives as a user record too, and counting it
-   ended a turn in the middle of the work, and a Stop block's own feedback
-   record let the next stop through without the step (28 Oct review). */
+   notification, a reminder or a Stop block's feedback arrives as a user record
+   too, and only the harness's notification closes a review it names. */
 const SYSTEM = /^\s*(<(task-notification|system-reminder|agent-message)|Another Claude session|Stop hook feedback|\[Request interrupted)/;
 function personSpoke(rec) {
   if (rec.type !== 'user' || rec.isMeta || rec.isCompactSummary) return false;
@@ -693,7 +691,7 @@ function record(st, line, repos, sub) {
   if (!line) return;
   let rec;
   try { rec = JSON.parse(line); } catch { return; }
-  if (!sub && personSpoke(rec)) { st.turnEdited = false; st.turnStart = rec.timestamp || ''; return; }
+  if (!sub && personSpoke(rec)) return; // a person's words are never the harness's records: a notification pasted closes no review
   const content = rec.message?.content;
   if (st.closedAt && rec.timestamp && rec.timestamp < st.closedAt) return; // work a closed plan ended
   // a background review is running until its notification names its call; one that
@@ -731,7 +729,7 @@ function record(st, line, repos, sub) {
     // a subagent's own reviews are not the session's; its edits are
     if (!sub && isReview(c)) {
       const sigs = {}, msg = rec.message?.id || '', trees = reviewedTrees(st, c, repos, sigs), held = rootless(st, c, trees, msg, sigs), stamp = rec.timestamp || new Date().toISOString();
-      // held: refused at its own hook whatever a sibling clears; rootless: what the Stop and push gates say until a review with its root cause runs
+      // held: refused at its own hook whatever a sibling clears; rootless: what the push gate says until a review with its root cause runs
       if (held.length) { if (c.id) st.held[c.id] = { trees: held, at: Date.parse(stamp) }; if (!st.rootless.some((r) => c.id && r.id === c.id)) st.rootless.push({ id: c.id || '', trees: held, at: Date.parse(stamp) }); continue; }
       countRound(st, c, trees, msg, stamp, sigs);
       st.rootless = st.rootless.filter((r) => !r.trees.some((t) => trees.includes(t))); // a review with its root cause clears the one refused
@@ -750,14 +748,14 @@ function record(st, line, repos, sub) {
     // a subagent's run counts as the session's (a background agent that spans turns ran it), except in its own
     // worktree, whose tree is not the repo's
     if (c.name === 'Bash' && c.id && CHECK_RUN.test(bareShell(c.input?.command))) { const d = checkDir(bareShell(c.input?.command), rec.cwd || process.cwd()); const w = d && where(d, repos); if (!(sub && subagentTree(w))) st.checks[c.id] = w?.repo || ''; }
-    if (c.name === 'Bash' && c.id) st.shell[c.id] = { start: Date.parse(rec.timestamp) || Date.now(), dir: shellDir(bareShell(c.input?.command), rec.cwd || process.cwd()), this: !sub || !rec.timestamp || rec.timestamp > st.turnStart, sub };
+    if (c.name === 'Bash' && c.id) st.shell[c.id] = { start: Date.parse(rec.timestamp) || Date.now(), dir: shellDir(bareShell(c.input?.command), rec.cwd || process.cwd()), sub };
     if (c.id && st.counted[c.id]) continue; // counted when the plan gate saw it pending
     // a subagent's edit the session's review already covered (one in a worktree is judged by its tree: the review may not have named it)
     if (sub && st.reviewedAt && rec.timestamp && rec.timestamp < st.reviewedAt && !writes(c, rec.cwd || process.cwd()).some((f) => agentsDir(st, f, repos))) continue;
     const got = add(st, c, rec.cwd || process.cwd(), repos, sub);
     // a subagent's file is read after the session's, so an edit it made before the person spoke is not this turn's
     for (const [f] of got) { const r = where(f, repos)?.repo; const at = rec.timestamp || new Date().toISOString(); if (r && !(st.firstEdit[r] <= at)) st.firstEdit[r] = at; }
-    if (got.length) { if (!sub || !rec.timestamp || rec.timestamp > st.turnStart) st.turnEdited = true; if (c.id) st.counted[c.id] = got; }
+    if (got.length && c.id) st.counted[c.id] = got;
   }
 }
 
@@ -974,6 +972,10 @@ function strayWorktree(call, cwd, repos, sub) {
     + 'Several attempts at one piece of work are commits on its one branch; several pieces each get a worktree and land with bin/land, which checks them together, so nothing is combined by hand.';
 }
 
+// what a review of a repo reads: a worktree's work is mostly committed on its branch, so its diff runs from where the
+// branch left main
+const reviewDiff = (d, repos) => (IN_WORKTREE.test(path.relative(repos.map(realPath).find((r) => d.startsWith(r + path.sep)) || d, d)) ? `git -C ${d} diff $(git -C ${d} merge-base origin/main HEAD)` : `git -C ${d} diff`);
+
 export function planGate(session, transcript, repos, call, cwd, sub = false) {
   if (off()) return null;
   let h;
@@ -1014,7 +1016,7 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
       // what the next review must cover: the edits since the last one credited (a review is credited when launched)
       const since = Object.entries(files).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${path.relative(repo, f)} (${n})`);
       const list = s.full ? ` Changed since the last review${st.reviewedAt ? ` (launched ${st.reviewedAt.slice(0, 16).replace('T', ' ')})` : ''}, lines: ${since.slice(0, 10).join(', ')}${since.length > 10 ? ` and ${since.length - 10} more` : ''}.` : '';
-      return `Not pushed: ${why}, and full-size work is reviewed before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? 'Run the review on these (the Stop gate\'s terms: fresh Explore agents with "review" in the description), fix what is real, then push.' : 'Wait for its report, fix what is real, then push.'}${rootNote(st, repo)}${compound(call)}`;
+      return `Not pushed: ${why}, and full-size work is reviewed once per batch, before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? `Run the checks, then fresh read-only reviewers (Explore, never a fork, "review" in the description) on the diff (${reviewDiff(repo, repos)}) and the plan at ${planPath(session)}, one area each. Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High, then push.` : 'Wait for its report, fix what is real, then push.'}${rootNote(st, repo)}${compound(call)}`;
     }
   }
   if (planned) { save(session, st); return null; }
@@ -1039,7 +1041,7 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; if (st.counted[call.id]) uncount(st, call.id); } // a refused call never ran, so it never counts
   save(session, st);
   const files = Object.keys(sessionsOwn(pending, pending.total, repos).files); // the session's own, never an agent's tree
-  return `This work is full-size (${s.why.join(', ')}), so it is planned before it is built (toolkit-standard §D 13). ${gaps ? `The plan at ${plan} lacks ${gaps.join(' and ')}; complete it` : `Write the plan to ${plan}`}, then retry this call. Sections, each a heading:\n`
+  return `This work is full-size (${s.why.join(', ')}), so it is planned before it is built (toolkit-standard §D 13).${theirs(st, session)} ${gaps ? `The plan at ${plan} lacks ${gaps.join(' and ')}; complete it` : `Write the plan to ${plan}`}, then retry this call. Sections, each a heading:\n`
     + `  ## Before — the closing line of the repo's bin/check run before the work, pasted ("green…", "== N FAILED…", or the project's own), and the answers to §D 1, §D 2 and §D 5 (does the toolkit own this job; would the next project want it; is a new reader about stored state or the present)\n`
     + `  ## Aim — the main goal this work serves, as agreed with the person, kept as it is from piece to piece unless they agree to change it: what every Goal and course is held to\n`
     + `  ## Goal — what done means\n`
@@ -1088,28 +1090,14 @@ const OPEN_FOR = 14 * 24 * 3600 * 1000;
 const SLACK = 2000;
 
 
-/* Stop: a turn that edited, whose edits since the last review are full-size,
-   ends only after a review; work a review closed ends with the toolkit
-   question answered and what stays open named. */
+/* Stop: work a review closed ends with the toolkit question answered and what
+   stays open named. A turn's end never demands a review: it is owed once per
+   batch, before the work leaves the machine, and the push gate asks for it. */
 export function stopGate(session, transcript, repos, lastMessage, cwd = process.cwd(), stopHookActive = false) {
   if (off()) return null;
   const st = advance(session, transcript, repos);
+  // what other sessions left here, so a review launched next clears it with this session's (advance)
   inherit(st, session, repos, cwd);
-  // another session's unreviewed work in this repo is measured with this one's
-  const mine = sessionsOwn(st, plus(st.since, st.inherited), repos);
-  const s = size(mine);
-  // (a review is owed once per batch, before the work leaves the machine: the push and land gate asks for it, not each
-  // turn's end; one review over the batch, by the user's ruling 2026-12-03, toolkit-standard §D 13)
-  if (st.turnEdited && s.full && false) {
-    carry(session, st); save(session, st);
-    const dirs = [...new Set(Object.keys(mine.files).map((f) => where(f, repos)?.repo).filter(Boolean))];
-    // a worktree's work is mostly committed on its branch: its diff runs from where the branch left main
-    const diff = (d) => (IN_WORKTREE.test(path.relative(repos.map(realPath).find((r) => d.startsWith(r + path.sep)) || d, d)) ? `git -C ${d} diff $(git -C ${d} merge-base origin/main HEAD)` : `git -C ${d} diff`);
-    // the person sees this too: short, the method in §D 13
-    return `Not done yet: ${s.why.join(', ')} changed since the last review (toolkit-standard §D 13). `
-      + `Run the checks, then fresh read-only reviewers (Explore, never a fork, "review" in the description) on the diff (${dirs.map(diff).join(' / ')}) and the plan at ${planPath(session)}, one area each. `
-      + `Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High. End with "Measure:" (before → after), "Toolkit:", "Open:" and "Docs:" lines.${rootNote(st)}${theirs(st, session)}`;
-  }
   // a review still running has not closed the work: launching one is not finishing (28 Oct, the gate's first run)
   if (st.owed && !st.reviewing.length) {
     const stale = staleDocs(st, repos);
