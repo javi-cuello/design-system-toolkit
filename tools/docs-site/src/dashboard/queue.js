@@ -734,13 +734,13 @@ export function build() {
         // a fix asks first for anything Claude should know, in the note dialog (the maintainer, 2026-11-26)
         if (allBtn) allBtn.addEventListener("click", async () => {
           if (doingAll || closedHere(id, "Fix all")) return;
-          if (!(await claudeReady())) return queueStatus("No API key — this needs the AI.", "warn");
+          if (!(await claudeReady())) return queueStatus("No AI is set up — this needs one.", "warn");
           openNote(id, "fixall");
         });
         const doBtn = row.querySelector("[data-do]");
         if (doBtn) doBtn.addEventListener("click", async () => {
           if (closedHere(id, "Fix this")) return;
-          if (!(await claudeReady())) return queueStatus("No API key — this needs the AI.", "warn");
+          if (!(await claudeReady())) return queueStatus("No AI is set up — this needs one.", "warn");
           openNote(id, "fix");
         });
         // painted before focus returns: a button paint hides cannot take focus
@@ -1000,7 +1000,7 @@ async function doRow(id, sharedNote) {
   // so it stops here, before Claude is asked, and says what to do (the maintainer's call, 2026-11-26).
   // Said in the row's own footer, under the button pressed (the maintainer, 2026-11-26: a toast sat far from the action).
   if (closedHere(id, "Fix this")) return "closed";
-  if (!(await claudeReady())) return queueStatus("No API key — this needs the AI.", "warn");
+  if (!(await claudeReady())) return queueStatus("No AI is set up — this needs one.", "warn");
 
   queueStatus("Working on " + (r.where || id) + "\u2026");
   // The row's own button says which step it is on: "Working…" alone, with the

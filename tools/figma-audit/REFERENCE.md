@@ -174,6 +174,14 @@ in the home directory does not.
     bin/set-key audit          # macOS; then copy the key: tested, written 600, linked from ~/.figma-dashboard-key, the service restarted
     bin/set-key audit-openai   # the same for an OpenAI key, linked from ~/.figma-dashboard-openai-key
 
+Any other service that speaks OpenAI's Chat Completions with a bearer key works too, used only when neither key above is set: Gemini, OpenRouter, Groq, or a model on your own machine through Ollama or LM Studio, which needs no key and no account. Name it in `~/.figma-dashboard-ai.json` (`--ai-settings <path>` names another file), with the base URL and model id from that service's docs, and an optional `effort` sent as `reasoning_effort`:
+
+```json
+{"url": "http://localhost:11434/v1", "model": "<a model you have pulled>"}
+```
+
+Its key, if it takes one, goes in `~/.figma-dashboard-ai-key` (`--ai-key-file <path>`), written 600: the line `audit-ai` in `bin/keys.conf.example` does that through `bin/set-key` once its prefix is set to your service's; a key with no fixed prefix you write there yourself. The url must be `https://`, or `http://` to this machine, with no name, password or query in it, so the key never crosses a network unencrypted; the service follows no redirect, so it reaches only that host. Azure OpenAI is not one of these: it takes its key in a header of its own. Restart the service after writing either file. The dashboard shows this service's spend in tokens, not dollars, since the toolkit knows no price for it. GitHub Copilot is not one of these: it has no model API for other apps to call.
+
 On another system, write the key to `~/.figma-dashboard-key` (or an OpenAI one to `~/.figma-dashboard-openai-key`) yourself and `chmod 600` it. A keys.conf made before the OpenAI key existed lacks its two lines: copy them from `bin/keys.conf.example` first. A `~/.figma-dashboard-key` you wrote by hand before is left alone by set-key, which says so: move it aside and run `bin/set-key audit --again`.
 
 An Anthropic key must be scoped to a workspace (Default will do): an unscoped one is

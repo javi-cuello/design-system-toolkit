@@ -91,6 +91,7 @@ Options: `--if-owed` (what the daily launch agent passes), `--dry-run` (everythi
 | Figma | `figma` |
 | Anthropic | `audit` |
 | OpenAI, for the audit service where no Anthropic key is set | `audit-openai` (a keys.conf made earlier needs its two lines from keys.conf.example) |
+| any OpenAI-compatible service, for the audit service where neither is set | `audit-ai`, after setting its prefix in your keys.conf (tools/figma-audit/REFERENCE.md) |
 | the agent's own Figma account, optional | `figma-claude`, which figma-prototype's feedback replies post as |
 
 - It writes one file each in `~/.config/keys/`.

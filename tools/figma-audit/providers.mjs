@@ -1,6 +1,7 @@
 // The model providers the audit service can call (toolkit-standard §D 26): each says how a key is read and shaped,
 // where a call goes, what it sends and how its answer reads back. Anthropic is the default; OpenAI is used only
-// when Anthropic has no key. Which one runs is decided by which key is set, never by a key's prefix, since OpenAI
+// when Anthropic has no key; any other service that speaks OpenAI's Chat Completions (Gemini, OpenRouter, Groq,
+// Ollama, LM Studio, Azure OpenAI's v1 API) only when neither has one, set by a settings file (compatible, below). Which one runs is decided by which key is set, never by a key's prefix, since OpenAI
 // documents none. Facts from each vendor's docs, read 2026-12-02: Anthropic's Messages API; OpenAI's Responses API
 // (developers.openai.com/api/reference/resources/responses), whose pricing page gives the prices below.
 import { existsSync, readFileSync } from "node:fs";
@@ -78,12 +79,73 @@ export const PROVIDERS = {
   },
 };
 
-// The provider the service runs with, and its key: Anthropic's when set, else OpenAI's, else none. The first key
+// Any service that speaks OpenAI's Chat Completions (POST <url>/chat/completions), named in a settings file the person
+// writes, ~/.figma-dashboard-ai.json: {"url": "<base URL>", "model": "<model id>", "effort": "<optional>"}; its key in
+// ~/.figma-dashboard-ai-key, or none for a local server (Ollama, LM Studio). Facts from each vendor's docs, read
+// 2026-12-03: max_tokens, not max_completion_tokens, since Ollama and OpenRouter document only the first;
+// reasoning_effort only when the settings give one, since not every server takes it; the key goes as a bearer token,
+// which Azure OpenAI's api-key header is not, so Azure is not one of these. The url is parsed, never matched: https, or
+// http only to this machine, so a key never crosses a network in the clear, and no credentials, query or fragment,
+// which fetch refuses or the path would swallow. The service follows no redirect (server.mjs), so the key reaches only
+// the host named. No price: spend counts tokens and says no dollars.
+const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
+export function compatible(settings) {
+  const s = settings && typeof settings === "object" ? settings : {};
+  const model = typeof s.model === "string" ? s.model.trim() : "";
+  let u;
+  try { u = new URL(typeof s.url === "string" ? s.url.trim() : ""); } catch { return { error: "its url is not a URL" }; }
+  if (!(u.protocol === "https:" || (u.protocol === "http:" && LOCAL.has(u.hostname)))) return { error: "its url is not https:// (or http:// to this machine)" };
+  if (u.username || u.password || u.search || u.hash) return { error: "its url holds a name, password, query or fragment" };
+  const url = u.origin + u.pathname.replace(/\/+$/, "");
+  if (!model) return { error: "it names no model" };
+  const effort = typeof s.effort === "string" && s.effort.trim() ? s.effort.trim() : undefined;
+  return {
+    name: "the AI at " + new URL(url).host,
+    env: "",
+    file: ".figma-dashboard-ai-key",
+    looksReal: (k) => /^\S{8,}$/.test(k),
+    shape: "a token with no spaces",
+    keyOptional: true,
+    api: url,
+    path: "/chat/completions",
+    model,
+    price: {},
+    headers: (key) => ({ "content-type": "application/json", ...(key && { authorization: "Bearer " + key }) }),
+    body: ({ model, maxTokens, system, prompt }) => ({
+      model, max_tokens: maxTokens,
+      ...(effort && { reasoning_effort: effort }),
+      messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }],
+    }),
+    read: (out) => {
+      const c = (out.choices || [])[0] || {}, m = c.message || {}, stop = c.finish_reason || "";
+      const refused = !!m.refusal;
+      // a string, or (some servers) an array of parts, of which the text ones are the answer
+      const text = typeof m.content === "string" ? m.content
+        : Array.isArray(m.content) ? m.content.filter((p) => p && p.type === "text" && typeof p.text === "string").map((p) => p.text).join("") : "";
+      return {
+        text,
+        refused,
+        truncated: stop === "length",
+        stop,
+        // filtered, errored, no choice, or no text that is not a cut-off (a reasoning model whose budget went on its
+        // reasoning): an answer that is not one, said rather than shown as empty text
+        failed: refused || !out.choices || !out.choices.length || stop === "content_filter" || stop === "error" || (!text && stop !== "length"),
+        model: out.model,
+        input: (out.usage || {}).prompt_tokens || 0,
+        output: (out.usage || {}).completion_tokens || 0,
+      };
+    },
+  };
+}
+
+// The provider the service runs with, and its key: Anthropic's when set, else OpenAI's, else the compatible service
+// named in its settings file, else none. The first key
 // found decides: one that does not look like one is said on stderr and leaves the AI off, never falls through to
 // the next provider, so a typo in the key you set never sends your prompts to another company. keyFiles overrides
-// a provider's file (the service's --key-file and --openai-key-file). sealed (the service's test seam) reads only
+// a provider's file (the service's --key-file, --openai-key-file and --ai-key-file), settingsFile the compatible
+// service's (--ai-settings). sealed (the service's test seam) reads only
 // the files named, never the environment or the home folder, so no test reaches a real key it did not mean to.
-export function pickProvider({ env = process.env, home = env.HOME || "", keyFiles = {}, sealed = false, say = console.error } = {}) {
+export function pickProvider({ env = process.env, home = env.HOME || "", keyFiles = {}, settingsFile, sealed = false, say = console.error } = {}) {
   for (const id of ["anthropic", "openai"]) {
     const p = PROVIDERS[id];
     const key = sealed ? fromFile(keyFiles[id] || "") : (env[p.env] || "").trim() || fromFile(keyFiles[id] || join(home, p.file));
@@ -92,7 +154,16 @@ export function pickProvider({ env = process.env, home = env.HOME || "", keyFile
     say(`ignoring the ${p.name} API key: it does not look like one (expected ${p.shape}); the AI is off.`);
     return null;
   }
-  return null;
+  // the compatible service: only once its settings file is there, since a server with no key is a working setup
+  const raw = sealed ? fromFile(settingsFile || "") : fromFile(settingsFile || join(home, ".figma-dashboard-ai.json"));
+  if (!raw) return null;
+  let settings;
+  try { settings = JSON.parse(raw); } catch { say("ignoring the AI settings file: it is not JSON; the AI is off."); return null; }
+  const p = compatible(settings);
+  if (p.error) { say(`ignoring the AI settings file: ${p.error}; the AI is off.`); return null; }
+  const key = sealed ? fromFile(keyFiles.compatible || "") : fromFile(keyFiles.compatible || join(home, p.file));
+  if (key && !p.looksReal(key)) { say(`ignoring the AI key for ${p.name}: it does not look like one (expected ${p.shape}); the AI is off.`); return null; }
+  return { id: "compatible", ...p, key };
 }
 
 // What a call cost: output includes thinking or reasoning tokens, which both APIs bill as output.

@@ -107,7 +107,7 @@ function trouble(e, verb) {
     forgetClaude();
     return code === "no_api_key"
       ? "No API key, so the judgement pass was skipped."
-      : "The API key was rejected. Run bin/set-key audit or bin/set-key audit-openai with a working one, then restart the service.";
+      : "The API key was rejected. Store a working one (bin/set-key audit, audit-openai or audit-ai), then restart the service.";
   }
   return verb + " did not run" + (e && e.message ? " (" + e.message + ")" : "") + ".";
 }
@@ -1359,7 +1359,7 @@ async function runAudit(targets) {
       // Candidates are not findings until something has judged them against
       // the recorded rulings, so they are never filed as queue rows here.
       await keep("measures", () => recordMeasures(scan.measures));
-      say(total + " possible issue" + (total === 1 ? "" : "s") + " found, but nothing judged them \u2014 add an API key (bin/set-key audit, or audit-openai) and restart the service.", "warn");
+      say(total + " possible issue" + (total === 1 ? "" : "s") + " found, but nothing judged them \u2014 set up an AI (bin/set-key audit, audit-openai, or any service in ~/.figma-dashboard-ai.json) and restart the service.", "warn");
       return;
     }
 

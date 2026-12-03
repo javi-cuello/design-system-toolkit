@@ -24,7 +24,8 @@
 // Also: --transient, a service a run starts and stops (eval.mjs --projects … --draw): the bridge only (TRANSIENT
 // below); --context <doc> (default: beside the audit folder), --key-file <path>
 // (default ~/.figma-dashboard-key; ANTHROPIC_API_KEY wins), --openai-key-file <path> (default
-// ~/.figma-dashboard-openai-key; OPENAI_API_KEY wins; read only with no Anthropic key), and --scanner,
+// ~/.figma-dashboard-openai-key; OPENAI_API_KEY wins; read only with no Anthropic key), --ai-settings <path> and
+// --ai-key-file <path> (defaults ~/.figma-dashboard-ai.json and ~/.figma-dashboard-ai-key; read only with neither), and --scanner,
 // --foundations, --validator, --links, --pairing for a skill installed outside
 // this repo (README, Reference).
 //
@@ -253,8 +254,11 @@ const recordFor = (lib) => {
 // available, the page offers the judgement pass, and the run fails at the end
 // with an API error the reader can do nothing about. So each provider shape-checks
 // its key, and the page takes its honest scanner-only branch instead.
-// The provider is Anthropic when its key is set, else OpenAI (providers.mjs, toolkit-standard §D 26).
-const PROVIDER = pickProvider({ keyFiles: { anthropic: arg("--key-file", ""), openai: arg("--openai-key-file", "") }, sealed: process.env.FIGMA_AUDIT_TEST_PORT === "1" });
+// The provider is Anthropic when its key is set, else OpenAI, else the OpenAI-compatible service its settings file
+// names (providers.mjs, toolkit-standard §D 26). That one may have no key (a local server), so the AI is on when a
+// provider is picked, not when a key is.
+const PROVIDER = pickProvider({ keyFiles: { anthropic: arg("--key-file", ""), openai: arg("--openai-key-file", ""), compatible: arg("--ai-key-file", "") },
+  settingsFile: arg("--ai-settings", ""), sealed: process.env.FIGMA_AUDIT_TEST_PORT === "1" });
 const AI_KEY = PROVIDER ? PROVIDER.key : "";
 // Fix this and Ask. The audit's judgement takes its model and effort from the
 // skill (scanner/judge.json), read per call so an edit there needs no restart.
@@ -879,7 +883,7 @@ const server = createServer(held(async (req, res) => {
         plugin: files.length > 0,
         files,                                   // every library currently open
         file: files[0] || null,                  // kept for the page's simple case
-        data: AUDIT_DIR, claude: !!AI_KEY, ai: PROVIDER ? PROVIDER.name : null, buildError: lastBuildError, loopback6Clash, loopback6Off, transient: TRANSIENT,
+        data: AUDIT_DIR, claude: !!PROVIDER, ai: PROVIDER ? PROVIDER.name : null, buildError: lastBuildError, loopback6Clash, loopback6Off, transient: TRANSIENT,
         // whether a supervisor brings it back when it restarts itself (check-services' judge, a plugin-held stale service)
         supervised: selfRestart.supervised()
       });
@@ -1293,9 +1297,10 @@ const server = createServer(held(async (req, res) => {
 
     // The model, proxied so the key never reaches the page. The route keeps its old name: the page calls it.
     if (url.pathname === "/claude" && req.method === "POST") {
-      if (!AI_KEY) return json(res, 200, { ok: false, error: "no_api_key" });
+      if (!PROVIDER) return json(res, 200, { ok: false, error: "no_api_key" });
       const { prompt, system, max_tokens, use } = JSON.parse(await body(req));
-      // the judge's model and effort, per provider: judge.json's own for Anthropic, its `openai` block for OpenAI
+      // the judge's model and effort, per provider: judge.json's own for Anthropic, its `openai` block for OpenAI; the
+      // compatible service has no block, so it judges with the model and effort its own settings file names
       const judgeAll = use === "judge" ? JSON.parse(await readFile(join(SCANNER, "judge.json"), "utf8")) : null;
       const judge = judgeAll && (PROVIDER.id === "anthropic" ? judgeAll : judgeAll[PROVIDER.id]) || null;
       // logged like a plugin call: a page's Fix this that sat on "Working…" left nothing here to say where (2026-11-26)
@@ -1313,12 +1318,19 @@ const server = createServer(held(async (req, res) => {
       // every audit ended at "Audit did not run". Found by pressing the
       // page's Audit button rather than reading this route. Repeatability
       // has to come from the prompt and the rulings, not the sampler.
-      const r = await fetch(API + PROVIDER.path, {
-        method: "POST",
+      // no redirect followed: fetch would carry a custom key header (x-api-key) to whatever host a 30x names, and from
+      // https to http; an API that moved is an error to read, never a place to send the key
+      let r;
+      try { r = await fetch(API + PROVIDER.path, {
+        method: "POST", redirect: "error",
         headers: PROVIDER.headers(AI_KEY),
         body: JSON.stringify(PROVIDER.body({ model, maxTokens: Math.max(1, Math.floor(Math.min(Number(max_tokens) || 2000, MAX_TOKENS))),
           effort: judge && judge.effort, system, prompt })),
-      });
+      }); } catch (e) {
+        // unreachable, or a redirect refused: said, as an answer the page reads, not a 500
+        console.log(`${PROVIDER.id} ← no answer: ${(e.cause && e.cause.message) || e.message}`);
+        return json(res, 200, { ok: false, error: "the AI service could not be reached (" + ((e.cause && e.cause.message) || e.message) + ")" });
+      }
       // a proxy's HTML error page is not JSON: say its status rather than throw
       const out = await r.json().catch(() => ({}));
       const got = r.ok ? PROVIDER.read(out) : null;
@@ -1478,8 +1490,8 @@ server.listen(PORT, "127.0.0.1", () => {
   console.log("figma audit      http://127.0.0.1:" + PORT + (TRANSIENT ? " (transient: the bridge only, no site, no filing, nothing watched)" : ""));
   console.log("records          " + AUDIT_DIR + (LEGACY ? " (single record: audit.json)" : "/<library>.json"));
   console.log("ai               " + (PROVIDER ? PROVIDER.name + ", " + PROVIDER.model
-    : process.env.FIGMA_AUDIT_TEST_PORT === "1" ? "disabled — test seam: keys are read only from --key-file and --openai-key-file"
-    : "disabled — bin/set-key audit (Anthropic) or bin/set-key audit-openai (OpenAI), or set ANTHROPIC_API_KEY or OPENAI_API_KEY"));
+    : process.env.FIGMA_AUDIT_TEST_PORT === "1" ? "disabled — test seam: keys are read only from --key-file, --openai-key-file, --ai-settings and --ai-key-file"
+    : "disabled — bin/set-key audit (Anthropic) or bin/set-key audit-openai (OpenAI), set ANTHROPIC_API_KEY or OPENAI_API_KEY, or name another service in ~/.figma-dashboard-ai.json (tools/figma-audit/REFERENCE.md)"));
 });
 
 /*

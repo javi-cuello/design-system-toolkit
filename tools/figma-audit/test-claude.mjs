@@ -21,11 +21,12 @@ fs.writeFileSync(path.join(dir, "key"), "sk-ant-test-" + "x".repeat(40));
 
 // the fake API: keeps each body it is sent and answers as the provider's API does (`answer`, swapped per provider)
 const sent = [];
-let status = 200;
+let status = 200, redirectTo = "";
 let answer = { model: "claude-sonnet-5", content: [{ type: "text", text: "fine" }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 2 } };
 const api = http.createServer((req, res) => {
   let b = ""; req.on("data", (c) => { b += c; });
-  req.on("end", () => { sent.push({ path: req.url, key: req.headers["x-api-key"], version: req.headers["anthropic-version"], auth: req.headers.authorization, body: JSON.parse(b) }); res.writeHead(status, { "content-type": "application/json" });
+  req.on("end", () => { sent.push({ path: req.url, key: req.headers["x-api-key"], version: req.headers["anthropic-version"], auth: req.headers.authorization, azure: req.headers["api-key"], body: JSON.parse(b) }); if (redirectTo) { res.writeHead(status, { location: redirectTo }); res.end(); return; }
+    res.writeHead(status, { "content-type": "application/json" });
     res.end(typeof answer === "string" ? answer : JSON.stringify(answer)); });
 });
 await new Promise((r) => api.listen(0, "127.0.0.1", r));
@@ -113,6 +114,63 @@ ok("out of credit is said in OpenAI's words, not as a rate limit", (await post({
 status = 200;
 server.kill();
 
+// any OpenAI-compatible service, named in a settings file: Chat Completions both ways, with or without a key
+const cfg = (o) => { const f = path.join(dir, "ai-" + Math.random().toString(36).slice(2) + ".json"); fs.writeFileSync(f, typeof o === "string" ? o : JSON.stringify(o)); return f; };
+fs.writeFileSync(path.join(dir, "ai-key"), "gsk_test" + "c".repeat(30));
+answer = { model: "llama-5", choices: [{ index: 0, message: { role: "assistant", content: "fine" }, finish_reason: "stop" }], usage: { prompt_tokens: 12, completion_tokens: 3 } };
+sent.length = 0;
+const compat = cfg({ url: "https://api.groq.example/openai/v1/", model: "llama-5" });
+await start(["--key-file", path.join(dir, "none"), "--openai-key-file", path.join(dir, "none"), "--ai-settings", compat, "--ai-key-file", path.join(dir, "ai-key")], {});
+ok("with only a settings file and its key, the service named there is the provider", /ai +the AI at api\.groq\.example, llama-5/.test(log), log);
+const c1 = await post({ prompt: "say fine", system: "be brief", max_tokens: 3000 });
+ok("it is called at /chat/completions with the key as a bearer token only, system then user, max_tokens",
+  c1.ok && sent[0].path === "/chat/completions" && sent[0].auth === "Bearer gsk_test" + "c".repeat(30) && !sent[0].azure && !sent[0].key
+  && JSON.stringify(sent[0].body.messages) === JSON.stringify([{ role: "system", content: "be brief" }, { role: "user", content: "say fine" }]) && sent[0].body.max_tokens === 3000 && sent[0].body.model === "llama-5"
+  && !("reasoning_effort" in sent[0].body) && !("temperature" in sent[0].body), JSON.stringify(sent[0]));
+ok("its answer is the first choice's content, its spend tokens with no price", c1.text === "fine" && c1.truncated === false && c1.spend.usd === null && c1.spend.input === 12 && c1.spend.output === 3, JSON.stringify(c1));
+await post({ prompt: "judge", use: "judge" });
+ok("the judge uses the settings file's model, judge.json having no block for it", sent.at(-1).body.model === "llama-5", JSON.stringify(sent.at(-1).body));
+await post({ prompt: "x" });
+ok("no system prompt sends the user message alone", sent.at(-1).body.messages.length === 1);
+answer = { ...answer, choices: [{ index: 0, message: { role: "assistant", content: "fi" }, finish_reason: "length" }] };
+ok("finish_reason length is said to be truncated", (await post({ prompt: "x" })).truncated === true);
+answer = { ...answer, choices: [{ index: 0, message: { role: "assistant", content: null, refusal: "no" }, finish_reason: "stop" }] };
+ok("a refusal is the refused code", (await post({ prompt: "x" })).error === "refused");
+answer = { ...answer, choices: [{ index: 0, message: { role: "assistant", content: "" }, finish_reason: "content_filter" }] };
+const cf = await post({ prompt: "x" });
+ok("a filtered answer is an error, not empty text", cf.ok === false && /content_filter/.test(cf.error), JSON.stringify(cf));
+answer = { ...answer, choices: [{ index: 0, message: { role: "assistant", content: [{ type: "text", text: "in " }, { type: "image_url" }, { type: "text", text: "parts" }] }, finish_reason: "stop" }] };
+ok("an answer in parts is its text parts joined", (await post({ prompt: "x" })).text === "in parts");
+answer = { ...answer, choices: [{ index: 0, message: { role: "assistant", content: null }, finish_reason: "stop" }] };
+const empty = await post({ prompt: "x" });
+ok("an answer with no text, not cut off, is an error, not empty text", empty.ok === false && /did not answer/.test(empty.error), JSON.stringify(empty));
+answer = { model: "llama-5", choices: [], usage: { prompt_tokens: 1, completion_tokens: 0 } };
+ok("an answer with no choice is an error", (await post({ prompt: "x" })).ok === false);
+status = 401; answer = { error: { message: "Invalid API Key" } };
+ok("a rejected key is bad_api_key", (await post({ prompt: "x" })).error === "bad_api_key");
+// a redirect is never followed, so no key reaches the host it names
+status = 307; answer = {}; redirectTo = `http://localhost:${api.address().port}/elsewhere`; sent.length = 0;
+const moved = await post({ prompt: "x" });
+ok("a redirect is refused and said, and nothing reaches the host it names", moved.ok === false && /could not be reached/.test(moved.error) && sent.length === 1, JSON.stringify(moved) + JSON.stringify(sent));
+redirectTo = "";
+status = 200;
+server.kill();
+// a local server takes no key: no auth header goes, and reasoning_effort only when the settings name one
+answer = { model: "qwen", choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }] };
+sent.length = 0;
+await start(["--key-file", path.join(dir, "none"), "--openai-key-file", path.join(dir, "none"), "--ai-settings", cfg({ url: "http://localhost:11434/v1", model: "qwen", effort: "low" }), "--ai-key-file", path.join(dir, "none")], {});
+const c2 = await post({ prompt: "x" });
+ok("a local server with no key: the AI is on, no auth header is sent, the settings' effort is", /ai +the AI at localhost:11434, qwen/.test(log) && c2.ok && !sent[0].auth && !sent[0].azure && sent[0].body.reasoning_effort === "low" && c2.spend.input === 0, JSON.stringify(sent[0]) + log);
+const st = await new Promise((resolve, reject) => http.get({ host: "127.0.0.1", port: PORT, path: "/status", headers: { host: `localhost:${PORT}` } }, (res) => { let t = ""; res.on("data", (c) => { t += c; }); res.on("end", () => resolve(JSON.parse(t))); }).on("error", reject));
+ok("/status says the AI is there with no key, so the page offers it", st.claude === true, JSON.stringify(st).slice(0, 300));
+server.kill();
+await start(["--key-file", path.join(dir, "none"), "--openai-key-file", path.join(dir, "none"), "--ai-settings", cfg({ url: "http://10.1.2.3:11434/v1", model: "qwen" }), "--ai-key-file", path.join(dir, "ai-key")], {});
+ok("plain http to another machine is refused, said, and the AI off", await seen(/ignoring the AI settings file: its url is not https/) && /ai +disabled/.test(log), log);
+server.kill();
+await start(["--key-file", path.join(dir, "none"), "--openai-key-file", path.join(dir, "home2", ".figma-dashboard-openai-key"), "--ai-settings", compat, "--ai-key-file", path.join(dir, "ai-key")], {});
+ok("an OpenAI key beside a settings file: OpenAI is the provider", /ai +OpenAI/.test(log), log);
+server.kill();
+
 // with both keys Anthropic is used; with a malformed Anthropic key the AI is off, never OpenAI instead
 await start(["--key-file", path.join(dir, "key"), "--openai-key-file", path.join(dir, "home2", ".figma-dashboard-openai-key")], {});
 ok("with both keys set, Anthropic is the provider", /ai +Claude/.test(log), log);
@@ -151,5 +209,31 @@ ok("--key-file names Anthropic's file in place of the home one", pick({ env: {},
 ok("OPENAI_API_KEY wins over its file", pick({ env: {}, keyFiles: { anthropic: path.join(dir, "none") }, }) === "openai:ooo" && pickProvider({ say: quiet, home: h, env: { OPENAI_API_KEY: "test-openai-" + "p".repeat(40) }, keyFiles: { anthropic: path.join(dir, "none") } }).key.endsWith("ppp"));
 ok("a malformed first key: no provider, never the next", pick({ env: { ANTHROPIC_API_KEY: "sk-ant-short" } }) === null);
 ok("sealed reads neither the environment nor the home folder", pick({ env: { ANTHROPIC_API_KEY: A }, sealed: true }) === null);
+const h2 = path.join(dir, "uh2"); fs.mkdirSync(h2);
+const pick2 = (o) => { const p = pickProvider({ say: quiet, home: h2, env: {}, ...o }); return p && p.id + ":" + p.model + ":" + p.key; };
+ok("no settings file: no provider", pick2({}) === null);
+fs.writeFileSync(path.join(h2, ".figma-dashboard-ai.json"), JSON.stringify({ url: "https://openrouter.example/api/v1", model: "m1" }));
+ok("the home settings file with no key: the compatible provider, keyless", pick2({}) === "compatible:m1:");
+fs.writeFileSync(path.join(h2, ".figma-dashboard-ai-key"), "sk-or-" + "k".repeat(20));
+ok("its home key file is read", pick2({}) === "compatible:m1:sk-or-" + "k".repeat(20));
+fs.writeFileSync(path.join(h2, ".figma-dashboard-ai-key"), "two words");
+ok("a key with a space: no provider", pick2({}) === null);
+fs.writeFileSync(path.join(h2, ".figma-dashboard-ai.json"), "{not json");
+ok("a settings file that is not JSON: no provider", pick2({}) === null);
+fs.writeFileSync(path.join(h2, ".figma-dashboard-ai.json"), JSON.stringify({ url: "https://x.example/v1" }));
+ok("a settings file with no model: no provider", pick2({}) === null);
+fs.writeFileSync(path.join(h2, ".figma-dashboard-ai.json"), JSON.stringify({ url: "http://localhost.evil.example/v1", model: "m" }));
+ok("a host that only starts with localhost is not this machine", pick2({}) === null);
+for (const url of ["https://exa mple.com/v1", "https://host:abc/v1", "http://localhost:99999/v1", ["https://user:pw", "h.example/v1"].join("@"), "https://h.example/v1?api-version=1", "https://h.example/v1#x", "ftp://h.example/v1"]) {
+  fs.writeFileSync(path.join(h2, ".figma-dashboard-ai.json"), JSON.stringify({ url, model: "m" }));
+  let p; try { p = pick2({}); } catch (e) { p = "threw " + e.message; }
+  ok("a url the service cannot use safely is no provider, and no throw: " + url, p === null, String(p));
+}
+fs.writeFileSync(path.join(h2, ".figma-dashboard-ai-key"), "sk-or-" + "k".repeat(20));
+fs.writeFileSync(path.join(h2, ".figma-dashboard-ai.json"), JSON.stringify({ url: "http://[::1]:1234/v1/", model: "m" }));
+ok("http to [::1] is this machine, its trailing slash dropped", pickProvider({ say: quiet, home: h2, env: {} }).api === "http://[::1]:1234/v1");
+ok("sealed reads no settings file or key from the home folder", pickProvider({ say: quiet, home: h2, env: {}, sealed: true }) === null);
+fs.writeFileSync(path.join(h2, ".figma-dashboard-openai-key"), O);
+ok("OpenAI's key comes before the settings file", pick2({}) === "openai:gpt-6.2-sol:" + O);
 console.log(`${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);
