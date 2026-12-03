@@ -79,9 +79,9 @@ if (S.naming && S.naming.part && S.compile) {
 } else if (S.naming && S.compiled) gate('own parts', 5, null, 'class naming with a `compiled` sheet: code-standard rule 5 needs `compile` to read each component on its own');
 else gate('own parts', 5, null, 'no `naming`');
 
-// code-standard rule 4: !important; code-standard rule 40: outline none
+// code-standard rule 4: !important; code-standard rule 40: outline none, or a width of 0 alone
 gate('!important', 4, sources.flatMap((f) => L.important(read(f), { indented: f.endsWith('.sass') }).map((n) => `${rel(f)}:${n}`)));
-gate('outline: none', 40, sources.flatMap((f) => L.outlineNone(read(f)).map((n) => `${rel(f)}:${n}`)));
+gate('outline: none or outline-width: 0', 40, sources.flatMap((f) => L.outlineNone(read(f)).map((n) => `${rel(f)}:${n}`)));
 
 // code-standard rule 48: the anchor reset once
 if (S.compile) gate('anchor reset', 48, sources.filter((f) => S.components && rel(f).startsWith(S.components) && !isBase(f)).flatMap((f) => L.anchorResets(compile(f)).map((s) => `${rel(f)}: ${s}`)));

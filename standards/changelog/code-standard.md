@@ -1,5 +1,6 @@
 # History — code-standard
 
+- 1.39.0 (2026-12-03): rule 40 names `outline-width: 0` alone as not off (a focused element's style stays the browser's `auto`, painted at any width, CSS UI 4 §3.3); its evidence gains the field that drew Chrome's ring inside the design's; `tools/css-lint` refuses it beside `outline: none`.
 - 1.38.1 (2026-11-28): rule 52's same-values ruling holds within one collection too: two names of one property there at the same values are one token, both listed; at other values, refused.
 - 1.38.0 (2026-11-28): rule 52: a colour style bound only to its variable is that variable, no collision; two rulings: one name in several collections is one token where its modes and values match, else one per collection, prefixed by the collection; `variableOverStyle` drops a disagreeing style.
 - 1.37.0 (2026-11-23): rule 9 renames a `Role` axis to `appearance`, the name figma-standard 2.33.0 rule 1 gives the look axis in Figma and code alike; to-markup follows.

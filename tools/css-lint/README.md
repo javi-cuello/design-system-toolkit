@@ -25,7 +25,7 @@ A codebase with no snapshot names its sheets in a file holding only
 | layers | 4 | every top-level statement of the compiled sheets is a layer, keyframes or a face |
 | own parts | 5 | parts named by block: a component names no other component. Parts as attributes: no descendant combinator, and nothing past a nested component's host |
 | `!important` | 4 | none outside a reduced-motion block |
-| `outline: none` | 40 | none |
+| `outline: none` or `outline-width: 0` | 40 | none: `outline: 0` turns a ring off |
 | anchor reset | 48 | no component sheet un-underlines its links; the base layer does, once |
 | literal reason | 22 | a literal carries its reason beside it (brace and indented Sass) |
 | literal is a token | 22, 46 | a length on a property the design binds, equal to a token of that family, is the token — read off the specs the snapshot stored |

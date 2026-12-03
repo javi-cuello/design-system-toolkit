@@ -1028,6 +1028,29 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   ok('so a focus error render\'s ring is the error stroke there, read from the first reading with no design beside it',
     placeRings({ root: {} }, [['root', { ...ring, parent: 'root' }]], d2, designCombo(d2, code, {}, { __state: 'focus', invalid: true })).rings.join() === 'errorBorder');
 }
+// 2026-12-03: a text field rang on a wrapper turned its input's ring off with `outline-width: 0` (the KB's advice then),
+// and Chrome drew its own `auto` ring inside the design's: the reader skipped style auto, so no leg saw it. An auto
+// outline is painted whatever its width (CSS UI 4 §3.3); only style none is off
+{ const fs = await import('node:fs');
+  const { outlineDrawn } = await import('./from-code.mjs');
+  const cs = (o) => ({ outlineStyle: 'solid', outlineWidth: '0px', outlineOffset: '0px', borderTopStyle: 'none', borderRightStyle: 'none', borderBottomStyle: 'none', borderLeftStyle: 'none', borderTopWidth: '0px', borderRightWidth: '0px', borderBottomWidth: '0px', borderLeftWidth: '0px', ...o });
+  ok('an auto outline is a painted ring at any width: Chrome\'s 2px stroke, its outer edge 1px past a borderless box, at the box\'s edge on a bordered one; none and a zero solid are none',
+    JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto' }))) === '{"width":2,"offset":-1}' && JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto', outlineWidth: '4px', outlineOffset: '3px' }))) === '{"width":2,"offset":2}'
+    && JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto', borderTopStyle: 'solid', borderTopWidth: '1px' }))) === '{"width":2,"offset":-2}'
+    && outlineDrawn(cs({ outlineStyle: 'none', outlineWidth: '3px' })) === null && outlineDrawn(cs({})) === null
+    && JSON.stringify(outlineDrawn(cs({ outlineStyle: 'dashed', outlineWidth: '1px', outlineOffset: '-1px' }))) === '{"width":1,"offset":-1,"dashed":true}');
+  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to focus a field in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await navigate(tab, 'http://outline.test/', { html: '<!doctype html><input id="w" style="outline-width: 0"><input id="o" style="outline: 0">' });
+      const got = await call(tab, (src) => { const at = new Function(`return ${src}`)(); return ['w', 'o'].map((id) => { const n = document.getElementById(id); n.focus({ focusVisible: true }); return at(getComputedStyle(n)); }); }, outlineDrawn.toString());
+      ok('a focused input with `outline-width: 0` reads the browser\'s ring; with `outline: 0`, none', JSON.stringify(got[0]) === '{"width":2,"offset":-2}' && got[1] === null, JSON.stringify(got));
+    } finally { await browser.close(); }
+  }
+}
 // which outline is a box's own stroke and which a focus ring
 {
   const { outlineIsOwn } = await import('./from-code.mjs');

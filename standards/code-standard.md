@@ -1,6 +1,6 @@
 # Code standard — front-end defaults for any project that ships HTML, CSS and JavaScript
 
-**Version 1.38.1** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
+**Version 1.39.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
 
 **Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction — it names no framework, no CMS, no file layout. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
 
@@ -352,11 +352,11 @@
 
     *Evidence:* one project ran its screen check at 22% coverage for days; three hero renders shipped misplaced — one a full image-width left and a bar-height low — each found the day its layer was finally mapped, and the first newly mapped layer found two shipping bugs within the hour. The designer had already said what that costs: every drift they point at by hand is trust the check loses. Raising both sets to 100% took one night; the credits and exclusions above are what made 100% mean something rather than forcing junk mappings. **Mechanical.** *Checked:* `tools/parity/gates.mjs` `DOM_COVERAGE` and the backlog gate.
 
-40. **A style whose effect is "off" must compute to off.** `outline: none` leaves the outline's *width* at the browser's default, so anything reading computed styles still reads a ring on a focused element; `outline: 0` is what collapses it. The same holds for any property a check reads: suppressing the paint is not suppressing the value.
+40. **A style whose effect is "off" must compute to off.** `outline: none` leaves the outline's *width* at the browser's default, so anything reading computed styles still reads a ring on a focused element; `outline-width: 0` alone leaves the *style* at the browser's `auto` on a focused element, which is painted at any width ([CSS UI 4 §3.3](https://drafts.csswg.org/css-ui-4/#outline-style)); `outline: 0` is what collapses both. The same holds for any property a check reads: suppressing the paint is not suppressing the value.
 
     *Why:* a measurement that depends on whether the element happened to be focused when the shot was taken flaps between runs, and a flapping measurement is indistinguishable from a real regression until someone spends an hour on it.
 
-    *Evidence:* one project's modal heading measured a 3px outline on some runs and none on others; six full suite runs went by before anyone read `getComputedStyle` on the live element, which showed `outline-style: none` and `outline-width: 3px` in the same declaration. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "gate('outline: none', 40" (each project's check calls it).
+    *Evidence:* one project's modal heading measured a 3px outline on some runs and none on others; six full suite runs went by before anyone read `getComputedStyle` on the live element, which showed `outline-style: none` and `outline-width: 3px` in the same declaration. A text field's input, rung on its wrapper, turned its own ring off with `outline-width: 0` as the knowledge page then advised; Chrome computed `outline: auto 0px` and drew its blue ring inside the design's, and the reader, skipping style `auto`, saw nothing (2026-12-03). **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "gate('outline: none or outline-width: 0', 40" (each project's check calls it).
 
 41. **An exemption names a reason from a closed list, and a declared rule is proved to run.** Where a check keeps a table of what it covers, an entry either names the rule that reads the thing or names why nothing can — and the why comes from a fixed set of reasons, never free text. Then prove the other half mechanically: for each declared rule, remove the thing it reads from each input that carries it and re-run; if nothing the check asserts ever moves, the rule is prose beside code that ignores it. A rule that is deliberately dormant — written for a case the inputs do not contain yet — declares itself so, and owes a fixture that fires it.
 

@@ -160,8 +160,11 @@ export const important = (source, { indented = false } = {}) => {
 };
 
 /* Code-standard rule 40: `outline: none` leaves the width at the browser's default, so a
-   reader of computed styles sees a ring that is not painted. */
-export const outlineNone = (source) => blankComments(source).split('\n').flatMap((l, i) => (/outline:\s*none/.test(l) ? [i + 1] : []));
+   reader of computed styles sees a ring that is not painted; `outline-width: 0` alone
+   leaves the style, which a focused element takes as `auto` from the UA sheet, and the
+   browser paints an auto ring at any width (CSS UI 4 §3.3, outline-style). `outline: 0`
+   turns both off. */
+export const outlineNone = (source) => blankComments(source).split('\n').flatMap((l, i) => (/outline:\s*none|outline-width:\s*0(?:px|r?em)?\s*(?:[;}!]|$)/.test(l) ? [i + 1] : []));
 
 /* Code-standard rule 48: the anchor reset lives once, in the base layer. */
 export const anchorResets = (css) => parse(css).rules.filter((r) => r.decls.some((d) => d.prop === 'text-decoration' && d.value === 'none')).map((r) => r.selector);
