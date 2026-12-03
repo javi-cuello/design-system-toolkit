@@ -627,25 +627,36 @@ export function readCleared(anatomy, mains, valueOf = () => undefined) {
 
 /* A control a disabled host places (a card's checkbox, a menu item's compact button) takes `disabled` from it in code, so
    it cannot be clicked or focused, and draws no dim of its own: the host's one dim is the only one (code-standard rule
-   62). The design cannot draw that state without a second dim, so it places the control at its enabled state. Read so:
-   an instance drawn opaque (`opaque`, its computed opacity 1) under a layer that dims, whose axes its markup says
-   otherwise only for its disabled (`enabledAs`, from-code's mark), and whose component draws the two states alike but for
-   its root's dim, is at the enabled one. A control dimmed again, one whose disabled state draws more than the dim, or one
-   disabled under a host that is not, keeps what it was read as. The mark goes from every part. Changes `anatomy`. */
-export function inheritedDisabled(anatomy, mains) {
-  const { atProps, dims } = req('./derive.cjs');
+   62). The design cannot draw that state without a second dim, so it places the control at its enabled state. Read so,
+   at the enabled one: an instance whose axes its markup says otherwise only for its disabled (`enabledAs`, from-code's
+   mark), drawn opaque (`opaque`, its computed opacity 1) and no part of it dimmed where its component's is not, under the
+   host's root dimmed by that same dim and nothing between, where `host` (the design's own anatomy at the combination
+   read) dims its root to it too and places the control at that enabled state, and whose component draws the two states
+   alike but for its root's dim, by the same value. Opacities are compared as values (`valueOf` a token's percentage), so
+   a token at 100% dims nothing. Anything else keeps what it was read as: a control dimmed again or inside, one whose
+   disabled state draws more than the dim, one under a host not disabled, or dimmed for another reason (a hover's 0.9).
+   The mark goes from every part. Changes `anatomy`. */
+export function inheritedDisabled(anatomy, mains, host = null, valueOf = () => undefined) {
+  const level = (o) => { if (o == null) return 1; if (typeof o === 'number') return o; const v = Number(valueOf(o)); return Number.isFinite(v) ? v / 100 : null; };
+  const near = (x, y) => x != null && y != null && Math.abs(x - y) < 0.005;
   const undimmed = (M) => Object.fromEntries(Object.entries(M).map(([k, x]) => { if (k !== 'root') return [k, x]; const { opacity: _, ...r } = x; return [k, r]; }));
-  for (const e of Object.values(anatomy)) {
+  const R = anatomy.root, dim = R ? level(R.opacity) : null, drawn = host && host.root ? level(host.root.opacity) : null;
+  for (const [id, e] of Object.entries(anatomy)) {
     if (!e || !e.enabledAs) continue;
     const enabled = e.enabledAs;
     delete e.enabledAs;
-    if (e.kind !== 'instance' || !e.opaque || !e.with) continue;
-    let under = false;
-    for (let up = e.parent; up && !under; up = (anatomy[up] || {}).parent) under = !!anatomy[up] && dims(anatomy[up].opacity);
-    const m = under && e.component && mains(e.component, e.key);
-    if (!m) continue;
+    if (e.kind !== 'instance' || !e.opaque || !e.with || !(dim < 1) || !near(dim, drawn)) continue;
+    // (the host's root the one dim above it: no layer between dims)
+    let between = false;
+    for (let up = e.parent; up && up !== 'root' && !between; up = (anatomy[up] || {}).parent) between = !near(level((anatomy[up] || {}).opacity), 1);
+    const placed = host[id], m = !between && placed && placed.kind === 'instance' && e.component && mains(e.component, e.key);
+    if (!m || !Object.entries(enabled).every(([ax, v]) => (placed.with || {})[ax] === v)) continue;
     const to = { ...e.with, ...enabled }, was = atProps(m, e.with), now = atProps(m, to);
-    if (was.root && now.root && dims(was.root.opacity) && !dims(now.root.opacity) && isDeepStrictEqual(undimmed(was), undimmed(now))) e.with = to;
+    if (!was.root || !now.root || !near(level(was.root.opacity), dim) || !near(level(now.root.opacity), 1) || !isDeepStrictEqual(undimmed(was), undimmed(now))) continue;
+    // (no part of it dimmed where its component's part at the enabled state is not, by the same value)
+    const inside = Object.entries(anatomy).filter(([k]) => k.startsWith(`${id}/`));
+    if (inside.some(([k, x]) => !near(level(x.opacity), level((now[k.slice(id.length + 1)] || {}).opacity)))) continue;
+    e.with = to;
   }
   return anatomy;
 }
@@ -4569,7 +4580,7 @@ async function main() {
         const t = shown && await tok('icon', shown, `${hid}.color`, ['color'], hid, false);
         if (typeof t === 'string' && !/^rgba?\(/.test(t)) { const { parent: _, ...g } = gs[0][1]; anatomy[`${hid}/${g.name ? camel(g.name) : gs[0][0]}`] = { ...g, parent: hid, background: t }; }
       }
-      inheritedDisabled(anatomy, mainOf);
+      inheritedDisabled(anatomy, mainOf, figmaContract ? expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf(args) }) : null, L.value);
       // each combination in the one spelling, and a placed instance's own styling left to its component, as derive does
       // each of its flats before folding them: so base and variants are cut alike
       // and a layer read inside it that equals its component's there (a contract keeps an override only where it differs)

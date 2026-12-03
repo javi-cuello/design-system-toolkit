@@ -1740,19 +1740,29 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 {
   // a control a disabled host places, passed `disabled` in code and drawn with no dim of its own (the host's one dim,
   // code-standard rule 62), is the enabled control the design places there: no Disabled state, no opacity set back to 1.
-  // One dimmed again, one whose disabled state draws more than the dim, one under a host that is not dimmed, keeps its
-  // disabled state (and its row)
-  const box = (bg) => ({ component: 'Box', props: { disabled: { type: 'boolean', default: false, axis: true, figma: 'Disabled' } }, anatomy: { root: { kind: 'container', background: 'Box/bg' } }, variants: [{ when: { disabled: true }, set: { 'root.opacity': 'State/Disabled/opacity', ...(bg && { 'root.background': bg }) } }] });
-  const mains = (n) => (n === 'Box' ? box() : n === 'Loud' ? { ...box('Box/bg-disabled'), component: 'Loud' } : null);
-  const host = (op, x, comp = 'Box') => ({ root: { kind: 'container', ...(op && { opacity: op }) }, row: { kind: 'container', parent: 'root' }, 'row/box': { kind: 'instance', parent: 'row', component: comp, with: { Disabled: 'True' }, enabledAs: { Disabled: 'False' }, ...x } });
-  const read = (A) => readCleared(inheritedDisabled(A, mains), mains)['row/box'];
-  const on = read(host(0.5, { opaque: true })), alone = read(host(null, { opaque: true })), twice = read(host(0.5, { opacity: 0.25 })), loud = read(host(0.5, { opaque: true }, 'Loud'));
+  // Each other case keeps its disabled state (and its rows): one under a host that does not dim, or dims only deeper, or
+  // for another reason (a hover's 0.9), or twice; one dimmed again or inside; one whose disabled state draws more than
+  // the dim, or dims by a token at 100%; one the design does not place enabled, or whose host the design does not dim
+  const values = { 'State/Disabled/opacity': 50, 'State/Full/opacity': 100 }, valueOf = (t) => values[t];
+  const box = (component, set = {}) => ({ component, props: { disabled: { type: 'boolean', default: false, axis: true, figma: 'Disabled' } }, anatomy: { root: { kind: 'container', background: 'Box/bg' } }, variants: [{ when: { disabled: true }, set: { 'root.opacity': 'State/Disabled/opacity', ...set } }] });
+  const M = { Box: box('Box'), Loud: box('Loud', { 'root.background': 'Box/bg-disabled' }), Full: box('Full', { 'root.opacity': 'State/Full/opacity' }) };
+  const mains = (n) => M[n] || null;
+  const design = (op = 'State/Disabled/opacity', placed = 'False') => ({ root: { kind: 'container', ...(op && { opacity: op }) }, row: { kind: 'container', parent: 'root' }, 'row/box': { kind: 'instance', parent: 'row', component: 'Box', with: { Disabled: placed } } });
+  const reading = ({ root = 0.5, row, comp = 'Box', inner, ...x } = {}) => ({ root: { kind: 'container', ...(root != null && { opacity: root }) }, row: { kind: 'container', parent: 'root', ...(row != null && { opacity: row }) },
+    'row/box': { kind: 'instance', parent: 'row', component: comp, with: { Disabled: 'True' }, enabledAs: { Disabled: 'False' }, opaque: true, ...x }, ...(inner && { 'row/box/mark': { kind: 'graphic', parent: 'row/box', opacity: inner } }) });
+  const read = (r, d = design()) => readCleared(inheritedDisabled(r, mains, d, valueOf), mains)['row/box'];
+  const on = read(reading());
+  const kept = {
+    alone: read(reading({ root: null }), design(null)), deeper: read(reading({ root: null, row: 0.5 })), hover: read(reading({ root: 0.9 }), design(0.9)),
+    between: read(reading({ row: 0.9 })), twice: read(reading({ opaque: undefined, opacity: 0.25 })), inside: read(reading({ inner: 0.5 })),
+    loud: read(reading({ comp: 'Loud' })), full: read(reading({ comp: 'Full' })), placedOff: read(reading(), design('State/Disabled/opacity', 'True')), hostOn: read(reading(), design(null)),
+    full100: read(reading(), design('State/Full/opacity')),
+  };
   const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
   ok('a control a disabled host places, disabled in code with no dim of its own, reads at its enabled state; the mark is gone',
-    on.with.Disabled === 'False' && on.opacity === undefined && !('enabledAs' in on) && src.includes('inheritedDisabled(anatomy, mainOf);\n'));
-  ok('…one disabled under a host that does not dim, one dimmed again, one whose disabled state draws more than the dim, keep it',
-    alone.with.Disabled === 'True' && alone.opacity === 1 && twice.with.Disabled === 'True' && twice.opacity === 0.25 && loud.with.Disabled === 'True' && loud.opacity === 1
-    && [alone, twice, loud].every((x) => !('enabledAs' in x)));
+    on.with.Disabled === 'False' && on.opacity === undefined && !('enabledAs' in on) && src.includes('inheritedDisabled(anatomy, mainOf, figmaContract ? expand(figmaContract, { ...variantDefaults(figmaContract), ...comboOf(args) }) : null, L.value);\n'));
+  const wrong = Object.entries(kept).filter(([, x]) => x.with.Disabled !== 'True' || 'enabledAs' in x).map(([k]) => k);
+  ok(`…any other keeps its disabled state: under no dim, a deeper one, a hover's, one between; dimmed again or inside; more than the dim, a 100% token; not placed enabled, a host the design does not dim${wrong.length ? ` (flipped: ${wrong})` : ''}`, !wrong.length);
 }
 {
   // a reading of a page whose Box, placed in a Holder that stops its clip, clips again: said hidden, as derive says it of a
