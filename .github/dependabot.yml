@@ -17,6 +17,7 @@ updates:
       - /plugins/theme-switcher
       - /tools/ui-check/vendor
       - /skills/frontend-build/assets/design-system-scaffold
+      - /tools/figma-audit/copilot
     schedule:
       interval: weekly
     versioning-strategy: increase
