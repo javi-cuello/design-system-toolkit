@@ -9,9 +9,9 @@ Detail moved from [README.md](README.md).
 The toolkit's own check: the standards, the scanners and every test a skill or tool ships. Run it before and after a change; the pre-push hook runs it too, so a push cannot carry a red toolkit.
 
 - By default it also heals what it safely can. It may rewrite a project setting that only repeats a house default.
-- `--no-fix` changes nothing.
+- `--no-fix` changes no tracked file (in a worktree it may still link the main checkout's `node_modules` in).
 - `--quick` skips the test suites.
-- In a worktree, however it was made (`bin/worktree`, the land tree, an agent harness's `.claude/worktrees/agent-*`), it first gives each package folder its `node_modules`: a link to the main checkout's where the lockfile is the same, an install in the worktree (`pnpm install --frozen-lockfile` or `npm ci`) where it differs. The main checkout's own folders are never written.
+- In a worktree, however it was made (`bin/worktree`, the land tree, an agent harness's `.claude/worktrees/agent-*`), it first gives each package folder its `node_modules`: a link to the main checkout's where the lockfile is the same, an install in the worktree (`pnpm install --frozen-lockfile` or `npm ci`) where it differs; under `--no-fix` it only links, never installs. The main checkout's own folders are never written.
 
 Each step prints how long it took. The full run is long because it runs every test suite, several in Chrome, and takes the contract editor and every skill from a fresh `bin/get` checkout. `--quick` is the one to run while working, the full one before a push (the push hook runs it anyway).
 

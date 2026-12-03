@@ -78,6 +78,39 @@ ok('a folder deleted by hand is made again, with its branch\'s commits', again =
   fs.unlinkSync(path.join(wt, 'b/node_modules')); put(path.join(wt, 'b/node_modules/hand.txt'), 'mine');
   prepare(wt, fake);
   ok('an install made by hand is left', fs.existsSync(path.join(wt, 'b/node_modules/hand.txt')) && !isLink(path.join(wt, 'b/node_modules')));
+
+  // a second worktree on a branch whose a/ lockfile (A2) differs from main's
+  const wt2 = path.join(m, '.claude/worktrees/agent-2');
+  git(m, 'worktree', 'add', '-q', '-b', 'feat2', wt2, 'feat');
+  // a failed install, or one stopped at its timeout, leaves no folder, so the next pass does not take it for a hand install
+  const said2 = prepare(wt2, (cwd) => { put(path.join(cwd, 'node_modules/half.txt'), 'half'); throw new Error('pnpm install --frozen-lockfile took over 10 minutes: stopped'); });
+  ok('a failed install leaves no folder behind, and says so', !fs.existsSync(path.join(wt2, 'a/node_modules')) && /left without node_modules/.test(said2.join()) && mainIntact());
+  const calls2 = []; prepare(wt2, (cwd, cmd) => { calls2.push(cmd); put(path.join(cwd, 'node_modules/own.txt'), 'ok'); });
+  ok('the next pass installs it', calls2.join() === 'pnpm' && fs.existsSync(path.join(wt2, 'a/node_modules/own.txt')));
+  // never installing (bin/check --no-fix, a temporary tree of one commit): a differing folder is linked to main's as it stands
+  fs.rmSync(path.join(wt2, 'a/node_modules'), { recursive: true });
+  const said3 = prepare(wt2, null);
+  ok('link-only: a differing folder is linked to main\'s, nothing installed, and said', isLink(path.join(wt2, 'a/node_modules')) && /no install here/.test(said3.join()) && mainIntact());
+  const { temp } = await import('./worktree.mjs');
+  const t = temp(m, git(m, 'rev-parse', 'feat'));
+  ok('a temporary tree of one commit installs nothing: its folders are linked', isLink(path.join(t.dir, 'a/node_modules')) && isLink(path.join(t.dir, 'b/node_modules')));
+  t.remove();
+
+  // two checks in one worktree at once: one install, the other waits on the lock and finds it done
+  fs.unlinkSync(path.join(wt2, 'a/node_modules'));
+  const log = path.join(tmp, 'installs.log'), child = path.join(tmp, 'child.mjs');
+  fs.writeFileSync(child, `import fs from 'node:fs'; import path from 'node:path';
+const { prepare } = await import(${JSON.stringify(new URL('./worktree.mjs', import.meta.url).href)});
+prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 'start\\n'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 800); fs.mkdirSync(path.join(cwd, 'node_modules'), { recursive: true }); fs.appendFileSync(${JSON.stringify(log)}, 'end\\n'); });
+`);
+  const { spawn } = await import('node:child_process');
+  const run = () => new Promise((res) => spawn(process.execPath, [child, wt2], { env, stdio: 'inherit' }).on('exit', res));
+  await Promise.all([run(), run()]);
+  ok('two prepares at once run one install', fs.readFileSync(log, 'utf8') === 'start\nend\n');
+  // a lock whose holder is gone is taken over
+  const gd = git(wt2, 'rev-parse', '--path-format=absolute', '--git-dir'), lk = path.join(gd, 'worktree-mjs-link.lock');
+  fs.mkdirSync(lk); fs.writeFileSync(path.join(lk, 'pid'), '999999');
+  ok('a lock left by a process that is gone is taken over', Array.isArray(prepare(wt2, fake)) && !fs.existsSync(lk));
 }
 
 console.log(`test-worktree: ${n} assertions passed`);

@@ -7,8 +7,8 @@
  * so a check in a worktree runs every step the main checkout runs instead of skipping the ones that need them.
  *
  *   node tools/shared/worktree.mjs <work>         create or find the worktree; prints its path
- *   node tools/shared/worktree.mjs --prepare [<dir>]   give a worktree however made (a harness's too) the installs;
- *                                                  bin/check runs it first; nothing in the main checkout
+ *   node tools/shared/worktree.mjs --prepare [<dir>] [--link-only]   give a worktree however made (a harness's too)
+ *                                                  the installs; bin/check runs it; nothing in the main checkout
  *
  * The list of what to link is read from the main checkout each time (ignored node_modules folders and ignored
  * executables), so a new install needs no list kept by hand. A package folder whose lockfile differs from the main
@@ -37,11 +37,30 @@ export function installs(main) {
    info/exclude, shared by every worktree, or each worktree would show them as untracked and never read as clean. */
 function exclude(main, paths) {
   const file = path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'info', 'exclude');
-  let text = ''; try { text = fs.readFileSync(file, 'utf8'); } catch { /* none yet */ }
-  const have = new Set(text.split('\n')), add = paths.map((p) => '/' + p).filter((l) => !have.has(l));
-  if (!add.length) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, (text && !text.endsWith('\n') ? '\n' : '') + (have.has('# worktree links (tools/shared/worktree.mjs)') ? '' : '# worktree links (tools/shared/worktree.mjs)\n') + add.join('\n') + '\n');
+  // read and appended under one lock: two worktrees prepared at once would each append the same lines
+  locked(`${file}.worktree-mjs.lock`, () => {
+    let text = ''; try { text = fs.readFileSync(file, 'utf8'); } catch { /* none yet */ }
+    const have = new Set(text.split('\n')), add = paths.map((p) => '/' + p).filter((l) => !have.has(l));
+    if (!add.length) return;
+    fs.appendFileSync(file, (text && !text.endsWith('\n') ? '\n' : '') + (have.has('# worktree links (tools/shared/worktree.mjs)') ? '' : '# worktree links (tools/shared/worktree.mjs)\n') + add.join('\n') + '\n');
+  });
+}
+/* fn() while holding the folder `lock` (mkdir is atomic), waiting up to `wait` ms for another holder; a holder whose
+   process is gone is taken over. Two checks in one worktree otherwise ran two installs in one folder. */
+const INSTALL_MS = 600000;
+export function locked(lock, fn, wait = INSTALL_MS + 60000) {
+  const end = Date.now() + wait, nap = new Int32Array(new SharedArrayBuffer(4));
+  for (;;) {
+    try { fs.mkdirSync(lock); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    const pid = Number(read(path.join(lock, 'pid')));
+    let alive = true; if (pid) try { process.kill(pid, 0); } catch (e) { alive = e.code === 'EPERM'; }
+    else try { alive = Date.now() - fs.statSync(lock).mtimeMs < 10000; } catch { continue; } // made, its pid never written
+    if (!alive) { fs.rmSync(lock, { recursive: true, force: true }); continue; }
+    if (Date.now() > end) throw new Error(`${lock} is held by process ${pid || '(starting)'}`);
+    Atomics.wait(nap, 0, 0, 200);
+  }
+  try { fs.writeFileSync(path.join(lock, 'pid'), String(process.pid)); return fn(); } finally { fs.rmSync(lock, { recursive: true, force: true }); }
 }
 /* A package folder's lockfile, and how a worktree whose lockfile is not the main checkout's installs from it. */
 const LOCKS = [['pnpm-lock.yaml', 'pnpm', ['install', '--frozen-lockfile']], ['package-lock.json', 'npm', ['ci']]];
@@ -49,7 +68,8 @@ const STAMP = '.worktree-lock'; // in an install link() made: the lockfile it wa
 const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
 const lstat = (p) => { try { return fs.lstatSync(p); } catch { return null; } };
 function runInstall(cwd, cmd, args) {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: INSTALL_MS });
+  if (r.error?.code === 'ETIMEDOUT') throw new Error(`${cmd} ${args.join(' ')} took over ${INSTALL_MS / 60000} minutes: stopped`);
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed: ${String(r.stderr || r.stdout || r.error?.message || '').trim().split('\n').slice(-3).join(' ')}`);
 }
 /* Give the worktree `dir` the main checkout's ignored installs. A node_modules folder is linked to the main checkout's
@@ -57,12 +77,18 @@ function runInstall(cwd, cmd, args) {
    is removed and the folder installed from the worktree's own lockfile, so a branch that changes its dependencies is
    checked against them and never installs into the main checkout's folder. Idempotent: a matching link, or an install
    stamped with the current lockfile, is left; an install made by hand (no stamp) is never touched. Never acts on the
-   main checkout itself. Returns one line per install made or failed. */
+   main checkout itself. With `install` null (bin/check --no-fix, a temporary tree of one commit) nothing is installed:
+   a folder whose lockfile differs is linked to the main checkout's as it stands, and said. A failed install leaves no
+   folder behind. The whole pass holds a lock in the worktree's own git folder. Returns one line per install made,
+   failed or skipped. */
 export function link(main, dir, install = runInstall) {
-  const said = [];
-  if (fs.realpathSync(main) === fs.realpathSync(dir)) return said;
+  if (fs.realpathSync(main) === fs.realpathSync(dir)) return [];
   const list = installs(main);
   exclude(main, list);
+  return locked(path.join(git(dir, 'rev-parse', '--path-format=absolute', '--git-dir'), 'worktree-mjs-link.lock'), () => pass(main, dir, list, install));
+}
+function pass(main, dir, list, install) {
+  const said = [];
   for (const p of list) {
     const to = path.join(dir, p), from = path.join(main, p), st = lstat(to);
     if (!fs.existsSync(path.dirname(to))) continue; // the branch has no such folder: nothing to serve
@@ -76,6 +102,7 @@ export function link(main, dir, install = runInstall) {
       continue;
     }
     if (real && (stamp === null || stamp === ours)) continue; // installed by hand, or already from this lockfile
+    if (!install) { if (!st) fs.symlinkSync(from, to); if (!real) said.push(`${pkg}: its ${file} differs from the main checkout's: linked to the main checkout's all the same (no install here)`); continue; }
     if (st?.isSymbolicLink()) fs.unlinkSync(to); // the link only: the main checkout's folder is never written
     if (!lock || ours === null) { said.push(`${pkg}: its ${file} differs from the main checkout's and it has no lockfile to install from: left without node_modules`); continue; }
     try {
@@ -83,7 +110,12 @@ export function link(main, dir, install = runInstall) {
       fs.mkdirSync(to, { recursive: true });
       fs.writeFileSync(path.join(to, STAMP), ours);
       said.push(`${pkg}: its ${file} differs from the main checkout's: installed (${lock[1]} ${lock[2].join(' ')})`);
-    } catch (e) { said.push(`${pkg}: ${e.message}`); }
+    } catch (e) {
+      // what was there before was a link (removed above), nothing, or our own stamped install: the half-made folder goes,
+      // or the next pass would read it, unstamped, as an install made by hand and leave it for good
+      if (!lstat(to)?.isSymbolicLink()) fs.rmSync(to, { recursive: true, force: true });
+      said.push(`${pkg}: ${e.message}: left without node_modules`);
+    }
   }
   return said;
 }
@@ -137,17 +169,17 @@ export function temp(anyDir, rev) {
   // under the checkout's own .claude/worktrees, where a full check was proved to run every step (2026-11-20)
   const dir = path.join(main, '.claude', 'worktrees', `.at-${String(rev).slice(0, 8)}-${process.pid}-${Date.now()}`);
   git(main, 'worktree', 'add', '-q', '--detach', dir, rev);
-  link(main, dir);
+  for (const l of link(main, dir, null)) console.error(`worktree: ${l}`); // installs nothing: made afresh for each check
   return { dir, remove: () => { try { git(main, 'worktree', 'remove', '--force', dir); } catch { fs.rmSync(dir, { recursive: true, force: true }); try { git(main, 'worktree', 'prune'); } catch { /* next prune */ } } } };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const work = process.argv.slice(2).find((a) => !a.startsWith('--'));
   if (process.argv.includes('--prepare')) {
-    try { for (const l of prepare(work || process.cwd())) console.log(`worktree: ${l}`); } catch (e) { console.error(`worktree: the installs could not be prepared: ${String(e.stderr || e.message).trim()}`); }
+    try { for (const l of prepare(work || process.cwd(), process.argv.includes('--link-only') ? null : undefined)) console.log(`worktree: ${l}`); } catch (e) { console.error(`worktree: the installs could not be prepared: ${String(e.stderr || e.message).trim()}`); }
     process.exit(0);
   }
-  if (!work) { console.error('usage: worktree.mjs <work> [--join] | --prepare [<dir>]   (a short name for the work, e.g. check-cache; --join shares a worktree a running session holds; --prepare links or installs the packages a worktree lacks)'); process.exit(2); }
+  if (!work) { console.error('usage: worktree.mjs <work> [--join] | --prepare [<dir>] [--link-only]   (a short name for the work, e.g. check-cache; --join shares a worktree a running session holds; --prepare links or installs the packages a worktree lacks, --link-only never installs)'); process.exit(2); }
   try {
     const from = process.cwd().startsWith(TOOLKIT) ? process.cwd() : TOOLKIT, main = mainOf(from), me = process.env.CLAUDE_CODE_SESSION_ID;
     const others = await claimedBy(main, slug(work), me);
