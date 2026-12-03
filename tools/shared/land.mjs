@@ -138,7 +138,7 @@ const group = (m, red, open) => ({ m: m.map(key), ...(red && { red }), ...(open 
    the few files a step reads past that (DEP, SKILLS), or is the check itself. */
 const DEP = /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml)$|^\.github\/dependabot\.yml$/;
 const SKILLS = /^(bin\/|skills\/|install\.sh$)/;
-const CHECK_ITSELF = ['bin/check', 'tools/toolkit-check/check-parallel.mjs'];
+const CHECK_ITSELF = ['bin/check', 'bin/check-lib.sh', 'tools/toolkit-check/check-parallel.mjs', 'tools/shared/check-cache.mjs'];
 export function covers(stepLine, file, { itself = true } = {}) {
   const [fn, t = ''] = stepLine.split('\t');
   if (itself && CHECK_ITSELF.includes(file)) return true;
@@ -229,12 +229,16 @@ async function step(main, me, state) {
   // every failed step recorded (its count is the summary's), each run again alone once: all green now is a flake, never
   // a red pinned on a branch at that commit for good (2026-12-03: two single branches red on steps their files never
   // reach, then passing). A run whose failures are not all recorded (the messages, the cache) is taken as it is.
-  const count = +(/== (\d+) FAILED/.exec(got.tail || '') || [])[1] || 0;
-  if (code !== 0 && failed.length && failed.length === count) {
+  // (the summary's own count: the last such line, a step's detail may quote another)
+  const count = +([...(got.tail || '').matchAll(/^== (\d+) FAILED/gm)].pop() || [])[1] || 0;
+  // only a step no branch in the batch touches can be a flake: one a branch touches (its new test, now timing-bound)
+  // stays red and goes to blame, however it runs alone
+  const reach = (l) => blame([l], applied) !== null;
+  if (code !== 0 && failed.length && failed.length === count && !failed.some(reach)) {
     const still = failed.filter((l) => !stepAgain(dir, l).ok);
-    if (!still.length) { say(`${applied.map((a) => a.branch).join(', ')}: ${failed.map(stepName).join(', ')} failed, then passed run again alone: a flake, landed past it`); code = 0; }
+    if (!still.length) { say(`${applied.map((a) => a.branch).join(', ')}: ${failed.map(stepName).join(', ')} failed, then passed run again alone, and no branch here touches ${failed.length === 1 ? 'it' : 'them'}: a flake, landed past it`); code = 0; }
     else failed = still;
-  } else if (code !== 0) failed = [];
+  }
   if (code !== 0) {
     if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); unqueue(main, applied[0], 'red'); setGroups(main, rest); return null; }
     const sus = blame(failed, applied);
@@ -314,9 +318,13 @@ const OWN = process.env.TOOLKIT_LAND_OWN_SUITES ? +process.env.TOOLKIT_LAND_OWN_
 function ownSuites(dir, onto) {
   const files = tryGit(dir, 'diff', '--name-only', onto, 'HEAD').out.split('\n').filter(Boolean);
   const listed = spawnSync('sh', [path.join(dir, 'bin', 'check'), '--list'], { cwd: dir, encoding: 'utf8' });
-  if (listed.status !== 0) return null;
-  const mine = listed.stdout.split('\n').filter((l) => l.startsWith('-\ts_suite\t')).map((l) => l.slice(2))
-    .filter((s) => files.some((f) => covers(s, f, { itself: false }))).slice(0, OWN);
+  if (listed.status !== 0) { say(`the branch's own suites were not run: bin/check --list failed (${String(listed.stderr || listed.status).trim().split('\n').pop()})`); return null; }
+  // the suites it changes, then those named for a file it changes (test-land for land.mjs), then the rest of its folders
+  const rank = (s) => { const t = s.split('\t')[1]; return files.includes(t) ? 0 : files.some((f) => path.basename(t).replace(/^test-/, '').replace(/\.[^.]+$/, '') === path.basename(f).replace(/\.[^.]+$/, '')) ? 1 : 2; };
+  // (the suite --quick ran already, bin/check's QUICK_SUITE, is not run twice)
+  const ran = (/^QUICK_SUITE=(\S+)/m.exec(fs.readFileSync(path.join(dir, 'bin', 'check'), 'utf8')) || [])[1];
+  const mine = listed.stdout.split('\n').filter((l) => l.startsWith('-\ts_suite\t') && l.split('\t')[2] !== ran).map((l) => l.slice(2))
+    .filter((s) => files.some((f) => covers(s, f, { itself: false }))).sort((a, b) => rank(a) - rank(b)).slice(0, OWN);
   const red = [];
   for (const s of mine) { const r = stepAgain(dir, s); if (!r.ok) red.push({ s, out: r.out }); }
   if (!red.length) return null;

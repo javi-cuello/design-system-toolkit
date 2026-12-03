@@ -5,7 +5,7 @@
 # hook runs it, so a push cannot carry a red toolkit.
 #
 #   bin/check            everything (about six minutes)
-#   bin/check --quick    the standards and the scanners, no test suites (under a minute)
+#   bin/check --quick    the standards, the scanners and three cheap suites (about two minutes, 2026-12-03)
 #   bin/check --no-fix   heal nothing: read only
 #   bin/check --serial   one step at a time, as before the scheduler
 #   bin/check --workers=N   N steps at once (default 2); steps sharing a resource never overlap
@@ -50,7 +50,7 @@ QUICK=0
 WORKERS=2
 # an option it does not know is refused, never read as "everything": --help or a
 # typo would otherwise start the full run, healing included
-[ "$INNER" = "--step" ] || for a in "$@"; do case "$a" in --quick|--no-fix|--serial|--workers=[1-9]|--workers=[1-9][0-9]) ;; *) echo "usage: bin/check [--quick] [--no-fix] [--serial | --workers=N]   (everything takes about six minutes; --quick under one)" >&2; exit 2 ;; esac; done
+[ "$INNER" = "--step" ] || for a in "$@"; do case "$a" in --quick|--no-fix|--serial|--workers=[1-9]|--workers=[1-9][0-9]) ;; *) echo "usage: bin/check [--quick] [--no-fix] [--serial | --workers=N]   (everything takes 15 to 25 minutes; --quick about two)" >&2; exit 2 ;; esac; done
 case " $* " in *" --quick "*) QUICK=1 ;; esac
 FIX=--fix
 case " $* " in *" --no-fix "*) FIX= ;; esac
@@ -792,7 +792,8 @@ QUICK_SUITE=tools/toolkit-check/test-dependabot.mjs
 export QUICK_SUITE
 # A failed step's function and arguments, one tab-separated line each, appended where TOOLKIT_CHECK_RERUN_FILE names:
 # bin/land re-runs exactly those steps once before it calls a red, and maps them to the branches that touched them.
-rerun_note() { [ -n "${TOOLKIT_CHECK_RERUN_FILE:-}" ] || return 0; { printf '%s' "$1"; shift; for a in "$@"; do printf '\t%s' "$a"; done; printf '\n'; } >> "$TOOLKIT_CHECK_RERUN_FILE"; }
+# (built whole, then written in one printf: two workers failing at once never interleave their lines)
+rerun_note() { [ -n "${TOOLKIT_CHECK_RERUN_FILE:-}" ] || return 0; RN=$1; shift; for a in "$@"; do RN="$RN$TAB$a"; done; printf '%s\n' "$RN" >> "$TOOLKIT_CHECK_RERUN_FILE"; }
 # The steps in order, one line each: shares, function, arguments (tab-separated).
 steps_list() {
     l() { printf '%s' "$1"; shift; printf '\t%s' "$@"; printf '\n'; }

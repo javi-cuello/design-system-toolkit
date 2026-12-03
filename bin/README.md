@@ -6,7 +6,7 @@ The commands you run from the repo root. Each is a short script that hands over 
 
 ```sh
 bin/check            # everything
-bin/check --quick    # the standards and the scanners only: under a minute
+bin/check --quick    # the standards, the scanners and the cheap install suites: about two minutes
 ```
 
 Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler login` once.
@@ -17,7 +17,7 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 |---|---|
 | `bin/check` | The toolkit's own check: the standards, the scanners and every test a skill or tool ships. Run it before and after a change. The pre-push hook runs it too, so a push cannot carry a red toolkit. |
 | `bin/worktree <work>` | Makes or reopens the worktree for one piece of work, and prints its folder. Work is done there, never in the main checkout, which other sessions share. |
-| `bin/land [<branch or folder>]` | Lands a worktree's branch on main: a quick check first (red: not queued), then one queue that is checked and pushed as a batch. |
+| `bin/land [<branch or folder>]` | Lands a worktree's branch on main: a quick check and the branch's own suites first (red: not queued), then one queue that is checked and pushed as a batch; a red batch is split by which branch its failed steps cover. |
 | `bin/check-lib.sh` | Sourced by `bin/check`, not run: its step helpers and the closing summary. |
 | `bin/get [--list] <folder>` | Takes one tool from the toolkit, for someone who wants only it, with every toolkit folder it uses. |
 | `bin/closing` | The end-of-work pass: what is left uncommitted or unpushed, and the questions no script can answer. |
@@ -36,7 +36,7 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 | Option | What it does |
 |---|---|
 | `bin/check --no-fix` | changes nothing. By default the check heals what it safely can. |
-| `bin/check --quick` | skips the test suites |
+| `bin/check --quick` | skips the test suites, save three cheap ones (dependabot, the skills installs) |
 | `bin/land --queue` | lists the queue |
 | `bin/get --list` | prints the folders and changes nothing |
 | `bin/closing --brief` | prints the open items alone. The session hooks read it. |

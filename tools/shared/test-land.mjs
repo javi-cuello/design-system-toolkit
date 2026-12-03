@@ -27,7 +27,7 @@ fs.mkdirSync(path.join(main, 'bin'));
 // --list prints the file at ${tmp}/list; --step <fn> <arg> is counted apart, and red when a tracked file says
 // STEPRED=<fn>:<arg>; a red full run records each STEP=<fn>:<arg> a tracked file names where land asks
 // (TOOLKIT_CHECK_RERUN_FILE), its summary counting them
-fs.writeFileSync(path.join(main, 'bin', 'check'), `#!/bin/sh\ncd "$(dirname "$0")/.."\ncase "$1" in --list) cat "${tmp}/list" 2>/dev/null; exit 0;; --step) shift; printf '%s\\n' "$*" >> "${count}.step"; if git grep -q "STEPRED=$1:$2" -- ':!bin'; then echo "  $2 FAIL"; exit 1; fi; exit 0;; esac\ncase " $* " in *" --quick "*) echo quick >> "${count}.quick"; if git grep -q QUICKBAD -- ':!bin'; then echo "every README and skill reads plainly   FAIL (0s)"; echo "  t.md: too long"; echo "== 1 FAILED (detail above each):"; echo "  - every README and skill reads plainly"; exit 1; fi; echo "green (quick)"; exit 0;; esac\necho "run $(sed 's/.*"at":\\([0-9]*\\).*/\\1/' "$TOOLKIT_LOCK_DIR/toolkit-measure.holder.json" 2>/dev/null)" >> "${count}"\nif [ -n "$LAND_MOVE" ] && [ -f "$LAND_MOVE" ]; then rm "$LAND_MOVE"; echo moved > moved.txt; git add moved.txt; git commit -qm moved; fi\nif [ -n "$LAND_KILL" ] && [ -f "$LAND_KILL" ]; then rm "$LAND_KILL"; pkill -f "$TOOLKIT_LOCK_DIR/toolkit-measure.flock"; sleep 0.3; fi\nif git grep -q BAD -- ':!bin'; then N=0; for s in $(git grep -h -o 'STEP=[^ ]*' -- ':!bin' | sort -u); do N=$((N+1)); [ -n "$TOOLKIT_CHECK_RERUN_FILE" ] && printf '%s\\n' "\${s#STEP=}" | tr ':' '\\t' >> "$TOOLKIT_CHECK_RERUN_FILE"; done; [ $N -eq 0 ] && N=1; echo "== $N FAILED (BAD)"; exit 1; fi\necho "green"\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(main, 'bin', 'check'), `#!/bin/sh\ncd "$(dirname "$0")/.."\ncase "$1" in --list) cat "${tmp}/list" 2>/dev/null; exit 0;; --step) shift; printf '%s\\n' "$*" >> "${count}.step"; if git grep -q "STEPRED=$1:$2" -- ':!bin'; then echo "  $2 FAIL"; exit 1; fi; exit 0;; esac\ncase " $* " in *" --quick "*) echo quick >> "${count}.quick"; if git grep -q QUICKBAD -- ':!bin'; then echo "every README and skill reads plainly   FAIL (0s)"; echo "  t.md: too long"; echo "== 1 FAILED (detail above each):"; echo "  - every README and skill reads plainly"; exit 1; fi; echo "green (quick)"; exit 0;; esac\necho "run $(sed 's/.*"at":\\([0-9]*\\).*/\\1/' "$TOOLKIT_LOCK_DIR/toolkit-measure.holder.json" 2>/dev/null)" >> "${count}"\nif [ -n "$LAND_MOVE" ] && [ -f "$LAND_MOVE" ]; then rm "$LAND_MOVE"; echo moved > moved.txt; git add moved.txt; git commit -qm moved; fi\nif [ -n "$LAND_KILL" ] && [ -f "$LAND_KILL" ]; then rm "$LAND_KILL"; pkill -f "$TOOLKIT_LOCK_DIR/toolkit-measure.flock"; sleep 0.3; fi\nif git grep -q BAD -- ':!bin'; then N=0; for s in $(git grep -h -o 'STEP=[^ ]*' -- ':!bin' | sort -u); do N=$((N+1)); [ -n "$TOOLKIT_CHECK_RERUN_FILE" ] && printf '%s\\n' "\${s#STEP=}" | tr ':' '\\t' >> "$TOOLKIT_CHECK_RERUN_FILE"; done; [ $N -eq 0 ] && N=1; git grep -q EXTRA -- ':!bin' && N=$((N+1)); echo "== $N FAILED (BAD)"; exit 1; fi\necho "green"\n`, { mode: 0o755 });
 fs.writeFileSync(path.join(main, '.gitignore'), '.claude/\n');
 for (const f of ['a', 'b', 'c', 'd', 'e']) fs.writeFileSync(path.join(main, `${f}.txt`), `${f}\n`);
 git(main, 'add', '.'); git(main, 'commit', '-qm', 'base'); git(main, 'push', '-q', 'origin', 'main');
@@ -191,9 +191,8 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
 
 // (n) a waiter whose branch another holder lands ends then, not when the lock comes free (2026-11-22: an hour after)
 { const D = wt('n7'); fs.writeFileSync(path.join(D, 'n7.txt'), 'n7\n'); git(D, 'add', '.'); git(D, 'commit', '-qm', 'n7');
-  // (it holds the lock until it is stopped below, however long the case takes: 2026-11-30 a 60 s holder, and on
-  // 2026-12-03 a 600 s one, ended first on a loaded machine (the suite took 728 s), failing "still held" for no fault
-  // of land's; its exit is recorded, so a holder that does die early says how and when)
+  // (it holds the lock until it is stopped below: 2026-11-30 a 60 s holder ended first under load; its exit is
+  // recorded, so a holder that does die early says how and when)
   const t00 = Date.now();
   const other = spawn(process.execPath, [path.join(HERE, 'lock.mjs'), '--run', 'another land', '--', 'sleep', '86400'], { stdio: 'ignore', env: process.env, detached: true });
   // (and never outlives the test, whichever assertion fails first)
@@ -204,15 +203,19 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   for (let i = 0; i < 100 && !held(); i++) await new Promise((r) => setTimeout(r, 100));
   assert.ok(held(), 'the other holder took the lock');
   const sha = git(D, 'rev-parse', 'HEAD'), t0 = Date.now(), n0 = runs();
-  // the other holder lands it: off the queue, outcome kept
-  setTimeout(() => { const q = path.join(main, '.git', 'land-queue');
+  // the other holder lands it: off the queue, outcome kept, once it is queued (2026-12-03: a fixed 1 s timer fired
+  // before a loaded machine's quick check had queued it, so the land then waited for the lock until the holder died)
+  const q = path.join(main, '.git', 'land-queue');
+  let landedAt = 0;
+  const lands = setInterval(() => { if (!fs.existsSync(path.join(q, 'worktree-n7'))) return; clearInterval(lands); landedAt = Date.now();
     fs.rmSync(path.join(q, 'worktree-n7'), { force: true });
-    fs.writeFileSync(path.join(q, '.outcomes', `worktree-n7@${sha}`), JSON.stringify({ outcome: 'landed', at: Date.now() })); }, 1000);
+    fs.writeFileSync(path.join(q, '.outcomes', `worktree-n7@${sha}`), JSON.stringify({ outcome: 'landed', at: Date.now() })); }, 100);
   r = await quiet(() => land(D));
   const alive = other.exitCode === null; try { process.kill(-other.pid); } catch {} // its sleep too (gone already: said by `alive`)
   assert.equal(r.code, 0, r.out);
   assert.ok(alive, `the other holder still held the lock (it ended ${JSON.stringify(otherEnd)}, the land took ${Date.now() - t0} ms)`);
-  assert.ok(Date.now() - t0 < 10000, `ended within seconds of being landed: ${Date.now() - t0} ms`);
+  clearInterval(lands);
+  assert.ok(landedAt && Date.now() - landedAt < 10000, `ended within seconds of being landed: ${landedAt ? Date.now() - landedAt : 'never landed'} ms`);
   assert.equal(runs(), n0, 'no check of its own');
   assert.equal(fs.readdirSync(process.env.TOOLKIT_LOCK_DIR).filter((f) => f.startsWith('want-')).length, 0, 'no waiter note left'); }
 
@@ -478,8 +481,8 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.match(r.out, /worktree-w2 is red on main/, r.out);
   assert.equal(runs() - n0, 3, 'and one check of it alone');
   assert.equal(queued(main).length, 0, 'the queue is empty');
-  // the blamed step was run again once, alone, before the red was called
-  assert.match(fs.readFileSync(`${count}.step`, 'utf8'), /s_suite tools\/toolkit-check\/test-dependabot\.mjs/); }
+  // a step a branch in the batch touches is never taken for a flake: not run again, blamed
+  assert.doesNotMatch(fs.existsSync(`${count}.step`) ? fs.readFileSync(`${count}.step`, 'utf8') : '', /test-dependabot/); }
 
 // (x) a .split group follows its branch to the commit it is queued at now, and a branch queued since the split rides
 // with an open first group: both land in one check (2026-12-03: a branch queued again with its fix sat in no group)
@@ -520,12 +523,29 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(r.code, 0, r.out);
   fs.rmSync(path.join(tmp, 'list')); }
 
+// (z0) a step the branch itself touches stays red though it passes run again alone (its own test, now timing-bound),
+// and a summary counting more failures than were recorded is taken as it is: neither is ever landed as a flake
+{ const N = wt('z0'); fs.mkdirSync(path.join(N, 'tools', 'near'), { recursive: true });
+  fs.writeFileSync(path.join(N, 'tools', 'near', 'x.txt'), 'BAD STEP=s_suite:tools/near/test-near.mjs\n'); git(N, 'add', '.'); git(N, 'commit', '-qm', 'z0');
+  r = await quiet(() => land(N));
+  assert.equal(r.code, 1, r.out); assert.match(r.out, /worktree-z0 is red on main/, r.out); assert.doesNotMatch(r.out, /a flake/, r.out);
+  const M = wt('z00'); fs.writeFileSync(path.join(M, 'z00.txt'), 'BAD STEP=s_suite:tools/far2/test-far2.mjs EXTRA\n'); git(M, 'add', '.'); git(M, 'commit', '-qm', 'z00');
+  r = await quiet(() => land(M));
+  assert.equal(r.code, 1, r.out); assert.match(r.out, /worktree-z00 is red on main/, r.out); assert.doesNotMatch(r.out, /a flake/, r.out); }
+
+{ // the real bin/check records a failed step, and only a failed one, in one line where the land asks
+  const rec = path.join(tmp, 'rerun'), st = path.join(tmp, 'st');
+  const step = (t) => spawnSync('sh', [path.join(HERE, '..', '..', 'bin', 'check'), '--step', 's_suite', t], { cwd: path.join(HERE, '..', '..'), encoding: 'utf8', env: { ...process.env, TOOLKIT_CHECK_RERUN_FILE: rec, TOOLKIT_CHECK_STATE: st } });
+  assert.notEqual(step('tools/none/test-none.mjs').status, 0);
+  assert.equal(step('tools/toolkit-check/test-dependabot.mjs').status, 0);
+  assert.equal(fs.readFileSync(rec, 'utf8'), 's_suite\ttools/none/test-none.mjs\n'); }
+
 // (z) a red whose failed steps all pass run again alone is a flake: said, and landed past, never a red pinned on the
 // branch at that commit (2026-12-03: two branches red for good on steps their files never reach). Last: it lands BAD.
 { const Z = wt('z1'); fs.writeFileSync(path.join(Z, 'z1.txt'), 'BAD STEP=s_suite:tools/far/test-far.mjs\n'); git(Z, 'add', '.'); git(Z, 'commit', '-qm', 'z1');
   r = await quiet(() => land(Z));
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /worktree-z1: tools\/far\/test-far\.mjs failed, then passed run again alone: a flake, landed past it/, r.out);
+  assert.match(r.out, /worktree-z1: tools\/far\/test-far\.mjs failed, then passed run again alone, and no branch here touches it: a flake, landed past it/, r.out);
   assert.equal(remoteHas('z1.txt'), 'BAD STEP=s_suite:tools/far/test-far.mjs'); }
 
 { // blame's map, case by case
