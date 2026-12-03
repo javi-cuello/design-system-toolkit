@@ -1,6 +1,10 @@
 # Changelog — Layer organiser
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.7.4] - 2026-12-03
+### Changed
+- **After a run, the view frames every layer it arranged**, not only those that moved, so the whole result is on screen, a run that moved nothing included (maintainer, 2026-12-03).
+
 ## [0.7.3] - 2026-11-24
 ### Added
 - **After a run, the view zooms to the layers that moved**, so the result is on screen. A run that moves nothing leaves the view where it was.

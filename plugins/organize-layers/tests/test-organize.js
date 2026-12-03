@@ -213,14 +213,23 @@ eq(normalise({ direction: 'sideways' }).direction, 'horizontal', '6 · an unknow
   ok(notices.length === 1 && /Nothing to organise/.test(notices[0]), '7 · an empty run notifies');
   ok(closed, '7 · and still closes');
 
-  // 2026-11-24: after a run the view zooms to the layers that moved, and only those.
+  // 2026-12-03 (was: only the layers that moved): after a run the view frames every layer arranged.
   reset([makeNode('1 - 1', 10, 10, 0, 0, PAGE), makeNode('1 - 2', 10, 10, 500, 500, PAGE)]);
   zoomed = null;
   organise(null);
-  eq(zoomed, ['1 - 2'], '8 · the view zooms to the layers that moved, and not to one already in place');
+  eq(zoomed && zoomed.slice().sort(), ['1 - 1', '1 - 2'], '8 · the view frames every arranged layer, one already in place included');
   zoomed = null;
   organise(null);
-  ok(zoomed === null, '8 · a run that moves nothing leaves the view where it is');
+  eq(zoomed && zoomed.slice().sort(), ['1 - 1', '1 - 2'], '8 · a run that moves nothing still frames them all');
+
+  // One layer is a run of its own: selected alone, it goes to 0,0 and the view frames it.
+  var lone = makeNode('only', 40, 20, 320, -75, PAGE);
+  reset([lone, makeNode('other', 10, 10, 900, 900, PAGE)]);
+  PAGE.selection = [lone];
+  zoomed = null;
+  eq(organise(null), 1, '8b · a single selected layer is organised');
+  eq([lone.x, lone.y], [0, 0], '8b · and lands on 0,0');
+  eq(zoomed, ['only'], '8b · and the view frames it');
 
   // A parent with no appendChild is a no-op, not a throw.
   var ORPHAN = { type: 'PAGE' };
