@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { recorder, pageKey, pageCodeFiles, cacheOff, prune } from './read-cache.mjs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { recorder, pageKey, pageCodeFiles, cacheOff, prune, pruneDaily } from './read-cache.mjs';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 import { authoredWidth } from '../parity/external.mjs';
 
 let n = 0;
@@ -156,6 +159,22 @@ const run = async (p, key, fn = walker, { args = ['#a'] } = {}) => {
   fs.writeFileSync(path.join(d, 'pruning'), ''); fs.utimesSync(path.join(d, 'pruning'), past, past); fs.utimesSync(path.join(d, 'pruned'), past, past);
   ok('…a claim a dead prune left over a day ago is taken over', recorder({ key: 'p', dir: d, live: page().live, pool }).stats.pruned !== null);
   for (let i = 0; i < 100 && fs.existsSync(path.join(d, 'pruning')); i++) await new Promise((r) => setTimeout(r, 100));
+  // (the prune now runs beside readings: a pooled part a reading reuses must read as new to it)
+  await keep('p1', 'shared');
+  const parts = () => fs.readdirSync(path.join(d, 'pool'), { recursive: true }).filter((f) => f.endsWith('.gz')).map((f) => path.join(d, 'pool', f));
+  for (const f of parts()) fs.utimesSync(f, past, past);
+  await keep('p2', 'shared');
+  ok('a pooled part a reading reuses is touched, so a prune beside it keeps it', parts().length === 1 && Date.now() - fs.statSync(parts()[0]).mtimeMs < 60e3);
+  // (only the claim's taker lets it go: a prune whose claim was taken over never drops the new taker's)
+  fs.writeFileSync(path.join(d, 'pruning'), 'another');
+  spawnSync(process.execPath, [path.join(HERE, 'read-cache.mjs'), '--prune', d, 'mine']);
+  ok('a prune ending lets go of its own claim only, never one another took over', fs.readFileSync(path.join(d, 'pruning'), 'utf8') === 'another');
+  fs.utimesSync(path.join(d, 'pruning'), past, past); fs.utimesSync(path.join(d, 'pruned'), past, past);
+  const { EventEmitter } = await import('node:events');
+  const broken = () => Object.assign(new EventEmitter(), { pid: undefined, unref() { setImmediate(() => this.emit('error', new Error('no node'))); } });
+  ok('a stale claim taken over holds the new taker\'s token', pruneDaily(d, { start: broken }) !== null && fs.readFileSync(path.join(d, 'pruning'), 'utf8') !== 'another');
+  await new Promise((r) => setImmediate(r));
+  ok('…and a prune that never started gives the day back: the stamp as it was, the claim let go', Date.now() - fs.statSync(path.join(d, 'pruned')).mtimeMs > 864e5 && !fs.existsSync(path.join(d, 'pruning')));
   fs.rmSync(d, { recursive: true, force: true });
 }
 

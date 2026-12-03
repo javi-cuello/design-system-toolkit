@@ -89,23 +89,40 @@ export function prune({ dir = cacheDir(), days = 14, now = Date.now() } = {}) {
    one, else null. 2026-12-03: the stamp was written only once the prune ended, and a prune of a 10 GB cache (1.2 million
    files, each unzipped) ran past every reading's limit, so every reading started one of its own, four at a time, and
    none ended: a land's reading gate stopped at 900 s twice, 45 minutes and nothing judged. */
-function pruneDaily(dir) {
-  const stamp = path.join(dir, 'pruned'), claim = path.join(dir, 'pruning');
+/* The claim holds its taker's token, and only that taker lets it go (release): a prune that took a dead one's claim
+   over is never dropped by another's end. */
+const claimOf = (dir) => path.join(dir, 'pruning');
+export function release(dir, token) {
+  try { if (fs.readFileSync(claimOf(dir), 'utf8') === token) fs.rmSync(claimOf(dir), { force: true }); } catch { /* gone */ }
+}
+/* `start` launches the prune (a test's stand-in in its place). */
+export function pruneDaily(dir, { start = (args) => spawn(process.execPath, args, { detached: true, stdio: 'ignore' }) } = {}) {
+  const stamp = path.join(dir, 'pruned'), claim = claimOf(dir), token = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}`;
   try { if (Date.now() - fs.statSync(stamp).mtimeMs < 864e5) return null; } catch { /* never pruned */ }
   if (!fs.existsSync(dir)) return null;
-  const take = () => { try { fs.closeSync(fs.openSync(claim, 'wx')); return true; } catch { return false; } };
+  const take = () => { try { fs.writeFileSync(claim, token, { flag: 'wx' }); return true; } catch { return false; } };
   if (!take()) {
-    // (one a prune left over a day ago is a dead prune's: taken over)
-    try { if (Date.now() - fs.statSync(claim).mtimeMs < 864e5) return null; fs.rmSync(claim, { force: true }); } catch { return null; }
+    // (one a prune left over a day ago is a dead prune's: taken over by moving it aside under a name of this run's own,
+    // which one run alone can do; a claim found fresh once moved, another's just taken, is put back)
+    try { if (Date.now() - fs.statSync(claim).mtimeMs < 864e5) return null; } catch { /* gone: take it below */ }
+    const aside = `${claim}.${token}`;
+    try {
+      fs.renameSync(claim, aside);
+      if (Date.now() - fs.statSync(aside).mtimeMs < 864e5) { try { fs.linkSync(aside, claim); } catch { /* another holds one */ } fs.rmSync(aside, { force: true }); return null; }
+      fs.rmSync(aside, { force: true });
+    } catch { /* another moved it first */ }
     if (!take()) return null;
   }
+  let was = null; try { was = fs.statSync(stamp); } catch { /* never pruned */ }
   try { fs.writeFileSync(stamp, ''); } catch { /* read-only: the claim alone holds it */ }
+  // (a prune that never started gives the day back: the stamp as it was, the claim let go)
+  const unstarted = () => { try { if (was) fs.utimesSync(stamp, was.atime, was.mtime); else fs.rmSync(stamp, { force: true }); } catch { /* left */ } release(dir, token); };
   try {
-    const c = spawn(process.execPath, [fileURLToPath(import.meta.url), '--prune', dir], { detached: true, stdio: 'ignore' });
-    c.on('error', () => fs.rmSync(claim, { force: true }));
+    const c = start([fileURLToPath(import.meta.url), '--prune', dir, token]);
+    c.on('error', unstarted);
     c.unref();
     return { background: c.pid };
-  } catch { fs.rmSync(claim, { force: true }); return null; }
+  } catch { unstarted(); return null; }
 }
 export const pageCode = () => pageCodeFiles().map((f) => `${path.basename(f)}\0${fs.readFileSync(f, 'utf8')}`).join('\0');
 
@@ -132,7 +149,7 @@ export function recorder({ key, dir = cacheDir(), live, pool = () => false }) {
   const out = (v) => {
     if (Array.isArray(v)) return v.map(out);
     if (!v || typeof v !== 'object') return v;
-    if (pool(v)) { const text = JSON.stringify(v), h = hash(text); if (!pooled.has(h)) { if (!fs.existsSync(poolOf(h))) write(poolOf(h), text); pooled.set(h, v); } return { $pool: h }; }
+    if (pool(v)) { const text = JSON.stringify(v), h = hash(text); if (!pooled.has(h)) { if (!fs.existsSync(poolOf(h))) write(poolOf(h), text); else { const n = new Date(); try { fs.utimesSync(poolOf(h), n, n); } catch { /* pruned since: written again */ write(poolOf(h), text); } } pooled.set(h, v); } return { $pool: h }; }
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, out(x)]));
   };
   const back = (v) => {
@@ -204,5 +221,5 @@ export function recorder({ key, dir = cacheDir(), live, pool = () => false }) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() && process.argv[2] === '--prune' && process.argv[3]) {
   const dir = process.argv[3];
   try { os.setPriority(19); } catch { /* run at the priority given */ }
-  try { prune({ dir }); } finally { fs.rmSync(path.join(dir, 'pruning'), { force: true }); }
+  try { prune({ dir }); } finally { release(dir, process.argv[4] || ''); }
 }
