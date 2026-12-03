@@ -36,12 +36,12 @@ import { diff, BAD } from './diff.mjs';
 import { measure } from './probe.mjs';
 import { asWaiver, staleAcross, looseBounds, appWaivers, recordExcused, translationsFor, translationRules, stale, exercises } from './waivers.mjs';
 import { lessons, lessonsIndex, deviations, triage } from './lessons.mjs';
-import { forceState } from '../shared/cdp.mjs';
+import { forceState, releaseStates } from '../shared/cdp.mjs';
 import * as shots from './shots.mjs';
 import { baseline } from './baseline.mjs';
 import { saveReport } from './parity-report.mjs';
 import { compareNames } from '../shared/output.mjs';
-import { session, screenWindow, drivePage, measuredOf } from './session.mjs';
+import { session, screenWindow, drivePage, measuredOf, sharedPages } from './session.mjs';
 import { timer, summary, slower, keep, scopeOf } from './timing.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -275,18 +275,25 @@ async function extras(tab, j, scope, via) {
   }
 }
 
-/* One job on its own page: the story, or the route. */
-async function measureOne(tab, j, via, secondary) {
+/* What a story page is opened with: jobs that ask the same of it are the same page. */
+const keepFocusOf = (j) => /focus/.test(j.r.pseudo || '') || Boolean(j.t.mapping.page && j.t.mapping.page.focus);
+const pageAsk = (j) => ({ storyId: j.t.mapping.storyId, args: j.r.args, tier: j.tier.toLowerCase(), frame: j.frame ? `${j.frame.w ?? ''}x${j.frame.h ?? ''}` : undefined, viewport: j.win || WINDOW, keepFocus: keepFocusOf(j) });
+
+/* One job on its own page: the story, or the route. `opened`: the page already shows this job's story as it asks
+   (a variant before it on the same page differed only in a held state), so it is not opened again. */
+async function measureOne(tab, j, via, secondary, opened = false) {
   const m = j.t.mapping;
-  const keepFocus = /focus/.test(j.r.pseudo || '') || Boolean(m.page && m.page.focus);
+  const keepFocus = keepFocusOf(j);
   const win = j.win || (via === 'app' ? null : WINDOW);
-  /* A window a previous job sized stays sized: a job with no window of its
-     own gets the browser's, every time, whichever tab it lands on. */
-  if (!win) await tab.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
   const name = j.t.name;
-  await TIME.timed('open', () => via === 'app'
-    ? ROUTES.open(tab, { route: m.route, tier: j.tier, viewport: win, keepFocus, targets: measuredOf(j.t, j.docs) })
-    : PAGE.open(tab, { storyId: m.storyId, args: j.r.args, tier: j.tier.toLowerCase(), frame: j.frame ? `${j.frame.w ?? ''}x${j.frame.h ?? ''}` : undefined, viewport: win, keepFocus }), name);
+  if (!opened) {
+    /* A window a previous job sized stays sized: a job with no window of its
+       own gets the browser's, every time, whichever tab it lands on. */
+    if (!win) await tab.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+    await TIME.timed('open', () => via === 'app'
+      ? ROUTES.open(tab, { route: m.route, tier: j.tier, viewport: win, keepFocus, targets: measuredOf(j.t, j.docs) })
+      : PAGE.open(tab, pageAsk(j)), name);
+  } else await releaseStates(tab);   // the state the variant before held, let go: this one holds its own or none
   await TIME.timed('drive', () => drivePage(tab, j.t, { pseudo: j.r.pseudo, on: j.on, live: via === 'app', docs: j.docs }), name);
   const { read, moved } = await TIME.timed('probe', () => measure(tab, { v: sectionOf(j, null) }, secondary && !planFor(j.docs).core ? BESIDE : PROBE), name);
   if (moved.length) throw new Error(`a measurement did not repeat within one render — ${moved.slice(0, 4).join('; ')}`);
@@ -354,7 +361,13 @@ if (P.host.kind === 'fragments') {
     groups.get(k).jobs.push(j);
   }
   for (const g of groups.values()) queue.push({ many: g });
-} else for (const j of jobs.filter((x) => x.host === 'page')) queue.push({ one: j, via: 'page' });
+} else {
+  /* Variants of a story that ask the same page of it (the same args, tier, frame, window and focus), differing only in
+     the state they hold, share one page: opened once, each held and measured in turn, the state before let go. A page
+     open reloads the whole preview, which a loaded machine pays in CPU on every variant (one project, 2026-12-03: the
+     run 187 s → 110 s, every render's rows and readings identical). A mapping that drives its page (`page`) opens its own. */
+  for (const g of sharedPages(jobs.filter((x) => x.host === 'page'), pageAsk)) queue.push(g.length > 1 ? { page: g } : { one: g[0], via: 'page' });
+}
 for (const j of jobs.filter((x) => x.host === 'app')) queue.push({ one: j, via: 'app' });
 // the route beside the story: same spec, layers and waivers, once per tier
 const both = new Set();
@@ -371,13 +384,23 @@ await Promise.all(Array.from({ length: Math.min(WORKERS, queue.length) }, async 
       if (item.many) {
         const read = await measureMany(tab, item.many.jobs, item.many.tier, item.many.win);
         for (const j of item.many.jobs) measured.set(j, read[j.key]);
+      } else if (item.page) {
+        // one at a time, so a failure is the variant's own; the rest of the page goes back to the queue on a fresh one
+        for (let i = 0; i < item.page.length; i++) {
+          item.at = item.page[i];
+          measured.set(item.at, await measureOne(tab, item.at, 'page', false, i > 0));
+        }
       } else {
         const read = await measureOne(tab, item.one, item.via, item.secondary);
         (item.secondary ? appMeasured : measured).set(item.one, read);
       }
       tabs.release(tab);
     } catch (e) {
-      for (const j of item.many ? item.many.jobs : [item.one]) errors.set(item.secondary ? `${j.key}:app` : j.key, e.message);
+      if (item.page) {
+        errors.set(item.at.key, e.message);
+        const rest = item.page.slice(item.page.indexOf(item.at) + 1);
+        if (rest.length) queue.unshift({ page: rest });
+      } else for (const j of item.many ? item.many.jobs : [item.one]) errors.set(item.secondary ? `${j.key}:app` : j.key, e.message);
       if (tab.dead) dead = tab.dead;
       await tabs.discard(tab);
     }

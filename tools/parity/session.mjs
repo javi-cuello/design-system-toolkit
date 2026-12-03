@@ -141,6 +141,21 @@ export function measuredOf(t, docs = null) {
   return [...new Set([m.root, ...named].filter((x) => typeof x === 'string' && x))];
 }
 
+/* Jobs that can share one page, in the order given, each group where its first job stood: a target's jobs asking the
+   page the same (`ask(job)`, what its host opens with) differ only in the state they hold, so the page is opened once
+   and each is held and measured in turn (run.mjs). A mapping that drives its page (`page`) changes it, so each of its
+   jobs is a page of its own. */
+export function sharedPages(jobs, ask) {
+  const out = [], at = new Map();
+  for (const j of jobs) {
+    if (j.t.mapping.page) { out.push([j]); continue; }
+    const k = JSON.stringify([j.t.name, ask(j)]);
+    if (!at.has(k)) out.push(at.set(k, []).get(k));
+    at.get(k).push(j);
+  }
+  return out;
+}
+
 /* A page driven into the state its mapping names, focus included; `live` where its host is (an app's route), holding
    what `docs` measures still (measuredOf). */
 export async function drivePage(tab, t, { pseudo, on, live = false, docs = null } = {}) {

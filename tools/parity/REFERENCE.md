@@ -93,7 +93,11 @@ unnoticed by three reviews). What holds it now:
 - **One browser, one server, one build a run**: the story build is reused
   while the hash of its inputs is unchanged (`session.mjs`), the product is
   started once and signed in once, windows are pooled (`parity.workers`,
-  default 8, `PARITY_WORKERS` over it). The one cache is the story build, keyed
+  default 8, `PARITY_WORKERS` over it), and a target's variants that ask the same
+  page (args, tier, frame, window, focus) and differ only in the state they hold
+  share one page, each held and measured in turn (`session.mjs` `sharedPages`):
+  on one project the run went 187 s → 110 s (2,030 renders), every
+  render's rows and readings identical. The one cache is the story build, keyed
   on a content hash of its inputs and its build command (`session.mjs`
   `inputsHash`), never a timestamp; `test-session.mjs` fails if a changed byte
   reused it.

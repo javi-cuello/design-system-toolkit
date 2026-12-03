@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { inputsHash, scratch, lockfiles, measuredOf, session, servedFrom, foreignApp } from './session.mjs';
+import { inputsHash, scratch, lockfiles, measuredOf, session, servedFrom, foreignApp, sharedPages } from './session.mjs';
 import { spawn } from 'node:child_process';
 
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-inputs-'));
@@ -101,3 +101,15 @@ let ran = 33;
   assert.deepEqual(servedFrom(port), [], 'nothing listening reads as not known');
 }
 console.log(`test-session: ${ran} assertions passed`);
+
+// sharedPages: a target's variants that ask the same page share it, in order; a driven page and a different ask do not
+{
+  const btn = { name: 'button', mapping: {} }, chip = { name: 'chip', mapping: {} }, form = { name: 'form', mapping: { page: { click: '.x' } } };
+  const j = (t, args, pseudo) => ({ t, r: { args, pseudo } });
+  const ask = (x) => ({ args: x.r.args, keepFocus: /focus/.test(x.r.pseudo || '') });
+  const a = j(btn, { size: 's' }), b = j(btn, { size: 's' }, 'hover'), c = j(btn, { size: 'm' }), d = j(btn, { size: 's' }, 'focus-visible');
+  const e = j(btn, { size: 's' }, 'active'), f = j(chip, { size: 's' }), g = j(form, {}), h = j(form, {}, 'hover');
+  const groups = sharedPages([a, b, c, d, e, f, g, h], ask);
+  assert.deepEqual(groups, [[a, b, e], [c], [d], [f], [g], [h]], 'same target and same ask share a page, in order; focus asks its own; another target never shares; a driven page is its own');
+}
+console.log('sharedPages: ok');
