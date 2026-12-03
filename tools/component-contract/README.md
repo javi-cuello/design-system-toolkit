@@ -117,10 +117,10 @@ The round trip judges the machinery; components are only references. Every findi
 
 - One measure command, from a pinned worktree: `eval.mjs --projects <label,label…>`. Re-read only what moved (`eval --changed`).
 - Each multi-library run appends one line per leg to each library's `round-trip/rounds.jsonl`, beside its accepted counts (`--diff --round`): the round-to-round trend. Accepting refuses stale readings unless `--accept-stale`. REFERENCE.md says what a line holds and when two compare.
-- Every land draws the Figma leg offline (`--offline-figma`); a change moving a shape names it (`Figma-shape: <library>/<component>: <why>`).
+- Every land draws the Figma leg offline (`--offline-figma`): name each moved shape in the trailer it prints (REFERENCE).
 - Rank causes across all three libraries, the biggest shared one first; read refusals before rows, and rank by components flipped.
 - At most four fixes per review batch. Before a push, re-measure the touched libraries and the projects that use the pipeline against their per-component baselines.
-- Brief a fixer with the principle. The reader inverts the writer's own function. Every side loads settings from `librarySettingsFor`. One function produces what is written and what is hashed.
+- Brief a fixer with the principle: the reader inverts the writer; settings come from `librarySettingsFor`; one function makes what is written and hashed.
 - Look at the drawn pages before reporting a number: a visible difference with no row is a gap in the measure, fixed first.
 
 ## Test

@@ -4,11 +4,12 @@
 // leg's ledger line.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHash, createHmac } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, aliasOf, PUBLIC_MARK, closureAt, codeFiles, drawLibrary } from './offline-figma.mjs';
+import { aliasKey, shapeOf, compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, aliasOf, PUBLIC_MARK, closureAt, codeFiles, drawLibrary } from './offline-figma.mjs';
 import { readDrawSet } from './panel.mjs';
 import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, counts } from './eval.mjs';
 import * as T from './to-figma.mjs';
@@ -36,6 +37,8 @@ const roots = path.join(root, 'round-trip-roots');
 const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_ROUND_TRIP_ROOTS: roots };
 const was = process.env.TOOLKIT_PROJECTS_ROOT, wasRoots = process.env.TOOLKIT_ROUND_TRIP_ROOTS;
 process.env.TOOLKIT_PROJECTS_ROOT = root; process.env.TOOLKIT_ROUND_TRIP_ROOTS = roots;
+// (the alias key, a test's own, never this machine's ~/.toolkit/alias-key: made on first use)
+process.env.TOOLKIT_ALIAS_KEY_FILE = path.join(root, 'keys', 'alias-key');
 const said = [];
 const say = (l) => said.push(l);
 // a drawing changed after the fact: every line's strokes and every frame's clip set as `after` says, as a change to
@@ -206,6 +209,32 @@ try {
   ok('the stand-in sizes a layer that fills by its parent: a 100 px graphic filling a 72 px frame draws 72 x 72 at 0,0; two filling a row share what is left; a hugging parent leaves it; and a parent whose size the drawing never wrote, its default no room to take, leaves it too',
     JSON.stringify([graphic, shared, d.width, [e.width, e.height]]) === '[[72,72,0,0],[35,35,28,4,20,61,2],30,[30,10]]', JSON.stringify([graphic, shared, d.width, [e.width, e.height]]));
 }
+// a fill is acted out only where every input to its share is known; else the filling layer keeps what it has
+{
+  const { figma } = fakeFigma();
+  const rowOf = (w, h) => { const r = figma.createFrame(); r.layoutMode = 'HORIZONTAL'; r.resize(w, h); return r; };
+  const rect = (r, w, h) => { const x = figma.createRectangle(); r.appendChild(x); x.resize(w, h); return x; };
+  // a padding bound to a variable, no number written beside it: its value is not acted out, so the room is not known
+  const bound = rowOf(100, 20); const bf = rect(bound, 10, 10); rect(bound, 20, 10); bound.setBoundVariable('paddingLeft', { id: 'VariableID:1:1' }); bf.layoutSizingHorizontal = 'FILL';
+  // a turned sibling: its width is its own axis, so what it leaves is not known
+  const tr = rowOf(100, 40); const tf = rect(tr, 10, 10); const ts = rect(tr, 10, 30); ts.rotation = 90; tf.layoutSizingHorizontal = 'FILL';
+  // a turned filler
+  const tt = rowOf(100, 40); const tff = rect(tt, 10, 10); rect(tt, 20, 10); tff.rotation = 90; tff.layoutSizingHorizontal = 'FILL';
+  // a size reached through a hug: a hugging frame beside the filler
+  const hr = rowOf(100, 20); const hh = figma.createFrame(); hr.appendChild(hh); hh.layoutMode = 'HORIZONTAL'; rect(hh, 30, 10); hh.layoutSizingHorizontal = 'HUG'; const hf = rect(hr, 10, 10); hf.layoutSizingHorizontal = 'FILL';
+  // a size reached through a fill: a frame filling its row, its own filler inside it
+  const fr = rowOf(100, 20); const fm = figma.createFrame(); fr.appendChild(fm); fm.layoutMode = 'HORIZONTAL'; const fin = rect(fm, 10, 10); rect(fm, 10, 10); fm.layoutSizingHorizontal = 'FILL'; fin.layoutSizingHorizontal = 'FILL';
+  // an instance takes its main's size
+  const main = figma.createComponent(); main.resize(50, 20); const ir = rowOf(100, 20); const inst = main.createInstance(); ir.appendChild(inst); const inf = rect(ir, 10, 10); inf.layoutSizingHorizontal = 'FILL';
+  // across a parent that hugs there: stretched to the largest of its other layers (align-self: stretch)
+  const col = figma.createFrame(); col.layoutMode = 'VERTICAL'; const item = rect(col, 40, 10); const div = rect(col, 10, 1); col.layoutSizingHorizontal = 'HUG'; div.layoutSizingHorizontal = 'FILL';
+  // a size the stand-in once could not know, written by the drawing since, is the drawing's: known
+  const rw = figma.createFrame(); rw.layoutMode = 'VERTICAL'; rw.appendChild(figma.createRectangle()); rw.layoutSizingHorizontal = 'HUG'; rw.layoutSizingHorizontal = 'FIXED'; rw.resize(120, 20); const rwf = rect(rw, 10, 5); rwf.layoutSizingHorizontal = 'FILL';
+  const said = shapeOf(bf).frozen, unsaid = shapeOf(hf).frozen;
+  const got = { rewritten: rwf.width, bound: bf.width, turnedSibling: tf.width, turnedFiller: tff.width, hug: hf.width, fill: [fm.width, fin.width], instance: inf.width, stretch: [item.width, div.width, col.width] };
+  ok('a fill is acted out only where every input to its share is known: a bound padding with no number, a turned sibling or a turned filler leaves it frozen, its shape saying so (frozen); a size reached through a hug, a fill or an instance\'s main is known; across a hugging column a filling divider stretches to its 40 px item; a size written over one the stand-in could not know is known',
+    JSON.stringify(said) === '["width"]' && unsaid === undefined && JSON.stringify(got) === JSON.stringify({ rewritten: 120, bound: 10, turnedSibling: 10, turnedFiller: 10, hug: 70, fill: [100, 90], instance: 50, stretch: [40, 40, 40] }), JSON.stringify(got));
+}
 
 // a radius the drawing asks for before it writes reaches the shape; each child's place among its siblings is kept
 {
@@ -260,8 +289,21 @@ try {
   const unread = shapeExcuses(g, baseOf(g, ['main']), () => { throw new Error('does not parse'); });
   ok('…and where a library\'s held-out set cannot be read, its trailer is refused, never taken as excusing', !unread.excused.size && /held-out set unreadable: does not parse/.test(unread.refused.join('\n')), unread.refused);
   git('commit', '-q', '--allow-empty', '-m', `five\n\nFigma-shape: ${aliasOf('p')}/box, p-00000000/rule: a box takes its stroke from its set now`);
+  {
+    const keyFile = process.env.TOOLKIT_ALIAS_KEY_FILE, alias = aliasOf('p'), mode = fs.statSync(keyFile).mode & 0o777;
+    const sha1 = createHash('sha1').update('p').digest('hex').slice(0, 8), hmac = createHmac('sha256', fs.readFileSync(keyFile, 'utf8').trim()).update('p').digest('hex').slice(0, 8);
+    const other = path.join(root, 'keys2', 'alias-key'); fs.mkdirSync(path.dirname(other)); fs.writeFileSync(other, 'b'.repeat(64));
+    const blocked = path.join(root, 'nokeys'); fs.writeFileSync(blocked, 'a file where the key\'s folder would be');
+    const locked = path.join(root, 'locked'); fs.mkdirSync(locked, { mode: 0o500 });
+    const bad = path.join(root, 'keys3', 'alias-key'); fs.mkdirSync(path.dirname(bad)); fs.writeFileSync(bad, 'short');
+    const refusal = (f) => { try { aliasKey(f); return ''; } catch (e) { return e.message; } };
+    ok('the alias is the label\'s HMAC-SHA256 under a key made once, mode 600: never the label\'s plain sha1, another key another alias, a key that cannot be read, none to be made or a malformed one refused, never a plain hash',
+      alias === `p-${hmac}` && alias !== `p-${sha1}` && mode === 0o600 && aliasKey(keyFile) === aliasKey(keyFile)
+      && createHmac('sha256', aliasKey(other)).update('p').digest('hex').slice(0, 8) !== hmac
+      && /could not be read/.test(refusal(path.join(blocked, 'alias-key'))) && /none could be made there/.test(refusal(path.join(locked, 'alias-key'))) && /not 64 hex/.test(refusal(bad)), JSON.stringify({ alias, sha1, mode }));
+  }
   const aliased = shapeExcuses(g, baseOf(g, ['main']), (lib) => (lib === 'p' ? ['chip'] : []), (lib) => (lib === aliasOf('p') ? 'p' : lib));
-  ok('a library named by its alias (p- and 8 hex of its label\'s sha1) is its label\'s: its component excused under the label, a wrong alias excusing nothing of it', /^p-[0-9a-f]{8}$/.test(aliasOf('p')) && aliased.excused.get('p/box') === 'a box takes its stroke from its set now' && aliased.excused.has('p-00000000/rule') && !aliased.excused.has('p/rule'), [...aliased.excused]);
+  ok('a library named by its alias (p- and 8 hex of its label\'s keyed HMAC) is its label\'s: its component excused under the label, a wrong alias excusing nothing of it', /^p-[0-9a-f]{8}$/.test(aliasOf('p')) && aliased.excused.get('p/box') === 'a box takes its stroke from its set now' && aliased.excused.has('p-00000000/rule') && !aliased.excused.has('p/rule'), [...aliased.excused]);
   ok('…and its held-out set is its label\'s', /p\/chip: held-out/.test(aliased.refused.join('\n')), aliased.refused);
   fs.rmSync(g, { recursive: true, force: true });
 }

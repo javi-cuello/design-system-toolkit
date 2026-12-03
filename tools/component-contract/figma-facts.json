@@ -269,6 +269,14 @@
       "source": "probe through the bridge, 2026-12-02, no script kept: a child bound to a 1440 variable, then set to FILL in a 400 parent, is 400 with no binding; bound after FILL it turns FIXED at 1440; the same for width in a horizontal parent and height in a vertical one. A library's container stored as FILL with a width bound to a 1440 variable is walked 402 wide at its small breakpoint.",
       "on": "2026-12-02",
       "settles": "how a file comes to store a binding beside FILL (an older Figma, or the editor's own path): bind and fill in the editor, then walk it"
+    },
+    {
+      "id": "fill-across-hug-stretches",
+      "fact": "A layer that fills on the counter axis of an auto layout that hugs on that axis is stretched to it: the parent hugs its other layers there, and the filling layer takes that size (CSS's align-self: stretch).",
+      "status": "derived",
+      "source": "Figma Plugin API layoutSizingHorizontal (developers.figma.com/docs/plugins/api/properties/nodes-layoutsizinghorizontal/): FILL on the counter axis is align-self: stretch, as knowledge/code/figma-handoff.md (Sizing) reads it; the hug as the largest of the layers that do not fill there is CSS's flex line cross size, not observed in Figma",
+      "on": "2026-12-03",
+      "settles": "through the bridge: a vertical auto layout hugging its width, holding a 40 px wide layer and a layer set to fill its width, read back: both 40, the frame 40"
     }
   ]
 }

@@ -28,7 +28,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { importClosure } from '../shared/import-closure.mjs';
 import { readDrawSet, readHeldOut } from './panel.mjs';
 
@@ -159,8 +159,16 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
   // drawing's writes)
   const roomOf = (p) => (p.strokesIncludedInLayout && (p.strokes || []).some((x) => x.visible !== false) && (p.strokeAlign || 'INSIDE') === 'INSIDE'
     ? ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].map((k) => p[k] ?? p.strokeWeight ?? 0) : [0, 0, 0, 0]);
-  // (a size the stand-in knows: written by the drawing, or reached from sizes it wrote; an instance's, its main's)
-  const sizeKnown = (n, k) => !!n && (n.__written.has(k) || n[`__known_${k}`] === true || (n.type === 'INSTANCE' && !!n.mainComponent && n.mainComponent.__node && sizeKnown(n.mainComponent, k)));
+  // (a size the stand-in knows: written by the drawing, or reached from sizes it knew (a hug, a fill); an instance's,
+  // its main's. A size the stand-in sets itself says whether it knew it (`__known_<k>`), and a size the drawing writes
+  // clears that, so a size computed from defaults once and written over since is the drawing's again)
+  const sizeKnown = (n, k) => !!n && (n[`__known_${k}`] !== undefined ? n[`__known_${k}`] : n.__written.has(k) || (n.type === 'INSTANCE' && !!n.mainComponent && n.mainComponent.__node && sizeKnown(n.mainComponent, k)));
+  const settle = (n, k, v, known) => { n.__set(`__known_${k}`, known); if (Math.abs(n[k] - v) > 0.001) { n.__set(k, v); return true; } return false; };
+  // (a layer turned or flipped: its width and height are its own axes, not its parent's)
+  const turned = (c) => (c.rotation || 0) % 360 !== 0 || (Array.isArray(c.relativeTransform) && (Math.abs(c.relativeTransform[0][0] - 1) > 1e-6 || Math.abs(c.relativeTransform[0][1]) > 1e-6 || Math.abs(c.relativeTransform[1][0]) > 1e-6 || Math.abs(c.relativeTransform[1][1] - 1) > 1e-6));
+  // (a padding or gap the stand-in knows: not bound to a variable with no number written beside it, since a bound
+  // number's value is not acted out)
+  const numberKnown = (n, k) => !(n.boundVariables || {})[k] || n.__written.has(k);
   const rehug = (p) => {
     if (!p || !/^(HORIZONTAL|VERTICAL)$/.test(p.layoutMode || '') || p.layoutWrap === 'WRAP') return;
     const kids = (p.children || []).filter((c) => c.layoutPositioning !== 'ABSOLUTE' && c.visible !== false);
@@ -168,29 +176,44 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     const row = p.layoutMode === 'HORIZONTAL', along = (c) => (row ? c.width : c.height), across = (c) => (row ? c.height : c.width);
     const [st, sr, sb, sl] = roomOf(p), [pt, pr, pb, pl] = [p.paddingTop + st, p.paddingRight + sr, p.paddingBottom + sb, p.paddingLeft + sl];
     // (a layer that fills is sized by its parent on that axis, figma-fact:size-binding-inert-under-fill: along, the room
-    // its siblings and gaps leave, shared evenly among those that fill; across, the whole room inside. Only where the
-    // stand-in knows that room: the parent's size there, and its other layers' along, each written by the drawing or
-    // reached from sizes it wrote (known); a size it never wrote is its default, which no fill may be taken from. Not
-    // where the parent hugs on that axis, nor a minimum or maximum: neither is acted out; nor a turned layer, whose width
-    // and height are its own axes, not its parent's; nor is a bound number's value, so a bound padding takes no room here)
+    // its siblings and gaps leave, shared evenly among those that fill; across, the whole room inside, and where the
+    // parent hugs across, the largest of its other layers there, each filling layer stretched to it
+    // (figma-fact:fill-across-hug-stretches). Acted out only where every input to the share is known: the parent's size
+    // on that axis, its padding and gap there (a bound one with no number written is not), and each other layer's size
+    // there, none of them turned; else the filling layer keeps what it has, frozen, and says so (`__known_<k>` false).
+    // Not acted out, named: a minimum or maximum; SPACE_BETWEEN's gap (the written one is taken); a parent that hugs
+    // along its main axis around a layer that fills there (Figma's own conflict, left as written); the size binding
+    // that setting FILL drops (kept as written))
     const [L, X] = row ? ['width', 'height'] : ['height', 'width'];
     const alongSide = row ? 'layoutSizingHorizontal' : 'layoutSizingVertical', acrossSide = row ? 'layoutSizingVertical' : 'layoutSizingHorizontal';
-    const turned = (c) => (c.rotation || 0) % 180 !== 0 || (Array.isArray(c.relativeTransform) && Math.abs(c.relativeTransform[0][1]) > 1e-6);
-    const fills = kids.filter((c) => c[alongSide] === 'FILL' && !turned(c)), inner = (row ? p.width - pl - pr : p.height - pt - pb), innerAcross = row ? p.height - pt - pb : p.width - pl - pr;
-    if (fills.length && p[alongSide] !== 'HUG' && sizeKnown(p, L) && kids.every((c) => fills.includes(c) || sizeKnown(c, L))) {
-      const share = Math.max(0, (inner - kids.filter((c) => !fills.includes(c)).reduce((x, c) => x + along(c), 0) - (p.itemSpacing || 0) * (kids.length - 1)) / fills.length);
-      for (const c of fills) { c.__set(`__known_${L}`, true); if (Math.abs(along(c) - share) > 0.001) { c.__set(L, share); rehug(c); } }
+    const padsAlong = row ? ['paddingLeft', 'paddingRight'] : ['paddingTop', 'paddingBottom'], padsAcross = row ? ['paddingTop', 'paddingBottom'] : ['paddingLeft', 'paddingRight'];
+    const fills = kids.filter((c) => c[alongSide] === 'FILL'), others = kids.filter((c) => !fills.includes(c));
+    const inner = row ? p.width - pl - pr : p.height - pt - pb, innerAcross = row ? p.height - pt - pb : p.width - pl - pr;
+    if (fills.length && p[alongSide] !== 'HUG') {
+      const known = sizeKnown(p, L) && [...padsAlong, 'itemSpacing'].every((k) => numberKnown(p, k)) && !fills.some(turned) && others.every((c) => !turned(c) && sizeKnown(c, L));
+      if (known) {
+        const share = Math.max(0, (inner - others.reduce((x, c) => x + along(c), 0) - (p.itemSpacing || 0) * (kids.length - 1)) / fills.length);
+        for (const c of fills) if (settle(c, L, share, true)) rehug(c);
+      } else for (const c of fills) c.__set(`__known_${L}`, false);
     }
-    if (p[acrossSide] !== 'HUG' && sizeKnown(p, X)) for (const c of kids) if (c[acrossSide] === 'FILL' && !turned(c)) { c.__set(`__known_${X}`, true); if (Math.abs(across(c) - Math.max(0, innerAcross)) > 0.001) { c.__set(X, Math.max(0, innerAcross)); rehug(c); } }
+    const fillsAcross = kids.filter((c) => c[acrossSide] === 'FILL'), restAcross = kids.filter((c) => !fillsAcross.includes(c));
+    if (fillsAcross.length) {
+      const hugs = p[acrossSide] === 'HUG';
+      const known = !fillsAcross.some(turned) && (hugs ? restAcross.length > 0 && restAcross.every((c) => !turned(c) && sizeKnown(c, X)) : sizeKnown(p, X) && padsAcross.every((k) => numberKnown(p, k)));
+      if (known) {
+        const size = Math.max(0, hugs ? Math.max(...restAcross.map(across)) : innerAcross);
+        for (const c of fillsAcross) if (settle(c, X, size, true)) rehug(c);
+      } else for (const c of fillsAcross) c.__set(`__known_${X}`, false);
+    }
     const content = kids.reduce((x, c) => x + along(c), 0) + (p.itemSpacing || 0) * (kids.length - 1);
     const main = content + (row ? pl + pr : pt + pb);
     const cross = Math.max(...kids.map(across)) + (row ? pt + pb : pl + pr);
     let moved = false;
     for (const [side, k, v] of [['layoutSizingHorizontal', 'width', row ? main : cross], ['layoutSizingVertical', 'height', row ? cross : main]]) {
       if (p[side] !== 'HUG') continue;
-      // (a hug is known where every layer it holds is known on that axis)
-      if (kids.every((c) => sizeKnown(c, k))) p.__set(`__known_${k}`, true);
-      if (Math.abs(p[k] - v) > 0.001) { p.__set(k, v); moved = true; }
+      // (a hug is known where every layer it holds is known on that axis, and its padding there)
+      const pads = k === 'width' ? ['paddingLeft', 'paddingRight'] : ['paddingTop', 'paddingBottom'];
+      if (settle(p, k, v, kids.every((c) => !turned(c) && sizeKnown(c, k)) && pads.every((x) => numberKnown(p, x)) && ((row === (k === 'width')) ? numberKnown(p, 'itemSpacing') : true))) moved = true;
     }
     const free = (row ? p.width - pl - pr : p.height - pt - pb) - content, roomAcross = row ? p.height - pt - pb : p.width - pl - pr;
     const between = p.primaryAxisAlignItems === 'SPACE_BETWEEN' && kids.length > 1;
@@ -291,6 +314,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       if (k === 'name' && type === 'COMPONENT' && vals.parent && vals.parent.type === 'COMPONENT_SET') vals.variantProperties = Object.fromEntries(String(v).split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2));
       if (k === 'name' && vals.__slotOf && (vals.componentPropertyReferences || {}).slotContentId) { const nk = vals.__slotOf.__renameSlot(vals.componentPropertyReferences.slotContentId, v); if (nk) vals.componentPropertyReferences = { slotContentId: nk }; }
       if (!SKIP.has(k)) written.add(k);
+      if (k === 'width' || k === 'height') delete vals[`__known_${k}`];
       // (set to hug, it takes what its flow holds; a layer back in its parent's flow, its parent does)
       if (flows() && (v === 'HUG' || v === 'AUTO') && /^(layoutSizing(Horizontal|Vertical)|(primary|counter)AxisSizingMode)$/.test(k)) rehug(proxy);
       if (k === 'layoutPositioning' && v === 'AUTO') rehug(vals.parent);
@@ -442,7 +466,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
 /* A drawn node's shape: its type, its place among its parent's children, every property the drawing wrote (read as it
    ends) and every stubbed call it made; clip and strokes always, where the type has them: what a drawing leaves at the
    default is a value too. A component or set says its props, each with its default and options. */
-function shapeOf(n, varNames) {
+export function shapeOf(n, varNames = new Map()) {
   const o = { type: n.type };
   if (n.parent && n.parent.children) o.index = n.parent.children.indexOf(n);
   const always = ['clipsContent', 'strokes', ...((n.strokes || []).length ? ['strokeWeight'] : [])].filter((k) => k in n);
@@ -454,6 +478,9 @@ function shapeOf(n, varNames) {
   const bound = Object.entries(n.boundVariables || {}).filter(([, v]) => v);
   if (bound.length) o.bound = Object.fromEntries(bound.sort(([a], [b]) => (a < b ? -1 : 1)).map(([f, v]) => [f, plain(v, varNames)]));
   if (n.type === 'INSTANCE' && n.mainComponent) o.main = n.mainComponent.name;
+  // (a fill the stand-in could not act out, an input to its share unknown, is said: its size is the drawing's, not Figma's)
+  const frozen = [['width', 'layoutSizingHorizontal'], ['height', 'layoutSizingVertical']].filter(([k, side]) => n[side] === 'FILL' && n[`__known_${k}`] === false).map(([k]) => k);
+  if (frozen.length) o.frozen = frozen;
   if (n.type === 'COMPONENT_SET' || (n.type === 'COMPONENT' && !(n.parent && n.parent.type === 'COMPONENT_SET'))) {
     const defs = Object.entries(n.componentPropertyDefinitions || {});
     if (defs.length) o.defs = Object.fromEntries(defs.map(([k, d]) => [k.split('#')[0], plain({ type: d.type, defaultValue: d.defaultValue, ...(d.variantOptions && { variantOptions: d.variantOptions }) }, varNames)]).sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -603,8 +630,28 @@ const sha = (x) => createHash('sha1').update(x).digest('hex');
 const sameKey = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort());
 
 /* A library's name in a trailer, where its label must not be written: a private project's, since the repo is public
-   and its commits name no project. `p-` and the first 8 hex of the label's sha1, stable and opaque; the gate prints it. */
-export const aliasOf = (label) => `p-${sha(label).slice(0, 8)}`;
+   and its commits name no project. `p-` and the first 8 hex of the label's HMAC-SHA256 under this machine's secret key
+   (aliasKeyFile: created once, mode 600, never printed or committed), so the alias is stable here and cannot be
+   confirmed by hashing a guessed label, as a plain sha1 could; the gate prints it. With no key and none to be made,
+   it refuses: never a plain hash. TOOLKIT_ALIAS_KEY_FILE points the tests at a key of their own. */
+export const aliasKeyFile = () => process.env.TOOLKIT_ALIAS_KEY_FILE || path.join(os.homedir(), '.toolkit', 'alias-key');
+const aliasKeys = new Map();
+export function aliasKey(file = aliasKeyFile()) {
+  if (aliasKeys.has(file)) return aliasKeys.get(file);
+  let key = null;
+  try { key = fs.readFileSync(file, 'utf8').trim(); } catch (e) { if (e.code !== 'ENOENT') throw new Error(`the alias key ${file} could not be read (${e.code}): a library's alias needs it, and is never a plain hash`); }
+  if (!key) {
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(file, randomBytes(32).toString('hex') + '\n', { mode: 0o600, flag: 'wx' });
+    } catch (e) { if (e.code !== 'EEXIST') throw new Error(`no alias key at ${file}, and none could be made there (${e.code}): a library's alias needs it, and is never a plain hash`); }
+    key = fs.readFileSync(file, 'utf8').trim();
+  }
+  if (!/^[0-9a-f]{64}$/.test(key)) throw new Error(`the alias key ${file} is not 64 hex characters: remove it to have a new one made (the aliases in older trailers then change)`);
+  aliasKeys.set(file, key);
+  return key;
+}
+export const aliasOf = (label) => `p-${createHmac('sha256', aliasKey()).update(label).digest('hex').slice(0, 8)}`;
 /* What a change says it moves on purpose: each `Figma-shape: <library>/<component>[, …]: <why>` trailer of a commit
    since the base, read as git reads trailers, the library named by its label or its alias (`labelOf` gives the label
    an alias stands for, or the name as it is). { excused: Map("label/component" → why), refused: [line] }: a trailer
