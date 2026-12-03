@@ -1775,6 +1775,14 @@ test('a project is found at <root>/<label>/figma-design-system, its label the re
   try {
     assert.equal(contract.homeOf('acme-web'), home);
     assert.ok(!contract.homes().some((h) => h.name === 'not-a-project'), 'a repo without the folder is not a project');
+    const second = path.join(rootDir, 'acme-web-feature');
+    fs.mkdirSync(path.join(second, contract.HOME), { recursive: true });
+    fs.writeFileSync(path.join(second, contract.HOME, 'design-system-context.md'), '# x\n\n```json project\n{ "name": "Acme" }\n```\n');
+    fs.writeFileSync(path.join(second, '.git'), `gitdir: ${path.join(rootDir, 'acme-web', '.git', 'worktrees', 'acme-web-feature')}\n`);
+    assert.ok(!contract.homes().some((h) => h.name === 'acme-web-feature'), 'a linked git worktree is a second checkout, never a second project claiming the same files');
+    fs.writeFileSync(path.join(second, '.git'), 'gitdir: ../.git/modules/x\n');
+    assert.ok(contract.homes().some((h) => h.name === 'acme-web-feature'), 'a .git file of another kind (a submodule) is not taken for a worktree');
+    fs.rmSync(second, { recursive: true });
     assert.equal(contract.homes().find((h) => h.name === 'acme-web').home, home);
     assert.equal(contract.labelOf(home), 'acme-web');
     const w = contract.layout(null, 'acme-web');

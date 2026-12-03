@@ -84,11 +84,19 @@ const notFound = (label) => `no project ${label}: no ${label}/${HOME}/ with a co
  * per system instead, `figma-design-system/<system>/`, labelled `<label>-<system>`;
  * `system` names it and `repo` is the folder they share.
  */
+/** Whether a folder is a linked git worktree: a `.git` file pointing into a repo's `.git/worktrees/`. */
+function linkedWorktree(dir) {
+  try { return /^gitdir: .*[\\/]\.git[\\/]worktrees[\\/]/m.test(fs.readFileSync(path.join(dir, '.git'), 'utf8')); } catch { return false; }
+}
 function homes(at = root()) {
   let entries = [];
   try { entries = fs.readdirSync(at, { withFileTypes: true }); } catch { return []; }
   const out = [];
   for (const e of entries.filter((x) => x.isDirectory())) {
+    // a linked git worktree (its .git a file naming another repo's worktrees/ folder) is a second checkout of a project
+    // listed under its main folder, never a project of its own: two labels claiming one Figma file refused every snapshot
+    // of it (2026-12-03). It stands in for its project only through TOOLKIT_WORKTREE.
+    if (linkedWorktree(path.join(at, e.name))) continue;
     const home = path.join(at, e.name, HOME);
     if (fs.existsSync(path.join(home, CONTEXT))) { out.push({ name: e.name, home }); continue; }
     let systems = [];
