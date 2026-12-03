@@ -25,6 +25,8 @@ const runs = (shot, y) => {
 };
 // every edge where the other drew it, within a pixel (a centred width not whole snaps to whole px)
 const same = (a, b) => a.length > 0 && a.length === b.length && a.every((r, i) => Math.abs(r[0] - b[i][0]) <= 1 && Math.abs(r[1] - b[i][1]) <= 1);
+// the forced-colours palette follows the system's light or dark mode (Chrome, probed 2026-12-03: a dark Mac
+// paints the canvas black and every row reads as a stroke), so the scheme is pinned beside it (code-standard rule 35)
 const browser = await launch({});
 try {
   const tab = await attach(await pageTarget(browser.endpoint));
@@ -37,12 +39,12 @@ try {
     await navigate(tab, `data:text/html,${encodeURIComponent(page)}`);
     // the box's middle row: where its left and right edges are drawn
     const row = {};
-    for (const fc of ['none', 'active']) { await media(tab, { 'forced-colors': fc }); row[fc] = runs(await screenshot(tab), 60); }
+    for (const fc of ['none', 'active']) { await media(tab, { 'forced-colors': fc, 'prefers-color-scheme': 'light' }); row[fc] = runs(await screenshot(tab), 60); }
     ok(`${align}: forced colours draw the stroke`, row.active.length > 0, JSON.stringify(row));
     // (the control: the same sheet without its transparent outline draws nothing there, so the emulation drops shadows
     // and the test above is not passing on a forced-colours mode that never came on)
     await navigate(tab, `data:text/html,${encodeURIComponent(page.replace(/outline: [^;]+ solid transparent;/g, '').replace(/outline-offset: [^;]+;/g, ''))}`);
-    await media(tab, { 'forced-colors': 'active' });
+    await media(tab, { 'forced-colors': 'active', 'prefers-color-scheme': 'light' });
     ok(`${align}: without the transparent outline, forced colours draw no stroke`, runs(await screenshot(tab), 60).length === 0);
     // the outline lands where the shadow did, each edge
     ok(`${align}: both edges where the shadow drew them, within a pixel`, row.none.length === 2 && same(row.none, row.active), JSON.stringify({ shadow: row.none, outline: row.active }));
@@ -58,7 +60,7 @@ try {
     await navigate(tab, `data:text/html,${encodeURIComponent(page)}`);
     await forceState(tab, [{ selector: '.ds-box', pseudo: 'focus-visible' }]);
     const row = {};
-    for (const fc of ['none', 'active']) { await media(tab, { 'forced-colors': fc }); row[fc] = runs(await screenshot(tab), 60); }
+    for (const fc of ['none', 'active']) { await media(tab, { 'forced-colors': fc, 'prefers-color-scheme': 'light' }); row[fc] = runs(await screenshot(tab), 60); }
     // four edges across the row: the ring's left, the stroke's left, the stroke's right, the ring's right
     ok('focused: the ring and the stroke both drawn, forced colours off', row.none.length === 4, JSON.stringify(row));
     ok('focused, forced colours on: the stroke still draws beside the ring, each edge where it was, within a pixel', same(row.none, row.active), JSON.stringify(row));
