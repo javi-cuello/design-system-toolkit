@@ -14,6 +14,8 @@
    it. An auto ring on an element `n` that cannot take focus (none in its tab order, disabled, inert) is none: a forced
    :focus-visible there meets the UA's rule, which real focus never would (a wrapper; a disabled button at a design's
    focus-and-disabled render; one display: contents paints nothing).
+   A clear outline (transparent, alpha 0) is none: to-code writes one beside a box-shadow ring so forced colours paint
+   the stroke, and in any other mode it paints nothing.
    Runs in the page: passed as source, it uses nothing from here. One rule for both readers of a rendered page,
    component-contract/from-code.mjs and parity/probe.mjs. Tested by test-from-code.mjs and parity/test-probe.mjs. */
 export function outlineDrawn(s, n) {
@@ -24,6 +26,8 @@ export function outlineDrawn(s, n) {
     const bordered = ['Top', 'Right', 'Bottom', 'Left'].some((k) => s[`border${k}Style`] !== 'none' && px(s[`border${k}Width`]) > 0), auto = bordered ? 2 : 1;
     return { width: 2, offset: px(s.outlineOffset) - auto, auto };
   }
+  // (a clear outline draws nothing: to-code's beside a ring drawn as a box-shadow, there for forced colours alone)
+  if (/^(transparent|rgba\([^)]*,\s*0\)|rgb\([^)]*\/\s*0\))$/.test(String(s.outlineColor).trim())) return null;
   const width = px(s.outlineWidth);
   return width > 0 ? { width, offset: px(s.outlineOffset), ...(s.outlineStyle === 'dashed' && { dashed: true }) } : null;
 }

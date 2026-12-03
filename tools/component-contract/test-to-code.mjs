@@ -157,6 +157,18 @@ ok('an inside stroke out of layout is an inset ring; in layout, a border per sid
   && decl({ border: { color: 'C/line', width: 2, align: 'outside' } }).outline === '2px solid var(--c-line)');
 ok('a side\'s weight with no one width stated is the weight its side records, never 1', decl({ border: { color: 'C/line', sides: { top: 0, end: 0, bottom: 3, start: 0 } } })['box-shadow'] === 'inset 0 -3px 0 0 var(--c-line)');
 ok('one inside edge is one inset shadow shifted from that edge, beside the effect style', decl({ border: { color: 'C/line', width: [0, 0, 1, 0], sides: { bottom: 1 } }, shadow: 'Elevation/Raised' })['box-shadow'] === 'inset 0 -1px 0 0 var(--c-line), var(--elevation-raised)');
+// a ring drawn as a box-shadow vanishes in forced colours, which keep borders and outlines: a transparent outline of its
+// width beside it, where the shadow lands, which forced colours paint (figma-handoff, States the design lacks; 2026-12-03)
+{ const inset = decl({ border: { color: 'C/line', width: 'Stroke/1' } });
+  const halves = decl({ kind: 'graphic', width: 20, height: 20, border: { color: 'C/arc', width: 1.4933, align: 'center' } }, {});
+  const outer = decl({ border: { color: 'C/line', width: 2, align: 'outside' }, shadow: 'Elevation/Raised' });
+  ok('a ring drawn as a box-shadow has a transparent outline of its width where it lands, for forced colours',
+    inset.outline === 'var(--stroke-1) solid transparent' && inset['outline-offset'] === 'calc(-1 * var(--stroke-1))'
+    && halves.outline === '1.4933px solid transparent' && halves['outline-offset'] === 'calc(1.4933px / -2)'
+    && outer.outline === '2px solid transparent' && outer['outline-offset'] === '0', JSON.stringify([inset, halves, outer]));
+  const edge = decl({ border: { color: 'C/line', width: [0, 0, 1, 0], sides: { bottom: 1 } } });
+  ok('…never beside a ring on some sides (an outline draws all four) or an effect style alone',
+    !('outline' in edge) && !('outline' in decl({ shadow: 'Elevation/Raised' })) && decl({ border: { color: 'C/line', width: 2, align: 'outside' } }).outline === '2px solid var(--c-line)'); }
 const centred = decl({ position: 'absolute', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'center', vertical: 'center' } });
 ok('a part centred out of the flow is pinned at the middle and moved back by half its size', centred['inset-inline-start'] === '50%' && centred.translate === '-50% -50%');
 ok('smoothing is corner-shape on any corner (a square or mixed one keeps the value), none at 0', decl({ radius: 8, smoothing: 0.6 })['corner-shape'] === smoothingToCss(0.6) && decl({ smoothing: 0.6 })['corner-shape'] === smoothingToCss(0.6) && decl({ radius: [0, 8, 8, 0], smoothing: 0.6 })['corner-shape'] === smoothingToCss(0.6) && !('corner-shape' in decl({ radius: 8, smoothing: 0 })));
@@ -1571,7 +1583,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
 { const f = decl({ kind: 'graphic', width: 20, height: 20, border: { color: 'C/arc', width: 1.4933, align: 'center' } }, {});
   const whole = decl({ kind: 'graphic', width: 20, height: 20, border: { color: 'C/arc', width: 2, align: 'center' } }, {});
   ok('a centred stroke of a width not whole is an inset and an outer ring of half its width; a whole one an outline',
-    f['box-shadow'] === 'inset 0 0 0 calc(1.4933px / 2) var(--c-arc), 0 0 0 calc(1.4933px / 2) var(--c-arc)' && !('outline' in f)
+    f['box-shadow'] === 'inset 0 0 0 calc(1.4933px / 2) var(--c-arc), 0 0 0 calc(1.4933px / 2) var(--c-arc)' && f.outline === '1.4933px solid transparent'
     && whole.outline === '2px solid var(--c-arc)' && !('box-shadow' in whole), JSON.stringify(f)); }
 // an override inside a placed component one layer sets and a later one drops, where the component draws none there:
 // the later combination says it back (unset), or the earlier rule's override stands (a dropdown's list item kept its

@@ -294,7 +294,8 @@ export function readPage(tag, colours) {
       padding: { top: px(s.paddingTop), end: px(s.paddingRight), bottom: px(s.paddingBottom), start: px(s.paddingLeft) },
       radius: ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius'].map((k) => px(s[k])),
       background: bg, border, borderColour,
-      shadows: shadows(s.boxShadow), outline: s.outlineStyle !== 'none' ? { width: px(s.outlineWidth), offset: px(s.outlineOffset), colour: rgba(s.outlineColor), auto: s.outlineStyle === 'auto' } : null,
+      // (a clear outline draws nothing: to-code's beside a ring drawn as a box-shadow, there for forced colours alone)
+      shadows: shadows(s.boxShadow), outline: s.outlineStyle !== 'none' && (s.outlineStyle === 'auto' || (rgba(s.outlineColor) || [0, 0, 0, 0])[3] > 0) ? { width: px(s.outlineWidth), offset: px(s.outlineOffset), colour: rgba(s.outlineColor), auto: s.outlineStyle === 'auto' } : null,
       icon: el.hasAttribute('data-icon'), fontLoaded: fontHere(s.fontFamily),
       color: rgba(s.color), fontSize: px(s.fontSize), lineHeight: s.lineHeight === 'normal' ? null : px(s.lineHeight), fontWeight: +s.fontWeight,
       fontFamily: s.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, ''), letterSpacing: s.letterSpacing === 'normal' ? 0 : px(s.letterSpacing), opacity: +s.opacity,

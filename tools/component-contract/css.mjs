@@ -211,12 +211,16 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
       SIDES.forEach((s, i) => { if (on[i]) put(`border-${{ top: 'top', end: 'right', bottom: 'bottom', start: 'left' }[s]}`, `${w(i)} ${dash ? 'dashed' : 'solid'} ${c}`, raw(b.color) ? NOTE : undefined); });
     } else if (on.every(Boolean) && widths.every((x) => x === widths[0])) {
       // all round, one width: one ring, inward, outward or across the edge
-      if (align === 'inside') rings.push(`inset 0 0 0 ${w(0)} ${c}`);
+      // (a ring drawn as a box-shadow has a transparent outline of its width beside it, where the shadow lands: forced
+      // colours drop shadows and paint outlines, so the edge the design relies on stays; read back as no ring, a clear
+      // outline drawing nothing (knowledge/code/figma-handoff.md, States the design lacks))
+      const forced = (offset) => { put('outline', `${w(0)} solid transparent`); put('outline-offset', offset); };
+      if (align === 'inside') { rings.push(`inset 0 0 0 ${w(0)} ${c}`); forced(`calc(-1 * ${w(0)})`); }
       // centred at a width not whole: an inset ring and an outer one, half each, as an outline's width Chrome snaps to
       // whole px (1.49 drawn 1) while a shadow's spread it paints as written (from-code centreRing reads the pair back)
-      else if (align === 'center' && fractional(widths[0])) rings.push(`inset 0 0 0 calc(${w(0)} / 2) ${c}`, `0 0 0 calc(${w(0)} / 2) ${c}`);
+      else if (align === 'center' && fractional(widths[0])) { rings.push(`inset 0 0 0 calc(${w(0)} / 2) ${c}`, `0 0 0 calc(${w(0)} / 2) ${c}`); forced(`calc(${w(0)} / -2)`); }
       // beside an effect style, an outside ring is one of box-shadow's layers, first, as parity reads it
-      else if (align === 'outside' && ((typeof e.shadow === 'string' && e.shadow !== 'literal') || (e.shadow && Array.isArray(e.shadow.layers)))) rings.push(`0 0 0 ${w(0)} ${c}`);
+      else if (align === 'outside' && ((typeof e.shadow === 'string' && e.shadow !== 'literal') || (e.shadow && Array.isArray(e.shadow.layers)))) { rings.push(`0 0 0 ${w(0)} ${c}`); forced('0'); }
       else { put('outline', `${w(0)} solid ${c}`, raw(b.color) ? NOTE : undefined); put('outline-offset', align === 'center' ? `calc(${w(0)} / -2)` : '0'); }
     } else {
       // some sides: one offset shadow per side, inset for an inside stroke, outside the box otherwise

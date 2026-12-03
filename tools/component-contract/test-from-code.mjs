@@ -2710,6 +2710,14 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     const hid = selfRead(centredGroupSpec(), ':root { --x: 0; }\nds-panel [data-part="lead"], ds-panel [data-part="trail"] { display: none !important; }\n');
     ok('…and a group whose code hides every part it holds reads no size while empty: a row on its minimum, and a note',
       hid.r.status === 0 && !!hid.rows && hid.rows.some((x) => x.at === 'group.minWidth') && hid.notes.some((x) => /^group: every element it holds drawn as none/.test(x)), JSON.stringify([hid.r.status, hid.rows, hid.notes, hid.r.stderr.slice(-400)]));
+    // a stroke drawn as an inset box-shadow, a transparent outline of its width beside it for forced colours (to-code,
+    // css.mjs; 2026-12-03): read back as the stroke alone, never as a second, outline stroke or a ring
+    const stroked = centredGroupSpec();
+    const lead = (n) => { if (n.name === 'Lead') Object.assign(n, { strokes: ['#0000ff'], strokeAlign: 'INSIDE', strokeSides: [2, 2, 2, 2] }); (n.children || []).forEach(lead); };
+    stroked.variants.forEach(lead);
+    const st = selfRead(stroked);
+    ok('…and a stroke drawn as an inset ring beside its transparent outline reads back as that stroke alone: no row',
+      st.r.status === 0 && !!st.rows && !st.rows.length && /0, 0, 255/.test((st.got.anatomy['group/lead'].border || {}).color) && !st.got.anatomy['group/lead'].border.align, JSON.stringify([st.r.status, st.rows, st.got && st.got.anatomy['group/lead'], st.r.stderr.slice(-400)]));
   }
 }
 // review of 2026-11-30: a placed instance its code draws as a contents host with two children, read by the whole walk
