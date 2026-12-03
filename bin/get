@@ -25,7 +25,8 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const git = (...a) => execFileSync('git', ['-C', ROOT, ...a], { encoding: 'utf8' });
+// (no output cap: a file it reads can pass execFileSync's 1 MB default, as research/index.html does)
+const git = (...a) => execFileSync('git', ['-C', ROOT, ...a], { encoding: 'utf8', maxBuffer: Infinity });
 const CODE = /\.(mjs|cjs|js|sh|html)$/;
 
 const TEST = /(^|\/)test-[^/]*$|\/tests?\//;
