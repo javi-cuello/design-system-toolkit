@@ -230,10 +230,13 @@ try {
   const col = figma.createFrame(); col.layoutMode = 'VERTICAL'; const item = rect(col, 40, 10); const div = rect(col, 10, 1); col.layoutSizingHorizontal = 'HUG'; div.layoutSizingHorizontal = 'FILL';
   // a size the stand-in once could not know, written by the drawing since, is the drawing's: known
   const rw = figma.createFrame(); rw.layoutMode = 'VERTICAL'; rw.appendChild(figma.createRectangle()); rw.layoutSizingHorizontal = 'HUG'; rw.layoutSizingHorizontal = 'FIXED'; rw.resize(120, 20); const rwf = rect(rw, 10, 5); rwf.layoutSizingHorizontal = 'FILL';
+  // an empty hugging frame handed its default back by a resize, and a text that grows with its characters: neither known
+  const er = rowOf(100, 20); const ee = figma.createFrame(); er.appendChild(ee); ee.layoutMode = 'HORIZONTAL'; ee.layoutSizingHorizontal = 'HUG'; ee.resize(ee.width, 18); const ef = rect(er, 10, 10); ef.layoutSizingHorizontal = 'FILL';
+  const xr = rowOf(100, 20); const tx = figma.createText(); xr.appendChild(tx); tx.resize(30, 10); tx.textAutoResize = 'WIDTH_AND_HEIGHT'; const xf = rect(xr, 10, 10); xf.layoutSizingHorizontal = 'FILL';
   const said = shapeOf(bf).frozen, unsaid = shapeOf(hf).frozen;
-  const got = { rewritten: rwf.width, bound: bf.width, turnedSibling: tf.width, turnedFiller: tff.width, hug: hf.width, fill: [fm.width, fin.width], instance: inf.width, stretch: [item.width, div.width, col.width] };
-  ok('a fill is acted out only where every input to its share is known: a bound padding with no number, a turned sibling or a turned filler leaves it frozen, its shape saying so (frozen); a size reached through a hug, a fill or an instance\'s main is known; across a hugging column a filling divider stretches to its 40 px item; a size written over one the stand-in could not know is known',
-    JSON.stringify(said) === '["width"]' && unsaid === undefined && JSON.stringify(got) === JSON.stringify({ rewritten: 120, bound: 10, turnedSibling: 10, turnedFiller: 10, hug: 70, fill: [100, 90], instance: 50, stretch: [40, 40, 40] }), JSON.stringify(got));
+  const got = { emptyHug: ef.width, growingText: xf.width, rewritten: rwf.width, bound: bf.width, turnedSibling: tf.width, turnedFiller: tff.width, hug: hf.width, fill: [fm.width, fin.width], instance: inf.width, stretch: [item.width, div.width, col.width] };
+  ok('a fill is acted out only where every input to its share is known: a bound padding with no number, a turned sibling, a turned filler, an empty hug\'s default or a growing text leaves it frozen, its shape saying so (frozen); a size reached through a hug, a fill or an instance\'s main is known; across a hugging column a filling divider stretches to its 40 px item; a size written over one the stand-in could not know is known',
+    JSON.stringify(said) === '["width"]' && unsaid === undefined && JSON.stringify(got) === JSON.stringify({ emptyHug: 10, growingText: 10, rewritten: 120, bound: 10, turnedSibling: 10, turnedFiller: 10, hug: 70, fill: [100, 90], instance: 50, stretch: [40, 40, 40] }), JSON.stringify(got));
 }
 
 // a radius the drawing asks for before it writes reaches the shape; each child's place among its siblings is kept

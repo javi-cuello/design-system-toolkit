@@ -161,8 +161,10 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     ? ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].map((k) => p[k] ?? p.strokeWeight ?? 0) : [0, 0, 0, 0]);
   // (a size the stand-in knows: written by the drawing, or reached from sizes it knew (a hug, a fill); an instance's,
   // its main's. A size the stand-in sets itself says whether it knew it (`__known_<k>`), and a size the drawing writes
-  // clears that, so a size computed from defaults once and written over since is the drawing's again)
-  const sizeKnown = (n, k) => !!n && (n[`__known_${k}`] !== undefined ? n[`__known_${k}`] : n.__written.has(k) || (n.type === 'INSTANCE' && !!n.mainComponent && n.mainComponent.__node && sizeKnown(n.mainComponent, k)));
+  // clears that, so a size computed from defaults once and written over since is the drawing's again.
+  // A text that grows with its characters on that axis is never known: text is not measured)
+  const grows = (n, k) => n.type === 'TEXT' && (n.textAutoResize === 'WIDTH_AND_HEIGHT' || (k === 'height' && n.textAutoResize === 'HEIGHT'));
+  const sizeKnown = (n, k) => !!n && !grows(n, k) && (n[`__known_${k}`] !== undefined ? n[`__known_${k}`] : n.__written.has(k) || (n.type === 'INSTANCE' && !!n.mainComponent && n.mainComponent.__node && sizeKnown(n.mainComponent, k)));
   const settle = (n, k, v, known) => { n.__set(`__known_${k}`, known); if (Math.abs(n[k] - v) > 0.001) { n.__set(k, v); return true; } return false; };
   // (a layer turned or flipped: its width and height are its own axes, not its parent's)
   const turned = (c) => (c.rotation || 0) % 360 !== 0 || (Array.isArray(c.relativeTransform) && (Math.abs(c.relativeTransform[0][0] - 1) > 1e-6 || Math.abs(c.relativeTransform[0][1]) > 1e-6 || Math.abs(c.relativeTransform[1][0]) > 1e-6 || Math.abs(c.relativeTransform[1][1] - 1) > 1e-6));
@@ -329,7 +331,12 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     // text's again after it, as the plugin docs' own example does))
     const sized = (w, h) => {
       const dw = Math.abs(w - vals.width) > 0.001, dh = Math.abs(h - vals.height) > 0.001;
+      // (a resize that keeps a hugging side as it was says nothing new of it: the size it hands back is the hug's, or a
+      // default where the hug holds nothing, never one the drawing chose)
+      const kw = sizeKnown(proxy, 'width'), kh = sizeKnown(proxy, 'height'), hw = vals.layoutSizingHorizontal === 'HUG', hh = vals.layoutSizingVertical === 'HUG';
       write('width', w); write('height', h);
+      if (!dw && hw) vals.__known_width = kw;
+      if (!dh && hh) vals.__known_height = kh;
       const fix = (k, v) => { if (sets.props.has(k) && vals[k] !== v) { vals[k] = v; written.add(k); } };
       if (type === 'TEXT' && (dw || dh)) fix('textAutoResize', 'NONE');
       for (const [moved, side] of [[dw, 'layoutSizingHorizontal'], [dh, 'layoutSizingVertical']]) {
