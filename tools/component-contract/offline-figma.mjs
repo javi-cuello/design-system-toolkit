@@ -211,9 +211,8 @@ const roomWhy = (p, k, along) => (padsOn(k).some((x) => bound(p, x)) ? 'bound-pa
    says what a fill pass already sized (none, outside one); `known` keeps a known size (actFills keeps it on the layer).
    The one rule for what is known: actFills reads it, and a FIXED or NONE landing on a hug asks it (said). */
 function measurer(result = () => undefined, known = (n, k, value) => ({ value, why: null })) {
-  // a layer's size on an axis, measured from the final tree, never from a size rehug left: { value, why } (why null
-  // where it is known). A hug from its in-flow layers (hugSize), checked at every level; an instance never resized from
-  // its main as it is now; a fixed size from what the drawing wrote; a layer this pass sized from that
+  // (a hug from its in-flow layers, checked at every level; an instance never resized from its main as it is now; a
+  // fixed size from what the drawing wrote; a layer this pass sized from that)
   const measure = (n, k, depth = 0) => {
     const no = (why) => ({ value: n[k], why });
     if (depth > 64) return no('depth');
@@ -414,8 +413,9 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
         if (was === 'FILL' || (was === 'HUG' && type === 'INSTANCE')) said.delete(x);
         if (was !== 'HUG' || type === 'INSTANCE') continue;
         const m = measurer()(proxy, x);
-        if (!m.why) vals[x] = m.value;
         said.set(x, m.why);
+        // (a size measure corrects, a filler drawn wider than the rest: its parent and instances take it, its flow placed)
+        if (!m.why && Math.abs(vals[x] - m.value) > 0.001) { vals[x] = m.value; place(proxy); if (vals.parent && vals.layoutPositioning !== 'ABSOLUTE') rehug(vals.parent); if (type === 'COMPONENT') follow(proxy); }
       }
     };
     const write = (k, v, drawn = false) => {
@@ -459,8 +459,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       const dw = Math.abs(w - vals.width) > 0.001, dh = Math.abs(h - vals.height) > 0.001;
       write('width', w); write('height', h);
       // (an axis the resize changed is said; one it left as it was is said where it is fixed, save an instance's, which
-      // follows its main's, and a text's, whose size there is the stand-in's guess)
-      for (const [moved, x] of [[dw, 'width'], [dh, 'height']]) if (moved || (type !== 'INSTANCE' && type !== 'TEXT' && !/^(HUG|FILL)$/.test(vals[sideOf(x)]))) said.set(x, null);
+      // follows its main's, a text's, whose size there is the stand-in's guess, and one already frozen with a why)
+      for (const [moved, x] of [[dw, 'width'], [dh, 'height']]) if (moved || (type !== 'INSTANCE' && type !== 'TEXT' && !/^(HUG|FILL)$/.test(vals[sideOf(x)]) && !said.get(x))) said.set(x, null);
       if ((dw || dh) && type === 'COMPONENT') follow(proxy);
       const fix = (k, v) => { if (sets.props.has(k) && vals[k] !== v) { vals[k] = v; written.add(k); } };
       if (type === 'TEXT' && (dw || dh)) fix('textAutoResize', 'NONE');

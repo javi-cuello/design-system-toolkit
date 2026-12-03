@@ -262,6 +262,25 @@ try {
   got = filled(({ figma, r }) => { const main = figma.createComponent(); main.resize(25, 10); const i = main.createInstance(); r.appendChild(i); i.layoutSizingHorizontal = 'FIXED'; main.resize(40, 10); }); ok('fill (said): FIXED alone never says an instance\'s axis: it follows its main (100 - 20 - 40 = 40)', same(got, [40, null]), JSON.stringify(got));
   got = filled(({ figma, r }) => { const t = figma.createText(); r.appendChild(t); t.resize(t.width, 20); }); ok('fill (said): a text resized on one axis says that one only: its width the stand-in\'s guess, frozen', same(got, [10, 'sibling-size']), JSON.stringify(got));
   got = filled(({ figma, r }) => { const x = figma.createRectangle(); r.appendChild(x); x.layoutSizingHorizontal = 'FILL'; x.layoutSizingHorizontal = 'FIXED'; }); ok('fill (said): FILL to FIXED on a layer never resized is not said, frozen', same(got, [10, 'sibling-size']), JSON.stringify(got));
+  { let hw; hugged(({ h, b }) => { h.layoutWrap = 'WRAP'; b.visible = false; h.layoutWrap = 'NO_WRAP'; hw = h.width; }); ok('fill (said): a wrap undone measures its hug again (30)', hw === 30, String(hw)); }
+  {
+    const figma = fresh(), main = figma.createComponent(); main.layoutMode = 'HORIZONTAL'; main.primaryAxisSizingMode = 'AUTO'; const x = rect(figma, main, 20, 10); const i = main.createInstance();
+    x.resize(35, 10);
+    ok('fill (said): a main that hugs anew carries its size to its instances (35)', same([main.width, i.width], [35, 35]), JSON.stringify([main.width, i.width]));
+  }
+  {
+    const figma = fresh(), row = figma.createFrame(); row.layoutMode = 'HORIZONTAL'; row.layoutSizingHorizontal = 'HUG'; rect(figma, row, 10, 10);
+    const col = figma.createFrame(); row.appendChild(col); col.layoutMode = 'VERTICAL'; rect(figma, col, 30, 10); const div = rect(figma, col, 50, 1); col.layoutSizingHorizontal = 'HUG'; div.layoutSizingHorizontal = 'FILL';
+    const before = [col.width, row.width]; col.layoutSizingHorizontal = 'FIXED';
+    ok('fill (said): FIXED over a column whose filler was drawn wider keeps the size measure gives (50 to 30)', same([before[0], col.width], [50, 30]), JSON.stringify([before, col.width]));
+    ok('fill (said): …and its parent hugs that size (60 to 40)', same([before[1], row.width], [60, 40]), JSON.stringify([before, row.width]));
+  }
+  {
+    const figma = fresh(), main = figma.createComponent(); main.layoutMode = 'VERTICAL'; main.counterAxisSizingMode = 'AUTO'; rect(figma, main, 30, 10); const div = rect(figma, main, 50, 1); div.layoutSizingHorizontal = 'FILL';
+    const i = main.createInstance(), before = i.width; main.counterAxisSizingMode = 'FIXED';
+    ok('fill (said): …and a main so corrected carries it to its instances (50 to 30)', same([before, main.width, i.width], [50, 30, 30]), JSON.stringify([before, main.width, i.width]));
+  }
+  got = hugged(({ h, a }) => { a.minWidth = 30; h.layoutSizingHorizontal = 'FIXED'; h.resize(h.width, 30); }); ok('fill (said): a resize that leaves a frozen axis as it was keeps it frozen with its why', same(got, [10, 'min-max']), JSON.stringify(got));
   got = hugged(({ a }) => { a.minWidth = 30; }); ok('fill (M1): a minimum on a layer inside the hug sibling freezes it', same(got, [10, 'min-max']), JSON.stringify(got));
   got = hugged(({ a }) => { a.rotation = 90; }); ok('fill: a turned layer inside the hug sibling freezes it', same(got, [10, 'turned']), JSON.stringify(got));
   got = hugged(({ figma, h }) => { const h2 = figma.createFrame(); h.appendChild(h2); h2.layoutMode = 'HORIZONTAL'; rect(figma, h2, 15, 10); h2.layoutSizingHorizontal = 'HUG'; }); ok('fill: a hug of a hug is measured through both (100 - 20 - 55 = 25)', same(got, [25, null]), JSON.stringify(got));
@@ -305,7 +324,9 @@ try {
     col.layoutSizingHorizontal = 'HUG'; div.layoutSizingHorizontal = 'FILL'; actFills(col); const first = [div.width, col.width, div.__frozen.width || null];
     item.resize(60, 10); actFills(col); const grown = [div.width, col.width];
     rect(figma, col, 20, 10); actFills(col); const added = [div.width, col.width];
-    ok('fill: across a parent that hugs there, the filler stretches to its largest other layer, and the parent hugs those (40/40, 60/60, 60/60)', same([first, grown, added], [[40, 40, null], [60, 60], [60, 60]]), JSON.stringify([first, grown, added]));
+    ok('fill: across a parent that hugs there, the filler stretches to its largest other layer, the parent hugging those (40/40)', same(first, [40, 40, null]), JSON.stringify(first));
+    ok('fill: …that layer resized, both follow it (60/60)', same(grown, [60, 60]), JSON.stringify(grown));
+    ok('fill: …a narrower layer added, neither moves (60/60)', same(added, [60, 60]), JSON.stringify(added));
     const lone = figma.createFrame(); lone.layoutMode = 'VERTICAL'; const only = rect(figma, lone, 30, 10); lone.layoutSizingHorizontal = 'HUG'; only.layoutSizingHorizontal = 'FILL'; actFills(lone);
     ok('fill: across a hug that holds only fillers there, nothing gives the size: frozen, said', same([only.width, only.__frozen.width], [30, 'stretch']), JSON.stringify([only.width, only.__frozen]));
   }
