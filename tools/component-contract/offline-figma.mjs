@@ -203,19 +203,17 @@ const bound = (n, k) => !!(n.boundVariables || {})[k];
 const sideOf = (k) => (k === 'width' ? 'layoutSizingHorizontal' : 'layoutSizingVertical');
 const padsOn = (k) => (k === 'width' ? ['paddingLeft', 'paddingRight'] : ['paddingTop', 'paddingBottom']);
 const strokesOn = (k) => (k === 'width' ? ['strokeLeftWeight', 'strokeRightWeight'] : ['strokeTopWeight', 'strokeBottomWeight']);
-export function actFills(top) {
-  const fixedBy = new Map(); // a layer this pass sized on an axis: Map(node → { width: true | why })
-  const result = (n, k) => (fixedBy.get(n) || {})[k];
-  const mark = (n, k, v) => fixedBy.set(n, { ...(fixedBy.get(n) || {}), [k]: v });
-  // why the room a frame gives on an axis is not known, or null: its padding, its gap along, its stroke weights
-  const roomWhy = (p, k, along) => (padsOn(k).some((x) => bound(p, x)) ? 'bound-padding'
-    : along && bound(p, 'itemSpacing') ? 'bound-gap'
-    : strokesInLayout(p) && [...strokesOn(k), 'strokeWeight'].some((x) => bound(p, x)) ? 'bound-stroke' : null);
+// why the room a frame gives on an axis is not known, or null: its padding, its gap along, its stroke weights
+const roomWhy = (p, k, along) => (padsOn(k).some((x) => bound(p, x)) ? 'bound-padding'
+  : along && bound(p, 'itemSpacing') ? 'bound-gap'
+  : strokesInLayout(p) && [...strokesOn(k), 'strokeWeight'].some((x) => bound(p, x)) ? 'bound-stroke' : null);
+/* A layer's size on an axis, measured from the tree as it is: { value, why } (why null where it is known). `result`
+   says what a fill pass already sized (none, outside one); `known` keeps a known size (actFills keeps it on the layer).
+   The one rule for what is known: actFills reads it, and a FIXED or NONE landing on a hug asks it (said). */
+function measurer(result = () => undefined, known = (n, k, value) => ({ value, why: null })) {
   // a layer's size on an axis, measured from the final tree, never from a size rehug left: { value, why } (why null
   // where it is known). A hug from its in-flow layers (hugSize), checked at every level; an instance never resized from
   // its main as it is now; a fixed size from what the drawing wrote; a layer this pass sized from that
-  const kept = new Map(); // a known size measured apart from the one the layer holds: kept on it once the pass is done
-  const known = (n, k, value) => { if (Math.abs(n[k] - value) > 0.001) kept.set(n, { ...(kept.get(n) || {}), [k]: value }); return { value, why: null }; };
   const measure = (n, k, depth = 0) => {
     const no = (why) => ({ value: n[k], why });
     if (depth > 64) return no('depth');
@@ -239,10 +237,20 @@ export function actFills(top) {
       const bad = [...got.values()].find((m) => m.why);
       return bad ? no(bad.why) : known(n, k, hugSize(n, k, (c) => (got.has(c) ? got.get(c).value : 0)));
     }
-    if (n.__said && n.__said.has(k)) return { value: n[k], why: null };
+    // (a size the drawing set, or a hug fixed while known; else the why it was not known then)
+    if (n.__said && n.__said.has(k)) return n.__said.get(k) ? no(n.__said.get(k)) : { value: n[k], why: null };
     if (n.type === 'INSTANCE' && n.mainComponent && n.mainComponent.__node) { const m = measure(n.mainComponent, k, depth + 1); return m.why ? no(m.why) : known(n, k, m.value); }
     return no('sibling-size');
   };
+  return measure;
+}
+export function actFills(top) {
+  const fixedBy = new Map(); // a layer this pass sized on an axis: Map(node → { width: true | why })
+  const result = (n, k) => (fixedBy.get(n) || {})[k];
+  const mark = (n, k, v) => fixedBy.set(n, { ...(fixedBy.get(n) || {}), [k]: v });
+  const kept = new Map(); // a known size measured apart from the one the layer holds: kept on it once the pass is done
+  const known = (n, k, value) => { if (Math.abs(n[k] - value) > 0.001) kept.set(n, { ...(kept.get(n) || {}), [k]: value }); return { value, why: null }; };
+  const measure = measurer(result, known);
   const visit = (p) => {
     if (flowsIn(p)) {
       const kids = flowKids(p), row = p.layoutMode === 'HORIZONTAL', [L, X] = row ? ['width', 'height'] : ['height', 'width'];
@@ -316,11 +324,23 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     }
     place(p);
     if (moved && p.parent && p.layoutPositioning !== 'ABSOLUTE') rehug(p.parent);
+    if (moved && p.type === 'COMPONENT') follow(p);
+  };
+  // (an instance takes its main's size on each axis the drawing never set, nor fills or hugs, as Figma's does when its
+  // main is resized or it is swapped; its own flow and its parent's then measured again)
+  const follow = (main, which = main.__instances || []) => {
+    for (const i of which) {
+      if (i.removed || i.mainComponent !== main) continue;
+      let moved = false;
+      for (const k of ['width', 'height']) if (!i.__said.has(k) && !/^(HUG|FILL)$/.test(i[sideOf(k)] || '') && Math.abs(i[k] - main[k]) > 0.001) { i.__set(k, main[k]); moved = true; }
+      if (moved) { rehug(i); if (i.parent && i.layoutPositioning !== 'ABSOLUTE') rehug(i.parent); }
+    }
   };
   const mk = (type, init = {}) => {
     const sets = SET_OF[type] || { props: new Set(), methods: new Set(), readonly: new Set() };
-    // (said: the sizes the drawing set, an axis each, which actFills may trust; written: what the shape reports)
-    const written = new Set(), said = new Set(), data = { calls: [] };
+    // (said: the sizes the drawing set, an axis each, which actFills may trust, or the why one fixed was not known then;
+    // written: what the shape reports)
+    const written = new Set(), said = new Map(), data = { calls: [] };
     const vals = { id: `${type[0]}:${++ids}`, type, parent: null, ...Object.fromEntries(Object.entries(startOf(type)).filter(([k]) => sets.props.has(k))), ...(sets.props.has('children') && { children: [] }), ...init };
     // (a component's props: those added here, and for a set those its variants' names make, as Figma lists them)
     const defs = {};
@@ -384,12 +404,27 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       if (v === 'HUG' && !(type === 'TEXT' || (vals.layoutMode && vals.layoutMode !== 'NONE'))) throw new Error(`${k} HUG can only be set on auto-layout frames and text nodes (${type} ${vals.name})`);
     };
     // (`drawn`: a write the drawing made, held to what the typings let it write; else the stand-in's own, a method's)
+    // (a FIXED or NONE landing on a hug keeps the size it has, said only where measure knows it now; else said with
+    // measure's why, frozen. One that was filling is not said; an instance's never by this, as it follows its main)
+    const fixing = (k, v) => {
+      const axis = { layoutSizingHorizontal: 'width', layoutSizingVertical: 'height' }[k] || (/^(primary|counter)AxisSizingMode$/.test(k) && ((k === 'primaryAxisSizingMode') === (vals.layoutMode === 'VERTICAL') ? 'height' : 'width'));
+      const axes = axis && v === 'FIXED' ? [axis] : k === 'layoutMode' && v === 'NONE' && flows() ? ['width', 'height'] : [];
+      for (const x of axes) {
+        const was = vals[sideOf(x)];
+        if (was === 'FILL' || (was === 'HUG' && type === 'INSTANCE')) said.delete(x);
+        if (was !== 'HUG' || type === 'INSTANCE') continue;
+        const m = measurer()(proxy, x);
+        if (!m.why) vals[x] = m.value;
+        said.set(x, m.why);
+      }
+    };
     const write = (k, v, drawn = false) => {
       if (!sets.props.has(k)) throw new TypeError(`Cannot add property ${k}, object is not extensible (${type} ${vals.name})`);
       // (a place written on a layer its parent's auto layout places is Figma's to keep: the write changes nothing)
       if ((k === 'x' || k === 'y') && drawn && vals.parent && /^(HORIZONTAL|VERTICAL)$/.test(vals.parent.layoutMode || '') && vals.layoutPositioning !== 'ABSOLUTE') return;
       if (drawn && sets.readonly.has(k)) throw new TypeError(`Cannot assign to read only property '${k}' of object (${type} ${vals.name})`);
       refuse(k, v);
+      fixing(k, v);
       vals[k] = v;
       // (fills set on a layer that carries a colour style detach it, as Figma's do)
       if (k === 'fills' && vals.fillStyleId) { vals.fillStyleId = ''; written.add('fillStyleId'); }
@@ -412,11 +447,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       // (a layer hidden, shown, or in or out of its parent's flow: that hug measured again; its own mode changed:
       // its own. A hug in Figma is always current, so a later FIXED or NONE keeps the true size)
       if ((k === 'visible' && vals.layoutPositioning !== 'ABSOLUTE') || k === 'layoutPositioning') rehug(vals.parent);
-      if (k === 'layoutMode') rehug(proxy);
-      // (an axis fixed, or an auto layout removed, keeps the size it has: the drawing says it)
-      const axis = { layoutSizingHorizontal: 'width', layoutSizingVertical: 'height' }[k] || (/^(primary|counter)AxisSizingMode$/.test(k) && ((k === 'primaryAxisSizingMode') === (vals.layoutMode === 'VERTICAL') ? 'height' : 'width'));
-      if (axis && v === 'FIXED') said.add(axis);
-      if (k === 'layoutMode' && v === 'NONE') for (const x of ['width', 'height']) if (vals[sideOf(x)] === 'HUG') said.add(x);
+      if (k === 'layoutMode' || k === 'layoutWrap') rehug(proxy);
       // (its stroke, padding, spacing or alignment changed: its size where it hugs, and its flow's places)
       if (flows() && RELAYS.has(k)) rehug(proxy);
     };
@@ -427,9 +458,10 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     const sized = (w, h) => {
       const dw = Math.abs(w - vals.width) > 0.001, dh = Math.abs(h - vals.height) > 0.001;
       write('width', w); write('height', h);
-      // (an axis the resize changed is said; one it left as it was keeps its size, said too, save an instance's, which
-      // still follows its main's: every size the stand-in keeps is current, hugs included, so none said here is stale)
-      for (const [moved, x] of [[dw, 'width'], [dh, 'height']]) if (moved || !(dw || dh) || type !== 'INSTANCE') said.add(x);
+      // (an axis the resize changed is said; one it left as it was is said where it is fixed, save an instance's, which
+      // follows its main's, and a text's, whose size there is the stand-in's guess)
+      for (const [moved, x] of [[dw, 'width'], [dh, 'height']]) if (moved || (type !== 'INSTANCE' && type !== 'TEXT' && !/^(HUG|FILL)$/.test(vals[sideOf(x)]))) said.set(x, null);
+      if ((dw || dh) && type === 'COMPONENT') follow(proxy);
       const fix = (k, v) => { if (sets.props.has(k) && vals[k] !== v) { vals[k] = v; written.add(k); } };
       if (type === 'TEXT' && (dw || dh)) fix('textAutoResize', 'NONE');
       for (const [moved, side] of [[dw, 'layoutSizingHorizontal'], [dh, 'layoutSizingVertical']]) {
@@ -452,12 +484,12 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       async setTextStyleIdAsync(id) { write('textStyleId', id); }, async setFillStyleIdAsync(id) { write('fillStyleId', id); }, async setEffectStyleIdAsync(id) { write('effectStyleId', id); },
       async setStrokeStyleIdAsync(id) { write('strokeStyleId', id); },
       setProperties(p) { written.add('props'); data.props = { ...(data.props || {}), ...plainProps(p) }; vals.componentProperties = { ...vals.componentProperties, ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, { type: (vals.componentProperties[k] || {}).type || 'TEXT', value: v }])) }; },
-      swapComponent(c) { written.add('swap'); vals.mainComponent = c; data.swap = c.name; },
+      swapComponent(c) { written.add('swap'); vals.mainComponent = c; data.swap = c.name; c.__set('__instances', [...(c.__instances || []), proxy]); follow(c, [proxy]); },
       async getMainComponentAsync() { return vals.mainComponent || null; },
       addComponentProperty(name, t, value) { const k = t === 'VARIANT' ? name : `${name}#${ids}:0`; defs[k] = { type: t, defaultValue: value }; return k; },
       editComponentProperty(k, x) { const d = defs[k]; if (!d) return k; const nk = x.name ? `${x.name}#${k.split('#')[1] || ''}` : k; delete defs[k]; defs[nk] = { ...d, ...x }; delete defs[nk].name; return nk; },
       deleteComponentProperty(k) { delete defs[k]; },
-      createInstance() { const i = parented(mk('INSTANCE', { name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height, strokesIncludedInLayout: vals.strokesIncludedInLayout, ...(vals.__own || {}) })); i.__set('componentProperties', Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }]))); return i; },
+      createInstance() { const i = parented(mk('INSTANCE', { name: vals.name, mainComponent: proxy, clipsContent: vals.clipsContent, width: vals.width, height: vals.height, strokesIncludedInLayout: vals.strokesIncludedInLayout, ...(vals.__own || {}) })); vals.__instances = [...(vals.__instances || []), i]; i.__set('componentProperties', Object.fromEntries(Object.entries(vals.__defs || {}).map(([k, d]) => [k, { type: d.type, value: d.defaultValue }]))); return i; },
       findAll(f = () => true) { return all(proxy).slice(1).filter(f); }, findOne(f) { return all(proxy).slice(1).find(f) || null; },
       findChild(f) { return vals.children.find(f) || null; }, findChildren(f = () => true) { return vals.children.filter(f); },
       findAllWithCriteria({ types = [] } = {}) { return all(proxy).slice(1).filter((n) => !types.length || types.includes(n.type)); },
