@@ -111,6 +111,14 @@ PY
 if [ -z "$OUT" ]; then ok; else echo "warn $(took)"; printf '%s\n' "$OUT" | head -12 | sed 's/^/  /'; N=$(printf '%s\n' "$OUT" | wc -l | tr -d ' '); [ "$N" -gt 12 ] && echo "  … and $((N - 12)) more"; fi
 }
 
+# A local branch whose history has a missing object (2026-12-03: a review branch whose commit lost its parent made every
+# whole clone fail): warned, never failed, naming each, since the branch landing is not the one broken.
+s_history() {
+step "every local branch's history is whole"
+OUT=$(git for-each-ref --format='%(refname:short)' refs/heads | while IFS= read -r r; do git rev-list --quiet "$r" -- 2>/dev/null || echo "$r: a commit in its history is missing (git branch -D it, or fetch it again)"; done)
+if [ -z "$OUT" ]; then ok; else echo "warn $(took)"; printf '%s\n' "$OUT" | sed 's/^/  /'; fi
+}
+
 # Worktrees, branches and stashes over a day old that the closing pass cannot remove on its own (unmerged, dirty, a
 # stash): warned, never failed, with the session that left each when known (tools/toolkit-check/leftovers.mjs).
 s_leftovers() {
@@ -740,6 +748,7 @@ steps_list() {
     l -        s_uncommitted
     # the sweep prunes and removes worktrees and deletes branches of this repo, which the steps cloning it read
     l alone    s_leftovers
+    l tree     s_history
     l -        s_owned
     l -        s_project_paths
     l -        s_machine_home
