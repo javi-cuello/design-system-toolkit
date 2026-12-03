@@ -1035,8 +1035,8 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   const { outlineDrawn } = await import('./from-code.mjs');
   const cs = (o) => ({ outlineStyle: 'solid', outlineWidth: '0px', outlineOffset: '0px', borderTopStyle: 'none', borderRightStyle: 'none', borderBottomStyle: 'none', borderLeftStyle: 'none', borderTopWidth: '0px', borderRightWidth: '0px', borderBottomWidth: '0px', borderLeftWidth: '0px', ...o });
   ok('an auto outline is a painted ring at any width: Chrome\'s 2px stroke, its outer edge 1px past a borderless box, at the box\'s edge on a bordered one; none and a zero solid are none',
-    JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto' }))) === '{"width":2,"offset":-1}' && JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto', outlineWidth: '4px', outlineOffset: '3px' }))) === '{"width":2,"offset":2}'
-    && JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto', borderTopStyle: 'solid', borderTopWidth: '1px' }))) === '{"width":2,"offset":-2}'
+    JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto' }))) === '{"width":2,"offset":-1,"auto":1}' && JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto', outlineWidth: '4px', outlineOffset: '3px' }))) === '{"width":2,"offset":2,"auto":1}'
+    && JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto', borderTopStyle: 'solid', borderTopWidth: '1px' }))) === '{"width":2,"offset":-2,"auto":2}'
     && outlineDrawn(cs({ outlineStyle: 'none', outlineWidth: '3px' })) === null && outlineDrawn(cs({})) === null
     && JSON.stringify(outlineDrawn(cs({ outlineStyle: 'dashed', outlineWidth: '1px', outlineOffset: '-1px' }))) === '{"width":1,"offset":-1,"dashed":true}');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
@@ -1045,9 +1045,12 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
     const browser = await launch({});
     try {
       const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, 'http://outline.test/', { html: '<!doctype html><input id="w" style="outline-width: 0"><input id="o" style="outline: 0">' });
-      const got = await call(tab, (src) => { const at = new Function(`return ${src}`)(); return ['w', 'o'].map((id) => { const n = document.getElementById(id); n.focus({ focusVisible: true }); return at(getComputedStyle(n)); }); }, outlineDrawn.toString());
-      ok('a focused input with `outline-width: 0` reads the browser\'s ring; with `outline: 0`, none', JSON.stringify(got[0]) === '{"width":2,"offset":-2}' && got[1] === null, JSON.stringify(got));
+      await navigate(tab, 'http://outline.test/', { html: '<!doctype html><input id="w" style="outline-width: 0"><input id="o" style="outline: 0"><div id="d" style="outline-width: 0"></div>' });
+      const got = await call(tab, (src) => { const at = new Function(`return ${src}`)(); const out = ['w', 'o'].map((id) => { const n = document.getElementById(id); n.focus({ focusVisible: true }); return at(getComputedStyle(n), n); });
+        // (a wrapper that takes no focus, given auto as a forced :focus-visible would give it: never painted by real focus)
+        const d = document.getElementById('d'); d.style.outlineStyle = 'auto'; return [...out, at(getComputedStyle(d), d), at(getComputedStyle(d))]; }, outlineDrawn.toString());
+      ok('a focused input with `outline-width: 0` reads the browser\'s ring; with `outline: 0`, none; an auto ring on an element that takes no focus, none',
+        JSON.stringify(got[0]) === '{"width":2,"offset":-2,"auto":2}' && got[1] === null && got[2] === null && JSON.stringify(got[3]) === '{"width":2,"offset":-1,"auto":1}', JSON.stringify(got));
     } finally { await browser.close(); }
   }
 }
@@ -1596,7 +1599,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('a placed component drawing no stroke its component draws reads as the stroke cleared; nothing else does, and the mark is gone',
     a.b.border === 'none' && a.p.border === undefined && a.s.border.color === 'x' && !Object.values(a).some((x) => 'strokeless' in x));
   const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
-  ok('…its stroke read as drawn, before its outline is left to its component', src.includes("boxStyling(ie, bx); if (!ie.border && !ie.outline && !ie.ownOutline) ie.strokeless = true;")
+  ok('…its stroke read as drawn, before its outline is left to its component (the browser\'s own auto ring no stroke of it)', src.includes("boxStyling(ie, bx); if (!ie.border && !(ie.outline && !ie.outline.auto) && !(ie.ownOutline && !ie.ownOutline.auto)) ie.strokeless = true;")
     && src.includes('readCleared(anatomy, mainOf, L.value); normalForm(anatomy); colourKept('));
   ok('…and a part Figma says cleared that code draws nothing for is the same: both draw nothing',
     src.includes("if (verdict === 'differs' && f[fid][k] === CLEARED && cv == null && (k === 'background' || k === 'border')) verdict = 'same token';"));

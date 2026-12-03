@@ -164,7 +164,7 @@ export const important = (source, { indented = false } = {}) => {
    leaves the style, which a focused element takes as `auto` from the UA sheet, and the
    browser paints an auto ring at any width (CSS UI 4 §3.3, outline-style). `outline: 0`
    turns both off. */
-export const outlineNone = (source) => blankComments(source).split('\n').flatMap((l, i) => (/outline:\s*none|outline-width:\s*0(?:px|r?em)?\s*(?:[;}!]|$)/.test(l) ? [i + 1] : []));
+export const outlineNone = (source) => blankComments(source).split('\n').flatMap((l, i) => (/(?<![\w-])outline:\s*none|(?<![\w-])outline-width:\s*0(?:[a-z%]+)?\s*(?:[;}!]|$)/.test(l) ? [i + 1] : []));
 
 /* Code-standard rule 48: the anchor reset lives once, in the base layer. */
 export const anchorResets = (css) => parse(css).rules.filter((r) => r.decls.some((d) => d.prop === 'text-decoration' && d.value === 'none')).map((r) => r.selector);

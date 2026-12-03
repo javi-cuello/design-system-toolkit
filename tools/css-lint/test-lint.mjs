@@ -31,7 +31,7 @@ ok('code-standard rule 4: !important is named outside a reduced-motion block, an
 
 ok('code-standard rule 40: outline: none is named; outline: 0 is not', JSON.stringify(L.outlineNone('a { outline: none }\nb { outline: 0 }')) === '[1]');
 ok('code-standard rule 40: `outline-width: 0` alone is named too (it leaves style auto, which the browser paints at any width); a width that is not zero is not',
-  JSON.stringify(L.outlineNone('a { outline-width: 0 }\nb { outline-width: 0px; }\nc\n  outline-width: 0\nd { outline-width: 0.5px }\ne { outline-width: 2px }')) === '[1,2,4]');
+  JSON.stringify(L.outlineNone('a { outline-width: 0 }\nb { outline-width: 0px; }\nc\n  outline-width: 0\nd { outline-width: 0.5px }\ne { outline-width: 2px }\nf { --ring-outline-width: 0; --focus-outline: none }')) === '[1,2,4]');
 
 ok('code-standard rule 48: a component that un-underlines is named', JSON.stringify(L.anchorResets('@layer c { .ds-a { color: inherit; text-decoration: none } .ds-a__b { a: b } }')) === '[".ds-a"]');
 

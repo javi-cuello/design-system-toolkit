@@ -558,12 +558,19 @@ export function childrenMeet(box, style) {
    So `outline-width: 0` alone leaves the browser's ring drawn; only style none (`outline: 0`) is off. Auto's look is the
    UA's, read here as Chrome draws it (headless, probed 2026-12-03, any outline-width): a 2px stroke whose outer edge
    sits outline-offset + 1px past a borderless box and outline-offset past a bordered one, in this file's terms (the
-   ring's outer edge at offset + width) offset less 1 or less 2. Its colour is the computed outline-color, read beside
-   it. Passed into the page as source. Tested by test-from-code.mjs. */
-export function outlineDrawn(s) {
+   ring's outer edge at offset + width) offset less 1 or less 2, that shift kept as `auto` (the offset snapping below
+   and the stroke reads take it off: the width is no property's). Its colour is the computed outline-color, read beside
+   it. An auto ring on an element `n` that cannot take focus and is not written as auto there is none: a forced
+   :focus-visible on a wrapper meets the UA's rule, which real focus never would (one display: contents paints nothing).
+   Passed into the page as source. Tested by test-from-code.mjs. */
+export function outlineDrawn(s, n) {
   const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
   if (s.outlineStyle === 'none') return null;
-  if (s.outlineStyle === 'auto') { const bordered = ['Top', 'Right', 'Bottom', 'Left'].some((k) => s[`border${k}Style`] !== 'none' && px(s[`border${k}Width`]) > 0); return { width: 2, offset: px(s.outlineOffset) - (bordered ? 2 : 1) }; }
+  if (s.outlineStyle === 'auto') {
+    if (n && (s.display === 'contents' || !(n.tabIndex >= 0 || n.isContentEditable))) return null;
+    const bordered = ['Top', 'Right', 'Bottom', 'Left'].some((k) => s[`border${k}Style`] !== 'none' && px(s[`border${k}Width`]) > 0), auto = bordered ? 2 : 1;
+    return { width: 2, offset: px(s.outlineOffset) - auto, auto };
+  }
   const width = px(s.outlineWidth);
   return width > 0 ? { width, offset: px(s.outlineOffset), ...(s.outlineStyle === 'dashed' && { dashed: true }) } : null;
 }
@@ -3778,7 +3785,7 @@ async function main() {
             if (op < 1) ie.opacity = +op.toFixed(3); else ie.opaque = true;
             // (whether its own children can be drawn over one another as laid out: stackLikeDesign reads it)
             if (childrenMeet(bx, getComputedStyle)) ie.overlap = true;
-            boxStyling(ie, bx); if (!ie.border && !ie.outline && !ie.ownOutline) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible') ie.clipless = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = bx.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
+            boxStyling(ie, bx); if (!ie.border && !(ie.outline && !ie.outline.auto) && !(ie.ownOutline && !ie.ownOutline.auto)) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible') ie.clipless = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = bx.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
             // the layers the mapping names inside it, where the mapping names it too, at any depth of placing (opensPlaced; an
             // unmapped one's code id, avatar2, is not yet the design's, avatar_2, so its overrides could not be told apart)
             // (each at its place among the component's own drawn children, which this reading does not all read)
@@ -3841,7 +3848,7 @@ async function main() {
             if (s.mixBlendMode && s.mixBlendMode !== 'normal') e.mixBlend = s.mixBlendMode;
             // a focus ring drawn as the box's outline (taking no room): read, and drawn below as the layer the design has;
             // the browser's own, style auto, is painted too, at any width (outlineDrawn), so it is read as the ring it draws
-            { const o = outlineDrawn(s); if (o) e[o.dashed ? 'ownOutline' : 'outline'] = { color: s.outlineColor, ...o, ...(() => { const r = n.getBoundingClientRect(), c = corner(s.borderTopLeftRadius, r.width, r.height); return { radius: c.radius, full: !!c.full }; })() }; }
+            { const o = outlineDrawn(s, n); if (o) e[o.dashed ? 'ownOutline' : 'outline'] = { color: s.outlineColor, ...o, ...(() => { const r = n.getBoundingClientRect(), c = corner(s.borderTopLeftRadius, r.width, r.height); return { radius: c.radius, full: !!c.full }; })() }; }
             // or as the outline of a box of its own over this one (::after, to-code's ring where this box keeps its corners):
             // read the same way, its corners that box's, its offset from this box's edge (that box stands `d` inside it)
             // (beside its own outline too: then that outline is the box's own stroke, as css.mjs draws one outside, centred or dashed)
@@ -3962,10 +3969,10 @@ async function main() {
       // written (a custom property, a calc), kept where its snapping gives back what computed
       // (only an outline on the element itself, never a ring a ::after draws, whose offset is its own rule's; and only a
       // negative one, a stroke across or inside the edge: a positive half pixel stays as computed)
-      for (const e of raw) for (const o of [e.outline, e.ownOutline]) if (o && !o.after && o.offset < 0 && Number.isInteger(o.offset)) {
+      for (const e of raw) for (const o of [e.outline, e.ownOutline]) if (o && !o.after && o.offset + (o.auto || 0) < 0 && Number.isInteger(o.offset)) {
         const said = await authoredWidth(L.tab, styledAt(e.id), 'outline-offset', { raw: true, cache: styles });
         const v = said && (/^-?[\d.]+px$/.test(said.trim()) ? parseFloat(said) : await call(L.tab, lengthAt, [styledAt(e.id), said]));
-        if (typeof v === 'number' && Number.isFinite(v) && snappedOffset(v) === o.offset) o.offset = v;
+        if (typeof v === 'number' && Number.isFinite(v) && snappedOffset(v) === o.offset + (o.auto || 0)) o.offset = v - (o.auto || 0);
       }
       // a box the code sizes itself (height: 24px, a minimum), which a hug would lose: the cascade's own value,
       // as the contract's minHeight/minWidth (Figma's min sizes on an auto layout)
@@ -4410,7 +4417,7 @@ async function main() {
           if (own) { x.ownOutline = x.outline; delete x.outline; } }
         if (x.ownOutline) {
           const o = x.ownOutline, align = o.offset <= -o.width + 0.01 ? 'inside' : o.offset < -0.01 ? 'center' : 'outside';
-          x.border = { color: await tok('stroke', o.color, `${id}.outline`, ['outline-color', 'outline']), width: await tok('width', o.width, `${id}.outline-width`, ['outline-width', 'outline']), ...(align !== 'inside' && { align }), ...(o.dashed && { dash: 'dashed' }) };
+          x.border = { color: await tok('stroke', o.color, `${id}.outline`, ['outline-color', 'outline']), width: await tok('width', o.width, `${id}.outline-width`, o.auto ? [] : ['outline-width', 'outline']), ...(align !== 'inside' && { align }), ...(o.dashed && { dash: 'dashed' }) };
           // (a stroke an outline draws, never an effect style's ring: kept below where the shadow is a style)
           delete x.ownOutline; x.ownStroke = true;
         }
@@ -4418,7 +4425,7 @@ async function main() {
           const o = x.outline, clear = +(o.offset + o.width).toFixed(2);
           ring.push([id, { kind: 'graphic', shape: 'rectangle', parent: id, position: 'absolute', absolute: { x: -clear, y: -clear, end: -clear, bottom: -clear }, constraints: { horizontal: 'stretch', vertical: 'stretch' },
             // (its tokens where the ring was written: the box's own outline, or its ::after's)
-            border: { color: await tok('stroke', o.color, `${id}.outline`, (o.after ? ['outline-color::after', 'outline::after'] : ['outline-color', 'outline'])), width: await tok('width', o.width, `${id}.outline-width`, (o.after ? ['outline-width::after', 'outline::after'] : ['outline-width', 'outline'])) },
+            border: { color: await tok('stroke', o.color, `${id}.outline`, (o.after ? ['outline-color::after', 'outline::after'] : ['outline-color', 'outline'])), width: await tok('width', o.width, `${id}.outline-width`, (o.auto ? [] : o.after ? ['outline-width::after', 'outline::after'] : ['outline-width', 'outline'])) },
             ...(o.radius > 0 && { radius: (o.full ? await fullRadius(id, o.after) : null) ?? await tok('radius', o.radius + clear, `${id}.ring-radius`, []) }) }]);
           delete x.outline;
         }
