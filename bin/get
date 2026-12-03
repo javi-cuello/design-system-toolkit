@@ -107,15 +107,18 @@ function prose(file) {
 // template string's path after its first ${…}, and the quoted segments that end a
 // path.join or path.resolve, read from the file's folder, the two above it and the
 // toolkit's root. A join whose last part is a variable names no file.
-// the folders that hold bin/get's units: a tool names one whole when it runs against a whole checkout (a land's
-// gate, path.join(repo, 'tools')), never for a file it needs; followed, it took every tool and so every skill
+// the folders that hold bin/get's units are never taken whole by a name. A tool names one as the root it runs against
+// (a land's gate, path.join(repo, 'tools')), or lists one to check every unit the checkout holds (check-runs.mjs,
+// plugins/_shared/sync.mjs): the units it needs are named on their own, and a list reads what is there, so it is
+// guarded where the folder may be absent. Followed, a plugin's script named only as data (conformance.mjs names
+// sync.mjs) took every plugin, and the gate every tool and so every skill
 const CONTAINER = new Set(['tools', 'skills', 'plugins']);
 function named(file) {
   if (PROSE.test(rel(file)) && WHOLE.has(skillOf(file))) return prose(file);
   if (!CODE.test(file) && !(path.basename(path.dirname(file)) === 'bin' && !path.extname(file))) return [];
-  // code that runs lives in a tool, a plugin, a skill or bin/; an .html elsewhere is a page another tool built
-  // (research/index.html, 2 MB), whose links are its content: followed, it named every skill and took them all
-  if (!/^(tools|plugins|skills|bin)\//.test(rel(file))) return [];
+  // an .html outside a tool, a plugin, a skill or bin/ is a page another tool built (research/index.html, 2 MB), whose
+  // links are its content: followed, it named every skill and took them all. Code elsewhere (stock-ui/*.js) is read
+  if (/\.html$/.test(file) && !/^(tools|plugins|skills|bin)\//.test(rel(file))) return [];
   const src = read(file);
   const here = path.dirname(file);
   const bases = [here, path.dirname(here), path.dirname(path.dirname(here)), ROOT];
@@ -126,8 +129,10 @@ function named(file) {
   for (const m of src.matchAll(/`\$\{\w+\}\/((?:\.{1,2}\/)*[\w.-]+(?:\/[\w.-]+)*)`/g)) take([m[1]]);
   // a shell script's target after its own folder or the repo's: "$REPO/tools/…", "$(dirname "$0")/../tools/…"
   // (one into a toolkit folder that resolves nowhere is a script that cannot find what it runs: said; a link the
-  // script makes there, `ln -s … "$repo/tools/…"`, is its own output, not a file it needs)
+  // script makes there, `ln -s … "$repo/tools/…"`, is its own output, not a file it needs; nor is one it removes,
+  // `rm -f "$repo/tools/…"`, install.sh's retired links)
   const linked = new Set([...src.matchAll(/\bln\s+(?:--?[\w-]+\s+)*(?!-)\S+\s+"?\$\{?\w+\}?\/([\w./-]+)"?[ \t]*(?:$|[;&|])/gm)].map((m) => m[1]));
+  for (const m of src.matchAll(/\brm\s+(?:-\w+\s+)*((?:"?\$\{?\w+\}?\/[\w./-]+"?[ \t]*)+)/g)) for (const t of m[1].matchAll(/\$\{?\w+\}?\/([\w./-]+)/g)) linked.add(t[1]);
   if (/\.sh$/.test(file) || /^#!.*\b(ba|z)?sh\b/.test(src)) for (const m of src.matchAll(/(?:\$\{?\w+\}?|\$\(dirname "\$0"\))\/((?:\.{1,2}\/)*[\w.-]+(?:\/[\w.-]+)+)/g)) {
     if (linked.has(m[1])) continue;
     if (!take([m[1]]) && /^(tools|bin|standards|knowledge|skills|plugins)\//.test(m[1].replace(/^(\.\.\/)+/, ''))) MISSING.push(`${rel(file)}: runs ${m[1]}, which the toolkit does not have`);

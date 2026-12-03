@@ -12,7 +12,8 @@ import { stripComments } from "./strip.mjs";
 // CHECK_RUNS_ROOT points the check at another tree, which is how its test runs it.
 const REPO = process.env.CHECK_RUNS_ROOT || join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const bad = [];
-for (const skill of readdirSync(join(REPO, "skills"))) {
+// (the skills the checkout holds: a sparse one, from bin/get, may hold none)
+for (const skill of existsSync(join(REPO, "skills")) ? readdirSync(join(REPO, "skills")) : []) {
   const cases = join(REPO, "skills", skill, "tests", "cases.md");
   if (!existsSync(cases)) continue;
   readFileSync(cases, "utf8").split("\n").forEach((line, i) => {
