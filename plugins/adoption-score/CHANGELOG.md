@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.0] - 2026-12-03
+### Changed
+- **The libraries, named on the card.** After a scan the card lists each library the screens' instances come from, by name and count, each with a box for whether it counts as the system; the score follows the boxes at once. No token: a component goes under the enabled library whose variables it binds. One binding none is "Other libraries"; this file's own are listed too. The warning that any library counts, and its Connect button, are gone; adding a library by link (exact, with a token) is **Add libraries by link…** in the menu.
+
 ## [0.7.5] - 2026-12-02
 ### Fixed
 - A selected layer inside another selected one is scanned once, with its ancestor, not counted twice.

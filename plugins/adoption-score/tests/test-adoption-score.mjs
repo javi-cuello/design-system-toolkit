@@ -1,0 +1,55 @@
+#!/usr/bin/env node
+// Adoption score: the libraries a scan finds without a token, and the score following the boxes on the card.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+let failed = 0, passed = 0;
+const ok = (name, cond, detail) => { if (cond) passed++; else { failed++; console.log('FAIL ' + name + (detail ? '\n  ' + detail : '')); } };
+
+// a stand-in Figma: two enabled libraries publishing variables, components binding them, one binding none, one local
+const vars = { 'V:a': 'kA', 'V:b': 'kB' };
+const widget = { register() {}, h() {}, useSyncedState: () => [], usePropertyMenu() {}, useWidgetNodeId() {} };
+const figma = {
+  widget,
+  teamLibrary: {
+    getAvailableLibraryVariableCollectionsAsync: async () => [{ key: 'cA', libraryName: 'Core' }, { key: 'cB', libraryName: 'Brand' }],
+    getVariablesInLibraryCollectionAsync: async (k) => (k === 'cA' ? [{ key: 'kA' }] : [{ key: 'kB' }]),
+  },
+  variables: { getVariableByIdAsync: async (id) => (vars[id] ? { key: vars[id] } : null) },
+};
+const comp = (remote, binds, kids = []) => ({ remote, boundVariables: binds ? { paddingLeft: { id: binds } } : {}, fills: [], findAll: () => kids });
+const child = (id) => ({ boundVariables: {}, fills: [{ boundVariables: { color: { id } } }] });
+const mod = { exports: {} };
+new Function('module', 'figma', '__html__', fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8'))(mod, figma, '');
+const { score, librariesOf, LOCAL, OTHER } = mod.exports;
+
+const mains = new Map([
+  ['button', comp(true, 'V:a', [child('V:a')])],
+  ['hero', comp(true, null, [child('V:b'), child('V:b'), child('V:a')])],
+  ['bare', comp(true, null)],
+  ['mine', comp(false, 'V:a')],
+]);
+const libs = await librariesOf(mains, { button: 10, hero: 2, bare: 3, mine: 1, gone: 4 });
+ok('each component goes under the library whose variables it binds most; named libraries first, most used first', JSON.stringify(libs) === JSON.stringify([
+  { name: 'Core', instances: 10 }, { name: 'Brand', instances: 2 }, { name: OTHER, instances: 7 }, { name: LOCAL, instances: 1 }]), JSON.stringify(libs));
+
+const t = { instances: 20, orphans: 0, raw: 5, detached: 0, paints: 0, unboundPaints: 0, values: 0, unboundValues: 0, texts: 0, styledTexts: 0, system: false, libs };
+const lib = (s) => s.rows.find((r) => r.key === 'library');
+ok('with every box ticked, every placed instance counts, as before', lib(score(t)).pass === 20 && lib(score(t)).total === 25);
+ok('unticking a library takes its instances out of the system at once, with no scan', lib(score(t, ['Core'])).pass === 10 && lib(score(t, ['Core'])).label === 'System components');
+ok('unticking this file\'s own components counts them outside the system', lib(score(t, [LOCAL])).pass === 19);
+ok('a run with libraries set by link keeps its own count', lib(score({ ...t, system: true, systemInstances: 7 }, ['Core'])).pass === 7);
+ok('a run kept from before this version, with no libraries listed, scores as before', lib(score({ ...t, libs: undefined })).pass === 20);
+
+const nolib = { ...figma, widget, teamLibrary: { getAvailableLibraryVariableCollectionsAsync: async () => { throw new Error('no access'); } } };
+const mod2 = { exports: {} };
+new Function('module', 'figma', '__html__', fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8'))(mod2, nolib, '');
+const l2 = await mod2.exports.librariesOf(mains, { button: 1, mine: 1 });
+ok('without library access, library components are Other libraries, never a guess', JSON.stringify(l2.map((l) => l.name)) === JSON.stringify([OTHER, LOCAL]));
+
+const ui = fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8');
+ok('the card no longer warns that any library counts, and asks for no token to name the system', !/Any library counts as the system/.test(ui) && /Counts as the system/.test(ui) && /Add libraries by link…/.test(ui));
+
+console.log(failed ? `${failed} failed, ${passed} passed` : `${passed} passed`);
+process.exit(failed ? 1 : 0);

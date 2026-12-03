@@ -6,11 +6,13 @@ This Figma widget scores how closely a product file's screens use its design sys
 
 1. In Figma desktop, go to **Widgets → Development → Import widget from manifest…** and pick this folder's `manifest.json`.
 2. Open the product file. Insert **Adoption score** from **Widgets → Development**, and press **Run scan**.
-3. To name your design system, click **Connect libraries** on the card. **System libraries…** in the widget's menu does the same.
-4. Paste a link to each library, one per line. Add a Figma personal access token with the `library_content:read` scope, made in Figma › Settings › Security.
+3. After the scan, the card lists the libraries the screens use, with each one's instances. Untick one that is not your design system. The score follows at once.
+4. For an exact list, use **Add libraries by link…** in the widget's menu. Paste a link to each library. Add a Figma personal access token with the `library_content:read` scope, made in Figma › Settings › Security.
 5. To narrow the scan, use the radio buttons above Run. **This page** leaves out an archive or sketches. **Selection** scans the frames, instances or sections you select before clicking Run.
 
-Without libraries, every library counts as the system. With them, some instances count as not the system. These are instances of this file's own components, and of a component its library no longer publishes. Changing the libraries clears the last result.
+The card finds the libraries without a token. Figma's plugin API names each enabled library that publishes variables. A library's components bind its variables, so a component goes under the library whose variables it binds most. A component binding none of them is **Other libraries**; this file's own components are listed too. A library built on another's tokens shows under that one's name.
+
+With libraries added by link, the system is exactly their components, and changing them clears the last result.
 
 A changed manifest needs a re-import.
 
@@ -20,7 +22,7 @@ A screen is every visible frame and instance at the top of a page, or inside a s
 
 | Check | Passes / judged |
 |---|---|
-| System components | Placed instances from the system libraries, which means every library until some are set. Judged against instances plus raw layers, such as a rectangle, vector or group. Text is scored under Text style bound. |
+| System components | Placed instances from the libraries ticked on the card (all, at first), or added by link. Judged against instances plus raw layers, such as a rectangle, vector or group. Text is scored under Text style bound. |
 | Not detached | Instances, judged against instances plus frames inside a screen that Figma marks as detached. A whole screen detached from a template was meant to be. A frame only named like a component may be the designer's own. So neither counts. |
 | Colour bound | Visible solid fills and strokes with a variable or a style, out of all of them. |
 | Spacing and radius bound | Non-zero gap, padding and radius with a variable, out of all of them. |
@@ -47,7 +49,7 @@ The bands are **Good** at 75 and up, **Fair** from 60 to 74, and **Poor** below 
 
 | Where | What |
 |---|---|
-| Synced state | The last run's counts and time, the scope, and the system libraries' links. It sits on the widget node, in the file, so everyone who opens it sees it. |
+| Synced state | The last run's counts and time, the libraries it found, the ones unticked, the scope, and the links of libraries added by link. It sits on the widget node, in the file, so everyone who opens it sees it. |
 | clientStorage | The Figma token, on this computer only. **Forget** in the System libraries window deletes it. |
 | Network | `api.figma.com` only, with the token. One `GET /v1/files/:key/components` per system library per run. |
 
@@ -63,6 +65,7 @@ The System libraries window is a plugin window like the others. It uses FigUI3 e
 
 ```sh
 node plugins/adoption-score/sync.mjs --check
+node plugins/adoption-score/tests/test-adoption-score.mjs
 ```
 
 `bin/check` runs it.

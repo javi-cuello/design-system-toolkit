@@ -1,4 +1,4 @@
-// Adoption score — v0.7.5 · skill-standard v1.9.0
+// Adoption score — v0.8.0 · skill-standard v1.9.0
 // @ts-check
 // A widget that scores how closely a file's screens use its design system: system components, detaches, colour,
 // spacing and text styles. The scan is figma-components-audit's composed-frame check, copied in below by sync.mjs.
@@ -834,6 +834,46 @@ async function libraryKeys(/** @type {{ fileKey: string, name: string }} */ lib,
   return ((body.meta && body.meta.components) || []).map((/** @type {any} */ c) => String(c.key));
 }
 
+// The libraries the screens' instances come from, without a token. The plugin API names no component's library, but
+// it names each enabled library that publishes variables (teamLibrary), and a library's components bind its variables:
+// a component is put under the library whose variables it binds most. One that binds none of them is "Other libraries";
+// a component of this file is "This file's components". (A library built on another's tokens shows as that one.)
+const LOCAL = "This file's components", OTHER = 'Other libraries';
+async function librariesOf(/** @type {Map<string, any>} */ mains, /** @type {Record<string, number>} */ counts) {
+  /** @type {Map<string, string>} */ const varLib = new Map();
+  try {
+    for (const c of await figma.teamLibrary.getAvailableLibraryVariableCollectionsAsync())
+      for (const v of await figma.teamLibrary.getVariablesInLibraryCollectionAsync(c.key)) varLib.set(v.key, c.libraryName);
+  } catch (e) { /* no library access: every library component is Other libraries */ }
+  /** @type {Map<string, string | null>} */ const byVar = new Map();
+  const ids = (/** @type {any} */ n) => {
+    const out = [];
+    for (const b of Object.values(n.boundVariables || {})) for (const a of [].concat(/** @type {any} */ (b))) if (a && a.id) out.push(a.id);
+    for (const k of ['fills', 'strokes']) if (Array.isArray(n[k])) for (const f of n[k]) if (f.boundVariables && f.boundVariables.color) out.push(f.boundVariables.color.id);
+    return out;
+  };
+  /** @type {Record<string, number>} */ const tally = {};
+  for (const [key, n] of Object.entries(counts)) {
+    const main = mains.get(key);
+    let name = OTHER;
+    if (main && !main.remote) name = LOCAL;
+    else if (main) {
+      /** @type {Record<string, number>} */ const votes = {};
+      // the component and its first layers are enough to tell: a library binds its tokens throughout
+      for (const node of [main, ...main.findAll(() => true).slice(0, 60)]) for (const id of ids(node)) {
+        if (!byVar.has(id)) { const v = await figma.variables.getVariableByIdAsync(id).catch(() => null); byVar.set(id, (v && varLib.get(v.key)) || null); }
+        const lib = byVar.get(id); if (lib) votes[lib] = (votes[lib] || 0) + 1;
+      }
+      const best = Object.entries(votes).sort((a, b) => b[1] - a[1])[0];
+      if (best) name = best[0];
+    }
+    tally[name] = (tally[name] || 0) + n;
+  }
+  // the named libraries first, most used first; Other libraries and this file's own last
+  const rank = (/** @type {string} */ s) => (s === LOCAL ? 2 : s === OTHER ? 1 : 0);
+  return Object.entries(tally).map(([name, instances]) => ({ name, instances })).sort((a, b) => rank(a.name) - rank(b.name) || b.instances - a.instances);
+}
+
 async function scan(/** @type {string} */ scope, /** @type {{ fileKey: string, name: string }[]} */ libraries, /** @type {readonly SceneNode[]} */ selected) {
   figma.skipInvisibleInstanceChildren = true;
   /** @type {Set<string> | null} */
@@ -845,7 +885,9 @@ async function scan(/** @type {string} */ scope, /** @type {{ fileKey: string, n
     for (const lib of libraries) for (const k of await libraryKeys(lib, token)) system.add(k);
   }
   const FCA = FCA_FACTORY();
-  const t = { pages: 0, screens: 0, instances: 0, systemInstances: 0, orphans: 0, raw: 0, detached: 0, paints: 0, unboundPaints: 0, values: 0, unboundValues: 0, texts: 0, styledTexts: 0, system: !!system };
+  const t = { pages: 0, screens: 0, instances: 0, systemInstances: 0, orphans: 0, raw: 0, detached: 0, paints: 0, unboundPaints: 0, values: 0, unboundValues: 0, texts: 0, styledTexts: 0, system: !!system, libs: /** @type {any[]} */ ([]) };
+  /** @type {Record<string, number>} */ const counts = {};
+  /** @type {Map<string, any>} */ const mains = new Map();
   // the selection is scanned as one page: each selected frame, instance or section is a screen, or holds them
   const pages = scope === 'file' ? figma.root.children : [figma.currentPage];
   for (const page of pages) {
@@ -860,6 +902,16 @@ async function scan(/** @type {string} */ scope, /** @type {{ fileKey: string, n
       t.values += r.checked.values;
       t.texts += r.checked.texts;
       if (system) for (const [k, n] of Object.entries(r.keys)) if (system.has(k)) t.systemInstances += Number(n);
+      for (const [k, n] of Object.entries(r.keys)) counts[k] = (counts[k] || 0) + Number(n);
+      // each key's main component, from the first instance of it in this screen: what librariesOf reads
+      if (Object.keys(r.keys).some((k) => !mains.has(k))) {
+        const insts = /** @type {any} */ (root).findAllWithCriteria ? /** @type {any} */ (root).findAllWithCriteria({ types: ['INSTANCE'] }) : [];
+        for (const i of root.type === 'INSTANCE' ? [root, ...insts] : insts) {
+          const m = await /** @type {InstanceNode} */ (i).getMainComponentAsync().catch(() => null);
+          if (m && m.key && !mains.has(m.key)) mains.set(m.key, m);
+          if (Object.keys(r.keys).every((k) => mains.has(k))) break;
+        }
+      }
       for (const f of r.findings) {
         if (f.kind === 'orphan') t.orphans++;
         // a detach is one Figma marks, inside a screen: a whole screen detached from a template was meant to be,
@@ -871,10 +923,16 @@ async function scan(/** @type {string} */ scope, /** @type {{ fileKey: string, n
       }
     }
   }
+  if (!system) t.libs = await librariesOf(mains, counts);
   return t;
 }
 
-function score(/** @type {any} */ t) {
+// With no libraries set by link, the system is the libraries the person leaves ticked on the card (all, at first):
+// the score follows the boxes without a scan, from the counts the last scan kept per library.
+function score(/** @type {any} */ t0, /** @type {string[]} */ notSystem = []) {
+  const t = !t0.system && (t0.libs || []).length
+    ? { ...t0, system: true, systemInstances: t0.libs.filter((/** @type {any} */ l) => !notSystem.includes(l.name)).reduce((n, /** @type {any} */ l) => n + l.instances, 0) }
+    : t0;
   const rows = CHECKS.map((c) => {
     const [pass, total] = c.share(t);
     return { key: c.key, label: c.label(t), miss: c.miss(total - pass, t), bad: total - pass, pass, total, pct: total ? Math.round((100 * pass) / total) : null };
@@ -950,6 +1008,14 @@ const radios = (/** @type {string} */ value, /** @type {(v: string) => void} */ 
         o.option === value ? h(Ellipse, { width: 6, height: 6, fill: UI.onBrand }) : null),
       txt(o.label, UI.body))));
 
+// FigUI3's checkbox: a 16px square, grey under a faint ring, brand with a white tick when on; the count at the row's end
+const TICK = '<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M4.5 8.2l2.3 2.3 4.7-4.8" stroke="#FFFFFF" stroke-width="1.5" fill="none"/></svg>';
+const checkRow = (/** @type {string} */ name, /** @type {number} */ n, /** @type {boolean} */ on, /** @type {() => void} */ click) =>
+  h(AutoLayout, { key: 'lib-' + name, width: 'fill-parent', spacing: UI.s2, padding: { vertical: 2 }, verticalAlignItems: 'center', onClick: click },
+    h(AutoLayout, { width: 16, height: 16, cornerRadius: 4, fill: on ? UI.brand : UI.bgHover, stroke: on ? UI.brandHover : UI.borderTranslucent }, on ? h(SVG, { src: TICK }) : null),
+    txt(name, UI.body, { width: 'fill-parent' }),
+    txt(n.toLocaleString() + (n === 1 ? ' instance' : ' instances'), UI.body, { fill: UI.textSecondary }));
+
 // 16px chevrons in the secondary text colour
 const chevron = (/** @type {string} */ d) => `<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="${d}" stroke="#000000" stroke-opacity="0.6" fill="none"/></svg>`;
 const CHEVRON_DOWN = chevron('M5 7l3 3 3-3');
@@ -961,9 +1027,11 @@ function AdoptionScore() {
   const [scope, setScope] = useSyncedState('scope', 'file');
   const [open, setOpen] = useSyncedState('open', false);
   const [libraries, setLibraries] = useSyncedState('libraries', /** @type {any[]} */ ([]));
+  // the libraries found that the person unticked: they do not count as the system
+  const [notSystem, setNotSystem] = useSyncedState('notSystem', /** @type {string[]} */ ([]));
 
   usePropertyMenu([
-    { itemType: 'action', propertyName: 'libraries', tooltip: 'System libraries…' },
+    { itemType: 'action', propertyName: 'libraries', tooltip: 'Add libraries by link…' },
   ], ({ propertyName }) => {
     if (propertyName === 'libraries') return connect();
   });
@@ -989,17 +1057,19 @@ function AdoptionScore() {
     }
   };
 
-  const s = result ? score(result) : null;
+  const s = result ? score(result, notSystem) : null;
   // the run's time in UTC, as the ISO string stores it: the widget sandbox's Intl support is not relied on
   const when = result ? String(result.at).slice(0, 16).replace('T', ' ') + ' UTC' : '';
-  // with no libraries set, every library counts as the system: the card says so and offers the fix
+  // libraries set by link name the system; otherwise the last scan's libraries are listed, each with a box for whether it counts
+  const toggle = (/** @type {string} */ name) => setNotSystem(notSystem.includes(name) ? notSystem.filter((n) => n !== name) : notSystem.concat([name]));
+  const found = result && !result.system && (result.libs || []).length ? result.libs : null;
   const source = libraries.length
     ? txt('System: ' + libraries.map((/** @type {any} */ l) => l.name).join(', '), UI.body, { fill: UI.textSecondary, width: 'fill-parent' })
-    : h(AutoLayout, { direction: 'vertical', width: 'fill-parent', spacing: UI.s2 },
-        txt('Any library counts as the system, so the score may be too high. Connect yours for an accurate one.', UI.body, { fill: UI.textSecondary, width: 'fill-parent' }),
-        // FigUI3's secondary button: a hairline border, default text, a grey hover
-        h(AutoLayout, { stroke: UI.border, cornerRadius: UI.radiusControl, height: 24, padding: { horizontal: UI.s2 }, verticalAlignItems: 'center', onClick: connect, hoverStyle: { fill: UI.bgHover } },
-          txt('Connect libraries', UI.body)));
+    : found
+      ? h(AutoLayout, { direction: 'vertical', width: 'fill-parent', spacing: UI.s1 },
+          txt('Counts as the system', UI.body, { fontWeight: 500 }),
+          ...found.map((/** @type {any} */ l) => checkRow(l.name, l.instances, !notSystem.includes(l.name), () => toggle(l.name))))
+      : null;
   const where = result ? `${result.screens} ${result.screens === 1 ? 'screen' : 'screens'} on ${result.scope === 'file' ? result.pages + ' pages' : result.scope === 'page' ? 'this page' : 'the selection'} · ${when}` : '';
 
   return h(AutoLayout, { direction: 'vertical', width: 360, fill: UI.bg, cornerRadius: UI.radiusWindow, stroke: UI.border, effect: { type: 'drop-shadow', color: { r: 0, g: 0, b: 0, a: 0.15 }, offset: { x: 0, y: 2 }, blur: 6 } },
@@ -1029,3 +1099,5 @@ function AdoptionScore() {
 }
 
 widget.register(AdoptionScore);
+// the tests read these (tests/test-adoption-score.mjs); in Figma there is no module
+if (typeof module !== 'undefined') module.exports = { score, librariesOf, LOCAL, OTHER };

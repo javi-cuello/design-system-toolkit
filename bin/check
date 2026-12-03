@@ -554,6 +554,7 @@ LIMITS="chrome=2"
 SUITE_SHARES='
 bin/test-deploy.mjs                                              -
 bin/test-set-key.mjs                                             -
+plugins/adoption-score/tests/test-adoption-score.mjs             -
 plugins/audit-lite/tests/test-audit-lite.mjs                     -
 plugins/component-graph/tests/test-graph.js                      -
 plugins/component-graph/tests/test-ui-keyboard.mjs               chrome
