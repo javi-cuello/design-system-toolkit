@@ -1153,3 +1153,54 @@ test('claim gate: a report this session holds refuses the stop, unless the stop 
     fs.rmSync(store, { force: true });
   } finally { s.clean(); }
 });
+
+test('a batch of small committed turns is reviewed once before it leaves; a push that went through closes it', () => {
+  const dir = repo();
+  const git = (...a) => spawnSync('git', ['-C', dir, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' });
+  const s = session([]);
+  const push = (id) => planGate(s.id, s.file, [dir], { id, name: 'Bash', input: { command: `git -C ${dir} push` } }, dir);
+  const turn = (k) => {
+    const recs = [user(`fix ${k}`)];
+    for (const f of [`a${k}.mjs`, `b${k}.mjs`]) { fs.writeFileSync(path.join(dir, f), lines(40)); recs.push(call('Write', { file_path: path.join(dir, f), content: lines(40) })); }
+    fs.appendFileSync(s.file, recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    git('add', '.'); git('commit', '-qm', `fix ${k}`);
+    return stopGate(s.id, s.file, [dir], 'Fixed.', dir);
+  };
+  try {
+    for (const k of [1, 2, 3]) assert.equal(turn(k), null, 'each small committed turn ends quietly');
+    assert.match(String(push('bp1')), /^Not pushed: 6 files, 240 lines/, 'committed is not shipped: the batch is reviewed before it leaves');
+    fs.appendFileSync(s.file, JSON.stringify(review()) + '\n');
+    assert.equal(push('bp2'), null, 'one review of the batch lets it go');
+    // a push that went through closes its window: the next small turn pushes alone
+    const pushed = (id, failed) => fs.appendFileSync(s.file, [withId(call('Bash', { command: `git -C ${dir} push` }), id), result(id, failed)].map((r) => JSON.stringify(r)).join('\n') + '\n');
+    turn(4); pushed('bp3', false); turn(5);
+    assert.equal(push('bp4'), null, 'after a push that went through, one small turn is small');
+    // a push that failed shipped nothing: its window stays open
+    turn(6); pushed('bp5', true); turn(7);
+    assert.match(String(push('bp6')), /^Not pushed: 4 files, 160 lines/, 'a failed push closes nothing');
+  } finally { s.clean(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('only test files are left out of the size, and of the shared-tool line too', () => {
+  const s = session([edit('standards/tests/new-check.sh', 200), edit('plugins/x/tests/render-check.sh', 50)]);
+  assert.equal(size(advance(s.id, s.file, REPOS).since).full, true, "a tests/ folder's scripts are shipped code: counted");
+  s.clean();
+  const t = session([edit('tools/shared/test-x.mjs', 40), edit('tools/a.test.mjs', 300), edit('tools/b.spec.js', 300)]);
+  assert.equal(size(advance(t.id, t.file, REPOS).since).full, false, 'test-*, *.test.* and *.spec.* are left out, a shared tool\'s test included');
+  t.clean();
+});
+
+test("the push gate counts another session's unreviewed work in the repo, and names it", () => {
+  const dir = repo();
+  fs.writeFileSync(path.join(dir, 'base.mjs'), lines(61));
+  const editOf = (f, n) => call('Edit', { file_path: path.join(dir, f), old_string: 'x', new_string: lines(n) });
+  const a = session([user('fix it'), editOf('base.mjs', 60)]);
+  const b = session([user('more'), editOf('next.mjs', 60)]);
+  try {
+    assert.equal(stopGate(a.id, a.file, [dir], 'Fixed.', dir), null);
+    const said = String(planGate(b.id, b.file, [dir], { id: 'ip1', name: 'Bash', input: { command: `git -C ${dir} push` } }, dir));
+    assert.match(said, /^Not pushed: 12\d lines/, 'the halves add up at the push');
+    assert.match(said, new RegExp(`session ${a.id.slice(0, 8)} \\(not running\\): base\\.mjs`), 'and the other session is named');
+    assert.match(said, /End with "Measure:"[\s\S]*"Docs:"/, 'the reviewer\'s caller is told how the work ends');
+  } finally { for (const x of [a, b]) x.clean(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
