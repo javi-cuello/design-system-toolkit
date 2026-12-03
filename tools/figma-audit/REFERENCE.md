@@ -198,7 +198,7 @@ OpenAI's Codex works the same way, on a ChatGPT plan, through OpenAI's Codex SDK
 
 ```sh
 npm ci --ignore-scripts --prefix tools/figma-audit/codex
-env HOME=$HOME/.figma-dashboard-codex CODEX_HOME=$HOME/.figma-dashboard-codex node tools/figma-audit/codex/node_modules/@openai/codex/bin/codex.js login -c cli_auth_credentials_store='"file"'
+env HOME="$HOME/.figma-dashboard-codex" CODEX_HOME="$HOME/.figma-dashboard-codex" node tools/figma-audit/codex/node_modules/@openai/codex/bin/codex.js login -c cli_auth_credentials_store='"file"'
 ```
 
 ```json

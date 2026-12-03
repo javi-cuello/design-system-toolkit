@@ -252,7 +252,7 @@ server.kill();
 // OpenAI's Codex, through a stand-in for its SDK (fixtures/fake-codex-sdk.mjs): held by denial, and failing closed
 const cxLog = path.join(dir, "codex.log"), cxAnswer = path.join(dir, "codex-answer");
 const cxEvents = () => fs.readFileSync(cxLog, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
-const codexEnv = { HOME: dir, FIGMA_AUDIT_TEST_AI_TIMEOUT_MS: "1500", FIGMA_AUDIT_TEST_CODEX_SDK: path.join(HERE, "fixtures", "fake-codex-sdk.mjs"), FAKE_CODEX_LOG: cxLog, FAKE_CODEX_ANSWER: cxAnswer,
+const codexEnv = { HOME: dir, FIGMA_AUDIT_TEST_AI_TIMEOUT_MS: "1500", CODEX_CA_CERTIFICATE: "/etc/ca.pem", FIGMA_AUDIT_TEST_CODEX_SDK: path.join(HERE, "fixtures", "fake-codex-sdk.mjs"), FAKE_CODEX_LOG: cxLog, FAKE_CODEX_ANSWER: cxAnswer,
   CODEX_API_KEY: "sk-should-not-pass", CODEX_ACCESS_TOKEN: "other-account", CODEX_EXEC_SERVER_URL: "http://elsewhere", GH_TOKEN: "gho_not-for-codex", HTTPS_PROXY: "http://proxy.example:3128" };
 fs.writeFileSync(cxLog, ""); fs.writeFileSync(cxAnswer, "fine");
 await start([...noKeys, "--ai-settings", cfg({ provider: "codex", model: "gpt-6.1-terra", effort: "low" }), "--ai-key-file", path.join(dir, "ai-key")], codexEnv);
@@ -266,7 +266,7 @@ ok("Codex runs with the service's own home as HOME and CODEX_HOME, its sign-in i
   && CODEX_TOOLS_OFF.length >= 23 && CODEX_TOOLS_OFF.every((f) => xc.client.config.features[f] === false)
   && xc.client.config.project_doc_max_bytes === 0 && xc.client.config.cli_auth_credentials_store === "file", JSON.stringify(xc));
 ok("the CLI gets no key, token or server from the service's environment, only what it needs to run",
-  xc && !xc.client.env.keys.some((k) => k !== "CODEX_HOME" && /^(CODEX_|OPENAI_|GH_TOKEN|FAKE_)/.test(k)) && xc.client.env.keys.includes("HTTPS_PROXY") && xc.client.env.keys.includes("PATH"), JSON.stringify(xc && xc.client.env.keys));
+  xc && !xc.client.env.keys.some((k) => k !== "CODEX_HOME" && k !== "CODEX_CA_CERTIFICATE" && /^(CODEX_|OPENAI_|GH_TOKEN|FAKE_)/.test(k)) && xc.client.env.keys.includes("HTTPS_PROXY") && xc.client.env.keys.includes("CODEX_CA_CERTIFICATE") && xc.client.env.keys.includes("PATH"), JSON.stringify(xc && xc.client.env.keys));
 ok("each thread is read-only, never asks, has no network or web search, and works in an empty folder",
   xt && xt.thread.sandboxMode === "read-only" && xt.thread.approvalPolicy === "never" && xt.thread.networkAccessEnabled === false && xt.thread.webSearchMode === "disabled"
   && xt.thread.workingDirectory === path.join(dir, ".figma-dashboard-codex", "work") && xt.thread.skipGitRepoCheck === true
@@ -288,7 +288,12 @@ const xr = await post({ prompt: "x" });
 ok("a stream error the turn recovers from does not fail the answer", xr.ok && xr.text === "fine", JSON.stringify(xr));
 fs.writeFileSync(cxAnswer, "hang");
 const xh = await post({ prompt: "x" });
-ok("a turn past its time is stopped and said", xh.ok === false && /no answer in 2 s/.test(xh.error), JSON.stringify(xh));
+ok("a turn past its time is stopped and said", xh.ok === false && /no answer in \d+ s/.test(xh.error), JSON.stringify(xh));
+for (const [mode, want] of [["streamfail", /stream disconnected/], ["streamexit", /stream disconnected/], ["streamhang", /no answer in \d+ s \(last: Reconnecting\.\.\. 5\/5\)/]]) {
+  fs.writeFileSync(cxAnswer, mode);
+  const xs = await post({ prompt: "x" });
+  ok("a final stream error is said in its own words (" + mode + ")", xs.ok === false && want.test(xs.error) && !/exited with code/.test(xs.error), JSON.stringify(xs));
+}
 fs.writeFileSync(cxAnswer, "fail");
 const x3 = await post({ prompt: "x" });
 ok("a failed turn is said in Codex's words, not as the CLI's error exit", x3.ok === false && /usage limit reached/.test(x3.error) && !/exited with code/.test(x3.error), JSON.stringify(x3));

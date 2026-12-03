@@ -249,6 +249,7 @@ export const CODEX_TOOLS_OFF = ["shell_tool", "view_image", "apps", "plugins", "
   "skill_search", "skill_mcp_dependency_install", "sleep_tool", "tool_suggest", "goals", "code_mode_host",
   "workspace_dependencies", "incremental_tools", "browser_annotation_api", "in_app_local_automation", "shell_snapshot",
   "guardian_approval"];
+// unified_exec is left out: no override takes it (0.173.0); it picks how a shell runs, and shell_tool off gives none
 // the only items an answer this service accepts may hold: anything else is a tool, a known one (command_execution,
 // file_change, mcp_tool_call, web_search, collab_tool_call) or one a later Codex adds
 const CODEX_PLAIN_ITEMS = new Set(["agent_message", "reasoning", "todo_list", "error"]);
@@ -276,7 +277,8 @@ export function codex(settings, { sdk = CODEX_SDK, home = process.env.HOME || ""
       const said = await new Promise((r) => execFile(process.execPath, [cli, "login", "status", "-c", 'cli_auth_credentials_store="file"'], { env, timeout: 20000 },
         (e, out, err) => r(String(out || "") + String(err || "") + (e && !out && !err ? String(e.message) : ""))));
       // env, not shell assignments: zsh reads a second ~ or $HOME after the first assignment has moved it
-      if (/not logged in/i.test(said)) throw Object.assign(new Error(`Codex is not signed in for this service: run env HOME="${base}" CODEX_HOME="${base}" node "${cli}" login -c cli_auth_credentials_store='"file"', then try again`), { code: "no_sdk" });
+      const q = (p) => "'" + p.replace(/'/g, "'\\''") + "'";
+      if (/not logged in/i.test(said)) throw Object.assign(new Error(`Codex is not signed in for this service: run env HOME=${q(base)} CODEX_HOME=${q(base)} node ${q(cli)} login -c cli_auth_credentials_store='"file"', then try again`), { code: "no_sdk" });
     }
     return new m.Codex({
       env,
@@ -318,7 +320,12 @@ export function codex(settings, { sdk = CODEX_SDK, home = process.env.HOME || ""
         }
       } catch (e) {
         // a failed turn ends the CLI with an error exit, which the SDK throws: the turn's own words are the answer
-        if (!used && !failed) throw Object.assign(asError(stop.signal.aborted ? stop.signal.reason : e), { spend: { model: model || "", input: 0, output: 0 } });
+        // a stream error the CLI then exited on is the reason, not the exit; one before a timeout is said with it
+        if (!used && !failed && !(streamError && !stop.signal.aborted)) {
+          const why = asError(stop.signal.aborted ? stop.signal.reason : e);
+          if (stop.signal.aborted && streamError) why.message += ` (last: ${streamError})`;
+          throw Object.assign(why, { spend: { model: model || "", input: 0, output: 0 } });
+        }
       } finally { clearTimeout(timer); }
       if (!failed && streamError && !usage) failed = streamError;
       const u = usage || {};

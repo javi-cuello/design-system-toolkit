@@ -27,6 +27,9 @@ export class Codex {
           if (a === "hang") { await new Promise((r, j) => turn.signal.addEventListener("abort", () => j(turn.signal.reason))); return; }
           if (a === "todo") yield { type: "item.completed", item: { id: "p", type: "todo_list", items: [{ text: "answer", completed: true }] } };
           if (a === "retry") yield { type: "error", message: "Reconnecting... 1/5" };
+          if (a === "streamfail") { yield { type: "error", message: "stream disconnected" }; return; }
+          if (a === "streamexit") { yield { type: "error", message: "stream disconnected" }; throw new Error("Codex Exec exited with code 1: ERROR stream disconnected"); }
+          if (a === "streamhang") { yield { type: "error", message: "Reconnecting... 5/5" }; await new Promise((r, j) => turn.signal.addEventListener("abort", () => j(turn.signal.reason))); return; }
           if (a === "fail") { yield { type: "turn.failed", error: { message: "usage limit reached" } }; throw new Error("Codex Exec exited with code 1: ERROR usage limit reached"); }
           yield { type: "item.completed", item: { id: "r", type: "reasoning", text: "thinking" } };
           yield { type: "item.completed", item: { id: "m", type: "agent_message", text: a === "todo" || a === "retry" ? "fine" : a } };
