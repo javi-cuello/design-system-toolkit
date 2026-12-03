@@ -90,6 +90,9 @@ const guardLabels = (labels) => { const { refuseLabelWrite } = req('../shared/tr
 export const fieldOf = (at) => (at.includes('.') ? `*.${at.split('.').slice(1).join('.')}` : at).replace(/\.\d+(?=\.|$)/g, '.N');
 
 export { hashOf };
+/* A reader's output, last line first, without Node's own warnings ("(node:123) [DEP0…] …" and its "(Use `node
+   --trace-…`" hint), which say nothing of the read: a failure named by one hid the real error (2026-12-03). */
+export const outputLines = (out) => String(out || '').trim().split('\n').filter((l) => !/^\(node:\d+\) |^\(Use `node --trace-/.test(l)).reverse();
 /* When each reading was taken, of which contract: <home>/round-trip/taken.json, { self|second|figma: { <component>: { hash,
    kept?, inputs?, reader?, chrome? } } }: a self or second reading also the hash of its inputs (selfInputs), of the reader's
    code (readerCode) and the Chrome major it was read under. */
@@ -1500,7 +1503,7 @@ export async function readSelf(where, label, only, second = false, { changed = f
       const ok = !e, out = ok ? stdout : `${stdout || ''}${stderr || ''}`;
       cached.push(stdout || '');
       // its own summary line, else the last line that is not a stack frame (what went wrong)
-      const lines = out.trim().split('\n').reverse();
+      const lines = outputLines(out);
       // (a refusal's kind from whichever line says it, the last first, and that line is the one shown: it need not be the
       // output's last)
       const said = !ok && e.code === 3 ? lines.find((l) => /\[refused: [^\]]+\]\s*$/.test(l)) : null;

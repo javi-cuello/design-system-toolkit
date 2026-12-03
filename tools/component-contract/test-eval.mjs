@@ -6,7 +6,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine } from './eval.mjs';
+import { outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine } from './eval.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
@@ -1934,4 +1934,10 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
 }
 { const { accepting: acc } = await import('./eval.mjs');
   ok('accepting: a leg measure did not build keeps its accepted counts', JSON.stringify(acc({ self: { a: 5 }, figma: { a: 2 }, 'figma left': { a: 1 } }, { self: { a: 0 } }, { self: { a: { rows: [] } } }, null)) === JSON.stringify({ self: { a: 0 }, figma: { a: 2 }, 'figma left': { a: 1 } })); }
+{ // a failed read is named by its own last line, never Node's warning printed after it
+  const out = 'card: drawing\nError: no story for card\n    at x (y.mjs:1:1)\n(node:42) [DEP0190] DeprecationWarning: something\n(Use `node --trace-deprecation ...` to show where the warning was created)\n';
+  const last = outputLines(out).find((l) => !/^\s+at /.test(l) && /\w{3}/.test(l));
+  ok('a Node warning never names a failed read', last === 'Error: no story for card', last);
+}
 console.log(`${n} passed`);
+
