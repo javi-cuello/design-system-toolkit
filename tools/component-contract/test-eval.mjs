@@ -37,6 +37,9 @@ const fresh = (home, c, folder = 'tag') => { fs.mkdirSync(path.join(home, 'round
   ok('an icon a contract names changed or gone moves it; one whose name only begins with a named one is not named', key(snap(['arrow-left', 'x', 'arrow-left-long'])) === base && key({ ...snap(['arrow-left', 'x']), _meta: { ...snap(['arrow-left', 'x'])._meta, sources: { K: { ...snap(['arrow-left', 'x'])._meta.sources.K, owns: { ...snap(['arrow-left', 'x'])._meta.sources.K.owns, iconColours: { 'arrow-left': 'Icon/soft', x: 'Icon/strong' } } } } } }) !== base
     && key(snap(['arrow-left'])) !== base);
   ok('a token\'s value, or the tokens\' order, moves it (a reader takes the first token that holds a value)', key(snap(['arrow-left', 'x'], { values: { 'A/one': '#111', 'A/two': '#fff' } })) !== base && key(snap(['arrow-left', 'x'], { values: { 'A/two': '#fff', 'A/one': '#000' } })) !== base);
+  { const kept = namesIn([{ anatomy: { a: { component: 'Icons/chevron_down' } } }, { props: { icon: { default: 'Arrow Left' } } }]);
+    const icons = (l) => tokensRead({ _meta: { icons: l } }, kept)._meta.icons;
+    ok('an icon whose name is a whole segment between slashes is named, though not one word (chevron_down, Arrow Left)', icons(['chevron_down', 'Arrow Left', 'scale']).join() === 'chevron_down,Arrow Left'); }
   ok('a tokens file with no _meta, or none, is itself', JSON.stringify(tokensRead({ collections: {} }, '')) === '{"collections":{}}' && tokensRead(null, '') === null);
 }
 ok('a field is said without its element, so one cause in many elements is one line', fieldOf('content/icon.border.width') === '*.border.width' && fieldOf('props') === 'props' && fieldOf('root.shadow.0.color') === '*.shadow.N.color');
@@ -215,6 +218,17 @@ ok('a component measured since the accept is held until accepted; one that came 
     stamp('r2'); lines.length = 0; reads.length = 0;
     await refresh(where, 'x', [], { legs: ['self'], read: async (w, l, due) => { reads.push(due.join()); }, today, say });
     ok('a leg with nothing stale reads nothing', !reads.length && lines[0] === 'x self: nothing stale', lines.join('\n'));
+    // (review of 0acd91168) the same only where every field the counts read is; a read leaving one still not current, or
+    // a leg stopped by three failures in a row, ends the refresh failed, and no later leg is read on top of a stopped one
+    const { refreshed } = await import('./eval.mjs');
+    const r = refreshed({ a: { rows: [], left: [] }, b: { rows: [], predicted: 0 } }, { a: { rows: [], left: [{ at: 'x' }] }, b: { rows: [], predicted: 0 } }, ['a', 'b']);
+    ok('--refresh: a reading whose rows hold but whose rows left to code (or any counted field) moved is other, not the same', r.changed.length === 1 && /^a /.test(r.changed[0]) && r.same.join() === 'b');
+    stamp('r1'); lines.length = 0;
+    const out = await refresh(where, 'x', [], { legs: ['self'], read: async () => {}, today, say });
+    ok('--refresh: one still not current is counted, so the command fails', out.still === 1 && !out.stopped);
+    stamp('r1'); lines.length = 0; reads.length = 0;
+    const stopped = await refresh(where, 'x', [], { legs: ['self', 'second', 'browser'], read: async (w, l, due, second, o) => { reads.push(o.browser ? 'browser' : second ? 'second' : 'self'); return { stopped: true }; }, today, say });
+    ok('--refresh: a leg stopped by three failures in a row stops the refresh, no later leg read', stopped.stopped && reads.join() === 'self' && lines.some((l) => /stopped after three failures in a row/.test(l)), lines.join('\n'));
   }
   fs.rmSync(home, { recursive: true, force: true });
 }

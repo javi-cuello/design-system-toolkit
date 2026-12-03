@@ -1435,12 +1435,14 @@ export function tokensRead(snapshot, named) {
   return { ...snapshot, _meta: m };
 }
 /* Every name the contracts could place an icon by, lower case: each word (letters, digits and hyphens) of every string
-   they hold (an instance's `Icon/arrow-left / Size=16`, a swap's value `arrow-left`), but their prose (`description`)
+   they hold, and each whole segment between its slashes (an instance's `Icon/arrow-left / Size=16`, a swap's value
+   `arrow-left`, an icon named `Arrow Left`), but their prose (`description`)
    and a layer's constraints (`scale` is a constraint, and an icon), which place none. */
 export function namesIn(contracts) {
   const out = new Set();
   const walk = (v) => {
-    if (typeof v === 'string') { for (const w of v.toLowerCase().split(/[^a-z0-9-]+/)) if (w) out.add(w); return; }
+    // (each word, and each whole segment between slashes: an icon named `chevron_down` or `Arrow Left` is kept by it)
+    if (typeof v === 'string') { const t = v.toLowerCase(); for (const w of [...t.split(/[^a-z0-9-]+/), ...t.split('/').map((x) => x.trim())]) if (w) out.add(w); return; }
     if (Array.isArray(v)) { v.forEach(walk); return; }
     if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (k === 'description' || k === 'constraints') continue; walk(k); walk(x); }
   };
@@ -1595,6 +1597,8 @@ export async function readSelf(where, label, only, second = false, { changed = f
   // the run's refusals, its own line: findings about components, never counted as the run broken
   const refused = outcomes.filter(Boolean);
   if (refused.length) { const by = {}; for (const k of refused) by[k] = (by[k] || 0) + 1; console.log(`${refused.length} of ${outcomes.length} refused as findings (exit 3): ${Object.entries(by).sort((a, b) => b[1] - a[1] || byCodePoint(a[0], b[0])).map(([k, n]) => `${k} ${n}`).join(', ')}`); }
+  // (whether three failures in a row stopped it: --refresh reads no leg after one that stopped)
+  return { stopped };
 }
 
 /* --refresh: every stale reading on the self, second and browser legs read again, the leg's components at once, and
@@ -1605,17 +1609,19 @@ export async function readSelf(where, label, only, second = false, { changed = f
    the same. The self and second legs read through the read cache (read-cache.mjs), so a change to how the page's
    answers are interpreted re-reads with no Chrome; the browser leg reads through Chrome. A reading read by an older
    reader's code (olderCode) is taken as stale here, so its rows are held to the new ones. The Figma leg is the draw's
-   (--draw), never refreshed here. Returns the measure as it ends. */
+   (--draw), never refreshed here. Returns { measure, still (readings still not current), stopped }; the command exits 1
+   where any is still not current or a leg stopped. */
 // (the components on a leg whose reading is stale, as measured with { older: true })
 export const dueOf = (cs) => Object.entries(cs || {}).filter(([, x]) => x.rows && x.stale).map(([c]) => c);
 /* Each read-again component by what came back: { same, changed, still }, `was` and `now` a leg's measure before and
-   after. Tested by test-eval.mjs. */
+   after; the same only where every field the counts and verdicts read is (COUNTED). Tested by test-eval.mjs. */
+const COUNTED = ['rows', 'left', 'lacks', 'predicted', 'cut', 'assisted', 'skippedCombinations'];
 export function refreshed(was, now, due) {
   const out = { same: [], changed: [], still: [] };
   for (const c of due) {
     const a = (was || {})[c] || {}, b = (now || {})[c] || {};
     if (b.stale || !b.rows) out.still.push(`${c} (${b.stale || b.skipped || 'not measured'})`);
-    else if (a.rows && JSON.stringify(a.rows) === JSON.stringify(b.rows)) out.same.push(c);
+    else if (a.rows && COUNTED.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]))) out.same.push(c);
     else out.changed.push(`${c} (${a.rows ? a.rows.length : 'no'} → ${b.rows.length} rows)`);
   }
   return out;
@@ -1623,18 +1629,21 @@ export function refreshed(was, now, due) {
 export const REFRESH_LEGS = ['self', 'second', 'browser'];
 export async function refresh(where, label, only = [], { legs = REFRESH_LEGS, jobs = 4, read = readSelf, today = todayBuilt, say = console.log } = {}) {
   const now = async () => measure(where, only, await today(label, where, only, () => {}), { legs: REFRESH_LEGS, older: true });
-  let m = await now();
+  let m = await now(), still = 0;
   // (in this order: a second reading goes round from the first, so one the self leg reads again is due after it)
   for (const leg of REFRESH_LEGS.filter((l) => legs.includes(l))) {
     const due = dueOf(m.legs[leg]);
     if (!due.length) { say(`${label} ${leg}: nothing stale`); continue; }
     const t0 = Date.now(), was = m.legs[leg];
-    await read(where, label, due, leg === 'second', { jobs, browser: leg === 'browser' });
+    const ran = await read(where, label, due, leg === 'second', { jobs, browser: leg === 'browser' });
     m = await now();
     const r = refreshed(was, m.legs[leg], due), s = Math.round((Date.now() - t0) / 1000);
+    still += r.still.length;
     say(`${label} ${leg}: ${due.length} stale read again in ${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s: ${r.same.length} the same rows, current again; ${r.changed.length} other rows${r.changed.length ? ` (${r.changed.join(', ')})` : ''}; ${r.still.length} still not current${r.still.length ? ` (${r.still.join('; ')})` : ''}`);
+    // (a leg stopped by three failures in a row is the run broken: the legs after it are not read on top of it)
+    if (ran && ran.stopped) { say(`${label} ${leg}: stopped after three failures in a row; the legs after it not read`); return { measure: m, still, stopped: true }; }
   }
-  return m;
+  return { measure: m, still, stopped: false };
 }
 
 /* The self leg read twice: a reading that is not the same both times is a measure that cannot be trusted. Returns the
@@ -2108,8 +2117,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (refreshing) {
     const legs = legsAsked ? legsAsked.split(',') : REFRESH_LEGS;
     if (!legs.length || legs.some((l) => !REFRESH_LEGS.includes(l))) { console.error(`--refresh reads again the ${REFRESH_LEGS.join(', ')} legs: --legs names some of them`); process.exit(2); }
-    await refresh(where, label, argv, { legs, jobs: jobsGiven ? opts.jobs : 4 });
-    process.exit();
+    const r = await refresh(where, label, argv, { legs, jobs: jobsGiven ? opts.jobs : 4 });
+    process.exit(r.still || r.stopped ? 1 : 0);
   }
   if (browser && (twice || opts.changed)) { console.error('--browser reads the project\'s code each time: --twice and --changed are the self leg\'s'); process.exit(2); }
   if (browser) { await readSelf(where, label, argv, false, { ...opts, browser: true }); process.exit(); }
