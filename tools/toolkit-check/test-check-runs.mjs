@@ -1,7 +1,7 @@
 // node tools/toolkit-check/test-check-runs.mjs — check-runs against a throwaway tree:
 // each shape of Runs: line it reads, each stale name it refuses, and the line
 // it cannot read said rather than skipped.
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,6 +30,8 @@ r = run(tree('Runs: node tests/test-a.mjs — "an old name only in a comment"', 
 ok("a name left only in a comment is refused", r.status === 1 && /an old name only in a comment/.test(r.stdout));
 r = run(tree('Runs: node tests/test-gone.mjs — "the first assertion holds"', T));
 ok("a test file that does not exist is refused", r.status === 1 && /does not exist/.test(r.stdout));
+{ const empty = mkdtempSync(join(tmpdir(), "check-runs-")); const w = run(empty); rmSync(empty, { recursive: true });
+  ok("a root named by hand that holds no skills/ is refused, not passed", w.status === 2 && /holds no skills/.test(w.stderr)); }
 r = run(tree('Runs: by hand — "the first assertion holds"', T));
 ok("a line quoting names in a shape the check cannot read is said, not skipped", r.status === 1 && /cannot read/.test(r.stdout));
 

@@ -12,6 +12,8 @@ import { stripComments } from "./strip.mjs";
 // CHECK_RUNS_ROOT points the check at another tree, which is how its test runs it.
 const REPO = process.env.CHECK_RUNS_ROOT || join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const bad = [];
+// (a root named by hand that holds no skills is a wrong root, said; the checkout's own may hold none, sparse)
+if (process.env.CHECK_RUNS_ROOT && !existsSync(join(REPO, "skills"))) { console.error(`check-runs: ${REPO} holds no skills/ folder`); process.exit(2); }
 // (the skills the checkout holds: a sparse one, from bin/get, may hold none)
 for (const skill of existsSync(join(REPO, "skills")) ? readdirSync(join(REPO, "skills")) : []) {
   const cases = join(REPO, "skills", skill, "tests", "cases.md");
