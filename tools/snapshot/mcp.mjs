@@ -116,8 +116,8 @@ export const tightened = (code) => code.split('\n').map((l) => (/[`/]/.test(l) |
 export const withSettings = (source, settings = {}) => (!Object.keys(settings).length ? source
   : source.replace(/^let fileSettings ?= ?\{\};$/m, `let fileSettings = JSON.parse(decodeURIComponent(${JSON.stringify(encodeURIComponent(JSON.stringify(settings)))}));`));
 const headless = (source, settings = {}) => withSettings(tightened(stripped(source)), settings).replace(/^const HEADLESS ?= ?.*$/m, 'const HEADLESS = true;');
-const capped = (code, what) => {
-  if (code.length > CAP) throw new Error(`the ${what} is ${code.length} characters, over use_figma's ${CAP}`);
+const capped = (code, what, limit = CAP) => {
+  if (code.length > limit) throw new Error(`the ${what} is ${code.length} characters, over ${limit === CAP ? "use_figma's" : 'its share of'} ${limit}`);
   return code;
 };
 
@@ -143,16 +143,24 @@ export const LIMIT = 500;
 
 /* The plugin's top-level statements, each from the line that opens it at column 0, outside a comment (a type note
    before it on the line is no comment of its own), to the line before the next: the names a declaration gives
-   (`let a = 0, b = 0;` gives both), none for a statement that runs as the file loads. */
+   (`let a = 0, b = 0;` gives both), none for a statement that runs as the file loads. Three shapes it would split or
+   name wrongly are refused, never cut by guess: a line at column 0 inside a template string, a declaration that names
+   one without a value (`let a, b;`), and a statement opening at column 0 with a bracket (an IIFE, `(async () => …)()`). */
 function statements(lines) {
   const out = [];
-  let block = false;
+  let block = false, open = false;
+  const refused = (at, why) => new Error(`the snapshot plugin's line ${at + 1} ${why}: reached() cannot tell its statements apart (mcp.mjs statements)`);
   lines.forEach((l, at) => {
     const t = l.trim();
     if (block) { if (t.includes('*/')) block = false; return; }
     const code = l.replace(/^\/\*.*?\*\/ ?/, '');
     if (code === l && t.startsWith('/*')) { block = !t.includes('*/'); return; }
+    const was = open;
+    open = ((stripped(l).replace(/\\./g, '').match(/`/g) || []).length % 2 === 1) !== open;
+    if (was && /^\S/.test(l)) throw refused(at, 'starts at column 0 inside a template string');
+    if (/^[([]/.test(code)) throw refused(at, 'opens a statement at column 0 with a bracket');
     if (!/^[A-Za-z_$]/.test(code)) return;
+    if (/^(?:let|var) /.test(code) && (/^(?:let|var) [A-Za-z_$][\w$]* ?,/.test(code) || /, ?[A-Za-z_$][\w$]* ?[,;]\s*$/.test(code))) throw refused(at, 'declares a name without a value beside another');
     const d = /^(?:async function\*? |function\*? |class |const |let |var )([A-Za-z_$][\w$]*)/.exec(code);
     out.push({ at, names: !d ? [] : [d[1], ...(/^(?:const|let|var) /.test(code) ? [...code.matchAll(/, ?([A-Za-z_$][\w$]*) ?=(?![=>])/g)].map((m) => m[1]) : [])] });
   });
@@ -192,12 +200,21 @@ export function reached(source, entry, { given = [], icons = false } = {}) {
    says what collect must find) and each part (which says what it walked). */
 const PLANNED = `figma.root.children.map((p, index) => ({ p, index })).filter(({ p }) => !isIconPage(p) && !isScratchPage(p)).map(({ p, index }) => ({ index, name: p.name, sets: componentSets(p) }))`;
 
+/* The one shaping every call's plugin code goes through, so no call can skip a step: cut to what the call's own code
+   (`entry`) reaches (reached), then each top-level statement stripped of its comments, tightened, given the file's
+   settings and made headless (HEADLESS true: a call never opens the plugin's window nor writes its relaunch data,
+   whatever the host defines, the Desktop Bridge's __html__ among them). The statements' code, in order. */
+function shaped(entry, settings = {}, options = {}) {
+  const lines = reached(plugin(), entry, options).split('\n'), all = statements(lines);
+  return [lines.slice(0, all.length ? all[0].at : lines.length), ...all.map((x) => lines.slice(x.at, x.end))].map((l) => headless(l.join('\n'), settings)).filter(Boolean);
+}
+
 /* The plan: read-only, per page each set's id and its walks, variants × (1 + booleans), which is what a part costs. */
 export function planCode(settings = {}) {
   const body = `for (const p of figma.root.children) await p.loadAsync();
 const walks = (s) => { let b = 0; try { b = Object.values(s.componentPropertyDefinitions).filter((d) => d.type === 'BOOLEAN').length; } catch (e) { b = 0; } return (s.type === 'COMPONENT_SET' ? s.children.length : 1) * (1 + b); };
 return ${PLANNED}.filter((pg) => pg.sets.length).map((pg) => ({ index: pg.index, name: pg.name, sets: pg.sets.map((s) => ({ id: s.id, walks: walks(s) })) }));`;
-  return capped(`${withSettings(stripped(reached(plugin(), body)), settings)}\n${body}`, 'plan code');
+  return capped(`${shaped(body, settings).join('\n')}\n${body}`, 'plan code');
 }
 
 /* Parts of at most `limit` walks, the plan's order kept; a set over the limit goes alone. A part names its pages,
@@ -273,7 +290,7 @@ export function tokensCode(settings = {}) {
     return line.trim();
   });
   const run = TOKENS.replace('%ICONS%', icons.join('\n'));
-  return capped(headless(reached(source, run), settings) + '\n' + run, 'tokens call');
+  return capped(`${shaped(run, settings).join('\n')}\n${run}`, 'tokens call');
 }
 
 /* The second call of a whole run: the plugin's collectLibrary, icons, graphics and previews included, on the tokens the
@@ -291,25 +308,26 @@ unrecordedSeen.push = function (...xs) { if (xs.length) __groups.push(xs); retur
 const __r = await collectLibrary(true, { _meta: {} });
 ${written(`{ components: __r.components, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), unrecorded: __groups, unreadable, unanswered: unanswered - __from, unread, icons: __r.icons, graphics: __r.graphics, previews: __r.previews }`, ', components: __payload.components.length')}`;
 // (given the tokens the first call read, so collectLibrary's own read of them, collectTokens, never runs)
-export const componentsCalls = (settings = {}) => shipped(reached(plugin(), COMPONENTS, { given: ['collectTokens'], icons: true }), COMPONENTS, settings, 'components call');
+export const componentsCalls = (settings = {}) => shipped(shaped(COMPONENTS, settings, { given: ['collectTokens'], icons: true }), COMPONENTS, 'components call');
 
 /* Code past SHARE of the cap goes in as many calls as keep each under it (2026-12-03: the components call reached
    50 084 of use_figma's 50 000 characters with its dead code already cut). The plugin's top-level statements are split
    in runs of about equal size. Each call but the last keeps its run on the temporary page as the text of a function it
    never calls (code carried as a string would need the escapes the tool call decodes), under the code's own stamp, so a
    run another version of the code kept is never joined; the last joins every run kept, in order, with its own and the
-   call's code (`run`), and runs them as one body. Code within SHARE is one call, as it was. */
+   call's code (`run`), and runs them as one body. Code within SHARE is one call, as it was. Each call is held to
+   SHARE, not only to the cap. `pieces`: the statements' code, as shaped gives it. */
 export const SHARE = 40000;
-export function shipped(source, run, settings, what) {
-  const lines = source.split('\n'), all = statements(lines);
-  const pieces = [lines.slice(0, all.length ? all[0].at : lines.length), ...all.map((x) => lines.slice(x.at, x.end))].map((l) => headless(l.join('\n'), settings)).filter(Boolean);
+const WRAP = 1200; // (what a part adds round its statements, the last's join, at most)
+export function shipped(pieces, run, what) {
   const whole = pieces.join('\n');
-  if (whole.length + run.length < SHARE) return [capped(`${whole}\n${run}`, what)];
-  const n = Math.ceil((whole.length + run.length) / SHARE), each = (whole.length + run.length) / n;
+  if (whole.length + run.length + 1 <= SHARE) return [capped(`${whole}\n${run}`, what, SHARE)];
+  const n = Math.ceil((whole.length + run.length) / (SHARE - WRAP)), each = (whole.length + run.length) / n;
   const runs = [[]];
+  let size = 0;
   for (const piece of pieces) {
-    if (runs.length < n && runs.at(-1).join('\n').length + piece.length > each) runs.push([]);
-    runs.at(-1).push(piece);
+    if (size && (size + piece.length > SHARE - WRAP || (runs.length < n && size + piece.length > each))) { runs.push([]); size = 0; }
+    runs.at(-1).push(piece); size += piece.length + 1;
   }
   const stamp = createHash('sha1').update(whole + run).digest('hex').slice(0, 8), key = (i) => `code ${stamp} ${i}`;
   const page = `figma.root.children.find((p) => p.name === ${JSON.stringify(SCRATCH)})`;
@@ -317,7 +335,7 @@ export function shipped(source, run, settings, what) {
 __page.setSharedPluginData('${NS}', '${key(i)}', (async function () {
 ${r.join('\n')}
 }).toString());
-return { kept: '${i + 1} of ${runs.length}' };`, `${what}, part ${i + 1} of ${runs.length}`));
+return { kept: '${i + 1} of ${runs.length}' };`, `${what}, part ${i + 1} of ${runs.length}`, SHARE));
   return [...kept, capped(`const __page = ${page};
 const __runs = [];
 for (let i = 0; i < ${runs.length - 1}; i++) {
@@ -329,7 +347,7 @@ __runs.push((async function () {
 ${runs.at(-1).join('\n')}
 ${run}
 }).toString());
-return await new (Object.getPrototypeOf(async () => {}).constructor)(__runs.map((t) => t.slice(t.indexOf('{') + 1, t.lastIndexOf('}'))).join(String.fromCharCode(10)))();`, `${what}, part ${runs.length} of ${runs.length}`)];
+return await new (Object.getPrototypeOf(async () => {}).constructor)(__runs.map((t) => t.slice(t.indexOf('{') + 1, t.lastIndexOf('}'))).join(String.fromCharCode(10)))();`, `${what}, part ${runs.length} of ${runs.length}`, SHARE)];
 }
 
 /* A whole run: the tokens call, then the components call on the tokens it read, in as many calls as its code takes
@@ -342,7 +360,7 @@ export function scriptCalls(settings = {}) {
 const args = (part) => `${JSON.stringify(part.pages)}, ${JSON.stringify(part.scope)}`;
 /* The store call: the walk as one function, kept as shared plugin data on the temporary page, and its first part. */
 export function storeCode(first, settings = {}) {
-  const fn = `async function __snap(__PAGES, __SCOPE) {\n${headless(reached(plugin(), PART), settings)}\n${PART}}`;
+  const fn = `async function __snap(__PAGES, __SCOPE) {\n${shaped(PART, settings).join('\n')}\n${PART}}`;
   return capped(`${fn}
 const __page = figma.root.children.find((p) => p.name === ${JSON.stringify(SCRATCH)}) || Object.assign(figma.createPage(), { name: ${JSON.stringify(SCRATCH)} });
 __page.setSharedPluginData('${NS}', 'code', __snap.toString());

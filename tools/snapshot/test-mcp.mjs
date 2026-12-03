@@ -20,16 +20,24 @@ ok(`a whole run is the tokens call then the components call's, each within ${SHA
   ok('reached(): a top-level function nothing reaches is cut, with what only it reaches; what the call or a statement run at load reaches stays, with what it reaches, a second name of one declaration too; a name given is cut',
     ['used', 'helper', 'shown', 'a', 'c'].every(has) && !['orphan', 'lonely', 'given'].some(has) && /^const HEADLESS = true;\nif \(!HEADLESS\) shown\(\);$/m.test(out), out);
 }
+// three shapes the statements cannot be told apart in are refused, never cut by guess
+for (const [src, why] of [['const t = `a\nb = 1`;', /inside a template string/], ['(async () => { go(); })();', /with a bracket/], ['let a, b;', /without a value/], ['let a = 1, b;', /without a value/]]) {
+  let said = ''; try { reached(src, 'a'); } catch (e) { said = e.message; }
+  ok(`reached() refuses ${JSON.stringify(src)}`, why.test(said), said);
+}
 // code past SHARE goes in calls that each keep a part, the last joining them and running the whole as one call would
-{ const big = Array.from({ length: 30 }, (_, i) => `const f${i} = () => ${i}; // ${'x'.repeat(10)}\nconst g${i} = '${'y'.repeat(2000)}';`).join('\n');
-  const one = shipped('const HEADLESS = 1;', 'return 7;', {}, 't'), many = shipped(big, 'return f0() + f29() + g7.length;', {}, 't');
-  ok('code within SHARE is one call; past it, calls each within SHARE', one.length === 1 && one[0] === 'const HEADLESS = true;\nreturn 7;' && many.length === 2 && many.every((c) => c.length <= SHARE) && !many.some((c) => /\\u|\\\\/.test(c)));
+{ const big = Array.from({ length: 30 }, (_, i) => `const f${i} = () => ${i};\nconst g${i} = '${'y'.repeat(2000)}';`);
+  const one = shipped(['const a = 1;'], 'return 7;', 't'), many = shipped(big, 'return f0() + f29() + g7.length;', 't');
+  const edge = shipped(['x'.repeat(SHARE - 10)], 'return 1;', 't'), past = shipped(['x'.repeat(SHARE / 2), 'y'.repeat(SHARE / 2)], 'return 1;', 't');
+  let over = ''; try { shipped(['x'.repeat(SHARE)], 'return 1;', 't'); } catch (e) { over = e.message; }
+  ok('a statement past SHARE alone, which no part can split, is refused', /over its share of 40000/.test(over), over);
+  ok('code within SHARE (at most SHARE characters) is one call; past it, calls each within SHARE', one.length === 1 && one[0] === 'const a = 1;\nreturn 7;' && edge.length === 1 && edge[0].length === SHARE && past.length === 2 && many.length === 2 && [...many, ...past].every((c) => c.length <= SHARE) && !many.some((c) => /\\u|\\\\/.test(c)));
   const pageOf = () => { const d = {}; return { name: 'Snapshot (temporary)', setSharedPluginData: (ns, k, v) => { d[`${ns} ${k}`] = v; }, getSharedPluginData: (ns, k) => d[`${ns} ${k}`] || '' }; };
   const fig = { root: { children: [] }, createPage() { const p = pageOf(); this.root.children.push(p); return p; } };
   const runIn = (c) => new (Object.getPrototypeOf(async () => {}).constructor)('figma', c)(fig);
   let refused = ''; try { await runIn(many[1]); } catch (e) { refused = e.message; }
   ok('the last call refuses while a part is not kept, naming it', /part 1 of 2 of this code is not kept/.test(refused), refused);
-  const stale = shipped(big.replace('=> 0;', '=> 100;'), 'return f0() + f29() + g7.length;', {}, 't');
+  const stale = shipped([big[0].replace('=> 0;', '=> 100;'), ...big.slice(1)], 'return f0() + f29() + g7.length;', 't');
   await runIn(stale[0]); refused = ''; try { await runIn(many[1]); } catch (e) { refused = e.message; }
   ok('…and never joins a part another version of the code kept', /part 1 of 2/.test(refused), refused);
   await runIn(many[0]);
@@ -201,6 +209,17 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     const { writeLibrary } = createRequire(import.meta.url)('./store.cjs');
     const r = writeLibrary(p, {});
     ok('a run whose list of the file\'s own variables Figma never answers is refused by the store, which names the list', r.refused && /went unanswered in Figma \(.*list local variables/.test(r.refused) && p.components.length > 0, r.refused || JSON.stringify(r).slice(0, 300));
+  }
+  { // in a host that defines __html__ (the Desktop Bridge does), no call opens the plugin's window or writes its
+    // relaunch data: every call's code is made headless by the one shaping (mcp.mjs shaped)
+    const did = [];
+    globalThis.__html__ = '<p>window</p>';
+    Object.assign(globalThis.figma, { showUI: () => did.push('showUI') });
+    Object.assign(globalThis.figma.root, { getRelaunchData: () => ({}), setRelaunchData: () => did.push('setRelaunchData') });
+    const each = [planCode(), tokensCode(), ...componentsCalls(), storeCode(steps[0]), ...steps.slice(1).map(partCode)];
+    for (const c of each) await run(c);
+    delete globalThis.__html__; delete globalThis.figma.showUI; delete globalThis.figma.root.getRelaunchData; delete globalThis.figma.root.setRelaunchData;
+    ok(`with __html__ defined, none of the ${each.length} calls (plan, tokens, components, store, parts) opens the window or writes relaunch data`, each.length >= 6 && !did.length, did.join());
   }
   globalThis.setTimeout = realTimeout;
   delete globalThis.figma;

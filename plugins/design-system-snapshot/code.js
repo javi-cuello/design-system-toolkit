@@ -1652,7 +1652,7 @@ const componentSets = (scope) => /** @type {(ComponentSetNode | ComponentNode)[]
   n.type === 'COMPONENT_SET' || (n.type === 'COMPONENT' && n.parent !== null && n.parent.type !== 'COMPONENT_SET')));
 
 /** @param {boolean} withIcons */
-// (`given`: tokens a call before this one read, the bridge's two-call snapshot, tools/snapshot/mcp.mjs scriptCalls)
+// (`given`: tokens a call before this one read, a whole run's tokens call through the MCP, tools/snapshot/mcp.mjs scriptCalls)
 async function collectLibrary(withIcons, given = null) {
   walkWhole = false;
   guessed.clear();
