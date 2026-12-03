@@ -151,6 +151,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const meant = gate();
   ok('…and with every moved component named with why, it passes, the falls still printed', meant.status === 0 && /second rule: 2 → 3, as the change says/.test(meant.stdout) && /the base's counts reused/.test(meant.stdout), said(meant));
   ok('…the project untouched throughout', untouched());
+  // (2026-12-03: every land over a base whose reader had just moved read that base afresh, past 900 s; this change's
+  // counts are kept where the next land's base looks them up)
+  const again = gate();
+  ok('the same tree landed again reads neither side: both sides\' counts reused', again.status === 0 && /the base's counts reused, this change's counts reused/.test(again.stdout), said(again));
+  const mainWas = git('rev-parse', 'main').stdout.trim();
+  git('branch', '-f', 'main', 'work'); git('checkout', '-q', '-b', 'next');
+  fs.appendFileSync(evalFile, '\n// the next change to the reader\n'); git('commit', '-qam', 'the next change');
+  const next = gate();
+  ok('…and once it has landed, the next land\'s base is the reading it made: reused, only the new change read', next.status === 0 && /the base's counts reused\)/.test(next.stdout), said(next));
+  git('checkout', '-q', 'work'); git('branch', '-f', 'main', mainWas); git('branch', '-q', '-D', 'next');
 
   // (a stored contract, as the store writes one, and a branch whose derive rewrites it: bin/land re-derives the project
   // after its push, so the change's reading is of the project as it will stand, the base's of it as stored)
@@ -197,7 +207,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('…and those partial counts are not kept: the next land reads the base again', /the base's read/.test(gate(miss).stdout) && !fs.existsSync(miss.TOOLKIT_READING_GATE_CACHE));
 
   const late = path.join(R, 'late');
-  const slow = gate({ SLOW: late, TOOLKIT_READING_GATE_TIMEOUT_S: '1', TOOLKIT_READING_GATE_GRACE_MS: '300' });
+  // (a cache of its own: every side above is kept, so nothing would be read)
+  const slow = gate({ SLOW: late, TOOLKIT_READING_GATE_TIMEOUT_S: '1', TOOLKIT_READING_GATE_GRACE_MS: '300', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-slow') });
   await new Promise((r) => setTimeout(r, 4000));
   ok('a reading past its time, deaf to SIGTERM, is a skip that says so, killed with every process it started', slow.status === 77 && /^skip: .*reading took over 1 s and was stopped/m.test(slow.stdout) && !fs.existsSync(late), said(slow) + (fs.existsSync(late) ? ' (a child wrote after the stop)' : '') + (slow.error ? ` ${slow.error.message}` : ''));
   fs.rmSync(R, { recursive: true, force: true });

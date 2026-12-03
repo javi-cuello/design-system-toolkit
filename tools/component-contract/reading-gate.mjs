@@ -11,9 +11,9 @@
  * blob id) is its base's, nothing can move and nothing runs. Otherwise the project is copied into the temp folder
  * (trial.cjs copy: a land writes nothing into a project's tree), its accepted components read on the legs it accepted and
  * measured by the working tree's eval.mjs, and the same done by the base's own eval.mjs (its tools and standards taken
- * out once with git archive, on a copy of its own). The base's counts are cached by the base's reader code, what the
- * project gives it (every file of the copy but its readings, and what it accepted) and the Chrome major, so lands over one base read it
- * once. The read cache (read-cache.mjs) is shared by both sides, so only what the change moves reaches Chrome. One
+ * out once with git archive, on a copy of its own). Each side's counts are cached by its reader code, what the
+ * project gives it (every file of the copy but its readings, and what it accepted) and the Chrome major (countsKey), so
+ * lands over one base read it once, a landed change's reading is the next land's base, and a land again reads neither. The read cache (read-cache.mjs) is shared by both sides, so only what the change moves reaches Chrome. One
  * reading runs at a time (PARALLEL), and the gate says each project's time and the whole.
  *
  * Red (1) where an accepted count falls by eval.mjs's own rule (worseRows, which worse() says: the rows, left,
@@ -177,10 +177,15 @@ export async function rederiveCopy(root, label, base, { repo = TOOLKIT, timeout 
   return w.status === 0 ? { folders } : { error: `write.cjs did not re-derive ${folders.join(', ')} (${sentence(w.stderr || w.stdout)})` };
 }
 
-/* The base's counts cached by content: its reader code, the project and its inputs, the Chrome major.
-   TOOLKIT_READING_GATE_CACHE moves it (a test's). */
+/* Each side's counts cached by content. TOOLKIT_READING_GATE_CACHE moves it (a test's). */
 export const cacheDir = () => process.env.TOOLKIT_READING_GATE_CACHE || path.join(os.homedir(), '.toolkit', 'reading-gate');
 const sha = (x) => createHash('sha1').update(x).digest('hex');
+/* Where one side's counts are kept: by the reader code that read them (path → blob id), the project and what it gives a
+   reading (inputsOf), the Chrome major, what it accepted (accepted.json lives in round-trip/, which inputsOf leaves
+   out), and the runner that measured them (the gate's own code, which the reader's closure leaves out). The base's
+   and this change's alike: counts are what that code reads of those inputs, whichever land read them. */
+export const countsKey = (code, label, inputs, acc) => path.join(cacheDir(), `${sha(JSON.stringify([Object.entries(code).sort(), label, inputs, chromeMajor(), acc.legs, acc.components, acc.hash, sha(RUNNER)]))}.json`);
+const keptAt = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
 /* `f` with TOOLKIT_PROJECTS_ROOT at `root` (null: the default), put back after: synchronous only, so a task running
    beside it never sees another's root. */
@@ -193,7 +198,7 @@ const underRoot = (root, f) => {
 /* One project judged: copied twice into the run's temp folder (trial.cjs copy), the base's counts from the cache or its own read,
    this change's read, and the falls. Its lines, kept to be said together: { lines, judged, failed, skipped } (skipped:
    it, or one of its components, could not be judged, so the gate is a skip at best). */
-async function judgeProject({ root, label, name, acc, excused }, { base, baseCode, baseTools, work, limit }) {
+async function judgeProject({ root, label, name, acc, excused }, { base, baseCode, headCode, baseTools, work, limit }) {
   const lines = [], t = Date.now(), dir = path.join(work, sha(`${root}\0${label}`).slice(0, 12)), headRoot = path.join(dir, 'head'), baseRoot = path.join(dir, 'base');
   const copyInto = (into) => { try { underRoot(root, () => req('../shared/trial.cjs').copy(label, { into })); return null; } catch (e) { return `skip: ${name}: it cannot be copied to read (${sentence(e.message)})`; } };
   // (its copies gone once judged: a library's previews run to hundreds of megabytes)
@@ -203,10 +208,8 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
     if (no) return { lines: [no] };
     // (the inputs, which key the base's counts, are the project as stored, taken before the re-derive below)
     const inputs = inputsOf(headRoot, headRoot);
-    // (and what it accepted: accepted.json lives in round-trip/, which inputsOf leaves out; and the runner that
-    // measured them, the gate's own code, which the reader's closure leaves out)
-    const key = path.join(cacheDir(), `${sha(JSON.stringify([Object.entries(baseCode).sort(), label, inputs, chromeMajor(), acc.legs, acc.components, acc.hash, sha(RUNNER)]))}.json`);
-    let was = null; try { was = JSON.parse(fs.readFileSync(key, 'utf8')); } catch { /* read below */ }
+    const key = countsKey(baseCode, label, inputs, acc);
+    let was = keptAt(key), headCached = false;
     const cached = !!was;
     // (the base and this change read side by side: one slot each, the read cache shared)
     const [b, now] = await Promise.all([
@@ -222,7 +225,16 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
         const d = await rederiveCopy(headRoot, label, base);
         if (d.error) return { error: `its copy could not be re-derived as the land will: ${d.error}`, slow: d.slow };
         if (d.folders.length) lines.push(`${name}: re-derived on its copy, as the land will: ${d.folders.join(', ')}`);
-        return readSide(path.join(TOOLKIT, 'tools'), headRoot, label, acc.components, { work, legs: acc.legs });
+        // (this change's counts kept where the next land's base looks them up: its reader code, the project as this land
+        // leaves it, re-derived, taken before the reading writes into the copy. Once it lands, the base's reading is the
+        // one read here; and a land of the same tree again reads neither side. 2026-12-03: every land over a base whose
+        // reader had just moved read that base afresh, a cold read past 900 s)
+        const hk = countsKey(headCode, label, inputsOf(headRoot, headRoot), acc), kept = keptAt(hk);
+        if (kept) { headCached = true; return { counts: kept }; }
+        const r = await readSide(path.join(TOOLKIT, 'tools'), headRoot, label, acc.components, { work, legs: acc.legs });
+        // (whole counts only, as the base's)
+        if (r.counts && !unmeasured(r.counts, acc.accepted).length) writeWhole(hk, JSON.stringify(r.counts));
+        return r;
       }),
     ]);
     if (b && b.error) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true };
@@ -241,7 +253,7 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
     const gone = new Set(unmeasured(was, acc.accepted));
     const falls = fallsOf(was, now.counts, acc.accepted).filter((f) => !gone.has(`${legOf(f.leg)} ${f.component}`));
     const skippedComponents = new Set(gaps.map((g) => g.split(' ').pop())).size;
-    const took = `${((Date.now() - t) / 1000).toFixed(1)}s, the base's ${cached ? 'counts reused' : 'read'}`;
+    const took = `${((Date.now() - t) / 1000).toFixed(1)}s, the base's ${cached ? 'counts reused' : 'read'}${headCached ? ', this change\'s counts reused' : ''}`;
     if (!falls.length) return { judged: true, skipped, lines: [...lines, `${name}: every accepted ${acc.legs.join(' and ')} reading as at the base (${acc.components.length - skippedComponents} of ${acc.components.length}, ${took})`], skippedComponents };
     const unsaid = falls.filter((f) => !excused.has(`${label}/${f.component}`));
     lines.push(`${name}: this change moves ${falls.length} accepted reading(s), ${unsaid.length} not named in a Reading trailer (${took}):`);
@@ -306,7 +318,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   try {
     const limit = limiter(PARALLEL());
     await Promise.all(tasks.map(async (task) => {
-      const r = await judgeProject(task, { base, baseCode, baseTools, work, limit });
+      const r = await judgeProject(task, { base, baseCode, headCode: head, baseTools, work, limit });
       for (const l of r.lines) say(l);
       if (r.judged) judged++;
       if (r.failed) failed = true;
