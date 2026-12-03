@@ -449,9 +449,14 @@ const plugin = ({ fileKey, store = {} }) => {
   const button = { type: 'COMPONENT', name: 'Button', parent: pg, children: [], findAll: () => [] };
   figma.currentPage.selection = [button];
   posted.length = 0;
-  await figma.ui.onmessage({ type: 'run', id: 2 });
+  await figma.ui.onmessage({ type: 'run', id: 2, scope: 'selection' });
   const sel = posted.find((m) => m.type === 'done');
   ok('on a selection, a whole-file check says a run on a selection checks only what is selected', sel && sel.text.includes('File (a run on a selection checks only what is selected)') && !sel.text.includes('File (switched off'), sel && sel.text.split('## Run')[1].slice(0, 900));
+  // the same selection with Whole file chosen: the run ignores it
+  posted.length = 0;
+  await figma.ui.onmessage({ type: 'run', id: 21, scope: 'file' });
+  const whole = posted.find((m) => m.type === 'done');
+  ok('with Whole file chosen, a selection is ignored: the run is not scoped', whole && whole.scoped === false && !whole.text.includes('a run on a selection checks only'), whole && whole.text.split('## Run')[1].slice(0, 400));
   figma.currentPage.selection = [];
 
   // a document taken for this file: the next run uses it and its report names the entry it was written for
@@ -474,6 +479,35 @@ const plugin = ({ fileKey, store = {} }) => {
   posted.length = 0;
   await figma.ui.onmessage({ type: 'stages-get' });
   ok('…and a retry that reads the file offers its checks', posted.some((m) => m.type === 'stages'));
+}
+
+// What to audit: on a product file with a layer of one screen selected, the window gets the whole file's checks and
+// the selection's (Screens alone), and the count that enables Selection (stand-in shaped like the Sample screens file)
+{
+  let n = 0;
+  const node = (type, name, kids = [], extra = {}) => { const x = { type, name, id: String(++n), visible: true, children: kids, fills: [], strokes: [], ...extra }; for (const k of kids) k.parent = x;
+    x.findAll = (f) => { const out = []; const w = (y) => { for (const c of y.children || []) { if (!f || f(c)) out.push(c); w(c); } }; w(x); return out; };
+    x.findAllWithCriteria = ({ types }) => x.findAll((c) => types.includes(c.type)); x.findOne = (f) => x.findAll(f)[0] || null; x.loadAsync = async () => {}; return x; };
+  const alert = node('INSTANCE', 'Alert');
+  const screens = node('PAGE', 'Screens', [node('FRAME', 'Projects'), node('FRAME', 'Account settings', [node('FRAME', 'Form', [alert])])]);
+  const root = node('DOCUMENT', 'Sample screens', [node('PAGE', 'Cover', [node('FRAME', 'Thumbnail')]), screens]);
+  root.getPluginData = () => ''; screens.selection = [alert];
+  const posted = [], store = {};
+  const figma = { root, currentPage: screens, fileKey: 'K', mixed: Symbol('mixed'), skipInvisibleInstanceChildren: false, showUI() {}, on() {}, closePlugin() {},
+    ui: { postMessage: (m) => posted.push(m) }, loadAllPagesAsync: async () => {}, getNodeByIdAsync: async () => null, getStyleByIdAsync: async () => null,
+    getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [],
+    clientStorage: { getAsync: async (k) => store[k], setAsync: async (k, v) => { store[k] = v; }, deleteAsync: async (k) => { delete store[k]; } },
+    variables: { getLocalVariableCollectionsAsync: async () => [], getLocalVariablesAsync: async () => [], getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async () => null } };
+  new Function('module', 'figma', '__html__', fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8'))({ exports: {} }, figma, '<ui/>');
+  await figma.ui.onmessage({ type: 'hello' });
+  const selMsg = posted.find((m) => m.type === 'selection'), st = posted.find((m) => m.type === 'stages');
+  ok('a layer in a screen selected: the window learns one screen, so Selection can be chosen', selMsg && selMsg.screens === 1 && selMsg.selected === 0 && selMsg.any === 1, JSON.stringify(selMsg));
+  ok('…and gets both lists: the whole file\'s checks, and the selection\'s, Screens alone', st && st.stages.map((s) => s.id).includes('screens') && st.stages.length > 1 && JSON.stringify(st.selection.map((s) => s.id)) === '["screens"]', JSON.stringify(st));
+  screens.selection = [];
+  posted.length = 0; await figma.ui.onmessage({ type: 'stages-get' });
+  ok('nothing selected: no selection list, and nothing to enable Selection', posted.find((m) => m.type === 'stages').selection.length === 0 && posted.find((m) => m.type === 'selection').any === 0);
+  ok('the window offers Whole file and Selection as radios, Selection disabled until the selection holds something, and sends the choice with Run',
+    /<fig-radio name="scope" id="scope-file"[^>]*checked/.test(ui) && /<fig-radio name="scope" id="scope-sel"[^>]*disabled/.test(ui) && /scope: chosen\(\)/.test(ui) && /toggleAttribute\('disabled', !can\)/.test(ui));
 }
 
 // The checks are one question in a fieldset whose legend puts it, in the fewest words (knowledge/ui/components/checkbox.md, *How*), and a

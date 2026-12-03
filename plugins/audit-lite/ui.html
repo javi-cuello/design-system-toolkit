@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Audit lite</title>
 <style>
-/* ui-base v5 start — canonical: plugins/_shared/ui-base.css, written with FigUI3 by plugins/_shared/sync.mjs
+/* ui-base v6 start — canonical: plugins/_shared/ui-base.css, written with FigUI3 by plugins/_shared/sync.mjs
    The look is FigUI3's (the library behind Figma's PropsKit playground, plugins/_shared/figui3, MIT): its stylesheet
    comes first in this block and its components (fig-button, fig-tabs, fig-field, fig-switch, fig-footer…) come from
    the module script block. Controls are fig-* elements, or the native elements FigUI3 styles; a plugin composes them
@@ -51,9 +51,9 @@ fig-footer{padding-inline:var(--spacer-3,16px)}
 fig-footer>.footer-hint{flex:1;min-width:0;align-self:center;color:var(--figma-color-text-secondary);overflow-wrap:anywhere}
 /* FigUI3 greys every label, so a checkbox's or switch's own name read as disabled: it is the control's name, in text
    colour, unless the control is disabled (maintainer ruling 2026-11-22, skill-standard §B 4) */
-fig-checkbox:not(:has(>:disabled))>label,fig-switch:not(:has(>:disabled))>label{color:var(--figma-color-text)}
+fig-checkbox:not(:has(>:disabled))>label,fig-radio:not(:has(>:disabled))>label,fig-switch:not(:has(>:disabled))>label{color:var(--figma-color-text)}
 [hidden]{display:none !important}
-/* ui-base v5 end */
+/* ui-base v6 end */
 
 /* audit-lite's own rules, on top of the shared shell: the run's status block (knowledge/ui/patterns/feedback.md,
    *Loading* and *Success confirmation*) and the value beside a field's actions. */
@@ -295,6 +295,12 @@ License: https://github.com/rogie/figui3/blob/main/LICENSE
   <div class="panel-body">
     <p class="title" id="file">Reading the file…</p>
     <p class="what" id="what">Saves a report to upload to an AI chat.</p>
+    <fieldset class="checks" id="scope-set">
+      <legend class="checks-title">What to audit?</legend>
+      <div><fig-radio name="scope" id="scope-file" value="file" label="Whole file" checked></fig-radio></div>
+      <div><fig-radio name="scope" id="scope-sel" value="selection" label="Selection" disabled></fig-radio>
+        <p class="check-description" id="scope-sel-description">Select components or screens to audit only those.</p></div>
+    </fieldset>
     <fieldset class="checks" id="checks" hidden>
       <legend class="checks-title">What to check?</legend>
       <div id="checks-list"></div>
@@ -333,12 +339,22 @@ License: https://github.com/rogie/figui3/blob/main/LICENSE
 <script>
 var $ = function (id) { return document.getElementById(id); };
 var last = null, busy = false, scoped = 0;
-// what Run audit will scan: the selected components, else the selected screens, or the whole file when nothing is selected
-function scope(n, s) {
-  scoped = n || s || 0;
-  $('what').textContent = n ? 'Saves a report on ' + (n === 1 ? 'the selected component.' : n + ' selected components.') + ' Deselect for the whole file.'
-    : s ? 'Saves a report on ' + (s === 1 ? 'the selected screen.' : s + ' selected screens.') + ' Deselect for the whole file.' : 'Saves a report to upload to an AI chat.';
+// What to audit: the whole file, or the selection, which is offered only while it holds components or screens. The
+// person's choice is kept while the selection allows it; a selection that no longer does falls back to the whole file.
+var lists = { file: [], selection: [] }, offSaved = [];
+function chosen() { return $('scope-sel').checked && !$('scope-sel').hasAttribute('disabled') ? 'selection' : 'file'; }
+function scope(n, s, any, why) {
+  var can = (n || s) > 0;
+  $('scope-sel').toggleAttribute('disabled', !can);
+  if (!can && $('scope-sel').checked) { $('scope-sel').removeAttribute('checked'); $('scope-sel').checked = false; $('scope-file').setAttribute('checked', ''); $('scope-file').checked = true; }
+  $('scope-sel-description').textContent = n ? (n === 1 ? 'The selected component.' : n + ' selected components.')
+    : s ? (s === 1 ? 'The selected screen.' : s + ' selected screens.')
+    : why ? 'The selection could not be read: ' + why + '.'
+    : any ? 'The selection holds no component or screen.' : 'Select components or screens to audit only those.';
+  scoped = chosen() === 'selection' ? (n || s) : 0;
 }
+function useScope() { scoped = chosen() === 'selection' ? 1 : 0; showStages(lists[chosen()], offSaved); }
+['scope-file', 'scope-sel'].forEach(function (id) { $(id).addEventListener('change', useScope); });
 // while an audit runs the settings links ignore a click rather than show disabled: FigUI3 draws a disabled link as a grey filled button
 var HINT = 'Kept on this computer; nothing is saved in the Figma file.';
 // the tabs show one panel; fig-tabs owns the keyboard (roving focus) and says which tab is chosen
@@ -399,7 +415,7 @@ $('run').addEventListener('click', function () {
   if (busy) return;
   busy = true; $('run').setAttribute('disabled', '');
   say(undefined, 'Running the checks…', scoped ? '' : 'A large library takes about a minute.');
-  parent.postMessage({ pluginMessage: { type: 'run', id: Date.now(), draft: !!$('draft').checked } }, '*');
+  parent.postMessage({ pluginMessage: { type: 'run', id: Date.now(), draft: !!$('draft').checked, scope: chosen() } }, '*');
 });
 parent.postMessage({ pluginMessage: { type: 'hello' } }, '*');
 $('save').addEventListener('click', function () { if (last) download(last); });
@@ -428,9 +444,9 @@ $('ctx-file').onchange = function () {
 onmessage = function (e) {
   var msg = e.data.pluginMessage;
   if (!msg) return;
-  if (msg.type === 'init') { $('file').textContent = msg.file; $('version').textContent = 'v' + msg.version; context(msg.context); scope(msg.selected || 0); return; }
-  if (msg.type === 'selection') { scope(msg.selected, msg.screens); return; }
-  if (msg.type === 'stages') { if ($('status').getAttribute('data-load') === 'failed') { $('status').hidden = true; $('status').removeAttribute('data-load'); } showStages(msg.stages, msg.off); return; }
+  if (msg.type === 'init') { $('file').textContent = msg.file; $('version').textContent = 'v' + msg.version; context(msg.context); return; }
+  if (msg.type === 'selection') { scope(msg.selected, msg.screens, msg.any, msg.why); return; }
+  if (msg.type === 'stages') { if ($('status').getAttribute('data-load') === 'failed') { $('status').hidden = true; $('status').removeAttribute('data-load'); } lists = { file: msg.stages || [], selection: msg.selection || [] }; offSaved = msg.off; showStages(lists[chosen()], msg.off); return; }
   // the file's facts could not be read on opening: said as that, Run held until Try again reads them
   if (msg.type === 'load-failed') { loaded = false; canRun(); $('retry').hidden = false; say('error', 'This file could not be read', msg.why + '. Press Try again; if it fails again, reload the plugin.'); $('status').setAttribute('data-load', 'failed'); return; }
   if (msg.type === 'context') { context(msg.name); hint(msg.adoptedFrom ? 'Settings from ' + msg.adoptedFrom.replace(/ \([^)]*\)$/, '') + '.' : ''); return; }

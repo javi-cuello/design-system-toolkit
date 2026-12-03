@@ -1,6 +1,12 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.22.0] - 2026-12-03
+### Added
+- **What to audit?** Whole file or Selection, as radios above the checks. Selection is offered only while the selection holds components or screens, and its line names them; the checks below are those of the chosen scope, and the run follows the choice, not the selection alone.
+### Fixed
+- A selection whose screens could not be counted said nothing and offered the whole file's checks; the Selection line now says why (ui-base v6 also puts the radios' names in text colour).
+
 ## [0.21.3] - 2026-12-03
 ### Changed
 - Carries snapshot 0.108.0: a component set records its own stroke, minimum and maximum, as a frame does; and a plugin's data on an instance is no override, so an instance carrying only that is not walked inside.

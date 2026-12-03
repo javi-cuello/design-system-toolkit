@@ -11,7 +11,7 @@ It needs no bridge plugin, toolkit checkout, Node or project setup. It runs the 
 3. If the project has a context document, upload it. Use **Upload…** in the Context document section of the **Settings** tab.
 4. Without one, turn on the **Draft one** switch there. The chat then drafts one from the file along with the results.
 5. Untick any check you do not want. Only checks that apply to the file are shown.
-6. Press **Run audit**. Nothing selected audits the whole file. Selected components, or a frame or section holding them, scope it; else selected screens scope the Screens check. The report downloads as `audit-<file>-<date>.md`.
+6. Under **What to audit?**, pick **Whole file** or **Selection**: Selection needs components or screens selected. Press **Run audit**. The report downloads as `audit-<file>-<date>.md`.
 7. Upload the report to the chat, type `show me results`, and say where to show them.
 8. For a page, the chat gives only the rows, as a file. Press **Save page** on the Audit tab once, open `audit-lite-results.html` and drop the file on it.
 
