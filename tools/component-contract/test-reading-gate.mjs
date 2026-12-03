@@ -9,7 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { acceptedOf, fallsOf, unmeasured, inputsOf, READER } from './reading-gate.mjs';
+import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER } from './reading-gate.mjs';
+import { worse } from './eval.mjs';
 import { codeFiles } from './offline-figma.mjs';
 
 let n = 0;
@@ -35,6 +36,10 @@ const { aliasOf } = await import('./offline-figma.mjs');
   const p = fallsOf({ self: { a: 2 }, 'self predicted': { a: 0 } }, { self: { a: 1 }, 'self predicted': { a: 3 } }, { self: { a: 2 }, 'self predicted': { a: 0 } });
   ok('…a predicted count that rose while the rows fell is a fall, by eval.mjs\'s own rule', JSON.stringify(p) === JSON.stringify([{ leg: 'self predicted', component: 'a', was: 0, now: 3 }]), p);
   ok('…a strict count the project never accepted is none (worse()\'s derived-only rule)', fallsOf({ self: { a: 0 }, 'self strict': { a: 0 } }, { self: { a: 0 }, 'self strict': { a: 5 } }, { self: { a: 0 } }).length === 0);
+  ok('a component accepted under a derived count alone is read too', JSON.stringify(acceptedOf((() => { const h = path.join(R, 'derived'); fs.mkdirSync(path.join(h, 'round-trip'), { recursive: true }); fs.writeFileSync(path.join(h, 'round-trip', 'accepted.json'), JSON.stringify({ self: { a: 0 }, 'self left': { z: 1 } })); return h; })()).components) === '["a","z"]');
+  ok('…and one accepted under a derived count that neither side gives is not judged, named', JSON.stringify(notJudged({ self: { a: 0 } }, { self: { a: 0 } }, { self: { a: 0 }, 'self left': { a: 0, z: 1 } })) === '["self left a","self left z"]');
+  ok('…while one the change now gives there is judged (worseRows: newly measured)', JSON.stringify(notJudged({ self: { a: 0 } }, { self: { a: 0 }, 'self left': { a: 2 } }, { self: { a: 0 }, 'self left': { a: 0 } })) === '[]');
+  ok('worse() keeps its wording for an accepted null', JSON.stringify(worse({ self: { a: 2 } }, { self: { a: null } })) === '["self a: null → 2"]', worse({ self: { a: 2 } }, { self: { a: null } }));
   ok('an accepted component a side gave no count is named, leg and component', JSON.stringify(unmeasured({ self: { b: 1 } }, { self: { a: 0, b: 1 }, 'self left': { a: 0 } })) === '["self a"]');
   const x = inputsOf(home);
   fs.writeFileSync(path.join(home, 'round-trip', 'self.json'), '{}');
@@ -141,7 +146,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // (a cache of its own: the base's counts kept above are whole)
   const miss = { MISS: 'cell', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-miss') };
   const missing = gate(miss);
-  ok('an accepted component the base gives no count is a skip naming it, and the gate a skip, never a pass', missing.status === 77 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: self cell`, 'm').test(missing.stdout), said(missing));
+  ok('an accepted component the base gives no count is a skip naming it, and the gate a skip, never a pass', missing.status === 77 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: self cell`, 'm').test(missing.stdout) && /^skip: not judged, each said above: 1 component\(s\); the rest as at the base/m.test(missing.stdout), said(missing));
   ok('…and those partial counts are not kept: the next land reads the base again', /the base's read/.test(gate(miss).stdout) && !fs.existsSync(miss.TOOLKIT_READING_GATE_CACHE));
 
   const late = path.join(R, 'late');

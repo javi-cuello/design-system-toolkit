@@ -396,7 +396,7 @@ const aliasFor = (label) => {
 };
 /* The labels of the projects a session's repo holds, as projects.cjs names them (the gate's aliases are of these):
    each home in the repo (`<repo>/figma-design-system/`, or one per system under it), else a project whose code repo
-   it is. */
+   it is. The repo is the main worktree's (rootOf reads the common git dir), so a session in a worktree hears it too. */
 const projectLabels = (cwd) => {
   const root = rootOf(cwd);
   if (!root) return [];
@@ -416,7 +416,7 @@ const readingLines = (toolkit, cwd, now) => {
     if (!moved.length) continue;
     // (whole or not at all: a start cut short leaves the file it found, never half of it)
     try { const tmp = `${heardFile()}.${process.pid}.tmp`; fs.mkdirSync(path.dirname(tmp), { recursive: true }); fs.writeFileSync(tmp, JSON.stringify({ ...heard, [alias]: newest })); fs.renameSync(tmp, heardFile()); } catch { /* said again next time */ }
-    out.push(`The toolkit moved the accepted self or second readings of ${label} on purpose (reading-gate.mjs; read them again, then accept):`, ...moved.map((r) => `  ${r.sha} · ${r.components.join(', ')}: ${r.why}`));
+    out.push(`The toolkit moved the accepted self or second readings of ${alias} on purpose (reading-gate.mjs; read them again, then accept):`, ...moved.map((r) => `  ${r.sha} · ${r.components.join(', ')}: ${r.why}`));
   }
   return out;
 };

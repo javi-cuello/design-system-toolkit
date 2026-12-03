@@ -505,7 +505,8 @@ s_reading_gate() {
     if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as at the base|is its base|as the change says|^skip:|^refused:|^self and second legs:' | sed 's/^/  /'
     # (in CI not applicable: the projects are local, never in this public repo; bin/land runs it)
     elif [ $RC -eq 77 ] && [ -n "${CI:-}" ]; then echo "not applicable in CI: the projects are local, never in the repo; bin/land runs it"
-    elif [ $RC -eq 77 ]; then skip "$(printf '%s\n' "$OUT" | grep '^skip:' | tail -1)"
+    # (every skip line, each naming what was not judged: the land's output says them all)
+    elif [ $RC -eq 77 ]; then skip "$(printf '%s\n' "$OUT" | grep '^skip:')"
     else bad "$(printf '%s\n' "$OUT" | head -60)"; fi
 }
 

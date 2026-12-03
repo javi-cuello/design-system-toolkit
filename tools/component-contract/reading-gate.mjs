@@ -55,10 +55,12 @@ const legOf = (key) => LEGS.find((l) => key === l || key.startsWith(`${l} `));
    keys), the legs with rows, their components, and the file's hash; null where it holds none on either. */
 export function acceptedOf(home) {
   let raw, a; try { raw = fs.readFileSync(acceptedFile(home)); a = JSON.parse(raw); } catch { return null; }
-  const legs = LEGS.filter((l) => Object.keys(a[l] || {}).length);
+  // (a leg is accepted by any count of its own, a component by any count it is held to: one under `self predicted`
+  // alone is read too)
+  const accepted = Object.fromEntries(Object.entries(a).filter(([k, cs]) => legOf(k) && cs && typeof cs === 'object' && Object.keys(cs).length));
+  const legs = LEGS.filter((l) => Object.keys(accepted).some((k) => legOf(k) === l));
   if (!legs.length) return null;
-  const accepted = Object.fromEntries(Object.entries(a).filter(([k, cs]) => legs.includes(legOf(k)) && cs && typeof cs === 'object'));
-  return { accepted, legs, components: [...new Set(legs.flatMap((l) => Object.keys(a[l])))].sort(), hash: createHash('sha1').update(raw).digest('hex') };
+  return { accepted, legs, components: [...new Set(Object.values(accepted).flatMap((cs) => Object.keys(cs)))].sort(), hash: createHash('sha1').update(raw).digest('hex') };
 }
 
 /* What a project gives a reading, hashed: every file of its copy, by path and bytes, but its readings and what an
@@ -84,6 +86,10 @@ export function inputsOf(dir, into = dir) {
 const heldTo = (counts, accepted) => Object.fromEntries(Object.keys(accepted).map((k) => [k, Object.fromEntries(Object.keys(accepted[k]).filter((c) => (counts[k] || {})[c] !== undefined).map((c) => [c, counts[k][c]]))]));
 /* The accepted components a side gave no count on a leg it accepted them on (not read, or read stale): `leg component`. */
 export const unmeasured = (counts, accepted) => Object.keys(accepted).filter((k) => LEGS.includes(k)).flatMap((k) => Object.keys(accepted[k]).filter((c) => (counts[k] || {})[c] === undefined).map((c) => `${k} ${c}`)).sort();
+/* What cannot be judged, `key component`: a component the base gave no count on a leg's rows, or one accepted under a
+   derived count (left, predicted, strict) that neither side gave (worseRows sees neither, so it would pass unsaid). */
+export const notJudged = (base, now, accepted) => [...unmeasured(base, accepted), ...Object.keys(accepted).filter((k) => !LEGS.includes(k))
+  .flatMap((k) => Object.keys(accepted[k]).filter((c) => (base[k] || {})[c] === undefined && (now[k] || {})[c] === undefined).map((c) => `${k} ${c}`))].sort();
 /* Where a fall is: eval.mjs's own worse() rule (worseRows), with the base's counts in the place of the accepted ones,
    over every count key the project accepted on the two legs (the rows, left, predicted, strict) and its accepted
    components alone. [{ leg, component, was, now }] (now null: not measured; was null: newly measured). */
@@ -191,19 +197,21 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
     if (now.error && now.slow) return { lines: [`skip: ${name}: this change's reading: ${now.error}`], skipped: true };
     if (now.error) return { lines: [`${name}: this change's reading failed: ${now.error}`], failed: true };
     // (an accepted component the base gave no count is not judged, each named: a fall nothing can see)
-    const gaps = unmeasured(was, acc.accepted), skipped = gaps.length > 0;
+    const gaps = notJudged(was, now.counts, acc.accepted), skipped = gaps.length > 0;
     if (skipped) lines.push(`skip: ${name}: not judged, the base (${base.slice(0, 9)}) gave no count: ${gaps.join(', ')}`);
     const one = LEGS.filter((l) => !acc.legs.includes(l));
     if (one.length) lines.push(`${name}: accepted its ${acc.legs.join(' and ')} leg only, its ${one.join(' and ')} not judged`);
-    const gone = new Set(gaps);
+    // (a component the base gave no rows on a leg is judged on none of that leg's counts)
+    const gone = new Set(unmeasured(was, acc.accepted));
     const falls = fallsOf(was, now.counts, acc.accepted).filter((f) => !gone.has(`${legOf(f.leg)} ${f.component}`));
+    const skippedComponents = new Set(gaps.map((g) => g.split(' ').pop())).size;
     const took = `${((Date.now() - t) / 1000).toFixed(1)}s, the base's ${cached ? 'counts reused' : 'read'}`;
-    if (!falls.length) return { judged: true, skipped, lines: [...lines, `${name}: every accepted ${acc.legs.join(' and ')} reading as at the base (${acc.components.length - new Set(gaps.map((g) => g.split(' ').pop())).size} of ${acc.components.length}, ${took})`] };
+    if (!falls.length) return { judged: true, skipped, lines: [...lines, `${name}: every accepted ${acc.legs.join(' and ')} reading as at the base (${acc.components.length - skippedComponents} of ${acc.components.length}, ${took})`], skippedComponents };
     const unsaid = falls.filter((f) => !excused.has(`${label}/${f.component}`));
     lines.push(`${name}: this change moves ${falls.length} accepted reading(s), ${unsaid.length} not named in a Reading trailer (${took}):`);
-    for (const f of falls) { const why = excused.get(`${label}/${f.component}`); lines.push(`  ${f.leg} ${f.component}: ${f.was ?? 'not counted'} → ${f.now ?? 'not measured'}${why ? `, as the change says: ${why}` : ''}`); }
+    for (const f of falls) { const why = excused.get(`${label}/${f.component}`); lines.push(`  ${f.leg} ${f.component}: ${f.fresh ? 'not counted' : f.was} → ${f.now ?? 'not measured'}${why ? `, as the change says: ${why}` : ''}`); }
     if (unsaid.length) lines.push(`  the trailer, where each is meant: Reading: ${[...new Set(unsaid.map((f) => `${name}/${f.component}`))].join(', ')}: <why>`);
-    return { judged: true, failed: unsaid.length > 0, skipped, lines };
+    return { judged: true, failed: unsaid.length > 0, skipped, skippedComponents, lines };
   }
 }
 
@@ -230,11 +238,11 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   const baseCode = closureAt(repo, base, READER);
   if (!baseCode) { say(`skip: the base (${base.slice(0, 9)}) has no self legs to read`); return 77; }
   const t0 = Date.now(), tasks = [];
-  let skippedAny = false;
+  let skippedAny = false, skippedProjects = 0, skippedComponents = 0;
   // (the private roots only: the projects people own. A public root's libraries are held by their panels and the
   // offline drawing, and a cold read of one ran past 900 s)
   for (const root of privateRoots()) {
-    if (!fs.existsSync(root)) { say(`skip: ${root} (registered in round-trip-roots) is not there`); skippedAny = true; continue; }
+    if (!fs.existsSync(root)) { say(`skip: ${root} (registered in round-trip-roots) is not there`); skippedAny = true; skippedProjects++; continue; }
     underRoot(root, () => {
       const labels = projects.homes().filter((h) => acceptedOf(h.home)).map((h) => h.name);
       if (!labels.length) return;
@@ -264,12 +272,14 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       if (r.judged) judged++;
       if (r.failed) failed = true;
       if (r.skipped || !r.judged) skippedAny = true;
+      if (!r.judged) skippedProjects++;
+      skippedComponents += r.skippedComponents || 0;
     }));
   } finally { fs.rmSync(work, { recursive: true, force: true }); }
   say(`self and second legs: ${((Date.now() - t0) / 1000).toFixed(1)}s for ${judged} of ${tasks.length} project(s), ${PARALLEL()} reading(s) at a time`);
   if (failed) { say('a reading moved: for each change above that is meant, the commit that makes it says so in a trailer line "Reading: <library>/<component>[, …]: <why>", a private library named by its alias (p-…)'); return 1; }
   if (!judged) { say('skip: no project with accepted self and second readings could be judged here'); return 77; }
-  if (skippedAny) { say(`skip: ${tasks.length - judged ? `${tasks.length - judged} project(s)` : 'some components'} not judged, each said above: the rest as at the base`); return 77; }
+  if (skippedAny) { say(`skip: not judged, each said above: ${[skippedProjects && `${skippedProjects} project(s) or root(s)`, skippedComponents && `${skippedComponents} component(s)`].filter(Boolean).join(' and ')}; the rest as at the base`); return 77; }
   return 0;
 }
 

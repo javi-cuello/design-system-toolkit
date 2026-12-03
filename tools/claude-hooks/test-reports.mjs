@@ -220,7 +220,7 @@ test('the session start: a project hears, once, each accepted reading a land mov
   fs.mkdirSync(path.join(p, 'figma-design-system')); fs.writeFileSync(path.join(p, 'figma-design-system', 'design-system-context.md'), '# proj\n');
   commit(tk, 'tools/x.mjs', `reader\n\nReading: ${aliasOf('proj')}/box, p-00000000/rule: the reader now reads one more row`);
   const first = R.startLines(p, tk).join('\n');
-  assert.match(first, /moved the accepted self or second readings of proj/);
+  assert.match(first, new RegExp(`moved the accepted self or second readings of ${aliasOf('proj')} `), 'named by its alias, as the trailer names it');
   assert.match(first, /[0-9a-f]{10} · box: the reader now reads one more row/);
   assert.doesNotMatch(first, /rule/, 'another project\'s component is not this one\'s');
   assert.doesNotMatch(R.startLines(p, tk).join('\n'), /box/, 'heard once, then not again');
@@ -233,8 +233,13 @@ test('the session start: a project hears, once, each accepted reading a land mov
   fs.mkdirSync(path.join(multi, 'figma-design-system', 'web'), { recursive: true }); fs.writeFileSync(path.join(multi, 'figma-design-system', 'web', 'design-system-context.md'), '# web\n');
   commit(tk, 'tools/z.mjs', `multi\n\nReading: ${aliasOf('many-web')}/tab, ${aliasOf('many')}/menu: a system's land`);
   const sys = R.startLines(multi, tk).join('\n');
-  assert.match(sys, /readings of many-web .*\n.*tab: a system's land/); assert.doesNotMatch(sys, /menu/, 'the repo\'s own name is no project here');
+  assert.match(sys, new RegExp(`readings of ${aliasOf('many-web')} .*\\n.*tab: a system's land`)); assert.doesNotMatch(sys, /menu/, 'the repo\'s own name is no project here');
   assert.ok(!fs.readdirSync(path.dirname(R.heardFile())).some((f) => f.endsWith('.tmp')), 'the heard file written whole, no temp left');
+  // (a session in a worktree of the project's repo: the project found through its main worktree)
+  const wt = path.join(path.dirname(multi), 'wt');
+  git(multi, 'add', '.'); git(multi, 'commit', '-qm', 'home'); git(multi, 'worktree', 'add', '-q', wt);
+  commit(tk, 'tools/w.mjs', `worktree\n\nReading: ${aliasOf('many-web')}/pill: heard from a worktree`);
+  assert.match(R.startLines(wt, tk).join('\n'), /pill: heard from a worktree/);
 });
 
 test('each report is routed to the toolkit session that fixes it, and the start lists that session\'s first', () => {
