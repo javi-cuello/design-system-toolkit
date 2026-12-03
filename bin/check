@@ -135,6 +135,15 @@ OUT=$(git for-each-ref --format='%(refname:short)' refs/heads | while IFS= read 
 if [ -z "$OUT" ]; then ok; else echo "warn $(took)"; printf '%s\n' "$OUT" | sed 's/^/  /'; fi
 }
 
+# The main checkout's installed packages are its own: a pnpm install run in a worktree, through the node_modules
+# folders worktree.mjs links, left links into that worktree's store, which dangled once it was removed and turned a
+# test red on every land as "style-dictionary is not installed" (2026-12-03). Each such link named, with its reinstall.
+s_dep_links() {
+step "every installed package is the main checkout's own"
+OUT=$(node tools/shared/dep-links.mjs 2>&1)
+[ $? -eq 0 ] && ok || bad "$OUT"
+}
+
 # Worktrees, branches and stashes over a day old that the closing pass cannot remove on its own (unmerged, dirty, a
 # stash): warned, never failed, with the session that left each when known (tools/toolkit-check/leftovers.mjs).
 s_leftovers() {
@@ -765,6 +774,7 @@ steps_list() {
     # the sweep prunes and removes worktrees and deletes branches of this repo, which the steps cloning it read
     l alone    s_leftovers
     l tree     s_history
+    l -        s_dep_links
     l -        s_owned
     l -        s_project_paths
     l -        s_machine_home

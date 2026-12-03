@@ -33,6 +33,7 @@ node tools/shared/kb-quotes.mjs <page.md> --fresh                  # fetch again
 | `walk.mjs` | one walk of a repo's files |
 | `repo-config.cjs` | reads a repo's `snapshot.config.json` |
 | `push-hook.mjs` | whether a repo's pushes run its check |
+| `dep-links.mjs` | whether the main checkout's installed packages are its own, none linked into a removed worktree |
 | `check-cache.mjs` | `bin/check`'s lock and green-run cache |
 | `lock.mjs` | the one measuring lock |
 | `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
