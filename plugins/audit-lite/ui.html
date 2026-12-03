@@ -80,7 +80,9 @@ fig-checkbox:not(:has(>:disabled))>label,fig-radio:not(:has(>:disabled))>label,f
    browser's min-content width taken off so a long description wraps. */
 .checks{margin-top:var(--space-3);min-width:0}
 /* Screens' own checks sit indented under it; the scope's two radios share one row */
-.check-part{padding-left:calc(16px + var(--spacer-2,8px))}
+.check-row+.check-row{margin-top:var(--space-1)}
+#checks,#checks-list{width:100%;box-sizing:border-box}
+.check-after-file{border-top:1px solid var(--figma-color-border);margin-top:var(--space-2);padding-top:var(--space-3)}
 .scope-row{display:flex;gap:var(--space-4)}
 .checks-title{margin:0 0 var(--space-1);font-weight:var(--fw-semibold)}
 .check-description{margin:0 0 var(--space-1);padding-left:calc(16px + var(--spacer-2,8px));color:var(--figma-color-text-secondary)}
@@ -378,14 +380,16 @@ function hint(text) { $('settings-hint').textContent = text || HINT; }
 // The plugin keeps what is switched off and reads it itself at Run; a click here tells it, one box at a time.
 var stages = null, loaded = false;
 // a check with its own checks is off when it is, or when every one of them is
-function offNow() { return (stages || []).filter(function (s) { var b = $('stage-' + s.id); return b && (!b.checked || ((s.parts || []).length && s.parts.every(function (p) { var pb = $('stage-' + p.id); return pb && !pb.checked; }))); }).map(function (s) { return s.id; }); }
+function offNow() { return (stages || []).filter(function (s) { if ((s.parts || []).length) return s.parts.every(function (p) { var pb = $('stage-' + p.id); return pb && !pb.checked; }); var b = $('stage-' + s.id); return b && !b.checked; }).map(function (s) { return s.id; }); }
 // Run waits for the list of checks, while a run is busy, and when every check offered is off
 function canRun() { var none = stages && stages.length && offNow().length === stages.length; $('run').toggleAttribute('disabled', !!(busy || !loaded || none)); }
 // a click is kept in the window's own list too, so a list rebuilt later (the other scope's) shows it as stored
 function keepOff(id, on) { offSaved = (offSaved || []).filter(function (i) { return i !== id; }).concat(on ? [] : [id]); }
-function showStages(list, saved) {
+function showStages(list, saved, early) {
   list = list || [];
-  loaded = true; $('retry').hidden = true;
+  // an early list, from the open page only, shows the checks while the file loads; Run waits for the whole file's
+  if (!early) loaded = true;
+  $('retry').hidden = true;
   // the same checks as shown: nothing is rebuilt, so focus stays where it is and a box just clicked keeps its state
   var same = stages && stages.map(function (s) { return s.id; }).join() === list.map(function (s) { return s.id; }).join();
   if (same) { canRun(); return; }
@@ -393,32 +397,33 @@ function showStages(list, saved) {
   var mine = {}; (stages || []).forEach(function (s) { [s].concat(s.parts || []).forEach(function (x) { var b = $('stage-' + x.id); if (b) mine[x.id] = b.checked; }); });
   stages = list;
   var box = $('checks-list'); box.textContent = '';
-  stages.forEach(function (s) {
+  stages.forEach(function (s, n) {
     var row = document.createElement('div');
+    // the file's own check, then a line, then the rest
+    if (n === 1 && stages[0].id === 'foundations') row.className = 'check-after-file';
+    // a check with its own checks shows only those: it runs while any of them is on
+    if ((s.parts || []).length) {
+      s.parts.forEach(function (p) {
+        var pb = document.createElement('fig-checkbox');
+        pb.id = 'stage-' + p.id; pb.setAttribute('label', p.label);
+        if (p.id in mine ? mine[p.id] : (saved || []).indexOf(p.id) < 0) pb.setAttribute('checked', '');
+        pb.addEventListener('change', function () { keepOff(p.id, !!pb.checked); parent.postMessage({ pluginMessage: { type: 'stages-set', id: p.id, on: !!pb.checked } }, '*'); canRun(); });
+        var pr = document.createElement('div'); pr.className = 'check-row'; pr.appendChild(pb); row.appendChild(pr);
+      });
+      box.appendChild(row);
+      return;
+    }
     var cb = document.createElement('fig-checkbox');
     cb.id = 'stage-' + s.id; cb.setAttribute('label', s.label);
     if (s.id in mine ? mine[s.id] : (saved || []).indexOf(s.id) < 0) cb.setAttribute('checked', '');
     var d = document.createElement('p');
     d.className = 'check-description'; d.id = 'stage-' + s.id + '-description'; d.textContent = s.description;
-    row.appendChild(cb);
-    // a check with its own checks lists them under it, in place of its description; they wait while it is off
-    var parts = (s.parts || []).map(function (p) {
-      var pb = document.createElement('fig-checkbox');
-      pb.id = 'stage-' + p.id; pb.setAttribute('label', p.label);
-      if (p.id in mine ? mine[p.id] : (saved || []).indexOf(p.id) < 0) pb.setAttribute('checked', '');
-      pb.addEventListener('change', function () { keepOff(p.id, !!pb.checked); parent.postMessage({ pluginMessage: { type: 'stages-set', id: p.id, on: !!pb.checked } }, '*'); canRun(); });
-      var pr = document.createElement('div'); pr.className = 'check-part'; pr.appendChild(pb); return pr;
-    });
-    if (parts.length) { parts.forEach(function (pr) { row.appendChild(pr); }); d.hidden = true; }
-    row.appendChild(d); box.appendChild(row);
-    var partsWait = function () { parts.forEach(function (pr) { pr.firstChild.toggleAttribute('disabled', !cb.checked); }); };
-    partsWait();
+    row.appendChild(cb); row.appendChild(d); box.appendChild(row);
     // the description is read with the box: tied to FigUI3's own input once the element is defined
     customElements.whenDefined('fig-checkbox').then(function () { if (cb.input) cb.input.setAttribute('aria-describedby', d.id); });
     cb.addEventListener('change', function () {
       keepOff(s.id, !!cb.checked);
       parent.postMessage({ pluginMessage: { type: 'stages-set', id: s.id, on: !!cb.checked } }, '*');
-      partsWait();
       canRun();
     });
   });
@@ -458,7 +463,7 @@ onmessage = function (e) {
   if (!msg) return;
   if (msg.type === 'init') { $('file').textContent = msg.file; $('version').textContent = 'v' + msg.version; context(msg.context); return; }
   if (msg.type === 'selection') { scope(msg.selected, msg.screens, msg.any, msg.why); return; }
-  if (msg.type === 'stages') { if ($('status').getAttribute('data-load') === 'failed') { $('status').hidden = true; $('status').removeAttribute('data-load'); } lists = { file: msg.stages || [], selection: msg.selection || [] }; offSaved = msg.off; showStages(lists[chosen()], msg.off); return; }
+  if (msg.type === 'stages') { if ($('status').getAttribute('data-load') === 'failed') { $('status').hidden = true; $('status').removeAttribute('data-load'); } lists = { file: msg.stages || [], selection: msg.selection || [] }; offSaved = msg.off; showStages(lists[chosen()], msg.off, msg.early); return; }
   // the file's facts could not be read on opening: said as that, Run held until Try again reads them
   if (msg.type === 'load-failed') { loaded = false; canRun(); $('retry').hidden = false; say('error', 'This file could not be read', msg.why + '. Press Try again; if it fails again, reload the plugin.'); $('status').setAttribute('data-load', 'failed'); return; }
   if (msg.type === 'context') { context(msg.name); hint(msg.adoptedFrom ? 'Settings from ' + msg.adoptedFrom.replace(/ \([^)]*\)$/, '') + '.' : ''); return; }

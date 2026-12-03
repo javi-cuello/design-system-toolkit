@@ -1,6 +1,11 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.24.0] - 2026-12-03
+### Changed
+- **The checks show at once.** The open page's checks are listed as the window opens; the whole file's list replaces them once every page is loaded, and Run waits for it. The user found the list slow to appear (2026-12-03).
+- **Screens shows only its own checks**, with no Screens box: it runs while any of them is on. A line sets File apart from the rest.
+
 ## [0.23.0] - 2026-12-03
 ### Added
 - **Screens' own checks**: Detached components, Hand-drawn shapes, Values without a token, Text without a style and Component usage, each a box under Screens; one switched off leaves its rows out, all five off and Screens does not run.

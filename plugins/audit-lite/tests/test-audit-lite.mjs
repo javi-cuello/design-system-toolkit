@@ -512,7 +512,9 @@ const plugin = ({ fileKey, store = {} }) => {
     variables: { getLocalVariableCollectionsAsync: async () => [], getLocalVariablesAsync: async () => [], getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async () => null } };
   new Function('module', 'figma', '__html__', fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8'))({ exports: {} }, figma, '<ui/>');
   await figma.ui.onmessage({ type: 'hello' });
-  const selMsg = posted.find((m) => m.type === 'selection'), st = posted.find((m) => m.type === 'stages');
+  const selMsg = posted.find((m) => m.type === 'selection'), st = posted.find((m) => m.type === 'stages' && !m.early);
+  const early = posted.find((m) => m.type === 'stages' && m.early);
+  ok('the open page\'s checks are sent first, marked early, before the whole file is read', early && posted.indexOf(early) < posted.indexOf(st) && early.stages.length > 0, JSON.stringify(early));
   ok('a layer in a screen selected: the window learns one screen, so Selection can be chosen', selMsg && selMsg.screens === 1 && selMsg.selected === 0 && selMsg.any === 1, JSON.stringify(selMsg));
   ok('…and gets both lists: the whole file\'s checks, and the selection\'s, Screens alone', st && st.stages.map((s) => s.id).includes('screens') && st.stages.length > 1 && JSON.stringify(st.selection.map((s) => s.id)) === '["screens"]', JSON.stringify(st));
   // the screens count fails (as it did live): the window is told why, and still gets the whole file's checks
@@ -540,7 +542,9 @@ const plugin = ({ fileKey, store = {} }) => {
   const none = await runText(33);
   ok('with all five off, Screens does not run', !/"rule": "screen-/.test(none) && !/Screens walked/.test(none));
   delete store['stages-off'];
-  ok('the window lists them under Screens, waiting while it is off', /s\.parts/.test(ui) && /toggleAttribute\('disabled', !cb\.checked\)/.test(ui));
+  ok('the window shows Screens\' own checks alone, with no Screens box, and Screens runs while any is on', /s\.parts\.forEach/.test(ui) && /if \(\(s\.parts \|\| \[\]\)\.length\) return s\.parts\.every/.test(ui) && /stage\.id === 'screens' \? \(SCREEN_CHECKS\.every/.test(fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8')));
+  ok('a line sets the file\'s own check apart from the rest', /n === 1 && stages\[0\]\.id === 'foundations'/.test(ui) && /\.check-after-file\{border-top/.test(ui));
+  ok('an early list shows the checks but holds Run until the whole file is read', /if \(!early\) loaded = true/.test(ui) && /showStages\(lists\[chosen\(\)\], msg\.off, msg\.early\)/.test(ui));
   ok('a click is kept in the window\'s own list, for both a check and one of Screens\' own, so the other scope\'s list shows it as stored (probed in a browser: File unticked, scope switched twice, stays unticked)', (ui.match(/keepOff\((s|p)\.id, !!(cb|pb)\.checked\)/g) || []).length === 2 && /function keepOff\(id, on\) \{ offSaved = /.test(ui));
   ok('…keeps each box as set across a rebuild, and with all five off counts Screens off for Run', /\[s\]\.concat\(s\.parts \|\| \[\]\)/.test(ui) && /s\.parts\.every\(/.test(ui));
 }
