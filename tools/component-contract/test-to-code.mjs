@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, entryOf, selectorOf } from './to-code.mjs';
+import { heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, HOUSE, hugsAlong, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, entryOf, selectorOf } from './to-code.mjs';
 import { declarations, outlineOf } from './css.mjs';
 import { openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
@@ -68,6 +68,30 @@ ok('a part that fills along its parent may shrink below what it holds, as in Fig
   decl({ width: 'fill' }, { row: true })['min-inline-size'] === '0' && decl({ height: 'fill' }, { row: false })['min-block-size'] === '0'
   && decl({ height: 'fill' }, { row: true })['min-block-size'] === undefined && decl({ width: 'fill', minWidth: 24 }, { row: true })['min-inline-size'] === '1.5rem'
   && declarations({ width: 'fill', minWidth: 24 }, { row: true }, names).decls.filter(([p]) => p === 'min-inline-size').length === 1);
+// in a parent that hugs along its flow, a fill at 0 would collapse it to 0 (a card hugging its height, its content filling
+// it, measured 0 high): its own size is the floor, max-content (CSS's automatic minimum is 0 for a part that clips)
+ok('a part that fills along a hugging parent keeps its own size as its floor; a sized parent\'s fill may still shrink to 0',
+  decl({ height: 'fill' }, { row: false, hugs: true })['min-block-size'] === 'max-content' && decl({ height: 'fill' }, { row: false, hugs: true }).flex === '1 1 0'
+  && decl({ width: 'fill' }, { row: true, hugs: true })['min-inline-size'] === 'max-content' && decl({ width: 'fill', minWidth: 24 }, { row: true, hugs: true })['min-inline-size'] === '1.5rem'
+  && decl({ height: 'fill' }, { row: false, hugs: false })['min-block-size'] === '0');
+{ // a hug, and a fill of a hug at any depth, along the flow or stretched across it, is hugging; a size, a token or a fill of one is not
+  const a = { root: { layout: { direction: 'column' }, height: 'hug', width: 'S/w' }, content: { parent: 'root', layout: { direction: 'column' }, height: 'fill', width: 'fill' },
+    main: { parent: 'content', layout: { direction: 'column' }, height: 'fill' }, row: { parent: 'content', layout: { direction: 'row' }, width: 'fill', height: 'fill' } };
+  const sized = { ...a, root: { ...a.root, height: 320 } }, loop = { x: { parent: 'y', layout: { direction: 'row' }, width: 'fill' }, y: { parent: 'x', layout: { direction: 'row' }, width: 'fill' } };
+  ok('a box hugs along its flow where it, or every box it fills up to one that hugs, says so',
+    hugsAlong(a, a.root) && hugsAlong(a, a.content) && hugsAlong(a, a.main) && !hugsAlong(a, a.row) && !hugsAlong(sized, sized.content)
+    && !hugsAlong(sized, sized.main) && !hugsAlong({ r: { layout: { direction: 'row' }, width: 'fill' } }, { layout: { direction: 'row' }, width: 'fill' }) && !hugsAlong(loop, loop.x) && !hugsAlong(a, { width: 'hug' }));
+  // the whole card: its content and the content's main keep their size; at a fixed height they fill it as before
+  const card = (height) => ({ contract: 1, component: 'Card', props: {}, variants: [], anatomy: {
+    root: { kind: 'container', layout: { direction: 'column' }, width: 240, height },
+    content: { kind: 'container', parent: 'root', order: 0, layout: { direction: 'column' }, width: 'fill', height: 'fill', clips: true },
+    'content/main': { kind: 'container', parent: 'content', order: 0, layout: { direction: 'column' }, width: 'fill', height: 'fill' },
+    'content/main/title': { kind: 'text', parent: 'content/main', order: 0, typography: 'Label/md', color: 'T/base' } } });
+  const hug = toCss(card('hug'), 'card'), fixed = toCss(card(320), 'card');
+  ok('a card that hugs its height: its filled content and that content\'s filled main each keep their own size',
+    (hug.match(/min-block-size: max-content/g) || []).length === 2 && !/min-block-size: 0/.test(hug)
+    && (fixed.match(/min-block-size: 0/g) || []).length === 2 && !/max-content/.test(fixed) && selfCheck(card('hug')).length === 0);
+}
 // (in a parent that wraps, the content size is what decides where a row breaks: each item keeps it, or every chip counts
 // as 0 wide and none ever wraps)
 ok('a part that fills a parent that wraps keeps its content\'s minimum, so the row still breaks', decl({ width: 'fill' }, { row: true, wrap: true })['min-inline-size'] === undefined

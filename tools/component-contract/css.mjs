@@ -7,8 +7,9 @@
  *
  *   declarations(e, at, names) → { decls: [[property, value, note?]], unread: [field] }
  *   e      a part's fields, as the contract's anatomy (or a variant layer's set) holds them
- *   at     { root, holds, row, anchors }: the outer box, a part that lays out children, whether the part's
- *          parent lays them out in a row (fill along it is flex, across it stretch), and whether a part inside
+ *   at     { root, holds, row, hugs, anchors }: the outer box, a part that lays out children, whether the part's
+ *          parent lays them out in a row (fill along it is flex, across it stretch), whether that parent hugs
+ *          along its flow (a fill there keeps its own size as its floor), and whether a part inside
  *          it is placed out of the flow (it is then their containing block)
  *   names  how a value is said: { token(name) → css, textStyle(name) → [[property, value]], number?(n) → css }
  *          (a number not given is rem, or px where it must not scale); a token it cannot name is undefined, and a
@@ -82,7 +83,7 @@ export function strokeChannel(e) {
 export const outlineOf = (e) => ({ dashed: 'stroke', outline: 'stroke', inset: 'transparent', split: 'transparent', shadow: 'transparent' })[strokeChannel(e)] || null;
 export const shareable = (whole, offset, own) => typeof whole === 'number' && whole > 0 && typeof offset === 'number' && typeof own === 'number';
 
-export function declarations(e, { root = false, holds = false, row = true, wrap = false, anchors = false, box = null, pull = null, words = null } = {}, names) {
+export function declarations(e, { root = false, holds = false, row = true, wrap = false, hugs = false, anchors = false, box = null, pull = null, words = null } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
   const below = names && names.belowZero;
@@ -133,7 +134,12 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
     // (along, its share and no more: Figma's fill does not grow to what it holds, a state layer 40 tall holding 44, so
     // CSS's automatic minimum, min-width: auto (css-flexbox-1 §4.5), is set to 0, unless the part has a minimum of its own,
     // or its parent wraps: there the content size is where a line breaks, and at 0 no item would ever wrap)
-    if (v === 'fill') { if (root) continue; if (along) { put('flex', '1 1 0'); if (!wrap && e[k === 'width' ? 'minWidth' : 'minHeight'] === undefined) put(`min-${prop}`, '0'); } else if (e[k === 'width' ? 'maxWidth' : 'maxHeight'] !== undefined) put(prop, '100%'); else { put('align-self', 'stretch'); if (e.kind === 'instance') put(prop, 'auto'); } continue; }
+    // (but in a parent that hugs along its flow (`hugs`: hugging there, or filling a box that does, to-code hugsAlong), the
+    // parent's size is its parts' own, so at 0 every fill would be 0 and the box with it: its own size is the floor, and
+    // the share above it divided equally where the parent is stretched; max-content, not CSS's automatic minimum, which
+    // is 0 for a part that clips (css-flexbox-1 §4.5). Figma itself keeps such a frame at the size it was drawn, as
+    // fixed, which a contract saying hug does not carry: the floor is the nearest CSS reads from it)
+    if (v === 'fill') { if (root) continue; if (along) { put('flex', '1 1 0'); if (!wrap && e[k === 'width' ? 'minWidth' : 'minHeight'] === undefined) put(`min-${prop}`, hugs ? 'max-content' : '0'); } else if (e[k === 'width' ? 'maxWidth' : 'maxHeight'] !== undefined) put(prop, '100%'); else { put('align-self', 'stretch'); if (e.kind === 'instance') put(prop, 'auto'); } continue; }
     put(prop, len(v), literal(v));
     // (another library's instance drawn open holds only placed layers, so its automatic minimum is 0: along the flow it
     // keeps its size, as Figma's fixed size does, never shrunk to make room; layers.mjs openForeign marks it `foreign`)
