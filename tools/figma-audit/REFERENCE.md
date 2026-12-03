@@ -194,11 +194,11 @@ npm ci --ignore-scripts --prefix tools/figma-audit/copilot
 
 `model` is optional (claude-sonnet-5, the judge's measured model, when left out) and `effort` too. It signs in with a token in `~/.figma-dashboard-ai-key` (`gho_`, `ghu_` or `github_pat_`; Copilot refuses a classic `ghp_`), else `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` in the service's environment, else the GitHub CLI's login (`gh auth login`, with `gh` on the service's PATH). A login to the Copilot CLI alone is not seen: the service's Copilot keeps its state apart, in `~/.figma-dashboard-copilot`. The service holds Copilot to a plain model call: the SDK's server mode, no tools, every permission request rejected, its own system prompt and custom instructions left out, each session deleted after its call. Each call spends Copilot premium requests; the dashboard shows tokens, not dollars. An Anthropic or OpenAI key, when set, still comes first.
 
-OpenAI's Codex works the same way, on a ChatGPT plan, through OpenAI's Codex SDK and the Codex CLI it brings (373 MB). Install it, sign in once into the service's own Codex home, which the CLI also takes as its home folder (so neither your Codex settings, MCP servers and plugins nor the skills in your home folder reach it), and name it in the settings file:
+OpenAI's Codex works the same way, on a ChatGPT plan, through OpenAI's Codex SDK and the Codex CLI it brings (373 MB). Install it, sign in once into the service's own Codex home, which the CLI also takes as its home folder (so neither your Codex settings, MCP servers and plugins nor the skills in your home folder reach it), and name it in the settings file (`env`, so zsh does not read the second path after the first has moved HOME):
 
 ```sh
 npm ci --ignore-scripts --prefix tools/figma-audit/codex
-HOME=~/.figma-dashboard-codex CODEX_HOME=~/.figma-dashboard-codex node tools/figma-audit/codex/node_modules/@openai/codex/bin/codex.js login -c cli_auth_credentials_store='"file"'
+env HOME=$HOME/.figma-dashboard-codex CODEX_HOME=$HOME/.figma-dashboard-codex node tools/figma-audit/codex/node_modules/@openai/codex/bin/codex.js login -c cli_auth_credentials_store='"file"'
 ```
 
 ```json

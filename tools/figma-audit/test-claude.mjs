@@ -252,7 +252,7 @@ server.kill();
 // OpenAI's Codex, through a stand-in for its SDK (fixtures/fake-codex-sdk.mjs): held by denial, and failing closed
 const cxLog = path.join(dir, "codex.log"), cxAnswer = path.join(dir, "codex-answer");
 const cxEvents = () => fs.readFileSync(cxLog, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
-const codexEnv = { HOME: dir, FIGMA_AUDIT_TEST_CODEX_SDK: path.join(HERE, "fixtures", "fake-codex-sdk.mjs"), FAKE_CODEX_LOG: cxLog, FAKE_CODEX_ANSWER: cxAnswer,
+const codexEnv = { HOME: dir, FIGMA_AUDIT_TEST_AI_TIMEOUT_MS: "1500", FIGMA_AUDIT_TEST_CODEX_SDK: path.join(HERE, "fixtures", "fake-codex-sdk.mjs"), FAKE_CODEX_LOG: cxLog, FAKE_CODEX_ANSWER: cxAnswer,
   CODEX_API_KEY: "sk-should-not-pass", CODEX_ACCESS_TOKEN: "other-account", CODEX_EXEC_SERVER_URL: "http://elsewhere", GH_TOKEN: "gho_not-for-codex", HTTPS_PROXY: "http://proxy.example:3128" };
 fs.writeFileSync(cxLog, ""); fs.writeFileSync(cxAnswer, "fine");
 await start([...noKeys, "--ai-settings", cfg({ provider: "codex", model: "gpt-6.1-terra", effort: "low" }), "--ai-key-file", path.join(dir, "ai-key")], codexEnv);
@@ -280,6 +280,15 @@ ok("the stop aborts the CLI's run, not only the reading of it", cxEvents().some(
 fs.writeFileSync(cxLog, ""); fs.writeFileSync(cxAnswer, "collab");
 const x2b = await post({ prompt: "x" });
 ok("an item of a kind the SDK does not name is refused too", x2b.ok === false && x2b.error === "refused", JSON.stringify(x2b));
+fs.writeFileSync(cxAnswer, "todo");
+const xt2 = await post({ prompt: "x" });
+ok("a plan item beside the answer is no tool: the answer comes", xt2.ok && xt2.text === "fine", JSON.stringify(xt2));
+fs.writeFileSync(cxAnswer, "retry");
+const xr = await post({ prompt: "x" });
+ok("a stream error the turn recovers from does not fail the answer", xr.ok && xr.text === "fine", JSON.stringify(xr));
+fs.writeFileSync(cxAnswer, "hang");
+const xh = await post({ prompt: "x" });
+ok("a turn past its time is stopped and said", xh.ok === false && /no answer in 2 s/.test(xh.error), JSON.stringify(xh));
 fs.writeFileSync(cxAnswer, "fail");
 const x3 = await post({ prompt: "x" });
 ok("a failed turn is said in Codex's words, not as the CLI's error exit", x3.ok === false && /usage limit reached/.test(x3.error) && !/exited with code/.test(x3.error), JSON.stringify(x3));

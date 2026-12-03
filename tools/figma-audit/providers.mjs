@@ -247,12 +247,13 @@ export const CODEX_SDK = join(dirname(fileURLToPath(import.meta.url)), "codex", 
 export const CODEX_TOOLS_OFF = ["shell_tool", "view_image", "apps", "plugins", "remote_plugin", "hooks", "image_generation",
   "computer_use", "browser_use", "browser_use_external", "browser_use_full_cdp_access", "in_app_browser", "multi_agent",
   "skill_search", "skill_mcp_dependency_install", "sleep_tool", "tool_suggest", "goals", "code_mode_host",
-  "workspace_dependencies", "incremental_tools", "browser_annotation_api", "in_app_local_automation"];
+  "workspace_dependencies", "incremental_tools", "browser_annotation_api", "in_app_local_automation", "shell_snapshot",
+  "guardian_approval"];
 // the only items an answer this service accepts may hold: anything else is a tool, a known one (command_execution,
 // file_change, mcp_tool_call, web_search, collab_tool_call) or one a later Codex adds
 const CODEX_PLAIN_ITEMS = new Set(["agent_message", "reasoning", "todo_list", "error"]);
 // the CLI's environment: what it needs to run and reach the network, nothing that names an account or a server
-const CODEX_ENV = /^(PATH|TMPDIR|LANG|LC_[A-Z]+|TZ|(HTTPS?|ALL|NO)_PROXY|(https?|all|no)_proxy|SSL_CERT_(FILE|DIR)|NODE_EXTRA_CA_CERTS)$/;
+const CODEX_ENV = /^(PATH|TMPDIR|LANG|LC_[A-Z]+|TZ|(HTTPS?|ALL|NO)_PROXY|(https?|all|no)_proxy|SSL_CERT_(FILE|DIR)|NODE_EXTRA_CA_CERTS|CODEX_CA_CERTIFICATE)$/;
 const CODEX_FILE_AUTH = { cli_auth_credentials_store: "file" };
 export function codex(settings, { sdk = CODEX_SDK, home = process.env.HOME || "" } = {}) {
   const s = settings && typeof settings === "object" ? settings : {};
@@ -266,15 +267,16 @@ export function codex(settings, { sdk = CODEX_SDK, home = process.env.HOME || ""
     const m = await import(pathToFileURL(sdk).href);
     mkdirSync(work, { recursive: true, mode: 0o700 });
     chmodSync(base, 0o700);
-    // signed in? Codex unsigned retries for most of a minute before it fails with no reason, so ask it first. The CLI
-    // is the SDK's own, beside it in node_modules/.bin; a stand-in SDK (the tests) has none, and is not asked.
+    // signed in? Codex unsigned retries for most of a minute before it fails with no reason, so ask it first: the SDK's
+    // own CLI launcher (@openai/codex/bin/codex.js) run with node; a stand-in SDK (the tests) has none, and is not asked.
     const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => CODEX_ENV.test(k))), HOME: base, CODEX_HOME: base };
     // run with node itself, the same environment and the same sign-in store as the calls, so its answer is theirs
     const cli = join(dirname(sdk), "..", "..", "codex", "bin", "codex.js");
     if (existsSync(cli)) {
       const said = await new Promise((r) => execFile(process.execPath, [cli, "login", "status", "-c", 'cli_auth_credentials_store="file"'], { env, timeout: 20000 },
         (e, out, err) => r(String(out || "") + String(err || "") + (e && !out && !err ? String(e.message) : ""))));
-      if (/not logged in/i.test(said)) throw Object.assign(new Error(`Codex is not signed in for this service: run HOME=${base} CODEX_HOME=${base} node ${cli} login -c cli_auth_credentials_store='"file"', then try again`), { code: "no_sdk" });
+      // env, not shell assignments: zsh reads a second ~ or $HOME after the first assignment has moved it
+      if (/not logged in/i.test(said)) throw Object.assign(new Error(`Codex is not signed in for this service: run env HOME="${base}" CODEX_HOME="${base}" node "${cli}" login -c cli_auth_credentials_store='"file"', then try again`), { code: "no_sdk" });
     }
     return new m.Codex({
       env,
@@ -301,7 +303,7 @@ export function codex(settings, { sdk = CODEX_SDK, home = process.env.HOME || ""
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(new Error(`no answer in ${Math.round(timeoutMs / 1000)} s`)), timeoutMs);
       if (timer.unref) timer.unref();
-      let text = "", usage = null, used = "", failed = "";
+      let text = "", usage = null, used = "", failed = "", streamError = "";
       try {
         const { events } = await thread.runStreamed(input, { signal: stop.signal });
         for await (const e of events) {
@@ -309,14 +311,16 @@ export function codex(settings, { sdk = CODEX_SDK, home = process.env.HOME || ""
           // anything but text and reasoning, however it got turned on: stop the turn at once, refuse its answer
           if (item && !CODEX_PLAIN_ITEMS.has(item.type)) { used = item.type; stop.abort(new Error("Codex started a tool (" + item.type + ")")); break; }
           if (e.type === "item.completed" && item && item.type === "agent_message") text = item.text || "";
-          if (e.type === "turn.completed") usage = e.usage || null;
+          if (e.type === "turn.completed") { usage = e.usage || null; streamError = ""; }
           if (e.type === "turn.failed") failed = (e.error && e.error.message) || "the turn failed";
-          if (e.type === "error") failed = e.message || "the stream failed";
+          // a stream error may be a retry the turn recovers from: final only if no turn.completed follows
+          if (e.type === "error") streamError = e.message || "the stream failed";
         }
       } catch (e) {
         // a failed turn ends the CLI with an error exit, which the SDK throws: the turn's own words are the answer
         if (!used && !failed) throw Object.assign(asError(stop.signal.aborted ? stop.signal.reason : e), { spend: { model: model || "", input: 0, output: 0 } });
       } finally { clearTimeout(timer); }
+      if (!failed && streamError && !usage) failed = streamError;
       const u = usage || {};
       return {
         text: used ? "" : text, refused: !!used, truncated: false,

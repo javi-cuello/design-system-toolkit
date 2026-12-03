@@ -1316,7 +1316,9 @@ const server = createServer(held(async (req, res) => {
       // sent; its first call also starts the runtime, which the time it logs includes.
       if (PROVIDER.call) {
         let got;
-        try { got = await PROVIDER.call({ model, key: AI_KEY, system, prompt }); } catch (e) {
+        // the tests' bound on a call (FIGMA_AUDIT_TEST_AI_TIMEOUT_MS), honoured only under the test seam
+        const timeoutMs = process.env.FIGMA_AUDIT_TEST_PORT === "1" && Number(process.env.FIGMA_AUDIT_TEST_AI_TIMEOUT_MS) || undefined;
+        try { got = await PROVIDER.call({ model, key: AI_KEY, system, prompt, timeoutMs }); } catch (e) {
           console.log(`${PROVIDER.id} ← failed: ${e.message}`);
           return json(res, 200, { ok: false, error: e.code === "no_sdk" ? e.message : PROVIDER.name + " did not answer (" + e.message + ")",
             ...(e.spend && { spend: spendOf(PROVIDER, e.spend) }) });
