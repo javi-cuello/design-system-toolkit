@@ -84,12 +84,12 @@ const notFound = (label) => `no project ${label}: no ${label}/${HOME}/ with a co
  * per system instead, `figma-design-system/<system>/`, labelled `<label>-<system>`;
  * `system` names it and `repo` is the folder they share.
  */
-function homes() {
+function homes(at = root()) {
   let entries = [];
-  try { entries = fs.readdirSync(root(), { withFileTypes: true }); } catch { return []; }
+  try { entries = fs.readdirSync(at, { withFileTypes: true }); } catch { return []; }
   const out = [];
   for (const e of entries.filter((x) => x.isDirectory())) {
-    const home = path.join(root(), e.name, HOME);
+    const home = path.join(at, e.name, HOME);
     if (fs.existsSync(path.join(home, CONTEXT))) { out.push({ name: e.name, home }); continue; }
     let systems = [];
     try { systems = fs.readdirSync(home, { withFileTypes: true }); } catch { continue; }
@@ -1302,7 +1302,25 @@ function auditRecords(where) {
   return list.map((l, i) => ({ ...l, path: single && i === 0 ? legacy : path.join(where.audit, `${l.key}.json`) }));
 }
 
-module.exports = { root, defaultRoot, MAIN, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+/* Which projects roots are private: the one owner of the rule the land's gate names libraries by and the name scans
+   read labels from. A root is public where it is registered in round-trip-roots (rootsFile, this machine's
+   ~/.toolkit/round-trip-roots; TOOLKIT_ROUND_TRIP_ROOTS names another file) and holds PUBLIC_MARK, written there by hand
+   for a root of public design systems only, compared by real path. The private roots are the projects root (root())
+   unless it is public, and every registered root that is not. */
+const PUBLIC_MARK = '.round-trip-public';
+const realOf = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
+const rootsFile = () => process.env.TOOLKIT_ROUND_TRIP_ROOTS || path.join(os.homedir(), '.toolkit', 'round-trip-roots');
+const registeredRoots = (file = rootsFile()) => { try { return [...new Set(fs.readFileSync(file, 'utf8').split('\n').map((x) => x.trim()).filter(Boolean))]; } catch { return []; } };
+function publicRoot(at) {
+  const r = realOf(at);
+  return fs.existsSync(path.join(r, PUBLIC_MARK)) && registeredRoots().some((x) => realOf(x) === r);
+}
+function privateRoots() {
+  const all = [root(), ...registeredRoots()].filter((r) => !publicRoot(r)).map(realOf);
+  return all.filter((r, i) => all.indexOf(r) === i);
+}
+
+module.exports = { root, defaultRoot, MAIN, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes    → <label><TAB><home>
@@ -1339,7 +1357,8 @@ if (require.main === module && process.argv[2] === 'names') {
   const parts = (url) => { const m = /^(?:https?:\/\/|git@)([^/:]+)[/:]([^/]+)\/([^/]+?)(?:\.git)?$/.exec(url); return m ? { host: m[1], org: m[2], repo: m[3] } : null; };
   const own = parts(originOf(TOOLKIT));
   const out = new Set();
-  for (const h of homes()) {
+  // (every private root's projects: a registered root not marked public holds private libraries too)
+  for (const h of privateRoots().flatMap((r) => homes(r))) {
     out.add(h.name);
     // a repo of several systems: its own name is a name too; a system's word alone (`cosmos`) is too common to ban
     if (h.repo) out.add(h.repo);

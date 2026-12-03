@@ -654,6 +654,8 @@ export function aliasKey(file = aliasKeyFile()) {
     } catch (e) { if (e.code !== 'EEXIST') throw new Error(`no alias key at ${file}, and none could be made there (${e.code}): a library's alias needs it, and is never a plain hash`); }
     key = fs.readFileSync(file, 'utf8').trim();
   }
+  // (a key another user can read can confirm a guess as a plain hash could)
+  if ((fs.statSync(file).mode & 0o077) !== 0) throw new Error(`the alias key ${file} can be read beyond its owner (mode ${(fs.statSync(file).mode & 0o777).toString(8)}): chmod 600 it, then run again`);
   if (!/^[0-9a-f]{64}$/.test(key)) throw new Error(`the alias key ${file} is not 64 hex characters: remove it to have a new one made (the aliases in older trailers then change)`);
   aliasKeys.set(file, key);
   return key;
@@ -844,7 +846,8 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
   if (sameKey(head, keyAt(repo, base, Object.keys(head)))) { say(`the drawing code is its base's (${base.slice(0, 9)}): no shape can move (${labels.join(', ')})`); return 0; }
   // (a library under the default projects root is a private project's: its trailer names it by its alias alone)
   // (a library is named by its alias, never its label, unless its root is a public one: publicRoot)
-  const aliases = new Map(labels.map((l) => [aliasOf(l), l])), open = publicRoot(projects.root());
+  // (aliases only for a private root's libraries: a public root's run needs no key)
+  const open = publicRoot(projects.root()), aliases = new Map(open ? [] : labels.map((l) => [aliasOf(l), l]));
   const named = (label) => (open ? label : aliasOf(label));
   const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); }, (lib) => aliases.get(lib) || lib, (lib) => !open && labels.includes(lib));
   for (const r of refused) say(`refused: ${r}`);
@@ -881,21 +884,9 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
   return code || (!judged ? 77 : 0);
 }
 
-/* A root whose libraries are public, so a trailer may name them by their labels: one registered in round-trip-roots
-   that holds PUBLIC_MARK, written there by hand for a root of public design systems only. Any other root's library,
-   the default projects root's, a trial copy's and an unmarked one's, is named by its alias alone, as the repo is
-   public and its commits name no project. */
-export const PUBLIC_MARK = '.round-trip-public';
-export function publicRoot(root) {
-  const { real } = req('../shared/trial.cjs'), at = real(root);
-  return fs.existsSync(path.join(at, PUBLIC_MARK)) && registeredRoots().some((r) => real(r) === at);
-}
-
-/* The projects roots whose round-trip libraries a land's gate draws: the default root always, and each other one a run
-   drew under (TOOLKIT_PROJECTS_ROOT), one per line in this machine's ~/.toolkit/round-trip-roots
-   (TOOLKIT_ROUND_TRIP_ROOTS names another file), so a land finds libraries kept outside the projects folder too. */
-export const rootsFile = () => process.env.TOOLKIT_ROUND_TRIP_ROOTS || path.join(os.homedir(), '.toolkit', 'round-trip-roots');
-export const registeredRoots = (file = rootsFile()) => { try { return [...new Set(fs.readFileSync(file, 'utf8').split('\n').map((x) => x.trim()).filter(Boolean))]; } catch { return []; } };
+/* Which roots are public, and the roots file: projects.cjs owns the rule (publicRoot, privateRoots), so the gate's names
+   and the name scans read one answer. A public root's libraries are named by their labels; any other's by alias. */
+export const { PUBLIC_MARK, publicRoot, rootsFile, registeredRoots } = req('../snapshot/projects.cjs');
 export function registerRoot(root, file = rootsFile()) {
   if (!root) return;
   const abs = path.resolve(root);

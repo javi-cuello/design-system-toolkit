@@ -295,15 +295,16 @@ try {
   {
     const keyFile = process.env.TOOLKIT_ALIAS_KEY_FILE, alias = aliasOf('p'), mode = fs.statSync(keyFile).mode & 0o777;
     const sha1 = createHash('sha1').update('p').digest('hex').slice(0, 8), hmac = createHmac('sha256', fs.readFileSync(keyFile, 'utf8').trim()).update('p').digest('hex').slice(0, 8);
-    const other = path.join(root, 'keys2', 'alias-key'); fs.mkdirSync(path.dirname(other)); fs.writeFileSync(other, 'b'.repeat(64));
+    const other = path.join(root, 'keys2', 'alias-key'); fs.mkdirSync(path.dirname(other)); fs.writeFileSync(other, 'b'.repeat(64), { mode: 0o600 });
     const blocked = path.join(root, 'nokeys'); fs.writeFileSync(blocked, 'a file where the key\'s folder would be');
     const locked = path.join(root, 'locked'); fs.mkdirSync(locked, { mode: 0o500 });
-    const bad = path.join(root, 'keys3', 'alias-key'); fs.mkdirSync(path.dirname(bad)); fs.writeFileSync(bad, 'short');
+    const bad = path.join(root, 'keys3', 'alias-key'); fs.mkdirSync(path.dirname(bad)); fs.writeFileSync(bad, 'short', { mode: 0o600 });
+    const wide = path.join(root, 'keys4', 'alias-key'); fs.mkdirSync(path.dirname(wide)); fs.writeFileSync(wide, 'c'.repeat(64), { mode: 0o644 }); fs.chmodSync(wide, 0o644);
     const refusal = (f) => { try { aliasKey(f); return ''; } catch (e) { return e.message; } };
-    ok('the alias is the label\'s HMAC-SHA256 under a key made once, mode 600: never the label\'s plain sha1, another key another alias, a key that cannot be read, none to be made or a malformed one refused, never a plain hash',
+    ok('the alias is the label\'s HMAC-SHA256 under a key made once, mode 600: never the label\'s plain sha1, another key another alias, a key that cannot be read, none to be made, a malformed one or one readable beyond its owner refused, never a plain hash',
       alias === `p-${hmac}` && alias !== `p-${sha1}` && mode === 0o600 && aliasKey(keyFile) === aliasKey(keyFile)
       && createHmac('sha256', aliasKey(other)).update('p').digest('hex').slice(0, 8) !== hmac
-      && /could not be read/.test(refusal(path.join(blocked, 'alias-key'))) && /none could be made there/.test(refusal(path.join(locked, 'alias-key'))) && /not 64 hex/.test(refusal(bad)), JSON.stringify({ alias, sha1, mode }));
+      && /could not be read/.test(refusal(path.join(blocked, 'alias-key'))) && /none could be made there/.test(refusal(path.join(locked, 'alias-key'))) && /not 64 hex/.test(refusal(bad)) && /beyond its owner/.test(refusal(wide)), JSON.stringify({ alias, sha1, mode }));
   }
   const aliased = shapeExcuses(g, baseOf(g, ['main']), (lib) => (lib === 'p' ? ['chip'] : []), (lib) => (lib === aliasOf('p') ? 'p' : lib));
   ok('a library named by its alias (p- and 8 hex of its label\'s keyed HMAC) is its label\'s: its component excused under the label, a wrong alias excusing nothing of it', /^p-[0-9a-f]{8}$/.test(aliasOf('p')) && aliased.excused.get('p/box') === 'a box takes its stroke from its set now' && aliased.excused.has('p-00000000/rule') && !aliased.excused.has('p/rule'), [...aliased.excused]);
@@ -383,8 +384,8 @@ try {
     fs.writeFileSync(path.join(R2, PUBLIC_MARK), '');
     const opened = gate({ TOOLKIT_PROJECTS_ROOT: R2 });
     git('commit', '-q', '--amend', '-m', 'lines unstroked\n\nFigma-shape: p/rule, q/rule: a line takes its stroke from its style now');
-    const named = gate({ TOOLKIT_PROJECTS_ROOT: R2 });
-    ok('…marked public and registered, by its label, which then excuses', opened.status === 1 && opened.stdout.includes('Figma-shape: p/rule: <why>') && named.status === 0, said(opened) + said(named));
+    const named = gate({ TOOLKIT_PROJECTS_ROOT: R2, TOOLKIT_ALIAS_KEY_FILE: path.join(root, 'nokeys', 'alias-key') });
+    ok('…marked public and registered, by its label, which then excuses, with no alias key to be had: a public root needs none', opened.status === 1 && opened.stdout.includes('Figma-shape: p/rule: <why>') && named.status === 0, said(opened) + said(named));
     fs.rmSync(reg, { force: true }); fs.rmSync(R2, { recursive: true, force: true });
   }
 

@@ -33,7 +33,7 @@ for a in "$@"; do case "$a" in --quick|--no-fix|--serial|--workers=[1-9]|--worke
 # reused an older green (2026-12-03). A machine with projects and no origin/main cannot tell what a land would push:
 # said, and red. (A run inside one, the cache's own or a step's, was read by its outer run.)
 if [ -z "$INNER" ] && [ -z "${TOOLKIT_LOCK_HELD:-}" ] && [ -z "${A_BAD:-}" ]; then
-  if MSG_NAMES=$(tools/toolkit-check/project-names.sh --exact 2>&1); then
+  if MSG_NAMES=$(tools/toolkit-check/project-names.sh 2>&1); then
     if [ -n "$MSG_NAMES" ]; then
       if ! git rev-parse -q --verify origin/main >/dev/null; then
         echo "bin/check: origin/main does not resolve, so the commit messages a land would push cannot be read for project names: fetch it (git fetch origin), then check again"; exit 1

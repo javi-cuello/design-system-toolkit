@@ -52,7 +52,7 @@ const { spawnSync } = require('child_process');
 
 const TOOLKIT = path.join(__dirname, '..', '..');
 // the main checkout and the default projects root, as projects.cjs owns them (an isolated worktree has the main's)
-const { MAIN, defaultRoot } = require('../snapshot/projects.cjs');
+const { MAIN, defaultRoot, rootsFile, registeredRoots } = require('../snapshot/projects.cjs');
 const DEFAULT_ROOT = defaultRoot();
 // the trial copies' folder: the one place under the default root that is never a real project (round-trip libraries
 // kept in <default root>/temp/<x> and registered in round-trip-roots are real)
@@ -108,8 +108,7 @@ function readStanding() {
   return { branch, upstream, on: true };
 }
 
-/* The projects roots: the default one and each registered in round-trip-roots (offline-figma.mjs rootsFile). */
-const rootsFile = () => process.env.TOOLKIT_ROUND_TRIP_ROOTS || path.join(os.homedir(), '.toolkit', 'round-trip-roots');
+/* The roots file and its reading are projects.cjs's (rootsFile, registeredRoots). */
 /* A folder in the machine's temp folder or among the trial copies (<default root>/temp/trial/): never a real projects
    root by TOOLKIT_PROJECTS_ROOT alone. offline-figma.mjs registers a root for the land's gate by the same answer, so a
    round-trip library under <default root>/temp/ registers, and a trial copy does not. */
@@ -118,9 +117,9 @@ function underTemp(dir) {
   return [real(os.tmpdir()), real(TRIAL)].some((t) => d === t || d.startsWith(t + path.sep));
 }
 /* The projects roots: the default one, the one TOOLKIT_PROJECTS_ROOT names (not a temp one: a test's or a copy's), and
-   each registered in round-trip-roots (offline-figma.mjs rootsFile). */
+   each registered in round-trip-roots (projects.cjs rootsFile). */
 function roots() {
-  let listed = []; try { listed = fs.readFileSync(rootsFile(), 'utf8').split('\n').map((x) => x.trim()).filter(Boolean); } catch { /* none */ }
+  const listed = registeredRoots();
   const env = process.env.TOOLKIT_PROJECTS_ROOT && !underTemp(process.env.TOOLKIT_PROJECTS_ROOT) ? [process.env.TOOLKIT_PROJECTS_ROOT] : [];
   const all = [DEFAULT_ROOT, ...env, ...listed].map((r) => real(r));
   return all.filter((r, i) => all.indexOf(r) === i);

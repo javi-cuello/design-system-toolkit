@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const tmp = mkdtempSync(join(tmpdir(), 'pre-push-names-'));
 let n = 0;
+// (the registered roots, a test's own: none unless a case writes them, never this machine's)
+process.env.TOOLKIT_ROUND_TRIP_ROOTS = join(tmp, 'no-roots-file');
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok  ' + name); };
 try {
   const home = join(tmp, 'projects', 'acme-web', 'figma-design-system');
@@ -28,7 +30,7 @@ try {
   git('init', '-q'); git('config', 'user.email', 't@example.com'); git('config', 'user.name', 't');
   git('commit', '-q', '--allow-empty', '-m', 'first');
   const base = git('rev-parse', 'HEAD');
-  git('commit', '-q', '--allow-empty', '-m', 'parity: fix\n\nFound on Acme-Web\'s settings page.');
+  git('commit', '-q', '--allow-empty', '-m', 'parity: fix\n\nFound on acmeweb\'s settings page.');
   const named = git('rev-parse', 'HEAD');
   git('commit', '-q', '--allow-empty', '-m', 'parity: a clean one');
   const clean = git('rev-parse', 'HEAD');
@@ -36,7 +38,7 @@ try {
     input: `refs/heads/main ${lsha} refs/heads/main ${rsha}\n`, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects'), ...env } });
   const zero = '0'.repeat(40);
   let r = push(named, base);
-  ok('a message naming a project in its body, as its label is written (case aside), is refused with its commit', r.status === 1 && /name a project/.test(r.stdout) && r.stdout.includes(named.slice(0, 7) + ' parity: fix'), r.stdout + r.stderr);
+  ok('a message naming a project in its body, written without its separator, is refused with its commit', r.status === 1 && /name a project/.test(r.stdout) && r.stdout.includes(named.slice(0, 7) + ' parity: fix'), r.stdout + r.stderr);
   r = push(clean, named);
   ok('a clean message passes', r.status === 0, r.stdout + r.stderr);
   // the scan itself, as bin/check, the hook and bin/land run it: each name an exact token, as written, case aside
@@ -48,20 +50,24 @@ try {
   r = scanned('nosuchref..HEAD');
   ok('…and a range it cannot list is a failure, never a clean range', r.status === 1 && /could not be listed/.test(r.stderr), r.stdout + r.stderr);
   {
-    // ordinary words that a label's spaced or joined forms would refuse pass; the label as written is refused
-    const words = join(tmp, 'words');
-    for (const dir of ['oat-milk', 'pour-over']) { mkdirSync(join(words, dir, 'figma-design-system'), { recursive: true }); writeFileSync(join(words, dir, 'figma-design-system', 'design-system-context.md'), '# x\n'); }
-    const at = git('rev-parse', 'HEAD');
-    git('commit', '-q', '--allow-empty', '-m', 'docs: an oat milk, then a pour over\n\nSince the pourover, oatmilk tokens and oat_milk.');
-    const prose = git('rev-parse', 'HEAD');
-    git('commit', '-q', '--allow-empty', '-m', 'docs: a fix\n\nFigma-shape: Oat-Milk/chip: a reason');
-    const label = git('rev-parse', 'HEAD');
-    const scanWords = (range) => spawnSync('sh', [join(ROOT, 'tools/toolkit-check/messages-named.sh'), range], { cwd: repo, encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: words } });
-    r = scanWords(`${at}..${prose}`);
-    ok('…ordinary phrases ("an oat milk", "a pour over", "oatmilk", "oat_milk") pass a message', r.status === 0 && r.stdout === '', r.stdout + r.stderr);
-    r = scanWords(`${prose}..${label}`);
-    ok('…and the exact label, in any case, is refused', r.status === 0 && r.stdout.includes(label.slice(0, 7)), r.stdout + r.stderr);
+    // a message is read with the files' matcher: every form of a label is refused, a hyphenated prefix or suffix too
+    const at = git('rev-parse', 'HEAD'), forms = ['acme_web', 'AcmeWeb', 'acme web', 'acme-web-ds', 'my-acme-web', 'useAcmeWebTheme'], hits = [];
+    for (const f of forms) {
+      git('commit', '-q', '--allow-empty', '-m', `docs: a fix\n\nSeen in ${f}.`);
+      hits.push(scanned(`${at}..HEAD`).stdout.trim() !== '');
+      git('reset', '-q', '--hard', at);
+    }
+    ok(`messages-named.sh refuses every form of a label, as the files' scan does: ${forms.join(', ')}`, hits.every(Boolean), JSON.stringify(hits));
+    // a private label under a registered root not marked public is refused; marked public, it is the root's to name
+    const reg = join(tmp, 'reg'), other = join(reg, 'zeta-lab', 'figma-design-system'), rf = join(tmp, 'roots-file');
+    mkdirSync(other, { recursive: true }); writeFileSync(join(other, 'design-system-context.md'), '# x\n'); writeFileSync(rf, `${reg}\n`);
+    git('commit', '-q', '--allow-empty', '-m', 'docs: a fix\n\nFigma-shape: zeta-lab/chip: a reason');
+    const onReg = (env) => spawnSync('sh', [join(ROOT, 'tools/toolkit-check/messages-named.sh'), `${at}..HEAD`], { cwd: repo, encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: rf, ...env } });
+    const priv = onReg().stdout.trim() !== '';
+    writeFileSync(join(reg, '.round-trip-public'), '');
+    const pub = onReg().stdout.trim() === '';
     git('reset', '-q', '--hard', at);
+    ok('…a label under a registered root not marked public is refused in a message; marked public, that root\'s labels are its own to name', priv && pub, JSON.stringify({ priv, pub }));
   }
   {
     // bin/check's prelude reads the messages before its cache: a trailer-only commit naming a project is refused even
@@ -135,7 +141,7 @@ try {
   git('commit', '-q', '--allow-empty', '-m', 'parity: a fix\n\nThe theme hook useAcmeWebTheme drifted.');
   const inside = git('rev-parse', 'HEAD');
   r = push(inside, clean);
-  ok('the push reads a message\'s names as exact tokens: one inside an identifier passes there (the files\' scan keeps the wider match)', r.status === 0, r.stdout + r.stderr);
+  ok('the push refuses a message naming a project inside an identifier', r.status === 1 && r.stdout.includes(inside.slice(0, 7)), r.stdout + r.stderr);
   git('commit', '-q', '--allow-empty', '-m', 'toolkit: a kitbash of the toolkit');
   const short = git('rev-parse', 'HEAD');
   r = push(short, inside, { TOOLKIT_PROJECTS_ROOT: two });

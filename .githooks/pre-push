@@ -22,8 +22,8 @@ REPO="$(git rev-parse --show-toplevel 2>/dev/null)" || REPO=""
 # scrolls away, and one did (2026-10-30).
 # Commit messages reach everyone the repo is shared with, and no file check
 # reads them: six named a project before this scan (2026-10-30). Each commit
-# this push sends that no remote has yet is read against the names bin/check
-# searches the files for, each as an exact token (messages-named.sh).
+# this push sends that no remote has yet is read against the same names
+# bin/check searches the files for (messages-named.sh).
 NAMES=$("$REPO/tools/toolkit-check/project-names.sh") || { echo "pre-push: push refused, the project names could not be read"; exit 1; }
 if [ -n "$NAMES" ]; then
   while read -r _ lsha _ rsha; do

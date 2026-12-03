@@ -163,7 +163,7 @@ async function step(main, me, state) {
   const known = applied.length > 1 && g.length && g[0].red === tree;
   if (known) say(`${applied.map((a) => a.branch).join(', ')}: the same tree as the red batch before it: red, not checked again`);
   // the messages it would push name no project: bin/check's cached green is keyed by the tree, and a message is not in it
-  const named = namedIn(dir, `${base}..${checked}`);
+  const named = base ? namedIn(dir, `${base}..${checked}`) : 'origin/main does not resolve, so the messages this land would push cannot be read for project names: fetch it, then land again';
   if (named) say(`${applied.map((a) => a.branch).join(', ')}: ${named}`);
   const code = named ? 1 : known ? 1 : applied.some((a) => a.commits) ? await check(dir, ['--no-fix']) : 0;
   if (code !== 0) {
