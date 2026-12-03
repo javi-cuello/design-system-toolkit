@@ -197,6 +197,7 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   const other = spawn(process.execPath, [path.join(HERE, 'lock.mjs'), '--run', 'another land', '--', 'sleep', '86400'], { stdio: 'ignore', env: process.env, detached: true });
   // (and never outlives the test, whichever assertion fails first)
   process.on('exit', () => { try { process.kill(-other.pid); } catch { /* gone */ } });
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(1)); // (so 'exit' runs when killed)
   let otherEnd = null; other.on('exit', (code, signal) => { otherEnd = { code, signal, after: Date.now() - t00 }; });
   // wait on the lock itself (the holder note of earlier cases is still there)
   const held = () => spawnSync(process.execPath, [path.join(HERE, 'lock.mjs'), '--who'], { encoding: 'utf8', env: process.env }).stdout.includes('another land');
@@ -561,7 +562,14 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const a = { branch: 'a', files: ['bin/get'] }, b = { branch: 'b', files: ['tools/x/y.mjs'] };
   assert.deepEqual(blame(['s_skills_install'], [a, b]), [a]);
   assert.equal(blame(['s_offline_figma'], [a, b]), null, 'a step no branch accounts for: halve');
-  assert.equal(blame([], [a, b]), null); }
+  assert.equal(blame([], [a, b]), null);
+  // a step that is no suite covers the folders its function runs from, read from the check itself
+  const { stepHomes } = await import('./land.mjs');
+  const homes = stepHomes(fs.readFileSync(path.join(HERE, '..', '..', 'bin', 'check'), 'utf8'));
+  assert.ok(homes.s_structure?.includes('tools/docs-site/'), JSON.stringify(homes.s_structure));
+  assert.ok(covers('s_structure\tlabel\thome', 'tools/docs-site/check-structure.mjs', { homes }));
+  assert.ok(!covers('s_structure\tlabel\thome', 'tools/snapshot/x.cjs', { homes }));
+  assert.deepEqual(blame(['s_structure\tp\th'], [a, { branch: 'c', files: ['tools/docs-site/x.mjs'] }], homes).map((x) => x.branch), ['c']); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');

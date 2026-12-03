@@ -139,7 +139,14 @@ const group = (m, red, open) => ({ m: m.map(key), ...(red && { red }), ...(open 
 const DEP = /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml)$|^\.github\/dependabot\.yml$/;
 const SKILLS = /^(bin\/|skills\/|install\.sh$)/;
 const CHECK_ITSELF = ['bin/check', 'bin/check-lib.sh', 'tools/toolkit-check/check-parallel.mjs', 'tools/shared/check-cache.mjs'];
-export function covers(stepLine, file, { itself = true } = {}) {
+/* Every other step covers the folders its own function in bin/check runs from (`tools/docs-site/` for s_structure),
+   read from the check being run, so a step added later is mapped with no list to keep. */
+export function stepHomes(src) {
+  const homes = {};
+  for (const m of src.matchAll(/^(s_[a-z_]+)\(\) \{\n([\s\S]*?)^\}/gm)) homes[m[1]] = [...new Set(m[2].match(/\b(?:tools|skills|plugins)\/[a-z0-9-]+\//g) || [])];
+  return homes;
+}
+export function covers(stepLine, file, { itself = true, homes = {} } = {}) {
   const [fn, t = ''] = stepLine.split('\t');
   if (itself && CHECK_ITSELF.includes(file)) return true;
   if (fn === 's_suite') {
@@ -150,11 +157,11 @@ export function covers(stepLine, file, { itself = true } = {}) {
   }
   if (fn === 's_skills_install' || fn === 's_every_skill') return SKILLS.test(file);
   if (fn === 's_editor' || fn === 's_editor_sample') return file.startsWith('tools/contract-editor/');
-  return false;
+  return (homes[fn] || []).some((h) => file.startsWith(h));
 }
 /* The branches to suspect for these failed steps: null when some step covers no branch's files (unexplained: halve). */
-export function blame(failed, applied) {
-  const hit = (a, s) => a.files.some((f) => covers(s, f));
+export function blame(failed, applied, homes = {}) {
+  const hit = (a, s) => a.files.some((f) => covers(s, f, { homes }));
   if (!failed.length || !failed.every((s) => applied.some((a) => hit(a, s)))) return null;
   return applied.filter((a) => failed.some((s) => hit(a, s)));
 }
@@ -222,7 +229,9 @@ async function step(main, me, state) {
     else if (!applied.some((a) => a.commits)) code = 0;
     else {
       process.env.TOOLKIT_CHECK_RERUN_FILE = path.join(rec, 'steps');
-      try { code = await check(dir, ['--no-fix'], got); } finally { delete process.env.TOOLKIT_CHECK_RERUN_FILE; }
+      // four workers, not bin/check's two: the land's check is the one every session waits on (2026-12-03, this
+      // machine's 10 cores: one full check at four took 768 s, against 15 to 25 minutes at two that day, nothing red from load)
+      try { code = await check(dir, ['--no-fix', '--workers=4'], got); } finally { delete process.env.TOOLKIT_CHECK_RERUN_FILE; }
       try { failed = fs.readFileSync(path.join(rec, 'steps'), 'utf8').split('\n').filter(Boolean); } catch { failed = []; }
     }
   } finally { fs.rmSync(rec, { recursive: true, force: true }); }
@@ -233,15 +242,18 @@ async function step(main, me, state) {
   const count = +([...(got.tail || '').matchAll(/^== (\d+) FAILED/gm)].pop() || [])[1] || 0;
   // only a step no branch in the batch touches can be a flake: one a branch touches (its new test, now timing-bound)
   // stays red and goes to blame, however it runs alone
-  const reach = (l) => blame([l], applied) !== null;
+  let homes = {}; try { homes = stepHomes(fs.readFileSync(path.join(dir, 'bin', 'check'), 'utf8')); } catch { /* none: suites and the named steps only */ }
+  const reach = (l) => blame([l], applied, homes) !== null;
   if (code !== 0 && failed.length && failed.length === count && !failed.some(reach)) {
     const still = failed.filter((l) => !stepAgain(dir, l).ok);
     if (!still.length) { say(`${applied.map((a) => a.branch).join(', ')}: ${failed.map(stepName).join(', ')} failed, then passed run again alone, and no branch here touches ${failed.length === 1 ? 'it' : 'them'}: a flake, landed past it`); code = 0; }
     else failed = still;
   }
+  // a summary counting failures not recorded (a scheduler that died, a step said twice): no partial blame, halves
+  if (failed.length !== count) failed = [];
   if (code !== 0) {
     if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); unqueue(main, applied[0], 'red'); setGroups(main, rest); return null; }
-    const sus = blame(failed, applied);
+    const sus = blame(failed, applied, homes);
     if (sus && sus.length && sus.length < applied.length) {
       const clean = applied.filter((a) => !sus.includes(a));
       say(`the batch of ${applied.length} is red on ${failed.map(stepName).join(', ')}, which only ${sus.map((a) => a.branch).join(', ')} touch${sus.length === 1 ? 'es' : ''}: ${sus.length === 1 ? 'it' : 'each'} alone, the other ${clean.length} together`);
