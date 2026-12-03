@@ -49,6 +49,37 @@ export function borderBox(P) {
   const widths = Array.isArray(b.width) ? b.width : SIDES.map((x) => b.width ?? (b.sides && typeof b.sides[x] === 'number' ? b.sides[x] : 1));
   return Object.fromEntries(SIDES.map((x, i) => [x, (b.sides ? !b.sides[x] : widths[i] === 0) ? 0 : typeof widths[i] === 'number' ? widths[i] : null]));
 }
+/* The channel declarations draws a part's stroke in, read from the same conditions it writes by: null (no stroke, or no
+   paint), 'gradient' (border-image, or said unread), 'dashed' (an outline dashed), 'line' (a 0-wide or 0-tall layer's
+   one edge, a border), 'border' (an inside stroke in the layout), 'inset', 'split' or 'shadow' (a ring drawn as a
+   box-shadow, a transparent outline beside it), 'outline' (the stroke as the outline), 'sides' (a shadow per side).
+   One owner, so a caller asking how a stroke is drawn (to-code, which keeps or turns off a box's outline at focus)
+   never disagrees with the sheet. */
+export function strokeChannel(e) {
+  const b = e && e.border;
+  if (!b || b.color === undefined) return null;
+  if ((b.color && typeof b.color === 'object' && !Array.isArray(b.color)) || (typeof b.color === 'string' && b.color.startsWith('GRADIENT_'))) return 'gradient';
+  // a side's width by its token, else the weight the stroke records for that side (derive's `sides` where the stroke
+  // says no one width: a 3 on the bottom is 3, never the 1 an unstated width would be)
+  const widths = Array.isArray(b.width) ? b.width : SIDES.map((s) => b.width ?? (b.sides && typeof b.sides[s] === 'number' ? b.sides[s] : 1));
+  const on = SIDES.map((s, i) => (b.sides ? !!b.sides[s] : widths[i] !== 0) && widths[i] !== 0);
+  const align = b.align || 'inside', laid = align === 'inside' && b.inLayout, round = on.every(Boolean) && widths.every((x) => x === widths[0]);
+  // a line (a layer no wide or no tall, a divider): its stroke is the one edge it draws, its leading one, as parity reads it
+  const line = e.kind === 'graphic' && (e.width === 0 || e.height === 0);
+  // a dashed stroke all round, one width, off the layout (a stroke that takes room in the layout is a border, which
+  // dashes as it is)
+  if (b.dash && (!Array.isArray(b.dash) || b.dash.length > 0) && !laid && round && !line) return 'dashed';
+  if (line) return 'line';
+  if (laid) return 'border';
+  if (!round) return 'sides';
+  if (align === 'inside') return 'inset';
+  if (align === 'center' && fractional(widths[0])) return 'split';
+  if (align === 'outside' && ((typeof e.shadow === 'string' && e.shadow !== 'literal') || (e.shadow && Array.isArray(e.shadow.layers)))) return 'shadow';
+  return 'outline';
+}
+/* The outline declarations gives a part: 'stroke' (its stroke drawn as one), 'transparent' (beside a ring drawn as a
+   box-shadow, for forced colours), or null (none). */
+export const outlineOf = (e) => ({ dashed: 'stroke', outline: 'stroke', inset: 'transparent', split: 'transparent', shadow: 'transparent' })[strokeChannel(e)] || null;
 export const shareable = (whole, offset, own) => typeof whole === 'number' && whole > 0 && typeof offset === 'number' && typeof own === 'number';
 
 export function declarations(e, { root = false, holds = false, row = true, wrap = false, anchors = false, box = null, pull = null, words = null } = {}, names) {
@@ -169,8 +200,8 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
   // a gradient stroke: box-shadow and outline paint one colour, so its one channel is border-image over a border, which
   // takes room as a stroke Figma puts in the layout does, all round at one width with square corners (border-image draws
   // no rounded corner, CSS Backgrounds 3 §6); any other gradient stroke is said, not painted one colour
-  const graded = b && b.color !== undefined && ((b.color && typeof b.color === 'object' && !Array.isArray(b.color)) || (typeof b.color === 'string' && b.color.startsWith('GRADIENT_')));
-  if (graded) {
+  const ch = strokeChannel(e);
+  if (ch === 'gradient') {
     const W = Array.isArray(b.width) ? b.width : [b.width ?? 1];
     const g = typeof b.color === 'object' ? gradientCss(b.color, { w: e.width, h: e.height }, (f) => (f == null ? undefined : raw(f) ? f : names.token(f))) : { unread: [`border (a ${b.color.toLowerCase().replace(/_/g, ' ')} stroke recorded without its stops)`] };
     const square = !e.radius || (Array.isArray(e.radius) ? e.radius.every((r) => !r) : false);
@@ -180,9 +211,8 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
     else if ((b.align || 'inside') === 'inside' && b.inLayout && allRound && W.every((x) => x === W[0]) && square && !b.dash) { put('border', `${len(W[0], true)} solid transparent`); put('border-image', `${g.value} 1`); }
     else unread.push('border (a gradient stroke off the layout, on some sides or round corners: border-image is the one CSS channel that paints a gradient edge, and it takes room and draws no rounded corner)');
   }
-  else if (b && b.color !== undefined) {
-    // a side's width by its token, else the weight the stroke records for that side (derive's `sides` where the stroke
-    // says no one width: a 3 on the bottom is 3, never the 1 an unstated width would be)
+  else if (ch) {
+    // (which channel is strokeChannel's; the widths as it reads them)
     const widths = Array.isArray(b.width) ? b.width : SIDES.map((s) => b.width ?? (b.sides && typeof b.sides[s] === 'number' ? b.sides[s] : 1));
     const on = SIDES.map((s, i) => (b.sides ? !!b.sides[s] : widths[i] !== 0) && widths[i] !== 0);
     const w = (i) => len(widths[i], true) ?? (b.sides && typeof b.sides[SIDES[i]] === 'number' ? len(b.sides[SIDES[i]], true) : undefined);
@@ -191,14 +221,10 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
     // a dashed stroke all round, one width: an outline dashed, pulled in as far as the stroke's alignment puts it (an inset
     // shadow cannot dash); CSS sets no dash's length, so the pattern is the browser's (the user's ruling, 2026-11-17)
     const dash = !!b.dash && (!Array.isArray(b.dash) || b.dash.length > 0);
-    // (a stroke that takes room in the layout is a border, which dashes as it is)
-    const dashed = dash && !(align === 'inside' && b.inLayout) && on.every(Boolean) && widths.every((x) => x === widths[0]) && !(e.kind === 'graphic' && (e.width === 0 || e.height === 0));
-    // a line (a layer no wide or no tall, a divider): its stroke is the one edge it draws, its leading one, as parity reads it
-    const line = e.kind === 'graphic' && (e.width === 0 || e.height === 0);
     // (a line dashes that one edge: a border dashes as it is)
-    if (dash && !dashed && !line && !(align === 'inside' && b.inLayout)) unread.push('border.dash (on some sides: CSS dashes a whole outline only)');
-    if (dashed) { put('outline', `${w(0)} dashed ${c}`, raw(b.color) ? NOTE : undefined); put('outline-offset', align === 'inside' ? `calc(-1 * ${w(0)})` : align === 'center' ? `calc(${w(0)} / -2)` : '0'); }
-    else if (line) {
+    if (dash && ch === 'sides') unread.push('border.dash (on some sides: CSS dashes a whole outline only)');
+    if (ch === 'dashed') { put('outline', `${w(0)} dashed ${c}`, raw(b.color) ? NOTE : undefined); put('outline-offset', align === 'inside' ? `calc(-1 * ${w(0)})` : align === 'center' ? `calc(${w(0)} / -2)` : '0'); }
+    else if (ch === 'line') {
       const lw = w(on.findIndex(Boolean) < 0 ? 0 : on.findIndex(Boolean));
       put(e.width === 0 ? 'border-left' : 'border-top', `${lw} ${dash ? 'dashed' : 'solid'} ${c}`);
       // a square cap runs the stroke half its weight past each end: the edge's box shadowed that far along the line each
@@ -207,20 +233,20 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
       if (b.cap === 'square' && !dash) rings.push(...['-2', '2'].map((d) => (e.width === 0 ? `0 calc(${lw} / ${d}) 0 0 ${c}` : `calc(${lw} / ${d}) 0 0 0 ${c}`)));
       else if (b.cap === 'round' && !dash) unread.push('border.cap (round: no border draws a round end)');
     }
-    else if (align === 'inside' && b.inLayout) {
+    else if (ch === 'border') {
       SIDES.forEach((s, i) => { if (on[i]) put(`border-${{ top: 'top', end: 'right', bottom: 'bottom', start: 'left' }[s]}`, `${w(i)} ${dash ? 'dashed' : 'solid'} ${c}`, raw(b.color) ? NOTE : undefined); });
-    } else if (on.every(Boolean) && widths.every((x) => x === widths[0])) {
+    } else if (ch !== 'sides') {
       // all round, one width: one ring, inward, outward or across the edge
       // (a ring drawn as a box-shadow has a transparent outline of its width beside it, where the shadow lands: forced
       // colours drop shadows and paint outlines, so the edge the design relies on stays; read back as no ring, a clear
       // outline drawing nothing (knowledge/code/figma-handoff.md, States the design lacks))
       const forced = (offset) => { put('outline', `${w(0)} solid transparent`); put('outline-offset', offset); };
-      if (align === 'inside') { rings.push(`inset 0 0 0 ${w(0)} ${c}`); forced(`calc(-1 * ${w(0)})`); }
+      if (ch === 'inset') { rings.push(`inset 0 0 0 ${w(0)} ${c}`); forced(`calc(-1 * ${w(0)})`); }
       // centred at a width not whole: an inset ring and an outer one, half each, as an outline's width Chrome snaps to
       // whole px (1.49 drawn 1) while a shadow's spread it paints as written (from-code centreRing reads the pair back)
-      else if (align === 'center' && fractional(widths[0])) { rings.push(`inset 0 0 0 calc(${w(0)} / 2) ${c}`, `0 0 0 calc(${w(0)} / 2) ${c}`); forced(`calc(${w(0)} / -2)`); }
+      else if (ch === 'split') { rings.push(`inset 0 0 0 calc(${w(0)} / 2) ${c}`, `0 0 0 calc(${w(0)} / 2) ${c}`); forced(`calc(${w(0)} / -2)`); }
       // beside an effect style, an outside ring is one of box-shadow's layers, first, as parity reads it
-      else if (align === 'outside' && ((typeof e.shadow === 'string' && e.shadow !== 'literal') || (e.shadow && Array.isArray(e.shadow.layers)))) { rings.push(`0 0 0 ${w(0)} ${c}`); forced('0'); }
+      else if (ch === 'shadow') { rings.push(`0 0 0 ${w(0)} ${c}`); forced('0'); }
       else { put('outline', `${w(0)} solid ${c}`, raw(b.color) ? NOTE : undefined); put('outline-offset', align === 'center' ? `calc(${w(0)} / -2)` : '0'); }
     } else {
       // some sides: one offset shadow per side, inset for an inside stroke, outside the box otherwise

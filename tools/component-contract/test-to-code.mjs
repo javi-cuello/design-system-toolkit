@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, HOUSE, nestedSelector, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, entryOf, selectorOf } from './to-code.mjs';
-import { declarations } from './css.mjs';
+import { declarations, outlineOf } from './css.mjs';
 import { openForeign } from './layers.mjs';
 import { toElement } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
@@ -631,6 +631,20 @@ const painted = cornered({ background: 'C/x' }), clipped = cornered({ overflow: 
   const stroked = cornered({ background: 'C/x', border: { color: 'C/line', width: 1, align: 'inside' } });
   const focused = (css) => (css.match(/:focus-visible[^{]*\{[^}]*position: relative;[^}]*\}/) || [''])[0];
   ok('a painted box ringed by a box of its own keeps its stroke\'s transparent outline at focus; one with none says outline: 0', !/outline/.test(focused(stroked)) && /outline: 1px solid transparent/.test(stroked) && /outline: 0;/.test(focused(painted)) && !/outline: none/.test(painted));
+}
+{
+  // 2026-12-03 review: a gradient stroke is border-image, no outline, so the browser's focus outline is turned off at
+  // focus beside the box ringing it; whether a box has an outline is css.mjs's own reading (outlineOf), one owner
+  const graded = cornered({ background: 'C/x', border: { color: 'GRADIENT_LINEAR', width: 1, align: 'outside' } });
+  const focused = (css) => (css.match(/:focus-visible[^{]*\{[^}]*position: relative;[^}]*\}/) || [''])[0];
+  ok('a painted box with a gradient stroke ringed by a box of its own turns the browser\'s outline off at focus', /outline: 0;/.test(focused(graded)));
+  // and by the same widths and shapes as the sheet: a side's own weight where no width is said; a 0-wide graphic is a line
+  const sided = { border: { color: 'C/x', align: 'outside', sides: { top: 2, end: 2, bottom: 2, start: 1 } } };
+  ok('outlineOf: a stroke drawn as the outline, a shadow ring\'s transparent one, and none for a gradient, a line, a border or sides of two weights',
+    outlineOf({ border: { color: 'C/x', align: 'outside' } }) === 'stroke' && outlineOf({ border: { color: 'C/x', align: 'inside' } }) === 'transparent'
+    && outlineOf({ border: { color: { type: 'GRADIENT_LINEAR', stops: [] }, align: 'outside' } }) === null && outlineOf({ border: { color: 'GRADIENT_LINEAR', align: 'outside' } }) === null
+    && outlineOf({ kind: 'graphic', width: 0, height: 24, border: { color: 'C/x', align: 'outside' } }) === null && outlineOf(sided) === null
+    && outlineOf({ border: { color: 'C/x', align: 'inside', inLayout: true } }) === null && !/outline/.test(declarations(sided, {}, { token: (t) => t }).decls.map(([p]) => p).join(' ')));
 }
 ok('a bare box takes the ring\'s corners less its clearance while focused; a painted one keeps its own, ringed by a box of its own; a clipping one, the ring outside, says so', /outline-offset: 2px;[^}]*border-radius: calc\(var\(--corner-16\) - 4px\)/.test(cornered({})) && /\)\)\) \{\s*position: relative;/.test(painted) && /::after \{\s*content: "";\s*position: absolute;\s*inset: 0;\s*border-radius: calc\(var\(--corner-16\) - 4px\);\s*pointer-events: none;\s*outline: var\(--ds-ring/.test(painted) && !/focus ring's corners/.test(painted) && /focus ring's corners/.test(clipped) && !/::after \{[^}]*outline/.test(clipped) && /::after \{\s*content: none;/.test(clipped));
 // a box with a border in the layout: its own box covers the border box, out past the border

@@ -2,10 +2,12 @@
 /* tools/component-contract/test-forced-colors.mjs — a stroke css.mjs draws as a box-shadow still draws in forced
    colours, where it drew before. Forced colours drop every shadow and paint outlines in the system colour (MDN,
    forced-colors), so css.mjs writes a transparent outline beside each all-round shadow ring; this renders one box per
-   alignment in headless Chrome with forced colours off and on, and compares the dark pixels across its middle row. */
+   alignment in headless Chrome with forced colours off and on, and compares the dark pixels across its middle row:
+   each edge drawn (each run of them), where it was. And a box ringed while focused by a box of its own (::after) keeps
+   that transparent outline at focus, so forced colours still draw its stroke beside the ring. */
 import fs from 'node:fs';
 import { toCss } from './to-code.mjs';
-import { findChrome, launch, pageTarget, attach, navigate, media, viewport, screenshot } from '../shared/cdp.mjs';
+import { findChrome, launch, pageTarget, attach, navigate, media, viewport, screenshot, forceState } from '../shared/cdp.mjs';
 import { png } from '../parity/shots.mjs';
 
 let n = 0, bad = 0;
@@ -15,6 +17,14 @@ if (!fs.existsSync(findChrome())) { console.log('skip: no Chrome'); process.exit
 const naming = { naming: { kind: 'class', prefix: 'ds-', part: '__' } };
 // (the outside ring beside an effect style is a shadow layer; alone it is an outline already, nothing to test)
 const cases = [['inside', 2, null], ['center', 1.5, null], ['outside', 2, 'Elevation/none']];
+// the dark pixels across a row, as runs: each edge drawn, [first x, last x]
+const runs = (shot, y) => {
+  const { width: W, channels, data } = png(Buffer.from(shot, 'base64')), out = [];
+  for (let x = 0; x < W; x++) { const i = (y * W + x) * channels; if (data[i] + data[i + 1] + data[i + 2] < 384) { const r = out.at(-1); if (r && r[1] === x - 1) r[1] = x; else out.push([x, x]); } }
+  return out;
+};
+// every edge where the other drew it, within a pixel (a centred width not whole snaps to whole px)
+const same = (a, b) => a.length > 0 && a.length === b.length && a.every((r, i) => Math.abs(r[0] - b[i][0]) <= 1 && Math.abs(r[1] - b[i][1]) <= 1);
 const browser = await launch({});
 try {
   const tab = await attach(await pageTarget(browser.endpoint));
@@ -25,19 +35,28 @@ try {
     ok(`${align}: the shadow ring has a transparent outline beside it`, /outline: [^;]+ solid transparent/.test(css), css);
     const page = `<!doctype html><style>:root{--c-line:#000;--elevation-none:0 0 0 0 transparent}body{margin:0;background:#fff}.ds-box{position:absolute;left:60px;top:40px}${css}</style><div class="ds-box"></div>`;
     await navigate(tab, `data:text/html,${encodeURIComponent(page)}`);
+    // the box's middle row: where its left and right edges are drawn
     const row = {};
-    for (const fc of ['none', 'active']) {
-      await media(tab, { 'forced-colors': fc });
-      const { width: W, channels, data } = png(Buffer.from(await screenshot(tab), 'base64'));
-      // the dark pixels across the box's middle row: where its left and right edges are drawn
-      row[fc] = [];
-      for (let x = 0; x < W; x++) { const i = (60 * W + x) * channels; if (data[i] + data[i + 1] + data[i + 2] < 384) row[fc].push(x); }
-    }
-    const span = (r) => (r.length ? [Math.min(...r), Math.max(...r)] : null);
+    for (const fc of ['none', 'active']) { await media(tab, { 'forced-colors': fc }); row[fc] = runs(await screenshot(tab), 60); }
     ok(`${align}: forced colours draw the stroke`, row.active.length > 0, JSON.stringify(row));
-    // the outline lands where the shadow did: the outer extent the same (a centred width not whole snaps to whole px)
-    const [a, b] = [span(row.none), span(row.active)];
-    ok(`${align}: where the shadow drew it, within a pixel`, a && b && Math.abs(a[0] - b[0]) <= 1 && Math.abs(a[1] - b[1]) <= 1, JSON.stringify({ shadow: a, outline: b }));
+    // the outline lands where the shadow did, each edge
+    ok(`${align}: both edges where the shadow drew them, within a pixel`, row.none.length === 2 && same(row.none, row.active), JSON.stringify({ shadow: row.none, outline: row.active }));
+  }
+  {
+    // focused, ringed by a box of its own (a painted box whose corners are not the ring's): no `outline: 0` at focus, so
+    // the shadow ring's transparent outline stays, and forced colours draw the stroke beside the ring
+    const ring = { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -4, y: -4, end: -4, bottom: -4 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'C/focus', width: 2 }, radius: 12 };
+    const c = { props: { state: { type: 'enum', role: 'interaction', values: ['rest', 'focus'], default: 'rest', pointer: ['focus'] } }, anatomy: { root: { kind: 'container', width: 80, height: 40, background: 'C/bg', radius: 4, border: { color: 'C/line', width: 2, align: 'inside' } } }, variants: [{ when: { state: 'focus' }, add: { ring } }] };
+    const css = toCss(c, 'box', naming);
+    ok('focused: the ring is a box of its own, and the box keeps its transparent outline', /::after \{[^}]*outline:/.test(css) && !/outline: (0|none)/.test(css), css);
+    const page = `<!doctype html><style>:root{--c-line:#000;--c-focus:#000;--c-bg:#fff}body{margin:0;background:#fff}.ds-box{position:absolute;left:60px;top:40px}${css}</style><div class="ds-box" tabindex="0"></div>`;
+    await navigate(tab, `data:text/html,${encodeURIComponent(page)}`);
+    await forceState(tab, [{ selector: '.ds-box', pseudo: 'focus-visible' }]);
+    const row = {};
+    for (const fc of ['none', 'active']) { await media(tab, { 'forced-colors': fc }); row[fc] = runs(await screenshot(tab), 60); }
+    // four edges across the row: the ring's left, the stroke's left, the stroke's right, the ring's right
+    ok('focused: the ring and the stroke both drawn, forced colours off', row.none.length === 4, JSON.stringify(row));
+    ok('focused, forced colours on: the stroke still draws beside the ring, each edge where it was, within a pixel', same(row.none, row.active), JSON.stringify(row));
   }
 } finally { await browser.close(); }
 console.log(`test-forced-colors: ${n - bad} of ${n} passed`);

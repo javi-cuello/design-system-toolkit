@@ -34,7 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf } from './layers.mjs';
-import { declarations, holds, rem, borderBox, fractional } from './css.mjs';
+import { declarations, holds, rem, borderBox, fractional, outlineOf } from './css.mjs';
 import { belowZero, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, glyphColour, glyphCollections, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
@@ -876,30 +876,11 @@ function boxedSomewhere(c, id, t) {
 // box, so out past the border css.mjs draws as one (an inside stroke in the layout; any other is a shadow or an
 // outline, which takes no room), side by side
 const OVER = ['top', 'end', 'bottom', 'start'];
-// whether css.mjs draws a box's stroke as its outline: all round, one width, outside (beside no effect style) or centred
-function strokeOutline(P) {
-  const b = P.border;
-  if (!b || b.color === undefined) return false;
-  const W = Array.isArray(b.width) ? b.width : OVER.map(() => b.width ?? 1);
-  const on = W.map((x, i) => (b.sides ? !!b.sides[OVER[i]] : x !== 0) && x !== 0), align = b.align || 'inside';
-  if (!on.every(Boolean) || !W.every((x) => x === W[0])) return false;
-  // (a dashed one is an outline whatever its alignment)
-  if (b.dash && (!Array.isArray(b.dash) || b.dash.length) && !(align === 'inside' && b.inLayout)) return true;
-  if (align === 'inside') return false;
-  // (centred at a width not whole, css.mjs draws two rings: an outline would snap it)
-  if (align === 'center' && fractional(W[0])) return false;
-  return !(align === 'outside' && ((typeof P.shadow === 'string' && P.shadow !== 'literal') || (P.shadow && Array.isArray(P.shadow.layers))));
-}
-// whether css.mjs gives a box an outline of its own: its stroke drawn as one, or a ring drawn as a box-shadow with its
-// transparent outline beside it (all round, one width, not a border); either stands in the browser's focus outline
-function ownOutline(P) {
-  const b = P.border;
-  if (!b || b.color === undefined) return false;
-  if (strokeOutline(P)) return true;
-  const W = Array.isArray(b.width) ? b.width : OVER.map(() => b.width ?? 1);
-  const on = W.map((x, i) => (b.sides ? !!b.sides[OVER[i]] : x !== 0) && x !== 0);
-  return on.every(Boolean) && W.every((x) => x === W[0]) && !((b.align || 'inside') === 'inside' && b.inLayout);
-}
+// whether css.mjs draws a box's stroke as its outline (all round, one width, outside beside no effect style, centred,
+// or dashed), and whether it gives the box an outline at all: that, or a ring drawn as a box-shadow with its transparent
+// outline beside it; either stands in the browser's focus outline. css.mjs's own reading (outlineOf), never a copy
+const strokeOutline = (P) => outlineOf(P) === 'stroke';
+const ownOutline = (P) => !!outlineOf(P);
 function overBorder(P) {
   const b = P.border;
   // (css.mjs's own reading: no paint draws nothing, an unsaid width is 1, a side its weight where no width says it)
