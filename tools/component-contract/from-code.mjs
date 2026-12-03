@@ -43,6 +43,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { outlineDrawn } from '../shared/outline.mjs';
+// (the outline a style paints, one rule with the parity probe's: passed into the page as source below)
+export { outlineDrawn };
 import { forField, usedGroups } from '../contract-editor/anatomy.mjs';
 import { shadowOrder, parseColour, weightName, insetStroke, sideStrokes, insetStrokeVars, splitTop, shorthandOf, sidePiece } from '../parity/values.mjs';
 export { shorthandOf, sidePiece } from '../parity/values.mjs';
@@ -550,30 +553,6 @@ export function childrenMeet(box, style) {
   const boxes = kids.map((c) => [c, ...c.querySelectorAll('*')].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0));
   const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
   return boxes.some((as, i) => boxes.slice(i + 1).some((bs) => as.some((a) => bs.some((b) => meet(a, b)))));
-}
-/* The outline a computed style `s` paints, as { width, offset } (and `dashed`), or null where none shows. Style auto is
-   painted whatever its width: "The outline-width property is ignored when outline-style is auto" (CSS UI 4 §3.3,
-   https://drafts.csswg.org/css-ui-4/#outline-style), and the UA sheet gives every focused element
-   `:focus-visible { outline: auto }` (HTML §15.3.4, https://html.spec.whatwg.org/multipage/rendering.html#phrasing-content-3).
-   So `outline-width: 0` alone leaves the browser's ring drawn; only style none (`outline: 0`) is off. Auto's look is the
-   UA's, read here as Chrome draws it (headless, probed 2026-12-03, any outline-width): a 2px stroke whose outer edge
-   sits outline-offset + 1px past a borderless box and outline-offset past a bordered one, in this file's terms (the
-   ring's outer edge at offset + width) offset less 1 or less 2, that shift kept as `auto` (the offset snapping below
-   and the stroke reads take it off: the width is no property's). Its colour is the computed outline-color, read beside
-   it. An auto ring on an element `n` that cannot take focus (none in its tab order, disabled, inert) is none: a forced
-   :focus-visible there meets the UA's rule, which real focus never would (a wrapper; a disabled button at a design's
-   focus-and-disabled render; one display: contents paints nothing).
-   Passed into the page as source. Tested by test-from-code.mjs. */
-export function outlineDrawn(s, n) {
-  const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
-  if (s.outlineStyle === 'none') return null;
-  if (s.outlineStyle === 'auto') {
-    if (n && (s.display === 'contents' || !(n.tabIndex >= 0 || n.isContentEditable) || n.matches(':disabled') || !!n.closest('[inert]'))) return null;
-    const bordered = ['Top', 'Right', 'Bottom', 'Left'].some((k) => s[`border${k}Style`] !== 'none' && px(s[`border${k}Width`]) > 0), auto = bordered ? 2 : 1;
-    return { width: 2, offset: px(s.outlineOffset) - auto, auto };
-  }
-  const width = px(s.outlineWidth);
-  return width > 0 ? { width, offset: px(s.outlineOffset), ...(s.outlineStyle === 'dashed' && { dashed: true }) } : null;
 }
 /* Whether the walk marks a box (its kind, whether it is a mark, the fill read so far, its computed style `cs`) as painted
    clear inside a placed component (`inside`), for readCleared: a container or a mark with no fill and no layer over it.

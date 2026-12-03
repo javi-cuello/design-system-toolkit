@@ -40,6 +40,7 @@ node tools/shared/kb-quotes.mjs <page.md> --fresh                  # fetch again
 | `worktree.mjs` | a worktree per piece of work |
 | `land.mjs` | `bin/land`, the one way work reaches main |
 | `cdp.mjs` | the Chrome DevTools client |
+| `outline.mjs` | the outline a computed style paints (an `auto` one at any width), for the reader and the parity probe alike |
 | `chromes.mjs` | finds the headless Chromes `cdp.mjs` started and kills those whose parent is gone |
 | `free-port.mjs` | a free port for tests |
 | `origin.mjs` | whether a request comes from Figma |

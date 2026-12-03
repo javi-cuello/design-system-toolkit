@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { launch, newPage, attach, navigate, viewport, forceState, findChrome } from '../shared/cdp.mjs';
-import { probe, measure } from './probe.mjs';
+import { probeSource, measure } from './probe.mjs';
 
 const CHROME = findChrome();
 if (!existsSync(CHROME)) {
@@ -56,6 +56,7 @@ const PAGE = `<!doctype html><html data-theme="dark"><head><style>
   <section id="two"><div id="box" style="width: 10px">y</div></section>
   <div class="slot"><div class="card"><p class="title">t</p></div></div><div class="slot"><div class="card"><p class="title">u</p></div></div>
   <div class="group"><label class="field"><input id="in"></label></div>
+  <input id="aw" style="outline-width: 0"><input id="ao" style="outline: 0"><div id="ad" style="width: 10px; height: 10px"></div>
   <div id="wobble"></div><script>let w = 1; setInterval(() => { document.getElementById('wobble').style.width = (w++) + 'px'; }, 30);</script>
 </body></html>`;
 const server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGE); });
@@ -65,7 +66,7 @@ const tab = await attach(await newPage(browser.endpoint));
 await viewport(tab, 800, 600);
 await navigate(tab, `http://127.0.0.1:${server.address().port}/`);
 await tab.evaluate('scrollTo(0, 500); true');
-const read = (layers, opts, scope = '#one') => tab.evaluate(`(${probe})(${JSON.stringify({ k: { scope, layers } })}, ${JSON.stringify(opts || {})})`);
+const read = (layers, opts, scope = '#one') => tab.evaluate(`${probeSource()}(${JSON.stringify({ k: { scope, layers } })}, ${JSON.stringify(opts || {})})`);
 const one = async (selector, props, opts) => (await read({ L: { selector, props } }, opts)).k.L;
 
 try {
@@ -162,6 +163,16 @@ try {
   ok('and :focus-within on its ancestors', await tab.evaluate(`getComputedStyle(document.querySelector('.group')).backgroundColor`) === 'rgb(255, 255, 0)');
   ok('a state selector that matches nothing is refused', await forceState(tab, [{ selector: '#none', pseudo: 'hover' }]).then(() => false, (e) => /matched no element/.test(e.message)));
 
+  // 2026-12-03: an input whose ring was turned off with `outline-width: 0` drew Chrome's own: style auto is painted at
+  // any width (CSS UI 4 §3.3), read by the same rule as the reader's (shared/outline.mjs); style none is off, and a
+  // forced :focus-visible on what takes no focus is none, as real focus never paints it
+  { await forceState(tab, [{ selector: '#aw', pseudo: 'focus-visible' }, { selector: '#ao', pseudo: 'focus-visible' }, { selector: '#ad', pseudo: 'focus-visible' }]);
+    const props = ['-ring-width', '-ring-offset', '-rings', '-stroke', '-rendered'];
+    const r = (await read({ W: { selector: '#aw', props }, O: { selector: '#ao', props }, D: { selector: '#ad', props } }, { core: true }, null)).k;
+    ok('a focused input with `outline-width: 0` draws the browser\'s ring (2px, inside its border); with `outline: 0`, none; a forced focus on a box that takes none, none',
+      r.W['-ring-width'] === '2px' && r.W['-ring-offset'] === '-2px' && r.W['-rings'].length === 1 && r.W.outline === 2 && r.W.outlineOffset === -2
+      && r.O['-ring-width'] === '0px' && r.O['-rings'].length === 0 && r.O.outline === 0
+      && r.D['-ring-width'] === '0px' && r.D['-rings'].length === 0 && r.D['-stroke'] === 'none' && r.D['-rendered'] === 'no'); }
   const still = await measure(tab, { k: { scope: '#one', layers: { L: { selector: '#box', props: ['width'] } } } });
   ok('two readings of a still page agree', still.moved.length === 0 && still.read.k.L.width === '124px');
   const moving = await measure(tab, { k: { scope: null, layers: { W: { selector: '#wobble', props: ['width'] } } } });

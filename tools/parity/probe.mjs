@@ -77,8 +77,11 @@
  * values moved.
  */
 import { unstable } from './measurements.mjs';
+import { outlineDrawn } from '../shared/outline.mjs';
 
-/* Runs IN THE PAGE: it travels as its source, so it uses nothing from here. */
+/* Runs IN THE PAGE: it travels as its source, so it uses nothing from here but
+   `outlineDrawn` (shared/outline.mjs), which probeSource puts beside it: the
+   outline a style paints, an auto one at any width, by the reader's rule. */
 export function probe(sections, opts) {
   opts = opts || {};
   const out = { __theme: document.documentElement.getAttribute('data-theme') };
@@ -227,20 +230,21 @@ export function probe(sections, opts) {
   const after = (el) => {
     if (!el || !el.getBoundingClientRect) return null;
     const f = getComputedStyle(el, '::after');
-    if (!f.content || f.content === 'none' || f.position !== 'absolute' || f.outlineStyle === 'none' || !(parseFloat(f.outlineWidth) > 0)) return null;
+    if (!f.content || f.content === 'none' || f.position !== 'absolute' || !outlineDrawn(f)) return null;
     return { cs: f, d: (parseFloat(getComputedStyle(el).borderTopWidth) || 0) + (parseFloat(f.top) || 0) };
   };
   // The ring as drawn: an outline with a style, else a spread-only shadow,
   // else the outline of a box of its own over it, its offset from this edge.
   const ring = (cs, el) => {
-    const r = ownRing(cs);
-    const a = r.drawn === 'none' && after(el);
-    return a ? { width: a.cs.outlineWidth, offset: `${+(parseFloat(a.cs.outlineOffset) - a.d).toFixed(2)}px`, color: a.cs.outlineColor, drawn: 'an outline' } : r;
+    const r = ownRing(cs, el);
+    const a = r.drawn === 'none' && after(el), o = a && outlineDrawn(a.cs);
+    return a ? { width: `${o.width}px`, offset: `${+(o.offset - a.d).toFixed(2)}px`, color: a.cs.outlineColor, drawn: 'an outline' } : r;
   };
-  const ownRing = (cs) => {
+  const ownRing = (cs, el) => {
     // `drawn` says which, because Chrome snaps an outline's width as it
     // does a border's and leaves a shadow's spread as written (schema.mjs)
-    if (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) return { width: cs.outlineWidth, offset: cs.outlineOffset, color: cs.outlineColor, drawn: 'an outline' };
+    const o = outlineDrawn(cs, el);
+    if (o) return { width: `${o.width}px`, offset: `${o.offset}px`, color: cs.outlineColor, drawn: 'an outline' };
     for (const layer of cs.boxShadow === 'none' ? [] : cs.boxShadow.split(/,(?![^(]*\))/)) {
       const colour = (layer.match(/(rgba?|color)\([^)]*\)/) || [''])[0];
       const n = layer.replace(colour, '').match(/-?[\d.]+px/g) || [];
@@ -273,15 +277,15 @@ export function probe(sections, opts) {
   // spread-only shadow layer, else an outline pulled in by at least its own
   // width. Read apart from the ring above, because a focused control carries
   // both: its stroke inside, its focus ring outside.
-  const innerRing = (cs) => {
+  const innerRing = (cs, el) => {
     for (const layer of cs.boxShadow === 'none' ? [] : cs.boxShadow.split(/,(?![^(]*\))/)) {
       if (!/inset/.test(layer)) continue;
       const colour = (layer.match(/(rgba?|color)\([^)]*\)/) || [''])[0];
       const [x = '0px', y = '0px', blur = '0px', spread = '0px'] = layer.replace(colour, '').match(/-?[\d.]+px/g) || [];
       if ([x, y, blur].every((v) => parseFloat(v) === 0) && parseFloat(spread) > 0) return { width: spread, color: colour, drawn: 'a shadow' };
     }
-    const w = parseFloat(cs.outlineWidth);
-    if (cs.outlineStyle !== 'none' && w > 0 && parseFloat(cs.outlineOffset) <= -w + 0.01) return { width: cs.outlineWidth, color: cs.outlineColor, drawn: 'an outline' };
+    const o = outlineDrawn(cs, el);
+    if (o && o.offset <= -o.width + 0.01) return { width: `${o.width}px`, color: cs.outlineColor, drawn: 'an outline' };
     return { width: '0px', color: 'none', drawn: 'none' };
   };
   /*
@@ -299,7 +303,7 @@ export function probe(sections, opts) {
     const s = getComputedStyle(e);
     if (!clearColour(s.backgroundColor) || s.backgroundImage !== 'none' || s.boxShadow !== 'none') return true;
     if (['Top', 'Right', 'Bottom', 'Left'].some((x) => parseFloat(s[`border${x}Width`]) > 0 && s[`border${x}Style`] !== 'none' && !clearColour(s[`border${x}Color`]))) return true;
-    if (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 && !clearColour(s.outlineColor)) return true;
+    if (outlineDrawn(s, e) && !clearColour(s.outlineColor)) return true;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)) return !!e.value || [...e.children].some(paints);
     if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) return true;
     if (['::before', '::after'].some((w) => { const c = getComputedStyle(e, w).content; return c && c !== 'none' && c !== 'normal'; })) return true;
@@ -321,15 +325,15 @@ export function probe(sections, opts) {
     if (p === '-place-h' || p === '-place-v') return pseudo ? null : placement(el, cs, p === '-place-h');
     if (p === '-ring-radius') return ringRadius(el, cs, pseudo);
     if (p.startsWith('-ring-')) return ring(cs, pseudo ? null : el)[p.slice(6)];
-    if (p.startsWith('-inner-ring-')) return innerRing(cs)[p.slice(12)];
+    if (p.startsWith('-inner-ring-')) return innerRing(cs, pseudo ? null : el)[p.slice(12)];
     // the colour of each outline the box and what it holds draw: a part's ring beside its holder's is a second ring
-    if (p === '-rings') return pseudo ? null : [el, ...el.querySelectorAll('*')].flatMap((x) => [getComputedStyle(x), ...(after(x) ? [after(x).cs] : [])]).filter((c) => c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0 && !clearColour(c.outlineColor)).map((c) => c.outlineColor);
+    if (p === '-rings') return pseudo ? null : [el, ...el.querySelectorAll('*')].flatMap((x) => [[getComputedStyle(x), x], ...(after(x) ? [[after(x).cs]] : [])]).filter(([c, x]) => outlineDrawn(c, x) && !clearColour(c.outlineColor)).map(([c]) => c.outlineColor);
     if (p === '-stroke') {
       // an edge drawn in a transparent colour draws nothing
       const seen = (c) => !/^(transparent|rgba\([^)]*,\s*0\)|rgb\([^)]*\/\s*0\))$/.test(String(c).trim());
       const border = ['Top', 'Right', 'Bottom', 'Left'].some((x) => parseFloat(cs[`border${x}Width`]) > 0 && cs[`border${x}Style`] !== 'none' && seen(cs[`border${x}Color`]));
       const inset = cs.boxShadow === 'none' ? [] : cs.boxShadow.split(/,(?![^(]*\))/).filter((l) => /inset/.test(l) && seen((l.match(/(rgba?|color)\([^)]*\)/) || ['transparent'])[0]));
-      const outline = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0 && seen(cs.outlineColor);
+      const outline = !!outlineDrawn(cs, pseudo ? null : el) && seen(cs.outlineColor);
       return border ? 'a border' : inset.length ? 'an inset ring' : outline ? 'an outline' : 'none';
     }
     if (p === '-max-lines') return cs.webkitLineClamp && cs.webkitLineClamp !== 'none' ? String(parseInt(cs.webkitLineClamp, 10)) : cs.whiteSpace === 'nowrap' ? '1' : 'unlimited';
@@ -387,7 +391,7 @@ export function probe(sections, opts) {
       whiteSpace: cs.whiteSpace, textOverflow: cs.textOverflow, textCase: cs.textTransform, textDecoration: cs.textDecorationLine,
       letterSpacing: cs.letterSpacing, blendMode: cs.mixBlendMode, borderStyle: cs.borderTopStyle, alignItems: cs.alignItems.replace(/\bflow-(start|end)\b/g, 'flex-$1'),
       border: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].map(px),
-      outline: cs.outlineStyle === 'none' ? 0 : px(cs.outlineWidth), outlineOffset: px(cs.outlineOffset) || 0, outlineColor: cs.outlineColor,
+      ...(() => { const o = outlineDrawn(cs, pseudo ? null : el); return { outline: o ? o.width : 0, outlineOffset: o ? o.offset : px(cs.outlineOffset) || 0 }; })(), outlineColor: cs.outlineColor,
       font: { size: px(cs.fontSize), weight: +cs.fontWeight, lineHeight: px(cs.lineHeight), family: cs.fontFamily.split(',')[0].replace(/"/g, '') },
       ...(prefix ? {
         children: [...el.querySelectorAll('*')].filter((k) => k.tagName.startsWith(prefix) && k.getClientRects().length > 0).map((k) => {
@@ -424,7 +428,7 @@ export function probe(sections, opts) {
 }
 
 /** The probe as the source a DevTools evaluate takes. */
-export const probeSource = () => `(${probe})`;
+export const probeSource = () => `((outlineDrawn) => (${probe}))(${outlineDrawn})`;
 
 /**
  * Read `sections` twice, a fifth of a second apart, through `tab`
