@@ -17,6 +17,7 @@
  * before and committed on since brings only its new commits. Merge commits are not replayed: their parents' are.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -83,9 +84,9 @@ function replay(dir, base, branches) {
     const before = git(dir, 'rev-parse', 'HEAD');
     const commits = fresh(dir, b.sha);
     if (!commits) { conflicted.push({ ...b, files: [], gone: true }); continue; }
-    if (!commits.length) { applied.push({ ...b, commits: 0 }); continue; }
+    if (!commits.length) { applied.push({ ...b, commits: 0, files: [] }); continue; }
     const r = tryGit(dir, 'cherry-pick', '--allow-empty', '--keep-redundant-commits', ...commits);
-    if (r.ok) { applied.push({ ...b, commits: commits.length }); continue; }
+    if (r.ok) { applied.push({ ...b, commits: commits.length, files: tryGit(dir, 'diff', '--name-only', before, 'HEAD').out.split('\n').filter(Boolean) }); continue; }
     const files = tryGit(dir, 'diff', '--name-only', '--diff-filter=U').out.split('\n').filter(Boolean);
     reset(dir, before);
     conflicted.push({ ...b, files });
@@ -127,7 +128,46 @@ function sweep(main) {
 const splitFile = (main) => path.join(queueDir(main), '.split');
 const same = (a, b) => a.branch === b.branch && a.sha === b.sha;
 const key = (b) => ({ branch: b.branch, sha: b.sha });
-const group = (m, red) => (red ? { m: m.map(key), red } : { m: m.map(key) });
+// open: a group queued newcomers may join (a split's first half, the rest beside a blamed branch); a suspect alone is
+// never joined, so it is checked as itself
+const group = (m, red, open) => ({ m: m.map(key), ...(red && { red }), ...(open && { open: true }) });
+
+/* Blame, before halving (2026-12-03: a batch of 7 took three red rounds, 59 minutes, to isolate culprits whose files
+   the failed steps named outright). bin/check writes each failed step's function and arguments
+   (TOOLKIT_CHECK_RERUN_FILE); a step covers a changed file when the file is in the folder its suite tests, or one of
+   the few files a step reads past that (DEP, SKILLS), or is the check itself. */
+const DEP = /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml)$|^\.github\/dependabot\.yml$/;
+const SKILLS = /^(bin\/|skills\/|install\.sh$)/;
+const CHECK_ITSELF = ['bin/check', 'tools/toolkit-check/check-parallel.mjs'];
+export function covers(stepLine, file, { itself = true } = {}) {
+  const [fn, t = ''] = stepLine.split('\t');
+  if (itself && CHECK_ITSELF.includes(file)) return true;
+  if (fn === 's_suite') {
+    if (file === t) return true;
+    if (/(^|\/)test-dependabot\.mjs$/.test(t)) return DEP.test(file);
+    // tools/x/test-y.mjs → tools/x/; skills/x/tests/test-y.mjs → skills/x/; standards/tests/t.sh → standards/
+    return file.startsWith(t.replace(/\/tests\/[^/]*$/, '/').replace(/\/[^/]*$/, '/'));
+  }
+  if (fn === 's_skills_install' || fn === 's_every_skill') return SKILLS.test(file);
+  if (fn === 's_editor' || fn === 's_editor_sample') return file.startsWith('tools/contract-editor/');
+  return false;
+}
+/* The branches to suspect for these failed steps: null when some step covers no branch's files (unexplained: halve). */
+export function blame(failed, applied) {
+  const hit = (a, s) => a.files.some((f) => covers(s, f));
+  if (!failed.length || !failed.every((s) => applied.some((a) => hit(a, s)))) return null;
+  return applied.filter((a) => failed.some((s) => hit(a, s)));
+}
+/* One recorded step run again alone, in `dir`: green or not, and what it said. */
+function stepAgain(dir, line) {
+  const st = fs.mkdtempSync(path.join(os.tmpdir(), 'land-step-'));
+  try {
+    const r = spawnSync('sh', [path.join(dir, 'bin', 'check'), '--step', ...line.split('\t')], { cwd: dir, encoding: 'utf8', timeout: 1800000,
+      env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '' } });
+    return { ok: r.status === 0, out: `${r.stdout || ''}${r.stderr || ''}` };
+  } finally { fs.rmSync(st, { recursive: true, force: true }); }
+}
+const stepName = (line) => line.split('\t').slice(1).join(' ') || line.split('\t')[0];
 function setGroups(main, g) { if (g.length) writeJSON(splitFile(main), g); else fs.rmSync(splitFile(main), { force: true }); }
 
 /* Why a land from `base` (origin/main, '' where it does not resolve) to `checked` is refused for its messages, or null:
@@ -153,8 +193,13 @@ async function step(main, me, state) {
   const done = settled(main, me, state);
   if (done) return done;
   const q = queued(main);
-  const g = (readJSON(splitFile(main)) || []).filter((x) => Array.isArray(x?.m)).map((x) => ({ ...x, m: x.m.filter((e) => q.some((y) => same(y, e))) })).filter((x) => x.m.length);
-  const batch = g.length ? q.filter((y) => g[0].m.some((e) => same(y, e))) : q;
+  // a group's member follows its branch to the commit it is queued at now (2026-12-03: ai-copilot, queued again with
+  // its fix, sat in no group behind every half of an older split); a branch off the queue leaves its group
+  const g = (readJSON(splitFile(main)) || []).filter((x) => Array.isArray(x?.m))
+    .map((x) => ({ ...x, m: x.m.map((e) => q.find((y) => y.branch === e.branch)).filter(Boolean).map(key) })).filter((x) => x.m.length);
+  // a branch queued since the split rides with an open first group, rather than waiting for every group to clear
+  const grouped = new Set(g.flatMap((x) => x.m.map((e) => e.branch)));
+  const batch = g.length ? q.filter((y) => g[0].m.some((e) => e.branch === y.branch) || (g[0].open && !grouped.has(y.branch))) : q;
   const rest = g.slice(1);
   const base = tryGit(dir, 'rev-parse', 'origin/main').out;
   const { applied, conflicted } = replay(dir, 'origin/main', batch);
@@ -169,12 +214,39 @@ async function step(main, me, state) {
   // the messages it would push name no project: bin/check's cached green is keyed by the tree, and a message is not in it
   const named = messagesWhy(dir, base, checked);
   if (named) say(`${applied.map((a) => a.branch).join(', ')}: ${named}`);
-  const code = named ? 1 : known ? 1 : applied.some((a) => a.commits) ? await check(dir, ['--no-fix']) : 0;
+  // the failed steps, as bin/check records them, for running again and for blame
+  const rec = fs.mkdtempSync(path.join(os.tmpdir(), 'land-failed-')), got = {};
+  let code, failed = [];
+  try {
+    if (named || known) code = 1;
+    else if (!applied.some((a) => a.commits)) code = 0;
+    else {
+      process.env.TOOLKIT_CHECK_RERUN_FILE = path.join(rec, 'steps');
+      try { code = await check(dir, ['--no-fix'], got); } finally { delete process.env.TOOLKIT_CHECK_RERUN_FILE; }
+      try { failed = fs.readFileSync(path.join(rec, 'steps'), 'utf8').split('\n').filter(Boolean); } catch { failed = []; }
+    }
+  } finally { fs.rmSync(rec, { recursive: true, force: true }); }
+  // every failed step recorded (its count is the summary's), each run again alone once: all green now is a flake, never
+  // a red pinned on a branch at that commit for good (2026-12-03: two single branches red on steps their files never
+  // reach, then passing). A run whose failures are not all recorded (the messages, the cache) is taken as it is.
+  const count = +(/== (\d+) FAILED/.exec(got.tail || '') || [])[1] || 0;
+  if (code !== 0 && failed.length && failed.length === count) {
+    const still = failed.filter((l) => !stepAgain(dir, l).ok);
+    if (!still.length) { say(`${applied.map((a) => a.branch).join(', ')}: ${failed.map(stepName).join(', ')} failed, then passed run again alone: a flake, landed past it`); code = 0; }
+    else failed = still;
+  } else if (code !== 0) failed = [];
   if (code !== 0) {
     if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); unqueue(main, applied[0], 'red'); setGroups(main, rest); return null; }
+    const sus = blame(failed, applied);
+    if (sus && sus.length && sus.length < applied.length) {
+      const clean = applied.filter((a) => !sus.includes(a));
+      say(`the batch of ${applied.length} is red on ${failed.map(stepName).join(', ')}, which only ${sus.map((a) => a.branch).join(', ')} touch${sus.length === 1 ? 'es' : ''}: ${sus.length === 1 ? 'it' : 'each'} alone, the other ${clean.length} together`);
+      setGroups(main, [group(clean, null, true), ...sus.map((a) => group([a])), ...rest]);
+      return null;
+    }
     const h = Math.ceil(applied.length / 2);
-    say(`the batch of ${applied.length} is red: trying it in halves of ${h} and ${applied.length - h}`);
-    setGroups(main, [group(applied.slice(0, h)), group(applied.slice(h), tree), ...rest]);
+    say(`the batch of ${applied.length} is red${failed.length ? ` on ${failed.map(stepName).join(', ')}, which no one branch accounts for` : ''}: trying it in halves of ${h} and ${applied.length - h}`);
+    setGroups(main, [group(applied.slice(0, h), null, true), group(applied.slice(h), tree), ...rest]);
     return null;
   }
   // what is pushed is the tree that was checked, or nothing: a second lander in this worktree moves it under the check
@@ -233,9 +305,27 @@ async function step(main, me, state) {
 /* bin/check --quick --no-fix on a commit merged with origin/main (a step fixed on main since it branched does not refuse
    it), through check-cache (a tree checked before answers at once): its exit code, its output, and the steps its closing
    summary names as failed. A commit that does not merge is refused here, as the replay would. */
+/* After a green --quick, the branch's own suites: those under the folders it changes, untagged (no browser, home or
+   project: they share nothing with a check under the lock), at most OWN, each alone, outside the lock as --quick runs.
+   A red one is told now, never after a batch's full check (2026-12-03: every red batch that day came from a suite
+   --quick skips). Null when all pass; else the refusal, shaped as quickCheck's. A change to the check itself covers
+   every suite, so it is not read as covering them here. */
+const OWN = process.env.TOOLKIT_LAND_OWN_SUITES ? +process.env.TOOLKIT_LAND_OWN_SUITES : 6;
+function ownSuites(dir, onto) {
+  const files = tryGit(dir, 'diff', '--name-only', onto, 'HEAD').out.split('\n').filter(Boolean);
+  const listed = spawnSync('sh', [path.join(dir, 'bin', 'check'), '--list'], { cwd: dir, encoding: 'utf8' });
+  if (listed.status !== 0) return null;
+  const mine = listed.stdout.split('\n').filter((l) => l.startsWith('-\ts_suite\t')).map((l) => l.slice(2))
+    .filter((s) => files.some((f) => covers(s, f, { itself: false }))).slice(0, OWN);
+  const red = [];
+  for (const s of mine) { const r = stepAgain(dir, s); if (!r.ok) red.push({ s, out: r.out }); }
+  if (!red.length) return null;
+  return { code: 1, out: red.map((r) => r.out.trimEnd()).join('\n'), failed: red.map((r) => stepName(r.s)) };
+}
+
 async function quickCheck(main, sha) {
   tryGit(main, 'fetch', '-q', 'origin');
-  const t = temp(main, git(main, 'rev-parse', 'origin/main'));
+  const onto = git(main, 'rev-parse', 'origin/main'), t = temp(main, onto);
   try {
     const m = tryGit(t.dir, '-c', 'user.name=bin-land', '-c', 'user.email=bin-land@localhost', 'merge', '-q', '--no-edit', sha);
     if (!m.ok) {
@@ -243,7 +333,7 @@ async function quickCheck(main, sha) {
       // a merge refused for another reason (unrelated histories) says that reason, never "conflict"
       return files.length ? { code: 1, conflict: files } : { code: 1, out: m.out, failed: [`merging with origin/main: ${m.out.split('\n')[0]}`] };
     }
-    return await new Promise((resolve) => {
+    const quick = await new Promise((resolve) => {
       let out = '';
       const c = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-cache.mjs'), t.dir, '--quick', '--no-fix'], { stdio: ['ignore', 'pipe', 'pipe'] });
       c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
@@ -255,6 +345,7 @@ async function quickCheck(main, sha) {
         resolve({ code: code ?? 1, out, failed });
       });
     });
+    return quick.code !== 0 ? quick : ownSuites(t.dir, onto) || quick;
   } finally { t.remove(); }
 }
 

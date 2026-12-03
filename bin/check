@@ -787,6 +787,12 @@ tools/ui-check/test-check.mjs                                    chrome
 tools/ui-check/test-own-pages.mjs                                chrome
 '
 TAB=$(printf '\t')
+# the one suite --quick runs too, listed there and left out of the suites below
+QUICK_SUITE=tools/toolkit-check/test-dependabot.mjs
+export QUICK_SUITE
+# A failed step's function and arguments, one tab-separated line each, appended where TOOLKIT_CHECK_RERUN_FILE names:
+# bin/land re-runs exactly those steps once before it calls a red, and maps them to the branches that touched them.
+rerun_note() { [ -n "${TOOLKIT_CHECK_RERUN_FILE:-}" ] || return 0; { printf '%s' "$1"; shift; for a in "$@"; do printf '\t%s' "$a"; done; printf '\n'; } >> "$TOOLKIT_CHECK_RERUN_FILE"; }
 # The steps in order, one line each: shares, function, arguments (tab-separated).
 steps_list() {
     l() { printf '%s' "$1"; shift; printf '\t%s' "$@"; printf '\n'; }
@@ -814,6 +820,10 @@ steps_list() {
     l -        s_docs_engine
     l -        s_docs_sheets
     l -        s_audit_rows
+    # cheap, and red in three land batches on 2026-12-03 that --quick had let queue: run before a branch queues
+    l -        s_suite "$QUICK_SUITE"
+    l -        s_skills_install
+    l -        s_every_skill
     [ "$QUICK" = "1" ] && return 0
     UNREAD=
     HOMES=$(node tools/snapshot/projects.cjs homes) || UNREAD=homes
@@ -832,8 +842,6 @@ EOF
 $STORES
 EOF
     l chrome,home:downloads s_editor_sample
-    l -      s_skills_install
-    l -      s_every_skill
     # reads the projects and ~/.toolkit/round-trip-roots; writes the base drawings' cache, ~/.toolkit/offline-figma
     l home:toolkit s_offline_figma
     # reads the projects; copies them into the temp folder; launches Chrome; writes ~/.toolkit/reading-gate and the read cache
@@ -845,7 +853,7 @@ EOF
 $HOMES
 EOF
     suites | SUITE_SHARES="$SUITE_SHARES" awk 'BEGIN { n = split(ENVIRON["SUITE_SHARES"], r, "\n"); for (i = 1; i <= n; i++) if (split(r[i], f, " ") >= 2) s[f[1]] = f[2] }
-        { print (($0 in s) ? s[$0] : "alone") "\ts_suite\t" $0 }'
+        $0 != ENVIRON["QUICK_SUITE"] { print (($0 in s) ? s[$0] : "alone") "\ts_suite\t" $0 }'
 }
 
 case "$INNER" in
@@ -855,13 +863,14 @@ case "$INNER" in
     case "${1:-}" in s_*) ;; *) echo "bin/check --step: no step $1" >&2; exit 2 ;; esac
     fn=$1; shift
     "$fn" "$@"
+    [ "$FAIL" = "0" ] || rerun_note "$fn" "$@"
     printf '%s' "$FAILED" > "$TOOLKIT_CHECK_STATE.failed"; printf '%s' "$SKIPPED" > "$TOOLKIT_CHECK_STATE.skipped"
     exit $FAIL ;;
 esac
 
 if [ "$WORKERS" = "1" ]; then
     # read on fd 3, so a step keeps the run's stdin
-    while IFS="$TAB" read -r shares fn a1 a2 <&3; do "$fn" "$a1" "$a2"; done 3<<EOF
+    while IFS="$TAB" read -r shares fn a1 a2 <&3; do f0=$FAILED; "$fn" "$a1" "$a2"; [ "$FAILED" = "$f0" ] || rerun_note "$fn" ${a1:+"$a1"} ${a2:+"$a2"}; done 3<<EOF
 $(steps_list)
 EOF
 else
