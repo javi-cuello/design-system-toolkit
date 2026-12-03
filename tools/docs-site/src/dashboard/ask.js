@@ -159,7 +159,7 @@ async function ask() {
       code === "rate_limited" ? "Rate limited \u2014 give it a minute and ask again."
       : code === "refused" ? "The model declined to answer this. Asking the same again will not change that."
       : code === "no_api_key" ? "No AI is set up, so there is nothing to ask. Run bin/set-key audit (Anthropic) or bin/set-key audit-openai (OpenAI), or name any other service in ~/.figma-dashboard-ai.json, then restart the service."
-      : code === "bad_api_key" ? "The API key was rejected. Store a working one (bin/set-key audit or audit-openai, or the key of the service in ~/.figma-dashboard-ai.json), then restart the service."
+      : code === "bad_api_key" ? "The API key was rejected. Store a working one (bin/set-key audit or audit-openai, or, for the service in ~/.figma-dashboard-ai.json, its key in ~/.figma-dashboard-ai-key), then restart the service."
       : "That didn\u2019t go through" + (e && e.message ? " \u2014 " + e.message : "") + ". Try again.";
     renderThread();
     pending = null;           // a failed turn is not written to the store
