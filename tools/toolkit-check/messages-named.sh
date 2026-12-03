@@ -1,11 +1,13 @@
 #!/bin/sh
-# The commits whose messages name a project: messages-named.sh "<names regex>" <git rev-list arguments…>
-# Prints one "<short sha> <subject>" line per commit whose message matches the names (project-names.sh's regex, used
-# whole, case-insensitively); nothing where none does or the names are empty. Exits 1, saying why, where the commits
-# could not be listed or a message read: a failure must never read as a clean range. Read by .githooks/pre-push (the
-# commits a push sends) and bin/check (the commits a land would push, origin/main..HEAD), so a branch naming a project
-# in a message is refused before its push, not only at it.
-NAMES=$1; shift
+# The commits whose messages name a project: messages-named.sh <git rev-list arguments…>
+# Prints one "<short sha> <subject>" line per commit whose message carries a project name as an exact token, as written,
+# case aside (project-names.sh --exact): "oat milk" in prose is not the label oat-milk. Nothing where none does, or
+# where this machine has no projects. Exits 1, saying why, where the names could not be read, the commits listed or a
+# message read: a failure must never read as a clean range. Run outside any cached result, since a commit's message is
+# not in its tree: by bin/check before its cache (origin/main..HEAD), by .githooks/pre-push (what a push sends) and by
+# bin/land before its push (tools/shared/land.mjs).
+HERE=$(cd "$(dirname "$0")" && pwd)
+NAMES=$("$HERE/project-names.sh" --exact) || { echo "the project names could not be read" >&2; exit 1; }
 [ -n "$NAMES" ] || exit 0
 COMMITS=$(git rev-list "$@") || { echo "the commits could not be listed (git rev-list $*)" >&2; exit 1; }
 for c in $COMMITS; do

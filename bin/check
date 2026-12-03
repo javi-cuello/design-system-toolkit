@@ -28,7 +28,22 @@ case "${1:-}" in --step|--list) INNER=$1; shift ;; *) INNER= ;; esac
 for a in "$@"; do case "$a" in --quick|--no-fix|--serial|--workers=[1-9]|--workers=[1-9][0-9]) ;; *) A_BAD=1 ;; esac; done
 # A clean tree already checked with the same options gets that run's result (tools/shared/check-cache.mjs); --no-fix
 # (the pre-push run) and TOOLKIT_CHECK_FRESH=1 always run.
-if [ -z "$INNER" ] && [ -z "${TOOLKIT_LOCK_HELD:-}" ] && [ -z "${A_BAD:-}" ]; then exec node "$REPO/tools/shared/check-cache.mjs" "$REPO" "$@"; fi
+# The messages of the commits a land would push (origin/main..HEAD) name no project (messages-named.sh), read on every
+# run before the cache: a message is not in the tree a cached green is keyed by, so a trailer-only commit naming one
+# reused an older green (2026-12-03). A machine with projects and no origin/main cannot tell what a land would push:
+# said, and red. (A run inside one, the cache's own or a step's, was read by its outer run.)
+if [ -z "$INNER" ] && [ -z "${TOOLKIT_LOCK_HELD:-}" ] && [ -z "${A_BAD:-}" ]; then
+  if MSG_NAMES=$(tools/toolkit-check/project-names.sh --exact 2>&1); then
+    if [ -n "$MSG_NAMES" ]; then
+      if ! git rev-parse -q --verify origin/main >/dev/null; then
+        echo "bin/check: origin/main does not resolve, so the commit messages a land would push cannot be read for project names: fetch it (git fetch origin), then check again"; exit 1
+      fi
+      MSGS=$(tools/toolkit-check/messages-named.sh origin/main..HEAD 2>&1) || { echo "bin/check: the commit messages a land would push could not be read: $MSGS"; exit 1; }
+      [ -z "$MSGS" ] || { printf 'bin/check: these commit messages name a project (reword them before the land):\n%s\n' "$MSGS"; exit 1; }
+    fi
+  else echo "bin/check: the project names could not be read, so the commit messages were not: $MSG_NAMES"; exit 1; fi
+  exec node "$REPO/tools/shared/check-cache.mjs" "$REPO" "$@"
+fi
 FAIL=0
 QUICK=0
 WORKERS=2
@@ -211,14 +226,6 @@ OUT=""
 NAMES=$(tools/toolkit-check/project-names.sh 2>&1) || { OUT="nothing was searched: $NAMES"; NAMES=""; }
 # NUL-separated: a file name with a space in it was split and never read (2026-11-13)
 [ -n "$NAMES" ] && OUT="$OUT$(git ls-files -co --exclude-standard -z | xargs -0 grep -IinE "$NAMES" 2>/dev/null | cut -c1-200)"
-# and the messages of the commits a land would push (origin/main..HEAD): the push hook reads them too, but only at the
-# push, after a land's whole check (2026-12-03: two commits on a branch named projects in their bodies)
-if [ -n "$NAMES" ] && git rev-parse -q --verify origin/main >/dev/null; then
-  MSGS=$(tools/toolkit-check/messages-named.sh "$NAMES" origin/main..HEAD 2>&1) || MSGS="the commit messages could not be read: $MSGS"
-  [ -z "$MSGS" ] || OUT="$OUT
-these commit messages name a project (reword them before the land):
-$MSGS"
-fi
 # a compressed fixture is read through gzip: grep sees only its bytes
 # (no projects on this machine, as in a fresh clone: nothing to look for)
 [ -n "$NAMES" ] && for gz in $(git ls-files -co --exclude-standard '*.gz'); do

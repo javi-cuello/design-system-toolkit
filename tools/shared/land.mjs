@@ -130,6 +130,16 @@ const key = (b) => ({ branch: b.branch, sha: b.sha });
 const group = (m, red) => (red ? { m: m.map(key), red } : { m: m.map(key) });
 function setGroups(main, g) { if (g.length) writeJSON(splitFile(main), g); else fs.rmSync(splitFile(main), { force: true }); }
 
+/* What a range's commit messages say of the projects (tools/toolkit-check/messages-named.sh): null where they name
+   none, else why the range is refused, a scan that could not run included. */
+export function namedIn(dir, range) {
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'toolkit-check', 'messages-named.sh');
+  try {
+    const out = execFileSync('sh', [script, range], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    return out ? `these commit messages name a project (reword them, then land again):\n${out.split('\n').map((l) => `  ${l}`).join('\n')}` : null;
+  } catch (e) { return `the commit messages could not be read for project names: ${String(e.stderr || e.message).trim()}`; }
+}
+
 /* One step, under the lock: one replay, at most one check, at most one push; then the lock is let go, so a queued land
    or measure is never held behind a whole batch's history. Returns this bin/land's outcome once it is settled, else null. */
 async function step(main, me, state) {
@@ -152,7 +162,10 @@ async function step(main, me, state) {
   // then refused at that commit
   const known = applied.length > 1 && g.length && g[0].red === tree;
   if (known) say(`${applied.map((a) => a.branch).join(', ')}: the same tree as the red batch before it: red, not checked again`);
-  const code = known ? 1 : applied.some((a) => a.commits) ? await check(dir, ['--no-fix']) : 0;
+  // the messages it would push name no project: bin/check's cached green is keyed by the tree, and a message is not in it
+  const named = namedIn(dir, `${base}..${checked}`);
+  if (named) say(`${applied.map((a) => a.branch).join(', ')}: ${named}`);
+  const code = named ? 1 : known ? 1 : applied.some((a) => a.commits) ? await check(dir, ['--no-fix']) : 0;
   if (code !== 0) {
     if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); unqueue(main, applied[0], 'red'); setGroups(main, rest); return null; }
     const h = Math.ceil(applied.length / 2);

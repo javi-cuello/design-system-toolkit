@@ -28,7 +28,7 @@ try {
   git('init', '-q'); git('config', 'user.email', 't@example.com'); git('config', 'user.name', 't');
   git('commit', '-q', '--allow-empty', '-m', 'first');
   const base = git('rev-parse', 'HEAD');
-  git('commit', '-q', '--allow-empty', '-m', 'parity: fix\n\nFound on acmeweb\'s settings page.');
+  git('commit', '-q', '--allow-empty', '-m', 'parity: fix\n\nFound on Acme-Web\'s settings page.');
   const named = git('rev-parse', 'HEAD');
   git('commit', '-q', '--allow-empty', '-m', 'parity: a clean one');
   const clean = git('rev-parse', 'HEAD');
@@ -36,20 +36,65 @@ try {
     input: `refs/heads/main ${lsha} refs/heads/main ${rsha}\n`, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects'), ...env } });
   const zero = '0'.repeat(40);
   let r = push(named, base);
-  ok('a message naming a project in its body, written without its separator, is refused with its commit', r.status === 1 && /name a project/.test(r.stdout) && r.stdout.includes(named.slice(0, 7) + ' parity: fix'), r.stdout + r.stderr);
+  ok('a message naming a project in its body, as its label is written (case aside), is refused with its commit', r.status === 1 && /name a project/.test(r.stdout) && r.stdout.includes(named.slice(0, 7) + ' parity: fix'), r.stdout + r.stderr);
   r = push(clean, named);
   ok('a clean message passes', r.status === 0, r.stdout + r.stderr);
-  // the scan bin/check runs over what a land would push (origin/main..HEAD), the hook's own
-  const regex = spawnSync('sh', [join(ROOT, 'tools/toolkit-check/project-names.sh')], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects') } }).stdout.trim();
-  const scanned = (range) => spawnSync('sh', [join(ROOT, 'tools/toolkit-check/messages-named.sh'), regex, range], { cwd: repo, encoding: 'utf8' });
+  // the scan itself, as bin/check, the hook and bin/land run it: each name an exact token, as written, case aside
+  const scanned = (...range) => spawnSync('sh', [join(ROOT, 'tools/toolkit-check/messages-named.sh'), ...range], { cwd: repo, encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects') } });
   r = scanned(`${base}..${clean}`);
-  ok('messages-named.sh: a range whose message names a registered label is refused, its commit printed', r.status === 0 && r.stdout.trim() === `${named.slice(0, 7)} parity: fix`, r.stdout + r.stderr);
+  ok('messages-named.sh: a range whose message carries a registered label is refused, its commit printed', r.status === 0 && r.stdout.trim() === `${named.slice(0, 7)} parity: fix`, r.stdout + r.stderr);
   r = scanned(`${named}..${clean}`);
   ok('…a range with none prints nothing', r.status === 0 && r.stdout === '', r.stdout + r.stderr);
   r = scanned('nosuchref..HEAD');
   ok('…and a range it cannot list is a failure, never a clean range', r.status === 1 && /could not be listed/.test(r.stderr), r.stdout + r.stderr);
-  const check = readFileSync(join(ROOT, 'bin/check'), 'utf8');
-  ok('…which bin/check runs over origin/main..HEAD in its name step', /messages-named\.sh "\$NAMES" origin\/main\.\.HEAD/.test(check));
+  {
+    // ordinary words that a label's spaced or joined forms would refuse pass; the label as written is refused
+    const words = join(tmp, 'words');
+    for (const dir of ['oat-milk', 'pour-over']) { mkdirSync(join(words, dir, 'figma-design-system'), { recursive: true }); writeFileSync(join(words, dir, 'figma-design-system', 'design-system-context.md'), '# x\n'); }
+    const at = git('rev-parse', 'HEAD');
+    git('commit', '-q', '--allow-empty', '-m', 'docs: an oat milk, then a pour over\n\nSince the pourover, oatmilk tokens and oat_milk.');
+    const prose = git('rev-parse', 'HEAD');
+    git('commit', '-q', '--allow-empty', '-m', 'docs: a fix\n\nFigma-shape: Oat-Milk/chip: a reason');
+    const label = git('rev-parse', 'HEAD');
+    const scanWords = (range) => spawnSync('sh', [join(ROOT, 'tools/toolkit-check/messages-named.sh'), range], { cwd: repo, encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: words } });
+    r = scanWords(`${at}..${prose}`);
+    ok('…ordinary phrases ("an oat milk", "a pour over", "oatmilk", "oat_milk") pass a message', r.status === 0 && r.stdout === '', r.stdout + r.stderr);
+    r = scanWords(`${prose}..${label}`);
+    ok('…and the exact label, in any case, is refused', r.status === 0 && r.stdout.includes(label.slice(0, 7)), r.stdout + r.stderr);
+    git('reset', '-q', '--hard', at);
+  }
+  {
+    // bin/check's prelude reads the messages before its cache: a trailer-only commit naming a project is refused even
+    // where the tree's green is cached (the stand-in cache answers green for any tree, as a cached run does)
+    const ck = join(tmp, 'ck');
+    mkdirSync(join(ck, 'bin'), { recursive: true }); mkdirSync(join(ck, 'tools', 'shared'), { recursive: true });
+    writeFileSync(join(ck, 'bin', 'check'), readFileSync(join(ROOT, 'bin', 'check'), 'utf8'), { mode: 0o755 });
+    symlinkSync(join(ROOT, 'tools', 'toolkit-check'), join(ck, 'tools', 'toolkit-check'));
+    symlinkSync(join(ROOT, 'tools', 'snapshot'), join(ck, 'tools', 'snapshot'));
+    writeFileSync(join(ck, 'tools', 'shared', 'check-cache.mjs'), "console.log('this clean tree was checked before; that run\\'s result follows'); console.log('green (quick)');\n");
+    const cg = (...a) => execFileSync('git', ['-C', ck, ...a], { encoding: 'utf8' }).trim();
+    cg('init', '-q'); cg('config', 'user.email', 't@example.com'); cg('config', 'user.name', 't');
+    writeFileSync(join(ck, '.gitignore'), 'bin/\ntools/\n'); cg('add', '.gitignore'); cg('commit', '-q', '-m', 'first');
+    const run = (env = {}) => spawnSync(join(ck, 'bin', 'check'), ['--quick'], { cwd: ck, encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_HELD: '', TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects'), ...env } });
+    r = run();
+    ok('bin/check: with projects and no origin/main, it says so and fails, never skipping the messages', r.status === 1 && /origin\/main does not resolve/.test(r.stdout), r.stdout + r.stderr);
+    cg('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    cg('commit', '-q', '--allow-empty', '-m', 'a clean one');
+    r = run();
+    ok('…a clean range reaches the cached green', r.status === 0 && /green \(quick\)/.test(r.stdout), r.stdout + r.stderr);
+    cg('commit', '-q', '--allow-empty', '-m', 'trailers\n\nFigma-shape: acme-web/chip: a reason');
+    r = run();
+    ok('…a trailer-only commit naming a project is refused before the cached green is reached', r.status === 1 && /name a project/.test(r.stdout) && !/green/.test(r.stdout), r.stdout + r.stderr);
+    mkdirSync(join(tmp, 'empty'), { recursive: true });
+    r = run({ TOOLKIT_PROJECTS_ROOT: join(tmp, 'empty') });
+    ok('…and a machine with no projects (CI) has nothing to read', r.status === 0, r.stdout + r.stderr);
+    // bin/land reads them too, before its check and push
+    const { namedIn } = await import(join(ROOT, 'tools/shared/land.mjs'));
+    const was = process.env.TOOLKIT_PROJECTS_ROOT; process.env.TOOLKIT_PROJECTS_ROOT = join(tmp, 'projects');
+    const said = namedIn(ck, 'origin/main..HEAD'), none = namedIn(ck, 'origin/main..HEAD~1'), broken = namedIn(ck, 'nosuch..HEAD');
+    if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was;
+    ok('bin/land (namedIn): the commit naming a project refuses the land, a clean range passes, a range it cannot read refuses', /name a project/.test(said || '') && none === null && /could not be read/.test(broken || ''), JSON.stringify([said, none, broken]));
+  }
   r = push(clean, 'f'.repeat(40));
   ok('a remote commit this clone never fetched reads every commit no remote has, never none', r.status === 1 && r.stdout.includes(named.slice(0, 7) + ' parity: fix'), r.stdout + r.stderr);
   r = push(zero, named);
@@ -63,7 +108,7 @@ try {
   git('fetch', '-q', 'origin');
   r = push(clean, zero);
   ok('a new branch is not refused for what a remote already has', r.status === 0, r.stdout + r.stderr);
-  mkdirSync(join(tmp, 'empty'));
+  mkdirSync(join(tmp, 'empty'), { recursive: true });
   r = push(named, base, { TOOLKIT_PROJECTS_ROOT: join(tmp, 'empty') });
   ok('a projects root with no projects (CI\'s) has no names to refuse', r.status === 0, r.stdout + r.stderr);
   r = push(clean, named, { TOOLKIT_PROJECTS_ROOT: join(tmp, 'none') });
@@ -90,7 +135,7 @@ try {
   git('commit', '-q', '--allow-empty', '-m', 'parity: a fix\n\nThe theme hook useAcmeWebTheme drifted.');
   const inside = git('rev-parse', 'HEAD');
   r = push(inside, clean);
-  ok('the push refuses a message naming a project inside an identifier', r.status === 1 && r.stdout.includes(inside.slice(0, 7)), r.stdout + r.stderr);
+  ok('the push reads a message\'s names as exact tokens: one inside an identifier passes there (the files\' scan keeps the wider match)', r.status === 0, r.stdout + r.stderr);
   git('commit', '-q', '--allow-empty', '-m', 'toolkit: a kitbash of the toolkit');
   const short = git('rev-parse', 'HEAD');
   r = push(short, inside, { TOOLKIT_PROJECTS_ROOT: two });

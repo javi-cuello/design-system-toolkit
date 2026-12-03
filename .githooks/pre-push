@@ -22,8 +22,8 @@ REPO="$(git rev-parse --show-toplevel 2>/dev/null)" || REPO=""
 # scrolls away, and one did (2026-10-30).
 # Commit messages reach everyone the repo is shared with, and no file check
 # reads them: six named a project before this scan (2026-10-30). Each commit
-# this push sends that no remote has yet is read against the same names
-# bin/check searches the files for.
+# this push sends that no remote has yet is read against the names bin/check
+# searches the files for, each as an exact token (messages-named.sh).
 NAMES=$("$REPO/tools/toolkit-check/project-names.sh") || { echo "pre-push: push refused, the project names could not be read"; exit 1; }
 if [ -n "$NAMES" ]; then
   while read -r _ lsha _ rsha; do
@@ -31,7 +31,7 @@ if [ -n "$NAMES" ]; then
     # a remote commit this clone never fetched (a force push) cannot bound the range: read all no remote has
     # (the scan is messages-named.sh's, which bin/check runs too over what a land would push)
     if case "$rsha" in *[!0]*) git rev-parse -q --verify "$rsha^{commit}" >/dev/null ;; *) false ;; esac
-    then HITS=$("$REPO/tools/toolkit-check/messages-named.sh" "$NAMES" "$rsha..$lsha") ; else HITS=$("$REPO/tools/toolkit-check/messages-named.sh" "$NAMES" "$lsha" --not --remotes); fi \
+    then HITS=$("$REPO/tools/toolkit-check/messages-named.sh" "$rsha..$lsha") ; else HITS=$("$REPO/tools/toolkit-check/messages-named.sh" "$lsha" --not --remotes); fi \
       || { echo "pre-push: push refused, the commits being pushed could not be read"; exit 1; }
     [ -z "$HITS" ] || { printf 'pre-push: these commit messages name a project, so the push is refused (reword them):\n%s\n' "$HITS"; exit 1; }
   done <<REFS_END
