@@ -14,6 +14,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'pre-push-names-'));
 let n = 0;
 // (the registered roots, a test's own: none unless a case writes them, never this machine's)
 process.env.TOOLKIT_ROUND_TRIP_ROOTS = join(tmp, 'no-roots-file');
+process.env.TOOLKIT_UNCLAIMED = join(tmp, 'unclaimed'); // (projects.cjs's unclaimed snapshots, never the home folder's)
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok  ' + name); };
 try {
   const home = join(tmp, 'projects', 'acme-web', 'figma-design-system');
