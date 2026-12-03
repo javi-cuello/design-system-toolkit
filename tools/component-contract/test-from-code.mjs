@@ -663,6 +663,18 @@ ok('a slot\'s stand-in is one word per prop, which no component draws', slotMark
   stackLikeDesign(code, design, value);
   ok('a see-through fill and a gap bound to tokens with no group are tokens as a slashed one is', e.background === 'Clear' && code.anatomy.root.layout.firstOnTop === true);
 }
+{
+  // the focus ring the reading makes of an outline is absolute but stacks with nothing: at the focus combination the
+  // box's children are not loose, so its stacking is the design's there too, no layer of its own (2026-12-03: 17
+  // accepted readings rose 0 -> 1 when the ring alone made every focus combination keep the code's order)
+  const props = { state: { type: 'enum', role: 'interaction', values: ['rest', 'focus'], default: 'rest' } };
+  const kids = { label: { kind: 'text', parent: 'root' }, icon: { kind: 'graphic', parent: 'root' } };
+  const design = { props, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } }, ...kids }, variants: [] };
+  const ring = { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -2, y: -2, end: -2, bottom: -2 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Ring', width: 2, align: 'inside' } };
+  const code = { props, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, ...JSON.parse(JSON.stringify(kids)) }, variants: [{ when: { state: 'focus' }, add: { focusRing: ring } }] };
+  stackLikeDesign(code, design, (t) => t);
+  ok('a focus ring read off an outline leaves the box\'s stacking the design\'s at focus: no layer of its own', code.anatomy.root.layout.firstOnTop === true && !code.variants.some((v) => Object.keys(v.set || {}).some((k) => k.endsWith('.layout'))));
+}
 // a placed component's flag, as markup that writes every flag as a string carries it
 ok('a flag written "false" is off, and one written "true", bare or empty is on', !carries({ selected: 'false' }, 'selected', true) && carries({ selected: 'false' }, 'selected', false) && carries({ selected: 'true' }, 'selected', true) && carries({ selected: '' }, 'selected', true) && carries({ 'data-selected': 'true' }, 'selected', true) && carries({}, 'selected', false) && !carries({}, 'selected', true));
 ok('an arg by its own attribute, else by a data attribute holding its value, never the walk\'s own marks', carries({ size: 'sm' }, 'size', 'sm') && !carries({ size: 'md' }, 'size', 'sm') && carries({ 'data-hierarchy': 'primary' }, 'variant', 'primary') && !carries({ 'data-figma-id': 'primary' }, 'variant', 'primary'));

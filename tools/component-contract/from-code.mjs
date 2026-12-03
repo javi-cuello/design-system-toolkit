@@ -2095,7 +2095,8 @@ export function stackLikeDesign(code, design, value, mains = null) {
   // is the code's as read (by its z-index, rules.mjs stackedFirst, or by paint), the design's place for it too, never
   // copied; a box with one child there has nothing to stack
   // (or whose children the page drew overlapping some other way, a grid cell or a margin: `overlap`, read off their boxes)
-  const loose = (x, id) => { const kids = Object.values(x).filter((c) => c && c.parent === id); return kids.length > 1 && (!!(x[id] || {}).overlap || kids.some((c) => c.position === 'absolute' || !!c.absolute)); };
+  // (a focus ring the reading makes of an outline, to-code's ringOf, is absolute but no child: it stacks with nothing)
+  const loose = (x, id, i) => { const kids = Object.entries(x).filter(([k, c]) => c && c.parent === id && !ringOf(code, theirs[i], k, c, x)).map(([, c]) => c); return kids.length > 1 && (!!(x[id] || {}).overlap || kids.some((c) => c.position === 'absolute' || !!c.absolute)); };
   // every layout the contract writes, marked so each combination's expanded layout names the one it came from
   const sources = [];
   const mark = (l) => { if (!l || typeof l !== 'object') return; if (!sources.includes(l)) sources.push(l); Object.defineProperty(l, '__src', { value: sources.indexOf(l), enumerable: true, configurable: true }); };
@@ -2116,7 +2117,7 @@ export function stackLikeDesign(code, design, value, mains = null) {
       if (!l || !dl || l.__src == null) return;
       // (a combination where they can overlap keeps the stacking read there, even where its layout is one the others share:
       // a menu one prop opens past its box, the box apart at the rest; `true` marks it kept)
-      if (loose(x, id)) { kept.set(l.__src, [...(kept.get(l.__src) || []), [i, id, !!l.firstOnTop]]); return; }
+      if (loose(x, id, i)) { kept.set(l.__src, [...(kept.get(l.__src) || []), [i, id, !!l.firstOnTop]]); return; }
       wants.set(l.__src, [...(wants.get(l.__src) || []), [i, id, !!dl.firstOnTop]]);
     });
   }
