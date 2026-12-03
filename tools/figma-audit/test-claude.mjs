@@ -172,6 +172,52 @@ await start(["--key-file", path.join(dir, "none"), "--openai-key-file", path.joi
 ok("an OpenAI key beside a settings file: OpenAI is the provider", /ai +OpenAI/.test(log), log);
 server.kill();
 
+// GitHub Copilot, through a stand-in for its SDK (fixtures/fake-copilot-sdk.mjs): held to a plain model call
+const fakeLog = path.join(dir, "copilot.log"), fakeAnswer = path.join(dir, "copilot-answer");
+const fakeSdk = path.join(HERE, "fixtures", "fake-copilot-sdk.mjs");
+const events = () => fs.readFileSync(fakeLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+const copilotEnv = { HOME: dir, FIGMA_AUDIT_TEST_COPILOT_SDK: fakeSdk, FAKE_COPILOT_LOG: fakeLog, FAKE_COPILOT_ANSWER: fakeAnswer };
+const noKeys = ["--key-file", path.join(dir, "none"), "--openai-key-file", path.join(dir, "none")];
+fs.writeFileSync(fakeLog, ""); fs.writeFileSync(fakeAnswer, "fine");
+await start([...noKeys, "--ai-settings", cfg({ provider: "copilot", model: "gpt-6.2-sol" }), "--ai-key-file", path.join(dir, "none")], copilotEnv);
+ok("a settings file naming Copilot makes it the provider, with its model", /ai +GitHub Copilot, gpt-6\.2-sol/.test(log), log);
+const g1 = await post({ prompt: "say fine", system: "be brief", max_tokens: 3000 });
+const ev = events(), cl = ev.find((e) => e.client), se = ev.find((e) => e.session);
+ok("its answer and spend come back: tokens and premium requests, no dollars", g1.ok && g1.text === "fine" && g1.spend.input === 40 && g1.spend.output === 5 && g1.spend.premium === 1 && g1.spend.usd === null, JSON.stringify(g1));
+ok("the client runs in the SDK's empty mode, its state in a folder of its own, on the login (no token given)",
+  cl && cl.client.mode === "empty" && cl.client.runtime.baseDirectory === path.join(dir, ".figma-dashboard-copilot") && !cl.client.github, JSON.stringify(cl));
+ok("each session has no tools, the page's system message in place of Copilot's, no custom instructions, the model named",
+  se && JSON.stringify(se.session.tools) === JSON.stringify({ availableTools: [] }) && se.session.systemMessage.mode === "replace" && se.session.systemMessage.content === "be brief"
+  && se.session.instructions.skipCustomInstructions === true && se.session.model === "gpt-6.2-sol" && se.session.workingDirectory === path.join(dir, ".figma-dashboard-copilot") && !se.session.inference, JSON.stringify(se));
+ok("a permission request is rejected", se && se.decided && se.decided.kind === "reject", JSON.stringify(se));
+ok("the session is closed and deleted after the call", ev.some((e) => e.disconnect) && ev.some((e) => e.deleted === "s1") && ev.some((e) => e.off), JSON.stringify(ev));
+await post({ prompt: "judge", use: "judge" });
+ok("the judge uses the settings file's model", events().filter((e) => e.session).at(-1).session.model === "gpt-6.2-sol");
+fs.writeFileSync(fakeAnswer, "empty");
+const g2 = await post({ prompt: "x" });
+ok("an answer with no text is an error, its spend still returned", g2.ok === false && /did not answer/.test(g2.error) && g2.spend.premium === 1, JSON.stringify(g2));
+fs.writeFileSync(fakeAnswer, "throw");
+const g3 = await post({ prompt: "x" });
+ok("a call that fails is said in Copilot's words, as an answer, not a 500", g3.ok === false && /GitHub Copilot did not answer \(Not authorized/.test(g3.error), JSON.stringify(g3));
+server.kill();
+fs.writeFileSync(fakeLog, ""); fs.writeFileSync(fakeAnswer, "fine");
+fs.writeFileSync(path.join(dir, "gh-key"), "github_pat_" + "t".repeat(30));
+await start([...noKeys, "--ai-settings", cfg({ provider: "copilot", effort: "low" }), "--ai-key-file", path.join(dir, "gh-key")], copilotEnv);
+await post({ prompt: "x" });
+const ev2 = events();
+ok("a token in the key file goes to the client; the default model is claude-sonnet-5; the settings' effort is sent",
+  /ai +GitHub Copilot, claude-sonnet-5/.test(log) && ev2.find((e) => e.client).client.github.token === "github_pat_" + "t".repeat(30)
+  && ev2.find((e) => e.session).session.inference.reasoningEffort === "low", JSON.stringify(ev2) + log);
+server.kill();
+fs.writeFileSync(path.join(dir, "ghp-key"), "ghp_" + "t".repeat(30));
+await start([...noKeys, "--ai-settings", cfg({ provider: "copilot" }), "--ai-key-file", path.join(dir, "ghp-key")], copilotEnv);
+ok("a classic ghp_ token, which Copilot refuses, is ignored, said, and the AI off", await seen(/ignoring the AI key for GitHub Copilot/) && /ai +disabled/.test(log), log);
+server.kill();
+await start([...noKeys, "--ai-settings", cfg({ provider: "copilot" }), "--ai-key-file", path.join(dir, "none")], { ...copilotEnv, FIGMA_AUDIT_TEST_COPILOT_SDK: path.join(dir, "no-sdk.mjs") });
+const g4 = await post({ prompt: "x" });
+ok("with the SDK not installed, the call says how to install it", g4.ok === false && /npm ci --ignore-scripts --prefix tools\/figma-audit\/copilot/.test(g4.error), JSON.stringify(g4));
+server.kill();
+
 // with both keys Anthropic is used; with a malformed Anthropic key the AI is off, never OpenAI instead
 await start(["--key-file", path.join(dir, "key"), "--openai-key-file", path.join(dir, "home2", ".figma-dashboard-openai-key")], {});
 ok("with both keys set, Anthropic is the provider", /ai +Claude/.test(log), log);

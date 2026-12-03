@@ -180,7 +180,19 @@ Any other service that speaks OpenAI's Chat Completions with a bearer key works 
 {"url": "http://localhost:11434/v1", "model": "<a model you have pulled>"}
 ```
 
-Its key, if it takes one, goes in `~/.figma-dashboard-ai-key` (`--ai-key-file <path>`), written 600: the line `audit-ai` in `bin/keys.conf.example` does that through `bin/set-key` once its prefix is set to your service's; a key with no fixed prefix you write there yourself. The url must be `https://`, or `http://` to this machine, with no name, password or query in it, so the key never crosses a network unencrypted; the service follows no redirect, so it reaches only that host. Azure OpenAI is not one of these: it takes its key in a header of its own. Restart the service after writing either file. The dashboard shows this service's spend in tokens, not dollars, since the toolkit knows no price for it. GitHub Copilot is not one of these: it has no model API for other apps to call.
+Its key, if it takes one, goes in `~/.figma-dashboard-ai-key` (`--ai-key-file <path>`), written 600: the line `audit-ai` in `bin/keys.conf.example` does that through `bin/set-key` once its prefix is set to your service's; a key with no fixed prefix you write there yourself. The url must be `https://`, or `http://` to this machine, with no name, password or query in it, so the key never crosses a network unencrypted; the service follows no redirect, so it reaches only that host. Azure OpenAI is not one of these: it takes its key in a header of its own. Restart the service after writing either file. The dashboard shows this service's spend in tokens, not dollars, since the toolkit knows no price for it.
+
+GitHub Copilot works too, on a Copilot plan, through GitHub's Copilot SDK, since Copilot has no plain web API for other apps. Install the SDK once (265 MB with Copilot's runtime; nothing else installs it), then name Copilot in the same settings file:
+
+```sh
+npm ci --ignore-scripts --prefix tools/figma-audit/copilot
+```
+
+```json
+{"provider": "copilot", "model": "claude-sonnet-5"}
+```
+
+`model` is optional (claude-sonnet-5, the judge's measured model, when left out) and `effort` too. It signs in as your GitHub login, the GitHub CLI's or the Copilot CLI's; a token in `~/.figma-dashboard-ai-key` (`gho_`, `ghu_` or `github_pat_`; Copilot refuses a classic `ghp_`) takes its place. The service holds Copilot to a plain model call: the SDK's server mode, no tools, every permission request rejected, its own system prompt and custom instructions left out, each session deleted after its call. Each call spends Copilot premium requests; the dashboard shows tokens, not dollars. An Anthropic or OpenAI key, when set, still comes first.
 
 On another system, write the key to `~/.figma-dashboard-key` (or an OpenAI one to `~/.figma-dashboard-openai-key`) yourself and `chmod 600` it. A keys.conf made before the OpenAI key existed lacks its two lines: copy them from `bin/keys.conf.example` first. A `~/.figma-dashboard-key` you wrote by hand before is left alone by set-key, which says so: move it aside and run `bin/set-key audit --again`.
 

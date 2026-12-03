@@ -25,7 +25,8 @@
 // below); --context <doc> (default: beside the audit folder), --key-file <path>
 // (default ~/.figma-dashboard-key; ANTHROPIC_API_KEY wins), --openai-key-file <path> (default
 // ~/.figma-dashboard-openai-key; OPENAI_API_KEY wins; read only with no Anthropic key), --ai-settings <path> and
-// --ai-key-file <path> (defaults ~/.figma-dashboard-ai.json and ~/.figma-dashboard-ai-key; read only with neither), and --scanner,
+// --ai-key-file <path> (defaults ~/.figma-dashboard-ai.json and ~/.figma-dashboard-ai-key; read only with neither; the
+// settings file names a Chat Completions service or GitHub Copilot), and --scanner,
 // --foundations, --validator, --links, --pairing for a skill installed outside
 // this repo (README, Reference).
 //
@@ -258,7 +259,9 @@ const recordFor = (lib) => {
 // names (providers.mjs, toolkit-standard §D 26). That one may have no key (a local server), so the AI is on when a
 // provider is picked, not when a key is.
 const PROVIDER = pickProvider({ keyFiles: { anthropic: arg("--key-file", ""), openai: arg("--openai-key-file", ""), compatible: arg("--ai-key-file", "") },
-  settingsFile: arg("--ai-settings", ""), sealed: process.env.FIGMA_AUDIT_TEST_PORT === "1" });
+  settingsFile: arg("--ai-settings", ""), sealed: process.env.FIGMA_AUDIT_TEST_PORT === "1",
+  // a fake Copilot SDK, for the tests: honoured only under the test seam, so no environment swaps the SDK in production
+  copilotSdk: process.env.FIGMA_AUDIT_TEST_PORT === "1" && process.env.FIGMA_AUDIT_TEST_COPILOT_SDK || undefined });
 const AI_KEY = PROVIDER ? PROVIDER.key : "";
 // Fix this and Ask. The audit's judgement takes its model and effort from the
 // skill (scanner/judge.json), read per call so an edit there needs no restart.
@@ -1300,13 +1303,25 @@ const server = createServer(held(async (req, res) => {
       if (!PROVIDER) return json(res, 200, { ok: false, error: "no_api_key" });
       const { prompt, system, max_tokens, use } = JSON.parse(await body(req));
       // the judge's model and effort, per provider: judge.json's own for Anthropic, its `openai` block for OpenAI; the
-      // compatible service has no block, so it judges with the model and effort its own settings file names
+      // compatible service and Copilot have no block, so they judge with the model and effort their settings file names
       const judgeAll = use === "judge" ? JSON.parse(await readFile(join(SCANNER, "judge.json"), "utf8")) : null;
       const judge = judgeAll && (PROVIDER.id === "anthropic" ? judgeAll : judgeAll[PROVIDER.id]) || null;
       // logged like a plugin call: a page's Fix this that sat on "Working…" left nothing here to say where (2026-11-26)
       const c0 = Date.now();
       console.log(`${PROVIDER.id} → ${String(prompt || "").length} chars${use ? ` (${use})` : ""}, ${max_tokens || 2000} tokens allowed`);
       const model = (judge && judge.model) || MODEL;
+      // Copilot is no web API but its SDK's runtime, called in this process (providers.mjs, copilot): the same answer
+      // shape back, its failure said as an answer the page reads. Copilot sets its own output limit, so max_tokens is not sent.
+      if (PROVIDER.call) {
+        let got;
+        try { got = await PROVIDER.call({ model, key: AI_KEY, system, prompt }); } catch (e) {
+          console.log(`${PROVIDER.id} ← failed: ${e.message}`);
+          return json(res, 200, { ok: false, error: e.code === "no_sdk" ? e.message : "GitHub Copilot did not answer (" + e.message + ")" });
+        }
+        console.log(`${PROVIDER.id} ← answered in ${Math.round((Date.now() - c0) / 1000)}s, ${got.premium} premium request(s)${got.stop ? ` (${got.stop})` : ""}`);
+        if (got.failed) return json(res, 200, { ok: false, error: "the model did not answer (" + (got.stop || "no text") + ")", spend: spendOf(PROVIDER, got) });
+        return json(res, 200, { ok: true, text: got.text, truncated: false, spend: spendOf(PROVIDER, got) });
+      }
       // NO SAMPLING PARAMETERS. `temperature: 0` was added here on
       // 2026-09-22 to make the judge repeatable — the same 12 candidates
       // survived as 12, 9, 11, 12, 12, 8, 12, 8, 12, 11 over ten runs of
@@ -1491,7 +1506,7 @@ server.listen(PORT, "127.0.0.1", () => {
   console.log("records          " + AUDIT_DIR + (LEGACY ? " (single record: audit.json)" : "/<library>.json"));
   console.log("ai               " + (PROVIDER ? PROVIDER.name + ", " + PROVIDER.model
     : process.env.FIGMA_AUDIT_TEST_PORT === "1" ? "disabled — test seam: keys are read only from --key-file, --openai-key-file, --ai-settings and --ai-key-file"
-    : "disabled — bin/set-key audit (Anthropic) or bin/set-key audit-openai (OpenAI), set ANTHROPIC_API_KEY or OPENAI_API_KEY, or name another service in ~/.figma-dashboard-ai.json (tools/figma-audit/REFERENCE.md)"));
+    : "disabled — bin/set-key audit (Anthropic) or bin/set-key audit-openai (OpenAI), set ANTHROPIC_API_KEY or OPENAI_API_KEY, or name GitHub Copilot or another service in ~/.figma-dashboard-ai.json (tools/figma-audit/REFERENCE.md)"));
 });
 
 /*

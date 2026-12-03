@@ -21,7 +21,7 @@ The key rules are under [Running it](REFERENCE.md#running-it).
 # node tools/shared/trial.cjs copy <label>, then under the TOOLKIT_PROJECTS_ROOT it prints (tools/shared/trial.cjs)
 node tools/figma-audit/server.mjs --all                                   # every project with a port
 node tools/figma-audit/server.mjs --data ~/Projects/acme/figma-design-system/audit --port 9231   # one project
-bin/set-key audit                                                         # macOS: store the Anthropic key (audit-openai: an OpenAI key; any other service: REFERENCE.md)
+bin/set-key audit                                                         # macOS: store the Anthropic key (audit-openai: an OpenAI key; GitHub Copilot or any other service: REFERENCE.md)
 ```
 
 To add a project, give its context document a free port from 9223 to 9232:
