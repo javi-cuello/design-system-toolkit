@@ -2615,9 +2615,14 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
       const map = { props: {}, twice: {} };
       for (const [k, p] of Object.entries(figma.props)) {
         if (p.role === 'interaction') continue;
+        // (an enum's values whose variant draws at the base's args: joined below to the base's own value of the arg the
+        // prop moves, so the mapping's join says every value it draws and no re-join by words drops it: an avatar's
+        // Icon, which sets no graphic, beside its Graphic, graphic: gold-cup)
+        const atBase = [];
         for (const v of p.type === 'enum' ? p.values : p.type === 'boolean' ? [true, false] : []) {
           const r = t.variants.get(variantFor({ ...defaults, [k]: v }));
           if (!r) continue;
+          if (p.type === 'enum' && JSON.stringify(r.args || {}) === JSON.stringify(base.args || {})) atBase.push(v);
           // an arg set, changed or left unset (back to the code's own default) between the two
           for (const arg of new Set([...Object.keys(r.args || {}), ...Object.keys(base.args || {})])) {
             const x = (r.args || {})[arg];
@@ -2629,6 +2634,8 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
             else if (!(map.twice[k] || []).includes(arg)) (map.twice[k] = map.twice[k] || [e.arg]).push(arg);
           }
         }
+        const e = map.props[k];
+        if (e) for (const v of atBase) if (!(String(v) in e.values)) e.values[String(v)] = (base.args || {})[e.arg];
       }
       // a prop no variant's name carries (a boolean property, Show chevron): the mapping's own table for it says which
       // arg it moves, where the expanded variants cannot, as they are the same with it on or off

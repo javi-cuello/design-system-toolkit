@@ -501,6 +501,25 @@ ok('a corner rounder than its box is the token the code writes there (a small ra
     ok('a prop whose variants move two args is joined to the first and the second is said, never dropped in silence', two.props.selected.arg === 'selected' && two.twice.selected.join() === 'selected,tone');
   }
   {
+    // 2026-12-03: an avatar's Content, whose Icon sets no arg and whose Graphic sets graphic: gold-cup, against a code
+    // graphic of eight names: the mapping's per-value join wins, whole, through the re-join by words (effectiveProps,
+    // which held it at the story's own where Icon went unsaid) and the rename (joinedPropKeys): Content=Graphic draws the
+    // gold cup, never the icon, and the code's other graphics are its alone
+    const { effectiveProps } = await import('../parity/external.mjs');
+    const av = governedReading({ variants: new Map([['Content=Icon', { args: {} }], ['Content=Graphic', { args: { graphic: 'gold-cup' } }]]), mapping: { root: '.avatar', axes: { Content: { Icon: {}, Graphic: { graphic: 'gold-cup' } } } } },
+      { props: { content: { figma: 'Content', values: { icon: 'Icon', graphic: 'Graphic' } } }, ids: {} }, {});
+    const design = { content: { type: 'enum', values: ['icon', 'graphic'], default: 'icon', figmaValues: ['Icon', 'Graphic'], figma: 'Content' } };
+    const g = av.joins({ props: design }, { content: 'icon' });
+    const story = { graphic: { options: [undefined, 'bubble', 'gold-cup', 'rocket'] } };
+    const joined = effectiveProps({ props: design }, g.props, { graphic: {} }, story);
+    const reading = { props: { graphic: { type: 'enum', values: ['null', 'bubble', 'gold-cup', 'rocket'], default: 'null', code: 'graphic' } }, variants: [{ when: { graphic: 'gold-cup' } }, { when: { graphic: 'rocket' } }] };
+    joinedPropKeys(reading, design, joined);
+    ok('a mapping\'s per-value args join wins over a re-join by words and a rename: Content=Graphic is the gold cup, Icon the code\'s default',
+      joined.content.arg === 'graphic' && !joined.content.held && Object.hasOwn(joined.content.values, 'icon') && joined.content.values.graphic === 'gold-cup'
+      && JSON.stringify(reading.props.content && reading.props.content.values) === '["icon","graphic"]' && !reading.props.graphic && JSON.stringify(reading.variants.map((v) => v.when)) === '[{"content":"graphic"}]',
+      JSON.stringify({ g, joined, reading }));
+  }
+  {
     // a boolean property no variant name carries: the mapping's own table joins it
     const prop = { ...figma, props: { ...figma.props, showChevron: { type: 'boolean', default: false, figma: 'Show chevron' } } };
     const j = governedReading({ ...t, mapping: { ...t.mapping, axes: { 'Show chevron': { True: { chevron: true } } } } }, b, {}).joins(prop, { selected: false, state: 'rest' }).props.showChevron;
