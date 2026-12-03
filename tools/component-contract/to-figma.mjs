@@ -781,7 +781,8 @@ function unswapped(x, other) {
    laid over the box in code, beside the chevron after it). */
 function ranked(x, other) {
   const out = { ...x }, by = {};
-  const placed = (e) => !!e && (e.position === 'absolute' || !!e.absolute);
+  // (placed as lone()'s flow count takes it: absolutely, at a point, or with no place recorded)
+  const placed = (e) => !!e && (e.position === 'absolute' || !!e.absolute || !!e.placeUnrecorded);
   Object.entries(x).forEach(([id, e], i) => {
     if (!e || e.parent == null || typeof e.order !== 'number' || !other[id]) return;
     if (placed(e) !== placed(other[id])) { const { order: _, ...rest } = e; out[id] = rest; return; }

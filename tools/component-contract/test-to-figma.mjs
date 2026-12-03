@@ -1474,6 +1474,12 @@ delete globalThis.figma;
       drawn.anatomy.c1 = { ...drawn.anatomy.c1, position: 'absolute' };
       const r = roundTrip(lib, drawn).rows.map((x) => x.at);
       ok('a child placed absolutely on one side only is its position\'s row alone: no order row of its own or its siblings\'', JSON.stringify(r) === '["c1.position"]', JSON.stringify(r)); }
+    // (review 2026-12-03: placed as the flow count takes it, lone(): a child placed with no place recorded, a library's
+    // placeUnrecorded, is out of the ranking too, never a row of its order against one the drawing lays in the flow)
+    { const lib = box(0, 'start', [0, 1, 2]), drawn = box(0, 'start', [0, 2, 1]);
+      lib.anatomy.c1 = { ...lib.anatomy.c1, placeUnrecorded: true };
+      const r = roundTrip(lib, drawn).rows.map((x) => x.at);
+      ok('a child whose place the library does not record is out of the ranking: no order row of its own or its siblings\'', !r.some((x) => /\.order$/.test(x)), JSON.stringify(r)); }
     // (a box whose stacking the reading could not tell, read as painted: its children's order compared in the design's
     // direction, one row for the stacking it could not read, never one per child; a wrong order still each its own)
     { const first = (orders) => { const x = box(0, 'start', orders); x.anatomy.root.layout.firstOnTop = true; return x; }, unknown = (orders) => { const x = box(0, 'start', orders); x.anatomy.root.stackUnknown = true; return x; };
