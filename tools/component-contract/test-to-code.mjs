@@ -530,7 +530,7 @@ ok('a reordering variant writes each child\'s order', /__texts > \.ds-chip__a \{
   const box = (parent, order, extra = {}) => ({ kind: 'container', parent, order, layout: { direction: 'column' }, ...extra });
   const menuOf = (parent) => ({ kind: 'graphic', parent, order: 1, position: 'absolute', absolute: { x: 0, y: 40 }, width: 8, height: 80 });
   const side = { contract: 1, component: 'Side', props: { open: { type: 'boolean', default: false, axis: true } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'column', firstOnTop: true } }, head: box('root', 0, { layout: { direction: 'column', firstOnTop: true } }), 'head/trigger': flowAt(0), body: box('root', 1), 'body/row': { ...flowAt(0), parent: 'body', opacity: 0.5 } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'column', firstOnTop: true } }, head: box('root', 0, { layout: { direction: 'column', firstOnTop: true } }), 'head/trigger': { ...flowAt(0), parent: 'head' }, body: box('root', 1), 'body/row': { ...flowAt(0), parent: 'body', opacity: 0.5 } },
     variants: [{ when: { open: true }, add: { 'head/menu': menuOf('head') } }] };
   const scss = toCss(side, 'side', { naming: ELEMENT }), zOf = (k) => +((new RegExp(`\\[data-part="${k}"\\] \\{[^}]*z-index: (\\d+);`).exec(scss) || [])[1] ?? NaN);
   ok('a box whose child holds a part out of the flow, a variant\'s, says its children\'s order by z-index, the first on top as the design stacks it',
@@ -557,6 +557,26 @@ ok('a reordering variant writes each child\'s order', /__texts > \.ds-chip__a \{
   const lastOn = { ...side, anatomy: { ...side.anatomy, root: { kind: 'container', layout: { direction: 'column' } } } };
   const lcss = toCss(lastOn, 'side', { naming: ELEMENT });
   ok('a box drawn last on top whose first child holds a part spilling over the next says the next is on top', zIn(lcss, 'body') > zIn(lcss, 'head'), lcss);
+  // (a box with one child has no sibling for a spill to cross: not restacked by it, its first-on-top note kept)
+  const lone = { ...side, anatomy: { root: side.anatomy.root, head: side.anatomy.head, 'head/trigger': side.anatomy['head/trigger'] } };
+  const lonecss = toCss(lone, 'side', { naming: ELEMENT });
+  ok('a box whose one child spills is not restacked by it', !/ds-side \{[^}]*isolation/.test(lonecss) && !/\[data-part="head"\] \{[^}]*z-index/.test(lonecss), lonecss);
+  // (the deepest boxes judged first: a sibling restacked itself under one prop (its own menu, first on top) is isolated
+  // at every prop, so at another prop it already paints over the spilling child before it, as the design stacks them;
+  // judged before it, it would read as unlifted there and the box holding both restacked for nothing)
+  const foot = { kind: 'container', parent: 'root', order: 1, layout: { direction: 'column', firstOnTop: true } };
+  const twoMenus = { ...side, props: { open: side.props.open, more: { type: 'boolean', default: false, axis: true } }, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, head: box('root', 0), 'head/trigger': { ...flowAt(0), parent: 'head' }, foot, 'foot/a': { ...flowAt(0), parent: 'foot' } },
+    variants: [{ when: { open: true }, add: { 'head/menu': menuOf('head') } }, { when: { more: true }, add: { 'foot/menu': menuOf('foot') } }] };
+  const tcss = toCss(twoMenus, 'side', { naming: ELEMENT });
+  ok('boxes are judged deepest first: one isolated for a prop of its own paints over a spilling sibling before it at every prop', !/ds-side \{[^}]*isolation/.test(tcss) && /\[data-part="foot"\] \{[^}]*isolation: isolate/.test(tcss), tcss);
+  // (a placed component whose own root clips: nothing it holds leaves it)
+  const clippedDrop = { ...drop, anatomy: { ...drop.anatomy, root: { ...drop.anatomy.root, overflow: 'hidden' } } };
+  ok('a placed component whose own root clips spills nothing', !/\[data-part="(head|body)"\] \{[^}]*z-index/.test(toCss(placing, 'side', { naming: ELEMENT, mains: (n) => (n === 'Drop' ? { ...clippedDrop, folder: 'drop' } : null) })));
+  // (and by the props it is placed at: its menu drawn only where it is open)
+  const openDrop = { ...drop, props: { open: { type: 'boolean', default: false, figma: 'Open' } }, anatomy: { root: drop.anatomy.root, trigger: drop.anatomy.trigger }, variants: [{ when: { open: true }, add: { menu: drop.anatomy.menu } }] };
+  const at = (w) => toCss({ ...placing, anatomy: { ...placing.anatomy, 'head/trigger': { ...placing.anatomy['head/trigger'], ...(w && { with: w }) } } }, 'side', { naming: ELEMENT, mains: (n) => (n === 'Drop' ? { ...openDrop, folder: 'drop' } : null) });
+  const shut2 = at(null), open2 = at({ Open: true });
+  ok('a placed component spills by the props it is placed at: open, the box above restacked; shut, not', zIn(open2, 'head') > zIn(open2, 'body') && !/\[data-part="(head|body)"\] \{[^}]*z-index/.test(shut2), shut2 + open2);
 }
 // a placed control the Selected layer names is the one the state reaches, at its depth; another control is not
 const card = { ...chip, anatomy: { ...chip.anatomy, top: { kind: 'container', parent: 'root', order: 1, layout: { direction: 'row' } }, 'top/check': { kind: 'instance', parent: 'top', order: 0, component: 'Checkbox', with: { Selected: 'False' } }, foot: { kind: 'instance', parent: 'root', order: 2, component: 'Button' } },

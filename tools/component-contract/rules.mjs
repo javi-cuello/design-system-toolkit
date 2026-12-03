@@ -643,17 +643,24 @@ export function clipsOverflow(v) { return /\b(hidden|clip|scroll|auto)\b/.test(S
 /* The parts out of the flow under node `n` that can leave it, at any depth: a menu a header opens, placed past the
    header's box, drawn over the header's siblings. One rule for every tree it is asked of (to-code restacked, over the
    contract and the contracts of the components it places; from-code, over the parts the page draws and a placed
-   component's own elements), each giving its nodes by `t`: kids(n), out(n) (placed absolutely or fixed), within(q, n)
-   (q placed wholly inside n, by numbers known: unknown is false, so a part of unknown size spills), clips(n) (its
-   overflow, clipsOverflow). Nothing leaves a node that clips; a part out of the flow inside its holder leaves nothing of
-   its own, though one it holds may. Runs in the page as well (passed as source). */
-export function spillingParts(n, t, seen = new Set()) {
-  if (seen.has(n) || t.clips(n)) return [];
+   component's own elements), each giving its nodes by `t`: kids(n), out(n) (placed absolutely or fixed), fixed(n)
+   (fixed alone; none where the tree cannot say), positioned(n) (a containing block for a part placed absolutely: placed
+   itself, or relative; out(n) where the tree cannot say), within(q, n) (q placed wholly inside n, by numbers known:
+   unknown is false, so a part of unknown size spills), clips(n) (its overflow, clipsOverflow). A box that clips cuts what
+   it holds (CSS Overflow 3), but not a part placed fixed (its containing block the viewport) nor one placed absolutely
+   whose containing block lies outside it, no box from the clipping one down to it positioned (CSS 2 §10.1). A part out of
+   the flow inside its holder leaves nothing of its own, though one it holds may. `cut`: 0 none above, 1 one a part placed
+   absolutely escapes, 2 one only a fixed part escapes. Runs in the page as well (passed as source). */
+export function spillingParts(n, t, seen = new Set(), cut = 0) {
+  if (seen.has(n)) return [];
   seen.add(n);
+  let down = Math.max(cut, t.clips(n) ? 1 : 0);
+  if (down === 1 && (t.positioned ? t.positioned(n) : t.out(n))) down = 2;
   const res = [];
   for (const q of t.kids(n)) {
-    if (t.out(q) && !t.within(q, n)) res.push(q);
-    res.push(...spillingParts(q, t, seen));
+    const out = t.out(q), at = (t.fixed && t.fixed(q)) || (out && down === 1) ? 0 : down;
+    if (out && at === 0 && !t.within(q, n)) res.push(q);
+    res.push(...spillingParts(q, t, seen, at));
   }
   return res;
 }

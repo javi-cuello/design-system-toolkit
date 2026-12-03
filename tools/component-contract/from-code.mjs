@@ -2050,6 +2050,8 @@ export function spilledBoxes(out, spilling = spillingParts, clips = clipsOverflo
   const t = {
     kids: (e) => [...(e.id != null ? byParent.get(e.id) || [] : []), ...(e.spill || []).map((rect) => ({ rect, stack: { out: true } }))],
     out: (e) => !!(e.stack && e.stack.out),
+    // (a part's own position the reading does not keep: placed, or anchoring one of its own, as to-code writes it)
+    positioned: (e) => !!(e.stack && e.stack.out) || (e.id != null && (byParent.get(e.id) || []).some((q) => q.stack && q.stack.out)) || !!(e.spill && e.spill.length),
     within: (q, e) => !!q.rect && !!e.rect && q.rect[0] >= e.rect[0] - 0.5 && q.rect[1] >= e.rect[1] - 0.5 && q.rect[2] <= e.rect[2] + 0.5 && q.rect[3] <= e.rect[3] + 0.5,
     clips: (e) => !!e.clipped || clips(e.overflow),
   };
@@ -2065,8 +2067,10 @@ export function spilledBoxes(out, spilling = spillingParts, clips = clipsOverflo
 export function placedSpills(box, style, spilling = spillingParts, clips = clipsOverflow) {
   const r = (n) => { const b = n.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
   const t = {
-    kids: (n) => [...n.children].filter((c) => style(c).display !== 'none'),
+    kids: (n) => [...n.children].filter((c) => { const x = style(c); return x.display !== 'none' && x.visibility !== 'hidden' && !(+x.opacity === 0); }),
     out: (n) => /^(absolute|fixed)$/.test(style(n).position),
+    fixed: (n) => style(n).position === 'fixed',
+    positioned: (n) => !!style(n).position && style(n).position !== 'static',
     within: (q, n) => { const a = r(q), b = r(n); return a[0] >= b[0] - 0.5 && a[1] >= b[1] - 0.5 && a[2] <= b[2] + 0.5 && a[3] <= b[3] + 0.5; },
     clips: (n) => clips(style(n).overflow),
   };

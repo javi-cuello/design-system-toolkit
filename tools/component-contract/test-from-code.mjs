@@ -1472,9 +1472,16 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const { placedSpills } = await import('./from-code.mjs'), { spillingParts, clipsOverflow } = await import('./rules.mjs');
   const el = (r, st, kids = []) => ({ r, st, children: kids, getBoundingClientRect: () => ({ left: r[0], top: r[1], right: r[2], bottom: r[3] }) });
   const menu = el([0, 20, 10, 90], { position: 'absolute', overflow: 'visible' }), cut = el([0, 20, 10, 90], { position: 'absolute', overflow: 'visible' });
-  const dropEl = el([0, 0, 10, 20], { position: 'relative', overflow: 'visible' }, [el([0, 0, 10, 20], { position: 'static', overflow: 'visible' }), menu, el([0, 0, 10, 20], { position: 'static', overflow: 'visible clip' }, [cut])]);
-  ok('placedSpills: a placed component\'s element placed past its box spills; one under a box clipping on one axis does not',
+  const dropEl = el([0, 0, 10, 20], { position: 'relative', overflow: 'visible' }, [el([0, 0, 10, 20], { position: 'static', overflow: 'visible' }), menu, el([0, 0, 10, 20], { position: 'relative', overflow: 'visible clip' }, [cut])]);
+  ok('placedSpills: a placed component\'s element placed past its box spills; one under a positioned box clipping on one axis does not',
     JSON.stringify(placedSpills(dropEl, (n) => ({ display: 'block', ...n.st }), spillingParts, clipsOverflow)) === '[[0,20,10,90]]');
+  // (nor one the page does not show, hidden or fully see-through; but one placed fixed, or absolutely past a clipping box
+  // that is not its containing block, is not cut by that box)
+  const at2 = (st) => el([0, 30, 10, 99], st);
+  const shows = el([0, 0, 10, 20], { position: 'relative', overflow: 'visible' }, [el([0, 0, 10, 20], { position: 'static', overflow: 'visible', visibility: 'hidden' }, [at2({ position: 'absolute', overflow: 'visible' })]), el([0, 0, 10, 20], { position: 'static', overflow: 'visible', opacity: '0' }, [at2({ position: 'absolute', overflow: 'visible' })]),
+    el([0, 0, 10, 20], { position: 'static', overflow: 'hidden' }, [el([0, 40, 10, 60], { position: 'absolute', overflow: 'visible' }), el([0, 70, 10, 80], { position: 'fixed', overflow: 'visible' })])]);
+  ok('placedSpills: what is hidden or see-through spills nothing; a fixed part, and an absolute one past a clipping box not its containing block, do',
+    JSON.stringify(placedSpills(shows, (n) => ({ display: 'block', visibility: 'visible', opacity: '1', ...n.st }), spillingParts, clipsOverflow)) === '[[0,40,10,60],[0,70,10,80]]', JSON.stringify(placedSpills(shows, (n) => ({ display: 'block', visibility: 'visible', opacity: '1', ...n.st }), spillingParts, clipsOverflow)));
   // (a box's own words have a box too, their text nodes' union, so a sibling a margin pulls over them is caught)
   const { wordsRect } = await import('./from-code.mjs');
   const t = (w, l, r) => ({ nodeType: 3, textContent: w, b: { left: l, top: 0, right: r, bottom: 5, width: r - l, height: 5 } });

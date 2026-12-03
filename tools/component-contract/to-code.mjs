@@ -687,6 +687,9 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
             return Object.keys(A).filter((k) => k !== 'root' && A[k] && (A[k].parent || 'root') === up).map((id) => ({ A, id }));
           },
           out: (n) => outOf(entry(n)),
+          // (a containing block, as the sheet writes it: placed itself, or holding a part placed (css.mjs anchors), or a
+          // placed component, whose own root may)
+          positioned: (n) => outOf(entry(n)) || tree.kids(n).some((q) => outOf(entry(q))) || (!!n.p && !!placedOf(entry(n))),
           within: (q, n) => {
             const e = entry(q), a = e.absolute || {}, { w, h } = sized(n), num = (x) => typeof x === 'number';
             return num(w) && num(h) && num(e.width) && num(e.height) && num(a.x) && num(a.y) && a.x >= 0 && a.y >= 0 && a.x + e.width <= w && a.y + e.height <= h;
@@ -694,7 +697,9 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
           clips: (n) => clipsOverflow(entry(n).overflow) || (!!n.p && clipsOverflow(((placedOf(entry(n)) || {}).root || {}).overflow)),
         };
         const spills = (p) => spillingParts({ p }, tree).length > 0;
-        if (!here.some((p) => outOf(asAt(p)) || spills(p)) && !gap) continue;
+        // (a spill crosses a sibling only where there is one: a box of one child is not restacked by it, as from-code's
+        // stackLikeDesign takes a box of one child as apart)
+        if (!here.some((p) => outOf(asAt(p)) || (here.length > 1 && spills(p))) && !gap) continue;
         const at = (p) => (W ? W[p.id].order ?? 0 : set[`${p.id}.order`] ?? (add[p.id] || {}).order ?? orderAt(p) ?? p.e.order ?? 0);
         // (it holds a part out of the flow here, not a ring: positioned, its containing block)
         // (in a copy read whole, what that combination draws: a part another variant adds there too)

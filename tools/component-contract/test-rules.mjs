@@ -211,4 +211,13 @@ ok('a number read to two decimals is the same within half the last digit, at the
 ok('a literal colour is recognised in every CSS form; a token name is not, a lowercase one like white or tan included',
   ['#f00', 'rgb(1 2 3)', 'rgba(1, 2, 3, 0.5)', 'hsl(0 100% 50%)', 'hwb(0 0% 0%)', 'lab(50% 40 59)', 'lch(52% 72 50)', 'oklab(0.6 0.2 0.1)', 'oklch(0.63 0.26 29)', 'color(display-p3 1 0 0)', 'RGB(1 2 3)', 'OKLCH(0.6 0.2 30)', 'color-mix(in oklch, red, blue)'].every(rawColour)
   && !['Icon/strong', 'Colour/Icon/Neutral/inverse', 'brand', 'Red', 'white', 'tan', ''].some(rawColour));
+// spillingParts: a box that clips cuts what it holds, but not a part placed fixed (the viewport its containing block),
+// nor one placed absolutely whose containing block lies outside it (no box positioned from the clipping box down to it)
+{ const { spillingParts, clipsOverflow } = await import('./rules.mjs');
+  const node = (id, o = {}, kids = []) => ({ id, ...o, kids });
+  const t = { kids: (x) => x.kids, out: (x) => !!x.abs || !!x.fixed, fixed: (x) => !!x.fixed, positioned: (x) => !!x.abs || !!x.fixed || !!x.rel, within: () => false, clips: (x) => clipsOverflow(x.overflow) };
+  const ids = (n) => spillingParts(n, t).map((x) => x.id).join();
+  const tree = (cut, held) => node('holder', {}, [node('cut', { overflow: 'hidden', ...cut }, [node('in', held, [node('menu', { abs: true })]), node('pop', { fixed: true })])]);
+  ok('spillingParts: a fixed part leaves a clipping box; an absolute one too where no box from that box down is positioned, never where one is',
+    ids(tree({}, {})) === 'menu,pop' && ids(tree({ rel: true }, {})) === 'pop' && ids(tree({}, { rel: true })) === 'pop' && clipsOverflow('visible clip') && clipsOverflow('auto') && !clipsOverflow('visible')); }
 console.log(`${n}/${n} passed`);
