@@ -28,6 +28,8 @@ bin/closing                                            # what is open across the
 | `main-guards.mjs` | Every script's "am I the one being run" guard works through a symlink and on import. |
 | `project-names.sh` | The project names the toolkit may never carry, as one regex. |
 | `messages-named.sh` | The commits of a range whose messages name a project. |
+| `trailers-unread.mjs` | The commits of a range with a trailer line git does not read. |
+| `messages-check.sh` | Both message scans, the one entry bin/check, bin/land and the pre-push hook call. |
 | `personal-info.mjs` | No tracked file carries a personal detail. |
 | `research-index.mjs` | `research/index.html` lists every article in `research/`, in step with its text. |
 | `review.md` | What the fourteen-day independent review checks (§D 11), point by point. |

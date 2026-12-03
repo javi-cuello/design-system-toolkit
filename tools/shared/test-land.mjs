@@ -440,6 +440,14 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const { messagesWhy } = await import('./land.mjs');
   const why = messagesWhy(tmp, '', 'HEAD');
   assert.match(why || '', /origin\/main does not resolve/, 'a land with no origin/main refuses its messages');
+  // (a trailer git does not read, glued to the body, refuses the land; set apart, it passes)
+  const g = path.join(tmp, 'glued'); fs.mkdirSync(g);
+  const gg = (...a) => execFileSync('git', ['-C', g, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' }).trim();
+  gg('init', '-q'); gg('commit', '-q', '--allow-empty', '-m', 'base'); const at = gg('rev-parse', 'HEAD');
+  gg('commit', '-q', '--allow-empty', '-m', 'glued\n\n- a change\nToolkit: tools/x.mjs');
+  assert.match(messagesWhy(g, at, 'HEAD') || '', /Toolkit: a trailer git does not read/, 'a land whose trailer git does not read is refused');
+  gg('commit', '-q', '--amend', '--allow-empty', '-m', 'set apart\n\n- a change\n\nToolkit: tools/x.mjs');
+  assert.equal(messagesWhy(g, at, 'HEAD'), null, 'the same trailer set apart passes');
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

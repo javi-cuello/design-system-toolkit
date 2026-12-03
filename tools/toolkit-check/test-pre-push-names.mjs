@@ -42,6 +42,29 @@ try {
   ok('a message naming a project in its body, written without its separator, is refused with its commit', r.status === 1 && /name a project/.test(r.stdout) && r.stdout.includes(named.slice(0, 7) + ' parity: fix'), r.stdout + r.stderr);
   r = push(clean, named);
   ok('a clean message passes', r.status === 0, r.stdout + r.stderr);
+  // the hook reads the trailers too (messages-check.sh, the one entry): a glued trailer block is refused
+  git('commit', '-q', '--allow-empty', '-m', 'glued\n\n- a change\nToolkit: tools/x.mjs');
+  const gluedPush = git('rev-parse', 'HEAD');
+  r = push(gluedPush, clean);
+  ok('the hook refuses a commit whose trailer git does not read, with its advice', r.status === 1 && r.stdout.includes(`${gluedPush.slice(0, 7)} Toolkit: a trailer git does not read`), r.stdout + r.stderr);
+  git('reset', '-q', '--hard', clean);
+  { // trailers-unread.mjs compares by key and value: the forms git reads pass, a body line starting with a key is refused
+    const tr = join(tmp, 'tr'); mkdirSync(tr);
+    const tg = (...a) => execFileSync('git', ['-C', tr, ...a], { encoding: 'utf8' }).trim();
+    tg('init', '-q'); tg('config', 'user.email', 't@example.com'); tg('config', 'user.name', 't'); tg('commit', '-q', '--allow-empty', '-m', 'base');
+    const at = tg('rev-parse', 'HEAD');
+    const scan = (range) => spawnSync(process.execPath, [join(ROOT, 'tools/toolkit-check/trailers-unread.mjs'), range], { cwd: tr, encoding: 'utf8' });
+    for (const [what, m] of [['no space after the colon', 'a\n\nbody\n\nToolkit:x'], ['a doubled space', 'b\n\nbody\n\nToolkit:  x  y'], ['a folded Co-Authored-By', 'c\n\nbody\n\nCo-Authored-By: A\n  <a@b.c>'], ['a key in lower case', 'f\n\nbody\n\ntoolkit: x']]) {
+      tg('commit', '-q', '--allow-empty', '-m', m);
+      const x = scan(`${at}..HEAD`);
+      ok(`trailers-unread: a trailer git reads with ${what} passes`, x.status === 0 && x.stdout === '', x.stdout + x.stderr);
+    }
+    tg('commit', '-q', '--allow-empty', '-m', 'd\n\na paragraph that wraps and\nReport: then goes on\n\nToolkit: none');
+    const wrapped = tg('rev-parse', '--short', 'HEAD'), x = scan(`${at}..HEAD`);
+    ok('trailers-unread: a wrapped body line starting with a key is refused, with the body line\'s advice', x.status === 0 && x.stdout.trim() === `${wrapped} Report: a body line starting with "Report:" — reword it, or move it into the trailer block`, x.stdout + x.stderr);
+    const bad = scan('nosuch..HEAD');
+    ok('trailers-unread: a range it cannot read exits 2, saying why', bad.status === 2 && /could not be listed/.test(bad.stderr), bad.stdout + bad.stderr);
+  }
   // the scan itself, as bin/check, the hook and bin/land run it: the files' own matcher
   const scanned = (...range) => spawnSync('sh', [join(ROOT, 'tools/toolkit-check/messages-named.sh'), ...range], { cwd: repo, encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects') } });
   r = scanned(`${base}..${clean}`);
@@ -112,11 +135,11 @@ try {
     r = run({ TOOLKIT_PROJECTS_ROOT: join(tmp, 'empty') });
     ok('…and a machine with no projects (CI) has nothing to read', r.status === 0, r.stdout + r.stderr);
     // bin/land reads them too, before its check and push
-    const { namedIn } = await import(join(ROOT, 'tools/shared/land.mjs'));
+    const { messagesIn } = await import(join(ROOT, 'tools/shared/land.mjs'));
     const was = process.env.TOOLKIT_PROJECTS_ROOT; process.env.TOOLKIT_PROJECTS_ROOT = join(tmp, 'projects');
-    const said = namedIn(ck, 'origin/main..HEAD'), none = namedIn(ck, 'origin/main..HEAD~1'), broken = namedIn(ck, 'nosuch..HEAD');
+    const said = messagesIn(ck, 'origin/main..HEAD'), none = messagesIn(ck, 'origin/main..HEAD~1'), broken = messagesIn(ck, 'nosuch..HEAD');
     if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was;
-    ok('bin/land (namedIn): the commit naming a project refuses the land, a clean range passes, a range it cannot read refuses', /name a project/.test(said || '') && none === null && /could not be read/.test(broken || ''), JSON.stringify([said, none, broken]));
+    ok('bin/land (messagesIn): the commit naming a project refuses the land, a clean range passes, a range it cannot read refuses', /name a project/.test(said || '') && none === null && /could not be read/.test(broken || ''), JSON.stringify([said, none, broken]));
   }
   r = push(clean, 'f'.repeat(40));
   ok('a remote commit this clone never fetched reads every commit no remote has, never none', r.status === 1 && r.stdout.includes(named.slice(0, 7) + ' parity: fix'), r.stdout + r.stderr);

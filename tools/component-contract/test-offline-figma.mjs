@@ -270,10 +270,11 @@ try {
   }
   {
     const figma = fresh(), row = figma.createFrame(); row.layoutMode = 'HORIZONTAL'; row.layoutSizingHorizontal = 'HUG'; rect(figma, row, 10, 10);
-    const col = figma.createFrame(); row.appendChild(col); col.layoutMode = 'VERTICAL'; rect(figma, col, 30, 10); const div = rect(figma, col, 50, 1); col.layoutSizingHorizontal = 'HUG'; div.layoutSizingHorizontal = 'FILL';
-    const before = [col.width, row.width]; col.layoutSizingHorizontal = 'FIXED';
+    const col = figma.createFrame(); row.appendChild(col); col.layoutMode = 'VERTICAL'; col.counterAxisAlignItems = 'CENTER'; const item = rect(figma, col, 30, 10); const div = rect(figma, col, 50, 1); col.layoutSizingHorizontal = 'HUG'; div.layoutSizingHorizontal = 'FILL';
+    const before = [col.width, row.width, item.x]; col.layoutSizingHorizontal = 'FIXED';
     ok('fill (said): FIXED over a column whose filler was drawn wider keeps the size measure gives (50 to 30)', same([before[0], col.width], [50, 30]), JSON.stringify([before, col.width]));
     ok('fill (said): …and its parent hugs that size (60 to 40)', same([before[1], row.width], [60, 40]), JSON.stringify([before, row.width]));
+    ok('fill (said): …and its flow is placed in it again (the centred item 10 to 0)', same([before[2], item.x], [10, 0]), JSON.stringify([before, item.x]));
   }
   {
     const figma = fresh(), main = figma.createComponent(); main.layoutMode = 'VERTICAL'; main.counterAxisSizingMode = 'AUTO'; rect(figma, main, 30, 10); const div = rect(figma, main, 50, 1); div.layoutSizingHorizontal = 'FILL';

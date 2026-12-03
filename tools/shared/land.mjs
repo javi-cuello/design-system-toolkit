@@ -18,7 +18,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { hold, release, lockLost } from './lock.mjs';
 import { run as check } from './check-cache.mjs';
@@ -132,15 +132,16 @@ function setGroups(main, g) { if (g.length) writeJSON(splitFile(main), g); else 
 
 /* Why a land from `base` (origin/main, '' where it does not resolve) to `checked` is refused for its messages, or null:
    with no base there is no range to read, which is a refusal, never an empty range read clean. */
-export const messagesWhy = (dir, base, checked) => (base ? namedIn(dir, `${base}..${checked}`) : 'origin/main does not resolve, so the messages this land would push cannot be read for project names: fetch it, then land again');
-/* What a range's commit messages say of the projects (tools/toolkit-check/messages-named.sh): null where they name
-   none, else why the range is refused, a scan that could not run included. */
-export function namedIn(dir, range) {
-  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'toolkit-check', 'messages-named.sh');
-  try {
-    const out = execFileSync('sh', [script, range], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-    return out ? `these commit messages name a project (reword them, then land again):\n${out.split('\n').map((l) => `  ${l}`).join('\n')}` : null;
-  } catch (e) { return `the commit messages could not be read for project names: ${String(e.stderr || e.message).trim()}`; }
+export const messagesWhy = (dir, base, checked) => (base ? messagesIn(dir, `${base}..${checked}`) : 'origin/main does not resolve, so the messages this land would push cannot be read (for project names and trailers): fetch it, then land again');
+/* What a range's commit messages say that no file check reads (tools/toolkit-check/messages-check.sh: a project
+   named, a trailer git does not read): null where nothing, else why the range is refused, a scan that could not run
+   included. */
+export function messagesIn(dir, range) {
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'toolkit-check', 'messages-check.sh');
+  const r = spawnSync('sh', [script, range], { cwd: dir, encoding: 'utf8' });
+  if (r.status === 0) return null;
+  if (r.status === 1) return `${r.stdout.trim()}\n(reword them, then land again)`;
+  return `the commit messages could not be read: ${String(r.stderr || (r.error && r.error.message) || r.status).trim()}`;
 }
 
 /* One step, under the lock: one replay, at most one check, at most one push; then the lock is let go, so a queued land

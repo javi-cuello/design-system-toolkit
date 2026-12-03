@@ -28,26 +28,21 @@ case "${1:-}" in --step|--list) INNER=$1; shift ;; *) INNER= ;; esac
 for a in "$@"; do case "$a" in --quick|--no-fix|--serial|--workers=[1-9]|--workers=[1-9][0-9]) ;; *) A_BAD=1 ;; esac; done
 # A clean tree already checked with the same options gets that run's result (tools/shared/check-cache.mjs); --no-fix
 # (the pre-push run) and TOOLKIT_CHECK_FRESH=1 always run.
-# The messages of the commits a land would push (origin/main..HEAD) name no project (messages-named.sh), read on every
-# run before the cache: a message is not in the tree a cached green is keyed by, so a trailer-only commit naming one
-# reused an older green (2026-12-03). A machine with projects and no origin/main cannot tell what a land would push:
-# said, and red. (A run inside one, the cache's own or a step's, was read by its outer run.)
+# The messages of the commits a land would push (origin/main..HEAD) name no project and hold no trailer git does not
+# read (tools/toolkit-check/messages-check.sh, the one entry bin/land and the pre-push hook call too), read on every run
+# before the cache: a message is not in the tree a cached green is keyed by, so a trailer-only commit naming one reused
+# an older green (2026-12-03). No origin/main, no range to read: said, and red. (A run inside one, the cache's own or a
+# step's, was read by its outer run.)
 if [ -z "$INNER" ] && [ -z "${TOOLKIT_LOCK_HELD:-}" ] && [ -z "${A_BAD:-}" ]; then
-  if MSG_NAMES=$(tools/toolkit-check/project-names.sh 2>&1); then
-    if [ -n "$MSG_NAMES" ]; then
-      if ! git rev-parse -q --verify origin/main >/dev/null; then
-        echo "bin/check: origin/main does not resolve, so the commit messages a land would push cannot be read for project names: fetch it (git fetch origin), then check again"; exit 1
-      fi
-      MSGS=$(tools/toolkit-check/messages-named.sh origin/main..HEAD 2>&1) || { echo "bin/check: the commit messages a land would push could not be read: $MSGS"; exit 1; }
-      [ -z "$MSGS" ] || { printf 'bin/check: these commit messages name a project (reword them before the land):\n%s\n' "$MSGS"; exit 1; }
-    fi
-  else echo "bin/check: the project names could not be read, so the commit messages were not: $MSG_NAMES"; exit 1; fi
-  # (and every trailer-looking line of theirs is one git reads: a block glued to the body is read as body, and every
-  # gate that reads trailers then reads none: trailers-unread.sh)
-  if git rev-parse -q --verify origin/main >/dev/null; then
-    UNREAD=$(tools/toolkit-check/trailers-unread.sh origin/main..HEAD 2>&1) || { echo "bin/check: the commit messages a land would push could not be read for their trailers: $UNREAD"; exit 1; }
-    [ -z "$UNREAD" ] || { printf 'bin/check: these commits hold trailer lines git does not read (one blank line before the trailer block, none inside it; reword them):\n%s\n' "$UNREAD"; exit 1; }
+  if ! git rev-parse -q --verify origin/main >/dev/null; then
+    echo "bin/check: origin/main does not resolve, so the commit messages a land would push cannot be read (for project names and trailers): fetch it (git fetch origin), then check again"; exit 1
   fi
+  MSGS=$(tools/toolkit-check/messages-check.sh origin/main..HEAD 2>&1)
+  case $? in
+    0) ;;
+    1) printf 'bin/check: the commit messages a land would push: %s\n' "$MSGS"; exit 1 ;;
+    *) echo "bin/check: the commit messages a land would push could not be read: $MSGS"; exit 1 ;;
+  esac
   exec node "$REPO/tools/shared/check-cache.mjs" "$REPO" "$@"
 fi
 FAIL=0
