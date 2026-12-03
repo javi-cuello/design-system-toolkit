@@ -117,7 +117,7 @@ const VERSION = 4;
 // A state of a version listed here is carried forward; any other is read afresh, from the
 // transcript's start, which on a long session outlasts the hook's timeout (2026-11-01 review).
 const CARRIES = [3, VERSION];
-const fresh = () => ({ version: VERSION, closedAt: '', offsets: {}, total: empty(), since: empty(), docs: [], owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewedAt: '', wrote: {}, rounds: {}, rootless: [], held: {} });
+const fresh = () => ({ version: VERSION, closedAt: '', offsets: {}, total: empty(), since: empty(), docs: [], owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewedAt: '', wrote: {}, rounds: {}, rootless: [], held: {}, pushes: {} });
 // Read afresh, the work a closed plan already ended stays ended: its edits are not counted again.
 const closedBefore = (session) => { try { const pre = path.basename(planPath(session)).replace(/\.md$/, '-'); return fs.readdirSync(stateDir()).map((f) => f.startsWith(pre) && Number(f.slice(pre.length).replace(/\.done\.md$/, ''))).filter(Boolean).reduce((a, b) => Math.max(a, b), 0); } catch { return 0; } };
 const load = (session) => {
@@ -663,13 +663,14 @@ function uncount(st, id) {
 }
 
 // a test's own lines carry no risk of their own: what they test is counted where it changed (the review is sized by
-// risk, 2026-12-03: three review rounds on one branch, each for a fix that was mostly its test)
-export const TEST_FILE = /(^|\/)(test-[^/]+|tests\/[^/]+)$/;
+// risk, 2026-12-03: three review rounds on one branch, each for a fix that was mostly its test). Only a test by its
+// name: a tests/ folder also holds scripts the checks run (standards/tests/check.sh), which are shipped code
+export const TEST_FILE = /(^|\/)(test-[^/]+|[^/]+\.(test|spec)\.[^/]+|tests\/cases\.md)$/;
 export function size(a) {
   const risky = Object.entries(a.files).filter(([f]) => !TEST_FILE.test(f));
   const files = risky.length;
   const lines = risky.reduce((n, [, x]) => n + x, 0);
-  const wide = a.wide.some((f) => (a.files[f] || 0) > WIDE_LINES);
+  const wide = a.wide.some((f) => !TEST_FILE.test(f) && (a.files[f] || 0) > WIDE_LINES);
   const why = [files > FILES && `${files} files`, lines > LINES && `${lines} lines`, wide && 'a standard or shared tool'].filter(Boolean);
   return { files, lines, full: why.length > 0, why };
 }
@@ -714,6 +715,17 @@ function record(st, line, repos, sub) {
       // a subagent's call that ended before the session's last review is that review's
       if (sh && !st.denied.includes(r.tool_use_id) && !(sub && st.reviewedAt && rec.timestamp && rec.timestamp < st.reviewedAt && !agentsDir(st, sh.dir, repos))) scriptWrites(st, { ...sh, pre: st.pre[r.tool_use_id], end: Date.parse(rec.timestamp) || Date.now() }, repos);
       if (sh) { delete st.shell[r.tool_use_id]; delete st.pre[r.tool_use_id]; }
+      // a push or land that went through shipped its repo's committed work: it leaves the review window (a failed one shipped nothing)
+      const pushed = st.pushes?.[r.tool_use_id];
+      if (pushed !== undefined) {
+        delete st.pushes[r.tool_use_id];
+        if (!r.is_error && pushed) {
+          const open = dirty(Object.keys(st.since.files).filter((f) => where(f, repos)?.repo === pushed));
+          const gone = Object.keys(st.since.files).filter((f) => where(f, repos)?.repo === pushed && !open[f]);
+          for (const f of gone) delete st.since.files[f];
+          st.since.wide = st.since.wide.filter((f) => !gone.includes(f));
+        }
+      }
       // a foreground review is done when its result comes back; a background one only says it was launched
       const out = typeof r.content === 'string' ? r.content : (r.content || []).map((x) => x.text || '').join('\n');
       // the repo's check, run and its closing line come back (a background run's comes with its notification, and so
@@ -748,6 +760,7 @@ function record(st, line, repos, sub) {
     // a subagent's run counts as the session's (a background agent that spans turns ran it), except in its own
     // worktree, whose tree is not the repo's
     if (c.name === 'Bash' && c.id && CHECK_RUN.test(bareShell(c.input?.command))) { const d = checkDir(bareShell(c.input?.command), rec.cwd || process.cwd()); const w = d && where(d, repos); if (!(sub && subagentTree(w))) st.checks[c.id] = w?.repo || ''; }
+    if (c.name === 'Bash' && c.id && isPush(c.input?.command)) (st.pushes ||= {})[c.id] = where(pushDir(c.input.command, rec.cwd || process.cwd(), repos), repos)?.repo || '';
     if (c.name === 'Bash' && c.id) st.shell[c.id] = { start: Date.parse(rec.timestamp) || Date.now(), dir: shellDir(bareShell(c.input?.command), rec.cwd || process.cwd()), sub };
     if (c.id && st.counted[c.id]) continue; // counted when the plan gate saw it pending
     // a subagent's edit the session's review already covered (one in a worktree is judged by its tree: the review may not have named it)
@@ -1007,8 +1020,10 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   if (call.name === 'Bash' && isPush(call.input?.command)) {
     // only the pushed repo's work: unreviewed work elsewhere does not hold this one back
     const repo = where(pushDir(call.input.command, cwd, repos), repos)?.repo;
-    const files = Object.fromEntries(Object.entries(st.since.files).filter(([f]) => repo && where(f, repos)?.repo === repo));
-    const s = size({ files, wide: st.since.wide.filter((f) => files[f] !== undefined) });
+    // another session's unreviewed work left uncommitted in this repo is measured with this one's, and named
+    const all = plus(st.since, st.inherited);
+    const files = Object.fromEntries(Object.entries(all.files).filter(([f]) => repo && where(f, repos)?.repo === repo));
+    const s = size({ files, wide: all.wide.filter((f) => files[f] !== undefined) });
     const why = s.full ? `${s.why.join(', ')} changed since the last independent review` : st.reviewing.length ? 'a review is still running' : '';
     if (why) {
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
@@ -1016,7 +1031,7 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
       // what the next review must cover: the edits since the last one credited (a review is credited when launched)
       const since = Object.entries(files).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${path.relative(repo, f)} (${n})`);
       const list = s.full ? ` Changed since the last review${st.reviewedAt ? ` (launched ${st.reviewedAt.slice(0, 16).replace('T', ' ')})` : ''}, lines: ${since.slice(0, 10).join(', ')}${since.length > 10 ? ` and ${since.length - 10} more` : ''}.` : '';
-      return `Not pushed: ${why}, and full-size work is reviewed once per batch, before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? `Run the checks, then fresh read-only reviewers (Explore, never a fork, "review" in the description) on the diff (${reviewDiff(repo, repos)}) and the plan at ${planPath(session)}, one area each. Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High, then push.` : 'Wait for its report, fix what is real, then push.'}${rootNote(st, repo)}${compound(call)}`;
+      return `Not pushed: ${why}, and full-size work is reviewed once per batch, before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? `Run the checks, then fresh read-only reviewers (Explore, never a fork, "review" in the description) on the diff (${reviewDiff(repo, repos)}) and the plan at ${planPath(session)}, one area each. Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High, then push. End with "Measure:" (before → after), "Toolkit:", "Open:" and "Docs:" lines.` : 'Wait for its report, fix what is real, then push.'}${rootNote(st, repo)}${theirs(st, session)}${compound(call)}`;
     }
   }
   if (planned) { save(session, st); return null; }
@@ -1057,8 +1072,9 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
 
 /* A closed piece of work: its window empties; its plan is kept for the next piece, which reviews it first, and put
    aside only once it says Status: done. */
-function close(session, st) {
-  st.since = empty(); st.total = empty(); st.docs = [];
+function close(session, st, keepSince = false) {
+  if (!keepSince) st.since = empty();
+  st.total = empty(); st.docs = [];
   st.checks = {}; st.checkedAt = {}; st.firstEdit = {}; // the next piece of work runs its own check
   st.closedAt = new Date().toISOString();
   // the plan outlives a piece of work: it is put aside only once it says its whole goal is met (Status: done), so
@@ -1121,8 +1137,9 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
     // the work is closed: the next full-size piece reviews the kept plan before it starts
     st.owed = false; close(session, st);
   }
-  // small work that is committed closes its window: a day of small fixes must not add up to a review of work already shipped
-  if (!size(st.since).full && Object.keys(st.since.files).length && !Object.keys(dirty(Object.keys(st.since.files))).length) close(session, st);
+  // small work that is committed closes its piece, so a day of small fixes never adds up to a plan; its lines stay in the
+  // review window, since committed is not shipped: they leave it on a review or a push that went through (record)
+  if (!size(st.since).full && Object.keys(st.since.files).length && !Object.keys(dirty(Object.keys(st.since.files))).length) close(session, st, true);
   // after any close, so closed work is not handed on as unreviewed
   carry(session, st);
   save(session, st);
