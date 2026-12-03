@@ -1271,6 +1271,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const turnedFill = derive(rowOf(bar('FILL/FIXED'))), turnedFixed = derive(rowOf(bar('FIXED/FILL')));
   ok('…a child turned a quarter fills along by its sizing on the parent\'s axes', turnedFill.anatomy.root.width === 60 && JSON.stringify(turnedFill.hugHeld) === '{"root.width":[{}]}'
     && turnedFixed.anatomy.root.width === 'hug' && !('hugHeld' in turnedFixed), JSON.stringify([turnedFill.anatomy.root.width, turnedFill.hugHeld, turnedFixed.anatomy.root.width, turnedFixed.hugHeld]));
+  // (a minimum or maximum bounding it there: its hug is theirs, not held; a badge 16 to 34 wide round its filling label)
+  const badge = (b) => derive({ ...rowOf({ name: 'Label', type: 'TEXT', text: '3', w: 8, h: 16, sizing: 'FILL/HUG', textAutoResize: 'HEIGHT' }), variants: [{ ...rowOf(null).variants[0], w: 16, h: 16, pad: [0, 4, 0, 4], sizing: 'HUG/HUG', ...b, children: [{ name: 'Label', type: 'TEXT', text: '3', w: 8, h: 16, sizing: 'FILL/HUG', textAutoResize: 'HEIGHT' }] }] });
+  const bounded = badge({ minWidth: 16, maxWidth: 34 }), capped = badge({ maxWidth: 34 });
+  ok('…not where a minimum or maximum bounds it on that axis', bounded.anatomy.root.width === 'hug' && !('hugHeld' in bounded) && capped.anatomy.root.width === 'hug' && !('hugHeld' in capped),
+    JSON.stringify([bounded.anatomy.root.width, bounded.hugHeld, capped.anatomy.root.width]));
   const hidden = derive(card({ ...content('FILL'), visible: false }));
   ok('…not where the filling layer is hidden', !(hidden.hugHeld || {})['root.height'], JSON.stringify(hidden.hugHeld)); }
 { // an empty auto layout that hugs keeps its last size (a dialog's empty content): that is its least; one a boolean

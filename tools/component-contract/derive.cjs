@@ -113,7 +113,10 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     else if (n.layout && kids.length) {
       const k = n.layout === 'HORIZONTAL' ? 'width' : 'height', i = k === 'width' ? 0 : 1;
       const fills = (c) => !c.absolute && c.visible !== false && String(c.sizing || '').split('/')[i] === 'FILL';
-      if (e[k] === 'hug' && typeof n[k === 'width' ? 'w' : 'h'] === 'number' && kids.some(fills)) { e[k] = b[k === 'width' ? 'w' : 'h'] ?? n[k === 'width' ? 'w' : 'h']; e.hugHeld = [k]; }
+      // (not where a minimum or maximum bounds it there, a badge 16 to 34 wide round its filling label: its hug is
+      // bounded by them, which code writes, and the probe that settled the fact held none)
+      const bounded = k === 'width' ? n.minWidth != null || n.maxWidth != null : n.minHeight != null || n.maxHeight != null;
+      if (e[k] === 'hug' && !bounded && typeof n[k === 'width' ? 'w' : 'h'] === 'number' && kids.some(fills)) { e[k] = b[k === 'width' ? 'w' : 'h'] ?? n[k === 'width' ? 'w' : 'h']; e.hugHeld = [k]; }
     }
     // a component that fills its set: the size the set gives it, a canvas fact, as `invalid` is (a row 420 wide)
     if (!parent && (w === 'FILL' || h === 'FILL')) e.canvas = { ...(w === 'FILL' ? { width: n.w } : {}), ...(h === 'FILL' ? { height: n.h } : {}) };
