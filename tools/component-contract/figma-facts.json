@@ -47,9 +47,9 @@
     {
       "id": "hug-along-fill-keeps-size",
       "fact": "An auto-layout frame that hugs along its direction while a layer in its flow fills along it keeps the size it was drawn at there; the filling layer takes what its siblings leave.",
-      "status": "believed",
-      "source": "help.figma.com 'Guide to auto layout' (360040451373), 'Use hug contents, fill container, and fixed sizing' > Hug contents, read 2026-12-03: 'If any child objects within an auto layout frame are set to Fill container, the parent frame will no longer hug contents and become Fixed for the axis.' A library's card read HUG at 402 high, its content filling it, the design's parity reading it 402 with a layer hidden; the size Figma gives a frame still reporting HUG there is not stated",
-      "settles": "through the bridge, a vertical auto layout set to hug holding a 40 px layer and one set to fill its height: hide the 40 px layer and read the frame's height and sizing mode"
+      "status": "checked",
+      "source": "help.figma.com 'Guide to auto layout' (360040451373), 'Use hug contents, fill container, and fixed sizing' > Hug contents: 'If any child objects within an auto layout frame are set to Fill container, the parent frame will no longer hug contents and become Fixed for the axis.' Probe through the plugin API on a library's card: a vertical hugging card (primaryAxisSizingMode AUTO) whose content was set to fill, resized to 500 as FIXED and set back to AUTO, stayed 500, its content 500; with its content and main filling in every variant it stayed 402 at every combination while reporting AUTO, and with both set back to hug it hugged again (190 without its preview, 430 with its extra content); no script kept",
+      "on": "2026-12-03"
     },
     {
       "id": "min-kept-when-absolute",
