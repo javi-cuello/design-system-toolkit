@@ -1,0 +1,8 @@
+{
+  "name": "figma-audit-codex",
+  "private": true,
+  "description": "OpenAI's Codex SDK, with its pinned CLI, for the audit service's Codex provider (../providers.mjs). Installed only by a person who chooses Codex: npm ci --ignore-scripts --prefix tools/figma-audit/codex",
+  "dependencies": {
+    "@openai/codex-sdk": "0.173.0"
+  }
+}

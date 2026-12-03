@@ -26,7 +26,7 @@
 // (default ~/.figma-dashboard-key; ANTHROPIC_API_KEY wins), --openai-key-file <path> (default
 // ~/.figma-dashboard-openai-key; OPENAI_API_KEY wins; read only with no Anthropic key), --ai-settings <path> and
 // --ai-key-file <path> (defaults ~/.figma-dashboard-ai.json and ~/.figma-dashboard-ai-key; read only with neither; the
-// settings file names a Chat Completions service or GitHub Copilot), and --scanner,
+// settings file names a Chat Completions service, GitHub Copilot or OpenAI Codex), and --scanner,
 // --foundations, --validator, --links, --pairing for a skill installed outside
 // this repo (README, Reference).
 //
@@ -261,7 +261,8 @@ const recordFor = (lib) => {
 const PROVIDER = pickProvider({ keyFiles: { anthropic: arg("--key-file", ""), openai: arg("--openai-key-file", ""), compatible: arg("--ai-key-file", "") },
   settingsFile: arg("--ai-settings", ""), sealed: process.env.FIGMA_AUDIT_TEST_PORT === "1",
   // a fake Copilot SDK, for the tests: honoured only under the test seam, so no environment swaps the SDK in production
-  copilotSdk: process.env.FIGMA_AUDIT_TEST_PORT === "1" && process.env.FIGMA_AUDIT_TEST_COPILOT_SDK || undefined });
+  copilotSdk: process.env.FIGMA_AUDIT_TEST_PORT === "1" && process.env.FIGMA_AUDIT_TEST_COPILOT_SDK || undefined,
+  codexSdk: process.env.FIGMA_AUDIT_TEST_PORT === "1" && process.env.FIGMA_AUDIT_TEST_CODEX_SDK || undefined });
 const AI_KEY = PROVIDER ? PROVIDER.key : "";
 // Fix this and Ask. The audit's judgement takes its model and effort from the
 // skill (scanner/judge.json), read per call so an edit there needs no restart.
@@ -1310,17 +1311,17 @@ const server = createServer(held(async (req, res) => {
       const c0 = Date.now();
       console.log(`${PROVIDER.id} → ${String(prompt || "").length} chars${use ? ` (${use})` : ""}, ${max_tokens || 2000} tokens allowed`);
       const model = (judge && judge.model) || MODEL;
-      // Copilot is no web API but its SDK's runtime, called in this process (providers.mjs, copilot): the same answer
+      // Copilot and Codex are no web API but their SDKs (providers.mjs, copilot and codex): the same answer
       // shape back, its failure said as an answer the page reads. Copilot sets its own output limit, so max_tokens is not
       // sent; its first call also starts the runtime, which the time it logs includes.
       if (PROVIDER.call) {
         let got;
         try { got = await PROVIDER.call({ model, key: AI_KEY, system, prompt }); } catch (e) {
           console.log(`${PROVIDER.id} ← failed: ${e.message}`);
-          return json(res, 200, { ok: false, error: e.code === "no_sdk" ? e.message : "GitHub Copilot did not answer (" + e.message + ")",
+          return json(res, 200, { ok: false, error: e.code === "no_sdk" ? e.message : PROVIDER.name + " did not answer (" + e.message + ")",
             ...(e.spend && { spend: spendOf(PROVIDER, e.spend) }) });
         }
-        console.log(`${PROVIDER.id} ← answered in ${Math.round((Date.now() - c0) / 1000)}s, ${got.premium} premium request(s)${got.stop ? ` (${got.stop})` : ""}`);
+        console.log(`${PROVIDER.id} ← answered in ${Math.round((Date.now() - c0) / 1000)}s${got.premium != null ? `, ${got.premium} premium request(s)` : ""}${got.stop ? ` (${got.stop})` : ""}`);
         if (got.failed) return json(res, 200, { ok: false, error: got.refused ? "refused" : "the model did not answer (" + (got.stop || "no text") + ")", spend: spendOf(PROVIDER, got) });
         return json(res, 200, { ok: true, text: got.text, truncated: got.truncated, spend: spendOf(PROVIDER, got) });
       }
@@ -1508,7 +1509,7 @@ server.listen(PORT, "127.0.0.1", () => {
   console.log("records          " + AUDIT_DIR + (LEGACY ? " (single record: audit.json)" : "/<library>.json"));
   console.log("ai               " + (PROVIDER ? PROVIDER.name + ", " + PROVIDER.model
     : process.env.FIGMA_AUDIT_TEST_PORT === "1" ? "disabled — test seam: keys are read only from --key-file, --openai-key-file, --ai-settings and --ai-key-file"
-    : "disabled — bin/set-key audit (Anthropic) or bin/set-key audit-openai (OpenAI), set ANTHROPIC_API_KEY or OPENAI_API_KEY, or name GitHub Copilot or another service in ~/.figma-dashboard-ai.json (tools/figma-audit/REFERENCE.md)"));
+    : "disabled — bin/set-key audit (Anthropic) or bin/set-key audit-openai (OpenAI), set ANTHROPIC_API_KEY or OPENAI_API_KEY, or name GitHub Copilot, Codex or another service in ~/.figma-dashboard-ai.json (tools/figma-audit/REFERENCE.md)"));
 });
 
 /*

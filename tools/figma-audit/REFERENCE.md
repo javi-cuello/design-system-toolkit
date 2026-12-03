@@ -194,6 +194,19 @@ npm ci --ignore-scripts --prefix tools/figma-audit/copilot
 
 `model` is optional (claude-sonnet-5, the judge's measured model, when left out) and `effort` too. It signs in with a token in `~/.figma-dashboard-ai-key` (`gho_`, `ghu_` or `github_pat_`; Copilot refuses a classic `ghp_`), else `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` in the service's environment, else the GitHub CLI's login (`gh auth login`, with `gh` on the service's PATH). A login to the Copilot CLI alone is not seen: the service's Copilot keeps its state apart, in `~/.figma-dashboard-copilot`. The service holds Copilot to a plain model call: the SDK's server mode, no tools, every permission request rejected, its own system prompt and custom instructions left out, each session deleted after its call. Each call spends Copilot premium requests; the dashboard shows tokens, not dollars. An Anthropic or OpenAI key, when set, still comes first.
 
+OpenAI's Codex works the same way, on a ChatGPT plan, through OpenAI's Codex SDK and the Codex CLI it brings (373 MB). Install it, sign in once into the service's own Codex home (so none of your own Codex settings, MCP servers, skills or plugins reach it), and name it in the settings file:
+
+```sh
+npm ci --ignore-scripts --prefix tools/figma-audit/codex
+CODEX_HOME=~/.figma-dashboard-codex tools/figma-audit/codex/node_modules/.bin/codex login
+```
+
+```json
+{"provider": "codex", "model": "<optional>", "effort": "<optional>"}
+```
+
+Codex has no switch for "no tools", so the service turns each tool feature off, keeps the sandbox read-only with no network, web search or AGENTS.md, and stops any turn that starts a tool anyway, refusing its answer. The page's system message goes at the head of the prompt, since Codex takes none per call. Each call counts against your ChatGPT plan's Codex limits; the dashboard shows tokens.
+
 On another system, write the key to `~/.figma-dashboard-key` (or an OpenAI one to `~/.figma-dashboard-openai-key`) yourself and `chmod 600` it. A keys.conf made before the OpenAI key existed lacks its two lines: copy them from `bin/keys.conf.example` first. A `~/.figma-dashboard-key` you wrote by hand before is left alone by set-key, which says so: move it aside and run `bin/set-key audit --again`.
 
 An Anthropic key must be scoped to a workspace (Default will do): an unscoped one is

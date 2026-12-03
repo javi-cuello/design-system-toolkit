@@ -1,11 +1,13 @@
 // The model providers the audit service can call (toolkit-standard §D 26): each says how a key is read and shaped,
 // where a call goes, what it sends and how its answer reads back. Anthropic is the default; OpenAI is used only
 // when Anthropic has no key; any other service that speaks OpenAI's Chat Completions (Gemini, OpenRouter, Groq,
-// Ollama, LM Studio) or GitHub Copilot only when neither has one, set by a settings file (compatible and copilot, below). Which one runs is decided by which key is set, never by a key's prefix, since OpenAI
+// Ollama, LM Studio), GitHub Copilot or OpenAI's Codex only when neither has one, set by a settings file (compatible,
+// copilot and codex, below). Which one runs is decided by which key is set, never by a key's prefix, since OpenAI
 // documents none. Facts from each vendor's docs, read 2026-12-02: Anthropic's Messages API; OpenAI's Responses API
 // (developers.openai.com/api/reference/resources/responses), whose pricing page gives the prices below.
 import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { execFile } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const fromFile = (f) => { try { return existsSync(f) ? readFileSync(f, "utf8").trim() : ""; } catch { return ""; } };
@@ -230,6 +232,94 @@ export function copilot(settings, { sdk = COPILOT_SDK, home = process.env.HOME |
   };
 }
 
+// OpenAI's Codex on a ChatGPT plan, through its SDK (@openai/codex-sdk, which spawns the pinned Codex CLI), named in the
+// settings file: {"provider": "codex", "model": "<optional>", "effort": "<optional>"}. The person signs in once, into the
+// service's own Codex home (REFERENCE.md), so none of their Codex config, MCP servers, skills or plugins is read. Codex,
+// unlike Copilot's SDK, has no allowlist of tools, so it is held by denial: every tool feature off by config (each
+// override checked to take, with `codex features list`, 0.173.0, 2026-12-03), web search and network off, the sandbox
+// read-only, approval never, no AGENTS.md, an empty working folder; and, failing closed, a turn that starts any tool is
+// stopped and its answer refused. The SDK is 373 MB with the CLI: npm ci --ignore-scripts --prefix tools/figma-audit/codex.
+export const CODEX_SDK = join(dirname(fileURLToPath(import.meta.url)), "codex", "node_modules", "@openai", "codex-sdk", "dist", "index.js");
+export const CODEX_TOOLS_OFF = ["shell_tool", "view_image", "apps", "plugins", "remote_plugin", "hooks", "image_generation",
+  "computer_use", "browser_use", "browser_use_external", "browser_use_full_cdp_access", "in_app_browser", "multi_agent",
+  "skill_search", "skill_mcp_dependency_install", "sleep_tool", "tool_suggest", "goals", "code_mode_host"];
+// the items a turn records when it used a tool: none may appear in an answer this service accepts
+const CODEX_TOOL_ITEMS = new Set(["command_execution", "file_change", "mcp_tool_call", "web_search"]);
+export function codex(settings, { sdk = CODEX_SDK, home = process.env.HOME || "" } = {}) {
+  const s = settings && typeof settings === "object" ? settings : {};
+  const model = typeof s.model === "string" && s.model.trim() ? s.model.trim() : undefined;
+  const effort = typeof s.effort === "string" && s.effort.trim() ? s.effort.trim() : undefined;
+  const base = join(home, ".figma-dashboard-codex");
+  const work = join(base, "work");
+  let client = null;
+  const start = (system) => client || (client = (async () => {
+    if (!existsSync(sdk)) throw Object.assign(new Error("the Codex SDK is not installed: run npm ci --ignore-scripts --prefix tools/figma-audit/codex, then restart the service"), { code: "no_sdk" });
+    const m = await import(pathToFileURL(sdk).href);
+    mkdirSync(work, { recursive: true, mode: 0o700 });
+    chmodSync(base, 0o700);
+    // signed in? Codex unsigned retries for most of a minute before it fails with no reason, so ask it first. The CLI
+    // is the SDK's own, beside it in node_modules/.bin; a stand-in SDK (the tests) has none, and is not asked.
+    const bin = join(dirname(sdk), "..", "..", "..", ".bin", "codex");
+    if (existsSync(bin)) {
+      const said = await new Promise((r) => execFile(bin, ["login", "status"], { env: { ...process.env, CODEX_HOME: base }, timeout: 20000 },
+        (e, out, err) => r(String(out || "") + String(err || ""))));
+      if (/not logged in/i.test(said)) throw Object.assign(new Error(`Codex is not signed in for this service: run CODEX_HOME=${base} ${bin} login, then try again`), { code: "no_sdk" });
+    }
+    // the CLI's environment: this process's, with CODEX_HOME moved to the service's own and no API key, so the
+    // person's ChatGPT sign-in there is what pays (an OpenAI key has its own provider)
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "CODEX_API_KEY" && k !== "OPENAI_API_KEY"));
+    return new m.Codex({
+      env: { ...env, CODEX_HOME: base },
+      config: { features: Object.fromEntries(CODEX_TOOLS_OFF.map((f) => [f, false])), project_doc_max_bytes: 0 },
+    });
+  })().catch((e) => { client = null; throw e; }));
+  return {
+    name: "OpenAI Codex",
+    file: "",
+    looksReal: () => false,
+    shape: "no key: Codex signs in with ChatGPT",
+    api: "", path: "",
+    model: model || "Codex's default",
+    price: {},
+    call: async ({ key, system, prompt, timeoutMs = 300000 }) => {
+      const c = await start();
+      const thread = c.startThread({
+        ...(model && { model }), ...(effort && { modelReasoningEffort: effort }),
+        sandboxMode: "read-only", approvalPolicy: "never", networkAccessEnabled: false, webSearchMode: "disabled",
+        workingDirectory: work, skipGitRepoCheck: true,
+      });
+      // the page's system message leads the prompt: Codex takes no system prompt per call
+      const input = system ? `${system}\n\n${prompt}` : prompt;
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(new Error(`no answer in ${Math.round(timeoutMs / 1000)} s`)), timeoutMs);
+      if (timer.unref) timer.unref();
+      let text = "", usage = null, used = "", failed = "";
+      try {
+        const { events } = await thread.runStreamed(input, { signal: stop.signal });
+        for await (const e of events) {
+          const item = e && e.item;
+          // a tool, however it got turned on: stop the turn at once, refuse its answer
+          if (item && CODEX_TOOL_ITEMS.has(item.type)) { used = item.type; stop.abort(new Error("Codex started a tool (" + item.type + ")")); break; }
+          if (e.type === "item.completed" && item && item.type === "agent_message") text = item.text || "";
+          if (e.type === "turn.completed") usage = e.usage || null;
+          if (e.type === "turn.failed") failed = (e.error && e.error.message) || "the turn failed";
+          if (e.type === "error") failed = e.message || "the stream failed";
+        }
+      } catch (e) {
+        if (!used) throw Object.assign(asError(stop.signal.aborted ? stop.signal.reason : e), { spend: { model: model || "", input: 0, output: 0 } });
+      } finally { clearTimeout(timer); }
+      const u = usage || {};
+      return {
+        text: used ? "" : text, refused: !!used, truncated: false,
+        stop: used ? "a tool was started (" + used + "), so the answer is refused" : failed || (text ? "" : "no answer"),
+        failed: !!used || !!failed || !text,
+        model: model || "",
+        input: (u.input_tokens || 0) + (u.cached_input_tokens || 0), output: u.output_tokens || 0,
+      };
+    },
+  };
+}
+
 // The provider the service runs with, and its key: Anthropic's when set, else OpenAI's, else the one its settings file
 // names (Copilot, or a compatible service), else none. The first key
 // found decides: one that does not look like one is said on stderr and leaves the AI off, never falls through to
@@ -237,7 +327,7 @@ export function copilot(settings, { sdk = COPILOT_SDK, home = process.env.HOME |
 // a provider's file (the service's --key-file, --openai-key-file and --ai-key-file), settingsFile the compatible
 // service's (--ai-settings). sealed (the service's test seam) reads only
 // the files named, never the environment or the home folder, so no test reaches a real key it did not mean to.
-export function pickProvider({ env = process.env, home = env.HOME || "", keyFiles = {}, settingsFile, sealed = false, copilotSdk, say = console.error } = {}) {
+export function pickProvider({ env = process.env, home = env.HOME || "", keyFiles = {}, settingsFile, sealed = false, copilotSdk, codexSdk, say = console.error } = {}) {
   for (const id of ["anthropic", "openai"]) {
     const p = PROVIDERS[id];
     const key = sealed ? fromFile(keyFiles[id] || "") : (env[p.env] || "").trim() || fromFile(keyFiles[id] || join(home, p.file));
@@ -251,9 +341,11 @@ export function pickProvider({ env = process.env, home = env.HOME || "", keyFile
   if (!raw) return null;
   let settings;
   try { settings = JSON.parse(raw); } catch { say("ignoring the AI settings file: it is not JSON; the AI is off."); return null; }
-  const id = settings && settings.provider === "copilot" ? "copilot" : "compatible";
-  const p = id === "copilot" ? copilot(settings, { sdk: copilotSdk, home }) : compatible(settings);
+  const id = settings && (settings.provider === "copilot" || settings.provider === "codex") ? settings.provider : "compatible";
+  const p = id === "copilot" ? copilot(settings, { sdk: copilotSdk, home }) : id === "codex" ? codex(settings, { sdk: codexSdk, home }) : compatible(settings);
   if (p.error) { say(`ignoring the AI settings file: ${p.error}; the AI is off.`); return null; }
+  // Codex takes no key here: it signs in with ChatGPT, in its own home
+  if (id === "codex") return { id, ...p, key: "" };
   const key = sealed ? fromFile(keyFiles.compatible || "") : fromFile(keyFiles.compatible || join(home, p.file));
   if (key && !p.looksReal(key)) { say(`ignoring the AI key for ${p.name}: it does not look like one (expected ${p.shape}); the AI is off.`); return null; }
   return { id, ...p, key };
