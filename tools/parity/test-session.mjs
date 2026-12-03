@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { inputsHash, scratch, lockfiles, measuredOf, session } from './session.mjs';
+import { inputsHash, scratch, lockfiles, measuredOf, session, servedFrom, foreignApp } from './session.mjs';
+import { spawn } from 'node:child_process';
 
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-inputs-'));
 fs.mkdirSync(path.join(repo, 'src/a'), { recursive: true });
@@ -70,4 +71,27 @@ assert.equal(scratch('site', '/a/site', 'build'), scratch('site', '/a/site', 'bu
     assert.ok(!fs.existsSync(path.join(dir, '.parity-hash')), 'and never built: no build stamp written');
   } finally { S.close(); fs.rmSync(dir, { recursive: true, force: true }); } }
 
-console.log('test-session: 22 assertions passed');
+
+// a running app is reused only when this checkout serves it: another checkout's app on the same port is refused
+{
+  const here = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'parity-own-')));
+  const elsewhere = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'parity-other-')));
+  fs.mkdirSync(path.join(here, 'web'));
+  assert.equal(foreignApp(null, here), null, 'a folder not known is not a refusal');
+  assert.equal(foreignApp(here, here), null, 'this checkout\'s own app is reused');
+  assert.equal(foreignApp(path.join(here, 'web'), here), null, 'an app run from a folder inside the checkout is its own');
+  assert.equal(foreignApp(elsewhere, here), elsewhere, 'another checkout\'s app is named');
+  assert.equal(foreignApp(here + '-founders', here), here + '-founders', 'a sibling whose name starts with this one\'s is another checkout');
+  const child = spawn(process.execPath, ['-e', "require('http').createServer((q,r)=>r.end('ok')).listen(0,'127.0.0.1',function(){console.log(this.address().port)})"], { cwd: elsewhere, stdio: ['ignore', 'pipe', 'ignore'] });
+  const port = await new Promise((res) => child.stdout.once('data', (d) => res(String(d).trim())));
+  const read = servedFrom(port);
+  if (read === null) console.log('servedFrom: lsof gave nothing here, did not run');
+  else {
+    assert.equal(read, elsewhere, 'the listening server\'s folder is read from the port');
+    assert.equal(foreignApp(read, here), elsewhere, 'so an app another folder serves is refused, as it was where a check measured a sibling checkout\'s app');
+  }
+  child.kill();
+  await new Promise((res) => child.once('exit', res));
+  assert.equal(servedFrom(port), null, 'nothing listening reads as not known');
+}
+console.log('test-session: 30 assertions passed');

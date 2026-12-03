@@ -71,7 +71,7 @@ read nothing in a project). `../shared/test-cdp.mjs`, `test-probe.mjs` and
 The environment: `CHROME` is the browser (default the macOS install path);
 `PARITY_WORKERS` the windows measured at once (over `parity.workers`, default
 8); `PARITY_APP_PORT` moves the running product to another port, for a second
-checkout beside the first; `PARITY_ROWS=<file>` appends every judged row, per
+checkout beside the first (an app already answering on a local port is reused only when this checkout serves it: one served from another folder is refused, named, since its pages are another branch's); `PARITY_ROWS=<file>` appends every judged row, per
 render, as JSON lines — what a reconciliation between two runs joins on. `PARITY_HOST_BASE` points a host that serves the components (fragments) at a second checkout's server, as `PARITY_APP_PORT` moves the app, so an eval's copy is measured and not the first checkout.
 
 ## Fast by default

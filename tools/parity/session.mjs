@@ -162,6 +162,27 @@ export async function drivePage(tab, t, { pseudo, on, live = false, docs = null 
 /* A temp folder of the run's own, keyed by the repo's path as well as its
    label: an eval copy carries its original's label, and shared one build
    folder with it, so each overwrote the other's cached build (2026-10-03). */
+/* Which folder the server listening on a local port runs from, or null where
+   that cannot be read (no lsof, another machine, nothing listening): a running
+   app is reused only when it is this checkout's, since a second checkout's app
+   answers on the same port with its own branch's pages. */
+export function servedFrom(port) {
+  try {
+    const pid = execSync(`lsof -nP -ti tcp:${Number(port)} -sTCP:LISTEN`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n')[0];
+    if (!pid) return null;
+    const cwd = execSync(`lsof -a -p ${Number(pid)} -d cwd -Fn`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').find((l) => l.startsWith('n'));
+    return cwd ? fs.realpathSync(cwd.slice(1)) : null;
+  } catch { return null; }
+}
+
+/* The refusal when the app on the port is another folder's: null when it is this
+   checkout's (or inside it) or its folder is not known. */
+export function foreignApp(from, repo) {
+  if (!from) return null;
+  const own = fs.realpathSync(repo);
+  return from === own || from.startsWith(own + path.sep) ? null : from;
+}
+
 export function scratch(label, repo, what) {
   return path.join(os.tmpdir(), `parity-${label}-${crypto.createHash('sha1').update(repo).digest('hex').slice(0, 8)}-${what}`);
 }
@@ -222,6 +243,9 @@ export async function session(project, { page = true, app = true, browser = true
     if (!base) throw new Error('parity: a route needs `parity.app.base`');
     const ready = `${base}${A.ready || A.login || '/'}`;
     const answers = () => fetch(ready, { redirect: 'manual', signal: AbortSignal.timeout(2000) }).then((r) => r.status < 500, () => false);
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(base).hostname);
+    const other = local && await answers() ? foreignApp(servedFrom(new URL(base).port || port), REPO) : null;
+    if (other) throw new Error(`the app answering at ${base} is served from ${other}, not this checkout (${REPO}): its pages are another branch's. Stop it, or set PARITY_APP_PORT to a free port`);
     if (!await answers()) {
       if (!A.start) throw new Error(`parity: nothing answers at ${ready}, and the project says no way to start it (parity.app.start)`);
       say(`starting the app on ${base}…`);
