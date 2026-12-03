@@ -321,12 +321,12 @@ test('review gate: full-size edits are reviewed once per batch, at the push, nev
   assert.equal(stopGate(fixed.id, fixed.file, REPOS, DONE + '\nDocs: README.md still right.'), null);
   fixed.clean();
   // a test's own lines carry no risk of their own: a change made only of tests is not full-size
-  const tests = session([user('pin it'), edit('tools/claude-hooks/test-gates.mjs', 300), edit('skills/x/tests/cases.md', 300), edit('tools/test-a.mjs', 300), edit('tools/b/test-c.mjs', 300), edit('tools/b/test-d.mjs', 300)]);
+  const tests = session([user('pin it'), edit('tools/claude-hooks/test-mixed.mjs', 300), edit('skills/x/tests/cases.md', 300), edit('tools/test-a.mjs', 300), edit('tools/b/test-c.mjs', 300), edit('tools/b/test-d.mjs', 300)]);
   assert.equal(size(advance(tests.id, tests.file, REPOS).since).full, false, 'five test files, 1500 lines: small');
   assert.equal(push(tests, 'v5'), null, 'and pushed without a review');
   tests.clean();
-  const mixed = session([user('fix it'), edit('tools/claude-hooks/test-gates.mjs', 300), edit('a.mjs', 101)]);
-  assert.match(push(mixed, 'v6'), /^Not pushed: 101 lines[\s\S]*lines: tools\/claude-hooks\/test-gates\.mjs \(300\), a\.mjs \(101\)/, 'the code beside them is counted alone, and the review still covers the tests');
+  const mixed = session([user('fix it'), edit('tools/claude-hooks/test-mixed.mjs', 300), edit('a.mjs', 101)]);
+  assert.match(push(mixed, 'v6'), /^Not pushed: 101 lines[\s\S]*lines: tools\/claude-hooks\/test-mixed\.mjs \(300\), a\.mjs \(101\)/, 'the code beside them is counted alone, and the review still covers the tests');
   mixed.clean();
 });
 
@@ -1176,6 +1176,7 @@ test('a batch of small committed turns is reviewed once before it leaves; a push
     turn(4); pushed('bp3', false); turn(5);
     assert.equal(push('bp4'), null, 'after a push that went through, one small turn is small');
     // a push that failed shipped nothing: its window stays open
+    pushed('bp4b', false);
     turn(6); pushed('bp5', true); turn(7);
     assert.match(String(push('bp6')), /^Not pushed: 4 files, 160 lines/, 'a failed push closes nothing');
   } finally { s.clean(); fs.rmSync(dir, { recursive: true, force: true }); }

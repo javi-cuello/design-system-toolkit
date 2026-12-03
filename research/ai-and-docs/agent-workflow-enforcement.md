@@ -213,8 +213,7 @@ The rule now reads, in toolkit-standard §D 13: "The loop runs for every piece o
 | When | Gate | What clears it |
 |---|---|---|
 | The edit that makes the work full-size | Refused (PreToolUse) | A plan file with Before (the closing line of a check run the transcript shows came back), Goal, Impact (the output of `impact.mjs`, every reader of the touched files across the toolkit and its projects), Claims (what the result rests on, checked or only believed), Beyond scope, Budget and Review |
-| The end of a turn that did full-size work | Blocked (Stop) | A review by fresh read-only agents (never a fork, never the implementer), after the checks, repeated until a round finds no new High; a small fix afterwards needs no second review |
-| A push of a repository with unreviewed full-size work, or while a review runs | Refused (PreToolUse) | The review, reported |
+| A push or land of a repository with unreviewed full-size work, or while a review runs | Refused (PreToolUse) | One review of the batch by fresh read-only agents (never a fork, never the implementer), after the checks, repeated until a round finds no new High; a small fix afterwards needs no second review. |
 | The end of reviewed work | Blocked (Stop) | A `Toolkit:` line (what goes back to the toolkit), an `Open:` line (what stays unfinished and why), and a `Docs:` line when a README describing the changed files was left alone |
 
 Full-size is measured, never asked: more than three files or 100 lines written since the work began, or more than ten lines in a standard or shared tool (`FILES = 3`, `LINES = 100`, `WIDE_LINES = 10` in `gates.mjs`). The count includes what subagents write and what a script's own code writes (found on disk, beyond what the file held before).
