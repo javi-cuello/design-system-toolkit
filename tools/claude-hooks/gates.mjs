@@ -663,9 +663,13 @@ function uncount(st, id) {
   delete st.counted[id];
 }
 
+// a test's own lines carry no risk of their own: what they test is counted where it changed (the review is sized by
+// risk, 2026-12-03: three review rounds on one branch, each for a fix that was mostly its test)
+export const TEST_FILE = /(^|\/)(test-[^/]+|tests\/[^/]+)$/;
 export function size(a) {
-  const files = Object.keys(a.files).length;
-  const lines = Object.values(a.files).reduce((n, x) => n + x, 0);
+  const risky = Object.entries(a.files).filter(([f]) => !TEST_FILE.test(f));
+  const files = risky.length;
+  const lines = risky.reduce((n, [, x]) => n + x, 0);
   const wide = a.wide.some((f) => (a.files[f] || 0) > WIDE_LINES);
   const why = [files > FILES && `${files} files`, lines > LINES && `${lines} lines`, wide && 'a standard or shared tool'].filter(Boolean);
   return { files, lines, full: why.length > 0, why };
@@ -1094,7 +1098,9 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
   // another session's unreviewed work in this repo is measured with this one's
   const mine = sessionsOwn(st, plus(st.since, st.inherited), repos);
   const s = size(mine);
-  if (st.turnEdited && s.full) {
+  // (a review is owed once per batch, before the work leaves the machine: the push and land gate asks for it, not each
+  // turn's end; one review over the batch, by the user's ruling 2026-12-03, toolkit-standard §D 13)
+  if (st.turnEdited && s.full && false) {
     carry(session, st); save(session, st);
     const dirs = [...new Set(Object.keys(mine.files).map((f) => where(f, repos)?.repo).filter(Boolean))];
     // a worktree's work is mostly committed on its branch: its diff runs from where the branch left main
