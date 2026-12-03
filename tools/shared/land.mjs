@@ -140,10 +140,13 @@ const DEP = /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml)$|^\.github
 const SKILLS = /^(bin\/|skills\/|install\.sh$)/;
 const CHECK_ITSELF = ['bin/check', 'bin/check-lib.sh', 'tools/toolkit-check/check-parallel.mjs', 'tools/shared/check-cache.mjs'];
 /* Every other step covers the folders its own function in bin/check runs from (`tools/docs-site/` for s_structure),
-   read from the check being run, so a step added later is mapped with no list to keep. */
+   read from the check being run, so a step added later is mapped with no list to keep. Not the toolkit's own
+   machinery (toolkit-check's scanners, shared's helpers): a step run from there reads the whole repo (every README,
+   every skill), so where its code lives says nothing of what it read; it covers no folder, and a red one halves. */
+const MACHINERY = ['tools/toolkit-check/', 'tools/shared/'];
 export function stepHomes(src) {
   const homes = {};
-  for (const m of src.matchAll(/^(s_[a-z_]+)\(\) \{\n([\s\S]*?)^\}/gm)) homes[m[1]] = [...new Set(m[2].match(/\b(?:tools|skills|plugins)\/[a-z0-9-]+\//g) || [])];
+  for (const m of src.matchAll(/^(s_[a-z_]+)\(\) \{\n([\s\S]*?)^\}/gm)) homes[m[1]] = [...new Set(m[2].match(/\b(?:tools|skills|plugins)\/[a-z0-9-]+\//g) || [])].filter((h) => !MACHINERY.includes(h));
   return homes;
 }
 export function covers(stepLine, file, { itself = true, homes = {} } = {}) {
@@ -244,13 +247,15 @@ async function step(main, me, state) {
   // stays red and goes to blame, however it runs alone
   let homes = {}; try { homes = stepHomes(fs.readFileSync(path.join(dir, 'bin', 'check'), 'utf8')); } catch { /* none: suites and the named steps only */ }
   const reach = (l) => blame([l], applied, homes) !== null;
-  if (code !== 0 && failed.length && failed.length === count && !failed.some(reach)) {
+  const recorded = failed.length === count;
+  if (code !== 0 && failed.length && recorded && !failed.some(reach)) {
     const still = failed.filter((l) => !stepAgain(dir, l).ok);
     if (!still.length) { say(`${applied.map((a) => a.branch).join(', ')}: ${failed.map(stepName).join(', ')} failed, then passed run again alone, and no branch here touches ${failed.length === 1 ? 'it' : 'them'}: a flake, landed past it`); code = 0; }
     else failed = still;
   }
   // a summary counting failures not recorded (a scheduler that died, a step said twice): no partial blame, halves
-  if (failed.length !== count) failed = [];
+  const shown = failed;
+  if (!recorded) failed = [];
   if (code !== 0) {
     if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); unqueue(main, applied[0], 'red'); setGroups(main, rest); return null; }
     const sus = blame(failed, applied, homes);
@@ -261,7 +266,7 @@ async function step(main, me, state) {
       return null;
     }
     const h = Math.ceil(applied.length / 2);
-    say(`the batch of ${applied.length} is red${failed.length ? ` on ${failed.map(stepName).join(', ')}, which no one branch accounts for` : ''}: trying it in halves of ${h} and ${applied.length - h}`);
+    say(`the batch of ${applied.length} is red${shown.length ? ` on ${shown.map(stepName).join(', ')}, which no one branch accounts for` : ''}: trying it in halves of ${h} and ${applied.length - h}`);
     setGroups(main, [group(applied.slice(0, h), null, true), group(applied.slice(h), tree), ...rest]);
     return null;
   }

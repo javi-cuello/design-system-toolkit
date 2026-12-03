@@ -567,6 +567,12 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const { stepHomes } = await import('./land.mjs');
   const homes = stepHomes(fs.readFileSync(path.join(HERE, '..', '..', 'bin', 'check'), 'utf8'));
   assert.ok(homes.s_structure?.includes('tools/docs-site/'), JSON.stringify(homes.s_structure));
+  // a scanner that reads the whole repo covers no folder: a skill's edit beside a scanner's never blames the scanner's
+  assert.deepEqual(homes.s_readability, []);
+  assert.equal(blame(['s_readability'], [{ branch: 's', files: ['skills/x/SKILL.md'] }, { branch: 'k', files: ['tools/toolkit-check/x.mjs'] }], homes), null);
+  // every step function is read, none swallowing the next
+  const src = fs.readFileSync(path.join(HERE, '..', '..', 'bin', 'check'), 'utf8');
+  assert.equal(Object.keys(homes).length, (src.match(/^s_[a-z_]+\(\) \{$/gm) || []).length);
   assert.ok(covers('s_structure\tlabel\thome', 'tools/docs-site/check-structure.mjs', { homes }));
   assert.ok(!covers('s_structure\tlabel\thome', 'tools/snapshot/x.cjs', { homes }));
   assert.deepEqual(blame(['s_structure\tp\th'], [a, { branch: 'c', files: ['tools/docs-site/x.mjs'] }], homes).map((x) => x.branch), ['c']); }
