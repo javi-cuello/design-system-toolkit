@@ -187,6 +187,25 @@ try {
     JSON.stringify([padded, aligned, grown, kept]) === '[[10,35],[55,80,10],[155,180,20],[180,20]]', JSON.stringify([padded, aligned, grown, kept]));
 }
 
+// …and a layer that fills sized by its parent on that axis (figma-fact:size-binding-inert-under-fill): along, the room its
+// siblings and gaps leave, shared among those that fill; across, the whole room inside its padding; set before or after
+// the parent's size, and a parent hugging on an axis leaves it as it is there
+{
+  const { figma } = fakeFigma();
+  const box = figma.createFrame(); box.layoutMode = 'HORIZONTAL'; box.counterAxisAlignItems = 'CENTER'; box.resize(72, 72);
+  const g = figma.createFrame(); g.name = 'Graphic'; box.appendChild(g); g.resize(100, 100);
+  g.layoutSizingHorizontal = 'FILL'; g.layoutSizingVertical = 'FILL';
+  const graphic = [g.width, g.height, g.x, g.y];
+  const row = figma.createFrame(); row.layoutMode = 'HORIZONTAL'; row.paddingLeft = 4; row.paddingRight = 4; row.paddingTop = 2; row.itemSpacing = 6;
+  const a = figma.createRectangle(), b = figma.createRectangle(), c = figma.createRectangle(); for (const x of [a, b, c]) { row.appendChild(x); x.resize(10, 10); }
+  b.layoutSizingHorizontal = 'FILL'; c.layoutSizingHorizontal = 'FILL'; c.layoutSizingVertical = 'FILL';
+  row.resize(100, 30);
+  const shared = [b.width, c.width, c.height, a.x, b.x, c.x, c.y];
+  const hug = figma.createFrame(); hug.layoutMode = 'VERTICAL'; hug.layoutSizingHorizontal = 'HUG'; const d = figma.createRectangle(); hug.appendChild(d); d.resize(30, 10); d.layoutSizingHorizontal = 'FILL';
+  ok('the stand-in sizes a layer that fills by its parent: a 100 px graphic filling a 72 px frame draws 72 x 72 at 0,0; two filling a row share what is left; a hugging parent leaves it',
+    JSON.stringify([graphic, shared, d.width]) === '[[72,72,0,0],[35,35,28,4,20,61,2],30]', JSON.stringify([graphic, shared, d.width]));
+}
+
 // a radius the drawing asks for before it writes reaches the shape; each child's place among its siblings is kept
 {
   const draw = (order) => runOffline(`const c = figma.createComponent(); c.name = 'C'; const r = figma.createRectangle(); r.name = 'R'; const t = figma.createText(); t.name = 'T';

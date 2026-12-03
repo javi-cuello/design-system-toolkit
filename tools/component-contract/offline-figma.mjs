@@ -165,6 +165,17 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     if (!kids.length) return;
     const row = p.layoutMode === 'HORIZONTAL', along = (c) => (row ? c.width : c.height), across = (c) => (row ? c.height : c.width);
     const [st, sr, sb, sl] = roomOf(p), [pt, pr, pb, pl] = [p.paddingTop + st, p.paddingRight + sr, p.paddingBottom + sb, p.paddingLeft + sl];
+    // (a layer that fills is sized by its parent on that axis, figma-fact:size-binding-inert-under-fill: along, the room
+    // its siblings and gaps leave, shared evenly among those that fill; across, the whole room inside. Not where the
+    // parent hugs on that axis, nor a minimum or maximum: neither is acted out; nor is a bound number's value, so a bound
+    // padding takes no room here)
+    const alongSide = row ? 'layoutSizingHorizontal' : 'layoutSizingVertical', acrossSide = row ? 'layoutSizingVertical' : 'layoutSizingHorizontal';
+    const fills = kids.filter((c) => c[alongSide] === 'FILL'), inner = (row ? p.width - pl - pr : p.height - pt - pb), innerAcross = row ? p.height - pt - pb : p.width - pl - pr;
+    if (fills.length && p[alongSide] !== 'HUG') {
+      const share = Math.max(0, (inner - kids.filter((c) => !fills.includes(c)).reduce((x, c) => x + along(c), 0) - (p.itemSpacing || 0) * (kids.length - 1)) / fills.length);
+      for (const c of fills) if (Math.abs(along(c) - share) > 0.001) { c.__set(row ? 'width' : 'height', share); rehug(c); }
+    }
+    if (p[acrossSide] !== 'HUG') for (const c of kids) if (c[acrossSide] === 'FILL' && Math.abs(across(c) - Math.max(0, innerAcross)) > 0.001) { c.__set(row ? 'height' : 'width', Math.max(0, innerAcross)); rehug(c); }
     const content = kids.reduce((x, c) => x + along(c), 0) + (p.itemSpacing || 0) * (kids.length - 1);
     const main = content + (row ? pl + pr : pt + pb);
     const cross = Math.max(...kids.map(across)) + (row ? pt + pb : pl + pr);
@@ -272,6 +283,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       // (set to hug, it takes what its flow holds; a layer back in its parent's flow, its parent does)
       if (flows() && (v === 'HUG' || v === 'AUTO') && /^(layoutSizing(Horizontal|Vertical)|(primary|counter)AxisSizingMode)$/.test(k)) rehug(proxy);
       if (k === 'layoutPositioning' && v === 'AUTO') rehug(vals.parent);
+      // (set to fill, it takes its parent's room there)
+      if (v === 'FILL' && /^layoutSizing(Horizontal|Vertical)$/.test(k)) rehug(vals.parent);
       // (its stroke, padding, spacing or alignment changed: its size where it hugs, and its flow's places)
       if (flows() && RELAYS.has(k)) rehug(proxy);
     };
