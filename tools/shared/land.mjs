@@ -254,7 +254,7 @@ async function step(main, me, state) {
     else failed = still;
   }
   // a summary counting failures not recorded (a scheduler that died, a step said twice): no partial blame, halves
-  const shown = failed;
+  const shown = [...new Set(failed)];
   if (!recorded) failed = [];
   if (code !== 0) {
     if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); unqueue(main, applied[0], 'red'); setGroups(main, rest); return null; }
@@ -266,7 +266,7 @@ async function step(main, me, state) {
       return null;
     }
     const h = Math.ceil(applied.length / 2);
-    say(`the batch of ${applied.length} is red${shown.length ? ` on ${shown.map(stepName).join(', ')}, which no one branch accounts for` : ''}: trying it in halves of ${h} and ${applied.length - h}`);
+    say(`the batch of ${applied.length} is red${shown.length ? ` on ${shown.map(stepName).join(', ')}, ${recorded ? 'which no one branch accounts for' : 'not every failure recorded'}` : ''}: trying it in halves of ${h} and ${applied.length - h}`);
     setGroups(main, [group(applied.slice(0, h), null, true), group(applied.slice(h), tree), ...rest]);
     return null;
   }
