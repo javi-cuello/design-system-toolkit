@@ -625,6 +625,13 @@ const cornered = (root, painted = false) => { const r = JSON.parse(JSON.stringif
 // a painted one keeps its own, and the ring is a box of its own over it (::after) with the ring's corners; one that
 // clips, with the ring outside it, would cut that box off: it keeps the outline and says so
 const painted = cornered({ background: 'C/x' }), clipped = cornered({ overflow: 'hidden' });
+{
+  // ringed by a box of its own while focused: a box whose stroke is a shadow ring keeps that ring's transparent outline
+  // (forced colours still draw its stroke at focus); a box with no outline of its own turns the browser's off with 0
+  const stroked = cornered({ background: 'C/x', border: { color: 'C/line', width: 1, align: 'inside' } });
+  const focused = (css) => (css.match(/:focus-visible[^{]*\{[^}]*position: relative;[^}]*\}/) || [''])[0];
+  ok('a painted box ringed by a box of its own keeps its stroke\'s transparent outline at focus; one with none says outline: 0', !/outline/.test(focused(stroked)) && /outline: 1px solid transparent/.test(stroked) && /outline: 0;/.test(focused(painted)) && !/outline: none/.test(painted));
+}
 ok('a bare box takes the ring\'s corners less its clearance while focused; a painted one keeps its own, ringed by a box of its own; a clipping one, the ring outside, says so', /outline-offset: 2px;[^}]*border-radius: calc\(var\(--corner-16\) - 4px\)/.test(cornered({})) && /\)\)\) \{\s*position: relative;/.test(painted) && /::after \{\s*content: "";\s*position: absolute;\s*inset: 0;\s*border-radius: calc\(var\(--corner-16\) - 4px\);\s*pointer-events: none;\s*outline: var\(--ds-ring/.test(painted) && !/focus ring's corners/.test(painted) && /focus ring's corners/.test(clipped) && !/::after \{[^}]*outline/.test(clipped) && /::after \{\s*content: none;/.test(clipped));
 // a box with a border in the layout: its own box covers the border box, out past the border
 const bordered = cornered({ border: { color: 'C/x', width: [1, 1, 2, 1], inLayout: true } });

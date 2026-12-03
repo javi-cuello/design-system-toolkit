@@ -890,6 +890,16 @@ function strokeOutline(P) {
   if (align === 'center' && fractional(W[0])) return false;
   return !(align === 'outside' && ((typeof P.shadow === 'string' && P.shadow !== 'literal') || (P.shadow && Array.isArray(P.shadow.layers))));
 }
+// whether css.mjs gives a box an outline of its own: its stroke drawn as one, or a ring drawn as a box-shadow with its
+// transparent outline beside it (all round, one width, not a border); either stands in the browser's focus outline
+function ownOutline(P) {
+  const b = P.border;
+  if (!b || b.color === undefined) return false;
+  if (strokeOutline(P)) return true;
+  const W = Array.isArray(b.width) ? b.width : OVER.map(() => b.width ?? 1);
+  const on = W.map((x, i) => (b.sides ? !!b.sides[OVER[i]] : x !== 0) && x !== 0);
+  return on.every(Boolean) && W.every((x) => x === W[0]) && !((b.align || 'inside') === 'inside' && b.inLayout);
+}
 function overBorder(P) {
   const b = P.border;
   // (css.mjs's own reading: no paint draws nothing, an unsaid width is 1, a side its weight where no width says it)
@@ -1369,9 +1379,10 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // there too, its corners the box's own where no others are said)
       const box = own || (strokeOutline(P) ? corners || 'inherit' : null);
       if (box) {
-        // (the box's own outline off, or the browser's focus outline would show beside the ring; unless its own stroke
-        // is drawn as its outline, which stays and stands in the browser's stead)
-        extra.push([ring.parent, [...(P.position !== 'absolute' && !P.absolute ? [['position', 'relative']] : []), ...(strokeOutline(P) ? [] : [['outline', 'none']])]]);
+        // (the box's own outline off, `outline: 0` (code-standard rule 40), or the browser's focus outline would show beside
+        // the ring; unless the box has an outline of its own, its stroke or a shadow ring's transparent one, which stays
+        // and stands in the browser's stead, so forced colours still draw the stroke at focus)
+        extra.push([ring.parent, [...(P.position !== 'absolute' && !P.absolute ? [['position', 'relative']] : []), ...(ownOutline(P) ? [] : [['outline', '0']])]]);
         out[`${ring.parent}::after`] = { decls: new Map([['content', { v: '""' }], ['position', { v: 'absolute' }], ['inset', { v: overBorder(P) }], ['border-radius', { v: box }], ['pointer-events', { v: 'none' }], ...ring.decls.map(([p, v, note, knob]) => [p, { v, note, knob }])]), unread: [] };
         continue;
       }

@@ -1,6 +1,6 @@
 # Code standard — front-end defaults for any project that ships HTML, CSS and JavaScript
 
-**Version 1.39.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
+**Version 1.40.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
 
 **Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction — it names no framework, no CMS, no file layout. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
 
@@ -293,6 +293,8 @@
     | Center | a ring straddling the edge: `outline` offset by minus half its width |
 
     A line (a vector with no extent on one axis) has no inside: a border on its leading edge.
+
+    A ring drawn as a `box-shadow` all round carries a transparent `outline` of the same width beside it, offset to where the shadow lands (inset: minus the width; centre: minus half; outside: 0): forced-colours mode drops every shadow and paints outlines in the system colour, so without it the stroke is gone there (MDN, `forced-colors`).
 
     *Why:* only the first row takes layout room in Figma, so a `border` anywhere else moves every box after it by the stroke's width, and the build is a pixel off where the design is exact. Written once because each project rewrote it: the single-edge outer shadow ("hairline") was written in both projects within seconds of each other.
 
