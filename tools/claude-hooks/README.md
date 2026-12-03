@@ -21,7 +21,7 @@ They act only inside the toolkit or a project repo. See [Where they act](REFEREN
 
 ## The gates, for full-size work
 
-Small work that is committed as it goes never meets a gate. Full-size work is measured by the files and lines written since the work began whose change is still open: not yet landed or pushed to the repo's upstream. The limits are `FILES`, `LINES`, `WIDE` and `WIDE_LINES` in [`gates.mjs`](gates.mjs).
+Small work that is committed as it goes never meets a gate. Full-size work is measured by the files and lines written since the work began whose change is still open: planned or reviewed work that landed or was pushed leaves the count. The limits are `FILES`, `LINES`, `WIDE` and `WIDE_LINES` in [`gates.mjs`](gates.mjs).
 
 | When | What clears it |
 |---|---|

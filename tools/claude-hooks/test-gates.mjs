@@ -1206,40 +1206,123 @@ test("the push gate counts another session's unreviewed work in the repo, and na
   } finally { for (const x of [a, b]) x.clean(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('plan gate: it sizes the open work only; what landed or was pushed drops out, what is committed but not pushed still counts', () => {
+/* Two repos cloned from their origins, for the open-work tests: R lands through worktrees, P is a main checkout. */
+function landing() {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'landed-')));
   const git = (dir, ...a) => { const r = spawnSync('git', ['-C', dir, '-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, `git ${a.join(' ')}: ${r.stderr}`); return r.stdout; };
-  // a repo cloned from its origin, main pushed: the main checkout's upstream is origin/main
   const clone = (name) => {
     const bare = path.join(tmp, `${name}.git`), dir = path.join(tmp, name);
     git(tmp, 'init', '-q', '--bare', '-b', 'main', bare); git(tmp, 'clone', '-q', bare, dir);
     fs.writeFileSync(path.join(dir, 'base.mjs'), 'x\n'); git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'base'); git(dir, 'push', '-q', '-u', 'origin', 'main');
     return dir;
   };
-  const R = clone('r'), P = clone('p'), repos = [R, P];
+  const R = clone('r'), P = clone('p');
   const tree = (name) => { const d = path.join(R, '.claude/worktrees', name); git(R, 'worktree', 'add', '-q', '-b', `worktree-${name}`, d, 'origin/main'); return d; };
   const write = (dir, rel, n) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), lines(n) + '\n'); return call('Write', { file_path: path.join(dir, rel), content: lines(n) }); };
+  const commit = (dir) => { git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'work'); };
   const small = (file, id) => ({ id, name: 'Edit', input: { file_path: file, old_string: 'line', new_string: lines(10) } });
+  const thirteen = (dir) => Array.from({ length: 13 }, (_, i) => write(dir, `tools/f${i}.mjs`, 20));
+  return { tmp, git, R, P, repos: [R, P], tree, write, commit, small, thirteen, done: () => fs.rmSync(tmp, { recursive: true, force: true }) };
+}
+const append = (s, rec) => fs.appendFileSync(s.file, JSON.stringify(rec) + '\n');
+
+test('plan gate: planned work that landed leaves the size; a 10-line piece in a new worktree after it needs no plan', () => {
+  const L = landing();
   try {
-    const W1 = tree('w1');
-    const recs = [user('build it'), ...Array.from({ length: 13 }, (_, i) => write(W1, `tools/f${i}.mjs`, 20))];
-    git(W1, 'add', '.'); git(W1, 'commit', '-qm', 'thirteen files');
-    const s = session(recs);
-    assert.match(String(planGate(s.id, s.file, repos, small(path.join(W1, 'tools/f0.mjs'), 'a1'), W1)), /full-size \(13 files/, 'committed on its branch but not landed: still open, still needs the plan');
-    // landed: merged into main, pushed, its worktree removed
-    git(R, 'merge', '-q', '--ff-only', 'worktree-w1'); git(R, 'push', '-q', 'origin', 'main'); git(R, 'worktree', 'remove', '--force', W1);
-    const W2 = tree('w2');
+    const W1 = L.tree('w1');
+    const s = session([user('build it'), ...L.thirteen(W1)]);
+    L.commit(W1);
+    assert.match(String(planGate(s.id, s.file, L.repos, L.small(path.join(W1, 'tools/f0.mjs'), 'a0'), W1)), /full-size \(13 files/, 'unplanned, it needs the plan');
+    fs.writeFileSync(planPath(s.id), PLAN_TEXT);
+    assert.equal(planGate(s.id, s.file, L.repos, L.small(path.join(W1, 'tools/f0.mjs'), 'a1'), W1), null, 'the plan covers it');
+    L.git(L.R, 'merge', '-q', '--ff-only', 'worktree-w1'); L.git(L.R, 'push', '-q', 'origin', 'main'); L.git(L.R, 'worktree', 'remove', '--force', W1);
+    fs.rmSync(planPath(s.id));
+    const W2 = L.tree('w2');
     fs.writeFileSync(path.join(W2, 'new.mjs'), 'line\n');
-    assert.equal(planGate(s.id, s.file, repos, small(path.join(W2, 'new.mjs'), 'a2'), W2), null, 'a 10-line piece in a new worktree, after the full-size work landed, needs no plan');
-    // a project's change committed but not pushed is still the session's open work
-    fs.appendFileSync(s.file, JSON.stringify(write(P, 'big.mjs', 300)) + '\n');
-    git(P, 'add', '.'); git(P, 'commit', '-qm', 'big');
-    assert.match(String(planGate(s.id, s.file, repos, small(path.join(W2, 'new.mjs'), 'a3'), W2)), /full-size/, 'committed, not pushed: counted');
-    git(P, 'push', '-q', 'origin', 'main');
-    assert.equal(planGate(s.id, s.file, repos, small(path.join(W2, 'new.mjs'), 'a4'), W2), null, 'pushed: it drops out at the next call');
+    assert.equal(planGate(s.id, s.file, L.repos, L.small(path.join(W2, 'new.mjs'), 'a2'), W2), null, 'landed, its worktree gone: the new piece is sized alone');
+    // the Stop gate still reads the whole work: the landed files stay in st.total for its Docs and citing checks
+    assert.ok(Object.keys(advance(s.id, s.file, L.repos).total.files).some((f) => f.includes('/w1/tools/f0.mjs')), 'st.total keeps the landed work');
     // an open full-size change in the new worktree still needs the plan
-    fs.appendFileSync(s.file, JSON.stringify(write(W2, 'tools/open.mjs', 300)) + '\n');
-    assert.match(String(planGate(s.id, s.file, repos, small(path.join(W2, 'new.mjs'), 'a5'), W2)), /full-size \(3\d\d lines/, 'uncommitted in its tree: counted');
+    append(s, L.write(W2, 'tools/open.mjs', 300));
+    assert.match(String(planGate(s.id, s.file, L.repos, L.small(path.join(W2, 'new.mjs'), 'a3'), W2)), /full-size \(3\d\d lines/, 'uncommitted in its tree: counted');
     s.clean();
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { L.done(); }
+});
+
+test('plan gate: a worktree removed without landing keeps its files in the size', () => {
+  const L = landing();
+  try {
+    const W3 = L.tree('w3');
+    const s = session([user('build it'), ...L.thirteen(W3)]);
+    L.commit(W3);
+    fs.writeFileSync(planPath(s.id), PLAN_TEXT);
+    assert.equal(planGate(s.id, s.file, L.repos, L.small(path.join(W3, 'tools/f0.mjs'), 'b1'), W3), null);
+    L.git(L.R, 'worktree', 'remove', '--force', W3); // parked: its branch never reached origin/main
+    fs.rmSync(planPath(s.id));
+    const W2 = L.tree('w2');
+    fs.writeFileSync(path.join(W2, 'new.mjs'), 'line\n');
+    assert.match(String(planGate(s.id, s.file, L.repos, L.small(path.join(W2, 'new.mjs'), 'b2'), W2)), /full-size \(1[34] files/, 'not landed: still counted');
+    s.clean();
+  } finally { L.done(); }
+});
+
+test('plan gate: unplanned slices pushed one by one still add up; a planned change counts until it is pushed', () => {
+  const L = landing();
+  try {
+    const s = session([user('build it'), L.write(L.P, 'a.mjs', 60)]);
+    L.commit(L.P); L.git(L.P, 'push', '-q');
+    const b = { id: 'c1', name: 'Write', input: { file_path: path.join(L.P, 'b.mjs'), content: lines(60) } };
+    assert.match(String(planGate(s.id, s.file, L.repos, b, L.P)), /full-size \(12\d lines/, 'pushed but never planned nor reviewed: it still counts');
+    s.clean();
+    // planned, committed and not pushed: counted; pushed: gone
+    const t = session([user('build it'), L.write(L.P, 'big.mjs', 300)]);
+    fs.writeFileSync(planPath(t.id), PLAN_TEXT);
+    assert.equal(planGate(t.id, t.file, L.repos, L.small(path.join(L.P, 'big.mjs'), 'c2'), L.P), null);
+    fs.rmSync(planPath(t.id));
+    L.commit(L.P);
+    fs.writeFileSync(path.join(L.P, 'small.mjs'), 'line\n');
+    assert.match(String(planGate(t.id, t.file, L.repos, L.small(path.join(L.P, 'small.mjs'), 'c3'), L.P)), /full-size/, 'committed, not pushed: counted');
+    L.git(L.P, 'push', '-q');
+    assert.equal(planGate(t.id, t.file, L.repos, L.small(path.join(L.P, 'small.mjs'), 'c4'), L.P), null, 'pushed: it drops out at the next call');
+    t.clean();
+  } finally { L.done(); }
+});
+
+test("plan gate: a repo's first edit is kept while a review's close is owed, cleared once its work landed otherwise", () => {
+  const L = landing();
+  try {
+    for (const owed of [true, false]) {
+      const s = session([user('build it'), L.write(L.P, `w${owed}.mjs`, 300), ...(owed ? [review({ prompt: `Review ${L.P}` })] : [])]);
+      fs.writeFileSync(planPath(s.id), PLAN_TEXT);
+      assert.equal(planGate(s.id, s.file, L.repos, L.small(path.join(L.P, `w${owed}.mjs`), `d${owed}1`), L.P), null);
+      fs.rmSync(planPath(s.id));
+      L.commit(L.P); L.git(L.P, 'push', '-q');
+      fs.writeFileSync(path.join(L.P, `n${owed}.mjs`), 'line\n');
+      assert.equal(planGate(s.id, s.file, L.repos, L.small(path.join(L.P, `n${owed}.mjs`), `d${owed}2`), L.P), null);
+      const st = advance(s.id, s.file, L.repos);
+      assert.equal(st.owed, owed);
+      assert.equal(L.P in st.firstEdit, owed, owed ? 'owed: the close reads it' : 'not owed: the next piece starts afresh');
+      s.clean();
+    }
+  } finally { L.done(); }
+});
+
+test('plan gate: a call that writes no repo never asks git for the open work', () => {
+  const L = landing();
+  const bin = path.join(L.tmp, 'bin'), log = path.join(L.tmp, 'git.log'), real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\necho "$@" >> ${log}\nexec ${real} "$@"\n`, { mode: 0o755 });
+  const was = process.env.PATH;
+  try {
+    const s = session([user('build it'), L.write(L.P, 'x.mjs', 30)]);
+    fs.writeFileSync(planPath(s.id), PLAN_TEXT);
+    assert.equal(planGate(s.id, s.file, L.repos, L.small(path.join(L.P, 'x.mjs'), 'e1'), L.P), null); // settles it
+    fs.rmSync(planPath(s.id));
+    process.env.PATH = `${bin}:${was}`;
+    planGate(s.id, s.file, L.repos, { id: 'e2', name: 'Read', input: { file_path: path.join(L.P, 'x.mjs') } }, L.P);
+    assert.doesNotMatch(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', /merge-base/, 'a read runs no git for it');
+    planGate(s.id, s.file, L.repos, L.small(path.join(L.P, 'x.mjs'), 'e3'), L.P);
+    assert.match(fs.readFileSync(log, 'utf8'), /merge-base/, 'a write does');
+    s.clean();
+  } finally { process.env.PATH = was; L.done(); }
 });

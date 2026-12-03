@@ -581,7 +581,6 @@ function add(st, c, cwd, repos, sub = false) {
     if (w && sub && subagentTree(w)) continue;
     if (w && sub && w.worktree && !(st.agentTrees ||= []).includes(w.repo)) st.agentTrees.push(w.repo);
     if (w && !sub && w.worktree && !(st.ownTrees ||= []).includes(w.repo)) st.ownTrees.push(w.repo);
-    if (w?.worktree && !(st.liveTrees ||= []).includes(w.repo) && fs.existsSync(w.repo)) st.liveTrees.push(w.repo); // seen on disk: its removal later is a landing, never a tree that never was
     if (w && path.basename(w.rel) === 'README.md' && !st.docs.includes(w.file)) st.docs.push(w.file);
     // a file its repo ignores (a checkout's settings.local.json, a build's output) is no one's work, as the sweep
     // holds: counting it took the file's whole length (271 lines) and made a one-line change full-size. A tracked file
@@ -751,6 +750,7 @@ function record(st, line, repos, sub) {
       const said = JSON.stringify(c.input || {});
       const kept = Object.keys(st.since.files).filter((f) => agentsTree(st, f, repos) && !named(said, where(f, repos).repo));
       const keep = { files: Object.fromEntries(kept.map((f) => [f, st.since.files[f]])), wide: st.since.wide.filter((f) => kept.includes(f)) };
+      settle(st, Object.keys(st.since.files).filter((f) => !kept.includes(f)));
       st.cleared.push(...Object.keys(st.since.files).filter((f) => !kept.includes(f)), ...Object.keys(st.inherited?.files || {})); st.inherited = empty();
       st.since = keep; st.reviewedAt = rec.timestamp || '';
       if (c.id) st.reviewing.push({ id: c.id, at: Date.parse(rec.timestamp) || Date.now() });
@@ -844,43 +844,63 @@ function restored(st, repos) {
   }
 }
 
-/* The session's open work: what the plan gate sizes and asks a check for. A file counts while its change is not yet on
-   its repo's upstream: in a worktree, files that differ from where its branch left origin/main (committed on the branch,
-   or in its tree); in a main checkout, files dirty or committed but not on its upstream. A file whose change has
-   landed or been pushed drops out of st.total at the next call, as a push takes it out of the review window (record());
-   a worktree the session saw on disk and that is now gone has landed or been dropped: its files leave too. Where git
-   cannot say (no upstream, no origin/main, not a checkout), every file still counts, toward a plan. A file absent from
-   disk and from the branch's diff counts unless the history before the base holds it (a deletion that landed).
+/* The session's open work: what the plan gate sizes and asks a check for, never st.total itself, which the Stop gate
+   reads whole (its READMEs and the guides citing a changed rule cover landed work too). A file drops out only where
+   its change is on its repo's upstream AND a plan covered or a review cleared its lines (st.settled: the lines counted
+   when that happened): what was neither keeps adding up, so a repo edited in slices under the line and pushed each
+   time still meets the plan once the slices are full-size; a settled file edited since counts what it grew since.
+   On the upstream: in a worktree, a file that no longer differs from where its branch left origin/main (committed on
+   the branch, or in its tree); a worktree now gone, only if its branch (worktree-<name>) is in origin/main, bin/land
+   resetting a landed branch to the landed commit (a tree parked or removed unlanded keeps its files); in a main
+   checkout, a file neither dirty nor committed past its upstream. Where git cannot say (no upstream, no origin/main,
+   not a checkout), every file counts, toward a plan. A file absent from disk and from the branch's diff is landed
+   only if the history before the base holds it (a deletion that landed).
    (2026-12-03: the gate sized a whole day's landed work, 13 files and 265 lines, and refused every 10-line piece in a
    new worktree for a plan and a check of its own.) */
-function landed(st, repos) {
-  const byRepo = {};
-  for (const f of Object.keys(st.total.files)) { const w = where(f, repos); if (w) (byRepo[w.repo] ||= { tree: !!w.worktree, list: [] }).list.push([f, w.rel]); }
-  for (const [repo, { tree, list }] of Object.entries(byRepo)) {
-    let gone = [];
-    if (!fs.existsSync(repo)) gone = (st.liveTrees || []).includes(repo) ? list.map(([f]) => f) : [];
-    else {
-      if (!fs.existsSync(path.join(repo, '.git'))) continue;
-      const g = (...a) => spawnSync('git', ['-C', repo, '-c', 'core.quotePath=off', '--literal-pathspecs', ...a], { encoding: 'utf8', maxBuffer: 1 << 26 });
-      const mb = g('merge-base', tree ? 'origin/main' : '@{upstream}', 'HEAD');
-      if (mb.status !== 0) continue;
-      const base = mb.stdout.trim();
-      const diff = g('diff', '--name-only', '--no-renames', '-z', base), status = g('status', '--porcelain', '-uall', '-z');
-      if (diff.status !== 0 || status.status !== 0) continue;
-      const open = new Set(diff.stdout.split('\0').filter(Boolean));
-      const entries = status.stdout.split('\0');
-      for (let i = 0; i < entries.length; i++) { const e = entries[i]; if (e.length < 4) continue; if (e[0] === 'R' || e[0] === 'C') i++; open.add(e.slice(3)); }
-      const absent = list.filter(([f, rel]) => !open.has(rel) && !fs.existsSync(f));
-      const known = absent.length ? new Set(g('log', '--format=', '--name-only', '-z', base, '--', ...absent.map(([, rel]) => rel)).stdout?.split(/[\0\n]/) || []) : new Set();
-      gone = list.filter(([f, rel]) => !open.has(rel) && (fs.existsSync(f) || known.has(rel))).map(([f]) => f);
-    }
-    if (!gone.length) continue;
-    for (const f of gone) delete st.total.files[f];
-    st.total.wide = st.total.wide.filter((f) => !gone.includes(f));
-    // all of a repo's work landed: its next piece's first edit is its own (a check already run there still counts, as before)
-    if (gone.length === list.length) delete st.firstEdit[repo];
+function landedFiles(st, repos) {
+  const byRepo = {}, out = new Set();
+  for (const f of Object.keys(st.total.files)) {
+    if (!(f in (st.settled || {}))) continue; // never planned nor reviewed: it counts whether it landed or not, no git asked
+    const w = where(f, repos); if (w) (byRepo[w.repo] ||= { w, list: [] }).list.push([f, w.rel]);
   }
+  for (const [repo, { w, list }] of Object.entries(byRepo)) {
+    if (!fs.existsSync(repo)) {
+      if (!w.worktree) continue;
+      const main = repo.slice(0, -path.join('.claude', 'worktrees', w.worktree).length - 1);
+      const r = spawnSync('git', ['-C', main, 'merge-base', '--is-ancestor', `refs/heads/worktree-${w.worktree}`, 'origin/main']);
+      if (r.status === 0) for (const [f] of list) out.add(f);
+      continue;
+    }
+    if (!fs.existsSync(path.join(repo, '.git'))) continue;
+    const g = (...a) => spawnSync('git', ['-C', repo, '-c', 'core.quotePath=off', '--literal-pathspecs', ...a], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    const mb = g('merge-base', w.worktree ? 'origin/main' : '@{upstream}', 'HEAD');
+    if (mb.status !== 0) continue;
+    const base = mb.stdout.trim();
+    const diff = g('diff', '--name-only', '--no-renames', '-z', base), status = g('status', '--porcelain', '-uall', '-z');
+    if (diff.status !== 0 || status.status !== 0) continue;
+    const open = new Set(diff.stdout.split('\0').filter(Boolean));
+    const entries = status.stdout.split('\0');
+    for (let i = 0; i < entries.length; i++) { const e = entries[i]; if (e.length < 4) continue; if (e[0] === 'R' || e[0] === 'C') i++; open.add(e.slice(3)); }
+    const absent = list.filter(([f, rel]) => !open.has(rel) && !fs.existsSync(f));
+    const known = absent.length ? new Set(g('log', '--format=', '--name-only', '-z', base, '--', ...absent.map(([, rel]) => rel)).stdout?.split(/[\0\n]/) || []) : new Set();
+    for (const [f, rel] of list) if (!open.has(rel) && (fs.existsSync(f) || known.has(rel))) out.add(f);
+  }
+  return out;
 }
+function openWork(st, repos) {
+  const gone = landedFiles(st, repos);
+  if (!gone.size) return st.total;
+  const files = {};
+  for (const [f, n] of Object.entries(st.total.files)) {
+    if (!gone.has(f)) { files[f] = n; continue; }
+    if (n > st.settled[f]) files[f] = n - st.settled[f]; // grown since it was settled: that part is unplanned
+  }
+  // a repo whose work all landed: its next piece's first edit is its own, unless a review's close still reads it
+  if (!st.owed) for (const r of new Set([...gone].map((f) => where(f, repos)?.repo))) if (r && !Object.keys(files).some((f) => where(f, repos)?.repo === r)) delete st.firstEdit[r];
+  return { files, wide: st.total.wide.filter((f) => files[f] !== undefined) };
+}
+// a plan covered, or a review cleared, a file's lines counted so far
+const settle = (st, list) => { st.settled ||= {}; for (const f of list) if (st.total.files[f] !== undefined) st.settled[f] = Math.max(st.settled[f] || 0, st.total.files[f]); };
 
 /* What the plan lacks: a missing section, a Before without bin/check's closing line
    and §D 0's three questions, or an Impact that is not impact.mjs's output. */
@@ -1040,7 +1060,6 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   }
   const plan = planPath(session);
   advance(session, transcript, repos, st);
-  landed(st, repos);
   const away = intoMain(st, call, cwd, repos, session) || strayWorktree(call, cwd, repos, sub);
   if (away) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return away; }
   // a third review of one tree waits for its root cause (the call may be in the transcript already, judged the same way)
@@ -1052,7 +1071,9 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   }
   // the repos the work is in: those its files are in, and the one this call writes
   // the repos whose check the plan needs: the session's own work, never an agent's tree it left to the agent
-  const work = [...new Set([...Object.keys(sessionsOwn(st, st.total, repos).files), ...writes(call, cwd).filter((f) => !sub || !agentsTree(st, f, repos))].map((f) => where(f, repos)?.repo).filter(Boolean))];
+  // the open work, asked of git only for a call that writes a repo (or may: an inline script): a read never pays for it
+  const live = writes(call, cwd).some((f) => where(f, repos)) || (call.name === 'Bash' && inlineScript(call.input?.command)) ? openWork(st, repos) : st.total;
+  const work = [...new Set([...Object.keys(sessionsOwn(st, live, repos).files), ...writes(call, cwd).filter((f) => !sub || !agentsTree(st, f, repos))].map((f) => where(f, repos)?.repo).filter(Boolean))];
   const gaps = fs.existsSync(plan) ? planGaps(fs.readFileSync(plan, 'utf8'), st, work, fs.statSync(plan).mtimeMs) : null;
   const planned = gaps !== null && !gaps.length;
   inherit(st, session, repos, cwd);
@@ -1074,9 +1095,14 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
       return `Not pushed: ${why}, and full-size work is reviewed once per batch, before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? `Run the checks, then fresh read-only reviewers (Explore, never a fork, "review" in the description) on the diff (${reviewDiff(repo, repos)}) and the plan at ${planPath(session)}, one area each. Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High, then push. End with "Measure:" (before → after), "Toolkit:", "Open:" and "Docs:" lines.` : 'Wait for its report, fix what is real, then push.'}${rootNote(st, repo)}${theirs(st, session)}${compound(call)}`;
     }
   }
-  if (planned) { save(session, st); return null; }
+  if (planned) {
+    // the plan covers the work counted so far, this call's lines too: once landed, they leave the size
+    settle(st, Object.keys(st.total.files));
+    if (!(call.id && st.counted[call.id])) for (const f of writes(call, cwd)) if (where(f, repos)) st.settled[where(f, repos).file] = Math.max(st.settled[where(f, repos).file] || 0, (st.total.files[where(f, repos).file] || 0) + changed(call, st.measured));
+    save(session, st); return null;
+  }
   // the call may already be in the transcript (it is written before its hook runs): then it is counted, and judged as it stands
-  const pending = { ...st, total: plus(st.total, st.inherited), since: empty(), docs: [...st.docs] };
+  const pending = { ...st, total: plus(live, st.inherited), since: empty(), docs: [...st.docs] };
   const already = call.id && st.counted[call.id];
   // an inline script (python, node, … fed a heredoc, -c or -e) writes what its code opens, which no reading of the
   // command sees: it is counted once it ran (scriptWrites), so the call that crossed the line passed. The next one in a
@@ -1091,7 +1117,7 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   // a subagent writing a worktree is the agent's own work, gated when its branch lands
   // (a file outside every repo, a scratch file, is nobody's work: it never makes the call the session's)
   if (sub && writes(call, cwd).every((f) => { const w = where(f, repos); return !w || (w.worktree && !(st.ownTrees || []).includes(w.repo)); })) { save(session, st); return null; }
-  const s = size(sessionsOwn(pending, found ? pending.total : st.total, repos));
+  const s = size(sessionsOwn(pending, found ? pending.total : live, repos));
   if (!s.full) { save(session, st); return null; }
   if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; if (st.counted[call.id]) uncount(st, call.id); } // a refused call never ran, so it never counts
   save(session, st);
@@ -1114,7 +1140,7 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
    aside only once it says Status: done. */
 function close(session, st, keepSince = false) {
   if (!keepSince) st.since = empty();
-  st.total = empty(); st.docs = [];
+  st.total = empty(); st.docs = []; st.settled = {};
   st.checks = {}; st.checkedAt = {}; st.firstEdit = {}; // the next piece of work runs its own check
   st.closedAt = new Date().toISOString();
   // the plan outlives a piece of work: it is put aside only once it says its whole goal is met (Status: done), so
