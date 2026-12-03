@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.22.1] - 2026-12-03
+### Fixed
+- **The page, asked for later.** After results shown in the chat, the closing sentences also offer them as a page, and a later request for the page, in any words, makes the results file, never the context document (ChatGPT drafted the context document when asked for "the page option").
+
 ## [0.22.0] - 2026-12-03
 ### Added
 - **What to audit?** Whole file or Selection, as radios above the checks. Selection is offered only while the selection holds components or screens, and its line names them; the checks below are those of the chosen scope, and the run follows the choice, not the selection alone.
