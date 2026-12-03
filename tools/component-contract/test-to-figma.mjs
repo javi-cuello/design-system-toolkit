@@ -2706,6 +2706,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const tok = slot(true); tok.anatomy.slot = { ...tok.anatomy.slot, width: 'Size/160', height: 'Size/160' };
   const t = await runOffline(pluginCode(tok, { values: { 'Size/160': 160 } }), fakeFigma()), ts = Object.entries(t.shape).find(([k]) => k.endsWith('/Slot'))[1];
   ok('…a held size a token gives too: hugging at its value', ts.layoutSizingHorizontal === 'HUG' && ts.layoutSizingVertical === 'HUG' && ts.width === 160 && ts.height === 160 && !(ts.bound || {}).width, JSON.stringify(ts));
+  // (2026-12-03: a card hugging its height while its content fills it there, held at its drawn size by derive
+  // (figma-fact:hug-along-fill-keeps-size): drawn hugging at that size, its content filling what is left)
+  const card = { contract: 1, component: 'Card', props: {}, hugHeld: { 'root.height': [{}] },
+    anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } }, width: 100, height: 120 },
+      top: { kind: 'graphic', parent: 'root', order: 0, shape: 'rectangle', width: 'fill', height: 40 },
+      content: { kind: 'container', parent: 'root', order: 1, layout: { direction: 'column', gap: 0 }, width: 'fill', height: 'fill' } }, variants: [] };
+  const cr = await drawn(card), cRoot = cr.shape.Card, cContent = cr.at('Content');
+  ok('…and a frame hugging along a layer that fills there, held at its drawn size: hugging at it, the filling layer sized, not frozen, there',
+    cRoot.layoutSizingVertical === 'HUG' && cRoot.height === 120 && cContent.layoutSizingVertical === 'FILL' && !(cContent.frozen || {}).height, JSON.stringify([cRoot, cContent]));
   // (at the combinations it holds at only: fixed at the others)
   const mixed = { ...slot(false), props: { status: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Status' } }, hugHeld: { 'slot.height': [{ status: 'a' }] } };
   const m = await drawn(mixed), at = (v) => Object.entries(m.shape).find(([k]) => k.endsWith(`Status=${v}/Slot`))[1];

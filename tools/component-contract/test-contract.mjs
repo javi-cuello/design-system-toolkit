@@ -1255,6 +1255,18 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // (a status icon's frame hugging at 16 in one status and fixed at 16 in another: held at the first only)
   const two = derive({ name: 'S', id: '9:4', props: { Status: ['a', 'b'], Size: ['s', 'm'] }, variants: ['a', 'b'].flatMap((v) => ['s', 'm'].map((z) => ({ ...spec(v === 'a' ? frame([icon]) : { ...frame([icon]), sizing: 'FIXED/FIXED' }).variants[0], name: `Status=${v}, Size=${z}` }))) });
   ok('…at the combinations it hugs at, folded: not where it is fixed', JSON.stringify(two.hugHeld) === '{"icon.height":[{"status":"a"}]}', JSON.stringify(two.hugHeld)); }
+{ // a card hugging its height while its content fills it there: Figma makes such a frame fixed on that axis, and one still
+  // saying hug keeps its drawn size (figma-fact:hug-along-fill-keeps-size); said hug, code collapsed it to 0 (2026-12-03)
+  const text = { name: 'T', type: 'TEXT', text: 'x', w: 100, h: 20, sizing: 'FILL/HUG' };
+  const content = (sv) => ({ name: 'Content', type: 'FRAME', w: 100, h: 120, layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: `FILL/${sv}`, children: [text] });
+  const card = (kid, sizing = 'FIXED/HUG') => ({ name: 'Card', id: '9:7', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 100, h: 120, layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing, children: [kid] }] });
+  const held = derive(card(content('FILL'))), hugging = derive(card(content('HUG'))), row = card({ ...content('FILL'), sizing: 'HUG/FILL' }, 'HUG/HUG'), across = derive({ ...row, variants: [{ ...row.variants[0], layout: 'HORIZONTAL' }] });
+  ok('a frame hugging along its direction a layer in its flow fills keeps its drawn size there, said held; one whose layers hug there hugs',
+    held.anatomy.root.height === 120 && JSON.stringify(held.hugHeld) === '{"root.height":[{}]}' && held.anatomy.content.height === 'fill'
+    && hugging.anatomy.root.height === 'hug' && !('hugHeld' in hugging), JSON.stringify([held.anatomy.root.height, held.hugHeld, hugging.anatomy.root.height]));
+  ok('…across its direction a filling layer is stretched to the rest, so it still hugs there', across.anatomy.root.height === 'hug' && !('hugHeld' in across), JSON.stringify([across.anatomy.root, across.hugHeld]));
+  const hidden = derive(card({ ...content('FILL'), visible: false }));
+  ok('…not where the filling layer is hidden', !(hidden.hugHeld || {})['root.height'], JSON.stringify(hidden.hugHeld)); }
 { // an empty auto layout that hugs keeps its last size (a dialog's empty content): that is its least; one a boolean
   // fills in its flipped tree holds that layer hidden here, and keeps its size while empty too, as Figma keeps a frame
   // whose layers are all hidden (code draws the layer only while the boolean is on)

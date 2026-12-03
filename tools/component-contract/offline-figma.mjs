@@ -188,7 +188,7 @@ function place(p) {
      gap along, its stroke weights where its stroke takes room, and each in-flow sibling's size along (by the same
      rule; a text that grows with its characters and an empty hug are never known); none of them turned or flipped;
      no minimum or maximum on the parent or any in-flow layer; a packed alignment, not SPACE_BETWEEN; no wrap; a parent
-     that does not hug along a layer filling there (Figma's own conflict).
+     that hugs along a layer filling there only at a size the drawing set (figma-fact:hug-along-fill-keeps-size).
    Across a parent that hugs there, it stretches to the largest of the parent's other layers, which the parent hugs
    (figma-fact:fill-across-hug-stretches); where it has none, frozen. Any other layer that fills keeps the size it has, frozen, and its
    shape says why (`frozen: { width: <why> }`); a layer that fills inside one frozen on that axis is frozen too. */
@@ -230,7 +230,9 @@ function measurer(result = () => undefined, known = (n, k, value) => ({ value, w
       if (why) return no(why);
       // (across, a layer that fills is stretched to the others and counts for nothing: figma-fact:fill-across-hug-stretches)
       const rest = kids.filter((c) => c[sideOf(k)] !== 'FILL');
-      if (rest.length < kids.length && along) return no('hug-along');
+      // (along, a layer that fills leaves it at the size it has (figma-fact:hug-along-fill-keeps-size): known where the
+      // drawing set that size, else not)
+      if (rest.length < kids.length && along) return n.__said && n.__said.has(k) && !n.__said.get(k) ? { value: n[k], why: null } : no('hug-along');
       if (!rest.length) return no('stretch');
       const got = new Map(rest.map((c) => [c, measure(c, k, depth + 1)]));
       const bad = [...got.values()].find((m) => m.why);
@@ -263,7 +265,7 @@ export function actFills(top) {
         const own = measure(p, k), parentWhy = () => (own.why === 'parent-frozen' || own.why === 'stretch' ? own.why : own.why ? 'parent-size' : null);
         const sized = new Map(others.map((c) => [c, measure(c, k)]));
         const why = p.layoutWrap === 'WRAP' ? 'wrap'
-          : p[sideOf(k)] === 'HUG' && along ? 'hug-along'
+          : p[sideOf(k)] === 'HUG' && along && own.why ? 'hug-along'
           : minmax ? 'min-max'
           : along && p.primaryAxisAlignItems === 'SPACE_BETWEEN' ? 'space-between'
           : (along ? kids : fills).some(turned) ? 'turned'
@@ -304,8 +306,9 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
   const all = (n) => [n, ...(n.children || []).flatMap(all)];
   // (a horizontal or vertical auto layout that hugs takes the size of what its flow holds, as Figma's does, when a layer
   // joins its flow or one in it is resized, and when it is set to hug: its layers' sizes along its direction with its
-  // gaps, the largest across, its padding round both; one whose flow holds nothing keeps the size it has, and a layer
-  // placed absolutely leaves it as it stands (figma-facts.json hug-follows-flow-child, empty-hug-keeps-size). A wrap is
+  // gaps, the largest across, its padding round both; one whose flow holds nothing, or a layer filling along it, keeps the
+  // size it has, and a layer placed absolutely leaves it as it stands (figma-facts.json hug-follows-flow-child,
+  // empty-hug-keeps-size, hug-along-fill-keeps-size). A wrap is
   // not acted out; the size it reaches is never written by the drawing, so a shape says it only where the drawing set
   // the size too. Its own parent follows where it is in that parent's flow)
   // (its own inside stroke takes room on each side by its weight, where it is visible and included in the layout, on
@@ -318,6 +321,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     let moved = false;
     for (const k of ['width', 'height']) {
       if (p[sideOf(k)] !== 'HUG') continue;
+      // (along its direction with a layer in its flow filling there, it keeps the size it has: figma-fact:hug-along-fill-keeps-size)
+      if ((p.layoutMode === 'HORIZONTAL') === (k === 'width') && flowKids(p).some((c) => c[sideOf(k)] === 'FILL')) continue;
       const v = hugSize(p, k, (c, x) => c[x]);
       if (Math.abs(p[k] - v) > 0.001) { p.__set(k, v); moved = true; }
     }

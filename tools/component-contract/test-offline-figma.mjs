@@ -155,6 +155,13 @@ try {
   const g = figma.createFrame(); g.layoutMode = 'HORIZONTAL'; g.itemSpacing = 4; g.paddingLeft = 2; g.paddingRight = 2; g.paddingTop = 1; g.paddingBottom = 1; g.layoutSizingHorizontal = 'HUG'; g.layoutSizingVertical = 'HUG';
   for (const [w, h] of [[10, 20], [30, 6]]) { const x = figma.createRectangle(); g.appendChild(x); x.resize(w, h); }
   ok('…its flow along its direction with its gaps and padding, the largest across', g.width === 48 && g.height === 22, JSON.stringify([g.width, g.height]));
+  // (one hugging along its direction a layer in its flow fills keeps the size it has there, its fill's room what the rest
+  // leave: figma-fact:hug-along-fill-keeps-size; across, it still hugs)
+  const h = figma.createFrame(); h.layoutMode = 'VERTICAL'; h.resize(100, 120); h.layoutSizingHorizontal = 'FIXED'; h.layoutSizingVertical = 'FIXED';
+  const top = figma.createRectangle(); h.appendChild(top); top.resize(100, 40);
+  const fill = figma.createFrame(); h.appendChild(fill); fill.layoutSizingVertical = 'FILL';
+  h.layoutSizingVertical = 'HUG'; top.resize(100, 30); top.visible = false;
+  ok('…one hugging along a layer in its flow that fills there keeps its size', h.height === 120, JSON.stringify([h.width, h.height]));
 }
 
 // …its own inside stroke, visible and included in its layout, takes room on each side by its weight, on top of its
@@ -223,7 +230,11 @@ try {
   got = filled(({ r }) => { r.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]; r.strokeAlign = 'INSIDE'; r.strokesIncludedInLayout = true; r.strokeWeight = 2; }); ok('fill (H2): a written stroke weight taking room is room (100 - 2 - 2 - 20 = 76)', same(got, [76, null]), JSON.stringify(got));
   got = filled(({ r }) => { r.primaryAxisAlignItems = 'SPACE_BETWEEN'; }); ok('fill (M1): SPACE_BETWEEN freezes it', same(got, [10, 'space-between']), JSON.stringify(got));
   got = filled(({ r }) => { r.layoutWrap = 'WRAP'; }); ok('fill (M2): a wrap freezes it, said', same(got, [10, 'wrap']), JSON.stringify(got));
-  got = filled(({ r }) => { r.layoutSizingHorizontal = 'HUG'; }); ok('fill (M2): a parent hugging along it freezes it at its size, said', same(got, [10, 'hug-along']), JSON.stringify(got));
+  // (a parent hugging along it keeps the size the drawing set it to, figma-fact:hug-along-fill-keeps-size: the filler takes
+  // the room left there; at a size nothing set, its size is not known, and the filler frozen, said)
+  got = filled(({ r }) => { r.layoutSizingHorizontal = 'HUG'; }); ok('fill (M2): a parent hugging along it at a size the drawing set keeps it: the room its sibling leaves', same(got, [80, null]), JSON.stringify(got));
+  { const figma = fresh(), r = figma.createFrame(); r.layoutMode = 'HORIZONTAL'; rect(figma, r, 20, 10); const f = rect(figma, r, 10, 10); f.layoutSizingHorizontal = 'FILL'; r.layoutSizingHorizontal = 'HUG'; actFills(r);
+    ok('…at a size nothing set it freezes it, said', (f.__frozen || {}).width === 'hug-along', JSON.stringify([f.width, f.__frozen])); }
   got = filled(({ r }) => { r.setBoundVariable('width', { id: 'VariableID:1:4' }); }); ok('fill (M5): a parent whose width is bound is no known size', same(got, [10, 'parent-size']), JSON.stringify(got));
   got = filled(({ s }) => { s.setBoundVariable('width', { id: 'VariableID:1:5' }); }); ok('fill (M5): a sibling whose width is bound is no known size', same(got, [10, 'sibling-size']), JSON.stringify(got));
   got = filled(({ figma, r }) => { const t = figma.createText(); r.appendChild(t); t.resize(30, 10); t.textAutoResize = 'WIDTH_AND_HEIGHT'; }); ok('fill: a text that grows with its characters is no known size', same(got, [10, 'sibling-size']), JSON.stringify(got));

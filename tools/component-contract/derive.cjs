@@ -105,6 +105,16 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
       // drawing hugs where the library does and code, which reads the number, is not compared by it; anatomies moves it)
       if (held.length) e.hugHeld = held;
     }
+    // one that hugs along its direction while a layer in its flow fills there has no size of its own to hug: Figma makes
+    // such a frame fixed on that axis, and one that still says it hugs keeps the size it was drawn at (a card 402 high,
+    // its content filling it, stays 402 with its preview hidden), so that size is the part's, held as above; at 0 in
+    // CSS the filling layer, and the frame with it, would collapse (figma-fact:hug-along-fill-keeps-size). Across, a fill
+    // is stretched to the others, which it hugs (figma-fact:fill-across-hug-stretches): untouched
+    else if (n.layout && kids.length) {
+      const k = n.layout === 'HORIZONTAL' ? 'width' : 'height', i = k === 'width' ? 0 : 1;
+      const fills = (c) => !c.absolute && c.visible !== false && String(c.sizing || '').split('/')[QUARTER(c.rotation) ? 1 - i : i] === 'FILL';
+      if (e[k] === 'hug' && typeof n[k === 'width' ? 'w' : 'h'] === 'number' && kids.some(fills)) { e[k] = b[k === 'width' ? 'w' : 'h'] ?? n[k === 'width' ? 'w' : 'h']; e.hugHeld = [k]; }
+    }
     // a component that fills its set: the size the set gives it, a canvas fact, as `invalid` is (a row 420 wide)
     if (!parent && (w === 'FILL' || h === 'FILL')) e.canvas = { ...(w === 'FILL' ? { width: n.w } : {}), ...(h === 'FILL' ? { height: n.h } : {}) };
   }
