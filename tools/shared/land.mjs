@@ -130,6 +130,9 @@ const key = (b) => ({ branch: b.branch, sha: b.sha });
 const group = (m, red) => (red ? { m: m.map(key), red } : { m: m.map(key) });
 function setGroups(main, g) { if (g.length) writeJSON(splitFile(main), g); else fs.rmSync(splitFile(main), { force: true }); }
 
+/* Why a land from `base` (origin/main, '' where it does not resolve) to `checked` is refused for its messages, or null:
+   with no base there is no range to read, which is a refusal, never an empty range read clean. */
+export const messagesWhy = (dir, base, checked) => (base ? namedIn(dir, `${base}..${checked}`) : 'origin/main does not resolve, so the messages this land would push cannot be read for project names: fetch it, then land again');
 /* What a range's commit messages say of the projects (tools/toolkit-check/messages-named.sh): null where they name
    none, else why the range is refused, a scan that could not run included. */
 export function namedIn(dir, range) {
@@ -163,7 +166,7 @@ async function step(main, me, state) {
   const known = applied.length > 1 && g.length && g[0].red === tree;
   if (known) say(`${applied.map((a) => a.branch).join(', ')}: the same tree as the red batch before it: red, not checked again`);
   // the messages it would push name no project: bin/check's cached green is keyed by the tree, and a message is not in it
-  const named = base ? namedIn(dir, `${base}..${checked}`) : 'origin/main does not resolve, so the messages this land would push cannot be read for project names: fetch it, then land again';
+  const named = messagesWhy(dir, base, checked);
   if (named) say(`${applied.map((a) => a.branch).join(', ')}: ${named}`);
   const code = named ? 1 : known ? 1 : applied.some((a) => a.commits) ? await check(dir, ['--no-fix']) : 0;
   if (code !== 0) {

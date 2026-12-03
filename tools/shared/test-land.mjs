@@ -436,5 +436,11 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(git(posing.origin, 'rev-list', '--count', 'main'), '1', 'a commit only named like a re-derive is never pushed');
   assert.doesNotMatch(r.out, /p8: .*pushed/, r.out); }
 
+{ // the messages a land would push: no origin/main is a refusal, never an empty range read clean
+  const { messagesWhy } = await import('./land.mjs');
+  const why = messagesWhy(tmp, '', 'HEAD');
+  assert.match(why || '', /origin\/main does not resolve/, 'a land with no origin/main refuses its messages');
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');

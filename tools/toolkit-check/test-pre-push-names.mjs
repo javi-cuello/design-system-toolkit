@@ -41,7 +41,7 @@ try {
   ok('a message naming a project in its body, written without its separator, is refused with its commit', r.status === 1 && /name a project/.test(r.stdout) && r.stdout.includes(named.slice(0, 7) + ' parity: fix'), r.stdout + r.stderr);
   r = push(clean, named);
   ok('a clean message passes', r.status === 0, r.stdout + r.stderr);
-  // the scan itself, as bin/check, the hook and bin/land run it: each name an exact token, as written, case aside
+  // the scan itself, as bin/check, the hook and bin/land run it: the files' own matcher
   const scanned = (...range) => spawnSync('sh', [join(ROOT, 'tools/toolkit-check/messages-named.sh'), ...range], { cwd: repo, encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects') } });
   r = scanned(`${base}..${clean}`);
   ok('messages-named.sh: a range whose message carries a registered label is refused, its commit printed', r.status === 0 && r.stdout.trim() === `${named.slice(0, 7)} parity: fix`, r.stdout + r.stderr);
@@ -68,6 +68,14 @@ try {
     const pub = onReg().stdout.trim() === '';
     git('reset', '-q', '--hard', at);
     ok('…a label under a registered root not marked public is refused in a message; marked public, that root\'s labels are its own to name', priv && pub, JSON.stringify({ priv, pub }));
+    // the default projects root's labels stay refused with TOOLKIT_PROJECTS_ROOT on a public root (here a sandbox made to
+    // look like a real one: the temp folder moved away from it); its labels read at run time, never written here
+    const probe = `const p = require(${JSON.stringify(join(ROOT, 'tools/snapshot/projects.cjs'))}); console.log(JSON.stringify({ roots: p.privateRoots(), def: p.defaultRoot(), labels: p.homes(p.defaultRoot()).map((h) => h.name) }));`;
+    const asReal = { ...process.env, TOOLKIT_PROJECTS_ROOT: reg, TOOLKIT_ROUND_TRIP_ROOTS: rf, TMPDIR: join(tmp, 'elsewhere') };
+    mkdirSync(join(tmp, 'elsewhere'), { recursive: true });
+    const seen = JSON.parse(spawnSync(process.execPath, ['-e', probe], { encoding: 'utf8', env: asReal }).stdout);
+    const regex = spawnSync('sh', [join(ROOT, 'tools/toolkit-check/project-names.sh')], { encoding: 'utf8', env: asReal }).stdout.trim();
+    ok('…and with TOOLKIT_PROJECTS_ROOT on a public root, the default projects root stays private: its labels refused', seen.roots.includes(seen.def) && !seen.roots.includes(reg) && (seen.labels.length === 0 || new RegExp(regex, 'i').test(seen.labels[0])), JSON.stringify({ roots: seen.roots, n: seen.labels.length }));
   }
   {
     // bin/check's prelude reads the messages before its cache: a trailer-only commit naming a project is refused even

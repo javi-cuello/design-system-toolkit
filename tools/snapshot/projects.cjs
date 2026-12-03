@@ -1305,8 +1305,10 @@ function auditRecords(where) {
 /* Which projects roots are private: the one owner of the rule the land's gate names libraries by and the name scans
    read labels from. A root is public where it is registered in round-trip-roots (rootsFile, this machine's
    ~/.toolkit/round-trip-roots; TOOLKIT_ROUND_TRIP_ROOTS names another file) and holds PUBLIC_MARK, written there by hand
-   for a root of public design systems only, compared by real path. The private roots are the projects root (root())
-   unless it is public, and every registered root that is not. */
+   for a root of public design systems only, compared by real path. The private roots are the default projects root
+   (defaultRoot: TOOLKIT_PROJECTS_ROOT pointed elsewhere, a public root's gate run among them, never hides its labels;
+   only a test's sandbox under the machine's temp folder stands in for it), the projects root (root()) unless it is
+   public, and every registered root that is not. */
 const PUBLIC_MARK = '.round-trip-public';
 const realOf = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
 const rootsFile = () => process.env.TOOLKIT_ROUND_TRIP_ROOTS || path.join(os.homedir(), '.toolkit', 'round-trip-roots');
@@ -1316,7 +1318,8 @@ function publicRoot(at) {
   return fs.existsSync(path.join(r, PUBLIC_MARK)) && registeredRoots().some((x) => realOf(x) === r);
 }
 function privateRoots() {
-  const all = [root(), ...registeredRoots()].filter((r) => !publicRoot(r)).map(realOf);
+  const tmp = realOf(os.tmpdir()), sandbox = (r) => r === tmp || r.startsWith(tmp + path.sep);
+  const all = [...(sandbox(realOf(root())) ? [] : [defaultRoot()]), ...[root(), ...registeredRoots()].filter((r) => !publicRoot(r))].map(realOf);
   return all.filter((r, i) => all.indexOf(r) === i);
 }
 
