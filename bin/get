@@ -107,14 +107,20 @@ function prose(file) {
 // template string's path after its first ${…}, and the quoted segments that end a
 // path.join or path.resolve, read from the file's folder, the two above it and the
 // toolkit's root. A join whose last part is a variable names no file.
+// the folders that hold bin/get's units: a tool names one whole when it runs against a whole checkout (a land's
+// gate, path.join(repo, 'tools')), never for a file it needs; followed, it took every tool and so every skill
+const CONTAINER = new Set(['tools', 'skills', 'plugins']);
 function named(file) {
   if (PROSE.test(rel(file)) && WHOLE.has(skillOf(file))) return prose(file);
   if (!CODE.test(file) && !(path.basename(path.dirname(file)) === 'bin' && !path.extname(file))) return [];
+  // code that runs lives in a tool, a plugin, a skill or bin/; an .html elsewhere is a page another tool built
+  // (research/index.html, 2 MB), whose links are its content: followed, it named every skill and took them all
+  if (!/^(tools|plugins|skills|bin)\//.test(rel(file))) return [];
   const src = read(file);
   const here = path.dirname(file);
   const bases = [here, path.dirname(here), path.dirname(path.dirname(here)), ROOT];
   const out = new Set();
-  const take = (segs) => { if (!names(segs)) return true; for (const b of bases) { const p = path.resolve(b, ...segs); if (inside(p) && (isFile(p) || isDir(p))) { out.add(p); return true; } } return false; };
+  const take = (segs) => { if (!names(segs)) return true; for (const b of bases) { const p = path.resolve(b, ...segs); if (CONTAINER.has(rel(p))) return true; if (inside(p) && (isFile(p) || isDir(p))) { out.add(p); return true; } } return false; };
   for (const m of src.matchAll(/(?:require\(|from\s+|import\(|new URL\()\s*['"](\.{1,2}\/[^'"]+)['"]/g)) take([m[1]]);
   for (const m of src.matchAll(/['"`]\/?((?:\.{1,2}\/)*[\w.-]+(?:\/[\w.-]+)+)['"`]/g)) take([m[1]]);
   for (const m of src.matchAll(/`\$\{\w+\}\/((?:\.{1,2}\/)*[\w.-]+(?:\/[\w.-]+)*)`/g)) take([m[1]]);
