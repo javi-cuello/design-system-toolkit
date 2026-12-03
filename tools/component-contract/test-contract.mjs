@@ -1265,6 +1265,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     held.anatomy.root.height === 120 && JSON.stringify(held.hugHeld) === '{"root.height":[{}]}' && held.anatomy.content.height === 'fill'
     && hugging.anatomy.root.height === 'hug' && !('hugHeld' in hugging), JSON.stringify([held.anatomy.root.height, held.hugHeld, hugging.anatomy.root.height]));
   ok('…across its direction a filling layer is stretched to the rest, so it still hugs there', across.anatomy.root.height === 'hug' && !('hugHeld' in across), JSON.stringify([across.anatomy.root, across.hugHeld]));
+  // (a child turned a quarter says its sizing on its parent's axes, as Figma's layoutSizing does: read as it stands)
+  const bar = (sizing) => ({ name: 'Bar', type: 'RECTANGLE', w: 10, h: 60, rotation: 90, sizing });
+  const rowOf = (kid) => ({ name: 'Row', id: '9:8', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 60, h: 10, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'HUG/FIXED', children: [kid] }] });
+  const turnedFill = derive(rowOf(bar('FILL/FIXED'))), turnedFixed = derive(rowOf(bar('FIXED/FILL')));
+  ok('…a child turned a quarter fills along by its sizing on the parent\'s axes', turnedFill.anatomy.root.width === 60 && JSON.stringify(turnedFill.hugHeld) === '{"root.width":[{}]}'
+    && turnedFixed.anatomy.root.width === 'hug' && !('hugHeld' in turnedFixed), JSON.stringify([turnedFill.anatomy.root.width, turnedFill.hugHeld, turnedFixed.anatomy.root.width, turnedFixed.hugHeld]));
   const hidden = derive(card({ ...content('FILL'), visible: false }));
   ok('…not where the filling layer is hidden', !(hidden.hugHeld || {})['root.height'], JSON.stringify(hidden.hugHeld)); }
 { // an empty auto layout that hugs keeps its last size (a dialog's empty content): that is its least; one a boolean

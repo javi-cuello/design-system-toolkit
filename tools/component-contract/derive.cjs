@@ -112,7 +112,7 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     // is stretched to the others, which it hugs (figma-fact:fill-across-hug-stretches): untouched
     else if (n.layout && kids.length) {
       const k = n.layout === 'HORIZONTAL' ? 'width' : 'height', i = k === 'width' ? 0 : 1;
-      const fills = (c) => !c.absolute && c.visible !== false && String(c.sizing || '').split('/')[QUARTER(c.rotation) ? 1 - i : i] === 'FILL';
+      const fills = (c) => !c.absolute && c.visible !== false && String(c.sizing || '').split('/')[i] === 'FILL';
       if (e[k] === 'hug' && typeof n[k === 'width' ? 'w' : 'h'] === 'number' && kids.some(fills)) { e[k] = b[k === 'width' ? 'w' : 'h'] ?? n[k === 'width' ? 'w' : 'h']; e.hugHeld = [k]; }
     }
     // a component that fills its set: the size the set gives it, a canvas fact, as `invalid` is (a row 420 wide)
