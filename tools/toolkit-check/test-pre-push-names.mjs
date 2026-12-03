@@ -97,6 +97,14 @@ try {
     cg('commit', '-q', '--allow-empty', '-m', 'a clean one');
     r = run();
     ok('…a clean range reaches the cached green', r.status === 0 && /green \(quick\)/.test(r.stdout), r.stdout + r.stderr);
+    // (a trailer block glued to the body, which git reads as body: refused, its commit and key named; one set apart passes)
+    cg('commit', '-q', '--allow-empty', '-m', 'glued\n\n- a change\nToolkit: tools/x.mjs');
+    const glued = cg('rev-parse', '--short', 'HEAD');
+    r = run();
+    ok('bin/check: a trailer git does not read (no blank line before it) is refused, its commit and key named', r.status === 1 && r.stdout.includes(`${glued} Toolkit`), r.stdout + r.stderr);
+    cg('commit', '-q', '--amend', '--allow-empty', '-m', 'set apart\n\n- a change\n\nToolkit: tools/x.mjs');
+    r = run();
+    ok('…the same trailer set apart by a blank line reaches the cached green', r.status === 0 && /green \(quick\)/.test(r.stdout), r.stdout + r.stderr);
     cg('commit', '-q', '--allow-empty', '-m', 'trailers\n\nFigma-shape: acme-web/chip: a reason');
     r = run();
     ok('…a trailer-only commit naming a project is refused before the cached green is reached', r.status === 1 && /name a project/.test(r.stdout) && !/green/.test(r.stdout), r.stdout + r.stderr);

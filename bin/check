@@ -42,6 +42,12 @@ if [ -z "$INNER" ] && [ -z "${TOOLKIT_LOCK_HELD:-}" ] && [ -z "${A_BAD:-}" ]; th
       [ -z "$MSGS" ] || { printf 'bin/check: these commit messages name a project (reword them before the land):\n%s\n' "$MSGS"; exit 1; }
     fi
   else echo "bin/check: the project names could not be read, so the commit messages were not: $MSG_NAMES"; exit 1; fi
+  # (and every trailer-looking line of theirs is one git reads: a block glued to the body is read as body, and every
+  # gate that reads trailers then reads none: trailers-unread.sh)
+  if git rev-parse -q --verify origin/main >/dev/null; then
+    UNREAD=$(tools/toolkit-check/trailers-unread.sh origin/main..HEAD 2>&1) || { echo "bin/check: the commit messages a land would push could not be read for their trailers: $UNREAD"; exit 1; }
+    [ -z "$UNREAD" ] || { printf 'bin/check: these commits hold trailer lines git does not read (one blank line before the trailer block, none inside it; reword them):\n%s\n' "$UNREAD"; exit 1; }
+  fi
   exec node "$REPO/tools/shared/check-cache.mjs" "$REPO" "$@"
 fi
 FAIL=0
