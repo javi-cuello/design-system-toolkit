@@ -80,7 +80,7 @@ fig-checkbox:not(:has(>:disabled))>label,fig-radio:not(:has(>:disabled))>label,f
    browser's min-content width taken off so a long description wraps. */
 .checks{margin-top:var(--space-3);min-width:0}
 /* the results page sits below the run, its button at the row's end */
-.page-row{margin-top:var(--space-3);justify-content:space-between}
+.scope-row{display:flex;gap:var(--space-4)}
 .checks-title{margin:0 0 var(--space-1);font-weight:var(--fw-semibold)}
 .check-description{margin:0 0 var(--space-1);padding-left:calc(16px + var(--spacer-2,8px));color:var(--figma-color-text-secondary)}
 </style>
@@ -297,9 +297,7 @@ License: https://github.com/rogie/figui3/blob/main/LICENSE
     <p class="what" id="what">Saves a report to upload to an AI chat.</p>
     <fieldset class="checks" id="scope-set">
       <legend class="checks-title">What to audit?</legend>
-      <div><fig-radio name="scope" id="scope-file" value="file" label="Whole file" checked></fig-radio></div>
-      <div><fig-radio name="scope" id="scope-sel" value="selection" label="Selection" disabled></fig-radio>
-        <p class="check-description" id="scope-sel-description">Select components or screens to audit only those.</p></div>
+      <div class="scope-row"><fig-radio name="scope" id="scope-file" value="file" label="Whole file" checked></fig-radio><fig-radio name="scope" id="scope-sel" value="selection" label="Selection" disabled></fig-radio></div>
     </fieldset>
     <fieldset class="checks" id="checks" hidden>
       <legend class="checks-title">What to check?</legend>
@@ -314,7 +312,6 @@ License: https://github.com/rogie/figui3/blob/main/LICENSE
       </div>
       <p class="status-detail" id="status-detail" hidden></p>
     </div>
-    <div class="value-row page-row"><span class="what">The chat's results as a page</span><fig-button variant="secondary" id="page">Save page</fig-button></div>
   </div>
   <fig-footer>
     <span class="footer-hint" id="version"></span>
@@ -347,15 +344,12 @@ function scope(n, s, any, why) {
   var can = (n || s) > 0;
   $('scope-sel').toggleAttribute('disabled', !can);
   if (!can && $('scope-sel').checked) { $('scope-sel').removeAttribute('checked'); $('scope-sel').checked = false; $('scope-file').setAttribute('checked', ''); $('scope-file').checked = true; }
-  $('scope-sel-description').textContent = n ? (n === 1 ? 'The selected component.' : n + ' selected components.')
-    : s ? (s === 1 ? 'The selected screen.' : s + ' selected screens.')
-    : why ? 'The selection could not be read: ' + String(why).replace(/\.$/, '') + '.'
-    : any ? 'The selection holds no component or screen.' : 'Select components or screens to audit only those.';
+  // why Selection is off, on hover: nothing selected, nothing to audit in it, or the count failed
+  $('scope-sel').title = can ? '' : why ? 'The selection could not be read: ' + String(why).replace(/\.$/, '') + '.' : any ? 'The selection holds no component or screen.' : 'Select components or screens to audit only those.';
   scoped = chosen() === 'selection' ? (n || s) : 0;
 }
 // a radio unchecked by its sibling gets no event, so both hosts' attributes are set from their inputs here
 function useScope() { ['scope-file', 'scope-sel'].forEach(function (id) { $(id).toggleAttribute('checked', !!$(id).checked); }); scoped = chosen() === 'selection' ? 1 : 0; showStages(lists[chosen()], offSaved); }
-customElements.whenDefined('fig-radio').then(function () { var r = $('scope-sel'); if (r.input) r.input.setAttribute('aria-describedby', 'scope-sel-description'); });
 ['scope-file', 'scope-sel'].forEach(function (id) { $(id).addEventListener('change', useScope); });
 // while an audit runs the settings links ignore a click rather than show disabled: FigUI3 draws a disabled link as a grey filled button
 var HINT = 'Kept on this computer; nothing is saved in the Figma file.';
@@ -421,8 +415,6 @@ $('run').addEventListener('click', function () {
 });
 parent.postMessage({ pluginMessage: { type: 'hello' } }, '*');
 $('save').addEventListener('click', function () { if (last) download(last); });
-// the page the chat's results file is dropped onto: the same for every run, so saved once and kept
-$('page').addEventListener('click', function () { parent.postMessage({ pluginMessage: { type: 'page' } }, '*'); });
 // after the file could not be read: read it again
 $('retry').addEventListener('click', function () { $('retry').hidden = true; say(undefined, 'Reading the file…', ''); parent.postMessage({ pluginMessage: { type: 'stages-get' } }, '*'); });
 // the project's context document: its settings and rulings, remembered for this file on this computer
@@ -461,7 +453,6 @@ onmessage = function (e) {
     hint(msg.name + ' names several files. Pick the one this file follows, then Use for this file.');
     return;
   }
-  if (msg.type === 'page') { download(msg); return; }
   if (msg.type === 'context-failed') { hint('That document was not used: ' + msg.why + '.'); return; }
   busy = false; canRun();
   if (msg.type === 'done') {

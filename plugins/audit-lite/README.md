@@ -13,19 +13,17 @@ It needs no bridge plugin, toolkit checkout, Node or project setup. It runs the 
 5. Untick any check you do not want. Only checks that apply to the file are shown.
 6. Under **What to audit?**, pick **Whole file** or **Selection**: Selection needs components or screens selected. Press **Run audit**. The report downloads as `audit-<file>-<date>.md`.
 7. Upload the report to the chat, type `show me results`, and say where to show them.
-8. For a page, the chat gives only the rows, as a file. Press **Save page** on the Audit tab once, open `audit-lite-results.html` and drop the file on it.
+8. For a page, ask the chat: it gives an HTML file to open in a browser.
 
 The chat writes a Markdown results file only when asked. A 71-component library takes about a minute.
 
 A changed manifest needs a re-import, not "Run last plugin".
 
-## The results page
-
-The page looks like the dashboard's queue (`sync.mjs` copies its words and colours). It is the same for every run: the chat's results file fills it. It has a card per finding, filtered by component and area. Each card has a Done mark, a note, **Ask about this row** and **Record as ruling**. Ask copies a question for the chat.
+## Rulings
 
 Rulings live only in the context document. To record them:
 
-1. Decide in the chat, or bring the page's **Download rulings** file to it.
+1. Decide in the chat.
 2. Ask the chat for the updated context document.
 3. Upload it with **Upload…** in the Context document header.
 
@@ -48,7 +46,7 @@ Every later run judges by them. Marks and notes stay in that browser.
 |---|---|
 | `code.js` | The plugin. Its generated block is written by `sync.mjs`, never by hand. |
 | `instructions.md` | What the chat does with the report. |
-| `report.html` | The results page. Saved by **Save page**, it takes the chat's results file. figma-components-audit publishes the same page, filled, through `tools/figma-audit/fix-queue.mjs --page`. |
+| `report.html` | The full audit's results page: figma-components-audit publishes it, filled, through `tools/figma-audit/fix-queue.mjs --page`. `sync.mjs` builds it into `code.js` for that. |
 | `tests/test-audit-lite.mjs` | Builds a report from fixtures, runs the stages against a fake Figma and renders the page. |
 
 The generated block holds the list of stages, the audit scripts and the snapshot plugin's facts mode. It holds the full audit's context-document readers, discovery, judging prompt and house settings, and copies of `instructions.md` and `report.html`. Its check, `sync.mjs --check`, fails when the block differs from its sources.

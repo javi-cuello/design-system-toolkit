@@ -68,14 +68,19 @@ let inFence = null;
 const top = md.split('\n').filter((l) => { const f = /^(`{3,})/.exec(l); if (f && (!inFence || f[1] === inFence)) { inFence = inFence ? null : f[1]; return false; } return !inFence && /^#{1,2} /.test(l); });
 ok('the report\'s outline is its own sections, the conventions nested below',
   JSON.stringify(top) === JSON.stringify(['# Audit lite report: Fixture library', '## What to do when the person asks for the results', '## Rules for the rows', '## Fixing rows',
-    '## The settings this run used', '## Run', '## Judgement', '## Buckets', '## Results file', '## Discovery', '## Context document template', '## Candidates']), JSON.stringify(top));
+    '## The settings this run used', '## Run', '## Judgement', '## Buckets', '## Discovery', '## Context document template', '## Candidates']), JSON.stringify(top));
 ok('without a document the template reaches the report whole', md.includes(LITE.contextTemplate.trim()));
 ok('no placeholder of the judge prompt is left', !/\{\{[A-Z]+\}\}/.test(md));
 ok('the house conventions are listed from the settings', md.includes('the state axis is "' + LITE.tokens.stateAxis + '"'));
 const cands = JSON.parse(md.split('## Candidates')[1].replace(/^\s*```json\n/, '').replace(/\n```\s*$/, ''));
 ok('every candidate reaches the report', cands.reduce((n, s) => n + s.candidates.length, 0) === found);
 ok('a candidate carries what the rows need', cands.every((s) => s.setId && s.candidates.every((c) => c.sev && c.rule && c.key && c.text && c.advice)));
-ok('the page\'s data shape reaches the report, the page itself does not', md.includes('rows: [{ bucket: 1|2|3') && !md.includes('<!DOCTYPE') && !md.includes(LITE.template.trim()));
+ok('neither the page nor its data shape reaches the report: the chat makes the page itself', !md.includes('rows: [{ bucket: 1|2|3') && !md.includes('<!DOCTYPE') && !md.includes('## Results file'));
+{ // no Save page in the window; on request the chat makes an HTML page any browser opens, or a code block
+  const ui = fs.readFileSync(path.join(HERE, '..', 'ui.html'), 'utf8'), ins = fs.readFileSync(path.join(HERE, '..', 'instructions.md'), 'utf8');
+  ok('the window has no Save page, and its main thread sends no page', !/Save page|id="page"/.test(ui) && !/type: 'page'/.test(fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8')));
+  ok('the instructions show the chat by default and make the page as HTML on request', /1\. \*\*Show them in the chat\*\*/.test(ins) && /audit-results-<file name>\.html/.test(ins) && /one `html` code block/.test(ins) && !/Download rulings|Record as ruling|Save page/.test(ins));
+}
 ok('a report with no file key says it has no links', report(r, { fileName: 'X', fileKey: null, date: 'd' }).includes('no Figma links'));
 
 // A product file's screens: the screens audit's candidates, filed by its stage's buckets, with its judging rules
@@ -202,9 +207,9 @@ ok('the draft switch reaches the report, and only without a document', report(r,
     /The person picks first/.test(fixing) && /Never invent one/.test(fixing) && /renames, deletes or restructures nothing else/.test(fixing)
     && /Every name, path and id from the file/.test(fixing) && /importVariableByKeyAsync/.test(fixing) && /screen-usage row is advice/.test(fixing));
   ok('the updated document starts from one dropped into the chat, then the report\'s, else a draft; with neither, the chat asks once',
-    /the first of these that exists: the newest context document dropped into this chat \(a rulings file from the page is not one\), then the one in \*Context document\*, then the one you drafted in this chat/.test(LITE.instructions)
+    /the first of these that exists: the newest context document dropped into this chat, then the one in \*Context document\*, then the one you drafted in this chat/.test(LITE.instructions)
     && /Do you have a context document\? Drop it here, or I will draft one\./.test(LITE.instructions) && /you have drafted none here/.test(LITE.instructions)
-    && /a rulings file from the page is not one/.test(LITE.instructions) && /written to no file/.test(LITE.instructions) && /which document you started from/.test(LITE.instructions));
+    && /written to no file/.test(LITE.instructions) && /which document you started from/.test(LITE.instructions));
   ok('the report leaves out the rules a script fully decides, keeps the ones judged', (() => { const md = report(r, { fileName: 'X', fileKey: 'K', date: 'd' });
     return !/^\*\*\[scanner\]/m.test(md) && !/The absence is found only by whoever looks/.test(md) && !/A main with no locally visible parent/.test(md) && !/^\*\*Hygiene\*\*, always/m.test(md)
       && /On non-canonical pages, flag any `FRAME` or `GROUP`/.test(md) && /Flag any `visible: false` layer inside a component set/.test(md) && !/Every visible fill and stroke colour is bound/.test(md) && /\*\*\[agent\]/.test(md) && /\*\*\[scanner→agent\]/.test(md) && /applied in the candidates, so only those an \[agent\] rule reads from are kept here/.test(md); })());

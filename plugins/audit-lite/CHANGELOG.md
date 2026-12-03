@@ -1,6 +1,12 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.23.0] - 2026-12-03
+### Removed
+- **Save page.** The window no longer saves a results page, and the report no longer carries the page's data shape. Asked for a page, the chat makes one HTML file any browser opens (or gives it as a code block). The page's Record as ruling and Download rulings go with it: rulings are made in the chat.
+### Changed
+- **What to audit?** Whole file and Selection sit side by side, with no line under them (the user's call, 2026-12-03; interaction.md asks a disabled control's reason in text beside it); why Selection is off shows on hover.
+
 ## [0.22.1] - 2026-12-03
 ### Changed
 - **Results show in the chat by default**: the chat no longer asks "in the chat, or as a page?" first. The page is made on request, then or later and in any words, as the results file (or a code block where a chat cannot create files) for the plugin's page; the closing sentences offer it. ChatGPT, asked for "the page option" after the chat, had drafted the context document instead.
