@@ -24,6 +24,8 @@ import { fileURLToPath } from 'node:url';
 import { hold, release, lockLost } from './lock.mjs';
 import { run as check } from './check-cache.mjs';
 import { mainOf, link, temp } from './worktree.mjs';
+import { createRequire } from 'node:module';
+import crypto from 'node:crypto';
 
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const tryGit = (dir, ...a) => { try { return { ok: true, out: git(dir, ...a) }; } catch (e) { return { ok: false, out: [e.stdout, e.stderr].map((s) => String(s || '').trim()).filter(Boolean).join('\n') || e.message }; } };
@@ -42,8 +44,28 @@ const outcomes = (main) => path.join(queueDir(main), '.outcomes');
    bin/land that queued it, which may be another process waiting on the lock. */
 function unqueue(main, b, outcome, said = []) {
   fs.mkdirSync(outcomes(main), { recursive: true });
-  writeJSON(path.join(outcomes(main), `${encodeURIComponent(b.branch)}@${b.sha}`), { outcome, at: Date.now(), ...(said.length && { said }) });
+  writeJSON(path.join(outcomes(main), `${encodeURIComponent(b.branch)}@${b.sha}`), { outcome, at: Date.now(), ...(outcome === 'red' && { outside: outsidePrint() }), ...(said.length && { said }) });
   if (readJSON(qfile(main, b.branch))?.sha === b.sha) fs.rmSync(qfile(main, b.branch), { force: true });
+}
+
+/* What a check reads outside the toolkit: each registered project's repo and design-system home, by its commit and
+   what is uncommitted there. A red kept for a branch's commit holds only while this is unchanged: a red from a
+   project's state (a contract left stale, since re-derived and committed) is not the branch's to fix, and the same
+   commit checked against the projects as they now stand may be green (2026-12-03: a re-derive outside the branch
+   still needed an empty commit to land it). Null when the projects cannot be read, which never matches. */
+export function outsidePrint() {
+  try {
+    const projects = createRequire(import.meta.url)('../snapshot/projects.cjs');
+    const dirs = [...new Set([...projects.repos().map((r) => r.dir), ...projects.homes().map((h) => h.home)])].sort();
+    const h = crypto.createHash('sha1');
+    for (const d of dirs) {
+      let head = '', dirty = '';
+      try { head = execFileSync('git', ['-C', d, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* not a repo */ }
+      try { dirty = execFileSync('git', ['-C', d, 'status', '--porcelain'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { /* not a repo */ }
+      h.update(`${d}\0${head}\0${dirty}\0`);
+    }
+    return h.digest('hex');
+  } catch { return null; }
 }
 
 /* The worktree a branch is checked out in, or null. */
@@ -519,7 +541,11 @@ export async function land(from, target) {
   const sha = git(main, 'rev-parse', `refs/heads/${branch}`);
   // red on main at this very commit: another try checks the same tree for the same answer
   const was = readJSON(path.join(outcomes(main), `${encodeURIComponent(branch)}@${sha}`));
-  if (was?.outcome === 'red') { say(`${branch} at ${sha.slice(0, 8)} was red on main at ${new Date(was.at).toTimeString().slice(0, 5)}: commit a fix, or rebase on origin/main, then land again`); return 1; }
+  if (was?.outcome === 'red') {
+    const at = new Date(was.at).toTimeString().slice(0, 5);
+    if (was.outside && was.outside === outsidePrint()) { say(`${branch} at ${sha.slice(0, 8)} was red on main at ${at}: commit a fix, or rebase on origin/main, then land again`); return 1; }
+    say(`${branch} at ${sha.slice(0, 8)} was red on main at ${at}, and a project it reads has moved since: checked again`);
+  }
   // the quick check first, on the commit merged with main (a temporary worktree), with no lock: a branch it finds red
   // never waits for the lock and a full check to be told so (2026-11-24: two lands red on quick steps after 13 minutes each)
   // beside it, stale dashboards are restarted (the main checkout's check-services --heal: those they run from), outside

@@ -187,7 +187,14 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /was red on main at .*: commit a fix/, r.out);
   assert.equal(runs(), n0, 'no check');
-  assert.equal(queued(main).length, 0, 'not queued'); }
+  assert.equal(queued(main).length, 0, 'not queued');
+  // (m2) the same red commit, once a project the check reads has moved since (its print differs), is checked again
+  const kept = path.join(main, '.git', 'land-queue', '.outcomes', `${encodeURIComponent('worktree-n6')}@${git(dirs[5], 'rev-parse', 'HEAD')}`);
+  fs.writeFileSync(kept, JSON.stringify({ ...JSON.parse(fs.readFileSync(kept, 'utf8')), outside: 'a print the projects no longer have' }));
+  r = await quiet(() => land(dirs[5]));
+  assert.match(r.out, /was red on main at .*, and a project it reads has moved since: checked again/, r.out);
+  assert.ok(runs() > n0, 'checked again');
+  assert.match(r.out, /worktree-n6 is red on main/, r.out); }
 
 // (n) a waiter whose branch another holder lands ends then, not when the lock comes free (2026-11-22: an hour after)
 { const D = wt('n7'); fs.writeFileSync(path.join(D, 'n7.txt'), 'n7\n'); git(D, 'add', '.'); git(D, 'commit', '-qm', 'n7');
