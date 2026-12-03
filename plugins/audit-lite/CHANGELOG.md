@@ -2,8 +2,8 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.22.1] - 2026-12-03
-### Fixed
-- **The page, asked for later.** After results shown in the chat, the closing sentences also offer them as a page, and a later request for the page, in any words, makes the results file, never the context document (ChatGPT drafted the context document when asked for "the page option").
+### Changed
+- **Results show in the chat by default**: the chat no longer asks "in the chat, or as a page?" first. The page is made on request, then or later and in any words, as the results file (or a code block where a chat cannot create files) for the plugin's page; the closing sentences offer it. ChatGPT, asked for "the page option" after the chat, had drafted the context document instead.
 
 ## [0.22.0] - 2026-12-03
 ### Added

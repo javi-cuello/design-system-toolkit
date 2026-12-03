@@ -1,6 +1,6 @@
 # Audit lite
 
-This Figma plugin audits a library's components, variables, styles and icons, or a product file's screens. It saves one Markdown report. You upload it to any AI chat and type **show me results**. It asks: in the conversation, or as a page? It judges the findings into the dashboard's three buckets.
+This Figma plugin audits a library's components, variables, styles and icons, or a product file's screens. It saves one Markdown report. You upload it to any AI chat and type **show me results**. It shows the results in the chat, or as a page when asked. It judges the findings into the dashboard's three buckets.
 
 It needs no bridge plugin, toolkit checkout, Node or project setup. It runs the stages that [figma-project-audit](../../skills/figma-project-audit/SKILL.md)'s `stages.json` gives it, with the full audit's own scripts. `sync.mjs` copies them in.
 
