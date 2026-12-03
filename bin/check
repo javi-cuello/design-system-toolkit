@@ -25,6 +25,12 @@ cd "$REPO"
 # --step and --list are the scheduler's own: one step run alone (tools/toolkit-check/check-parallel.mjs runs each
 # so), and the step list printed; neither goes through the lock or the record.
 case "${1:-}" in --step|--list) INNER=$1; shift ;; *) INNER= ;; esac
+# A worktree however made (bin/worktree, the land tree, an agent harness's .claude/worktrees/agent-*) gets the main
+# checkout's installs first: each package folder's node_modules linked where its lockfile matches main's, installed in
+# the worktree where it differs (tools/shared/worktree.mjs prepare). Three fresh worktrees went red or skipped on a
+# missing package, and bin/land refused them, on 2026-12-03. In the main checkout, nothing; --no-fix too, as it writes
+# only ignored folders.
+[ -z "$INNER" ] && node "$REPO/tools/shared/worktree.mjs" --prepare "$REPO"
 for a in "$@"; do case "$a" in --quick|--no-fix|--serial|--workers=[1-9]|--workers=[1-9][0-9]) ;; *) A_BAD=1 ;; esac; done
 # A clean tree already checked with the same options gets that run's result (tools/shared/check-cache.mjs); --no-fix
 # (the pre-push run) and TOOLKIT_CHECK_FRESH=1 always run.

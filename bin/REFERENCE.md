@@ -11,6 +11,7 @@ The toolkit's own check: the standards, the scanners and every test a skill or t
 - By default it also heals what it safely can. It may rewrite a project setting that only repeats a house default.
 - `--no-fix` changes nothing.
 - `--quick` skips the test suites.
+- In a worktree, however it was made (`bin/worktree`, the land tree, an agent harness's `.claude/worktrees/agent-*`), it first gives each package folder its `node_modules`: a link to the main checkout's where the lockfile is the same, an install in the worktree (`pnpm install --frozen-lockfile` or `npm ci`) where it differs. The main checkout's own folders are never written.
 
 Each step prints how long it took. The full run is long because it runs every test suite, several in Chrome, and takes the contract editor and every skill from a fresh `bin/get` checkout. `--quick` is the one to run while working, the full one before a push (the push hook runs it anyway).
 
@@ -19,7 +20,7 @@ Each step prints how long it took. The full run is long because it runs every te
 `bin/worktree <work>` makes or reopens the worktree for one piece of work, and prints its folder ([tools/shared](../tools/shared/README.md) `worktree.mjs`).
 
 - The worktree is `.claude/worktrees/<work>`, on branch `worktree-<work>` from `origin/main`.
-- The main checkout's installs are linked in.
+- The main checkout's installs are linked in; a package folder whose lockfile differs is installed in the worktree instead.
 - Work is done there, never in the main checkout, which other sessions share.
 
 ### bin/land

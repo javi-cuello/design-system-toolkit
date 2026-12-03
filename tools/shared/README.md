@@ -18,6 +18,7 @@ node tools/shared/lock.mjs --run <what> -- <command…>              # run a com
 node tools/shared/lock.mjs --who                                   # which slots are held, and by what
 node tools/shared/worktree.mjs <work>                              # make or find a work's worktree
 node tools/shared/worktree.mjs <work> --join                       # join a worktree another session holds
+node tools/shared/worktree.mjs --prepare [<dir>]                   # give any worktree its packages (bin/check runs it)
 node tools/shared/model-routing.mjs                                # print the model routes
 node tools/shared/kb-quotes.mjs <page.md> [--from <ref>]           # check a knowledge page's quotes against their sources
 node tools/shared/kb-quotes.mjs <page.md> --no-render              # the same, raw pages only, no headless Chrome
