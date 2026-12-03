@@ -1459,6 +1459,22 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const sp = spilledBoxes(walked), boxOf = (id) => JSON.stringify(sp.get(walked.find((e) => e.id === id)) || null);
   ok('spilledBoxes: a part out of the flow counts as its holders\' boxes up to the first that clips, never past it',
     boxOf('head') === '[[0,12,10,40]]' && boxOf('root') === '[[0,12,10,40]]' && boxOf('clip/in') === '[[0,0,10,50]]' && boxOf('clip') === 'null' && boxOf('body') === 'null', JSON.stringify([...sp].map(([e, r]) => [e.id, r])));
+  // (a box that clips by scrolling cuts as hidden does, the page's computed overflow read whole, `clipped`; a placed
+  // component's own elements spilling past it, `spill`, count as its parts out of the flow; one wholly inside its
+  // holder, by the boxes drawn, leaves nothing of its own)
+  const walked2 = [{ id: 'root' }, { id: 'scroll', parent: 'root', clipped: true, rect: [0, 0, 10, 10] }, { id: 'scroll/pop', parent: 'scroll', stack: { out: true }, rect: [0, 0, 10, 50] },
+    { id: 'drop', parent: 'root', rect: [0, 10, 10, 20], spill: [[0, 20, 10, 90]] }, { id: 'dot', parent: 'root', rect: [0, 20, 10, 30] }, { id: 'dot/in', parent: 'dot', stack: { out: true }, rect: [1, 21, 3, 23] }];
+  const sp2 = spilledBoxes(walked2), box2 = (id) => JSON.stringify(sp2.get(walked2.find((e) => e.id === id)) || null);
+  ok('spilledBoxes: a box clipped by scrolling stops them; a placed component\'s spill is its own; one inside its holder leaves nothing',
+    box2('scroll') === 'null' && box2('drop') === '[[0,20,10,90]]' && box2('root') === '[[0,20,10,90]]' && box2('dot') === 'null', JSON.stringify([...sp2].map(([e, r]) => [e.id, r])));
+  // (a placed component's own elements read off the page: an element placed absolutely past its box, up to the first
+  // that clips, on either axis, by any value but visible)
+  const { placedSpills } = await import('./from-code.mjs'), { spillingParts, clipsOverflow } = await import('./rules.mjs');
+  const el = (r, st, kids = []) => ({ r, st, children: kids, getBoundingClientRect: () => ({ left: r[0], top: r[1], right: r[2], bottom: r[3] }) });
+  const menu = el([0, 20, 10, 90], { position: 'absolute', overflow: 'visible' }), cut = el([0, 20, 10, 90], { position: 'absolute', overflow: 'visible' });
+  const dropEl = el([0, 0, 10, 20], { position: 'relative', overflow: 'visible' }, [el([0, 0, 10, 20], { position: 'static', overflow: 'visible' }), menu, el([0, 0, 10, 20], { position: 'static', overflow: 'visible clip' }, [cut])]);
+  ok('placedSpills: a placed component\'s element placed past its box spills; one under a box clipping on one axis does not',
+    JSON.stringify(placedSpills(dropEl, (n) => ({ display: 'block', ...n.st }), spillingParts, clipsOverflow)) === '[[0,20,10,90]]');
   // (a box's own words have a box too, their text nodes' union, so a sibling a margin pulls over them is caught)
   const { wordsRect } = await import('./from-code.mjs');
   const t = (w, l, r) => ({ nodeType: 3, textContent: w, b: { left: l, top: 0, right: r, bottom: 5, width: r - l, height: 5 } });

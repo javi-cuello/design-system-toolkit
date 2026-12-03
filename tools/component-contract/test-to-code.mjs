@@ -326,6 +326,13 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
   const anchor = { ...shut, anatomy: { ...shut.anatomy, 'p/box/bg': g('p/box', 0, true) }, variants: [shut.variants[0], { when: { ro: true }, add: { 'p/box/a/dot': g('p/box/a', 0, true) } }] };
   const acss = toCss(anchor, 'field', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Held' ? { ...plain, anatomy: { ...plain.anatomy, 'box/bg': g('box', 0, true) } } : null) });
   ok('a copy\'s child that anchors a part another layer adds there is positioned, so nothing is restacked', !/data-ro[^{]*\{[^}]*z-index/.test(acss), acss);
+  // (a copy opened into a container whose first-on-top box holds a part spilling deeper down: its parts are all inside
+  // the placed component, and spill as this contract's own do)
+  const deep = { contract: 1, component: 'Held', folder: 'held', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', layout: lay }, 'box/a': { kind: 'container', parent: 'box', order: 0 }, 'box/b': g('box', 1) } };
+  const spillIn = { ...shut, anatomy: { root: shut.anatomy.root, p: shut.anatomy.p, 'p/box': { kind: 'container', parent: 'p', order: 0, layout: lay }, 'p/box/a': { kind: 'container', parent: 'p/box', order: 0 }, 'p/box/b': g('p/box', 1) },
+    variants: [shut.variants[0], { when: { ro: true }, add: { 'p/box/a/menu': { kind: 'graphic', parent: 'p/box/a', order: 0, position: 'absolute', absolute: { x: 0, y: 40 }, width: 8, height: 80 } } }] };
+  const dcss = toCss(spillIn, 'field', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: (n) => (n === 'Held' ? deep : null) });
+  ok('a copy opened into a container restacks its box where a part spills from deeper down', /\[data-ro\][^{]*\.ds-held__box \{[^}]*isolation: isolate/.test(dcss) && /\[data-ro\][^{]*\.ds-held__a \{[^}]*z-index: 2;/.test(dcss), dcss);
   ok('a copy a later variant opens of an instance another variant adds stacks by z-index as its own', /\.ds-held__a \{[^}]*z-index: 3;/.test(lcss2.split('[data-ro]').slice(1).join('')), lcss2);
   ok('a holder that leaves one child in the flow of a box a placed component restacks says each one\'s place by order, at every combination',
     /order: 1;/.test(rule(fcss, '.ds-field > .ds-field__p > .ds-held__box > .ds-held__a')) && /order: 2;/.test(rule(fcss, '.ds-field > .ds-field__p > .ds-held__box > .ds-held__i')) && /order: 2;/.test(rule(fcss, '.ds-field:where([data-open]:not([data-open="false"])) > .ds-field__p > .ds-held__box > .ds-held__bg')), fcss); }
@@ -531,6 +538,25 @@ ok('a reordering variant writes each child\'s order', /__texts > \.ds-chip__a \{
   // (not where the child clips what it holds: the part cannot leave it, so nothing it holds reaches a sibling)
   const clipped = { ...side, anatomy: { ...side.anatomy, head: { ...side.anatomy.head, overflow: 'hidden' } } };
   ok('…and not where that child clips it', !/\[data-part="(head|body)"\] \{[^}]*z-index/.test(toCss(clipped, 'side', { naming: ELEMENT })));
+  // (nor where it clips by scrolling: auto, scroll and clip cut what it holds as hidden does)
+  const scrolled = { ...side, anatomy: { ...side.anatomy, head: { ...side.anatomy.head, overflow: 'auto' } } };
+  ok('…nor where it scrolls', !/\[data-part="(head|body)"\] \{[^}]*z-index/.test(toCss(scrolled, 'side', { naming: ELEMENT })));
+  // (a placed component whose own contract puts a part out of the flow, its size unknown here: a dropdown's menu below
+  // its trigger, its sheet's own; it can spill as one of this contract's parts can, so the box above says the order)
+  const drop = { contract: 1, component: 'Drop', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, trigger: flowAt(0), menu: { ...menuOf('root'), parent: 'root' } }, variants: [] };
+  const placing = { ...side, props: {}, anatomy: { ...side.anatomy, 'head/trigger': { kind: 'instance', parent: 'head', order: 0, component: 'Drop', key: 'd1' } }, variants: [] };
+  const pcss2 = toCss(placing, 'side', { naming: ELEMENT, mains: (n) => (n === 'Drop' ? { ...drop, folder: 'drop' } : null) });
+  const zIn = (css, k) => +((new RegExp(`\\[data-part="${k}"\\] \\{[^}]*z-index: (\\d+);`).exec(css) || [])[1] ?? NaN);
+  ok('a placed component whose own contract sets a part out of the flow, its size unknown, spills as a part does', zIn(pcss2, 'head') > zIn(pcss2, 'body'), pcss2);
+  // (but a glyph placed inside a frame of known size, by the numbers drawn, leaves nothing)
+  const glyph = { contract: 1, component: 'Glyph', props: {}, anatomy: { root: { kind: 'container', width: 20, height: 20 }, v: { kind: 'graphic', parent: 'root', absolute: { x: 2, y: 1 }, width: 16, height: 17 } }, variants: [] };
+  const iconed = { ...placing, anatomy: { ...placing.anatomy, 'head/trigger': { kind: 'instance', parent: 'head', order: 0, component: 'Glyph', key: 'g1' } } };
+  ok('…and one whose part lies wholly inside its frame does not', !/\[data-part="(head|body)"\] \{[^}]*z-index/.test(toCss(iconed, 'side', { naming: ELEMENT, mains: (n) => (n === 'Glyph' ? { ...glyph, folder: 'glyph' } : null) })));
+  // (last on top, as Figma draws a box by default: the body after the header paints over the header's menu, though the
+  // browser paints a part out of the flow over every child in the flow after its holder; so said by z-index)
+  const lastOn = { ...side, anatomy: { ...side.anatomy, root: { kind: 'container', layout: { direction: 'column' } } } };
+  const lcss = toCss(lastOn, 'side', { naming: ELEMENT });
+  ok('a box drawn last on top whose first child holds a part spilling over the next says the next is on top', zIn(lcss, 'body') > zIn(lcss, 'head'), lcss);
 }
 // a placed control the Selected layer names is the one the state reaches, at its depth; another control is not
 const card = { ...chip, anatomy: { ...chip.anatomy, top: { kind: 'container', parent: 'root', order: 1, layout: { direction: 'row' } }, 'top/check': { kind: 'instance', parent: 'top', order: 0, component: 'Checkbox', with: { Selected: 'False' } }, foot: { kind: 'instance', parent: 'root', order: 2, component: 'Button' } },

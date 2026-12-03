@@ -636,6 +636,28 @@ export function childOrder(xs, order = siblingOrder, first = stackedFirst) {
   return f ? { first: true, ranked: [...xs].sort((a, b) => b.stack.z - a.stack.z || later(a, b)) } : { first: f, ranked: order(xs) };
 }
 
+/* Whether an overflow cuts what a box holds: hidden, clip, scroll or auto, on either axis (CSS Overflow 3: every value
+   but visible clips); a contract's `overflow` or a computed one ("visible hidden" on two axes). Runs in the page as well. */
+export function clipsOverflow(v) { return /\b(hidden|clip|scroll|auto)\b/.test(String(v ?? '')); }
+
+/* The parts out of the flow under node `n` that can leave it, at any depth: a menu a header opens, placed past the
+   header's box, drawn over the header's siblings. One rule for every tree it is asked of (to-code restacked, over the
+   contract and the contracts of the components it places; from-code, over the parts the page draws and a placed
+   component's own elements), each giving its nodes by `t`: kids(n), out(n) (placed absolutely or fixed), within(q, n)
+   (q placed wholly inside n, by numbers known: unknown is false, so a part of unknown size spills), clips(n) (its
+   overflow, clipsOverflow). Nothing leaves a node that clips; a part out of the flow inside its holder leaves nothing of
+   its own, though one it holds may. Runs in the page as well (passed as source). */
+export function spillingParts(n, t, seen = new Set()) {
+  if (seen.has(n) || t.clips(n)) return [];
+  seen.add(n);
+  const res = [];
+  for (const q of t.kids(n)) {
+    if (t.out(q) && !t.within(q, n)) res.push(q);
+    res.push(...spillingParts(q, t, seen));
+  }
+  return res;
+}
+
 /* Whether a box in the flow paints with the positioned ones (siblingOrder's `lifted`), in markup order, with no z-index of
    its own: positioned (relative, sticky), or a stacking context of its own (CSS 2 Appendix E; css-color 4 on opacity;
    css-transforms 1 and 2 on transform, translate, rotate, scale; filter-effects on filter and backdrop-filter;

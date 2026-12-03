@@ -53,7 +53,7 @@ import { camel, argId, sentence, partName, kebab, swapsOf, swapIn } from './laye
 import { ringOf, pseudoClasses, isDrawing, drawnAsOf, ownPointerOf, placedPseudo, EMPTY_ONLY } from './to-code.mjs';
 import { swapKeysOf } from './to-markup.mjs';
 import { inWordsOf } from './to-figma.mjs';
-import { sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, autoResizeOf, growsDown, writtenNowrap, styleFromCss, linesFromCss, LINES_CSS, fillsFromCss, smoothingFromCss, pathsOfBox, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { sameAsRead, layoutFromCss, sizeFromCss, placeFromCss, siblingOrder, stackedFirst, childOrder, liftsAlone, spillingParts, clipsOverflow, autoResizeOf, growsDown, writtenNowrap, styleFromCss, linesFromCss, LINES_CSS, fillsFromCss, smoothingFromCss, pathsOfBox, blendFromCss, typeValue, firstFamily, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, glyphOnly, CLEARED, UNCLIPPED, UNBLENDED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName, perCollection, tokenProperty } from '../tokens/names.mjs';
 // what a placement is read from: the element's own position, insets and shift
@@ -2038,20 +2038,39 @@ export function zeroTokens(e, fe, value, { fill = false } = {}) {
   return e;
 }
 
-/* The boxes each part holds out of the flow beneath it, at any depth (`out`, the walk's parts: id, parent, `stack.out` where
-   placed absolutely, `rect` or `rects`, `overflow`), where no box from the part's parent up to the holder (inclusive) clips
-   (overflow hidden): a menu a header opens, placed past the header's box, can be drawn over the header's siblings, so
-   their order shows there (to-code restacked holds the same). A Map from part to rects; a part holding none is absent.
-   Runs in the page (passed as source); tested by test-from-code.mjs. */
-export function spilledBoxes(out) {
-  const byId = new Map(out.map((e) => [e.id, e])), res = new Map();
-  for (const q of out) {
-    if (!q.stack || !q.stack.out || q.parent == null) continue;
-    const rs = q.rects || (q.rect ? [q.rect] : []);
-    // (each holder from its parent, which anchors it, up, until one clips)
-    for (let up = byId.get(q.parent), i = 0; up && i < 256 && up.overflow !== 'hidden'; up = up.parent != null ? byId.get(up.parent) : null, i++) res.set(up, [...(res.get(up) || []), ...rs]);
-  }
+/* The boxes each part holds out of the flow that can leave it, at any depth (rules.mjs spillingParts, the one rule to-code
+   restacks by), over the walk's parts (`out`: id, parent, `stack.out` where placed absolutely, `rect`, `overflow` or
+   `clipped` where the page's computed overflow clips by any value, rules.mjs clipsOverflow), a placed component's own
+   elements spilling past it (`spill`, placedSpills) as its parts out of the flow: a menu a header opens, placed past the
+   header's box, can be drawn over the header's siblings, so their order shows there. A Map from part to rects; a part
+   holding none is absent. Runs in the page (passed as source, with the two it calls); tested by test-from-code.mjs. */
+export function spilledBoxes(out, spilling = spillingParts, clips = clipsOverflow) {
+  const byParent = new Map();
+  for (const e of out) if (e.parent != null) byParent.set(e.parent, [...(byParent.get(e.parent) || []), e]);
+  const t = {
+    kids: (e) => [...(e.id != null ? byParent.get(e.id) || [] : []), ...(e.spill || []).map((rect) => ({ rect, stack: { out: true } }))],
+    out: (e) => !!(e.stack && e.stack.out),
+    within: (q, e) => !!q.rect && !!e.rect && q.rect[0] >= e.rect[0] - 0.5 && q.rect[1] >= e.rect[1] - 0.5 && q.rect[2] <= e.rect[2] + 0.5 && q.rect[3] <= e.rect[3] + 0.5,
+    clips: (e) => !!e.clipped || clips(e.overflow),
+  };
+  const res = new Map();
+  for (const e of out) { const rs = spilling(e, t).flatMap((q) => q.rects || (q.rect ? [q.rect] : [])); if (rs.length) res.set(e, rs); }
   return res;
+}
+
+/* A placed component's own elements that leave its box (`box`), as rules.mjs spillingParts finds them over the page's
+   elements: placed absolutely or fixed (computed), not wholly inside their holder's box, none under one whose overflow
+   clips (clipsOverflow); their boxes as [left, top, right, bottom], those of no size left out. `style` is
+   getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function placedSpills(box, style, spilling = spillingParts, clips = clipsOverflow) {
+  const r = (n) => { const b = n.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+  const t = {
+    kids: (n) => [...n.children].filter((c) => style(c).display !== 'none'),
+    out: (n) => /^(absolute|fixed)$/.test(style(n).position),
+    within: (q, n) => { const a = r(q), b = r(n); return a[0] >= b[0] - 0.5 && a[1] >= b[1] - 0.5 && a[2] <= b[2] + 0.5 && a[3] <= b[3] + 0.5; },
+    clips: (n) => clips(style(n).overflow),
+  };
+  return spilling(box, t).map(r).filter((b) => b[2] - b[0] > 0 && b[3] - b[1] > 0);
 }
 
 /* Stacking first on top as the design does, where the code's children cannot overlap (no gap below 0 at any
@@ -3662,6 +3681,7 @@ async function main() {
           return a * d - b * c < 0 && Math.abs(b) < 1e-6 && Math.abs(c) < 1e-6 ? (a < 0 ? 'x' : 'y') : null;
         };
         const turnOf = new Function(`return ${turnSrc}`)();
+        const [, , , spilledBoxes, spillingParts, clipsOverflow, placedSpills] = new Function(`return ${siblingOrderSrc}`)();
         const cssOrderOf = new Function(`return ${cssOrderSrc}`)(), stackOf = new Function(`return ${stackSrc}`)(), liftsAlone = new Function(`return ${liftsSrc}`)(), placedBy = (n, parent) => { const o = cssOrderOf(n, parent, getComputedStyle, laidOut), st = parent != null ? stackOf(n, getComputedStyle, liftsAlone, laidOut) : {}, r = parent != null && laidOutRect(n, getComputedStyle, laidOut); return { ...(o != null && { cssOrder: o }), ...(Object.keys(st).length && { stack: st }), ...(r && { rect: [r.left, r.top, r.right, r.bottom] }) }; };
         const walk = (n, parent, order, inside = false) => {
           // a turn's wrapper is no part: what it holds is the part, in its place among its siblings
@@ -3785,6 +3805,8 @@ async function main() {
             if (op < 1) ie.opacity = +op.toFixed(3); else ie.opaque = true;
             // (whether its own children can be drawn over one another as laid out: stackLikeDesign reads it)
             if (childrenMeet(bx, getComputedStyle)) ie.overlap = true;
+            // (and what of its own spills past it, as its parts out of the flow: spilledBoxes; its box clipping by any value too)
+            { const sp = placedSpills(bx, getComputedStyle, spillingParts, clipsOverflow); if (sp.length) ie.spill = sp; if (clipsOverflow(getComputedStyle(bx).overflow)) ie.clipped = true; }
             boxStyling(ie, bx); if (!ie.border && !(ie.outline && !ie.outline.auto) && !(ie.ownOutline && !ie.ownOutline.auto)) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible') ie.clipless = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = bx.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
             // the layers the mapping names inside it, where the mapping names it too, at any depth of placing (opensPlaced; an
             // unmapped one's code id, avatar2, is not yet the design's, avatar_2, so its overrides could not be told apart)
@@ -3878,6 +3900,8 @@ async function main() {
             else if (centred) e.border = { color: centred.colour, width: centred.width, align: 'center' };
             else { const st = layers.map(insetStroke).find((x) => x && x.width > 0); if (st) e.border = { color: st.colour, width: px(st.width) }; }
             if (s.overflow === 'hidden') e.overflow = 'hidden';
+            // (and clipping by any value, read whole for what it holds that spills: spilledBoxes)
+            if (clipsOverflow(s.overflow)) e.clipped = true;
             // its shadow: drop shadows and inner ones
             // every shadow but the border read above: an inset one with no offset or blur, or a side's ring
             const isBorder = (p, i) => !!insetStroke(p) || !!(ss && ss.used.includes(i)) || !!(capped && capped.used.includes(i)) || !!(centred && centred.used.includes(i));
@@ -3924,9 +3948,10 @@ async function main() {
         // that reverses its parts, to-code's `order`), ties as written; a part out of the flow where it paints, never by an order
         // (a box whose children say by z-index that the first paints on top, as to-code writes firstOnTop where they can
         // overlap: rules.mjs stackedFirst; each child's order the reverse of its paint, the box's layout first on top)
-        const [siblingOrder, stackedFirst, childOrder, spilledBoxes] = new Function(`return ${siblingOrderSrc}`)();
+        const [siblingOrder, stackedFirst, childOrder] = new Function(`return ${siblingOrderSrc}`)();
         // (taken before any box is cleared from the parts below)
-        const spills = spilledBoxes(out), spilled = (e) => spills.get(e) || [];
+        const spills = spilledBoxes(out, spillingParts, clipsOverflow), spilled = (e) => spills.get(e) || [];
+        for (const e of out) { delete e.spill; delete e.clipped; }
         for (const [pid, xs] of Object.entries(byParent)) {
           // (inside a placed component too, where the box's own layout is not read: its children's order all the same)
           const { first, ranked } = childOrder(xs, siblingOrder, stackedFirst), box = first !== false && out.find((e) => e.id === pid);
@@ -3943,7 +3968,7 @@ async function main() {
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootSel, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots]);
+      }, [rootSel, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots]);
       if (!raw) throw new Error(`${rootSel} drew nothing with ${JSON.stringify(args)}`);
       // a box whose children say by z-index how they stack but not the design's order of them (one in the flow, no CSS
       // order: rules.mjs stackedFirst): its children read as painted, and said so; the box keeps the mark (stackUnknown),

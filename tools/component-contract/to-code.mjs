@@ -35,7 +35,7 @@ import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, variantDefaults, kebab, camel, placedOf as heldBy, openForeign, foreignOpened, swapsOf } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional } from './css.mjs';
-import { belowZero, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, CLEARED, UNCLIPPED } from './rules.mjs';
+import { belowZero, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, glyphColour, glyphCollections, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
@@ -640,9 +640,13 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
       return one === less ? one : null;
     };
     const either = (...xs) => (xs.includes(true) ? true : xs.includes(null) ? null : false);
+    // (the deepest boxes first: whether a box is restacked turns on whether its children are, so a box is never judged
+    // while a child it holds is still undecided, a sibling's isolation not yet seen)
+    const depth = (id) => { let d = 0; for (let x = id; x && x !== 'root' && d < 256; d++) x = ((parts.get(x) || {}).e || c.anatomy[x] || findAdded(c, x) || {}).parent; return d; };
+    const deepFirst = [...kids].sort(([a], [b]) => depth(b) - depth(a));
     for (let grew = true; grew;) {
     grew = false;
-    for (const [box, list] of kids) {
+    for (const [box, list] of deepFirst) {
       const B = parts.get(box);
       if (boxes.has(box) || (B && (B.slotted || B.e.kind === 'slot'))) continue;
       const dom = new Map(markupOrder(c, list).order.map((p, i) => [p.id, i]));
@@ -666,17 +670,30 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
         const dotted = W ? [] : Object.entries(set).filter(([k]) => k.startsWith(`${box}.layout.`) && !k.slice(box.length + 8).includes('.')).map(([k, x]) => [k.slice(box.length + 8), x]);
         // (a gap by its value, a token's as the token build gives it: rules.mjs belowZero)
         const L = { ...(boxAt.layout || {}), ...Object.fromEntries(dotted) }, gap = L.gap != null && belowZero(L.gap, t.belowZero);
-        // (or a child holding, at any depth, a part out of the flow that no box on its way up clips (a menu a header opens,
-        // placed past the header's box): it can be drawn over a sibling, so the box's own order must say the design's,
-        // or isolating the child (restacked itself) traps the part at the child's place, under later siblings' positioned
-        // boxes (CSS 2 Appendix E). Not a part placed wholly inside a holder of known size, by the numbers drawn; nor a part
-        // inside a placed component, its sheet's (a glyph's vectors in its frame))
-        const present = (q) => !q.ring && !q.inside && (W ? !!W[q.id] : (q.base && !gone.has(q.id)) || q.id in add);
-        const within = (q, holder) => {
-          const a = q.absolute || {}, H = asAt(holder), n = (x) => typeof x === 'number';
-          return n(H.width) && n(H.height) && n(q.width) && n(q.height) && n(a.x) && n(a.y) && a.x >= 0 && a.y >= 0 && a.x + q.width <= H.width && a.y + q.height <= H.height;
+        // (or a child holding, at any depth, a part out of the flow that can leave it (rules.mjs spillingParts: a menu a
+        // header opens, placed past the header's box): it can be drawn over a sibling, so the box's own order must say the
+        // design's, or isolating the child (restacked itself) traps the part at the child's place, under later siblings'
+        // positioned boxes (CSS 2 Appendix E). Its nodes: this contract's parts as drawn here, and a placed component's own
+        // parts by its contract at the props it is placed at (atProps), its frame's size the instance's or its root's)
+        const present = (q) => !q.ring && (W ? !!W[q.id] : (q.base && !gone.has(q.id)) || q.id in add);
+        const placedOf = (e) => { const m = e.kind === 'instance' && e.component && mains(e.component, e.key); return m ? atProps(m, e.with) || {} : null; };
+        const entry = (n) => (n.p ? asAt(n.p) : n.A[n.id]);
+        const sized = (n) => { const e = entry(n), R = n.p ? (placedOf(e) || {}).root || {} : {}, num = (x) => typeof x === 'number';
+          return { w: num(e.width) ? e.width : R.width, h: num(e.height) ? e.height : R.height }; };
+        const tree = {
+          kids: (n) => {
+            const A = n.p ? placedOf(asAt(n.p)) : n.A, up = n.p && !A ? n.p.id : n.p ? 'root' : n.id;
+            if (!A) return (kids.get(up) || []).filter((q) => present(q) && (asAt(q).parent || 'root') === up).map((q) => ({ p: q }));
+            return Object.keys(A).filter((k) => k !== 'root' && A[k] && (A[k].parent || 'root') === up).map((id) => ({ A, id }));
+          },
+          out: (n) => outOf(entry(n)),
+          within: (q, n) => {
+            const e = entry(q), a = e.absolute || {}, { w, h } = sized(n), num = (x) => typeof x === 'number';
+            return num(w) && num(h) && num(e.width) && num(e.height) && num(a.x) && num(a.y) && a.x >= 0 && a.y >= 0 && a.x + e.width <= w && a.y + e.height <= h;
+          },
+          clips: (n) => clipsOverflow(entry(n).overflow) || (!!n.p && clipsOverflow(((placedOf(entry(n)) || {}).root || {}).overflow)),
         };
-        const spills = (p) => asAt(p).overflow !== 'hidden' && (kids.get(p.id) || []).some((q) => present(q) && (asAt(q).parent || 'root') === p.id && ((outOf(asAt(q)) && !within(asAt(q), p)) || spills(q)));
+        const spills = (p) => spillingParts({ p }, tree).length > 0;
         if (!here.some((p) => outOf(asAt(p)) || spills(p)) && !gap) continue;
         const at = (p) => (W ? W[p.id].order ?? 0 : set[`${p.id}.order`] ?? (add[p.id] || {}).order ?? orderAt(p) ?? p.e.order ?? 0);
         // (it holds a part out of the flow here, not a ring: positioned, its containing block)
@@ -697,7 +714,7 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
         const lift = new Map(here.map((p) => [p.id, outOf(asAt(p)) ? false : lifted(p)]));
         const ranked = [...here].sort((x, y) => at(x) - at(y) || dom.get(x.id) - dom.get(y.id)), want = (L.firstOnTop ? ranked.reverse() : ranked).map((p) => p.id).join();
         // (an unknown one drawn both ways: the box is restacked where either paints out of the design's order)
-        const paints = (unknown) => siblingOrder([...here].sort((x, y) => dom.get(x.id) - dom.get(y.id)).map((p) => { const out = outOf(asAt(p)), l = lift.get(p.id) ?? unknown; return { id: p.id, cssOrder: out ? 0 : at(p), stack: { ...(out && { out: true }), ...(l && { lifted: true }) } }; })).map((e) => e.id).join();
+        const paints = (unknown) => siblingOrder([...here].sort((x, y) => dom.get(x.id) - dom.get(y.id)).map((p) => { const out = outOf(asAt(p)) || spills(p), l = lift.get(p.id) ?? unknown; return { id: p.id, cssOrder: out ? 0 : at(p), stack: { ...(out && { out: true }), ...(l && { lifted: true }) } }; })).map((e) => e.id).join();
         // (and a box stacked first on top, though the browser paints them so already: its z-index is the one way a
         // reading tells which way the design numbers them, rules.mjs stackedFirst)
         if (L.firstOnTop || paints(true) !== want || paints(false) !== want) { boxes.add(box); grew = true; break; }
