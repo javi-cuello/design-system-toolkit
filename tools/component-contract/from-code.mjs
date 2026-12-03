@@ -3312,8 +3312,10 @@ export function outOfFlowIn(up, layoutOf = (u) => u.layout, mainOf = () => null)
    transform's turn read the same way). A mirror is set aside with it, as Figma measures a flipped layer's children in its
    own axes (a glyph 11.14 from the left of a flipped frame is 11.14 from its left, never from its right): which way each
    was mirrored kept (`mirrors`, 'x' or 'y'), since its style says none while it is set aside. Runs in the page (passed as
-   source); tested by test-from-code.mjs. */
+   source); tested by test-from-code.mjs. An animation that never ends (a spinner's turn) is paused at its start first:
+   left running, each read sampled another angle and each became a row (settled() leaves such animations running). */
 export function unturn(root) {
+  for (const a of (root.ownerDocument || root).getAnimations()) if (a.effect && a.effect.getComputedTiming().iterations === Infinity) { a.pause(); a.currentTime = 0; }
   const deg = (v) => { const m = /^(?:z\s+|0\s+0\s+1\s+)?(-?[\d.]+(?:e-?\d+)?)(deg|turn|rad|grad)$/.exec(String(v || '').trim()); return m ? +m[1] * { deg: 1, turn: 360, rad: 180 / Math.PI, grad: 0.9 }[m[2]] : 0; };
   const turned = new Map(), mirrors = new Map(), back = [];
   for (const n of [root, ...root.querySelectorAll('*')]) {

@@ -2567,6 +2567,12 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html>${frame('scale: -1 1; transform-origin: 0 0; translate: -50% 0 3px')}` });
       const moved = await call(tab, (src) => { const f = document.querySelector('.f'), was = f.getBoundingClientRect().left; const { restore } = new Function(`return ${src}`)()(document.documentElement); try { return [+was.toFixed(2), +f.getBoundingClientRect().left.toFixed(2), /3px/.test(getComputedStyle(f).translate)]; } finally { restore(); } }, unturn.toString());
       ok('…a mirror set aside on a box moved by a share of it keeps the box where it drew it, its z move kept', moved[0] === moved[1] && moved[2], JSON.stringify(moved));
+      // 2026-12-03: a spinner's endless turn, left running, read another angle at each read, each a row: paused at its
+      // start before the turns are read, so every read says the same
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>@keyframes spin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }</style>${frame('animation: spin 0.7s linear infinite')}` });
+      const spinAt = () => call(tab, (src) => new Promise((done) => setTimeout(() => { const { turned, restore } = new Function(`return ${src}`)()(document.documentElement); try { done(turned.get(document.querySelector('.f')) || 0); } finally { restore(); } }, 130)), unturn.toString());
+      const spins = [await spinAt(), await spinAt()];
+      ok('an endless animation is paused at its start before turns are read: each read the same, no turn', JSON.stringify(spins) === '[0,0]', JSON.stringify(spins));
       // a placed button whose host draws no box (display: contents) sits where its <button> does, pinned to its parent's
       // end: measured by that box, never the host's, which has none (a notification's close button read unplaced)
       const { insetsIn, turnOf, laidOutOf, laidOutRect } = await import('./from-code.mjs');
