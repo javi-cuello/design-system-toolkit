@@ -1400,6 +1400,16 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   const one = { suffix: { type: 'string', code: 'suffix', sample: 'Label' } }, sets = { props: { suffix: { sets: ['field/value'] } } };
   ok('a design prop joined ambiguously is no code prop by its own name', boundText('Label', 'field/suffix', one, {}, sets, { suffix: { fixed: undefined, ambiguous: ['a', 'b'] } }) === 'suffix'
     && boundText('Label', 'field/suffix', one, {}, sets, {}) === undefined); }
+// 2026-12-03: a date input's own label, which no design prop joins, passes its words to a placed Label's text: those are
+// the words drawn, an echo of the story's, never a {label} the design's instance cannot say; its own text, or one a
+// design prop joins, stays bound
+{ const { placedEcho } = await import('./from-code.mjs');
+  const props = { label: { type: 'string', code: 'label' }, value: { type: 'string', code: 'value' } };
+  const all = { root: { kind: 'container' }, label: { kind: 'instance', parent: 'root' }, 'label/label': { kind: 'text', parent: 'label' }, title: { kind: 'text', parent: 'root' } };
+  const design = { props: { value: { type: 'string', figma: 'Value' } } };
+  ok('a text inside a placed instance bound to a code prop no design prop joins echoes the story\'s words; outside one, or joined, it stays bound',
+    placedEcho('label/label', 'label', props, all, design) && !placedEcho('title', 'label', props, all, design) && !placedEcho('label/label', 'value', props, all, design)
+    && !placedEcho('label/label', 'label', props, all, { props: { text: { type: 'string' } } }, { text: 'label' }) && !placedEcho('label/label', 'label', props, all, null)); }
 // (2026-11-28, a text area's body: a value ending in a space is the text a browser lays out without it)
 ok('a text binds to the prop whose value it holds as a browser lays it out, white space collapsed and none at its ends',
   boundText('Lorem ipsum. Dolor', 'area/text', { body: { type: 'string', code: 'body', sample: 'Lorem  ipsum.\nDolor ' } }, {}, null) === 'body'

@@ -587,6 +587,9 @@ export const INPUTS = [
   // the canvas a fill root is placed in: the harness's own width, given the page and the reading (from-code roomTaken);
   // the root's width taken from that room is still a guess, since the renderer is not given that number
   { rule: 'design-room', field: 'canvas.width', root: true },
+  // the words a text inside a placed instance draws, passed down by a code prop no design prop joins (from-code
+  // placedEcho): the story's own words, given the renderer and the reader alike; the design fixes them on the instance
+  { rule: 'placed-words-echo', field: 'content' },
 ];
 export const COMPLEMENT = [
   // the self leg names a rectangle by its structure (from-code drawnShape) and takes the name back where the design

@@ -1432,6 +1432,10 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('classes: only the canvas width of the root, by the reading\'s own contract, is an input; the root\'s width from the same room, a part\'s canvas, or one read with no contract, are guesses',
     assistClass('design-room', 'anatomy.root.canvas.width', vec) === 'input' && assistClass('design-room', 'anatomy.root.width', vec) === 'guess' && assistClass('text-align', 'anatomy.root.canvas.width', vec) === 'guess'
     && assistClass('design-room', 'anatomy.bar.canvas.width', vec) === 'guess' && assistClass('design-room', 'anatomy.root.canvas.width') === 'guess');
+  // 2026-12-03: a placed Label's words, which a date input's own label passes down, are the story's words echoed
+  { const placed = { component: 'Field', props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'instance', parent: 'root', component: '_Label' }, 'label/label': { kind: 'text', parent: 'label', content: 'Label' } }, variants: [] };
+    ok('classes: the words a placed instance\'s text draws through a code prop no design prop joins are an input echo',
+      assistClass('placed-words-echo', 'anatomy.label/label.content', placed) === 'input' && assistClass('placed-words-echo', 'anatomy.label/label.color', placed) === 'guess'); }
   ok('classes: design-shape\'s shape name taken back for a pathless vector is the complement on the self and second legs; its kind and full, a name left on the part (a rectangle borrowed, an ellipse), one with a path or a glyph, one read with no contract, or on the browser leg, are guesses',
     assistClass('design-shape', 'anatomy.bar.shape', vec, 'self') === 'complement' && assistClass('design-shape', 'anatomy.mark.shape', vec, 'second') === 'complement'
     && assistClass('design-shape', 'anatomy.bar.shape', vec, 'browser') === 'guess' && assistClass('design-shape', 'anatomy.bar.shape', vec) === 'guess'

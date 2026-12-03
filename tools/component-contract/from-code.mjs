@@ -1515,6 +1515,21 @@ export function boundText(content, id, props, args, design, joined = {}) {
   return (hits.find(([, q]) => sets(q)) || hits.find(([, q]) => !elsewhere(q)) || [])[0];
 }
 
+/* Whether a text bound to code prop `k` (boundText) echoes the harness's words: it sits inside a placed instance (an
+   ancestor in `all`, the parts read, by `parent`, is an instance) and no design prop is joined to that code prop
+   (`joined`, design key to its code prop, as boundText reads it). The design fixes those words on the instance; the
+   code passes its own prop down, given the story's words: the words drawn are the reading's, and that they came through
+   the prop is the harness's parameter, an input echo (eval.mjs INPUTS, placed-words-echo), never a difference. A date
+   input's Label, its words its own label's. Tested by test-from-code.mjs. */
+export function placedEcho(id, k, props, all, design, joined = {}) {
+  const q = props[k];
+  if (!q || q.type !== 'string' || !design) return false;
+  const codeOf = (dk) => { const j = (joined || {})[dk]; return typeof j === 'string' ? j : j && typeof j === 'object' && (j.code || j.arg) ? j.code || j.arg : j && (j.missing || j.ambiguous) ? null : dk; };
+  if (Object.keys(design.props || {}).some((dk) => codeOf(dk) === q.code)) return false;
+  for (let up = (all[id] || {}).parent, seen = new Set(); up && !seen.has(up); seen.add(up), up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance') return true;
+  return false;
+}
+
 /* Whether a layer's name is its own: not the one its id spells back (layers.mjs partName: Action footer at actionFooter,
    or at actionFooter_2), derive's own test for leaving it unsaid. Tested by test-from-code.mjs. */
 /** The mode keys an element may carry as `data-<key>` (tools/tokens/modes.cjs `attribute`): the axes of the project's
@@ -4382,6 +4397,8 @@ async function main() {
       // a corner rounder than its box (full) that the code writes with a token of its own (a small radius on a box less
       // than twice it) is that token, as written; only a corner no token of its own names is the library's fullest
       const roundOf = async (v, id, css) => fullCorner(await tok('radius', v, `${id}.radius`, css, null, false), await fullRadius(id));
+      // (each part read, by id: where a text sits, for placedEcho)
+      const partsRead = Object.fromEntries(raw.map((e) => [e.id, e]));
       for (const e of raw) {
         const { id, under: u, nameBorrowed, nameMapped, unspoken, ellipse, ...x } = e;
         if (nameBorrowed) A.add('design-name-inside-placed', `anatomy.${id}.name`);
@@ -4613,7 +4630,8 @@ async function main() {
           Object.assign(x, fields); delete x.type;
         }
         // (two props holding the same words, a value's and a suffix's "Label": the one the design has set this layer first)
-        if (x.kind === 'text') { const k = boundText(x.content, id, props, args, figmaContract, joinedProps); if (k && figmaContract && k !== boundText(x.content, id, props, args, null, joinedProps)) A.add('design-bound-text', `anatomy.${id}.content`); if (k) x.content = `{${k}}`; }
+        // (inside a placed instance, words a code prop no design prop joins passes down are the words drawn: placedEcho)
+        if (x.kind === 'text') { const k = boundText(x.content, id, props, args, figmaContract, joinedProps); if (k && placedEcho(id, k, props, partsRead, figmaContract, joinedProps)) A.add('placed-words-echo', `anatomy.${id}.content`); else { if (k && figmaContract && k !== boundText(x.content, id, props, args, null, joinedProps)) A.add('design-bound-text', `anatomy.${id}.content`); if (k) x.content = `{${k}}`; } }
         // (and the collections its tokens were read from, where the build writes them per collection: heldBy)
         heldOn(id, x, heldAt);
         anatomy[id] = x;
