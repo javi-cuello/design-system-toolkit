@@ -42,7 +42,8 @@ const TOOLKIT = path.join(__dirname, '..', '..');
 const HOME = 'figma-design-system';
 // An isolated worktree (`toolkit/.claude/worktrees/<x>`) has the main checkout's root.
 const MAIN = TOOLKIT.replace(/[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/, '');
-const defaultRoot = () => path.dirname(MAIN);
+// (the default projects root, in its on-disk spelling: the one owner, trial.cjs and offline-figma.mjs read it here)
+const defaultRoot = () => { const d = path.dirname(MAIN); try { return fs.realpathSync.native(d); } catch { return d; } };
 const root = () => expand(process.env.TOOLKIT_PROJECTS_ROOT) || defaultRoot();
 const CONTEXT = 'design-system-context.md';
 /** The folder holding a project's design-system files: `<label>/figma-design-system`, or a system's folder inside one (`<repo>-<system>`). */
@@ -1301,7 +1302,7 @@ function auditRecords(where) {
   return list.map((l, i) => ({ ...l, path: single && i === 0 ? legacy : path.join(where.audit, `${l.key}.json`) }));
 }
 
-module.exports = { root, defaultRoot, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
+module.exports = { root, defaultRoot, MAIN, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes    → <label><TAB><home>

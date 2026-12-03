@@ -51,9 +51,9 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const TOOLKIT = path.join(__dirname, '..', '..');
-// an isolated worktree (`toolkit/.claude/worktrees/<x>`) has the main checkout's root, as projects.cjs reads it
-const MAIN = TOOLKIT.replace(/[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/, '');
-const DEFAULT_ROOT = path.dirname(MAIN);
+// the main checkout and the default projects root, as projects.cjs owns them (an isolated worktree has the main's)
+const { MAIN, defaultRoot } = require('../snapshot/projects.cjs');
+const DEFAULT_ROOT = defaultRoot();
 // the trial copies' folder: the one place under the default root that is never a real project (round-trip libraries
 // kept in <default root>/temp/<x> and registered in round-trip-roots are real)
 const TRIAL = path.join(DEFAULT_ROOT, 'temp', 'trial');

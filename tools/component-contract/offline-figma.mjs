@@ -597,9 +597,10 @@ export const aliasOf = (label) => `p-${sha(label).slice(0, 8)}`;
 /* What a change says it moves on purpose: each `Figma-shape: <library>/<component>[, …]: <why>` trailer of a commit
    since the base, read as git reads trailers, the library named by its label or its alias (`labelOf` gives the label
    an alias stands for, or the name as it is). { excused: Map("label/component" → why), refused: [line] }: a trailer
-   with no component named, or a why that is empty or a placeholder, excuses nothing and is said. */
+   with no component named, or a why that is empty or a placeholder, excuses nothing and is said, and so does one that
+   names by its label a library `aliasOnly` says is named by its alias alone. */
 const PLACEHOLDER = /^(<.*>|\.+|-+|why|todo|tbd|tk|fixme|xxx|placeholder|n\/?a|none|see above|\?+)$/i;
-export function shapeExcuses(repo, base, heldOutOf = () => [], labelOf = (lib) => lib) {
+export function shapeExcuses(repo, base, heldOutOf = () => [], labelOf = (lib) => lib, aliasOnly = () => false) {
   const excused = new Map(), refused = [], sets = new Map();
   let out = '';
   try { out = git(repo, 'log', '--format=%(trailers:key=Figma-shape,valueonly,unfold)%x00', `${base}..HEAD`); } catch { /* none */ }
@@ -609,6 +610,8 @@ export function shapeExcuses(repo, base, heldOutOf = () => [], labelOf = (lib) =
     const why = m ? m[2].trim() : '';
     if (!names.length || !names.every((x) => /^[^/\s]+\/[^/\s]+$/.test(x))) { refused.push(`Figma-shape: ${v} (name each as <library>/<component>, then a colon and why)`); continue; }
     if (!why || why.length < 4 || PLACEHOLDER.test(why)) { refused.push(`Figma-shape: ${v} (no why: say why the shape moves)`); continue; }
+    const bare = names.map((x) => x.split('/')[0]).find((lib) => labelOf(lib) === lib && aliasOnly(lib));
+    if (bare) { refused.push(`Figma-shape: ${v} (a project's library is named by its alias, ${aliasOf(bare)}, never its label)`); continue; }
     names = names.map((x) => { const [lib, c] = x.split('/'); return `${labelOf(lib)}/${c}`; });
     // (a held-out component is measured, never fixed by name: panel.mjs readHeldOut)
     // (each library's set read once; one that cannot be read refuses its trailer, never excuses a name it may hold)
@@ -775,10 +778,10 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
   const head = codeKey(repo);
   if (sameKey(head, keyAt(repo, base, Object.keys(head)))) { say(`the drawing code is its base's (${base.slice(0, 9)}): no shape can move (${labels.join(', ')})`); return 0; }
   // (a library under the default projects root is a private project's: its trailer names it by its alias alone)
-  const aliases = new Map(labels.map((l) => [aliasOf(l), l]));
-  const own = !process.env.TOOLKIT_PROJECTS_ROOT || path.resolve(projects.expand(process.env.TOOLKIT_PROJECTS_ROOT)) === path.resolve(projects.defaultRoot());
-  const named = (label) => (own ? aliasOf(label) : label);
-  const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); }, (lib) => aliases.get(lib) || lib);
+  // (a library is named by its alias, never its label, unless its root is a public one: publicRoot)
+  const aliases = new Map(labels.map((l) => [aliasOf(l), l])), open = publicRoot(projects.root());
+  const named = (label) => (open ? label : aliasOf(label));
+  const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); }, (lib) => aliases.get(lib) || lib, (lib) => !open && labels.includes(lib));
   for (const r of refused) say(`refused: ${r}`);
   const now = {}, inputs = {}, took = {};
   for (const label of labels) {
@@ -808,9 +811,19 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
     for (const [f, rows] of Object.entries(changed)) { const why = excused.get(`${label}/${f}`); say(`  ${f}: ${rows.length} change(s)${why ? `, as the change says: ${why}` : ''}`); for (const l of sayRows(rows)) say(l); }
     if (unsaid.length) { code = 1; say(`  the trailer, where each is meant: Figma-shape: ${unsaid.map((f) => `${named(label)}/${f}`).join(', ')}: <why>`); }
   }
-  if (code) say(`the drawing moved: for each change above that is meant, the commit that makes it says so in a trailer line "Figma-shape: <library>/<component>[, …]: <why>"${own ? ', a library under the default projects root named by its alias (p-…), never its label' : ''}`);
+  if (code) say(`the drawing moved: for each change above that is meant, the commit that makes it says so in a trailer line "Figma-shape: <library>/<component>[, …]: <why>"${open ? '' : ', a library named by its alias (p-…), never its label'}`);
   if (labels.length > 1) say(`offline Figma leg: ${((Date.now() - t0) / 1000).toFixed(1)}s for ${labels.length} libraries`);
   return code || (!judged ? 77 : 0);
+}
+
+/* A root whose libraries are public, so a trailer may name them by their labels: one registered in round-trip-roots
+   that holds PUBLIC_MARK, written there by hand for a root of public design systems only. Any other root's library,
+   the default projects root's, a trial copy's and an unmarked one's, is named by its alias alone, as the repo is
+   public and its commits name no project. */
+export const PUBLIC_MARK = '.round-trip-public';
+export function publicRoot(root) {
+  const { real } = req('../shared/trial.cjs'), at = real(root);
+  return fs.existsSync(path.join(at, PUBLIC_MARK)) && registeredRoots().some((r) => real(r) === at);
 }
 
 /* The projects roots whose round-trip libraries a land's gate draws: the default root always, and each other one a run

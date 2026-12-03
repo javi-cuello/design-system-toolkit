@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, aliasOf, closureAt, codeFiles, drawLibrary } from './offline-figma.mjs';
+import { compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, aliasOf, PUBLIC_MARK, closureAt, codeFiles, drawLibrary } from './offline-figma.mjs';
 import { readDrawSet } from './panel.mjs';
 import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, counts } from './eval.mjs';
 import * as T from './to-figma.mjs';
@@ -315,15 +315,32 @@ try {
   git('commit', '-q', '--amend', '-m', `lines unstroked\n\nFigma-shape: ${aliasOf('p')}/rule, ${aliasOf('q')}/rule: a line takes its stroke from its style now`);
   const byAlias = gate();
   ok('…and both by their aliases pass', byAlias.status === 0, said(byAlias));
-  git('commit', '-q', '--amend', '-m', 'lines unstroked\n\nFigma-shape: p/rule: a line takes its stroke from its style now');
+  git('commit', '-q', '--amend', '-m', `lines unstroked\n\nFigma-shape: p/rule, ${aliasOf('q')}/rule: a line takes its stroke from its style now`);
+  const labelled = gate();
+  ok('…a trailer naming a project\'s library by its label is refused, pointing to its alias, and excuses nothing', labelled.status === 1 && new RegExp(`^refused: Figma-shape: p/rule, .*named by its alias, ${aliasOf('p')}, never its label`, 'm').test(labelled.stdout) && /p: this change moves 1 component\(s\)' drawing, 1 not named/.test(labelled.stdout), said(labelled));
+  git('commit', '-q', '--amend', '-m', `lines unstroked\n\nFigma-shape: ${aliasOf('p')}/rule: a line takes its stroke from its style now`);
   const half = gate();
   ok('…a trailer naming one library\'s component excuses it alone: the other library\'s stays red', half.status === 1 && /rule: \d+ change\(s\), as the change says: a line takes its stroke/.test(half.stdout) && /q: this change moves 1 component\(s\)' drawing, 1 not named/.test(half.stdout), said(half));
-  git('commit', '-q', '--amend', '-m', 'lines unstroked\n\nFigma-shape: p/rule, q/rule: <why>');
+  git('commit', '-q', '--amend', '-m', `lines unstroked\n\nFigma-shape: ${aliasOf('p')}/rule, ${aliasOf('q')}/rule: <why>`);
   const placeholder = gate();
-  ok('…a placeholder why excuses nothing, and is said', placeholder.status === 1 && /^refused: Figma-shape: p\/rule, q\/rule: <why>/m.test(placeholder.stdout), said(placeholder));
-  git('commit', '-q', '--amend', '-m', 'lines unstroked\n\nFigma-shape: p/rule, q/rule: a line takes its stroke from its style now');
+  ok('…a placeholder why excuses nothing, and is said', placeholder.status === 1 && new RegExp(`^refused: Figma-shape: ${aliasOf('p')}/rule, ${aliasOf('q')}/rule: <why>`, 'm').test(placeholder.stdout), said(placeholder));
+  git('commit', '-q', '--amend', '-m', `lines unstroked\n\nFigma-shape: ${aliasOf('p')}/rule, ${aliasOf('q')}/rule: a line takes its stroke from its style now`);
   const meant = gate();
   ok('…and passes once every moved component is named with why, the diff still printed', meant.status === 0 && /Divider strokes/.test(meant.stdout), said(meant));
+  { // another root, not the default: its libraries named by alias unless it is registered and marked public (publicRoot)
+    const R2 = path.join(R, 'elsewhere'); fs.mkdirSync(R2);
+    for (const l of ['p', 'q']) fs.cpSync(path.join(R, l), path.join(R2, l), { recursive: true });
+    git('commit', '-q', '--amend', '-m', 'lines unstroked');
+    fs.writeFileSync(reg, `${R2}\n`);
+    const closed = gate({ TOOLKIT_PROJECTS_ROOT: R2 });
+    ok('…under another root, registered but not marked public, the trailer suggested names each library by its alias', closed.status === 1 && closed.stdout.includes(`Figma-shape: ${aliasOf('p')}/rule: <why>`) && !/Figma-shape: p\/rule/.test(closed.stdout), said(closed));
+    fs.writeFileSync(path.join(R2, PUBLIC_MARK), '');
+    const opened = gate({ TOOLKIT_PROJECTS_ROOT: R2 });
+    git('commit', '-q', '--amend', '-m', 'lines unstroked\n\nFigma-shape: p/rule, q/rule: a line takes its stroke from its style now');
+    const named = gate({ TOOLKIT_PROJECTS_ROOT: R2 });
+    ok('…marked public and registered, by its label, which then excuses', opened.status === 1 && opened.stdout.includes('Figma-shape: p/rule: <why>') && named.status === 0, said(opened) + said(named));
+    fs.rmSync(reg, { force: true }); fs.rmSync(R2, { recursive: true, force: true });
+  }
 
   git('reset', '-q', '--hard', 'HEAD~1');
   const spec = path.join(R, 'p', 'figma-design-system', 'snapshot', 'components', 'rule', 'figma.json'), before = fs.readFileSync(spec, 'utf8');
