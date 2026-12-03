@@ -25,7 +25,7 @@ export class CopilotClient {
         if (handler) handler({ type: "assistant.usage", data: { model: o.model, inputTokens: 3, outputTokens: 0, cost: 1, initiator: "agent" } });
         if (a === "throw") { usage({}); throw new Error("Not authorized: no Copilot subscription"); }
         if (a === "slow") await new Promise((r) => setTimeout(r, 300));
-        if (a === "wedged") { usage({}); return { type: "assistant.message", data: { content: "fine" } }; }
+        if (a === "wedged" || a === "delete-fails" || a === "delete-hangs") { usage({}); return { type: "assistant.message", data: { content: "fine" } }; }
         if (a === "length") { usage({ finishReason: "length" }); return { type: "assistant.message", data: { content: "half" } }; }
         if (a === "filtered") { usage({ contentFilterTriggered: true }); return { type: "assistant.message", data: { content: "" } }; }
         usage({});
@@ -36,5 +36,10 @@ export class CopilotClient {
       disconnect: async () => { if (readFileSync(process.env.FAKE_COPILOT_ANSWER, "utf8") === "wedged") await new Promise(() => {}); log({ disconnect: true }); },
     };
   }
-  async deleteSession(id) { log({ deleted: id }); }
+  async deleteSession(id) {
+    const a = readFileSync(process.env.FAKE_COPILOT_ANSWER, "utf8");
+    if (a === "delete-fails") throw new Error("state locked");
+    if (a === "delete-hangs") await new Promise(() => {});
+    log({ deleted: id });
+  }
 }

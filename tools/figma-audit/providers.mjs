@@ -154,7 +154,7 @@ export function compatible(settings) {
 const asError = (e) => e instanceof Error ? e : new Error(String(e ?? "failed"));
 const bounded = (step, said = () => {}) => {
   let t, told = false;
-  const once = (e) => { if (!told) { told = true; said(asError(e)); } };
+  const once = (e) => { if (!told) { told = true; try { said(asError(e)); } catch { /* saying it never throws into the caller */ } } };
   return Promise.race([
     Promise.resolve().then(step).then(() => { told = true; }, once),
     new Promise((r) => { t = setTimeout(() => { once(new Error("no answer in 5 s")); r(); }, 5000); if (t.unref) t.unref(); }),

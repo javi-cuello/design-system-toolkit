@@ -214,6 +214,13 @@ ok("a cleanup that never settles holds the answer five seconds at most", gw.ok &
 fs.writeFileSync(fakeAnswer, "fine");
 await post({ prompt: "x" }); await sleep(5600);
 ok("a cleanup that succeeded is never reported as hung", !/not deleted/.test(log), log.split("\n").filter((l) => /not deleted/.test(l)).join("\n"));
+const notDeleted = () => log.split("\n").filter((l) => /not deleted/.test(l));
+fs.writeFileSync(fakeAnswer, "delete-fails");
+const gd = await post({ prompt: "x" }); await sleep(5600);
+ok("a delete that fails is said once, in its own words, and the answer still comes", gd.ok && notDeleted().length === 1 && /state locked/.test(notDeleted()[0]), notDeleted().join("\n"));
+fs.writeFileSync(fakeAnswer, "delete-hangs");
+const gh = await post({ prompt: "x" }); await sleep(5600);
+ok("a delete that hangs is said once, as no answer in 5 s", gh.ok && notDeleted().length === 2 && /no answer in 5 s/.test(notDeleted()[1]), notDeleted().join("\n"));
 ok("a failed call is stopped, and its session closed and deleted", ev3.some((e) => e.abort) && ev3.some((e) => e.disconnect) && ev3.some((e) => e.deleted), JSON.stringify(ev3));
 server.kill();
 // two first calls at once share one client
