@@ -24,6 +24,21 @@ const ok = (name, cond, why) => { n++; if (!cond && why) console.error(why); ass
 // a stale reading is never the same (isSame)
 const fresh = (home, c, folder = 'tag') => { fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true }); fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { [folder]: { hash: hashOf(c) } }, second: { [folder]: { hash: hashOf(c) } } })); };
 
+{ // what a self reading takes of the tokens file (2026-12-03: a snapshot that added two icons no component places
+  // moved every self and second reading's inputs): the icons and the dates of a snapshot left out, the tokens kept
+  const { tokensRead, namesIn } = await import('./eval.mjs');
+  const named = namesIn([{ description: 'grows to scale; a database', anatomy: { a: { kind: 'instance', component: 'Icon/arrow-left / Size=16', constraints: { horizontal: 'scale' } } } }, { props: { icon: { default: 'x' } } }]);
+  const snap = (icons, extra = {}) => ({ _meta: { file: 'UI', fileKey: 'K', snapshotAt: extra.at || 't1', version: { id: extra.at || 't1' }, hash: extra.at || 'h1', pages: ['P'], icons,
+    sources: { K: { at: extra.at || 't1', seq: 1, plugin: '0.1', owns: { icons, iconSizes: Object.fromEntries(icons.map((i) => [i, [16]])), iconColours: Object.fromEntries(icons.map((i) => [i, 'Icon/strong'])) } } } },
+    collections: { Semantic: { values: { Light: extra.values || { 'A/one': '#000', 'A/two': '#fff' } } } } });
+  const key = (s) => JSON.stringify(tokensRead(s, named));
+  const base = key(snap(['arrow-left', 'x']));
+  ok('a snapshot that adds an icon no contract names, and is taken at another time, moves no reading', key(snap(['arrow-left', 'database', 'x', 'scale'], { at: 't2' })) === base);
+  ok('an icon a contract names changed or gone moves it; one whose name only begins with a named one is not named', key(snap(['arrow-left', 'x', 'arrow-left-long'])) === base && key({ ...snap(['arrow-left', 'x']), _meta: { ...snap(['arrow-left', 'x'])._meta, sources: { K: { ...snap(['arrow-left', 'x'])._meta.sources.K, owns: { ...snap(['arrow-left', 'x'])._meta.sources.K.owns, iconColours: { 'arrow-left': 'Icon/soft', x: 'Icon/strong' } } } } } }) !== base
+    && key(snap(['arrow-left'])) !== base);
+  ok('a token\'s value, or the tokens\' order, moves it (a reader takes the first token that holds a value)', key(snap(['arrow-left', 'x'], { values: { 'A/one': '#111', 'A/two': '#fff' } })) !== base && key(snap(['arrow-left', 'x'], { values: { 'A/two': '#fff', 'A/one': '#000' } })) !== base);
+  ok('a tokens file with no _meta, or none, is itself', JSON.stringify(tokensRead({ collections: {} }, '')) === '{"collections":{}}' && tokensRead(null, '') === null);
+}
 ok('a field is said without its element, so one cause in many elements is one line', fieldOf('content/icon.border.width') === '*.border.width' && fieldOf('props') === 'props' && fieldOf('root.shadow.0.color') === '*.shadow.N.color');
 { // (review 2026-11-27) the icons a project's code draws open are read from its reading, never assumed none: another
   // library's instance the reading lists a layer inside; a closed one, or one the library holds, is not
@@ -179,6 +194,28 @@ ok('a component measured since the accept is held until accepted; one that came 
   fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c), failed: 'tag: text the project\'s faces do not draw' } } }));
   ok('a reading whose last read failed is not counted, the failure said', /its last read failed \(tag: text the project's faces do not draw\): the stored reading is an older one/.test(measure(where, [], { inputs: { tag: 'i1' } }).legs.self.tag.skipped));
   ok('a second trip read from other inputs is stale; from today\'s, current', /inputs changed since/.test(second('i0').second.tag.stale) && !second('i0').self.tag.stale && !second('i1').second.tag.stale);
+  { // --refresh (2026-12-03: a landing that touched the reader left 118 readings stale, an hour of reading by hand, though
+    // nearly all came back the same): the stale ones read again, each said by whether its rows came back the same
+    const { refresh } = await import('./eval.mjs');
+    const stamp = (reader) => fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c), inputs: 'i1', reader, chrome: 158 } } }));
+    const today = async () => ({ inputs: { tag: 'i1' }, reader: 'r2', chrome: 158 }), lines = [], reads = [], say = (l) => lines.push(l);
+    stamp('r1');
+    const older = measure(where, [], { inputs: { tag: 'i1' }, reader: 'r2', chrome: 158 }, { older: true }).legs.self.tag;
+    ok('a reading by other reader code, asked for (older), is measured as stale with its rows, to hold a new reading to', older.stale === 'read by other reader code than today\'s' && Array.isArray(older.rows));
+    await refresh(where, 'x', [], { legs: ['self'], read: async (w, l, due) => { reads.push(due.join()); stamp('r2'); }, today, say });
+    ok('--refresh reads again the stale readings, and one whose rows come back the same is current again, said so', reads.join() === 'tag' && /^x self: 1 stale read again in 0m0\ds: 1 the same rows, current again; 0 other rows; 0 still not current$/.test(lines[0]), lines.join('\n'));
+    stamp('r1'); lines.length = 0;
+    const was = fs.readFileSync(path.join(selfDir, 'tag.json'), 'utf8');
+    await refresh(where, 'x', [], { legs: ['self'], read: async () => { fs.writeFileSync(path.join(selfDir, 'tag.json'), JSON.stringify({ asFigma: { ...c, anatomy: { root: { kind: 'container', background: 'C/z' } } } })); stamp('r2'); }, today, say });
+    ok('one whose rows come back other is said with them, current, for --check to weigh', /0 the same rows, current again; 1 other rows \(tag \(\d+ → \d+ rows\)\); 0 still not current/.test(lines[0]) && !measure(where, [], { inputs: { tag: 'i1' }, reader: 'r2', chrome: 158 }).legs.self.tag.stale, lines.join('\n'));
+    fs.writeFileSync(path.join(selfDir, 'tag.json'), was);
+    stamp('r1'); lines.length = 0;
+    await refresh(where, 'x', [], { legs: ['self'], read: async () => {}, today, say });
+    ok('one a read leaves stale is said still not current, with why', /1 still not current \(tag \(read by other reader code than today's\)\)/.test(lines[0]), lines.join('\n'));
+    stamp('r2'); lines.length = 0; reads.length = 0;
+    await refresh(where, 'x', [], { legs: ['self'], read: async (w, l, due) => { reads.push(due.join()); }, today, say });
+    ok('a leg with nothing stale reads nothing', !reads.length && lines[0] === 'x self: nothing stale', lines.join('\n'));
+  }
   fs.rmSync(home, { recursive: true, force: true });
 }
 // measure gives gapOf the snapshot's tokens and the release that took each spec, by the index's file; and counts the

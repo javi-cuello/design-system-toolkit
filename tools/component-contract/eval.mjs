@@ -29,6 +29,7 @@
  *   node tools/component-contract/eval.mjs --project <label> --make-held-out 10 [--seed S], then --held-out beside --panel on a draw   a held-out set, measured on a line of its own, never accepted
  *   node tools/component-contract/eval.mjs --project <label> --mutate [--sample N] [--seed S] [--check]   the comparer proven: each leg's share of known changes caught, beside the headline (mutate.mjs)
  *   node tools/component-contract/eval.mjs --project <label> --second [components…]
+ *   node tools/component-contract/eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]   every stale reading read again, each said by whether its rows came back the same (refresh)
  *   node tools/component-contract/eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]
  *   node tools/component-contract/eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top 25] [--near 15]   the panels' rows by mechanism, across libraries, and the components nearest the same: what to fix first
  *   node tools/component-contract/eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]   each library's panel drawn into its draw.scratch, through one service started for the run and stopped after (drawAll)
@@ -716,7 +717,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered, storedGap].map(String), stored: STORED_SOURCE });
@@ -810,7 +811,7 @@ export const unofferedRows = (contract, unoffered) => Object.entries(unoffered |
 // (a reading from before each value carried its cause holds bare values: stale, read again, never given a cause here)
 const causeless = (unoffered) => Object.values(unoffered || {}).some((vs) => vs.some((v) => !v || typeof v !== 'object' || !v.cause));
 
-export function measure(where, only = [], now = {}, { legs: asked = null } = {}) {
+export function measure(where, only = [], now = {}, { legs: asked = null, older = false } = {}) {
   const home = where.projectDir;
   const readings = path.join(home, 'parity', 'from-code');
   const drawn = path.join(home, 'round-trip');
@@ -904,18 +905,18 @@ export function measure(where, only = [], now = {}, { legs: asked = null } = {})
         ...((code.unmatched || []).length && { unmatched: code.unmatched }) }; }
     const own = read(path.join(selfDir, `${folder}.json`));
     const failedSelf = ((taken.self || {})[folder] || {}).failed, olderSelf = own && own.asFigma && olderCode('self', folder);
-    if (!own || !own.asFigma || olderSelf) legs.self[folder] = { skipped: olderSelf || (failedSelf ? `its read failed (${failedSelf})` : 'not read from the toolkit\'s own rendering (eval.mjs --self)') };
-    else { const r = roundTrip(contract, own.asFigma, { mains, layoutUnit: true, whens: true, opened: foreignOpened(contract, library), belowZero: settingsOf(folder).belowZero }), st = stale('self', folder, contract); legs.self[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: own.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(own, 'self', contract, settingsOf(folder), ranges), combinations: r.combinations, ...predicted(own), ...(r.notCompared && { notCompared: r.notCompared }), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) }; }
+    if (!own || !own.asFigma || (olderSelf && !older)) legs.self[folder] = { skipped: olderSelf || (failedSelf ? `its read failed (${failedSelf})` : 'not read from the toolkit\'s own rendering (eval.mjs --self)'), ...(olderSelf && { older: true }) };
+    else { const r = roundTrip(contract, own.asFigma, { mains, layoutUnit: true, whens: true, opened: foreignOpened(contract, library), belowZero: settingsOf(folder).belowZero }), st = olderSelf || stale('self', folder, contract); legs.self[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: own.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(own, 'self', contract, settingsOf(folder), ranges), combinations: r.combinations, ...predicted(own), ...(r.notCompared && { notCompared: r.notCompared }), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) }; }
     // the second trip, held to the first: what it changes is the translation not settling (idempotence)
     const again = read(path.join(drawn, 'self2', 'from-code', `${folder}.json`));
     const olderSecond = again && again.asFigma && (olderCode('second', folder) || (olderSelf && `its first reading is not counted: ${olderSelf}`));
-    if (!again || !again.asFigma || !own || !own.asFigma || olderSecond) legs.second[folder] = { skipped: olderSecond || 'not read a second time (eval.mjs --second)' };
+    if (!again || !again.asFigma || !own || !own.asFigma || (olderSecond && !older)) legs.second[folder] = { skipped: olderSecond || 'not read a second time (eval.mjs --second)', ...(olderSecond && { older: true }) };
     else {
       // held to the first reading as it stands: one taken again since the second trip went round is stale
       // only the combinations the library draws (a reading carries no invalid list of its own)
       const r = roundTrip({ ...own.asFigma, invalid: contract.invalid }, again.asFigma, { mains, layoutUnit: true, pointerFrom: contract, whens: true, opened: foreignOpened(contract, library), belowZero: settingsOf(folder).belowZero }), t = (taken.second || {})[folder];
       const key = now.inputs && now.inputs[folder] && secondKey(now.inputs[folder], fs.readFileSync(path.join(selfDir, `${folder}.json`), 'utf8'));
-      const st = !t ? 'taken before readings were fingerprinted' : unchecked('second') ? unchecked('second') : t.hash !== hashOf(own.asFigma) ? 'its first reading was taken again since' : legs.self[folder].stale ? `its first reading is stale (${legs.self[folder].stale})` : moved(t, key);
+      const st = olderSecond ? olderSecond : !t ? 'taken before readings were fingerprinted' : unchecked('second') ? unchecked('second') : t.hash !== hashOf(own.asFigma) ? 'its first reading was taken again since' : legs.self[folder].stale ? `its first reading is stale (${legs.self[folder].stale})` : moved(t, key);
       legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: again.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(again, 'second', [own.asFigma, contract], settingsOf(folder), ranges), combinations: r.combinations, ...predicted(again), ...(r.notCompared && { notCompared: r.notCompared }), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }) };
     }
     const back = read(path.join(drawn, `${folder}.roundtrip.json`));
@@ -1411,8 +1412,40 @@ export async function selfInputs(label, where, only = []) {
   const chrome = chromeMajor();
   if (chrome == null) throw new Error('the installed Chrome\'s version could not be read');
   const fonts = facesOf(where).css, env = JSON.stringify((await import('../parity/session.mjs')).envOf(project));
-  const shared = hash([readerCode(), read(path.join(HERE, '..', '..', 'standards', 'audit-settings.json')), read(path.join(HERE, '..', '..', 'standards', 'naming-preferences.json')), BASE, DOM, JSON.stringify(pseudoClasses()), fonts, env, ...unscoped, where.paths.styles ? read(path.join(where.paths.styles, '_tokens.scss')) : '', JSON.stringify(project.parity), JSON.stringify(project.snapshot || null), JSON.stringify(project.lib || null), JSON.stringify(Object.values(library)), chrome, `${process.platform} ${(await import('node:os')).release()}`]);
+  const shared = hash([readerCode(), read(path.join(HERE, '..', '..', 'standards', 'audit-settings.json')), read(path.join(HERE, '..', '..', 'standards', 'naming-preferences.json')), BASE, DOM, JSON.stringify(pseudoClasses()), fonts, env, ...unscoped, where.paths.styles ? read(path.join(where.paths.styles, '_tokens.scss')) : '', JSON.stringify(project.parity), JSON.stringify(tokensRead(project.snapshot, namesIn(Object.values(library)))), JSON.stringify(project.lib || null), JSON.stringify(Object.values(library)), chrome, `${process.platform} ${(await import('node:os')).release()}`]);
   return closureHashes(library, own, shared, only);
+}
+
+/* What a reading takes of the stored tokens file (paths.tokens), for its key: the file less what only says when and
+   from which release it was taken (`_meta`'s dates, release ids, hash, pages and component list, each source's the same),
+   and each icon's entries kept only for an icon the library's contracts name (`named`, namesIn): a snapshot that adds
+   an icon no component places, or that only moves its dates, moves no reading (2026-12-03: one adding two icons staled
+   every self and second reading). The order of the tokens is kept: a reader takes the first that holds a value. Tested
+   by test-eval.mjs. */
+const SNAPSHOT_WHEN = ['snapshotAt', 'fileId', 'version', 'hash', 'pages', 'components', 'collectionCounts'], SOURCE_WHEN = ['at', 'seq', 'version', 'atOrAfter', 'pages'];
+const ICON_LISTS = ['icons', 'unboundIcons'], ICON_MAPS = ['iconSizes', 'iconColours', 'iconGroups', 'iconDescriptions'];
+export function tokensRead(snapshot, named) {
+  if (!snapshot || typeof snapshot !== 'object' || !snapshot._meta) return snapshot ?? null;
+  const placed = (x) => named.has(String(typeof x === 'string' ? x : (x && x.name) || '').toLowerCase());
+  const icons = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, ICON_LISTS.includes(k) && Array.isArray(v) ? v.filter(placed)
+    : ICON_MAPS.includes(k) && v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([i]) => placed(i))) : v]));
+  const less = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+  const m = icons(less(snapshot._meta, SNAPSHOT_WHEN));
+  if (m.sources && typeof m.sources === 'object') m.sources = Object.fromEntries(Object.entries(m.sources).map(([k, s]) => [k, !s || typeof s !== 'object' ? s : { ...less(s, SOURCE_WHEN), ...(s.owns && typeof s.owns === 'object' && { owns: icons(s.owns) }) }]));
+  return { ...snapshot, _meta: m };
+}
+/* Every name the contracts could place an icon by, lower case: each word (letters, digits and hyphens) of every string
+   they hold (an instance's `Icon/arrow-left / Size=16`, a swap's value `arrow-left`), but their prose (`description`)
+   and a layer's constraints (`scale` is a constraint, and an icon), which place none. */
+export function namesIn(contracts) {
+  const out = new Set();
+  const walk = (v) => {
+    if (typeof v === 'string') { for (const w of v.toLowerCase().split(/[^a-z0-9-]+/)) if (w) out.add(w); return; }
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (k === 'description' || k === 'constraints') continue; walk(k); walk(x); }
+  };
+  walk(contracts);
+  return out;
 }
 
 /* A second reading's inputs: the first's, and the first reading it goes round from. */
@@ -1424,6 +1457,13 @@ const secondKey = (inputs, first) => createHash('sha1').update(`${inputs}\0${fir
    reading is drawn from draws every component, and its guesses are the reading's to say, not the report's. */
 export const quietGuesses = async (f) => { const warn = console.warn; console.warn = (...a) => { if (!/^guess: /.test(String(a[0]))) warn(...a); }; try { return await f(); } finally { console.warn = warn; } };
 export const todayOf = (label, where, only = [], log = console.log) => quietGuesses(() => todayOfAll(label, where, only, log));
+/* todayOf with the build a compared library's code is read from, pinned on disk (a reading of another is stale). */
+export async function todayBuilt(label, where, only = [], log = console.log) {
+  const today = await todayOf(label, where, only, log);
+  const host = ((libraryOf(label).lib || {}).code || {}).parity?.host;
+  if (host && host.dir) { const { tag, index } = (await import('../parity/project.mjs')).pinnedBuild(host, where.doc); today.built = { tag, index }; }
+  return today;
+}
 async function todayOfAll(label, where, only, log) {
   const today = { chrome: chromeMajor() };
   try { today.browserReader = fromCodeReader(); } catch (e) { today.browserUnchecked = String(e.message).split('\n')[0]; log(`warning: the browser leg's reader not checked (${today.browserUnchecked}): every reading from code is said stale`); }
@@ -1555,6 +1595,46 @@ export async function readSelf(where, label, only, second = false, { changed = f
   // the run's refusals, its own line: findings about components, never counted as the run broken
   const refused = outcomes.filter(Boolean);
   if (refused.length) { const by = {}; for (const k of refused) by[k] = (by[k] || 0) + 1; console.log(`${refused.length} of ${outcomes.length} refused as findings (exit 3): ${Object.entries(by).sort((a, b) => b[1] - a[1] || byCodePoint(a[0], b[0])).map(([k, n]) => `${k} ${n}`).join(', ')}`); }
+}
+
+/* --refresh: every stale reading on the self, second and browser legs read again, the leg's components at once, and
+   each said by what came back: the same rows (the reading current again, stamped with today's inputs and reader), other
+   rows (a change for --check and --accept to weigh), or still not current (with why). A reading is stale by its
+   fingerprint (the reader's code, its inputs, its contract, Chrome, the build), which says what might have moved, not
+   that its rows did: after a toolkit landing that touched the reader, every reading is stale and nearly all read back
+   the same. The self and second legs read through the read cache (read-cache.mjs), so a change to how the page's
+   answers are interpreted re-reads with no Chrome; the browser leg reads through Chrome. A reading read by an older
+   reader's code (olderCode) is taken as stale here, so its rows are held to the new ones. The Figma leg is the draw's
+   (--draw), never refreshed here. Returns the measure as it ends. */
+// (the components on a leg whose reading is stale, as measured with { older: true })
+export const dueOf = (cs) => Object.entries(cs || {}).filter(([, x]) => x.rows && x.stale).map(([c]) => c);
+/* Each read-again component by what came back: { same, changed, still }, `was` and `now` a leg's measure before and
+   after. Tested by test-eval.mjs. */
+export function refreshed(was, now, due) {
+  const out = { same: [], changed: [], still: [] };
+  for (const c of due) {
+    const a = (was || {})[c] || {}, b = (now || {})[c] || {};
+    if (b.stale || !b.rows) out.still.push(`${c} (${b.stale || b.skipped || 'not measured'})`);
+    else if (a.rows && JSON.stringify(a.rows) === JSON.stringify(b.rows)) out.same.push(c);
+    else out.changed.push(`${c} (${a.rows ? a.rows.length : 'no'} → ${b.rows.length} rows)`);
+  }
+  return out;
+}
+export const REFRESH_LEGS = ['self', 'second', 'browser'];
+export async function refresh(where, label, only = [], { legs = REFRESH_LEGS, jobs = 4, read = readSelf, today = todayBuilt, say = console.log } = {}) {
+  const now = async () => measure(where, only, await today(label, where, only, () => {}), { legs: REFRESH_LEGS, older: true });
+  let m = await now();
+  // (in this order: a second reading goes round from the first, so one the self leg reads again is due after it)
+  for (const leg of REFRESH_LEGS.filter((l) => legs.includes(l))) {
+    const due = dueOf(m.legs[leg]);
+    if (!due.length) { say(`${label} ${leg}: nothing stale`); continue; }
+    const t0 = Date.now(), was = m.legs[leg];
+    await read(where, label, due, leg === 'second', { jobs, browser: leg === 'browser' });
+    m = await now();
+    const r = refreshed(was, m.legs[leg], due), s = Math.round((Date.now() - t0) / 1000);
+    say(`${label} ${leg}: ${due.length} stale read again in ${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s: ${r.same.length} the same rows, current again; ${r.changed.length} other rows${r.changed.length ? ` (${r.changed.join(', ')})` : ''}; ${r.still.length} still not current${r.still.length ? ` (${r.still.join('; ')})` : ''}`);
+  }
+  return m;
 }
 
 /* The self leg read twice: a reading that is not the same both times is a measure that cannot be trusted. Returns the
@@ -1924,7 +2004,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(await runAll(o.projects, legs, { run: stepRunner(fd), say, jobs }));
   }
   const label = opt('--project'), into = opt('--draw'), self = flag('--self'), keepUnchanged = flag('--keep-unchanged');
-  const browser = flag('--browser');
+  const browser = flag('--browser'), refreshing = flag('--refresh'), legsAsked = opt('--legs');
   const acceptStale = flag('--accept-stale'), round = flag('--round'), fields = flag('--fields'), check = flag('--check'), accept = flag('--accept'), showDiff = flag('--diff'), panel = flag('--panel'), byCause = flag('--causes'), twice = flag('--twice'), second = flag('--second');
   const makeAt = argv.indexOf('--make-panel'), makePanel = makeAt >= 0 ? argv.splice(makeAt, 2)[1] : null;
   if (makeAt >= 0 && !/^[1-9]\d*$/.test(makePanel || '')) { console.error('--make-panel takes the panel\'s size, a whole number (30)'); process.exit(2); }
@@ -1933,7 +2013,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const heldAt = argv.indexOf('--make-held-out'), makeHeld = heldAt >= 0 ? argv.splice(heldAt, 2)[1] : null;
   if (heldAt >= 0 && !/^[1-9]\d*$/.test(makeHeld || '')) { console.error('--make-held-out takes the set\'s size, a whole number (10)'); process.exit(2); }
   const heldSeed = heldAt >= 0 ? (opt('--seed') || '1') : null, heldOut = flag('--held-out');
-  const opts = { changed: flag('--changed'), jobs: Math.max(1, +(opt('--jobs') || 1)) };
+  const jobsGiven = argv.includes('--jobs'), opts = { changed: flag('--changed'), jobs: Math.max(1, +(opt('--jobs') || 1)) };
   // the components an accept gives up as the same, each named (lostOf): --lose a,b or --lose a --lose b
   const lose = []; for (let x; (x = opt('--lose')) != null;) lose.push(...x.split(',').map((c) => c.trim()).filter(Boolean));
   // the comparer proven beside the headline (mutate.mjs): a sample's known changes, each leg's share caught
@@ -1942,10 +2022,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const mutate = flag('--mutate') && { sample: +(opt('--sample') || 10), seed: +(opt('--seed') || 1) };
   if (mutate && !(mutate.sample > 0 && Number.isInteger(mutate.seed))) { console.error('--mutate takes --sample N (a whole number) and --seed S (an integer)'); process.exit(2); }
   if (round && !showDiff) { console.error('--round is the diff step\'s (eval.mjs --projects passes it): give it with --diff'); process.exit(2); }
-  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
+  if (!label) { console.error('usage: eval.mjs --project <label> [--panel] [--fields] [--causes] [--diff [--round]] [--check | --accept [--accept-stale] [--lose <component,…>]] [--mutate [--sample N] [--seed S]]\n       eval.mjs --project <label> --make-panel <n>\n       eval.mjs --project <label> --make-held-out <n> [--seed S]\n       eval.mjs --project <label> --draw <scratch fileKey> [--keep-unchanged] [--panel [--held-out]] [components…]\n       eval.mjs --project <label> --self [--twice] [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --browser [--jobs N] [components…]\n       eval.mjs --project <label> --second [--changed] [--jobs N] [components…]\n       eval.mjs --project <label> --refresh [--legs self,second,browser] [--jobs N] [components…]\n       eval.mjs --projects <label,label…> [--legs self,second] [--jobs N] [--log <file>]\n       eval.mjs --projects <label,label…> --mechanisms [--legs self] [--top N] [--near N]\n       eval.mjs --projects <label,label…> --draw [--keep-unchanged] [--log <file>]\n       eval.mjs --projects <label,label…> --offline-figma [--check | --accept]'); process.exit(2); }
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) { console.error(where.error); process.exit(2); }
-  if (makePanel || makeHeld || into || self || second || browser || accept || round) req('../shared/trial.cjs').refuseProjectWrite(where);
+  if (makePanel || makeHeld || into || self || second || browser || refreshing || accept || round) req('../shared/trial.cjs').refuseProjectWrite(where);
   if (makePanel) {
     // fixed once made: a panel that moved would make the trend it exists for compare other components
     if (readPanel(where.projectDir)) { console.error(`${panelFile(where.projectDir)} exists: a panel is fixed once made`); process.exit(2); }
@@ -1992,12 +2072,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // refuse, and the short ones say so
   { const old = staleContracts(where.paths.components, argv.length ? argv : null);
     if (old.length) { const say = `${old.length} official contract(s) are not what their specs derive now (${old.slice(0, 3).join(', ')}${old.length > 3 ? ', …' : ''}): derive.cjs changed since the store was written; run ${rewriteHint(where.paths.components)}`;
-      if (into || self || second || browser) { console.error(say); process.exit(2); } console.log(`warning: ${say}`); } }
+      if (into || self || second || browser || refreshing) { console.error(say); process.exit(2); } console.log(`warning: ${say}`); } }
   // the tokens the code is read with, as the snapshot builds them today: refused as a stale store is, for the same reason
   { const t = await staleTokens(where.repo);
-    if (t) { if (t.refuse && (into || self || second || browser)) { console.error(t.said); process.exit(2); } console.log(`warning: ${t.said}`); } }
+    if (t) { if (t.refuse && (into || self || second || browser || refreshing)) { console.error(t.said); process.exit(2); } console.log(`warning: ${t.said}`); } }
   // the long legs hold the one measuring lock, niced (tools/shared/lock.mjs); from-code, run under it, does not wait
-  if (into || self || second || browser) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`);
+  if (into || self || second || browser || refreshing) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`);
   if (into) {
     // the bridge proved fit once the lock is held (figma-audit/probe.mjs), so no other draw is using it and a draw that
     // would fail an hour in is refused in seconds; what it could not check is said
@@ -2024,7 +2104,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     } catch (e) { console.log(`round: no ledger line for the Figma leg (${String(e.message).split('\n')[0]})`); }
     process.exit();
   }
-  if ([self, second, browser].filter(Boolean).length > 1) { console.error('--self, --second and --browser are each a run of their own'); process.exit(2); }
+  if ([self, second, browser, refreshing].filter(Boolean).length > 1) { console.error('--self, --second, --browser and --refresh are each a run of their own'); process.exit(2); }
+  if (refreshing) {
+    const legs = legsAsked ? legsAsked.split(',') : REFRESH_LEGS;
+    if (!legs.length || legs.some((l) => !REFRESH_LEGS.includes(l))) { console.error(`--refresh reads again the ${REFRESH_LEGS.join(', ')} legs: --legs names some of them`); process.exit(2); }
+    await refresh(where, label, argv, { legs, jobs: jobsGiven ? opts.jobs : 4 });
+    process.exit();
+  }
   if (browser && (twice || opts.changed)) { console.error('--browser reads the project\'s code each time: --twice and --changed are the self leg\'s'); process.exit(2); }
   if (browser) { await readSelf(where, label, argv, false, { ...opts, browser: true }); process.exit(); }
   if (self && twice) { process.exit(await readTwice(where, label, argv, { jobs: opts.jobs })); }
@@ -2042,10 +2128,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const only = panel ? argv : heldAll.length ? scope : null;
   if (!panel && heldAll.length && !scope.length) { console.error(`${label}: the held-out set holds every component: nothing left to report`); process.exit(2); }
   if (!panel && heldAll.length) console.log(`${label}: the held-out set's ${heldAll.length} left out of this report`);
-  const today = await todayOf(label, where, scope);
-  // (the build a compared library's code is read from, pinned on disk: a reading of another is stale)
-  { const host = ((libraryOf(label).lib || {}).code || {}).parity?.host;
-    if (host && host.dir) { const { tag, index } = (await import('../parity/project.mjs')).pinnedBuild(host, where.doc); today.built = { tag, index }; } }
+  const today = await todayBuilt(label, where, scope);
   const m = measure(where, scope, today);
   report(label, m, fields, byCause);
   // (a round of --projects: one ledger line per leg, measured as the report above measures it)
@@ -2088,7 +2171,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (!fs.existsSync(file)) { console.log(`no accepted counts at ${file}: run with --accept once`); process.exit(1); }
     // a check that measured nothing has not passed: the project reads its components first, or rules the gate out
     if (!Object.values(now).some((cs) => Object.keys(cs).length)) { console.log(nStale ? `nothing measured: every reading is stale (${nStale}): read them again` : 'nothing measured: no component has a reading from code or from Figma'); process.exit(1); }
-    if (nStale) console.log(`  ${nStale} stale reading(s) not measured: each is a reading gone against its accept until it is read again`);
+    if (nStale) console.log(`  ${nStale} stale reading(s) not measured: each is a reading gone against its accept until it is read again (node tools/component-contract/eval.mjs --project ${label} --refresh)`);
     const was = only ? scoped(JSON.parse(fs.readFileSync(file, 'utf8')), only) : JSON.parse(fs.readFileSync(file, 'utf8'));
     const { lines, fail } = checkOutcome(was, now, m.legs);
     for (const l of lines) console.log(l);
