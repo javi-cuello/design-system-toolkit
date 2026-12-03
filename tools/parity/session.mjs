@@ -159,30 +159,39 @@ export async function drivePage(tab, t, { pseudo, on, live = false, docs = null 
   if (held.length) await forceState(tab, held);
 }
 
-/* A temp folder of the run's own, keyed by the repo's path as well as its
-   label: an eval copy carries its original's label, and shared one build
-   folder with it, so each overwrote the other's cached build (2026-10-03). */
-/* Which folder the server listening on a local port runs from, or null where
-   that cannot be read (no lsof, another machine, nothing listening): a running
-   app is reused only when it is this checkout's, since a second checkout's app
-   answers on the same port with its own branch's pages. */
-export function servedFrom(port) {
-  try {
-    const pid = execSync(`lsof -nP -ti tcp:${Number(port)} -sTCP:LISTEN`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n')[0];
-    if (!pid) return null;
-    const cwd = execSync(`lsof -a -p ${Number(pid)} -d cwd -Fn`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').find((l) => l.startsWith('n'));
-    return cwd ? fs.realpathSync(cwd.slice(1)) : null;
-  } catch { return null; }
+/* Which folders the servers listening on a local port run from: [] where that
+   cannot be read (no lsof, another user's process, nothing listening). A port
+   can be held twice, once on IPv4 and once on IPv6, so every listener is read,
+   on the base's own address when it is one. On-disk case (realpath.native), as
+   lsof gives it on a disk that ignores case. */
+export function servedFrom(port, host = null) {
+  const sh = (c) => execSync(c, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const ip = host && /^[\d.]+$|^\[.*\]$/.test(host) ? `@${host}` : '';
+  let pids = [];
+  try { pids = [...new Set(sh(`lsof -nP -ti tcp${ip}:${Number(port)} -sTCP:LISTEN`).trim().split('\n').filter(Boolean))]; } catch { return []; }
+  return pids.flatMap((pid) => {
+    try {
+      const n = sh(`lsof -a -p ${Number(pid)} -d cwd -Fn`).split('\n').find((l) => l.startsWith('n'));
+      return n ? [fs.realpathSync.native(n.slice(1))] : [];
+    } catch { return []; }
+  });
 }
 
 /* The refusal when the app on the port is another folder's: null when it is this
-   checkout's (or inside it) or its folder is not known. */
+   checkout's, a folder inside it, a folder holding it (a monorepo's root serving
+   the package, a proxy such as Docker's running from /), or not known; of
+   several listeners, one of these is enough. What is
+   left is a folder beside it: another checkout. */
 export function foreignApp(from, repo) {
-  if (!from) return null;
-  const own = fs.realpathSync(repo);
-  return from === own || from.startsWith(own + path.sep) ? null : from;
+  const all = [].concat(from || []);
+  const own = fs.realpathSync.native(repo);
+  const under = (a, b) => a === b || a.startsWith(b.endsWith(path.sep) ? b : b + path.sep);
+  return all.length && !all.some((f) => under(f, own) || under(own, f)) ? all[0] : null;
 }
 
+/* A temp folder of the run's own, keyed by the repo's path as well as its
+   label: an eval copy carries its original's label, and shared one build
+   folder with it, so each overwrote the other's cached build (2026-10-03). */
 export function scratch(label, repo, what) {
   return path.join(os.tmpdir(), `parity-${label}-${crypto.createHash('sha1').update(repo).digest('hex').slice(0, 8)}-${what}`);
 }
@@ -244,7 +253,13 @@ export async function session(project, { page = true, app = true, browser = true
     const ready = `${base}${A.ready || A.login || '/'}`;
     const answers = () => fetch(ready, { redirect: 'manual', signal: AbortSignal.timeout(2000) }).then((r) => r.status < 500, () => false);
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(base).hostname);
-    const other = local && await answers() ? foreignApp(servedFrom(new URL(base).port || port), REPO) : null;
+    let other = null;
+    if (local && await answers()) {
+      const u = new URL(base);
+      const from = servedFrom(u.port || port, u.hostname);
+      if (!from.length) say(`could not read which folder serves ${base} (lsof): reused as it is`);
+      other = foreignApp(from, REPO);
+    }
     if (other) throw new Error(`the app answering at ${base} is served from ${other}, not this checkout (${REPO}): its pages are another branch's. Stop it, or set PARITY_APP_PORT to a free port`);
     if (!await answers()) {
       if (!A.start) throw new Error(`parity: nothing answers at ${ready}, and the project says no way to start it (parity.app.start)`);
