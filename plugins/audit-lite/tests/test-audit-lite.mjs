@@ -541,6 +541,7 @@ const plugin = ({ fileKey, store = {} }) => {
   ok('with all five off, Screens does not run', !/"rule": "screen-/.test(none) && !/Screens walked/.test(none));
   delete store['stages-off'];
   ok('the window lists them under Screens, waiting while it is off', /s\.parts/.test(ui) && /toggleAttribute\('disabled', !cb\.checked\)/.test(ui));
+  ok('a click is kept in the window\'s own list, for both a check and one of Screens\' own, so the other scope\'s list shows it as stored (probed in a browser: File unticked, scope switched twice, stays unticked)', (ui.match(/keepOff\((s|p)\.id, !!(cb|pb)\.checked\)/g) || []).length === 2 && /function keepOff\(id, on\) \{ offSaved = /.test(ui));
   ok('…keeps each box as set across a rebuild, and with all five off counts Screens off for Run', /\[s\]\.concat\(s\.parts \|\| \[\]\)/.test(ui) && /s\.parts\.every\(/.test(ui));
 }
 

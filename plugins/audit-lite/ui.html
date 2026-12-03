@@ -381,6 +381,8 @@ var stages = null, loaded = false;
 function offNow() { return (stages || []).filter(function (s) { var b = $('stage-' + s.id); return b && (!b.checked || ((s.parts || []).length && s.parts.every(function (p) { var pb = $('stage-' + p.id); return pb && !pb.checked; }))); }).map(function (s) { return s.id; }); }
 // Run waits for the list of checks, while a run is busy, and when every check offered is off
 function canRun() { var none = stages && stages.length && offNow().length === stages.length; $('run').toggleAttribute('disabled', !!(busy || !loaded || none)); }
+// a click is kept in the window's own list too, so a list rebuilt later (the other scope's) shows it as stored
+function keepOff(id, on) { offSaved = (offSaved || []).filter(function (i) { return i !== id; }).concat(on ? [] : [id]); }
 function showStages(list, saved) {
   list = list || [];
   loaded = true; $('retry').hidden = true;
@@ -404,7 +406,7 @@ function showStages(list, saved) {
       var pb = document.createElement('fig-checkbox');
       pb.id = 'stage-' + p.id; pb.setAttribute('label', p.label);
       if (p.id in mine ? mine[p.id] : (saved || []).indexOf(p.id) < 0) pb.setAttribute('checked', '');
-      pb.addEventListener('change', function () { parent.postMessage({ pluginMessage: { type: 'stages-set', id: p.id, on: !!pb.checked } }, '*'); canRun(); });
+      pb.addEventListener('change', function () { keepOff(p.id, !!pb.checked); parent.postMessage({ pluginMessage: { type: 'stages-set', id: p.id, on: !!pb.checked } }, '*'); canRun(); });
       var pr = document.createElement('div'); pr.className = 'check-part'; pr.appendChild(pb); return pr;
     });
     if (parts.length) { parts.forEach(function (pr) { row.appendChild(pr); }); d.hidden = true; }
@@ -414,6 +416,7 @@ function showStages(list, saved) {
     // the description is read with the box: tied to FigUI3's own input once the element is defined
     customElements.whenDefined('fig-checkbox').then(function () { if (cb.input) cb.input.setAttribute('aria-describedby', d.id); });
     cb.addEventListener('change', function () {
+      keepOff(s.id, !!cb.checked);
       parent.postMessage({ pluginMessage: { type: 'stages-set', id: s.id, on: !!cb.checked } }, '*');
       partsWait();
       canRun();
