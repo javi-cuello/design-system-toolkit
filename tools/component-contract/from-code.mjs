@@ -447,10 +447,13 @@ export function swappedLayers(fc, L, slug) {
 /* A layer's name where the walk reads it inside a placed component (`inside`: that instance's id): the markup there is
    the placed component's own, so its data-figma-name is that component's name for its layer (Select's
    <ChevronDownIcon>), never this design's for the layer the mapping places on it (a date picker's <SelectClearIcon>):
-   the design's own (`names`, by id; none where its id spells it) is taken. Elsewhere the markup's. Runs in the page
-   (passed as source); tested by test-from-code.mjs. */
+   the design's own (`names`, by id; none where its id spells it) is taken. Elsewhere the markup's; where the markup
+   carries none, the design's for a layer the mapping places (`names`, a governed reading's: the mapping's path states
+   which Figma layer it is, so its name is declared, never borrowed: a page footer's side action, the design's Button
+   under the id showSideActionButton). Runs in the page (passed as source); tested by test-from-code.mjs. */
 export function nameInside(inside, id, markup, names) {
-  return inside && names && String(id).startsWith(`${inside}/`) ? names[id] ?? null : markup;
+  if (inside && names && String(id).startsWith(`${inside}/`)) return names[id] ?? null;
+  return markup ?? (!inside && names && id != null ? names[id] ?? null : markup);
 }
 
 /* Whether a layer of a reading sits inside a placed component's insides: an instance among its ancestors. An outline
@@ -662,9 +665,10 @@ export function inheritedDisabled(anatomy, mains, host = null, valueOf = () => u
 }
 
 /* Whether a layer's name in the reading is the design's rather than the markup's (nameInside with the design's names
-   against without): one only the design gives, or the markup's own the design drops. */
+   against without), inside a placed component: one only the design gives, or the markup's own the design drops. Outside
+   one, a name the mapping places is declared (nameInside), never borrowed. */
 export function nameBorrowed(inside, id, markup, names) {
-  return (nameInside(inside, id, markup, names) ?? null) !== (nameInside(inside, id, markup, null) ?? null);
+  return !!inside && (nameInside(inside, id, markup, names) ?? null) !== (nameInside(inside, id, markup, null) ?? null);
 }
 
 /* derive's ownInsides on a reading, tagging what the design's colours decide: a colour on a placed icon kept only where
@@ -2145,6 +2149,17 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
   const theirs = combos.map(inWordsOf(design, code));
   const C = theirs.map((c) => expand(code, { ...variantDefaults(code), ...c })), D = combos.map((c) => expand(design, { ...variantDefaults(design), ...c }));
   for (const l of sources) delete l.__src;
+  // (inside a placed instance the design lists none of, the layers its own component draws at the instance's props, as
+  // the round trip opens them (`mains`): a placed Button's content stacks as the Button's own reading does, never left
+  // unread where the reading draws those insides, a mapping naming them)
+  if (mains) D.forEach((x) => {
+    for (const [hid, h] of Object.entries(x)) {
+      if (!h || h.kind !== 'instance' || !h.component || Object.keys(x).some((k) => k.startsWith(`${hid}/`))) continue;
+      const m = mains(h.component, h.key);
+      if (!m) continue;
+      for (const [k, e] of Object.entries(atProps(m, h.with || {}))) if (k !== 'root' && e) x[`${hid}/${k}`] = e;
+    }
+  });
   const ids = [...new Set(C.flatMap((x) => Object.keys(x)))];
   const wants = new Map(); // source → [[combo index, id, want]]
   const kept = new Map(); // source → [[combo index, id, as read]], the combinations where the children can overlap
@@ -3773,7 +3788,9 @@ async function main() {
           const figmaName = nameInside(inside, n.getAttribute('data-figma-id'), n.getAttribute('data-figma-name'), designNames);
           // (a name the design gives that the markup does not carry is borrowed: said, so the reading tags it)
           // (as nameBorrowed says it, node side: the page gets nameInside's source only)
-          const nameBorrowed = (figmaName ?? null) !== (nameInside(inside, n.getAttribute('data-figma-id'), n.getAttribute('data-figma-name'), null) ?? null);
+          const nameBorrowed = !!inside && (figmaName ?? null) !== (nameInside(inside, n.getAttribute('data-figma-id'), n.getAttribute('data-figma-name'), null) ?? null);
+          // (one the mapping places outside them, its markup naming it not: the design's, declared)
+          const nameMapped = !inside && figmaName != null && n.getAttribute('data-figma-name') == null;
           // a variable mode it sets, under the attribute the token build writes it as (to-markup writes it so)
           // (the root's, where a custom element hosts the control and carries the root's hooks, its host's: only the host the
           // root's own selector names as its parent (`ds-button > button`), never a wrapper around it, a story's decorator or
@@ -3784,7 +3801,7 @@ async function main() {
           // (at a pointer state that sets modes, as its computed values say them, read on the element the sheet writes
           // them on, its attributes' modes, the host's included, the ones it starts from: stateModes)
           const modes = atState && id in stateKeys.expect ? atState(n, attrModes, stateKeys.expect[id]) : attrModes;
-          const e = { id, kind, ...(parent != null && { parent, order }), ...placedBy(n, parent), ...(figmaName && { name: figmaName }), ...(nameBorrowed && { nameBorrowed }), ...(n.getAttribute('aria-hidden') === 'true' && { unspoken: true }), ...(+s.opacity < 1 && { opacity: +(+s.opacity).toFixed(3) }), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(filled && { content: `{${filled[1]}}` }), ...(fills && { content: `{${fills}}` }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }) };
+          const e = { id, kind, ...(parent != null && { parent, order }), ...placedBy(n, parent), ...(figmaName && { name: figmaName }), ...(nameBorrowed && { nameBorrowed }), ...(nameMapped && { nameMapped }), ...(n.getAttribute('aria-hidden') === 'true' && { unspoken: true }), ...(+s.opacity < 1 && { opacity: +(+s.opacity).toFixed(3) }), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(filled && { content: `{${filled[1]}}` }), ...(fills && { content: `{${fills}}` }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }) };
           // another library's instance the markup drew open (to-markup's data-component, data-key, data-with): its component,
           // its key and the props it is given, read back as the instance it is (foreignAsInstance)
           if (n.getAttribute('data-component')) { e.foreign = n.getAttribute('data-component'); if (n.getAttribute('data-key')) e.foreignKey = n.getAttribute('data-key'); try { const w = JSON.parse(n.getAttribute('data-with') || 'null'); if (w && typeof w === 'object' && !Array.isArray(w)) e.foreignWith = w; } catch { /* none said */ } }
@@ -3810,7 +3827,7 @@ async function main() {
           if (other && !n.hasAttribute('data-figma-id')) { seen[counted]--; id = `${parent === 'root' ? '' : `${parent}/`}${other[0].toLowerCase()}${other.slice(1).replace(/-(.)/g, (_, c) => c.toUpperCase())}`; seen[id] = (seen[id] || 0) + 1; if (seen[id] > 1) id += seen[id]; }
           if (other) {
             n.setAttribute('data-contract-id', id); up(id);
-            out.push({ id, kind: 'instance', parent, order, ...placedBy(n, parent), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }), ...(figmaName && { name: figmaName }), component: others[other], width: px(s.width), height: px(s.height), ...((r) => r && { box: [px(r.width), px(r.height)] })(laidOutRect(n, getComputedStyle, laidOut)), ...(n.querySelector('img') && { image: true }),
+            out.push({ id, kind: 'instance', parent, order, ...placedBy(n, parent), ...((mirrors.get(n) || mirrored(s)) && { flip: mirrors.get(n) || mirrored(s) }), ...(turned.get(n) && { rotation: turned.get(n) }), ...(Object.keys(modes).length && { modes }), ...(inside && parent === inside && n.parentElement && n.parentElement.getAttribute('data-contract-id') === inside && { keepOrder: true }), ...(figmaName && { name: figmaName }), ...(nameMapped && { nameMapped }), component: others[other], width: px(s.width), height: px(s.height), ...((r) => r && { box: [px(r.width), px(r.height)] })(laidOutRect(n, getComputedStyle, laidOut)), ...(n.querySelector('img') && { image: true }),
               // placed by code at a point over its parent (a loading button's spinner over the content), as a box is
               ...(s.position === 'absolute' && !tn.turned && placed(n)),
               // what its own markup says of its props (data-size="xs", disabled), and its icons' names, for the props it is drawn at
@@ -4331,8 +4348,9 @@ async function main() {
       // than twice it) is that token, as written; only a corner no token of its own names is the library's fullest
       const roundOf = async (v, id, css) => fullCorner(await tok('radius', v, `${id}.radius`, css, null, false), await fullRadius(id));
       for (const e of raw) {
-        const { id, under: u, nameBorrowed, unspoken, ellipse, ...x } = e;
+        const { id, under: u, nameBorrowed, nameMapped, unspoken, ellipse, ...x } = e;
         if (nameBorrowed) A.add('design-name-inside-placed', `anatomy.${id}.name`);
+        if (nameMapped) declared.add('mapped-layer-names');
         under = u;
         // where a governed mapping gives the design's layer, a part the code draws the same way is built as the
         // design builds it: content that is only words where the design draws a text, a round empty box where

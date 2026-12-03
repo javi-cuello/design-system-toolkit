@@ -1462,6 +1462,14 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   // 2026-11-30: its tags say what it took: the layout whole for the instance (no layout of the code's there), so a guess
   const was = read(false), now = structuredClone(was); stackLikeDesign(now, design, (t) => t, byComponentName([tip]));
   ok('stackPaths: a layout the code has none of, taken whole on a layer of its own, is tagged as the layout', JSON.stringify(stackPaths(was, now)) === JSON.stringify(['variants.1.set.tip.layout']), JSON.stringify(stackPaths(was, now)));
+  // 2026-12-03: a placed instance's insides the reading draws (its mapping names them: a page footer's Button > Content),
+  // which the design lists none of: stacked as the placed component's own drawing at the instance's props stacks them,
+  // as the component's own reading takes it, never left unread
+  const btn = { contract: 1, component: 'Button', props: {}, anatomy: { root: { kind: 'container', layout: lay }, content: { kind: 'container', parent: 'root', layout: { ...lay, firstOnTop: true } }, 'content/a': { kind: 'text', parent: 'content' }, 'content/b': { kind: 'text', parent: 'content' } }, variants: [] };
+  const footer = { props: {}, anatomy: { root: { kind: 'container', layout: lay }, b: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [] };
+  const placed = { props: {}, anatomy: { root: { kind: 'container', layout: lay }, b: { kind: 'instance', parent: 'root', component: 'Button' }, 'b/content': { kind: 'container', parent: 'b', layout: { ...lay } }, 'b/content/a': { kind: 'text', parent: 'b/content' }, 'b/content/b': { kind: 'text', parent: 'b/content' } }, variants: [] };
+  stackLikeDesign(placed, footer, (t) => t, byComponentName([btn]));
+  ok('inside a placed instance the design lists none of, the reading\'s insides stack as the placed component\'s own', placed.anatomy['b/content'].layout.firstOnTop === true, JSON.stringify(placed.anatomy['b/content']));
 }
 { // 2026-11-30: the boxes the page drew with children meeting, at the base, in a variant's addition or set by one, are
   // kept beside the reading (met) once the field is taken out, so eval.mjs's complement holds none of them
@@ -2967,7 +2975,14 @@ ok('changedPaths: the leaves that differ, a key added or gone among them', JSON.
     out['design-shape'].includes('anatomy.dot.kind') && out['design-shape'].includes('anatomy.dot.shape') && out['placed-main-token'].some((q) => q.startsWith('anatomy.chip.layout.padding')) && !out['placed-main-token'].some((q) => q.startsWith('anatomy.kept')));
   ok('a name inside a placed component is borrowed where only the design names it; the markup\'s own is not',
     nameInside('chip', 'chip/label', null, { 'chip/label': 'Label' }) !== nameInside('chip', 'chip/label', null, null)
-    && nameInside(null, 'label', 'Own', { label: 'Label' }) === nameInside(null, 'label', 'Own', null)); }
+    && nameInside(null, 'label', 'Own', { label: 'Label' }) === nameInside(null, 'label', 'Own', null));
+  // 2026-12-03: a layer a governed mapping places outside any placed component, whose markup carries no name (a page
+  // footer's side action, the design's Button under the id showSideActionButton): the name the mapping's path states,
+  // the design's for that layer, declared and never borrowed; the markup's own still wins
+  ok('a mapped layer outside a placed component whose markup names it not takes the design\'s name for it, never borrowed',
+    nameInside(null, 'container/showSideActionButton', null, { 'container/showSideActionButton': 'Button' }) === 'Button'
+    && !nameBorrowed(null, 'container/showSideActionButton', null, { 'container/showSideActionButton': 'Button' })
+    && nameInside(null, 'x', 'Own', { x: 'Button' }) === 'Own' && nameInside(null, 'x', null, null) === null && nameBorrowed('chip', 'chip/label', null, { 'chip/label': 'Label' })); }
 
 // the room the root is read in is the design's width: a root at that width, or filling it, reads the design's number
 ok('roomTaken: a root at the room\'s width, or a fill whose canvas is the room, took it from the design; another width did not',
