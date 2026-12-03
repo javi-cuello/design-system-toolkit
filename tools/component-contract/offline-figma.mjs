@@ -159,6 +159,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
   // drawing's writes)
   const roomOf = (p) => (p.strokesIncludedInLayout && (p.strokes || []).some((x) => x.visible !== false) && (p.strokeAlign || 'INSIDE') === 'INSIDE'
     ? ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].map((k) => p[k] ?? p.strokeWeight ?? 0) : [0, 0, 0, 0]);
+  // (a size the stand-in knows: written by the drawing, or reached from sizes it wrote; an instance's, its main's)
+  const sizeKnown = (n, k) => !!n && (n.__written.has(k) || n[`__known_${k}`] === true || (n.type === 'INSTANCE' && !!n.mainComponent && n.mainComponent.__node && sizeKnown(n.mainComponent, k)));
   const rehug = (p) => {
     if (!p || !/^(HORIZONTAL|VERTICAL)$/.test(p.layoutMode || '') || p.layoutWrap === 'WRAP') return;
     const kids = (p.children || []).filter((c) => c.layoutPositioning !== 'ABSOLUTE' && c.visible !== false);
@@ -166,21 +168,30 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     const row = p.layoutMode === 'HORIZONTAL', along = (c) => (row ? c.width : c.height), across = (c) => (row ? c.height : c.width);
     const [st, sr, sb, sl] = roomOf(p), [pt, pr, pb, pl] = [p.paddingTop + st, p.paddingRight + sr, p.paddingBottom + sb, p.paddingLeft + sl];
     // (a layer that fills is sized by its parent on that axis, figma-fact:size-binding-inert-under-fill: along, the room
-    // its siblings and gaps leave, shared evenly among those that fill; across, the whole room inside. Not where the
-    // parent hugs on that axis, nor a minimum or maximum: neither is acted out; nor is a bound number's value, so a bound
-    // padding takes no room here)
+    // its siblings and gaps leave, shared evenly among those that fill; across, the whole room inside. Only where the
+    // stand-in knows that room: the parent's size there, and its other layers' along, each written by the drawing or
+    // reached from sizes it wrote (known); a size it never wrote is its default, which no fill may be taken from. Not
+    // where the parent hugs on that axis, nor a minimum or maximum: neither is acted out; nor a turned layer, whose width
+    // and height are its own axes, not its parent's; nor is a bound number's value, so a bound padding takes no room here)
+    const [L, X] = row ? ['width', 'height'] : ['height', 'width'];
     const alongSide = row ? 'layoutSizingHorizontal' : 'layoutSizingVertical', acrossSide = row ? 'layoutSizingVertical' : 'layoutSizingHorizontal';
-    const fills = kids.filter((c) => c[alongSide] === 'FILL'), inner = (row ? p.width - pl - pr : p.height - pt - pb), innerAcross = row ? p.height - pt - pb : p.width - pl - pr;
-    if (fills.length && p[alongSide] !== 'HUG') {
+    const turned = (c) => (c.rotation || 0) % 180 !== 0 || (Array.isArray(c.relativeTransform) && Math.abs(c.relativeTransform[0][1]) > 1e-6);
+    const fills = kids.filter((c) => c[alongSide] === 'FILL' && !turned(c)), inner = (row ? p.width - pl - pr : p.height - pt - pb), innerAcross = row ? p.height - pt - pb : p.width - pl - pr;
+    if (fills.length && p[alongSide] !== 'HUG' && sizeKnown(p, L) && kids.every((c) => fills.includes(c) || sizeKnown(c, L))) {
       const share = Math.max(0, (inner - kids.filter((c) => !fills.includes(c)).reduce((x, c) => x + along(c), 0) - (p.itemSpacing || 0) * (kids.length - 1)) / fills.length);
-      for (const c of fills) if (Math.abs(along(c) - share) > 0.001) { c.__set(row ? 'width' : 'height', share); rehug(c); }
+      for (const c of fills) { c.__set(`__known_${L}`, true); if (Math.abs(along(c) - share) > 0.001) { c.__set(L, share); rehug(c); } }
     }
-    if (p[acrossSide] !== 'HUG') for (const c of kids) if (c[acrossSide] === 'FILL' && Math.abs(across(c) - Math.max(0, innerAcross)) > 0.001) { c.__set(row ? 'height' : 'width', Math.max(0, innerAcross)); rehug(c); }
+    if (p[acrossSide] !== 'HUG' && sizeKnown(p, X)) for (const c of kids) if (c[acrossSide] === 'FILL' && !turned(c)) { c.__set(`__known_${X}`, true); if (Math.abs(across(c) - Math.max(0, innerAcross)) > 0.001) { c.__set(X, Math.max(0, innerAcross)); rehug(c); } }
     const content = kids.reduce((x, c) => x + along(c), 0) + (p.itemSpacing || 0) * (kids.length - 1);
     const main = content + (row ? pl + pr : pt + pb);
     const cross = Math.max(...kids.map(across)) + (row ? pt + pb : pl + pr);
     let moved = false;
-    for (const [side, k, v] of [['layoutSizingHorizontal', 'width', row ? main : cross], ['layoutSizingVertical', 'height', row ? cross : main]]) if (p[side] === 'HUG' && Math.abs(p[k] - v) > 0.001) { p.__set(k, v); moved = true; }
+    for (const [side, k, v] of [['layoutSizingHorizontal', 'width', row ? main : cross], ['layoutSizingVertical', 'height', row ? cross : main]]) {
+      if (p[side] !== 'HUG') continue;
+      // (a hug is known where every layer it holds is known on that axis)
+      if (kids.every((c) => sizeKnown(c, k))) p.__set(`__known_${k}`, true);
+      if (Math.abs(p[k] - v) > 0.001) { p.__set(k, v); moved = true; }
+    }
     const free = (row ? p.width - pl - pr : p.height - pt - pb) - content, roomAcross = row ? p.height - pt - pb : p.width - pl - pr;
     const between = p.primaryAxisAlignItems === 'SPACE_BETWEEN' && kids.length > 1;
     let at = (row ? pl : pt) + (between ? 0 : p.primaryAxisAlignItems === 'CENTER' ? free / 2 : p.primaryAxisAlignItems === 'MAX' ? free : 0);

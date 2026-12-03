@@ -202,8 +202,9 @@ try {
   row.resize(100, 30);
   const shared = [b.width, c.width, c.height, a.x, b.x, c.x, c.y];
   const hug = figma.createFrame(); hug.layoutMode = 'VERTICAL'; hug.layoutSizingHorizontal = 'HUG'; const d = figma.createRectangle(); hug.appendChild(d); d.resize(30, 10); d.layoutSizingHorizontal = 'FILL';
-  ok('the stand-in sizes a layer that fills by its parent: a 100 px graphic filling a 72 px frame draws 72 x 72 at 0,0; two filling a row share what is left; a hugging parent leaves it',
-    JSON.stringify([graphic, shared, d.width]) === '[[72,72,0,0],[35,35,28,4,20,61,2],30]', JSON.stringify([graphic, shared, d.width]));
+  const unsized = figma.createFrame(); unsized.layoutMode = 'HORIZONTAL'; const e = figma.createRectangle(); unsized.appendChild(e); e.resize(30, 10); e.layoutSizingHorizontal = 'FILL'; e.layoutSizingVertical = 'FILL';
+  ok('the stand-in sizes a layer that fills by its parent: a 100 px graphic filling a 72 px frame draws 72 x 72 at 0,0; two filling a row share what is left; a hugging parent leaves it; and a parent whose size the drawing never wrote, its default no room to take, leaves it too',
+    JSON.stringify([graphic, shared, d.width, [e.width, e.height]]) === '[[72,72,0,0],[35,35,28,4,20,61,2],30,[30,10]]', JSON.stringify([graphic, shared, d.width, [e.width, e.height]]));
 }
 
 // a radius the drawing asks for before it writes reaches the shape; each child's place among its siblings is kept
