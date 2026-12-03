@@ -1115,6 +1115,15 @@ export function designedToken(kind, value, table, designed, under = null) {
   return mine.length && designTokenFor(kind, value, mine, under).token === designed ? designed : null;
 }
 
+/* The design's token at a spot taken over the guess by value (`designed`, designedToken's): { token, tagged: the guess
+   alone would have said otherwise, tie: the tokens the guess tied among, kept so the reading still lists the tie it
+   settled }, or null where the design's does not hold the value. Tested by test-from-code.mjs. */
+export function designedRead(kind, value, table, designed, { under = null, judge = null, offered = null } = {}) {
+  if (!designed) return null;
+  const plain = designTokenFor(kind, value, table, under, judge, offered);
+  return { token: designed, tagged: plain.token !== designed, tie: plain.tie || null };
+}
+
 /* Whether a custom property is a token's: the name the toolkit's own code
    gives it (tools/tokens/names.mjs cssName), or one that ends in the token's
    words, whole (`--ds-color-background-primary` for Color/Background/Primary; never `--xprimary` for Primary). */
@@ -3390,10 +3399,13 @@ export function outOfFlowIn(up, layoutOf = (u) => u.layout, mainOf = () => null)
    transform's turn read the same way). A mirror is set aside with it, as Figma measures a flipped layer's children in its
    own axes (a glyph 11.14 from the left of a flipped frame is 11.14 from its left, never from its right): which way each
    was mirrored kept (`mirrors`, 'x' or 'y'), since its style says none while it is set aside. Runs in the page (passed as
-   source); tested by test-from-code.mjs. An animation that never ends (a spinner's turn) is paused at its start first:
-   left running, each read sampled another angle and each became a row (settled() leaves such animations running). */
+   source); tested by test-from-code.mjs. An animation that never ends (a spinner's turn, a shimmer's fade) is set aside
+   first and put back with the rest: left running, each read sampled another angle and each became a row (settled()
+   leaves such animations running); paused at its first keyframe, a fade would read that keyframe's opacity. Set aside,
+   the element reads as its own style, as the design draws it still. */
 export function unturn(root) {
-  for (const a of (root.ownerDocument || root).getAnimations()) if (a.effect && a.effect.getComputedTiming().iterations === Infinity) { a.pause(); a.currentTime = 0; }
+  const endless = (root.ownerDocument || root).getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations === Infinity && a.playState !== 'idle');
+  for (const a of endless) a.cancel();
   const deg = (v) => { const m = /^(?:z\s+|0\s+0\s+1\s+)?(-?[\d.]+(?:e-?\d+)?)(deg|turn|rad|grad)$/.exec(String(v || '').trim()); return m ? +m[1] * { deg: 1, turn: 360, rad: 180 / Math.PI, grad: 0.9 }[m[2]] : 0; };
   const turned = new Map(), mirrors = new Map(), back = [];
   for (const n of [root, ...root.querySelectorAll('*')]) {
@@ -3437,7 +3449,7 @@ export function unturn(root) {
     const all = +(Math.abs(fig + 180) < 1e-9 ? 180 : fig).toFixed(2);
     if (all) turned.set(n, all);
   }
-  return { turned, mirrors, restore: () => { for (const [n, css] of back) n.style.cssText = css; } };
+  return { turned, mirrors, restore: () => { for (const [n, css] of back) n.style.cssText = css; for (const a of endless) a.play(); } };
 }
 
 /** The states the code forces (pseudo classes) and those it sets as a prop, read back as one interaction prop, named as
@@ -4395,7 +4407,8 @@ async function main() {
         // a glyph's colour two tokens hold, left raw), tagged where the guess alone would have said otherwise
         if (!r && figmaContract) {
           const d = designedToken(kind, v, table, designedAt(drawnHere(), field), under);
-          if (d) { const plain = designTokenFor(kind, v, table, under, judge, offered); if (plain.token !== d) A.add('design-token-tie', `anatomy.${designedPath(field)}`); r = { token: d }; }
+          const got = designedRead(kind, v, table, d, { under, judge, offered });
+          if (got) { if (got.tagged) A.add('design-token-tie', `anatomy.${designedPath(field)}`); if (got.tie) ties.push({ at, token: got.token, tie: got.tie }); r = { token: got.token }; }
         }
         if (!r) r = designTokenFor(kind, v, table, under, judge, offered);
         if (r.tie) ties.push({ at, token: r.token, tie: r.tie });

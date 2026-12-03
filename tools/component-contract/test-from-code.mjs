@@ -124,7 +124,11 @@ ok('a value takes the token its field offers that holds it: a background among t
     designedAt(D, 'root.border') === 'Color/Stroke/Neutral/selected' && designedAt(D, 'icon.icon') === 'Color/Icon/Supportive/Purple/medium' && designedAt(D, 'label.color') === 'Color/Text/Feedback/Danger/primary'
     && designedToken('stroke', 'rgb(34, 34, 34)', t, designedAt(D, 'root.border')) === 'Color/Stroke/Neutral/selected'
     && designedToken('icon', 'rgb(184, 135, 213)', t, designedAt(D, 'icon.icon')) === 'Color/Icon/Supportive/Purple/medium'
-    && designedToken('stroke', 'rgb(200, 0, 0)', t, designedAt(D, 'root.border')) === null && designedAt(D, 'root.background') === null); }
+    && designedToken('stroke', 'rgb(200, 0, 0)', t, designedAt(D, 'root.border')) === null && designedAt(D, 'root.background') === null);
+  // (review 2026-12-03: the tie the design's token settles is still listed, as every tie is, and the take tagged)
+  const { designedRead } = await import('./from-code.mjs');
+  const got = designedRead('icon', 'rgb(184, 135, 213)', t, 'Color/Icon/Supportive/Purple/medium');
+  ok('the design\'s token taken over a tie keeps the tie listed, and is tagged', got && got.token === 'Color/Icon/Supportive/Purple/medium' && got.tagged && JSON.stringify(got.tie) === JSON.stringify(['Color/Icon/Supportive/Purple/medium', 'Palette/Purple/9']) && designedRead('icon', 'x', t, null) === null, JSON.stringify(got)); }
 // 2026-12-03: a stroke drawn as an inset shadow takes its token from the shadow alone, never from a border that draws
 // nothing (a disabled row's native <button>, its reset's border colour a text token of the stroke's value in another mode)
 { const { strokeProps } = await import('./from-code.mjs');
@@ -2629,6 +2633,11 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       const spinAt = () => call(tab, (src) => new Promise((done) => setTimeout(() => { const { turned, restore } = new Function(`return ${src}`)()(document.documentElement); try { done(turned.get(document.querySelector('.f')) || 0); } finally { restore(); } }, 130)), unturn.toString());
       const spins = [await spinAt(), await spinAt()];
       ok('an endless animation is paused at its start before turns are read: each read the same, no turn', JSON.stringify(spins) === '[0,0]', JSON.stringify(spins));
+      // (review 2026-12-03: set aside, never paused at its first keyframe: a shimmer's fade read at 0% says its keyframe's
+      // opacity, not the element's own; the element read as its own style, and the animation put back running)
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>@keyframes fade { from { opacity: 0.2 } to { opacity: 1 } }</style>${frame('opacity: 0.9; animation: fade 0.7s linear infinite')}` });
+      const fade = await call(tab, (src) => { const { restore } = new Function(`return ${src}`)()(document.documentElement); const f = document.querySelector('.f'), during = getComputedStyle(f).opacity; restore(); return [during, document.getAnimations().map((a) => a.playState).join()]; }, unturn.toString());
+      ok('an endless animation is set aside while read, its element at its own style, and put back running', JSON.stringify(fade) === '["0.9","running"]', JSON.stringify(fade));
       // a placed button whose host draws no box (display: contents) sits where its <button> does, pinned to its parent's
       // end: measured by that box, never the host's, which has none (a notification's close button read unplaced)
       const { insetsIn, turnOf, laidOutOf, laidOutRect } = await import('./from-code.mjs');
