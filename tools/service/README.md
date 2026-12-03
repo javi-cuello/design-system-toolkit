@@ -12,7 +12,7 @@ launchctl kickstart -k gui/$(id -u)/com.toolkit   # restart the login agent
 
 ## As a login agent
 
-`install.sh` writes this folder's plist template, with this checkout's paths, to the user's launch agents and loads it. Node runs through a link named `toolkit` beside this file, so Login Items says "toolkit". The install also stops and deletes the three agents this one replaced.
+`install.sh` writes this folder's plist template, with this checkout's paths, to the user's launch agents and loads it. Node runs through a link named `toolkit` beside this file, so Login Items says "toolkit". The install also stops and deletes the three agents this one replaced. The job is a Standard process. Left unset, launchd throttles its CPU and I/O, and the review then holds the measuring lock for hours.
 
 | To | Do |
 | --- | --- |

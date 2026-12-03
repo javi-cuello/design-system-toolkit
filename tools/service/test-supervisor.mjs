@@ -100,6 +100,8 @@ test('install.sh: the review stays off over two runs without REVIEW, on once ask
   const install = (env = {}) => { execFileSync(path.join(repo, 'install.sh'), { env: { ...process.env, HOME: home, PATH: `${fake}:${process.env.PATH}`, SKIP_CHECKS: '1', REVIEW: '', ...env }, stdio: 'pipe' }); return fs.readFileSync(path.join(agents, 'com.toolkit.plist'), 'utf8'); };
   const on = (plist) => plist.includes('<string>--review</string>');
   assert.equal(on(install()), false, 'first run');
+  // left unset, launchd throttles the job's CPU and I/O, and the review's bin/check holds the measuring lock for hours
+  assert.match(install(), /<key>ProcessType<\/key>\s*<string>Standard<\/string>/, 'the job is not throttled');
   assert.equal(on(install()), false, 'second run: the template\'s own words do not turn it on');
   assert.equal(on(install({ REVIEW: 'on' })), true, 'REVIEW=on');
   assert.equal(on(install()), true, 'kept on a later run');
