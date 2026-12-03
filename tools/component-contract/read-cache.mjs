@@ -18,8 +18,10 @@
  * and keeps nothing (eval --twice reads so: it holds Chrome's readings to each other).
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { lockDir } from '../shared/lock.mjs';
@@ -81,14 +83,29 @@ export function prune({ dir = cacheDir(), days = 14, now = Date.now() } = {}) {
   for (const [f, st] of pools) if (!named.has(path.basename(f, '.json.gz')) && now - st.mtimeMs > day) remove(f, st);
   return gone;
 }
-// at most once a day, by the date of a stamp beside the cache
+/* At most once a day, by the date of a stamp beside the cache, and never in a reading's time: the first reading past the
+   day claims the prune (a `pruning` file made exclusively, one a dead prune left a day ago taken over) and hands it to a
+   process of its own, niced and left running; every other reading goes on. Returns { background: pid } where it started
+   one, else null. 2026-12-03: the stamp was written only once the prune ended, and a prune of a 10 GB cache (1.2 million
+   files, each unzipped) ran past every reading's limit, so every reading started one of its own, four at a time, and
+   none ended: a land's reading gate stopped at 900 s twice, 45 minutes and nothing judged. */
 function pruneDaily(dir) {
-  const stamp = path.join(dir, 'pruned');
+  const stamp = path.join(dir, 'pruned'), claim = path.join(dir, 'pruning');
   try { if (Date.now() - fs.statSync(stamp).mtimeMs < 864e5) return null; } catch { /* never pruned */ }
   if (!fs.existsSync(dir)) return null;
-  const gone = prune({ dir });
-  try { fs.writeFileSync(stamp, ''); } catch { /* read-only: pruned again next run */ }
-  return gone;
+  const take = () => { try { fs.closeSync(fs.openSync(claim, 'wx')); return true; } catch { return false; } };
+  if (!take()) {
+    // (one a prune left over a day ago is a dead prune's: taken over)
+    try { if (Date.now() - fs.statSync(claim).mtimeMs < 864e5) return null; fs.rmSync(claim, { force: true }); } catch { return null; }
+    if (!take()) return null;
+  }
+  try { fs.writeFileSync(stamp, ''); } catch { /* read-only: the claim alone holds it */ }
+  try {
+    const c = spawn(process.execPath, [fileURLToPath(import.meta.url), '--prune', dir], { detached: true, stdio: 'ignore' });
+    c.on('error', () => fs.rmSync(claim, { force: true }));
+    c.unref();
+    return { background: c.pid };
+  } catch { fs.rmSync(claim, { force: true }); return null; }
 }
 export const pageCode = () => pageCodeFiles().map((f) => `${path.basename(f)}\0${fs.readFileSync(f, 'utf8')}`).join('\0');
 
@@ -181,4 +198,11 @@ export function recorder({ key, dir = cacheDir(), live, pool = () => false }) {
     }),
     close: () => serial(async () => { flush(); }),
   };
+}
+
+// node read-cache.mjs --prune <dir>: the daily prune in a process of its own (pruneDaily), niced; its claim let go at its end
+if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() && process.argv[2] === '--prune' && process.argv[3]) {
+  const dir = process.argv[3];
+  try { os.setPriority(19); } catch { /* run at the priority given */ }
+  try { prune({ dir }); } finally { fs.rmSync(path.join(dir, 'pruning'), { force: true }); }
 }

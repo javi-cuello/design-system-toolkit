@@ -561,7 +561,7 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
 {
   const { cacheSaid } = await import('./from-code.mjs');
   // (each reading's line as from-code writes it, a prune among them)
-  const said = (h, m, k, l) => `x: 3 props\n${cacheSaid({ hits: h, misses: m, kept: k, launched: l, pruned: l && { files: 2, bytes: 3e6 } })}\n`;
+  const said = (h, m, k, l) => `x: 3 props\n${cacheSaid({ hits: h, misses: m, kept: k, launched: l, pruned: l && { background: 4242 } })}\n`;
   ok('cacheLine: one line for a leg, its readings\' hits, misses and launches summed', cacheLine([said(10, 0, 0, false), said(5, 2, 7, true), 'broke before the cache\n'], 'lib-a self') === 'lib-a self read cache: 15 hits, 2 misses (combinations asked of the page), 7 answers newly kept; Chrome launched by 1 of 2 readings');
   ok('cacheLine: none where no reading said one (the cache off, nothing read)', cacheLine(['x: 3 props\n'], 'lib-a self') === null && cacheLine([], 'lib-a self') === null);
 }

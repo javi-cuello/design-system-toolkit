@@ -143,6 +143,19 @@ const run = async (p, key, fn = walker, { args = ['#a'] } = {}) => {
   ok('a prune removes what was not read for 14 days, says how much, and keeps a pooled part a kept combination names', gone.files === before - left.length && gone.files > 0 && gone.bytes > 0 && scopes.length === 2 && pools.length === 2);
   const again = recorder({ key: 'p', dir: d, live: page().live, pool }); await again.reset('read', async () => {});
   ok('and a kept combination still answers whole', (await again.step('levels', 'x', async () => null)).levels[0][0].cssProperties[0].value === 'r');
+  // (2026-12-03: the daily prune ran inside each reading and stamped its day only at its end; on a 10 GB cache it ran
+  // past every reading's limit, so every reading began one, and none ended)
+  // (the prune the block's first recorder started, on a fresh cache, let finish)
+  for (let i = 0; i < 100 && fs.existsSync(path.join(d, 'pruning')); i++) await new Promise((r) => setTimeout(r, 100));
+  for (const f of gz()) fs.utimesSync(path.join(d, f), past, past);
+  fs.utimesSync(path.join(d, 'pruned'), past, past);
+  const first = recorder({ key: 'p', dir: d, live: page().live, pool }), second = recorder({ key: 'p', dir: d, live: page().live, pool });
+  ok('the day\'s prune is claimed by the first reading and run beside it, never in its time; the next reading starts none', first.stats.pruned && first.stats.pruned.background > 0 && gz().length > 0 && second.stats.pruned === null && Date.now() - fs.statSync(path.join(d, 'pruned')).mtimeMs < 60e3, JSON.stringify([first.stats.pruned, second.stats.pruned]));
+  for (let i = 0; i < 100 && (gz().length || fs.existsSync(path.join(d, 'pruning'))); i++) await new Promise((r) => setTimeout(r, 100));
+  ok('…and the prune it started removes what was not read, then lets its claim go', gz().length === 0 && !fs.existsSync(path.join(d, 'pruning')), gz());
+  fs.writeFileSync(path.join(d, 'pruning'), ''); fs.utimesSync(path.join(d, 'pruning'), past, past); fs.utimesSync(path.join(d, 'pruned'), past, past);
+  ok('…a claim a dead prune left over a day ago is taken over', recorder({ key: 'p', dir: d, live: page().live, pool }).stats.pruned !== null);
+  for (let i = 0; i < 100 && fs.existsSync(path.join(d, 'pruning')); i++) await new Promise((r) => setTimeout(r, 100));
   fs.rmSync(d, { recursive: true, force: true });
 }
 

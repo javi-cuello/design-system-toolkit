@@ -2515,7 +2515,7 @@ export const cachedRender = (rec, planOf, draw) => (all) => { const plan = planO
 
 /* The read cache's line for one reading (a recorder's stats), and its numbers read back from a reading's output, or null
    where it says none: one format, which eval.mjs sums over a leg (cacheLine). */
-export const cacheSaid = (c) => `read cache: ${c.hits} answers kept, ${c.misses} combination(s) asked of the page, ${c.kept} answer(s) newly kept; Chrome ${c.launched ? 'launched' : 'not launched'}${c.pruned ? `; pruned ${c.pruned.files} file(s), ${(c.pruned.bytes / 1e6).toFixed(1)} MB` : ''}`;
+export const cacheSaid = (c) => `read cache: ${c.hits} answers kept, ${c.misses} combination(s) asked of the page, ${c.kept} answer(s) newly kept; Chrome ${c.launched ? 'launched' : 'not launched'}${c.pruned ? `; the daily prune started beside it (pid ${c.pruned.background})` : ''}`;
 export function cacheStatsOf(output) {
   const m = /^read cache: (\d+) answers kept, (\d+) combination\(s\) asked of the page, (\d+) answer\(s\) newly kept; Chrome (launched|not launched)/m.exec(output || '');
   return m && { hits: +m[1], misses: +m[2], kept: +m[3], launched: m[4] === 'launched' };
