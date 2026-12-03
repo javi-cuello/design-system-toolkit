@@ -865,8 +865,9 @@ export function closureAt(repo, rev, of = DRAWING) {
   const files = [...new Set([...importClosure(of.entries.map((f) => path.join(here, f)), new Set(of.skip.map((f) => path.join(here, f))), io), ...of.also.map((f) => path.join(here, f))])].filter((f) => names.has(rel(f))).sort();
   return keyAt(repo, rev, files.map(rel));
 }
-/* A failed run said as a sentence: its error's message, never its stack. */
-export const sentence = (text) => { const ls = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean); const e = ls.map((l) => /^(?:\w*Error|Error):\s*(.+)$/.exec(l)).find(Boolean); return (e ? e[1] : ls.find((l) => !/^at /.test(l) && !/^(node:|file:)/.test(l)) || 'no reason given').slice(0, 300); };
+/* A failed run said as a sentence: its error's message, never its stack; with no Error line, the last thing it said
+   (a run warns as it goes and says why it stopped at the end). */
+export const sentence = (text) => { const ls = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean); const e = ls.map((l) => /^(?:\w*Error|Error):\s*(.+)$/.exec(l)).find(Boolean); return (e ? e[1] : ls.filter((l) => !/^at /.test(l) && !/^(node:|file:)/.test(l)).pop() || 'no reason given').slice(0, 300); };
 /* The base's drawing of each library: { [label]: { shapes, cached } | { skip: why } }, and `drawn`, the labels drawn
    in this call. `inputs` is { label: drawInputs }. What the cache lacks is drawn in one run: the base's tools and
    standards taken out once with git archive, and its own offline-figma.mjs --draw run once for every library, under

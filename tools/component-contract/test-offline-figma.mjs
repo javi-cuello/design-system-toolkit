@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { aliasKey, shapeOf, actFills, frozenCounts, sayFrozen, compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, aliasOf, PUBLIC_MARK, closureAt, codeFiles, drawLibrary } from './offline-figma.mjs';
+import { aliasKey, shapeOf, actFills, frozenCounts, sayFrozen, compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, aliasOf, PUBLIC_MARK, closureAt, codeFiles, drawLibrary, sentence } from './offline-figma.mjs';
 import { readDrawSet } from './panel.mjs';
 import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, counts } from './eval.mjs';
 import * as T from './to-figma.mjs';
@@ -532,6 +532,10 @@ try {
   const quiet = gate();
   ok('…and under an unrelated land, nothing to draw: no stale copy can turn a land red or off', quiet.status === 0 && /the drawing code is its base's/.test(quiet.stdout), said(quiet));
 
+  // (a run that warns before it fails: its reason is what it said last, not a warning it printed first; 2026-12-03, a
+  // land's reading gate said a run "broke: guess: …", eval's own reason never shown)
+  ok('a failed run is said by its last line where no Error line is printed', sentence('guess: a value taken by its name\nno panel at x: make one') === 'no panel at x: make one');
+  ok('…and by its Error line where one is', sentence('guess: a\nfile:///x.mjs:1\nError: it broke\n    at f (x.mjs:1)') === 'it broke');
   // (a base whose drawing hangs or fails: a skip that says so in a sentence, never a stack, never a red)
   git('checkout', '-q', 'main'); git('checkout', '-q', '-b', 'slow');
   const off = path.join(repo, 'tools', 'component-contract', 'offline-figma.mjs'), offSrc = fs.readFileSync(off, 'utf8');
