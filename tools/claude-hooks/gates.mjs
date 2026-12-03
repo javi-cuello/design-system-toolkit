@@ -581,6 +581,7 @@ function add(st, c, cwd, repos, sub = false) {
     if (w && sub && subagentTree(w)) continue;
     if (w && sub && w.worktree && !(st.agentTrees ||= []).includes(w.repo)) st.agentTrees.push(w.repo);
     if (w && !sub && w.worktree && !(st.ownTrees ||= []).includes(w.repo)) st.ownTrees.push(w.repo);
+    if (w?.worktree && !(st.liveTrees ||= []).includes(w.repo) && fs.existsSync(w.repo)) st.liveTrees.push(w.repo); // seen on disk: its removal later is a landing, never a tree that never was
     if (w && path.basename(w.rel) === 'README.md' && !st.docs.includes(w.file)) st.docs.push(w.file);
     // a file its repo ignores (a checkout's settings.local.json, a build's output) is no one's work, as the sweep
     // holds: counting it took the file's whole length (271 lines) and made a one-line change full-size. A tracked file
@@ -843,6 +844,44 @@ function restored(st, repos) {
   }
 }
 
+/* The session's open work: what the plan gate sizes and asks a check for. A file counts while its change is not yet on
+   its repo's upstream: in a worktree, files that differ from where its branch left origin/main (committed on the branch,
+   or in its tree); in a main checkout, files dirty or committed but not on its upstream. A file whose change has
+   landed or been pushed drops out of st.total at the next call, as a push takes it out of the review window (record());
+   a worktree the session saw on disk and that is now gone has landed or been dropped: its files leave too. Where git
+   cannot say (no upstream, no origin/main, not a checkout), every file still counts, toward a plan. A file absent from
+   disk and from the branch's diff counts unless the history before the base holds it (a deletion that landed).
+   (2026-12-03: the gate sized a whole day's landed work, 13 files and 265 lines, and refused every 10-line piece in a
+   new worktree for a plan and a check of its own.) */
+function landed(st, repos) {
+  const byRepo = {};
+  for (const f of Object.keys(st.total.files)) { const w = where(f, repos); if (w) (byRepo[w.repo] ||= { tree: !!w.worktree, list: [] }).list.push([f, w.rel]); }
+  for (const [repo, { tree, list }] of Object.entries(byRepo)) {
+    let gone = [];
+    if (!fs.existsSync(repo)) gone = (st.liveTrees || []).includes(repo) ? list.map(([f]) => f) : [];
+    else {
+      if (!fs.existsSync(path.join(repo, '.git'))) continue;
+      const g = (...a) => spawnSync('git', ['-C', repo, '-c', 'core.quotePath=off', '--literal-pathspecs', ...a], { encoding: 'utf8', maxBuffer: 1 << 26 });
+      const mb = g('merge-base', tree ? 'origin/main' : '@{upstream}', 'HEAD');
+      if (mb.status !== 0) continue;
+      const base = mb.stdout.trim();
+      const diff = g('diff', '--name-only', '--no-renames', '-z', base), status = g('status', '--porcelain', '-uall', '-z');
+      if (diff.status !== 0 || status.status !== 0) continue;
+      const open = new Set(diff.stdout.split('\0').filter(Boolean));
+      const entries = status.stdout.split('\0');
+      for (let i = 0; i < entries.length; i++) { const e = entries[i]; if (e.length < 4) continue; if (e[0] === 'R' || e[0] === 'C') i++; open.add(e.slice(3)); }
+      const absent = list.filter(([f, rel]) => !open.has(rel) && !fs.existsSync(f));
+      const known = absent.length ? new Set(g('log', '--format=', '--name-only', '-z', base, '--', ...absent.map(([, rel]) => rel)).stdout?.split(/[\0\n]/) || []) : new Set();
+      gone = list.filter(([f, rel]) => !open.has(rel) && (fs.existsSync(f) || known.has(rel))).map(([f]) => f);
+    }
+    if (!gone.length) continue;
+    for (const f of gone) delete st.total.files[f];
+    st.total.wide = st.total.wide.filter((f) => !gone.includes(f));
+    // all of a repo's work landed: its next piece's first edit is its own (a check already run there still counts, as before)
+    if (gone.length === list.length) delete st.firstEdit[repo];
+  }
+}
+
 /* What the plan lacks: a missing section, a Before without bin/check's closing line
    and §D 0's three questions, or an Impact that is not impact.mjs's output. */
 const section = (text, h) => {
@@ -1001,6 +1040,7 @@ export function planGate(session, transcript, repos, call, cwd, sub = false) {
   }
   const plan = planPath(session);
   advance(session, transcript, repos, st);
+  landed(st, repos);
   const away = intoMain(st, call, cwd, repos, session) || strayWorktree(call, cwd, repos, sub);
   if (away) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return away; }
   // a third review of one tree waits for its root cause (the call may be in the transcript already, judged the same way)
