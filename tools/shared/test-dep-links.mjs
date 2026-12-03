@@ -7,6 +7,7 @@ import path from 'node:path';
 import { strayLinks } from './dep-links.mjs';
 
 const main = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dep-links-')));
+try {
 const nm = path.join(main, 'tools', 'tokens', 'node_modules');
 fs.mkdirSync(path.join(nm, '.pnpm', 'ok@1', 'node_modules', 'ok'), { recursive: true });
 fs.symlinkSync('.pnpm/ok@1/node_modules/ok', path.join(nm, 'ok'));
@@ -34,5 +35,9 @@ fs.rmSync(path.join(main, 'tools', 'other'), { recursive: true });
 fs.rmSync(path.join(main, '.claude'), { recursive: true });
 got = strayLinks(main).map((b) => `${b.name} ${b.why}`).sort();
 assert.deepEqual(got, ['@scope/pkg dangles', 'sd dangles'], 'once the worktree is removed its links dangle, as they did on the main checkout');
-fs.rmSync(main, { recursive: true, force: true });
-console.log('test-dep-links: 4 assertions passed');
+const hoisted = path.join(nm, '.pnpm', 'node_modules');
+fs.mkdirSync(hoisted, { recursive: true });
+fs.symlinkSync('../gone/x', path.join(hoisted, 'x'));
+assert.ok(strayLinks(main).some((b) => b.name === path.join('.pnpm', 'node_modules', 'x') && b.why === 'dangles'), 'pnpm\'s hoisted links under .pnpm/node_modules are read as links');
+} finally { fs.rmSync(main, { recursive: true, force: true }); }
+console.log('test-dep-links: 5 assertions passed');

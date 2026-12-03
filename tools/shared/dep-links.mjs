@@ -24,7 +24,8 @@ export function strayLinks(main) {
     for (const e of ls(dir)) {
       if (e.name === '.git' || e.name === '.claude') continue;
       const p = path.join(dir, e.name);
-      if (e.name === 'node_modules' && e.isDirectory()) folders.push(p);
+      // (a node_modules that is itself a link is its target's folder, and that folder is the one read)
+      if (e.name === 'node_modules' && (e.isDirectory() || e.isSymbolicLink())) folders.push(p);
       else if (e.isDirectory() && depth < 4) walk(p, depth + 1);
     }
   };
@@ -41,7 +42,8 @@ export function strayLinks(main) {
   };
   for (const nm of folders) {
     const all = links(nm);
-    for (const pkg of ls(path.join(nm, '.pnpm'))) if (pkg.isDirectory()) all.push(...links(path.join(nm, '.pnpm', pkg.name, 'node_modules')));
+    // the store's packages, and its hoisted links (.pnpm/node_modules, links themselves, not a package)
+    for (const pkg of ls(path.join(nm, '.pnpm'))) if (pkg.isDirectory()) all.push(...links(path.join(nm, '.pnpm', pkg.name, pkg.name === 'node_modules' ? '' : 'node_modules')));
     for (const p of all) {
       let st; try { st = fs.lstatSync(p); } catch { continue; }
       if (!st.isSymbolicLink()) continue;
@@ -53,9 +55,13 @@ export function strayLinks(main) {
   return out;
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
+const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (isMain) {
   const main = process.argv[2] || path.dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim());
   const bad = strayLinks(main);
-  for (const b of bad) console.log(`${b.dir}/node_modules/${b.name} ${b.why} (${b.to}): cd ${path.join(main, b.dir)} && pnpm install --frozen-lockfile`);
+  // one line per folder: its count, one example, and the reinstall (a removed worktree leaves hundreds)
+  const by = new Map();
+  for (const b of bad) (by.get(b.dir) || by.set(b.dir, []).get(b.dir)).push(b);
+  for (const [dir, bs] of by) console.log(`${dir}/node_modules: ${bs.length} package link(s) that dangle or point into a worktree, e.g. ${bs[0].name} (${bs[0].why}): cd ${path.join(main, dir)} && pnpm install --frozen-lockfile`);
   process.exit(bad.length ? 1 : 0);
 }
