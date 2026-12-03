@@ -285,9 +285,15 @@ try {
     ok('fill (M3): …and frozen with it when it is frozen: known-ness passes down', same([inner.__frozen.width, m.__frozen.width], ['parent-frozen', 'sibling-size']), JSON.stringify([m.__frozen, inner.__frozen]));
   }
   {
-    const figma = fresh(), col = figma.createFrame(); col.layoutMode = 'VERTICAL'; rect(figma, col, 40, 10); const div = rect(figma, col, 10, 1);
-    col.layoutSizingHorizontal = 'HUG'; div.layoutSizingHorizontal = 'FILL'; actFills(col);
-    ok('fill (M6): across a parent that hugs there, the stretch is a derived fact not yet observed: frozen, said', same([div.width, div.__frozen.width], [10, 'stretch']), JSON.stringify([div.width, div.__frozen]));
+    // (figma-fact:fill-across-hug-stretches, the probe's three steps: the divider wider than the item at first, as its
+    // own size counts for nothing there)
+    const figma = fresh(), col = figma.createFrame(); col.layoutMode = 'VERTICAL'; const item = rect(figma, col, 40, 10); const div = rect(figma, col, 50, 1);
+    col.layoutSizingHorizontal = 'HUG'; div.layoutSizingHorizontal = 'FILL'; actFills(col); const first = [div.width, col.width, div.__frozen.width || null];
+    item.resize(60, 10); actFills(col); const grown = [div.width, col.width];
+    rect(figma, col, 20, 10); actFills(col); const added = [div.width, col.width];
+    ok('fill: across a parent that hugs there, the filler stretches to its largest other layer, and the parent hugs those (40/40, 60/60, 60/60)', same([first, grown, added], [[40, 40, null], [60, 60], [60, 60]]), JSON.stringify([first, grown, added]));
+    const lone = figma.createFrame(); lone.layoutMode = 'VERTICAL'; const only = rect(figma, lone, 30, 10); lone.layoutSizingHorizontal = 'HUG'; only.layoutSizingHorizontal = 'FILL'; actFills(lone);
+    ok('fill: across a hug that holds only fillers there, nothing gives the size: frozen, said', same([only.width, only.__frozen.width], [30, 'stretch']), JSON.stringify([only.width, only.__frozen]));
   }
   {
     const figma = fresh(), r = rowOf(figma, 100, 30), f = rect(figma, r, 10, 10); f.layoutSizingVertical = 'FILL'; r.paddingTop = 2; r.paddingBottom = 3; actFills(r);

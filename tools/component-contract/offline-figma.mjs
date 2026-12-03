@@ -189,14 +189,14 @@ function place(p) {
      rule; a text that grows with its characters and an empty hug are never known); none of them turned or flipped;
      no minimum or maximum on the parent or any in-flow layer; a packed alignment, not SPACE_BETWEEN; no wrap; a parent
      that does not hug along a layer filling there (Figma's own conflict).
-   Across a parent that hugs there, the stretch to its largest other layer is a derived fact, not yet observed
-   (figma-fact:fill-across-hug-stretches): frozen. Any other layer that fills keeps the size it has, frozen, and its
+   Across a parent that hugs there, it stretches to the largest of the parent's other layers, which the parent hugs
+   (figma-fact:fill-across-hug-stretches); where it has none, frozen. Any other layer that fills keeps the size it has, frozen, and its
    shape says why (`frozen: { width: <why> }`); a layer that fills inside one frozen on that axis is frozen too. */
 export const FROZEN = {
   wrap: 'its parent wraps', 'hug-along': 'its parent hugs along it', 'space-between': 'its parent spaces its layers between',
   'min-max': 'a minimum or maximum is in play', turned: 'it or a sibling is turned or flipped', 'bound-padding': 'a bound padding',
   'bound-gap': 'a bound gap', 'bound-stroke': 'a bound stroke weight takes room', 'parent-size': "its parent's size is not known",
-  'parent-frozen': 'its parent fills and is frozen', depth: 'nested past 64 levels', 'sibling-size': "a sibling's size is not known", stretch: 'across a hug: stretch not yet observed',
+  'parent-frozen': 'its parent fills and is frozen', depth: 'nested past 64 levels', 'sibling-size': "a sibling's size is not known", stretch: 'across a hug holding only layers that fill there',
 };
 const MINMAX = ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
 const bound = (n, k) => !!(n.boundVariables || {})[k];
@@ -231,10 +231,13 @@ export function actFills(top) {
       if (n.layoutWrap === 'WRAP') return no('wrap');
       const why = roomWhy(n, k, along);
       if (why) return no(why);
-      if (kids.some((c) => c[sideOf(k)] === 'FILL')) return no(along ? 'hug-along' : 'stretch');
-      const got = new Map(kids.map((c) => [c, measure(c, k, depth + 1)]));
+      // (across, a layer that fills is stretched to the others and counts for nothing: figma-fact:fill-across-hug-stretches)
+      const rest = kids.filter((c) => c[sideOf(k)] !== 'FILL');
+      if (rest.length < kids.length && along) return no('hug-along');
+      if (!rest.length) return no('stretch');
+      const got = new Map(rest.map((c) => [c, measure(c, k, depth + 1)]));
       const bad = [...got.values()].find((m) => m.why);
-      return bad ? no(bad.why) : known(n, k, hugSize(n, k, (c) => got.get(c).value));
+      return bad ? no(bad.why) : known(n, k, hugSize(n, k, (c) => (got.has(c) ? got.get(c).value : 0)));
     }
     if (n.__said && n.__said.has(k)) return { value: n[k], why: null };
     if (n.type === 'INSTANCE' && n.mainComponent && n.mainComponent.__node) { const m = measure(n.mainComponent, k, depth + 1); return m.why ? no(m.why) : known(n, k, m.value); }
@@ -250,10 +253,10 @@ export function actFills(top) {
         const fills = kids.filter((c) => c[sideOf(k)] === 'FILL');
         if (!fills.length) continue;
         const others = kids.filter((c) => !fills.includes(c));
-        const own = measure(p, k), parentWhy = () => (own.why === 'parent-frozen' ? 'parent-frozen' : own.why ? 'parent-size' : null);
+        const own = measure(p, k), parentWhy = () => (own.why === 'parent-frozen' || own.why === 'stretch' ? own.why : own.why ? 'parent-size' : null);
         const sized = new Map(others.map((c) => [c, measure(c, k)]));
         const why = p.layoutWrap === 'WRAP' ? 'wrap'
-          : p[sideOf(k)] === 'HUG' ? (along ? 'hug-along' : 'stretch')
+          : p[sideOf(k)] === 'HUG' && along ? 'hug-along'
           : minmax ? 'min-max'
           : along && p.primaryAxisAlignItems === 'SPACE_BETWEEN' ? 'space-between'
           : (along ? kids : fills).some(turned) ? 'turned'
