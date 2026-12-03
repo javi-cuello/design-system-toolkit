@@ -53,14 +53,19 @@ ok('a field is said without its element, so one cause in many elements is one li
 { // 2026-12-03: a placing component's row inside a placed Button that the Button's own reading already has (its content
   // width, hug drawn fill) is counted there, once; one the Button's reading has not, or of other values, stays a row
   const { ownedRows } = await import('./eval.mjs');
-  const reading = { anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [{ when: { side: true }, add: { s: { kind: 'instance', parent: 'root', component: 'Button' } } }] };
-  const own = [{ at: 'content.width', library: 'hug', drawn: 'fill', in: 216 }];
+  const Button = { component: 'Button', folder: 'button', props: { size: { type: 'enum', values: ['sm', 'lg'], default: 'sm', figma: 'Size' } }, anatomy: { root: { kind: 'container' } }, variants: [] };
+  const reading = { anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Button', with: { Size: 'lg' } } }, variants: [{ when: { side: true }, add: { s: { kind: 'instance', parent: 'root', component: 'Button', with: { Size: 'lg' } } } }] };
+  const own = [{ at: 'content.width', library: 'hug', drawn: 'fill', in: 216, whens: [{ size: 'sm' }, { size: 'lg' }] }];
   const rows = [{ at: 'b/content.width', library: 'hug', drawn: 'fill', in: 2 }, { at: 's/content.width', library: 'hug', drawn: 'fill', in: 1 }, { at: 'b/content.height', library: 'hug', drawn: 40, in: 2 }, { at: 's/content.width', library: 'hug', drawn: 120, in: 1 }, { at: 'root.width', library: 'fill', drawn: 300, in: 1 }];
-  const got = ownedRows(rows, reading, { Button: { component: 'Button', folder: 'button' } }, (f) => (f === 'button' ? own : null));
+  const got = ownedRows(rows, reading, { Button }, (f) => (f === 'button' ? own : null));
   ok('a row inside a placed component that its own reading already has is counted there; any other stays a row',
     JSON.stringify(got.owned.map((r) => [r.at, r.owner])) === '[["b/content.width","button"],["s/content.width","button"]]' && got.rows.length === 3, JSON.stringify(got));
-  const none = ownedRows(rows, reading, { Button: { component: 'Button', folder: 'button' } }, () => null);
-  ok('…and with no reading of its own measured, every row stays', none.rows.length === 5 && !none.owned.length); }
+  const none = ownedRows(rows, reading, { Button }, () => null);
+  ok('…and with no reading of its own measured, every row stays', none.rows.length === 5 && !none.owned.length);
+  // (review 2026-12-03: only where the own row was found at the props the instance is placed at: one the Button has at
+  // Size=sm alone is the footer's own where it places a large Button)
+  const smOnly = ownedRows(rows, reading, { Button }, () => [{ ...own[0], whens: [{ size: 'sm' }] }]);
+  ok('…and one the component\'s own reading has only at other props than the instance is placed at stays a row', smOnly.rows.length === 5 && !smOnly.owned.length, JSON.stringify(smOnly)); }
 const legs = { browser: { a: { rows: [1, 2] }, b: { rows: [] }, c: { skipped: 'no reading' } }, figma: { a: { rows: [1] } } };
 ok('the counts are the rows per component, and a component not measured has none', JSON.stringify(counts(legs)) === '{"browser":{"a":2,"b":0},"figma":{"a":1}}');
 const accepted = { browser: { a: 2, b: 0, c: 3 }, figma: { a: 2 } };
@@ -100,6 +105,24 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('and a change all share moves every one', Object.keys(before).every((f) => closureHashes(lib, { a: '1', b: '1', c: '1', d: '1' }, 't')[f] !== before[f]));
 }
 
+// (review 2026-12-03) a row inside a placed Button is the Button's own only where the Button's reading is current: one
+// whose own reading is stale or failed measures nothing of today's, so the placing component keeps the row
+{
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-own-'));
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(x)); };
+  const btn = { contract: 1, component: 'Button', props: {}, anatomy: { root: { kind: 'container', width: 'hug' }, content: { kind: 'container', parent: 'root', width: 'hug' } }, variants: [] };
+  const foot = { contract: 1, component: 'Footer', props: {}, anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [] };
+  put(path.join(home, 'components', 'button', 'contract.json'), btn); put(path.join(home, 'components', 'footer', 'contract.json'), foot);
+  const btnRead = { ...btn, anatomy: { ...btn.anatomy, content: { ...btn.anatomy.content, width: 'fill' } } };
+  put(path.join(home, 'parity', 'from-code', 'footer.json'), { of: hashOf(foot), asFigma: { ...foot, anatomy: { ...foot.anatomy, 'b/content': { kind: 'container', parent: 'b', width: 'fill' } } } });
+  const where = { projectDir: home, paths: { components: path.join(home, 'components') } };
+  put(path.join(home, 'parity', 'from-code', 'button.json'), { of: hashOf(btn), asFigma: btnRead });
+  const current = measure(where).legs.browser.footer;
+  put(path.join(home, 'parity', 'from-code', 'button.json'), { asFigma: btnRead });
+  const stale = measure(where).legs.browser.footer;
+  ok('a row the placed component\'s current reading has is counted there; with that reading stale, the placing component keeps it',
+    !current.rows.length && (current.owned || []).length === 1 && stale.rows.length === 1 && !stale.owned, JSON.stringify([current, stale]));
+}
 // measure: a reading from code compared with the official contract by value; no reading, not measured and said
 {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-'));
