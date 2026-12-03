@@ -775,10 +775,18 @@ function unswapped(x, other) {
    the siblings both sides draw are placed: one missing on one side is its own row, not a shift of every place after it.
    A box whose stacking the reading could not tell (from-code's `stackUnknown`: its children read as painted, bottom
    first) takes the other side's direction, its children's places turned to match and its firstOnTop the other's: the
-   one row is its stackUnknown, never one per child; a wrong order is still a row each. */
+   one row is its stackUnknown, never one per child; a wrong order is still a row each. A child placed absolutely on one
+   side and in the flow on the other is out of the ranking on both, and its order not compared: the place it differs by is
+   its position's row, never a second row of its order, nor a shift of its siblings' places (a date input's hidden field
+   laid over the box in code, beside the chevron after it). */
 function ranked(x, other) {
   const out = { ...x }, by = {};
-  Object.entries(x).forEach(([id, e], i) => { if (e && e.parent != null && typeof e.order === 'number' && other[id]) (by[e.parent] ||= []).push([id, e.order, i]); });
+  const placed = (e) => !!e && (e.position === 'absolute' || !!e.absolute);
+  Object.entries(x).forEach(([id, e], i) => {
+    if (!e || e.parent == null || typeof e.order !== 'number' || !other[id]) return;
+    if (placed(e) !== placed(other[id])) { const { order: _, ...rest } = e; out[id] = rest; return; }
+    (by[e.parent] ||= []).push([id, e.order, i]);
+  });
   const turned = (pid) => !!(x[pid] && x[pid].stackUnknown && other[pid] && (other[pid].layout || {}).firstOnTop);
   for (const [pid, xs] of Object.entries(by)) {
     xs.sort((a, b) => a[1] - b[1] || a[2] - b[2]);

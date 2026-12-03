@@ -1468,6 +1468,12 @@ delete globalThis.figma;
   { const box = (gap, align, orders) => ({ component: 'Bar', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap, align } }, ...Object.fromEntries(orders.map((o, i) => [`c${i}`, { kind: 'container', parent: 'root', order: o }])) }, variants: [] });
     ok('a gap under space-between is no value: Figma spaces the children itself', roundTrip(box(12, 'space-between', [0, 1]), box('Spacing/0', 'space-between', [0, 1])).rows.length === 0 && roundTrip(box(12, 'start', [0, 1]), box('Spacing/0', 'start', [0, 1])).rows.length === 1);
     ok('a child\'s order is its place among its siblings: ties and gaps are the same places; another place is a difference', roundTrip(box(0, 'start', [0, 0, 2]), box(0, 'start', [0, 1, 2])).rows.length === 0 && roundTrip(box(0, 'start', [1, 0]), box(0, 'start', [0, 1])).rows.length === 2);
+    // 2026-12-03: a child the drawing places absolutely where the library lays it in the flow (a date input's field laid
+    // over the box in code) differs by its position, one row: never its order too, nor its sibling's place after it
+    { const lib = box(0, 'start', [0, 1, 2]), drawn = box(0, 'start', [0, 2, 1]);
+      drawn.anatomy.c1 = { ...drawn.anatomy.c1, position: 'absolute' };
+      const r = roundTrip(lib, drawn).rows.map((x) => x.at);
+      ok('a child placed absolutely on one side only is its position\'s row alone: no order row of its own or its siblings\'', JSON.stringify(r) === '["c1.position"]', JSON.stringify(r)); }
     // (a box whose stacking the reading could not tell, read as painted: its children's order compared in the design's
     // direction, one row for the stacking it could not read, never one per child; a wrong order still each its own)
     { const first = (orders) => { const x = box(0, 'start', orders); x.anatomy.root.layout.firstOnTop = true; return x; }, unknown = (orders) => { const x = box(0, 'start', orders); x.anatomy.root.stackUnknown = true; return x; };
