@@ -535,6 +535,13 @@ try {
   // (a run that warns before it fails: its reason is what it said last, not a warning it printed first; 2026-12-03, a
   // land's reading gate said a run "broke: guess: …", eval's own reason never shown)
   ok('a failed run is said by its last line where no Error line is printed', sentence('guess: a value taken by its name\nno panel at x: make one') === 'no panel at x: make one');
+  { // (real Node stderr: an uncaught crash ends on "Node.js v…", and a coded error prints `Error [ERR_…]: …`)
+    const crash = (await import('node:child_process')).spawnSync(process.execPath, ['--input-type=module', '-e', 'await import("/nonexistent/x.mjs")'], { encoding: 'utf8' }).stderr;
+    ok('a Node crash is said by its coded Error line, never by "Node.js v…"', /^Cannot find module '\/nonexistent\/x\.mjs'/.test(sentence(crash)), sentence(crash));
+    ok('…an AssertionError with its code too', sentence("node:assert:1\n  ^\n\nAssertionError [ERR_ASSERTION]: the case failed\n    at f (x.mjs:1)\n{\n  code: 'ERR_ASSERTION'\n}\n\nNode.js v26.14.0") === 'the case failed');
+    ok('…and with no Error line, the last line that is not Node\'s own trailer, its hint, a caret or an object', sentence('the reason\n  ^^^\n{\n}\n(Use `node --trace-uncaught ...` to show where the exception was thrown)\n\nNode.js v26.14.0') === 'the reason');
+    ok('…and of two Error lines, the last: the fatal one, after one logged', sentence('Error: logged and carried on\nlater\nTypeError: x is not a function\n    at f (x.mjs:1)') === 'x is not a function');
+  }
   ok('…and by its Error line where one is', sentence('guess: a\nfile:///x.mjs:1\nError: it broke\n    at f (x.mjs:1)') === 'it broke');
   // (a base whose drawing hangs or fails: a skip that says so in a sentence, never a stack, never a red)
   git('checkout', '-q', 'main'); git('checkout', '-q', '-b', 'slow');

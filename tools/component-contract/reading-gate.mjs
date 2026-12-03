@@ -133,10 +133,11 @@ const run = (args, { env, timeout }) => new Promise((done) => {
   // (the group, not the child: a child that left on SIGTERM can leave its own children ignoring it)
   c.on('close', (status) => { clearTimeout(t); if (over) { clearTimeout(kill); stop('SIGKILL'); } done({ status, over, stdout: out, stderr: err }); });
 });
-export async function readSide(tools, root, label, components, { work, legs = LEGS }) {
+export async function readSide(tools, root, label, components, { work, legs = LEGS, t0 = Date.now() }) {
   const evalFile = path.join(tools, 'component-contract', 'eval.mjs');
   const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_LOCK_DIR: lockDir() }; // not-shared: the same lock and read cache as the working tree's, named for a base taken out of git, never moved
-  const t0 = Date.now(), left = () => Math.max(1, TIMEOUT() * 1000 - (Date.now() - t0));
+  // (t0: when the side's budget began, the head's re-derive counted in it)
+  const left = () => Math.max(1, TIMEOUT() * 1000 - (Date.now() - t0));
   for (const leg of legs) {
     const r = await run([evalFile, '--project', label, `--${leg}`, '--jobs', String(JOBS()), ...components], { env, timeout: left() });
     if (r.over) return { error: `its ${leg} reading took over ${TIMEOUT()} s and was stopped`, slow: true };
@@ -147,6 +148,30 @@ export async function readSide(tools, root, label, components, { work, legs = LE
   if (!fs.existsSync(runner)) fs.writeFileSync(runner, RUNNER); // not-shared: the gate's own temp folder
   const r = await run([runner, evalFile, label, components.join(','), legs.join(','), out], { env, timeout: left() });
   try { return { counts: JSON.parse(fs.readFileSync(out, 'utf8')) }; } catch { return { error: `it could not be measured: ${sentence(r.stderr || r.stdout)}` }; }
+}
+
+/* The head copy as the land leaves the project: bin/land re-derives each store after its push (shared/land.mjs
+   rederive), from the folders check-specs.cjs --against lists (`rederive`: contracts the base's derive made that this
+   change's rewrites), so this change's reading is of those contracts rewritten by its own write.cjs, on the copy. The
+   base side reads its copy as stored. { folders } | { error }; a store not there is none to re-derive. A contract
+   neither derive made stays, and the reading refuses it, as bin/check's specs step does. */
+export async function rederiveCopy(root, label, base, { repo = TOOLKIT, timeout = () => TIMEOUT() * 1000 } = {}) {
+  const where = underRoot(root, () => req('../snapshot/projects.cjs').layout(null, label));
+  if (where.error) return { error: where.error };
+  const comps = where.paths && where.paths.components;
+  if (!comps || !fs.existsSync(comps)) return { folders: [] };
+  const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root }, tool = (rel) => path.join(repo, 'tools', ...rel.split('/'));
+  // (within the side's one budget: one past it is a skip said as slow, as a reading is)
+  const slow = (what) => ({ error: `${what} took over ${TIMEOUT()} s and was stopped`, slow: true });
+  const c = await run([tool('snapshot/check-specs.cjs'), comps, '--against', base, '--contracts', '--json'], { env, timeout: Math.max(1, timeout()) });
+  if (c.over) return slow('its contracts\' check against the base');
+  let all; try { all = JSON.parse(c.stdout); } catch { return { error: `its contracts could not be checked against the base (${sentence(c.stderr || c.stdout)})` }; }
+  const r = all[path.resolve(comps)] || all[(() => { try { return fs.realpathSync(comps); } catch { return comps; } })()];
+  const folders = (r && r.rederive) || [];
+  if (!folders.length) return { folders };
+  const w = await run([tool('component-contract/write.cjs'), comps, '--only', ...folders], { env, timeout: Math.max(1, timeout()) });
+  if (w.over) return slow(`write.cjs re-deriving ${folders.join(', ')}`);
+  return w.status === 0 ? { folders } : { error: `write.cjs did not re-derive ${folders.join(', ')} (${sentence(w.stderr || w.stdout)})` };
 }
 
 /* The base's counts cached by content: its reader code, the project and its inputs, the Chrome major.
@@ -173,6 +198,7 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
   async function judgeCopied() {
     const no = copyInto(headRoot);
     if (no) return { lines: [no] };
+    // (the inputs, which key the base's counts, are the project as stored, taken before the re-derive below)
     const inputs = inputsOf(headRoot, headRoot);
     // (and what it accepted: accepted.json lives in round-trip/, which inputsOf leaves out; and the runner that
     // measured them, the gate's own code, which the reader's closure leaves out)
@@ -188,15 +214,21 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
         const tools = await baseTools();
         return limit(() => readSide(tools, baseRoot, label, acc.components, { work, legs: acc.legs }));
       })(),
-      limit(() => readSide(path.join(TOOLKIT, 'tools'), headRoot, label, acc.components, { work, legs: acc.legs })),
+      // (the re-derive and the reading one task in one slot, under one TIMEOUT budget)
+      limit(async () => {
+        const t0 = Date.now(), d = await rederiveCopy(headRoot, label, base, { timeout: () => TIMEOUT() * 1000 - (Date.now() - t0) });
+        if (d.error) return { error: `its copy could not be re-derived as the land will: ${d.error}`, slow: d.slow };
+        if (d.folders.length) lines.push(`${name}: re-derived on its copy, as the land will: ${d.folders.join(', ')}`);
+        return readSide(path.join(TOOLKIT, 'tools'), headRoot, label, acc.components, { work, legs: acc.legs, t0 });
+      }),
     ]);
-    if (b && b.error) return { lines: [`skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true };
+    if (b && b.error) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true };
     // (whole counts only are kept: one missing an accepted component would pass its fall on every land after)
     const baseGaps = b ? unmeasured(b.counts, acc.accepted) : [];
     if (b) { was = b.counts; if (!baseGaps.length) writeWhole(key, JSON.stringify(was)); }
     // (one stopped for its time is not judged, said; one that broke is this change's to answer)
-    if (now.error && now.slow) return { lines: [`skip: ${name}: this change's reading: ${now.error}`], skipped: true };
-    if (now.error) return { lines: [`${name}: this change's reading failed: ${now.error}`], failed: true };
+    if (now.error && now.slow) return { lines: [...lines, `skip: ${name}: this change's reading: ${now.error}`], skipped: true };
+    if (now.error) return { lines: [...lines, `${name}: this change's reading failed: ${now.error}`], failed: true };
     // (an accepted component the base gave no count is not judged, each named: a fall nothing can see)
     const gaps = notJudged(was, now.counts, acc.accepted), skipped = gaps.length > 0;
     if (skipped) lines.push(`skip: ${name}: not judged, the base (${base.slice(0, 9)}) gave no count: ${gaps.join(', ')}`);
@@ -256,7 +288,8 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       for (const label of labels) tasks.push({ root, label, name: named(label), acc: acceptedOf(projects.layout(null, label).projectDir), excused });
     });
   }
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-'));
+  // (by its real path: the store a copy registers is matched by it, and macOS's temp folder is a link)
+  const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-')));
   // (the base's tools and standards taken out once, when a project first needs them)
   let taken = null;
   const baseTools = () => (taken ||= (async () => {

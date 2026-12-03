@@ -867,7 +867,10 @@ export function closureAt(repo, rev, of = DRAWING) {
 }
 /* A failed run said as a sentence: its error's message, never its stack; with no Error line, the last thing it said
    (a run warns as it goes and says why it stopped at the end). */
-export const sentence = (text) => { const ls = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean); const e = ls.map((l) => /^(?:\w*Error|Error):\s*(.+)$/.exec(l)).find(Boolean); return (e ? e[1] : ls.filter((l) => !/^at /.test(l) && !/^(node:|file:)/.test(l)).pop() || 'no reason given').slice(0, 300); };
+export const sentence = (text) => { const ls = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean); const e = ls.map((l) => /^\w*Error(?: \[[^\]]+\])?:\s*(.+)$/.exec(l)).filter(Boolean).pop(); return (e ? e[1] : ls.filter((l) => !/^at /.test(l) && !/^(node:|file:)/.test(l) && !/^Node\.js v/.test(l) && !/^\(Use `node --trace-/.test(l) && !/^\^+$/.test(l) && !/^[{}]/.test(l)).pop() || 'no reason given').slice(0, 300); };
+// (a coded error, `Error [ERR_…]: …`, is an Error line too, and the last one is the fatal one, an earlier one logged;
+// Node's own trailer, `Node.js v…`, its `(Use \`node --trace-…` hint, its caret line and an error's printed fields are
+// never the reason)
 /* The base's drawing of each library: { [label]: { shapes, cached } | { skip: why } }, and `drawn`, the labels drawn
    in this call. `inputs` is { label: drawInputs }. What the cache lacks is drawn in one run: the base's tools and
    standards taken out once with git archive, and its own offline-figma.mjs --draw run once for every library, under

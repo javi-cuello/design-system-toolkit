@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER } from './reading-gate.mjs';
 import { worse } from './eval.mjs';
@@ -76,8 +77,12 @@ export { worseRows } from './eval-real.mjs';
 const biasOf = (k) => (typeof BIAS === 'number' ? BIAS : BIAS[k] ?? BIAS.default ?? 0);
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
   // (SLOW: a reading that starts a child writing later, then hangs: the gate must stop both)
+  if (process.env.DELAY_MS) await new Promise((r) => setTimeout(r, Number(process.env.DELAY_MS)));
   if (process.env.SLOW) { process.on('SIGTERM', () => {}); (await import('node:child_process')).spawn(process.execPath, ['-e', \`setTimeout(() => require('fs').writeFileSync(\${JSON.stringify(process.env.SLOW)}, 'late'), 3000)\`], { stdio: 'ignore' }); await new Promise(() => setInterval(() => {}, 1000)); }
   const a = process.argv.slice(2), leg = a.includes('--self') ? 'self' : 'second', where = req('../snapshot/projects.cjs').layout(null, a[a.indexOf('--project') + 1]);
+  // (a store its contracts are not what its specs derive now is refused, as eval.mjs refuses it: its own staleContracts)
+  const old = (await import('./eval-real.mjs')).staleContracts(where.paths.components);
+  if (old.length) { console.error(\`\${old.length} official contract(s) are not what their specs derive now (\${old.join(', ')})\`); process.exit(2); }
   const acc = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'accepted.json'), 'utf8'));
   let was = {}; try { was = JSON.parse(fs.readFileSync(file(where), 'utf8')); } catch {}
   // (every count of the leg accepted, the rows and the derived ones; MISS: a component neither side counts)
@@ -96,7 +101,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   git('init', '-q', '-b', 'main'); git('add', '.'); git('commit', '-qm', 'base');
   git('checkout', '-q', '-b', 'work');
   const cache = path.join(R, 'cache');
-  const env = { ...process.env, TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_READING_GATE_CACHE: cache, TOOLKIT_ALIAS_KEY_FILE: process.env.TOOLKIT_ALIAS_KEY_FILE };
+  const env = { ...process.env, TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_READING_GATE_CACHE: cache, TOOLKIT_CHECK_SPECS_CACHE: path.join(R, 'specs-cache'), TOOLKIT_ALIAS_KEY_FILE: process.env.TOOLKIT_ALIAS_KEY_FILE };
   delete env.TOOLKIT_PROJECTS_ROOT;
   const gate = (more = {}) => spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--check-registered'], { encoding: 'utf8', env: { ...env, ...more }, timeout: 60000 });
   const said = (r) => r.stdout + r.stderr;
@@ -146,6 +151,31 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const meant = gate();
   ok('…and with every moved component named with why, it passes, the falls still printed', meant.status === 0 && /second rule: 2 → 3, as the change says/.test(meant.stdout) && /the base's counts reused/.test(meant.stdout), said(meant));
   ok('…the project untouched throughout', untouched());
+
+  // (a stored contract, as the store writes one, and a branch whose derive rewrites it: bin/land re-derives the project
+  // after its push, so the change's reading is of the project as it will stand, the base's of it as stored)
+  const req = createRequire(path.join(repo, 'tools', 'snapshot', 'x.cjs'));
+  const comps = path.join(home, 'snapshot', 'components'), spec = req('./spec.cjs').compact({ name: 'Button', type: 'COMPONENT_SET', componentPropertyDefinitions: { Size: { type: 'VARIANT', defaultValue: 'md', variantOptions: ['md', 'lg'] } }, variants: ['md', 'lg'].map((s) => ({ name: `Size=${s}`, type: 'COMPONENT', layoutMode: 'HORIZONTAL', paddingLeft: s === 'md' ? 12 : 16 })) });
+  fs.mkdirSync(path.join(comps, 'button'), { recursive: true });
+  fs.writeFileSync(path.join(comps, 'button', 'figma.json'), JSON.stringify(spec, null, 2));
+  fs.writeFileSync(path.join(comps, 'button', 'contract.json'), JSON.stringify(req('../component-contract/derive.cjs').derive(spec, [spec.name], {}), null, 2));
+  // (routed, as a real project is: write.cjs writes only a store a project registers)
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), `# p\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: { key: 'PpPpPpPpPp12', id: 'PpPpPpPpPp12', roles: ['components', 'tokens'] } } })}\n\`\`\`\n`);
+  pgit('add', '.'); pgit('commit', '-qm', 'a stored contract');
+  fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'derive.cjs'), '\nconst derive0 = module.exports.derive;\nmodule.exports.derive = (...a) => ({ ...derive0(...a), movedByTheChange: true });\n');
+  git('commit', '-qam', 'derive writes one field more');
+  const rederived = gate();
+  ok('a branch whose derive rewrites a stored contract reads the project as the land leaves it (re-derived on its copy), never "broke"', rederived.status === 0 && !/broke|failed/.test(rederived.stdout) && /re-derived on its copy, as the land will: button/.test(rederived.stdout), said(rederived));
+  // (a re-derive past the side's one budget: its check stood in for by one that waits, in the working tree)
+  const specsFile = path.join(repo, 'tools', 'snapshot', 'check-specs.cjs'), specsWas = fs.readFileSync(specsFile, 'utf8');
+  fs.writeFileSync(specsFile, specsWas.replace(/^(#!.*\n)?/, (m) => `${m}if (process.argv.includes('--against') && process.env.SPECS_WAIT_MS) { const t = Date.now() + Number(process.env.SPECS_WAIT_MS); while (Date.now() < t); }\n`));
+  const hung = gate({ SPECS_WAIT_MS: '5000', TOOLKIT_READING_GATE_TIMEOUT_S: '1', TOOLKIT_READING_GATE_GRACE_MS: '300' });
+  ok('a re-derive past its time is a skip said as slow, never red', hung.status === 77 && /^skip: .*re-derived as the land will: its contracts' check against the base took over 1 s/m.test(hung.stdout), said(hung));
+  // (the re-derive and the reading share one budget: each alone fits it, the two together do not)
+  const both = gate({ SPECS_WAIT_MS: '2500', TOOLKIT_READING_GATE_TIMEOUT_S: '3', TOOLKIT_READING_GATE_GRACE_MS: '300' });
+  fs.writeFileSync(specsFile, specsWas);
+  ok('…and the re-derive counts within the reading\'s one budget, so the stated bound holds', both.status === 77 && /^skip: .*this change's reading: .*took over 3 s/m.test(both.stdout), said(both));
+  ok('…the project\'s own store untouched: the re-derive wrote the copy', untouched() && !fs.readFileSync(path.join(comps, 'button', 'contract.json'), 'utf8').includes('movedByTheChange'));
 
   // (a third component, accepted on a predicted count too: the reader now reads one row fewer and predicts one more)
   fs.writeFileSync(path.join(home, 'round-trip', 'accepted.json'), JSON.stringify({ self: { box: 0, rule: 2, cell: 1 }, 'self predicted': { cell: 0 }, second: { box: 0, rule: 2 } }));
