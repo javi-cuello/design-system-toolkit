@@ -105,7 +105,6 @@ export function compatible(settings) {
     file: ".figma-dashboard-ai-key",
     looksReal: (k) => /^\S{8,}$/.test(k),
     shape: "a token with no spaces",
-    keyOptional: true,
     api: url,
     path: "/chat/completions",
     model,
@@ -117,7 +116,7 @@ export function compatible(settings) {
       messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }],
     }),
     read: (out) => {
-      const c = (out.choices || [])[0] || {}, m = c.message || {}, stop = c.finish_reason || "";
+      const c = (out.choices || [])[0] || {}, m = c.message || {}, stop = c.finish_reason || (out.choices && out.choices.length ? "" : "no choice");
       const refused = !!m.refusal;
       // a string, or (some servers) an array of parts, of which the text ones are the answer
       const text = typeof m.content === "string" ? m.content

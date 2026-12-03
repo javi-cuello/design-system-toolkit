@@ -136,7 +136,7 @@ answer = { ...answer, choices: [{ index: 0, message: { role: "assistant", conten
 ok("finish_reason length is said to be truncated", (await post({ prompt: "x" })).truncated === true);
 answer = { ...answer, choices: [{ index: 0, message: { role: "assistant", content: null, refusal: "no" }, finish_reason: "stop" }] };
 ok("a refusal is the refused code", (await post({ prompt: "x" })).error === "refused");
-answer = { ...answer, choices: [{ index: 0, message: { role: "assistant", content: "" }, finish_reason: "content_filter" }] };
+answer = { ...answer, choices: [{ index: 0, message: { role: "assistant", content: "half an" }, finish_reason: "content_filter" }] };
 const cf = await post({ prompt: "x" });
 ok("a filtered answer is an error, not empty text", cf.ok === false && /content_filter/.test(cf.error), JSON.stringify(cf));
 answer = { ...answer, choices: [{ index: 0, message: { role: "assistant", content: [{ type: "text", text: "in " }, { type: "image_url" }, { type: "text", text: "parts" }] }, finish_reason: "stop" }] };
@@ -145,7 +145,8 @@ answer = { ...answer, choices: [{ index: 0, message: { role: "assistant", conten
 const empty = await post({ prompt: "x" });
 ok("an answer with no text, not cut off, is an error, not empty text", empty.ok === false && /did not answer/.test(empty.error), JSON.stringify(empty));
 answer = { model: "llama-5", choices: [], usage: { prompt_tokens: 1, completion_tokens: 0 } };
-ok("an answer with no choice is an error", (await post({ prompt: "x" })).ok === false);
+const nc = await post({ prompt: "x" });
+ok("an answer with no choice is an error that says so", nc.ok === false && /no choice/.test(nc.error), JSON.stringify(nc));
 status = 401; answer = { error: { message: "Invalid API Key" } };
 ok("a rejected key is bad_api_key", (await post({ prompt: "x" })).error === "bad_api_key");
 // a redirect is never followed, so no key reaches the host it names

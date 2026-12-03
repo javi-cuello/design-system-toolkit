@@ -107,7 +107,7 @@ function trouble(e, verb) {
     forgetClaude();
     return code === "no_api_key"
       ? "No API key, so the judgement pass was skipped."
-      : "The API key was rejected. Store a working one (bin/set-key audit, audit-openai or audit-ai), then restart the service.";
+      : "The API key was rejected. Store a working one (bin/set-key audit or audit-openai, or the key of the service in ~/.figma-dashboard-ai.json), then restart the service.";
   }
   return verb + " did not run" + (e && e.message ? " (" + e.message + ")" : "") + ".";
 }
