@@ -18,6 +18,7 @@ updates:
       - /tools/ui-check/vendor
       - /skills/frontend-build/assets/design-system-scaffold
       - /tools/figma-audit/copilot
+      - /tools/figma-audit/codex
     schedule:
       interval: weekly
     versioning-strategy: increase
