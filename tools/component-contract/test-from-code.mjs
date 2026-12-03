@@ -1443,6 +1443,22 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const laid = { props: {}, anatomy: { root: { kind: 'container', overlap: true, layout: { direction: 'row', gap: 0 } }, text: { kind: 'text', parent: 'root', order: 0 }, bg: { kind: 'graphic', parent: 'root', order: 1 } }, variants: [] };
   stackLikeDesign(laid, { ...design, anatomy: { ...design.anatomy, bg: { kind: 'graphic', parent: 'root', order: 1 } } }, (t) => t);
   ok('a box whose children were drawn overlapping keeps the stacking read off the code', !laid.anatomy.root.layout.firstOnTop);
+  // (a part out of the flow held deeper spills past its holder: a menu a header opens, over the content after it; its box
+  // counts as each holder's up to the first that clips, so the box holding header and content is seen to overlap)
+  // (and where one prop opens it, the box apart at the rest: its layout one the combinations share, so the design's
+  // stacking taken at the rest never stands for the combination where they meet; that one keeps what the page painted)
+  const opens = { props: { open: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0, firstOnTop: true } }, head: { kind: 'container', parent: 'root', order: 0 }, body: { kind: 'container', parent: 'root', order: 1 } }, variants: [] };
+  const opened = { ...structuredClone(opens), anatomy: { ...structuredClone(opens.anatomy), root: { kind: 'container', layout: { direction: 'column', gap: 0 } } }, variants: [{ when: { open: true }, set: { 'root.overlap': true } }] };
+  stackLikeDesign(opened, opens, (t) => t);
+  const layerAt = (on) => opened.variants.find((v) => v.when && v.when.open === on && v.set && v.set['root.layout']);
+  ok('a box apart at the rest takes the design\'s stacking there, and keeps the one read where a prop opens a part over its siblings',
+    !!opened.anatomy.root.layout.firstOnTop && !!layerAt(true) && !layerAt(true).set['root.layout'].firstOnTop, JSON.stringify(opened));
+  const { spilledBoxes } = await import('./from-code.mjs');
+  const walked = [{ id: 'root' }, { id: 'head', parent: 'root', rect: [0, 0, 10, 10] }, { id: 'menu', parent: 'head', stack: { out: true }, rect: [0, 12, 10, 40] }, { id: 'body', parent: 'root', rect: [0, 10, 10, 50] },
+    { id: 'clip', parent: 'root', overflow: 'hidden', rect: [0, 50, 10, 60] }, { id: 'clip/in', parent: 'clip' }, { id: 'clip/in/pop', parent: 'clip/in', stack: { out: true }, rect: [0, 0, 10, 50] }];
+  const sp = spilledBoxes(walked), boxOf = (id) => JSON.stringify(sp.get(walked.find((e) => e.id === id)) || null);
+  ok('spilledBoxes: a part out of the flow counts as its holders\' boxes up to the first that clips, never past it',
+    boxOf('head') === '[[0,12,10,40]]' && boxOf('root') === '[[0,12,10,40]]' && boxOf('clip/in') === '[[0,0,10,50]]' && boxOf('clip') === 'null' && boxOf('body') === 'null', JSON.stringify([...sp].map(([e, r]) => [e.id, r])));
   // (a box's own words have a box too, their text nodes' union, so a sibling a margin pulls over them is caught)
   const { wordsRect } = await import('./from-code.mjs');
   const t = (w, l, r) => ({ nodeType: 3, textContent: w, b: { left: l, top: 0, right: r, bottom: 5, width: r - l, height: 5 } });

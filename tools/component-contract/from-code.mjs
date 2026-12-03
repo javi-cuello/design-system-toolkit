@@ -2038,6 +2038,22 @@ export function zeroTokens(e, fe, value, { fill = false } = {}) {
   return e;
 }
 
+/* The boxes each part holds out of the flow beneath it, at any depth (`out`, the walk's parts: id, parent, `stack.out` where
+   placed absolutely, `rect` or `rects`, `overflow`), where no box from the part's parent up to the holder (inclusive) clips
+   (overflow hidden): a menu a header opens, placed past the header's box, can be drawn over the header's siblings, so
+   their order shows there (to-code restacked holds the same). A Map from part to rects; a part holding none is absent.
+   Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function spilledBoxes(out) {
+  const byId = new Map(out.map((e) => [e.id, e])), res = new Map();
+  for (const q of out) {
+    if (!q.stack || !q.stack.out || q.parent == null) continue;
+    const rs = q.rects || (q.rect ? [q.rect] : []);
+    // (each holder from its parent, which anchors it, up, until one clips)
+    for (let up = byId.get(q.parent), i = 0; up && i < 256 && up.overflow !== 'hidden'; up = up.parent != null ? byId.get(up.parent) : null, i++) res.set(up, [...(res.get(up) || []), ...rs]);
+  }
+  return res;
+}
+
 /* Stacking first on top as the design does, where the code's children cannot overlap (no gap below 0 at any
    combination, read by the number it leads with: 16px, a token written 16px (1rem); none placed absolutely): then the order they paint in shows nowhere and the code renders the same either way. Held per combination the design draws, on what each combination expands to,
    so a part a variant adds, a layout a variant sets whole and one the design stacks at some props only all take the
@@ -2068,12 +2084,16 @@ export function stackLikeDesign(code, design, value, mains = null) {
   for (const l of sources) delete l.__src;
   const ids = [...new Set(C.flatMap((x) => Object.keys(x)))];
   const wants = new Map(); // source → [[combo index, id, want]]
+  const kept = new Map(); // source → [[combo index, id, as read]], the combinations where the children can overlap
   const own = new Map(); // combo index → its own layer
   for (const id of ids) {
     if (C.some((x) => x[id] && x[id].layout && x[id].layout.gap != null && !(parseFloat(val(x[id].layout.gap)) >= 0))) continue;
     C.forEach((x, i) => {
       const l = x[id] && x[id].layout, dl = D[i][id] && D[i][id].layout;
-      if (!l || !dl || l.__src == null || loose(x, id)) return;
+      if (!l || !dl || l.__src == null) return;
+      // (a combination where they can overlap keeps the stacking read there, even where its layout is one the others share:
+      // a menu one prop opens past its box, the box apart at the rest; `true` marks it kept)
+      if (loose(x, id)) { kept.set(l.__src, [...(kept.get(l.__src) || []), [i, id, !!l.firstOnTop]]); return; }
       wants.set(l.__src, [...(wants.get(l.__src) || []), [i, id, !!dl.firstOnTop]]);
     });
   }
@@ -2098,7 +2118,7 @@ export function stackLikeDesign(code, design, value, mains = null) {
   for (const [s, list] of wants) {
     const yes = list.filter((x) => x[2]).length, w = yes * 2 >= list.length;
     set(sources[s], w);
-    for (const [i, id, want] of list) {
+    for (const [i, id, want] of [...list, ...(kept.get(s) || [])]) {
       if (want === w) continue;
       // (said in the code's props alone: a design prop the code has none for would match no combination)
       if (!own.has(i)) { const layer = { when: Object.fromEntries(Object.entries(theirs[i]).filter(([k]) => k in (code.props || {}))), set: {} }; vars.push(layer); own.set(i, layer); }
@@ -3904,7 +3924,9 @@ async function main() {
         // that reverses its parts, to-code's `order`), ties as written; a part out of the flow where it paints, never by an order
         // (a box whose children say by z-index that the first paints on top, as to-code writes firstOnTop where they can
         // overlap: rules.mjs stackedFirst; each child's order the reverse of its paint, the box's layout first on top)
-        const [siblingOrder, stackedFirst, childOrder] = new Function(`return ${siblingOrderSrc}`)();
+        const [siblingOrder, stackedFirst, childOrder, spilledBoxes] = new Function(`return ${siblingOrderSrc}`)();
+        // (taken before any box is cleared from the parts below)
+        const spills = spilledBoxes(out), spilled = (e) => spills.get(e) || [];
         for (const [pid, xs] of Object.entries(byParent)) {
           // (inside a placed component too, where the box's own layout is not read: its children's order all the same)
           const { first, ranked } = childOrder(xs, siblingOrder, stackedFirst), box = first !== false && out.find((e) => e.id === pid);
@@ -3913,13 +3935,15 @@ async function main() {
           if (box && first === null) box.stackUnknown = true;
           // (two children whose boxes intersect, however laid out: a grid cell, a margin; stackLikeDesign reads it)
           // (a box's own words by their runs, wordsRect: two boxes of one child never count)
-          const rs = xs.flatMap((e) => (e.rects || (e.rect ? [e.rect] : [])).map((r) => [r, e])), meet = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0.5 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.5;
+          // (and the boxes of a part out of the flow it holds at any depth, unclipped on its way up: a menu a header opens,
+          // placed past the header's box over the content after it, spilledBoxes)
+          const rs = xs.flatMap((e) => [...(e.rects || (e.rect ? [e.rect] : [])), ...spilled(e)].map((r) => [r, e])), meet = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0.5 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.5;
           const host = rs.some(([a, x], i) => rs.slice(i + 1).some(([b, y]) => x !== y && meet(a, b))) && out.find((e) => e.id === pid);
           if (host) host.overlap = true;
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootSel, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots]);
+      }, [rootSel, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots]);
       if (!raw) throw new Error(`${rootSel} drew nothing with ${JSON.stringify(args)}`);
       // a box whose children say by z-index how they stack but not the design's order of them (one in the flow, no CSS
       // order: rules.mjs stackedFirst): its children read as painted, and said so; the box keeps the mark (stackUnknown),

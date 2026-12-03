@@ -517,6 +517,20 @@ ok('a reordering variant writes each child\'s order', /__texts > \.ds-chip__a \{
   const mmk = toElement(moved, 'pin', { naming: ELEMENT, library: {} }), mcss = toCss(moved, 'pin', { naming: ELEMENT });
   ok('a copy whose sibling between a variant takes out of the flow is a part of its own',
     mmk.includes('"data-part": "item-2"') && paints(mmk, mcss, ['item', 'x', 'item-2'], '[loose]') === 'item,x,item-2' && selfCheck(moved).length === 0);
+  // a part out of the flow held deeper (a menu a header opens, placed past the header's box): the header can be drawn over
+  // the content after it, so the box holding both says the design's order by z-index; isolating the header alone (it is
+  // restacked itself) would trap the menu at the header's place, under the content's positioned rows after it
+  const box = (parent, order, extra = {}) => ({ kind: 'container', parent, order, layout: { direction: 'column' }, ...extra });
+  const menuOf = (parent) => ({ kind: 'graphic', parent, order: 1, position: 'absolute', absolute: { x: 0, y: 40 }, width: 8, height: 80 });
+  const side = { contract: 1, component: 'Side', props: { open: { type: 'boolean', default: false, axis: true } },
+    anatomy: { root: { kind: 'container', layout: { direction: 'column', firstOnTop: true } }, head: box('root', 0, { layout: { direction: 'column', firstOnTop: true } }), 'head/trigger': flowAt(0), body: box('root', 1), 'body/row': { ...flowAt(0), parent: 'body', opacity: 0.5 } },
+    variants: [{ when: { open: true }, add: { 'head/menu': menuOf('head') } }] };
+  const scss = toCss(side, 'side', { naming: ELEMENT }), zOf = (k) => +((new RegExp(`\\[data-part="${k}"\\] \\{[^}]*z-index: (\\d+);`).exec(scss) || [])[1] ?? NaN);
+  ok('a box whose child holds a part out of the flow, a variant\'s, says its children\'s order by z-index, the first on top as the design stacks it',
+    zOf('head') > zOf('body') && /ds-side \{[^}]*isolation: isolate;/.test(scss) && !/layout\.firstOnTop on root\b/.test(scss) && selfCheck(side).length === 0, scss);
+  // (not where the child clips what it holds: the part cannot leave it, so nothing it holds reaches a sibling)
+  const clipped = { ...side, anatomy: { ...side.anatomy, head: { ...side.anatomy.head, overflow: 'hidden' } } };
+  ok('…and not where that child clips it', !/\[data-part="(head|body)"\] \{[^}]*z-index/.test(toCss(clipped, 'side', { naming: ELEMENT })));
 }
 // a placed control the Selected layer names is the one the state reaches, at its depth; another control is not
 const card = { ...chip, anatomy: { ...chip.anatomy, top: { kind: 'container', parent: 'root', order: 1, layout: { direction: 'row' } }, 'top/check': { kind: 'instance', parent: 'top', order: 0, component: 'Checkbox', with: { Selected: 'False' } }, foot: { kind: 'instance', parent: 'root', order: 2, component: 'Button' } },

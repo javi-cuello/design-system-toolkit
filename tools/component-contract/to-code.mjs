@@ -666,7 +666,18 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
         const dotted = W ? [] : Object.entries(set).filter(([k]) => k.startsWith(`${box}.layout.`) && !k.slice(box.length + 8).includes('.')).map(([k, x]) => [k.slice(box.length + 8), x]);
         // (a gap by its value, a token's as the token build gives it: rules.mjs belowZero)
         const L = { ...(boxAt.layout || {}), ...Object.fromEntries(dotted) }, gap = L.gap != null && belowZero(L.gap, t.belowZero);
-        if (!here.some((p) => outOf(asAt(p))) && !gap) continue;
+        // (or a child holding, at any depth, a part out of the flow that no box on its way up clips (a menu a header opens,
+        // placed past the header's box): it can be drawn over a sibling, so the box's own order must say the design's,
+        // or isolating the child (restacked itself) traps the part at the child's place, under later siblings' positioned
+        // boxes (CSS 2 Appendix E). Not a part placed wholly inside a holder of known size, by the numbers drawn; nor a part
+        // inside a placed component, its sheet's (a glyph's vectors in its frame))
+        const present = (q) => !q.ring && !q.inside && (W ? !!W[q.id] : (q.base && !gone.has(q.id)) || q.id in add);
+        const within = (q, holder) => {
+          const a = q.absolute || {}, H = asAt(holder), n = (x) => typeof x === 'number';
+          return n(H.width) && n(H.height) && n(q.width) && n(q.height) && n(a.x) && n(a.y) && a.x >= 0 && a.y >= 0 && a.x + q.width <= H.width && a.y + q.height <= H.height;
+        };
+        const spills = (p) => asAt(p).overflow !== 'hidden' && (kids.get(p.id) || []).some((q) => present(q) && (asAt(q).parent || 'root') === p.id && ((outOf(asAt(q)) && !within(asAt(q), p)) || spills(q)));
+        if (!here.some((p) => outOf(asAt(p)) || spills(p)) && !gap) continue;
         const at = (p) => (W ? W[p.id].order ?? 0 : set[`${p.id}.order`] ?? (add[p.id] || {}).order ?? orderAt(p) ?? p.e.order ?? 0);
         // (it holds a part out of the flow here, not a ring: positioned, its containing block)
         // (in a copy read whole, what that combination draws: a part another variant adds there too)
