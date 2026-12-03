@@ -214,6 +214,8 @@ export function actFills(top) {
   // a layer's size on an axis, measured from the final tree, never from a size rehug left: { value, why } (why null
   // where it is known). A hug from its in-flow layers (hugSize), checked at every level; an instance never resized from
   // its main as it is now; a fixed size from what the drawing wrote; a layer this pass sized from that
+  const kept = new Map(); // a known size measured apart from the one the layer holds: kept on it once the pass is done
+  const known = (n, k, value) => { if (Math.abs(n[k] - value) > 0.001) kept.set(n, { ...(kept.get(n) || {}), [k]: value }); return { value, why: null }; };
   const measure = (n, k, depth = 0) => {
     const no = (why) => ({ value: n[k], why });
     if (depth > 64) return no('depth');
@@ -232,10 +234,10 @@ export function actFills(top) {
       if (kids.some((c) => c[sideOf(k)] === 'FILL')) return no(along ? 'hug-along' : 'stretch');
       const got = new Map(kids.map((c) => [c, measure(c, k, depth + 1)]));
       const bad = [...got.values()].find((m) => m.why);
-      return bad ? no(bad.why) : { value: hugSize(n, k, (c) => got.get(c).value), why: null };
+      return bad ? no(bad.why) : known(n, k, hugSize(n, k, (c) => got.get(c).value));
     }
-    if (n.__written && n.__written.has(k)) return { value: n[k], why: null };
-    if (n.type === 'INSTANCE' && n.mainComponent && n.mainComponent.__node) return measure(n.mainComponent, k, depth + 1);
+    if (n.__said && n.__said.has(k)) return { value: n[k], why: null };
+    if (n.type === 'INSTANCE' && n.mainComponent && n.mainComponent.__node) { const m = measure(n.mainComponent, k, depth + 1); return m.why ? no(m.why) : known(n, k, m.value); }
     return no('sibling-size');
   };
   const visit = (p) => {
@@ -269,6 +271,9 @@ export function actFills(top) {
   const clear = (n) => { if (n.__frozen) n.__set('__frozen', undefined); for (const c of n.children || []) clear(c); };
   clear(top);
   visit(top);
+  // (each size measured is kept on its layer and its flow placed again, so the places drawn agree with the sizes used)
+  for (const [n, r] of kept) for (const [k, v] of Object.entries(r)) n.__set(k, v);
+  for (const n of new Set([...kept.keys()].flatMap((n) => [n, n.parent]))) if (n) place(n);
   for (const [n, r] of fixedBy) n.__set('__frozen', Object.fromEntries(Object.entries(r).filter(([, v]) => v !== true)));
   return fixedBy;
 }
@@ -311,7 +316,8 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
   };
   const mk = (type, init = {}) => {
     const sets = SET_OF[type] || { props: new Set(), methods: new Set(), readonly: new Set() };
-    const written = new Set(), data = { calls: [] };
+    // (said: the sizes the drawing set, an axis each, which actFills may trust; written: what the shape reports)
+    const written = new Set(), said = new Set(), data = { calls: [] };
     const vals = { id: `${type[0]}:${++ids}`, type, parent: null, ...Object.fromEntries(Object.entries(startOf(type)).filter(([k]) => sets.props.has(k))), ...(sets.props.has('children') && { children: [] }), ...init };
     // (a component's props: those added here, and for a set those its variants' names make, as Figma lists them)
     const defs = {};
@@ -400,7 +406,14 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       if (!SKIP.has(k)) written.add(k);
       // (set to hug, it takes what its flow holds; a layer back in its parent's flow, its parent does)
       if (flows() && (v === 'HUG' || v === 'AUTO') && /^(layoutSizing(Horizontal|Vertical)|(primary|counter)AxisSizingMode)$/.test(k)) rehug(proxy);
-      if (k === 'layoutPositioning' && v === 'AUTO') rehug(vals.parent);
+      // (a layer hidden, shown, or in or out of its parent's flow: that hug measured again; its own mode changed:
+      // its own. A hug in Figma is always current, so a later FIXED or NONE keeps the true size)
+      if ((k === 'visible' && vals.layoutPositioning !== 'ABSOLUTE') || k === 'layoutPositioning') rehug(vals.parent);
+      if (k === 'layoutMode') rehug(proxy);
+      // (an axis fixed, or an auto layout removed, keeps the size it has: the drawing says it)
+      const axis = { layoutSizingHorizontal: 'width', layoutSizingVertical: 'height' }[k] || (/^(primary|counter)AxisSizingMode$/.test(k) && ((k === 'primaryAxisSizingMode') === (vals.layoutMode === 'VERTICAL') ? 'height' : 'width'));
+      if (axis && v === 'FIXED') said.add(axis);
+      if (k === 'layoutMode' && v === 'NONE') for (const x of ['width', 'height']) if (vals[sideOf(x)] === 'HUG') said.add(x);
       // (its stroke, padding, spacing or alignment changed: its size where it hugs, and its flow's places)
       if (flows() && RELAYS.has(k)) rehug(proxy);
     };
@@ -411,6 +424,9 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     const sized = (w, h) => {
       const dw = Math.abs(w - vals.width) > 0.001, dh = Math.abs(h - vals.height) > 0.001;
       write('width', w); write('height', h);
+      // (an axis the resize changed is said; one it left as it was keeps its size, said too, save an instance's, which
+      // still follows its main's: every size the stand-in keeps is current, hugs included, so none said here is stale)
+      for (const [moved, x] of [[dw, 'width'], [dh, 'height']]) if (moved || !(dw || dh) || type !== 'INSTANCE') said.add(x);
       const fix = (k, v) => { if (sets.props.has(k) && vals[k] !== v) { vals[k] = v; written.add(k); } };
       if (type === 'TEXT' && (dw || dh)) fix('textAutoResize', 'NONE');
       for (const [moved, side] of [[dw, 'layoutSizingHorizontal'], [dh, 'layoutSizingVertical']]) {
@@ -426,7 +442,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       appendChild(c) { if (vals.removed) throw new Error(`in appendChild: the node ${vals.id} was removed`); const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.push(c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
       insertChild(i, c) { if (vals.removed) throw new Error(`in insertChild: the node ${vals.id} was removed`); const was = c.parent; detach(c); c.__set('parent', proxy); vals.children.splice(i, 0, c); takeSlots(c, was); if (was && was !== proxy) rehug(was); rehug(proxy); },
       appendChildAt(c, i) { impl.insertChild(i, c); },
-      remove() { if ((vals.__refuses || []).includes('remove')) throw new Error(`in remove: refused (${type} ${vals.name})`); vals.removed = true; for (const d of all(proxy).slice(1)) d.__set('removed', true); detach(proxy); vals.parent = null; },
+      remove() { if ((vals.__refuses || []).includes('remove')) throw new Error(`in remove: refused (${type} ${vals.name})`); vals.removed = true; for (const d of all(proxy).slice(1)) d.__set('removed', true); const up = vals.parent; detach(proxy); vals.parent = null; if (up) rehug(up); },
       resize(w, h) { sized(w, h); }, resizeWithoutConstraints(w, h) { sized(w, h); },
       setBoundVariable(f, v) { if (v) refuse(f, 0); written.add('bound'); vals.boundVariables = { ...vals.boundVariables, [f]: v ? { type: 'VARIABLE_ALIAS', id: v.id } : undefined }; },
       setExplicitVariableModeForCollection(col, mode) { written.add('modes'); data.modes = { ...(data.modes || {}), [typeof col === 'string' ? col : col.name || col.id]: mode }; },
@@ -454,6 +470,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
         if (typeof k !== 'string') return o[k];
         if (k === '__node') return true;
         if (k === '__written') return written;
+        if (k === '__said') return said;
         if (k === '__data') return data;
         if (k === '__set') return (x, v) => { o[x] = v; };
         if (k === '__renameSlot') return (key, name) => { if (!defs[key]) return null; const nk = `${name}#${key.split('#').pop()}`; const d = defs[key]; delete defs[key]; defs[nk] = d; return nk; };
@@ -820,7 +837,7 @@ export const TIMEOUT = () => Number(process.env.TOOLKIT_OFFLINE_FIGMA_TIMEOUT_S)
 /* Where a base's drawing of a library is cached: keyed by its code's closure and every input the drawing reads. */
 const baseFile = (code, label, input) => path.join(baseCache(), `${sha(JSON.stringify([Object.entries(code).sort(), label, input]))}.json`);
 /* A base's drawing of a library from the cache alone, or null: never drawn here. */
-export function cachedBase(base, label, inputs) {
+function cachedBase(base, label, inputs) {
   try {
     const code = JSON.parse(fs.readFileSync(path.join(baseCache(), 'bases', `${base}.json`), 'utf8'));
     return JSON.parse(fs.readFileSync(baseFile(code, label, inputs), 'utf8'));
@@ -844,7 +861,7 @@ export function baseDrawings(repo, base, inputs) {
     const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: req('../snapshot/projects.cjs').root() };
     const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'component-contract', 'offline-figma.mjs'), '--draw', file, want.join(',')], { encoding: 'utf8', env, maxBuffer: 1 << 26, timeout: TIMEOUT() * 1000 });
     let all = null; try { all = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* said below */ }
-    const why = r.error && r.error.code === 'ETIMEDOUT' || r.signal ? `its drawing took over ${TIMEOUT()} s and was stopped` : all ? null : `it could not draw: ${sentence(r.stderr || r.stdout)}`;
+    const why = r.error && r.error.code === 'ETIMEDOUT' || r.signal ? `its drawing took over ${TIMEOUT()} s and was stopped` : all ? null : `it could not draw: ${sentence(r.stderr)}`;
     for (const l of want) {
       const x = all && all[l];
       if (why || !x) { out[l] = { skip: `the base (${base.slice(0, 9)}): ${why || 'it drew no such library'}` }; continue; }
@@ -929,8 +946,10 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
   if (sameKey(head, keyAt(repo, base, Object.keys(head)))) {
     say(`the drawing code is its base's (${base.slice(0, 9)}): no shape can move (${labels.join(', ')})`);
     // (the frozen fills still said, from the base's drawing where it is cached; nothing is drawn for them)
+    // (read only where this base's drawing code was ever cached: else no library's inputs are worth gathering)
+    const any = fs.existsSync(path.join(baseCache(), 'bases', `${base}.json`));
     for (const label of labels) {
-      const where = projects.layout(null, label);
+      const where = any ? projects.layout(null, label) : { error: true };
       const cached = where.error ? null : cachedBase(base, label, await drawInputs(label, readDrawSet(where.projectDir) || []));
       say(cached ? sayFrozen(label, frozenCounts(cached)) || `${label}: no fill frozen` : `${label}: its frozen fills not counted (no drawing of this base cached)`);
     }
@@ -1002,9 +1021,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(0);
   }
   if (process.argv[2] === '--draw' && process.argv[4] && process.argv.length === 5) {
-    // (each library's drawing, or what stopped it: one run for every library the gate asks of a base)
+    // (each library's drawing, or what stopped it: one run for every library the gate asks of a base; nothing on
+    // stdout, which may name a library, and a failure's reason read from stderr alone)
     const out = {};
-    for (const label of process.argv[4].split(',').filter(Boolean)) { try { out[label] = await drawLibrary(label); const f = sayFrozen(label, frozenCounts(out[label])); if (f) console.log(f); } catch (e) { out[label] = { __error: String((e && e.message) || e) }; } }
+    for (const label of process.argv[4].split(',').filter(Boolean)) { try { out[label] = await drawLibrary(label); } catch (e) { out[label] = { __error: String((e && e.message) || e) }; } }
     fs.writeFileSync(process.argv[3], JSON.stringify(out)); // not-shared: the file the gate names, in its own temp folder
     process.exit(0);
   }

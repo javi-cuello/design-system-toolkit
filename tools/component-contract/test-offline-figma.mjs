@@ -240,12 +240,25 @@ try {
   got = hugged(({ b }) => { b.layoutPositioning = 'ABSOLUTE'; }); ok('fill (H1): a layer of the hug sibling placed absolutely after: measured again', same(got, [50, null]), JSON.stringify(got));
   got = hugged(({ b }) => { b.remove(); }); ok('fill (H1): a layer of the hug sibling removed after: measured again', same(got, [50, null]), JSON.stringify(got));
   got = hugged(({ h }) => { h.layoutMode = 'VERTICAL'; }); ok('fill (H1): the hug sibling turned to a column after: its width the largest layer (100 - 20 - 30 = 50)', same(got, [50, null]), JSON.stringify(got));
+  // (a hug fixed after its layers changed keeps the size Figma had kept current: 30, so 100 - 20 - 30 = 50)
+  got = hugged(({ h, b }) => { b.visible = false; h.layoutSizingHorizontal = 'FIXED'; }); ok('fill (H1): a hug fixed after a layer hidden keeps its true size', same(got, [50, null]), JSON.stringify(got));
+  got = hugged(({ h, b }) => { b.layoutPositioning = 'ABSOLUTE'; h.layoutSizingHorizontal = 'FIXED'; }); ok('fill (H1): a hug fixed after a layer placed absolutely keeps its true size', same(got, [50, null]), JSON.stringify(got));
+  got = hugged(({ h, b }) => { b.remove(); h.layoutSizingHorizontal = 'FIXED'; }); ok('fill (H1): a hug fixed after a layer removed keeps its true size', same(got, [50, null]), JSON.stringify(got));
+  got = hugged(({ h }) => { h.layoutMode = 'VERTICAL'; h.layoutSizingHorizontal = 'FIXED'; }); ok('fill (H1): a hug fixed after it turned to a column keeps its true size', same(got, [50, null]), JSON.stringify(got));
+  got = hugged(({ h, b }) => { b.visible = false; h.layoutMode = 'NONE'; }); ok('fill (H1): a hug whose auto layout is removed after a layer hidden keeps its true size', same(got, [50, null]), JSON.stringify(got));
+  got = hugged(({ h, b }) => { b.visible = false; h.primaryAxisSizingMode = 'FIXED'; }); ok('fill (H1): a hug fixed by its axis mode keeps its true size', same(got, [50, null]), JSON.stringify(got));
+  got = filled(({ figma, r }) => { const main = figma.createComponent(); main.resize(25, 10); const i = main.createInstance(); r.appendChild(i); i.resize(i.width, 30); main.resize(40, 10); }); ok('fill (H1): a resize of one axis says that axis only: an instance resized on its height still takes its main\'s width (100 - 20 - 40 = 40)', same(got, [40, null]), JSON.stringify(got));
   got = hugged(({ a }) => { a.minWidth = 30; }); ok('fill (M1): a minimum on a layer inside the hug sibling freezes it', same(got, [10, 'min-max']), JSON.stringify(got));
   got = hugged(({ a }) => { a.rotation = 90; }); ok('fill: a turned layer inside the hug sibling freezes it', same(got, [10, 'turned']), JSON.stringify(got));
   got = hugged(({ figma, h }) => { const h2 = figma.createFrame(); h.appendChild(h2); h2.layoutMode = 'HORIZONTAL'; rect(figma, h2, 15, 10); h2.layoutSizingHorizontal = 'HUG'; }); ok('fill: a hug of a hug is measured through both (100 - 20 - 55 = 25)', same(got, [25, null]), JSON.stringify(got));
   got = hugged(({ figma, h }) => { const t = figma.createText(); h.appendChild(t); t.resize(5, 10); t.textAutoResize = 'WIDTH_AND_HEIGHT'; }); ok('fill: a hug holding a growing text is no known size', same(got, [10, 'sibling-size']), JSON.stringify(got));
   got = filled(({ figma, r }) => { const main = figma.createComponent(); main.resize(25, 10); r.appendChild(main.createInstance()); main.resize(40, 10); }); ok('fill (M2): an instance never resized takes its main\'s size as it is now (100 - 20 - 40 = 40)', same(got, [40, null]), JSON.stringify(got));
   got = filled(({ figma, r }) => { const main = figma.createComponent(); main.resize(25, 10); const i = main.createInstance(); r.appendChild(i); const other = figma.createComponent(); other.resize(30, 10); i.swapComponent(other); }); ok('fill (M2): an instance swapped takes its new main\'s size (100 - 20 - 30 = 50)', same(got, [50, null]), JSON.stringify(got));
+  {
+    const figma = fresh(), r = rowOf(figma, 100, 20); rect(figma, r, 20, 10); const main = figma.createComponent(); main.resize(25, 10); const i = main.createInstance(); r.appendChild(i);
+    const f = rect(figma, r, 10, 10); f.layoutSizingHorizontal = 'FILL'; main.resize(40, 10); actFills(r);
+    ok('fill (M5): a size the pass measured is kept on the layer, so places agree with it (instance 40, filler at 20 + 40)', same([i.width, f.width, f.x], [40, 40, 60]), JSON.stringify([i.width, f.width, f.x]));
+  }
   {
     const figma = fresh(), r = figma.createFrame(); r.layoutMode = 'HORIZONTAL'; const f = rect(figma, r, 10, 10); f.layoutSizingHorizontal = 'FILL'; actFills(r);
     ok('fill: a parent whose size was never written is no known room', same([f.width, f.__frozen.width], [10, 'parent-size']), JSON.stringify([f.width, f.__frozen]));
@@ -401,12 +414,26 @@ try {
   const twice = gate();
   ok('…and the next land over that base and those inputs reuses the base\'s drawing, drawing nothing of it', twice.status === 0 && /p: .*drawing reused/.test(twice.stdout) && !/drawn once for/.test(twice.stdout), said(twice));
 
+
+  { // the base moved to here, drawn once by a land that touches the drawing code; then a land of docs alone over it
+    const main = git('rev-parse', 'main').stdout.trim(), here = git('rev-parse', 'HEAD').stdout.trim();
+    git('branch', '-f', 'main', here);
+    fs.appendFileSync(draw, '\n// another note\n'); git('commit', '-qam', 'another note'); gate(); git('reset', '-q', '--hard', here);
+    fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'README.md'), '\nAnother line.\n'); git('commit', '-qam', 'docs again');
+    const counted = gate();
+    ok('an unrelated land over a base whose drawing is cached says its frozen fills from that drawing, drawing nothing', counted.status === 0 && /the drawing code is its base's/.test(counted.stdout) && /^p: (no fill frozen|\d+ fill\(s\) frozen, .*)$/m.test(counted.stdout) && !/not counted/.test(counted.stdout), said(counted));
+    git('reset', '-q', '--hard', here); git('branch', '-f', 'main', main);
+  }
+
   { // a drawing that leaves a fill frozen: the gate says it, per library and by why
     const before = fs.readFileSync(draw, 'utf8');
     fs.writeFileSync(draw, before.replace(/return __res;/, "{ const __s = await figma.getNodeByIdAsync(__res.set); for (const x of __s.findAll((n) => n.name === 'Box')) { x.layoutSizingHorizontal = 'FILL'; x.minWidth = 5; } }\\nreturn __res;"));
     git('commit', '-qam', 'a box that fills, with a minimum');
     const frozen = gate();
     ok('the gate prints each library\'s frozen fills by why', /^p: \d+ fill\(s\) frozen, their size the drawing's, not measured: \d+ min-max$/m.test(frozen.stdout), said(frozen));
+    // (the base's run says nothing on stdout, which may name a library: a failure's reason is read from stderr alone)
+    const out = path.join(R, 'drawn.json'), d = spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'offline-figma.mjs'), '--draw', out, 'p'], { encoding: 'utf8', env });
+    ok('--draw writes each library\'s drawing, a frozen fill among it, and prints nothing', d.status === 0 && d.stdout === '' && JSON.stringify(JSON.parse(fs.readFileSync(out, 'utf8')).p).includes('min-max'), said(d));
     git('reset', '-q', '--hard', 'HEAD~1');
   }
   const src = fs.readFileSync(draw, 'utf8');
