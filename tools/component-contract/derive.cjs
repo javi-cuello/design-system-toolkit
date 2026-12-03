@@ -1194,7 +1194,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     // instance's insides are its own component's (left out above, as an icon's glyph is), not missing; unless the walk
     // opened that instance (it records an instance's insides only where one is overridden, and then only those that
     // show), when a layer missing there is hidden after all
-    const match = placedMatch(M, Object.fromEntries(inner.map((k) => [k.slice(id.length + 1), anatomy[k]])));
+    const match = placedMatch(M, Object.fromEntries(inner.map((k) => [k.slice(id.length + 1), anatomy[k]])), { reading });
     const drawnAs = new Set(Object.values(match));
     const opened = (up) => Object.values(match).some((mk) => mk.startsWith(`${up}/`));
     const delegated = (mk) => mk.split('/').slice(0, -1).some((_, i, a) => { const up = a.slice(0, i + 1).join('/'); return M[up] && M[up].kind === 'instance' && drawnAs.has(up) && !opened(up); });
@@ -1445,15 +1445,18 @@ function asPlaced(M) {
 
 /* Each layer an instance records inside it (`inner`, keyed by its address under the instance) matched to the part of
    its component it is (`M`, as asPlaced keys it): by name, else, for a layer renamed in the instance, by its place:
-   the one part of the same kind at the same order under the part its parent matched, that no layer here names. */
-function placedMatch(M, inner) {
+   the one part of the same kind at the same order under the part its parent matched, that no layer here names. A
+   reading's glyph mark (`reading`) is of an icon instance's kind where it names that icon (asGlyphOf): the markup marks
+   a placed icon so, under the design's own key for it (2026-12-03: a pager's icon the design renames arrow-right, read
+   as a glyph at its place, unmatched, kept as an override with the colour its Icon button gives it). */
+function placedMatch(M, inner, { reading = false } = {}) {
   const match = {}, taken = new Set(Object.keys(inner).filter((k) => M[k]));
   for (const k of Object.keys(inner).sort((x, y) => x.split('/').length - y.split('/').length)) {
     if (M[k]) { match[k] = k; continue; }
     const up = k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : 'root', mp = up === 'root' ? 'root' : match[up];
     // a slot's children are what a caller puts there, never its sample renamed
     if (!mp || (M[mp] && M[mp].kind === 'slot')) continue;
-    const e = inner[k], at = Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp && M[mk].kind === e.kind && (M[mk].order ?? 0) === (e.order ?? 0) && !taken.has(mk));
+    const e = inner[k], at = Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp && M[mk].kind === asGlyphOf(e, M[mk], reading).kind && (M[mk].order ?? 0) === (e.order ?? 0) && !taken.has(mk));
     if (at.length === 1) { match[k] = at[0]; taken.add(at[0]); }
   }
   return match;
