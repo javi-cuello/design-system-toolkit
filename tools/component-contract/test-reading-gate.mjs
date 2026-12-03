@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { acceptedOf, fallsOf, inputsOf, READER } from './reading-gate.mjs';
+import { acceptedOf, fallsOf, unmeasured, inputsOf, READER } from './reading-gate.mjs';
 import { codeFiles } from './offline-figma.mjs';
 
 let n = 0;
@@ -25,13 +25,17 @@ const { aliasOf } = await import('./offline-figma.mjs');
   fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true });
   ok('no accepted file: no reading to hold', acceptedOf(home) === null);
   fs.writeFileSync(path.join(home, 'round-trip', 'accepted.json'), JSON.stringify({ self: { a: 0, b: 2 }, figma: { a: 0 } }));
-  ok('a self leg accepted with no second: not judged', acceptedOf(home) === null);
-  fs.writeFileSync(path.join(home, 'round-trip', 'accepted.json'), JSON.stringify({ self: { a: 0, b: 2 }, second: { a: 0, c: 1 }, browser: { z: 3 } }));
+  const lone = acceptedOf(home);
+  ok('a self leg accepted with no second: that leg judged alone, the Figma leg left out', JSON.stringify(lone.legs) === '["self"]' && !lone.accepted.figma && JSON.stringify(lone.components) === '["a","b"]', lone);
+  fs.writeFileSync(path.join(home, 'round-trip', 'accepted.json'), JSON.stringify({ self: { a: 0, b: 2 }, 'self predicted': { a: 0 }, 'self strict': { b: 3 }, second: { a: 0, c: 1 }, browser: { z: 3 } }));
   const a = acceptedOf(home);
-  ok('both legs accepted: the components of either, the browser leg left out', JSON.stringify(a.components) === '["a","b","c"]' && !a.accepted.browser, a);
+  ok('both legs accepted: the components of either, every count of theirs held (left, predicted, strict), the browser leg left out', JSON.stringify(a.components) === '["a","b","c"]' && !a.accepted.browser && a.accepted['self predicted'] && a.accepted['self strict'] && a.hash, a);
   const f = fallsOf({ self: { a: 0, b: 2 }, second: { a: 0, c: 1 } }, { self: { a: 1, b: 1 }, second: { a: 0 } }, a.accepted);
-  ok('a fall: a count that rose, or a reading the base measured and HEAD does not; one that fell is none', JSON.stringify(f) === JSON.stringify([{ leg: 'self', component: 'a', was: 0, now: 1 }, { leg: 'second', component: 'c', was: 1, now: null }]), f);
-  ok('…and a component the base did not measure is none either', fallsOf({ self: {} }, { self: { a: 4 } }, { self: { a: 0 } }).length === 0);
+  ok('a fall: a count that rose, or a reading the base measured and HEAD does not; one that fell is none', JSON.stringify(f) === JSON.stringify([{ leg: 'second', component: 'c', was: 1, now: null }, { leg: 'self', component: 'a', was: 0, now: 1 }]), f);
+  const p = fallsOf({ self: { a: 2 }, 'self predicted': { a: 0 } }, { self: { a: 1 }, 'self predicted': { a: 3 } }, { self: { a: 2 }, 'self predicted': { a: 0 } });
+  ok('…a predicted count that rose while the rows fell is a fall, by eval.mjs\'s own rule', JSON.stringify(p) === JSON.stringify([{ leg: 'self predicted', component: 'a', was: 0, now: 3 }]), p);
+  ok('…a strict count the project never accepted is none (worse()\'s derived-only rule)', fallsOf({ self: { a: 0 }, 'self strict': { a: 0 } }, { self: { a: 0 }, 'self strict': { a: 5 } }, { self: { a: 0 } }).length === 0);
+  ok('an accepted component a side gave no count is named, leg and component', JSON.stringify(unmeasured({ self: { b: 1 } }, { self: { a: 0, b: 1 }, 'self left': { a: 0 } })) === '["self a"]');
   const x = inputsOf(home);
   fs.writeFileSync(path.join(home, 'round-trip', 'self.json'), '{}');
   ok('the inputs leave the readings out: a reading written changes nothing', inputsOf(home) === x);
@@ -50,23 +54,29 @@ const { aliasOf } = await import('./offline-figma.mjs');
   const repo = path.join(R, 'tk');
   for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE, '..', '..', d), path.join(repo, d), { recursive: true, filter: (s) => !s.includes(`${path.sep}node_modules`) });
   const evalFile = path.join(repo, 'tools', 'component-contract', 'eval.mjs');
+  // (the rule of a fall stays eval.mjs's own: the stub hands on the real one's worseRows, kept beside it)
+  fs.copyFileSync(evalFile, path.join(repo, 'tools', 'component-contract', 'eval-real.mjs'));
   const stub = (bias) => `import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-export const BIAS = ${bias};
+export const BIAS = ${JSON.stringify(bias)};
 const req = createRequire(import.meta.url);
 const file = (where) => path.join(where.projectDir, 'round-trip', 'read.json');
 export async function todayOf() { return {}; }
 export function measure(where) { return { legs: JSON.parse(fs.readFileSync(file(where), 'utf8')) }; }
 export const counts = (legs) => legs;
+export { worseRows } from './eval-real.mjs';
+// (BIAS: one number for every count, or one per count key with a default)
+const biasOf = (k) => (typeof BIAS === 'number' ? BIAS : BIAS[k] ?? BIAS.default ?? 0);
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
   // (SLOW: a reading that starts a child writing later, then hangs: the gate must stop both)
-  if (process.env.SLOW) { (await import('node:child_process')).spawn(process.execPath, ['-e', \`setTimeout(() => require('fs').writeFileSync(\${JSON.stringify(process.env.SLOW)}, 'late'), 3000)\`], { stdio: 'ignore' }); await new Promise(() => setInterval(() => {}, 1000)); }
+  if (process.env.SLOW) { process.on('SIGTERM', () => {}); (await import('node:child_process')).spawn(process.execPath, ['-e', \`setTimeout(() => require('fs').writeFileSync(\${JSON.stringify(process.env.SLOW)}, 'late'), 3000)\`], { stdio: 'ignore' }); await new Promise(() => setInterval(() => {}, 1000)); }
   const a = process.argv.slice(2), leg = a.includes('--self') ? 'self' : 'second', where = req('../snapshot/projects.cjs').layout(null, a[a.indexOf('--project') + 1]);
   const acc = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'accepted.json'), 'utf8'));
   let was = {}; try { was = JSON.parse(fs.readFileSync(file(where), 'utf8')); } catch {}
-  was[leg] = Object.fromEntries(Object.entries(acc[leg]).map(([c, k]) => [c, k + BIAS]));
+  // (every count of the leg accepted, the rows and the derived ones; MISS: a component neither side counts)
+  for (const [key, cs] of Object.entries(acc)) if (key === leg || key.startsWith(leg + ' ')) was[key] = Object.fromEntries(Object.entries(cs).filter(([c]) => c !== process.env.MISS).map(([c, k]) => [c, k + biasOf(key)]));
   fs.writeFileSync(file(where), JSON.stringify(was));
 }
 `;
@@ -83,7 +93,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const cache = path.join(R, 'cache');
   const env = { ...process.env, TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_READING_GATE_CACHE: cache, TOOLKIT_ALIAS_KEY_FILE: process.env.TOOLKIT_ALIAS_KEY_FILE };
   delete env.TOOLKIT_PROJECTS_ROOT;
-  const gate = (more = {}) => spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--check-registered'], { encoding: 'utf8', env: { ...env, ...more } });
+  const gate = (more = {}) => spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--check-registered'], { encoding: 'utf8', env: { ...env, ...more }, timeout: 60000 });
   const said = (r) => r.stdout + r.stderr;
   const untouched = () => pgit('status', '--porcelain').stdout === '' && !fs.existsSync(path.join(home, 'round-trip', 'read.json'));
 
@@ -100,7 +110,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.appendFileSync(evalFile, '\n// a note the reader never runs\n'); git('commit', '-qam', 'a note');
   const same = gate();
   ok('only the private roots\' projects are judged: a public root\'s library is not read', /for 1 of 1 project\(s\)/.test(same.stdout) && !same.stdout.includes(aliasOf('q')) && !/^q:/m.test(same.stdout), said(same));
-  ok('a land that touches the reader and reads the same passes, the base read', same.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and second reading as at the base \\(2, .*the base's read\\)`, 'm').test(same.stdout), said(same));
+  ok('a land that touches the reader and reads the same passes, the base read', same.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and second reading as at the base \\(2 of 2, .*the base's read\\)`, 'm').test(same.stdout), said(same));
   ok('…its lines name the project by its alias, never its label', !/^p:/m.test(same.stdout) && !/ p\//.test(same.stdout), said(same));
   ok('…and the project\'s own tree is untouched: every reading went into a copy', untouched(), pgit('status', '--porcelain').stdout);
   const twice = gate();
@@ -120,10 +130,24 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const meant = gate();
   ok('…and with every moved component named with why, it passes, the falls still printed', meant.status === 0 && /second rule: 2 → 3, as the change says/.test(meant.stdout) && /the base's counts reused/.test(meant.stdout), said(meant));
   ok('…the project untouched throughout', untouched());
+
+  // (a third component, accepted on a predicted count too: the reader now reads one row fewer and predicts one more)
+  fs.writeFileSync(path.join(home, 'round-trip', 'accepted.json'), JSON.stringify({ self: { box: 0, rule: 2, cell: 1 }, 'self predicted': { cell: 0 }, second: { box: 0, rule: 2 } }));
+  pgit('commit', '-qam', 'cell accepted');
+  fs.writeFileSync(evalFile, stub({ self: -1, 'self predicted': 1, default: 0 })); git('commit', '-qam', 'one row fewer, one combination more predicted');
+  const predicted = gate();
+  ok('a land whose reader raises an accepted predicted count while the rows fall is refused (every accepted count judged)', predicted.status === 1 && /self predicted cell: 0 → 1/.test(predicted.stdout) && !/ self cell:/.test(predicted.stdout) && /1 not named/.test(predicted.stdout), said(predicted));
+  ok('…the project\'s accepted.json moved, so the base was read again, not served counts kept for the old one', /the base's read/.test(predicted.stdout), said(predicted));
+  // (a cache of its own: the base's counts kept above are whole)
+  const miss = { MISS: 'cell', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-miss') };
+  const missing = gate(miss);
+  ok('an accepted component the base gives no count is a skip naming it, and the gate a skip, never a pass', missing.status === 77 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: self cell`, 'm').test(missing.stdout), said(missing));
+  ok('…and those partial counts are not kept: the next land reads the base again', /the base's read/.test(gate(miss).stdout) && !fs.existsSync(miss.TOOLKIT_READING_GATE_CACHE));
+
   const late = path.join(R, 'late');
-  const slow = gate({ SLOW: late, TOOLKIT_READING_GATE_TIMEOUT_S: '1' });
+  const slow = gate({ SLOW: late, TOOLKIT_READING_GATE_TIMEOUT_S: '1', TOOLKIT_READING_GATE_GRACE_MS: '300' });
   await new Promise((r) => setTimeout(r, 4000));
-  ok('a reading past its time is a skip that says so, and is stopped with every process it started', slow.status === 77 && /^skip: .*reading took over 1 s and was stopped/m.test(slow.stdout) && !fs.existsSync(late), said(slow) + (fs.existsSync(late) ? ' (a child wrote after the stop)' : ''));
+  ok('a reading past its time, deaf to SIGTERM, is a skip that says so, killed with every process it started', slow.status === 77 && /^skip: .*reading took over 1 s and was stopped/m.test(slow.stdout) && !fs.existsSync(late), said(slow) + (fs.existsSync(late) ? ' (a child wrote after the stop)' : '') + (slow.error ? ` ${slow.error.message}` : ''));
   fs.rmSync(R, { recursive: true, force: true });
 }
 console.log(`${n} passed`);

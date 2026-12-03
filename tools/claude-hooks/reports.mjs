@@ -34,6 +34,7 @@ import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
 import { stateDir } from './state-dir.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -393,14 +394,31 @@ const aliasFor = (label) => {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { aliasOf } from ${JSON.stringify(of)}; process.stdout.write(aliasOf(process.argv[1]));`, label], { encoding: 'utf8', timeout: 10000 });
   return r.status === 0 && /^p-[0-9a-f]{8}$/.test(r.stdout) ? r.stdout : null;
 };
-const readingLines = (toolkit, label, now) => {
-  const alias = aliasFor(label);
-  if (!alias) return [];
-  let heard = {}; try { heard = JSON.parse(fs.readFileSync(heardFile(), 'utf8')); } catch { /* none heard */ }
-  const { moved, newest } = readingsMoved(toolkit, alias, { since: heard[alias] || null, now });
-  if (!moved.length) return [];
-  try { fs.writeFileSync(heardFile(), JSON.stringify({ ...heard, [alias]: newest })); } catch { /* said again next time */ }
-  return ['The toolkit moved this project\'s accepted self or second readings on purpose (reading-gate.mjs; read them again, then accept):', ...moved.map((r) => `  ${r.sha} · ${r.components.join(', ')}: ${r.why}`)];
+/* The labels of the projects a session's repo holds, as projects.cjs names them (the gate's aliases are of these):
+   each home in the repo (`<repo>/figma-design-system/`, or one per system under it), else a project whose code repo
+   it is. */
+const projectLabels = (cwd) => {
+  const root = rootOf(cwd);
+  if (!root) return [];
+  try {
+    const projects = createRequire(import.meta.url)('../snapshot/projects.cjs'), real = (d) => { try { return fs.realpathSync(d); } catch { return d; } };
+    const here = projects.homes(path.dirname(root)).filter((h) => projects.repoDirOf(h.home) && real(projects.repoDirOf(h.home)) === real(root)).map((h) => h.name);
+    return here.length ? here : projects.repos().filter((r) => real(r.dir) === real(root)).map((r) => r.name);
+  } catch { return []; }
+};
+const readingLines = (toolkit, cwd, now) => {
+  const out = [];
+  for (const label of projectLabels(cwd)) {
+    const alias = aliasFor(label);
+    if (!alias) continue;
+    let heard = {}; try { heard = JSON.parse(fs.readFileSync(heardFile(), 'utf8')); } catch { /* none heard */ }
+    const { moved, newest } = readingsMoved(toolkit, alias, { since: heard[alias] || null, now });
+    if (!moved.length) continue;
+    // (whole or not at all: a start cut short leaves the file it found, never half of it)
+    try { const tmp = `${heardFile()}.${process.pid}.tmp`; fs.mkdirSync(path.dirname(tmp), { recursive: true }); fs.writeFileSync(tmp, JSON.stringify({ ...heard, [alias]: newest })); fs.renameSync(tmp, heardFile()); } catch { /* said again next time */ }
+    out.push(`The toolkit moved the accepted self or second readings of ${label} on purpose (reading-gate.mjs; read them again, then accept):`, ...moved.map((r) => `  ${r.sha} · ${r.components.join(', ')}: ${r.why}`));
+  }
+  return out;
 };
 
 /* The session start: in the toolkit, the open reports, this session's first; in a project, what waits on it, and the
@@ -422,7 +440,7 @@ export function startLines(cwd, toolkit = TOOLKIT, { session, nameOf, now = Date
   }
   const label = labelOf(cwd);
   const mine = forProject(all, label);
-  const moved = readingLines(toolkit, label, now);
+  const moved = readingLines(toolkit, cwd, now);
   return [...(mine.length ? [`Toolkit reports this project filed that wait on it (bin/report; §D 8):`, ...mine.map((r) => `  ${projectLine(r, label)}`)] : []), ...moved, ...unread];
 }
 

@@ -989,17 +989,21 @@ export const counts = (legs) => Object.fromEntries(Object.entries(legs).flatMap(
 const derivedOnly = (leg, accepted) => / strict$/.test(leg) && (accepted || {})[leg] === undefined;
 export const unaccepted = (now, accepted) => Object.entries(now).filter(([leg, cs]) => derivedOnly(leg, accepted) && Object.keys(cs).length)
   .map(([leg, cs]) => `${leg}: not yet accepted (${Object.keys(cs).length} component${Object.keys(cs).length === 1 ? '' : 's'}): --accept once to hold it`);
-export function worse(now, accepted) {
+/* Where a measure is worse than the counts it is held to, one row each: { leg, component, was, now } (was null: newly
+   measured; now null: not measured). worse() says them; the land's reading gate (reading-gate.mjs) judges a change by
+   them against its base's counts, so one rule decides a fall. */
+export function worseRows(now, accepted) {
   const out = [];
   for (const [leg, cs] of Object.entries(accepted || {})) for (const [c, n] of Object.entries(cs)) {
     const m = (now[leg] || {})[c];
-    if (m === undefined) out.push(`${leg} ${c}: accepted at ${n}, now not measured`);
-    else if (m > n) out.push(`${leg} ${c}: ${n} → ${m}`);
+    if (m === undefined) out.push({ leg, component: c, was: n, now: null });
+    else if (m > n) out.push({ leg, component: c, was: n, now: m });
   }
   // a component measured since the accept is held from its first count: accepted once, with what its rows say
-  for (const [leg, cs] of Object.entries(now)) if (!derivedOnly(leg, accepted)) for (const [c, m] of Object.entries(cs)) if (m > 0 && ((accepted || {})[leg] || {})[c] === undefined) out.push(`${leg} ${c}: newly measured at ${m}, not accepted yet`);
+  for (const [leg, cs] of Object.entries(now)) if (!derivedOnly(leg, accepted)) for (const [c, m] of Object.entries(cs)) if (m > 0 && ((accepted || {})[leg] || {})[c] === undefined) out.push({ leg, component: c, was: null, now: m });
   return out;
 }
+export const worse = (now, accepted) => worseRows(now, accepted).map((r) => `${r.leg} ${r.component}: ${r.now === null ? `accepted at ${r.was}, now not measured` : r.was === null ? `newly measured at ${r.now}, not accepted yet` : `${r.was} → ${r.now}`}`);
 
 /* The components the accept held as the same that are not now, per base leg: { leg, component, why }. The same as
    accepted is a count of 0 on the leg, with nothing left to code and nothing predicted beside it; not now is a reading

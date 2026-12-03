@@ -5,22 +5,22 @@
  * nothing at land time said so; the offline Figma gate (offline-figma.mjs) covers the Figma leg's drawing, this one
  * the two legs that read the toolkit's own rendering back (eval.mjs --self, --second).
  *
- * For each project with accepted self and second readings under a private root (projects.cjs privateRoots: the
+ * For each project with accepted self or second readings under a private root (projects.cjs privateRoots: the
  * projects people own; a public root's libraries are held by their panels and the offline drawing): where
  * the self legs' code (READER: eval.mjs's and from-code.mjs's import closure and the house settings they read, by git
  * blob id) is its base's, nothing can move and nothing runs. Otherwise the project is copied into the temp folder
- * (trial.cjs copy: a land writes nothing into a project's tree), its accepted components read on both legs and
+ * (trial.cjs copy: a land writes nothing into a project's tree), its accepted components read on the legs it accepted and
  * measured by the working tree's eval.mjs, and the same done by the base's own eval.mjs (its tools and standards taken
  * out once with git archive, on a copy of its own). The base's counts are cached by the base's reader code, what the
- * project gives it (every file of the copy but its readings) and the Chrome major, so lands over one base read it
+ * project gives it (every file of the copy but its readings, and what it accepted) and the Chrome major, so lands over one base read it
  * once. The read cache (read-cache.mjs) is shared by both sides, so only what the change moves reaches Chrome. One
  * reading runs at a time (PARALLEL), and the gate says each project's time and the whole.
  *
- * Red (1) where a component accepted on a leg counts more rows than at the base, or is measured at the base and not
- * here, and no commit since the base names it in a trailer `Reading: <library>/<component>[, …]: <why>` (offline-figma
+ * Red (1) where an accepted count falls by eval.mjs's own rule (worseRows, which worse() says: the rows, left,
+ * predicted and strict counts, the base's in the place of the accepted ones), and no commit since the base names it in a trailer `Reading: <library>/<component>[, …]: <why>` (offline-figma
  * shapeExcuses, one grammar with Figma-shape), naming the project by its alias (offline-figma aliasOf), never its
- * label. The project hears it at its next session's start (claude-hooks/reports.mjs readingsMoved). 77 where nothing
- * could be judged, each skip said.
+ * label. The project hears it at its next session's start (claude-hooks/reports.mjs readingsMoved). 77 where anything
+ * could not be judged, a project or an accepted component, each skip said by name: a partial green is no green.
  *
  *   node tools/component-contract/reading-gate.mjs --check-registered
  */
@@ -33,6 +33,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { TOOLKIT, codeFiles, codeKey, keyAt, baseOf, closureAt, sameKey, sentence, writeWhole, shapeExcuses, aliasOf } from './offline-figma.mjs';
 import { acceptedFile, readHeldOut } from './panel.mjs';
+import { worseRows } from './eval.mjs';
 import { lockDir, slots } from '../shared/lock.mjs';
 import { chromeMajor } from '../shared/cdp.mjs';
 
@@ -42,16 +43,22 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { privateRoots } = req('../snapshot/projects.cjs');
 
 /* The self legs' code: what eval.mjs (its measure) and from-code.mjs (the reading) run through, and the house settings
-   selfInputs reads by path, not import. offline-figma.mjs and this gate left out: eval.mjs reaches them only for their
-   own routes. */
-export const READER = { entries: ['eval.mjs', 'from-code.mjs'], skip: ['offline-figma.mjs', 'reading-gate.mjs'], also: ['../../standards/audit-settings.json', '../../standards/naming-preferences.json'] };
+   selfInputs reads by path, not import. Left out: offline-figma.mjs and this gate, and the Figma bridge
+   (figma-audit's services and probe), which eval.mjs reaches only for its draw. The token build and trial.cjs stay: the
+   self legs run both (staleTokens refuses a reading on stale tokens, the write guard refuses a write). */
+export const READER = { entries: ['eval.mjs', 'from-code.mjs'], skip: ['offline-figma.mjs', 'reading-gate.mjs', '../figma-audit/services.mjs', '../figma-audit/probe.mjs'], also: ['../../standards/audit-settings.json', '../../standards/naming-preferences.json'] };
 export const LEGS = ['self', 'second'];
+// (a leg's counts, its base and each derived one: `self`, `self left`, `self predicted`, `self strict`)
+const legOf = (key) => LEGS.find((l) => key === l || key.startsWith(`${l} `));
 
-/* The components a project accepted on both legs' counts, or null where it holds none on either. */
+/* What a project accepted on the self and second legs: every count of theirs accepted.json holds (eval.mjs counts()'s
+   keys), the legs with rows, their components, and the file's hash; null where it holds none on either. */
 export function acceptedOf(home) {
-  let a; try { a = JSON.parse(fs.readFileSync(acceptedFile(home), 'utf8')); } catch { return null; }
-  if (!LEGS.every((l) => Object.keys(a[l] || {}).length)) return null;
-  return { accepted: Object.fromEntries(LEGS.map((l) => [l, a[l]])), components: [...new Set(LEGS.flatMap((l) => Object.keys(a[l])))].sort() };
+  let raw, a; try { raw = fs.readFileSync(acceptedFile(home)); a = JSON.parse(raw); } catch { return null; }
+  const legs = LEGS.filter((l) => Object.keys(a[l] || {}).length);
+  if (!legs.length) return null;
+  const accepted = Object.fromEntries(Object.entries(a).filter(([k, cs]) => legs.includes(legOf(k)) && cs && typeof cs === 'object'));
+  return { accepted, legs, components: [...new Set(legs.flatMap((l) => Object.keys(a[l])))].sort(), hash: createHash('sha1').update(raw).digest('hex') };
 }
 
 /* What a project gives a reading, hashed: every file of its copy, by path and bytes, but its readings and what an
@@ -73,16 +80,15 @@ export function inputsOf(dir, into = dir) {
   return h.digest('hex');
 }
 
-/* Where a fall is: per leg, each component accepted on it that the base measured and HEAD counts more rows on, or does
-   not measure. [{ leg, component, was, now }] (now null: not measured). */
+/* A side's counts cut to what the project accepted: each accepted count key, its accepted components. */
+const heldTo = (counts, accepted) => Object.fromEntries(Object.keys(accepted).map((k) => [k, Object.fromEntries(Object.keys(accepted[k]).filter((c) => (counts[k] || {})[c] !== undefined).map((c) => [c, counts[k][c]]))]));
+/* The accepted components a side gave no count on a leg it accepted them on (not read, or read stale): `leg component`. */
+export const unmeasured = (counts, accepted) => Object.keys(accepted).filter((k) => LEGS.includes(k)).flatMap((k) => Object.keys(accepted[k]).filter((c) => (counts[k] || {})[c] === undefined).map((c) => `${k} ${c}`)).sort();
+/* Where a fall is: eval.mjs's own worse() rule (worseRows), with the base's counts in the place of the accepted ones,
+   over every count key the project accepted on the two legs (the rows, left, predicted, strict) and its accepted
+   components alone. [{ leg, component, was, now }] (now null: not measured; was null: newly measured). */
 export function fallsOf(base, now, accepted) {
-  const out = [];
-  for (const leg of LEGS) for (const c of Object.keys(accepted[leg] || {}).sort()) {
-    const b = (base[leg] || {})[c], n = (now[leg] || {})[c];
-    if (b === undefined) continue;
-    if (n === undefined || n > b) out.push({ leg, component: c, was: b, now: n ?? null });
-  }
-  return out;
+  return worseRows(heldTo(now, accepted), heldTo(base, accepted)).sort((a, b) => (a.leg + a.component < b.leg + b.component ? -1 : 1));
 }
 
 /* The measure a side's code makes of the readings in its copy: a module run by node from the side's own tools, so the
@@ -90,15 +96,16 @@ export function fallsOf(base, now, accepted) {
 const RUNNER = `import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-const [evalFile, label, only, out] = process.argv.slice(2);
+const [evalFile, label, only, legs, out] = process.argv.slice(2);
 const E = await import(pathToFileURL(evalFile).href);
 const where = createRequire(evalFile)('../snapshot/projects.cjs').layout(null, label);
 if (where.error) throw new Error(where.error);
 const names = only.split(',');
 const today = await E.todayOf(label, where, names, () => {});
-const m = E.measure(where, names, today, { legs: ${JSON.stringify(LEGS)} });
+const m = E.measure(where, names, today, { legs: legs.split(',') });
 const c = E.counts(m.legs);
-fs.writeFileSync(out, JSON.stringify(Object.fromEntries(${JSON.stringify(LEGS)}.map((l) => [l, c[l] || {}]))));
+// (every count of the legs read: the rows and the derived ones, left, predicted, strict)
+fs.writeFileSync(out, JSON.stringify(Object.fromEntries(Object.entries(c).filter(([k]) => legs.split(',').some((l) => k === l || k.startsWith(l + ' '))))));
 `;
 export const TIMEOUT = () => Number(process.env.TOOLKIT_READING_GATE_TIMEOUT_S) || 900;
 export const JOBS = () => Number(process.env.TOOLKIT_READING_GATE_JOBS) || 4;
@@ -106,21 +113,25 @@ export const JOBS = () => Number(process.env.TOOLKIT_READING_GATE_JOBS) || 4;
 /* One side's counts: its eval.mjs reads the components on each leg into the copy under `root`, then measures them.
    { counts } | { error }. `tools`: the side's tools folder. The lock dir and the read cache are the working tree's, so
    a base taken out into the temp folder shares both. */
-/* A node run, stopped with every process it started (its own group) once past `timeout`: a reading stopped alone left
-   its from-code children writing into a copy after the gate had removed it. */
+/* A node run, stopped with every process it started (its own group) once past `timeout`, killed GRACE_MS after if
+   still there: a reading stopped alone left its from-code children writing into a copy after the gate had removed it. */
+export const GRACE_MS = () => Number(process.env.TOOLKIT_READING_GATE_GRACE_MS) || 5000;
 const run = (args, { env, timeout }) => new Promise((done) => {
   const c = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   let out = '', err = '', over = false;
   c.stdout.on('data', (d) => { out += d; if (out.length > 1 << 20) out = out.slice(-(1 << 19)); });
   c.stderr.on('data', (d) => { err += d; if (err.length > 1 << 20) err = err.slice(-(1 << 19)); });
-  const t = setTimeout(() => { over = true; try { process.kill(-c.pid, 'SIGTERM'); } catch { c.kill('SIGTERM'); } }, timeout);
-  c.on('close', (status) => { clearTimeout(t); done({ status, over, stdout: out, stderr: err }); });
+  const stop = (sig) => { try { process.kill(-c.pid, sig); } catch { try { c.kill(sig); } catch { /* gone */ } } };
+  let kill = null;
+  const t = setTimeout(() => { over = true; stop('SIGTERM'); kill = setTimeout(() => stop('SIGKILL'), GRACE_MS()); }, timeout);
+  // (the group, not the child: a child that left on SIGTERM can leave its own children ignoring it)
+  c.on('close', (status) => { clearTimeout(t); if (over) { clearTimeout(kill); stop('SIGKILL'); } done({ status, over, stdout: out, stderr: err }); });
 });
-export async function readSide(tools, root, label, components, { work }) {
+export async function readSide(tools, root, label, components, { work, legs = LEGS }) {
   const evalFile = path.join(tools, 'component-contract', 'eval.mjs');
   const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_LOCK_DIR: lockDir() }; // not-shared: the same lock and read cache as the working tree's, named for a base taken out of git, never moved
   const t0 = Date.now(), left = () => Math.max(1, TIMEOUT() * 1000 - (Date.now() - t0));
-  for (const leg of LEGS) {
+  for (const leg of legs) {
     const r = await run([evalFile, '--project', label, `--${leg}`, '--jobs', String(JOBS()), ...components], { env, timeout: left() });
     if (r.over) return { error: `its ${leg} reading took over ${TIMEOUT()} s and was stopped`, slow: true };
     // (1: a component not read, a finding its count says; 2 or more: the run broke)
@@ -128,7 +139,7 @@ export async function readSide(tools, root, label, components, { work }) {
   }
   const runner = path.join(work, 'measure.mjs'), out = path.join(work, `counts-${process.hrtime.bigint()}.json`);
   if (!fs.existsSync(runner)) fs.writeFileSync(runner, RUNNER); // not-shared: the gate's own temp folder
-  const r = await run([runner, evalFile, label, components.join(','), out], { env, timeout: left() });
+  const r = await run([runner, evalFile, label, components.join(','), legs.join(','), out], { env, timeout: left() });
   try { return { counts: JSON.parse(fs.readFileSync(out, 'utf8')) }; } catch { return { error: `it could not be measured: ${sentence(r.stderr || r.stdout)}` }; }
 }
 
@@ -146,7 +157,8 @@ const underRoot = (root, f) => {
 };
 
 /* One project judged: copied twice into the run's temp folder (trial.cjs copy), the base's counts from the cache or its own read,
-   this change's read, and the falls. Its lines, kept to be said together: { lines, judged, failed }. */
+   this change's read, and the falls. Its lines, kept to be said together: { lines, judged, failed, skipped } (skipped:
+   it, or one of its components, could not be judged, so the gate is a skip at best). */
 async function judgeProject({ root, label, name, acc, excused }, { base, baseCode, baseTools, work, limit }) {
   const lines = [], t = Date.now(), dir = path.join(work, sha(`${root}\0${label}`).slice(0, 12)), headRoot = path.join(dir, 'head'), baseRoot = path.join(dir, 'base');
   const copyInto = (into) => { try { underRoot(root, () => req('../shared/trial.cjs').copy(label, { into })); return null; } catch (e) { return `skip: ${name}: it cannot be copied to read (${sentence(e.message)})`; } };
@@ -156,7 +168,8 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
     const no = copyInto(headRoot);
     if (no) return { lines: [no] };
     const inputs = inputsOf(headRoot, headRoot);
-    const key = path.join(cacheDir(), `${sha(JSON.stringify([Object.entries(baseCode).sort(), label, inputs, chromeMajor()]))}.json`);
+    // (and what it accepted: accepted.json lives in round-trip/, which inputsOf leaves out)
+    const key = path.join(cacheDir(), `${sha(JSON.stringify([Object.entries(baseCode).sort(), label, inputs, chromeMajor(), acc.legs, acc.components, acc.hash]))}.json`);
     let was = null; try { was = JSON.parse(fs.readFileSync(key, 'utf8')); } catch { /* read below */ }
     const cached = !!was;
     // (the base and this change read side by side: one slot each, the read cache shared)
@@ -166,23 +179,31 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
         const n = copyInto(baseRoot);
         if (n) return { error: n.replace(/^skip: [^:]+: /, '') };
         const tools = await baseTools();
-        return limit(() => readSide(tools, baseRoot, label, acc.components, { work }));
+        return limit(() => readSide(tools, baseRoot, label, acc.components, { work, legs: acc.legs }));
       })(),
-      limit(() => readSide(path.join(TOOLKIT, 'tools'), headRoot, label, acc.components, { work })),
+      limit(() => readSide(path.join(TOOLKIT, 'tools'), headRoot, label, acc.components, { work, legs: acc.legs })),
     ]);
-    if (b && b.error) return { lines: [`skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`] };
-    if (b) { was = b.counts; writeWhole(key, JSON.stringify(was)); }
+    if (b && b.error) return { lines: [`skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true };
+    // (whole counts only are kept: one missing an accepted component would pass its fall on every land after)
+    const baseGaps = b ? unmeasured(b.counts, acc.accepted) : [];
+    if (b) { was = b.counts; if (!baseGaps.length) writeWhole(key, JSON.stringify(was)); }
     // (one stopped for its time is not judged, said; one that broke is this change's to answer)
-  if (now.error && now.slow) return { lines: [`skip: ${name}: this change's reading: ${now.error}`] };
-  if (now.error) return { lines: [`${name}: this change's reading failed: ${now.error}`], failed: true };
-    const falls = fallsOf(was, now.counts, acc.accepted);
+    if (now.error && now.slow) return { lines: [`skip: ${name}: this change's reading: ${now.error}`], skipped: true };
+    if (now.error) return { lines: [`${name}: this change's reading failed: ${now.error}`], failed: true };
+    // (an accepted component the base gave no count is not judged, each named: a fall nothing can see)
+    const gaps = unmeasured(was, acc.accepted), skipped = gaps.length > 0;
+    if (skipped) lines.push(`skip: ${name}: not judged, the base (${base.slice(0, 9)}) gave no count: ${gaps.join(', ')}`);
+    const one = LEGS.filter((l) => !acc.legs.includes(l));
+    if (one.length) lines.push(`${name}: accepted its ${acc.legs.join(' and ')} leg only, its ${one.join(' and ')} not judged`);
+    const gone = new Set(gaps);
+    const falls = fallsOf(was, now.counts, acc.accepted).filter((f) => !gone.has(`${legOf(f.leg)} ${f.component}`));
     const took = `${((Date.now() - t) / 1000).toFixed(1)}s, the base's ${cached ? 'counts reused' : 'read'}`;
-    if (!falls.length) return { judged: true, lines: [`${name}: every accepted self and second reading as at the base (${acc.components.length}, ${took})`] };
+    if (!falls.length) return { judged: true, skipped, lines: [...lines, `${name}: every accepted ${acc.legs.join(' and ')} reading as at the base (${acc.components.length - new Set(gaps.map((g) => g.split(' ').pop())).size} of ${acc.components.length}, ${took})`] };
     const unsaid = falls.filter((f) => !excused.has(`${label}/${f.component}`));
     lines.push(`${name}: this change moves ${falls.length} accepted reading(s), ${unsaid.length} not named in a Reading trailer (${took}):`);
-    for (const f of falls) { const why = excused.get(`${label}/${f.component}`); lines.push(`  ${f.leg} ${f.component}: ${f.was} → ${f.now ?? 'not measured'}${why ? `, as the change says: ${why}` : ''}`); }
+    for (const f of falls) { const why = excused.get(`${label}/${f.component}`); lines.push(`  ${f.leg} ${f.component}: ${f.was ?? 'not counted'} → ${f.now ?? 'not measured'}${why ? `, as the change says: ${why}` : ''}`); }
     if (unsaid.length) lines.push(`  the trailer, where each is meant: Reading: ${[...new Set(unsaid.map((f) => `${name}/${f.component}`))].join(', ')}: <why>`);
-    return { judged: true, failed: unsaid.length > 0, lines };
+    return { judged: true, failed: unsaid.length > 0, skipped, lines };
   }
 }
 
@@ -193,7 +214,8 @@ export function limiter(n) {
   const next = () => { if (running >= n || !waiting.length) return; running++; const { f, ok, no } = waiting.shift(); f().then(ok, no).finally(() => { running--; next(); }); };
   return (f) => new Promise((ok, no) => { waiting.push({ f, ok, no }); next(); });
 }
-/* The whole gate: 0 nothing moved unsaid, 1 something did, 77 none judged. Every project of every root judged, its
+/* The whole gate: 0 every project and component judged and nothing moved unsaid, 1 something did, 77 anything not
+   judged (each skip said: a partial green is no green). Every project of every root judged, its
    two sides (the base's, this change's) each one reading, one reading at a time: a reading runs JOBS components at
    once, a lock slot's four cores, and two side by side were slower than one after the other (2026-12-03, base cached,
    read cache warm, load ~10: 200 s and 186 s against 161 s and 149 s). TOOLKIT_READING_GATE_PARALLEL sets it, at most
@@ -208,10 +230,11 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   const baseCode = closureAt(repo, base, READER);
   if (!baseCode) { say(`skip: the base (${base.slice(0, 9)}) has no self legs to read`); return 77; }
   const t0 = Date.now(), tasks = [];
+  let skippedAny = false;
   // (the private roots only: the projects people own. A public root's libraries are held by their panels and the
   // offline drawing, and a cold read of one ran past 900 s)
   for (const root of privateRoots()) {
-    if (!fs.existsSync(root)) { say(`skip: ${root} (registered in round-trip-roots) is not there`); continue; }
+    if (!fs.existsSync(root)) { say(`skip: ${root} (registered in round-trip-roots) is not there`); skippedAny = true; continue; }
     underRoot(root, () => {
       const labels = projects.homes().filter((h) => acceptedOf(h.home)).map((h) => h.name);
       if (!labels.length) return;
@@ -240,11 +263,13 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       for (const l of r.lines) say(l);
       if (r.judged) judged++;
       if (r.failed) failed = true;
+      if (r.skipped || !r.judged) skippedAny = true;
     }));
   } finally { fs.rmSync(work, { recursive: true, force: true }); }
   say(`self and second legs: ${((Date.now() - t0) / 1000).toFixed(1)}s for ${judged} of ${tasks.length} project(s), ${PARALLEL()} reading(s) at a time`);
   if (failed) { say('a reading moved: for each change above that is meant, the commit that makes it says so in a trailer line "Reading: <library>/<component>[, …]: <why>", a private library named by its alias (p-…)'); return 1; }
   if (!judged) { say('skip: no project with accepted self and second readings could be judged here'); return 77; }
+  if (skippedAny) { say(`skip: ${tasks.length - judged ? `${tasks.length - judged} project(s)` : 'some components'} not judged, each said above: the rest as at the base`); return 77; }
   return 0;
 }
 

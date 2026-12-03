@@ -216,16 +216,25 @@ test('the session start: a project hears, once, each accepted reading a land mov
   fresh();
   const { aliasOf } = await import('../component-contract/offline-figma.mjs');
   const tk = repo('kit'), p = repo('proj');
+  // (a project's label is projects.cjs's: its home in the repo, `proj`)
+  fs.mkdirSync(path.join(p, 'figma-design-system')); fs.writeFileSync(path.join(p, 'figma-design-system', 'design-system-context.md'), '# proj\n');
   commit(tk, 'tools/x.mjs', `reader\n\nReading: ${aliasOf('proj')}/box, p-00000000/rule: the reader now reads one more row`);
   const first = R.startLines(p, tk).join('\n');
-  assert.match(first, /moved this project's accepted self or second readings/);
+  assert.match(first, /moved the accepted self or second readings of proj/);
   assert.match(first, /[0-9a-f]{10} · box: the reader now reads one more row/);
   assert.doesNotMatch(first, /rule/, 'another project\'s component is not this one\'s');
   assert.doesNotMatch(R.startLines(p, tk).join('\n'), /box/, 'heard once, then not again');
   commit(tk, 'tools/y.mjs', `again\n\nReading: ${aliasOf('proj')}/chip: a second land`);
   const next = R.startLines(p, tk).join('\n');
   assert.match(next, /chip: a second land/); assert.doesNotMatch(next, /box/);
-  assert.doesNotMatch(R.startLines(repo('other'), tk).join('\n'), /Reading|moved this project/, 'a project no trailer names hears nothing');
+  assert.doesNotMatch(R.startLines(repo('other'), tk).join('\n'), /Reading|moved the accepted/, 'a project no trailer names hears nothing');
+  // (a repo of several systems: each heard by its own label, `<repo>-<system>`, never the repo's name)
+  const multi = repo('many');
+  fs.mkdirSync(path.join(multi, 'figma-design-system', 'web'), { recursive: true }); fs.writeFileSync(path.join(multi, 'figma-design-system', 'web', 'design-system-context.md'), '# web\n');
+  commit(tk, 'tools/z.mjs', `multi\n\nReading: ${aliasOf('many-web')}/tab, ${aliasOf('many')}/menu: a system's land`);
+  const sys = R.startLines(multi, tk).join('\n');
+  assert.match(sys, /readings of many-web .*\n.*tab: a system's land/); assert.doesNotMatch(sys, /menu/, 'the repo\'s own name is no project here');
+  assert.ok(!fs.readdirSync(path.dirname(R.heardFile())).some((f) => f.endsWith('.tmp')), 'the heard file written whole, no temp left');
 });
 
 test('each report is routed to the toolkit session that fixes it, and the start lists that session\'s first', () => {
