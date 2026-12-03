@@ -2081,8 +2081,9 @@ export function placedSpills(box, style, spilling = spillingParts, clips = clips
    combination, read by the number it leads with: 16px, a token written 16px (1rem); none placed absolutely): then the order they paint in shows nowhere and the code renders the same either way. Held per combination the design draws, on what each combination expands to,
    so a part a variant adds, a layout a variant sets whole and one the design stacks at some props only all take the
    design's there and no other: each layout the contract writes takes what its combinations want, and a combination
-   that wants otherwise than the rest of its layout's gets a layer of its own. `code` is changed in place. */
-export function stackLikeDesign(code, design, value, mains = null) {
+   that wants otherwise than the rest of its layout's gets a layer of its own. `code` is changed in place. `settings`:
+   the library's, which state is focus (the house's unless given). */
+export function stackLikeDesign(code, design, value, mains = null, settings = undefined) {
   const val = (t) => (isToken(t, value) ? value(t) : t);
   // (no more combinations than derive draws, 4096: past that the layouts are left as written, said by the rows)
   const axes = Object.entries(design.props || {}).filter(([, q]) => q.type === 'enum' || q.type === 'boolean').map(([k, q]) => [k, q.type === 'enum' ? q.values : [true, false]]);
@@ -2095,8 +2096,9 @@ export function stackLikeDesign(code, design, value, mains = null) {
   // is the code's as read (by its z-index, rules.mjs stackedFirst, or by paint), the design's place for it too, never
   // copied; a box with one child there has nothing to stack
   // (or whose children the page drew overlapping some other way, a grid cell or a margin: `overlap`, read off their boxes)
-  // (a focus ring the reading makes of an outline, to-code's ringOf, is absolute but no child: it stacks with nothing)
-  const loose = (x, id, i) => { const kids = Object.entries(x).filter(([k, c]) => c && c.parent === id && !ringOf(code, theirs[i], k, c, x)).map(([, c]) => c); return kids.length > 1 && (!!(x[id] || {}).overlap || kids.some((c) => c.position === 'absolute' || !!c.absolute)); };
+  // (a focus ring the reading makes of an outline, to-code's ringOf, is absolute but no child: it stacks with nothing;
+  // read under the library's settings, as the reading made it, at the combination as expanded, each unset prop its default)
+  const loose = (x, id, i) => { const kids = Object.entries(x).filter(([k, c]) => c && c.parent === id && !ringOf(code, { ...variantDefaults(code), ...theirs[i] }, k, c, x, settings)).map(([, c]) => c); return kids.length > 1 && (!!(x[id] || {}).overlap || kids.some((c) => c.position === 'absolute' || !!c.absolute)); };
   // every layout the contract writes, marked so each combination's expanded layout names the one it came from
   const sources = [];
   const mark = (l) => { if (!l || typeof l !== 'object') return; if (!sources.includes(l)) sources.push(l); Object.defineProperty(l, '__src', { value: sources.indexOf(l), enumerable: true, configurable: true }); };
@@ -5089,7 +5091,7 @@ async function main() {
       });
       // stacking first on top, as the design does, at each combination, where the children cannot overlap
       // (tagged by stackPaths: a layout the code draws but for its stacking, by that one field)
-      { const was = JSON.parse(JSON.stringify(fromCode)); stackLikeDesign(fromCode, figmaContract, L.value, mainOf); A.add('stack-like-design', ...stackPaths(was, JSON.parse(JSON.stringify(fromCode)))); }
+      { const was = JSON.parse(JSON.stringify(fromCode)); stackLikeDesign(fromCode, figmaContract, L.value, mainOf, settings); A.add('stack-like-design', ...stackPaths(was, JSON.parse(JSON.stringify(fromCode)))); }
       // an opacity the code writes raw (0.5 when disabled) takes the design's opacity token that holds it, where exactly
       // one the design uses does (its tokens hold percentages: 50 is 0.5, never 0.5%)
       const opacities = new Set();
