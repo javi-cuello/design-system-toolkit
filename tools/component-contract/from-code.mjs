@@ -65,6 +65,7 @@ import { slug } from '../shared/slug.mjs';
 import { compareNames, writeReport, byCodePoint } from '../shared/output.mjs';
 
 import { realpathSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const req = createRequire(import.meta.url);
 const { expand, variantDefaults, atProps, propsAt } = req('./derive.cjs');
@@ -620,6 +621,31 @@ export function readCleared(anatomy, mains, valueOf = () => undefined) {
     // (and an opacity the page draws at 1, `opaque`, where its root is below it: set back, said 1, as derive's cleared()
     // says it; the reading records every opacity below 1, so this is no opacity merely unread)
     if (opaque && R && dims(R.opacity) && e.opacity === undefined) e.opacity = 1;
+  }
+  return anatomy;
+}
+
+/* A control a disabled host places (a card's checkbox, a menu item's compact button) takes `disabled` from it in code, so
+   it cannot be clicked or focused, and draws no dim of its own: the host's one dim is the only one (code-standard rule
+   62). The design cannot draw that state without a second dim, so it places the control at its enabled state. Read so:
+   an instance drawn opaque (`opaque`, its computed opacity 1) under a layer that dims, whose axes its markup says
+   otherwise only for its disabled (`enabledAs`, from-code's mark), and whose component draws the two states alike but for
+   its root's dim, is at the enabled one. A control dimmed again, one whose disabled state draws more than the dim, or one
+   disabled under a host that is not, keeps what it was read as. The mark goes from every part. Changes `anatomy`. */
+export function inheritedDisabled(anatomy, mains) {
+  const { atProps, dims } = req('./derive.cjs');
+  const undimmed = (M) => Object.fromEntries(Object.entries(M).map(([k, x]) => { if (k !== 'root') return [k, x]; const { opacity: _, ...r } = x; return [k, r]; }));
+  for (const e of Object.values(anatomy)) {
+    if (!e || !e.enabledAs) continue;
+    const enabled = e.enabledAs;
+    delete e.enabledAs;
+    if (e.kind !== 'instance' || !e.opaque || !e.with) continue;
+    let under = false;
+    for (let up = e.parent; up && !under; up = (anatomy[up] || {}).parent) under = !!anatomy[up] && dims(anatomy[up].opacity);
+    const m = under && e.component && mains(e.component, e.key);
+    if (!m) continue;
+    const to = { ...e.with, ...enabled }, was = atProps(m, e.with), now = atProps(m, to);
+    if (was.root && now.root && dims(was.root.opacity) && !dims(now.root.opacity) && isDeepStrictEqual(undimmed(was), undimmed(now))) e.with = to;
   }
   return anatomy;
 }
@@ -4305,9 +4331,13 @@ async function main() {
           // the arg's own attribute (size, data-size) first; else a data attribute holding the value (data-hierarchy for
           // variant); a flag by its presence. Never class, style or the walk's own marks
           const has = (k, v) => carries(x.attrs, k, v);
+          // (and each axis's value were it not disabled, where that differs: inheritedDisabled's mark)
+          const plain = Object.fromEntries(Object.entries(x.attrs).filter(([k]) => !/^(data-|aria-)?disabled$/.test(k)));
           if (axes) for (const [ax, vals] of Object.entries(axes)) {
             const got = axisValueOf(vals, x.attrs, x.innerDisabled, forwarded.get(id));
             if (got != null) w[ax] = got;
+            const was = axisValueOf(vals, plain, false, forwarded.get(id));
+            if (got != null && was != null && was !== got) (x.enabledAs ||= {})[ax] = was;
           }
           // a mapping that names whole combinations: the one whose args the markup carries, the most of them, by its name
           const combos = !axes && L.combosOf ? L.combosOf(x.slug) : null;
@@ -4539,6 +4569,7 @@ async function main() {
         const t = shown && await tok('icon', shown, `${hid}.color`, ['color'], hid, false);
         if (typeof t === 'string' && !/^rgba?\(/.test(t)) { const { parent: _, ...g } = gs[0][1]; anatomy[`${hid}/${g.name ? camel(g.name) : gs[0][0]}`] = { ...g, parent: hid, background: t }; }
       }
+      inheritedDisabled(anatomy, mainOf);
       // each combination in the one spelling, and a placed instance's own styling left to its component, as derive does
       // each of its flats before folding them: so base and variants are cut alike
       // and a layer read inside it that equals its component's there (a contract keeps an override only where it differs)

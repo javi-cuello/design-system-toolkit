@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
 import assert from 'node:assert/strict';
-import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, metOf, unreadParts, unreadWhere, partsReader, sourceParts } from './from-code.mjs';
+import { heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, offerFor, governedReading, controlsApi, cornerOf, cornersOf, fullestOf, fullCorner, isSlot, slotMark, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, asShape, drawnShape, rootSaysWidth, varWidthOn, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, joinedNames, boundText, keepsName, dropOwnGlyph, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, modeKeysOf, shownRead, stackLikeDesign, textTypeOf, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, stateHidden, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, renamedJoins, foreignAsInstance, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, stackPaths, metOf, unreadParts, unreadWhere, partsReader, sourceParts } from './from-code.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
 import { writeDtcg } from '../tokens/from-snapshot.mjs';
@@ -1736,6 +1736,23 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const read = (dot) => { const A = { root: { kind: 'container' }, it: { kind: 'instance', parent: 'root', component: 'Item', opacity: 0.38 }, 'it/dot': { kind: 'graphic', parent: 'it', ...dot } }; ownInsides(A, mains, { partial: true, reading: true }); return A; };
   ok('…and a layer inside it read at 1 where its component\'s part is dimmed says 1; one read dimmed as its part is left to it',
     read({ background: 'Dot/off' })['it/dot'].opacity === 1 && !('it/dot' in read({ background: 'Dot/on', opacity: 0.38 })));
+}
+{
+  // a control a disabled host places, passed `disabled` in code and drawn with no dim of its own (the host's one dim,
+  // code-standard rule 62), is the enabled control the design places there: no Disabled state, no opacity set back to 1.
+  // One dimmed again, one whose disabled state draws more than the dim, one under a host that is not dimmed, keeps its
+  // disabled state (and its row)
+  const box = (bg) => ({ component: 'Box', props: { disabled: { type: 'boolean', default: false, axis: true, figma: 'Disabled' } }, anatomy: { root: { kind: 'container', background: 'Box/bg' } }, variants: [{ when: { disabled: true }, set: { 'root.opacity': 'State/Disabled/opacity', ...(bg && { 'root.background': bg }) } }] });
+  const mains = (n) => (n === 'Box' ? box() : n === 'Loud' ? { ...box('Box/bg-disabled'), component: 'Loud' } : null);
+  const host = (op, x, comp = 'Box') => ({ root: { kind: 'container', ...(op && { opacity: op }) }, row: { kind: 'container', parent: 'root' }, 'row/box': { kind: 'instance', parent: 'row', component: comp, with: { Disabled: 'True' }, enabledAs: { Disabled: 'False' }, ...x } });
+  const read = (A) => readCleared(inheritedDisabled(A, mains), mains)['row/box'];
+  const on = read(host(0.5, { opaque: true })), alone = read(host(null, { opaque: true })), twice = read(host(0.5, { opacity: 0.25 })), loud = read(host(0.5, { opaque: true }, 'Loud'));
+  const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
+  ok('a control a disabled host places, disabled in code with no dim of its own, reads at its enabled state; the mark is gone',
+    on.with.Disabled === 'False' && on.opacity === undefined && !('enabledAs' in on) && src.includes('inheritedDisabled(anatomy, mainOf);\n'));
+  ok('…one disabled under a host that does not dim, one dimmed again, one whose disabled state draws more than the dim, keep it',
+    alone.with.Disabled === 'True' && alone.opacity === 1 && twice.with.Disabled === 'True' && twice.opacity === 0.25 && loud.with.Disabled === 'True' && loud.opacity === 1
+    && [alone, twice, loud].every((x) => !('enabledAs' in x)));
 }
 {
   // a reading of a page whose Box, placed in a Holder that stops its clip, clips again: said hidden, as derive says it of a
