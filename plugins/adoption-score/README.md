@@ -10,7 +10,7 @@ This Figma widget scores how closely a product file's screens use its design sys
 4. For an exact list, use **Add libraries by link…** in the widget's menu. Paste a link to each library. Add a Figma personal access token with the `library_content:read` scope, made in Figma › Settings › Security.
 5. To narrow the scan, use the radio buttons above Run. **This page** leaves out an archive or sketches. **Selection** scans the frames, instances or sections you select before clicking Run.
 
-The card finds the libraries without a token. Figma's plugin API names each enabled library that publishes variables. A library's components bind its variables, so a component goes under the library whose variables it binds most. A component binding none of them is **Other libraries**; this file's own components are listed too. A library built on another's tokens shows under that one's name.
+The card finds the libraries without a token. Figma's plugin API names each enabled library that publishes variables. A library's components bind its variables, so a component goes under the library whose variables it binds most. A component binding none of them is **Other libraries**; this file's own components are listed too. A library built on another's tokens shows under that one's name, and two libraries with one name share a row.
 
 With libraries added by link, the system is exactly their components, and changing them clears the last result.
 
@@ -42,7 +42,7 @@ The bands are **Good** at 75 and up, **Fair** from 60 to 74, and **Poor** below 
 
 ## Files
 
-- `ui.html` is the System libraries window.
+- `ui.html` is the Add libraries by link window.
 - `code.js` is the widget. Its generated block is the components audit's `probes.js`. `sync.mjs` writes it, never a person. `bin/check` runs `sync.mjs --check` and fails when it differs.
 
 ## Data this plugin stores
@@ -50,7 +50,7 @@ The bands are **Good** at 75 and up, **Fair** from 60 to 74, and **Poor** below 
 | Where | What |
 |---|---|
 | Synced state | The last run's counts and time, the libraries it found, the ones unticked, the scope, and the links of libraries added by link. It sits on the widget node, in the file, so everyone who opens it sees it. |
-| clientStorage | The Figma token, on this computer only. **Forget** in the System libraries window deletes it. |
+| clientStorage | The Figma token, on this computer only. **Forget** in the Add libraries by link window deletes it. |
 | Network | `api.figma.com` only, with the token. One `GET /v1/files/:key/components` per system library per run. |
 
 It writes no pluginData.
@@ -59,7 +59,7 @@ It writes no pluginData.
 
 The card on the canvas takes FigUI3's light-theme values, which the plugin windows use. They come from `plugins/_shared/figui3/fig.css`. They are copied into the `UI` constant in `code.js`, because a widget cannot read CSS. So the card does not follow Figma's dark theme.
 
-The System libraries window is a plugin window like the others. It uses FigUI3 elements and the shared ui-base, inlined by `_shared/sync.mjs` ([plugins/_shared](../_shared/README.md)).
+The Add libraries by link window is a plugin window like the others. It uses FigUI3 elements and the shared ui-base, inlined by `_shared/sync.mjs` ([plugins/_shared](../_shared/README.md)).
 
 ## Test
 

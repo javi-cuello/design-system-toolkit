@@ -18,7 +18,7 @@ const figma = {
   },
   variables: { getVariableByIdAsync: async (id) => (vars[id] ? { key: vars[id] } : null) },
 };
-const comp = (remote, binds, kids = []) => ({ remote, boundVariables: binds ? { paddingLeft: { id: binds } } : {}, fills: [], findAll: () => kids });
+const comp = (remote, binds, kids = []) => ({ remote, boundVariables: binds ? { paddingLeft: { id: binds } } : {}, fills: [], children: kids });
 const child = (id) => ({ boundVariables: {}, fills: [{ boundVariables: { color: { id } } }] });
 const mod = { exports: {} };
 new Function('module', 'figma', '__html__', fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8'))(mod, figma, '');
@@ -34,12 +34,19 @@ const libs = await librariesOf(mains, { button: 10, hero: 2, bare: 3, mine: 1, g
 ok('each component goes under the library whose variables it binds most; named libraries first, most used first', JSON.stringify(libs) === JSON.stringify([
   { name: 'Core', instances: 10 }, { name: 'Brand', instances: 2 }, { name: OTHER, instances: 7 }, { name: LOCAL, instances: 1 }]), JSON.stringify(libs));
 
+// a colour bound once counts once (boundVariables.fills and the paint's own binding are one alias); a tie goes by name
+const painted = { boundVariables: { fills: [{ id: 'V:b' }] }, fills: [{ boundVariables: { color: { id: 'V:b' } } }] };
+const tie = await librariesOf(new Map([['x', comp(true, 'V:a', [painted])]]), { x: 1 });
+ok('a bound colour is one vote, so one padding and one colour tie, and a tie goes to the name first in order', tie[0].name === 'Brand', JSON.stringify(tie));
+const props = await librariesOf(new Map([['p', { remote: true, boundVariables: { componentProperties: { 'Label#1': { id: 'V:b' } } }, fills: [], children: [] }]]), { p: 1 });
+ok('a variable bound to a component property counts too', props[0].name === 'Brand', JSON.stringify(props));
 const t = { instances: 20, orphans: 0, raw: 5, detached: 0, paints: 0, unboundPaints: 0, values: 0, unboundValues: 0, texts: 0, styledTexts: 0, system: false, libs };
 const lib = (s) => s.rows.find((r) => r.key === 'library');
 ok('with every box ticked, every placed instance counts, as before', lib(score(t)).pass === 20 && lib(score(t)).total === 25);
 ok('unticking a library takes its instances out of the system at once, with no scan', lib(score(t, ['Core'])).pass === 10 && lib(score(t, ['Core'])).label === 'System components');
 ok('unticking this file\'s own components counts them outside the system', lib(score(t, [LOCAL])).pass === 19);
 ok('a run with libraries set by link keeps its own count', lib(score({ ...t, system: true, systemInstances: 7 }, ['Core'])).pass === 7);
+ok('a scan that found no library components counts none in the system', lib(score({ ...t, libs: [] })).pass === 0 && lib(score({ ...t, libs: [] })).label === 'System components');
 ok('a run kept from before this version, with no libraries listed, scores as before', lib(score({ ...t, libs: undefined })).pass === 20);
 
 const nolib = { ...figma, widget, teamLibrary: { getAvailableLibraryVariableCollectionsAsync: async () => { throw new Error('no access'); } } };
@@ -49,7 +56,7 @@ const l2 = await mod2.exports.librariesOf(mains, { button: 1, mine: 1 });
 ok('without library access, library components are Other libraries, never a guess', JSON.stringify(l2.map((l) => l.name)) === JSON.stringify([OTHER, LOCAL]));
 
 const ui = fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8');
-ok('the card no longer warns that any library counts, and asks for no token to name the system', !/Any library counts as the system/.test(ui) && /Counts as the system/.test(ui) && /Add libraries by link…/.test(ui));
+ok('the card no longer warns that any library counts, and asks for no token to name the system', !/Any library counts as the system/.test(ui) && /Counts as the system/.test(ui) && /Add libraries by link…/.test(ui) && /Run again to list the libraries/.test(ui) && /setNotSystem\(notSystem\.filter/.test(ui) && !/System libraries/.test(ui));
 
 console.log(failed ? `${failed} failed, ${passed} passed` : `${passed} passed`);
 process.exit(failed ? 1 : 0);

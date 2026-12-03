@@ -2,7 +2,8 @@
 // @ts-check
 // A widget that scores how closely a file's screens use its design system: system components, detaches, colour,
 // spacing and text styles. The scan is figma-components-audit's composed-frame check, copied in below by sync.mjs.
-// Data stored: the token in clientStorage (this machine); the system libraries and the last run in synced state.
+// Data stored: the token in clientStorage (this machine); in synced state the last run (with the libraries it found),
+// the libraries unticked on the card, and the libraries added by link.
 
 /* adoption-score generated start — written by plugins/adoption-score/sync.mjs from skills/figma-components-audit/scripts/probes.js; never edit by hand */
 const FCA_FACTORY = function () {
@@ -842,16 +843,22 @@ const LOCAL = "This file's components", OTHER = 'Other libraries';
 async function librariesOf(/** @type {Map<string, any>} */ mains, /** @type {Record<string, number>} */ counts) {
   /** @type {Map<string, string>} */ const varLib = new Map();
   try {
-    for (const c of await figma.teamLibrary.getAvailableLibraryVariableCollectionsAsync())
-      for (const v of await figma.teamLibrary.getVariablesInLibraryCollectionAsync(c.key)) varLib.set(v.key, c.libraryName);
+    const cols = await figma.teamLibrary.getAvailableLibraryVariableCollectionsAsync();
+    const lists = await Promise.all(cols.map((c) => figma.teamLibrary.getVariablesInLibraryCollectionAsync(c.key)));
+    cols.forEach((c, i) => { for (const v of lists[i]) varLib.set(v.key, c.libraryName); });
   } catch (e) { /* no library access: every library component is Other libraries */ }
   /** @type {Map<string, string | null>} */ const byVar = new Map();
+  // each variable a layer binds, once: boundVariables holds aliases, arrays of them (fills, strokes) or, for component
+  // properties, an object of them; a paint's own colour binding is the same alias again
   const ids = (/** @type {any} */ n) => {
-    const out = [];
-    for (const b of Object.values(n.boundVariables || {})) for (const a of [].concat(/** @type {any} */ (b))) if (a && a.id) out.push(a.id);
-    for (const k of ['fills', 'strokes']) if (Array.isArray(n[k])) for (const f of n[k]) if (f.boundVariables && f.boundVariables.color) out.push(f.boundVariables.color.id);
+    const out = new Set();
+    const add = (/** @type {any} */ a) => { if (!a) return; if (Array.isArray(a)) a.forEach(add); else if (a.id) out.add(a.id); else if (typeof a === 'object') Object.values(a).forEach(add); };
+    add(n.boundVariables || {});
+    for (const k of ['fills', 'strokes']) if (Array.isArray(n[k])) for (const f of n[k]) if (f.boundVariables && f.boundVariables.color) out.add(f.boundVariables.color.id);
     return out;
   };
+  // the component and its first 60 layers, breadth first: a library binds its tokens throughout, so that is enough
+  const sample = (/** @type {any} */ main) => { const out = [], queue = [main]; while (queue.length && out.length < 60) { const n = queue.shift(); out.push(n); for (const c of n.children || []) queue.push(c); } return out; };
   /** @type {Record<string, number>} */ const tally = {};
   for (const [key, n] of Object.entries(counts)) {
     const main = mains.get(key);
@@ -859,12 +866,12 @@ async function librariesOf(/** @type {Map<string, any>} */ mains, /** @type {Rec
     if (main && !main.remote) name = LOCAL;
     else if (main) {
       /** @type {Record<string, number>} */ const votes = {};
-      // the component and its first layers are enough to tell: a library binds its tokens throughout
-      for (const node of [main, ...main.findAll(() => true).slice(0, 60)]) for (const id of ids(node)) {
+      for (const node of sample(main)) for (const id of ids(node)) {
         if (!byVar.has(id)) { const v = await figma.variables.getVariableByIdAsync(id).catch(() => null); byVar.set(id, (v && varLib.get(v.key)) || null); }
         const lib = byVar.get(id); if (lib) votes[lib] = (votes[lib] || 0) + 1;
       }
-      const best = Object.entries(votes).sort((a, b) => b[1] - a[1])[0];
+      // a tie goes to the name first in order, so the same file always gives the same rows
+      const best = Object.entries(votes).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
       if (best) name = best[0];
     }
     tally[name] = (tally[name] || 0) + n;
@@ -880,7 +887,7 @@ async function scan(/** @type {string} */ scope, /** @type {{ fileKey: string, n
   let system = null;
   if (libraries.length) {
     const token = await figma.clientStorage.getAsync('token');
-    if (!token) throw new Error('System libraries are set, but this computer has no token: open System libraries… in the widget’s menu.');
+    if (!token) throw new Error('Libraries are added by link, but this computer has no token: open Add libraries by link… in the widget’s menu.');
     system = new Set();
     for (const lib of libraries) for (const k of await libraryKeys(lib, token)) system.add(k);
   }
@@ -895,7 +902,8 @@ async function scan(/** @type {string} */ scope, /** @type {{ fileKey: string, n
     const roots = FCA.screensIn(scope === 'selection' ? selected : page.children);
     if (roots.length) t.pages++;
     for (const root of roots) {
-      const r = await FCA.composedFrame(root);
+      // the composed-frame check, with each main component it reads kept for librariesOf: no second walk
+      const r = await FCA.composedFindings(root, async (/** @type {any} */ n) => { const m = await n.getMainComponentAsync(); if (m && m.key && !mains.has(m.key)) mains.set(m.key, m); return m; });
       t.screens++;
       t.instances += r.instances;
       t.paints += r.checked.paints;
@@ -903,15 +911,6 @@ async function scan(/** @type {string} */ scope, /** @type {{ fileKey: string, n
       t.texts += r.checked.texts;
       if (system) for (const [k, n] of Object.entries(r.keys)) if (system.has(k)) t.systemInstances += Number(n);
       for (const [k, n] of Object.entries(r.keys)) counts[k] = (counts[k] || 0) + Number(n);
-      // each key's main component, from the first instance of it in this screen: what librariesOf reads
-      if (Object.keys(r.keys).some((k) => !mains.has(k))) {
-        const insts = /** @type {any} */ (root).findAllWithCriteria ? /** @type {any} */ (root).findAllWithCriteria({ types: ['INSTANCE'] }) : [];
-        for (const i of root.type === 'INSTANCE' ? [root, ...insts] : insts) {
-          const m = await /** @type {InstanceNode} */ (i).getMainComponentAsync().catch(() => null);
-          if (m && m.key && !mains.has(m.key)) mains.set(m.key, m);
-          if (Object.keys(r.keys).every((k) => mains.has(k))) break;
-        }
-      }
       for (const f of r.findings) {
         if (f.kind === 'orphan') t.orphans++;
         // a detach is one Figma marks, inside a screen: a whole screen detached from a template was meant to be,
@@ -930,7 +929,7 @@ async function scan(/** @type {string} */ scope, /** @type {{ fileKey: string, n
 // With no libraries set by link, the system is the libraries the person leaves ticked on the card (all, at first):
 // the score follows the boxes without a scan, from the counts the last scan kept per library.
 function score(/** @type {any} */ t0, /** @type {string[]} */ notSystem = []) {
-  const t = !t0.system && (t0.libs || []).length
+  const t = !t0.system && Array.isArray(t0.libs)
     ? { ...t0, system: true, systemInstances: t0.libs.filter((/** @type {any} */ l) => !notSystem.includes(l.name)).reduce((n, /** @type {any} */ l) => n + l.instances, 0) }
     : t0;
   const rows = CHECKS.map((c) => {
@@ -946,7 +945,7 @@ function score(/** @type {any} */ t0, /** @type {string[]} */ notSystem = []) {
 // The returned promise keeps the widget's code alive until the window closes.
 function openLibraries(/** @type {any[]} */ libraries, /** @type {(libs: any[]) => void} */ setLibraries, /** @type {(librariesChanged: boolean) => void} */ afterSave) {
   return new Promise((resolve) => {
-    figma.showUI(__html__, { themeColors: true, width: 360, height: 320, title: 'System libraries' });
+    figma.showUI(__html__, { themeColors: true, width: 360, height: 320, title: 'Add libraries by link' });
     figma.on('close', () => resolve(null));
     figma.clientStorage.getAsync('token').then((token) => figma.ui.postMessage({ type: 'init', hasToken: !!token, links: libraries.map((l) => l.link).join('\n') }));
     figma.ui.onmessage = async (msg) => {
@@ -1049,6 +1048,8 @@ function AdoptionScore() {
       if (scope === 'selection' && !selected.length) throw new Error('Nothing selected: select frames, then run again.');
       const t = await scan(scope, libraries, selected);
       setResult({ ...t, scope, at: new Date().toISOString() });
+      // a box unticked for a library this scan no longer finds is dropped, so it cannot come back unasked
+      if (t.libs) setNotSystem(notSystem.filter((n) => t.libs.some((/** @type {any} */ l) => l.name === n)));
       setError('');
     } catch (e) {
       const msg = String((e && /** @type {any} */ (e).message) || e);
@@ -1063,13 +1064,14 @@ function AdoptionScore() {
   // libraries set by link name the system; otherwise the last scan's libraries are listed, each with a box for whether it counts
   const toggle = (/** @type {string} */ name) => setNotSystem(notSystem.includes(name) ? notSystem.filter((n) => n !== name) : notSystem.concat([name]));
   const found = result && !result.system && (result.libs || []).length ? result.libs : null;
+  // a result kept from before the card named libraries: a scan lists them
   const source = libraries.length
     ? txt('System: ' + libraries.map((/** @type {any} */ l) => l.name).join(', '), UI.body, { fill: UI.textSecondary, width: 'fill-parent' })
     : found
       ? h(AutoLayout, { direction: 'vertical', width: 'fill-parent', spacing: UI.s1 },
           txt('Counts as the system', UI.body, { fontWeight: 500 }),
           ...found.map((/** @type {any} */ l) => checkRow(l.name, l.instances, !notSystem.includes(l.name), () => toggle(l.name))))
-      : null;
+      : result && !result.system && !result.libs ? txt('Run again to list the libraries the screens use.', UI.body, { fill: UI.textSecondary, width: 'fill-parent' }) : null;
   const where = result ? `${result.screens} ${result.screens === 1 ? 'screen' : 'screens'} on ${result.scope === 'file' ? result.pages + ' pages' : result.scope === 'page' ? 'this page' : 'the selection'} · ${when}` : '';
 
   return h(AutoLayout, { direction: 'vertical', width: 360, fill: UI.bg, cornerRadius: UI.radiusWindow, stroke: UI.border, effect: { type: 'drop-shadow', color: { r: 0, g: 0, b: 0, a: 0.15 }, offset: { x: 0, y: 2 }, blur: 6 } },
