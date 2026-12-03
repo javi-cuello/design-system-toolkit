@@ -166,15 +166,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   git('commit', '-qam', 'derive writes one field more');
   const rederived = gate();
   ok('a branch whose derive rewrites a stored contract reads the project as the land leaves it (re-derived on its copy), never "broke"', rederived.status === 0 && !/broke|failed/.test(rederived.stdout) && /re-derived on its copy, as the land will: button/.test(rederived.stdout), said(rederived));
-  // (a re-derive past the side's one budget: its check stood in for by one that waits, in the working tree)
+  // (a re-derive past its own limit: its check stood in for by one that waits, in the working tree)
   const specsFile = path.join(repo, 'tools', 'snapshot', 'check-specs.cjs'), specsWas = fs.readFileSync(specsFile, 'utf8');
   fs.writeFileSync(specsFile, specsWas.replace(/^(#!.*\n)?/, (m) => `${m}if (process.argv.includes('--against') && process.env.SPECS_WAIT_MS) { const t = Date.now() + Number(process.env.SPECS_WAIT_MS); while (Date.now() < t); }\n`));
-  const hung = gate({ SPECS_WAIT_MS: '5000', TOOLKIT_READING_GATE_TIMEOUT_S: '1', TOOLKIT_READING_GATE_GRACE_MS: '300' });
-  ok('a re-derive past its time is a skip said as slow, never red', hung.status === 77 && /^skip: .*re-derived as the land will: its contracts' check against the base took over 1 s/m.test(hung.stdout), said(hung));
-  // (the re-derive and the reading share one budget: each alone fits it, the two together do not)
-  const both = gate({ SPECS_WAIT_MS: '2500', TOOLKIT_READING_GATE_TIMEOUT_S: '3', TOOLKIT_READING_GATE_GRACE_MS: '300' });
+  const hung = gate({ SPECS_WAIT_MS: '5000', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '1', TOOLKIT_READING_GATE_GRACE_MS: '300' });
+  ok('a re-derive past its own limit is a skip said as slow, never red', hung.status === 77 && /^skip: .*re-derived as the land will: its contracts' check against the base took over 1 s/m.test(hung.stdout), said(hung));
+  // (2026-12-03: the re-derive and the reading shared one budget, so which ran over was a matter of load; the re-derive
+  // now has a limit of its own and never spends the reading's: one that takes most of the reading's time leaves it whole)
+  const both = gate({ SPECS_WAIT_MS: '2500', TOOLKIT_READING_GATE_TIMEOUT_S: '3', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '10', TOOLKIT_READING_GATE_GRACE_MS: '300' });
   fs.writeFileSync(specsFile, specsWas);
-  ok('…and the re-derive counts within the reading\'s one budget, so the stated bound holds', both.status === 77 && /^skip: .*this change's reading: .*took over 3 s/m.test(both.stdout), said(both));
+  ok('…and a re-derive within its own limit spends none of the reading\'s, which is judged as usual', both.status === 0 && !/took over/.test(both.stdout) && /re-derived on its copy, as the land will: button/.test(both.stdout), said(both));
   ok('…the project\'s own store untouched: the re-derive wrote the copy', untouched() && !fs.readFileSync(path.join(comps, 'button', 'contract.json'), 'utf8').includes('movedByTheChange'));
 
   // (a third component, accepted on a predicted count too: the reader now reads one row fewer and predicts one more)

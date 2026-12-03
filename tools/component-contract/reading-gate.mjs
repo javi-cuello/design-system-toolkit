@@ -114,6 +114,9 @@ const c = E.counts(m.legs);
 fs.writeFileSync(out, JSON.stringify(Object.fromEntries(Object.entries(c).filter(([k]) => legs.split(',').some((l) => k === l || k.startsWith(l + ' '))))));
 `;
 export const TIMEOUT = () => Number(process.env.TOOLKIT_READING_GATE_TIMEOUT_S) || 900;
+/* The copy's re-derive (check-specs --against, then write.cjs) has a limit of its own, never the reading's: two steps
+   sharing one budget made which of them ran over a matter of load (2026-12-03). */
+export const REDERIVE_TIMEOUT = () => Number(process.env.TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S) || 900;
 export const JOBS = () => Number(process.env.TOOLKIT_READING_GATE_JOBS) || 4;
 
 /* One side's counts: its eval.mjs reads the components on each leg into the copy under `root`, then measures them.
@@ -136,7 +139,7 @@ const run = (args, { env, timeout }) => new Promise((done) => {
 export async function readSide(tools, root, label, components, { work, legs = LEGS, t0 = Date.now() }) {
   const evalFile = path.join(tools, 'component-contract', 'eval.mjs');
   const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_LOCK_DIR: lockDir() }; // not-shared: the same lock and read cache as the working tree's, named for a base taken out of git, never moved
-  // (t0: when the side's budget began, the head's re-derive counted in it)
+  // (t0: when the side's budget began; the head's re-derive before it has its own, REDERIVE_TIMEOUT)
   const left = () => Math.max(1, TIMEOUT() * 1000 - (Date.now() - t0));
   for (const leg of legs) {
     const r = await run([evalFile, '--project', label, `--${leg}`, '--jobs', String(JOBS()), ...components], { env, timeout: left() });
@@ -155,14 +158,14 @@ export async function readSide(tools, root, label, components, { work, legs = LE
    change's rewrites), so this change's reading is of those contracts rewritten by its own write.cjs, on the copy. The
    base side reads its copy as stored. { folders } | { error }; a store not there is none to re-derive. A contract
    neither derive made stays, and the reading refuses it, as bin/check's specs step does. */
-export async function rederiveCopy(root, label, base, { repo = TOOLKIT, timeout = () => TIMEOUT() * 1000 } = {}) {
+export async function rederiveCopy(root, label, base, { repo = TOOLKIT, timeout = (() => { const t0 = Date.now(); return () => REDERIVE_TIMEOUT() * 1000 - (Date.now() - t0); })() } = {}) {
   const where = underRoot(root, () => req('../snapshot/projects.cjs').layout(null, label));
   if (where.error) return { error: where.error };
   const comps = where.paths && where.paths.components;
   if (!comps || !fs.existsSync(comps)) return { folders: [] };
   const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root }, tool = (rel) => path.join(repo, 'tools', ...rel.split('/'));
-  // (within the side's one budget: one past it is a skip said as slow, as a reading is)
-  const slow = (what) => ({ error: `${what} took over ${TIMEOUT()} s and was stopped`, slow: true });
+  // (within its own limit, REDERIVE_TIMEOUT: one past it is a skip said as slow, as a reading is)
+  const slow = (what) => ({ error: `${what} took over ${REDERIVE_TIMEOUT()} s and was stopped`, slow: true });
   const c = await run([tool('snapshot/check-specs.cjs'), comps, '--against', base, '--contracts', '--json'], { env, timeout: Math.max(1, timeout()) });
   if (c.over) return slow('its contracts\' check against the base');
   let all; try { all = JSON.parse(c.stdout); } catch { return { error: `its contracts could not be checked against the base (${sentence(c.stderr || c.stdout)})` }; }
@@ -214,12 +217,12 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
         const tools = await baseTools();
         return limit(() => readSide(tools, baseRoot, label, acc.components, { work, legs: acc.legs }));
       })(),
-      // (the re-derive and the reading one task in one slot, under one TIMEOUT budget)
+      // (the re-derive and the reading one task in one slot, each under its own limit: REDERIVE_TIMEOUT, then TIMEOUT)
       limit(async () => {
-        const t0 = Date.now(), d = await rederiveCopy(headRoot, label, base, { timeout: () => TIMEOUT() * 1000 - (Date.now() - t0) });
+        const d = await rederiveCopy(headRoot, label, base);
         if (d.error) return { error: `its copy could not be re-derived as the land will: ${d.error}`, slow: d.slow };
         if (d.folders.length) lines.push(`${name}: re-derived on its copy, as the land will: ${d.folders.join(', ')}`);
-        return readSide(path.join(TOOLKIT, 'tools'), headRoot, label, acc.components, { work, legs: acc.legs, t0 });
+        return readSide(path.join(TOOLKIT, 'tools'), headRoot, label, acc.components, { work, legs: acc.legs });
       }),
     ]);
     if (b && b.error) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true };
