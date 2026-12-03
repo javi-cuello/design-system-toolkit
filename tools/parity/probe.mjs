@@ -259,14 +259,14 @@ export function probe(sections, opts) {
   // Tested in Chromium 2026-10-25: radius 12, a 2px outline at offset 2, draws
   // 16. Capped at half the ring's shorter side, as a pill's is.
   const ringRadius = (el, cs, pseudo = false) => {
-    const a = ownRing(cs).drawn === 'none' && !pseudo && after(el);
+    const at = pseudo ? null : el, a = ownRing(cs, at).drawn === 'none' && !pseudo && after(el);
     if (a) {
-      // (that box's corners grown by how far its outline reaches past it, capped as a pill's at its own half)
-      const reach = parseFloat(a.cs.outlineOffset) + parseFloat(a.cs.outlineWidth), box = el.getBoundingClientRect();
+      // (that box's corners grown by how far its outline reaches past it as drawn, capped as a pill's at its own half)
+      const o = outlineDrawn(a.cs), reach = o.offset + o.width, box = el.getBoundingClientRect();
       const r0 = parseFloat(a.cs.borderTopLeftRadius) || 0, cap = Math.min(box.width, box.height) / 2 - a.d + reach;
       return `${+Math.min(r0 > 0 ? r0 + reach : 0, cap).toFixed(2)}px`;
     }
-    const r = ring(cs);
+    const r = ring(cs, at);
     if (r.drawn === 'none') return '0px';
     const reach = r.drawn === 'an outline' ? parseFloat(r.offset) + parseFloat(r.width) : parseFloat(r.width);
     const box = el.getBoundingClientRect(), cap = Math.min(box.width, box.height) / 2 + reach;
@@ -284,8 +284,9 @@ export function probe(sections, opts) {
       const [x = '0px', y = '0px', blur = '0px', spread = '0px'] = layer.replace(colour, '').match(/-?[\d.]+px/g) || [];
       if ([x, y, blur].every((v) => parseFloat(v) === 0) && parseFloat(spread) > 0) return { width: spread, color: colour, drawn: 'a shadow' };
     }
+    // (the browser's own ring, style auto, is a focus ring wherever it sits, never a stroke inside: from-code's strokeless)
     const o = outlineDrawn(cs, el);
-    if (o && o.offset <= -o.width + 0.01) return { width: `${o.width}px`, color: cs.outlineColor, drawn: 'an outline' };
+    if (o && !o.auto && o.offset <= -o.width + 0.01) return { width: `${o.width}px`, color: cs.outlineColor, drawn: 'an outline' };
     return { width: '0px', color: 'none', drawn: 'none' };
   };
   /*
@@ -333,7 +334,8 @@ export function probe(sections, opts) {
       const seen = (c) => !/^(transparent|rgba\([^)]*,\s*0\)|rgb\([^)]*\/\s*0\))$/.test(String(c).trim());
       const border = ['Top', 'Right', 'Bottom', 'Left'].some((x) => parseFloat(cs[`border${x}Width`]) > 0 && cs[`border${x}Style`] !== 'none' && seen(cs[`border${x}Color`]));
       const inset = cs.boxShadow === 'none' ? [] : cs.boxShadow.split(/,(?![^(]*\))/).filter((l) => /inset/.test(l) && seen((l.match(/(rgba?|color)\([^)]*\)/) || ['transparent'])[0]));
-      const outline = !!outlineDrawn(cs, pseudo ? null : el) && seen(cs.outlineColor);
+      // (an outline the author draws; the browser's own ring, style auto, is a focus ring, never the box's edge: from-code's strokeless)
+      const o = outlineDrawn(cs, pseudo ? null : el), outline = !!o && !o.auto && seen(cs.outlineColor);
       return border ? 'a border' : inset.length ? 'an inset ring' : outline ? 'an outline' : 'none';
     }
     if (p === '-max-lines') return cs.webkitLineClamp && cs.webkitLineClamp !== 'none' ? String(parseInt(cs.webkitLineClamp, 10)) : cs.whiteSpace === 'nowrap' ? '1' : 'unlimited';

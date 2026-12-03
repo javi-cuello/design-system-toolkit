@@ -14,7 +14,7 @@ if (!existsSync(CHROME)) {
   process.exit(77); // a skip: bin/check says "skip", never "ok"
 }
 let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 
 const PAGE = `<!doctype html><html data-theme="dark"><head><style>
   body { margin: 0 }
@@ -56,7 +56,9 @@ const PAGE = `<!doctype html><html data-theme="dark"><head><style>
   <section id="two"><div id="box" style="width: 10px">y</div></section>
   <div class="slot"><div class="card"><p class="title">t</p></div></div><div class="slot"><div class="card"><p class="title">u</p></div></div>
   <div class="group"><label class="field"><input id="in"></label></div>
-  <input id="aw" style="outline-width: 0"><input id="ao" style="outline: 0"><div id="ad" style="width: 10px; height: 10px"></div>
+  <input id="aw" style="outline-width: 0"><input id="ao" style="outline: 0"><div id="ad" style="width: 10px; height: 10px; border-radius: 4px"></div>
+  <input id="ab" style="outline-width: 0; border: 0; border-radius: 6px"><div id="aa" style="position: relative; width: 20px; height: 20px"></div>
+  <style>#aa::after { content: ""; position: absolute; inset: 0; border-radius: 4px; outline-style: auto; outline-width: 5px; }</style>
   <div id="wobble"></div><script>let w = 1; setInterval(() => { document.getElementById('wobble').style.width = (w++) + 'px'; }, 30);</script>
 </body></html>`;
 const server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGE); });
@@ -166,13 +168,23 @@ try {
   // 2026-12-03: an input whose ring was turned off with `outline-width: 0` drew Chrome's own: style auto is painted at
   // any width (CSS UI 4 §3.3), read by the same rule as the reader's (shared/outline.mjs); style none is off, and a
   // forced :focus-visible on what takes no focus is none, as real focus never paints it
-  { await forceState(tab, [{ selector: '#aw', pseudo: 'focus-visible' }, { selector: '#ao', pseudo: 'focus-visible' }, { selector: '#ad', pseudo: 'focus-visible' }]);
+  { await forceState(tab, [{ selector: '#aw', pseudo: 'focus-visible' }, { selector: '#ao', pseudo: 'focus-visible' }, { selector: '#ad', pseudo: 'focus-visible' }, { selector: '#ab', pseudo: 'focus-visible' }]);
     const props = ['-ring-width', '-ring-offset', '-rings', '-stroke', '-rendered'];
     const r = (await read({ W: { selector: '#aw', props }, O: { selector: '#ao', props }, D: { selector: '#ad', props } }, { core: true }, null)).k;
     ok('a focused input with `outline-width: 0` draws the browser\'s ring (2px, inside its border); with `outline: 0`, none; a forced focus on a box that takes none, none',
       r.W['-ring-width'] === '2px' && r.W['-ring-offset'] === '-2px' && r.W['-rings'].length === 1 && r.W.outline === 2 && r.W.outlineOffset === -2
       && r.O['-ring-width'] === '0px' && r.O['-rings'].length === 0 && r.O.outline === 0
-      && r.D['-ring-width'] === '0px' && r.D['-rings'].length === 0 && r.D['-stroke'] === 'none' && r.D['-rendered'] === 'no'); }
+      && r.D['-ring-width'] === '0px' && r.D['-rings'].length === 0 && r.D['-stroke'] === 'none' && r.D['-rendered'] === 'no');
+    // (review of b4745e2bf: the browser's ring is a focus ring, never an inner ring or the box's stroke, as from-code reads
+    // it (strokeless); its corners by the same rule, on a box that takes no focus none; a ::after's auto ring by its drawn
+    // reach, never its computed width)
+    const q = ['-ring-width', '-ring-offset', '-ring-radius', '-inner-ring-width', '-stroke'];
+    const t = (await read({ W: { selector: '#aw', props: q }, B: { selector: '#ab', props: q }, D: { selector: '#ad', props: q }, A: { selector: '#aa', props: q } }, {}, null)).k;
+    ok('the browser\'s ring is no inner ring and no stroke: bordered and borderless alike; its corners the box\'s grown by its reach',
+      t.W['-inner-ring-width'] === '0px' && t.W['-stroke'] === 'a border' && t.W['-ring-radius'] === '0px'
+      && t.B['-ring-width'] === '2px' && t.B['-ring-offset'] === '-1px' && t.B['-inner-ring-width'] === '0px' && t.B['-stroke'] === 'none' && t.B['-ring-radius'] === '7px', JSON.stringify([t.W, t.B]));
+    ok('…on a box that takes no focus, no ring and no corners; a ::after\'s auto ring reaches as drawn (2px at -1px), not as its computed width',
+      t.D['-ring-radius'] === '0px' && t.D['-inner-ring-width'] === '0px' && t.A['-ring-width'] === '2px' && t.A['-ring-offset'] === '-1px' && t.A['-ring-radius'] === '5px', JSON.stringify([t.D, t.A])); }
   const still = await measure(tab, { k: { scope: '#one', layers: { L: { selector: '#box', props: ['width'] } } } });
   ok('two readings of a still page agree', still.moved.length === 0 && still.read.k.L.width === '124px');
   const moving = await measure(tab, { k: { scope: null, layers: { W: { selector: '#wobble', props: ['width'] } } } });
