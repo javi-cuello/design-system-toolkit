@@ -84,19 +84,23 @@ const notFound = (label) => `no project ${label}: no ${label}/${HOME}/ with a co
  * per system instead, `figma-design-system/<system>/`, labelled `<label>-<system>`;
  * `system` names it and `repo` is the folder they share.
  */
-/** Whether a folder is a linked git worktree: a `.git` file pointing into a repo's `.git/worktrees/`. */
-function linkedWorktree(dir) {
-  try { return /^gitdir: .*[\\/]\.git[\\/]worktrees[\\/]/m.test(fs.readFileSync(path.join(dir, '.git'), 'utf8')); } catch { return false; }
+/** The main checkout a linked git worktree belongs to (its `.git` a file pointing into `<main>/.git/worktrees/`), or null. */
+function worktreeMain(dir) {
+  let line;
+  try { line = fs.readFileSync(path.join(dir, '.git'), 'utf8').match(/^gitdir: (.+)$/m); } catch { return null; }
+  const m = line && path.resolve(dir, line[1].trim()).match(/^(.*)[\\/]\.git[\\/]worktrees[\\/][^\\/]+[\\/]?$/);
+  return m ? m[1] : null;
 }
 function homes(at = root()) {
   let entries = [];
   try { entries = fs.readdirSync(at, { withFileTypes: true }); } catch { return []; }
   const out = [];
   for (const e of entries.filter((x) => x.isDirectory())) {
-    // a linked git worktree (its .git a file naming another repo's worktrees/ folder) is a second checkout of a project
-    // listed under its main folder, never a project of its own: two labels claiming one Figma file refused every snapshot
+    // a linked git worktree whose main checkout is a project beside it is a second checkout of that project, never a
+    // project of its own (a worktree of a repo kept elsewhere is still listed): two labels claiming one Figma file refused every snapshot
     // of it (2026-12-03). It stands in for its project only through TOOLKIT_WORKTREE.
-    if (linkedWorktree(path.join(at, e.name))) continue;
+    const main = worktreeMain(path.join(at, e.name));
+    if (main && path.dirname(main) === at && fs.existsSync(path.join(main, HOME))) continue;
     const home = path.join(at, e.name, HOME);
     if (fs.existsSync(path.join(home, CONTEXT))) { out.push({ name: e.name, home }); continue; }
     let systems = [];
