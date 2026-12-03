@@ -223,13 +223,46 @@ try {
   got = filled(({ r }) => { r.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]; r.strokeAlign = 'INSIDE'; r.strokesIncludedInLayout = true; r.strokeWeight = 2; }); ok('fill (H2): a written stroke weight taking room is room (100 - 2 - 2 - 20 = 76)', same(got, [76, null]), JSON.stringify(got));
   got = filled(({ r }) => { r.primaryAxisAlignItems = 'SPACE_BETWEEN'; }); ok('fill (M1): SPACE_BETWEEN freezes it', same(got, [10, 'space-between']), JSON.stringify(got));
   got = filled(({ r }) => { r.layoutWrap = 'WRAP'; }); ok('fill (M2): a wrap freezes it, said', same(got, [10, 'wrap']), JSON.stringify(got));
-  got = filled(({ r }) => { r.layoutSizingHorizontal = 'HUG'; }); ok('fill (M2): a parent hugging along it freezes it, said', same(got, [got[0], 'hug-along']), JSON.stringify(got));
+  got = filled(({ r }) => { r.layoutSizingHorizontal = 'HUG'; }); ok('fill (M2): a parent hugging along it freezes it at its size, said', same(got, [10, 'hug-along']), JSON.stringify(got));
   got = filled(({ r }) => { r.setBoundVariable('width', { id: 'VariableID:1:4' }); }); ok('fill (M5): a parent whose width is bound is no known size', same(got, [10, 'parent-size']), JSON.stringify(got));
   got = filled(({ s }) => { s.setBoundVariable('width', { id: 'VariableID:1:5' }); }); ok('fill (M5): a sibling whose width is bound is no known size', same(got, [10, 'sibling-size']), JSON.stringify(got));
   got = filled(({ figma, r }) => { const t = figma.createText(); r.appendChild(t); t.resize(30, 10); t.textAutoResize = 'WIDTH_AND_HEIGHT'; }); ok('fill: a text that grows with its characters is no known size', same(got, [10, 'sibling-size']), JSON.stringify(got));
   got = filled(({ figma, r }) => { const e = figma.createFrame(); r.appendChild(e); e.layoutMode = 'HORIZONTAL'; e.layoutSizingHorizontal = 'HUG'; e.resize(e.width, 18); }); ok('fill (M4): an empty hug, its default handed back by a resize, is no known size', same(got, [10, 'sibling-size']), JSON.stringify(got));
   got = filled(({ figma, r }) => { const h = figma.createFrame(); r.appendChild(h); h.layoutMode = 'HORIZONTAL'; rect(figma, h, 30, 10); h.layoutSizingHorizontal = 'HUG'; }); ok('fill: a hug of known layers is known (100 - 20 - 30 = 50)', same(got, [50, null]), JSON.stringify(got));
   got = filled(({ figma, r }) => { const main = figma.createComponent(); main.resize(25, 10); r.appendChild(main.createInstance()); }); ok('fill: an instance takes its main\'s size (100 - 20 - 25 = 55)', same(got, [55, null]), JSON.stringify(got));
+  // a hug sibling measured from the final tree: 30 and 10 hugged is 40, so the filler takes 100 - 20 - 40 = 40
+  const hugged = (change = () => {}) => filled(({ figma, r }) => {
+    const h = figma.createFrame(); r.appendChild(h); h.layoutMode = 'HORIZONTAL'; const a = rect(figma, h, 30, 10), b = rect(figma, h, 10, 10); h.layoutSizingHorizontal = 'HUG';
+    change({ figma, h, a, b });
+  });
+  got = hugged(); ok('fill: a hug sibling is measured from its layers (100 - 20 - 40 = 40)', same(got, [40, null]), JSON.stringify(got));
+  got = hugged(({ b }) => { b.visible = false; }); ok('fill (H1): a layer of the hug sibling hidden after: measured again (100 - 20 - 30 = 50)', same(got, [50, null]), JSON.stringify(got));
+  got = hugged(({ b }) => { b.layoutPositioning = 'ABSOLUTE'; }); ok('fill (H1): a layer of the hug sibling placed absolutely after: measured again', same(got, [50, null]), JSON.stringify(got));
+  got = hugged(({ b }) => { b.remove(); }); ok('fill (H1): a layer of the hug sibling removed after: measured again', same(got, [50, null]), JSON.stringify(got));
+  got = hugged(({ h }) => { h.layoutMode = 'VERTICAL'; }); ok('fill (H1): the hug sibling turned to a column after: its width the largest layer (100 - 20 - 30 = 50)', same(got, [50, null]), JSON.stringify(got));
+  got = hugged(({ a }) => { a.minWidth = 30; }); ok('fill (M1): a minimum on a layer inside the hug sibling freezes it', same(got, [10, 'min-max']), JSON.stringify(got));
+  got = hugged(({ a }) => { a.rotation = 90; }); ok('fill: a turned layer inside the hug sibling freezes it', same(got, [10, 'turned']), JSON.stringify(got));
+  got = hugged(({ figma, h }) => { const h2 = figma.createFrame(); h.appendChild(h2); h2.layoutMode = 'HORIZONTAL'; rect(figma, h2, 15, 10); h2.layoutSizingHorizontal = 'HUG'; }); ok('fill: a hug of a hug is measured through both (100 - 20 - 55 = 25)', same(got, [25, null]), JSON.stringify(got));
+  got = hugged(({ figma, h }) => { const t = figma.createText(); h.appendChild(t); t.resize(5, 10); t.textAutoResize = 'WIDTH_AND_HEIGHT'; }); ok('fill: a hug holding a growing text is no known size', same(got, [10, 'sibling-size']), JSON.stringify(got));
+  got = filled(({ figma, r }) => { const main = figma.createComponent(); main.resize(25, 10); r.appendChild(main.createInstance()); main.resize(40, 10); }); ok('fill (M2): an instance never resized takes its main\'s size as it is now (100 - 20 - 40 = 40)', same(got, [40, null]), JSON.stringify(got));
+  got = filled(({ figma, r }) => { const main = figma.createComponent(); main.resize(25, 10); const i = main.createInstance(); r.appendChild(i); const other = figma.createComponent(); other.resize(30, 10); i.swapComponent(other); }); ok('fill (M2): an instance swapped takes its new main\'s size (100 - 20 - 30 = 50)', same(got, [50, null]), JSON.stringify(got));
+  {
+    const figma = fresh(), r = figma.createFrame(); r.layoutMode = 'HORIZONTAL'; const f = rect(figma, r, 10, 10); f.layoutSizingHorizontal = 'FILL'; actFills(r);
+    ok('fill: a parent whose size was never written is no known room', same([f.width, f.__frozen.width], [10, 'parent-size']), JSON.stringify([f.width, f.__frozen]));
+  }
+  for (const [what, k, why] of [['paddingTop', 'height', 'bound-padding'], ['strokeTopWeight', 'height', 'bound-stroke']]) {
+    const figma = fresh(), r = rowOf(figma, 100, 30), f = rect(figma, r, 10, 10); f.layoutSizingVertical = 'FILL';
+    if (why === 'bound-stroke') { r.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]; r.strokeAlign = 'INSIDE'; r.strokesIncludedInLayout = true; }
+    r.setBoundVariable(what, { id: `VariableID:2:${what}` }); actFills(r);
+    ok(`fill: across a row, a bound ${what} freezes it`, same([f[k], (f.__frozen || {})[k]], [10, why]), JSON.stringify([f[k], f.__frozen]));
+  }
+  {
+    const figma = fresh(), r = rowOf(figma, 100, 20); rect(figma, r, 20, 10); const f = rect(figma, r, 10, 10); f.layoutSizingHorizontal = 'FILL';
+    let at = figma.createFrame(); r.appendChild(at);
+    for (let i = 0; i < 70; i++) { at.layoutMode = 'HORIZONTAL'; at.layoutSizingHorizontal = 'HUG'; const next = figma.createFrame(); at.appendChild(next); at = next; }
+    at.resize(5, 5); actFills(r);
+    ok('fill: a measure nested past 64 levels stops, frozen by depth', same([f.width, f.__frozen.width], [10, 'depth']), JSON.stringify([f.width, f.__frozen]));
+  }
   {
     const figma = fresh(), r = rowOf(figma, 100, 20), s = rect(figma, r, 20, 10);
     const m = figma.createFrame(); r.appendChild(m); m.layoutMode = 'HORIZONTAL'; const inner = rect(figma, m, 10, 10); rect(figma, m, 10, 10);
@@ -359,7 +392,7 @@ try {
 
   fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'README.md'), '\nA line.\n'); git('commit', '-qam', 'docs');
   const unrelated = gate();
-  ok('an unrelated land: the drawing code is its base\'s, so nothing is drawn and it passes', unrelated.status === 0 && /the drawing code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache), said(unrelated));
+  ok('an unrelated land: the drawing code is its base\'s, so nothing is drawn and it passes, its frozen fills said as not counted with no base drawing cached', unrelated.status === 0 && /the drawing code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache) && /^p: its frozen fills not counted \(no drawing of this base cached\)$/m.test(unrelated.stdout), said(unrelated));
 
   fs.appendFileSync(draw, '\n// a note the drawing never reads\n'); git('commit', '-qam', 'a note');
   const same = gate();
@@ -368,6 +401,14 @@ try {
   const twice = gate();
   ok('…and the next land over that base and those inputs reuses the base\'s drawing, drawing nothing of it', twice.status === 0 && /p: .*drawing reused/.test(twice.stdout) && !/drawn once for/.test(twice.stdout), said(twice));
 
+  { // a drawing that leaves a fill frozen: the gate says it, per library and by why
+    const before = fs.readFileSync(draw, 'utf8');
+    fs.writeFileSync(draw, before.replace(/return __res;/, "{ const __s = await figma.getNodeByIdAsync(__res.set); for (const x of __s.findAll((n) => n.name === 'Box')) { x.layoutSizingHorizontal = 'FILL'; x.minWidth = 5; } }\\nreturn __res;"));
+    git('commit', '-qam', 'a box that fills, with a minimum');
+    const frozen = gate();
+    ok('the gate prints each library\'s frozen fills by why', /^p: \d+ fill\(s\) frozen, their size the drawing's, not measured: \d+ min-max$/m.test(frozen.stdout), said(frozen));
+    git('reset', '-q', '--hard', 'HEAD~1');
+  }
   const src = fs.readFileSync(draw, 'utf8');
   ok('(the drawing\'s code ends its run where a change can be put)', /return __res;/.test(src));
   fs.writeFileSync(draw, src.replace(/return __res;/, "{ const __s = await figma.getNodeByIdAsync(__res.set); for (const x of __s.findAll(() => true)) if (x.type === 'LINE') x.strokes = []; }\\nreturn __res;"));

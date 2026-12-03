@@ -150,6 +150,15 @@ const flowsIn = (p) => !!p && /^(HORIZONTAL|VERTICAL)$/.test(p.layoutMode || '')
 const flowKids = (p) => (p.children || []).filter((c) => c.layoutPositioning !== 'ABSOLUTE' && c.visible !== false);
 // (a layer turned or flipped: its width and height are its own axes, not its parent's)
 const turned = (c) => (c.rotation || 0) % 360 !== 0 || (Array.isArray(c.relativeTransform) && (Math.abs(c.relativeTransform[0][0] - 1) > 1e-6 || Math.abs(c.relativeTransform[0][1]) > 1e-6 || Math.abs(c.relativeTransform[1][0]) > 1e-6 || Math.abs(c.relativeTransform[1][1] - 1) > 1e-6));
+/* The size a frame that hugs takes on an axis from its in-flow layers, each sized by `sizeOf(layer, axis)`: along its
+   direction their sizes and its gaps, across the largest, its padding and its stroke's room round both. The one owner of
+   a hug's size: rehug draws it from the layers as they stand, actFills measures it from the final tree. */
+function hugSize(p, k, sizeOf) {
+  const kids = flowKids(p), along = (p.layoutMode === 'HORIZONTAL') === (k === 'width');
+  const [st, sr, sb, sl] = roomOf(p), room = k === 'width' ? p.paddingLeft + p.paddingRight + sl + sr : p.paddingTop + p.paddingBottom + st + sb;
+  const sizes = kids.map((c) => sizeOf(c, k));
+  return room + (along ? sizes.reduce((x, v) => x + v, 0) + (p.itemSpacing || 0) * (kids.length - 1) : Math.max(...sizes));
+}
 /* Its flow's layers placed in the room its size leaves, along by its main alignment and across by its cross one, as read
    back (x, y), never as the drawing's writes. */
 function place(p) {
@@ -187,7 +196,7 @@ export const FROZEN = {
   wrap: 'its parent wraps', 'hug-along': 'its parent hugs along it', 'space-between': 'its parent spaces its layers between',
   'min-max': 'a minimum or maximum is in play', turned: 'it or a sibling is turned or flipped', 'bound-padding': 'a bound padding',
   'bound-gap': 'a bound gap', 'bound-stroke': 'a bound stroke weight takes room', 'parent-size': "its parent's size is not known",
-  'parent-frozen': 'its parent fills and is frozen', 'sibling-size': "a sibling's size is not known", stretch: 'across a hug: stretch not yet observed',
+  'parent-frozen': 'its parent fills and is frozen', depth: 'nested past 64 levels', 'sibling-size': "a sibling's size is not known", stretch: 'across a hug: stretch not yet observed',
 };
 const MINMAX = ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
 const bound = (n, k) => !!(n.boundVariables || {})[k];
@@ -202,49 +211,55 @@ export function actFills(top) {
   const roomWhy = (p, k, along) => (padsOn(k).some((x) => bound(p, x)) ? 'bound-padding'
     : along && bound(p, 'itemSpacing') ? 'bound-gap'
     : strokesInLayout(p) && [...strokesOn(k), 'strokeWeight'].some((x) => bound(p, x)) ? 'bound-stroke' : null);
-  // why a layer's size on an axis is not known, or null
-  const sizeWhy = (n, k, depth = 0) => {
-    if (depth > 64) return 'sibling-size';
-    if (bound(n, k)) return 'sibling-size';
-    if (n.type === 'TEXT' && (n.textAutoResize === 'WIDTH_AND_HEIGHT' || (k === 'height' && n.textAutoResize === 'HEIGHT'))) return 'sibling-size';
+  // a layer's size on an axis, measured from the final tree, never from a size rehug left: { value, why } (why null
+  // where it is known). A hug from its in-flow layers (hugSize), checked at every level; an instance never resized from
+  // its main as it is now; a fixed size from what the drawing wrote; a layer this pass sized from that
+  const measure = (n, k, depth = 0) => {
+    const no = (why) => ({ value: n[k], why });
+    if (depth > 64) return no('depth');
+    if (bound(n, k)) return no('sibling-size');
+    if (turned(n)) return no('turned');
+    if (MINMAX.some((m) => n[m] != null)) return no('min-max');
+    if (n.type === 'TEXT' && (n.textAutoResize === 'WIDTH_AND_HEIGHT' || (k === 'height' && n.textAutoResize === 'HEIGHT'))) return no('sibling-size');
     const sizing = n[sideOf(k)], inFlow = flowsIn(n.parent) && n.layoutPositioning !== 'ABSOLUTE';
-    if (sizing === 'FILL' && inFlow) { const r = result(n, k); return r === true ? null : 'parent-frozen'; }
+    if (sizing === 'FILL' && inFlow) return result(n, k) === true ? { value: n[k], why: null } : no('parent-frozen');
     if (sizing === 'HUG' && flowsIn(n)) {
       const kids = flowKids(n), along = (n.layoutMode === 'HORIZONTAL') === (k === 'width');
-      if (!kids.length) return 'sibling-size';
-      if (n.layoutWrap === 'WRAP') return 'wrap';
+      if (!kids.length) return no('sibling-size');
+      if (n.layoutWrap === 'WRAP') return no('wrap');
       const why = roomWhy(n, k, along);
-      if (why) return why;
-      if (kids.some(turned)) return 'turned';
-      if (kids.some((c) => c[sideOf(k)] === 'FILL')) return along ? 'hug-along' : 'stretch';
-      for (const c of kids) { const w = sizeWhy(c, k, depth + 1); if (w) return w; }
-      return null;
+      if (why) return no(why);
+      if (kids.some((c) => c[sideOf(k)] === 'FILL')) return no(along ? 'hug-along' : 'stretch');
+      const got = new Map(kids.map((c) => [c, measure(c, k, depth + 1)]));
+      const bad = [...got.values()].find((m) => m.why);
+      return bad ? no(bad.why) : { value: hugSize(n, k, (c) => got.get(c).value), why: null };
     }
-    if (n.__written && n.__written.has(k)) return null;
-    if (n.type === 'INSTANCE' && n.mainComponent && n.mainComponent.__node) return sizeWhy(n.mainComponent, k, depth + 1);
-    return 'sibling-size';
+    if (n.__written && n.__written.has(k)) return { value: n[k], why: null };
+    if (n.type === 'INSTANCE' && n.mainComponent && n.mainComponent.__node) return measure(n.mainComponent, k, depth + 1);
+    return no('sibling-size');
   };
   const visit = (p) => {
     if (flowsIn(p)) {
       const kids = flowKids(p), row = p.layoutMode === 'HORIZONTAL', [L, X] = row ? ['width', 'height'] : ['height', 'width'];
       const [st, sr, sb, sl] = roomOf(p), [pt, pr, pb, pl] = [p.paddingTop + st, p.paddingRight + sr, p.paddingBottom + sb, p.paddingLeft + sl];
-      const inner = { width: p.width - pl - pr, height: p.height - pt - pb };
       const minmax = [p, ...kids].some((n) => MINMAX.some((m) => n[m] != null));
       let moved = false;
       for (const [k, along] of [[L, true], [X, false]]) {
         const fills = kids.filter((c) => c[sideOf(k)] === 'FILL');
         if (!fills.length) continue;
         const others = kids.filter((c) => !fills.includes(c));
-        const parentWhy = () => { const w = sizeWhy(p, k); return w === 'parent-frozen' ? 'parent-frozen' : w ? 'parent-size' : null; };
+        const own = measure(p, k), parentWhy = () => (own.why === 'parent-frozen' ? 'parent-frozen' : own.why ? 'parent-size' : null);
+        const sized = new Map(others.map((c) => [c, measure(c, k)]));
         const why = p.layoutWrap === 'WRAP' ? 'wrap'
           : p[sideOf(k)] === 'HUG' ? (along ? 'hug-along' : 'stretch')
           : minmax ? 'min-max'
           : along && p.primaryAxisAlignItems === 'SPACE_BETWEEN' ? 'space-between'
           : (along ? kids : fills).some(turned) ? 'turned'
           : roomWhy(p, k, along) || parentWhy()
-          || (along ? (others.some((c) => sizeWhy(c, k)) ? 'sibling-size' : null) : null);
+          || (along ? ([...sized.values()].find((m) => m.why) || {}).why || null : null);
         if (why) { for (const c of fills) mark(c, k, why); continue; }
-        const size = Math.max(0, along ? (inner[k] - others.reduce((x, c) => x + c[k], 0) - (p.itemSpacing || 0) * (kids.length - 1)) / fills.length : inner[k]);
+        const inner = own.value - (k === 'width' ? pl + pr : pt + pb);
+        const size = Math.max(0, along ? (inner - others.reduce((x, c) => x + sized.get(c).value, 0) - (p.itemSpacing || 0) * (kids.length - 1)) / fills.length : inner);
         for (const c of fills) { mark(c, k, true); if (Math.abs(c[k] - size) > 0.001) { c.__set(k, size); moved = true; } }
       }
       if (moved) place(p);
@@ -283,18 +298,12 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
   // placed in what is left, along by its main alignment and across by its cross one, as read back (x, y), never as the
   // drawing's writes)
   const rehug = (p) => {
-    if (!p || !/^(HORIZONTAL|VERTICAL)$/.test(p.layoutMode || '') || p.layoutWrap === 'WRAP') return;
-    const kids = (p.children || []).filter((c) => c.layoutPositioning !== 'ABSOLUTE' && c.visible !== false);
-    if (!kids.length) return;
-    const row = p.layoutMode === 'HORIZONTAL', along = (c) => (row ? c.width : c.height), across = (c) => (row ? c.height : c.width);
-    const [st, sr, sb, sl] = roomOf(p), [pt, pr, pb, pl] = [p.paddingTop + st, p.paddingRight + sr, p.paddingBottom + sb, p.paddingLeft + sl];
+    if (!flowsIn(p) || p.layoutWrap === 'WRAP' || !flowKids(p).length) return;
     // (a layer that fills is not sized here: actFills sizes it once the drawing is done, from the final tree)
-    const content = kids.reduce((x, c) => x + along(c), 0) + (p.itemSpacing || 0) * (kids.length - 1);
-    const main = content + (row ? pl + pr : pt + pb);
-    const cross = Math.max(...kids.map(across)) + (row ? pt + pb : pl + pr);
     let moved = false;
-    for (const [side, k, v] of [['layoutSizingHorizontal', 'width', row ? main : cross], ['layoutSizingVertical', 'height', row ? cross : main]]) {
-      if (p[side] !== 'HUG') continue;
+    for (const k of ['width', 'height']) {
+      if (p[sideOf(k)] !== 'HUG') continue;
+      const v = hugSize(p, k, (c, x) => c[x]);
       if (Math.abs(p[k] - v) > 0.001) { p.__set(k, v); moved = true; }
     }
     place(p);
@@ -392,7 +401,6 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       // (set to hug, it takes what its flow holds; a layer back in its parent's flow, its parent does)
       if (flows() && (v === 'HUG' || v === 'AUTO') && /^(layoutSizing(Horizontal|Vertical)|(primary|counter)AxisSizingMode)$/.test(k)) rehug(proxy);
       if (k === 'layoutPositioning' && v === 'AUTO') rehug(vals.parent);
-      // (set to fill, it takes its parent's room there)
       // (its stroke, padding, spacing or alignment changed: its size where it hugs, and its flow's places)
       if (flows() && RELAYS.has(k)) rehug(proxy);
     };
@@ -809,12 +817,21 @@ const sentence = (text) => { const ls = String(text || '').split('\n').map((l) =
    the projects root HEAD's projects.cjs resolves (the base's own would resolve another, its temp folder's), within
    TIMEOUT. */
 export const TIMEOUT = () => Number(process.env.TOOLKIT_OFFLINE_FIGMA_TIMEOUT_S) || 120;
+/* Where a base's drawing of a library is cached: keyed by its code's closure and every input the drawing reads. */
+const baseFile = (code, label, input) => path.join(baseCache(), `${sha(JSON.stringify([Object.entries(code).sort(), label, input]))}.json`);
+/* A base's drawing of a library from the cache alone, or null: never drawn here. */
+export function cachedBase(base, label, inputs) {
+  try {
+    const code = JSON.parse(fs.readFileSync(path.join(baseCache(), 'bases', `${base}.json`), 'utf8'));
+    return JSON.parse(fs.readFileSync(baseFile(code, label, inputs), 'utf8'));
+  } catch { return null; }
+}
 export function baseDrawings(repo, base, inputs) {
   const out = {}, drawn = [];
   const memo = path.join(baseCache(), 'bases', `${base}.json`);
   let code = null; try { code = JSON.parse(fs.readFileSync(memo, 'utf8')); } catch { code = closureAt(repo, base); if (code) { writeWhole(memo, JSON.stringify(code)); prune(path.dirname(memo)); } }
   if (!code) { for (const l of Object.keys(inputs)) out[l] = { skip: `the base (${base.slice(0, 9)}) has no offline drawing` }; return { out, drawn }; }
-  const keyOf = (l) => path.join(baseCache(), `${sha(JSON.stringify([Object.entries(code).sort(), l, inputs[l]]))}.json`);
+  const keyOf = (l) => baseFile(code, l, inputs[l]);
   const want = [];
   for (const l of Object.keys(inputs)) { try { out[l] = { shapes: JSON.parse(fs.readFileSync(keyOf(l), 'utf8')), cached: true }; } catch { want.push(l); } }
   if (!want.length) return { out, drawn };
@@ -909,7 +926,16 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
   const base = baseOf(repo, mains);
   if (!base) { say(`skip: no base to measure this change from (no origin/main or main): ${labels.join(', ')} not judged`); return 77; }
   const head = codeKey(repo);
-  if (sameKey(head, keyAt(repo, base, Object.keys(head)))) { say(`the drawing code is its base's (${base.slice(0, 9)}): no shape can move (${labels.join(', ')})`); return 0; }
+  if (sameKey(head, keyAt(repo, base, Object.keys(head)))) {
+    say(`the drawing code is its base's (${base.slice(0, 9)}): no shape can move (${labels.join(', ')})`);
+    // (the frozen fills still said, from the base's drawing where it is cached; nothing is drawn for them)
+    for (const label of labels) {
+      const where = projects.layout(null, label);
+      const cached = where.error ? null : cachedBase(base, label, await drawInputs(label, readDrawSet(where.projectDir) || []));
+      say(cached ? sayFrozen(label, frozenCounts(cached)) || `${label}: no fill frozen` : `${label}: its frozen fills not counted (no drawing of this base cached)`);
+    }
+    return 0;
+  }
   // (a library under the default projects root is a private project's: its trailer names it by its alias alone)
   // (a library is named by its alias, never its label, unless its root is a public one: publicRoot)
   // (aliases only for a private root's libraries: a public root's run needs no key)
@@ -978,7 +1004,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (process.argv[2] === '--draw' && process.argv[4] && process.argv.length === 5) {
     // (each library's drawing, or what stopped it: one run for every library the gate asks of a base)
     const out = {};
-    for (const label of process.argv[4].split(',').filter(Boolean)) { try { out[label] = await drawLibrary(label); } catch (e) { out[label] = { __error: String((e && e.message) || e) }; } }
+    for (const label of process.argv[4].split(',').filter(Boolean)) { try { out[label] = await drawLibrary(label); const f = sayFrozen(label, frozenCounts(out[label])); if (f) console.log(f); } catch (e) { out[label] = { __error: String((e && e.message) || e) }; } }
     fs.writeFileSync(process.argv[3], JSON.stringify(out)); // not-shared: the file the gate names, in its own temp folder
     process.exit(0);
   }
