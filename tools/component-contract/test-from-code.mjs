@@ -125,6 +125,14 @@ ok('a value takes the token its field offers that holds it: a background among t
     && designedToken('stroke', 'rgb(34, 34, 34)', t, designedAt(D, 'root.border')) === 'Color/Stroke/Neutral/selected'
     && designedToken('icon', 'rgb(184, 135, 213)', t, designedAt(D, 'icon.icon')) === 'Color/Icon/Supportive/Purple/medium'
     && designedToken('stroke', 'rgb(200, 0, 0)', t, designedAt(D, 'root.border')) === null && designedAt(D, 'root.background') === null); }
+// 2026-12-03: a stroke drawn as an inset shadow takes its token from the shadow alone, never from a border that draws
+// nothing (a disabled row's native <button>, its reset's border colour a text token of the stroke's value in another mode)
+{ const { strokeProps } = await import('./from-code.mjs');
+  ok('a stroke\'s token is asked of the properties that draw it: a CSS border\'s own, else the inset shadow\'s alone',
+    JSON.stringify(strokeProps({ color: 'x', width: [0, 0, 0, 3], sides: {} }, 'colour')) === '["box-shadow:colour"]'
+    && JSON.stringify(strokeProps({ color: 'x', width: 3, align: 'outside' }, 'width')) === '["box-shadow:width-out"]'
+    && strokeProps({ color: 'x', width: 1, inLayout: true }, 'colour')[0] === 'border-top-color' && strokeProps({ color: 'x', width: 1, inLayout: true }, 'colour').at(-1) === 'box-shadow:colour'
+    && JSON.stringify(strokeProps({ color: 'x', width: [0, 1, 0, 0], inLayout: true }, 'width', 'right')) === '["border-right-width","box-shadow:width"]'); }
 { const gap = [['Link/gap', 4.800000190734863, null, 'Link', [4.199999809265137, 4.800000190734863]], ['Link/gapWide', 4.809999942779541, null, 'Link']];
   const both = [cssName('Link', 'Link/gapWide'), cssName('Link', 'Link/gap')];
   ok('the token the code wrote holds the value read to two decimals: Figma\'s 4.800000190734863 is the 4.8 read back, 4.9 is not; of two the code wrote, 4.8 is the one that holds it, never the 4.81 beside it',

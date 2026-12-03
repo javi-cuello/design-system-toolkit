@@ -1074,6 +1074,19 @@ export function heldOn(id, x, heldAt) {
   return x;
 }
 
+/* The CSS properties a stroke the reading holds (`border`, as the page read it) is written in, for the token the code
+   names there (`field`, 'colour' or 'width'; a width's `side` where the sides differ): a CSS border's own properties only
+   where the stroke is one (`inLayout`), else only the inset shadow to-code draws a stroke inside the box with (Figma's
+   inside stroke; `-out` an outside one). A border that draws nothing (a native <button>'s reset, width 0) still carries
+   a colour, which a stroke drawn as a shadow never shows: a disabled row's stroke read as a text token (2026-12-03).
+   Tested by test-from-code.mjs. */
+export function strokeProps(border, field, side = null) {
+  const shadow = `box-shadow:${field}${border && border.align === 'outside' ? '-out' : ''}`;
+  if (!border || !border.inLayout) return [shadow];
+  const own = field === 'width' ? [side ? `border-${side}-width` : 'border-top-width'] : ['border-top-color', 'border-color', 'border', 'border-top', 'border-right', 'border-bottom', 'border-left'];
+  return [...own, shadow];
+}
+
 /* The colour token the design binds at a reading's spot (`at`, `<id>.<field>` as from-code's tok is asked for it), in
    `D`, the design expanded at the combination read: a fill's or a text's own, a stroke's or an outline's the border's
    colour, a glyph's (`icon`) the part's own fill, else that of the one graphic the design places in it (an icon
@@ -4552,8 +4565,8 @@ async function main() {
           // a width per side where the sides differ: each side's token, 0 where it draws none. The token is the one the code
           // wrote, in a border or in the inset shadow to-code draws a stroke inside the box with (Figma's inside stroke); a
           // side's from whichever of its longhands and border shorthands wins the cascade (sideWinner), never one that lost
-          const width = Array.isArray(x.border.width) ? await Promise.all(x.border.width.map((v, i) => (v ? tok('width', v, `${id}.border-width`, [`border-${['top', 'right', 'bottom', 'left'][i]}-width`, ...(x.border.align === 'outside' ? ['box-shadow:width-out'] : ['box-shadow:width'])]) : 0))) : await tok('width', x.border.width, `${id}.border-width`, ['border-top-width', ...(x.border.align === 'outside' ? ['box-shadow:width-out'] : ['box-shadow:width'])]);
-          x.border = { color: await tok('stroke', x.border.color, `${id}.border`, ['border-top-color', 'border-color', 'border', 'border-top', 'border-right', 'border-bottom', 'border-left', ...(x.border.align === 'outside' ? ['box-shadow:colour-out'] : ['box-shadow:colour'])]), width, ...(x.border.sides && { sides: x.border.sides }), ...(x.border.align && { align: x.border.align }), ...(x.border.inLayout && { inLayout: true }), ...(x.border.dash && { dash: x.border.dash }), ...(x.border.cap && { cap: x.border.cap }) };
+          const width = Array.isArray(x.border.width) ? await Promise.all(x.border.width.map((v, i) => (v ? tok('width', v, `${id}.border-width`, strokeProps(x.border, 'width', ['top', 'right', 'bottom', 'left'][i])) : 0))) : await tok('width', x.border.width, `${id}.border-width`, strokeProps(x.border, 'width'));
+          x.border = { color: await tok('stroke', x.border.color, `${id}.border`, strokeProps(x.border, 'colour')), width, ...(x.border.sides && { sides: x.border.sides }), ...(x.border.align && { align: x.border.align }), ...(x.border.inLayout && { inLayout: true }), ...(x.border.dash && { dash: x.border.dash }), ...(x.border.cap && { cap: x.border.cap }) };
           // (a clear side ring is a stroke only where the code names its colour, a Transparent token as to-code writes
           // one; a raw transparent ring is a placeholder a transition starts from, drawing nothing: no border)
           if (clearRing && typeof x.border.color === 'string' && /^(rgba?\(|transparent$)/.test(x.border.color)) delete x.border;
