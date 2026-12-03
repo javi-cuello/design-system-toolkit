@@ -506,7 +506,7 @@ const plugin = ({ fileKey, store = {} }) => {
   root.getPluginData = () => ''; screens.selection = [alert];
   const posted = [], store = {}, handlers = {};
   const figma = { root, currentPage: screens, fileKey: 'K', mixed: Symbol('mixed'), skipInvisibleInstanceChildren: false, showUI() {}, on(e, f) { handlers[e] = f; }, closePlugin() {},
-    ui: { postMessage: (m) => posted.push(m) }, loadAllPagesAsync: async () => {}, getNodeByIdAsync: async () => null, getStyleByIdAsync: async () => null,
+    ui: { postMessage: (m) => posted.push(m) }, loadAllPagesAsync: () => new Promise((r) => setTimeout(r, 20)), getNodeByIdAsync: async () => null, getStyleByIdAsync: async () => null,
     getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [],
     clientStorage: { getAsync: async (k) => store[k], setAsync: async (k, v) => { store[k] = v; }, deleteAsync: async (k) => { delete store[k]; } },
     variables: { getLocalVariableCollectionsAsync: async () => [], getLocalVariablesAsync: async () => [], getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async () => null } };
@@ -544,6 +544,8 @@ const plugin = ({ fileKey, store = {} }) => {
   delete store['stages-off'];
   ok('the window shows Screens\' own checks alone, with no Screens box, and Screens runs while any is on', /s\.parts\.forEach/.test(ui) && /if \(\(s\.parts \|\| \[\]\)\.length\) return s\.parts\.every/.test(ui) && /stage\.id === 'screens' \? \(SCREEN_CHECKS\.every/.test(fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8')));
   ok('a line sets the file\'s own check apart from the rest', /n === 1 && stages\[0\]\.id === 'foundations'/.test(ui) && /\.check-after-file\{border-top/.test(ui));
+  ok('an early list never replaces the whole file\'s or clears a failed read, and is sent only while its read is the one under way', /msg\.early && \(loaded \|\| \$\('status'\)\.getAttribute\('data-load'\) === 'failed'\)\) return/.test(ui) && /!facts && p === factsP\) figma\.ui\.postMessage/.test(fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8')));
+  ok('Screens\' checks are one group named for Screens', /row\.setAttribute\('role', 'group'\)/.test(ui));
   ok('an early list shows the checks but holds Run until the whole file is read', /if \(!early\) loaded = true/.test(ui) && /showStages\(lists\[chosen\(\)\], msg\.off, msg\.early\)/.test(ui));
   ok('a click is kept in the window\'s own list, for both a check and one of Screens\' own, so the other scope\'s list shows it as stored (probed in a browser: File unticked, scope switched twice, stays unticked)', (ui.match(/keepOff\((s|p)\.id, !!(cb|pb)\.checked\)/g) || []).length === 2 && /function keepOff\(id, on\) \{ offSaved = /.test(ui));
   ok('…keeps each box as set across a rebuild, and with all five off counts Screens off for Run', /\[s\]\.concat\(s\.parts \|\| \[\]\)/.test(ui) && /s\.parts\.every\(/.test(ui));

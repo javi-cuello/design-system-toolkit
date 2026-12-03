@@ -6242,7 +6242,8 @@ if (typeof figma !== 'undefined') {
     const first = !facts && !factsP;
     const p = factsP = factsP || (facts ? null : fileFacts());
     // the first read of the file loads every page: the open page's checks show meanwhile, Run held until it ends
-    if (first) quickFacts().then(async (q) => { if (!facts && seq === selSeq) figma.ui.postMessage({ type: 'stages', stages: offered(q, false, false), selection: [], off: await readOff(), early: true }); }, () => {});
+    // posted only while that read is still the one under way: not once it has ended, failed (factsP is cleared) or been retried
+    if (first) quickFacts().then(async (q) => { const off = await readOff(); if (!facts && p === factsP) figma.ui.postMessage({ type: 'stages', stages: offered(q, false, false), selection: [], off, early: true }); }, () => {});
     try {
       if (!facts && p) { const f = await p; if (p === factsP) facts = f; }
       if (!facts) return; // a retry started meanwhile: its own refresh posts
