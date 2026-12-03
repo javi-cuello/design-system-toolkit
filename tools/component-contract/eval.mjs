@@ -556,9 +556,11 @@ export function gapOf(contract, mainOf = null, settings = undefined, { read = nu
     // roundTrip's `pointer`)
     // (a part only a pointer state draws inside a placed component is left to code only where the reading lacks it: one
     // it reads, its placed component forced to that state too (from-code forwardedAt), differs as any part does, and so
-    // does a field of it the reading leaves out)
+    // does a field of it the reading leaves out; one it never read as its own part, drawn only as its placed main's own
+    // words or props there (a chip's own "Value" where the design says "2 selected" at focus), is the override the
+    // markup holds no pointer state to pass: left to code)
     return pointerWith(el, field, row) ? 'pointer-with' : pointerModes(el, field, row) ? (noCss(field, row) ? 'pointer-modes-no-css' : 'pointer-modes') : unwritten(at, row) || (ownLook(el, field, row) ? 'placed-own-look' : inForeign(el) && (!row || row.drawn == null) ? 'inside-foreign'
-      : foreignOwn(el, field, row) ? 'foreign-own' : id ? (reasons.get(id) === 'pointer-only-part' ? ((row && row.drawn != null) || (readIds && readIds.has(el)) ? null : reasons.get(id))
+      : foreignOwn(el, field, row) ? 'foreign-own' : id ? (reasons.get(id) === 'pointer-only-part' ? ((row && row.drawn != null && !(mainOf && passed.has(field) && asOwn(el, field, row))) || (readIds && readIds.has(el)) ? null : reasons.get(id))
         // (an override the markup cannot pass is left to code only where the reading drew the placed main's own there)
         // (a swap into an exposed instance, its key, modes and look: held to the swapped-in component's own, swappedIn)
         : (over.get(id) === 'exposed-part' && el === id && SWAPPED.test(field) ? swappedIn(el, field, row) : asOwn(el, field, row)) ? reasons.get(id) : null) : null);

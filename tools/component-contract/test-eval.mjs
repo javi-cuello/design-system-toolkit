@@ -307,6 +307,17 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('a field of a pointer-only part the reading draws, missing from it, is a difference; the reading given none, left to code',
     gapOf(inPlaced, null, undefined, { read })('picker/hint.color', { library: 'red', drawn: null }) === null && gapOf(inPlaced)('picker/hint.color', { library: 'red', drawn: null }) === 'pointer-only-part'
     && gapOf(inPlaced, null, undefined, { read: { anatomy: {}, variants: [] } })('picker/hint.color', { library: 'red', drawn: null }) === 'pointer-only-part');
+  // 2026-12-03: words only a pointer state gives a text inside a placed component the markup holds there (a multiselect's
+  // chip at focus, "2 selected"): the markup holds no pointer state, so the reading draws the chip's own words ("Value",
+  // its main's), never read as its own part: left to code; words other than the main's there stay a difference
+  { const chip = { component: 'Chip', props: {}, anatomy: { root: { kind: 'container' }, value: { kind: 'text', parent: 'root', content: 'Value' } }, variants: [] };
+    const mainOf = (n) => (n === 'Chip' ? chip : null);
+    const atFocus = { ...c, variants: [{ when: { state: 'focus' }, add: { box: { kind: 'container', parent: 'root' }, 'box/chip': { kind: 'instance', parent: 'box', component: 'Chip' }, 'box/chip/value': { kind: 'text', parent: 'box/chip', content: '2 selected' } } }] };
+    const read = { anatomy: { root: { kind: 'container' } }, variants: [{ when: { state: 'focus' }, add: { box: { kind: 'container', parent: 'root' }, 'box/chip': { kind: 'instance', parent: 'box', component: 'Chip' } } }] };
+    const g = gapOf(atFocus, mainOf, undefined, { read }), whens = [{ state: 'focus' }];
+    ok('words only a pointer state gives a text inside a placed component, read as its main\'s own, are left to code; other words differ',
+      g('box/chip/value.content', { library: '2 selected', drawn: 'Value', whens }) === 'pointer-only-part' && g('box/chip/value.content', { library: '2 selected', drawn: 'Other', whens }) === null,
+      [g('box/chip/value.content', { library: '2 selected', drawn: 'Value', whens }), g('box/chip/value.content', { library: '2 selected', drawn: 'Other', whens })]); }
   const placed = { ...c, anatomy: { ...c.anatomy, picker: { kind: 'instance', parent: 'root', component: 'Menu' }, 'picker/items': { kind: 'slot', parent: 'picker' }, 'picker/items/one': { kind: 'text', parent: 'picker/items', content: 'One' } } };
   ok('what this component puts in a placed component\'s slot is drawn, so stays a difference', !leftToCode(placed)('picker/items/one.content'));
   const sw = { component: 'Switcher', props: { label: { type: 'string', figma: 'Label', sets: ['label'] } }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'Org' }, dot: { kind: 'graphic', parent: 'root', background: 'Icon/strong' } }, variants: [] };
