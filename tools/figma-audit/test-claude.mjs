@@ -183,22 +183,36 @@ await start([...noKeys, "--ai-settings", cfg({ provider: "copilot", model: "gpt-
 ok("a settings file naming Copilot makes it the provider, with its model", /ai +GitHub Copilot, gpt-6\.2-sol/.test(log), log);
 const g1 = await post({ prompt: "say fine", system: "be brief", max_tokens: 3000 });
 const ev = events(), cl = ev.find((e) => e.client), se = ev.find((e) => e.session);
-ok("its answer and spend come back: tokens and premium requests, no dollars", g1.ok && g1.text === "fine" && g1.spend.input === 40 && g1.spend.output === 5 && g1.spend.premium === 1 && g1.spend.usd === null, JSON.stringify(g1));
+ok("its answer and spend come back: the root agent's tokens and premium requests, no dollars", g1.ok && g1.text === "fine" && g1.spend.input === 40 && g1.spend.output === 5 && g1.spend.premium === 1 && g1.spend.usd === null, JSON.stringify(g1));
 ok("the client runs in the SDK's empty mode, its state in a folder of its own, on the login (no token given)",
   cl && cl.client.mode === "empty" && cl.client.runtime.baseDirectory === path.join(dir, ".figma-dashboard-copilot") && !cl.client.github, JSON.stringify(cl));
+ok("its state folder is the person's only", (fs.statSync(path.join(dir, ".figma-dashboard-copilot")).mode & 0o777) === 0o700);
 ok("each session has no tools, the page's system message in place of Copilot's, no custom instructions, the model named",
   se && JSON.stringify(se.session.tools) === JSON.stringify({ availableTools: [] }) && se.session.systemMessage.mode === "replace" && se.session.systemMessage.content === "be brief"
-  && se.session.instructions.skipCustomInstructions === true && se.session.model === "gpt-6.2-sol" && se.session.workingDirectory === path.join(dir, ".figma-dashboard-copilot") && !se.session.inference, JSON.stringify(se));
+  && se.session.instructions.skipCustomInstructions === true && se.session.model === "gpt-6.2-sol" && se.session.workingDirectory === path.join(dir, ".figma-dashboard-copilot", "work") && !se.session.inference, JSON.stringify(se));
 ok("a permission request is rejected", se && se.decided && se.decided.kind === "reject", JSON.stringify(se));
 ok("the session is closed and deleted after the call", ev.some((e) => e.disconnect) && ev.some((e) => e.deleted === "s1") && ev.some((e) => e.off), JSON.stringify(ev));
-await post({ prompt: "judge", use: "judge" });
-ok("the judge uses the settings file's model", events().filter((e) => e.session).at(-1).session.model === "gpt-6.2-sol");
+fs.writeFileSync(fakeAnswer, "length");
+const gl = await post({ prompt: "x" });
+ok("an answer cut off at Copilot's limit is said to be truncated", gl.ok && gl.truncated === true, JSON.stringify(gl));
+fs.writeFileSync(fakeAnswer, "filtered");
+ok("a filtered answer is the refused code", (await post({ prompt: "x" })).error === "refused");
 fs.writeFileSync(fakeAnswer, "empty");
 const g2 = await post({ prompt: "x" });
 ok("an answer with no text is an error, its spend still returned", g2.ok === false && /did not answer/.test(g2.error) && g2.spend.premium === 1, JSON.stringify(g2));
 fs.writeFileSync(fakeAnswer, "throw");
 const g3 = await post({ prompt: "x" });
-ok("a call that fails is said in Copilot's words, as an answer, not a 500", g3.ok === false && /GitHub Copilot did not answer \(Not authorized/.test(g3.error), JSON.stringify(g3));
+ok("a call that fails is said in Copilot's words, as an answer, not a 500, with what it spent", g3.ok === false && /GitHub Copilot did not answer \(Not authorized/.test(g3.error) && g3.spend.premium === 1, JSON.stringify(g3));
+const ev3 = events().slice(-6);
+ok("a failed call is stopped, and its session closed and deleted", ev3.some((e) => e.abort) && ev3.some((e) => e.disconnect) && ev3.some((e) => e.deleted), JSON.stringify(ev3));
+server.kill();
+// two first calls at once share one client
+fs.writeFileSync(fakeLog, ""); fs.writeFileSync(fakeAnswer, "slow");
+await start([...noKeys, "--ai-settings", cfg({ provider: "copilot", model: "gpt-6-luna" }), "--ai-key-file", path.join(dir, "none")], copilotEnv);
+const both = await Promise.all([post({ prompt: "a" }), post({ prompt: "b" })]);
+ok("two first calls at once start one Copilot runtime, and both are answered", both.every((b) => b.ok) && events().filter((e) => e.client).length === 1, JSON.stringify(events().filter((e) => e.client)));
+await post({ prompt: "judge", use: "judge" });
+ok("the judge uses the settings file's model, not judge.json's", events().filter((e) => e.session).at(-1).session.model === "gpt-6-luna");
 server.kill();
 fs.writeFileSync(fakeLog, ""); fs.writeFileSync(fakeAnswer, "fine");
 fs.writeFileSync(path.join(dir, "gh-key"), "github_pat_" + "t".repeat(30));

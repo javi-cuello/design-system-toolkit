@@ -1311,16 +1311,18 @@ const server = createServer(held(async (req, res) => {
       console.log(`${PROVIDER.id} → ${String(prompt || "").length} chars${use ? ` (${use})` : ""}, ${max_tokens || 2000} tokens allowed`);
       const model = (judge && judge.model) || MODEL;
       // Copilot is no web API but its SDK's runtime, called in this process (providers.mjs, copilot): the same answer
-      // shape back, its failure said as an answer the page reads. Copilot sets its own output limit, so max_tokens is not sent.
+      // shape back, its failure said as an answer the page reads. Copilot sets its own output limit, so max_tokens is not
+      // sent; its call starts with no client yet, so a session's start is part of what it times.
       if (PROVIDER.call) {
         let got;
         try { got = await PROVIDER.call({ model, key: AI_KEY, system, prompt }); } catch (e) {
           console.log(`${PROVIDER.id} ← failed: ${e.message}`);
-          return json(res, 200, { ok: false, error: e.code === "no_sdk" ? e.message : "GitHub Copilot did not answer (" + e.message + ")" });
+          return json(res, 200, { ok: false, error: e.code === "no_sdk" ? e.message : "GitHub Copilot did not answer (" + e.message + ")",
+            ...(e.spend && { spend: spendOf(PROVIDER, e.spend) }) });
         }
         console.log(`${PROVIDER.id} ← answered in ${Math.round((Date.now() - c0) / 1000)}s, ${got.premium} premium request(s)${got.stop ? ` (${got.stop})` : ""}`);
-        if (got.failed) return json(res, 200, { ok: false, error: "the model did not answer (" + (got.stop || "no text") + ")", spend: spendOf(PROVIDER, got) });
-        return json(res, 200, { ok: true, text: got.text, truncated: false, spend: spendOf(PROVIDER, got) });
+        if (got.failed) return json(res, 200, { ok: false, error: got.refused ? "refused" : "the model did not answer (" + (got.stop || "no text") + ")", spend: spendOf(PROVIDER, got) });
+        return json(res, 200, { ok: true, text: got.text, truncated: got.truncated, spend: spendOf(PROVIDER, got) });
       }
       // NO SAMPLING PARAMETERS. `temperature: 0` was added here on
       // 2026-09-22 to make the judge repeatable — the same 12 candidates

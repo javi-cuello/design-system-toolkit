@@ -4,7 +4,7 @@
 // Ollama, LM Studio) or GitHub Copilot only when neither has one, set by a settings file (compatible and copilot, below). Which one runs is decided by which key is set, never by a key's prefix, since OpenAI
 // documents none. Facts from each vendor's docs, read 2026-12-02: Anthropic's Messages API; OpenAI's Responses API
 // (developers.openai.com/api/reference/resources/responses), whose pricing page gives the prices below.
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -142,11 +142,13 @@ export function compatible(settings) {
 // file: {"provider": "copilot", "model": "<optional>", "effort": "<optional>"}. Copilot has no plain web API for other
 // apps; its SDK runs Copilot's own agent runtime in this process, so it is held to a plain model call: the client in the
 // SDK's "empty" mode (its mode for servers, no ambient features), each session with no tools, every permission request
-// rejected, its system message replaced by the page's and no custom instructions read. Auth is the person's GitHub
-// login (gh or the Copilot CLI's) or a token in the key file; each call spends Copilot premium requests, which the
+// rejected, its system message replaced by the page's and no custom instructions read. Auth is a token in the key file,
+// else GH_TOKEN, GITHUB_TOKEN or COPILOT_GITHUB_TOKEN in the service's environment, else the GitHub CLI's login (gh on
+// the service's PATH); not the Copilot CLI's own, which empty mode cannot see (its keychain off, its home moved); each call spends Copilot premium requests, which the
 // spend counts in place of dollars. The SDK is 265 MB with its runtime, so nothing installs it but the person who
 // chooses Copilot: npm ci --ignore-scripts --prefix tools/figma-audit/copilot. Facts from the SDK's own types, 2.0.6, read 2026-12-03,
-// and one live call on a Copilot account (Claude Sonnet 5.5, 54 tokens in, 6 out, 1 premium request, 6.8 s).
+// and live calls on a Copilot account: claude-sonnet-5, the default below, is on its model list and answered (72 tokens
+// in, 17 out, 1 premium request, 3.7 s).
 export const COPILOT_SDK = join(dirname(fileURLToPath(import.meta.url)), "copilot", "node_modules", "@microsoft", "copilot-sdk", "dist", "index.js");
 export function copilot(settings, { sdk = COPILOT_SDK, home = process.env.HOME || "" } = {}) {
   const s = settings && typeof settings === "object" ? settings : {};
@@ -154,16 +156,19 @@ export function copilot(settings, { sdk = COPILOT_SDK, home = process.env.HOME |
   const effort = typeof s.effort === "string" && s.effort.trim() ? s.effort.trim() : undefined;
   // the runtime's own state (sessions, logs) in a folder of its own, never the project's or the service's cwd
   const base = join(home, ".figma-dashboard-copilot");
+  // tools would act in an empty folder of their own, never on the runtime's state (there are none: belt and braces)
+  const work = join(base, "work");
+  // one client for the service: the promise is kept, so two first calls at once share it rather than start two runtimes
+  // on one state folder; a failed start is forgotten, so the next call tries again
   let client = null;
-  const start = async (key) => {
-    if (client) return client;
+  const start = (key) => client || (client = (async () => {
     if (!existsSync(sdk)) throw Object.assign(new Error("the Copilot SDK is not installed: run npm ci --ignore-scripts --prefix tools/figma-audit/copilot, then restart the service"), { code: "no_sdk" });
     const m = await import(pathToFileURL(sdk).href);
-    mkdirSync(base, { recursive: true, mode: 0o700 });
-    client = new m.CopilotClient({ mode: "empty", runtime: m.RuntimeConnection.forInProcess({ baseDirectory: base }),
+    mkdirSync(work, { recursive: true, mode: 0o700 });
+    chmodSync(base, 0o700);
+    return new m.CopilotClient({ mode: "empty", runtime: m.RuntimeConnection.forInProcess({ baseDirectory: base }),
       ...(key && { github: { token: key } }) });
-    return client;
-  };
+  })().catch((e) => { client = null; throw e; }));
   return {
     name: "GitHub Copilot",
     file: ".figma-dashboard-ai-key",
@@ -176,31 +181,38 @@ export function copilot(settings, { sdk = COPILOT_SDK, home = process.env.HOME |
     call: async ({ model, key, system, prompt, timeoutMs = 300000 }) => {
       const c = await start(key);
       const session = await c.createSession({
-        model, workingDirectory: base,
+        model, workingDirectory: work,
         ...(effort && { inference: { reasoningEffort: effort } }),
         tools: { availableTools: [] },
         permissions: { onRequest: () => ({ kind: "reject", feedback: "this service runs no tools" }) },
         systemMessage: { mode: "replace", content: system || "" },
         instructions: { skipCustomInstructions: true },
       });
+      // the root agent's calls only: a sub-agent's (agentId) is not this answer's; premium counts the calls a user started
       const usage = [];
-      const off = session.on((e) => { if (e && e.type === "assistant.usage") usage.push(e.data || {}); });
+      const off = session.on((e) => { if (e && e.type === "assistant.usage" && !e.agentId) usage.push(e.data || {}); });
+      const sum = (k, f = () => true) => usage.filter(f).reduce((n, u) => n + (Number(u[k]) || 0), 0);
+      const spent = () => ({ model: (usage.at(-1) || {}).model || model, input: sum("inputTokens"), output: sum("outputTokens"),
+        premium: sum("cost", (u) => !u.initiator || u.initiator === "user") });
       try {
         const r = await session.sendAndWait({ prompt }, timeoutMs);
         const text = r && r.data && typeof r.data.content === "string" ? r.data.content : "";
-        const sum = (k) => usage.reduce((n, u) => n + (Number(u[k]) || 0), 0);
+        const last = usage.at(-1) || {};
+        const truncated = last.finishReason === "length", refused = last.contentFilterTriggered === true;
         return {
-          text, refused: false, truncated: false,
-          stop: r ? "" : "no answer",
-          failed: !text,
-          model: (usage.at(-1) || {}).model || model,
-          input: sum("inputTokens"), output: sum("outputTokens"),
-          premium: sum("cost"),
+          text, refused, truncated,
+          stop: refused ? "content_filter" : r ? last.finishReason || "" : "no answer",
+          failed: refused || (!text && !truncated),
+          ...spent(),
         };
+      } catch (e) {
+        // the SDK's timeout does not stop the turn: stop it, and send what was spent with the error
+        await session.abort().catch(() => {});
+        throw Object.assign(e, { spend: spent() });
       } finally {
         if (typeof off === "function") off();
         await session.disconnect().catch(() => {});
-        await c.deleteSession(session.sessionId).catch(() => {});
+        await c.deleteSession(session.sessionId).catch((e) => console.error(`GitHub Copilot: session ${session.sessionId} not deleted (${e.message}); its state stays in ${base}`));
       }
     },
   };
