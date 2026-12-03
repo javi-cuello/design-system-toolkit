@@ -14,34 +14,40 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export function strayLinks(main) {
-  const trees = path.join(main, '.claude', 'worktrees') + path.sep;
+  // both sides on-disk (realpath.native): a folder on the way may itself be a link, and the disk ignores case
+  const real = (p) => { try { return fs.realpathSync.native(p); } catch { return null; } };
+  const trees = (real(path.join(main, '.claude', 'worktrees')) || path.join(main, '.claude', 'worktrees')) + path.sep;
+  const ls = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; } };
   const out = [];
   const folders = [];
   const walk = (dir, depth) => {
-    let es = [];
-    try { es = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const e of es) {
+    for (const e of ls(dir)) {
       if (e.name === '.git' || e.name === '.claude') continue;
       const p = path.join(dir, e.name);
       if (e.name === 'node_modules' && e.isDirectory()) folders.push(p);
-      else if (e.isDirectory() && depth < 3 && e.name !== 'node_modules') walk(p, depth + 1);
+      else if (e.isDirectory() && depth < 4) walk(p, depth + 1);
     }
   };
   walk(main, 0);
-  for (const nm of folders) {
+  // a folder's package links: its own top level and @scope, and the store's (.pnpm/<pkg>/node_modules/<dep>) beneath it
+  const links = (nm) => {
     const names = [];
-    for (const e of fs.readdirSync(nm, { withFileTypes: true })) {
-      if (e.name.startsWith('.')) continue;                       // .pnpm, .bin, .ignored_*: pnpm's own
-      if (e.name.startsWith('@') && e.isDirectory()) for (const s of fs.readdirSync(path.join(nm, e.name))) names.push(path.join(e.name, s));
-      else names.push(e.name);
+    for (const e of ls(nm)) {
+      if (e.name.startsWith('.')) continue;                       // .bin, .ignored_*: pnpm's own
+      if (e.name.startsWith('@') && e.isDirectory()) for (const s of ls(path.join(nm, e.name))) names.push(path.join(nm, e.name, s.name));
+      else names.push(path.join(nm, e.name));
     }
-    for (const n of names) {
-      const p = path.join(nm, n);
+    return names;
+  };
+  for (const nm of folders) {
+    const all = links(nm);
+    for (const pkg of ls(path.join(nm, '.pnpm'))) if (pkg.isDirectory()) all.push(...links(path.join(nm, '.pnpm', pkg.name, 'node_modules')));
+    for (const p of all) {
       let st; try { st = fs.lstatSync(p); } catch { continue; }
       if (!st.isSymbolicLink()) continue;
-      const to = path.resolve(path.dirname(p), fs.readlinkSync(p));
-      const why = !fs.existsSync(to) ? 'dangles' : (to + path.sep).startsWith(trees) ? 'points into a worktree' : null;
-      if (why) out.push({ dir: path.relative(main, path.dirname(nm)) || '.', name: n, why, to: path.relative(main, to) });
+      const to = real(p);
+      const why = !to ? 'dangles' : (to + path.sep).startsWith(trees) ? 'points into a worktree' : null;
+      if (why) out.push({ dir: path.relative(main, path.dirname(nm)) || '.', name: path.relative(nm, p), why, to: to ? path.relative(main, to) : fs.readlinkSync(p) });
     }
   }
   return out;
