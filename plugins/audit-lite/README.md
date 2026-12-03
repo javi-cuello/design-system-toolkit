@@ -10,9 +10,9 @@ It needs no bridge plugin, toolkit checkout, Node or project setup. It runs the 
 2. Open the library and run **Audit lite**.
 3. If the project has a context document, upload it. Use **Upload…** in the Context document section of the **Settings** tab.
 4. Without one, turn on the **Draft one** switch there. The chat then drafts one from the file along with the results.
-5. Untick any check you do not want. Only checks that apply to the file are shown.
+5. Untick any check you do not want; Screens lists its own five under it. Only checks that apply to the file are shown.
 6. Under **What to audit?**, pick **Whole file** or **Selection**: Selection needs components or screens selected. Press **Run audit**. The report downloads as `audit-<file>-<date>.md`.
-7. Upload the report to the chat, type `show me results`, and say where to show them.
+7. Upload the report to the chat and type `show me results`.
 8. For a page, ask the chat: it gives an HTML file to open in a browser.
 
 The chat writes a Markdown results file only when asked. A 71-component library takes about a minute.
@@ -27,7 +27,7 @@ Rulings live only in the context document. To record them:
 2. Ask the chat for the updated context document.
 3. Upload it with **Upload…** in the Context document header.
 
-Every later run judges by them. Marks and notes stay in that browser.
+Every later run judges by them.
 
 ## What it does not do
 

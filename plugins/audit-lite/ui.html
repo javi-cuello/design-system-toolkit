@@ -79,7 +79,7 @@ fig-checkbox:not(:has(>:disabled))>label,fig-radio:not(:has(>:disabled))>label,f
    is only what it leaves unset: the space above the group, below the question, the question's weight, and the
    browser's min-content width taken off so a long description wraps. */
 .checks{margin-top:var(--space-3);min-width:0}
-/* the results page sits below the run, its button at the row's end */
+/* Screens' own checks sit indented under it; the scope's two radios share one row */
 .check-part{padding-left:calc(16px + var(--spacer-2,8px))}
 .scope-row{display:flex;gap:var(--space-4)}
 .checks-title{margin:0 0 var(--space-1);font-weight:var(--fw-semibold)}
@@ -377,7 +377,8 @@ function hint(text) { $('settings-hint').textContent = text || HINT; }
 // stages (the plugin sends them); a box only chooses what the next run covers, so it is a checkbox, never a switch.
 // The plugin keeps what is switched off and reads it itself at Run; a click here tells it, one box at a time.
 var stages = null, loaded = false;
-function offNow() { return (stages || []).filter(function (s) { var b = $('stage-' + s.id); return b && !b.checked; }).map(function (s) { return s.id; }); }
+// a check with its own checks is off when it is, or when every one of them is
+function offNow() { return (stages || []).filter(function (s) { var b = $('stage-' + s.id); return b && (!b.checked || ((s.parts || []).length && s.parts.every(function (p) { var pb = $('stage-' + p.id); return pb && !pb.checked; }))); }).map(function (s) { return s.id; }); }
 // Run waits for the list of checks, while a run is busy, and when every check offered is off
 function canRun() { var none = stages && stages.length && offNow().length === stages.length; $('run').toggleAttribute('disabled', !!(busy || !loaded || none)); }
 function showStages(list, saved) {
@@ -387,7 +388,7 @@ function showStages(list, saved) {
   var same = stages && stages.map(function (s) { return s.id; }).join() === list.map(function (s) { return s.id; }).join();
   if (same) { canRun(); return; }
   // a box already on screen keeps what the person set; a new one takes what the plugin has stored
-  var mine = {}; (stages || []).forEach(function (s) { var b = $('stage-' + s.id); if (b) mine[s.id] = b.checked; });
+  var mine = {}; (stages || []).forEach(function (s) { [s].concat(s.parts || []).forEach(function (x) { var b = $('stage-' + x.id); if (b) mine[x.id] = b.checked; }); });
   stages = list;
   var box = $('checks-list'); box.textContent = '';
   stages.forEach(function (s) {
@@ -403,7 +404,7 @@ function showStages(list, saved) {
       var pb = document.createElement('fig-checkbox');
       pb.id = 'stage-' + p.id; pb.setAttribute('label', p.label);
       if (p.id in mine ? mine[p.id] : (saved || []).indexOf(p.id) < 0) pb.setAttribute('checked', '');
-      pb.addEventListener('change', function () { parent.postMessage({ pluginMessage: { type: 'stages-set', id: p.id, on: !!pb.checked } }, '*'); });
+      pb.addEventListener('change', function () { parent.postMessage({ pluginMessage: { type: 'stages-set', id: p.id, on: !!pb.checked } }, '*'); canRun(); });
       var pr = document.createElement('div'); pr.className = 'check-part'; pr.appendChild(pb); return pr;
     });
     if (parts.length) { parts.forEach(function (pr) { row.appendChild(pr); }); d.hidden = true; }

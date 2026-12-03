@@ -535,11 +535,13 @@ const plugin = ({ fileKey, store = {} }) => {
   store['stages-off'] = ['screens:raw'];
   const noRaw = await runText(32);
   ok('Hand-drawn shapes on finds the drawn rectangle; off, its rows are left out', /"rule": "screen-raw"/.test(withRaw) && !/"rule": "screen-raw"/.test(noRaw), withRaw.slice(0, 300));
+  ok('…and the report says it was switched off, so its absence is not read as clean', noRaw.includes('- Screens checks not run, switched off: Hand-drawn shapes') && !withRaw.includes('Screens checks not run'));
   store['stages-off'] = all5;
   const none = await runText(33);
   ok('with all five off, Screens does not run', !/"rule": "screen-/.test(none) && !/Screens walked/.test(none));
   delete store['stages-off'];
   ok('the window lists them under Screens, waiting while it is off', /s\.parts/.test(ui) && /toggleAttribute\('disabled', !cb\.checked\)/.test(ui));
+  ok('…keeps each box as set across a rebuild, and with all five off counts Screens off for Run', /\[s\]\.concat\(s\.parts \|\| \[\]\)/.test(ui) && /s\.parts\.every\(/.test(ui));
 }
 
 // The checks are one question in a fieldset whose legend puts it, in the fewest words (knowledge/ui/components/checkbox.md, *How*), and a
