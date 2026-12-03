@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { aliasKey, shapeOf, compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, aliasOf, PUBLIC_MARK, closureAt, codeFiles, drawLibrary } from './offline-figma.mjs';
+import { aliasKey, shapeOf, actFills, frozenCounts, sayFrozen, compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, codeKey, keyAt, baseOf, shapeExcuses, aliasOf, PUBLIC_MARK, closureAt, codeFiles, drawLibrary } from './offline-figma.mjs';
 import { readDrawSet } from './panel.mjs';
 import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, counts } from './eval.mjs';
 import * as T from './to-figma.mjs';
@@ -190,53 +190,73 @@ try {
     JSON.stringify([padded, aligned, grown, kept]) === '[[10,35],[55,80,10],[155,180,20],[180,20]]', JSON.stringify([padded, aligned, grown, kept]));
 }
 
-// …and a layer that fills sized by its parent on that axis (figma-fact:size-binding-inert-under-fill): along, the room its
-// siblings and gaps leave, shared among those that fill; across, the whole room inside its padding; set before or after
-// the parent's size, and a parent hugging on an axis leaves it as it is there
+// a layer that fills, sized once the drawing is done (actFills) by its parent on that axis
+// (figma-fact:size-binding-inert-under-fill), only where every number Figma's layout reads for it is known; else frozen,
+// its shape saying why. One case per entry of the allow-list and per finding, each its own assertion.
 {
-  const { figma } = fakeFigma();
-  const box = figma.createFrame(); box.layoutMode = 'HORIZONTAL'; box.counterAxisAlignItems = 'CENTER'; box.resize(72, 72);
-  const g = figma.createFrame(); g.name = 'Graphic'; box.appendChild(g); g.resize(100, 100);
-  g.layoutSizingHorizontal = 'FILL'; g.layoutSizingVertical = 'FILL';
-  const graphic = [g.width, g.height, g.x, g.y];
-  const row = figma.createFrame(); row.layoutMode = 'HORIZONTAL'; row.paddingLeft = 4; row.paddingRight = 4; row.paddingTop = 2; row.itemSpacing = 6;
-  const a = figma.createRectangle(), b = figma.createRectangle(), c = figma.createRectangle(); for (const x of [a, b, c]) { row.appendChild(x); x.resize(10, 10); }
-  b.layoutSizingHorizontal = 'FILL'; c.layoutSizingHorizontal = 'FILL'; c.layoutSizingVertical = 'FILL';
-  row.resize(100, 30);
-  const shared = [b.width, c.width, c.height, a.x, b.x, c.x, c.y];
-  const hug = figma.createFrame(); hug.layoutMode = 'VERTICAL'; hug.layoutSizingHorizontal = 'HUG'; const d = figma.createRectangle(); hug.appendChild(d); d.resize(30, 10); d.layoutSizingHorizontal = 'FILL';
-  const unsized = figma.createFrame(); unsized.layoutMode = 'HORIZONTAL'; const e = figma.createRectangle(); unsized.appendChild(e); e.resize(30, 10); e.layoutSizingHorizontal = 'FILL'; e.layoutSizingVertical = 'FILL';
-  ok('the stand-in sizes a layer that fills by its parent: a 100 px graphic filling a 72 px frame draws 72 x 72 at 0,0; two filling a row share what is left; a hugging parent leaves it; and a parent whose size the drawing never wrote, its default no room to take, leaves it too',
-    JSON.stringify([graphic, shared, d.width, [e.width, e.height]]) === '[[72,72,0,0],[35,35,28,4,20,61,2],30,[30,10]]', JSON.stringify([graphic, shared, d.width, [e.width, e.height]]));
-}
-// a fill is acted out only where every input to its share is known; else the filling layer keeps what it has
-{
-  const { figma } = fakeFigma();
-  const rowOf = (w, h) => { const r = figma.createFrame(); r.layoutMode = 'HORIZONTAL'; r.resize(w, h); return r; };
-  const rect = (r, w, h) => { const x = figma.createRectangle(); r.appendChild(x); x.resize(w, h); return x; };
-  // a padding bound to a variable, no number written beside it: its value is not acted out, so the room is not known
-  const bound = rowOf(100, 20); const bf = rect(bound, 10, 10); rect(bound, 20, 10); bound.setBoundVariable('paddingLeft', { id: 'VariableID:1:1' }); bf.layoutSizingHorizontal = 'FILL';
-  // a turned sibling: its width is its own axis, so what it leaves is not known
-  const tr = rowOf(100, 40); const tf = rect(tr, 10, 10); const ts = rect(tr, 10, 30); ts.rotation = 90; tf.layoutSizingHorizontal = 'FILL';
-  // a turned filler
-  const tt = rowOf(100, 40); const tff = rect(tt, 10, 10); rect(tt, 20, 10); tff.rotation = 90; tff.layoutSizingHorizontal = 'FILL';
-  // a size reached through a hug: a hugging frame beside the filler
-  const hr = rowOf(100, 20); const hh = figma.createFrame(); hr.appendChild(hh); hh.layoutMode = 'HORIZONTAL'; rect(hh, 30, 10); hh.layoutSizingHorizontal = 'HUG'; const hf = rect(hr, 10, 10); hf.layoutSizingHorizontal = 'FILL';
-  // a size reached through a fill: a frame filling its row, its own filler inside it
-  const fr = rowOf(100, 20); const fm = figma.createFrame(); fr.appendChild(fm); fm.layoutMode = 'HORIZONTAL'; const fin = rect(fm, 10, 10); rect(fm, 10, 10); fm.layoutSizingHorizontal = 'FILL'; fin.layoutSizingHorizontal = 'FILL';
-  // an instance takes its main's size
-  const main = figma.createComponent(); main.resize(50, 20); const ir = rowOf(100, 20); const inst = main.createInstance(); ir.appendChild(inst); const inf = rect(ir, 10, 10); inf.layoutSizingHorizontal = 'FILL';
-  // across a parent that hugs there: stretched to the largest of its other layers (align-self: stretch)
-  const col = figma.createFrame(); col.layoutMode = 'VERTICAL'; const item = rect(col, 40, 10); const div = rect(col, 10, 1); col.layoutSizingHorizontal = 'HUG'; div.layoutSizingHorizontal = 'FILL';
-  // a size the stand-in once could not know, written by the drawing since, is the drawing's: known
-  const rw = figma.createFrame(); rw.layoutMode = 'VERTICAL'; rw.appendChild(figma.createRectangle()); rw.layoutSizingHorizontal = 'HUG'; rw.layoutSizingHorizontal = 'FIXED'; rw.resize(120, 20); const rwf = rect(rw, 10, 5); rwf.layoutSizingHorizontal = 'FILL';
-  // an empty hugging frame handed its default back by a resize, and a text that grows with its characters: neither known
-  const er = rowOf(100, 20); const ee = figma.createFrame(); er.appendChild(ee); ee.layoutMode = 'HORIZONTAL'; ee.layoutSizingHorizontal = 'HUG'; ee.resize(ee.width, 18); const ef = rect(er, 10, 10); ef.layoutSizingHorizontal = 'FILL';
-  const xr = rowOf(100, 20); const tx = figma.createText(); xr.appendChild(tx); tx.resize(30, 10); tx.textAutoResize = 'WIDTH_AND_HEIGHT'; const xf = rect(xr, 10, 10); xf.layoutSizingHorizontal = 'FILL';
-  const said = shapeOf(bf).frozen, unsaid = shapeOf(hf).frozen;
-  const got = { emptyHug: ef.width, growingText: xf.width, rewritten: rwf.width, bound: bf.width, turnedSibling: tf.width, turnedFiller: tff.width, hug: hf.width, fill: [fm.width, fin.width], instance: inf.width, stretch: [item.width, div.width, col.width] };
-  ok('a fill is acted out only where every input to its share is known: a bound padding with no number, a turned sibling, a turned filler, an empty hug\'s default or a growing text leaves it frozen, its shape saying so (frozen); a size reached through a hug, a fill or an instance\'s main is known; across a hugging column a filling divider stretches to its 40 px item; a size written over one the stand-in could not know is known',
-    JSON.stringify(said) === '["width"]' && unsaid === undefined && JSON.stringify(got) === JSON.stringify({ emptyHug: 10, growingText: 10, rewritten: 120, bound: 10, turnedSibling: 10, turnedFiller: 10, hug: 70, fill: [100, 90], instance: 50, stretch: [40, 40, 40] }), JSON.stringify(got));
+  const fresh = () => fakeFigma().figma;
+  const rowOf = (figma, w, h, mode = 'HORIZONTAL') => { const r = figma.createFrame(); r.layoutMode = mode; r.resize(w, h); return r; };
+  const rect = (figma, r, w, h) => { const x = figma.createRectangle(); r.appendChild(x); x.resize(w, h); return x; };
+  // a row of 100: a 20 px sibling and a filler, after the case's change; the filler's width and why it is frozen, if so
+  const filled = (change = () => {}, w = 100) => {
+    const figma = fresh(), r = rowOf(figma, w, 20), s = rect(figma, r, 20, 10), f = rect(figma, r, 10, 10);
+    f.layoutSizingHorizontal = 'FILL';
+    change({ figma, r, s, f });
+    actFills(r);
+    return [f.width, (f.__frozen || {}).width || null];
+  };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  let got;
+  got = filled(); ok('fill: along a row, the room its sibling leaves (100 - 20 = 80)', same(got, [80, null]), JSON.stringify(got));
+  got = filled(({ r }) => { r.paddingLeft = 4; r.itemSpacing = 6; }); ok('fill: a written padding and gap take their room (100 - 4 - 20 - 6 = 70)', same(got, [70, null]), JSON.stringify(got));
+  got = filled(({ r, s }) => { s.layoutPositioning = 'ABSOLUTE'; }); ok('fill (H1): a sibling placed absolutely after the fill leaves the flow: the filler takes all 100', same(got, [100, null]), JSON.stringify(got));
+  got = filled(({ s }) => { s.visible = false; }); ok('fill (H1): a sibling hidden after the fill leaves the flow too', same(got, [100, null]), JSON.stringify(got));
+  got = filled(({ s }) => { s.rotation = 90; }); ok('fill (H1): a sibling turned after the fill freezes it', same(got, [10, 'turned']), JSON.stringify(got));
+  got = filled(({ f }) => { f.rotation = 90; }); ok('fill: a turned filler is frozen', same(got, [10, 'turned']), JSON.stringify(got));
+  got = filled(({ s }) => { s.relativeTransform = [[-1, 0, 20], [0, 1, 0]]; }); ok('fill: a flipped sibling freezes it', same(got, [10, 'turned']), JSON.stringify(got));
+  got = filled(({ s }) => { s.minWidth = 30; }); ok('fill (H1, H3): a minimum written on a sibling after the fill freezes it', same(got, [10, 'min-max']), JSON.stringify(got));
+  got = filled(({ r }) => { r.maxWidth = 90; }); ok('fill (H3): a maximum on the parent freezes it', same(got, [10, 'min-max']), JSON.stringify(got));
+  got = filled(({ f }) => { f.minWidth = 5; }); ok('fill (H3): a minimum on the filler itself freezes it', same(got, [10, 'min-max']), JSON.stringify(got));
+  got = filled(({ r }) => { r.setBoundVariable('paddingLeft', { id: 'VariableID:1:1' }); }); ok('fill: a bound padding freezes it', same(got, [10, 'bound-padding']), JSON.stringify(got));
+  got = filled(({ r }) => { r.setBoundVariable('itemSpacing', { id: 'VariableID:1:2' }); }); ok('fill: a bound gap freezes it', same(got, [10, 'bound-gap']), JSON.stringify(got));
+  got = filled(({ r }) => { r.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]; r.strokeAlign = 'INSIDE'; r.strokesIncludedInLayout = true; r.setBoundVariable('strokeLeftWeight', { id: 'VariableID:1:3' }); }); ok('fill (H2): a bound stroke weight taking room freezes it', same(got, [10, 'bound-stroke']), JSON.stringify(got));
+  got = filled(({ r }) => { r.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]; r.strokeAlign = 'INSIDE'; r.strokesIncludedInLayout = true; r.strokeWeight = 2; }); ok('fill (H2): a written stroke weight taking room is room (100 - 2 - 2 - 20 = 76)', same(got, [76, null]), JSON.stringify(got));
+  got = filled(({ r }) => { r.primaryAxisAlignItems = 'SPACE_BETWEEN'; }); ok('fill (M1): SPACE_BETWEEN freezes it', same(got, [10, 'space-between']), JSON.stringify(got));
+  got = filled(({ r }) => { r.layoutWrap = 'WRAP'; }); ok('fill (M2): a wrap freezes it, said', same(got, [10, 'wrap']), JSON.stringify(got));
+  got = filled(({ r }) => { r.layoutSizingHorizontal = 'HUG'; }); ok('fill (M2): a parent hugging along it freezes it, said', same(got, [got[0], 'hug-along']), JSON.stringify(got));
+  got = filled(({ r }) => { r.setBoundVariable('width', { id: 'VariableID:1:4' }); }); ok('fill (M5): a parent whose width is bound is no known size', same(got, [10, 'parent-size']), JSON.stringify(got));
+  got = filled(({ s }) => { s.setBoundVariable('width', { id: 'VariableID:1:5' }); }); ok('fill (M5): a sibling whose width is bound is no known size', same(got, [10, 'sibling-size']), JSON.stringify(got));
+  got = filled(({ figma, r }) => { const t = figma.createText(); r.appendChild(t); t.resize(30, 10); t.textAutoResize = 'WIDTH_AND_HEIGHT'; }); ok('fill: a text that grows with its characters is no known size', same(got, [10, 'sibling-size']), JSON.stringify(got));
+  got = filled(({ figma, r }) => { const e = figma.createFrame(); r.appendChild(e); e.layoutMode = 'HORIZONTAL'; e.layoutSizingHorizontal = 'HUG'; e.resize(e.width, 18); }); ok('fill (M4): an empty hug, its default handed back by a resize, is no known size', same(got, [10, 'sibling-size']), JSON.stringify(got));
+  got = filled(({ figma, r }) => { const h = figma.createFrame(); r.appendChild(h); h.layoutMode = 'HORIZONTAL'; rect(figma, h, 30, 10); h.layoutSizingHorizontal = 'HUG'; }); ok('fill: a hug of known layers is known (100 - 20 - 30 = 50)', same(got, [50, null]), JSON.stringify(got));
+  got = filled(({ figma, r }) => { const main = figma.createComponent(); main.resize(25, 10); r.appendChild(main.createInstance()); }); ok('fill: an instance takes its main\'s size (100 - 20 - 25 = 55)', same(got, [55, null]), JSON.stringify(got));
+  {
+    const figma = fresh(), r = rowOf(figma, 100, 20), s = rect(figma, r, 20, 10);
+    const m = figma.createFrame(); r.appendChild(m); m.layoutMode = 'HORIZONTAL'; const inner = rect(figma, m, 10, 10); rect(figma, m, 10, 10);
+    m.layoutSizingHorizontal = 'FILL'; inner.layoutSizingHorizontal = 'FILL'; actFills(r);
+    ok('fill (M3): a filler inside one this pass sized takes its room from it (80 - 10 = 70)', same([m.width, inner.width], [80, 70]), JSON.stringify([m.width, inner.width]));
+    s.setBoundVariable('width', { id: 'VariableID:1:6' }); actFills(r);
+    ok('fill (M3): …and frozen with it when it is frozen: known-ness passes down', same([inner.__frozen.width, m.__frozen.width], ['parent-frozen', 'sibling-size']), JSON.stringify([m.__frozen, inner.__frozen]));
+  }
+  {
+    const figma = fresh(), col = figma.createFrame(); col.layoutMode = 'VERTICAL'; rect(figma, col, 40, 10); const div = rect(figma, col, 10, 1);
+    col.layoutSizingHorizontal = 'HUG'; div.layoutSizingHorizontal = 'FILL'; actFills(col);
+    ok('fill (M6): across a parent that hugs there, the stretch is a derived fact not yet observed: frozen, said', same([div.width, div.__frozen.width], [10, 'stretch']), JSON.stringify([div.width, div.__frozen]));
+  }
+  {
+    const figma = fresh(), r = rowOf(figma, 100, 30), f = rect(figma, r, 10, 10); f.layoutSizingVertical = 'FILL'; r.paddingTop = 2; r.paddingBottom = 3; actFills(r);
+    ok('fill: across a fixed parent, the whole room inside its padding (30 - 5 = 25)', f.height === 25, String(f.height));
+  }
+  {
+    const figma = fresh(), r = rowOf(figma, 100, 20), a = rect(figma, r, 10, 10), b = rect(figma, r, 10, 10); a.layoutSizingHorizontal = 'FILL'; b.layoutSizingHorizontal = 'FILL'; r.itemSpacing = 4; actFills(r);
+    ok('fill: two fillers share the room evenly and are placed after it ((100 - 4) / 2 = 48, the second at 52)', same([a.width, b.width, b.x], [48, 48, 52]), JSON.stringify([a.width, b.width, b.x]));
+  }
+  {
+    const figma = fresh(), r = rowOf(figma, 100, 20), f = rect(figma, r, 10, 10); f.layoutSizingHorizontal = 'FILL';
+    actFills(r); const shapeBefore = shapeOf(f).frozen; r.setBoundVariable('paddingRight', { id: 'VariableID:1:7' }); actFills(r);
+    const counts = frozenCounts({ c: { shape: { a: shapeOf(f), b: { frozen: { height: 'wrap' } }, d: {}, e: { frozen: { width: 'bound-padding' } } } } });
+    ok('fill (M7): a frozen fill\'s shape says why, an acted one\'s nothing, and the gate counts them by why', shapeBefore === undefined && same(shapeOf(f).frozen, { width: 'bound-padding' }) && same(counts, { 'bound-padding': 2, wrap: 1 }) && /^L: 3 fill\(s\) frozen, .*: 2 bound-padding, 1 wrap$/.test(sayFrozen('L', counts)), JSON.stringify([shapeBefore, shapeOf(f).frozen, counts]));
+  }
 }
 
 // a radius the drawing asks for before it writes reaches the shape; each child's place among its siblings is kept

@@ -141,6 +141,131 @@ export function networkOf(paths) {
   return { vertices, segments, regions };
 }
 
+/* ---- The flow's room and places, read from a node as it stands ---- */
+// (its own inside stroke takes room on each side by its weight, where it is visible and included in the layout, on top
+// of its padding; any other stroke takes none: figma-fact:stroke-room-own-inside-only)
+const strokesInLayout = (p) => !!p.strokesIncludedInLayout && (p.strokes || []).some((x) => x.visible !== false) && (p.strokeAlign || 'INSIDE') === 'INSIDE';
+const roomOf = (p) => (strokesInLayout(p) ? ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].map((k) => p[k] ?? p.strokeWeight ?? 0) : [0, 0, 0, 0]);
+const flowsIn = (p) => !!p && /^(HORIZONTAL|VERTICAL)$/.test(p.layoutMode || '');
+const flowKids = (p) => (p.children || []).filter((c) => c.layoutPositioning !== 'ABSOLUTE' && c.visible !== false);
+// (a layer turned or flipped: its width and height are its own axes, not its parent's)
+const turned = (c) => (c.rotation || 0) % 360 !== 0 || (Array.isArray(c.relativeTransform) && (Math.abs(c.relativeTransform[0][0] - 1) > 1e-6 || Math.abs(c.relativeTransform[0][1]) > 1e-6 || Math.abs(c.relativeTransform[1][0]) > 1e-6 || Math.abs(c.relativeTransform[1][1] - 1) > 1e-6));
+/* Its flow's layers placed in the room its size leaves, along by its main alignment and across by its cross one, as read
+   back (x, y), never as the drawing's writes. */
+function place(p) {
+  if (!flowsIn(p) || p.layoutWrap === 'WRAP') return;
+  const kids = flowKids(p);
+  if (!kids.length) return;
+  const row = p.layoutMode === 'HORIZONTAL', along = (c) => (row ? c.width : c.height), across = (c) => (row ? c.height : c.width);
+  const [st, sr, sb, sl] = roomOf(p), [pt, pr, pb, pl] = [p.paddingTop + st, p.paddingRight + sr, p.paddingBottom + sb, p.paddingLeft + sl];
+  const content = kids.reduce((x, c) => x + along(c), 0) + (p.itemSpacing || 0) * (kids.length - 1);
+  const free = (row ? p.width - pl - pr : p.height - pt - pb) - content, roomAcross = row ? p.height - pt - pb : p.width - pl - pr;
+  const between = p.primaryAxisAlignItems === 'SPACE_BETWEEN' && kids.length > 1;
+  let at = (row ? pl : pt) + (between ? 0 : p.primaryAxisAlignItems === 'CENTER' ? free / 2 : p.primaryAxisAlignItems === 'MAX' ? free : 0);
+  for (const c of kids) {
+    const off = p.counterAxisAlignItems === 'CENTER' ? (roomAcross - across(c)) / 2 : p.counterAxisAlignItems === 'MAX' ? roomAcross - across(c) : 0;
+    c.__set(row ? 'x' : 'y', at); c.__set(row ? 'y' : 'x', (row ? pt : pl) + off);
+    at += along(c) + (between ? (p.itemSpacing || 0) + free / (kids.length - 1) : p.itemSpacing || 0);
+  }
+}
+
+/* A layer that fills is sized by its parent on that axis (figma-fact:size-binding-inert-under-fill), worked out once
+   the drawing is done, in one pass over the final tree from the top: a write made after it (a sibling placed absolutely
+   or hidden, a turn, a minimum) is in the tree it reads, so nothing goes stale. Along its parent's direction it takes
+   the room its in-flow siblings and gaps leave, shared evenly among those that fill; across, the whole room inside.
+   Deny by default: it is sized only where every number Figma's layout reads for it is known, a number the drawing
+   wrote, or Figma's own default, never bound to a variable (a bound one's value is not acted out):
+     the parent's size there (written, or a hug of known layers, or a fill sized by this pass), its padding there, its
+     gap along, its stroke weights where its stroke takes room, and each in-flow sibling's size along (by the same
+     rule; a text that grows with its characters and an empty hug are never known); none of them turned or flipped;
+     no minimum or maximum on the parent or any in-flow layer; a packed alignment, not SPACE_BETWEEN; no wrap; a parent
+     that does not hug along a layer filling there (Figma's own conflict).
+   Across a parent that hugs there, the stretch to its largest other layer is a derived fact, not yet observed
+   (figma-fact:fill-across-hug-stretches): frozen. Any other layer that fills keeps the size it has, frozen, and its
+   shape says why (`frozen: { width: <why> }`); a layer that fills inside one frozen on that axis is frozen too. */
+export const FROZEN = {
+  wrap: 'its parent wraps', 'hug-along': 'its parent hugs along it', 'space-between': 'its parent spaces its layers between',
+  'min-max': 'a minimum or maximum is in play', turned: 'it or a sibling is turned or flipped', 'bound-padding': 'a bound padding',
+  'bound-gap': 'a bound gap', 'bound-stroke': 'a bound stroke weight takes room', 'parent-size': "its parent's size is not known",
+  'parent-frozen': 'its parent fills and is frozen', 'sibling-size': "a sibling's size is not known", stretch: 'across a hug: stretch not yet observed',
+};
+const MINMAX = ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
+const bound = (n, k) => !!(n.boundVariables || {})[k];
+const sideOf = (k) => (k === 'width' ? 'layoutSizingHorizontal' : 'layoutSizingVertical');
+const padsOn = (k) => (k === 'width' ? ['paddingLeft', 'paddingRight'] : ['paddingTop', 'paddingBottom']);
+const strokesOn = (k) => (k === 'width' ? ['strokeLeftWeight', 'strokeRightWeight'] : ['strokeTopWeight', 'strokeBottomWeight']);
+export function actFills(top) {
+  const fixedBy = new Map(); // a layer this pass sized on an axis: Map(node → { width: true | why })
+  const result = (n, k) => (fixedBy.get(n) || {})[k];
+  const mark = (n, k, v) => fixedBy.set(n, { ...(fixedBy.get(n) || {}), [k]: v });
+  // why the room a frame gives on an axis is not known, or null: its padding, its gap along, its stroke weights
+  const roomWhy = (p, k, along) => (padsOn(k).some((x) => bound(p, x)) ? 'bound-padding'
+    : along && bound(p, 'itemSpacing') ? 'bound-gap'
+    : strokesInLayout(p) && [...strokesOn(k), 'strokeWeight'].some((x) => bound(p, x)) ? 'bound-stroke' : null);
+  // why a layer's size on an axis is not known, or null
+  const sizeWhy = (n, k, depth = 0) => {
+    if (depth > 64) return 'sibling-size';
+    if (bound(n, k)) return 'sibling-size';
+    if (n.type === 'TEXT' && (n.textAutoResize === 'WIDTH_AND_HEIGHT' || (k === 'height' && n.textAutoResize === 'HEIGHT'))) return 'sibling-size';
+    const sizing = n[sideOf(k)], inFlow = flowsIn(n.parent) && n.layoutPositioning !== 'ABSOLUTE';
+    if (sizing === 'FILL' && inFlow) { const r = result(n, k); return r === true ? null : 'parent-frozen'; }
+    if (sizing === 'HUG' && flowsIn(n)) {
+      const kids = flowKids(n), along = (n.layoutMode === 'HORIZONTAL') === (k === 'width');
+      if (!kids.length) return 'sibling-size';
+      if (n.layoutWrap === 'WRAP') return 'wrap';
+      const why = roomWhy(n, k, along);
+      if (why) return why;
+      if (kids.some(turned)) return 'turned';
+      if (kids.some((c) => c[sideOf(k)] === 'FILL')) return along ? 'hug-along' : 'stretch';
+      for (const c of kids) { const w = sizeWhy(c, k, depth + 1); if (w) return w; }
+      return null;
+    }
+    if (n.__written && n.__written.has(k)) return null;
+    if (n.type === 'INSTANCE' && n.mainComponent && n.mainComponent.__node) return sizeWhy(n.mainComponent, k, depth + 1);
+    return 'sibling-size';
+  };
+  const visit = (p) => {
+    if (flowsIn(p)) {
+      const kids = flowKids(p), row = p.layoutMode === 'HORIZONTAL', [L, X] = row ? ['width', 'height'] : ['height', 'width'];
+      const [st, sr, sb, sl] = roomOf(p), [pt, pr, pb, pl] = [p.paddingTop + st, p.paddingRight + sr, p.paddingBottom + sb, p.paddingLeft + sl];
+      const inner = { width: p.width - pl - pr, height: p.height - pt - pb };
+      const minmax = [p, ...kids].some((n) => MINMAX.some((m) => n[m] != null));
+      let moved = false;
+      for (const [k, along] of [[L, true], [X, false]]) {
+        const fills = kids.filter((c) => c[sideOf(k)] === 'FILL');
+        if (!fills.length) continue;
+        const others = kids.filter((c) => !fills.includes(c));
+        const parentWhy = () => { const w = sizeWhy(p, k); return w === 'parent-frozen' ? 'parent-frozen' : w ? 'parent-size' : null; };
+        const why = p.layoutWrap === 'WRAP' ? 'wrap'
+          : p[sideOf(k)] === 'HUG' ? (along ? 'hug-along' : 'stretch')
+          : minmax ? 'min-max'
+          : along && p.primaryAxisAlignItems === 'SPACE_BETWEEN' ? 'space-between'
+          : (along ? kids : fills).some(turned) ? 'turned'
+          : roomWhy(p, k, along) || parentWhy()
+          || (along ? (others.some((c) => sizeWhy(c, k)) ? 'sibling-size' : null) : null);
+        if (why) { for (const c of fills) mark(c, k, why); continue; }
+        const size = Math.max(0, along ? (inner[k] - others.reduce((x, c) => x + c[k], 0) - (p.itemSpacing || 0) * (kids.length - 1)) / fills.length : inner[k]);
+        for (const c of fills) { mark(c, k, true); if (Math.abs(c[k] - size) > 0.001) { c.__set(k, size); moved = true; } }
+      }
+      if (moved) place(p);
+    }
+    for (const c of p.children || []) visit(c);
+  };
+  const clear = (n) => { if (n.__frozen) n.__set('__frozen', undefined); for (const c of n.children || []) clear(c); };
+  clear(top);
+  visit(top);
+  for (const [n, r] of fixedBy) n.__set('__frozen', Object.fromEntries(Object.entries(r).filter(([, v]) => v !== true)));
+  return fixedBy;
+}
+
+/* The fills a library's drawing left frozen, by why: { why: count }, so the surface the gate cannot measure is seen. */
+export function frozenCounts(drawn) {
+  const out = {};
+  for (const d of Object.values(drawn || {})) for (const sh of Object.values((d && d.shape) || {})) for (const why of Object.values(sh.frozen || {})) out[why] = (out[why] || 0) + 1;
+  return out;
+}
+export const sayFrozen = (label, counts) => { const all = Object.entries(counts).sort((a, b) => b[1] - a[1]); return all.length ? `${label}: ${all.reduce((x, [, n]) => x + n, 0)} fill(s) frozen, their size the drawing's, not measured: ${all.map(([w, n]) => `${n} ${w}`).join(', ')}` : null; };
+
 export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
   let ids = 0;
   const varNames = new Map();
@@ -157,74 +282,22 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
   // top of its padding; any other stroke takes none: figma-fact:stroke-room-own-inside-only. Its flow's layers are
   // placed in what is left, along by its main alignment and across by its cross one, as read back (x, y), never as the
   // drawing's writes)
-  const roomOf = (p) => (p.strokesIncludedInLayout && (p.strokes || []).some((x) => x.visible !== false) && (p.strokeAlign || 'INSIDE') === 'INSIDE'
-    ? ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'].map((k) => p[k] ?? p.strokeWeight ?? 0) : [0, 0, 0, 0]);
-  // (a size the stand-in knows: written by the drawing, or reached from sizes it knew (a hug, a fill); an instance's,
-  // its main's. A size the stand-in sets itself says whether it knew it (`__known_<k>`), and a size the drawing writes
-  // clears that, so a size computed from defaults once and written over since is the drawing's again.
-  // A text that grows with its characters on that axis is never known: text is not measured)
-  const grows = (n, k) => n.type === 'TEXT' && (n.textAutoResize === 'WIDTH_AND_HEIGHT' || (k === 'height' && n.textAutoResize === 'HEIGHT'));
-  const sizeKnown = (n, k) => !!n && !grows(n, k) && (n[`__known_${k}`] !== undefined ? n[`__known_${k}`] : n.__written.has(k) || (n.type === 'INSTANCE' && !!n.mainComponent && n.mainComponent.__node && sizeKnown(n.mainComponent, k)));
-  const settle = (n, k, v, known) => { n.__set(`__known_${k}`, known); if (Math.abs(n[k] - v) > 0.001) { n.__set(k, v); return true; } return false; };
-  // (a layer turned or flipped: its width and height are its own axes, not its parent's)
-  const turned = (c) => (c.rotation || 0) % 360 !== 0 || (Array.isArray(c.relativeTransform) && (Math.abs(c.relativeTransform[0][0] - 1) > 1e-6 || Math.abs(c.relativeTransform[0][1]) > 1e-6 || Math.abs(c.relativeTransform[1][0]) > 1e-6 || Math.abs(c.relativeTransform[1][1] - 1) > 1e-6));
-  // (a padding or gap the stand-in knows: not bound to a variable with no number written beside it, since a bound
-  // number's value is not acted out)
-  const numberKnown = (n, k) => !(n.boundVariables || {})[k] || n.__written.has(k);
   const rehug = (p) => {
     if (!p || !/^(HORIZONTAL|VERTICAL)$/.test(p.layoutMode || '') || p.layoutWrap === 'WRAP') return;
     const kids = (p.children || []).filter((c) => c.layoutPositioning !== 'ABSOLUTE' && c.visible !== false);
     if (!kids.length) return;
     const row = p.layoutMode === 'HORIZONTAL', along = (c) => (row ? c.width : c.height), across = (c) => (row ? c.height : c.width);
     const [st, sr, sb, sl] = roomOf(p), [pt, pr, pb, pl] = [p.paddingTop + st, p.paddingRight + sr, p.paddingBottom + sb, p.paddingLeft + sl];
-    // (a layer that fills is sized by its parent on that axis, figma-fact:size-binding-inert-under-fill: along, the room
-    // its siblings and gaps leave, shared evenly among those that fill; across, the whole room inside, and where the
-    // parent hugs across, the largest of its other layers there, each filling layer stretched to it
-    // (figma-fact:fill-across-hug-stretches). Acted out only where every input to the share is known: the parent's size
-    // on that axis, its padding and gap there (a bound one with no number written is not), and each other layer's size
-    // there, none of them turned; else the filling layer keeps what it has, frozen, and says so (`__known_<k>` false).
-    // Not acted out, named: a minimum or maximum; SPACE_BETWEEN's gap (the written one is taken); a parent that hugs
-    // along its main axis around a layer that fills there (Figma's own conflict, left as written); the size binding
-    // that setting FILL drops (kept as written))
-    const [L, X] = row ? ['width', 'height'] : ['height', 'width'];
-    const alongSide = row ? 'layoutSizingHorizontal' : 'layoutSizingVertical', acrossSide = row ? 'layoutSizingVertical' : 'layoutSizingHorizontal';
-    const padsAlong = row ? ['paddingLeft', 'paddingRight'] : ['paddingTop', 'paddingBottom'], padsAcross = row ? ['paddingTop', 'paddingBottom'] : ['paddingLeft', 'paddingRight'];
-    const fills = kids.filter((c) => c[alongSide] === 'FILL'), others = kids.filter((c) => !fills.includes(c));
-    const inner = row ? p.width - pl - pr : p.height - pt - pb, innerAcross = row ? p.height - pt - pb : p.width - pl - pr;
-    if (fills.length && p[alongSide] !== 'HUG') {
-      const known = sizeKnown(p, L) && [...padsAlong, 'itemSpacing'].every((k) => numberKnown(p, k)) && !fills.some(turned) && others.every((c) => !turned(c) && sizeKnown(c, L));
-      if (known) {
-        const share = Math.max(0, (inner - others.reduce((x, c) => x + along(c), 0) - (p.itemSpacing || 0) * (kids.length - 1)) / fills.length);
-        for (const c of fills) if (settle(c, L, share, true)) rehug(c);
-      } else for (const c of fills) c.__set(`__known_${L}`, false);
-    }
-    const fillsAcross = kids.filter((c) => c[acrossSide] === 'FILL'), restAcross = kids.filter((c) => !fillsAcross.includes(c));
-    if (fillsAcross.length) {
-      const hugs = p[acrossSide] === 'HUG';
-      const known = !fillsAcross.some(turned) && (hugs ? restAcross.length > 0 && restAcross.every((c) => !turned(c) && sizeKnown(c, X)) : sizeKnown(p, X) && padsAcross.every((k) => numberKnown(p, k)));
-      if (known) {
-        const size = Math.max(0, hugs ? Math.max(...restAcross.map(across)) : innerAcross);
-        for (const c of fillsAcross) if (settle(c, X, size, true)) rehug(c);
-      } else for (const c of fillsAcross) c.__set(`__known_${X}`, false);
-    }
+    // (a layer that fills is not sized here: actFills sizes it once the drawing is done, from the final tree)
     const content = kids.reduce((x, c) => x + along(c), 0) + (p.itemSpacing || 0) * (kids.length - 1);
     const main = content + (row ? pl + pr : pt + pb);
     const cross = Math.max(...kids.map(across)) + (row ? pt + pb : pl + pr);
     let moved = false;
     for (const [side, k, v] of [['layoutSizingHorizontal', 'width', row ? main : cross], ['layoutSizingVertical', 'height', row ? cross : main]]) {
       if (p[side] !== 'HUG') continue;
-      // (a hug is known where every layer it holds is known on that axis, and its padding there)
-      const pads = k === 'width' ? ['paddingLeft', 'paddingRight'] : ['paddingTop', 'paddingBottom'];
-      if (settle(p, k, v, kids.every((c) => !turned(c) && sizeKnown(c, k)) && pads.every((x) => numberKnown(p, x)) && ((row === (k === 'width')) ? numberKnown(p, 'itemSpacing') : true))) moved = true;
+      if (Math.abs(p[k] - v) > 0.001) { p.__set(k, v); moved = true; }
     }
-    const free = (row ? p.width - pl - pr : p.height - pt - pb) - content, roomAcross = row ? p.height - pt - pb : p.width - pl - pr;
-    const between = p.primaryAxisAlignItems === 'SPACE_BETWEEN' && kids.length > 1;
-    let at = (row ? pl : pt) + (between ? 0 : p.primaryAxisAlignItems === 'CENTER' ? free / 2 : p.primaryAxisAlignItems === 'MAX' ? free : 0);
-    for (const c of kids) {
-      const off = p.counterAxisAlignItems === 'CENTER' ? (roomAcross - across(c)) / 2 : p.counterAxisAlignItems === 'MAX' ? roomAcross - across(c) : 0;
-      c.__set(row ? 'x' : 'y', at); c.__set(row ? 'y' : 'x', (row ? pt : pl) + off);
-      at += along(c) + (between ? (p.itemSpacing || 0) + free / (kids.length - 1) : p.itemSpacing || 0);
-    }
+    place(p);
     if (moved && p.parent && p.layoutPositioning !== 'ABSOLUTE') rehug(p.parent);
   };
   const mk = (type, init = {}) => {
@@ -316,12 +389,10 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       if (k === 'name' && type === 'COMPONENT' && vals.parent && vals.parent.type === 'COMPONENT_SET') vals.variantProperties = Object.fromEntries(String(v).split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2));
       if (k === 'name' && vals.__slotOf && (vals.componentPropertyReferences || {}).slotContentId) { const nk = vals.__slotOf.__renameSlot(vals.componentPropertyReferences.slotContentId, v); if (nk) vals.componentPropertyReferences = { slotContentId: nk }; }
       if (!SKIP.has(k)) written.add(k);
-      if (k === 'width' || k === 'height') delete vals[`__known_${k}`];
       // (set to hug, it takes what its flow holds; a layer back in its parent's flow, its parent does)
       if (flows() && (v === 'HUG' || v === 'AUTO') && /^(layoutSizing(Horizontal|Vertical)|(primary|counter)AxisSizingMode)$/.test(k)) rehug(proxy);
       if (k === 'layoutPositioning' && v === 'AUTO') rehug(vals.parent);
       // (set to fill, it takes its parent's room there)
-      if (v === 'FILL' && /^layoutSizing(Horizontal|Vertical)$/.test(k)) rehug(vals.parent);
       // (its stroke, padding, spacing or alignment changed: its size where it hugs, and its flow's places)
       if (flows() && RELAYS.has(k)) rehug(proxy);
     };
@@ -331,12 +402,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
     // text's again after it, as the plugin docs' own example does))
     const sized = (w, h) => {
       const dw = Math.abs(w - vals.width) > 0.001, dh = Math.abs(h - vals.height) > 0.001;
-      // (a resize that keeps a hugging side as it was says nothing new of it: the size it hands back is the hug's, or a
-      // default where the hug holds nothing, never one the drawing chose)
-      const kw = sizeKnown(proxy, 'width'), kh = sizeKnown(proxy, 'height'), hw = vals.layoutSizingHorizontal === 'HUG', hh = vals.layoutSizingVertical === 'HUG';
       write('width', w); write('height', h);
-      if (!dw && hw) vals.__known_width = kw;
-      if (!dh && hh) vals.__known_height = kh;
       const fix = (k, v) => { if (sets.props.has(k) && vals[k] !== v) { vals[k] = v; written.add(k); } };
       if (type === 'TEXT' && (dw || dh)) fix('textAutoResize', 'NONE');
       for (const [moved, side] of [[dw, 'layoutSizingHorizontal'], [dh, 'layoutSizingVertical']]) {
@@ -485,9 +551,8 @@ export function shapeOf(n, varNames = new Map()) {
   const bound = Object.entries(n.boundVariables || {}).filter(([, v]) => v);
   if (bound.length) o.bound = Object.fromEntries(bound.sort(([a], [b]) => (a < b ? -1 : 1)).map(([f, v]) => [f, plain(v, varNames)]));
   if (n.type === 'INSTANCE' && n.mainComponent) o.main = n.mainComponent.name;
-  // (a fill the stand-in could not act out, an input to its share unknown, is said: its size is the drawing's, not Figma's)
-  const frozen = [['width', 'layoutSizingHorizontal'], ['height', 'layoutSizingVertical']].filter(([k, side]) => n[side] === 'FILL' && n[`__known_${k}`] === false).map(([k]) => k);
-  if (frozen.length) o.frozen = frozen;
+  // (a fill actFills could not act out is said, with why: its size there is the drawing's, not Figma's)
+  if (n.__frozen && Object.keys(n.__frozen).length) o.frozen = n.__frozen;
   if (n.type === 'COMPONENT_SET' || (n.type === 'COMPONENT' && !(n.parent && n.parent.type === 'COMPONENT_SET'))) {
     const defs = Object.entries(n.componentPropertyDefinitions || {});
     if (defs.length) o.defs = Object.fromEntries(defs.map(([k, d]) => [k.split('#')[0], plain({ type: d.type, defaultValue: d.defaultValue, ...(d.variantOptions && { variantOptions: d.variantOptions }) }, varNames)]).sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -497,6 +562,7 @@ export function shapeOf(n, varNames = new Map()) {
 
 /* The set a drawing made, as { "<path of names>": shape }: a name repeated among siblings takes its place (#2). */
 export function drawnShape(set, varNames = new Map()) {
+  actFills(set);
   const out = {};
   const walk = (n, at) => {
     out[at] = shapeOf(n, varNames);
@@ -866,6 +932,8 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
   for (const label of labels) {
     const at = out[label];
     if (at.skip) { say(`skip: ${label}: ${at.skip}`); continue; }
+    const frozenSaid = sayFrozen(label, frozenCounts(now[label]));
+    if (frozenSaid) say(frozenSaid);
     const changed = compareLibrary(at.shapes, now[label]);
     const fresh = firstDrawn(at.shapes, now[label]);
     if (fresh.length) say(`${label}: ${fresh.length} component(s) the base did not draw, drawn here first, nothing to measure against: ${fresh.join(', ')}`);
