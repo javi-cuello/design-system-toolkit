@@ -91,8 +91,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const unrelated = gate();
   ok('an unrelated land: the self legs\' code is its base\'s, so nothing is read and it passes', unrelated.status === 0 && /the self legs' code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache), said(unrelated));
 
+  // (a public root, registered and marked: its library q, accepted on both legs, is held by its panel and the offline
+  // drawing, never read here)
+  const pub = path.join(R, 'public');
+  fs.cpSync(path.join(R, 'p'), path.join(pub, 'q'), { recursive: true });
+  fs.writeFileSync(path.join(pub, '.round-trip-public'), '');
+  fs.writeFileSync(env.TOOLKIT_ROUND_TRIP_ROOTS, `${pub}\n`);
   fs.appendFileSync(evalFile, '\n// a note the reader never runs\n'); git('commit', '-qam', 'a note');
   const same = gate();
+  ok('only the private roots\' projects are judged: a public root\'s library is not read', /for 1 of 1 project\(s\)/.test(same.stdout) && !same.stdout.includes(aliasOf('q')) && !/^q:/m.test(same.stdout), said(same));
   ok('a land that touches the reader and reads the same passes, the base read', same.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and second reading as at the base \\(2, .*the base's read\\)`, 'm').test(same.stdout), said(same));
   ok('…its lines name the project by its alias, never its label', !/^p:/m.test(same.stdout) && !/ p\//.test(same.stdout), said(same));
   ok('…and the project\'s own tree is untouched: every reading went into a copy', untouched(), pgit('status', '--porcelain').stdout);

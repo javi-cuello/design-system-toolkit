@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 // every store here is a temp one: never the real state folder
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-reports-')));
 process.env.TOOLKIT_STATE_DIR = TMP;
+// (the alias key a test's own, never this machine's: offline-figma.mjs aliasOf)
+process.env.TOOLKIT_ALIAS_KEY_FILE = path.join(TMP, 'alias-key');
 process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const R = await import('./reports.mjs');
@@ -208,6 +210,22 @@ test('the session start: the toolkit sees open reports, a project its settled on
   assert.match(kit, new RegExp(open)); assert.doesNotMatch(kit, new RegExp(done));
   const proj = R.startLines(p, tk).join('\n');
   assert.match(proj, new RegExp(`${done}.*node rerun\\.mjs`)); assert.doesNotMatch(proj, new RegExp(open));
+});
+
+test('the session start: a project hears, once, each accepted reading a land moved in it on purpose (Reading: by alias)', async () => {
+  fresh();
+  const { aliasOf } = await import('../component-contract/offline-figma.mjs');
+  const tk = repo('kit'), p = repo('proj');
+  commit(tk, 'tools/x.mjs', `reader\n\nReading: ${aliasOf('proj')}/box, p-00000000/rule: the reader now reads one more row`);
+  const first = R.startLines(p, tk).join('\n');
+  assert.match(first, /moved this project's accepted self or second readings/);
+  assert.match(first, /[0-9a-f]{10} · box: the reader now reads one more row/);
+  assert.doesNotMatch(first, /rule/, 'another project\'s component is not this one\'s');
+  assert.doesNotMatch(R.startLines(p, tk).join('\n'), /box/, 'heard once, then not again');
+  commit(tk, 'tools/y.mjs', `again\n\nReading: ${aliasOf('proj')}/chip: a second land`);
+  const next = R.startLines(p, tk).join('\n');
+  assert.match(next, /chip: a second land/); assert.doesNotMatch(next, /box/);
+  assert.doesNotMatch(R.startLines(repo('other'), tk).join('\n'), /Reading|moved this project/, 'a project no trailer names hears nothing');
 });
 
 test('each report is routed to the toolkit session that fixes it, and the start lists that session\'s first', () => {

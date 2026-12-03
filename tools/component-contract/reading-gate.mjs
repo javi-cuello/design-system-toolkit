@@ -5,20 +5,22 @@
  * nothing at land time said so; the offline Figma gate (offline-figma.mjs) covers the Figma leg's drawing, this one
  * the two legs that read the toolkit's own rendering back (eval.mjs --self, --second).
  *
- * For each project with accepted self and second readings, under the projects root and every registered one: where
+ * For each project with accepted self and second readings under a private root (projects.cjs privateRoots: the
+ * projects people own; a public root's libraries are held by their panels and the offline drawing): where
  * the self legs' code (READER: eval.mjs's and from-code.mjs's import closure and the house settings they read, by git
  * blob id) is its base's, nothing can move and nothing runs. Otherwise the project is copied into the temp folder
  * (trial.cjs copy: a land writes nothing into a project's tree), its accepted components read on both legs and
  * measured by the working tree's eval.mjs, and the same done by the base's own eval.mjs (its tools and standards taken
  * out once with git archive, on a copy of its own). The base's counts are cached by the base's reader code, what the
  * project gives it (every file of the copy but its readings) and the Chrome major, so lands over one base read it
- * once. The read cache (read-cache.mjs) is shared by both sides, so only what the change moves reaches Chrome. Every
- * project is judged at once, as many readings running as the measuring lock has slots, and the gate says its time.
+ * once. The read cache (read-cache.mjs) is shared by both sides, so only what the change moves reaches Chrome. One
+ * reading runs at a time (PARALLEL), and the gate says each project's time and the whole.
  *
  * Red (1) where a component accepted on a leg counts more rows than at the base, or is measured at the base and not
  * here, and no commit since the base names it in a trailer `Reading: <library>/<component>[, …]: <why>` (offline-figma
- * shapeExcuses, one grammar with Figma-shape). A private project's library is named by its alias (offline-figma
- * aliasOf), a public root's by its label (projects.cjs publicRoot). 77 where nothing could be judged, each skip said.
+ * shapeExcuses, one grammar with Figma-shape), naming the project by its alias (offline-figma aliasOf), never its
+ * label. The project hears it at its next session's start (claude-hooks/reports.mjs readingsMoved). 77 where nothing
+ * could be judged, each skip said.
  *
  *   node tools/component-contract/reading-gate.mjs --check-registered
  */
@@ -36,8 +38,8 @@ import { chromeMajor } from '../shared/cdp.mjs';
 
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-// (which roots are public, and the roots registered: projects.cjs owns both)
-const { publicRoot, registeredRoots, rootsFile } = req('../snapshot/projects.cjs');
+// (which roots are private: projects.cjs owns the rule)
+const { privateRoots } = req('../snapshot/projects.cjs');
 
 /* The self legs' code: what eval.mjs (its measure) and from-code.mjs (the reading) run through, and the house settings
    selfInputs reads by path, not import. offline-figma.mjs and this gate left out: eval.mjs reaches them only for their
@@ -191,10 +193,12 @@ export function limiter(n) {
   const next = () => { if (running >= n || !waiting.length) return; running++; const { f, ok, no } = waiting.shift(); f().then(ok, no).finally(() => { running--; next(); }); };
   return (f) => new Promise((ok, no) => { waiting.push({ f, ok, no }); next(); });
 }
-/* The whole gate: 0 nothing moved unsaid, 1 something did, 77 none judged. Every project of every root judged at
-   once, its two sides (the base's, this change's) each one reading, as many readings at a time as the measuring lock
-   has slots (lock.mjs slots(), a reading running JOBS components at once; TOOLKIT_READING_GATE_PARALLEL sets it). */
-export const PARALLEL = () => Number(process.env.TOOLKIT_READING_GATE_PARALLEL) || slots();
+/* The whole gate: 0 nothing moved unsaid, 1 something did, 77 none judged. Every project of every root judged, its
+   two sides (the base's, this change's) each one reading, one reading at a time: a reading runs JOBS components at
+   once, a lock slot's four cores, and two side by side were slower than one after the other (2026-12-03, base cached,
+   read cache warm, load ~10: 200 s and 186 s against 161 s and 149 s). TOOLKIT_READING_GATE_PARALLEL sets it, at most
+   the lock's slots (lock.mjs slots()). */
+export const PARALLEL = () => Math.min(slots(), Number(process.env.TOOLKIT_READING_GATE_PARALLEL) || 1);
 export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say = console.log } = {}) {
   const projects = req('../snapshot/projects.cjs');
   const base = baseOf(repo, mains);
@@ -204,15 +208,16 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   const baseCode = closureAt(repo, base, READER);
   if (!baseCode) { say(`skip: the base (${base.slice(0, 9)}) has no self legs to read`); return 77; }
   const t0 = Date.now(), tasks = [];
-  for (const root of [...new Set([process.env.TOOLKIT_PROJECTS_ROOT || null, ...registeredRoots()])]) {
-    if (root && !fs.existsSync(root)) { say(`skip: ${root} (registered in ${rootsFile()}) is not there`); continue; }
+  // (the private roots only: the projects people own. A public root's libraries are held by their panels and the
+  // offline drawing, and a cold read of one ran past 900 s)
+  for (const root of privateRoots()) {
+    if (!fs.existsSync(root)) { say(`skip: ${root} (registered in round-trip-roots) is not there`); continue; }
     underRoot(root, () => {
       const labels = projects.homes().filter((h) => acceptedOf(h.home)).map((h) => h.name);
       if (!labels.length) return;
-      // (a library is named by its alias, never its label, unless its root is a public one: projects.cjs publicRoot)
-      const open = publicRoot(projects.root()), aliases = new Map(open ? [] : labels.map((l) => [aliasOf(l), l]));
-      const named = (l) => (open ? l : aliasOf(l));
-      const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); }, (lib) => aliases.get(lib) || lib, (lib) => !open && labels.includes(lib), 'Reading');
+      // (a private project is named by its alias, never its label)
+      const aliases = new Map(labels.map((l) => [aliasOf(l), l])), named = (l) => aliasOf(l);
+      const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); }, (lib) => aliases.get(lib) || lib, (lib) => labels.includes(lib), 'Reading');
       for (const r of refused) say(`refused: ${r}`);
       for (const label of labels) tasks.push({ root, label, name: named(label), acc: acceptedOf(projects.layout(null, label).projectDir), excused });
     });

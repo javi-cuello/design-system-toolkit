@@ -33,7 +33,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stateDir } from './state-dir.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -364,7 +364,47 @@ export function claimNote(session, toolkit = TOOLKIT, now = Date.now()) {
   return `This session claimed report(s) ${owed.map((r) => r.id).join(', ')} (toolkit-standard §D 8): land the fix with a test and a "Report: <id>" trailer, hand it back with bin/report release <id>, or, while it waits on something outside this session, bin/report hold <id> --why "…" (a day at a time).`;
 }
 
-/* The session start: in the toolkit, the open reports, this session's first; in a project, what waits on it. */
+/* What the toolkit's lands moved on purpose in a project's accepted self and second readings: each `Reading:
+   <library>/<component>[, …]: <why>` trailer on main (component-contract/reading-gate.mjs excuses a fall by it) that
+   names the project by its alias (offline-figma.mjs aliasOf), newest first, in the commits after `since` (the last
+   one the project heard), or within STALE where it never heard. { moved: [{ sha, components, why }], newest } */
+export function readingsMoved(toolkit, alias, { since = null, now = Date.now(), ref = 'origin/main' } = {}) {
+  const out = git(toolkit, ['log', ref, '-E', '--grep=^Reading:', '--format=%x00%H%x01%ct%x01%(trailers:key=Reading,valueonly,separator=%x02)']);
+  const moved = [];
+  let newest = null;
+  for (const c of out.split('\u0000').filter((x) => x.trim())) {
+    const [sha, ct, trailers] = c.split('\u0001');
+    if (sha === since || (!since && Number(ct) * 1000 < now - STALE)) break;
+    for (const v of (trailers || '').split('\u0002').map((x) => x.trim()).filter(Boolean)) {
+      const m = /^([^:]+):(.*)$/.exec(v);
+      if (!m) continue;
+      const components = m[1].split(',').map((x) => x.trim()).filter((x) => x.startsWith(`${alias}/`)).map((x) => x.slice(alias.length + 1));
+      if (components.length) { newest ||= sha; moved.push({ sha: sha.slice(0, 10), components, why: m[2].trim() }); }
+    }
+  }
+  return { moved, newest };
+}
+// the newest Reading: commit each project heard, by alias, in the state folder: each is said at one start, then not again
+export const heardFile = () => path.join(stateDir(), 'readings-heard.json');
+/* A project's alias, as offline-figma.mjs aliasOf makes it, asked of a child: that module awaits at its top level, and
+   gates.mjs requires this one, which a static import of it would break. */
+const aliasFor = (label) => {
+  const of = pathToFileURL(path.join(TOOLKIT, 'tools', 'component-contract', 'offline-figma.mjs')).href;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { aliasOf } from ${JSON.stringify(of)}; process.stdout.write(aliasOf(process.argv[1]));`, label], { encoding: 'utf8', timeout: 10000 });
+  return r.status === 0 && /^p-[0-9a-f]{8}$/.test(r.stdout) ? r.stdout : null;
+};
+const readingLines = (toolkit, label, now) => {
+  const alias = aliasFor(label);
+  if (!alias) return [];
+  let heard = {}; try { heard = JSON.parse(fs.readFileSync(heardFile(), 'utf8')); } catch { /* none heard */ }
+  const { moved, newest } = readingsMoved(toolkit, alias, { since: heard[alias] || null, now });
+  if (!moved.length) return [];
+  try { fs.writeFileSync(heardFile(), JSON.stringify({ ...heard, [alias]: newest })); } catch { /* said again next time */ }
+  return ['The toolkit moved this project\'s accepted self or second readings on purpose (reading-gate.mjs; read them again, then accept):', ...moved.map((r) => `  ${r.sha} · ${r.components.join(', ')}: ${r.why}`)];
+};
+
+/* The session start: in the toolkit, the open reports, this session's first; in a project, what waits on it, and the
+   readings a land moved in it on purpose (readingsMoved). */
 export function startLines(cwd, toolkit = TOOLKIT, { session, nameOf, now = Date.now() } = {}) {
   const main = readMain(toolkit);
   const all = fold(events(), main.commits, { now });
@@ -382,7 +422,8 @@ export function startLines(cwd, toolkit = TOOLKIT, { session, nameOf, now = Date
   }
   const label = labelOf(cwd);
   const mine = forProject(all, label);
-  return mine.length ? [`Toolkit reports this project filed that wait on it (bin/report; §D 8):`, ...mine.map((r) => `  ${projectLine(r, label)}`), ...unread] : unread;
+  const moved = readingLines(toolkit, label, now);
+  return [...(mine.length ? [`Toolkit reports this project filed that wait on it (bin/report; §D 8):`, ...mine.map((r) => `  ${projectLine(r, label)}`)] : []), ...moved, ...unread];
 }
 
 // every flag takes a value but --open and --new; one given none is refused, never read as true

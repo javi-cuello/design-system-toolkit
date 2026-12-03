@@ -57,6 +57,8 @@ bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected 
 
 The tool is read from the file. A held claim is left alone by the Stop hook for a day. A report on a file that already has one asks which it is: `--same <id>` joins it, `--new` opens another. The session start lists what waits on each side, and `bin/closing` counts it. The header of [`reports.mjs`](reports.mjs) has the rest.
 
+A project's start also says, once, each reading a land moved in it on purpose: a `Reading:` trailer naming its alias.
+
 ## Switches
 
 | Variable | Turns off |
