@@ -235,6 +235,27 @@ export function unboundProps(spec) {
   if (!read) return new Set();
   return new Set(Object.entries(spec.props || {}).filter(([p, t]) => ['TEXT', 'BOOLEAN', 'INSTANCE_SWAP'].includes(t) && !Object.hasOwn(links, p)).map(([p]) => p));
 }
+/* A browser reading's rows inside a placed instance of a component the library holds, split off where that component's
+   own reading already has the same row (the same field inside it, the same values either side: a placed Button's
+   content width, which the Button's own reading counts): counted there, once, never again in each component that places
+   it. `reading` is the reading as Figma (its instances, base and variants' additions), `library` the library by
+   component name (each with its folder), `ownRowsOf(folder)` that component's own rows, or null where it has none
+   measured. { rows, owned }. Tested by test-eval.mjs. */
+export function ownedRows(rows, reading, library, ownRowsOf) {
+  const parts = [reading.anatomy || {}, ...(reading.variants || []).map((v) => v.add || {})];
+  const placed = new Map();
+  for (const A of parts) for (const [id, e] of Object.entries(A)) if (e && e.kind === 'instance' && library[e.component] && library[e.component].folder) placed.set(id, library[e.component].folder);
+  const key = (at, r) => JSON.stringify([at, r.library, r.drawn]);
+  const keys = new Map(), keysOf = (f) => { if (!keys.has(f)) { const own = ownRowsOf(f); keys.set(f, own ? new Set(own.map((r) => key(r.at, r))) : null); } return keys.get(f); };
+  const out = { rows: [], owned: [] };
+  for (const r of rows) {
+    // (the innermost placed instance the row lies inside)
+    const inst = [...placed.keys()].filter((id) => String(r.at).startsWith(`${id}/`)).sort((a, b) => b.length - a.length)[0];
+    const own = inst && keysOf(placed.get(inst));
+    if (own && own.has(key(r.at.slice(inst.length + 1), r))) out.owned.push({ ...r, owner: placed.get(inst) }); else out.rows.push(r);
+  }
+  return out;
+}
 /* Which gap of GAPS excuses a row (at, row), or null where it is a difference: leftToCode, by name. */
 /* The instances a reading from code draws open: another library's (the library holds none of it), with a layer listed
    inside, in the base or a variant's adds. A project's code may draw an icon so; what it draws closed lists nothing. */
@@ -720,7 +741,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
 export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
-  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered, storedGap].map(String), stored: STORED_SOURCE });
+  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
 
 /* The components whose stored contract.json is missing, or not what derive.cjs makes of their spec today (check-specs' own test),
    of `only` (folder names) when given: derive runs on those alone, not the whole store. */
@@ -883,6 +904,20 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
   let textWidth = null;
   const widths = (t) => { textWidth ||= textWidths(fs.readdirSync(where.paths.components).map((f) => read(path.join(where.paths.components, f, 'figma.json'))).filter(Boolean)); return textWidth(t); };
   const storedOf = (folder, contract) => storedGap(read(path.join(where.paths.components, folder, 'figma.json')), contract, { textWidth: widths });
+  // (a browser reading's rows against its contract: roundTrip, with each value the code was not driven to a row)
+  const browserRows = (contract, code) => {
+    const lib = skippedAsInvalid(contract, { ...(code.skipped || {}), ...Object.fromEntries(Object.entries(code.unoffered || {}).map(([k, vs]) => [k, [...((code.skipped || {})[k] || []), ...vs.map((v) => (v && typeof v === 'object' ? v.value : v))]])) });
+    const r0 = roundTrip(lib, code.asFigma, { mains, layoutUnit: true, opened: openedIn(code.asFigma, library), belowZero: settingsOf(folderOfContract.get(contract)).belowZero });
+    const old = causeless(code.unoffered);
+    return { ...r0, old, rows: [...r0.rows, ...(old ? [] : unofferedRows(contract, code.unoffered))] };
+  };
+  const folderOfContract = new Map(contracts(where).map(({ folder, contract }) => [contract, folder]));
+  // (each placed component's own browser rows, read once, for the rows a placing component's reading shares with it: ownedRows)
+  const ownBrowser = new Map();
+  const ownRowsOf = (f) => {
+    if (!ownBrowser.has(f)) { const c = contracts(where).find((x) => x.folder === f), code = c && read(path.join(readings, `${f}.json`)); ownBrowser.set(f, c && code && code.asFigma ? browserRows(c.contract, code).rows : null); }
+    return ownBrowser.get(f);
+  };
   for (const { folder, contract } of contracts(where)) {
     if (only.length && !only.includes(folder)) continue;
     const code = read(path.join(readings, `${folder}.json`));
@@ -895,12 +930,13 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
     // uncounted and said (the component then the same only apart from them); a value the code was not driven to (no
     // option says it, no join reached its axis, a state not forced: from-code joinsOf `unoffered`) one row each, a
     // difference, never a combination quietly not drawn
-    else { const lib = skippedAsInvalid(contract, { ...(code.skipped || {}), ...Object.fromEntries(Object.entries(code.unoffered || {}).map(([k, vs]) => [k, [...((code.skipped || {})[k] || []), ...vs.map((v) => (v && typeof v === 'object' ? v.value : v))]])) });
-      const r0 = roundTrip(lib, code.asFigma, { mains, layoutUnit: true, opened: openedIn(code.asFigma, library), belowZero: settingsOf(folder).belowZero });
-      const old = causeless(code.unoffered);
-      const r = { ...r0, rows: [...r0.rows, ...(old ? [] : unofferedRows(contract, code.unoffered))] };
+    else {
+      const r1 = browserRows(contract, code), old = r1.old;
+      // (a row inside a placed component its own reading already counts: counted there, once)
+      const split = ownedRows(r1.rows, code.asFigma, library, (f) => (f === folder ? null : ownRowsOf(f)));
+      const r = { ...r1, rows: split.rows, owned: split.owned };
       const st = failedCode ? `its last read failed (${failedCode}): this one is older` : !code.of ? 'taken before readings were fingerprinted' : code.of !== hashOf(contract) ? 'its contract changed since' : old ? 'taken before each value it was not driven to carried its cause' : builtMoved(code.built) || browserMoved(code.chrome) || readerMoved(code.reader);
-      legs.browser[folder] = { rows: r.rows, ...tagsOf(code, 'browser', contract, settingsOf(folder), ranges), combinations: r.combinations, ...predicted(code), ...(r.cut && { cut: r.cut }), ...(r.notCompared && { notCompared: r.notCompared }), ...(st && { stale: st }),
+      legs.browser[folder] = { rows: r.rows, ...(r.owned.length && { owned: r.owned }), ...tagsOf(code, 'browser', contract, settingsOf(folder), ranges), combinations: r.combinations, ...predicted(code), ...(r.cut && { cut: r.cut }), ...(r.notCompared && { notCompared: r.notCompared }), ...(st && { stale: st }),
         ...(Object.keys(code.skipped || {}).length && { skippedCombinations: (roundTrip(skippedAsInvalid(contract, code.skipped), code.asFigma, { limit: 0 }).invalid || 0) - (roundTrip(contract, code.asFigma, { limit: 0 }).invalid || 0) }),
         ...((code.unmatched || []).length && { unmatched: code.unmatched }) }; }
     const own = read(path.join(selfDir, `${folder}.json`));
@@ -1167,7 +1203,9 @@ export function report(label, { legs }, fields, byCause) {
     // (beside it, the fields not scored: the complement's and the input echoes, as counts over every reading measured)
     const fieldsIn = (k) => m.reduce((a, [, x]) => a + Object.values(x[k] || {}).reduce((b, l) => b + l.length, 0), 0);
     const [nc0, ni] = [fieldsIn('complement'), fieldsIn('input')];
-    const unscored = [nc0 && `${nc0} complement field${nc0 === 1 ? '' : 's'}`, ni && `${ni} input echo${ni === 1 ? '' : 'es'}`].filter(Boolean);
+    // (and the rows a placed component's own reading counts, counted there: ownedRows)
+    const no = m.reduce((a, [, x]) => a + (x.owned || []).length, 0);
+    const unscored = [nc0 && `${nc0} complement field${nc0 === 1 ? '' : 's'}`, ni && `${ni} input echo${ni === 1 ? '' : 'es'}`, no && `${no} row${no === 1 ? '' : 's'} a placed component's own reading counts`].filter(Boolean);
     const gaps = {};
     for (const [, x] of fresh) for (const r of x.left || []) gaps[r.gap] = (gaps[r.gap] || 0) + 1;
     // (rows left to code, and apart from them the rows only the library's stored file holds, Figma's: each said by its gap)

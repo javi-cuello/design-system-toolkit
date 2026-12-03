@@ -50,6 +50,17 @@ ok('a field is said without its element, so one cause in many elements is one li
     variants: [{ when: { on: true }, add: { d: { kind: 'instance', parent: 'root', component: 'Ext' }, 'd/g': { kind: 'graphic', parent: 'd' } } }] };
   const got = [...openedIn(reading, { Own: { component: 'Own' } })].sort().join();
   if (got !== 'a,d') throw new Error(`openedIn: ${got}`); console.log('ok the icons a project\'s code draws open are read from its reading'); }
+{ // 2026-12-03: a placing component's row inside a placed Button that the Button's own reading already has (its content
+  // width, hug drawn fill) is counted there, once; one the Button's reading has not, or of other values, stays a row
+  const { ownedRows } = await import('./eval.mjs');
+  const reading = { anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [{ when: { side: true }, add: { s: { kind: 'instance', parent: 'root', component: 'Button' } } }] };
+  const own = [{ at: 'content.width', library: 'hug', drawn: 'fill', in: 216 }];
+  const rows = [{ at: 'b/content.width', library: 'hug', drawn: 'fill', in: 2 }, { at: 's/content.width', library: 'hug', drawn: 'fill', in: 1 }, { at: 'b/content.height', library: 'hug', drawn: 40, in: 2 }, { at: 's/content.width', library: 'hug', drawn: 120, in: 1 }, { at: 'root.width', library: 'fill', drawn: 300, in: 1 }];
+  const got = ownedRows(rows, reading, { Button: { component: 'Button', folder: 'button' } }, (f) => (f === 'button' ? own : null));
+  ok('a row inside a placed component that its own reading already has is counted there; any other stays a row',
+    JSON.stringify(got.owned.map((r) => [r.at, r.owner])) === '[["b/content.width","button"],["s/content.width","button"]]' && got.rows.length === 3, JSON.stringify(got));
+  const none = ownedRows(rows, reading, { Button: { component: 'Button', folder: 'button' } }, () => null);
+  ok('…and with no reading of its own measured, every row stays', none.rows.length === 5 && !none.owned.length); }
 const legs = { browser: { a: { rows: [1, 2] }, b: { rows: [] }, c: { skipped: 'no reading' } }, figma: { a: { rows: [1] } } };
 ok('the counts are the rows per component, and a component not measured has none', JSON.stringify(counts(legs)) === '{"browser":{"a":2,"b":0},"figma":{"a":1}}');
 const accepted = { browser: { a: 2, b: 0, c: 3 }, figma: { a: 2 } };
