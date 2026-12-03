@@ -39,6 +39,17 @@ try {
   ok('a message naming a project in its body, written without its separator, is refused with its commit', r.status === 1 && /name a project/.test(r.stdout) && r.stdout.includes(named.slice(0, 7) + ' parity: fix'), r.stdout + r.stderr);
   r = push(clean, named);
   ok('a clean message passes', r.status === 0, r.stdout + r.stderr);
+  // the scan bin/check runs over what a land would push (origin/main..HEAD), the hook's own
+  const regex = spawnSync('sh', [join(ROOT, 'tools/toolkit-check/project-names.sh')], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects') } }).stdout.trim();
+  const scanned = (range) => spawnSync('sh', [join(ROOT, 'tools/toolkit-check/messages-named.sh'), regex, range], { cwd: repo, encoding: 'utf8' });
+  r = scanned(`${base}..${clean}`);
+  ok('messages-named.sh: a range whose message names a registered label is refused, its commit printed', r.status === 0 && r.stdout.trim() === `${named.slice(0, 7)} parity: fix`, r.stdout + r.stderr);
+  r = scanned(`${named}..${clean}`);
+  ok('…a range with none prints nothing', r.status === 0 && r.stdout === '', r.stdout + r.stderr);
+  r = scanned('nosuchref..HEAD');
+  ok('…and a range it cannot list is a failure, never a clean range', r.status === 1 && /could not be listed/.test(r.stderr), r.stdout + r.stderr);
+  const check = readFileSync(join(ROOT, 'bin/check'), 'utf8');
+  ok('…which bin/check runs over origin/main..HEAD in its name step', /messages-named\.sh "\$NAMES" origin\/main\.\.HEAD/.test(check));
   r = push(clean, 'f'.repeat(40));
   ok('a remote commit this clone never fetched reads every commit no remote has, never none', r.status === 1 && r.stdout.includes(named.slice(0, 7) + ' parity: fix'), r.stdout + r.stderr);
   r = push(zero, named);

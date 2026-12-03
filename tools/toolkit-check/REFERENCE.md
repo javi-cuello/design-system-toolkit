@@ -57,6 +57,10 @@ Every script's "am I the one being run" guard compares `realpathSync(process.arg
 
 The project names the toolkit may never carry, as one regex used whole (`grep -iE`); a name of five letters or more matches inside an identifier too, a shorter one only as a word: bin/check searches the files for them and `.githooks/pre-push` the messages of the commits a push sends (`test-pre-push-names.mjs`). A names read that fails, or a projects root that is not there, is a failure, never no projects; an empty root (CI's) passes.
 
+## `messages-named.sh`
+
+The commits of a range (`git rev-list`'s arguments) whose messages name a project, one `<sha> <subject>` line each, against `project-names.sh`'s regex: `.githooks/pre-push` reads what a push sends, bin/check what a land would push (`origin/main..HEAD`), so a branch naming a project in a message is refused before its push. A range that cannot be listed or a message that cannot be read is a failure, never a clean range (`test-pre-push-names.mjs`).
+
 ## `personal-info.mjs`
 
 No tracked file carries a personal detail: an email (bar `noreply@anthropic.com` and example.com/.org/.net), a `/Users/<name>/` path (bar fixture placeholders) or the maintainer's name, read from `git config user.name` at run time. LICENSE, the author's notice and the repo's own address are skipped. bin/check runs it in the "no project is named" step (`test-pre-push-names.mjs`).

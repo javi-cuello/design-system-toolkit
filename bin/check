@@ -211,6 +211,14 @@ OUT=""
 NAMES=$(tools/toolkit-check/project-names.sh 2>&1) || { OUT="nothing was searched: $NAMES"; NAMES=""; }
 # NUL-separated: a file name with a space in it was split and never read (2026-11-13)
 [ -n "$NAMES" ] && OUT="$OUT$(git ls-files -co --exclude-standard -z | xargs -0 grep -IinE "$NAMES" 2>/dev/null | cut -c1-200)"
+# and the messages of the commits a land would push (origin/main..HEAD): the push hook reads them too, but only at the
+# push, after a land's whole check (2026-12-03: two commits on a branch named projects in their bodies)
+if [ -n "$NAMES" ] && git rev-parse -q --verify origin/main >/dev/null; then
+  MSGS=$(tools/toolkit-check/messages-named.sh "$NAMES" origin/main..HEAD 2>&1) || MSGS="the commit messages could not be read: $MSGS"
+  [ -z "$MSGS" ] || OUT="$OUT
+these commit messages name a project (reword them before the land):
+$MSGS"
+fi
 # a compressed fixture is read through gzip: grep sees only its bytes
 # (no projects on this machine, as in a fresh clone: nothing to look for)
 [ -n "$NAMES" ] && for gz in $(git ls-files -co --exclude-standard '*.gz'); do
