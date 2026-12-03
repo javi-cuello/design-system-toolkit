@@ -25,19 +25,20 @@ for (const c of commits) {
   const lines = msg.split('\n');
   const lastPara = lines.length - [...lines].reverse().findIndex((l) => !l.trim()); // index after the last blank line
   const start = lines.some((l) => !l.trim()) ? lastPara : lines.length;
-  const read = new Map();
+  // (git's own trailers, in order, each [key, value]: a line of the message is read only where it is the next of them,
+  // key and value alike, so an empty value is read and a body line repeating a trailer is not)
+  let read;
+  try { read = git('log', '-1', '--format=%(trailers:unfold)', c).split('\n').filter((l) => l.includes(':')).map((l) => [l.slice(0, l.indexOf(':')).trim().toLowerCase(), flat(l.slice(l.indexOf(':') + 1))]); }
+  catch (e) { console.error(`commit ${c} could not be read: ${String(e.stderr || e.message).trim()}`); process.exit(2); }
+  let at = 0;
   lines.forEach((l, i) => {
     const m = i > 0 && KEY.exec(l); // (the subject is never a trailer: a commit titled "toolkit: …" says nothing of one)
     if (!m) return;
     // (a folded value: the lines after it that start with a space)
     let v = m[2];
     for (let j = i + 1; j < lines.length && /^\s+\S/.test(lines[j]); j++) v += ' ' + lines[j];
-    const k = m[1].toLowerCase();
-    if (!read.has(k)) {
-      try { read.set(k, git('log', '-1', `--format=%(trailers:key=${m[1]},valueonly,unfold)`, c).split('\n').map(flat).filter(Boolean)); }
-      catch (e) { console.error(`commit ${c} could not be read: ${String(e.stderr || e.message).trim()}`); process.exit(2); }
-    }
-    if (read.get(k).includes(flat(v))) return;
+    const next = i >= start ? read.findIndex(([k, x], n) => n >= at && k === m[1].toLowerCase() && x === flat(v)) : -1;
+    if (next >= 0) { at = next + 1; return; }
     out.push(`${short} ${m[1]}: ${i >= start ? 'a trailer git does not read: set the trailer block apart from the body by one blank line, with none inside it' : `a body line starting with "${m[1]}:" — reword it, or move it into the trailer block`}`);
   });
 }

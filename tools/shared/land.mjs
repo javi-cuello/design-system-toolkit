@@ -140,7 +140,7 @@ export function messagesIn(dir, range) {
   const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'toolkit-check', 'messages-check.sh');
   const r = spawnSync('sh', [script, range], { cwd: dir, encoding: 'utf8' });
   if (r.status === 0) return null;
-  if (r.status === 1) return `${r.stdout.trim()}\n(reword them, then land again)`;
+  if (r.status === 1) return `${r.stdout.trim()}\n(then land again)`;
   return `the commit messages could not be read: ${String(r.stderr || (r.error && r.error.message) || r.status).trim()}`;
 }
 

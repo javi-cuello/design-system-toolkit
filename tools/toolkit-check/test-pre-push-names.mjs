@@ -54,7 +54,7 @@ try {
     tg('init', '-q'); tg('config', 'user.email', 't@example.com'); tg('config', 'user.name', 't'); tg('commit', '-q', '--allow-empty', '-m', 'base');
     const at = tg('rev-parse', 'HEAD');
     const scan = (range) => spawnSync(process.execPath, [join(ROOT, 'tools/toolkit-check/trailers-unread.mjs'), range], { cwd: tr, encoding: 'utf8' });
-    for (const [what, m] of [['no space after the colon', 'a\n\nbody\n\nToolkit:x'], ['a doubled space', 'b\n\nbody\n\nToolkit:  x  y'], ['a folded Co-Authored-By', 'c\n\nbody\n\nCo-Authored-By: A\n  <a@b.c>'], ['a key in lower case', 'f\n\nbody\n\ntoolkit: x']]) {
+    for (const [what, m] of [['no space after the colon', 'a\n\nbody\n\nToolkit:x'], ['a doubled space', 'b\n\nbody\n\nToolkit:  x  y'], ['a folded Co-Authored-By', 'c\n\nbody\n\nCo-Authored-By: A\n  <a@b.c>'], ['an empty value', 'g\n\nbody\n\nKnowledge:\nToolkit: x']]) {
       tg('commit', '-q', '--allow-empty', '-m', m);
       const x = scan(`${at}..HEAD`);
       ok(`trailers-unread: a trailer git reads with ${what} passes`, x.status === 0 && x.stdout === '', x.stdout + x.stderr);
@@ -62,6 +62,12 @@ try {
     tg('commit', '-q', '--allow-empty', '-m', 'd\n\na paragraph that wraps and\nReport: then goes on\n\nToolkit: none');
     const wrapped = tg('rev-parse', '--short', 'HEAD'), x = scan(`${at}..HEAD`);
     ok('trailers-unread: a wrapped body line starting with a key is refused, with the body line\'s advice', x.status === 0 && x.stdout.trim() === `${wrapped} Report: a body line starting with "Report:" — reword it, or move it into the trailer block`, x.stdout + x.stderr);
+    tg('commit', '-q', '--allow-empty', '-m', 'h\n\nToolkit: x\n\nmore body\n\nToolkit: x');
+    const twice = tg('rev-parse', '--short', 'HEAD'), y = scan('HEAD~1..HEAD');
+    ok('trailers-unread: a body line repeating a trailer git reads is still refused, read by its place', y.status === 0 && y.stdout.trim() === `${twice} Toolkit: a body line starting with "Toolkit:" — reword it, or move it into the trailer block`, y.stdout + y.stderr);
+    tg('commit', '-q', '--allow-empty', '-m', 'i\n\n- a change\ntoolkit: x');
+    const lower = tg('rev-parse', '--short', 'HEAD'), z = scan('HEAD~1..HEAD');
+    ok('trailers-unread: a key in lower case is a key: glued, it is refused', z.status === 0 && z.stdout.trim().startsWith(`${lower} toolkit: a trailer git does not read`), z.stdout + z.stderr);
     const bad = scan('nosuch..HEAD');
     ok('trailers-unread: a range it cannot read exits 2, saying why', bad.status === 2 && /could not be listed/.test(bad.stderr), bad.stdout + bad.stderr);
   }
@@ -139,7 +145,7 @@ try {
     const was = process.env.TOOLKIT_PROJECTS_ROOT; process.env.TOOLKIT_PROJECTS_ROOT = join(tmp, 'projects');
     const said = messagesIn(ck, 'origin/main..HEAD'), none = messagesIn(ck, 'origin/main..HEAD~1'), broken = messagesIn(ck, 'nosuch..HEAD');
     if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was;
-    ok('bin/land (messagesIn): the commit naming a project refuses the land, a clean range passes, a range it cannot read refuses', /name a project/.test(said || '') && none === null && /could not be read/.test(broken || ''), JSON.stringify([said, none, broken]));
+    ok('bin/land (messagesIn): the commit naming a project refuses the land, a clean range passes, a range it cannot read refuses', /name a project/.test(said || '') && (said.match(/reword them/g) || []).length === 1 && none === null && /could not be read/.test(broken || ''), JSON.stringify([said, none, broken]));
   }
   r = push(clean, 'f'.repeat(40));
   ok('a remote commit this clone never fetched reads every commit no remote has, never none', r.status === 1 && r.stdout.includes(named.slice(0, 7) + ' parity: fix'), r.stdout + r.stderr);
@@ -158,7 +164,7 @@ try {
   r = push(named, base, { TOOLKIT_PROJECTS_ROOT: join(tmp, 'empty') });
   ok('a projects root with no projects (CI\'s) has no names to refuse', r.status === 0, r.stdout + r.stderr);
   r = push(clean, named, { TOOLKIT_PROJECTS_ROOT: join(tmp, 'none') });
-  ok('a projects root that is not there refuses the push, never reads as no projects', r.status === 1 && /could not be read/.test(r.stdout), r.stdout + r.stderr);
+  ok('a projects root that is not there refuses the push, never reads as no projects, the reason in its refusal line', r.status === 1 && /^pre-push: push refused, the commits being pushed could not be read: .*project names/m.test(r.stdout), r.stdout + r.stderr);
   // the script itself, as bin/check reads it
   const names = (dir) => spawnSync('sh', [join(ROOT, 'tools/toolkit-check/project-names.sh')], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: dir } });
   r = names(join(tmp, 'none'));
