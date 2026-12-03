@@ -175,8 +175,8 @@
       "reason": "Figma's own default name for a new text node, which the stand-in gives as Figma does; not a house value"
     },
     {
-      "literal": "/^(?:\\w*Error|Error):\\s*(.+)$/",
-      "reason": "reads a thrown error's message from a child process's output (Error:, TypeError:), not a house value"
+      "literal": "/^\\w*Error(?: \\[[^\\]]+\\])?:\\s*(.+)$/",
+      "reason": "reads a thrown error's message from a child process's output (Error:, TypeError:, Error [ERR_…]:), not a house value"
     }
   ]
 }
