@@ -457,7 +457,13 @@ const plugin = ({ fileKey, store = {} }) => {
   await figma.ui.onmessage({ type: 'run', id: 21, scope: 'file' });
   const whole = posted.find((m) => m.type === 'done');
   ok('with Whole file chosen, a selection is ignored: the run is not scoped', whole && whole.scoped === false && !whole.text.includes('a run on a selection checks only'), whole && whole.text.split('## Run')[1].slice(0, 400));
+  ok('…and its Scope line says Whole file was chosen, not that nothing was selected', whole && whole.text.includes('the whole file (Whole file was chosen)') && !whole.text.includes('nothing was selected'));
   figma.currentPage.selection = [];
+  // Selection chosen, but the selection emptied before Run: the run stops and says so, never audits the whole file
+  posted.length = 0;
+  await figma.ui.onmessage({ type: 'run', id: 22, scope: 'selection' });
+  const gone = posted.find((m) => m.type === 'failed');
+  ok('Selection chosen with nothing left selected: the run stops with a reason and no report', gone && /no longer holds a component or screen/.test(gone.why) && !posted.some((m) => m.type === 'done'), JSON.stringify(posted));
 
   // a document taken for this file: the next run uses it and its report names the entry it was written for
   await figma.ui.onmessage({ type: 'context-set', name: 'design-system-context.md', text: MD });
@@ -492,8 +498,8 @@ const plugin = ({ fileKey, store = {} }) => {
   const screens = node('PAGE', 'Screens', [node('FRAME', 'Projects'), node('FRAME', 'Account settings', [node('FRAME', 'Form', [alert])])]);
   const root = node('DOCUMENT', 'Sample screens', [node('PAGE', 'Cover', [node('FRAME', 'Thumbnail')]), screens]);
   root.getPluginData = () => ''; screens.selection = [alert];
-  const posted = [], store = {};
-  const figma = { root, currentPage: screens, fileKey: 'K', mixed: Symbol('mixed'), skipInvisibleInstanceChildren: false, showUI() {}, on() {}, closePlugin() {},
+  const posted = [], store = {}, handlers = {};
+  const figma = { root, currentPage: screens, fileKey: 'K', mixed: Symbol('mixed'), skipInvisibleInstanceChildren: false, showUI() {}, on(e, f) { handlers[e] = f; }, closePlugin() {},
     ui: { postMessage: (m) => posted.push(m) }, loadAllPagesAsync: async () => {}, getNodeByIdAsync: async () => null, getStyleByIdAsync: async () => null,
     getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [],
     clientStorage: { getAsync: async (k) => store[k], setAsync: async (k, v) => { store[k] = v; }, deleteAsync: async (k) => { delete store[k]; } },
@@ -503,6 +509,14 @@ const plugin = ({ fileKey, store = {} }) => {
   const selMsg = posted.find((m) => m.type === 'selection'), st = posted.find((m) => m.type === 'stages');
   ok('a layer in a screen selected: the window learns one screen, so Selection can be chosen', selMsg && selMsg.screens === 1 && selMsg.selected === 0 && selMsg.any === 1, JSON.stringify(selMsg));
   ok('…and gets both lists: the whole file\'s checks, and the selection\'s, Screens alone', st && st.stages.map((s) => s.id).includes('screens') && st.stages.length > 1 && JSON.stringify(st.selection.map((s) => s.id)) === '["screens"]', JSON.stringify(st));
+  // the screens count fails (as it did live): the window is told why, and still gets the whole file's checks
+  posted.length = 0;
+  figma.loadAllPagesAsync = async () => { throw new Error('the pages could not be loaded.'); };
+  await handlers.selectionchange();
+  const failedCount = posted.find((m) => m.type === 'selection'), st2 = posted.find((m) => m.type === 'stages');
+  ok('a screens count that throws posts why, and the whole file\'s checks with no selection list', failedCount && failedCount.why === 'the pages could not be loaded.' && failedCount.screens === 0 && st2 && st2.stages.length > 0 && st2.selection.length === 0, JSON.stringify(posted));
+  ok('…and the window states it once, without a doubled full stop', /String\(why\)\.replace\(\/\\\.\$\/, ''\)/.test(ui));
+  figma.loadAllPagesAsync = async () => {};
   screens.selection = [];
   posted.length = 0; await figma.ui.onmessage({ type: 'stages-get' });
   ok('nothing selected: no selection list, and nothing to enable Selection', posted.find((m) => m.type === 'stages').selection.length === 0 && posted.find((m) => m.type === 'selection').any === 0);

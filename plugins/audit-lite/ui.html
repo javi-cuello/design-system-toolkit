@@ -349,11 +349,13 @@ function scope(n, s, any, why) {
   if (!can && $('scope-sel').checked) { $('scope-sel').removeAttribute('checked'); $('scope-sel').checked = false; $('scope-file').setAttribute('checked', ''); $('scope-file').checked = true; }
   $('scope-sel-description').textContent = n ? (n === 1 ? 'The selected component.' : n + ' selected components.')
     : s ? (s === 1 ? 'The selected screen.' : s + ' selected screens.')
-    : why ? 'The selection could not be read: ' + why + '.'
+    : why ? 'The selection could not be read: ' + String(why).replace(/\.$/, '') + '.'
     : any ? 'The selection holds no component or screen.' : 'Select components or screens to audit only those.';
   scoped = chosen() === 'selection' ? (n || s) : 0;
 }
-function useScope() { scoped = chosen() === 'selection' ? 1 : 0; showStages(lists[chosen()], offSaved); }
+// a radio unchecked by its sibling gets no event, so both hosts' attributes are set from their inputs here
+function useScope() { ['scope-file', 'scope-sel'].forEach(function (id) { $(id).toggleAttribute('checked', !!$(id).checked); }); scoped = chosen() === 'selection' ? 1 : 0; showStages(lists[chosen()], offSaved); }
+customElements.whenDefined('fig-radio').then(function () { var r = $('scope-sel'); if (r.input) r.input.setAttribute('aria-describedby', 'scope-sel-description'); });
 ['scope-file', 'scope-sel'].forEach(function (id) { $(id).addEventListener('change', useScope); });
 // while an audit runs the settings links ignore a click rather than show disabled: FigUI3 draws a disabled link as a grey filled button
 var HINT = 'Kept on this computer; nothing is saved in the Figma file.';

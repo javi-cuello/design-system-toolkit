@@ -6016,7 +6016,7 @@ function report(r, meta, run) {
       : r.screenScope
         ? '- Scope: the selection only, ' + r.screenScope.length + ' screen' + (r.screenScope.length === 1 ? '' : 's') + ' (' + r.screenScope.join(', ') + '); every other screen, and the file-level checks, were not looked at, so say nothing about them'
           + (r.screensDropped && r.screensDropped.length ? '. Not walked, as their page is out of the audit or hidden: ' + r.screensDropped.join(', ') : '')
-        : '- Scope: the whole file (' + (r.selectionHeldNone ? 'the selection held no component or screen' + (r.screensDropped && r.screensDropped.length ? ' this audit walks; not walked, as their page is out of the audit or hidden: ' + r.screensDropped.join(', ') : '') : 'nothing was selected') + ')'),
+        : '- Scope: the whole file (' + (r.selectionHeldNone ? 'the selection held no component or screen' + (r.screensDropped && r.screensDropped.length ? ' this audit walks; not walked, as their page is out of the audit or hidden: ' + r.screensDropped.join(', ') : '') : r.wholeChosen ? 'Whole file was chosen' : 'nothing was selected') + ')'),
     '- Candidates: ' + total + ' in ' + sets.length + ' sets',
     ...checksRun(r),
     ...((r.ran || []).length ? ['- Rule families checked: ' + r.ran.join(', ')] : []),
@@ -6231,10 +6231,9 @@ if (typeof figma !== 'undefined') {
       figma.ui.postMessage({ type: 'selection', selected: sets, screens, any: sel.length });
       figma.ui.postMessage({ type: 'stages', stages: offered(facts, false, false), selection: sets || screens ? offered(facts, sets > 0, screens > 0) : [], off });
     } catch (e) {
-      // the screens count could not be read: the window still gets its checks, as with no screen selected
       // the screens count could not be read: the window says why, and offers the selected components' checks if any
       let sets = 0, any = 0;
-      try { sets = selectedSets(figma.currentPage.selection).length; any = figma.currentPage.selection.length; } catch (e2) { sets = 0; }
+      try { any = figma.currentPage.selection.length; sets = selectedSets(figma.currentPage.selection).length; } catch (e2) { sets = 0; }
       const off = await readOff();
       if (seq !== selSeq) return;
       figma.ui.postMessage({ type: 'selection', selected: sets, screens: 0, any, why: String((e && /** @type {any} */ (e).message) || e) });
@@ -6247,7 +6246,7 @@ if (typeof figma !== 'undefined') {
       // the window asks once it has loaded, so the answer never arrives before it can be read
       if (msg.type === 'hello') {
         const saved = await figma.clientStorage.getAsync(contextKey());
-        figma.ui.postMessage({ type: 'init', file: figma.root.name, version: VERSION, context: saved ? saved.name : null, selected: selectedSets(figma.currentPage.selection).length });
+        figma.ui.postMessage({ type: 'init', file: figma.root.name, version: VERSION, context: saved ? saved.name : null });
         if (!watching) { watching = true; figma.on('selectionchange', refresh); }
         await refresh();
         return;
@@ -6284,7 +6283,6 @@ if (typeof figma !== 'undefined') {
       run.draft = !!msg.draft && run.from === 'house';
       // discovery reads the libraries the file can reach; a file with none, or no access, still gets its audit
       if (run.from === 'house') { try { run.discovery = discovered(await FCA_FACTORY().discover()); } catch (e) { run.discovery = { error: String((e && /** @type {any} */ (e).message) || e) }; } }
-      // the selected components only, when there are any; the whole-file stages are left out of such a run and the report says so
       // the person's choice: the whole file ignores what is selected; a selection scopes the run to it
       const chosen = msg.scope === 'selection' ? figma.currentPage.selection : [];
       const targets = selectedSets(chosen);
@@ -6298,8 +6296,13 @@ if (typeof figma !== 'undefined') {
       const sc = !targets.length && facts.screens
         ? await screensAudit(FCA_FACTORY()).selected(chosen, run.tokens.exemptPages) : { screens: [], dropped: [] };
       const screenTargets = sc.screens.map((/** @type {any} */ s) => s.id);
+      // Selection chosen but the selection changed before Run and holds nothing to audit: stopped, never a whole-file run
+      if (msg.scope === 'selection' && !targets.length && !screenTargets.length) {
+        figma.ui.postMessage({ type: 'failed', id: msg.id, why: 'the selection no longer holds a component or screen' + (sc.dropped.length ? ' this audit walks (' + sc.dropped.join(', ') + ')' : '') + '; select some, or choose Whole file' });
+        return;
+      }
       /** @type {any} */ const r = { audited: [], ran: [], scope: targets, screenScope: sc.screens.length ? sc.screens.map((/** @type {any} */ s) => s.name) : null, screensDropped: sc.dropped,
-        selectionHeldNone: !targets.length && !screenTargets.length && chosen.length > 0, stages: [] };
+        selectionHeldNone: !targets.length && !screenTargets.length && chosen.length > 0, wholeChosen: msg.scope !== 'selection' && figma.currentPage.selection.length > 0, stages: [] };
       // the audit's one loop (stages.mjs runStages): its list's order, appliesTo, a stage that fails costing only its own findings
       r.stages = await runStages(REGISTRY, 'lite', HANDLERS, { facts, r, run, targets, screenTargets, library: null,
         // a run on a selection is about those components or screens, which says more than a box left unticked
