@@ -220,15 +220,17 @@ function refuseProjectWrite(where, opts) {
 }
 
 /* A project copied for a trial: the tracked files of every repo its paths lie in (its folder, a home that is its own
-   repo, a code repo routed elsewhere), under <default root>/temp/trial/<branch>/; the snapshot-routing block's repo
-   pointed at the copy of it. Refused, saying so, where a path lies in no repo, or the copy holds no context document.
+   repo, a code repo routed elsewhere), under <default root>/temp/trial/<branch>/ (`into`: another root, the land's
+   reading gate's in the temp folder); the snapshot-routing block's repo pointed at the copy of it. A project folder
+   inside a larger repo (round-trip libraries kept side by side in one) takes that repo's files under its own folder
+   only. Refused, saying so, where a path lies in no repo, or the copy holds no context document.
    { root, dest }: root is the TOOLKIT_PROJECTS_ROOT to run under. */
-function copy(label) {
+function copy(label, { into = null } = {}) {
   const P = require('../snapshot/projects.cjs');
   const where = P.layout(null, label);
   if (where.error) throw new Error(where.error);
   const src = P.repoDirOf(where.projectDir) || where.projectDir;
-  const root = path.join(TRIAL, standing().branch.replace(/[^\w.-]+/g, '-'));
+  const root = into || path.join(TRIAL, standing().branch.replace(/[^\w.-]+/g, '-'));
   const dest = path.join(root, path.basename(src));
   // where each repo lands: one inside the project's folder at its place there, one outside it under _repos/<label>/, so
   // two projects' repos of one name never land on each other
@@ -238,8 +240,9 @@ function copy(label) {
     let at = p; while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
     const t = git(fs.statSync(at).isDirectory() ? at : path.dirname(at), 'rev-parse', '--show-toplevel');
     if (t.status !== 0) throw new Error(`${p} is in no git repo: a copy takes tracked files only, and this has none to take`);
-    const top = real(t.stdout.trim());
-    if (!tops.has(top)) tops.set(top, landing(top));
+    // (listed from the project's folder where the repo holds it: its files only, not its neighbours')
+    const top = real(t.stdout.trim()), from = top !== real(src) && inside(top, src) && inside(src, p) ? real(src) : top;
+    if (!tops.has(from)) tops.set(from, landing(from));
   }
   fs.rmSync(dest, { recursive: true, force: true });
   for (const [top, to] of tops) {
@@ -249,7 +252,8 @@ function copy(label) {
       const from = path.join(top, f);
       if (!fs.existsSync(from) || fs.statSync(from).isDirectory()) continue;
       fs.mkdirSync(path.dirname(path.join(to, f)), { recursive: true });
-      fs.copyFileSync(from, path.join(to, f));
+      // (a clone where the disk makes one: a copy per land of a library's previews costs no space then)
+      fs.copyFileSync(from, path.join(to, f), fs.constants.COPYFILE_FICLONE);
     }
   }
   const doc = path.join(dest, path.relative(real(src), real(where.doc)));

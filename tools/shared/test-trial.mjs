@@ -211,6 +211,15 @@ try {
   const cd = node([trialCjs, 'copy', 'pd']);
   ok('copy: two projects\' outside repos of one name land apart, neither over the other', cd.status === 0 && fs.existsSync(path.join(root, '_repos', 'pd', 'code', 'snapshot.config.json')) && fs.existsSync(path.join(root, '_repos', 'pc', 'code', 'design', 'components', 'button', 'contract.json')), said(cd));
   ok('branch, the copy: the real projects are untouched', status() === '' && status(pc.repo) === '' && status(code) === '', status(code));
+  // libraries kept side by side in one repo (a round-trip root): a copy into a folder named (`into`, the reading gate's)
+  // takes the project's own folder, not its neighbours'
+  const shared = path.join(tmp, 'shared-libs'); fs.mkdirSync(shared);
+  for (const l of ['la', 'lb']) project(shared, l, { init: false });
+  git(tmp, 'init', '-q', '-b', 'main', 'shared-libs'); git(shared, 'add', '.'); git(shared, 'commit', '-qm', 'start');
+  const into = fs.mkdtempSync(path.join(os.tmpdir(), 'trial-into-'));
+  const ci = node(['-e', `console.log(JSON.stringify(require(${JSON.stringify(trialCjs)}).copy('la', { into: ${JSON.stringify(into)} })))`], { TOOLKIT_PROJECTS_ROOT: shared });
+  ok('copy into a folder named: a project inside a larger repo lands as itself there, its neighbours left out', ci.status === 0 && JSON.parse(ci.stdout).root === into && fs.existsSync(path.join(into, 'la', 'figma-design-system', 'design-system-context.md')) && fs.readdirSync(into).join() === 'la', said(ci) + fs.readdirSync(into).join());
+  fs.rmSync(into, { recursive: true, force: true });
   // routed to its own folder, with a "repo" in an example above the routing block: only the routing's is pointed at the copy
   const ex = 'An example, before the routing:\n\n```json\n{ "repo": "kept" }\n```\n\n';
   const ps = project(tmp, 'ps', { routing: { repo: path.join(tmp, 'ps'), files: lib }, preface: ex, init: false });

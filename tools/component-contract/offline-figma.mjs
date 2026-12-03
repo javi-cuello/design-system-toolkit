@@ -739,7 +739,10 @@ export function writeWhole(file, text) {
    blob id as read from the working tree. */
 export const TOOLKIT = path.resolve(HERE, '..', '..');
 // (eval.mjs left out, and what only it reaches: it lends the drawing the panel's list, never a shape)
-export const codeFiles = (from = HERE) => [...new Set([...importClosure([path.join(from, 'offline-figma.mjs')], new Set([path.join(from, 'eval.mjs')])), path.join(from, 'figma-nodes.json')])].sort();
+// (`of`: another gate's code by the same rule, its entries, what it leaves out and the data files it reads, by name here;
+// reading-gate.mjs's)
+export const DRAWING = { entries: ['offline-figma.mjs'], skip: ['eval.mjs'], also: ['figma-nodes.json'] };
+export const codeFiles = (from = HERE, of = DRAWING) => [...new Set([...importClosure(of.entries.map((f) => path.join(from, f)), new Set(of.skip.map((f) => path.join(from, f)))), ...of.also.map((f) => path.join(from, f))])].sort();
 const git = (repo, ...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 });
 export function codeKey(repo = TOOLKIT, files = codeFiles()) {
   const ids = git(repo, 'hash-object', '--', ...files).trim().split('\n');
@@ -760,7 +763,7 @@ export function baseOf(repo, mains = ['origin/main', 'main']) {
   return null;
 }
 const sha = (x) => createHash('sha1').update(x).digest('hex');
-const sameKey = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort());
+export const sameKey = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort());
 
 /* A library's name in a trailer, where its label must not be written: a private project's, since the repo is public
    and its commits name no project. `p-` and the first 8 hex of the label's HMAC-SHA256 under this machine's secret key
@@ -791,28 +794,29 @@ export const aliasOf = (label) => `p-${createHmac('sha256', aliasKey()).update(l
    since the base, read as git reads trailers, the library named by its label or its alias (`labelOf` gives the label
    an alias stands for, or the name as it is). { excused: Map("label/component" → why), refused: [line] }: a trailer
    with no component named, or a why that is empty or a placeholder, excuses nothing and is said, and so does one that
-   names by its label a library `aliasOnly` says is named by its alias alone. */
+   names by its label a library `aliasOnly` says is named by its alias alone. `key`: the trailer read, Figma-shape here,
+   Reading for the self legs' gate (reading-gate.mjs), one grammar for both. */
 const PLACEHOLDER = /^(<.*>|\.+|-+|why|todo|tbd|tk|fixme|xxx|placeholder|n\/?a|none|see above|\?+)$/i;
-export function shapeExcuses(repo, base, heldOutOf = () => [], labelOf = (lib) => lib, aliasOnly = () => false) {
+export function shapeExcuses(repo, base, heldOutOf = () => [], labelOf = (lib) => lib, aliasOnly = () => false, key = 'Figma-shape') {
   const excused = new Map(), refused = [], sets = new Map();
   let out = '';
-  try { out = git(repo, 'log', '--format=%(trailers:key=Figma-shape,valueonly,unfold)%x00', `${base}..HEAD`); } catch { /* none */ }
+  try { out = git(repo, 'log', `--format=%(trailers:key=${key},valueonly,unfold)%x00`, `${base}..HEAD`); } catch { /* none */ }
   for (const v of out.split(/[\0\n]/).map((x) => x.trim()).filter(Boolean)) {
     const m = /^([^:]+):(.*)$/.exec(v);
     let names = m ? m[1].split(',').map((x) => x.trim()).filter(Boolean) : [];
     const why = m ? m[2].trim() : '';
-    if (!names.length || !names.every((x) => /^[^/\s]+\/[^/\s]+$/.test(x))) { refused.push(`Figma-shape: ${v} (name each as <library>/<component>, then a colon and why)`); continue; }
-    if (!why || why.length < 4 || PLACEHOLDER.test(why)) { refused.push(`Figma-shape: ${v} (no why: say why the shape moves)`); continue; }
+    if (!names.length || !names.every((x) => /^[^/\s]+\/[^/\s]+$/.test(x))) { refused.push(`${key}: ${v} (name each as <library>/<component>, then a colon and why)`); continue; }
+    if (!why || why.length < 4 || PLACEHOLDER.test(why)) { refused.push(`${key}: ${v} (no why: say why it moves)`); continue; }
     const bare = names.map((x) => x.split('/')[0]).find((lib) => labelOf(lib) === lib && aliasOnly(lib));
-    if (bare) { refused.push(`Figma-shape: ${v} (a project's library is named by its alias, ${aliasOf(bare)}, never its label)`); continue; }
+    if (bare) { refused.push(`${key}: ${v} (a project's library is named by its alias, ${aliasOf(bare)}, never its label)`); continue; }
     names = names.map((x) => { const [lib, c] = x.split('/'); return `${labelOf(lib)}/${c}`; });
     // (a held-out component is measured, never fixed by name: panel.mjs readHeldOut)
     // (each library's set read once; one that cannot be read refuses its trailer, never excuses a name it may hold)
     const setOf = (lib) => { if (!sets.has(lib)) { try { sets.set(lib, heldOutOf(lib) || []); } catch (e) { sets.set(lib, e); } } return sets.get(lib); };
     const unread = names.map((x) => x.split('/')[0]).find((lib) => setOf(lib) instanceof Error);
-    if (unread) { refused.push(`Figma-shape: ${v} (${unread}'s held-out set unreadable: ${setOf(unread).message})`); continue; }
+    if (unread) { refused.push(`${key}: ${v} (${unread}'s held-out set unreadable: ${setOf(unread).message})`); continue; }
     const held = names.filter((x) => { const [lib, c] = x.split('/'); return setOf(lib).includes(c); });
-    if (held.length) { refused.push(`Figma-shape: ${v} (${held.join(', ')}: held-out components are measured, never fixed by name)`); continue; }
+    if (held.length) { refused.push(`${key}: ${v} (${held.join(', ')}: held-out components are measured, never fixed by name)`); continue; }
     for (const n of names) excused.set(n, why);
   }
   return { excused, refused };
@@ -850,19 +854,19 @@ function prune(dir) {
   try { const all = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t); for (const { f } of all.slice(KEEP)) fs.rmSync(path.join(dir, f), { force: true }); } catch { /* none */ }
 }
 /* The base's drawing code by content, read from its blobs (nothing taken out): its closure from the same entry as
-   HEAD's (codeFiles), keyed by path and blob id; null where the base has no offline drawing. */
-export function closureAt(repo, rev) {
+   HEAD's (codeFiles, `of` the same), keyed by path and blob id; null where the base has no offline drawing. */
+export function closureAt(repo, rev, of = DRAWING) {
   let names;
   try { names = new Set(git(repo, 'ls-tree', '-r', '--name-only', '--full-name', rev, '--', 'tools', 'standards').split('\n').filter(Boolean)); } catch { return null; }
   const rel = (f) => path.relative(repo, f);
   const io = { exists: (f) => names.has(rel(f)), isFile: (f) => names.has(rel(f)), read: (f) => git(repo, 'show', `${rev}:${rel(f)}`) };
   const here = path.join(repo, 'tools', 'component-contract');
-  if (!names.has(rel(path.join(here, 'offline-figma.mjs')))) return null;
-  const files = [...new Set([...importClosure([path.join(here, 'offline-figma.mjs')], new Set([path.join(here, 'eval.mjs')]), io), path.join(here, 'figma-nodes.json')])].filter((f) => names.has(rel(f))).sort();
+  if (!of.entries.every((f) => names.has(rel(path.join(here, f))))) return null;
+  const files = [...new Set([...importClosure(of.entries.map((f) => path.join(here, f)), new Set(of.skip.map((f) => path.join(here, f))), io), ...of.also.map((f) => path.join(here, f))])].filter((f) => names.has(rel(f))).sort();
   return keyAt(repo, rev, files.map(rel));
 }
 /* A failed run said as a sentence: its error's message, never its stack. */
-const sentence = (text) => { const ls = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean); const e = ls.map((l) => /^(?:\w*Error|Error):\s*(.+)$/.exec(l)).find(Boolean); return (e ? e[1] : ls.find((l) => !/^at /.test(l) && !/^(node:|file:)/.test(l)) || 'no reason given').slice(0, 300); };
+export const sentence = (text) => { const ls = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean); const e = ls.map((l) => /^(?:\w*Error|Error):\s*(.+)$/.exec(l)).find(Boolean); return (e ? e[1] : ls.find((l) => !/^at /.test(l) && !/^(node:|file:)/.test(l)) || 'no reason given').slice(0, 300); };
 /* The base's drawing of each library: { [label]: { shapes, cached } | { skip: why } }, and `drawn`, the labels drawn
    in this call. `inputs` is { label: drawInputs }. What the cache lacks is drawn in one run: the base's tools and
    standards taken out once with git archive, and its own offline-figma.mjs --draw run once for every library, under

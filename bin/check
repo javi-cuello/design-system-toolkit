@@ -488,6 +488,27 @@ s_offline_figma() {
     else bad "$(printf '%s\n' "$OUT" | head -60)"; fi
 }
 
+# The round trip's self and second legs at land (tools/component-contract/reading-gate.mjs): the readings of the
+# toolkit's own rendering, which run in Node and Chrome, so a land can measure them. On 2026-12-02 a land moved two
+# projects' accepted readings unseen. Where the self legs' code (eval.mjs's and from-code.mjs's closure) is its base's
+# nothing runs. Otherwise each project with accepted self and second readings, under the projects root and each
+# registered one, is copied into the temp folder and read on both legs under this change's code and its base's (its
+# counts cached by the base's code, the project's files and the Chrome major), as many readings at once as the
+# measuring lock has slots. Red where an accepted component counts more rows than at the base, or is no longer
+# measured, and no commit since the base names it in "Reading: <library>/<component>[, …]: <why>", a private
+# project's library by its alias. A project that cannot be copied (outside version control, a file the copy lacks)
+# is a skip, said.
+s_reading_gate() {
+    step "the self and second legs' readings, against the base's"
+    OUT=$(node tools/component-contract/reading-gate.mjs --check-registered 2>&1)
+    RC=$?
+    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as at the base|is its base|as the change says|^skip:|^refused:|^self and second legs:' | sed 's/^/  /'
+    # (in CI not applicable: the projects are local, never in this public repo; bin/land runs it)
+    elif [ $RC -eq 77 ] && [ -n "${CI:-}" ]; then echo "not applicable in CI: the projects are local, never in the repo; bin/land runs it"
+    elif [ $RC -eq 77 ]; then skip "$(printf '%s\n' "$OUT" | grep '^skip:' | tail -1)"
+    else bad "$(printf '%s\n' "$OUT" | head -60)"; fi
+}
+
 # Every test a skill or tool ships, by discovery: a new suite is covered by
 # existing here, not by being added to a list somebody forgets.
 #
@@ -625,6 +646,7 @@ tools/component-contract/test-looks.mjs                          -
 tools/component-contract/test-offline-figma.mjs                  -
 tools/component-contract/test-official.mjs                       -
 tools/component-contract/test-read-cache.mjs                     -
+tools/component-contract/test-reading-gate.mjs                   -
 tools/component-contract/test-rules.mjs                          -
 tools/component-contract/test-to-code.mjs                        -
 tools/component-contract/test-to-figma.mjs                       -
@@ -813,6 +835,8 @@ EOF
     l -      s_every_skill
     # reads the projects and ~/.toolkit/round-trip-roots; writes the base drawings' cache, ~/.toolkit/offline-figma
     l home:toolkit s_offline_figma
+    # reads the projects; copies them into the temp folder; launches Chrome; writes ~/.toolkit/reading-gate and the read cache
+    l chrome,home:toolkit,lockdir s_reading_gate
     while IFS="$TAB" read -r label home; do
         # no project: the list is empty, and the here-document still gives one empty line
         [ -n "$label" ] && l "chrome,home:downloads,project:$label" s_editor "$label"
