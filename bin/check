@@ -339,7 +339,7 @@ s_specs() {
 s_editor_sample() {
 step "contract editor: the sample library, from bin/get"
 SP=$(mktemp -d)
-OUT=$( { git clone -q --sparse "file://$REPO" "$SP/t" && cd "$SP/t" && git sparse-checkout set bin && cp "$REPO/bin/get" bin/get \
+OUT=$( { git clone -q --single-branch --sparse "file://$REPO" "$SP/t" && cd "$SP/t" && git sparse-checkout set bin && cp "$REPO/bin/get" bin/get \
   && node bin/get tools/contract-editor > /dev/null \
   && git -c core.quotePath=off ls-files -t | sed -n 's/^H //p' | while IFS= read -r f; do [ ! -f "$REPO/$f" ] || cp "$REPO/$f" "$f" || exit 1; done \
   && { TOOLKIT_PROJECTS_ROOT="$SP/projects" node tools/contract-editor/test-editor.mjs --fixtures; E=$?; [ $E -eq 0 ] || [ $E -eq 77 ]; } \
@@ -362,7 +362,7 @@ s_skills_install() {
 step "skills, from bin/get, install"
 SP=$(mktemp -d)
 mkdir -p "$SP/fake" && printf '#!/bin/sh\necho "$@" >> "%s/launchctl.log"\nexit 1\n' "$SP" > "$SP/fake/launchctl" && chmod +x "$SP/fake/launchctl"
-sparse() { git clone -q --sparse "file://$REPO" "$SP/$1" && cd "$SP/$1" && git sparse-checkout set bin \
+sparse() { git clone -q --single-branch --sparse "file://$REPO" "$SP/$1" && cd "$SP/$1" && git sparse-checkout set bin \
   && cp "$REPO/bin/get" bin/get && cp "$REPO/bin/host-bound" bin/host-bound && shift \
   && node bin/get "$@" > /dev/null && cp "$REPO/install.sh" install.sh; }
 held() { ls "$SP/$1/$2/skills" 2>&1 | tr '\n' ' '; }
@@ -388,7 +388,7 @@ rm -rf "$SP"; unset -f sparse held; unset TWO NAMED
 s_every_skill() {
 step "every skill, from bin/get, has what it names"
 SP=$(mktemp -d)
-OUT=$( { git clone -q --sparse "file://$REPO" "$SP/t" && cd "$SP/t" && git sparse-checkout set bin && cp "$REPO/bin/get" bin/get \
+OUT=$( { git clone -q --single-branch --sparse "file://$REPO" "$SP/t" && cd "$SP/t" && git sparse-checkout set bin && cp "$REPO/bin/get" bin/get \
   && N=0 && for s in $(git ls-tree -d --name-only HEAD skills/); do
        N=$((N + 1))
        E=$(node bin/get "$s" 2>&1 > /dev/null) || { printf '%s: %s\n' "$s" "$E"; exit 1; }
