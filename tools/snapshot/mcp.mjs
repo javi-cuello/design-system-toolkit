@@ -146,21 +146,63 @@ export const LIMIT = 500;
    (`let a = 0, b = 0;` gives both), none for a statement that runs as the file loads. Three shapes it would split or
    name wrongly are refused, never cut by guess: a line at column 0 inside a template string, a declaration that names
    one without a value (`let a, b;`), and a statement opening at column 0 with a bracket (an IIFE, `(async () => …)()`). */
+/* Where a line leaves the template strings it is in: `stack` (carried from line to line) holds `T` for each template
+   open and a brace depth for each `${` inside one. A quote's string, a regex and a trailing comment are stepped over,
+   so a backtick inside one opens nothing. A regex is told from a division by what precedes its slash. */
+export function templates(line, stack = []) {
+  const st = [...stack];
+  let prev = '';
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i], top = st.at(-1);
+    if (top === 'T') {
+      if (c === '\\') { i++; continue; }
+      if (c === '`') { st.pop(); prev = '`'; continue; }
+      if (c === '$' && line[i + 1] === '{') { st.push(0); i++; prev = '{'; }
+      continue;
+    }
+    if (c === '\'' || c === '"') { let j = i + 1; while (j < line.length && line[j] !== c) j += line[j] === '\\' ? 2 : 1; i = j; prev = c; continue; }
+    if (c === '/' && line[i + 1] === '/') break;
+    if (c === '/' && line[i + 1] === '*') { const e = line.indexOf('*/', i + 2); if (e < 0) break; i = e + 1; continue; }
+    if (c === '/' && (prev === '' || /[(,=:[!&|?{};+\-*%<>~^]/.test(prev) || /(?:^|[^\w$])(?:return|typeof|case|in|of)\s*$/.test(line.slice(0, i)))) {
+      let j = i + 1, cls = false;
+      for (; j < line.length; j++) { const d = line[j]; if (d === '\\') { j++; continue; } if (d === '[') cls = true; else if (d === ']') cls = false; else if (d === '/' && !cls) break; }
+      i = j; prev = '/'; continue;
+    }
+    if (c === '`') { st.push('T'); continue; }
+    if (typeof top === 'number') { if (c === '{') st[st.length - 1]++; else if (c === '}') { if (top === 0) { st.pop(); prev = '}'; continue; } st[st.length - 1]--; } }
+    if (!/\s/.test(c)) prev = c;
+  }
+  return st;
+}
+/* A declaration line's own level: what is inside a bracket, a string or a template cut out, and what follows a bracket
+   left open dropped, so `let o = { a, b,` reads `let o = ` and a name in a nested list is never taken for one it declares. */
+const topLevel = (code) => {
+  let out = '', depth = 0;
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (c === '\'' || c === '"' || c === '`') { let j = i + 1; while (j < code.length && code[j] !== c) j += code[j] === '\\' ? 2 : 1; i = j; if (!depth) out += '0'; continue; }
+    if ('([{'.includes(c)) { depth++; continue; }
+    if (')]}'.includes(c)) { depth = Math.max(0, depth - 1); if (!depth) out += '0'; continue; }
+    if (!depth) out += c;
+  }
+  return depth ? out.replace(/\s*$/, ' 0') : out;
+};
 function statements(lines) {
   const out = [];
-  let block = false, open = false;
+  let block = false, stack = [];
   const refused = (at, why) => new Error(`the snapshot plugin's line ${at + 1} ${why}: reached() cannot tell its statements apart (mcp.mjs statements)`);
   lines.forEach((l, at) => {
     const t = l.trim();
     if (block) { if (t.includes('*/')) block = false; return; }
     const code = l.replace(/^\/\*.*?\*\/ ?/, '');
     if (code === l && t.startsWith('/*')) { block = !t.includes('*/'); return; }
-    const was = open;
-    open = ((stripped(l).replace(/\\./g, '').match(/`/g) || []).length % 2 === 1) !== open;
+    const was = stack.length > 0;
+    stack = templates(l, stack);
     if (was && /^\S/.test(l)) throw refused(at, 'starts at column 0 inside a template string');
     if (/^[([]/.test(code)) throw refused(at, 'opens a statement at column 0 with a bracket');
     if (!/^[A-Za-z_$]/.test(code)) return;
-    if (/^(?:let|var) /.test(code) && (/^(?:let|var) [A-Za-z_$][\w$]* ?,/.test(code) || /, ?[A-Za-z_$][\w$]* ?[,;]\s*$/.test(code))) throw refused(at, 'declares a name without a value beside another');
+    const top = /^(?:let|var) /.test(code) ? topLevel(code) : '';
+    if (top && (/^(?:let|var) [A-Za-z_$][\w$]* ?,/.test(top) || /, ?[A-Za-z_$][\w$]* ?[,;]\s*$/.test(top))) throw refused(at, 'declares a name without a value beside another');
     const d = /^(?:async function\*? |function\*? |class |const |let |var )([A-Za-z_$][\w$]*)/.exec(code);
     out.push({ at, names: !d ? [] : [d[1], ...(/^(?:const|let|var) /.test(code) ? [...code.matchAll(/, ?([A-Za-z_$][\w$]*) ?=(?![=>])/g)].map((m) => m[1]) : [])] });
   });
@@ -329,6 +371,10 @@ export function shipped(pieces, run, what) {
     if (size && (size + piece.length > SHARE - WRAP || (runs.length < n && size + piece.length > each))) { runs.push([]); size = 0; }
     runs.at(-1).push(piece); size += piece.length + 1;
   }
+  // the last part carries the run too: pieces it cannot hold beside the run go in a part of their own before it
+  const len = (r) => r.reduce((x, p) => x + p.length + 1, 0), last = runs.at(-1), head = [];
+  while (last.length > 1 && len(last) + run.length > SHARE - WRAP) head.push(last.shift());
+  if (head.length) runs.splice(runs.length - 1, 0, head);
   const stamp = createHash('sha1').update(whole + run).digest('hex').slice(0, 8), key = (i) => `code ${stamp} ${i}`;
   const page = `figma.root.children.find((p) => p.name === ${JSON.stringify(SCRATCH)})`;
   const kept = runs.slice(0, -1).map((r, i) => capped(`const __page = ${page} || Object.assign(figma.createPage(), { name: ${JSON.stringify(SCRATCH)} });

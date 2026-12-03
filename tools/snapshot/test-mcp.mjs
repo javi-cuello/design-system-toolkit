@@ -25,11 +25,22 @@ for (const [src, why] of [['const t = `a\nb = 1`;', /inside a template string/],
   let said = ''; try { reached(src, 'a'); } catch (e) { said = e.message; }
   ok(`reached() refuses ${JSON.stringify(src)}`, why.test(said), said);
 }
+// …and what only looks like them is read through: a backtick in a quote or a regex opens no template, a template
+// closed by a later line's backtick then lets column 0 open statements again, and an object opened on a declaration's
+// line names nothing of its own
+for (const src of ["const q = '`';\nconst r = /`/g;\nconst u = \"a`b\";\nfunction f() { return 1; }", 'const t = `a\n  b`;\nconst v = 2;', 'let o = { a: 1, b,\n  c };\nconst w = 3;', 'const s = `${ `x` }`;\nconst z = 4;']) {
+  let said = ''; try { reached(`${src}\nreturn 0;`, 'return 0;'); } catch (e) { said = e.message; }
+  ok(`reached() reads ${JSON.stringify(src.split('\n')[0])} without refusing it`, said === '', said);
+}
 // code past SHARE goes in calls that each keep a part, the last joining them and running the whole as one call would
 { const big = Array.from({ length: 30 }, (_, i) => `const f${i} = () => ${i};\nconst g${i} = '${'y'.repeat(2000)}';`);
   const one = shipped(['const a = 1;'], 'return 7;', 't'), many = shipped(big, 'return f0() + f29() + g7.length;', 't');
   const edge = shipped(['x'.repeat(SHARE - 10)], 'return 1;', 't'), past = shipped(['x'.repeat(SHARE / 2), 'y'.repeat(SHARE / 2)], 'return 1;', 't');
   let over = ''; try { shipped(['x'.repeat(SHARE)], 'return 1;', 't'); } catch (e) { over = e.message; }
+  {
+    const four = ['a', 'b', 'c', 'd'].map((x) => `const ${x} = '${x.repeat(10000)}';`), roomy = shipped(four, `return '${'r'.repeat(20000)}'.length;`, 't');
+    ok('the last part holds its statements and the run within SHARE: what it cannot hold beside the run goes in a part before it', roomy.length === 3 && roomy.every((c) => c.length <= SHARE) && roomy[2].includes('return \'r') && roomy[2].includes("const d ="), roomy.map((c) => c.length).join(', '));
+  }
   ok('a statement past SHARE alone, which no part can split, is refused', /over its share of 40000/.test(over), over);
   ok('code within SHARE (at most SHARE characters) is one call; past it, calls each within SHARE', one.length === 1 && one[0] === 'const a = 1;\nreturn 7;' && edge.length === 1 && edge[0].length === SHARE && past.length === 2 && many.length === 2 && [...many, ...past].every((c) => c.length <= SHARE) && !many.some((c) => /\\u|\\\\/.test(c)));
   const pageOf = () => { const d = {}; return { name: 'Snapshot (temporary)', setSharedPluginData: (ns, k, v) => { d[`${ns} ${k}`] = v; }, getSharedPluginData: (ns, k) => d[`${ns} ${k}`] || '' }; };
