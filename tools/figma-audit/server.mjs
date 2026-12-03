@@ -1312,7 +1312,7 @@ const server = createServer(held(async (req, res) => {
       const model = (judge && judge.model) || MODEL;
       // Copilot is no web API but its SDK's runtime, called in this process (providers.mjs, copilot): the same answer
       // shape back, its failure said as an answer the page reads. Copilot sets its own output limit, so max_tokens is not
-      // sent; its call starts with no client yet, so a session's start is part of what it times.
+      // sent; its first call also starts the runtime, which the time it logs includes.
       if (PROVIDER.call) {
         let got;
         try { got = await PROVIDER.call({ model, key: AI_KEY, system, prompt }); } catch (e) {

@@ -19,17 +19,21 @@ export class CopilotClient {
         log({ prompt });
         const a = readFileSync(process.env.FAKE_COPILOT_ANSWER, "utf8");
         const usage = (d) => handler && handler({ type: "assistant.usage", data: { model: o.model, inputTokens: 40, outputTokens: 5, cost: 1, initiator: "user", finishReason: "stop", ...d } });
-        // a sub-agent's call, which is not this answer's spend
+        // a sub-agent's call, which is not this answer's spend, and the root agent's own follow-up, whose tokens count but
+        // which no user started, so it is no premium request
         if (handler) handler({ type: "assistant.usage", agentId: "sub", data: { model: "other", inputTokens: 1000, outputTokens: 1000, cost: 5 } });
+        if (handler) handler({ type: "assistant.usage", data: { model: o.model, inputTokens: 3, outputTokens: 0, cost: 1, initiator: "agent" } });
         if (a === "throw") { usage({}); throw new Error("Not authorized: no Copilot subscription"); }
         if (a === "slow") await new Promise((r) => setTimeout(r, 300));
+        if (a === "wedged") { usage({}); return { type: "assistant.message", data: { content: "fine" } }; }
         if (a === "length") { usage({ finishReason: "length" }); return { type: "assistant.message", data: { content: "half" } }; }
         if (a === "filtered") { usage({ contentFilterTriggered: true }); return { type: "assistant.message", data: { content: "" } }; }
         usage({});
         return { type: "assistant.message", data: { content: a === "empty" || a === "slow-empty" ? "" : a === "slow" ? "fine" : a } };
       },
       abort: async () => log({ abort: true }),
-      disconnect: async () => log({ disconnect: true }),
+      // "wedged": the runtime answers but never settles its cleanup
+      disconnect: async () => { if (readFileSync(process.env.FAKE_COPILOT_ANSWER, "utf8") === "wedged") await new Promise(() => {}); log({ disconnect: true }); },
     };
   }
   async deleteSession(id) { log({ deleted: id }); }

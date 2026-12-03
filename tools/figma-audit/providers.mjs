@@ -143,12 +143,15 @@ export function compatible(settings) {
 // apps; its SDK runs Copilot's own agent runtime in this process, so it is held to a plain model call: the client in the
 // SDK's "empty" mode (its mode for servers, no ambient features), each session with no tools, every permission request
 // rejected, its system message replaced by the page's and no custom instructions read. Auth is a token in the key file,
-// else GH_TOKEN, GITHUB_TOKEN or COPILOT_GITHUB_TOKEN in the service's environment, else the GitHub CLI's login (gh on
+// else COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN in the service's environment, else the GitHub CLI's login (gh on
 // the service's PATH); not the Copilot CLI's own, which empty mode cannot see (its keychain off, its home moved); each call spends Copilot premium requests, which the
 // spend counts in place of dollars. The SDK is 265 MB with its runtime, so nothing installs it but the person who
 // chooses Copilot: npm ci --ignore-scripts --prefix tools/figma-audit/copilot. Facts from the SDK's own types, 2.0.6, read 2026-12-03,
 // and live calls on a Copilot account: claude-sonnet-5, the default below, is on its model list and answered (72 tokens
 // in, 17 out, 1 premium request, 3.7 s).
+// a cleanup step that may fail or hang: given five seconds, its failure said by `said` or dropped
+const bounded = (p, said = () => {}) => Promise.race([Promise.resolve(p).catch((e) => said(e || new Error("failed"))),
+  new Promise((r) => { const t = setTimeout(() => { said(new Error("no answer in 5 s")); r(); }, 5000); t.unref && t.unref(); })]);
 export const COPILOT_SDK = join(dirname(fileURLToPath(import.meta.url)), "copilot", "node_modules", "@microsoft", "copilot-sdk", "dist", "index.js");
 export function copilot(settings, { sdk = COPILOT_SDK, home = process.env.HOME || "" } = {}) {
   const s = settings && typeof settings === "object" ? settings : {};
@@ -207,12 +210,13 @@ export function copilot(settings, { sdk = COPILOT_SDK, home = process.env.HOME |
         };
       } catch (e) {
         // the SDK's timeout does not stop the turn: stop it, and send what was spent with the error
-        await session.abort().catch(() => {});
-        throw Object.assign(e, { spend: spent() });
+        await bounded(session.abort());
+        throw Object.assign(e instanceof Error ? e : new Error(String(e)), { spend: spent() });
       } finally {
         if (typeof off === "function") off();
-        await session.disconnect().catch(() => {});
-        await c.deleteSession(session.sessionId).catch((e) => console.error(`GitHub Copilot: session ${session.sessionId} not deleted (${e.message}); its state stays in ${base}`));
+        // each step of the cleanup bounded: a wedged runtime (often why a turn timed out) never holds the page's answer
+        await bounded(session.disconnect());
+        await bounded(c.deleteSession(session.sessionId), (e) => console.error(`GitHub Copilot: session ${session.sessionId} not deleted (${e.message}); its state stays in ${base}`));
       }
     },
   };

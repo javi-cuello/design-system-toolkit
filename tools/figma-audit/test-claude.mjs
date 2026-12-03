@@ -179,11 +179,13 @@ const events = () => fs.readFileSync(fakeLog, "utf8").trim().split("\n").map((l)
 const copilotEnv = { HOME: dir, FIGMA_AUDIT_TEST_COPILOT_SDK: fakeSdk, FAKE_COPILOT_LOG: fakeLog, FAKE_COPILOT_ANSWER: fakeAnswer };
 const noKeys = ["--key-file", path.join(dir, "none"), "--openai-key-file", path.join(dir, "none")];
 fs.writeFileSync(fakeLog, ""); fs.writeFileSync(fakeAnswer, "fine");
+// a state folder left open by an earlier run is closed to the person
+fs.mkdirSync(path.join(dir, ".figma-dashboard-copilot"), { mode: 0o755 }); fs.chmodSync(path.join(dir, ".figma-dashboard-copilot"), 0o755);
 await start([...noKeys, "--ai-settings", cfg({ provider: "copilot", model: "gpt-6.2-sol" }), "--ai-key-file", path.join(dir, "none")], copilotEnv);
 ok("a settings file naming Copilot makes it the provider, with its model", /ai +GitHub Copilot, gpt-6\.2-sol/.test(log), log);
 const g1 = await post({ prompt: "say fine", system: "be brief", max_tokens: 3000 });
 const ev = events(), cl = ev.find((e) => e.client), se = ev.find((e) => e.session);
-ok("its answer and spend come back: the root agent's tokens and premium requests, no dollars", g1.ok && g1.text === "fine" && g1.spend.input === 40 && g1.spend.output === 5 && g1.spend.premium === 1 && g1.spend.usd === null, JSON.stringify(g1));
+ok("its answer and spend come back: the root agent's tokens and premium requests, no dollars", g1.ok && g1.text === "fine" && g1.spend.input === 43 && g1.spend.output === 5 && g1.spend.premium === 1 && g1.spend.usd === null, JSON.stringify(g1));
 ok("the client runs in the SDK's empty mode, its state in a folder of its own, on the login (no token given)",
   cl && cl.client.mode === "empty" && cl.client.runtime.baseDirectory === path.join(dir, ".figma-dashboard-copilot") && !cl.client.github, JSON.stringify(cl));
 ok("its state folder is the person's only", (fs.statSync(path.join(dir, ".figma-dashboard-copilot")).mode & 0o777) === 0o700);
@@ -200,10 +202,13 @@ ok("a filtered answer is the refused code", (await post({ prompt: "x" })).error 
 fs.writeFileSync(fakeAnswer, "empty");
 const g2 = await post({ prompt: "x" });
 ok("an answer with no text is an error, its spend still returned", g2.ok === false && /did not answer/.test(g2.error) && g2.spend.premium === 1, JSON.stringify(g2));
-fs.writeFileSync(fakeAnswer, "throw");
+fs.writeFileSync(fakeAnswer, "throw"); fs.writeFileSync(fakeLog, "");
 const g3 = await post({ prompt: "x" });
 ok("a call that fails is said in Copilot's words, as an answer, not a 500, with what it spent", g3.ok === false && /GitHub Copilot did not answer \(Not authorized/.test(g3.error) && g3.spend.premium === 1, JSON.stringify(g3));
-const ev3 = events().slice(-6);
+const ev3 = events();
+fs.writeFileSync(fakeAnswer, "wedged");
+const w0 = Date.now(), gw = await post({ prompt: "x" });
+ok("a cleanup that never settles holds the answer five seconds at most", gw.ok && gw.text === "fine" && Date.now() - w0 < 9000, Date.now() - w0 + " ms " + JSON.stringify(gw));
 ok("a failed call is stopped, and its session closed and deleted", ev3.some((e) => e.abort) && ev3.some((e) => e.disconnect) && ev3.some((e) => e.deleted), JSON.stringify(ev3));
 server.kill();
 // two first calls at once share one client
