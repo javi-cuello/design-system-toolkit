@@ -7,8 +7,9 @@
  *
  *   declarations(e, at, names) → { decls: [[property, value, note?]], unread: [field] }
  *   e      a part's fields, as the contract's anatomy (or a variant layer's set) holds them
- *   at     { root, holds, row, anchors }: the outer box, a part that lays out children, whether the part's
- *          parent lays them out in a row (fill along it is flex, across it stretch), and whether a part inside
+ *   at     { root, holds, row, flow, anchors }: the outer box, a part that lays out children, whether the part's
+ *          parent lays them out in a row (fill along it is flex, across it stretch), whether it sits in that
+ *          parent's auto layout flow (a hug or a size along it never shrinks), and whether a part inside
  *          it is placed out of the flow (it is then their containing block)
  *   names  how a value is said: { token(name) → css, textStyle(name) → [[property, value]], number?(n) → css }
  *          (a number not given is rem, or px where it must not scale); a token it cannot name is undefined, and a
@@ -82,7 +83,7 @@ export function strokeChannel(e) {
 export const outlineOf = (e) => ({ dashed: 'stroke', outline: 'stroke', inset: 'transparent', split: 'transparent', shadow: 'transparent' })[strokeChannel(e)] || null;
 export const shareable = (whole, offset, own) => typeof whole === 'number' && whole > 0 && typeof offset === 'number' && typeof own === 'number';
 
-export function declarations(e, { root = false, holds = false, row = true, wrap = false, anchors = false, box = null, pull = null, words = null } = {}, names) {
+export function declarations(e, { root = false, holds = false, row = true, wrap = false, flow = false, anchors = false, box = null, pull = null, words = null } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
   const below = names && names.belowZero;
@@ -127,6 +128,11 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
     // a placed component that hugs takes its own main's size, never one the main's sheet gives it to fill or fixes
     // (down as across: a list's item that hugs, its main 56 high at those props, is as high as what it holds)
     if (v === 'hug' && !root && e.kind === 'instance') { put(prop, 'fit-content'); if (along) put('flex', 'none'); }
+    // a part in its parent's flow that hugs or has a size along it keeps that size: Figma never shrinks one to make
+    // room (an overfull column lets it overflow), nor grows it, where CSS's flex-shrink: 1 would squeeze it, to 0 for one
+    // that clips or holds nothing of a size of its own
+    const keeps = along && flow && !root && e.position !== 'absolute' && !e.absolute && v !== undefined && v !== 'fill';
+    if (v === 'hug' && keeps && e.kind !== 'instance') put('flex', 'none');
     if (v === undefined || v === 'hug') continue;
     // filled across and capped (a dialog's panel to 556): stretched, the cap would pin it to the start, so it takes
     // the full size instead and sits where its parent aligns it, as Figma has it
@@ -137,7 +143,8 @@ export function declarations(e, { root = false, holds = false, row = true, wrap 
     put(prop, len(v), literal(v));
     // (another library's instance drawn open holds only placed layers, so its automatic minimum is 0: along the flow it
     // keeps its size, as Figma's fixed size does, never shrunk to make room; layers.mjs openForeign marks it `foreign`)
-    if (along && e.foreign) put('flex-shrink', '0');
+    if (keeps) put('flex', 'none');
+    else if (along && e.foreign) put('flex-shrink', '0');
   }
   for (const [k, prop] of [['minWidth', 'min-inline-size'], ['minHeight', 'min-block-size'], ['maxWidth', 'max-inline-size'], ['maxHeight', 'max-block-size']]) {
     const v = take(k);

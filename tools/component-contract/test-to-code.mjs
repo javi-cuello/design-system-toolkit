@@ -68,6 +68,19 @@ ok('a part that fills along its parent may shrink below what it holds, as in Fig
   decl({ width: 'fill' }, { row: true })['min-inline-size'] === '0' && decl({ height: 'fill' }, { row: false })['min-block-size'] === '0'
   && decl({ height: 'fill' }, { row: true })['min-block-size'] === undefined && decl({ width: 'fill', minWidth: 24 }, { row: true })['min-inline-size'] === '1.5rem'
   && declarations({ width: 'fill', minWidth: 24 }, { row: true }, names).decls.filter(([p]) => p === 'min-inline-size').length === 1);
+// a part in its parent's flow that hugs or has a size along it is never shrunk (nor grown) by Figma: CSS's flex-shrink: 1
+// squeezed a hugging slot to 0 in an overfull column (2026-12-03); across, out of the flow, or under no auto layout, nothing said
+ok('a part that hugs or is sized along its parent\'s flow keeps its size there: flex none; across it, placed out of the flow or in no flow, not',
+  decl({ kind: 'container', height: 'hug' }, { row: false, flow: true }).flex === 'none' && decl({ kind: 'text', height: 24 }, { row: false, flow: true }).flex === 'none'
+  && decl({ kind: 'container', width: 'S/w' }, { row: true, flow: true }).flex === 'none' && decl({ kind: 'container', width: 'fill' }, { row: true, flow: true }).flex === '1 1 0'
+  && !('flex' in decl({ kind: 'container', height: 'hug' }, { row: true, flow: true })) && !('flex' in decl({ kind: 'container', height: 24, absolute: { x: 0, y: 0 } }, { row: false, flow: true }))
+  && !('flex' in decl({ kind: 'container', height: 24 }, { row: false })) && !('flex' in decl({ kind: 'container', height: 'hug', layout: { direction: 'row' } }, { root: true, row: false, flow: true, holds: true })));
+{ const col = { contract: 1, component: 'Col', props: {}, variants: [], anatomy: {
+    root: { kind: 'container', layout: { direction: 'column' }, width: 100, height: 80 },
+    head: { kind: 'text', parent: 'root', order: 0, typography: 'Label/md', color: 'T/base', height: 'hug' },
+    slot: { kind: 'container', parent: 'root', order: 1, layout: { direction: 'row' }, width: 'fill', height: 'hug' } } };
+  const sheet = toCss(col, 'col');
+  ok('…in a whole sheet: each hugging part in a column is flex none', (sheet.match(/flex: none;/g) || []).length === 2 && selfCheck(col).length === 0, sheet); }
 // (in a parent that wraps, the content size is what decides where a row breaks: each item keeps it, or every chip counts
 // as 0 wide and none ever wraps)
 ok('a part that fills a parent that wraps keeps its content\'s minimum, so the row still breaks', decl({ width: 'fill' }, { row: true, wrap: true })['min-inline-size'] === undefined
