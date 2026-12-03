@@ -80,6 +80,7 @@ fig-checkbox:not(:has(>:disabled))>label,fig-radio:not(:has(>:disabled))>label,f
    browser's min-content width taken off so a long description wraps. */
 .checks{margin-top:var(--space-3);min-width:0}
 /* the results page sits below the run, its button at the row's end */
+.check-part{padding-left:calc(16px + var(--spacer-2,8px))}
 .scope-row{display:flex;gap:var(--space-4)}
 .checks-title{margin:0 0 var(--space-1);font-weight:var(--fw-semibold)}
 .check-description{margin:0 0 var(--space-1);padding-left:calc(16px + var(--spacer-2,8px));color:var(--figma-color-text-secondary)}
@@ -396,11 +397,24 @@ function showStages(list, saved) {
     if (s.id in mine ? mine[s.id] : (saved || []).indexOf(s.id) < 0) cb.setAttribute('checked', '');
     var d = document.createElement('p');
     d.className = 'check-description'; d.id = 'stage-' + s.id + '-description'; d.textContent = s.description;
-    row.appendChild(cb); row.appendChild(d); box.appendChild(row);
+    row.appendChild(cb);
+    // a check with its own checks lists them under it, in place of its description; they wait while it is off
+    var parts = (s.parts || []).map(function (p) {
+      var pb = document.createElement('fig-checkbox');
+      pb.id = 'stage-' + p.id; pb.setAttribute('label', p.label);
+      if (p.id in mine ? mine[p.id] : (saved || []).indexOf(p.id) < 0) pb.setAttribute('checked', '');
+      pb.addEventListener('change', function () { parent.postMessage({ pluginMessage: { type: 'stages-set', id: p.id, on: !!pb.checked } }, '*'); });
+      var pr = document.createElement('div'); pr.className = 'check-part'; pr.appendChild(pb); return pr;
+    });
+    if (parts.length) { parts.forEach(function (pr) { row.appendChild(pr); }); d.hidden = true; }
+    row.appendChild(d); box.appendChild(row);
+    var partsWait = function () { parts.forEach(function (pr) { pr.firstChild.toggleAttribute('disabled', !cb.checked); }); };
+    partsWait();
     // the description is read with the box: tied to FigUI3's own input once the element is defined
     customElements.whenDefined('fig-checkbox').then(function () { if (cb.input) cb.input.setAttribute('aria-describedby', d.id); });
     cb.addEventListener('change', function () {
       parent.postMessage({ pluginMessage: { type: 'stages-set', id: s.id, on: !!cb.checked } }, '*');
+      partsWait();
       canRun();
     });
   });

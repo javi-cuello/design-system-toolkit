@@ -6141,12 +6141,22 @@ const HANDLERS = {
   screens: async (stage, x) => {
     // every screen of the product pages, walked and turned into candidates by the screens audit's own script
     const s = await screensAudit(FCA_FACTORY()).run(x.run.tokens.exemptPages, x.screenTargets || []);
-    x.r.audited = x.r.audited.concat(s.audited.map((/** @type {any} */ e) => Object.assign({}, e, { stage: stage.id })));
+    const left = new Set(SCREEN_CHECKS.filter((c) => x.off && x.off.has(c.id)).flatMap((c) => c.rules));
+    x.r.audited = x.r.audited.concat(s.audited.map((/** @type {any} */ e) => Object.assign({}, e, { stage: stage.id, candidates: e.candidates.filter((/** @type {any} */ c) => !left.has(c.rule)) }))
+      .filter((/** @type {any} */ e) => e.candidates.length));
     x.r.screens = { screens: s.screens, pages: s.pages, failed: s.failed };
   },
 };
 /** The stages that run on the selected components alone, and on the selected screens alone; every other is about the whole file, and a run on a selection leaves it out, saying so. */
 const ON_SELECTION = ['components'], ON_SCREENS = ['screens'];
+/** The Screens check's own checks, each its own box under it: switched off, its rules' candidates are left out (figma-screens-audit SKILL.md, its rules). */
+const SCREEN_CHECKS = [
+  { id: 'screens:detached', label: 'Detached components', rules: ['screen-detached', 'screen-orphan'] },
+  { id: 'screens:raw', label: 'Hand-drawn shapes', rules: ['screen-raw'] },
+  { id: 'screens:unbound', label: 'Values without a token', rules: ['screen-unbound'] },
+  { id: 'screens:text', label: 'Text without a style', rules: ['screen-text'] },
+  { id: 'screens:usage', label: 'Component usage', rules: ['screen-usage'] },
+];
 
 /**
  * The tokens and icons stages: one read of the file by the snapshot plugin's facts mode, shared by both, then
@@ -6176,7 +6186,7 @@ async function libraryStage(stage, x) {
  */
 function offered(facts, scoped, screens) {
   return stagesFor(REGISTRY, 'lite').filter((/** @type {any} */ s) => appliesTo(s, facts) && (scoped ? ON_SELECTION.includes(s.id) : !screens || ON_SCREENS.includes(s.id)))
-    .map((/** @type {any} */ s) => ({ id: s.id, label: s.label, description: s.description }));
+    .map((/** @type {any} */ s) => Object.assign({ id: s.id, label: s.label, description: s.description }, s.id === 'screens' ? { parts: SCREEN_CHECKS.map((c) => ({ id: c.id, label: c.label })) } : {}));
 }
 
 /**
@@ -6297,9 +6307,9 @@ if (typeof figma !== 'undefined') {
       /** @type {any} */ const r = { audited: [], ran: [], scope: targets, screenScope: sc.screens.length ? sc.screens.map((/** @type {any} */ s) => s.name) : null, screensDropped: sc.dropped,
         selectionHeldNone: !targets.length && !screenTargets.length && chosen.length > 0, wholeChosen: msg.scope !== 'selection' && figma.currentPage.selection.length > 0, stages: [] };
       // the audit's one loop (stages.mjs runStages): its list's order, appliesTo, a stage that fails costing only its own findings
-      r.stages = await runStages(REGISTRY, 'lite', HANDLERS, { facts, r, run, targets, screenTargets, library: null,
+      r.stages = await runStages(REGISTRY, 'lite', HANDLERS, { facts, r, run, targets, screenTargets, off, library: null,
         // a run on a selection is about those components or screens, which says more than a box left unticked
-        skip: (/** @type {any} */ stage) => ((targets.length && !ON_SELECTION.includes(stage.id)) || (screenTargets.length && !ON_SCREENS.includes(stage.id)) ? 'selection' : off.has(stage.id) ? 'off' : null) });
+        skip: (/** @type {any} */ stage) => ((targets.length && !ON_SELECTION.includes(stage.id)) || (screenTargets.length && !ON_SCREENS.includes(stage.id)) ? 'selection' : off.has(stage.id) || (stage.id === 'screens' && SCREEN_CHECKS.every((c) => off.has(c.id))) ? 'off' : null) });
       // the foundations lines the report has always carried: a stopped file-level pass, said by that name
       const fs_ = r.stages.find((/** @type {any} */ x) => x.id === 'foundations');
       if (fs_ && fs_.status === 'stopped') r.foundations = { ran: [], notRun: [], error: fs_.why };

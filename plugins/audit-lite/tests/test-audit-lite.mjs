@@ -366,7 +366,8 @@ const plugin = ({ fileKey, store = {} }) => {
   ok('every stage it runs has a handler, and only the components stage runs on a selection', stagesFor(REGISTRY, 'lite').every((s) => typeof HANDLERS[s.id] === 'function') && ON_SELECTION.join() === 'components');
   const all = { componentSets: true, tokens: true, icons: true, screens: true };
   ok('a product file offers the file and screens checks, no components check', JSON.stringify(offered({ componentSets: false, tokens: false, icons: false, screens: true }, false).map((s) => s.id)) === '["foundations","screens"]');
-  ok('a file with everything offers every check, each with the list\'s label and description', JSON.stringify(offered(all, false)) === JSON.stringify(stagesFor(registry, 'lite').map((s) => ({ id: s.id, label: s.label, description: s.description }))));
+  ok('a file with everything offers every check, each with the list\'s label and description', JSON.stringify(offered(all, false).map((s) => ({ id: s.id, label: s.label, description: s.description }))) === JSON.stringify(stagesFor(registry, 'lite').map((s) => ({ id: s.id, label: s.label, description: s.description }))));
+  ok('Screens offers its own five checks, each by name', JSON.stringify((offered(all, false).find((s) => s.id === 'screens') || {}).parts) === JSON.stringify([['screens:detached', 'Detached components'], ['screens:raw', 'Hand-drawn shapes'], ['screens:unbound', 'Values without a token'], ['screens:text', 'Text without a style'], ['screens:usage', 'Component usage']].map(([id, label]) => ({ id, label }))) && offered(all, false).filter((s) => s.parts).length === 1);
   ok('a check that does not apply is not offered: no variables, no icon page', JSON.stringify(offered({ componentSets: true, tokens: false, icons: false }, false).map((s) => s.id)) === '["foundations","components"]');
   ok('a file with no components offers no components check', !offered({ componentSets: false, tokens: true, icons: false }, false).some((s) => s.id === 'components'));
   ok('a selection offers only the components check', JSON.stringify(offered(all, true).map((s) => s.id)) === '["components"]');
@@ -500,7 +501,7 @@ const plugin = ({ fileKey, store = {} }) => {
     x.findAll = (f) => { const out = []; const w = (y) => { for (const c of y.children || []) { if (!f || f(c)) out.push(c); w(c); } }; w(x); return out; };
     x.findAllWithCriteria = ({ types }) => x.findAll((c) => types.includes(c.type)); x.findOne = (f) => x.findAll(f)[0] || null; x.loadAsync = async () => {}; return x; };
   const alert = node('INSTANCE', 'Alert');
-  const screens = node('PAGE', 'Screens', [node('FRAME', 'Projects'), node('FRAME', 'Account settings', [node('FRAME', 'Form', [alert])])]);
+  const screens = node('PAGE', 'Screens', [node('FRAME', 'Projects', [node('RECTANGLE', 'Divider')]), node('FRAME', 'Account settings', [node('FRAME', 'Form', [alert])])]);
   const root = node('DOCUMENT', 'Sample screens', [node('PAGE', 'Cover', [node('FRAME', 'Thumbnail')]), screens]);
   root.getPluginData = () => ''; screens.selection = [alert];
   const posted = [], store = {}, handlers = {};
@@ -527,6 +528,18 @@ const plugin = ({ fileKey, store = {} }) => {
   ok('nothing selected: no selection list, and nothing to enable Selection', posted.find((m) => m.type === 'stages').selection.length === 0 && posted.find((m) => m.type === 'selection').any === 0);
   ok('the window offers Whole file and Selection as radios, Selection disabled until the selection holds something, and sends the choice with Run',
     /<fig-radio name="scope" id="scope-file"[^>]*checked/.test(ui) && /<fig-radio name="scope" id="scope-sel"[^>]*disabled/.test(ui) && /scope: chosen\(\)/.test(ui) && /toggleAttribute\('disabled', !can\)/.test(ui));
+  // Screens' own checks: a hand-drawn rectangle is found, and left out once Hand-drawn shapes is off; all five off, Screens does not run
+  const runText = async (id) => { posted.length = 0; await figma.ui.onmessage({ type: 'run', id, scope: 'file' }); const d = posted.find((m) => m.type === 'done'); return d ? d.text : JSON.stringify(posted.filter((m) => m.type === 'failed')); };
+  const all5 = ['screens:detached', 'screens:raw', 'screens:unbound', 'screens:text', 'screens:usage'];
+  const withRaw = await runText(31);
+  store['stages-off'] = ['screens:raw'];
+  const noRaw = await runText(32);
+  ok('Hand-drawn shapes on finds the drawn rectangle; off, its rows are left out', /"rule": "screen-raw"/.test(withRaw) && !/"rule": "screen-raw"/.test(noRaw), withRaw.slice(0, 300));
+  store['stages-off'] = all5;
+  const none = await runText(33);
+  ok('with all five off, Screens does not run', !/"rule": "screen-/.test(none) && !/Screens walked/.test(none));
+  delete store['stages-off'];
+  ok('the window lists them under Screens, waiting while it is off', /s\.parts/.test(ui) && /toggleAttribute\('disabled', !cb\.checked\)/.test(ui));
 }
 
 // The checks are one question in a fieldset whose legend puts it, in the fewest words (knowledge/ui/components/checkbox.md, *How*), and a

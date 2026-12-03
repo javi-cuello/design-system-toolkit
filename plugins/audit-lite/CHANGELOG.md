@@ -2,6 +2,8 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.23.0] - 2026-12-03
+### Added
+- **Screens' own checks**: Detached components, Hand-drawn shapes, Values without a token, Text without a style and Component usage, each a box under Screens; one switched off leaves its rows out, all five off and Screens does not run.
 ### Removed
 - **Save page.** The window no longer saves a results page, and the report no longer carries the page's data shape. Asked for a page, the chat makes one HTML file any browser opens (or gives it as a code block). The page's Record as ruling and Download rulings go with it: rulings are made in the chat.
 ### Changed
