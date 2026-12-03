@@ -292,7 +292,7 @@ ok("a turn past its time is stopped and said", xh.ok === false && /no answer in 
 for (const [mode, want] of [["streamfail", /stream disconnected/], ["streamexit", /stream disconnected/], ["streamhang", /no answer in \d+ s \(last: Reconnecting\.\.\. 5\/5\)/]]) {
   fs.writeFileSync(cxAnswer, mode);
   const xs = await post({ prompt: "x" });
-  ok("a final stream error is said in its own words (" + mode + ")", xs.ok === false && want.test(xs.error) && !/exited with code/.test(xs.error), JSON.stringify(xs));
+  ok("a final stream error is said in its own words (" + mode + (mode === "streamfail" ? ", a behaviour check" : "") + ")", xs.ok === false && want.test(xs.error) && !/exited with code/.test(xs.error), JSON.stringify(xs));
 }
 fs.writeFileSync(cxAnswer, "fail");
 const x3 = await post({ prompt: "x" });

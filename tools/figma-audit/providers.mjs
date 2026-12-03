@@ -321,7 +321,7 @@ export function codex(settings, { sdk = CODEX_SDK, home = process.env.HOME || ""
       } catch (e) {
         // a failed turn ends the CLI with an error exit, which the SDK throws: the turn's own words are the answer
         // a stream error the CLI then exited on is the reason, not the exit; one before a timeout is said with it
-        if (!used && !failed && !(streamError && !stop.signal.aborted)) {
+        if (!used && !failed && !(streamError && !usage && !stop.signal.aborted)) {
           const why = asError(stop.signal.aborted ? stop.signal.reason : e);
           if (stop.signal.aborted && streamError) why.message += ` (last: ${streamError})`;
           throw Object.assign(why, { spend: { model: model || "", input: 0, output: 0 } });
