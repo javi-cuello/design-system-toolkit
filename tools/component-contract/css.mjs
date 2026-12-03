@@ -49,8 +49,8 @@ export function borderBox(P) {
   const widths = Array.isArray(b.width) ? b.width : SIDES.map((x) => b.width ?? (b.sides && typeof b.sides[x] === 'number' ? b.sides[x] : 1));
   return Object.fromEntries(SIDES.map((x, i) => [x, (b.sides ? !b.sides[x] : widths[i] === 0) ? 0 : typeof widths[i] === 'number' ? widths[i] : null]));
 }
-/* The channel declarations draws a part's stroke in, read from the same conditions it writes by: null (no stroke, or no
-   paint), 'gradient' (border-image, or said unread), 'dashed' (an outline dashed), 'line' (a 0-wide or 0-tall layer's
+/* The channel declarations draws a part's stroke in, read from the same conditions it writes by: null (no stroke: no
+   colour given), 'gradient' (border-image, or said unread), 'dashed' (an outline dashed), 'line' (a 0-wide or 0-tall layer's
    one edge, a border), 'border' (an inside stroke in the layout), 'inset', 'split' or 'shadow' (a ring drawn as a
    box-shadow, a transparent outline beside it), 'outline' (the stroke as the outline), 'sides' (a shadow per side).
    One owner, so a caller asking how a stroke is drawn (to-code, which keeps or turns off a box's outline at focus)

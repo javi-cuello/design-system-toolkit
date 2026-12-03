@@ -909,7 +909,7 @@ function ownable(c, id) {
   const Q = [(c.anatomy[id] || {}).radius, ...adds.filter(([j]) => j === id).map(([, e]) => e.radius), ...sets(id)];
   // (or where its own stroke can be drawn as its outline, whose ring then takes a box of its own)
   const strokes = [(c.anatomy[id] || {}).border, ...adds.filter(([j]) => j === id).map(([, e]) => e.border), ...vs.map((v) => (v.set || {})[`${id}.border`])].filter(Boolean);
-  return paintsAny(c, id) && (R.some((r) => Q.some((q) => q !== r)) || strokes.some((b) => strokeOutline({ border: b })));
+  return paintsAny(c, id) && (R.some((r) => Q.some((q) => q !== r)) || strokes.some((b) => strokeOutline({ ...(c.anatomy[id] || {}), border: b })));
 }
 // (a stroke or style an instance clears, `none` (rules.mjs CLEARED), paints nothing; nor does a clip it stops, UNCLIPPED)
 const paints = (v) => !!v && v !== CLEARED && v !== UNCLIPPED;

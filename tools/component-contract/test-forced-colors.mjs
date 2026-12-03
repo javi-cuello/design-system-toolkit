@@ -39,6 +39,11 @@ try {
     const row = {};
     for (const fc of ['none', 'active']) { await media(tab, { 'forced-colors': fc }); row[fc] = runs(await screenshot(tab), 60); }
     ok(`${align}: forced colours draw the stroke`, row.active.length > 0, JSON.stringify(row));
+    // (the control: the same sheet without its transparent outline draws nothing there, so the emulation drops shadows
+    // and the test above is not passing on a forced-colours mode that never came on)
+    await navigate(tab, `data:text/html,${encodeURIComponent(page.replace(/outline: [^;]+ solid transparent;/g, '').replace(/outline-offset: [^;]+;/g, ''))}`);
+    await media(tab, { 'forced-colors': 'active' });
+    ok(`${align}: without the transparent outline, forced colours draw no stroke`, runs(await screenshot(tab), 60).length === 0);
     // the outline lands where the shadow did, each edge
     ok(`${align}: both edges where the shadow drew them, within a pixel`, row.none.length === 2 && same(row.none, row.active), JSON.stringify({ shadow: row.none, outline: row.active }));
   }
