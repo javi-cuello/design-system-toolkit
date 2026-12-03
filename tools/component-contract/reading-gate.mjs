@@ -174,8 +174,9 @@ async function judgeProject({ root, label, name, acc, excused }, { base, baseCod
     const no = copyInto(headRoot);
     if (no) return { lines: [no] };
     const inputs = inputsOf(headRoot, headRoot);
-    // (and what it accepted: accepted.json lives in round-trip/, which inputsOf leaves out)
-    const key = path.join(cacheDir(), `${sha(JSON.stringify([Object.entries(baseCode).sort(), label, inputs, chromeMajor(), acc.legs, acc.components, acc.hash]))}.json`);
+    // (and what it accepted: accepted.json lives in round-trip/, which inputsOf leaves out; and the runner that
+    // measured them, the gate's own code, which the reader's closure leaves out)
+    const key = path.join(cacheDir(), `${sha(JSON.stringify([Object.entries(baseCode).sort(), label, inputs, chromeMajor(), acc.legs, acc.components, acc.hash, sha(RUNNER)]))}.json`);
     let was = null; try { was = JSON.parse(fs.readFileSync(key, 'utf8')); } catch { /* read below */ }
     const cached = !!was;
     // (the base and this change read side by side: one slot each, the read cache shared)
@@ -244,11 +245,13 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   for (const root of privateRoots()) {
     if (!fs.existsSync(root)) { say(`skip: ${root} (registered in round-trip-roots) is not there`); skippedAny = true; skippedProjects++; continue; }
     underRoot(root, () => {
-      const labels = projects.homes().filter((h) => acceptedOf(h.home)).map((h) => h.name);
+      const all = projects.homes(), labels = all.filter((h) => acceptedOf(h.home)).map((h) => h.name);
       if (!labels.length) return;
+      // (every project under a private root is named by its alias, readings accepted or not)
+      const privateLabels = new Set(all.map((h) => h.name));
       // (a private project is named by its alias, never its label)
       const aliases = new Map(labels.map((l) => [aliasOf(l), l])), named = (l) => aliasOf(l);
-      const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); }, (lib) => aliases.get(lib) || lib, (lib) => labels.includes(lib), 'Reading');
+      const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); }, (lib) => aliases.get(lib) || lib, (lib) => privateLabels.has(lib), 'Reading');
       for (const r of refused) say(`refused: ${r}`);
       for (const label of labels) tasks.push({ root, label, name: named(label), acc: acceptedOf(projects.layout(null, label).projectDir), excused });
     });

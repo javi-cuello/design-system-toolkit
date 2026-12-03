@@ -88,7 +88,7 @@ It reads a project's stored specs and, for the code commands, the project's rend
 | `to-figma.mjs` | draws a contract in Figma as a component set |
 | `looks.mjs` | compares the drawn set with the library by pixels |
 | `geometry.mjs` | holds the drawn set's reading to the library's, layer by layer |
-| `offline-figma.mjs`, `reading-gate.mjs` | run the drawing offline, and the self legs, under this change's code and its base's |
+| `offline-figma.mjs`, `reading-gate.mjs` | run the drawing and self legs under this change's and the base's code |
 | `panel.mjs` | reads a library's fixed round-trip panel |
 | `stored-state.mjs` | rows Figma will not draw again |
 | `mutate.mjs` | proves each leg's compare catches known changes (`eval.mjs --mutate`) |
@@ -118,7 +118,7 @@ The round trip judges the machinery; components are only references. Every findi
 
 - One measure command, from a pinned worktree: `eval.mjs --projects <label,label…>`. Re-read only what moved (`eval --changed`).
 - Each multi-library run appends one line per leg to each library's `round-trip/rounds.jsonl`, beside its accepted counts (`--diff --round`): the round-to-round trend. Accepting refuses stale readings unless `--accept-stale`. REFERENCE.md says what a line holds and when two compare.
-- Every land draws the Figma leg offline and re-reads the self legs: name each move in the trailer it prints (REFERENCE).
+- Every land redraws the Figma leg and re-reads the self legs (REFERENCE). A `Reading:` trailer excuses its component on every leg, from any commit.
 - Rank causes across all three libraries, the biggest shared one first; read refusals before rows, and rank by components flipped.
 - At most four fixes per review batch. Before a push, re-measure the touched libraries and the projects that use the pipeline against their per-component baselines.
 - Brief a fixer with the principle: the reader inverts the writer; settings come from `librarySettingsFor`; one function makes what is written and hashed.

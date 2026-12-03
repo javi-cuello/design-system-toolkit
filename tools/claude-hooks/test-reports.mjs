@@ -224,9 +224,10 @@ test('the session start: a project hears, once, each accepted reading a land mov
   assert.match(first, /[0-9a-f]{10} · box: the reader now reads one more row/);
   assert.doesNotMatch(first, /rule/, 'another project\'s component is not this one\'s');
   assert.doesNotMatch(R.startLines(p, tk).join('\n'), /box/, 'heard once, then not again');
-  commit(tk, 'tools/y.mjs', `again\n\nReading: ${aliasOf('proj')}/chip: a second land`);
+  // (a trailer wrapped onto a second line, as git folds it: read whole)
+  commit(tk, 'tools/y.mjs', `again\n\nReading: ${aliasOf('proj')}/chip: a second land\n  wrapped onto a line of its own`);
   const next = R.startLines(p, tk).join('\n');
-  assert.match(next, /chip: a second land/); assert.doesNotMatch(next, /box/);
+  assert.match(next, /chip: a second land wrapped onto a line of its own/); assert.doesNotMatch(next, /box/);
   assert.doesNotMatch(R.startLines(repo('other'), tk).join('\n'), /Reading|moved the accepted/, 'a project no trailer names hears nothing');
   // (a repo of several systems: each heard by its own label, `<repo>-<system>`, never the repo's name)
   const multi = repo('many');

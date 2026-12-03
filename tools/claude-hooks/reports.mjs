@@ -370,14 +370,15 @@ export function claimNote(session, toolkit = TOOLKIT, now = Date.now()) {
    names the project by its alias (offline-figma.mjs aliasOf), newest first, in the commits after `since` (the last
    one the project heard), or within STALE where it never heard. { moved: [{ sha, components, why }], newest } */
 export function readingsMoved(toolkit, alias, { since = null, now = Date.now(), ref = 'origin/main' } = {}) {
-  const out = git(toolkit, ['log', ref, '-E', '--grep=^Reading:', '--format=%x00%H%x01%ct%x01%(trailers:key=Reading,valueonly,separator=%x02)']);
+  const out = git(toolkit, ['log', ref, '-E', '--grep=^Reading:', '--format=%x00%H%x01%ct%x01%(trailers:key=Reading,valueonly,unfold,separator=%x02)']);
   const moved = [];
   let newest = null;
   for (const c of out.split('\u0000').filter((x) => x.trim())) {
     const [sha, ct, trailers] = c.split('\u0001');
     if (sha === since || (!since && Number(ct) * 1000 < now - STALE)) break;
     for (const v of (trailers || '').split('\u0002').map((x) => x.trim()).filter(Boolean)) {
-      const m = /^([^:]+):(.*)$/.exec(v);
+      // (unfolded, as the gate reads them: a trailer wrapped onto a second line is one value)
+      const m = /^([^:]+):(.*)$/s.exec(v);
       if (!m) continue;
       const components = m[1].split(',').map((x) => x.trim()).filter((x) => x.startsWith(`${alias}/`)).map((x) => x.slice(alias.length + 1));
       if (components.length) { newest ||= sha; moved.push({ sha: sha.slice(0, 10), components, why: m[2].trim() }); }

@@ -118,6 +118,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('a land that touches the reader and reads the same passes, the base read', same.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and second reading as at the base \\(2 of 2, .*the base's read\\)`, 'm').test(same.stdout), said(same));
   ok('…its lines name the project by its alias, never its label', !/^p:/m.test(same.stdout) && !/ p\//.test(same.stdout), said(same));
   ok('…and the project\'s own tree is untouched: every reading went into a copy', untouched(), pgit('status', '--porcelain').stdout);
+  // (the gate's own runner changed, in the working tree: the counts it kept were measured by another)
+  const gateFile = path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), gateWas = fs.readFileSync(gateFile, 'utf8');
+  fs.writeFileSync(gateFile, gateWas.replace("const names = only.split(',');", "const names = only.split(',');\n// a runner changed"));
+  const runnerMoved = gate();
+  fs.writeFileSync(gateFile, gateWas);
+  ok('a change to the gate\'s own runner reads the base again, never serves counts another runner made', runnerMoved.status === 0 && /the base's read/.test(runnerMoved.stdout), said(runnerMoved));
   const twice = gate();
   ok('the next land over that base and those inputs reuses the base\'s counts, reading only its own', twice.status === 0 && /the base's counts reused/.test(twice.stdout), said(twice));
 
@@ -126,8 +132,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('a land whose reader raises an accepted count is refused, naming each leg and component', fell.status === 1 && /this change moves 4 accepted reading\(s\), 4 not named/.test(fell.stdout) && /self box: 0 → 1/.test(fell.stdout) && /second rule: 2 → 3/.test(fell.stdout), said(fell));
   ok('…the trailer it suggests names the project by its alias', fell.stdout.includes(`Reading: ${aliasOf('p')}/box, ${aliasOf('p')}/rule: <why>`), said(fell));
   git('commit', '-q', '--amend', '-m', 'every reading one row more\n\nReading: p/box, p/rule: the reader now reads one more row');
+  // (a private project with no accepted readings: its label is still never a trailer's name)
+  fs.mkdirSync(path.join(R, 'r', 'figma-design-system'), { recursive: true }); fs.writeFileSync(path.join(R, 'r', 'figma-design-system', 'design-system-context.md'), '# r\n');
   const labelled = gate();
   ok('…a trailer naming it by its label is refused, pointing to its alias, and excuses nothing', labelled.status === 1 && new RegExp(`^refused: Reading: p/box, p/rule: .*named by its alias, ${aliasOf('p')}, never its label`, 'm').test(labelled.stdout), said(labelled));
+  git('commit', '-q', '--amend', '-m', 'every reading one row more\n\nReading: r/box: the reader now reads one more row');
+  const other = gate();
+  ok('…as is one naming by its label a private project that accepted nothing', new RegExp(`^refused: Reading: r/box: .*named by its alias, ${aliasOf('r')}, never its label`, 'm').test(other.stdout), said(other));
   git('commit', '-q', '--amend', '-m', `every reading one row more\n\nReading: ${aliasOf('p')}/box: the reader now reads one more row`);
   const half = gate();
   ok('…one naming a single component excuses it alone', half.status === 1 && /4 accepted reading\(s\), 2 not named/.test(half.stdout) && /self box: 0 → 1, as the change says/.test(half.stdout), said(half));
@@ -145,6 +156,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('…the project\'s accepted.json moved, so the base was read again, not served counts kept for the old one', /the base's read/.test(predicted.stdout), said(predicted));
   // (a cache of its own: the base's counts kept above are whole)
   const miss = { MISS: 'cell', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-miss') };
+  // (the limit, said in the README: a trailer names a component, not a leg or a commit, so in a land of several
+  // branches one branch's trailer excuses another's fall of that component, on either leg)
+  git('commit', '-q', '--allow-empty', '-m', `another branch\n\nReading: ${aliasOf('p')}/cell: another branch's reason`);
+  const batched = gate();
+  ok('a trailer anywhere since the base excuses its component on every leg, whichever commit moved it', batched.status === 0 && /self predicted cell: 0 → 1, as the change says: another branch's reason/.test(batched.stdout), said(batched));
   const missing = gate(miss);
   ok('an accepted component the base gives no count is a skip naming it, and the gate a skip, never a pass', missing.status === 77 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: self cell`, 'm').test(missing.stdout) && /^skip: not judged, each said above: 1 component\(s\); the rest as at the base/m.test(missing.stdout), said(missing));
   ok('…and those partial counts are not kept: the next land reads the base again', /the base's read/.test(gate(miss).stdout) && !fs.existsSync(miss.TOOLKIT_READING_GATE_CACHE));
