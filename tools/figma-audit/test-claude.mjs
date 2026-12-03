@@ -54,6 +54,8 @@ const post = (body) => new Promise((resolve, reject) => {
   const req = http.request({ host: "127.0.0.1", port: PORT, method: "POST", path: "/claude", headers: { host: `localhost:${PORT}`, origin: `http://localhost:${PORT}`, "content-type": "application/json" } }, (res) => {
     let t = ""; res.on("data", (c) => { t += c; }); res.on("end", () => resolve(JSON.parse(t)));
   });
+  // a deadline, so a call that never ends is a named failure, not a suite that stalls
+  req.setTimeout(20000, () => req.destroy(new Error("no answer from /claude in 20 s")));
   req.on("error", reject); req.end(JSON.stringify(body));
 });
 const asked = async (max_tokens) => { await post({ prompt: "x", max_tokens }); return sent.at(-1).body.max_tokens; };
@@ -207,8 +209,11 @@ const g3 = await post({ prompt: "x" });
 ok("a call that fails is said in Copilot's words, as an answer, not a 500, with what it spent", g3.ok === false && /GitHub Copilot did not answer \(Not authorized/.test(g3.error) && g3.spend.premium === 1, JSON.stringify(g3));
 const ev3 = events();
 fs.writeFileSync(fakeAnswer, "wedged");
-const w0 = Date.now(), gw = await post({ prompt: "x" });
-ok("a cleanup that never settles holds the answer five seconds at most", gw.ok && gw.text === "fine" && Date.now() - w0 < 9000, Date.now() - w0 + " ms " + JSON.stringify(gw));
+const w0 = Date.now(), gw = await post({ prompt: "x" }), wms = Date.now() - w0;
+ok("a cleanup that never settles holds the answer five seconds at most", gw.ok && gw.text === "fine" && wms < 9000, wms + " ms " + JSON.stringify(gw));
+fs.writeFileSync(fakeAnswer, "fine");
+await post({ prompt: "x" }); await sleep(5600);
+ok("a cleanup that succeeded is never reported as hung", !/not deleted/.test(log), log.split("\n").filter((l) => /not deleted/.test(l)).join("\n"));
 ok("a failed call is stopped, and its session closed and deleted", ev3.some((e) => e.abort) && ev3.some((e) => e.disconnect) && ev3.some((e) => e.deleted), JSON.stringify(ev3));
 server.kill();
 // two first calls at once share one client

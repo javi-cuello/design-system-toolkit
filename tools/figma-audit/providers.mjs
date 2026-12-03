@@ -149,9 +149,17 @@ export function compatible(settings) {
 // chooses Copilot: npm ci --ignore-scripts --prefix tools/figma-audit/copilot. Facts from the SDK's own types, 2.0.6, read 2026-12-03,
 // and live calls on a Copilot account: claude-sonnet-5, the default below, is on its model list and answered (72 tokens
 // in, 17 out, 1 premium request, 3.7 s).
-// a cleanup step that may fail or hang: given five seconds, its failure said by `said` or dropped
-const bounded = (p, said = () => {}) => Promise.race([Promise.resolve(p).catch((e) => said(e || new Error("failed"))),
-  new Promise((r) => { const t = setTimeout(() => { said(new Error("no answer in 5 s")); r(); }, 5000); t.unref && t.unref(); })]);
+// a cleanup step that may throw, fail or hang: run as a thunk, given five seconds, its failure said once by `said`, or
+// dropped; its timer cleared once it settles, so a step that succeeded is never reported as hung
+const asError = (e) => e instanceof Error ? e : new Error(String(e ?? "failed"));
+const bounded = (step, said = () => {}) => {
+  let t, told = false;
+  const once = (e) => { if (!told) { told = true; said(asError(e)); } };
+  return Promise.race([
+    Promise.resolve().then(step).then(() => { told = true; }, once),
+    new Promise((r) => { t = setTimeout(() => { once(new Error("no answer in 5 s")); r(); }, 5000); if (t.unref) t.unref(); }),
+  ]).finally(() => clearTimeout(t));
+};
 export const COPILOT_SDK = join(dirname(fileURLToPath(import.meta.url)), "copilot", "node_modules", "@microsoft", "copilot-sdk", "dist", "index.js");
 export function copilot(settings, { sdk = COPILOT_SDK, home = process.env.HOME || "" } = {}) {
   const s = settings && typeof settings === "object" ? settings : {};
@@ -210,13 +218,13 @@ export function copilot(settings, { sdk = COPILOT_SDK, home = process.env.HOME |
         };
       } catch (e) {
         // the SDK's timeout does not stop the turn: stop it, and send what was spent with the error
-        await bounded(session.abort());
-        throw Object.assign(e instanceof Error ? e : new Error(String(e)), { spend: spent() });
+        await bounded(() => session.abort());
+        throw Object.assign(asError(e), { spend: spent() });
       } finally {
-        if (typeof off === "function") off();
+        try { if (typeof off === "function") off(); } catch { /* a failed unsubscribe skips no cleanup */ }
         // each step of the cleanup bounded: a wedged runtime (often why a turn timed out) never holds the page's answer
-        await bounded(session.disconnect());
-        await bounded(c.deleteSession(session.sessionId), (e) => console.error(`GitHub Copilot: session ${session.sessionId} not deleted (${e.message}); its state stays in ${base}`));
+        await bounded(() => session.disconnect());
+        await bounded(() => c.deleteSession(session.sessionId), (e) => console.error(`GitHub Copilot: session ${session.sessionId} not deleted (${e.message}); its state stays in ${base}`));
       }
     },
   };
