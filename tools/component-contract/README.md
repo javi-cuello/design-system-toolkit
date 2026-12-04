@@ -11,7 +11,7 @@ In use. The snapshot router writes a contract beside every stored spec on each l
 - Node.
 - A project's stored Figma snapshot, with its component specs.
 - Google Chrome for the commands that read code.
-- The Desktop Bridge for the commands that draw in Figma; with none answering, Claude Code's Figma plugin, signed in (Figma's cloud).
+- The Desktop Bridge, or Figma's cloud, to draw in Figma.
 
 ## Run it
 
@@ -87,7 +87,7 @@ It reads a project's stored specs and, for the code commands, the project's rend
 | `from-code.mjs` | reads a contract back from code |
 | `read-cache.mjs` | keeps the self reading's page answers, so a reinterpretation skips Chrome (`TOOLKIT_READ_CACHE=off` bypasses it) |
 | `to-figma.mjs` | draws a contract in Figma as a component set |
-| `cloud-draw.mjs` | carries the drawing's code through Figma's cloud when no bridge answers |
+| `cloud-draw.mjs` | draws through Figma's cloud |
 | `looks.mjs` | compares the drawn set with the library by pixels |
 | `geometry.mjs` | holds the drawn set's reading to the library's, layer by layer |
 | `offline-figma.mjs`, `reading-gate.mjs` | run the drawing and self legs under this change's and the base's code |
@@ -108,7 +108,7 @@ Each module's full job is in its header and in [modules](REFERENCE.md#modules).
 
 ## How it fits
 
-- **The drawing is faithful to the code.** `to-figma.mjs` draws every prop the code exposes and every part it renders. That includes a pointless-looking prop and a wrapper's part. The drawing exists to show the code as it is; a difference from the library belongs in the comparison and the audit. Exclude nothing without asking (maintainer-decreed).
+- **The drawing is faithful to the code.** `to-figma.mjs` draws every prop the code exposes and every part it renders. That includes a pointless-looking prop and a wrapper's part. It shows the code as it is; a difference from the library belongs in the comparison and the audit. Exclude nothing without asking (maintainer-decreed).
 - [REFERENCE.md](REFERENCE.md) holds the detail: every module, [the contract's shape](REFERENCE.md#the-shape-contract-1) and how it is checked.
 - [snapshot](../snapshot/README.md) stores the specs this folder reads.
 - [parity](../parity/README.md) holds code to the spec, which stays the source of truth.
