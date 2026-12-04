@@ -1,5 +1,6 @@
 # History — snapshot-standard
 
+- 2.29.3 (2026-12-04): rule 21 is checked on fixtures; the live comparison of every project's filed rows with its grades is a bin/check warning (check-breaking.mjs), since a project may reset its own record. No requirement changed.
 - 2.29.2 (2026-12-03): rule 26 says each call is cut to what it reaches, and a call whose code still passes 40,000 characters is sent in parts: the components call alone reached 50,084 of `use_figma`'s 50,000. No requirement changed.
 - 2.29.1 (2026-11-28): rule 26 says a whole run is two calls, tokens then components: one call held the plugin in 49,507 of `use_figma`'s 50,000 characters. No requirement changed.
 - 2.29.0 (2026-11-26): rule 11: the audit service holds both loopback stacks too, and says on `/status` what holds `::1` on its port. A figma-console MCP on `[::1]` of a project's port took the Desktop Bridge, and every audit stage timed out; three projects' ports were held so that day.

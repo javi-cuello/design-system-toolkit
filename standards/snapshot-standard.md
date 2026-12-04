@@ -1,6 +1,6 @@
 # Snapshot standard — how a design file reaches a project's snapshot, and how readers find it
 
-**Version 2.29.2** — history in [`changelog/snapshot-standard.md`](changelog/snapshot-standard.md).
+**Version 2.29.3** — history in [`changelog/snapshot-standard.md`](changelog/snapshot-standard.md).
 
 Governs the chain from a Figma file to a project's stored snapshot: the
 **plugin** (`plugins/design-system-snapshot`), the **router**
@@ -409,7 +409,7 @@ a file with no role has none, and its majors are graded and shown on the
 Changes page but filed nowhere.
 *Why:* a breaking change decided once should stay decided, and a row filed
 against a library with no record would name the wrong file. (Mechanism, not an incident.)
-*Checked:* `tools/figma-audit/test-breaking.mjs` "every project", which holds the filed rows and every stored grade to each other: an open row no live grade raises, a closed one still raised, or a live major with no row fails it.
+*Checked:* `tools/figma-audit/test-breaking.mjs` "an open row no grade raises is a mismatch", "a major no row was filed for is a mismatch" and "a row closed as no longer raised, while the stored grade raises it, is a mismatch", on fixtures; on every project's live record `tools/figma-audit/check-breaking.mjs` holds the filed rows and every stored grade to each other, a warning in bin/check, since a project may reset its own record.
 
 **22 · A fix to the grader reaches the stored log by a regrade, never by hand.**
 `backfill-changes.cjs --grades-only --regrade` grades a live entry across the
