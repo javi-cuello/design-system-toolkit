@@ -174,10 +174,10 @@ if (mode === 'edit') {
   say([rules, kb].filter(Boolean).join('\n\n'));
 }
 
-/* start and prompt: the session a /clear left goes to the Trash, so one session carries the project's name
-   (clear-prune.mjs). At prompt too: the new transcript may not name its parent yet when start runs. */
+/* start and prompt: every other copy of this session's name, and any name's stub, goes to the Trash, so one
+   session carries each name (clear-prune.mjs). At prompt too: a /rename names the session after start runs. */
 if (mode === 'start' || mode === 'prompt') {
-  try { (await import('./clear-prune.mjs')).pruneParent(payload.transcript_path); } catch { /* tried again next prompt */ }
+  try { (await import('./clear-prune.mjs')).pruneSiblings(payload.transcript_path); } catch { /* tried again next prompt */ }
   try { (await import('./clear-prune.mjs')).pruneStubs(payload.transcript_path); } catch { /* tried again next prompt */ }
 }
 

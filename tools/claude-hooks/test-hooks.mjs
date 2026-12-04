@@ -203,18 +203,22 @@ test('a stop after writing a memory file that breaks toolkit-standard §D 25 is 
   fs.rmSync(path.join(os.tmpdir(), `toolkit-validate-${session_id}`), { force: true });
 });
 
-test('the session a /clear left goes to the Trash with its folder, once, only when it carries the same name; memory stays', () => {
+test('every other copy of the running session\'s name goes to the Trash with its folder, once; memory stays', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clear-prune-'));
   const trash = path.join(dir, 'Trash');
   const id = (n) => `${String(n).repeat(8)}-${String(n).repeat(4)}-${String(n).repeat(4)}-${String(n).repeat(4)}-${String(n).repeat(12)}`;
   const title = (sid, t = 'toolkit-kb') => JSON.stringify({ type: 'custom-title', customTitle: t, sessionId: sid });
   const from = (sid, via = 'clear') => JSON.stringify({ type: 'derived-from', sessions: [{ id: sid, via }] });
-  const hook = (mode, t) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), mode], { input: JSON.stringify({ session_id: path.basename(t, '.jsonl'), transcript_path: t, cwd: dir }), encoding: 'utf8', env: { ...process.env, TOOLKIT_TRASH: trash } });
+  const open = path.join(dir, 'open'); // the sessions open now, as ~/.claude/sessions lists them
+  fs.mkdirSync(open);
+  const hook = (mode, t) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), mode], { input: JSON.stringify({ session_id: path.basename(t, '.jsonl'), transcript_path: t, cwd: dir }), encoding: 'utf8', env: { ...process.env, TOOLKIT_TRASH: trash, TOOLKIT_SESSIONS_DIR: open } });
   const session = (n, lines) => { const f = path.join(dir, `${id(n)}.jsonl`); fs.writeFileSync(f, lines.join('\n') + '\n'); return f; };
+  const said = JSON.stringify({ type: 'user', message: 'hi' }); // a session with a message: never a stub
+  const age = (f) => { const t = Date.now() / 1000 - 120; fs.utimesSync(f, t, t); return f; };
   fs.mkdirSync(path.join(dir, 'memory'));
   fs.writeFileSync(path.join(dir, 'memory', 'MEMORY.md'), '- [Project state](project-state.md)\n');
   // a /clear: the old session and its folder go, once, at start; an earlier copy in the Trash is kept
-  session(1, [title(id(1))]);
+  age(session(1, [title(id(1)), said]));
   fs.mkdirSync(path.join(dir, id(1), 'subagents'), { recursive: true });
   fs.mkdirSync(path.join(trash, `toolkit-kb ${id(1)}`), { recursive: true });
   const now = session(2, [title(id(2)), from(id(1))]);
@@ -230,14 +234,35 @@ test('the session a /clear left goes to the Trash with its folder, once, only wh
   assert.equal(fs.existsSync(path.join(dir, `${id(1)}.jsonl`)), true);
   // the project's memory is the next session's: never moved
   assert.equal(fs.readFileSync(path.join(dir, 'memory', 'MEMORY.md'), 'utf8'), '- [Project state](project-state.md)\n');
-  // another name, or a /compact, is not this session's past: left alone
-  session(3, [title(id(3), 'round-trip')]);
+  // a session started with the name, no /clear behind it, takes it too; another name stays
+  age(session(3, [title(id(3), 'round-trip')]));
   hook('prompt', session(4, [title(id(4)), from(id(3))]));
-  assert.equal(fs.existsSync(path.join(dir, `${id(3)}.jsonl`)), true);
-  hook('prompt', session(5, [title(id(5)), from(id(1), 'compact')]));
-  assert.equal(fs.existsSync(path.join(dir, `${id(1)}.jsonl`)), true);
+  assert.equal(fs.existsSync(path.join(dir, `${id(3)}.jsonl`)), true, 'another name stays');
+  assert.equal(fs.existsSync(path.join(dir, `${id(1)}.jsonl`)), false, 'an older copy of the name goes, /clear or not');
+  // one written in the last minute (another terminal opening it) stays, and the next prompt takes it once it is idle
+  const busy = session(5, [title(id(5), 'kb-busy'), said]);
+  const five = session('e', [title(id('e'), 'kb-busy'), said]);
+  hook('prompt', five);
+  assert.equal(fs.existsSync(busy), true, 'a copy written in the last minute stays');
+  age(busy);
+  hook('prompt', five);
+  assert.equal(fs.existsSync(busy), false, 'a deferred pass is tried again');
+  // one open in another terminal stays, however idle
+  const other = age(session('d', [title(id('d'), 'kb-open'), said]));
+  fs.writeFileSync(path.join(open, '1.json'), JSON.stringify({ pid: process.pid, sessionId: id('d') }));
+  hook('prompt', session('f', [title(id('f'), 'kb-open'), said]));
+  assert.equal(fs.existsSync(other), true, 'an open session stays');
+  // a /rename after the first pass runs it again under the new name; a copy whose recent part names no one stays
+  const renamed = age(session('a', [title(id('a'), 'kb-later'), said]));
+  const far = age(session('c', [title(id('c'), 'kb-later'), JSON.stringify({ type: 'user', pad: 'x'.repeat(300 * 1024) })]));
+  const me = session(7, [title(id(7), 'kb-first'), said]);
+  hook('prompt', me);
+  fs.appendFileSync(me, title(id(7), 'kb-later') + '\n');
+  hook('prompt', me);
+  assert.equal(fs.existsSync(renamed), false, 'a rename after the first pass prunes the new name');
+  assert.equal(fs.existsSync(far), true, 'a transcript with no title in its last 256 KB is left');
   // a title with a path in it stays inside the Trash
-  session(6, [title(id(6), '../../x/y')]);
+  age(session(6, [title(id(6), '../../x/y'), said]));
   hook('prompt', session(7, [title(id(7), '../../x/y'), from(id(6))]));
   assert.equal(fs.existsSync(path.join(dir, `${id(6)}.jsonl`)), false);
   assert.ok(fs.readdirSync(trash).some((d) => d === `xy ${id(6)}`));

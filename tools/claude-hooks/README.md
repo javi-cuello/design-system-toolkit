@@ -83,7 +83,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `state-dir.mjs` | where plans and gate state live |
 | `impact.mjs` | who reads the files a change touches |
 | `reports.mjs` | the reports projects file for the toolkit to fix (`bin/report`) |
-| `clear-prune.mjs` | moves the session a `/clear` left, and any stub with no messages whose name a real session carries, to the Trash |
+| `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and name-only stubs, go to the Trash |
 
 Each file's full job is under [What each file does](REFERENCE.md#what-each-file-does). A plan's Impact section comes from this command:
 
