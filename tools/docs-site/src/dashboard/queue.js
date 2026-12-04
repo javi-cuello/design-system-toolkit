@@ -1000,7 +1000,7 @@ const PLAN_AT_ONCE = 4;
 // The fix prompt's refusal (fix.txt): a finding whose text held an instruction is never offered to run.
 const REFUSED = /^Not fixed\b/;
 
-// One row's plan: { plan } or { why }. Asked at 3000 tokens, and once more with room only when cut off.
+// One row's plan: { plan } or { why }. Asked at 3000 tokens, and once more with room when the answer fails.
 async function planFix(id, sharedNote, rules, fixTemplate) {
   const r = state[id];
   const struct = rules.descriptionStructure
@@ -1030,8 +1030,9 @@ async function planFix(id, sharedNote, rules, fixTemplate) {
   };
   try {
     let plan;
+    // cut off at the cap, or not the JSON asked for (2 of 13 on a live batch, 2026-12-04): asked once more, with room
     try { plan = await ask(3000); }
-    catch (e) { if (!e || e.code !== "truncated") throw e; plan = await ask(8000); }
+    catch (e) { if (!e || (e.code !== "truncated" && e.code !== "bad_json")) throw e; plan = await ask(8000); }
     if (!plan || typeof plan.code !== "string" || !plan.code.trim()) return { why: "The AI didn't return code to run." };
     if (REFUSED.test(plan.summary || "")) return { why: sentence(plan.summary) };
     return { plan };
