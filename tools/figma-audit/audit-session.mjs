@@ -24,7 +24,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { serviceFor, call as serve, figmaExec } from './services.mjs';
 import { applyRows, isOpen } from './rows.mjs';
-import { bucketFor, findingOf, gatherCode, gatherTimeout, runStages, stoppedLines } from './stages.mjs';
+import { LIBRARY_MEASURES, bucketFor, findingOf, gatherCode, gatherTimeout, measuredOf, runStages, stoppedLines } from './stages.mjs';
 import { lucideVersion } from './lucide.mjs';
 import { withSettings } from '../snapshot/mcp.mjs';
 

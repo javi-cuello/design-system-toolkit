@@ -1,11 +1,13 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
-## [0.112.0] - 2026-12-04
+## [0.113.0] - 2026-12-04
 ### Added
 - **An "Update audit" checkbox**, shown only when the file's project has an audit service (the router's `audit`, from its project block's `port`) and ticked by default. Unticked, the post carries `?audit=0` and the router records `_meta.audit: false` in the project's `index.json`, so the audit service does not re-run for that snapshot. A checkbox, not a switch: it acts when the snapshot is taken (knowledge/ui/components/checkbox.md).
 ### Changed
 - **"Export icons" is a checkbox, not a switch**: it acts when the snapshot is taken, not when it flips (knowledge/ui/components/checkbox.md).
+
+## [0.112.0] - 2026-12-04
 ### Fixed
 - **A flipped tree keeps the layers of an instance placed in a nested instance's slot.** Such an instance is the component's own layer, so Figma has none at the nested address (`I<root>;tabs;item` → `Itabs;item`): its overrides were read as none and its layers dropped where the unflipped variant recorded them. `overridesOf` now tries every shorter address ending in the layer's own id, longest first and the outer hosts' kept first (`IA;C` before `C` for a slot two hosts down), takes the first holding an instance of the same name, and says every id at that address. The other layers 0.111.0's flipped trees no longer hold (sizes and names on nested instances the unflipped variants never recorded) were what `detachInstance()` added, not the library's.
 

@@ -1398,7 +1398,7 @@ const isIconPage = (page) => ICON_PAGE_NAME.test(page.name);
 function snapshotFacts() {
 const __html__ = undefined;
 const FACTS = true;
-// Design system snapshot — v0.112.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.113.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -2475,7 +2475,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.112.0';
+const VERSION = '0.113.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

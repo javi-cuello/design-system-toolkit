@@ -35,7 +35,7 @@ The router (`tools/snapshot`, a login agent; its README says how to install it) 
 
 The **Export icons** switch (icons, graphics and component previews; shown for a library only) can be turned off for a run that only moved tokens or components; the icon set names are sent either way, so coverage stays exact and the receiver keeps the files it has.
 
-The **Update audit** checkbox shows only when the router says the file's project has an audit service (`audit: true` in its answer to `?file=`, given when the project block names a `port`), and is ticked by default. Unticked, the snapshot posts with `?audit=0` and the router writes `_meta.audit: false` at the head of the project's stored `index.json`, so the audit service watching the store leaves that delivery alone; ticked, the flag is removed (0.112.0 on).
+The **Update audit** checkbox shows only when the router says the file's project has an audit service (`audit: true` in its answer to `?file=`, given when the project block names a `port`), and is ticked by default. Unticked, the snapshot posts with `?audit=0` and the router writes `_meta.audit: false` at the head of the project's stored `index.json`, so the audit service watching the store leaves that delivery alone; ticked, the flag is removed (0.113.0 on).
 
 ## First run
 The first run in a file writes the Tools-panel button (relaunch data), which Figma counts as an edit after the release; a receiver that notes snapshots taken after unreleased edits will note that first one. The manifest's `id` is what keeps the button across re-imports: without one, a development plugin gets a fresh id each import and the button points at nothing.
