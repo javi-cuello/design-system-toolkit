@@ -35,6 +35,8 @@ let server = null, log = "", PORT = 0;
 process.on("exit", () => { if (server) server.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
 // the service with one provider's key, from --key-file or --openai-key-file: under the test seam it reads nothing else
 async function start(args, env) {
+  // one service at a time: a start over a running one stops it, so none outlives the test (2026-12-04: four left running for hours)
+  if (server && server.exitCode === null) server.kill();
   log = "";
   const up = await onFreePort([await freePort()], async (port) => {
     const s = server = spawn("node", [path.join(HERE, "server.mjs"), "--data", path.join(dir, "audit"), "--port", String(port), ...args],
