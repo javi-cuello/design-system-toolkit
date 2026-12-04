@@ -34,35 +34,64 @@ export function layerIndex(tree, links = null) {
   const index = new Map([['$root', { node: tree, parent: undefined, ancestors: [] }]]);
   layerPaths(tree, (node, path, ancestors) => { index.set(path, { node, parent: ancestors[ancestors.length - 1], ancestors }); });
   if (!links || !links.size) return index;
-  // each layer's own drawn path, before any is given another: an alias may take a path another layer held
+  // each layer's own drawn path, before any is given another: a link's path may be one another layer was drawn at
   const drawn = [...index];
-  // pre-order, and a Map visits what is added while it is walked: a swap inside a swapped layer is aliased in turn
+  const drawnAt = new Map();
+  for (const [p, e] of drawn) if (!drawnAt.has(e.node)) drawnAt.set(e.node, p);
+  const join = (...parts) => parts.filter((x) => x && x !== '$root').join(' > ');
+  // pre-order, and a Map visits what is added while it is walked: a swap inside a swapped layer is resolved in turn
   for (const [path, { node }] of index) {
     const name = node.type === 'INSTANCE' && node.instanceOf ? nameOf(node.instanceOf, (x) => links.has(x)) : null;
     const comp = name && links.get(name);
     if (!comp) continue;
     // the variant placed, as the links name it (`Size=16`; a component outside a set, by its own name)
     const io = String(node.instanceOf).trim(), variant = io.startsWith(`${name} / `) ? io.slice(name.length + 3) : io;
+    // every link of this placement at once, by the layer that holds its slot: path → the one child placing the
+    // prop's component, or null where none or several do (the path is then left absent)
+    const slots = new Map();
     for (const [prop, link] of Object.entries(comp)) {
       const value = (node.props || {})[prop];
       // a link that holds in some variants only (`variants`, and per layer `layerVariants`) is tried on those alone
       if (link.kind !== 'mainComponent' || typeof value !== 'string' || (link.variants && !link.variants.includes(variant))) continue;
+      const glyph = slug(value);
+      const places = (c) => c.type === 'INSTANCE' && c.instanceOf && slug(nameOf(c.instanceOf, (x) => slug(x) === glyph)) === glyph;
       for (const [i, segs] of (link.layers || []).entries()) {
         if (link.layerVariants && !(link.layerVariants[i] || []).includes(variant)) continue;
-        const rel = segs.map((s) => s.replace(/\[(\d+)\]$/, '#$1'));
-        const own = [path === '$root' ? null : path, ...rel].filter(Boolean).join(' > ');
-        const glyph = slug(value);
-        const places = (c) => c.type === 'INSTANCE' && c.instanceOf && slug(nameOf(c.instanceOf, (x) => slug(x) === glyph)) === glyph;
-        // a layer already at the path is the swapped one only where it places the prop's component: beside a second
-        // swap slot, `Content > Icon` may be the other slot's layer, kept its name because that one was not swapped
-        if (index.has(own) && places(index.get(own).node)) continue;
-        const holder = rel.length > 1 ? index.get([path === '$root' ? null : path, ...rel.slice(0, -1)].filter(Boolean).join(' > ')) : index.get(path);
+        const rel = segs.map((x) => x.replace(/\[(\d+)\]$/, '#$1'));
+        const at = join(path, ...rel.slice(0, -1)) || '$root';
+        const holder = index.get(at);
         if (!holder) continue;
         const hits = (holder.node.children || []).filter(places);
-        if (hits.length !== 1) continue;
-        const from = drawn.find(([, e]) => e.node === hits[0])[0];
-        for (const p of [...index.keys()]) if (p === own || p.startsWith(`${own} > `)) index.delete(p);
-        for (const [p, e] of drawn) if (p === from || p.startsWith(`${from} > `)) index.set(own + p.slice(from.length), e);
+        if (!slots.has(at)) slots.set(at, { holder: holder.node, take: new Map() });
+        slots.get(at).take.set(join(path, ...rel), hits.length === 1 ? hits[0] : null);
+      }
+    }
+    for (const [at, { holder, take }] of slots) {
+      // one child taken by two links is a match for neither
+      const counts = new Map();
+      for (const c of take.values()) if (c) counts.set(c, (counts.get(c) || 0) + 1);
+      for (const [p, c] of take) if (c && counts.get(c) > 1) take.set(p, null);
+      const taken = new Map([...take].filter(([, c]) => c).map(([p, c]) => [c, p]));
+      // a child no link takes keeps its own drawn path, or the next free one of its name where a link's path is it
+      // (by its own segment under this holder's path, which may itself be a link's path rather than the drawn one)
+      const prefix = at === '$root' ? '' : `${at} > `;
+      const home = drawnAt.get(holder), seg = (c) => drawnAt.get(c).slice(home === '$root' ? 0 : home.length + 3);
+      const used = new Set(take.keys());
+      const placed = new Map(taken);
+      for (const c of holder.children || []) {
+        if (placed.has(c) || !drawnAt.has(c)) continue;
+        let p = prefix + seg(c);
+        if (used.has(p)) { const base = p.replace(/#\d+$/, ''); let k = 2; while (used.has(`${base}#${k}`)) k++; p = `${base}#${k}`; }
+        used.add(p);
+        placed.set(c, p);
+      }
+      for (const p of [...index.keys()]) if (p !== at && p.startsWith(prefix) && p !== '$root') index.delete(p);
+      for (const [c, p] of placed) {
+        const from = drawnAt.get(c);
+        for (const [q, e] of drawn) if (q === from || q.startsWith(`${from} > `)) index.set(p + q.slice(from.length), e);
+        // a swapped child keeps its drawn name's path too, where nothing else holds it (`Content > banknote`)
+        const own = prefix + seg(c);
+        if (taken.has(c) && own !== p && !used.has(own)) for (const [q, e] of drawn) if (q === from || q.startsWith(`${from} > `)) index.set(own + q.slice(from.length), e);
       }
     }
   }

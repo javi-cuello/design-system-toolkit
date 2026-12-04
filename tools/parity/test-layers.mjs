@@ -22,17 +22,28 @@ ok('the index carries each layer\'s parent and ancestors', layerIndex(tree).get(
 // Report 2d844883, review: a layer already at a link's path counted as the swapped layer, whatever it placed
 {
   const glyph = (name) => ({ name, type: 'INSTANCE', instanceOf: `${name} / Size=16`, children: [{ name: 'Icon', type: 'VECTOR' }] });
-  const chevron = glyph('chevron'), arrow = { ...glyph('arrow'), name: 'Icon' };
-  const row = { name: 'F', type: 'FRAME', children: [{ name: 'Row', type: 'INSTANCE', instanceOf: 'Row / Size=md', props: { Lead: 'chevron', Trail: 'arrow' },
-    children: [{ name: 'Content', type: 'FRAME', children: [chevron, arrow] }] }] };
-  const links = new Map([['Row', { Lead: { kind: 'mainComponent', layers: [['Content', 'Icon']] }, Trail: { kind: 'mainComponent', layers: [['Content', 'Icon[2]']] } }]]);
-  const ix = layerIndex(row, links);
-  ok('a layer at a swap link\'s path counts only where it places the prop\'s component; else the one child that does is the layer',
-    ix.get('Row > Content > Icon').node === chevron && ix.get('Row > Content > Icon > Icon').node === chevron.children[0] && ix.get('Row > Content > Icon#2').node === arrow);
-  const only = (variants, layerVariants) => layerIndex({ ...row, children: [{ ...row.children[0], props: { Lead: 'chevron' } }] },
-    new Map([['Row', { Lead: { kind: 'mainComponent', layers: [['Content', 'Icon']], ...variants, ...layerVariants } }]])).get('Row > Content > Icon').node;
+  // the two-slot row: Lead swapped to banknote (renamed), Trail left on its chevron (still named Icon)
+  const banknote = glyph('banknote'), chevron = { ...glyph('chevron'), name: 'Icon' };
+  const placed = (props, kids) => ({ name: 'F', type: 'FRAME', children: [{ name: 'Row', type: 'INSTANCE', instanceOf: 'Row / Size=md', props,
+    children: [{ name: 'Content', type: 'FRAME', children: kids }] }] });
+  const row = placed({ Lead: 'banknote', Trail: 'chevron' }, [banknote, chevron]);
+  const lead = { kind: 'mainComponent', layers: [['Content', 'Icon']] };
+  const ix = layerIndex(row, new Map([['Row', { Lead: lead, Trail: { kind: 'mainComponent', layers: [['Content', 'Icon[2]']] } }]]));
+  ok('two swap slots: each link\'s path goes to the one child placing its prop\'s component, the unswapped one included',
+    ix.get('Row > Content > Icon').node === banknote && ix.get('Row > Content > Icon > Icon').node === banknote.children[0]
+    && ix.get('Row > Content > Icon#2').node === chevron && ix.get('Row > Content > Icon#2 > Icon').node === chevron.children[0]);
+  // one slot linked: a layer no link takes keeps its own name's path, or the next free one where a link took it
+  const badge = { name: 'Badge', type: 'INSTANCE', instanceOf: 'Badge', children: [] };
+  const one = new Map([['Row', { Lead: lead }]]);
+  const a = layerIndex(placed({ Lead: 'banknote' }, [banknote, badge]), one), b = layerIndex(placed({ Lead: 'banknote' }, [banknote, chevron]), one);
+  ok('one slot linked: the other layer keeps its own name\'s path, and where the link took that path, the next of its name',
+    a.get('Row > Content > Icon').node === banknote && a.get('Row > Content > Badge').node === badge
+    && b.get('Row > Content > Icon').node === banknote && b.get('Row > Content > Icon#2').node === chevron && b.get('Row > Content > Icon#2 > Icon').node === chevron.children[0]);
+  const twin = glyph('banknote');
+  ok('an ambiguous match leaves the link\'s path absent', !layerIndex(placed({ Lead: 'banknote' }, [banknote, twin]), one).has('Row > Content > Icon'));
+  const only = (variants, layerVariants) => layerIndex(row, new Map([['Row', { Lead: { ...lead, ...variants, ...layerVariants } }]])).get('Row > Content > Icon').node;
   ok('a swap link that holds in some variants only is tried only on an instance of one of them, per link and per layer',
-    only({ variants: ['Size=sm'] }) === arrow && only({ layerVariants: [['Size=sm']] }) === arrow
-    && only({ variants: ['Size=md'] }) === chevron && only({ layerVariants: [['Size=md']] }) === chevron);
+    only({ variants: ['Size=sm'] }) === chevron && only({ layerVariants: [['Size=sm']] }) === chevron
+    && only({ variants: ['Size=md'] }) === banknote && only({ layerVariants: [['Size=md']] }) === banknote);
 }
 console.log(`\n${n} passed`);
