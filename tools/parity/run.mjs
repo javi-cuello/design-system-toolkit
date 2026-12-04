@@ -39,7 +39,7 @@ import { lessons, lessonsIndex, deviations, triage } from './lessons.mjs';
 import { forceState, releaseStates } from '../shared/cdp.mjs';
 import * as shots from './shots.mjs';
 import { baseline } from './baseline.mjs';
-import { saveReport } from './parity-report.mjs';
+import { saveReport, statusOf, NOTHING_MATCHED } from './parity-report.mjs';
 import { compareNames } from '../shared/output.mjs';
 import { session, screenWindow, drivePage, measuredOf, sharedPages } from './session.mjs';
 import { timer, summary, slower, keep, scopeOf } from './timing.mjs';
@@ -433,6 +433,7 @@ for (const [t, list] of byTarget) {
   const m = t.mapping;
   const lines = [];
   const mine = report[reportKey(t)] ||= { kind: t.kind, matched: 0, failed: 0, diffs: [] };
+  const m0 = mine.matched, f0 = mine.failed;   // this target's own counts, where two share a report key
   const fail = (n, detail) => { failed += n; mine.failed += n; if (detail && mine.diffs.length < 12) mine.diffs.push(detail); };
   const decl = { name: t.name, declared: { ...m.waivers }, used: new Set() };
   const perVariant = new Map();
@@ -517,6 +518,8 @@ for (const [t, list] of byTarget) {
     lines.push(`\n  ${t.name}\n    unmeasured ${dom.missed.length} of ${dom.total} rendered elements no mapped layer measures: ${[...new Set(dom.missed)].slice(0, 8).join(' ')}${dom.missed.length > 8 ? ' …' : ''}`);
     fail(dom.missed.length, `${dom.missed.length} rendered elements no mapped layer measures`);
   }
+  // (a target none of whose assertions matched, every row waived or none measured, compared nothing: never green)
+  if (statusOf({ matched: mine.matched - m0, failed: mine.failed - f0 }) === 'unmeasured') { lines.push(`\n  ${t.name}\n    unmeasured ${NOTHING_MATCHED}`); fail(1, NOTHING_MATCHED); }
   for (const l of lines) say(l);
 }
 

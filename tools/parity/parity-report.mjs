@@ -30,6 +30,12 @@ import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 
 export const MAX_DIFFS = 12;
 
+/* A component's verdict from its counts: drift where an assertion failed; match only where one matched; none that
+   matched (every row waived, or none measured) compared nothing, so it is unmeasured, never a match. run.mjs fails a
+   target so. */
+export const NOTHING_MATCHED = 'no assertion matched: every row was waived, or none was measured, so nothing was compared';
+export const statusOf = (r) => (r.unmeasured ? 'unmeasured' : r.failed ? 'drift' : r.matched ? 'match' : 'unmeasured');
+
 /**
  * @param {string} file
  * @param {Record<string, { kind: string, matched: number, failed: number, diffs?: string[], unmeasured?: boolean, reason?: string | null }>} results
@@ -40,10 +46,10 @@ export function saveReport(file, results, { fullRun = false, now = new Date().to
   const components = { ...(before?.components || {}) };
   let changed = !before || before.fullRun !== fullRun;
   for (const [name, r] of Object.entries(results)) {
-    const status = r.unmeasured ? 'unmeasured' : r.failed ? 'drift' : 'match';
+    const status = statusOf(r);
     const verdict = {
       kind: r.kind, status, matched: r.matched, failed: r.failed, diffs: (r.diffs || []).slice(0, MAX_DIFFS),
-      reason: status === 'unmeasured' ? r.reason || null : undefined,
+      reason: status === 'unmeasured' ? r.reason || (r.unmeasured ? null : NOTHING_MATCHED) : undefined,
     };
     const was = components[name];
     if (was && sameVerdict(was, verdict)) continue;

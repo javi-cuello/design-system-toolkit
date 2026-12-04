@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { saveReport, MAX_DIFFS } from './parity-report.mjs';
+import { saveReport, statusOf, MAX_DIFFS } from './parity-report.mjs';
 
 const file = join(mkdtempSync(join(tmpdir(), 'parity-')), 'report.json');
 let n = 0;
@@ -46,5 +46,11 @@ ok('a changed verdict is dated, and so is the report', r.components.chip.measure
 saveReport(file, { chip: { kind: 'component', matched: 6, failed: 0, diffs: [] } }, { now: '2026-01-05T00:00:00.000Z' });
 r = JSON.parse(readFileSync(file, 'utf8'));
 ok('a match that stays a match keeps the date it started matching', r.components.chip.lastMatchedAt === '2026-01-04T00:00:00.000Z' && r.at === '2026-01-04T00:00:00.000Z');
+
+// a component none of whose assertions matched compared nothing: every row waived, or none measured, is never a match
+saveReport(file, { waived: { kind: 'component', matched: 0, failed: 0, diffs: [] } }, { now: '2026-01-06T00:00:00.000Z' });
+r = JSON.parse(readFileSync(file, 'utf8'));
+ok('0 matched and 0 failed is unmeasured, saying why, never a match', r.components.waived.status === 'unmeasured' && /nothing was compared/.test(r.components.waived.reason) && r.components.waived.lastMatchedAt === null);
+ok('…the one rule run.mjs fails a target by', statusOf({ matched: 0, failed: 0 }) === 'unmeasured' && statusOf({ matched: 1, failed: 0 }) === 'match' && statusOf({ matched: 0, failed: 1 }) === 'drift');
 
 console.log(`${n}/${n} passed`);

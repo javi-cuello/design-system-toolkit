@@ -164,7 +164,7 @@ ok('a component measured since the accept is held until accepted; one that came 
   { const said = []; const log = console.log; console.log = (l) => said.push(l);
     try { (await import('./eval.mjs')).report('lib', { legs: { figma: m.legs.figma } }); } finally { console.log = log; }
     ok('a stale reading with no row is not the same: the headline counts it stale, not measured', !isSame(m.legs.figma.tag) && !isSame({ rows: [], stale: 'x' }) && isSame({ rows: [] })
-      && said.some((l) => /^lib figma: 0 of 1 the same;.*measured 0 of 1;.*; stale 1, not measured \(kept from an earlier drawing/.test(l)), said);
+      && said.some((l) => /^lib figma: strictly (\d+|not known) of 1 the same; 0 counting guesses;.*measured 0 of 1;.*; stale 1, not measured \(kept from an earlier drawing/.test(l)), said);
     const said2 = []; console.log = (l) => said2.push(l);
     try { (await import('./eval.mjs')).report('lib', { legs: { figma: { tag: { ...m.legs.figma.tag, rows: [{ at: 'name', library: 'a', drawn: 'b' }] } } } }); } finally { console.log = log; }
     ok('the headline\'s causes and rows count only the readings not stale', said2.some((l) => /; 0 causes, 0 differing rows/.test(l)), said2); }
@@ -1147,10 +1147,10 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && counts(u.legs)['second predicted'] === undefined);
   { const said2 = []; const log2 = console.log; console.log = (l) => said2.push(l);
     try { (await import('./eval.mjs')).report('lib', u); } finally { console.log = log2; }
-    ok('the verdict says how many readings do not say what they predicted', said2.some((l) => /^lib second: 0 of 1 the same;.*1 not saying what was predicted/.test(l)), said2); }
+    ok('the verdict says how many readings do not say what they predicted', said2.some((l) => /^lib second: strictly (\d+|not known) of 1 the same; 0 counting guesses;.*1 not saying what was predicted/.test(l)), said2); }
   const said = []; const log = console.log; console.log = (l) => said.push(l);
   try { (await import('./eval.mjs')).report('lib', m); } finally { console.log = log; }
-  ok('the leg\'s verdict says how many were predicted, not read', said.some((l) => /^lib self: 0 of 1 the same;.*713 combinations predicted, not read/.test(l)), said);
+  ok('the leg\'s verdict says how many were predicted, not read', said.some((l) => /^lib self: strictly (\d+|not known) of 1 the same; 0 counting guesses;.*713 combinations predicted, not read/.test(l)), said);
   fs.rmSync(home, { recursive: true, force: true }); }
 
 // a swap's glyph on a component the library does not hold is never excused: which glyph it draws is measured
@@ -1537,7 +1537,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   ok('--diff: the strict causes name each gap and each assisting rule', cz['x.width'] === 1 && cz['left to code: pointer-only-part'] === 1 && cz['assisted: text-align'] === 1 && cz['assisted: component-name'] === 1);
   const said = []; const log = console.log; console.log = (l) => said.push(l);
   try { (await import('./eval.mjs')).report('lib', { legs: { self: { ...legsS.self, d: { rows: [], left: [], assisted: { 'text-align': ['y'] } } } } }); } finally { console.log = log; }
-  ok('the verdict says strict beside assisted, the gap named by rule, and the readings not tagged', said.some((l) => /^lib self: 3 of 4 the same; strictly 1 \(1 assisted by text-align\); 1 untagged, not known strictly/.test(l)), said);
+  ok('the verdict says strict beside assisted, the gap named by rule, and the readings not tagged', said.some((l) => /^lib self: strictly 1 of 4 the same; 3 counting guesses \(1 assisted by text-align\); 1 untagged, not known strictly/.test(l)), said);
   ok('the verdict lists the rows left to code by gap id', said.some((l) => /1 rows left to code \(pointer-only-part 1\)/.test(l)), said); }
 // strictly the same counts only guesses (REFERENCE.md eval.mjs, the maintainer's ruling 2026-11-29): an input echo (a
 // harness parameter given the page and the reader alike) and a complement (a field the code provably cannot carry, with a
@@ -1677,7 +1677,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   const said = []; const log = console.log; console.log = (l) => said.push(l);
   try { (await import('./eval.mjs')).report('lib', { legs: { self: { a: onlyUnscored, b: { rows: [], left: [], ...classified({ 'design-room': ['anatomy.root.canvas.width'], 'joined-names': ['props.x.figma'] }, vec, 'self') } } } }); } finally { console.log = log; }
   ok('the verdict says strictly N, and beside it the complement fields and input echoes not scored, as counts',
-    said.some((l) => /^lib self: 2 of 2 the same; strictly 1 \(1 assisted by joined-names\); not scored: 1 complement field, 2 input echoes;/.test(l)), said);
+    said.some((l) => /^lib self: strictly 1 of 2 the same; 2 counting guesses \(1 assisted by joined-names\); not scored: 1 complement field, 2 input echoes;/.test(l)), said);
   // each complement entry's witness, by its rule and field: two contracts differing only in that field (checked here,
   // so a witness cannot vary another), drawn by the self page's renderer, give identical markup, sheet and mapping
   const words = (x) => ({ contract: 1, component: 'Words', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, padding: { top: 0, end: 0, bottom: 0, start: 0 } } }, label: { kind: 'text', parent: 'root', typography: 'literal 12/16 regular Inter', content: 'Label', ...x } }, variants: [] });
@@ -1744,7 +1744,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && !isSameApartFromLibrary({ rows: [], left: [f('exposed-unforwarded')] }) && !isSameApartFromLibrary({ rows: [{ at: 'x' }], left: [f('unexposed-override')] }));
   const said = []; const log = console.log; console.log = (l) => said.push(l);
   try { (await import('./eval.mjs')).report('lib', { legs: { self: { a: { rows: [], left: [f('inside-foreign')], assisted: {}, foreign: { open: 1, closed: 2 } }, b: { rows: [], assisted: {}, foreign: { open: 0, closed: 1 } }, c: { rows: [], left: [f('pointer-only-part')], assisted: {} } } } }); } finally { console.log = log; }
-  ok('the headline says the weaker tier beside the same and the strict', said.some((l) => /^lib self: 1 of 3 the same; strictly 1; 2 the same apart from another library's insides; 2 the same apart from what the library holds back; measured/.test(l)), said);
+  ok('the headline says the weaker tier beside the same and the strict', said.some((l) => /^lib self: strictly 1 of 3 the same; 1 counting guesses; 2 the same apart from another library's insides; 2 the same apart from what the library holds back; measured/.test(l)), said);
   const said2 = []; console.log = (l) => said2.push(l);
   try { (await import('./eval.mjs')).report('bare', { legs: { self: { a: { rows: [], assisted: {}, foreign: { none: 'no library' } } } } }); } finally { console.log = log; }
   ok('with no library, another library\'s instances are said not counted, never counted', /another library's instances not counted \(no library\)/.test(said2[0]) && !/drawn open/.test(said2[0]), said2);
