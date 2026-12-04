@@ -42,7 +42,7 @@ A text input takes one line of free text: a name, an email address, a reference,
 
 **Accessibility**
 - [required] 1.3.1 and 3.3.2: a visible, associated label. 1.3.5: `autocomplete` on fields about the person. 1.4.11: the field's border. 2.4.7: a visible focus indicator.
-- [required] Implementation: code-standard rule 8 (the native `input` inside the wrapper), code-standard rule 15 (hint and error are descriptions), code-standard rule 16 (native controls follow the theme). In Figma: figma-standard rules 26, 31 and 32.
+- [required] Implementation: code-standard rule 8 (the native `input` inside the wrapper), code-standard rule 15 (hint and error are descriptions), code-standard rule 16 (native controls follow the theme). In Figma: figma-standard rules 26, 31, 32 and 39.
 
 **Build**
 - [required] A native `input` with its `label` before it, the hint and error tied with `aria-describedby`, inside the component's wrapper (code-standard rule 8; [HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup)).

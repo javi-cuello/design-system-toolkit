@@ -28,7 +28,7 @@ Vocabulary: a **facet** is one aspect of the rows (level, area, component); its 
 
 **Accessibility**
 - [required] 1.4.10 Reflow (the bar usable at 320px without horizontal scroll), 2.4.3 Focus Order (bar order equals reading order), 1.3.1 (each facet a labelled group), 2.1.2 No Keyboard Trap and focus return for a dialog, 2.4.11 Focus Not Obscured (a sticky bar does not cover focused rows).
-- [required] Implementation: code-standard rule 2 (DOM order), code-standard rule 20 (filters are a GET form that works without script), code-standard rule 17 (a collapsed panel's `hidden` beats the stylesheet). Figma: figma-standard rules 26, 31 and 32 for each control in the bar.
+- [required] Implementation: code-standard rule 2 (DOM order), code-standard rule 20 (filters are a GET form that works without script), code-standard rule 17 (a collapsed panel's `hidden` beats the stylesheet). Figma: figma-standard rules 26, 31, 32 and 39 for each control in the bar.
 
 **Build**
 - [required] Every form of it is one GET `form`, named for its list (`aria-label="Filter findings"`), whose fields are the address's parameters; one list, one form ([HTML semantics: *Search and filter forms*](../../code/html-semantics.md#search-and-filter-forms)).

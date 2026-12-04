@@ -72,7 +72,7 @@ Two questions decide almost every case: **how many values can hold at once**, an
 
 **Accessibility**
 - [required] 1.3.1 and 3.3.2: a visible, associated label. 2.1.1: arrows move and select, typing a letter jumps to an option; a native listbox does both. 3.2.2 On Input: selecting never navigates unannounced. 4.1.2: the selected option is exposed.
-- [required] Implementation: code-standard rule 8 (the native `select`), code-standard rule 16 (it follows the theme), code-standard rule 20 (it submits without script). In Figma: figma-standard rules 26, 31 and 32.
+- [required] Implementation: code-standard rule 8 (the native `select`), code-standard rule 16 (it follows the theme), code-standard rule 20 (it submits without script). In Figma: figma-standard rules 26, 31, 32 and 39.
 
 **Build**
 - [required] A native `select` with a `size` above one: "If the value is greater than 1 or the multiple attribute is present, browsers render a scrolling list box that has the specified number of rows visible" ([MDN `select`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/select)). `size` equals the option count where the list fits; groups are `optgroup`.
@@ -196,7 +196,7 @@ Two questions decide almost every case: **how many values can hold at once**, an
 
 **Accessibility**
 - [required] 1.3.1: the list is a group or a listbox with `aria-multiselectable`. 4.1.2: each option exposes its checked state. 4.1.3: adding or removing a value is announced. 2.1.1: every action by keyboard.
-- [required] Implementation: code-standard rule 8, code-standard rule 14, code-standard rule 18, code-standard rule 20 (without script, a checkbox list in a `fieldset` submits). In Figma: figma-standard rules 26, 31 and 32.
+- [required] Implementation: code-standard rule 8, code-standard rule 14, code-standard rule 18, code-standard rule 20 (without script, a checkbox list in a `fieldset` submits). In Figma: figma-standard rules 26, 31, 32 and 39.
 
 **Build**
 - [required] The no-script form is a `fieldset` of checkboxes, which submits (code-standard rule 20); the enhancement adds a filter input that sets `hidden` on labels that do not match (code-standard rule 17), or turns it into a combobox with input chips.
@@ -236,7 +236,7 @@ Two questions decide almost every case: **how many values can hold at once**, an
 
 **Accessibility**
 - [required] 4.1.2: two `listbox`es, each named, with `aria-multiselectable` where several can be picked; buttons named. 2.1.1: in the APG example Enter adds, Delete removes, Alt + Up and Alt + Down reorder, and the buttons expose these with `aria-keyshortcuts`. 2.4.3: focus as above. 4.1.3: the last change is announced.
-- [required] Implementation: code-standard rule 8, code-standard rule 14 (focus survives the move), code-standard rule 18 (icon buttons are named), code-standard rule 20 (works without script). In Figma: figma-standard rules 26, 31 and 32.
+- [required] Implementation: code-standard rule 8, code-standard rule 14 (focus survives the move), code-standard rule 18 (icon buttons are named), code-standard rule 20 (works without script). In Figma: figma-standard rules 26, 31, 32 and 39.
 
 **Build**
 - [required] The no-script form is a `fieldset` of checkboxes for the set, with a number field per item where order matters; it submits (code-standard rule 20).
@@ -320,7 +320,7 @@ Two questions decide almost every case: **how many values can hold at once**, an
 
 **Accessibility**
 - [required] 1.3.1: the three fields share a `legend`; each has its own label (Day, Month, Year). 1.3.5: date of birth carries the `bday-*` tokens. 3.3.1 and 3.3.3: errors in text, naming the part. 2.1.1: a calendar is fully keyboard-operable or optional. 3.3.2: the format is given as an instruction.
-- [required] Implementation: code-standard rule 15 (the hint is a description), code-standard rule 20 (typing works without script). In Figma: figma-standard rules 26, 31 and 32.
+- [required] Implementation: code-standard rule 15 (the hint is a description), code-standard rule 20 (typing works without script). In Figma: figma-standard rules 26, 31, 32 and 39.
 
 **Build**
 - [required] The format hint is the field's description, on `aria-describedby` (code-standard rule 15). Where three fields are chosen (*How*, above), they sit in a `fieldset` carrying the hint:
@@ -373,7 +373,7 @@ Typing in a slot list is the combobox's matching: [combobox: *Combobox and autoc
 
 **Accessibility**
 - [required] 1.3.1 and 3.3.2: a visible label, and the format hint associated as a description. 3.3.1 and 3.3.3: an error says what was wrong and gives an example. 2.1.1: any picker is keyboard-operable, or optional beside the typed field. 1.4.1: the am/pm choice is text, never colour.
-- [required] Implementation: code-standard rule 8 (native interactive controls kept inside any wrapper), code-standard rule 15 (the hint is a description), code-standard rule 20 (typing works without script). In Figma: figma-standard rules 26, 31 and 32.
+- [required] Implementation: code-standard rule 8 (native interactive controls kept inside any wrapper), code-standard rule 15 (the hint is a description), code-standard rule 20 (typing works without script). In Figma: figma-standard rules 26, 31, 32 and 39.
 
 **Build**
 - [weak] Where a plain field is chosen instead of `type="time"` (below), it is a text `input`, with an am/pm choice beside it where 12 hours are used, as Carbon pairs them ([Carbon](https://carbondesignsystem.com/components/date-picker/usage/); [forms: input types and autocomplete attributes](forms.md#input-types-and-autocomplete-attributes)).

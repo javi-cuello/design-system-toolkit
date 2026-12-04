@@ -19,7 +19,7 @@ The detail behind the audit steps in [SKILL.md](../../SKILL.md), *Audit*. It say
 
 **A design's mechanical checks.** Run the Figma audit skills by name:
 
-- `figma-components-audit`: each component's structure, tokens, states, contrast and targets (figma-standard rules 26, 31 and 32 among them);
+- `figma-components-audit`: each component's structure, tokens, states, contrast and targets (figma-standard rules 26, 31, 32 and 39 among them);
 - `figma-foundations-audit`: the file as a whole, meaning page order, name collisions, separators and part naming.
 
 No skill checks a whole screen's contrast yet. Read it at the judgement pass.

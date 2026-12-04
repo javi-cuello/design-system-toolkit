@@ -23,7 +23,7 @@ The rules a script cannot settle, by handle; read each before raising a finding 
 - **Interaction:** the halves marked *needs a read* in design-standard rules 3, 4 and 5, and design-standard rule 6.
 - **Visual:** design-standard rules 7, 8 and 9.
 - **Content:** design-standard rules 10 and 11.
-- **Accessibility:** on a design, figma-standard rules 26, 31 and 32 (checked by `figma-components-audit`); on a build, code-standard rules 2, 14–19 and 64.
+- **Accessibility:** on a design, figma-standard rules 26, 31, 32 and 39 (checked by `figma-components-audit`); on a build, code-standard rules 2, 14–19 and 64.
 - **The depth:** the knowledge pages the screen uses, in `knowledge/ui/design/`, `knowledge/ui/components/` and `knowledge/ui/patterns/` (toolkit repo). Read each section's *Check* line and its cases. A practice there is the default the screen is held to. A deviation is a finding cited by page and section, unless the project records a ruling. Only a rule is cited as a breach.
 - **The profile** the page belongs to (design-standard's *Application profiles* names each and its page in `knowledge/ui/profiles/`), and what it says such a page must specify.
 

@@ -27,7 +27,7 @@ How a product lets people set it up for themselves: how a settings area is struc
 
 **Accessibility**
 - [required] 1.3.1 (each group a heading, each set of radios a `fieldset`), 2.4.6 Headings and Labels, 2.4.8 Location (current section marked), 3.2.2 On Input (changing a setting does not move the page or change context), 3.3.4 Error Prevention for destructive settings (confirm or reversible).
-- [required] Figma: figma-standard rules 26, 31 and 32 for each control.
+- [required] Figma: figma-standard rules 26, 31, 32 and 39 for each control.
 
 **Build**
 - [required] *Elements:* `main` with an `h1`, each group a `section` with an `h2` and its description; the section list a labelled `nav` with links; each group's fields in a `form`; destructive actions a `button` opening a confirmation `dialog` (code-standard rule 1).

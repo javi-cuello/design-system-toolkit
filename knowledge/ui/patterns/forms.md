@@ -26,7 +26,7 @@ How a form is structured, labelled, marked, validated, corrected and submitted, 
 
 **Accessibility**
 - [required] 1.3.1 Info and Relationships: groups are `fieldset` and `legend`; the heading structure follows the groups. 1.3.2 Meaningful Sequence and 2.4.3 Focus Order: the tab order runs down the single column. 2.4.6 Headings and Labels applies to every heading and label.
-- [required] Implementation: code-standard rule 1 (one `h1` in `main`; the question is that heading), code-standard rule 2 (DOM order is reading order), code-standard rule 20 (a real form that submits without script). In Figma: figma-standard rules 26, 31 and 32 for each field component.
+- [required] Implementation: code-standard rule 1 (one `h1` in `main`; the question is that heading), code-standard rule 2 (DOM order is reading order), code-standard rule 20 (a real form that submits without script). In Figma: figma-standard rules 26, 31, 32 and 39 for each field component.
 
 **Build**
 - [required] A real `form` with `action` and `method`: GET for a query, POST with a token for a change ([security: forms and cross-site request forgery](../../code/security.md#forms-and-cross-site-request-forgery)); it submits with scripts off (code-standard rule 20).
@@ -486,7 +486,7 @@ For any form or settings page of more than one section, when deciding which sect
 
 **Accessibility**
 - [required] 2.4.6 and 2.5.3: the button's visible text is its name. 3.3.4 Error Prevention for a legal or financial submit (see *Check answers*). 2.5.8: target size.
-- [required] Implementation: code-standard rule 8 (a native `button type="submit"`), code-standard rule 9 and code-standard rule 62 (disabled, where truly needed, is the control's own). In Figma: figma-standard rules 26, 31 and 32.
+- [required] Implementation: code-standard rule 8 (a native `button type="submit"`), code-standard rule 9 and code-standard rule 62 (disabled, where truly needed, is the control's own). In Figma: figma-standard rules 26, 31, 32 and 39.
 
 **Build**
 - [required] A native `<button type="submit">` whose text is the outcome (code-standard rule 8); a secondary submit is another button with `name="action" value="draft"`, and Cancel is a link.

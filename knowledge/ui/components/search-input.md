@@ -45,7 +45,7 @@ A search input is the one-line field a person types a query into, to search a si
 
 **Accessibility**
 - [required] 4.1.2: the input has a name independent of the placeholder. 1.3.1: the search region is a landmark, labelled where there is more than one. 1.4.11 applies to the field's border.
-- [required] Implementation: code-standard rule 18 (icon-only buttons are named), code-standard rule 20 (a GET form that submits without script). In Figma: figma-standard rules 26, 31 and 32.
+- [required] Implementation: code-standard rule 18 (icon-only buttons are named), code-standard rule 20 (a GET form that submits without script). In Figma: figma-standard rules 26, 31, 32 and 39.
 
 **Build**
 - [required] `<search><form method="get">`, a `label` (visually hidden if the design shows none), `<input type="search" name="q">`, and a submit `button`, as [HTML semantics: *Search and filter forms*](../../code/html-semantics.md#search-and-filter-forms) sets out (code-standard rule 20).

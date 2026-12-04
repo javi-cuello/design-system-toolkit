@@ -55,7 +55,7 @@ Tabs switch between views of one context without leaving it: a row of labels ove
 
 **Accessibility**
 - [required] 2.1.1 Keyboard, 4.1.2 Name, Role, Value (`tablist`, `tab`, `tabpanel`, `aria-selected`, or links with `aria-current`), 2.4.7 Focus Visible, 1.4.10 Reflow (scrolling tabs keep the focused one in view), 2.4.11 Focus Not Obscured.
-- [required] Implementation: code-standard rule 64 (link tabs), code-standard rule 14 (a live panel swap keeps the reader's place), code-standard rule 20 (link tabs work without script), code-standard rule 21. Figma: figma-standard rules 26, 31 and 32.
+- [required] Implementation: code-standard rule 64 (link tabs), code-standard rule 14 (a live panel swap keeps the reader's place), code-standard rule 20 (link tabs work without script), code-standard rule 21. Figma: figma-standard rules 26, 31, 32 and 39.
 
 **Build**
 - [required] **Link tabs** (the address changes): a `nav` of links styled as tabs, `aria-current="page"` on the current one; they need no script (code-standard rule 20, code-standard rule 64; [HTML semantics: *Navigation markup*](../../code/html-semantics.md#navigation-markup)).
