@@ -2949,6 +2949,15 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     } finally { await browser.close(); }
   }
 }
+{ // a boolean the code declares no default for and the story does not start is sent unset at its default, never false: a
+  // controlled twin sent false (checked={false}) holds the input unchecked, so the mapping's defaultChecked drew nothing
+  const { booleanProp, startArgs } = await import('./from-code.mjs');
+  const props = { checked: booleanProp('checked', { control: 'boolean' }, undefined), defaultChecked: booleanProp('defaultChecked', { control: 'boolean' }, undefined),
+    disabled: booleanProp('disabled', { control: 'boolean', default: false }, undefined), open: booleanProp('open', { control: 'boolean' }, false), shown: booleanProp('shown', { control: 'boolean' }, true) };
+  const s = startArgs(props);
+  ok('a boolean with no declared default and no starting value is sent unset; one declared or started is sent as it is',
+    'checked' in s && s.checked === undefined && s.defaultChecked === undefined && s.disabled === false && s.open === false && s.shown === true && props.checked.default === false, JSON.stringify(s));
+}
 { // a design boolean the mapping draws false by a text left empty (a card's status line, False: { status: '' }) is read as that boolean
   const { emptyShows, emptiedArgs, onlyInCode, stateHidden, designCombo, subjectOf, forcedFocus } = await import('./from-code.mjs');
   const design = { showStatus: { type: 'boolean', default: true, figma: 'Show status', shows: ['status'] } };
