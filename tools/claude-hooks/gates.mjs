@@ -22,7 +22,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { stateDir } from './state-dir.mjs';
+import { stateDir, planPath } from './state-dir.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { written } from './stop-items.mjs';
@@ -109,7 +109,7 @@ export function sweepState(from = os.tmpdir(), to = stateDir(), days = 30) {
 const WEEK = 7 * 24 * 3600 * 1000;
 
 export const off = () => process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY;
-export const planPath = (session) => path.join(stateDir(), `toolkit-plan-${session || 'none'}.md`);
+export { planPath };
 const statePath = (session) => path.join(stateDir(), `toolkit-gates-${session || 'none'}.json`);
 
 const empty = () => ({ files: {}, wide: [] });

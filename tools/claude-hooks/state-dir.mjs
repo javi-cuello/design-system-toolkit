@@ -10,3 +10,6 @@ export const stateDir = () => {
   if (!made.has(d)) { try { fs.mkdirSync(d, { recursive: true }); } catch { /* read-only: each write says so */ } made.add(d); }
   return d;
 };
+/* A session's plan: here, not in gates.mjs, so a tool that needs only the path (bin/worktree's fronts cap) does not
+   bring the gates, and through them other skills, into a sparse clone (bin/get follows imports). */
+export const planPath = (session) => path.join(stateDir(), `toolkit-plan-${session || 'none'}.md`);

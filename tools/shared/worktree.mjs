@@ -215,7 +215,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const others = await claimedBy(main, slug(work), me);
     if (others.length && !process.argv.includes('--join')) { console.error(`${slug(work)} is in use by ${others.join(', ')}: pick another name for this work, or ask that session (--join shares the folder anyway)`); process.exit(1); }
     if (me) {
-      const { planPath } = await import('../claude-hooks/gates.mjs'), plan = planPath(me);
+      const { planPath } = await import('../claude-hooks/state-dir.mjs'), plan = planPath(me);
       let text = ''; try { text = fs.readFileSync(plan, 'utf8'); } catch { /* no plan: nothing parked, no Deviation */ }
       const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const no = capRefusal(main, me, slug(work), text, today, plan);
