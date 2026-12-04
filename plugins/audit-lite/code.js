@@ -2491,12 +2491,18 @@ async function overridesOf(n) {
   // a header's tabs slot, 0.112.0).
   /** @type {any} */ let cp = null;
   let self = back(n.id);
-  const segs = n.id.slice(pre.length).split(';');
-  for (let k = 0; k < segs.length && !cp; k++) {
-    const rest = segs.slice(k), at = rest.length === 1 ? rest[0] : 'I' + rest.join(';');
+  // Every shorter address ending in the layer's own id, longest first, those keeping the outer hosts first:
+  // `A;B;C`, then `A;C`, `B;C`, then `C` (a slot two hosts down is `A;C`, whose overrides are the component's).
+  const segs = n.id.slice(pre.length).split(';'), last = segs.length - 1;
+  /** @type {number[][]} */ const picks = [];
+  for (let mask = (1 << last) - 1; mask >= 0; mask--) picks.push([...segs.keys()].filter((i) => i === last || (mask >> i) & 1));
+  const outer = (/** @type {number[]} */ x, /** @type {number[]} */ y) => { for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+  picks.sort((x, y) => (y.length - x.length) || outer(x, y));
+  for (const pick of picks) {
+    const rest = pick.map((i) => segs[i]), at = rest.length === 1 ? rest[0] : 'I' + rest.join(';');
     /** @type {any} */ let hit = null;
     try { hit = await timed('node', figma.getNodeByIdAsync(at)); } catch (e) { /* none there: the next address */ }
-    if (hit && hit.type === 'INSTANCE' && (k === 0 || hit.name === n.name)) { cp = hit; self = at; }
+    if (hit && hit.type === 'INSTANCE' && (pick.length === segs.length || hit.name === n.name)) { cp = hit; self = at; break; }
   }
   const fromRoot = (liveRoot.overrides || []).filter((/** @type {any} */ ov) => ov.id === n.id || ov.id.startsWith(n.id + ';'));
   // every live id at or below this instance is said at the counterpart's address, so one layer is one entry

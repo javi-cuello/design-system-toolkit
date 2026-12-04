@@ -3,7 +3,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.112.0] - 2026-12-04
 ### Fixed
-- **A flipped tree keeps the layers of an instance placed in a nested instance's slot.** Such an instance is the component's own layer, so Figma has none at the nested address (`I<root>;tabs;item` → `Itabs;item`): its overrides were read as none and its layers dropped where the unflipped variant recorded them. `overridesOf` now takes the nearest shorter address holding an instance of the same name, and says every id at that address. The other layers 0.111.0's flipped trees no longer hold (sizes and names on nested instances the unflipped variants never recorded) were what `detachInstance()` added, not the library's.
+- **A flipped tree keeps the layers of an instance placed in a nested instance's slot.** Such an instance is the component's own layer, so Figma has none at the nested address (`I<root>;tabs;item` → `Itabs;item`): its overrides were read as none and its layers dropped where the unflipped variant recorded them. `overridesOf` now tries every shorter address ending in the layer's own id, longest first and the outer hosts' kept first (`IA;C` before `C` for a slot two hosts down), takes the first holding an instance of the same name, and says every id at that address. The other layers 0.111.0's flipped trees no longer hold (sizes and names on nested instances the unflipped variants never recorded) were what `detachInstance()` added, not the library's.
 
 ## [0.111.0] - 2026-12-04
 ### Fixed

@@ -788,7 +788,8 @@ function alignReleases(before, after, known = knownFor(before, after)) {
 /* 0.111.0's step (alignReleases), on two resolved specs: in each flipped tree of the earlier spec (a variant named
    `<variant>, <boolean>=True|False`), a nested instance takes the later same instance's overrides where those are a
    part of its own, and loses its layers where the later one records none; layers pair by name and place among their
-   namesakes. Whether anything was taken out. */
+   namesakes. Whether anything was taken out. Across such a pair an override reset on a nested instance in a flipped
+   tree is hidden too, since only field names are compared and a detach's fields are a superset of any reset's. */
 function flippedRecord(x, y) {
   const bools = Object.keys(y.props || {}).filter((p) => y.props[p] === 'BOOLEAN');
   const flipped = (name) => bools.some((p) => String(name).endsWith(`, ${p}=True`) || String(name).endsWith(`, ${p}=False`));

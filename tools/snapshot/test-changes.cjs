@@ -208,6 +208,23 @@ test('the producer stamps an after-the-fact grade with the revisions it was take
     'the stamp the dashboard reads to file nothing from it (breaking.mjs)');
 });
 
+// review of report bf60b4b6: a revision with no token file (at-rev reads its tokens as null) neither stops a regrade
+// nor is graded; the entries beside it still are
+test('--regrade over a revision with no token file goes on, and grades what it can', () => {
+  const { run, read, where } = graded();
+  const repo = path.dirname(path.dirname(where.paths.changes));
+  const git = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const log = read();
+  fs.rmSync(path.join(repo, 'design', 'figma.json'));
+  git('add', '-A');
+  execFileSync('git', ['commit', '-q', '-m', 'tokens gone'], { cwd: repo, stdio: 'ignore', env: { ...process.env, GIT_AUTHOR_DATE: '2026-09-04T10:00:00Z', GIT_COMMITTER_DATE: '2026-09-04T10:00:00Z' } });
+  store.writeChanges(where.paths.changes, [...log, { at: '2026-09-04T12:00:00Z', file: 'LIBKEY', tokens: { added: [], removed: [], changed: [] }, components: { added: ['pill'], removed: [], changed: [] } }]);
+  run('--regrade');
+  const after = read();
+  assert.deepEqual(rules(after[2]), ['component-added:tag'], 'the entries beside it are graded');
+  assert.ok(!after[4].grade, `the pair with no token file is not graded: ${JSON.stringify(after[4].grade)}`);
+});
+
 test('--regrade takes a grade the router made again, and leaves it a live grade', () => {
   const { run, read } = graded();
   run();

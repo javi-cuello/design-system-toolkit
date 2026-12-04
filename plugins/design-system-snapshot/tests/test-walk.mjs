@@ -136,6 +136,29 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
   })()));
   delete figma.getNodeByIdAsync; delete figma.skipInvisibleInstanceChildren;
 }
+// review of report bf60b4b6: with the slot's host two levels down (A's component puts C in B's slot), the counterpart is
+// IA;C, kept before the bare C its own component holds
+{
+  const node = (id, name, type, children = [], extra = {}) => ({ ...box(name, type, children), id, componentProperties: {},
+    getMainComponentAsync: async () => ({ id: "7:" + name, key: "k" + name, name, parent: { type: "PAGE", name } }), ...extra });
+  const cps = new Map([
+    ["6:1", { id: "6:1", type: "INSTANCE", name: "A", overrides: [{ id: "6:1", overriddenFields: ["width"] }] }],
+    ["I6:1;6:2", { id: "I6:1;6:2", type: "INSTANCE", name: "B", overrides: [{ id: "I6:1;6:2", overriddenFields: ["width"] }] }],
+    ["I6:1;6:5", { id: "I6:1;6:5", type: "INSTANCE", name: "Item", overrides: [{ id: "I6:1;6:5", overriddenFields: ["height", "width"] }] }],
+    ["6:5", { id: "6:5", type: "INSTANCE", name: "Item", overrides: [{ id: "6:5", overriddenFields: ["fills"] }] }],
+  ]);
+  figma.getNodeByIdAsync = async (id) => cps.get(id) || null;
+  const item = node("I9:1;6:1;6:2;6:5", "Item", "INSTANCE", [node("I9:1;6:1;6:2;6:5;8:1", "Label", "TEXT")], { overrides: [] });
+  const b = node("I9:1;6:1;6:2", "B", "INSTANCE", [node("I9:1;6:1;6:2;6:3", "Slot", "SLOT", [item])], { overrides: [] });
+  const a = node("I9:1;6:1", "A", "INSTANCE", [b], { overrides: [] });
+  const root = node("9:1", "Header", "INSTANCE", [a], { overrides: [{ id: "I9:1;6:1;6:2;6:5", overriddenFields: ["name"] }] });
+  figma.skipInvisibleInstanceChildren = true;
+  const t = await flippedWalk(root);
+  const it = t.children[0].children[0].children[0].children[0];
+  ok("an instance in a slot two hosts down takes the outer host's address (IA;C) before the bare one, with the root's overrides on it",
+    JSON.stringify(it.overrides) === JSON.stringify(["height,name,width"]), JSON.stringify(it.overrides));
+  delete figma.getNodeByIdAsync; delete figma.skipInvisibleInstanceChildren;
+}
 // The line the window shows at a run's end says how long it took and nothing of which calls: kinds overlap, and their
 // sum read longer than the run (_meta.timing keeps them, 0.111.0)
 {

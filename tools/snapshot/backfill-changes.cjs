@@ -137,7 +137,8 @@ const liveTokensIn = (start, end) => stored.some((e) => e.via !== 'backfill' && 
    each component's file from them, and with the later side's stamps on both sides a regrade read every pair as one
    release's and graded a walk change as a design change (report bf60b4b6). */
 const sides = (a, b, specsA, specsB, withTokens) => [
-  { tokens: withTokens ? a.tokens : { ...b.tokens, _meta: (a.tokens && a.tokens._meta) || b.tokens._meta }, specs: specsA, index: a.index },
+  // (a side with no token file reads null: then no stand-in is made, and the callers skip the pair)
+  { tokens: withTokens || !b.tokens ? a.tokens : { ...b.tokens, _meta: (a.tokens && a.tokens._meta) || b.tokens._meta }, specs: specsA, index: a.index },
   { tokens: b.tokens, specs: specsB, index: b.index },
 ];
 const entries = [];
