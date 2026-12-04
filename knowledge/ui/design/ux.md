@@ -93,7 +93,8 @@ This file holds the UX area's fundamentals for building and auditing a design or
 
 **What good looks like**
 - [strong] The same problem gets the same solution on every screen: one filter bar, one dialog shape, one name per thing.
-- [required] Landmarks that sibling screens share keep the same relative order on each ([WCAG 3.2.3](https://www.w3.org/WAI/WCAG22/Understanding/consistent-navigation.html)); the same place and size too is beyond 3.2.3, measured as *How* says.
+- [required] Landmarks that sibling screens share keep the same relative order on each ([WCAG 3.2.3](https://www.w3.org/WAI/WCAG22/Understanding/consistent-navigation.html)).
+- [weak] They also keep the same place and size, measured as *How* says (beyond 3.2.3).
 - [moderate] Conventions people know from elsewhere are followed unless there is a stated reason.
 - [weak] A departure is documented with its reason.
 
@@ -249,7 +250,7 @@ This file holds the UX area's fundamentals for building and auditing a design or
 
 **Build.**
 - [required] The empty state follows code-standard rule 12.
-- [required] A swap into or out of it follows code-standard rule 14 and announces the result ( [accessibility: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages)).
+- [required] A swap into or out of it follows code-standard rule 14 and announces the result ([accessibility: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages)).
 
 **Check.** *Script:* see [feedback: empty states](../patterns/feedback.md#empty-states). *Judgement:* does every journey reach an empty or failed state with a way on?
 
@@ -420,7 +421,7 @@ Which thing on a screen gets the attention, decided from the user's need. How th
 
 **Build.**
 - [required] Help is an `a href` with text that names its subject, in the same landmark and order in every template (code-standard rule 3).
-- [required] A finding's explanation link points at a stable id that resolves; instructions before a field follow code-standard rule 15 ( [accessibility: accessible names and descriptions](../../code/accessibility.md#accessible-names-and-descriptions)).
+- [required] A finding's explanation link points at a stable id that resolves; instructions before a field follow code-standard rule 15 ([accessibility: accessible names and descriptions](../../code/accessibility.md#accessible-names-and-descriptions)).
 
 **Check.** *Script:* could check that every finding type links to an explanation that resolves, and that the help entry sits in the same order across templates. *Judgement:* could this screen be clear enough to need no help?
 

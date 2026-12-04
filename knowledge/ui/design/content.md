@@ -45,7 +45,7 @@ The fundamentals of interface text, for building a page or a design and for audi
 - A table cell "DTCG alias" scores grade 16 → ignore the score; the string is two words the audience knows.
 - A reference page on token resolution needs grade 11 to stay precise → acceptable under the ceiling; add a one-line summary at the top at grade 8.
 
-**Accessibility:** [WCAG 3.1.5 Reading Level](https://www.w3.org/WAI/WCAG22/Understanding/reading-level.html) (AAA) applies. Not a conformance target, but the only standard that names a level, and it agrees with the systems.
+**Accessibility:** [WCAG 3.1.5 Reading Level](https://www.w3.org/WAI/WCAG22/Understanding/reading-level.html) (AAA) names lower secondary education as its level. Not a conformance target, but the only standard that names a level, and it agrees with the systems.
 
 **Build:**
 - [weak] No code counterpart; strings kept in one place, outside templates, are what a reading-level script can read ([i18n: strings a translator can work with](../../code/i18n.md#strings-a-translator-can-work-with)).
@@ -332,8 +332,7 @@ The fundamentals of interface text, for building a page or a design and for audi
 ## Messages a tool writes about findings
 
 **What good looks like**
-- [required] A finding's sentence is design-standard rule 10's.
-- [required] Where the rule's identifier goes is design-standard rule 10's.
+A finding's sentence, and where the rule's identifier goes, are design-standard rule 10's.
 - [weak] Provenance is one line for the page, never a prefix on every row ([data: provenance and freshness](../patterns/data.md#provenance-and-freshness)).
 
 **How:** template is change, consequence, then audience and timing. Write the consequence for each change type once, by hand, in a table the generator reads; keep the rule id in data, exposed as a filter or link. A verdict ("breaking", "error") is no substitute for a consequence. Assemble the sentence whole per type; never concatenate fragments, which cannot be translated or respelt by dialect.

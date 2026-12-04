@@ -34,7 +34,7 @@ Shared edges across a page are [*Alignment and shared edges*](#alignment-and-sha
 
 **Build**
 - [required] The page grid follows code-standard rules 3, 11 and 46.
-- [required] Breakpoints are Sass variables with `@mixin from($bp)`, written per code-standard rule 54; a visual reorder is held to code-standard rule 2.
+- [required] Breakpoints are written per code-standard rule 54; a visual reorder is held to code-standard rule 2.
 - [weak] Detail: [responsive: intrinsic layout first](../../code/responsive.md#intrinsic-layout-first), [one page grid and one container element](../../code/responsive.md#one-page-grid-and-one-container-element) and [breakpoints](../../code/responsive.md#breakpoints).
 
 **Check**
@@ -272,11 +272,11 @@ How wide each kind of content runs, and how much air a dense tool keeps. The pag
 
 **Accessibility**
 - [required] [1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) (AA) contrast for text; figma-standard rule 32 in a component. Text at least 12px in a component: figma-standard rule 26.
-- [moderate] [1.4.8 Visual Presentation](https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html) (AAA, adopted here as the target).
+- [moderate] [1.4.8 Visual Presentation](https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html) (AAA, adopted here as the target for prose: its line length, line spacing, paragraph spacing and unjustified text).
 - [required] [1.4.4](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html) and [1.4.12](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html): sizes in rem (code-standard rule 54), no fixed heights around text.
 
 **Build**
-- [required] A text style is written per code-standard rule 54, applied whole with `@include text-style(name)`; prose follows code-standard rule 7.
+- [required] A text style is written per code-standard rule 54; prose follows code-standard rule 7.
 - [moderate] Measure is a `max-inline-size` in `ch` on the prose column; heading level is markup, independent of the style (beyond code-standard rule 1).
 - [weak] Detail: [figma handoff: text styles to type tokens](../../code/figma-handoff.md#text-styles-to-type-tokens) and [responsive: fluid type](../../code/responsive.md#fluid-type).
 
@@ -294,7 +294,7 @@ How wide each kind of content runs, and how much air a dense tool keeps. The pag
 - [strong] One size scale serves components and long-form content; content draws a subset of it, wider apart, and is set looser.
 - [strong] Spacing between prose elements lives in one prose container; text styles and UI components carry no margins. The rhythm stops at a component's edge: a component in the flow is one block, the gaps round it come from the flow, the spacing inside it from the component's own tokens.
 - [required] Space around a heading follows design-standard rule 7, and above a sub-heading there is clearly more than between paragraphs.
-- [required] Values are written per code-standard rule 54: line height unitless, never a number derived to sit on a grid.
+- [required] Every value is a ratio or a token: line height unitless, spacing from the spacing scale (code-standard rule 22), units per code-standard rule 54, never a number derived to sit on a grid.
 
 **How**
 - [strong] **One scale, two role sets.** Of the systems checked (2026-11), all but Carbon keep one size scale, among them [GOV.UK](https://design-system.service.gov.uk/styles/type-scale/) ("underpin[s] all of the typographic styles"), [Radix](https://www.radix-ui.com/themes/docs/theme/typography), [Atlassian](https://atlassian.design/foundations/typography) ("Body L is the default size for long-form content", Body M "in components"), Primer, Spectrum, USWDS, Material, Apple (loose leading "for wide columns or long passages", [HIG](https://developer.apple.com/design/human-interface-guidelines/typography)). [Carbon](https://carbondesignsystem.com/elements/typography/type-sets/) splits productive from expressive, and its sizes still overlap. Name styles by role and size, not by tag: a level is not a size. One weight per role: every heading level the same weight, so size sets the level, and the largest display sizes a step lighter.

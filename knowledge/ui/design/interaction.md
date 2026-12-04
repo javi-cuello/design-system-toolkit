@@ -102,7 +102,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 - [moderate] `aria-busy="true"` on the region being replaced while it loads (a [code candidate](../../code/candidates.md)), and a short "Loading results" in the status element if the wait passes a few seconds.
 - [required] Determinate progress is `<progress value max>`; indeterminate is `<progress>` with no `value`, so both carry a role and a value without ARIA.
 - [strong] Long work is cancellable: an `AbortController` per request, wired to the Cancel button ([JavaScript: polling and live data](../../code/javascript.md#polling-and-live-data)).
-- [required] One `DELAY` and one `MIN` constant for the product, from the threshold table, never a figure per component (code-standard rule 22).
+- [weak] One `DELAY` and one `MIN` constant for the product, from the threshold table, never a figure per component (beyond code-standard rule 22, which holds CSS literals).
 
 **Check:** *Script*: could throttle the network, measure time to first change, to indicator and to content, and fail an indicator on a response under the threshold. *Judgement*: which operations deserve determinate progress?
 
@@ -310,7 +310,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 **Accessibility:** 1.4.3 and 1.4.11 exempt inactive components, hence the reason elsewhere. Code: code-standard rule 9, code-standard rule 62; the reason as a description, code-standard rule 15.
 
 **Build:**
-- [required] Disabled follows code-standard rules 9 and 62; a link drops its `href` ( [HTML semantics: links and buttons](../../code/html-semantics.md#links-and-buttons)).
+- [required] Disabled follows code-standard rules 9 and 62; a link drops its `href` ([HTML semantics: links and buttons](../../code/html-semantics.md#links-and-buttons)).
 - [required] The reason is visible text tied to the control with `aria-describedby` (code-standard rule 15), never a `title` or hover tooltip.
 - [required] Read-only text fields are `readonly`; a read-only screen renders values as text, or `inert` on a region; never `pointer-events: none` ([accessibility: hidden content](../../code/accessibility.md#hidden-content)).
 - [required] Hidden for permission means not rendered by the server, not `hidden` in the page; the server enforces it ([security: forms and cross-site request forgery](../../code/security.md#forms-and-cross-site-request-forgery)).
@@ -330,7 +330,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 **How:**
 - [required] **Tabs**: design-standard rule 3 ([tabs](../components/tabs.md#tabs)).
 - [required] **Segmented**: short choices that apply at once, as many as design-standard rule 4 allows (`interface.maxSegments`); not navigation ([segmented control](../components/segmented-control.md#segmented-control)).
-- [required] **Menu**: design-standard rules 4, 11 and 12 ( [filtering: facet controls](../patterns/filtering.md#facet-controls)).
+- [required] **Menu**: design-standard rules 4, 11 and 12 ([filtering: facet controls](../patterns/filtering.md#facet-controls)).
 - [weak] **Radios**: a value saved with a form; **checkboxes**: several values at once; which value control by option count is [selection: choosing the control](../patterns/selection.md#choosing-the-control).
 - [required] Order and narrow facets as design-standard rule 6 sets out ([filtering: faceted narrowing and order](../patterns/filtering.md#faceted-narrowing-and-order)).
 
@@ -407,7 +407,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 
 **Build:**
 - [strong] Native elements give Tab, Enter and Space; a custom composite is one tab stop with the APG keys for its role ([accessibility: composite widgets and roving tabindex](../../code/accessibility.md#composite-widgets-and-roving-tabindex)).
-- [required] Tab order follows code-standard rule 2: no positive `tabindex` ( [accessibility: keyboard access and modified clicks](../../code/accessibility.md#keyboard-access-and-modified-clicks)).
+- [required] Tab order follows code-standard rule 2: no positive `tabindex` ([accessibility: keyboard access and modified clicks](../../code/accessibility.md#keyboard-access-and-modified-clicks)).
 - [required] Modified and middle clicks follow code-standard rule 21; a clickable row is a stretched link.
 - [strong] Shortcuts are one document listener that skips fields, are declared with `aria-keyshortcuts`, shown with `<kbd>`, and can be turned off ([accessibility: keyboard shortcuts](../../code/accessibility.md#keyboard-shortcuts)).
 - [required] Escape closes overlays: `dialog` and `popover` do it themselves; `details` is code-standard rule 19.
@@ -424,7 +424,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 - [moderate] Frequent actions near the pointer; destructive ones apart.
 
 **How:**
-- [required] Target size, its spacing exception and its inline exception are [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)).
+- [required] Target size, its spacing exception and its inline exception are [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html).
 - [moderate] A small icon gets a larger hit area through padding.
 - [strong] Touch: 44×44 pt ([Apple](https://developer.apple.com/design/human-interface-guidelines/accessibility)); 48×48 dp, 8 dp apart ([Android](https://support.google.com/accessibility/android/answer/7101858)); no leaning on the spacing exception.
 - [moderate] Fitts: time depends on size and distance ([NN/g](https://www.nngroup.com/articles/fitts-law/)); primary action by its content, Delete away from Save.
