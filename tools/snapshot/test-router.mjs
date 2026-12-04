@@ -19,6 +19,9 @@ import contract from './projects.cjs';
 
 // Deliveries are timed on the machine (deliver.cjs RUNS); a test's go to a scratch file, never the real one.
 process.env.TOOLKIT_SNAPSHOT_RUNS = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'snapshot-runs-')), 'runs.json');
+// The payloads the routers it starts keep (router.mjs KEEP) go to the run's own folder: the machine's is cleared and
+// pruned by every other run of this suite, which emptied it under a test's count (2026-12-04).
+process.env.TOOLKIT_ROUTER_KEEP = fs.mkdtempSync(path.join(os.tmpdir(), 'snapshot-kept-'));
 
 const { identify, projects, route, routing, assetOf } = contract;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -447,7 +450,7 @@ test('deliveries to one project are serialised, and two projects still run at on
 
 test('the payload it routed is kept, newest three per project and kind', async () => {
   const { projectsDir } = two();
-  const keep = path.join(os.tmpdir(), 'figma-snapshot-router');
+  const keep = process.env.TOOLKIT_ROUTER_KEEP;
   const mine = () => (fs.existsSync(keep) ? fs.readdirSync(keep).filter((f) => f.startsWith('beta-library-')) : []);
   for (const f of mine()) fs.rmSync(path.join(keep, f), { force: true });
   await serving(projectsDir, async ({ post }) => {

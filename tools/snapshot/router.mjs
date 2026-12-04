@@ -85,7 +85,8 @@ const TRACE = `the trace is in ${path.join(os.homedir(), 'Library/Logs/toolkit/f
  * a snapshot fails — on a good run it is noise, and noise is what buries the
  * one line that matters.
  */
-const KEEP = path.join(os.tmpdir(), 'figma-snapshot-router');
+// TOOLKIT_ROUTER_KEEP moves it, for a test: the suite's routers never share the machine's folder.
+const KEEP = process.env.TOOLKIT_ROUTER_KEEP || path.join(os.tmpdir(), 'figma-snapshot-router');
 
 function keep(project, kind, payload) {
   fs.mkdirSync(KEEP, { recursive: true });
