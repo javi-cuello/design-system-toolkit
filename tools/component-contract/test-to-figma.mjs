@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
+import { NS as DATA_NS } from './cloud-draw.mjs';
 
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
@@ -597,7 +598,7 @@ ok('a part turned a quarter sets its own width by Figma\'s vertical sizing and i
   && sizingAxes({ rotation: 90 }, false)[0][1] === 'layoutSizingHorizontal' && /"turned":\[\]/.test(pluginCode(chipContract, {})));
 
 // the run's guards, run against a stand-in for Figma's file: its pages, and the plugin data each keeps
-const data = () => { const d = {}; return { getPluginData: (k) => d[k] || '', setPluginData: (k, v) => { d[k] = v; } }; };
+const data = () => { const d = {}; return { getSharedPluginData: (ns, k) => d[k] || '', setSharedPluginData: (ns, k, v) => { d[k] = v; } }; };
 const page = (name) => ({ name, type: 'PAGE', children: [], ...data() });
 const file = (names) => {
   const root = { children: names.map(page), ...data(), insertChild(i, p) { const at = this.children.indexOf(p); if (at >= 0) this.children.splice(at, 1); this.children.splice(i, 0, p); } };
@@ -608,35 +609,47 @@ const file = (names) => {
 const Guarded = Object.getPrototypeOf(async () => {}).constructor;
 const run = (code) => new Guarded(code)();
 let root = file(['Alpha', 'Zeta']);
-root.setPluginData('to-figma-running', String(Date.now())); root.setPluginData('to-figma-beat', String(Date.now()));
+root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', String(Date.now())); root.setSharedPluginData('toolkit.roundtrip', 'to-figma-beat', String(Date.now()));
 const refused = await run(BEFORE('Chip') + 'return { ran: true };');
 ok('while another drawing runs, a run is refused before it makes a page or shows one',
   /still running/.test(refused.refused) && root.children.map((p) => p.name).join() === 'Alpha,Zeta' && figma.currentPage.name === 'Alpha');
 root = file(['Alpha', 'Zeta']);
 const ran = await run(BEFORE('Chip') + 'return { token: String(__token) };');
 ok('with none running, it takes the file\'s token and draws on a page of its own name, put among the others by name',
-  ran.token === root.getPluginData('to-figma-running') && root.children.map((p) => p.name).join() === 'Alpha,Chip,Zeta' && figma.currentPage.name === 'Chip');
+  ran.token === root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') && root.children.map((p) => p.name).join() === 'Alpha,Chip,Zeta' && figma.currentPage.name === 'Chip');
+{ // (2026-12-04) the record moved to shared plugin data, which Figma's cloud reads too: a page recorded before, its record
+  // private, is read from that once, and written shared; where private plugin data is refused (the cloud) it is none
+  root = file(['Chip']);
+  const old = root.children[0]; old.getPluginData = (k) => (k === 'drawings' ? JSON.stringify({ by: {}, all: ['kept:7:7'] }) : '');
+  figma.getNodeByIdAsync = async (id) => (id === '7:7' ? { id } : null);
+  const moved = await run(BEFORE('Chip') + 'return __rec;');
+  ok('a page whose record is private (drawn before the move) is read from it, and the record written shared', JSON.stringify(moved.all) === '["kept:7:7"]' && JSON.parse(old.getSharedPluginData(DATA_NS, 'drawings')).all.includes('kept:7:7'), moved);
+  root = file(['Chip']);
+  root.children[0].getPluginData = () => { throw new Error('figma.getPluginData is not supported in this host runtime'); };
+  const cloud = await run(BEFORE('Chip') + 'return __rec;');
+  ok('…and where private plugin data is refused, the page has no record yet', JSON.stringify(cloud.all) === '[]', cloud);
+}
 root = file(['Alpha']);
-const stale = await run(BEFORE('Chip') + `figma.root.setPluginData('to-figma-running', 'newer'); figma.currentPage.setPluginData('drawings', 'theirs'); ${FAILED} return { left: figma.currentPage.getPluginData('drawings'), token: figma.root.getPluginData('to-figma-running') };`);
+const stale = await run(BEFORE('Chip') + `figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', 'newer'); figma.currentPage.setSharedPluginData('toolkit.roundtrip', 'drawings', 'theirs'); ${FAILED} return { left: figma.currentPage.getSharedPluginData('toolkit.roundtrip', 'drawings'), token: figma.root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') };`);
 ok('a run that fails after a newer one took over touches neither that run\'s record nor its token', stale.left === 'theirs' && stale.token === 'newer');
 root = file(['Alpha']);
 { const gone = []; figma.getNodeByIdAsync = async (id) => ({ id, removed: false, remove() { gone.push(id); } });
-  const quit = await run(BEFORE('Chip') + `__given.push('1:1', '1:2'); figma.root.setPluginData('to-figma-running', ''); try { throw new Error('any failure: its own, or a removed node'); } catch (e) { ${FAILED} return { token: figma.root.getPluginData('to-figma-running') }; }`);
+  const quit = await run(BEFORE('Chip') + `__given.push('1:1', '1:2'); figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', ''); try { throw new Error('any failure: its own, or a removed node'); } catch (e) { ${FAILED} return { token: figma.root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') }; }`);
   ok('a run given up on clears the parts it made, which its page\'s record never named, and leaves the token free', gone.join() === '1:1,1:2' && quit.token === ''); }
 root = file(['Alpha']);
 const given = await run(BEFORE('Chip', 123) + 'return String(__token);');
-ok('the runner chooses the run\'s token, so it can take back its own and leave a newer run\'s alone', given === '123' && root.getPluginData('to-figma-running') === '123');
+ok('the runner chooses the run\'s token, so it can take back its own and leave a newer run\'s alone', given === '123' && root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') === '123');
 { // an import Figma left unanswered fails the drawing: the set is removed, never kept with values unbound, and the token freed
   const gone = [], setAsks = []; figma.getNodeByIdAsync = async (id) => ({ id, removed: false, remove() { gone.push(id); } });
   // (the page holds an earlier drawing of it, 1:1, the new set, 9:9, and a part this run made and never placed, 9:11)
   const after = (missing) => { root = file(['Alpha']); gone.length = 0; setAsks.length = 0; figma.__set = { id: '9:9', remove() { gone.push('9:9'); } };
     figma.getNodeByIdAsync = async (id) => { if (id === '9:9') setAsks.push(id); return { id, type: 'COMPONENT', getInstancesAsync: async () => [], removed: false, remove() { gone.push(id); } }; };
-    return run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '9:9'); __page.children.push(figma.__set, { id: '9:11', remove() { figma.__stray = true; } }); const __res = { set: '9:9', parts: ['9:10'], missing: ${JSON.stringify(missing)} }; ${AFTER('Chip')} return { kept: JSON.parse(__page.getPluginData('drawings')).by.Chip || null };`); };
+    return run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '9:9'); __page.children.push(figma.__set, { id: '9:11', remove() { figma.__stray = true; } }); const __res = { set: '9:9', parts: ['9:10'], missing: ${JSON.stringify(missing)} }; ${AFTER('Chip')} return { kept: JSON.parse(__page.getSharedPluginData('toolkit.roundtrip', 'drawings')).by.Chip || null };`); };
   figma.__stray = false;
   const silent = await after(['Space/150 (no answer)', 'a fill (not bound)']);
-  const rec = JSON.parse(root.children[1].getPluginData('drawings'));
+  const rec = JSON.parse(root.children[1].getSharedPluginData('toolkit.roundtrip', 'drawings'));
   ok('a drawing an import went unanswered in is removed and refused, naming the import; the page records no drawing of it',
-    /went unanswered.*Space\/150 \(no answer\)/.test(silent.refused || '') && !/not bound/.test(silent.refused) && gone.includes('9:9') && root.getPluginData('to-figma-running') === '' && !rec.all.includes('9:9'), silent);
+    /went unanswered.*Space\/150 \(no answer\)/.test(silent.refused || '') && !/not bound/.test(silent.refused) && gone.includes('9:9') && root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') === '' && !rec.all.includes('9:9'), silent);
   ok('…the set removed by the page sweep, never read first (a busy Figma would hold the refusal a minute on it)', !setAsks.length, setAsks);
   ok('…the earlier drawing of it survives, still the one the page records, and a part made but never placed is swept', rec.by.Chip === '1:1' && rec.all.includes('1:1') && !gone.includes('1:1') && figma.__stray === true, { rec, gone });
   const font = await after(['font of Label (no answer)']);
@@ -655,8 +668,8 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
   // (the timer holds the process until the race settles, so a run that hangs is 'held', an assertion, never a hang)
   const held = (p) => { let t; return Promise.race([p, new Promise((r) => { t = quietT(() => r('held'), 3000); })]).finally(() => clearTimeout(t)); };
   const fresh = () => { inFlight = 0; most = 0; asked.clear(); };
-  const superseded = () => held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); const __res = { set: '9:9', parts: [], missing: [] }; ${AFTER('Chip')} return JSON.parse(__page.getPluginData('drawings'));`));
-  const next = () => held(run(BEFORE('Chip') + `return JSON.parse(__page.getPluginData('drawings'));`));
+  const superseded = () => held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); const __res = { set: '9:9', parts: [], missing: [] }; ${AFTER('Chip')} return JSON.parse(__page.getSharedPluginData('toolkit.roundtrip', 'drawings'));`));
+  const next = () => held(run(BEFORE('Chip') + `return JSON.parse(__page.getSharedPluginData('toolkit.roundtrip', 'drawings'));`));
   globalThis.setTimeout = (f, ms) => quietT(f, ms === 60000 ? 0 : ms);
   try {
     const reset = () => { root = file(['Alpha']); gone.length = 0; figma.getNodeByIdAsync = async (id) => (gone.includes(id) || /^(kept|unsure):/.test(id) ? null : node(id)); };
@@ -676,19 +689,19 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     }
     // two unsure: the first batch silent ends the asking for this run, the other never asked; the beat kept while it waits
     reset();
-    const pre = await held(run(BEFORE('Chip') + `__rec.all.push('unsure:2:1', 'unsure:3:1'); __page.setPluginData('drawings', JSON.stringify(__rec)); return 1;`));
-    root.setPluginData('to-figma-running', '');
+    const pre = await held(run(BEFORE('Chip') + `__rec.all.push('unsure:2:1', 'unsure:3:1'); __page.setSharedPluginData('toolkit.roundtrip', 'drawings', JSON.stringify(__rec)); return 1;`));
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     let beaten = false, tick = null;
     globalThis.setInterval = (f) => { tick = f; return 0; };
-    answers = false; fresh(); onAsk = () => { if (tick) { root.setPluginData('to-figma-beat', '0'); tick(); beaten = root.getPluginData('to-figma-beat') !== '0'; } };
+    answers = false; fresh(); onAsk = () => { if (tick) { root.setSharedPluginData('toolkit.roundtrip', 'to-figma-beat', '0'); tick(); beaten = root.getSharedPluginData('toolkit.roundtrip', 'to-figma-beat') !== '0'; } };
     const silentRun = await next();
     ok('…the first batch Figma leaves silent ends the asking for the run: one wait, the other unsure drawing never asked', pre === 1 && silentRun !== 'held' && asked.has('2:1') && !asked.has('3:1') && silentRun.all.includes('unsure:2:1') && silentRun.all.includes('unsure:3:1'), { silentRun, asked: [...asked] });
     ok('…and while it waits, the beat is kept, so no other drawing takes the file for a stalled one', beaten);
     // a newer drawing took the file while it waited: nothing changed, the record left as it was
-    root.setPluginData('to-figma-running', '');
-    answers = true; fresh(); onAsk = () => root.setPluginData('to-figma-running', 'newer');
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
+    answers = true; fresh(); onAsk = () => root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', 'newer');
     const lost = await next();
-    const kept = JSON.parse(root.children.find((p) => p.name === 'Chip').getPluginData('drawings'));
+    const kept = JSON.parse(root.children.find((p) => p.name === 'Chip').getSharedPluginData('toolkit.roundtrip', 'drawings'));
     ok('…a run a newer one took over from while it asked changes nothing: refused, no drawing removed, the record as it was',
       lost !== 'held' && /a newer drawing began/.test(lost.refused || '') && !gone.length && kept.all.includes('unsure:2:1') && kept.all.includes('unsure:3:1'), { lost, gone, kept });
     globalThis.setInterval = quietI;
@@ -696,33 +709,33 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     // it, the token given back and nothing changed (the record's drawings, a failed one's sweep, the page's instances)
     const pageOf = () => root.children.find((p) => p.name === 'Chip');
     reset();
-    await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '2:2'); __page.setPluginData('drawings', JSON.stringify(__rec)); return 1;`));
-    root.setPluginData('to-figma-running', '');
+    await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '2:2'); __page.setSharedPluginData('toolkit.roundtrip', 'drawings', JSON.stringify(__rec)); return 1;`));
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     figma.getNodeByIdAsync = () => new Promise(() => {});
     const recSilent = await next();
     ok('…a record Figma never says the drawings of refuses the drawing, Figma busy, its token given back, nothing removed',
       recSilent !== 'held' && recSilent.refused === "Figma busy: refused at its page's record of drawings" && JSON.stringify(recSilent.unanswered) === '["its page\'s record of drawings (no answer: Figma busy)"]'
-      && root.getPluginData('to-figma-running') === '' && !gone.length, recSilent);
+      && root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') === '' && !gone.length, recSilent);
     // (2:2 a drawing that failed partway: answered once for the record, silent for its sweep)
     let asks = 0; figma.getNodeByIdAsync = (id) => (++asks > 2 ? new Promise(() => {}) : Promise.resolve(node(id)));
     const sweepSilent = await next();
     ok('…so too the sweep of a drawing that failed partway', sweepSilent !== 'held' && /^Figma busy: refused at a drawing that failed partway/.test(sweepSilent.refused || '') && !gone.length, sweepSilent);
-    root.setPluginData('to-figma-running', '');
-    asks = 0; figma.getNodeByIdAsync = (id) => { if (++asks > 2) root.setPluginData('to-figma-running', 'newer'); return Promise.resolve(node(id)); };
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
+    asks = 0; figma.getNodeByIdAsync = (id) => { if (++asks > 2) root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', 'newer'); return Promise.resolve(node(id)); };
     const sweepLost = await next();
     ok('…and a sweep a newer drawing took the file during removes nothing', sweepLost !== 'held' && /a newer drawing began/.test(sweepLost.refused || '') && !gone.length, sweepLost);
-    root.setPluginData('to-figma-running', '');
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     reset();
     await held(run(BEFORE('Chip') + 'return 1;'));
-    root.setPluginData('to-figma-running', '');
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     pageOf().children.push({ id: '7:7', type: 'INSTANCE', name: 'Placed', getMainComponentAsync: () => new Promise(() => {}) }, { id: '7:8', type: 'INSTANCE', name: 'Other', getMainComponentAsync: () => Promise.reject(new Error('gone')) });
     const otherSilent = await next();
     ok("…and the main components of the page's instances, asked at once (one refused never failing its siblings)",
-      otherSilent !== 'held' && /^Figma busy: refused at the components of the instances on its page/.test(otherSilent.refused || '') && root.getPluginData('to-figma-running') === '', otherSilent);
+      otherSilent !== 'held' && /^Figma busy: refused at the components of the instances on its page/.test(otherSilent.refused || '') && root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') === '', otherSilent);
     pageOf().children.length = 0;
     // a drawing refused as Figma busy takes what it made and did not finish with it, the page's drawing kept
     reset();
-    const dropped = await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); for (const id of ['5:5', '5:6']) { __started(id); __given.push(id); } await __drop(); ${FAILED} return JSON.parse(__page.getPluginData('drawings'));`));
+    const dropped = await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); for (const id of ['5:5', '5:6']) { __started(id); __given.push(id); } await __drop(); ${FAILED} return JSON.parse(__page.getSharedPluginData('toolkit.roundtrip', 'drawings'));`));
     ok('…a drawing refused as Figma busy removes the parts it made and never finished, the earlier drawing kept and still recorded',
       dropped !== 'held' && gone.includes('5:5') && gone.includes('5:6') && !gone.includes('1:1') && JSON.stringify(dropped.all) === '["1:1"]', { dropped, gone });
     const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8');
@@ -730,8 +743,8 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     // a read Figma refuses (rejects) is no proof a drawing is gone: the record's drawing, a failed one and an unsure one
     // all stay recorded, none removed
     reset();
-    await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '2:2', 'unsure:3:3'); __page.setPluginData('drawings', JSON.stringify(__rec)); return 1;`));
-    root.setPluginData('to-figma-running', '');
+    await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '2:2', 'unsure:3:3'); __page.setSharedPluginData('toolkit.roundtrip', 'drawings', JSON.stringify(__rec)); return 1;`));
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     figma.getNodeByIdAsync = () => Promise.reject(new Error('not loaded'));
     const rejected = await next();
     ok('…a read Figma refuses keeps the drawing recorded: the last drawing, a failed one and an unsure one, none removed',
@@ -740,15 +753,15 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     // removed and the last drawing still the one recorded (left beside it unrenamed, a lookup by name took either); the
     // set, on the page, removed by FAILED's page sweep, so a set Figma leaves silent too is removed all the same
     const before = '{"by":{"Chip":"1:1"},"all":["1:1","9:9"]}';
-    const replaced = () => held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '9:9'); __page.setPluginData('drawings', JSON.stringify(__rec)); __given.push('9:9', '9:10'); __page.children.push(globalThis.__set); const __res = { set: '9:9', parts: ['9:10'], missing: [] }; ${AFTER('Chip')}`));
+    const replaced = () => held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '9:9'); __page.setSharedPluginData('toolkit.roundtrip', 'drawings', JSON.stringify(__rec)); __given.push('9:9', '9:10'); __page.children.push(globalThis.__set); const __res = { set: '9:9', parts: ['9:10'], missing: [] }; ${AFTER('Chip')}`));
     const never = () => new Promise(() => {});
     for (const [how, read, setRead] of [['unanswered', never], ['refused', () => Promise.reject(new Error('not loaded'))], ['unanswered, and the set\'s own read silent too', never, never]]) {
       reset(); globalThis.__set = node('9:9');
       figma.getNodeByIdAsync = async (id) => (id === '1:1' ? read() : id === '9:9' && setRead ? setRead() : /^(kept|unsure):/.test(id) ? null : node(id));
-      const r = await replaced(), rec = JSON.parse(pageOf().getPluginData('drawings'));
+      const r = await replaced(), rec = JSON.parse(pageOf().getSharedPluginData('toolkit.roundtrip', 'drawings'));
       ok(`…AFTER's read of the last drawing ${how}: refused, Figma busy, the new set removed, the last drawing kept as the one recorded`,
         r !== 'held' && (r || {}).refused === 'Figma busy: refused at the last drawing' && JSON.stringify((r || {}).unanswered) === '["the last drawing (no answer: Figma busy)"]'
-        && gone.includes('9:9') && !gone.includes('1:1') && rec.by.Chip === '1:1' && JSON.stringify(rec.all) === '["1:1"]' && root.getPluginData('to-figma-running') === '', { r, rec, gone });
+        && gone.includes('9:9') && !gone.includes('1:1') && rec.by.Chip === '1:1' && JSON.stringify(rec.all) === '["1:1"]' && root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') === '', { r, rec, gone });
     }
     // a newer drawing took the file while AFTER waited on the last drawing (its read unanswered or answered, or its
     // instances being counted): refused as a newer drawing, never Figma busy; the last drawing neither removed nor
@@ -756,68 +769,68 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     // (counted: the token flipped at the first count, the last drawing in use or not; no batch asked after it)
     for (const how of ['unanswered', 'answered', 'counted', 'counted, in use']) {
       reset(); globalThis.__set = node('9:9'); answers = how === 'counted, in use' ? 'used' : true; fresh();
-      const flip = () => root.setPluginData('to-figma-running', 'newer'), last = node('1:1');
+      const flip = () => root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', 'newer'), last = node('1:1');
       let counts = 0;
       onAsk = how.startsWith('counted') ? () => { counts++; flip(); } : () => {};
       figma.getNodeByIdAsync = async (id) => { if (id === '1:1') { if (!how.startsWith('counted')) flip(); return how === 'unanswered' ? new Promise(() => {}) : last; } return /^(kept|unsure):/.test(id) ? null : node(id); };
       const takenOver = await replaced();
       ok(`…a newer drawing took the file while AFTER's read of the last drawing was ${how}: refused as that, the last drawing neither removed nor renamed, the record and the token the newer run's, what this run made swept`,
-        takenOver !== 'held' && /^a newer drawing began/.test((takenOver || {}).refused || '') && !(takenOver || {}).unanswered && root.getPluginData('to-figma-running') === 'newer'
-        && !gone.includes('1:1') && last.name === 'Chip' && gone.includes('9:9') && gone.includes('9:10') && pageOf().getPluginData('drawings') === before && counts <= 20,
-        { takenOver, gone, name: last.name, counts, rec: pageOf().getPluginData('drawings') });
-      root.setPluginData('to-figma-running', ''); onAsk = () => {}; answers = true;
+        takenOver !== 'held' && /^a newer drawing began/.test((takenOver || {}).refused || '') && !(takenOver || {}).unanswered && root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') === 'newer'
+        && !gone.includes('1:1') && last.name === 'Chip' && gone.includes('9:9') && gone.includes('9:10') && pageOf().getSharedPluginData('toolkit.roundtrip', 'drawings') === before && counts <= 20,
+        { takenOver, gone, name: last.name, counts, rec: pageOf().getSharedPluginData('toolkit.roundtrip', 'drawings') });
+      root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', ''); onAsk = () => {}; answers = true;
     }
     // a read before the drawing Figma leaves silent while a newer run took the file: refused as a newer drawing, never
     // Figma busy, the token the newer run's
     reset();
-    await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); __page.setPluginData('drawings', JSON.stringify(__rec)); return 1;`));
-    root.setPluginData('to-figma-running', '');
-    figma.getNodeByIdAsync = () => { root.setPluginData('to-figma-running', 'newer'); return new Promise(() => {}); };
+    await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); __page.setSharedPluginData('toolkit.roundtrip', 'drawings', JSON.stringify(__rec)); return 1;`));
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
+    figma.getNodeByIdAsync = () => { root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', 'newer'); return new Promise(() => {}); };
     const busyLost = await next();
     ok('…a read before the drawing left silent while a newer run took the file: refused as a newer drawing, never Figma busy',
-      busyLost !== 'held' && /^a newer drawing began/.test((busyLost || {}).refused || '') && !(busyLost || {}).unanswered && root.getPluginData('to-figma-running') === 'newer', busyLost);
-    root.setPluginData('to-figma-running', '');
+      busyLost !== 'held' && /^a newer drawing began/.test((busyLost || {}).refused || '') && !(busyLost || {}).unanswered && root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') === 'newer', busyLost);
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     // a drawing's use asked after a newer run took the file is null, never false: a run taken over removes nothing
     reset(); answers = true; fresh(); globalThis.__n = node('1:1');
-    const inUseLost = await held(run(BEFORE('Chip') + `figma.root.setPluginData('to-figma-running', 'newer'); return await __inUse(globalThis.__n);`));
+    const inUseLost = await held(run(BEFORE('Chip') + `figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', 'newer'); return await __inUse(globalThis.__n);`));
     ok('…a drawing\'s use asked once a newer run took the file is null, never false (which would remove it)', inUseLost === null && !asked.size, { inUseLost, asked: [...asked] });
-    root.setPluginData('to-figma-running', '');
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     // a run a newer one took over writes no step of its own: the step is the newer run's
     reset();
-    const stepped = await held(run(BEFORE('Chip') + `figma.root.setPluginData('to-figma-running', 'newer'); figma.root.setPluginData('to-figma-step', 'theirs'); __step('mine'); return figma.root.getPluginData('to-figma-step');`));
+    const stepped = await held(run(BEFORE('Chip') + `figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', 'newer'); figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-step', 'theirs'); __step('mine'); return figma.root.getSharedPluginData('toolkit.roundtrip', 'to-figma-step');`));
     ok('…a run a newer one took over writes no step: the step stays the newer run\'s', stepped === 'theirs', stepped);
-    root.setPluginData('to-figma-running', '');
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     // a newer drawing took the file while the page's instances were asked about: refused as that, never as the page
     // holding something this tool did not draw
     reset();
     await held(run(BEFORE('Chip') + 'return 1;'));
-    root.setPluginData('to-figma-running', '');
-    pageOf().children.push({ id: '7:7', type: 'INSTANCE', name: 'Placed', getMainComponentAsync: async () => { root.setPluginData('to-figma-running', 'newer'); return null; } });
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
+    pageOf().children.push({ id: '7:7', type: 'INSTANCE', name: 'Placed', getMainComponentAsync: async () => { root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', 'newer'); return null; } });
     const otherLost = await next();
     ok("…a newer drawing took the file while its page's instances were asked about: refused as that, never as a stranger on the page",
-      otherLost !== 'held' && /a newer drawing began/.test((otherLost || {}).refused || '') && root.getPluginData('to-figma-running') === 'newer', otherLost);
-    pageOf().children.length = 0; root.setPluginData('to-figma-running', '');
+      otherLost !== 'held' && /a newer drawing began/.test((otherLost || {}).refused || '') && root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') === 'newer', otherLost);
+    pageOf().children.length = 0; root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     // a run a newer one took over from clears what it made with a bounded read (FAILED's other branch): Figma silent, it
     // ends; Figma answering, the parts are removed
     reset();
     figma.getNodeByIdAsync = () => new Promise(() => {});
-    const lostFailed = await held(run(BEFORE('Chip') + `__given.push('5:5'); figma.root.setPluginData('to-figma-running', 'newer'); ${FAILED} return 1;`));
+    const lostFailed = await held(run(BEFORE('Chip') + `__given.push('5:5'); figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', 'newer'); ${FAILED} return 1;`));
     ok("…FAILED's sweep for a run a newer one took over is bounded: Figma silent, it ends, nothing removed", lostFailed === 1 && !gone.length, { lostFailed, gone });
     reset();
-    const lostAnswered = await held(run(BEFORE('Chip') + `__given.push('5:5', '5:6'); figma.root.setPluginData('to-figma-running', 'newer'); ${FAILED} return 1;`));
+    const lostAnswered = await held(run(BEFORE('Chip') + `__given.push('5:5', '5:6'); figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', 'newer'); ${FAILED} return 1;`));
     ok('…and Figma answering, the parts it made are removed', lostAnswered === 1 && gone.join() === '5:5,5:6', { lostAnswered, gone });
     // AFTER in a run a newer one took over from: everything it made swept as FAILED sweeps, the set asked once
     reset();
     let setAsks = 0;
     figma.getNodeByIdAsync = async (id) => { if (id === '9:9') setAsks++; return /^(kept|unsure):/.test(id) ? null : node(id); };
-    const lostSet = await held(run(BEFORE('Chip') + `__given.push('9:9', '9:10'); figma.root.setPluginData('to-figma-running', 'newer'); const __res = { set: '9:9', parts: ['9:10'], missing: [] }; ${AFTER('Chip')}`));
+    const lostSet = await held(run(BEFORE('Chip') + `__given.push('9:9', '9:10'); figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', 'newer'); const __res = { set: '9:9', parts: ['9:10'], missing: [] }; ${AFTER('Chip')}`));
     ok("…AFTER in a run a newer one took over: what it made is swept whole, as FAILED sweeps, the set read once",
       lostSet !== 'held' && /a newer drawing began/.test((lostSet || {}).refused || '') && gone.includes('9:9') && gone.includes('9:10') && setAsks === 1, { lostSet, gone, setAsks });
-    root.setPluginData('to-figma-running', '');
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     // a failed drawing's sweep: one answered removed, one gone forgotten, one refused kept recorded
     reset();
-    await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '2:2', '3:3', '4:4'); __page.setPluginData('drawings', JSON.stringify(__rec)); return 1;`));
-    root.setPluginData('to-figma-running', '');
+    await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', '2:2', '3:3', '4:4'); __page.setSharedPluginData('toolkit.roundtrip', 'drawings', JSON.stringify(__rec)); return 1;`));
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     let sweeps = 0;
     figma.getNodeByIdAsync = async (id) => (++sweeps <= 4 ? node(id) : id === '3:3' ? null : id === '4:4' ? Promise.reject(new Error('not loaded')) : node(id));
     const mixed = await next();
@@ -826,13 +839,13 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     // __drop with a part Figma refuses: the answered one removed, the refused one kept recorded
     reset();
     figma.getNodeByIdAsync = async (id) => (id === '5:6' ? Promise.reject(new Error('not loaded')) : /^(kept|unsure):/.test(id) ? null : node(id));
-    const dropFail = await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); for (const id of ['5:5', '5:6']) { __started(id); __given.push(id); } await __drop(); ${FAILED} return JSON.parse(__page.getPluginData('drawings'));`));
+    const dropFail = await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1'); for (const id of ['5:5', '5:6']) { __started(id); __given.push(id); } await __drop(); ${FAILED} return JSON.parse(__page.getSharedPluginData('toolkit.roundtrip', 'drawings'));`));
     ok('…a busy refusal\'s sweep with a part Figma refuses: the answered part removed, the refused one kept recorded for the next sweep',
       dropFail !== 'held' && gone.join() === '5:5' && JSON.stringify(dropFail.all) === '["1:1","5:6"]', { dropFail, gone });
     // an unsure drawing whose read Figma refuses is skipped, the next one still asked
     reset();
-    await held(run(BEFORE('Chip') + `__rec.all.push('unsure:2:1', 'unsure:3:1'); __page.setPluginData('drawings', JSON.stringify(__rec)); return 1;`));
-    root.setPluginData('to-figma-running', '');
+    await held(run(BEFORE('Chip') + `__rec.all.push('unsure:2:1', 'unsure:3:1'); __page.setSharedPluginData('toolkit.roundtrip', 'drawings', JSON.stringify(__rec)); return 1;`));
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     answers = true; fresh(); onAsk = () => {};
     figma.getNodeByIdAsync = async (id) => (id === '2:1' ? Promise.reject(new Error('not loaded')) : /^(kept|unsure):/.test(id) ? null : node(id));
     const skipped = await next();
@@ -840,8 +853,8 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
       skipped !== 'held' && skipped.all.includes('unsure:2:1') && !skipped.all.some((x) => x.endsWith('3:1')) && gone.includes('3:1') && !gone.includes('2:1'), { skipped, gone });
     // an unsure drawing whose instances Figma refuses to count is skipped the same, the next one still asked
     reset();
-    await held(run(BEFORE('Chip') + `__rec.all.push('unsure:2:1', 'unsure:3:1'); __page.setPluginData('drawings', JSON.stringify(__rec)); return 1;`));
-    root.setPluginData('to-figma-running', '');
+    await held(run(BEFORE('Chip') + `__rec.all.push('unsure:2:1', 'unsure:3:1'); __page.setSharedPluginData('toolkit.roundtrip', 'drawings', JSON.stringify(__rec)); return 1;`));
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     answers = (id) => (id === '2:1' ? 'refused' : true); fresh();
     const uncounted = await next();
     ok('…an unsure drawing whose instances Figma refuses to count is skipped, kept unsure, and the next one still asked',
@@ -849,7 +862,7 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     // a superseded drawing's tag recorded once, though the record already holds it
     reset();
     answers = 'used'; fresh();
-    const tagged = await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', 'kept:1:1'); const __res = { set: '9:9', parts: [], missing: [] }; ${AFTER('Chip')} return JSON.parse(__page.getPluginData('drawings'));`));
+    const tagged = await held(run(BEFORE('Chip') + `__rec.by.Chip = '1:1'; __rec.all.push('1:1', 'kept:1:1'); const __res = { set: '9:9', parts: [], missing: [] }; ${AFTER('Chip')} return JSON.parse(__page.getSharedPluginData('toolkit.roundtrip', 'drawings'));`));
     ok('…a superseded drawing\'s tag is recorded once, though the record already held it', tagged !== 'held' && JSON.stringify(tagged.all) === '["kept:1:1","9:9"]' && tagged.by.Chip === '9:9', tagged);
     answers = true;
   } finally { globalThis.setTimeout = quietT; globalThis.setInterval = quietI; }
@@ -864,7 +877,7 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
   const collections = { 'C:tone': 'Tone', 'C:nested': 'Tone', 'C:other': 'Size', 'C:toneA': 'Tone', 'C:toneB': 'Tone' };
   const alias = (id) => ({ type: 'VARIABLE_ALIAS', id });
   // walked first: a placed instance whose insides bind another library's variable of the same name
-  const comp = { type: 'COMPONENT_SET', name: 'Chip', parent: { type: 'PAGE', getPluginData: () => '' }, fills: [], strokes: [] };
+  const comp = { type: 'COMPONENT_SET', name: 'Chip', parent: { type: 'PAGE', getSharedPluginData: () => '' }, fills: [], strokes: [] };
   const placed = { type: 'INSTANCE', parent: comp, fills: [], strokes: [], getMainComponentAsync: async () => null };
   const nested = { type: 'FRAME', parent: placed, boundVariables: { itemSpacing: alias('V:nested') }, fills: [], strokes: [] };
   // (modeVars: what the component's own frames bind for the mode; padOnPlaced: the padding bound on the placed instance
@@ -875,10 +888,10 @@ ok('the runner chooses the run\'s token, so it can take back its own and leave a
     const own = modeVars.map((id) => ({ type: 'FRAME', parent: comp, boundVariables: { itemSpacing: alias(id) }, fills: [], strokes: [] }));
     comp.findAll = () => [placed, nested, ...own];
     const root = { children: [], ...data(), findAllWithCriteria: () => [comp] };
-    root.setPluginData('to-figma-running', '1');
+    root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '1');
     globalThis.figma = { root, currentPage: page('Chip'), mixed: Symbol('mixed'), getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getStyleByIdAsync: async () => null,
       // the drawing is stopped once its imports are made: what it asked for is the finding
-      loadFontAsync: async () => { root.setPluginData('to-figma-running', 'stop'); },
+      loadFontAsync: async () => { root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', 'stop'); },
       variables: { getLocalVariablesAsync: async () => [], getVariableByIdAsync: async (id) => byId[id] || null,
         importVariableByKeyAsync: async (k) => { calls.push(`import ${k}`); throw new Error('hidden from publishing'); },
         // (a collection's name read is said `collection`, the collection read for it; its variables, read for a key, `members`)
@@ -1003,7 +1016,7 @@ delete globalThis.figma;
     const vars = { 'V:a': v('V:a', 'k-a', 'C:a'), 'V:b': v('V:b', 'k-b', 'C:b') }, cols = { 'C:a': 'Brand', 'C:b': 'Size' };
     const tag = node('COMPONENT', { name: 'Tag', key: 'tagkey', createInstance: () => node('INSTANCE', { name: 'Tag', mainComponent: tag, componentProperties: {}, getMainComponentAsync: async () => tag }) });
     const pg = node('PAGE', { name: 'Chip' }), rt = { children: [pg], ...data(), findAllWithCriteria: () => [], findAll: () => [] };
-    rt.setPluginData('to-figma-running', '1');
+    rt.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '1');
     globalThis.figma = { root: rt, currentPage: pg, mixed: Symbol('mixed'), loadAllPagesAsync: async () => {}, getNodeByIdAsync: async () => null, setCurrentPageAsync: async () => {},
       getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getStyleByIdAsync: async () => null, loadFontAsync: async () => {},
       createComponent: () => node('COMPONENT'), createFrame: () => node('FRAME'), createText: () => node('TEXT', { fontName: { family: 'X', style: 'R' } }), createPage: () => node('PAGE'), combineAsVariants: (ns) => node('COMPONENT_SET', { children: ns }),
@@ -2059,7 +2072,7 @@ delete globalThis.figma;
 // a set of a wanted name on a page the drawings record is a drawing, never the library's: the lookup leaves it out (a
 // drawing's key, taken at a run's start, was gone once that component was drawn again, and its import never answered)
 {
-  const page = (drawings, name = 'Radio') => ({ type: 'PAGE', name, getPluginData: (k) => (k === 'drawings' && drawings ? '{"by":{}}' : '') });
+  const page = (drawings, name = 'Radio') => ({ type: 'PAGE', name, getSharedPluginData: (ns, k) => (k === 'drawings' && drawings ? '{"by":{}}' : '') });
   // (a page of drawings by its record, or by the round trip's name alone, its record not written yet)
   const nodes = [{ type: 'COMPONENT_SET', name: 'Radio', key: 'kDrawn', parent: page(true) }, { type: 'COMPONENT_SET', name: 'Toggle', key: 'kNamed', parent: page(false, 'Round trip · Toggle') },
     { type: 'COMPONENT_SET', name: 'Banner', key: 'kBanner', parent: { type: 'FRAME', parent: page(false) } }];
@@ -2174,7 +2187,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const t = { type, id: `n${++ids}`, name: '', children: [], parent: null, boundVariables: {}, fills: [], strokes: [], effects: [], textStyleId: '', fontName: { family: 'Inter', style: 'Regular' }, characters: '', layoutMode: 'NONE', width: 10, height: 10, componentProperties: {}, componentPropertyDefinitions: {}, variantProperties: {}, ...extra,
       appendChild(c) { c.parent = this; this.children.push(c); }, insertChild(i, c) { c.parent = this; this.children.splice(i, 0, c); }, resize(w, h) { this.width = w; this.height = h; },
       setBoundVariable(f, v) { log.push(`bind ${this.name}.${f} ${v.key}`); }, async setTextStyleIdAsync(id) { log.push(`style ${this.name} ${id}`); this.textStyleId = id; }, remove() {},
-      getPluginData: () => '', setPluginData() {}, findAll: () => [], findAllWithCriteria: () => [], findOne: () => null, getRangeAllFontNames() { return [this.fontName]; } };
+      getSharedPluginData: () => '', setSharedPluginData() {}, findAll: () => [], findAllWithCriteria: () => [], findOne: () => null, getRangeAllFontNames() { return [this.fontName]; } };
     // (any other call a drawing makes on a node, a no-op)
     return new Proxy(t, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : undefined) });
   };
@@ -2184,7 +2197,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // (the main's style, and a lent copy of the cell's style under another id)
   const named = { 'S:k-main': { id: 'S:k-main', name: 'Body/M' }, 'S:lent': { id: 'S:lent', name: 'Body/S' } };
   const saved = globalThis.figma;
-  globalThis.figma = { root: { children: [], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { pd[k] = v; } }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
+  globalThis.figma = { root: { children: [], getSharedPluginData: (ns, k) => pd[k] || '', setSharedPluginData(ns, k, v) { pd[k] = v; } }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
     createText: () => mk('TEXT'), createComponent: () => mk('COMPONENT'), createFrame: () => mk('FRAME'), combineAsVariants: (cs) => { const s = mk('COMPONENT_SET'); cs.forEach((c) => s.appendChild(c)); return s; },
     loadFontAsync: async () => {}, listAvailableFontsAsync: async () => [{ fontName: { family: 'Brand Sans', style: 'Bold' } }], getStyleByIdAsync: async (id) => named[id] || null,
     importStyleByKeyAsync: async (k) => ({ id: `S:${k}`, key: k, name: k, fontName: { family: 'Inter', style: 'Regular' } }),
@@ -2194,7 +2207,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // one name in two collections both called Type)
   const twins = { 'V:a': { id: 'V:a', key: 'k-a', name: 'Font Family/Heading', variableCollectionId: 'C:1' }, 'V:b': { id: 'V:b', key: 'k-b', name: 'Font Family/Heading', variableCollectionId: 'C:2' } };
   const ownFile = (on) => {
-    const own = { type: 'COMPONENT_SET', name: 'Tag', parent: { type: 'PAGE', getPluginData: () => '' }, boundVariables: {}, fills: [], strokes: [],
+    const own = { type: 'COMPONENT_SET', name: 'Tag', parent: { type: 'PAGE', getSharedPluginData: () => '' }, boundVariables: {}, fills: [], strokes: [],
       findAll: () => Object.keys(twins).map((id) => ({ type: 'TEXT', parent: own, boundVariables: { fontFamily: { type: 'VARIABLE_ALIAS', id } }, fills: [], strokes: [] })) };
     Object.assign(figma.root, { findAllWithCriteria: () => (on ? [own] : []) });
     Object.assign(figma, { getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [] });
@@ -2276,10 +2289,10 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       f.sent.push(code);
       if (code.startsWith('figma.skipInvisibleInstanceChildren = false;')) { f.drawn = code; return draw(); }
       if (code === HEARD) return heard();
-      const back = /=== '(\d+)'\) figma\.root\.setPluginData\('to-figma-running', ''\)/.exec(code);
+      const back = /=== '(\d+)'\) figma\.root\.setSharedPluginData\("toolkit\.roundtrip", 'to-figma-running', ''\)/.exec(code);
       if (back) { f.released = back[1]; return code.endsWith(HEARD) ? heard() : 1; }
-      if (code.includes("getPluginData('round-trip-project')") && !ownerAnswers) { f.waited = timeout; throw new Error('plugin_timeout: The code may still be running in Figma and its writes may still land: read what it changed before running it again.'); }
-      if (code.includes("getPluginData('round-trip-project')")) { const was = f.owner; if (!was && code.includes('setPluginData')) f.owner = /setPluginData\('round-trip-project', "([^"]*)"\)/.exec(code)[1]; return was; }
+      if (code.includes("getSharedPluginData(\"toolkit.roundtrip\", 'round-trip-project')") && !ownerAnswers) { f.waited = timeout; throw new Error('plugin_timeout: The code may still be running in Figma and its writes may still land: read what it changed before running it again.'); }
+      if (code.includes("getSharedPluginData(\"toolkit.roundtrip\", 'round-trip-project')")) { const was = f.owner; if (!was && code.includes('setSharedPluginData')) f.owner = /setSharedPluginData\("toolkit\.roundtrip", 'round-trip-project', "([^"]*)"\)/.exec(code)[1]; return was; }
       throw new Error(`unexpected code: ${code.slice(0, 80)}`);
     };
     return f;
@@ -2367,7 +2380,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const ptLost = await refusal(drawRun(pt.exec, contract, {}, { into: 'F', project: 'one', patch: '1:2' }));
   ok("drawRun: an update in place that times out keeps its token (PATCH_BEFORE's own, never taken back from here), the failure thrown",
     /^the plugin timed out Where it stopped: /.test(ptLost) && pt.released === null, ptLost);
-  ok('drawRun: an update in place is neither claimed nor placed on a page: the set by its id', h.owner === 'two' && h.drawn.includes(PATCH_BEFORE('1:2')) && !h.sent.some((x) => x.includes("getPluginData('round-trip-project')")));
+  ok('drawRun: an update in place is neither claimed nor placed on a page: the set by its id', h.owner === 'two' && h.drawn.includes(PATCH_BEFORE('1:2')) && !h.sent.some((x) => x.includes("'round-trip-project'")));
 }
 { // no call to Figma that waits can hold a drawing (2026-11-30: two components timed out on every redraw, with no hint of
   // where): each is bounded by its kind, its silence said; and the drawing says where it is as it goes
@@ -2381,7 +2394,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   let ids = 0, stepWrites = 0, onFrame = () => {};
   const mk = (type, extra = {}) => {
     const t = { type, id: `n${++ids}`, name: '', children: [], parent: null, boundVariables: {}, fills: [], strokes: [], effects: [], layoutMode: 'NONE', width: 10, height: 10, componentProperties: {}, componentPropertyDefinitions: {}, ...extra,
-      appendChild(c) { if (c.name === 'Cell' && c.type === 'INSTANCE') { if (refuseAppend) throw new Error('in appendChild: unloaded font'); log.push('append'); } c.parent = this; this.children.push(c); }, resize(w, h) { this.width = w; this.height = h; }, remove() { this.removed = true; }, getPluginData: () => '', setPluginData() {}, findAll: () => [], findAllWithCriteria: () => [] };
+      appendChild(c) { if (c.name === 'Cell' && c.type === 'INSTANCE') { if (refuseAppend) throw new Error('in appendChild: unloaded font'); log.push('append'); } c.parent = this; this.children.push(c); }, resize(w, h) { this.width = w; this.height = h; }, remove() { this.removed = true; }, getSharedPluginData: () => '', setSharedPluginData() {}, findAll: () => [], findAllWithCriteria: () => [] };
     return new Proxy(t, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^(set|get|create|add|remove|find)/.test(k) ? () => undefined : undefined) });
   };
   // a placed Cell with three props, its words in a font Figma never loads, and inside it an Icon whose main component
@@ -2402,7 +2415,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const saved = globalThis.figma, quiet = globalThis.setTimeout, waits = [];
   // (and a page of a component drawn here, which Figma refuses to load)
   const refusing = { type: 'PAGE', name: '_Part', children: [], loadAsync: () => Promise.reject(new Error('cannot load')) };
-  globalThis.figma = { root: { children: [refusing], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { if (k === 'to-figma-step') stepWrites++; pd[k] = v; }, findAllWithCriteria: () => [] }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
+  globalThis.figma = { root: { children: [refusing], getSharedPluginData: (ns, k) => pd[k] || '', setSharedPluginData(ns, k, v) { if (k === 'to-figma-step') stepWrites++; pd[k] = v; }, findAllWithCriteria: () => [] }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
     createComponent: () => mk('COMPONENT'), createFrame: () => { onFrame(); return mk('FRAME'); }, createText: () => { const t = mk('TEXT', { fontName: { family: 'Inter', style: 'Regular' } }); texts.push(t); return t; },
     combineAsVariants: (ns) => { const set = mk('COMPONENT_SET', { resizeWithoutConstraints() {}, addComponentProperty: (name) => `${name}#0:1` }); for (const c of ns) set.appendChild(c); return set; },
     loadFontAsync: (f) => (log.push(`font ${f.family}`), /^(Slow|Brand Sans)$/.test(f.family) || (newSilent && f.family === 'Inter') ? never() : Promise.resolve()), listAvailableFontsAsync: async () => [{ fontName: { family: 'Brand Sans', style: 'Bold' } }, { fontName: { family: 'Fast', style: 'Bold' } }],
@@ -2578,7 +2591,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // changes nothing
   const { pairProps } = await import('./to-figma.mjs');
   const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
-  const after = new Function('pairProps', 'bareProp', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''));
+  const after = new Function('pairProps', 'bareProp', 'DATA_NS', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), DATA_NS);
   const saved = globalThis.figma, quiet = globalThis.setTimeout, quietI = globalThis.setInterval, now = Date.now;
   const text = (name, characters, family, extra = {}) => ({ type: 'TEXT', name, characters, fontName: { family, style: 'Regular' }, fontSize: 14, opacity: 1, textStyleId: '', x: 0, y: 0, width: 10, height: 10, boundVariables: {}, getRangeAllFontNames() { return [this.fontName]; }, ...extra });
   const comp = (id, kids) => { const c = { type: 'COMPONENT', name: 'C', id, children: kids, componentPropertyDefinitions: {}, x: 0, y: 0, width: 10, height: 10, boundVariables: {}, findAllWithCriteria: () => kids, remove() { this.removed = true; } }; for (const k of kids) k.parent = c; return c; };
@@ -2586,7 +2599,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const fresh = comp('New', [text('Label', 'New', 'Slow', { fontSize: 16, opacity: 0.5 }), text('Hint', 'New', 'Slower'), text('Same', 'Same', 'Never', { opacity: 0.5 })]), target = comp('Old', [text('Label', 'Old', 'Slow'), text('Hint', 'Old', 'Slower'), text('Same', 'Same', 'Never')]);
     const token = now(), pd = { 'to-figma-running': String(token) }, events = [];
     let tick = () => {}, stepAt = null;
-    globalThis.figma = { root: { getPluginData: (k) => pd[k] || '', setPluginData: (k, v) => { pd[k] = v; } }, mixed: Symbol('mixed'), getNodeByIdAsync: async () => fresh,
+    globalThis.figma = { root: { getSharedPluginData: (ns, k) => pd[k] || '', setSharedPluginData: (ns, k, v) => { pd[k] = v; } }, mixed: Symbol('mixed'), getNodeByIdAsync: async () => fresh,
       loadFontAsync: (f) => { events.push(`load ${f.family}`); if (stepAt === null) stepAt = pd['to-figma-step'] || ''; onLoad(pd, tick); return new Promise(() => {}); } };
     globalThis.setTimeout = (f, ms) => quiet(ms === 30000 ? () => { events.push('gave up'); f(); } : f, ms === 30000 ? 0 : ms);
     globalThis.setInterval = (f, ms) => { if (ms === 10000) { tick = f; pd['to-figma-beat'] = ''; f(); events.push(pd['to-figma-beat'] ? 'beat' : 'no beat'); } const h = quietI(f, 1e9); h.unref(); return h; };
@@ -2615,7 +2628,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const comp2 = (id, kids) => { const c = comp(id, kids); c.findAllWithCriteria = () => walk(c); return c; };
     const fresh = comp2('New', [inst({ id: 'B' }, 'Hi', [text('Words', 'Hi', 'Swapped')])]), target = comp2('Old', [inst({ id: 'A' }, 'Old', [])]);
     const token = now(), pd = { 'to-figma-running': String(token) };
-    globalThis.figma = { root: { getPluginData: (k) => pd[k] || '', setPluginData: (k, v) => { pd[k] = v; } }, mixed: Symbol('mixed'), getNodeByIdAsync: async () => fresh, loadFontAsync: async (f) => { loaded.add(f.family); } };
+    globalThis.figma = { root: { getSharedPluginData: (ns, k) => pd[k] || '', setSharedPluginData: (ns, k, v) => { pd[k] = v; } }, mixed: Symbol('mixed'), getNodeByIdAsync: async () => fresh, loadFontAsync: async (f) => { loaded.add(f.family); } };
     let swapped;
     try { swapped = await after({ set: 'New', missing: [] }, target, token, () => {}).catch((e) => e); } finally { globalThis.figma = saved; }
     ok('…a swap and a text prop in the patch: the swapped-in texts\' fonts loaded before, the prop set, never refused midway',
@@ -2624,7 +2637,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     const fresh2 = comp2('New', [inst({ id: 'B' }, 'Hi', [text('Words', 'Hi', 'Swapped')])]), target2 = comp2('Old', [inst({ id: 'A' }, 'Old', [])]);
     const token2 = now(), pd2 = { 'to-figma-running': String(token2) };
     loaded.clear();
-    globalThis.figma = { root: { getPluginData: (k) => pd2[k] || '', setPluginData: (k, v) => { pd2[k] = v; } }, mixed: Symbol('mixed'), getNodeByIdAsync: async () => fresh2,
+    globalThis.figma = { root: { getSharedPluginData: (ns, k) => pd2[k] || '', setSharedPluginData: (ns, k, v) => { pd2[k] = v; } }, mixed: Symbol('mixed'), getNodeByIdAsync: async () => fresh2,
       loadFontAsync: async (f) => { if (f.family === 'Swapped') throw new Error('font not found'); loaded.add(f.family); } };
     let refusedFont;
     try { refusedFont = await after({ set: 'New', missing: [] }, target2, token2, () => {}).catch((e) => e); } finally { globalThis.figma = saved; }
@@ -3003,7 +3016,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       // (Figma pins both axes a resize sizes)
       resize(w, h) { this.width = w; this.height = h; this.layoutSizingHorizontal = 'FIXED'; this.layoutSizingVertical = 'FIXED'; }, resizeWithoutConstraints(w, h) { this.width = w; this.height = h; },
       setBoundVariable() {}, setExplicitVariableModeForCollection(c, m) { modesSet.push(`${c.id} ${m}`); }, clearExplicitVariableModeForCollection(c) { if (clearThrows) throw 'refused as a string'; modesSet.push(`clear ${c.id}`); }, remove() {}, fillStyleId: '', async setFillStyleIdAsync(id) { this.fillStyleId = id; },
-      getPluginData: () => '', setPluginData() {}, findAll(f = () => true) { const out = []; const w = (x) => { for (const c of x.children) { if (f(c)) out.push(c); w(c); } }; w(this); return out; }, findAllWithCriteria: () => [], findOne: () => null };
+      getSharedPluginData: () => '', setSharedPluginData() {}, findAll(f = () => true) { const out = []; const w = (x) => { for (const c of x.children) { if (f(c)) out.push(c); w(c); } }; w(this); return out; }, findAllWithCriteria: () => [], findOne: () => null };
     // (Figma's refusals: a fill only under an auto layout parent, a hug only on an auto layout or a text)
     const flows = (x) => !!x && !!x.layoutMode && x.layoutMode !== 'NONE';
     // (and a hugging auto layout hugs what shows in its flow, as the stand-in for Figma does, when set to hug and when a
@@ -3061,7 +3074,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   host.createInstance = () => { const i = mk('INSTANCE', { name: 'Host', explicitVariableModes: hostModes, ...(hostFlows && { layoutMode: 'HORIZONTAL' }) }); if (noModes) delete i.setExplicitVariableModeForCollection; i.getMainComponentAsync = async () => { if (failMain) throw new Error('main unreadable'); return host; }; for (const l of layers()) i.appendChild(l); return (lastHost.inst = i); };
   base.createInstance = () => { const i = mk('INSTANCE', { name: 'Base' }); i.getMainComponentAsync = async () => base; i.appendChild(mk('FRAME', { name: 'A' })); i.appendChild(mk('VECTOR', { name: 'Glyph', fills: [paint()] })); i.appendChild(mk('VECTOR', { name: 'B', fills: [paint()] })); return (lastBase.inst = i); };
   const saved = globalThis.figma;
-  globalThis.figma = { root: { children: [], getPluginData: (k) => pd[k] || '', setPluginData(k, v) { pd[k] = v; } }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
+  globalThis.figma = { root: { children: [], getSharedPluginData: (ns, k) => pd[k] || '', setSharedPluginData(ns, k, v) { pd[k] = v; } }, currentPage: mk('PAGE'), mixed: Symbol('mixed'),
     createText: () => mk('TEXT'), createComponent: () => mk('COMPONENT'), createFrame: () => mk('FRAME'), combineAsVariants: (cs) => { const st = mk('COMPONENT_SET'); cs.forEach((c) => st.appendChild(c)); return st; },
     loadFontAsync: async () => {}, listAvailableFontsAsync: async () => [], getStyleByIdAsync: async () => null, importStyleByKeyAsync: async () => null,
     importComponentByKeyAsync: async (k) => (k === 'k-base' ? base : host), importComponentSetByKeyAsync: async () => { throw new Error('a component, not a set'); },
@@ -3482,13 +3495,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // it, never on a property of that name the set held before (review of 2026-12-02)
   const { fakeFigma } = await import('./offline-figma.mjs');
   const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
-  const after = new Function('pairProps', 'bareProp', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''));
+  const after = new Function('pairProps', 'bareProp', 'DATA_NS', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), DATA_NS);
   const { figma: F } = fakeFigma(), saved = globalThis.figma;
   const variant = (name, slot) => { const v = F.createComponent(); v.name = name; v.layoutMode = 'VERTICAL'; if (slot) { const sl = v.createSlot(); sl.name = slot; const r = F.createFrame(); r.name = 'Row'; sl.appendChild(r); } return v; };
   const target = F.combineAsVariants([variant('Size=sm'), variant('Size=lg')], F.currentPage);
   const fresh = F.combineAsVariants([variant('Size=sm', 'Content'), variant('Size=lg', 'Content')], F.currentPage);
   fresh.editComponentProperty(Object.keys(fresh.componentPropertyDefinitions).find((k) => k.startsWith('Content#')), { description: 'Rows' });
-  const token = Date.now(); F.root.setPluginData('to-figma-running', String(token));
+  const token = Date.now(); F.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', String(token));
   globalThis.figma = F;
   let res; try { res = await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
   const slots = Object.entries(target.componentPropertyDefinitions).filter(([, d]) => d.type === 'SLOT');
@@ -3503,12 +3516,12 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const { fakeFigma } = await import('./offline-figma.mjs');
   const spec = createRequire(import.meta.url)('../snapshot/spec.cjs');
   const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
-  const after = new Function('pairProps', 'bareProp', 'smoothingEffect', 'sameDrawnSmoothing', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), spec.smoothingEffect, spec.sameDrawnSmoothing);
+  const after = new Function('pairProps', 'bareProp', 'smoothingEffect', 'sameDrawnSmoothing', 'DATA_NS', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), spec.smoothingEffect, spec.sameDrawnSmoothing, DATA_NS);
   const run = async (sizing) => {
     const { figma: F } = fakeFigma(), saved = globalThis.figma;
     const variant = (s) => { const v = F.createComponent(); v.name = 'Size=md'; v.layoutMode = 'HORIZONTAL'; const c = F.createFrame(); c.name = 'Container'; c.layoutMode = 'HORIZONTAL'; v.appendChild(c); c.resize(97, 48); c.cornerRadius = 16; c.cornerSmoothing = s; c.layoutSizingHorizontal = sizing; c.layoutSizingVertical = sizing; return v; };
     const target = F.combineAsVariants([variant(0.5)], F.currentPage), fresh = F.combineAsVariants([variant(0.6)], F.currentPage);
-    const token = Date.now(); F.root.setPluginData('to-figma-running', String(token));
+    const token = Date.now(); F.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', String(token));
     globalThis.figma = F;
     try { await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
     return target.children[0].children[0].cornerSmoothing;
@@ -3521,14 +3534,14 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   // and none is left that no slot references (review round 3, 2026-12-02)
   const { fakeFigma } = await import('./offline-figma.mjs');
   const src = PATCH_AFTER.slice(PATCH_AFTER.indexOf('await (') + 'await ('.length, PATCH_AFTER.indexOf(')(__res, __target'));
-  const after = new Function('pairProps', 'bareProp', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''));
+  const after = new Function('pairProps', 'bareProp', 'DATA_NS', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), DATA_NS);
   const run = async (build) => {
     const { figma: F } = fakeFigma(), saved = globalThis.figma;
     const variant = (name, slots = 0) => { const v = F.createComponent(); v.name = name; v.layoutMode = 'VERTICAL'; for (let i = 0; i < slots; i++) { const sl = v.createSlot(); sl.name = 'Content'; } return v; };
     // a slot made on a variant already in a set: its property is the set's and merges with none (figma-fact:slot-on-variant-goes-to-set)
     const later = (v, link) => { const sl = v.createSlot(); sl.name = 'Content'; if (link) { const own = sl.componentPropertyReferences.slotContentId; sl.componentPropertyReferences = { slotContentId: link }; v.parent.deleteComponentProperty(own); } return sl; };
     const { target, fresh } = build(F, variant, later);
-    const token = Date.now(); F.root.setPluginData('to-figma-running', String(token));
+    const token = Date.now(); F.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', String(token));
     globalThis.figma = F;
     let res; try { res = await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
     const defs = Object.entries(target.componentPropertyDefinitions).filter(([, d]) => d.type === 'SLOT').map(([k]) => k);
@@ -3624,7 +3637,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     // given up on while a nested instance was made and not yet placed (its swap asked about): the instance stays on the page
     let fake = setUp();
     const imp = fake.figma.importComponentByKeyAsync;
-    fake.figma.importComponentByKeyAsync = async (k) => { figma.root.setPluginData('to-figma-running', ''); return imp(k); };
+    fake.figma.importComponentByKeyAsync = async (k) => { figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', ''); return imp(k); };
     const first = await draw(11);
     const left = pageOf().children.map((c) => c.name);
     const again = await next();
@@ -3633,7 +3646,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     // given up on as a variant was made, and the clearing of what it made left unanswered by Figma: the variant stays
     fake = setUp();
     const mkC = fake.figma.createComponent;
-    fake.figma.createComponent = () => { figma.root.setPluginData('to-figma-running', ''); return mkC(); };
+    fake.figma.createComponent = () => { figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', ''); return mkC(); };
     const answer = fake.figma.getNodeByIdAsync;
     fake.figma.getNodeByIdAsync = () => new Promise(() => {});
     globalThis.setTimeout = (f, ms) => quietT(f, ms === 60000 ? 0 : ms);
@@ -3644,11 +3657,11 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     ok('…so too a variant made as it was given up on, its clearing left unanswered by Figma: recorded nowhere, still swept',
       /given up on/.test(second.threw || '') && left2.includes('COMPONENT') && again2.drew === true && !pageOf().children.length, { second, left2, again2 });
     // a person's frame, and a copy someone made of a marked node (its mark names another node), refuse as before
-    fake = setUp(); await new Async(BEFORE(name) + 'return 1;')(); figma.root.setPluginData('to-figma-running', '');
+    fake = setUp(); await new Async(BEFORE(name) + 'return 1;')(); figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     const theirs = figma.createFrame(); theirs.name = 'Theirs';
-    const copy = figma.createFrame(); copy.name = 'Copy'; copy.setPluginData(MADE, `11:${theirs.id}`);
+    const copy = figma.createFrame(); copy.name = 'Copy'; copy.setSharedPluginData(DATA_NS, MADE, `11:${theirs.id}`);
     const refusedBoth = await next();
-    figma.root.setPluginData('to-figma-running', ''); theirs.remove();
+    figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', ''); theirs.remove();
     const refusedCopy = await next();
     ok("…a person's node still refuses the page, and so does a copy of a marked node, its mark naming another",
       /holds something this tool did not draw: Theirs, Copy/.test(refusedBoth.refused || '') && /did not draw: Copy$/.test(refusedCopy.refused || ''), { refusedBoth, refusedCopy });
@@ -3656,19 +3669,19 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     fake = setUp();
     const textContract = { ...contract, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', text: 'Hi' } } };
     const mkT = fake.figma.createText;
-    fake.figma.createText = () => { const root = pageOf().children.find((c) => c.type === 'COMPONENT'); if (root) { figma.root.setPluginData('to-figma-running', ''); root.remove(); } return mkT(); };
+    fake.figma.createText = () => { const root = pageOf().children.find((c) => c.type === 'COMPONENT'); if (root) { figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', ''); root.remove(); } return mkT(); };
     const third = await new Async(runCode(textContract, keys, { token: 13 }))().then((r) => r, (e) => ({ threw: String(e && e.message || e) }));
     const left3 = pageOf().children.map((c) => c.type);
     const again3 = await next();
     ok('…so too a text made after the variant it goes in was swept: Figma refuses the append, and the next drawing sweeps the text',
       /was removed/.test(third.threw || '') && left3.includes('TEXT') && again3.drew === true && !pageOf().children.length, { third, left3, again3 });
     // a drawing that ends well leaves no mark on anything it made
-    fake = setUp(); figma.root.setPluginData('to-figma-running', '');
+    fake = setUp(); figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', '');
     const good = await new Async(runCode({ ...contract, props: { kind: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Kind', figmaValues: ['A', 'B'] } }, anatomy: { ...contract.anatomy, label: { kind: 'text', parent: 'root', text: 'Hi' }, box: { kind: 'container', parent: 'root' } } }, { variants: { Button: { Button: 'kB' } } }, { token: 14 }))();
-    const marked = fake.nodes.filter((x) => !x.removed && x.getPluginData(MADE));
+    const marked = fake.nodes.filter((x) => !x.removed && x.getSharedPluginData(DATA_NS, MADE));
     ok('…a drawing that ends well leaves no mark on anything it made: its set, its variants, their parts',
       good && good.set && fake.nodes.some((x) => x.type === 'COMPONENT_SET') && !marked.length, { good, marked: marked.map((x) => [x.type, x.name]) });
-    ok('…the mark RUNTIME writes is the one BEFORE reads', pluginCode(contract, keys).includes(`setPluginData('${MADE}'`));
+    ok('…the mark RUNTIME writes is the one BEFORE reads', pluginCode(contract, keys).includes(`setSharedPluginData(DATA_NS, '${MADE}'`));
   } finally { globalThis.setTimeout = quietT; }
 }
 // (report 871fe503: a padding drawn in another value on every side the same way is one difference, one row at the

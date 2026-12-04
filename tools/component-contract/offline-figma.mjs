@@ -31,6 +31,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { importClosure } from '../shared/import-closure.mjs';
 import { readDrawSet, readHeldOut } from './panel.mjs';
+import { NS as DATA_NS } from './cloud-draw.mjs';
 
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -93,7 +94,7 @@ const ALSO = { strokeWeight: ['strokeTopWeight', 'strokeRightWeight', 'strokeBot
 /* The node methods the stand-in does not act out that a drawing may call: each call kept in the shape (`calls`), with its
    arguments, and nothing done. Any other method the stand-in lacks throws, so a new call is met, never passed by. */
 export const STUBBED = new Set(['setRangeFills', 'setRangeFontName', 'setRangeFontSize', 'setRangeTextStyleIdAsync', 'setRangeFillStyleIdAsync', 'setRangeLetterSpacing', 'setRangeLineHeight', 'setRangeTextCase', 'setRangeTextDecoration',
-  'setRangeBoundVariable', 'setSharedPluginData', 'setRelaunchData', 'setReactionsAsync', 'setVectorNetworkAsync', 'resetOverrides', 'setGridStyleIdAsync', 'clearExplicitVariableModeForCollection']);
+  'setRangeBoundVariable', 'setRelaunchData', 'setReactionsAsync', 'setVectorNetworkAsync', 'resetOverrides', 'setGridStyleIdAsync', 'clearExplicitVariableModeForCollection']);
 /* The properties the shape leaves out: identity, plugin bookkeeping, what the shape says its own way. */
 const SKIP = new Set(['id', 'parent', 'children', 'removed', 'mainComponent', 'componentPropertyDefinitions', 'variantProperties', 'componentProperties', 'defaultVariant', 'key', 'boundVariables']);
 
@@ -498,7 +499,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
       findAll(f = () => true) { return all(proxy).slice(1).filter(f); }, findOne(f) { return all(proxy).slice(1).find(f) || null; },
       findChild(f) { return vals.children.find(f) || null; }, findChildren(f = () => true) { return vals.children.filter(f); },
       findAllWithCriteria({ types = [] } = {}) { return all(proxy).slice(1).filter((n) => !types.length || types.includes(n.type)); },
-      getPluginData: (k) => data[`pd:${k}`] || '', setPluginData: (k, v) => { data[`pd:${k}`] = v; }, getSharedPluginData: () => '',
+      getPluginData: (k) => data[`pd:${k}`] || '', setPluginData: (k, v) => { data[`pd:${k}`] = v; }, getSharedPluginData: (ns, k) => data[`sd:${ns}:${k}`] || '', setSharedPluginData: (ns, k, v) => { data[`sd:${ns}:${k}`] = v; },
       getRangeAllFontNames() { return [vals.fontName]; }, getRangeFontName() { return vals.fontName; },
       // (a SLOT layer named Slot and, with it, a SLOT property Slot#<id> it references: figma-fact:slot-property-follows-layer-name)
       // (on a variant already in a set, the property is the set's: figma-fact:slot-on-variant-goes-to-set)
@@ -560,7 +561,7 @@ export function fakeFigma({ known = {}, names = {}, families = [] } = {}) {
   };
   const variable = (key) => { const v = { id: `V:${key}`, key, name: names[key] || key, resolvedType: 'COLOR', valuesByMode: {}, variableCollectionId: 'C:0', remote: true }; varNames.set(v.id, v.name); return v; };
   const style = (key) => ({ id: `S:${key}`, key, name: names[key] || key, type: 'TEXT', fontName: { family: 'Inter', style: 'Regular' }, fontSize: 12 });
-  const root = { children: [], type: 'DOCUMENT', getPluginData: (k) => pd[k] || '', setPluginData: (k, v) => { pd[k] = v; }, findAllWithCriteria: () => [], findAll: () => [], findOne: () => null };
+  const root = { children: [], type: 'DOCUMENT', getPluginData: (k) => pd[k] || '', setPluginData: (k, v) => { pd[k] = v; }, getSharedPluginData: (ns, k) => pd[`${ns}:${k}`] || '', setSharedPluginData: (ns, k, v) => { pd[`${ns}:${k}`] = v; }, findAllWithCriteria: () => [], findAll: () => [], findOne: () => null };
   const page = mk('PAGE', { name: 'Drawing' });
   root.children.push(page);
   const figma = {
@@ -649,7 +650,7 @@ const Async = Object.getPrototypeOf(async () => {}).constructor;
 export async function runOffline(code, fake) {
   const saved = globalThis.figma;
   globalThis.figma = fake.figma;
-  fake.figma.root.setPluginData('to-figma-running', '1');
+  fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', '1');
   try {
     const res = await new Async(`const __token = 1;\n${code}`)();
     const set = fake.byId.get(res.set);

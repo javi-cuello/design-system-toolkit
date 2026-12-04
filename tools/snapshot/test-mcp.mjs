@@ -356,7 +356,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ok('statusOf with a timeout gives up on a service that takes the connection and never answers', /no answer/.test(said || '') && Date.now() - t0 < 2000);
 }
 { // claimFile: one run at a time in a file, on the drawing's own marker
-  const pd = {}; const figma = { root: { getPluginData: (k) => pd[k] || '', setPluginData: (k, v) => { pd[k] = v; } } };
+  const pd = {}; const figma = { root: { getSharedPluginData: (ns, k) => pd[k] || '', setSharedPluginData: (ns, k, v) => { pd[k] = v; } } };
   const run = (code) => new Function('figma', code)(figma);
   const exec = async (code) => run(code);
   const release = await claimFile(exec, { token: 111, every: 1e9 });
@@ -381,7 +381,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   // the drawing reads the same keys and the same minute (to-figma's BEFORE): a rename there fails here
   const { BEFORE } = await import('../component-contract/to-figma.mjs');
   const before = BEFORE('X');
-  ok('…to-figma\'s own claim reads the same marker, beat and minute', before.includes("getPluginData('to-figma-running')") && before.includes("getPluginData('to-figma-beat')") && before.includes('< 60000') && CLAIM(1).includes('< 60000'));
+  ok('…to-figma\'s own claim reads the same marker, beat and minute', before.includes("getSharedPluginData(\"toolkit.roundtrip\", 'to-figma-running')") && before.includes("getSharedPluginData(\"toolkit.roundtrip\", 'to-figma-beat')") && before.includes('< 60000') && CLAIM(1).includes('< 60000'));
   // the beat fires while held and never after release
   pd['to-figma-running'] = ''; const calls = [];
   const rel = await claimFile(async (code) => { calls.push(code); return run(code); }, { token: 555, every: 10 });
@@ -435,7 +435,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
 // in a plugin with a window of its own (__html__ set), gives the payload the router is posted, byte for byte but for
 // how long the run and each kind of call took
 {
-  const box = (id, name, type, x = {}) => ({ id, name, type, visible: true, width: 360, height: 640, x: 0, y: 0, rotation: 0, opacity: 1, layoutMode: 'NONE', boundVariables: {}, fills: [], strokes: [], effects: [], children: [], findAll: () => [], findAllWithCriteria: () => [], getPluginData: () => '', exportAsync: async () => new Uint8Array([137, 80, 78, 71]), ...x });
+  const box = (id, name, type, x = {}) => ({ id, name, type, visible: true, width: 360, height: 640, x: 0, y: 0, rotation: 0, opacity: 1, layoutMode: 'NONE', boundVariables: {}, fills: [], strokes: [], effects: [], children: [], findAll: () => [], findAllWithCriteria: () => [], getSharedPluginData: () => '', exportAsync: async () => new Uint8Array([137, 80, 78, 71]), ...x });
   const file = () => {
     const ready = box('1:1', 'Welcome', 'FRAME', { devStatus: { type: 'READY_FOR_DEV' }, children: [box('1:2', 'Title', 'RECTANGLE', { width: 100, height: 20 })] });
     const draft = box('1:3', 'Draft', 'FRAME');
@@ -444,7 +444,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     const pages = [page('0:1', 'Onboarding', [ready, draft]), page('0:2', '-- Main screens', [done]), page('0:3', '---', [box('3:1', 'Old', 'FRAME', { devStatus: { type: 'READY_FOR_DEV' } })])];
     for (const pg of pages) for (const f of pg.children) { f.parent = pg; for (const c of f.children) c.parent = f; }
     const data = { snapshotFileId: 'fSTAMPED' };
-    return { root: { name: 'Screens file', children: pages, getPluginData: (k) => data[k] || '', setPluginData: (k, v) => { data[k] = v; }, findAllWithCriteria: () => [], setRelaunchData() {}, getRelaunchData: () => ({}) },
+    return { root: { name: 'Screens file', children: pages, getSharedPluginData: (ns, k) => data[k] || '', setSharedPluginData: (ns, k, v) => { data[k] = v; }, findAllWithCriteria: () => [], setRelaunchData() {}, getRelaunchData: () => ({}) },
       fileKey: 'SCREENS', currentPage: pages[0], skipInvisibleInstanceChildren: false, loadAllPagesAsync: async () => {}, base64Encode: (b) => Buffer.from(b).toString('base64'),
       getNodeByIdAsync: async () => null, getStyleByIdAsync: async () => null, shown: 0, showUI() { this.shown++; }, closePlugin() {},
       variables: { getVariableByIdAsync: async () => null, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: async () => null },
@@ -470,7 +470,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const window = JSON.parse(posted[0]);
   ok('…and the bridge\'s code returns the same payload, frames, sections, drafts, PNGs and the file\'s settings alike', same(viaBridge) === same(window), `${same(viaBridge).slice(0, 600)}\n${same(window).slice(0, 600)}`);
   ok('…with the ready frames\' PNGs, a draft named alone, a member page in its header\'s section, and a divider page passed over', viaBridge.screens.filter((x) => x.image && x.image.data === 'iVBORw==').length === 2 && viaBridge.screens.find((x) => x.frame === 'Draft').tree === undefined && !viaBridge.screens.some((x) => x.frame === 'Old') && viaBridge.screens.find((x) => x.frame === 'Home').section === 'Onboarding', JSON.stringify(viaBridge.screens.map((x) => [x.frame, x.section, x.image && x.image.data, !!x.tree])));
-  ok('…and the bridge\'s run shows no window over the bridge\'s and writes nothing in the file', fw.shown === 1 && fb.shown === 0 && fb.root.getPluginData('snapshotFileId') === 'fSTAMPED');
+  ok('…and the bridge\'s run shows no window over the bridge\'s and writes nothing in the file', fw.shown === 1 && fb.shown === 0 && fb.root.getSharedPluginData('toolkit.roundtrip', 'snapshotFileId') === 'fSTAMPED');
   // what the router does with it, the bridge's run does: the shape checked, the file routed to the project as screens, then delivered
   const runs = [];
   const out = await screensRun(async (c, what, t) => { runs.push([what, t]); return viaBridge; }, { settings, check: (p) => (p.screens ? [] : ['no screens']), route: (p) => (p._meta.fileKey === 'SCREENS' ? null : 'not this project\'s screens file') });

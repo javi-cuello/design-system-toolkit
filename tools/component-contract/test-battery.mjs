@@ -55,7 +55,7 @@ const NAMES = { styles: FIXTURE_SPEC.styles.map((s) => s.name), colour: FIXTURE_
    collection: the walk is told no name is shared), and where another style holds a text style's name (a second text
    style of it, or a colour, effect or grid style: the walk records a text's style by its name). */
 export const FIXTURES = async (spec) => {
-  const beat = +figma.root.getPluginData('to-figma-beat') || 0, running = +figma.root.getPluginData('to-figma-running') || 0;
+  const beat = +figma.root.getSharedPluginData('toolkit.roundtrip', 'to-figma-beat') || 0, running = +figma.root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') || 0;
   if (running && Date.now() - Math.max(beat, running) < 60000) return { refused: `another drawing is still running in this file (last heard ${Math.round((Date.now() - Math.max(beat, running)) / 1000)} s ago); wait for it` };
   const c = spec.colour;
   const cols = await figma.variables.getLocalVariableCollectionsAsync();
@@ -317,7 +317,7 @@ async function figmaSide(into) {
   const exec = (code, timeout) => figmaExec(svc, into, code, timeout);
   const { drawRun, drawingPage, houseSettings, roundTrip } = await import('./to-figma.mjs');
   // a file a project claims is refused before anything is made in it (drawRun asks again, and claims nothing)
-  const owner = await exec("return figma.root.getPluginData('round-trip-project') || null;", 30000);
+  const owner = await exec("return figma.root.getSharedPluginData('toolkit.roundtrip', 'round-trip-project') || null;", 30000);
   if (owner) throw new Error(`refused: ${into} is ${owner}'s scratch file; run the battery in a scratch file of its own`);
   const fx = await exec(`return (${FIXTURES.toString()})(${JSON.stringify(FIXTURE_SPEC)});`, 60000);
   if (fx.refused) throw new Error(`refused: ${fx.refused}`);
@@ -331,7 +331,7 @@ async function figmaSide(into) {
   const missing = res.missing || [];
   console.log(`${name}: drawn into ${into} in ${(ms / 1000).toFixed(1)}s; ${missing.length ? `not bound: ${missing.join(', ')}` : 'every value bound'}`);
   // the one this run drew, as its page records it
-  const setId = await exec(`await figma.loadAllPagesAsync(); const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(page)}); const rec = pg && JSON.parse(pg.getPluginData('drawings') || '{"by":{}}'); return (rec && rec.by[${JSON.stringify(name)}]) || null;`, 30000);
+  const setId = await exec(`await figma.loadAllPagesAsync(); const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(page)}); const rec = pg && JSON.parse(pg.getSharedPluginData('toolkit.roundtrip', 'drawings') || '{"by":{}}'); return (rec && rec.by[${JSON.stringify(name)}]) || null;`, 30000);
   if (!setId) throw new Error(`${name}: not found drawn in ${into}`);
   const walk = fs.readFileSync(path.join(HERE, '../../plugins/design-system-snapshot/code.js'), 'utf8');
   // (no name the battery binds is held by two collections: SHARED empty, so the walk reads no tokens of the file's)
@@ -357,7 +357,7 @@ export async function fixturesSelfTest() {
     let n = 0;
     const data = {}, styles = [], otherStyles = [], cols = [], vars = [], calls = [];
     const figma = {
-      root: { getPluginData: (k) => data[k] || '', setPluginData: (k, v) => { data[k] = v; } },
+      root: { getSharedPluginData: (ns, k) => data[k] || '', setSharedPluginData: (ns, k, v) => { data[k] = v; } },
       getLocalTextStylesAsync: async () => [...styles],
       getLocalPaintStylesAsync: async () => otherStyles.filter((s) => s.type === 'PAINT'),
       getLocalEffectStylesAsync: async () => otherStyles.filter((s) => s.type === 'EFFECT'),

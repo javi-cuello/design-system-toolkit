@@ -46,9 +46,13 @@ import { geometry, knownOf, mainsIn, releaseOf, openedAs, oldestRelease } from '
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
+import { NS as DATA_NS } from './cloud-draw.mjs';
 
 import { realpathSync } from 'node:fs';
 const req = createRequire(import.meta.url);
+/* The shared plugin data namespace of what a drawing keeps in a file, written into the code that runs there (private
+   plugin data is refused in Figma's cloud): DQ in a code string, DATA_NS in a function's own source. */
+const DQ = JSON.stringify(DATA_NS);
 const { nameOf } = req('../snapshot/graph.cjs');
 const { expand } = req('./derive.cjs');
 
@@ -1002,15 +1006,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // there, and its parts were left on the page for the next drawing to refuse
   // and its recorder passed in, not read from a global a newer run would have replaced
   // each variant it makes asks the token again, so a run given up on mid-build stops at its next variant too
-  const gone = () => typeof __token !== 'undefined' && figma.root.getPluginData('to-figma-running') !== String(__token);
+  const gone = () => typeof __token !== 'undefined' && figma.root.getSharedPluginData(DATA_NS, 'to-figma-running') !== String(__token);
   const mine = (id) => { made.push(id); if (started) started(id); if (gone()) throw new Error('this drawing was given up on; it stopped'); };
   // a node Figma puts on the page as it makes it (each figma.create…, each createInstance: parented under
   // figma.currentPage) is marked, until it is placed in the drawing, with its own id (a copy someone makes has another):
   // a run stopped before it placed one (its token taken back, a newer run's sweep) left it on the page, recorded
   // nowhere, and the next drawing refused the page for it; marked, the next one knows it for this tool's and sweeps it
   // (BEFORE, MADE). Its words are MADE's, which this function cannot import
-  const unplaced = (x) => { x.setPluginData('to-figma-made', `${typeof __token !== 'undefined' ? __token : ''}:${x.id}`); return x; };
-  const placed = (x) => { x.setPluginData('to-figma-made', ''); return x; };
+  const unplaced = (x) => { x.setSharedPluginData(DATA_NS, 'to-figma-made', `${typeof __token !== 'undefined' ? __token : ''}:${x.id}`); return x; };
+  const placed = (x) => { x.setSharedPluginData(DATA_NS, 'to-figma-made', ''); return x; };
   // a Figma call that never returns (seen mid-run: one text style call in twenty, while the same call alone
   // took 8 ms) is given 8 s and one retry; still nothing, it is reported as not bound and the drawing goes on
   // a run whose token is gone (the runner gave up on it, or a newer drawing took the file) stops at its next call to
@@ -1026,8 +1030,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     doing.what = what;
     if (gone() || (!now && Date.now() - written < 500)) return;
     written = Date.now();
-    figma.root.setPluginData('to-figma-step', `${new Date().toISOString().slice(11, 19)} ${[doing.variant, doing.part, what].filter(Boolean).join(' › ')}`);
-    figma.root.setPluginData('to-figma-beat', String(written));
+    figma.root.setSharedPluginData(DATA_NS, 'to-figma-step', `${new Date().toISOString().slice(11, 19)} ${[doing.variant, doing.part, what].filter(Boolean).join(' › ')}`);
+    figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(written));
   };
   // a call to Figma that can wait, bounded by its kind (WAITS): a library's import 8 s and one retry; a read of what the
   // file holds (a main component, a node, a collection, a style, a page) one wait of a minute, its silence Figma busy,
@@ -1060,7 +1064,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         step(what, true);
         // (a read of the file's own keeps the beat while it waits its minute, so no other drawing takes the file for a
         // stalled one; a drawing given up on beats no more)
-        const beat = kind === 'local' ? setInterval(() => { if (!gone()) figma.root.setPluginData('to-figma-beat', String(Date.now())); }, 10000) : null;
+        const beat = kind === 'local' ? setInterval(() => { if (!gone()) figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(Date.now())); }, 10000) : null;
         let t; const r = await Promise.race([Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), new Promise((res) => { t = setTimeout(() => res(null), w.ms); })]); clearTimeout(t); clearInterval(beat);
         if (r && 'v' in r) { if (kind === 'import') importSilence = 0; return r.v; } if (r) { if (kind === 'import') importSilence = 0; throw r.e; }
       }
@@ -2670,7 +2674,7 @@ export function pluginCode(contract, keys, { before = '', after = '', failed = '
   const packed = { ...p, weights: req('../tokens/dtcg.js').WEIGHTS, sizeAxis, ...(imageVariant && { imageVariant: imageVariant.split('=').map((x) => x.trim()) }), turned: [...turnedParts(contract)], elements: table, ...(placed && { setSize: placed.set }), variants: p.variants.map((v) => ({ name: v.name, cell: v.cell, ...(placed && { place: placed.places[v.name], order: placed.order[v.name] }), ...wholeOf(v), anatomy: Object.fromEntries(Object.entries(v.anatomy).map(([id, e]) => [id, ref(keyed(id, e, v))])) })) };
   // a layer hidden inside an instance is one to draw and match too: the snapshot's walk, run in the same plugin
   // before (the update's live read, the audit), leaves Figma skipping them
-  return `figma.skipInvisibleInstanceChildren = false;\n${before}const P = ${JSON.stringify(packed)}; for (const v of P.variants) for (const id in v.anatomy) v.anatomy[id] = P.elements[v.anatomy[id]];\nconst parseColour = ${parseColour.toString()};
+  return `figma.skipInvisibleInstanceChildren = false;\nconst DATA_NS = ${DQ};\n${before}const P = ${JSON.stringify(packed)}; for (const v of P.variants) for (const id in v.anatomy) v.anatomy[id] = P.elements[v.anatomy[id]];\nconst parseColour = ${parseColour.toString()};
 const variantValues = ${variantValues.toString()};
 const imageOptionOf = ${imageOptionOf.toString()};
 const bareProp = ${bareProp.toString()};
@@ -2744,7 +2748,7 @@ export const blendLook = (n, e) => {
 /* Whether a layer sits on a page of drawings, never the library's: the page named with the round trip's prefix
    (DRAWING_PAGE, payload.cjs) or one whose record of drawings it holds. One reading for the drawing's own-file scan
    (RUNTIME) and the library lookup (LOOKUP), written into each one's plugin code with DRAWING_PAGE. */
-export const drawnPageOf = (n) => { while (n && n.type !== 'PAGE') n = n.parent; return !!n && ((typeof n.name === 'string' && n.name.startsWith(DRAWING_PAGE)) || !!(n.getPluginData && n.getPluginData('drawings'))); };
+export const drawnPageOf = (n) => { while (n && n.type !== 'PAGE') n = n.parent; return !!n && ((typeof n.name === 'string' && n.name.startsWith(DRAWING_PAGE)) || !!(n.getSharedPluginData && n.getSharedPluginData(DATA_NS, 'drawings'))); };
 export const styleIdsOf = (n) => {
   const out = [];
   for (const f of ['textStyleId', 'effectStyleId', 'fillStyleId', 'strokeStyleId']) {
@@ -2843,7 +2847,7 @@ export function modeSets(tokenFile, { ownFile = false } = {}) {
    order, whatever else is wanted, so one walk over a run's every want (lookupWants) finds each component's own keys
    (keptFor). */
 export const LOOKUP = async (want) => {
-  await figma.loadAllPagesAsync();
+  try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
   const styles = {}, icons = {}, vars = {}, sets = {}, swaps = {}, fillStyles = {};
   let container = null;
   // a variable's key from what the library's own layers are bound to (listing a library's variables hung)
@@ -2939,24 +2943,24 @@ export const MADE = 'to-figma-made';
    is drawn; one an instance in this file still uses is kept, renamed as
    superseded (instances in other files are not visible from here; a scratch
    drawing is not published, so has none). */
-export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
+export const BEFORE = (name, token = null) => `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
   // one drawing at a time in the file, asked before any page is made or shown: a run the runner gave up on goes on in
   // Figma, and two at once tangled the record. A run is alive while it beats (each Figma call it makes); one silent
   // for a minute is taken as stalled. The token is taken at once, so no run starts between the asking and the taking
-  const __beat = +figma.root.getPluginData('to-figma-beat') || 0;
-  const __running = +figma.root.getPluginData('to-figma-running') || 0;
+  const __beat = +figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0;
+  const __running = +figma.root.getSharedPluginData(${DQ}, 'to-figma-running') || 0;
   if (__running && Date.now() - Math.max(__beat, __running) < 60000) return { refused: 'another drawing is still running in this file (last heard ' + Math.round((Date.now() - Math.max(__beat, __running)) / 1000) + ' s ago); wait for it' };
   // this run's token: a stalled run that wakes after a newer one began finds the token changed and records nothing
-  const __token = ${token === null ? 'Date.now()' : Number(token)}; figma.root.setPluginData('to-figma-running', String(__token));
+  const __token = ${token === null ? 'Date.now()' : Number(token)}; figma.root.setSharedPluginData(${DQ}, 'to-figma-running', String(__token));
   // where it is, for the runner (the drawing's own steps follow, RUNTIME's step)
-  const __step = (what) => { if (figma.root.getPluginData('to-figma-running') !== String(__token)) return; figma.root.setPluginData('to-figma-step', new Date().toISOString().slice(11, 19) + ' ' + what); figma.root.setPluginData('to-figma-beat', String(Date.now())); };
+  const __step = (what) => { if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') !== String(__token)) return; figma.root.setSharedPluginData(${DQ}, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' ' + what); figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); };
   __step('its page and its record, before the drawing');
   // a read of the file's own before the drawing, a minute at most, the beat kept while it waits (so no other drawing
   // takes the file for a stalled one): its answer, __SILENT, or __FAIL where Figma refused it (never taken for a node
   // that is gone: a drawing whose read failed stays recorded, neither removed nor forgotten)
   const __SILENT = {}, __FAIL = {};
   const __within = async (p) => {
-    const beat = setInterval(() => { if (figma.root.getPluginData('to-figma-running') === String(__token)) figma.root.setPluginData('to-figma-beat', String(Date.now())); }, 10000);
+    const beat = setInterval(() => { if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === String(__token)) figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); }, 10000);
     let t; const r = await Promise.race([Promise.resolve(p).catch(() => __FAIL), new Promise((res) => { t = setTimeout(() => res(__SILENT), 60000); })]); clearTimeout(t); clearInterval(beat);
     return r;
   };
@@ -2966,10 +2970,10 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
   const __node = async (id) => { const n = await __within(figma.getNodeByIdAsync(id)); return n === __SILENT || n === __FAIL ? undefined : n; };
   // one left unanswered refuses the drawing, Figma busy, as a read of the drawing's does (RUNTIME's breaker): nothing
   // was changed, and the runner's unanswered line says what
-  const __release = () => { if (figma.root.getPluginData('to-figma-running') === String(__token)) figma.root.setPluginData('to-figma-running', ''); };
+  const __release = () => { if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === String(__token)) figma.root.setSharedPluginData(${DQ}, 'to-figma-running', ''); };
   // (a run a newer one took over while it waited is refused as that, never as Figma busy: the token is the newer run's;
   // one this run gave back itself, FAILED's, is no newer run)
-  const __busy = (what) => { const by = figma.root.getPluginData('to-figma-running'); if (by && by !== String(__token)) return { refused: 'a newer drawing began while this one waited on Figma; nothing was changed' }; __release(); return { refused: 'Figma busy: refused at ' + what, unanswered: [what + ' (no answer: Figma busy)'] }; };
+  const __busy = (what) => { const by = figma.root.getSharedPluginData(${DQ}, 'to-figma-running'); if (by && by !== String(__token)) return { refused: 'a newer drawing began while this one waited on Figma; nothing was changed' }; __release(); return { refused: 'Figma busy: refused at ' + what, unanswered: [what + ' (no answer: Figma busy)'] }; };
   // whether a drawing is in use: its components' instances asked twenty at a time, each batch a minute at most; true,
   // false, null where Figma left a batch unanswered or a newer run took the file over (never false: a run taken over
   // removes nothing), undefined where Figma refused one (the drawing is then neither removed nor taken as used: a
@@ -2991,8 +2995,10 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
   let __page = figma.root.children.find((p) => p.name === ${JSON.stringify(name)});
   if (!__page) { __page = figma.createPage(); __page.name = ${JSON.stringify(name)}; const __before = figma.root.children.filter((p) => p !== __page && p.name.localeCompare(${JSON.stringify(name)}, 'en') < 0 /* the locale pinned, as compareNames (tools/shared/output.mjs) pins it: this runs in Figma, which cannot import it */).pop(); figma.root.insertChild(__before ? figma.root.children.indexOf(__before) + 1 : 0, __page); }
   await figma.setCurrentPageAsync(__page);
-  const __rec = JSON.parse(__page.getPluginData('drawings') || '{"by":{},"all":[]}');
-  const __lost = () => figma.root.getPluginData('to-figma-running') !== String(__token);
+  // (a page recorded before the record moved to shared plugin data, 2026-12-04, read from its private one once:
+  // only the bridge holds that, and the next write moves it)
+  const __rec = JSON.parse(__page.getSharedPluginData(${DQ}, 'drawings') || (() => { try { return __page.getPluginData('drawings'); } catch (e) { return ''; } })() || '{"by":{},"all":[]}');
+  const __lost = () => figma.root.getSharedPluginData(${DQ}, 'to-figma-running') !== String(__token);
   // the record holds only drawings that still exist, once each
   __rec.all = [...new Set(__rec.all)];
   __step('its record, the drawings it names');
@@ -3022,7 +3028,7 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
   const __mine = (id) => __rec.all.includes(id) || __rec.all.includes('kept:' + id) || __rec.all.includes('unsure:' + id);
   // a node a drawing made and never placed, left by a run stopped first (RUNTIME's unplaced: marked with its own id, which
   // a copy someone makes does not keep), is this tool's: swept, never refused, whatever its record says
-  for (const n of __page.children.filter((x) => !__mine(x.id) && x.getPluginData && x.getPluginData(${JSON.stringify(MADE)}) && x.getPluginData(${JSON.stringify(MADE)}).endsWith(':' + x.id))) n.remove();
+  for (const n of __page.children.filter((x) => !__mine(x.id) && x.getSharedPluginData && x.getSharedPluginData(${DQ}, ${JSON.stringify(MADE)}) && x.getSharedPluginData(${DQ}, ${JSON.stringify(MADE)}).endsWith(':' + x.id))) n.remove();
   const __other = [];
   { const xs = __page.children.filter((n) => !__mine(n.id)), ins = xs.filter((n) => n.type === 'INSTANCE');
     __step('what else its page holds');
@@ -3034,10 +3040,10 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
     } }
   if (__lost()) return { refused: 'a newer drawing began while this one read its page; nothing was changed' };
   if (__other.length) { __release(); return { refused: 'the ' + __page.name + ' page holds something this tool did not draw: ' + __other.map((n) => n.name).slice(0, 5).join(', ') }; }
-  __page.setPluginData('drawings', JSON.stringify(__rec));
+  __page.setSharedPluginData(${DQ}, 'drawings', JSON.stringify(__rec));
   // each node the drawing makes, recorded as it is made, so a run that fails partway is cleared by the next
   const __given = [];
-  const __started = (id) => { if (figma.root.getPluginData('to-figma-running') !== String(__token)) return; __rec.all.push(id); __page.setPluginData('drawings', JSON.stringify(__rec)); };
+  const __started = (id) => { if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') !== String(__token)) return; __rec.all.push(id); __page.setSharedPluginData(${DQ}, 'drawings', JSON.stringify(__rec)); };
   // what the page held before this run: a part made but never placed when the run fails is left on the page, so cleared
   const __pre = new Set(__page.children.map((n) => n.id));
   // a drawing refused as Figma busy: what this run made and did not finish removed now, not left for the next run to
@@ -3054,7 +3060,7 @@ export const BEFORE = (name, token = null) => `await figma.loadAllPagesAsync();
 `;
 /* A run that throws: what it made and never placed is cleared, its record kept, the token given back; a run a newer
    one took over from touches nothing, the page and the record being that run's now. */
-export const FAILED = "if (figma.root.getPluginData('to-figma-running') === String(__token)) { __page.setPluginData('drawings', JSON.stringify(__rec)); for (const n of [...__page.children]) if (!__pre.has(n.id) && !__rec.all.includes(n.id)) n.remove(); __release(); } else { const ns = await __nodes(__given); if (Array.isArray(ns)) for (const n of ns) if (n && n !== __FAIL && !n.removed) n.remove(); }";
+export const FAILED = `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === String(__token)) { __page.setSharedPluginData(${DQ}, 'drawings', JSON.stringify(__rec)); for (const n of [...__page.children]) if (!__pre.has(n.id) && !__rec.all.includes(n.id)) n.remove(); __release(); } else { const ns = await __nodes(__given); if (Array.isArray(ns)) for (const n of ns) if (n && n !== __FAIL && !n.removed) n.remove(); }`;
 /* What of a drawing's `missing` is an import Figma left unanswered (tried's `(no answer)`), a font's aside: a font that
    never loads is the machine's, and stays a row of the reading. One such import fails the drawing (AFTER), and eval.mjs
    keeps the last reading and draws it again. (A read of the file's own left unanswered, `(no answer: Figma busy)`,
@@ -3065,7 +3071,7 @@ export const unansweredOf = (missing) => missing.filter((m) => /\(no answer/.tes
 export const UNANSWERED = 'unanswered: ';
 export const unansweredFrom = (out) => { const l = String(out).split('\n').reverse().find((x) => x.startsWith(UNANSWERED)); try { const a = l ? JSON.parse(l.slice(UNANSWERED.length)) : []; return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
 export const AFTER = (name) => `{
-  if (figma.root.getPluginData('to-figma-running') !== String(__token)) { ${FAILED} return { refused: 'a newer drawing began while this one was stalled; this one was discarded' }; }
+  if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') !== String(__token)) { ${FAILED} return { refused: 'a newer drawing began while this one was stalled; this one was discarded' }; }
   // (everything it made, the set with it, swept as FAILED sweeps a run a newer one took over from: one bounded read)
   // an import left unanswered drew its values unbound: the drawing is removed, never kept partial (the last one stays)
   const __silent = (${unansweredOf})(__res.missing || []);
@@ -3093,7 +3099,7 @@ export const AFTER = (name) => `{
   }
   if (__lost()) { ${FAILED} return __taken; }
   __rec.all = __rec.all.filter((x) => !__res.parts.includes(x)); __rec.by[${JSON.stringify(name)}] = __res.set; if (!__rec.all.includes(__res.set)) __rec.all.push(__res.set);
-  __page.setPluginData('drawings', JSON.stringify(__rec)); __release(); }
+  __page.setSharedPluginData(${DQ}, 'drawings', JSON.stringify(__rec)); __release(); }
 `;
 
 /* A library component updated in place (the editor's "Update the library component", which it offers, not
@@ -3103,13 +3109,13 @@ export const AFTER = (name) => `{
    instance's override on it stays too. A variant matches by its values, a layer by its name (and its number among
    those of that name). A variant the contract no longer draws is removed, its instances in this file counted; a
    renamed option is a removed variant and a new one; a renamed, added or removed axis is refused. */
-export const PATCH_BEFORE = (target) => `await figma.loadAllPagesAsync();
-  const __beat = +figma.root.getPluginData('to-figma-beat') || 0;
-  const __running = +figma.root.getPluginData('to-figma-running') || 0;
+export const PATCH_BEFORE = (target) => `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
+  const __beat = +figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0;
+  const __running = +figma.root.getSharedPluginData(${DQ}, 'to-figma-running') || 0;
   if (__running && Date.now() - Math.max(__beat, __running) < 60000) return { refused: 'another drawing is still running in this file; wait for it' };
-  const __token = Date.now(); figma.root.setPluginData('to-figma-running', String(__token));
-  figma.root.setPluginData('to-figma-step', new Date().toISOString().slice(11, 19) + ' the set to update, before the drawing'); figma.root.setPluginData('to-figma-beat', String(Date.now()));
-  const __release = () => { if (figma.root.getPluginData('to-figma-running') === String(__token)) figma.root.setPluginData('to-figma-running', ''); };
+  const __token = Date.now(); figma.root.setSharedPluginData(${DQ}, 'to-figma-running', String(__token));
+  figma.root.setSharedPluginData(${DQ}, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' the set to update, before the drawing'); figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now()));
+  const __release = () => { if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === String(__token)) figma.root.setSharedPluginData(${DQ}, 'to-figma-running', ''); };
   const __target = await figma.getNodeByIdAsync(${JSON.stringify(target)});
   if (!__target || (__target.type !== 'COMPONENT_SET' && __target.type !== 'COMPONENT')) { __release(); return { refused: 'no component or component set ' + ${JSON.stringify(target)} + ' in this file' }; }
   // a point in the file's version history to go back to, named, before anything changes: a patch that fails partway
@@ -3125,10 +3131,10 @@ export const PATCH_BEFORE = (target) => `await figma.loadAllPagesAsync();
 // what the drawing made, less what was moved into the library's set: removing that would empty the set, and Figma
 // would remove it
 export const PATCH_FAILED = "for (const id of __made) { const n = await figma.getNodeByIdAsync(id); let up = n; while (up && up !== __target) up = up.parent; if (n && !n.removed && !up) n.remove(); } __release(); if (__patching) throw new Error('the library set was changed partway, then this failed (' + (e && e.message || e) + '): restore the version named Before the contract editor updated ' + __target.name + ' from the version history');";
-export const PATCH_AFTER = `{ const smoothingEffect = ${req('../snapshot/spec.cjs').smoothingEffect}; const sameDrawnSmoothing = ${req('../snapshot/spec.cjs').sameDrawnSmoothing}; __res = await (${(async (res, target, token, patching) => {
+export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smoothingEffect}; const sameDrawnSmoothing = ${req('../snapshot/spec.cjs').sameDrawnSmoothing}; __res = await (${(async (res, target, token, patching) => {
   const fresh = await figma.getNodeByIdAsync(res.set);
   // a run a newer one took over from, or a set that would change kind, changes nothing in the library
-  if (figma.root.getPluginData('to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while this one was stalled; nothing was changed' }; }
+  if (figma.root.getSharedPluginData(DATA_NS, 'to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while this one was stalled; nothing was changed' }; }
   // a run its caller may have given up on (it waits nine minutes, the patch given the last four): it reports a
   // failure, so it changes nothing
   if (Date.now() - token > 300000) { fresh.remove(); return { refused: 'the drawing took too long, and its caller may have stopped waiting; nothing was changed' }; }
@@ -3162,12 +3168,12 @@ export const PATCH_AFTER = `{ const smoothingEffect = ${req('../snapshot/spec.cj
   // file; a run taken over, or one its caller may have stopped waiting for, after the wait changes nothing
   const textsOf = (n) => [...(n.type === 'TEXT' ? [n] : []), ...(n.findAllWithCriteria ? n.findAllWithCriteria({ types: ['TEXT'] }) : [])];
   const wanted = [fresh, target].flatMap(textsOf).flatMap(fontsOfText);
-  if (figma.root.getPluginData('to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while this one was stalled; nothing was changed' }; }
-  figma.root.setPluginData('to-figma-step', new Date().toISOString().slice(11, 19) + ' the library set, its fonts'); figma.root.setPluginData('to-figma-beat', String(Date.now()));
-  const beat = setInterval(() => { if (figma.root.getPluginData('to-figma-running') === String(token)) figma.root.setPluginData('to-figma-beat', String(Date.now())); }, 10000);
+  if (figma.root.getSharedPluginData(DATA_NS, 'to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while this one was stalled; nothing was changed' }; }
+  figma.root.setSharedPluginData(DATA_NS, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' the library set, its fonts'); figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(Date.now()));
+  const beat = setInterval(() => { if (figma.root.getSharedPluginData(DATA_NS, 'to-figma-running') === String(token)) figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(Date.now())); }, 10000);
   let answered;
   try { answered = await Promise.all(wanted.map(loadFont)); } finally { clearInterval(beat); }
-  if (figma.root.getPluginData('to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while its fonts loaded; nothing was changed' }; }
+  if (figma.root.getSharedPluginData(DATA_NS, 'to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while its fonts loaded; nothing was changed' }; }
   if (Date.now() - token > 300000) { fresh.remove(); return { refused: 'the drawing took too long while its fonts loaded, and its caller may have stopped waiting; nothing was changed' }; }
   // a font that did not load refuses the update before anything changes: a swap, a prop or a text written over it is
   // refused by Figma midway ("unloaded font"), which would leave the library's set half changed
@@ -3312,7 +3318,7 @@ export const PATCH_AFTER = `{ const smoothingEffect = ${req('../snapshot/spec.cj
   const cells = new Map(freshV.map((f) => [f, [f.gridRowAnchorIndex, f.gridColumnAnchorIndex]]));
   const matched = new Set(), added = [];
   for (const f of freshV) {
-    figma.root.setPluginData('to-figma-step', new Date().toISOString().slice(11, 19) + ' the library set, variant ' + f.name); figma.root.setPluginData('to-figma-beat', String(Date.now()));
+    figma.root.setSharedPluginData(DATA_NS, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' the library set, variant ' + f.name); figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(Date.now()));
     const t = targetV.find((x) => !matched.has(x) && vOf(x) === vOf(f));
     if (t) { matched.add(t); await patch(f, t, false); changed.kept++; }
     else { added.push(f); changed.added++; }
@@ -3434,7 +3440,7 @@ export function runCode(contract, keys, { own = false, patch = null, token = 0, 
 }
 /* What the runner reads while a drawing runs: where it says it is (RUNTIME's step, BEFORE's, AFTER's), when it said so,
    and whose token the file holds. */
-export const HEARD = "return [figma.root.getPluginData('to-figma-step'), +figma.root.getPluginData('to-figma-beat') || 0, figma.root.getPluginData('to-figma-running')];";
+export const HEARD = `return [figma.root.getSharedPluginData(${DQ}, 'to-figma-step'), +figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, figma.root.getSharedPluginData(${DQ}, 'to-figma-running')];`;
 /* Where a drawing that outran its time stopped, in words: the step it last said (`heard`, HEARD's answer), how long before
    the end, and whether Figma was answering at all (`silentMs` since it last did): silent, the drawing was busy in calls
    that do not wait (a loop of changes); answering, it waited on a call that never came back. A step said before the run
@@ -3479,6 +3485,9 @@ export const busyRead = (exec, what, now = Date.now) => async (code, ms) => {
     throw Object.assign(new Error(`refused: Figma busy: refused at ${what}, reading the drawing back; nothing was changed. Where it stopped: ${what}, unanswered in ${s} s${heldBy(heard, now())}.`), { unanswered: [`${what} (no answer: Figma busy)`] });
   }
 };
+/* The scratch file's owner as a file claimed before the claim moved to shared plugin data (2026-12-04) holds it: its
+   private plugin data, which only the bridge reads; the claim is written shared from then on. */
+const LEGACY_OWNER = "(() => { try { return figma.root.getPluginData('round-trip-project'); } catch (e) { return ''; } })()";
 export async function drawRun(exec, contract, keys, { into = 'the file', project = null, own = false, patch = null, axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, cut = null, arrangement = null } = {}) {
   const p = plan(contract, { axisOrder });
   if (!patch) {
@@ -3486,7 +3495,7 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
     // silence Figma busy, refused with nothing changed and the row eval.mjs draws again after the rest, where the file
     // stands read once more, bounded (ownerSilent). Thirty seconds with no step named failed the component drawn after
     // an 840-variant one, Figma still busy for 35 s after that drawing's readback (2026-12-01)
-    const owner = await exec(project ? `const p = figma.root.getPluginData('round-trip-project'); if (!p) figma.root.setPluginData('round-trip-project', ${JSON.stringify(project)}); return p || null;` : "return figma.root.getPluginData('round-trip-project') || null;", 60000).catch(async (e) => {
+    const owner = await exec(project ? `const p = figma.root.getSharedPluginData(${DQ}, 'round-trip-project') || ${LEGACY_OWNER}; if (!p) figma.root.setSharedPluginData(${DQ}, 'round-trip-project', ${JSON.stringify(project)}); return p || null;` : `return figma.root.getSharedPluginData(${DQ}, 'round-trip-project') || ${LEGACY_OWNER} || null;`, 60000).catch(async (e) => {
       if (!/timed out|plugin_timeout/i.test(e.message)) throw e;
       throw ownerSilent(await exec(HEARD, 10000).catch(() => null));
     });
@@ -3511,7 +3520,7 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
     // (an update in place keeps its own), and where it stopped is read once more and said with the failure
     if (/timed out|plugin_timeout/i.test(e.message)) {
       const silent = Date.now() - answered;
-      const last = await exec(`${patch ? '' : `if (figma.root.getPluginData('to-figma-running') === '${token}') figma.root.setPluginData('to-figma-running', ''); `}${HEARD}`, 10000).catch(() => null);
+      const last = await exec(`${patch ? '' : `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-running', ''); `}${HEARD}`, 10000).catch(() => null);
       if (Array.isArray(last)) heard = last;
       // (an update in place holds a token of its own, so is never said taken over)
       e.message = `${e.message} ${stalledAt(heard, t0, silent, Date.now(), patch ? null : token)}`;
@@ -3524,9 +3533,9 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
 }
 
 const READBACK = async (name, id = null, pageName = name) => {
-  await figma.loadAllPagesAsync();
+  try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
   const page = figma.root.children.find((p) => p.name === pageName);
-  const rec = page && JSON.parse(page.getPluginData('drawings') || '{"by":{}}');
+  const rec = page && JSON.parse(page.getSharedPluginData(DATA_NS, 'drawings') || '{"by":{}}');
   // a set patched in place is read by its own id, wherever it is
   const drawing = id ? await figma.getNodeByIdAsync(id) : rec && rec.by[name] && await figma.getNodeByIdAsync(rec.by[name]);
   if (!drawing) return { missing: `no recorded drawing of ${name}` };
@@ -3855,7 +3864,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const p = plan(c, { axisOrder });
   const pageName = drawingPage(p.name, !!libKey && into === libKey);
   const container = settings.iconContainer;
-  const lookupCode = (missing) => `const styleIdsOf = ${styleIdsOf.toString()};\nconst DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)};\nconst drawnPageOf = ${drawnPageOf.toString()};\nreturn (${LOOKUP.toString()})(${JSON.stringify(missing)});`;
+  const lookupCode = (missing) => `const DATA_NS = ${DQ};\nconst styleIdsOf = ${styleIdsOf.toString()};\nconst DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)};\nconst drawnPageOf = ${drawnPageOf.toString()};\nreturn (${LOOKUP.toString()})(${JSON.stringify(missing)});`;
   if (lookupOut) {
     if (!libKey) { console.log('no library file to look keys up in: each drawing takes what the snapshot keys'); process.exit(0); }
     const tokenFile = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8'));
@@ -3876,7 +3885,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     let tr = Date.now(), readMs = 0, geoMs = 0;
     // (each read bounded: one Figma leaves unanswered refused as Figma busy, its row printed for eval.mjs, busyRead)
     const read = (what) => { const r = busyRead((code, ms) => exec(code, into, ms), what); return (code, ms) => r(code, ms).catch((e) => { if (!e.unanswered && !e.outran) throw e; return new Promise(() => process.stderr.write(`${e.message}\n`, () => process.stdout.write(e.unanswered ? `${UNANSWERED}${JSON.stringify(e.unanswered)}\n` : '', () => process.exit(1)))); }); };
-    const drawn = await read('the drawing read back')(`return (${READBACK.toString()})(${JSON.stringify(p.name)}, ${JSON.stringify(target)}, ${JSON.stringify(pageName)});`, 60000);
+    const drawn = await read('the drawing read back')(`const DATA_NS = ${DQ}; return (${READBACK.toString()})(${JSON.stringify(p.name)}, ${JSON.stringify(target)}, ${JSON.stringify(pageName)});`, 60000);
     readMs += Date.now() - tr;
     if (drawn.missing) { console.error(drawn.missing); process.exit(1); }
     const rows = verify(p, drawn, isVar);
@@ -3895,7 +3904,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (refused) { console.error(refused); process.exit(2); }
     if (libFile && fs.existsSync(libFile)) {
       tr = Date.now();
-      const setId = await read('the drawn set, found on its page')(`await figma.loadAllPagesAsync(); const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(pageName)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(p.name)}); return s ? s.id : null;`, 60000);
+      const setId = await read('the drawn set, found on its page')(`try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); } const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(pageName)}); const s = pg && pg.children.find((x) => (x.type === 'COMPONENT_SET' || x.type === 'COMPONENT') && x.name === ${JSON.stringify(p.name)}); return s ? s.id : null;`, 60000);
       const walk = fs.readFileSync(path.join(TOOLKIT, 'plugins/design-system-snapshot/code.js'), 'utf8');
       // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
       const live = setId && await read("the snapshot's walk of the drawn set")(`const SCOPE = ${JSON.stringify([setId])}; const SHARED = ${JSON.stringify(sharedOf(tokenFile.collections))};\n${walk}\nreturn __headless();`, 120000);
