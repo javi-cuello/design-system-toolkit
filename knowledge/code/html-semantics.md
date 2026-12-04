@@ -5,7 +5,7 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
 ## Document metadata
 
 **What good looks like**
-- [required] A doctype, a UTF-8 charset, `lang` and a `title` ([HTML document metadata](https://html.spec.whatwg.org/multipage/semantics.html#document-metadata); [2.4.2](https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html), [3.1.1](https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html)): the title names the page before the site.
+- [required] A doctype, a UTF-8 charset, `lang` and a `title` ([HTML, the DOCTYPE](https://html.spec.whatwg.org/multipage/syntax.html#the-doctype); [HTML document metadata](https://html.spec.whatwg.org/multipage/semantics.html#document-metadata); [2.4.2](https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html), [3.1.1](https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html)): the title names the page before the site.
 - [required] The viewport lets the reader zoom (WCAG 1.4.4).
 - [strong] The title changes when the view changes, including in a single-page app.
 

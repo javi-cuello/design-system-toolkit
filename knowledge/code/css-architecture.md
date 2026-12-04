@@ -55,7 +55,8 @@ Code-standard rule 4 settles a conflict by layer order, and code-standard rule 4
 - Reduced motion needs to beat every component's transition → this is the one `!important` the gate allows, inside the `prefers-reduced-motion` block.
 
 **Accessibility**
-- [required] WCAG 2.2 2.3.3 Animation from Interactions (AAA) and 2.2.2 Pause, Stop, Hide are why the reduced-motion `!important` exists. code-standard rule 17 for `[hidden]`.
+- [required] WCAG 2.2 2.2.2 Pause, Stop, Hide is why the reduced-motion `!important` exists.
+- [moderate] 2.3.3 Animation from Interactions (AAA) is the further reason, at AAA. code-standard rule 17 for `[hidden]`.
 
 **Check**
 - *Script:* `tools/css-lint/lint.mjs` gates *layers* (every top-level statement of the compiled sheet is a layer, keyframes or a face) and *`!important`* (none outside a reduced-motion block).

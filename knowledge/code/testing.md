@@ -149,8 +149,8 @@ The last check before "done", and why a story or fixture is not its evidence, ar
 ## A check that reports "not run"
 
 **What good looks like**
-- [strong] Every check has three outcomes, pass, fail and did not run, and the third is loud and fails the build (beyond code-standard rule 30).
-- [strong] Every check states what it examined (pages, swaps, rules), so a zero is visibly a zero of something (beyond code-standard rule 30).
+- [required] Every check has three outcomes, pass, fail and did not run, and the third is loud and fails the build (code-standard rule 30).
+- [required] Every check states what it examined (pages, swaps, rules), so a zero is visibly a zero of something (code-standard rule 30).
 
 **How**
 - [required] code-standard rule 30 applies to every check a project writes, the toolkit's gates included.

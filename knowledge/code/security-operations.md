@@ -342,7 +342,7 @@ The breach duties are GDPR's ([Articles 33 and 34](https://publications.europa.e
 
 **Accessibility**
 
-How plainly the notice to people is written is [GDPR, Article 34(2)](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1).
+How plainly the notice to people is written is [GDPR, Article 34(2)](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)'s.
 
 **Check**
 - *Script:* none.

@@ -139,7 +139,8 @@ Handlers find their target and hooks are named by code-standard rules 6 and 39; 
 - The script's address uses `?q=` while the form's field is `name="query"` → the no-script path and the scripted path produce different links; derive both from the form.
 
 **Accessibility**
-- [required] 3.2.5 Change on Request (AAA): the view changes only on the reader's action. 2.4.3 Focus Order: after a restore, focus stays where the reader was (code-standard rule 14).
+- [moderate] 3.2.5 Change on Request (AAA): the view changes only on the reader's action.
+- [required] 2.4.3 Focus Order: after a restore, focus stays where the reader was (code-standard rule 14).
 - [required] code-standard rule 20 (a GET form puts state in the address without script), code-standard rule 36 (its evidence is this choice drifting between two copies).
 
 **Check**

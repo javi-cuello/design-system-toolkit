@@ -161,7 +161,8 @@ The focus state is code-standard rule 9's.
 - A list row rings itself and the checkbox inside it must not → the row sets `--ring: 0` on the control part.
 
 **Accessibility**
-- [required] 2.4.7 Focus Visible (AA), 1.4.11 Non-text Contrast (AA) for the ring at 3:1, 2.4.11 Focus Not Obscured (Minimum) (AA), 2.4.13 Focus Appearance (AAA) ([Understanding 2.4.7](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html), [2.4.13](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html)). Where the ring lands on each surface is [accessibility: focus visibility](../ui/design/accessibility.md#focus-visibility).
+- [required] 2.4.7 Focus Visible (AA), 1.4.11 Non-text Contrast (AA) for the ring at 3:1, 2.4.11 Focus Not Obscured (Minimum) (AA) ([Understanding 2.4.7](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html)).
+- [moderate] 2.4.13 Focus Appearance (AAA) for the ring's size and contrast ([Understanding 2.4.13](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html)). Where the ring lands on each surface is [accessibility: focus visibility](../ui/design/accessibility.md#focus-visibility).
 - [required] code-standard rules 9 and 40.
 
 **Check**
@@ -202,7 +203,7 @@ A component's type declarations, the fields and the mixin are code-standard rule
 
 ## Variants to attributes
 
-Variant axes, `State=Rest|Hover|Focus|Press`, `Disabled=True` and renamed axes are code-standard rules 9, 10 and 62's.
+Variant axes, `State=Rest|Hover|Focus|Press`, `Disabled=True` and an axis named like an HTML or ARIA attribute are code-standard rules 9, 10 and 62's.
 
 **What good looks like**
 - [weak] An axis that differs in kind, not appearance, is a separate component.

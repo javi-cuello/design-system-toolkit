@@ -291,7 +291,7 @@ The page grid, its variants and its width are code-standard rules 3, 11 and 46.
 - An inline link in a paragraph → exempt; do not pad links inside prose.
 
 **Accessibility**
-- [required] 2.5.8 Target Size (Minimum) (AA) ([Understanding](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)); 2.5.5 Target Size (Enhanced) (AAA) for important controls ([Understanding](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html)). Both are code candidates after one clean run ([candidates.md](candidates.md)).
+- [required] 2.5.8 Target Size (Minimum) (AA) ([Understanding](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)). It is a code candidate after one clean run ([candidates.md](candidates.md)).
 
 **Check**
 - *Script:* could: on a built page, measure each interactive element's box and apply the 24px circle test to its neighbours.
