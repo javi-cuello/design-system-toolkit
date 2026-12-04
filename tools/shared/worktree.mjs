@@ -136,18 +136,26 @@ export function ensure(anyDir, work, base = 'origin/main') {
   for (const l of link(main, dir)) console.error(l);
   return dir;
 }
+/* The branch's commits origin/main does not hold by content (git cherry, so a commit bin/land cherry-picked under a new
+   SHA counts as held), oldest first; merge commits left out. null when the commit is gone (branch deleted, gc). */
+export function fresh(dir, sha) {
+  let out; try { out = git(dir, 'cherry', 'origin/main', sha); } catch { return null; }
+  return out.split('\n').filter((l) => l.startsWith('+ ')).map((l) => l.slice(2))
+    .filter((c) => git(dir, 'rev-list', '--parents', '-n', '1', c).split(' ').length === 2);
+}
 /* The record of which worktrees each session made or reopened: { session: [name, ...] }, in the common .git. */
 const sessionsFile = (main) => path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'worktree-sessions.json');
 const made = (main) => { try { return JSON.parse(fs.readFileSync(sessionsFile(main), 'utf8')); } catch { return {}; } };
 
 /* The fronts cap: at most two fronts run at once (ruled 2026-12-04, after four side fronts stalled the main one). A front
    is a worktree `session` made (the record above: the repo keeps no other owner) whose branch holds commits origin/main
-   lacks, unless a line of the session's `plan` names it and says "parked": parked work waits for a later stage. A
+   lacks by content, unless a line of the session's `plan` names it, then says "parked": parked work waits for a later stage. A
    worktree with nothing committed yet, or all of it landed, is no front. */
 export function fronts(main, session, plan = '') {
-  const parked = (name) => plan.split('\n').some((l) => /\bparked\b/i.test(l) && new RegExp(`(^|[^\\w-])${name}([^\\w-]|$)`).test(l));
+  // the name, then "parked" later on its line, not undone ("not", "no longer", "unparked")
+  const parked = (name) => new RegExp(`(^|[^\\w-])${name}(?![\\w-]).*?(?<!\\bnot |\\bno longer |\\bun)\\bparked\\b`, 'im').test(plan);
   return (made(main)[session] || []).filter((name) => fs.existsSync(path.join(main, '.claude', 'worktrees', name, '.git')) && !parked(name))
-    .map((name) => { let ahead = 0; try { ahead = Number(git(main, 'rev-list', '--count', `origin/main..refs/heads/worktree-${name}`)); } catch { /* no such branch */ } return { name, ahead }; })
+    .map((name) => ({ name, ahead: (fresh(main, `refs/heads/worktree-${name}`) || []).length }))
     .filter((f) => f.ahead > 0);
 }
 /* Why `name` may not start as a third front, or null. A line `Deviation (<today>): <why>` in the plan lets it through for

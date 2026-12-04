@@ -16,7 +16,7 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 | Command | What it does |
 |---|---|
 | `bin/check` | The toolkit's own check: the standards, the scanners and every test a skill or tool ships. Run it before and after a change. The pre-push hook runs it too, so a push cannot carry a red toolkit. |
-| `bin/worktree <work>` | Makes or reopens the worktree for one piece of work, and prints its folder. Work is done there, never in the main checkout, which other sessions share. It refuses a session a third front unless its plan carries `Deviation (<today>): <why>`. A front is the session's worktree with unlanded commits, not marked parked in the plan. |
+| `bin/worktree <work>` | Makes or reopens the worktree for one piece of work, and prints its folder. Work is done there, never in the main checkout, which other sessions share. It refuses a session a third front unless its plan carries `Deviation (<today>): <why>`. A front is the session's worktree with unlanded commits, not marked parked in the plan. The cap needs `CLAUDE_CODE_SESSION_ID` and counts only worktrees `bin/worktree` made. |
 | `bin/land [<branch or folder>]` | Lands a worktree's branch on main. A quick check and the branch's own suites run first (red: not queued). Then one queue is checked and pushed as a batch. A red batch is split by which branch its failed steps cover. |
 | `bin/check-lib.sh` | Sourced by `bin/check`, not run: its step helpers and the closing summary. |
 | `bin/get [--list] <folder>` | Takes one tool from the toolkit, for someone who wants only it, with every toolkit folder it uses. |

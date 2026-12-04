@@ -134,6 +134,13 @@ prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 's
   git(main, 'merge', '-q', '--ff-only', 'worktree-front-a'); git(main, 'push', '-q', 'origin', 'main'); git(main, 'fetch', '-q', 'origin');
   ok('a landed branch is no longer a front', capRefusal(main, 'cap', 'front-e', plan, '2026-12-04', '/plan.md') === null);
   ok('a session with no record has no fronts', fronts(main, 'nobody', '').length === 0);
+  // bin/land cherry-picks: a branch landed under new SHAs, its own never reset, is no front (git cherry, by content)
+  git(main, 'cherry-pick', 'worktree-front-b'); git(main, 'push', '-q', 'origin', 'main'); git(main, 'fetch', '-q', 'origin');
+  ok('a branch landed by cherry-pick is no longer a front', !fronts(main, 'cap', plan).some((f) => f.name === 'front-b'));
+  // "parked" exempts only where it follows the name and is not undone
+  ok('a line saying a worktree is no longer parked does not exempt it', fronts(main, 'cap', '- front-c: no longer parked, S0 now\n').some((f) => f.name === 'front-c'));
+  ok('a line naming the worktree after "parked" does not exempt it', fronts(main, 'cap', '- parked: nothing; front-c is live\n').some((f) => f.name === 'front-c'));
+  ok('the name, then parked, exempts it', !fronts(main, 'cap', '- front-c (old session): S4 — parked until S4\n').some((f) => f.name === 'front-c'));
 }
 
 console.log(`test-worktree: ${n} assertions passed`);

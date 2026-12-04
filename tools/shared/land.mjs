@@ -23,7 +23,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { hold, release, lockLost } from './lock.mjs';
 import { run as check } from './check-cache.mjs';
-import { mainOf, link, temp } from './worktree.mjs';
+import { mainOf, link, temp, fresh } from './worktree.mjs';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 
@@ -76,13 +76,6 @@ export function worktreeOf(main, branch) {
     else if (l === `branch refs/heads/${branch}`) return dir;
   }
   return null;
-}
-/* The branch's commits origin/main does not hold by content, oldest first; merge commits left out. */
-function fresh(dir, sha) {
-  const c = tryGit(dir, 'cherry', 'origin/main', sha);
-  if (!c.ok) return null; // the commit is gone (branch deleted, gc): nothing to land
-  return c.out.split('\n').filter((l) => l.startsWith('+ ')).map((l) => l.slice(2))
-    .filter((c) => git(dir, 'rev-list', '--parents', '-n', '1', c).split(' ').length === 2);
 }
 
 /* The integration worktree: detached and clean, under the main checkout's .claude/worktrees. */
