@@ -70,6 +70,7 @@ node tools/figma-audit/check-services.mjs
 | `lucide.mjs` | the icon importer's Lucide release |
 | `probe.mjs` | checks the bridge can draw |
 | `check-services.mjs` | checks running services |
+| `check-breaking.mjs` | checks each project's breaking-change rows against its live grades (a warning in bin/check) |
 | `services.mjs` | finds running services |
 
 The routes, the page's constraints and what needs a restart are in [REFERENCE.md](REFERENCE.md).

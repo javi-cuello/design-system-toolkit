@@ -175,47 +175,43 @@ ok("a later log write closes nothing", r.closed === 0 && Object.values(record.ro
   ok("a file with no record files nowhere", lo("doc2") === null && lo("ICONS") === null);
 }
 
-// Every project's records against its own change log: the invariant on real data.
+// The same invariant over every project's records, check-breaking.mjs, run here on a fixture root: a project's live
+// records are its own state, and an emptied one never fails this suite (report 915ff0e1). bin/check runs it on the
+// real projects as a warning.
 {
-  const { createRequire } = await import("node:module");
-  const { readFileSync, existsSync } = await import("node:fs");
-  const { dirname } = await import("node:path");
-  const contract = createRequire(import.meta.url)("../snapshot/projects.cjs");
-  const problems = [];
-  let read = 0, compared = 0;
-  const noLog = [];
-  const noRecord = [];
-  // no project at all (a fresh clone, CI): nothing to compare, said as a skip, never a pass
-  if (!contract.projects().list.length) console.log("skip: no project is registered, so no filed rows were compared with stored grades");
-  else for (const p of contract.projects().list) {
-    const where = contract.layout(null, p.name);
-    // a layout that does not resolve is a failure; a project with no change log yet is said, and not counted
-    if (!where || where.error || !where.paths) { problems.push(`${p.name}: its layout does not resolve${where && where.error ? ` (${where.error})` : ""}`); continue; }
-    if (!existsSync(where.paths.changes)) { noLog.push(p.name); continue; }
-    const records = new Map();
-    for (const r of contract.auditRecords(where)) if (existsSync(r.path)) records.set(r.key, JSON.parse(readFileSync(r.path, "utf8")));
-    // A project with no audit folder at all keeps no record (its audits are
-    // reported in the session only): said, like no log. One whose folder is
-    // there but holds no record it can read still fails below.
-    const recs = contract.auditRecords(where);
-    if (!recs.length || !existsSync(dirname(recs[0].path))) { noRecord.push(p.name); continue; }
-    // A project whose records were not read compares nothing and passes:
-    // the case passed for a project with no router rows (round 3, S14). So
-    // each says what it compared, and one that read no record is a failure.
-    if (!records.size) problems.push(`${p.name}: no audit record read, so nothing was compared`);
-    const log = JSON.parse(readFileSync(where.paths.changes, "utf8"));
-    const lo = libOfFor(contract.entries(where.files && where.files.library), [...records.keys()].map((key) => ({ key })));
-    const rows = [...records.values()].flatMap((r) => Object.values(r.rows || {}).filter((x) => x && x.owner === OWNER)).length;
-    const code = where.phase !== "design";
-    const raised = [...breakingFindings(log, { libOf: lo, code }).values()].flat().length;
-    console.log(`   ${p.name}: ${rows} router rows, ${raised} majors raised by live grades`);
-    compared += rows + raised;
-    problems.push(...unmatched(log, records, { libOf: lo, code }).map((m) => `${p.name}: ${m}`));
-    read++;
-  }
-  if (contract.projects().list.length) ok(`every project's filed rows match its stored grades (${read} logs read, ${compared} rows and raised majors compared)${problems.length ? "\n  " + problems.join("\n  ") : ""}`, read > 0 && read === contract.projects().list.length - noLog.length - noRecord.length && compared > 0 && problems.length === 0);
-  if (noLog.length) console.log(`skip: no change log yet in ${noLog.join(", ")}, so its rows were not compared`);
-  if (noRecord.length) console.log(`skip: no audit record on disk in ${noRecord.join(", ")}, so nothing filed was compared`);
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "check-breaking.mjs");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "breaking-")); // projects-path: the run's own root
+  process.on("exit", () => fs.rmSync(root, { recursive: true, force: true }));
+  const run = () => spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });
+  const empty = run();
+  ok("no project registered: a skip, said, and nothing passed as compared", empty.status === 0 && /^skip: no project is registered/m.test(empty.stdout));
+  const home = path.join(root, "sample", "figma-design-system");
+  fs.mkdirSync(path.join(home, "snapshot"), { recursive: true });
+  const block = (tag, v) => "```json " + tag + "\n" + JSON.stringify(v, null, 2) + "\n```\n";
+  fs.writeFileSync(path.join(home, "design-system-context.md"), "# Sample\n\n" + block("snapshot-routing", { files: { library: { key: "KEY1", id: "doc1", roles: ["components"] } } }));
+  const at = "2026-10-01T10:00:00.000Z";
+  const lg = [{ at, file: "KEY1", grade: { level: "BREAKING", changes: [change("prop-removed", "major", "major", "button", "a property removed — Label")] } }];
+  const noLog = run();
+  ok("a project with no change log yet is said, not compared", noLog.status === 0 && /^skip: no change log yet in sample/m.test(noLog.stdout));
+  fs.writeFileSync(path.join(home, "snapshot", "changes.json"), JSON.stringify(lg));
+  const noRec = run();
+  ok("a project with no audit folder keeps no record: said, not compared", noRec.status === 0 && /^skip: no audit record on disk in sample/m.test(noRec.stdout));
+  fs.mkdirSync(path.join(home, "audit"));
+  const unread = run();
+  ok("an audit folder with no record it can read is a mismatch", unread.status === 1 && /sample: no audit record read/.test(unread.stdout));
+  const rec = { rows: {}, libraries: {}, runs: {} };
+  applyRows(rec, { owner: OWNER, fileKey: "KEY1", findings: breakingFindings(lg, { libOf }).get("KEY1") });
+  fs.writeFileSync(path.join(home, "audit", "KEY1.json"), JSON.stringify(rec));
+  const good = run();
+  ok("filed rows that match the live grades pass, and say what was compared", good.status === 0 && /sample: 1 router rows, 1 majors raised by live grades/.test(good.stdout) && /1 logs read, 2 rows and raised majors compared, 0 mismatched/.test(good.stdout));
+  fs.writeFileSync(path.join(home, "audit", "KEY1.json"), JSON.stringify({ rows: {}, libraries: {}, runs: {} }));
+  const reset = run();
+  ok("a record emptied by a reset is a mismatch the check names: the live major is not filed", reset.status === 1 && /sample: .*not filed/.test(reset.stdout));
 }
 
 // A row the router closed as no longer raised, while a live grade raises it,

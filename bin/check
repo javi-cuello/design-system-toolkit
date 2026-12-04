@@ -283,6 +283,15 @@ OUT=$(node tools/figma-audit/check-services.mjs 2>&1)
 [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || bad "$OUT"
 }
 
+# Every project's audit record against its change log's live grades (tools/figma-audit/check-breaking.mjs): warned,
+# never failed, since it reads a project's own state; a project that emptied its record (a reset its maintainer asked
+# for) failed test-breaking.mjs and blocked every land until its service filed again (report 915ff0e1, 2026-12-04).
+s_breaking_rows() {
+step "every project's breaking-change rows match its live grades"
+OUT=$(node tools/figma-audit/check-breaking.mjs 2>&1)
+[ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || { echo "warn $(took)"; printf '%s\n' "$OUT" | sed 's/^/  /'; }
+}
+
 # The dashboard is one long script in one scope; its check lives with the page, in the docs engine.
 # A fresh clone has no packages: a skip here (a failure in CI, which installs them), never a red that hides new reds.
 s_docs_engine() {
@@ -825,6 +834,7 @@ steps_list() {
     l -        s_research_index
     l -        s_twins
     l -        s_services
+    l -        s_breaking_rows
     l -        s_docs_engine
     l -        s_docs_sheets
     l -        s_audit_rows
