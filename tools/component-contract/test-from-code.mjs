@@ -741,6 +741,22 @@ ok('a slot\'s stand-in is one word per prop, which no component draws', slotMark
 ok('a flag written "false" is off, and one written "true", bare or empty is on', !carries({ selected: 'false' }, 'selected', true) && carries({ selected: 'false' }, 'selected', false) && carries({ selected: 'true' }, 'selected', true) && carries({ selected: '' }, 'selected', true) && carries({ 'data-selected': 'true' }, 'selected', true) && carries({}, 'selected', false) && !carries({}, 'selected', true));
 ok('an arg by its own attribute, else by a data attribute holding its value, never the walk\'s own marks', carries({ size: 'sm' }, 'size', 'sm') && !carries({ size: 'md' }, 'size', 'sm') && carries({ 'data-hierarchy': 'primary' }, 'variant', 'primary') && !carries({ 'data-figma-id': 'primary' }, 'variant', 'primary'));
 ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that attribute, as its markup writes it', carries({ type: 'revealed' }, 'typeOption', 'revealed') && !carries({ type: 'revealed' }, 'typeOption', 'swipe-action') && carries({ 'type-option': 'x' }, 'typeOption', 'x'));
+// a box that only wraps one svg and names its glyph (data-icon, or data-name as the parity probe reads a library icon's) is
+// that glyph: a mark named so, never a container with a graphic inside
+{
+  const { glyphBox } = await import('./from-code.mjs');
+  const el = (tag, attrs = {}, kids = [], text = '') => ({ tagName: tag.toUpperCase(), attrs, children: kids, childNodes: [...kids, ...(text ? [{ nodeType: 3, textContent: text }] : [])], getAttribute(k) { return this.attrs[k] ?? null; } });
+  const svg = el('svg');
+  ok('glyphBox: a box holding one svg and naming its glyph is that glyph, by name; one naming none, holding words or more than the svg, or an svg itself is none',
+    glyphBox(el('ds-icon', { 'data-name': 'house' }, [svg])) === 'house' && glyphBox(el('span', { 'data-icon': 'x' }, [svg])) === 'x'
+    && glyphBox(el('ds-icon', {}, [svg])) === null && glyphBox(el('ds-icon', { 'data-name': 'house' }, [svg], 'Home')) === null
+    && glyphBox(el('ds-icon', { 'data-name': 'house' }, [svg, el('span')])) === null && glyphBox(el('div', { 'data-name': 'card' }, [el('span')])) === null
+    && glyphBox(el('svg', { 'data-name': 'house' }, [])) === null);
+  const { fillsBox } = await import('./from-code.mjs');
+  const r = (left, top, width, height) => ({ left, top, width, height });
+  ok('fillsBox: a glyph drawn over its whole box leaves its layout no room to say (dropped); one inset or smaller keeps it',
+    fillsBox(r(10, 10, 20, 20), r(10.2, 10, 20, 19.8)) && !fillsBox(r(10, 10, 24, 24), r(12, 12, 20, 20)) && !fillsBox(r(0, 0, 20, 20), null));
+}
 // the layers a mapping names, shallowest first, the root before all: a label mapped to the root's own element is its words
 {
   const { namedLayers } = await import('./from-code.mjs');
