@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.24.3] - 2026-12-04
+### Changed
+- The snapshot walk it shares regenerated (snapshot plugin 0.111.0): a boolean-flipped variant is walked on its live instance, never detached, and the finished line says only how long the run took. No check changed.
+
 ## [0.24.2] - 2026-12-04
 ### Changed
 - The snapshot walk it shares regenerated (snapshot plugin 0.110.0): a screens file can be read headless. No check changed.

@@ -1,6 +1,12 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.111.0] - 2026-12-04
+### Fixed
+- **A snapshot no longer leaves components counted as modified.** After a library snapshot, Figma's publish dialog listed two components as Modified: the two published lone components (not in a set) with booleans whose nested instances hold filled slots. The boolean-flipped variants were walked from `detachInstance()`, the one call only that path makes. They are now walked on the live instance as the frame it would detach to (`flippedWalk`): root recorded as a frame, slots as slots, each nested instance with the overrides its component's own layer holds (`overridesOf`), hidden layers counted in each place. Same payload; `slotPaths` and `markSlots` removed. A fake library in the tests records any write to a component, a detach included.
+### Changed
+- **The finished line says only how long the run took** ("read in 45 s"): the per-kind timings, which overlap and added up to more than the run, stay in `_meta.timing`.
+
 ## [0.110.0] - 2026-12-04
 ### Added
 - **A screens file reads headless** (`const SCREENS = true`): the payload the window posts to the router's `/screens`, its frame PNGs and `_meta.timing` included, returned to the caller. `tools/snapshot/mcp.mjs bridge <project> --file <screens file key>` takes a screens snapshot through the Desktop Bridge this way, so the bridge is not closed in that file by running this plugin there.

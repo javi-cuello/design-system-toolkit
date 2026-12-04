@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), "utf8");
 const figma = { variables: { getVariableByIdAsync: async () => null, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: async () => null }, getStyleByIdAsync: async () => null };
 const ctx = vm.createContext({ figma, console, setTimeout, clearTimeout });
-const { walk, unrecorded, slotPaths, markSlots, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow } = vm.runInContext(src + "\n;({ timingNow: () => timing, sizedLike, nameKey, sharedOf, freshLookups, walk, unrecorded, slotPaths, markSlots, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
+const { walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow } = vm.runInContext(src + "\n;({ timingNow: () => timing, sizedLike, nameKey, sharedOf, freshLookups, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION })", ctx);
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? name + "\n" + why : name); console.log("ok", name); };
@@ -32,20 +32,70 @@ const flat = await walk(row(null, "NO_WRAP"), 1);
 ok("a frame that does not wrap has no line spacing", !("crossGap" in flat));
 ok("a frame stacked first on top says so; one stacked last on top does not", (await walk({ ...row(null), itemReverseZIndex: true }, 1)).firstOnTop === true && !("firstOnTop" in flat));
 
-// Round 4 of the 2026-10-02 review: a boolean-derived variant is walked from a
-// detached instance, and detaching turns every SLOT into a FRAME, so the
-// variant recorded its slots as frames. The slots are noted on the instance
-// by their place among visible children and put back on the walked tree.
 const box = (name, type, children = [], visible = true) => ({ name, type, visible, width: 10, height: 10, x: 0, y: 0, layoutMode: "NONE", boundVariables: {}, children });
-const inst = box("Modal", "INSTANCE", [box("Header", "FRAME"), box("Hidden", "FRAME", [], false), box("Content", "FRAME", [box("Content slot", "SLOT", [box("Body", "FRAME")])])]);
-const paths = slotPaths(inst);
-ok("a slot is noted by its place among the instance's visible children", JSON.stringify(paths) === "[[1,0]]");
-// what detachInstance() leaves: the same tree with the slot a FRAME
-const detached = box("Modal", "FRAME", [box("Header", "FRAME"), box("Hidden", "FRAME", [], false), box("Content", "FRAME", [box("Content slot", "FRAME", [box("Body", "FRAME")])])]);
-const tree = markSlots(await walk(detached, 0), paths);
-ok("…and put back on the walked tree", tree.children[1].children[0].type === "SLOT" && tree.children[1].children[0].name === "Content slot");
-ok("…leaving every other layer as walked", tree.children[0].type === "FRAME" && tree.children[1].type === "FRAME" && tree.children[1].children[0].children[0].type === "FRAME");
-ok("a path the walk did not reach marks nothing", markSlots({ name: "x", type: "FRAME" }, [[3, 1]]).type === "FRAME");
+
+// 0.111.0: a boolean-flipped variant was walked from a detached instance, and after a snapshot Figma's publish dialog
+// counted two components modified (lone components whose nested instances hold filled
+// slots). The instance is now walked live, as the frame it would detach to, and nothing is detached. A fake library
+// records every write a run makes to a component or its set, and counts a detach as one, as the dialog did.
+{
+  const writes = [];
+  const watched = (o, label) => new Proxy(o, { set(t, k, v) { if (k !== "parent") writes.push(`${label}.${String(k)}`); t[k] = v; return true; } });
+  const leaf = (id, name, type = "FRAME", children = [], visible = true) => ({ ...box(name, type, children, visible), id });
+  // the component: an overlay its boolean hides, a hidden layer, and a nested Drawer whose slot the component filled,
+  // which Figma lists on the Drawer as the component's own override (height, name, width)
+  const itemIn = (pre) => leaf(pre + "3:3", "Item");
+  const slotIn = (pre, type = "SLOT") => leaf(pre + "3:2", "Content slot", type, [itemIn(pre)]);
+  const drawerIn = (id, pre, overrides, slotType) => ({ ...leaf(id, "Drawer", "INSTANCE", [leaf(pre + "3:1", "Header"), slotIn(pre, slotType)]),
+    overrides, componentProperties: {}, getMainComponentAsync: async () => ({ id: "7:0", key: "k7", name: "Drawer", parent: { type: "PAGE", name: "Drawer" } }) });
+  const vNodes = [leaf("2:1", "Overlay"), leaf("2:3", "Spare", "FRAME", [], false), drawerIn("2:2", "I2:2;", [{ id: "2:2", overriddenFields: ["height", "name", "width"] }])];
+  vNodes[0].componentPropertyReferences = { visible: "Overlay#1:0" };
+  const byId = new Map(); (function index(n) { byId.set(n.id, n); for (const c of n.children || []) index(c); })({ id: "-", children: vNodes });
+  figma.getNodeByIdAsync = async (id) => byId.get(id) || null;
+  // what createInstance() hands back: the same layers under instance ids; the Drawer inherits the component's
+  // override, so Figma lists none directly on it
+  const live = () => {
+    const pre = "I9:1;";
+    const all = [{ ...leaf(pre + "2:1", "Overlay"), componentPropertyReferences: { visible: "Overlay#1:0" } }, leaf(pre + "2:3", "Spare", "FRAME", [], false), drawerIn(pre + "2:2", pre + "2:2;", [])];
+    const inst = { ...leaf("9:1", "Panel", "INSTANCE"), overrides: [], removed: false };
+    // an instance's hidden layers are not handed over while skipInvisibleInstanceChildren is on
+    Object.defineProperty(inst, "children", { get: () => (figma.skipInvisibleInstanceChildren ? all.filter((c) => c.visible !== false) : all) });
+    inst.setProperties = (p) => { all[0].visible = p["Overlay#1:0"]; inst.overrides = [{ id: pre + "2:1", overriddenFields: ["visible"] }]; };
+    inst.resize = () => writes.push("instance.resize");
+    inst.remove = () => { inst.removed = true; };
+    // what detaching gave: the root a frame, its slots frames, the Drawer's inherited override its own
+    inst.detachInstance = () => { writes.push("Panel.detachInstance"); return { ...leaf("9:2", "Panel", "FRAME", [all[0], all[1], drawerIn("9:3", "I9:3;", [{ id: "9:3", overriddenFields: ["height", "name", "width"] }], "FRAME")]), remove() { this.removed = true; } }; };
+    return inst;
+  };
+  const comp = { type: "COMPONENT", name: "Panel", id: "1:1", width: 10, height: 10, x: 0, y: 0, layoutMode: "NONE", boundVariables: {}, children: vNodes,
+    componentPropertyDefinitions: { "Overlay#1:0": { type: "BOOLEAN", defaultValue: true } }, createInstance: live };
+  const page = { type: "PAGE", name: "Panel", children: [] };
+  comp.parent = page; const main = watched(comp, "Panel"); page.children.push(main); page.findAll = (f) => page.children.filter(f);
+  const scratchPage = { type: "PAGE", name: "Snapshot (temporary)", children: [], appendChild(n) { this.children.push(n); n.parent = this; }, remove() {} };
+  figma.createPage = () => scratchPage;
+  figma.root = { children: [page] };
+  figma.skipInvisibleInstanceChildren = true;
+  const [got] = await collectComponents({ withIcons: false, previews: [], darkModes: async () => [] });
+  ok("a library run writes nothing to a component, and detaches nothing", writes.length === 0, writes.join(", "));
+  ok("…and puts skipInvisibleInstanceChildren back as it found it", figma.skipInvisibleInstanceChildren === true);
+  const tree = got.variants.find((t) => t.name === "Panel, Overlay=False");
+  // the payload the detached frame gave, with its slot put back: what the live walk must equal
+  const was = live(); was.setProperties({ "Overlay#1:0": false });
+  const frame = was.detachInstance(); writes.length = 0;
+  const expected = await walk(frame, 0); expected.children[0].children[1].type = "SLOT"; expected.name = tree && tree.name;
+  ok("the flipped variant walked live records what the detached frame did", JSON.stringify(tree) === JSON.stringify(expected), JSON.stringify(tree) + "\n" + JSON.stringify(expected));
+  ok("…its root a frame, its slot a slot, the hidden layer counted in each place, the nested instance walked by its component's override",
+    tree.type === "FRAME" && tree.children.map((c) => c.name).join() === "Drawer" && tree.children[0].index === 2 && tree.children[0].children[1].type === "SLOT" && tree.children[0].overrides[0] === "height,name,width", JSON.stringify(tree));
+  delete figma.getNodeByIdAsync; delete figma.createPage; delete figma.skipInvisibleInstanceChildren;
+}
+// The line the window shows at a run's end says how long it took and nothing of which calls: kinds overlap, and their
+// sum read longer than the run (_meta.timing keeps them, 0.111.0)
+{
+  const lib = finishedLine({ components: [1, 2], iconSets: [1], graphics: [] }, true, 45200);
+  const scr = finishedLine({ screens: [{ tree: {} }, {}] }, true, 67000);
+  ok("the finished line says only what was read and in how long", lib === "2 components, 1 icon sets exported, 0 graphics, read in 45 s" && scr === "1 of 2 frames ready for dev, read in 67 s", lib + " | " + scr);
+  ok("…no window text says which calls overlapped", !/calls overlap/.test(src));
+}
 
 // 2026-11-23: two layers two booleans show, both hidden by default, were each
 // walked alone, at the same place among the visible children, so which comes

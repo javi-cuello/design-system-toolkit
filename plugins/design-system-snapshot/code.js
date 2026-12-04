@@ -1,4 +1,4 @@
-// Design system snapshot — v0.110.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.111.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -276,8 +276,15 @@ const ownOf = (/** @type {string} */ what, /** @type {() => Promise<{ id: string
 const ownVariables = () => (ownVars ||= ownOf('local variables', () => timed('list', figma.variables.getLocalVariablesAsync())));
 const ownCollections = () => (ownCols ||= ownOf('local collections', () => timed('list', figma.variables.getLocalVariableCollectionsAsync())));
 // Where a run's time went: each kind of Figma call it waits on, counted with its total ms (`[count, ms]`), sent as
-// `_meta.timing` and said when the run ends. A screens file read slowly gave no clue which call it waited on (2026-12-04).
+// `_meta.timing`. A screens file read slowly gave no clue which call it waited on (2026-12-04).
 /** @type {Record<string, number[]>} */ let timing = {};
+/* The line the window shows when a run ends: what was read and how long it took, nothing more. Which calls the time
+   went to is in `_meta.timing` alone: in the window, kinds that overlap read as a sum longer than the run (0.111.0). */
+/** @param {any} payload @param {boolean} icons @param {number} ms */
+const finishedLine = (payload, icons, ms) => ('components' in payload
+  ? `${payload.components.length} components, ${payload.iconSets.length} icon sets${icons ? ' exported' : ' named'}, ${(payload.graphics || []).length} graphics`
+  : `${payload.screens.filter((/** @type {any} */ s) => s.tree).length} of ${payload.screens.length} frames ready for dev`)
+  + `, read in ${Math.round(ms / 1000)} s`;
 /** @template T @param {string} kind @param {Promise<T>} p @returns {Promise<T>} */
 const timed = (kind, p) => { const t = Date.now(), k = (timing[kind] ||= [0, 0]); k[0]++; return p.finally(() => { k[1] += Date.now() - t; }); };
 // A style's name, asked once a run by its id: a screen names the same few styles on thousands of layers.
@@ -1068,7 +1075,7 @@ let walkWhole = false;
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.110.0';
+const VERSION = '0.111.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1090,28 +1097,45 @@ function sizedLike(inst, v) {
 const unrecordedSeen = [];
 
 /*
- * A slot is a SLOT only in a component or an instance: detaching an instance
- * turns every slot into a FRAME. The boolean-derived variants below are
- * walked after detachInstance(), so their slots were recorded as frames, and
- * a reader that finds a slot by type (the parity engine's coverage gates)
- * walked into them as the instance's own chrome. The slots are noted on the
- * instance by their place among visible children — the order walk() keeps —
- * and put back on the walked tree.
+ * A boolean-flipped variant, walked as the frame detachInstance() would leave, without detaching: a detach left Figma's
+ * publish dialog counting two components of one library modified after a snapshot that saved nothing (0.111.0), and a
+ * snapshot changes nothing in the file. What the detached frame recorded, the live instance records the same way:
+ *  - the root as a FRAME, its own fields and children walked as a frame's (walk's `asFrame`);
+ *  - each child's place among all its parent's children, hidden ones counted, so hidden sublayers are handed over for
+ *    the walk (skipInvisibleInstanceChildren off, put back after);
+ *  - a slot stays a SLOT, as detaching turned it into a frame and the walk had to put it back;
+ *  - each instance inside it carries the overrides its component's own layer holds (overridesOf): Figma lists on a
+ *    nested instance only what was overridden on it directly, never what it inherits, and inside a detached frame the
+ *    component's overrides were the instance's own.
+ * Tested by tests/test-walk.mjs.
  */
-/** @param {SceneNode} n @param {number[]} [path] @param {number[][]} [out] */
-function slotPaths(n, path = [], out = []) {
-  const kids = 'children' in n ? n.children.filter(isShown) : [];
-  kids.forEach((c, i) => { const p = [...path, i]; if (c.type === 'SLOT') out.push(p); slotPaths(c, p, out); });
-  return out;
+/** @type {string | null} */ let liveRoot = null;
+/** @param {InstanceNode} inst */
+async function flippedWalk(inst) {
+  const k = 'skipInvisibleInstanceChildren', was = figma[k];
+  figma[k] = false; liveRoot = inst.id;
+  try { return await walk(inst, 0, undefined, false, true); } finally { figma[k] = was; liveRoot = null; }
 }
-/** @param {Record<string, unknown>} tree @param {number[][]} paths */
-function markSlots(tree, paths) {
-  for (const p of paths) {
-    /** @type {any} */ let t = tree;
-    for (const i of p) t = t && Array.isArray(t.children) ? t.children[i] : undefined;
-    if (t) t.type = 'SLOT';
+/* An instance's overrides, by the id its counterpart has in the component: inside a flipped variant (liveRoot), its
+   counterpart's (the component's layer, `I<root>;5:6;7:8` → `I5:6;7:8`, `I<root>;5:6` → `5:6`) and then its own, each
+   layer's fields merged; anywhere else its own. */
+/** @param {any} n @returns {Promise<{ id: string, list: { id: string, overriddenFields: string[] }[] }>} */
+async function overridesOf(n) {
+  const pre = liveRoot && 'I' + liveRoot + ';';
+  if (!pre || typeof n.id !== 'string' || !n.id.startsWith(pre)) return { id: n.id, list: n.overrides };
+  const back = (/** @type {string} */ id) => {
+    if (!id.startsWith(pre)) return id;
+    const rest = id.slice(pre.length).split(';');
+    return rest.length === 1 ? rest[0] : 'I' + rest.join(';');
+  };
+  /** @type {any} */ let cp = null;
+  try { cp = await timed('node', figma.getNodeByIdAsync(back(n.id))); } catch (e) { /* no counterpart: its own alone */ }
+  /** @type {Map<string, string[]>} */ const by = new Map();
+  for (const ov of [...((cp && cp.type === 'INSTANCE' && cp.overrides) || []), ...n.overrides.map((ov) => ({ id: back(ov.id), overriddenFields: ov.overriddenFields }))]) {
+    const had = by.get(ov.id) || [];
+    by.set(ov.id, [...had, ...ov.overriddenFields.filter((f) => !had.includes(f))]);
   }
-  return tree;
+  return { id: back(n.id), list: [...by].map(([id, overriddenFields]) => ({ id, overriddenFields })) };
 }
 
 /* Annotation categories by id, read once a run: a note names its category
@@ -1236,10 +1260,10 @@ function autoLayout(n) {
   o.align = n.primaryAxisAlignItems + '/' + n.counterAxisAlignItems;
   return o;
 }
-/** @param {SceneNode} n @param {number} depth @param {number} [at] its place among all its parent's children, none inside an instance @param {boolean} [inInstance] @returns {Promise<Record<string, unknown>>} */
-async function walk(n, depth, at, inInstance = false) {
+/** @param {SceneNode} n @param {number} depth @param {number} [at] its place among all its parent's children, none inside an instance @param {boolean} [inInstance] @param {boolean} [asFrame] an instance walked as the frame it would detach to (flippedWalk) @returns {Promise<Record<string, unknown>>} */
+async function walk(n, depth, at, inInstance = false, asFrame = false) {
   /** @type {Record<string, unknown>} */
-  const o = { name: n.name, type: n.type, w: round(n.width), h: round(n.height) };
+  const o = { name: n.name, type: asFrame ? 'FRAME' : n.type, w: round(n.width), h: round(n.height) };
   // where the layer sits in its parent: alignment inside a box is what a
   // size-only comparison cannot see (a menu centred instead of packed right)
   // n.x/n.y is the origin of the node's own transform, which for a rotated
@@ -1450,7 +1474,7 @@ async function walk(n, depth, at, inInstance = false) {
       else if (lh.value) o.lineHeight = round(lh.value) + (lh.unit === 'PERCENT' ? '%' : '');
     }
   }
-  if (n.type === 'INSTANCE') {
+  if (n.type === 'INSTANCE' && !asFrame) {
     const mc = await timed('main', n.getMainComponentAsync());
     // named as the library names the component (page namespace included),
     // so an instance of Graphic/Switch is not read as the Switch control
@@ -1500,8 +1524,9 @@ async function walk(n, depth, at, inInstance = false) {
     // (a plugin's data is no override of how anything looks, wherever it is set: Figma lists it among an instance's
     // overridden fields, even once cleared, so a drawing's own mark on what it placed walked every icon it drew, each
     // read with its component's glyph and colour where the library's instance walked nothing (2026-12-02))
-    const overrides = n.overrides.map((ov) => ({ id: ov.id, overriddenFields: ov.overriddenFields.filter((f) => f !== 'pluginData') }))
-      .filter((ov) => ov.overriddenFields.some((f) => ov.id !== n.id || !own.includes(f)));
+    const ovs = await overridesOf(n);
+    const overrides = ovs.list.map((ov) => ({ id: ov.id, overriddenFields: ov.overriddenFields.filter((f) => f !== 'pluginData') }))
+      .filter((ov) => ov.overriddenFields.some((f) => ov.id !== ovs.id || !own.includes(f)));
     // An instance whose component exposes nested instances is walked too,
     // override or none, so each exposed one inside is recorded as exposed
     // (the component's API): walked only where an override happened to exist,
@@ -2113,29 +2138,27 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       // shows layers inside every variant. Each one is flipped from its
       // default on each variant — one at a time, never the power set — and
       // walked as its own tree named `<variant>, <Prop>=<value>`, so a story
-      // can measure it like any other. The instance is detached (an instance
-      // is only a name to walk()) and removed; Figma's last-modified moves,
-      // which the receiver notes and never fails on.
+      // can measure it like any other. The instance is walked live, as the
+      // frame it would detach to (flippedWalk), and removed: never detached,
+      // because detaching an instance whose nested instances hold filled
+      // slots left Figma's publish dialog counting its component modified
+      // (two components of one library, 0.111.0).
       const booleans = Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN');
       for (const k of booleans) {
         const flipped = !defs[k].defaultValue;
         for (const v of members) {
           const inst = /** @type {ComponentNode} */ (v).createInstance();
           // where it could not move to the temporary page it sits on a real one, so it goes whatever is thrown
-          /** @type {SceneNode} */ let made = inst;
           try {
             place(scratch(), inst);
             // the tree must measure the component as drawn, and re-hug what
             // the boolean leaves where the component hugs (sizedLike)
             sizedLike(inst, v);
             inst.setProperties({ [k]: flipped });
-            // noted before detaching: a detached instance has no slots (below)
-            const slots = slotPaths(inst);
-            const frame = made = inst.detachInstance();
-            const tree = markSlots(await walk(frame, 0), slots);
+            const tree = await flippedWalk(inst);
             tree.name = `${v.name}, ${bare(k)}=${flipped ? 'True' : 'False'}`;
             variants.push(tree);
-          } finally { if (!made.removed) made.remove(); }
+          } finally { if (!inst.removed) inst.remove(); }
         }
       }
       // The designer's guidance, as written: purpose, Usage, Don't. Always
@@ -2363,11 +2386,7 @@ if (!HEADLESS) {
           // cause a designer can act on; where it stopped does.
           throw new Error(`the snapshot stopped while reading the file, so nothing was sent (${message(e)}). Snapshot again; if it stops at the same place, reload the plugin (Plugins › Development › Reload).`);
         } finally { if (scratchPage) { scratchPage.remove(); scratchPage = null; } }
-        const report = ('components' in payload
-          ? `${payload.components.length} components, ${payload.iconSets.length} icon sets${msg.icons !== false ? ' exported' : ' named'}, ${(payload.graphics || []).length} graphics`
-          : `${payload.screens.filter((s) => s.tree).length} of ${payload.screens.length} frames ready for dev`)
-          // where the run's time went: its length, then each kind of Figma call it waited on, slowest first (`[count, ms]`)
-          + `, read in ${Math.round((Date.now() - began) / 1000)} s (calls overlap: ${Object.entries(timing).sort((a, b) => b[1][1] - a[1][1]).map(([k, [n, ms]]) => `${k} ${n}× ${(ms / 1000).toFixed(1)} s`).join(', ') || 'no Figma calls'})`;
+        const report = finishedLine(payload, msg.icons !== false, Date.now() - began);
         ('tokens' in payload ? payload.tokens : payload)._meta.timing = { ms: Date.now() - began, calls: timing };
         // Nothing listening: the snapshot is handed to the UI as a file to
         // save, so the plugin works for someone with no router and no repo.
