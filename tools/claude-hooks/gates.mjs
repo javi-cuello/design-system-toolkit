@@ -217,7 +217,8 @@ export function reviewedTrees(st, c, repos, sigs = {}) {
     if (m[1]) { const exact = there.filter((d) => said.includes(d)); for (const d of exact.length ? exact : there) keys.add(d); continue; }
     if (there.length) { for (const d of there) keys.add(d); continue; }
     listed ||= Object.assign({}, ...roots.map(branches));
-    if (listed[`worktree-${name}`]) keys.add(listed[`worktree-${name}`]);
+    // git still lists a folder deleted without `git worktree remove` (prunable): only one that is there is a tree
+    if (listed[`worktree-${name}`] && fs.existsSync(listed[`worktree-${name}`])) keys.add(listed[`worktree-${name}`]);
   }
   if (keys.size === 1) return [...keys];
   // several: those changed; none changed, all of them, each joining its open round

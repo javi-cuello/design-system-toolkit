@@ -400,6 +400,9 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   const bare = { since: { files: {} }, rounds: {} };
   assert.deepEqual(reviewedTrees(bare, next('a worktree-isolated agent reviews it'), RS), [], 'a word is not a tree');
   assert.deepEqual(reviewedTrees(bare, next('Review branch worktree-wb'), RS), [path.join(R, 'wb')], 'a branch git worktree list shows');
+  fs.renameSync(path.join(R, 'wb'), path.join(R, 'wb-gone'));
+  assert.deepEqual(reviewedTrees(bare, next('Review branch worktree-wb'), RS), [], 'a branch whose folder was deleted without git worktree remove is no tree');
+  fs.renameSync(path.join(R, 'wb-gone'), path.join(R, 'wb'));
   assert.deepEqual(reviewedTrees(bare, next(`Review ${W('w9')}`), RS), [], 'a folder that is not there is no tree');
   assert.deepEqual(reviewedTrees(bare, { input: { prompt: 'Review it', note: `${W('w2')}` } }, RS), [W('w2')], 'any string the input holds');
   assert.deepEqual(reviewedTrees(bare, next('Review the branch:\nworktree-w2'), RS), [W('w2'), W('w2', R2)], 'a branch at the start of a line, read from the text, not its JSON escape (in both repos that have it, neither reviewed yet)');
