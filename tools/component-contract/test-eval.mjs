@@ -220,6 +220,15 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('a reading stored under other reader code than today\'s is not counted, said why', measure(where, [], { inputs: { tag: 'i1' }, reader: 'r2', chrome: 158 }).legs.self.tag.skipped === 'read by other reader code than today\'s'
     && !measure(where, [], { inputs: { tag: 'i1' }, reader: 'r2', chrome: 158 }).legs.self.tag.rows);
   ok('a reading taken under another Chrome major is stale', /taken under Chrome 158, 159 installed now/.test(measure(where, [], { inputs: { tag: 'i1' }, reader: 'r1', chrome: 159 }).legs.self.tag.stale));
+  // --mechanisms ranks against today's inputs, as the report does (2026-12-04 audit: it ranked readings as stored, so one
+  // whose inputs moved was ranked and counted the same)
+  { const { rankReadings, todayBuilt } = await import('./eval.mjs');
+    const asked = [];
+    const r = await rankReadings('p', where, [], ['self'], async (...a) => { asked.push(a[0]); return { inputs: { tag: 'i2' }, reader: 'r1', chrome: 158 }; });
+    const r0 = await rankReadings('p', where, [], ['self'], async () => ({ inputs: { tag: 'i1' }, reader: 'r1', chrome: 158 }));
+    ok('--mechanisms: a reading whose inputs moved is left out of the ranking as stale, never counted the same; today is asked once a project',
+      asked.join() === 'p' && r.stale.join() === 'p:tag' && !r.same.length && !Object.keys(r.by).length && r0.stale.length === 0 && 'p:tag' in r0.by);
+    ok('--mechanisms: today is todayBuilt unless a test gives one', rankReadings.length === 4 && /todayBuilt/.test(String(rankReadings)) && typeof todayBuilt === 'function'); }
   fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { tag: { hash: hashOf(c) } } }));
   ok('a reading with no inputs recorded is stale once today\'s are known', /before its inputs were recorded/.test(measure(where, [], { inputs: { tag: 'i1' } }).legs.self.tag.stale));
   const firstText = fs.readFileSync(path.join(selfDir, 'tag.json'), 'utf8'), key2 = (i) => createHash('sha1').update(`${i}\0${firstText}`).digest('hex');

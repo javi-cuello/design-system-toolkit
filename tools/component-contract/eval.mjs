@@ -2041,6 +2041,26 @@ export function projectsOptions({ projects, legs, jobs, log, rest = [] }, { cwd,
    lets it go. `env`: what a step adds to it (drawAll's TOOLKIT_BRIDGE_PORT). spawn is spawnSync but in the tests. */
 export const stepRunner = (fd, spawn = spawnSync) => (args, env = null) => spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { cwd: path.resolve(HERE, '../..'), stdio: ['ignore', fd ?? 'inherit', fd ?? 'inherit'], ...(env && { env: { ...process.env, ...env } }) }).status ?? 2;
 /* The log opened to append, or why not: { fd } | { error }. */
+/* One project's readings for --mechanisms, measured as the report measures them: against today's inputs (todayBuilt,
+   which hashes every drawing: minutes, the price of a ranking that never ranks a reading of other inputs), so a reading
+   whose inputs moved since is stale, left out of the ranking and never counted the same. `today` is the tests'. */
+export async function rankReadings(label, where, panel, legs, today = todayBuilt) {
+  const m = measure(where, panel, await today(label, where, panel, () => {}), { legs });
+  const out = { asked: 0, by: {}, stale: [], same: [], strict: [], apart: [], held: [] };
+  // (every component asked, a reading skipped among them: one whose last read failed is not measured, and said so)
+  for (const l of legs) out.asked += Object.keys(m.legs[l] || {}).length;
+  for (const l of legs) for (const [c, x] of Object.entries(m.legs[l] || {})) {
+    const id = `${label}:${c}`;
+    if (x.rows && x.stale) { out.stale.push(id); continue; }
+    if (!x.rows) continue;
+    out.by[`${id}${legs.length > 1 ? ` (${l})` : ''}`] = mechanismEntries(x);
+    if (isSame(x)) out.same.push(id);
+    if (isStrict(x)) out.strict.push(id);
+    if (isSameApartFromForeign(x)) out.apart.push(id);
+    if (isSameApartFromLibrary(x)) out.held.push(id);
+  }
+  return out;
+}
 /* What the mutation run's exit says (mutate.mjs): 0 passed; 1 under --check the floor failed; anything else, 1 without
    --check, 2 (a crash) or no status at all, an error that stops the run. */
 export const mutateVerdict = (rc, check) => (rc === 0 ? null : rc === 1 && check ? 'floor' : 'error');
@@ -2060,16 +2080,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       if (w.error) { console.error(w.error); process.exit(2); }
       const panel = readPanel(w.projectDir);
       if (!panel) { console.error(`no panel at ${panelFile(w.projectDir)}: make one with --make-panel 30`); process.exit(2); }
-      // an official contract derive would write otherwise is said; whether a reading's inputs moved since is not asked here
-      // (todayOf hashes every drawing: minutes, too slow for a ranking), so the run says so
+      // an official contract derive would write otherwise is said
       const old = staleContracts(w.paths.components, panel);
       if (old.length) console.log(`warning: ${p}: ${old.length} official contract(s) are not what their specs derive now: run ${rewriteHint(w.paths.components)}`);
-      const m = measure(w, panel, {}, { legs });
-      // (every component asked, a reading skipped among them: one whose last read failed is not measured, and said so)
-      for (const l of legs) asked += Object.keys(m.legs[l] || {}).length;
-      for (const l of legs) for (const [c, x] of Object.entries(m.legs[l] || {})) if (x.rows && x.stale) stale.push(`${p}:${c}`); else if (x.rows) { by[`${p}:${c}${legs.length > 1 ? ` (${l})` : ''}`] = mechanismEntries(x); if (isSame(x)) same.push(`${p}:${c}`); if (isStrict(x)) strict.push(`${p}:${c}`); if (isSameApartFromForeign(x)) apart.push(`${p}:${c}`); if (isSameApartFromLibrary(x)) held.push(`${p}:${c}`); }
+      const r = await rankReadings(p, w, panel, legs);
+      asked += r.asked; Object.assign(by, r.by); stale.push(...r.stale); same.push(...r.same); strict.push(...r.strict); apart.push(...r.apart); held.push(...r.held);
     }
-    console.log('(readings ranked as stored: a reading whose inputs moved since is not marked here; the report says which)');
+    console.log('(readings ranked against today\'s inputs, as the report measures them: one whose inputs moved since is stale, left out)');
     if (stale.length) console.log(`warning: ${stale.length} stale reading(s) left out of the ranking (${stale.slice(0, 3).join(', ')}${stale.length > 3 ? ', …' : ''}): read them again to rank them`);
     const all2 = Object.values(by);
     const n = (k) => all2.reduce((a, r) => a + r.filter(k).length, 0);
