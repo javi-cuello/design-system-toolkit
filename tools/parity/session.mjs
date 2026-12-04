@@ -90,25 +90,51 @@ export function buildStories(repo, build, out, say = () => {}, label = path.base
   }
   // what the build reads: the project's `build.inputs`, else the folder it builds in, else the whole repo
   // the build's own folders are never its input, or every build would change the hash of the next
-  const own = [out, `${out}.next`, `${out}.old`];
+  const next = `${out}.next-${process.pid}`, old = `${out}.old-${process.pid}`, lock = `${out}.lock`;
+  // (and any run's next or old folder beside it, a run that died leaving one)
+  const base = path.basename(out), beside = (() => { try { return fs.readdirSync(path.dirname(out)); } catch { return []; } })();
+  const own = [out, next, old, lock, ...beside.filter((f) => f.startsWith(`${base}.`) && /^\.(next|old)-\d+$/.test(f.slice(base.length))).map((f) => path.join(path.dirname(out), f))];
   const hash = inputsHash(repo, build.inputs || [build.dir || '.'], build.run, own);
   const stamp = path.join(out, '.parity-hash');
-  if (fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === hash) { say('build reused — none of its inputs changed'); return false; }
-  say('building…');
-  const next = `${out}.next`;
-  fs.rmSync(next, { recursive: true, force: true });
-  const t = Date.now();
-  try { execSync(build.run.replace('{out}', next), { cwd, stdio: 'pipe', maxBuffer: 256e6 }); }
-  catch (e) { fs.rmSync(next, { recursive: true, force: true }); throw new Error(`the build failed — nothing was measured:\n${String(e.stdout || '').split('\n').slice(-30).join('\n')}\n${String(e.stderr || '').split('\n').slice(-30).join('\n')}`); }
-  fs.writeFileSync(path.join(next, '.parity-hash'), hash);
-  // the old one set aside, the new one in, then the old removed: nothing serves an empty folder
-  const old = `${out}.old`;
-  fs.rmSync(old, { recursive: true, force: true });
-  if (fs.existsSync(out)) fs.renameSync(out, old);
-  fs.renameSync(next, out);
-  fs.rmSync(old, { recursive: true, force: true });
-  say(`built in ${Math.round((Date.now() - t) / 1000)}s`);
-  return true;
+  // one build of a folder at a time, the others waiting for it and then reusing it: eval.mjs's --jobs workers, each a
+  // session of its own, all built into one folder from none, and each's failure or half-written build was another's
+  // (2026-12-04). The stamp is read under the lock, so a build is trusted only once it finished and was swapped in
+  const free = holdBuild(lock, say);
+  try {
+    if (fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === hash) { say('build reused — none of its inputs changed'); return false; }
+    say('building…');
+    // (this process's own next and old folders: a build left by a run that died is never another's)
+    fs.rmSync(next, { recursive: true, force: true });
+    const t = Date.now();
+    try { execSync(build.run.replace('{out}', next), { cwd, stdio: 'pipe', maxBuffer: 256e6 }); }
+    catch (e) { fs.rmSync(next, { recursive: true, force: true }); throw new Error(`the build failed — nothing was measured:\n${String(e.stdout || '').split('\n').slice(-30).join('\n')}\n${String(e.stderr || '').split('\n').slice(-30).join('\n')}`); }
+    fs.writeFileSync(path.join(next, '.parity-hash'), hash);
+    // the old one set aside, the new one in, then the old removed: nothing serves an empty folder
+    fs.rmSync(old, { recursive: true, force: true });
+    if (fs.existsSync(out)) fs.renameSync(out, old);
+    fs.renameSync(next, out);
+    fs.rmSync(old, { recursive: true, force: true });
+    say(`built in ${Math.round((Date.now() - t) / 1000)}s`);
+    return true;
+  } finally { free(); }
+}
+
+/* A build folder's lock, held by this process until the function it returns is called: a folder made beside it
+   (mkdir, which only one process wins), holding the holder's pid. One whose holder has died is taken over; a wait is
+   said once. Synchronous, as the build is. */
+export function holdBuild(lock, say = () => {}) {
+  const pidFile = path.join(lock, 'pid');
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  for (let said = false; ;) {
+    try { fs.mkdirSync(lock); fs.writeFileSync(pidFile, String(process.pid)); return () => fs.rmSync(lock, { recursive: true, force: true }); }
+    catch (e) { if (e.code !== 'EEXIST') throw e; }
+    let pid = 0, age = 0;
+    try { pid = +fs.readFileSync(pidFile, 'utf8'); } catch { try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch { continue; } }
+    // (a holder gone, or one that died between making the folder and naming itself, a minute on: taken over)
+    if ((pid && !alive(pid)) || (!pid && age > 60000)) { fs.rmSync(lock, { recursive: true, force: true }); continue; }
+    if (!said) { say(`another run is building into ${lock.replace(/\.lock$/, "")}${pid ? ` (pid ${pid})` : ''}: waiting for it`); said = true; }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+  }
 }
 
 /* A screen's window: its whole frame's width, and the height the mapping's

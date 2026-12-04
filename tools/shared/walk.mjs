@@ -35,8 +35,8 @@ export function walkRepo(root, exts, { reject = () => false } = {}) {
     let entries;
     try { entries = readdirSync(dir, { withFileTypes: true }); } catch (e) { if (e.code === 'ENOENT' && dir !== root) return; throw e; }
     for (const e of entries) {
-      // a build folder half-swapped (`<name>.next`, `<name>.old`) is build output too
-      if (SKIP.has(e.name) || SKIP.has(e.name.replace(/\.(next|old)$/, '')) || e.name.startsWith('.')) continue;
+      // a build folder half-swapped (`<name>.next`, `<name>.old`, a run's own `-<pid>` after either) or locked (`<name>.lock`) is build output too
+      if (SKIP.has(e.name) || SKIP.has(e.name.replace(/\.((next|old)(-\d+)?|lock)$/, '')) || e.name.startsWith('.')) continue;
       const p = join(dir, e.name);
       if (e.isDirectory()) walk(p);
       else if ((!want || want.has(extname(e.name))) && !reject(p, e.name)) out.push(p);

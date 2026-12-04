@@ -113,9 +113,9 @@ export function watchStories(label, log = console.log, { delay = 30000, script =
     });
   };
   const soon = () => { clearTimeout(t); t = setTimeout(run, delay); };
-  // the build's own output (the folder, and its .next and .old beside it) never starts a build
+  // the build's own output (the folder, and each run's .next-<pid> and .old-<pid> and the .lock beside it) never starts a build
   const outRel = path.relative(where.repo, out);
-  const own = (rel) => outRel && !outRel.startsWith('..') && [outRel, `${outRel}.next`, `${outRel}.old`].some((o) => rel === o || rel.startsWith(o + path.sep));
+  const own = (rel) => { if (!outRel || outRel.startsWith('..')) return false; const top = rel.split(path.sep).slice(0, outRel.split(path.sep).length).join(path.sep); return top === outRel || (top.startsWith(`${outRel}.`) && /^\.((next|old)(-\d+)?|lock)$/.test(top.slice(outRel.length))); };
   const watchers = dirs.map((d) => { const me = selfName(d); return watch(d, { recursive: true }, (_, f) => {
     const rel = path.relative(where.repo, path.join(d, String(f || '')));
     if (f && !selfEvent(d, f, me) && !IGNORED.test(rel) && !own(rel)) soon();

@@ -113,3 +113,37 @@ console.log(`test-session: ${ran} assertions passed`);
   assert.deepEqual(groups, [[a, b, e], [c], [d], [f], [g], [h]], 'same target and same ask share a page, in order; focus asks its own; another target never shares; a driven page is its own');
 }
 console.log('sharedPages: ok');
+
+// one repo's story build started by several processes at once (eval.mjs --refresh's --jobs workers, each its own
+// session, starting from no build): built once, by one of them, the rest waiting and reusing it; never one folder
+// written by two builds, which failed them all and left a build of 5 files of 19 trusted as current (2026-12-04)
+{
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-race-'));
+  fs.writeFileSync(path.join(repo, 'in.txt'), 'x');
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'parity-race-out-')), 'build');
+  const count = path.join(repo, '..', path.basename(repo) + '-builds.log');
+  // a slow build of 19 files, each written apart, that counts itself
+  const builder = path.join(repo, '..', path.basename(repo) + '-build.cjs');
+  fs.writeFileSync(builder, `const fs = require('fs'), path = require('path'); const out = process.argv[2]; fs.appendFileSync(${JSON.stringify(count)}, 'b\\n'); fs.mkdirSync(out, { recursive: true }); for (let i = 0; i < 19; i++) { fs.writeFileSync(path.join(out, 'f' + i), String(i)); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40); }`);
+  const build = { run: `node ${JSON.stringify(builder)} {out}`, inputs: ['in.txt'] };
+  const one = () => new Promise((done) => {
+    const c = spawn(process.execPath, ['--input-type=module', '-e', `import { buildStories } from ${JSON.stringify(new URL('./session.mjs', import.meta.url).href)}; buildStories(${JSON.stringify(repo)}, ${JSON.stringify(build)}, ${JSON.stringify(out)}, () => {}, 'race');`], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = ''; c.stderr.on('data', (d) => { err += d; }); c.on('exit', (code) => done({ code, err }));
+  });
+  const runs = await Promise.all([one(), one(), one(), one()]);
+  assert.deepEqual(runs.map((r) => r.code), [0, 0, 0, 0], `every one of four builds at once ends well: ${runs.map((r) => r.err.split('\n').find((l) => /Error/.test(l))).filter(Boolean).join(' | ')}`);
+  assert.equal(fs.readFileSync(count, 'utf8'), 'b\n', 'built once, the others waiting and reusing it');
+  assert.equal(fs.readdirSync(out).filter((f) => /^f\d+$/.test(f)).length, 19, 'the build trusted is whole');
+  assert.ok(fs.existsSync(path.join(out, '.parity-hash')), 'and stamped');
+  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['build'], 'nothing left beside it: no lock, no half-built folder');
+  for (const f of [repo, path.dirname(out), count, builder]) fs.rmSync(f, { recursive: true, force: true });
+  console.log('buildStories: four at once, built once: ok');
+}
+// (each run's own next and old folders, and the lock, are build output to the repo's walk, as the shared .next and .old were)
+{
+  const { walkRepo } = await import('../shared/walk.mjs');
+  const r = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-walk-'));
+  for (const d of ['build.next-123', 'storybook-static.old-5', 'build.lock', 'build.next', 'src']) { fs.mkdirSync(path.join(r, d)); fs.writeFileSync(path.join(r, d, 'a.css'), ''); }
+  assert.deepEqual(walkRepo(r, ['.css']).map((f) => path.relative(r, f)), [path.join('src', 'a.css')], 'a run\'s next, old and lock beside a build folder are not source');
+  fs.rmSync(r, { recursive: true, force: true });
+}
