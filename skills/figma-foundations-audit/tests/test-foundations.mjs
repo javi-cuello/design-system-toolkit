@@ -174,10 +174,29 @@ r = checkFacts({ pages: [], components: [
 expect("the proposed name drops the family the part already shares with its parent",
   advice(r, "or say why it stands on its own").map((a) => a.match(/rename it to "([^"]+)"/)[1]),
   ["Table - Column - Header / Fill", "Sidebar (Secondary) - Section - Item", "Dialog - Footer"]);
-// Under the house's space join, the proposal is rule 9's: the page's component and the part's last word.
+// Under the house's space join, the proposal is rule 9's: the page's component and the part's own name.
 r = checkFacts({ pages: [], components: [comp("Card", "❖ Card"), comp("_Card section header", "❖ Card", ["Card"]), comp("_Media / Wide", "❖ Card", ["Card"])] }, Object.assign({}, T, { familySeparator: " ", pageMarker: "^\\S+\\s+" }));
-expect("figma-standard rule 9: the proposed name is the documented component plus the part's last word, a sibling suffix kept",
+expect("figma-standard rule 9: the proposed name is the documented component plus the part's own name, a sibling suffix kept",
   advice(r, "or say why it stands on its own").map((a) => a.match(/rename it to "([^"]+)"/)[1]), ["_Card media / Wide"]);
+
+// A part on a page of its own: the page documents the part, so taking that
+// page's component for the family proposed `_Success message message` — the
+// part's name doubled, its parent's missing. Reported from a project 2026-12-04.
+{
+  const TS = Object.assign({}, T, { familySeparator: " " });
+  const facts = { pages: pages("❖ INPUTS", "❖ Text input", "❖ Success message"), components: [
+    comp("Text input", "❖ Text input"),
+    comp("_Success message", "❖ Success message", ["Text input"]),
+    comp("_Text input label", "❖ Success message", ["Text input"]),
+    comp("_Hint", "❖ Success message", ["Text input", "Select"]),
+    comp("_Status icon / Error", "❖ Text input", ["Text input"])] };
+  expect("a part on its own page takes its parent's name and its own whole name, sentence case; one already carrying it and one with two parents raise nothing",
+    advice(checkFacts(facts, TS), "or say why it stands on its own").map((a) => a.match(/rename it to "([^"]+)"/)[1]),
+    ["_Text input success message", "_Text input status icon / Error"]);
+  expect("and under a ` - ` join the same part takes the parent, the separator and its name as written",
+    advice(checkFacts(facts, T), "or say why it stands on its own").map((a) => a.match(/rename it to "([^"]+)"/)[1]),
+    ["_Text input - Success message", "_Text input - Label", "_Text input - Status icon / Error"]);
+}
 
 // Nothing left after the shared run means the part IS a prefix of its parent,
 // so it carries the name by any reading and there is no finding to make.

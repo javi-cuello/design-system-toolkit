@@ -5,7 +5,7 @@ description: Audit a Figma library file as a whole rather than component by comp
 
 # Figma Foundations Audit
 
-**Version 1.31.1** — history in CHANGELOG.md.
+**Version 1.32.0** — history in CHANGELOG.md.
 
 This skill audits a Figma library file as a whole, not one component at a time. It checks the order of pages, names that collide on export, grouped-name separators, and whether a part carries its parent's name. A walk over component sets never reaches these rules, so one script reads the page list and every component's name and parents instead. Use it to check page order, naming across the library or the file's structure, and as the foundations stage of `figma-project-audit`.
 

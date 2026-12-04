@@ -1,5 +1,6 @@
 # Changelog — figma-foundations-audit
 
+- 1.32.0 (2026-12-04): the parent-name rename takes the parent's family, never a page's own component that is the part itself, and the part's whole own name in the join's casing: `_Success message` inside `Text input` gets `_Text input success message`, not `_Success message message`. Case F30.
 - 1.31.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.31.0 (2026-11-21): the snapshot watch runs the tokens checks for every library whose stored source owns a collection, text style or effect, not only the `tokens` role (`watchTargets`), so a components library's own unused tokens are checked. Case F29.
 - 1.30.0 (2026-11-21): live and stored agree on who uses a token: `liveChecks` `selfUsed`, from the file's roles (`selfUsedOf`); an icon's glyph colour counts as a use on both paths. Case F28, each path from its own input.

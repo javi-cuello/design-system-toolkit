@@ -160,7 +160,7 @@ Runs: node tests/test-foundations.mjs — "figma-standard rule 15: a page in tem
 ## F18 · Every component on an in-progress page carries the marker, and no other does — WALKED 2026-10-08
 Fixture: a `🚧 Time input` page holding `Time input`, `🚧 Time input picker` and `_🚧 Time input item`; a `❖ Button` page holding `🚧 Button`. Then a part under the house's space join, `_Media / Wide` inside `Card` on `❖ Card`.
 Assert: `Time input` is raised as missing the marker, the marked ones are not, whether the marker sits before or after `_`; `🚧 Button` is raised as marked on a finished page (figma-standard rule 13). The rename proposed for the part is figma-standard rule 9's, `_Card media / Wide`.
-Runs: node tests/test-foundations.mjs — "figma-standard rule 13: a component on a 🚧 page without the marker is raised, and one with it (before or after _) is not", "and a marked component on a finished page is raised", "figma-standard rule 9: the proposed name is the documented component plus the part's last word, a sibling suffix kept"
+Runs: node tests/test-foundations.mjs — "figma-standard rule 13: a component on a 🚧 page without the marker is raised, and one with it (before or after _) is not", "and a marked component on a finished page is raised", "figma-standard rule 9: the proposed name is the documented component plus the part's own name, a sibling suffix kept"
 
 ## F19 · A private part keeps its `_` first, before any marker — WALKED 2026-10-08
 Fixture: `🚧 _Time input picker` on an in-progress page; `[🚫 DEPRECATED] - _Old item` and `_[🚫 DEPRECATED] - Old row` on a deprecated page.
@@ -224,3 +224,10 @@ Assert: `watchTargets` gives T tokens and icons, W tokens, X nothing; `selfUsedO
 Negative: with the selection by role alone (as before 1.31.0), the assertion fails (103 of 104): W's tokens were checked for use nowhere, live or stored.
 Traced: a review of 1.30.0 found two projects' components files, which own collections, never had their unused tokens checked.
 Runs: node tests/test-foundations.mjs — "watchTargets: the tokens checks for a components-only library whose stored source owns a collection; a tokens library as before; nothing for one that owns nothing", "…and the run the watch then makes on it checks its unused tokens: Card/pad, which no component binds"
+
+## F30 · A part's proposed name is its parent's family plus its own name — *executed* 2026-12-04
+Fixture: `tests/test-foundations.mjs`, under the space join and then ` - `: `Text input` on its page; on a `❖ Success message` page `_Success message` and `_Text input label`, used only inside `Text input`, and `_Hint`, used inside `Text input` and `Select`; `_Status icon / Error` on the `Text input` page.
+Assert: space join, the renames are exactly `_Text input success message` and `_Text input status icon / Error`; `_Text input label` already carries the parent and `_Hint`, with two parents, is exempt (figma-standard rule 9). Under ` - `: `_Text input - Success message`, `_Text input - Label`, `_Text input - Status icon / Error`.
+Negative: before 1.32.0 the first assertion got `_Success message message` and `_Text input icon / Error`, and the second `_Success message - message` (104 of 106).
+Traced: report 4580621c, from a project's run on 2026-12-04.
+Runs: node tests/test-foundations.mjs — "a part on its own page takes its parent's name and its own whole name, sentence case; one already carrying it and one with two parents raise nothing", "and under a ` - ` join the same part takes the parent, the separator and its name as written"
