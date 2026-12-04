@@ -35,7 +35,7 @@ ok('both, dormant without a rule, nothing, an open reason, no specifics, and els
 // stale: step E dropped the check because Project D records no
 // paragraphSpacing and Project C does. Across every registered project it
 // holds again, and a registered repo it cannot read is said, not skipped.
-ok('an excuse is stale only when no registered project records its key and the walk no longer writes it; a missing repo is named', (() => {
+ok('an excuse is stale only when no registered project records its key; a missing repo is named', (() => {
   const root = mkdtempSync(join(tmpdir(), 'spec-keys-'));
   const project = (label, repo, node) => {
     mkdirSync(join(root, 'projects', label), { recursive: true });
