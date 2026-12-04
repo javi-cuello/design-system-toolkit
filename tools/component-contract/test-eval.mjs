@@ -319,6 +319,14 @@ ok('a component measured since the accept is held until accepted; one that came 
     { at: 'content/main/slot', library: { kind: 'slot' }, drawn: null, in: 4 },
   ], 4);
   ok('a part missing everywhere folds the parts gone with it and the parent rows naming it; a child both sides draw keeps its own rows, and one extra inside it, or gone under a child both draw, is its own', folded['content (missing)'] === 3 && folded['content/avatar.width'] === 1 && folded['content/side.minWidth'] === 1 && folded['content/tags'] === 1 && folded['content/main/slot (missing)'] === 1 && Object.keys(folded).length === 5, JSON.stringify(folded));
+  // (after review: a part gone whole the other way is passed over, and one deeper on the row's side found)
+  const M = { kind: 'container' };
+  const deeper = causes([{ at: 'content', library: M, drawn: null, in: 4 }, { at: 'content/z', library: null, drawn: M, in: 4 }, { at: 'content/z/w', library: null, drawn: M, in: 4 }, { at: 'content/z.width', library: 1, drawn: 2, in: 4 }], 4);
+  ok('an extra part inside a missing one is the root of its own subtree', isDeepStrictEqual(deeper, { 'content (missing)': 1, 'content/z (extra)': 3 }), JSON.stringify(deeper));
+  // (and a part's side is read from all its rows, so the grouping never hangs on their order)
+  const mixed = [{ at: 'a', library: M, drawn: null, in: 2 }, { at: 'a', library: null, drawn: M, in: 2 }, { at: 'a/b', library: null, drawn: M, in: 4 }];
+  const one = causes(mixed, 4), other = causes([mixed[1], mixed[0], mixed[2]], 4);
+  ok('a part missing in some combinations and extra in the others is no whole cause, in any row order', isDeepStrictEqual(one, other) && isDeepStrictEqual(one, { a: 2, 'a/b (extra)': 1 }), JSON.stringify([one, other]));
 }
 // what the markup leaves to its caller is counted apart: a menu drawn only at focus; a focus ring (an outline in code),
 // a part every variant draws and a slot's sample (the markup draws it as the slot's fallback) stay differences
