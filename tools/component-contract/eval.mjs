@@ -129,7 +129,7 @@ function noteTimes(home, leg, folder, when) {
 }
 
 /* The rows folded to their causes: a part missing or extra on one side in every combination compared is one cause at the
-   shallowest such part, folded into it what is gone with it: the parts inside it missing or extra too, its own fields,
+   shallowest such part, folded into it what is gone with it: the parts inside it gone the same way through parts gone too, its own fields,
    and a part's `parent` row naming it (a child the other side places elsewhere). A part inside it that both sides draw
    keeps its own field rows, causes of their own: they differ whether or not the wrapper is there (2026-12-04: a frame
    the code folds into its root held 74 rows, its children's own sizes and gaps among them). Any other row is its own, a
@@ -148,9 +148,13 @@ export function causes(rows, combinations) {
     // naming a gone part, which it then is folded by)
     const by = r.at === el ? (goneAt.has(el) ? el : null) : whole.has(el) ? el
       : field === 'parent' ? [r.library, r.drawn].find((v) => typeof v === 'string' && whole.has(v)) || null : null;
+    // (only through parts gone too: one gone under a part both sides draw is gone for its own reason, a slot the code
+    // leaves out inside a list it draws, whatever its wrapper)
     const segs = by ? by.split('/') : [];
+    let top = segs.length;
+    while (top > 1 && goneAt.has(segs.slice(0, top - 1).join('/'))) top--;
     let root = null;
-    for (let i = 1; i <= segs.length && !root; i++) if (whole.has(segs.slice(0, i).join('/'))) root = segs.slice(0, i).join('/');
+    for (let i = top; i <= segs.length && !root; i++) if (whole.has(segs.slice(0, i).join('/'))) root = segs.slice(0, i).join('/');
     // (a part gone the other way from the one it sits in, extra inside a missing one, is gone for its own reason)
     if (root && r.at === el && (r.library == null) !== extra(root)) root = null;
     // (a design value the code was not driven to, by why: an axis held reads apart from one the code lacks)

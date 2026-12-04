@@ -316,8 +316,9 @@ ok('a component measured since the accept is held until accepted; one that came 
     { at: 'content', library: { kind: 'container' }, drawn: null, in: 4 }, { at: 'content/avatar.parent', library: 'content', drawn: 'root', in: 4 },
     { at: 'content/avatar.width', library: 48, drawn: 64, in: 2 }, { at: 'content/side.minWidth', library: 90, drawn: null, in: 4 },
     { at: 'content/check', library: { kind: 'instance' }, drawn: null, in: 2 }, { at: 'content/tags', library: null, drawn: { kind: 'container' }, in: 1 },
+    { at: 'content/main/slot', library: { kind: 'slot' }, drawn: null, in: 4 },
   ], 4);
-  ok('a part missing everywhere folds the parts gone with it and the parent rows naming it; a child both sides draw keeps its own rows, and one extra inside it is its own', folded['content (missing)'] === 3 && folded['content/avatar.width'] === 1 && folded['content/side.minWidth'] === 1 && folded['content/tags'] === 1 && Object.keys(folded).length === 4, JSON.stringify(folded));
+  ok('a part missing everywhere folds the parts gone with it and the parent rows naming it; a child both sides draw keeps its own rows, and one extra inside it, or gone under a child both draw, is its own', folded['content (missing)'] === 3 && folded['content/avatar.width'] === 1 && folded['content/side.minWidth'] === 1 && folded['content/tags'] === 1 && folded['content/main/slot (missing)'] === 1 && Object.keys(folded).length === 5, JSON.stringify(folded));
 }
 // what the markup leaves to its caller is counted apart: a menu drawn only at focus; a focus ring (an outline in code),
 // a part every variant draws and a slot's sample (the markup draws it as the slot's fallback) stay differences
