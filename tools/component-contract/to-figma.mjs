@@ -1015,9 +1015,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const WAITS = { import: { ms: 8000, tries: 2, said: 'no answer' }, local: { ms: 60000, tries: 1, said: 'no answer: Figma busy' }, font: { ms: 30000, tries: 1, said: 'no answer' }, preference: { ms: 8000, tries: 1, said: 'its type unknown: no import gave it in 8 s (one may have failed, the other not answered), so it is left out' } };
   let busy = null;
   const busyError = () => Object.assign(new Error(`Figma busy: refused at ${busy.at}`), { busy: busy.row });
+  // three library imports in a row left unanswered: the library, or Figma's servers, are not answering, and each more
+  // costs 16 s; a drawing of many parts, each importing, outran its nine minutes (2026-12-04). The rest are not asked,
+  // said as no answer as the variables' breaker below says it, so the drawing is still refused
+  let importSilence = 0;
   const answer = async (what, f, kind = 'import') => {
     if (gone()) throw new Error('this drawing was given up on; it stopped');
     if (busy) throw busyError();
+    if (kind === 'import' && importSilence >= 3) { missing.add(`${what} (no answer: the library answered none of the last three)`); throw Object.assign(new Error(`${what}: not asked, the library answered none of the last three`), { silent: true }); }
     const w = WAITS[kind];
     for (let i = 0; i < w.tries; i++) {
       step(what, true);
@@ -1025,8 +1030,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // stalled one; a drawing given up on beats no more)
       const beat = kind === 'local' ? setInterval(() => { if (!gone()) figma.root.setPluginData('to-figma-beat', String(Date.now())); }, 10000) : null;
       let t; const r = await Promise.race([Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), new Promise((res) => { t = setTimeout(() => res(null), w.ms); })]); clearTimeout(t); clearInterval(beat);
-      if (r && 'v' in r) return r.v; if (r) throw r.e;
+      if (r && 'v' in r) { if (kind === 'import') importSilence = 0; return r.v; } if (r) { if (kind === 'import') importSilence = 0; throw r.e; }
     }
+    if (kind === 'import') importSilence++;
     if (kind === 'local') { if (!busy) busy = { row: `${what} (${w.said})`, at: [doing.variant, doing.part, what].filter(Boolean).join(' › ') }; throw busyError(); }
     missing.add(`${what} (${w.said})`);
     throw Object.assign(new Error(`${what}: Figma gave no answer`), { silent: true });

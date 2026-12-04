@@ -2377,7 +2377,7 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     combineAsVariants: (ns) => { const set = mk('COMPONENT_SET', { resizeWithoutConstraints() {}, addComponentProperty: (name) => `${name}#0:1` }); for (const c of ns) set.appendChild(c); return set; },
     loadFontAsync: (f) => (log.push(`font ${f.family}`), /^(Slow|Brand Sans)$/.test(f.family) || (newSilent && f.family === 'Inter') ? never() : Promise.resolve()), listAvailableFontsAsync: async () => [{ fontName: { family: 'Brand Sans', style: 'Bold' } }, { fontName: { family: 'Fast', style: 'Bold' } }],
     importStyleByKeyAsync: async (k) => ({ id: `S:${k}`, key: k, name: 'Body', type: 'TEXT', fontName: { family: 'Fast', style: 'Regular' } }), getStyleByIdAsync: async () => null, getNodeByIdAsync: async () => null,
-    importComponentByKeyAsync: (k) => (k === 'k-gone' ? never() : Promise.resolve(main)), importComponentSetByKeyAsync: (k) => (k === 'k-gone' ? never() : Promise.reject(new Error('a component, not a set'))),
+    importComponentByKeyAsync: (k) => (/^k-gone/.test(k) ? never() : Promise.resolve(main)), importComponentSetByKeyAsync: (k) => (/^k-gone/.test(k) ? never() : Promise.reject(new Error('a component, not a set'))),
     variables: { importVariableByKeyAsync: async () => null, getVariableByIdAsync: async () => null, setBoundVariableForPaint: (p) => p, createVariableAlias: () => ({}) } };
   // (Figma's waits run at once, and each one's length and what the drawing said it was doing as it began are kept)
   globalThis.setTimeout = (f, ms) => { if ([8000, 30000, 60000].includes(ms)) { waits.push([ms, pd['to-figma-step']]); return quiet(f, 0); } return quiet(f, ms); };
@@ -2415,6 +2415,15 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
       res.missing.includes('font of Brand Sans Bold (no answer)') && res.missing.includes('font of Slow Regular (no answer)') && waited(/› font of Slow Regular$/) === '30000' && waited(/font of Brand Sans Bold$/) === '30000', { missing: res.missing, waits });
     ok('…and a literal whose font never answered is never set in it (Figma would refuse it, "unloaded font"): its text keeps the font it was made in',
       texts.length > 1 && texts.every((t) => t.fontName.family === 'Inter') && res.missing.some((m) => /^literal 14\/20 bold Brand Sans \(no face of Brand Sans for bold loads\)$/.test(m)), { fonts: texts.map((t) => t.fontName), missing: res.missing });
+    // four library imports in a row that Figma never answers (its servers out of reach): the first three wait their 16 s,
+    // the fourth is not asked, said as the variables' breaker says it; each would cost 16 s more, and a drawing of many
+    // parts outran its nine minutes (2026-12-04)
+    waits.length = 0;
+    const gones = Object.fromEntries([1, 2, 3, 4].map((i) => [`gone${i}`, { kind: 'instance', parent: 'root', name: `Gone${i}`, component: `Gone${i}`, key: `k-gone${i}`, order: i }]));
+    const four = await draw('Hi', gones, {}, { variants: { Cell: { Cell: 'k-cell' }, ...Object.fromEntries([1, 2, 3, 4].map((i) => [`Gone${i}`, { [`Gone${i}`]: `k-gone${i}` }])) } });
+    ok('…three library imports unanswered in a row: the next is not asked, said as no answer, so the drawing is still refused',
+      four !== 'held' && waited(/› Gone[123] Gone[123]$/) === '8000,8000,8000,8000,8000,8000' && waited(/› Gone4 Gone4$/) === ''
+      && four.missing.includes('Gone4 Gone4 (no answer: the library answered none of the last three)') && unansweredOf(four.missing).length === 4, { missing: four && four.missing, waits });
     ok('…eval reads what went unanswered from the runner\'s one line of JSON, a layer name\'s commas and colons whole, never from the prose',
       JSON.stringify(unansweredFrom('refused: an import went unanswered: Row, a: b (no answer)\nunanswered: ["Row, a: b (no answer)"]\n')) === '["Row, a: b (no answer)"]'
       && JSON.stringify(unansweredFrom('refused: an import went unanswered: Space/150 (no answer)\n')) === '[]');

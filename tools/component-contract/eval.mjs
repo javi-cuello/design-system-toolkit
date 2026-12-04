@@ -2170,7 +2170,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (a project that states no port has no service of its own: the one fix is the run that starts one for its draw)
     const health = await probe(label, into, world(where, libraryOf(label).libKey === into, where.port ? null : `draw through node tools/component-contract/eval.mjs --projects ${label} --draw, which starts a service for the run and stops it after`));
     const bad = health.find((h) => !h.ok);
-    if (bad) { console.log(`the bridge is not fit to draw (${bad.check}): ${bad.said}`); process.exit(1); }
+    // (Figma's servers out of reach: its own one line, the cause and the fix; nothing drawn, nothing written, and the lock
+    // let go with the process)
+    if (bad) { console.log(bad.unreachable ? bad.said : `the bridge is not fit to draw (${bad.check}): ${bad.said}`); process.exit(1); }
     for (const h of health.filter((x) => x.skipped)) console.log(`the bridge's ${h.check} check had nothing to check: ${h.said}`);
   }
   if (into) {

@@ -88,14 +88,18 @@ assert.deepEqual(await run({ own: true, inFile: { instances: 'ok', font: 1, libr
   assert.match((await run2(false, [inst(true, 'ok', 'a'), inst(true, 'ok', 'b')], (k) => byKey[k])).library.error || '', /none imported: component not published/, 'an unreachable import beside a refused one still fails');
   assert.equal(typeof (await run2(false, [inst(true, 'ok', 'a'), inst(true, 'ok', 'c')], (k) => byKey[k])).library, 'number', 'an unreachable import then one that imports: the time');
 }
-// the probe's reading: unreachable insides and imports are skips, never mode 5 or a failure
+// the probe's reading: Figma's servers out of reach, for an instance's insides or an import, is no draw: every library
+// import of the draw would wait out its bound and the first component outran its nine minutes (2026-12-04). It fails,
+// naming the cause and the one fix, never as mode 5 or a stalled API; the file named by its name where the bridge gives it
 {
-  const said = (await probe('lib', 'F', world({ inFile: { instances: { unreachable: 'Unable to establish connection to Figma after 10 seconds' }, font: 1, library: 1 } }))).find((x) => x.check === 'instances');
-  assert.ok(said.ok && said.skipped && !/mode 5/.test(said.said) && /Figma's servers could not be reached/.test(said.said), 'unreachable insides are a skip, not mode 5');
-  const unread = (await probe('lib', 'F', world({ inFile: { instances: { unreachable: 'Unable to establish connection to Figma', unread: true }, font: 1, library: 1 } }))).find((x) => x.check === 'instances');
-  assert.ok(unread.ok && unread.skipped && /no layer was read/.test(unread.said), 'no layer read is said so in the skip');
-  const lib = (await probe('lib', 'F', world({ inFile: { instances: 'ok', font: 1, library: { unreachable: 'Unable to establish connection to Figma' } } }))).find((x) => x.check === 'library');
-  assert.ok(lib.ok && lib.skipped && /Figma's servers could not be reached/.test(lib.said), 'an unreachable import is a skip');
+  const down = { status: async () => ({ files: [{ fileKey: 'F', fileName: 'Scratch' }] }) };
+  const said = (await probe('lib', 'F', { ...world({ inFile: { instances: { unreachable: 'Unable to establish connection to Figma after 10 seconds' }, font: 1, library: 1 } }), ...down })).at(-1);
+  assert.ok(!said.ok && said.check === 'instances' && said.unreachable && !/mode 5/.test(said.said), 'unreachable insides fail the probe, not as mode 5');
+  assert.match(said.said, /^Figma can't reach its servers \(Unable to establish connection to Figma after 10 seconds\): reopen the Figma app, then run the bridge in Scratch$/, 'one line: the cause and the fix, the file by its name');
+  const unread = (await probe('lib', 'F', world({ inFile: { instances: { unreachable: 'Unable to establish connection to Figma', unread: true }, font: 1, library: 1 } }))).at(-1);
+  assert.ok(!unread.ok && unread.unreachable && /then run the bridge in F$/.test(unread.said), 'no layer read, the same; the file by its key where the bridge gives no name');
+  const lib = (await probe('lib', 'F', world({ inFile: { instances: 'ok', font: 1, library: { unreachable: 'Unable to establish connection to Figma' } } }))).at(-1);
+  assert.ok(!lib.ok && lib.check === 'library' && lib.unreachable && /^Figma can't reach its servers/.test(lib.said), 'an unreachable import fails the probe');
 }
 // the code sent to the file parses as Figma reads it, an async function body (it is a template, so a quote escaped
 // in the source arrives unescaped)

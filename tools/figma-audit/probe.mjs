@@ -10,10 +10,10 @@
  *   answers    a trivial call comes back (a call that hangs with the file connected: mode 1, the plugin stalled)
  *   instances  a layer inside an instance can be read by its id (after hours the plugin degrades and they "do not
  *              exist" on every call: mode 5, restart the plugin; figma_reload_plugin does not fix it; reads that
- *              only met "Unable to establish connection to Figma", Figma's servers not answering for another
- *              library's insides, are a skip, never mode 5)
+ *              only met "Unable to establish connection to Figma" are Figma's servers out of reach: a failure
+ *              of its own, never mode 5, fixed by reopening the Figma app)
  *   library    a font loads and a library component imports (both hang in a file whose library API stalled: mode 3,
- *              reopen the plugin in that file; an import that only met that connection error is a skip)
+ *              reopen the plugin in that file; an import that only met that connection error is the servers out of reach)
  *
  * A payload bug (mode 2) is what is left when every check passes and one script still fails. A check with nothing to
  * check on the file's current page (no instance, no library instance) is said as skipped, never as passed.
@@ -78,7 +78,7 @@ await step('library', async () => {
   if (typeof OWN !== 'undefined' && OWN) return "not needed: this is the library's own file, whose components the drawing takes from it";
   // the first library component that imports passes: an old library's instance refusing is not the bridge's fault,
   // so up to five are tried, and it fails only when every one did
-  // (an import that cannot reach Figma's servers says nothing of the bridge: a skip, never a failure)
+  // (an import that cannot reach Figma's servers says nothing of the bridge, but stops the draw: said apart as unreachable)
   // (a lookup or an import that waited on Figma's servers counts toward the five, and the three waits shared with the
   // instance step end it: once they are spent, no call is made)
   if (waits >= 3) return { unreachable: waited };
@@ -124,14 +124,18 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // a timeout here is the stalled library API (mode 3); any other error is the script's or the file's, said as it is
   try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + IN_FILE, 40000), 45000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
   const err = (x) => x && typeof x === 'object' && x.error;
-  // insides that only failed to come from Figma's servers say nothing of the plugin, so they warn and the draw goes on:
-  // the draw takes its components from the file itself, and a connection to Figma's servers that drops mid-draw is
-  // waited out and drawn again by the draw's own retry (component-contract/eval.mjs draw(): "Unable to establish connection")
-  if (r.instances && r.instances.unreachable) say('instances', true, r.instances.unread ? `not checked: no layer was read, as Figma's servers could not be reached for this page's main components (${r.instances.unreachable}); this is not the degraded plugin` : `not checked: Figma's servers could not be reached for the insides of this page's instances (${r.instances.unreachable}); this is not the degraded plugin`, true);
+  // Figma's servers out of reach (an instance's insides or an import met only "Unable to establish connection to
+  // Figma") says nothing of the plugin, but no draw goes through it: every library import waits out its bound, and the
+  // first component outran its nine minutes with every later one to follow (2026-12-04). So it fails, with its own cause
+  // and fix, never as mode 5 or a stalled API (`unreachable`, for the caller); the file named by the name the bridge gives
+  const name = ((status.files || []).find((f) => f.fileKey === fileKey) || {}).fileName || fileKey;
+  const down = (check, msg) => { out.push({ check, ok: false, unreachable: true, said: `Figma can't reach its servers (${msg}): reopen the Figma app, then run the bridge in ${name}` }); return out; };
+  if (r.instances && r.instances.unreachable) return down('instances', r.instances.unreachable);
   else if (err(r.instances)) { say('instances', false, `mode 5?: reading a layer inside an instance threw (${r.instances.error}): if it says the node does not exist, restart the plugin`); return out; }
   else if (!say('instances', r.instances !== 'gone', r.instances === 'gone' ? 'mode 5: a layer inside an instance does not exist by its id: the plugin has degraded; restart it (reloading does not fix it)' : r.instances === 'ok' ? 'a layer inside an instance reads back' : `not checked: ${r.instances}`, r.instances !== 'ok' && r.instances !== 'gone')) return out;
   if (err(r.font) || err(r.library)) { say('library', false, `${err(r.font) ? `the font did not load (${r.font.error})` : `a library component did not import (${r.library.error}): unpublished, or this file cannot reach its library`}`); return out; }
-  say('library', true, `font in ${r.font} ms; ${typeof r.library === 'number' ? `a library component imported in ${r.library} ms` : r.library && r.library.unreachable ? `import not checked: Figma's servers could not be reached (${r.library.unreachable})` : `import not checked: ${r.library}`}`, typeof r.library !== 'number');
+  if (r.library && r.library.unreachable) return down('library', r.library.unreachable);
+  say('library', true, `font in ${r.font} ms; ${typeof r.library === 'number' ? `a library component imported in ${r.library} ms` : `import not checked: ${r.library}`}`, typeof r.library !== 'number');
   return out;
 }
 
