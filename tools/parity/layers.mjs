@@ -38,6 +38,9 @@ export function layerIndex(tree, links = null) {
     return index;
   }
   const renamed = new Map();
+  // child → the link path it was renamed for, from its placement (`Content > Icon#2`); and the children whose
+  // rename did not land there, walked under their own name
+  const wanted = new Map(), refused = new Set();
   const nameOfNode = (n) => (renamed.has(n) ? renamed.get(n) : n.name);
   // the child a path segment names, by the same numbering (`Icon#2`, or the plugin's `Icon[2]`: the second Icon)
   const childAt = (n, segment) => {
@@ -63,14 +66,18 @@ export function layerIndex(tree, links = null) {
         for (const seg of segs.slice(0, -1)) holder = holder && childAt(holder, seg);
         const hits = holder ? (holder.children || []).filter(places) : [];
         if (hits.length !== 1) continue;
+        if (refused.has(hits[0])) continue;
         const own = segs[segs.length - 1].replace(/\[\d+\]$/, '');
         match.set(hits[0], match.has(hits[0]) && match.get(hits[0]) !== own ? null : own);
+        if (match.get(hits[0]) !== null) wanted.set(hits[0], { placement: node, rel: segs.map((x) => x.replace(/\[(\d+)\]$/, (_, k) => (k === '1' ? '' : `#${k}`))) });
       }
     }
-    for (const [c, own] of match) if (own !== null) renamed.set(c, own);
+    for (const [c, own] of match) if (own !== null) renamed.set(c, own); else wanted.delete(c);
   };
-  // layerPaths' own walk and numbering, over each layer's name as its placement's links give it
-  const seen = new Set();
+  // layerPaths' own walk and numbering, over each layer's name as its placement's links give it; a rename kept only
+  // where the one numbering puts the child exactly at its link's numbered path (a `[2]` is the second of its name),
+  // else undone and the walk run again, the link's path left absent
+  let seen;
   const walk = (node, prefix, ancestors) => {
     let path = prefix ? `${prefix} > ${nameOfNode(node)}` : nameOfNode(node);
     if (seen.has(path)) { let i = 2; while (seen.has(`${path}#${i}`)) i++; path = `${path}#${i}`; }
@@ -79,8 +86,18 @@ export function layerIndex(tree, links = null) {
     place(node);
     for (const child of node.children || []) walk(child, path, [...ancestors, node]);
   };
-  place(tree);
-  for (const child of tree.children || []) walk(child, '', [tree]);
+  for (;;) {
+    seen = new Set();
+    renamed.clear(); wanted.clear();
+    for (const k of [...index.keys()]) if (k !== '$root') index.delete(k);
+    place(tree);
+    for (const child of tree.children || []) walk(child, '', [tree]);
+    const at = new Map();
+    for (const [p, e] of index) if (!at.has(e.node)) at.set(e.node, p);
+    const off = [...wanted].filter(([c, { placement, rel }]) => at.get(c) !== [at.get(placement), ...rel].filter((x) => x && x !== '$root').join(' > '));
+    if (!off.length) break;
+    for (const [c] of off) refused.add(c);
+  }
   // a renamed layer also answers at its Figma name, with what is under it, where nothing holds that path
   for (const [path, e] of [...index]) {
     if (!renamed.has(e.node) || renamed.get(e.node) === e.node.name) continue;

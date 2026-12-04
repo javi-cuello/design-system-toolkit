@@ -45,6 +45,11 @@ ok('the index carries each layer\'s parent and ancestors', layerIndex(tree).get(
   ok('an ambiguous slot leaves its siblings numbered as without links: Icon the first, Icon#2 the second',
     same.get('Row > Content > Icon').node === leadChevron && same.get('Row > Content > Icon#2').node === trailChevron && !same.has('Row > Content > Icon#3')
     && plain.get('Row > Content > Icon').node === leadChevron && plain.get('Row > Content > Icon#2').node === trailChevron);
+  // review of e148b8d56: a link's [2] was dropped, so Trail renamed Icon took Icon, the unlinked Lead's path
+  const arrow = glyph('arrow');
+  const trailOnly = layerIndex(placed({ Lead: 'banknote', Trail: 'arrow' }, [banknote, arrow]), new Map([['Row', { Trail: { kind: 'mainComponent', layers: [['Content', 'Icon[2]']] } }]]));
+  ok('a rename that would not land at its link\'s numbered path is undone, and the link\'s path left absent',
+    !trailOnly.has('Row > Content > Icon') && !trailOnly.has('Row > Content > Icon#2') && trailOnly.get('Row > Content > arrow').node === arrow && trailOnly.get('Row > Content > banknote').node === banknote);
   const twin = glyph('banknote');
   ok('an ambiguous match leaves the link\'s path absent', !layerIndex(placed({ Lead: 'banknote' }, [banknote, twin]), one).has('Row > Content > Icon'));
   const only = (variants, layerVariants) => layerIndex(row, new Map([['Row', { Lead: { ...lead, ...variants, ...layerVariants } }]])).get('Row > Content > Icon').node;
