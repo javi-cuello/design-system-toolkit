@@ -960,6 +960,19 @@ function bucketFor(stage, rule, { rulesFile = null, own = null } = {}) {
 }
 
 /**
+ * A scanner candidate as the record's writer takes it, the one mapping every
+ * runner that files a scan uses (audit-session.mjs, stored-components.mjs):
+ * two mappings that differed in one field (`visible`) flipped that field on
+ * every row each time the other runner filed. Every candidate carries its own
+ * fix in `advice`; one without it is a scanner defect, said, never papered over.
+ */
+function findingOf(entry, c, stage, { rulesFile = null } = {}) {
+  if (!c.advice) throw new Error(`a ${c.rule} candidate (${c.key}) carries no advice; the scanner that raised it needs its fix written`);
+  return { where: entry.set, node: entry.id || null, check: c.text, key: c.key, rule: c.rule, bucket: bucketFor(stage, c.rule, { rulesFile }),
+    sev: c.sev === "error" ? "error" : c.sev === "preference" ? "pref" : "warn", fix: [c.text], rec: [c.advice] };
+}
+
+/**
  * Whether a stage applies to a file, by its `applies`: `facts` says what the
  * file has (`componentSets`, and library.mjs liveApplies' `tokens` and
  * `icons`), `settings` the library's audit settings (codeTarget,
