@@ -22,7 +22,7 @@ A text input takes one line of free text: a name, an email address, a reference,
 **Anatomy**
 - [moderate] A visible label, an optional hint, an error message when it fails, and the field holding the value or the placeholder (their order is a contested choice the project decides, in [forms](../patterns/forms.md#help-and-hint-text)); the field may hold a leading icon or prefix and a trailing icon, suffix or action. Carbon names `Label text`, `Helper text`, `Error text` and a count ([Carbon TextInput.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/TextInput/TextInput.figma.ts)); Primer a `FormControl.Label`, `FormControl.Caption` and `Form.Validation` around the input ([Primer TextInput.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/TextInput/TextInput.figma.tsx)).
 - [moderate] Where the error message sits relative to the field is one choice for the product, made in [forms: error messages](../patterns/forms.md#error-messages-and-the-error-summary); this page draws it the same way.
-- [required] A focus ring on the field (WCAG 2.4.7; figma-standard rule 39), a field at least 24 pixels high (figma-standard rule 26), and a border at 3:1 against its surface (WCAG 1.4.11).
+- [required] A focus ring on the field (WCAG 2.4.7; figma-standard rule 39), the field's height (figma-standard rule 26), and its border against its surface (WCAG 1.4.11).
 
 ## Text input
 
@@ -41,13 +41,13 @@ A text input takes one line of free text: a name, an email address, a reference,
 - A form mixes small and medium fields in one column → one size; the size belongs to the density, not the field.
 
 **Accessibility**
-- [required] 1.3.1 and 3.3.2: a visible, associated label. 1.3.5: `autocomplete` on fields about the person. 1.4.11: the field's border at 3:1. 2.4.7: a visible focus indicator.
+- [required] 1.3.1 and 3.3.2: a visible, associated label. 1.3.5: `autocomplete` on fields about the person. 1.4.11: the field's border. 2.4.7: a visible focus indicator.
 - [required] Implementation: code-standard rule 8 (the native `input` inside the wrapper), code-standard rule 15 (hint and error are descriptions), code-standard rule 16 (native controls follow the theme). In Figma: figma-standard rules 26, 31 and 32.
 
 **Build**
 - [required] A native `input` with its `label` before it, the hint and error tied with `aria-describedby`, inside the component's wrapper (code-standard rule 8; [HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup)).
-- [required] `type`, `inputmode`, `autocomplete` and `spellcheck` on the `input` itself ([forms: input types](../patterns/forms.md#input-types-and-autocomplete-attributes)).
-- [required] The error is `aria-invalid="true"` on the `input`, styled from `:user-invalid` or the attribute, never `:invalid`, which matches on load ([HTML semantics: *Form errors and validation*](../../code/html-semantics.md#form-errors-and-validation)).
+- [required] `type`, `inputmode`, `autocomplete` and `spellcheck` on the `input` itself (WCAG 1.3.5; [forms: input types](../patterns/forms.md#input-types-and-autocomplete-attributes)).
+- [required] The error is `aria-invalid="true"` on the `input`, styled from `:user-invalid` or the attribute, never `:invalid`, which matches on load ([HTML: `:user-invalid`](https://html.spec.whatwg.org/multipage/semantics-other.html#selector-user-invalid); [HTML semantics: *Form errors and validation*](../../code/html-semantics.md#form-errors-and-validation)).
 
 **Check**
 - *Script:* could flag an `input` with no associated label, a `type="number"` on a field whose label names a code or reference, and a field with no `autocomplete` whose label names personal data.
@@ -77,7 +77,7 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 
 **Accessibility**
 - [required] 1.4.4 Resize Text: the value in `rem`, so it grows with the person's text size; 1.4.12: the field grows rather than clipping the value.
-- [required] 1.4.3: value text at 4.5:1; the placeholder too, if one is used ([*Placeholder text*](#placeholder-text)).
+- [required] 1.4.3: value text, and the placeholder too, if one is used ([*Placeholder text*](#placeholder-text)).
 
 **Build**
 - [moderate] The value's text style is a token pair with the control height, set by the size mode; a density mode leaves it untouched (code-standard rule 53; [visual: *Density modes*](../design/visual.md#density-modes)), applied whole (code-standard rule 54); `::placeholder` changes only `color`.
@@ -100,7 +100,7 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 - [moderate] **The unit is in the label or hint as well.** GOV.UK: "Do not rely on prefixes or suffixes alone, because screen readers will not read them out", and "say so in the input label or hint text as well" ([GOV.UK text input](https://design-system.service.gov.uk/components/text-input/)); its template renders each affix `aria-hidden="true"` (template above).
 - [weak] **Leading or trailing, never in the middle.** An icon sits first or last in the field's row; MUI's `InputAdornment` takes only `start` or `end` (component-validator rule MU5).
 - [weak] **Clear button** appears only when the field has a value, is named ("Clear"), and puts focus back in the field. Most single-line fields do not need one; a search, a filter or a long pasted value does ([search input: clear and submit](search-input.md#clear-and-submit)).
-- [required] **Every trailing action is named** and at least 24 pixels square (code-standard rule 18; figma-standard rule 26).
+- [required] **Every trailing action** follows code-standard rule 18 and figma-standard rule 26.
 
 **Cases**
 - A price field shows `£` as a prefix and its label says "Price" → "Price in pounds", or a hint; the prefix is hidden from screen readers.
@@ -108,12 +108,12 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 - An icon placed between a prefix and the value → move it to the start or end; code has no slot in the middle.
 
 **Accessibility**
-- [required] 1.3.1 and 3.3.2: the unit the prefix shows is in the label or hint. 4.1.2: a trailing action has a name and a role. 1.1.1: a decorative leading icon is hidden from assistive technology. 2.5.8: a trailing action is at least 24 by 24.
+- [required] 1.3.1 and 3.3.2: the unit the prefix shows is in the label or hint. 4.1.2: a trailing action has a name and a role. 1.1.1: a decorative leading icon is hidden from assistive technology. 2.5.8 for a trailing action's size.
 - [required] Implementation: code-standard rule 18 (icon-only buttons are named). In Figma: figma-standard rule 40 (an icon-only part carries its name), figma-standard rule 26.
 
 **Build**
 - [required] The `input` is a void element, so an icon cannot sit inside it: the wrapper holds the icon, the affixes and the action as siblings, and the `input`'s inline padding makes room for them (component-validator rule W2; [HTML: the input element](https://html.spec.whatwg.org/multipage/input.html#the-input-element)).
-- [required] Prefix and suffix are `aria-hidden="true"` text beside the `input`, the unit restated in the label or hint, as GOV.UK renders them.
+- [required] Prefix and suffix are `aria-hidden="true"` text beside the `input`, the unit restated in the label or hint, as GOV.UK renders them (WCAG 1.3.1).
 - [required] A trailing action is a `button type="button"` with an accessible name (code-standard rule 18); Primer's `TextInput.Action` renders a button for its `trailingAction` slot ([Primer TextInput source](https://github.com/primer/react/blob/main/packages/react/src/TextInput/TextInput.tsx)).
 - [weak] Logical properties place them, so leading and trailing swap in right-to-left ([i18n: logical properties and mirroring](../../code/i18n.md#logical-properties-and-mirroring)).
 
@@ -132,7 +132,7 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 
 **How**
 - [weak] **Read-only looks different from editable and from disabled:** no field border or a muted one, full-contrast text, since it is content to read. Carbon and Primer each draw a read-only frame of its own (their Code Connect files map `Read-only` and `read-only` to `readOnly`; [Carbon TextInput.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/TextInput/TextInput.figma.ts), [Primer TextInput.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/TextInput/TextInput.figma.tsx)).
-- [required] **Disabled text** is exempt from the contrast minimum (WCAG 1.4.3 exempts inactive components), but read-only text is not: it carries content.
+- [required] **Read-only text** meets WCAG 1.4.3: unlike disabled text, it carries content.
 
 **Cases**
 - A greyed-out "Account number" the person needs to copy → read-only; a disabled field cannot be focused and its value is not submitted.
@@ -144,7 +144,7 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 
 **Build**
 - [required] `readonly` and `disabled` on the `input`, never on the wrapper (code-standard rules 9 and 62); styled from `:read-only` and `:disabled` on the input, or `:has(> input:disabled)` on the wrapper.
-- [required] A `readonly` field takes no `required`: "The `required` attribute is not permitted on inputs with the `readonly` attribute specified" (MDN, as above).
+- [required] A `readonly` field takes no `required`: a `readonly` input "is barred from constraint validation" ([HTML: the readonly attribute](https://html.spec.whatwg.org/multipage/input.html#the-readonly-attribute)), so `required` does nothing on it.
 
 **Check**
 - *Script:* could flag `readonly` with `required` on one input, and read-only text under the contrast floor.
@@ -168,11 +168,11 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 - A placeholder that looks like a value ("John Smith") → the person skips the field thinking it is filled (NN/g); remove it.
 
 **Accessibility**
-- [required] 3.3.2: the label is not the placeholder. 1.4.3: placeholder text that carries information meets contrast. 2.5.3: the visible label is in the accessible name.
-- [required] Implementation: code-standard rule 15 (a hint is a description, never a placeholder). In Figma: figma-standard rule 32.
+- [required] 3.3.2: the label is not the placeholder. 1.4.3: placeholder text that carries information meets contrast. 2.5.3 for the label.
+- [required] Implementation: code-standard rule 15 (a hint is a description). In Figma: figma-standard rule 32.
 
 **Build**
-- [required] The name comes from the `label`, never from `placeholder` alone ([accessibility: accessible names and descriptions](../../code/accessibility.md#accessible-names-and-descriptions)); Carbon also writes `title` from its `placeholder` ([Carbon TextInput source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/TextInput/TextInput.tsx)), which is no substitute for a label either.
+- [required] The name comes from the `label`, never from `placeholder` alone (WCAG 3.3.2; [accessibility: accessible names and descriptions](../../code/accessibility.md#accessible-names-and-descriptions)); Carbon also writes `title` from its `placeholder` ([Carbon TextInput source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/TextInput/TextInput.tsx)), which is no substitute for a label either.
 - [moderate] An empty field is styled from `:placeholder-shown` only where a placeholder exists; otherwise from the value, so the filled style does not depend on one: the pseudo-class matches an `input` or `textarea` "currently displaying placeholder text" ([MDN `:placeholder-shown`](https://developer.mozilla.org/en-US/docs/Web/CSS/:placeholder-shown)).
 
 **Check**
@@ -195,16 +195,16 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 - [weak] `Show count` adds the character count under the field where code ships one (Carbon `enableCounter`, Primer `characterLimit`); its behaviour is [text area: character count](text-area.md#character-count).
 
 **Variants and states**
-- [required] Axes in the order `Size → Has value → Validation → Disabled → State` (figma-standard rule 1); `Validation` lists `None` then `Error` (figma-standard rule 57); `Disabled` pairs only with Rest and sits right after it, and pairs with Focus too where the code keeps it focusable (figma-standard rules 2 and 3).
+- [required] Axes in the order `Size → Has value → Validation → Disabled → State` (figma-standard rules 1, 2, 3 and 57).
 - [moderate] `State` runs `Rest → Focus → Hover` (then `Read-only` where the code has it), with no `Press`: pressing a field focuses it, so a press frame would repeat Focus, and neither Material Web's outlined text field nor Primer's TextInput Code Connect has one ([Material Web _outlined-text-field.scss](https://github.com/material-components/material-web/blob/main/textfield/internal/_outlined-text-field.scss), [Primer TextInput.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/TextInput/TextInput.figma.tsx)). figma-standard rule 4 orders the rest; figma-standard rule 36 reads the archetype from the library's own fields.
 - [moderate] Read-only, where the code has it, is a `State` value: Carbon's and Primer's kits each draw it there, mapping `Read-only` and `read-only` to `readOnly` ([Carbon TextInput.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/TextInput/TextInput.figma.ts), [Primer TextInput.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/TextInput/TextInput.figma.tsx)).
 - [moderate] `Has value` and `Validation` sit beside `State`, not on it, because a focused field in error and an empty field in error are both frames code reaches ([research: *States on the axis*](../../../research/components-and-naming/what-the-state-axis-models.md#states-on-the-axis)).
-- [required] Sizes are `Size` with t-shirt values, largest first, matching the code's steps (figma-standard rule 6).
+- [required] Sizes follow figma-standard rule 6, matching the code's steps.
 
 **Tokens**
-- [required] Every fill, stroke, radius, gap and padding binds a semantic variable; label, value, placeholder, hint, affix and error take text-role tokens (figma-standard rules 24, 28 and 29).
-- [required] Placeholder and read-only text meet the contrast floor (figma-standard rule 32); the field's border meets 3:1 (WCAG 1.4.11).
-- [required] A state variant binds its own state's tokens (figma-standard rule 48); component tokens, where the project has them, are `Component/Text input/<Element>/<property>[-<variant>][-<state>]` (figma-standard rule 49).
+- [required] Bindings follow figma-standard rules 24, 28 and 29, label, value, placeholder, hint, affix and error included.
+- [required] Placeholder and read-only text meet the contrast floor (figma-standard rule 32); the field's border meets WCAG 1.4.11.
+- [required] State variants follow figma-standard rule 48; component tokens, where the project has them, follow figma-standard rule 49 (`Component/Text input/…`).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above; component-validator raises an icon in the field row (W2) and one in the middle of it (MU5) as decisions for code; the contract lists `Has value`, `Validation`, `Disabled`, `Size` and any `State=Read-only` for the parity report.
@@ -220,7 +220,7 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 - [strong] Icons, affixes and the trailing action are parts of one component in code, never components of their own: Primer's `leadingVisual`, `trailingVisual` and `trailingAction`, MUI's `startAdornment` and `endAdornment` ([MUI InputBase types](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/InputBase/InputBase.d.ts)), GOV.UK's `prefix` and `suffix` (sources above). So the set nests icon instances and no `Field` sub-component.
 
 **Mapping**
-- [required] Each Figma axis maps to one attribute, property or pseudo-class, recorded once (code-standard rules 9 and 10; [figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)):
+- [required] The mapping, under code-standard rules 9 and 10 ([figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)):
 
   | Figma | Code |
   |---|---|

@@ -20,7 +20,7 @@ A badge is a short label for the state of an object, in a list, a table or a hea
 
 **Anatomy**
 - [moderate] A container with a short text label and, optionally, a leading icon. Primer's `Label` (a `span` with `variant` and `size`; [Label.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Label/Label.tsx)) and Atlassian's `Lozenge` (`appearance`, `iconBefore`, `isBold`, `maxWidth`; [Lozenge code](https://atlassian.design/components/lozenge/code)) share it.
-- [required] Not interactive, so it owes no focus state and no 24-pixel target; its text is still at least 12px and meets contrast (figma-standard rules 26 and 32).
+- [required] Not interactive, so it owes no focus state and no target size; its text still meets figma-standard rules 26 and 32.
 
 ## Status badges and pills
 
@@ -40,17 +40,17 @@ A badge is a short label for the state of an object, in a list, a table or a hea
 - A table uses green "Active", green "Live" and green "Published" for one state on three pages → one name, one badge, everywhere: the vocabulary is the design.
 - A badge says "Error" in red with no explanation → keep the badge, and put the cause in the row's detail or a described-by text; a badge is a label, the message lives elsewhere.
 - Twelve statuses in a workflow → group them into the three attention levels for colour, keep twelve labels; more colours than levels stop meaning anything.
-- A grey "Disabled" badge at low contrast → disabled controls are exempt from 1.4.3, but a status badge is text and is not: it meets figma-standard rule 32.
+- A grey "Disabled" badge at low contrast → a status badge is text, not an inactive control, so WCAG 1.4.3 applies: it meets figma-standard rule 32.
 
 **Accessibility**
-- [required] 1.4.1: text or icon beside colour. 1.4.11: a status shape needs 3:1 against its background; 1.4.3 for its text.
+- [required] 1.4.1: text or icon beside colour. 1.4.11 for a status shape against its background; 1.4.3 for its text.
 - [required] A dot-only badge needs text in the accessible name or a visually hidden label; an icon-only badge is code-standard rule 18.
 
 **Build**
-- [required] A visual component, a custom element with text and no script: `<ds-badge tone="error">Failed</ds-badge>` (code-standard rule 8).
+- [required] A visual component (code-standard rule 8): `<ds-badge tone="error">Failed</ds-badge>`.
 - [required] Tone is an attribute holding one of the project's tones, each status mapped to one; the icon is `aria-hidden` beside the text (code-standard rules 9 and 18).
-- [required] A dot-only badge keeps its text for assistive technology in a `visually-hidden` span ([accessibility: *Hidden content*](../../code/accessibility.md#hidden-content)).
-- [required] Colours are tokens, or a literal that carries its reason (code-standard rule 22; [tokens: *Three tiers*](../../code/tokens.md#three-tiers)).
+- [required] A dot-only badge keeps its text for assistive technology in a `visually-hidden` span (WCAG 1.1.1, 1.4.1; [accessibility: *Hidden content*](../../code/accessibility.md#hidden-content)).
+- [required] Colours follow code-standard rule 22 ([tokens: *Three tiers*](../../code/tokens.md#three-tiers)).
 - [weak] One colour token per tone, never one per status (beyond code-standard rule 22; after Carbon's attention levels).
 - [weak] Never a `button` or link; a badge that opens something is a button component with a badge look.
 
@@ -58,7 +58,7 @@ A badge is a short label for the state of an object, in a list, a table or a hea
 - *Script* could: collect every badge's text on a site and flag a text with two colours or a colour with two meanings; flag a badge with no text node and no accessible name.
 - *Judgement*: is the vocabulary one list, and does each status say something the reader acts on?
 
-**Sources.** Carbon asks for three cues where Atlassian asks for text and an optional icon; both keep the text, which WCAG 1.4.1 needs where colour is the other cue.
+**Sources.** Carbon asks for three cues where Atlassian asks for text and an optional icon; both keep the text, one of the cues besides colour that WCAG 1.4.1 needs.
 
 ## In Figma
 
@@ -74,13 +74,13 @@ A badge is a short label for the state of an object, in a list, a table or a hea
 - [required] One tone axis in figma-standard rule 1's `Feedback/…` slot, its values the code's and the tone tokens' words (figma-standard rules 22 and 56), such as `Info`, `Success`, `Warning`, `Error`: the words the Build's `tone="error"` uses, so Figma, the attribute and the token say the same. Primer's `variant` offers ten values; Atlassian's `appearance` adds workflow words (`inprogress`, `moved`, `new`, `removed`).
 - [contested] **What the tone axis is called.** Primer's kit names it as its code does, `variant` for `variant` ([Label.figma.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Label/Label.figma.tsx)); Carbon's names it `Color` for the prop `type` ([Carbon Tag.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tag/Tag.figma.ts)). figma-standard rule 21 departs: it takes the code prop's name, `Tone` for the Build's `tone` attribute.
 - [weak] A tone value is a tone, never a status: each status in the vocabulary takes one tone, and the project decides which tone each attention level uses, so twelve statuses share a few values and the status's own word is the `Label` (beyond figma-standard rule 22; [*Status badges and pills*](#status-badges-and-pills), after Carbon's attention levels).
-- [weak] An `Emphasis` axis, `Subtle` then `Bold`, where the product uses both: Atlassian's `isBold` does this.
-- [required] Sizes are `Size` with t-shirt values, largest first (figma-standard rule 6); Primer offers `small` and `large`, which a build over Primer's badge as shipped takes instead (figma-standard rule 56). The full order is `Size → Emphasis → Tone`, `Emphasis` in figma-standard rule 1's role slot and the tone in its `Feedback/…` slot (figma-standard rule 1).
+- [weak] An `Appearance` axis, `Subtle` then `Bold`, where the product uses both: Atlassian's `isBold` does this.
+- [required] Sizes follow figma-standard rule 6; Primer offers `small` and `large`, which a build over Primer's badge as shipped takes instead (figma-standard rule 56). The full order is `Size → Appearance → Tone`, the emphasis axis in figma-standard rule 1's `Appearance` slot and the tone in its `Feedback/…` slot (figma-standard rule 1).
 - [required] No `State` axis: the badge is not interactive, so a `State` would hold `Rest` alone, an axis with no choice (figma-standard rule 35).
 
 **Tokens**
-- [required] Fill, stroke, radius, padding and gap bound to semantic variables (figma-standard rules 24 and 29); the label in a text-role token (figma-standard rule 28), meeting contrast in every tone and mode (figma-standard rule 32).
-- [required] A dot or icon that carries the status meets 3:1 against its background (WCAG 1.4.11).
+- [required] figma-standard rules 24, 28, 29 and 32 hold in every tone and mode.
+- [required] A dot or icon that carries the status meets WCAG 1.4.11 against its background.
 - [required] Component tokens, where the project has them, follow figma-standard rule 49: `Component/Badge/Container/background-error`.
 
 **Check**
@@ -97,18 +97,18 @@ A badge is a short label for the state of an object, in a list, a table or a hea
 - [weak] Carbon's Figma `Tag` turns a `Dismissible` boolean into a different code component, `DismissibleTag` ([Tag.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tag/Tag.figma.ts)). This page keeps the badge passive and the removable value a [chip](chip.md), so the badge set has no remove property.
 
 **Mapping**
-- [required] Each Figma property maps to one prop or attribute, recorded once (code-standard rules 9 and 10; [figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)):
+- [required] The mapping, under code-standard rules 9 and 10 ([figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)):
 
   | Figma | Code |
   |---|---|
   | `Tone` (Primer `variant`, Carbon `Color`) | `tone`, the same word lowercased (`tone="error"`); Primer `variant`, Carbon `type` |
-  | `Emphasis` | an attribute, such as `emphasis="bold"` |
+  | `Appearance` | an attribute, such as `appearance="bold"` |
   | `Size` | `size` |
   | `Label` | the text, children |
   | `Show icon`, `Icon` | a leading icon, `aria-hidden` (code-standard rule 18) |
 
 **States**
-- [required] The browser sets none: a badge is a `span` that takes no focus and answers no pointer, so it has no `:hover`, `:active` or `:focus-visible` frame and no `State` axis ([*In Figma*](#in-figma), Variants and states).
+- [required] The browser sets none: a badge is a `span` that takes no focus and answers no pointer, so it has no `:hover`, `:active` or `:focus-visible` frame and no `State` axis (figma-standard rule 51; [*In Figma*](#in-figma), Variants and states).
 - [moderate] What code sets is the tone and the text, not a state: Primer's `variant` and Atlassian's `appearance` each take one tone value ([Label.figma.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Label/Label.figma.tsx), [Atlassian badge](https://atlassian.design/components/badge/code)).
 - [moderate] A count's frames show what its props produce: MUI's `max` and Atlassian's `max` (99 by default) cap the number with a plus, and MUI's `showZero` and `invisible` decide whether zero shows ([Badge types](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Badge/Badge.d.ts), [Atlassian badge](https://atlassian.design/components/badge/code)). A count set draws the capped value; the status badge has none of these.
 
@@ -117,7 +117,7 @@ A badge is a short label for the state of an object, in a list, a table or a hea
 - [weak] No `Disabled` and no loading value: Carbon's kit draws `State=Disabled` and `State=Skeleton` on its tag, mapping them to `disabled` and to a separate `TagSkeleton` ([Tag.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tag/Tag.figma.ts)). A passive badge has nothing to disable, and a loading placeholder is not a state of the badge.
 
 **Check**
-- *Script*: the component contract lists `Size`, `Emphasis` and the tone axis beside the badge's attributes; a tone value in one with no partner in the other, or a `State` axis on the set, is a finding unless *Differences* names it (design-code-parity).
+- *Script*: the component contract lists `Size`, `Appearance` and the tone axis beside the badge's attributes; a tone value in one with no partner in the other, or a `State` axis on the set, is a finding unless *Differences* names it (design-code-parity).
 - *Judgement*: is every tone in Figma a tone attribute in code, word for word, and is any count drawn as its own set?
 
 **Sources.** Primer's Label, StateLabel and CounterLabel Code Connect files and source, Atlassian's badge code page, MUI's Badge types, and Carbon's Tag Code Connect file, all as linked. They agree that a count and a status label are different components.

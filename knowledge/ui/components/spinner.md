@@ -25,7 +25,7 @@ A spinner is a small turning ring that says work is under way here, now, with no
 - [strong] A faint full ring (the track) under a short arc that turns. Primer draws a circle at `strokeOpacity="0.25"` under an arc path ([Primer Spinner source](https://github.com/primer/react/blob/main/packages/react/src/Spinner/Spinner.tsx)); MUI adds the track with `enableTrackSlot` ([MUI CircularProgress source](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/CircularProgress/CircularProgress.js)); Carbon's small loader draws a background circle under its stroke ([Carbon Loading source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Loading/Loading.tsx)).
 - [moderate] The arc takes the colour of the text around it: Primer strokes with `currentColor` and MUI's circle sets `stroke: 'currentColor'` (sources above), so a spinner in a button or on a dark surface needs no colour of its own.
 - [moderate] Optional text beside it saying what is loading: Carbon pairs the large indicator with "a brief status message below the indicator, such as 'Loading data…'" and gives its inline loader a description ([Carbon loading](https://carbondesignsystem.com/components/loading/usage/)).
-- [required] Not interactive and not focusable, so no focus ring and no 24px target (figma-standard rule 26 exempts it).
+- [required] Not interactive and not focusable, so no focus ring and no target minimum (figma-standard rule 26 exempts it).
 
 ## Sizes
 
@@ -42,7 +42,7 @@ A spinner is a small turning ring that says work is under way here, now, with no
 - Three cards each with a large spinner → one per card is fine if they load apart; one for the group if they load together ([feedback: *Loading*](../patterns/feedback.md#loading)).
 
 **Accessibility**
-- [strong] 1.4.11 Non-text Contrast: the arc at 3:1 against its surface. Primer's test asks that the "spinning" section meet 3:1 ([Primer Spinner accessibility](https://primer.style/product/components/spinner/accessibility/)); MUI's scorecard measures its arc the same way ([MUI CircularProgress accessibility](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/CircularProgress/accessibility.md)); WCAG 1.4.11 applies to a graphic needed to understand the state.
+- [strong] 1.4.11 Non-text Contrast applies to the arc against its surface. Primer's test asks that the "spinning" section meet 3:1 ([Primer Spinner accessibility](https://primer.style/product/components/spinner/accessibility/)); MUI's scorecard measures its arc the same way ([MUI CircularProgress accessibility](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/CircularProgress/accessibility.md)).
 
 **Build**
 - [required] The size is one attribute on the host (`size="sm|md|lg"`), its dimensions tokens (code-standard rules 9 and 22).
@@ -69,7 +69,7 @@ A spinner is a small turning ring that says work is under way here, now, with no
   - *An image in a live region.* Carbon's SVG is `role="img"` with `aria-label` and a `title`, inside a wrapper with `aria-live="assertive"` while active ([Carbon Loading source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Loading/Loading.tsx)).
   - *A progress bar with no value.* MUI's `CircularProgress` and Spectrum's `ProgressCircle` are `role="progressbar"` with no `aria-valuenow`, named by an `aria-label` ([MUI progress](https://mui.com/material-ui/react-progress/), [Spectrum ProgressCircle source](https://github.com/adobe/react-spectrum/blob/main/packages/@react-spectrum/s2/src/ProgressCircle.tsx)).
   Where the project takes the first, the spinner is `aria-hidden`, and a `role="status"` element present from load carries a specific message ("Loading invoices").
-- [moderate] Polite, not assertive: a loading message should not cut off what the person is hearing. `role="status"` is polite by definition ([accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)); Carbon's loaders use `assertive` (above).
+- [moderate] Polite, not assertive: a loading message should not cut off what the person is hearing; use `role="status"` (WAI-ARIA 1.2 status; [accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)); Carbon's loaders use `assertive` (above).
 - [weak] Say what is loading, not "Loading" alone (Primer's example in [feedback: *Loading*](../patterns/feedback.md#loading)); when visible text beside the spinner already says it, that text is the status and the spinner adds nothing to the tree.
 - [moderate] Delay before showing and hold once shown, as one timer ([feedback: *Loading*](../patterns/feedback.md#loading)). Primer builds the delay into the component: `delay` of `true` or `'long'` waits 1000ms, `'short'` 300ms ([Primer Spinner source](https://github.com/primer/react/blob/main/packages/react/src/Spinner/Spinner.tsx)). No library read publishes a minimum show time; Carbon's inline loader holds its finished state 1500ms (`successDelay`) before calling `onSuccess` ([Carbon InlineLoading source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/InlineLoading/InlineLoading.tsx)).
 
@@ -100,7 +100,7 @@ A spinner is a small turning ring that says work is under way here, now, with no
 ## Motion and reduced motion
 
 **Use when / don't use**
-- [required] 2.2.2 Pause, Stop, Hide: a spinner turning for more than five seconds beside other content needs a way to stop or hide it, unless it is the only content; WCAG's own "loading" example is exempt because the animation "is the only content on the page" ([Understanding 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)); WCAG 2.2's Note 4 also counts a preload animation as essential "if interaction cannot occur during that phase for all users" ([WCAG 2.2, 2.2.2](https://www.w3.org/TR/WCAG22/#pause-stop-hide)). A wait that long usually wants progress instead ([steppers](../patterns/steppers.md#progress-for-long-running-tasks)).
+- [required] 2.2.2 Pause, Stop, Hide applies to a spinner beside other content; WCAG's own "loading" example is exempt because the animation "is the only content on the page" ([Understanding 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)); WCAG 2.2's Note 4 also counts a preload animation as essential "if interaction cannot occur during that phase for all users" ([WCAG 2.2, 2.2.2](https://www.w3.org/TR/WCAG22/#pause-stop-hide)). A long wait usually wants progress instead ([steppers](../patterns/steppers.md#progress-for-long-running-tasks)).
 
 **How**
 - [contested] Under `prefers-reduced-motion: reduce`, systems split. Primer's spinner has no reduced-motion rule and keeps turning ([Primer Spinner styles](https://github.com/primer/react/blob/main/packages/react/src/Spinner/Spinner.module.css)), as its loading pattern asks ([feedback: *Loading*](../patterns/feedback.md#loading)); MUI sets `animation: none` on the ring and the arc when the theme opts into reduced motion ([MUI CircularProgress source](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/CircularProgress/CircularProgress.js), [MUI reducedMotion](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/styles/reducedMotion.ts)); the base reduced-motion block stops every animation, spinners included ([accessibility: *Reduced motion and colour scheme in code*](../../code/accessibility.md#reduced-motion-and-colour-scheme-in-code)). A project that keeps a slow rotation, as [feedback: *Loading*](../patterns/feedback.md#loading) describes, narrows the base block's selector to leave the spinner out, a project ruling; a project that stops it relies on the status text.
@@ -144,7 +144,7 @@ A spinner is a small turning ring that says work is under way here, now, with no
 - A filter refetches and a full-page spinner hides the old rows → keep the rows, mark the table `aria-busy`, a small spinner by the filter.
 
 **Accessibility**
-- [required] Either way, one status message for the region and `aria-busy="true"` on it until done ([feedback: *Loading*](../patterns/feedback.md#loading)).
+- [required] Either way, one status message for the region and `aria-busy="true"` on it until done (WCAG 4.1.3; WAI-ARIA 1.2 `aria-busy`; [feedback: *Loading*](../patterns/feedback.md#loading)).
 
 **Build**
 - [weak] A skeleton is the layout component rendered with placeholder rows; a spinner is one element in a box sized as the content will be ([performance: *Layout stability in code*](../../code/performance.md#layout-stability-in-code)). Both sit inside the busy region; neither carries the announcement.
@@ -167,11 +167,11 @@ A spinner is a small turning ring that says work is under way here, now, with no
 
 **Variants and states**
 - [required] `Size` with t-shirt values, largest first (figma-standard rule 6); Primer's Figma `size` maps `small`, `medium`, `large` one to one ([Primer Spinner Code Connect](https://github.com/primer/react/blob/main/packages/react/src/Spinner/Spinner.figma.tsx)).
-- [strong] No `State` axis and no `Animated` boolean: the spinner is not interactive (figma-standard rules 36 and 39 ask states and focus of interactive components only), and an axis whose only effect is motion Figma cannot show offers no real choice (figma-standard rule 35). Primer's and MUI's code take no state for it (sources above).
+- [strong] No `State` axis and no `Animated` boolean: the spinner is not interactive (figma-standard rules 36 and 39 ask states and focus of interactive components only), and motion Figma cannot show gets no axis (figma-standard rule 52). Primer's and MUI's code take no state for it (sources above).
 - [weak] Success and error after the wait are not spinner variants; a component that owns the sequence (Carbon's `InlineLoading`, with `Active`, `Error`, `Finished` and `Inactive`) is its own set, as [button: *In Figma*](button.md#in-figma) says of the button.
 
 **Tokens**
-- [required] Arc and track colours, stroke weight and each size are bound to semantic variables (figma-standard rules 24 and 29); the arc meets 3:1 against its surface in every mode (WCAG 1.4.11).
+- [required] Arc and track colours, stroke weight and each size are bound to semantic variables (figma-standard rules 24 and 29); the arc meets WCAG 1.4.11 against its surface in every mode.
 - [moderate] The rotation's duration and easing are motion tokens meant for code only, which figma-standard rule 42 asks a ruling to record; Primer's spinner turns on `--base-duration-1000` and `--base-easing-linear` ([Primer Spinner styles](https://github.com/primer/react/blob/main/packages/react/src/Spinner/Spinner.module.css)).
 
 **Check**
@@ -197,7 +197,7 @@ A spinner is a small turning ring that says work is under way here, now, with no
   | no frame | the rotation, from the motion tokens |
 
 **States**
-- [required] The browser sets nothing: no hover, focus or press. The code sets whether it renders (after the delay) and Carbon's `active`; neither is a Figma variant, since a spinner that is not running is not drawn.
+- [required] The browser sets nothing: no hover, focus or press. The code sets whether it renders (after the delay) and Carbon's `active`; neither is a Figma variant, since a spinner that is not running is not drawn (figma-standard rule 51).
 - [required] Reduced motion is a state the code reaches from the system preference and no frame shows (figma-standard rule 52); the project's ruling (*Motion and reduced motion*) names what it looks like.
 
 **Differences**

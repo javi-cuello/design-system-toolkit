@@ -15,7 +15,7 @@ Patterns that hide part of the content until the person asks for it: show more a
 - [weak] **Never truncate interactive content.** Primer: "do not truncate text if it contains focusable elements such as links, buttons, and mentions/tags", nor hide focusable elements behind truncation.
 - [weak] **Truncate meaningfully.** An ellipsis stands for three or more characters (Carbon). End-line for prose; mid-line when strings share beginnings and endings, such as file paths (Carbon); never mid-word in a name people compare.
 - [weak] **Show more**: a button, labelled for what it reveals ("Show 12 more comments", "Show full description"), placed where the cut is; after expanding, "Show less" may collapse (Carbon). Carbon prefers it to fades or inner scrolling "as they are more prominent and actionable".
-- [required] **Only when there is more.** The control renders only when content exceeds the cut (code-standard rule 12); the cut is decided in the page model with fixtures, not in the template (code-standard rule 29), and holds for any length the content can take (code-standard rule 57).
+- [required] **Only when there is more:** code-standard rules 12, 29 and 57 apply to the Show more control and its cut.
 - [weak] **Cut by lines, not characters**, so the cut follows the reader's font size and language.
 - [weak] **Load more** when performance is the reason (Carbon); pagination and loading are in [`pagination.md`](pagination.md).
 
@@ -69,7 +69,6 @@ Patterns that hide part of the content until the person asks for it: show more a
 **Accessibility**
 - [required] 1.3.1: each level is a real heading or a labelled control, so the structure is perceivable.
 - [required] 2.4.3: opening a level moves nothing; focus stays on the control that opened it unless the level is a dialog.
-- [required] Every disclosed region works with scripts off (code-standard rule 20).
 
 **Build**
 - [required] Count depth in the markup: nested `details`, `[aria-expanded]` triggers and `dialog`s inside one another; a component never contains its own kind (code-standard rule 8).
@@ -108,7 +107,7 @@ Patterns that hide part of the content until the person asks for it: show more a
 **Accessibility**
 - [required] 4.1.2: the row's button exposes `aria-expanded` and an accessible name with the row's identity (code-standard rule 18 when it is icon-only).
 - [required] 1.3.1: the expanded content is associated with its row (in the row's following row, or with `aria-controls`); table semantics stay intact.
-- [required] 2.5.8: the expand chevron's target is at least 24 by 24.
+- [required] 2.5.8 Target Size applies to the expand chevron (figma-standard rule 26).
 - [weak] Focus stays on the button after expanding.
 
 **Build**
@@ -132,7 +131,7 @@ Patterns that hide part of the content until the person asks for it: show more a
 
 **Use when / don't use**
 - [weak] When a design has content tabs (sections of one page, such as Overview, Specifications, Reviews) and must work at narrow widths.
-- [required] View-switching tabs that choose what a screen shows are governed by design-standard rule 3 (one row, scroll when they overflow, never wrap) and stay tabs.
+- [required] View-switching tabs that choose what a screen shows stay tabs (design-standard rule 3).
 
 **How**
 - [weak] **Content tabs become stacked sections.** GOV.UK's [tabs](https://design-system.service.gov.uk/components/tabs/): without JavaScript, tabbed content shows "on a single page, in order from first to last, with a table of contents that links to each of the sections", and "This is also how the component currently behaves on small screens, though more research is needed on this."

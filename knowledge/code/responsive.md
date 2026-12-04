@@ -6,7 +6,7 @@ How a page and its components respond to the space they are given: intrinsic lay
 
 **What good looks like**
 - [moderate] Most components carry no media query: they respond to the space they get through `min()`, `max()`, `clamp()`, `minmax()`, `auto-fit` and `flex-wrap`.
-- [required] No column, gap or inset is a number fitted to today's labels (code-standard rule 57).
+- [required] Columns, gaps and insets: code-standard rule 57.
 - [weak] Prose has a measure in `ch`; tables and dashboards run wider.
 
 **How**
@@ -42,7 +42,7 @@ How a page and its components respond to the space they are given: intrinsic lay
 
 **What good looks like**
 - [weak] A strip of tiles takes its column count from how many tiles it holds, so every row is full at every width: no tile alone on a last row, no empty cell, no placeholder.
-- [required] The same rules hold when a tile is added or removed; nothing is fitted to today's count (code-standard rule 57).
+- [required] The same rules hold when a tile is added or removed (code-standard rule 57).
 - [weak] The design half (which counts split how, and when tiles should be a table) is [data: KPI tiles](../ui/patterns/data.md#kpi-tiles).
 
 **How**
@@ -67,7 +67,7 @@ How a page and its components respond to the space they are given: intrinsic lay
 - A grey placeholder tile fills the gap → remove it.
 
 **Accessibility**
-- [required] WCAG 2.2 1.4.10 Reflow: one column at 320px, by default. 1.3.2 Meaningful Sequence: grid placement keeps DOM order, so no `order` or explicit placement reorders tiles (code-standard rule 2).
+- [required] WCAG 2.2 [1.4.10 Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html): one column, by default. 1.3.2 Meaningful Sequence: grid placement keeps DOM order, so no `order` or explicit placement reorders tiles (code-standard rule 2).
 - [required] code-standard rule 57.
 
 **Check**
@@ -79,18 +79,18 @@ How a page and its components respond to the space they are given: intrinsic lay
 ## One page grid and one container element
 
 **What good looks like**
-- [required] The page grid (maximum width, gutter, centring) is stated once, in one container element, and every band holds exactly one of it (code-standard rules 3, 11 and 46).
+- [required] The page grid (maximum width, gutter, centring): code-standard rules 3, 11 and 46.
 - [weak] Bands are full-bleed; content inside them starts on the same edge at every width.
-- [required] No stylesheet re-derives the grid with margin arithmetic (code-standard rule 46).
+- [required] Margin arithmetic that re-derives the grid: code-standard rule 46.
 
 **How**
-- [required] The container component owns the numbers; a page never declares them (code-standard rule 46):
+- [required] The container component, code-standard rule 46 written out:
   ```css
   ds-container { display: block; inline-size: min(100% - 2 * var(--gutter), var(--page-width)); margin-inline: auto; }
   ```
 - [weak] Full-bleed is the band's job (the `section` is full width, its background reaches the edges), so a "breakout" child needs no negative margins: it sits outside the container, in the band.
-- [required] Variants of the container (narrow, wide, centred children) are attributes on it (code-standard rule 11), not page rules.
-- [required] Where the design publishes the page width as a token, bind to it; where it only draws it, name it once in the base layer with a comment saying so (code-standard rule 46).
+- [required] Variants of the container (narrow, wide, centred children): code-standard rule 11.
+- [required] The page width, as a token or drawn only: code-standard rule 46.
 
 **Cases**
 - Five stylesheets each centre their content with `margin-inline: max(var(--gutter), (100% - var(--page-width)) / 2)` → delete all five; put each band's content in the container. The arithmetic is the grid restated, and the copies drift by a pixel or two as each is edited.
@@ -99,7 +99,7 @@ How a page and its components respond to the space they are given: intrinsic lay
 - A sidebar layout → a grid inside the container (`grid-template-columns: minmax(12rem, 16rem) 1fr`), collapsing to one column with `auto-fit` or a container query, not a separate max width.
 
 **Accessibility**
-- [required] code-standard rule 2: DOM order stays reading order when the grid rearranges columns at a breakpoint.
+- [required] code-standard rule 2, when the grid rearranges columns at a breakpoint.
 - [required] 1.4.10: the container's `min(100% - …)` keeps the page from scrolling sideways at 320px.
 
 **Check**
@@ -125,7 +125,7 @@ How a page and its components respond to the space they are given: intrinsic lay
 - [required] `container-type: inline-size` applies size containment in the inline axis: the element's width no longer comes from its contents. A container that relied on shrink-to-fit (a flex item sized by its content, an inline-block) collapses; give it a width from its parent ([MDN `container-type`](https://developer.mozilla.org/en-US/docs/Web/CSS/container-type)).
 - [strong] Container query units (`cqi`, `cqb`) size things relative to the container, for type or padding inside a card that must scale with the card.
 - [strong] Style queries: `@container style(--density: compact) { … }`. Any element can be a style container without `container-type`; only custom properties can be queried so far ([MDN, size and style queries](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_size_and_style_queries)). Support arrived in Firefox last ([caniuse](https://caniuse.com/css-container-queries-style)).
-- [required] Below the project's support floor, a style query ships behind a feature test, with the same mode as an attribute on the component as the path that stays (code-standard rule 68; [browser-support.md](browser-support.md)).
+- [required] A style query below the support floor: code-standard rule 68; the same mode as an attribute on the component is the path that stays ( [browser-support.md](browser-support.md)).
 
 **Cases**
 - The same card in the main column and in a sidebar → a size container on each region; one card stylesheet, no "sidebar card" variant.
@@ -146,12 +146,12 @@ How a page and its components respond to the space they are given: intrinsic lay
 ## Breakpoints
 
 **What good looks like**
-- [required] Breakpoints come from the design file's tokens, written by the token build as Sass variables in rem with one mixin (code-standard rule 54); nothing else names one.
+- [required] Breakpoints come from the design file's tokens, written by the token build (code-standard rule 54); nothing else names one.
 - [weak] Queries run one direction, mobile first, `min-width` only.
 - [weak] Each breakpoint is named for its rung on the ladder, never after a device.
 
 **How**
-- [required] Where the design has a breakpoints collection, the build writes `$sm` … `$xl` and `@mixin from($bp)`; a component writes `@include from($md) { … }`. Why they are Sass variables, and the custom properties they re-point, is [tokens: custom properties or Sass variables](tokens.md#custom-properties-or-sass-variables).
+- [required] Where the design has a breakpoints collection, the build writes them as code-standard rule 54 says; a component writes `@include from($md) { … }`. Why they are Sass variables, and the custom properties they re-point, is [tokens: custom properties or Sass variables](tokens.md#custom-properties-or-sass-variables).
 - [required] rem in a media query is relative to the browser's initial font size, never to a stylesheet's ([Media Queries 4, units](https://www.w3.org/TR/mediaqueries-4/)), so a reader who raises their default font size reaches the narrow layout sooner, which is what they need.
 - [weak] Mobile first means `min-width` only. Mixing `min-width` and `max-width` produces overlapping ranges at the boundary and rules that fight; one direction removes the class of bug.
 - [required] Where the design has no breakpoints, use as few as the layout needs, at the width where it actually breaks (narrow the window until something looks wrong), and ask for the tokens so the design file records them (code-standard rules 24 and 51).
@@ -185,7 +185,7 @@ How a page and its components respond to the space they are given: intrinsic lay
 ## Fluid type
 
 **What good looks like**
-- [required] Type comes from the design's text styles (code-standard rule 54); fluid sizing interpolates between values the design file holds, never values the stylesheet invents.
+- [required] Type: code-standard rule 54. Fluid sizing interpolates between values the design file holds, never values the stylesheet invents.
 - [required] Every fluid size has a rem term, so browser zoom and the reader's font size still move it (WCAG 1.4.4).
 - [weak] The largest size stays within about 2.5 times the smallest.
 
@@ -196,7 +196,7 @@ How a page and its components respond to the space they are given: intrinsic lay
   ```
 - [weak] A `vw`-only size does not grow with zoom: "Browsers do not scale viewport-based units when zooming the page", and a maximum no more than about 2.5 times the minimum always passes 1.4.4 ([Smashing, fluid type and accessibility](https://www.smashingmagazine.com/2023/11/addressing-accessibility-concerns-fluid-type/), commentary).
 - [required] Where the design's text styles carry modes (Desktop and Mobile, say), the token build writes both and switches them at a breakpoint; a clamp between the two sets sizes the design file does not hold, so it needs a project ruling, and without one the size steps at the breakpoint (code-standard rule 24).
-- [required] Line height stays unitless so it scales with the size; the text style's fields are applied whole with `@include text-style(name)` (code-standard rule 54).
+- [required] Line height stays unitless so it scales with the size; the text style is applied as code-standard rule 54 says.
 
 **Cases**
 - A heading set to `font-size: 4vw` → `clamp()` with rem bounds and a rem term; at 200% zoom the `vw` size does not move.
@@ -242,7 +242,7 @@ How a page and its components respond to the space they are given: intrinsic lay
 
 **Check**
 - *Script:* `tools/parity/pages.mjs overflow` exempts a parent that scrolls, so a table inside a scroll container passes; it does not check the container's name or `tabindex`. Could: at 320px, assert no horizontal document scroll and that every scrolling container is focusable and named.
-- *Judgement:* will people compare down columns on a phone, or read one record at a time?
+- *Judgement:* [tables: responsive tables](../ui/patterns/tables.md#responsive-tables)'s.
 
 **Sources:** Roselli as linked (practitioner, and the default here), WCAG Understanding 1.4.10, [tables: responsive tables](../ui/patterns/tables.md#responsive-tables).
 
@@ -276,7 +276,7 @@ How a page and its components respond to the space they are given: intrinsic lay
 ## Touch targets
 
 **What good looks like**
-- [required] Every interactive target is at least 24 by 24 CSS px, or spaced so a 24px circle on it touches no other; touch-first controls aim for 44 (WCAG 2.5.8).
+- [required] Every interactive target: [2.5.8 Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html); touch-first controls aim for 44 (2.5.5, AAA).
 - [weak] The target is the element's box, made large with padding around the glyph, not by enlarging the glyph.
 - [strong] A small visible control can have a larger hit area that overlaps nothing.
 
@@ -298,21 +298,21 @@ How a page and its components respond to the space they are given: intrinsic lay
 - *Script:* could: on a built page, measure each interactive element's box and apply the 24px circle test to its neighbours.
 - *Judgement:* is a small target truly inline or essential, as the exceptions require?
 
-**Sources:** WCAG Understanding 2.5.8 and 2.5.5: 2.5.8 sets 24px as the AA floor, 2.5.5 (AAA) 44px, the figure used for touch-first controls.
+**Sources:** WCAG Understanding 2.5.8 and 2.5.5; 2.5.5's 44px is the figure used for touch-first controls.
 
 ## Zoom and reflow
 
 **What good looks like**
-- [required] The page reflows to one column at 320 CSS px wide with no horizontal page scroll, which is a 1280px window at 400% zoom (WCAG 1.4.10).
-- [required] Text reaches 200% with nothing clipped or overlapping (WCAG 1.4.4).
+- [required] Reflow: [1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
+- [required] Text resizing: [1.4.4](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html).
 - [required] Pinch zoom is never disabled (WCAG 1.4.4).
 
 **How**
-- [required] rem for lengths (code-standard rule 54), so the layout follows the reader's font size; px only for radii, strokes, blur and shadow offsets.
+- [required] Units: code-standard rule 54.
 - [required] No fixed height around text: `min-block-size`, and padding for the look (WCAG 1.4.12).
 - [required] Never `user-scalable=no` or a `maximum-scale` in the viewport meta: "Disabling zooming capabilities… prevents people experiencing low vision conditions from being able to read and understand page content" ([MDN, viewport meta](https://developer.mozilla.org/en-US/docs/Web/HTML/Guides/Viewport_meta_element)).
 - [weak] Rows of controls wrap (`flex-wrap`) or move behind a menu button at the narrow breakpoint; a navigation bar is the usual failure.
-- [required] Test with browser zoom at 200% and 400%, with the window at 320px, and with the 1.4.12 spacing values applied (line height 1.5, paragraph spacing 2, letter spacing 0.12, word spacing 0.16 times the font size).
+- [required] Test with browser zoom at 200% and 400%, with the window at 320px, and with [1.4.12 Text Spacing](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html)'s values applied.
 
 **Cases**
 - A navigation bar of six links scrolls the page sideways at 320px → wrap it, or step its padding down at the narrow breakpoint and collapse it behind a menu button below that; this failure is the nearest reflow candidate to a rule ([candidates.md](candidates.md)).
@@ -335,7 +335,7 @@ How a page and its components respond to the space they are given: intrinsic lay
 **What good looks like**
 - [weak] Text wraps first; truncation is the exception, chosen in the design ([disclosure: show more and truncation](../ui/patterns/disclosure.md#show-more-and-truncation)).
 - [weak] The whole text stays in the DOM; the cut is CSS, by lines, so it follows font size, zoom and language.
-- [required] Every cut has a keyboard-reachable way to read the rest, and the "Show more" control renders only when the text overflows (code-standard rule 12; WCAG 2.1.1).
+- [required] Every cut has a keyboard-reachable way to read the rest (WCAG 2.1.1); the "Show more" control is code-standard rule 12's.
 
 **How**
 - [strong] **One line**: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` on a box with a width; a table cell's case is [html-semantics: table behaviour](html-semantics.md#table-behaviour).

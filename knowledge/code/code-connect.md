@@ -13,7 +13,7 @@ What Dev Mode's Inspect panel shows with no Code Connect at all, then what Figma
 - [moderate] Layer names, component and variant property names, and a component's description are read as written; the description shows in Dev Mode (figma-standard rules 21 and 25). Annotations appear on the layer they were written on.
 
 **How**
-- [required] Set web code syntax to the name the build writes, `var(--…)`, or leave it unset and accept Dev Mode's own spelling (code-standard rule 52; `tools/tokens/check.mjs` holds it).
+- [required] Web code syntax is code-standard rule 52's: left unset, Dev Mode prints its own spelling; `tools/tokens/check.mjs` holds it.
 - [moderate] Rename a variable and its code syntax keeps the old text, so Dev Mode keeps printing the old name until someone edits it (tested; `research/figma-and-code/breaking-changes-in-a-figma-library.md`).
 - [moderate] Use Inspect to check a number or find a token's name, never to produce a rule ([figma-handoff.md](figma-handoff.md)).
 

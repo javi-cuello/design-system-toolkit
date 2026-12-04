@@ -7,7 +7,7 @@ How a front end is tested and linted so that a green run means the page works: w
 ## What to test at which level
 
 **What good looks like**
-- [required] Logic that reads data (formatting, grouping, truncation, filtering) has unit tests on the model, with fixtures (code-standard rule 29).
+- [required] Logic that reads data (formatting, grouping, truncation, filtering): code-standard rule 29.
 - [weak] A component's behaviour (keyboard, states, what it announces) is tested rendered, through the roles and names a person meets.
 - [weak] A few end-to-end tests drive the real routes through the paths that matter: sign in, the main task, the no-script path.
 - [weak] Each test sits at the lowest level that can see the defect it guards.
@@ -48,7 +48,7 @@ How a front end is tested and linted so that a green run means the page works: w
 - [weak] axe-core: "you can find on average 57% of WCAG issues automatically", and it reports "incomplete" where it cannot be sure ([axe-core](https://github.com/dequelabs/axe-core)). The 57% is Deque's measure of issues by count across its audits ([Deque coverage report](https://www.deque.com/automated-accessibility-coverage-report/)); by criterion, much of WCAG needs a person.
 - [weak] Playwright's own guidance: automated tests "can detect some common accessibility problems… But many accessibility problems can only be discovered through manual testing" ([Playwright, *Accessibility testing*](https://playwright.dev/docs/accessibility-testing)).
 - [weak] Run it after interaction too: open each dialog, menu and disclosure, then scan; a closed popover is not scanned.
-- [required] Pin the theme, width and locale for each run and run every shipped theme (code-standard rule 35).
+- [required] Each run's theme, width and locale: code-standard rule 35.
 - [strong] What it cannot judge is the reviewer's: meaningful alt text, focus order, a name that matches its purpose, an announcement at the right moment. W3C's [evaluation resources](https://www.w3.org/WAI/test-evaluate/) pair tools with manual checks.
 
 **Cases**
@@ -78,7 +78,7 @@ How a front end is tested and linted so that a green run means the page works: w
 - [weak] Mask what changes by itself (dates, avatars, live counts) rather than raising the tolerance.
 - [weak] Freeze animation and use the reduced-motion preference for the capture.
 - [moderate] A baseline is the last accepted state, so it catches a change from what a person accepted, not an error that was accepted. Chromatic's is "the last known good version" of each snapshot, tracked per branch ([Chromatic, *Branching and baselines*](https://www.chromatic.com/docs/branching-and-baselines)); the parity loop's measurement baseline works the same way, and it is parity's comparison with the design, not the baseline, that catches a build wrong from the start (the `design-code-parity` skill).
-- [required] A screenshot of the design is a picture of the source, not the source; compare numbers with the snapshot (code-standard rule 24), and pictures with the last accepted build.
+- [required] Numbers: code-standard rule 24. Compare pictures with the last accepted build.
 
 **Cases**
 - A diff fails on every run by a few pixels of font smoothing → run in a pinned container with the fonts installed; raising the tolerance hides real regressions too.
@@ -97,11 +97,11 @@ How a front end is tested and linted so that a green run means the page works: w
 ## Testing the rendered page, not a harness
 
 **What good looks like**
-- [required] The last check before "done" opens the real route, with real data and the real session, at the widths the design gives (code-standard rule 56).
-- [required] A story or fixture is a tool for building, never the evidence of the finished page (code-standard rule 56).
+- [required] The last check before "done": code-standard rule 56.
+- [required] A story or fixture as evidence: code-standard rule 56.
 
 **How**
-- [required] Stories render a component with props written to match the design, so a loop over stories compares the design to a copy of itself; code-standard rule 56 owns this and says what to do.
+- [required] A loop over stories: code-standard rule 56.
 - [required] Drive the route the way a person does: signed in, with the content the server really has, with scripts off for the no-script path (code-standard rule 20).
 - [weak] Read the page's own words: a heading built from a translation key can differ from the design's wording, and only the route shows it ([i18n](i18n.md)).
 - [strong] Check a state that exists only while something is in flight — a busy button, a pending dialog — by watching for it as it happens (a `MutationObserver` on the attribute, installed before the press), never by reading it after a fixed wait: a local server can finish before the wait does, and the check then passes with the state unwired.
@@ -151,14 +151,14 @@ How a front end is tested and linted so that a green run means the page works: w
 ## A check that reports "not run"
 
 **What good looks like**
-- [required] Every check has three outcomes: pass, fail, and did not run, and the third is loud and fails the build (code-standard rule 30).
-- [required] Every check states what it examined (pages, swaps, rules) so a zero is visibly a zero of something (code-standard rule 30).
+- [required] A check that did not run: code-standard rule 30.
+- [required] What a check examined (pages, swaps, rules): code-standard rule 30.
 
 **How**
 - [required] code-standard rule 30 applies to every check a project writes, the toolkit's gates included.
-- [required] Print the count examined: "checked 14 pages, 3 swaps". A check with no browser, no server or no input exits non-zero and says which (code-standard rule 30).
+- [required] Print the count examined: "checked 14 pages, 3 swaps" (code-standard rule 30).
 - [required] A gate whose inputs a project does not supply prints *not run*, never *ok*; `tools/project-check/check.mjs` reports it as "RED — not run:" (code-standard rule 30).
-- [required] Prove each check fires: feed it a known violation and assert it fails (`tools/css-lint/test-lint.mjs` does this for every stylesheet gate; code-standard rule 41).
+- [required] Prove each check fires (code-standard rule 41): `tools/css-lint/test-lint.mjs` does this for every stylesheet gate.
 - [weak] A skip names what it looked for; the lesson is in [candidates](candidates.md) ("A skip is only for want of input").
 
 **Cases**
@@ -179,13 +179,13 @@ How a front end is tested and linted so that a green run means the page works: w
 
 **What good looks like**
 - [weak] CI runs the same check a developer runs locally, from one entry point.
-- [required] Each gate's exit status reaches CI unaltered, and the job fails on red (code-standard rule 49).
-- [required] The environment is pinned: browser version, fonts, locale, time zone, viewport, theme (code-standard rule 35).
+- [required] Each gate's exit status in CI: code-standard rule 49.
+- [required] The environment, browser version included: code-standard rule 35.
 
 **How**
 - [weak] One command (`bin/check` or the project's equivalent) runs everything; CI calls it, never a parallel list of steps that drifts.
-- [required] Never pipe a gate into `tail`, `grep` or a pager without `set -o pipefail`: the pipeline then exits with the last command's status (code-standard rule 49).
-- [required] Pin the environment the check reads and assert it after the render (code-standard rule 35); install dependencies from the lockfile ([security](security.md), *Dependency hygiene*).
+- [required] A gate piped into `tail`, `grep` or a pager: code-standard rule 49.
+- [required] The environment the check reads: code-standard rule 35. Install dependencies from the lockfile ([security](security.md), *Dependency hygiene*).
 - [weak] Keep CI fast enough to run on every push; split slow end-to-end suites by route rather than skipping them.
 
 **Cases**

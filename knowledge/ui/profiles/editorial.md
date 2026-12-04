@@ -24,7 +24,7 @@ What a site of articles, essays and series must specify, past what a docs site d
 - Three "featured" pieces at the same large size → one lead; the others join the list.
 
 **Accessibility**
-- [required] 1.1.1 Non-text Content: a card's image that repeats its title is decorative. 2.4.4 Link Purpose: one link per item, named by the title, not "Read more".
+- [required] [1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html): a card's image that repeats its title is decorative. [2.4.4](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html): one link per item, named by the title, not "Read more".
 - [required] Implementation: code-standard rule 18 (decorative images).
 
 **Build**
@@ -62,8 +62,8 @@ What a site of articles, essays and series must specify, past what a docs site d
 - Topic links set as bordered pills in bold beside a bold name → plain links at 400 in grey; the name at 600 at most.
 
 **Accessibility**
-- [required] 1.4.3 Contrast: muted text over a gradient is measured against the gradient where the text sits, not the page background; a glow behind grey text can take it under 4.5:1.
-- [required] 1.4.12 Text Spacing: nothing may be lost or clipped when the user sets letter-spacing to 0.12em and line height to 1.5; titles get no fixed height, no `overflow: hidden` and no `!important` on their tracking.
+- [required] [1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html): muted text over a gradient is measured against the gradient where the text sits, not the page background; a glow behind grey text can take it under the floor.
+- [required] For [1.4.12](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html), titles get no fixed height, no `overflow: hidden` and no `!important` on their tracking.
 
 **Build**
 - [weak] The gesture is one pseudo-element (`::before`) behind the hero and the article header, from tokens (`--glow-*` or a ribbon image), redefined for dark mode ([theming and dark mode](../design/visual.md#theming-and-dark-mode)) and hidden in [print](#print).
@@ -119,7 +119,8 @@ What a site of articles, essays and series must specify, past what a docs site d
 - [contested] **Measure.** Bringhurst: "Anything from 45 to 75 characters is widely regarded as a satisfactory length of line", and "The 66-character line (counting both letters and spaces) is widely regarded as ideal" ([webtypography.net 2.1.2](http://webtypography.net/2.1.2)); Butterick 45 to 90 ([line length](https://practicaltypography.com/line-length.html)); Craig Mod "approximately 12-15 words per line" on tablets ([A Simpler Page](https://craigmod.com/essays/a_simpler_page/)). Visual's 65 to 75 (Baymard, GOV.UK) sits inside Bringhurst's range, capped at WCAG's 80.
 - [weak] **Small caps are the face's own.** Rutter: "Genuine small caps are not simply shrunken versions of the full caps"; synthesised ones "only produce a parody" ([webtypography.net 3.2.2](http://webtypography.net/3.2.2)). Use `font-variant-caps` only with a face that has them; track them as [visual: typography](../design/visual.md#typography) says.
 - [required] **Balanced titles, pretty paragraphs.** `text-wrap: balance` evens a heading's lines and works on "six or less for Chromium and ten or less for Firefox" lines; `pretty` uses "a slower algorithm that favors better layout over speed", is "intended for body copy", and "has a negative effect on performance" ([MDN `text-wrap`](https://developer.mozilla.org/en-US/docs/Web/CSS/text-wrap); [MDN `text-wrap-style`](https://developer.mozilla.org/en-US/docs/Web/CSS/text-wrap-style): Baseline 2024, newly available since October 2024, and "Some parts of this feature may have varying levels of support", so both are enhancements).
-- [required] **Hyphenation** helps narrow columns. Browsers "will only hyphenate if this attribute [`lang`] is present and the appropriate hyphenation dictionary is available" ([MDN `hyphens`](https://developer.mozilla.org/en-US/docs/Web/CSS/hyphens)). Never justify: 1.4.8 asks that "Text is not justified" ([Understanding 1.4.8](https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html)).
+- [required] **Hyphenation** helps narrow columns. Browsers "will only hyphenate if this attribute [`lang`] is present and the appropriate hyphenation dictionary is available" ([MDN `hyphens`](https://developer.mozilla.org/en-US/docs/Web/CSS/hyphens)).
+- [moderate] Never justify: unjustified text is one of [1.4.8](https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html)'s AAA requirements, so it is advice here, not a floor.
 
 **Cases**
 - An article site uses the product's UI sans at 16px for 4,000-word essays → a text face at a reading size; the sans stays for the chrome.
@@ -128,12 +129,12 @@ What a site of articles, essays and series must specify, past what a docs site d
 - `hyphens: auto` does nothing → the page has no `lang`, or the wrong one.
 
 **Accessibility**
-- [moderate] 1.4.8 (AAA): at most 80 characters, not justified. 1.4.4 and 1.4.12 as in visual. 3.1.1 Language of Page is also what hyphenation needs.
+- [moderate] [1.4.8](https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html) (AAA). 1.4.4 and 1.4.12 as in visual. 3.1.1 Language of Page is also what hyphenation needs.
 - [required] Implementation: code-standard rule 7 (prose scale), code-standard rule 54 (type from the text styles).
 
 **Build**
 - [required] The prose container sets the text face, the measure in `ch` and `text-wrap: pretty` on `p`; headings take `text-wrap: balance` ([visual: typography](../design/visual.md#typography); code-standard rule 7).
-- [required] `<html lang>` set, and `lang` on any passage in another language ([i18n: language and direction](../../code/i18n.md#language-and-direction)); `hyphens: auto` on the prose only, never on headings or code.
+- [required] `<html lang>` set ([3.1.1](https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html)), and `lang` on any passage in another language ([3.1.2](https://www.w3.org/WAI/WCAG22/Understanding/language-of-parts.html); [i18n: language and direction](../../code/i18n.md#language-and-direction)); `hyphens: auto` on the prose only, never on headings or code.
 - [weak] Both faces self-hosted, subset, WOFF2, with metric-matched fallbacks ([performance: fonts](../../code/performance.md#fonts)).
 
 **Check**
@@ -195,12 +196,12 @@ What a site of articles, essays and series must specify, past what a docs site d
 - A chart's caption is a paragraph after it → a `figcaption` inside its `figure`.
 
 **Accessibility**
-- [required] 1.4.10 Reflow: no breakout scrolls the page sideways at 320px. 1.1.1: the `figcaption` is not the `alt`.
+- [required] [1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html): no breakout scrolls the page sideways. [1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html): the `figcaption` is not the `alt`.
 - [required] Implementation: code-standard rule 2 (DOM order stays reading order).
 
 **Build**
 - [required] `grid-template-columns: [full-start] minmax(var(--gutter), 1fr) [popout-start] minmax(0, var(--popout)) [content-start] min(var(--measure), 100% - 2 * var(--gutter)) [content-end] minmax(0, var(--popout)) [popout-end] minmax(var(--gutter), 1fr) [full-end];` as a variant of the one layout container component (`[data-layout="article"]`, code-standard rule 11), built from the gutter token the page grid states once (code-standard rule 46) and the prose measure token; children sit on `content` by default, `[data-width="popout"]` and `[data-width="full"]` on theirs (code-standard rule 6; check the hook name against the components' own attributes first, code-standard rule 39).
-- [required] The article band still holds exactly one container (code-standard rule 3): the article variant replaces the default container in that band rather than nesting inside it, and the band is full-bleed so `full` can reach the edges ([responsive: one page grid and one container element](../../code/responsive.md#one-page-grid-and-one-container-element)). No page rule restates the gutter or the width.
+- [required] The article band keeps code-standard rule 3: the article variant replaces the default container in that band rather than nesting inside it, and the band is full-bleed so `full` can reach the edges ([responsive: one page grid and one container element](../../code/responsive.md#one-page-grid-and-one-container-element)). No page rule restates the gutter or the width.
 - [weak] Figures are `figure` and `figcaption` ([HTML semantics: lists, description lists and figures](../../code/html-semantics.md#lists-description-lists-and-figures)); a wide table scrolls in its own region ([responsive: tables on small screens](../../code/responsive.md#tables-on-small-screens)).
 
 **Check**
@@ -251,7 +252,7 @@ What a site of articles, essays and series must specify, past what a docs site d
 
 **How**
 - [moderate] **Side notes on wide screens.** Gwern: sidenotes put "the notes in the page margin to let the reader instantly read them", and on the web footnotes "wind up degrading to simply endnotes" ([Sidenotes in web design](https://gwern.net/sidenote)). Tufte CSS uses "the margin for sidenotes, margin notes, and small figures" ([Tufte CSS](https://edwardtufte.github.io/tufte-css/)).
-- [required] **On narrow screens the sources differ; design-standard rule 19 decides.** Tufte hides them "until the user toggles them into view"; Nystrom's books shift "the aside into the text, inline"; Butterick uses "pop-ins defaulted to expanded"; Gwern uses floating footnotes (the last three as Gwern reports them). The note stacks after its paragraph, shown, in reading order (design-standard rule 19).
+- [required] **On narrow screens the sources differ; design-standard rule 19 decides.** Tufte hides them "until the user toggles them into view"; Nystrom's books shift "the aside into the text, inline"; Butterick uses "pop-ins defaulted to expanded"; Gwern uses floating footnotes (the last three as Gwern reports them). Under the rule, the note stacks after its paragraph, shown.
 - [weak] **Long notes collide.** Tufte's sidenotes "will not handle gracefully many complex or lengthy sidenotes (which will overlap)" (Gwern). Keep side notes short; a long aside becomes an endnote.
 - [weak] Side notes need a margin: the article grid's `popout` track on one side ([Figures](#figures-captions-and-breakouts)).
 
@@ -313,7 +314,7 @@ What a site of articles, essays and series must specify, past what a docs site d
 - [moderate] **A series contents list**: every part by title, in order, the current one marked, at the top or the foot of each part.
 - [weak] **Previous and next by title**, at the end of the piece: [pagination: pagination anatomy](../patterns/pagination.md#pagination-anatomy) labels them with the neighbour's title for "a short run of related pages read in order"; no Previous on part 1, no Next on the last.
 - [weak] One article is never split across pages to make a series: linear content should "almost never be broken up" (NN/g, in [pagination: choosing](../patterns/pagination.md#choosing-pagination-load-more-or-infinite-scroll)).
-- [moderate] WCAG 2.4.8 Location: "Information about the user's location within a set of web pages is available"; its techniques include G127, "Identifying a web page's relationship to a larger collection of web pages" ([Understanding 2.4.8](https://www.w3.org/WAI/WCAG22/Understanding/location.html)).
+- [moderate] *Say where the reader is* meets [WCAG 2.4.8 Location](https://www.w3.org/WAI/WCAG22/Understanding/location.html) (AAA) through its technique G127.
 
 **Cases**
 - The series page lists parts newest first → in reading order; the front page can still show the newest.

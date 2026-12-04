@@ -83,8 +83,7 @@ A modal dialog puts a short task or decision over the page and keeps the person 
   - the most used button when the dialog only informs or continues.
   Carbon adds: the first field when there is a form, the primary button in a transactional dialog without inputs. MDN's [`dialog`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog) recommends `autofocus` on the intended element.
 - [strong] **Trapped.** Tab and Shift+Tab wrap inside the dialog; the page behind is inert. `showModal()` gives inertness and Escape (HTML).
-- [strong] **Returned.** On close, focus goes back to the element that opened it, unless that element no longer exists or the next step logically lives elsewhere (W3C). After "Delete row", focus goes to the next row or the table, never to the document start.
-- [required] The return target is an annotation in the file for every dialog whose trigger disappears (figma-standard rule 52).
+- [strong] **Returned.** On close, focus goes back to the element that opened it, unless that element no longer exists or the next step logically lives elsewhere (W3C). After "Delete row", focus goes to the next row or the table, never to the document start (annotated in Figma, figma-standard rule 52).
 
 **Cases**
 - A "Rename" dialog → focus in the name field, text selected.
@@ -102,7 +101,7 @@ A modal dialog puts a short task or decision over the page and keeps the person 
 - [required] `showModal()` gives inertness, the trap and the focus return; `autofocus` marks the element to focus on open ([accessibility: *Focus management*](../../code/accessibility.md#focus-management)).
 - [weak] Long or structured content: `tabindex="-1"` and `autofocus` on the heading, so reading starts at the top.
 - [contested] Irreversible confirmation: `autofocus` on Cancel.
-- [required] Trigger gone on close: the `close` event handler focuses the designed target (the next row, the list heading), never `body` (code-standard rule 14).
+- [required] Trigger gone on close: the `close` event handler focuses the designed target (the next row, the list heading), never `body` (WCAG 2.4.3; [accessibility: *Focus management*](../../code/accessibility.md#focus-management)), the dialog's analogue of code-standard rule 14.
   ```js
   dialog.addEventListener('close', () => { if (!trigger.isConnected) next.focus(); });
   ```
@@ -136,12 +135,11 @@ A modal dialog puts a short task or decision over the page and keeps the person 
 **Accessibility**
 - [required] 2.1.1 Keyboard: Escape is the keyboard's backdrop click; every dismissal a pointer has, the keyboard has.
 - [required] 2.1.2 No Keyboard Trap: Escape is the standard exit that makes the trap legitimate.
-- [required] `aria-modal` only when the page behind is truly inert (W3C note); `showModal()` sets it implicitly (MDN).
+- [required] A native modal `dialog` needs no `aria-modal`: `showModal()` exposes it ([HTML-AAM `open`](https://www.w3.org/TR/html-aam-1.0/#att-open-dialog)); a custom surface sets it only when the page behind is inert ([WAI-ARIA 1.2 `aria-modal`](https://www.w3.org/TR/wai-aria-1.2/#aria-modal)).
 
 **Build**
-- [required] Escape: `showModal()` fires `cancel` then `close`; a dirty dialog calls `preventDefault()` on `cancel` and asks first (HTML).
+- [required] Escape: a dirty dialog calls `preventDefault()` on `cancel` and asks first ([HTML close requests](https://html.spec.whatwg.org/multipage/interaction.html#close-requests)).
 - [moderate] Backdrop: `closedby="any"` for an information dialog, `closedby="closerequest"` where typed input could be lost; where `closedby` is unsupported, a click whose target is the `dialog` itself closes it only for the passive kind ([MDN `dialog`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog); [browser support: *Progressive enhancement and feature queries*](../../code/browser-support.md#progressive-enhancement-and-feature-queries)).
-- [required] `aria-modal` is implicit with `showModal()`; never set it on a non-modal surface (ARIA).
 - [contested] One at a time: the open function refuses while another `dialog:modal` is open, except the discard-changes confirmation.
 - [required] One dialog module for the product (code-standard rule 36; [javascript: *One implementation per behaviour*](../../code/javascript.md#one-implementation-per-behaviour)).
 
@@ -173,8 +171,8 @@ A modal dialog puts a short task or decision over the page and keeps the person 
 - A dialog containing a data table with batch actions → a page; Carbon's [dialog pattern](https://carbondesignsystem.com/patterns/dialog-pattern/) says to "avoid preforming table functions like batch editing or batch actions inside the modal itself".
 
 **Accessibility**
-- [required] 1.4.10 Reflow: at 320 CSS pixels the dialog's content reads without horizontal scrolling (a [code candidate](../../code/candidates.md) for pages).
-- [required] 1.4.4 Resize Text: at 200% text the footer stays reachable; fixed-height bodies scroll rather than clip.
+- [required] 1.4.10 Reflow applies to the dialog's content (a [code candidate](../../code/candidates.md) for pages).
+- [required] 1.4.4 Resize Text: the footer stays reachable; fixed-height bodies scroll rather than clip.
 - [required] 2.4.11: a fixed footer does not cover the focused element in the scrolling body.
 
 **Build**
@@ -218,7 +216,7 @@ A modal dialog puts a short task or decision over the page and keeps the person 
 - A three-field dialog on a 360px phone with the keyboard up covers its own Save button → full screen below 30rem wide or tall, footer pinned.
 
 **Accessibility**
-- [required] 1.4.10 Reflow: at 400% zoom (320 CSS pixels) the viewport is also short; the fixed gap and the full-screen query keep header, body and footer usable rather than a sliver of body.
+- [required] 1.4.10 Reflow: at the reflow zoom the viewport is also short; the fixed gap and the full-screen query keep header, body and footer usable rather than a sliver of body.
 - [required] 1.4.4 Resize Text: a fixed dialog height clips nothing because the body scrolls; never fix the height of the whole dialog without a scrolling body.
 - [required] 2.4.11 Focus Not Obscured (Minimum): the pinned footer does not cover the focused field in the body ([Focus: in, trapped, returned](#focus-in-trapped-returned)).
 
@@ -232,7 +230,7 @@ A modal dialog puts a short task or decision over the page and keeps the person 
   @media (max-width: 30rem), (max-height: 30rem) {
     dialog:has(input, select, textarea) { inset: 0; margin: 0; inline-size: 100%; block-size: 100svh; max-block-size: none; border-radius: 0; } }
   ```
-- [required] `overscroll-behavior: contain` stops a scroll that reaches the body's end from passing to the page behind (CSS).
+- [required] The body takes `overscroll-behavior: contain`, so the page behind never scrolls past the dialog ([CSS Overscroll Behavior 1](https://www.w3.org/TR/css-overscroll-1/#overscroll-behavior-properties)).
 - [weak] The breakpoint is a page dimension in one place ([responsive: *Breakpoints*](../../code/responsive.md#breakpoints)).
 
 **Check**
@@ -263,14 +261,14 @@ A modal dialog puts a short task or decision over the page and keeps the person 
 - Discarding a long unsaved form → "Discard changes?" with "Discard" and "Keep editing".
 
 **Accessibility**
-- [required] 3.3.4 Error Prevention (Legal, Financial, Data): a confirmation satisfies "confirmed" where the action modifies or deletes user data or commits money ([W3C Understanding 3.3.4](https://www.w3.org/WAI/WCAG22/Understanding/error-prevention-legal-financial-data.html)).
+- [required] 3.3.4 Error Prevention (Legal, Financial, Data): the confirmation dialog is the SC's "confirmed" option ([W3C Understanding 3.3.4](https://www.w3.org/WAI/WCAG22/Understanding/error-prevention-legal-financial-data.html)).
 - [required] 1.4.1: the danger is in the words, not only the red.
 - [strong] Focus and Escape as in the sections above.
 
 **Build**
 - [required] `dialog` with `role="alertdialog"`, named by its title (`aria-labelledby`) and described by the consequence (`aria-describedby`) ([APG alert dialog](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/)).
 - [contested] `autofocus` on Cancel; the confirming button carries the danger variant ([actions: destructive actions](../patterns/actions.md#destructive-actions)).
-- [required] `<form method="dialog">` returns the chosen button's `value` in `returnValue`; the caller acts only on the confirming value (HTML).
+- [required] The caller acts only on the confirming button's `value`, read from `returnValue` after `<form method="dialog">` closes it ([HTML `returnValue`](https://html.spec.whatwg.org/multipage/interactive-elements.html#dom-dialog-returnvalue)).
 - [required] Type-to-confirm: the confirming button is `aria-disabled` until the input matches, and the handler checks the match, not the attribute (code-standard rule 62).
 - [weak] The server still guards the action ([security: *Forms and cross-site request forgery*](../../code/security.md#forms-and-cross-site-request-forgery)); focus after close is [accessibility: *Focus management*](../../code/accessibility.md#focus-management).
 
@@ -285,26 +283,26 @@ A modal dialog puts a short task or decision over the page and keeps the person 
 **Layers**
 - [strong] The component set is `Dialog`, the name the code gives it (Primer's and MUI's `Dialog`, HTML's `dialog`); this page says *modal dialog* only to tell it from the non-modal surfaces, and every Figma name derives from `Dialog`: parts `Dialog header`, `Dialog actions`, tokens `Component/Dialog/…` (figma-standard rules 9 and 49).
 - [required] Auto layout throughout: the surface is a vertical stack of `Header`, `Body` and `Actions`, hugging its content's height; the body fills the width, and the title hugs vertically so a long title wraps (figma-standard rule 33).
-- [required] Parts are named for the family and their last word (`Dialog header`, `Dialog actions`), and inside the dialog each layer keeps only the last word (`Header`, `Body`, `Actions`) (figma-standard rules 9 and 10; the toolkit's research article *Naming inside a Figma component* proposes the same `Dialog actions`).
+- [required] Parts are `Dialog header` and `Dialog actions`, and inside the dialog the layers are `Header`, `Body` and `Actions` (figma-standard rules 9 and 10; the toolkit's research article *Naming inside a Figma component* proposes the same `Dialog actions`).
 - [required] The close button sits at the header's trailing end, positioned by auto layout, never pinned to a side, so where the project mirrors, a right-to-left dialog mirrors it (figma-standard rule 50).
 
 **Properties**
 - [required] `Title` and `Description` are text properties, with `Show description` directly above `Description`; no boolean hides the close button, which the anatomy requires ([modal dialog anatomy](#modal-dialog-anatomy); figma-standard rules 5, 21 and 37).
 - [required] The body is a slot named `Slot`, and the footer's buttons sit in an `Actions slot`, so each consumer's button labels survive a variant switch (figma-standard rules 21 and 38). Figma's help centre gives the modal as its own example of what a slot is for: a consumer can "customize the modal with the type of content they needed" while it "still receive[s] library updates" ([slots, instance swaps and variants](https://help.figma.com/hc/en-us/articles/38741465279895-The-difference-between-slots-instance-swaps-and-variants)).
-- [required] Property names follow the code: `Title` for Primer's `title` and MUI's `DialogTitle`.
-- [required] The close button carries its accessible name in its own component, as a text property or an annotation (figma-standard rule 40).
+- [required] `Title` takes the code's name, Primer's `title` and MUI's `DialogTitle` (figma-standard rules 21 and 56).
+- [required] The close button's accessible name lives in the icon button's own component, not in the dialog (figma-standard rule 40).
 
 **Variants and states**
 - [weak] No `State` axis: the surface itself takes no hover, press or focus; its buttons carry their own states (beyond figma-standard rule 35, which forbids an axis that offers no real choice).
-- [contested] **Width's name and values.** Width is one axis of fixed maximum widths, largest first, in every kit and code read; its name and values differ. Carbon's kit draws `Size` with `Large`, `Medium`, `Small` and `Extra small`, which its Code Connect translates to `ComposedModal`'s `size` `lg`, `md`, `sm` and `xs` ([Carbon ComposedModal.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/ComposedModal/ComposedModal.figma.ts)). Primer's code calls it `width` (`small` 296px, `medium` 320px, `large` 480px, `xlarge` 640px, [Primer Dialog source](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Dialog/Dialog.tsx)), while Primer's kit draws `size` with `full` and two portrait values beside those four and leaves it unmapped ([Primer Dialog.figma.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Dialog/Dialog.figma.tsx)); MUI's is `maxWidth`, a breakpoint name or `false` ([MUI Dialog types](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Dialog/Dialog.d.ts)). figma-standard rule 21 departs from kits that name it otherwise: `Size` with figma-standard rule 6's lowercase t-shirt values, largest first, which code the project writes takes too; over a library used as shipped, the library's own prop name and values.
+- [contested] **Width's name and values.** Width is one axis of fixed maximum widths, largest first, in every kit and code read; its name and values differ. Carbon's kit draws `Size` with `Large`, `Medium`, `Small` and `Extra small`, which its Code Connect translates to `ComposedModal`'s `size` `lg`, `md`, `sm` and `xs` ([Carbon ComposedModal.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/ComposedModal/ComposedModal.figma.ts)). Primer's code calls it `width` (`small` 296px, `medium` 320px, `large` 480px, `xlarge` 640px, [Primer Dialog source](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Dialog/Dialog.tsx)), while Primer's kit draws `size` with `full` and two portrait values beside those four and leaves it unmapped ([Primer Dialog.figma.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Dialog/Dialog.figma.tsx)); MUI's is `maxWidth`, a breakpoint name or `false` ([MUI Dialog types](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Dialog/Dialog.d.ts)). figma-standard rules 6 and 56 depart from kits that name it otherwise: `Size` per figma-standard rule 6, or a library used as shipped keeps its own prop (figma-standard rule 56).
 - [moderate] The narrow-screen form is a variant, since its structure changes, not only its numbers ([size and scrolling](#size-and-scrolling)): where a modal with inputs fills a narrow screen ([maximum height and position](#maximum-height-and-position)), that form is drawn beside the default. The one kit read that draws it names the property as its code does (figma-standard rule 21): Primer's kit draws `position` (`center`, `left`, `right`, `bottom`), read into the code's `position`, which also takes `fullscreen` per breakpoint ([Primer Dialog.figma.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Dialog/Dialog.figma.tsx), [Primer Dialog source](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Dialog/Dialog.tsx)). MUI's code reaches full screen with a `fullScreen` boolean, so `Full screen` `False`/`True` ([MUI Dialog types](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Dialog/Dialog.d.ts)). Where the code has no prop, a native `dialog` restyled at a breakpoint, the variant has no code partner and the mapping row says so; the toolkit's research article *Where responsive behaviour belongs in a Figma library* names "some modals" among the few components that earn such a variant.
 - [required] The width axis comes first, then the narrow-form property, its default value first; a full-screen value takes the whole width, so it pairs with one width value only (figma-standard rules 1 and 2).
 - [required] The confirmation is an instance of the same dialog with a danger action in its footer and an annotation saying `alertdialog`, no axis ([confirmation dialogs](#confirmation-dialogs)) (figma-standard rule 52).
 - [weak] A dialog whose content changes while it is open is drawn at its fixed height, so the frame shows the body scrolling rather than the box growing ([maximum height and position](#maximum-height-and-position)).
 
 **Tokens**
-- [required] The surface's fill, radius, padding, gap, border and shadow, and the backdrop's colour, are bound to variables, semantic and never primitive (figma-standard rules 24 and 29); text fills take text-role tokens (figma-standard rule 28) and meet contrast on the surface in every mode (figma-standard rule 32).
-- [required] Where the project has component tokens, they are named `Component/Dialog/<Element>/<property>` and alias semantic ones (figma-standard rule 49).
+- [required] Token binding covers the surface's shadow and the backdrop's colour as well as its fill, radius, padding, gap and border (figma-standard rules 24, 28, 29 and 32).
+- [required] Where the project has component tokens, their component segment is `Dialog` (figma-standard rule 49).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above on the set; the snapshot's contract lists every axis, property and slot, so one with no code counterpart shows in the parity report.
@@ -354,8 +352,7 @@ A modal dialog puts a short task or decision over the page and keeps the person 
 ## In code
 
 **Element**
-- [required] A `dialog` opened with `showModal()`, never a `div` with `role="dialog"`: the element gives inertness, the focus trap and return, Escape and the backdrop (code-standard rule 8; [focus: in, trapped, returned](#focus-in-trapped-returned)).
-- [required] It opens without script from `popovertarget` before `showModal()` takes over (code-standard rule 20).
+- [required] A `dialog` opened with `showModal()`, never a `div` with `role="dialog"`: the element gives inertness, the focus trap and return, Escape and the backdrop (code-standard rule 8; [focus: in, trapped, returned](#focus-in-trapped-returned)); its no-script path is code-standard rule 20's.
 - [weak] HTML also defines a trigger that opens it as a modal with no script, `<button commandfor="new-project" command="show-modal">`, with `close` and `request-close` beside it ([HTML button `command`](https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-command)); check its support before relying on it (beyond code-standard rule 20).
 - [required] Backdrop dismissal is the `closedby` attribute, per dialog ([HTML `closedby`](https://html.spec.whatwg.org/multipage/interactive-elements.html#attr-dialog-closedby); [Escape, backdrop click and one at a time](#escape-backdrop-click-and-one-at-a-time)).
 - [required] The confirmation is the same element with `role="alertdialog"` ([confirmation dialogs](#confirmation-dialogs)).
@@ -363,7 +360,7 @@ A modal dialog puts a short task or decision over the page and keeps the person 
 **Props**
 - [moderate] Open state and a close callback, a title, a width, and the body and actions as children: Primer (`title`, `subtitle`, `footerButtons`, `onClose`, `width`, `height`, `role`) and MUI (`open`, `onClose`, `maxWidth`, `fullScreen`, `scroll`, with `DialogTitle`, `DialogContent` and `DialogActions` as children) share this shape ([Primer Dialog source](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Dialog/Dialog.tsx), [MUI Dialog types](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Dialog/Dialog.d.ts)).
 - [moderate] The close callback says how the dialog closed, so a dirty dialog can ask before it goes: Primer's `onClose` receives `'close-button' | 'escape'`; a native `form method="dialog"` leaves the pressed button's `value` in `returnValue` ([HTML `dialog`](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-dialog-element)).
-- [required] The body and the footer are slots, never a string or render prop (code-standard rule 13).
+- [required] The body and the footer are slots (code-standard rule 13).
 
 **Check**
 - *Script*: the parity loop compares each variant's geometry and fills with its frame (design-code-parity); the component contract flags a Figma property or slot with no prop.

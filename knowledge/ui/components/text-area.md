@@ -22,7 +22,7 @@ A text area takes free text longer than one line: a description, a message, a re
 **Anatomy**
 - [weak] The text input's anatomy without icons or affixes: label, hint, the multi-line field, an optional character count under it, and the error message. Carbon names `Label text`, `Helper text`, `Error text` and `Show count` ([Carbon TextArea.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/TextArea/TextArea.figma.ts)).
 - [required] A resize handle at the bottom inline-end corner where the field resizes; the browser renders it, so the frame draws it (figma-standard rule 51).
-- [required] A focus ring on the field (WCAG 2.4.7; figma-standard rule 39) and a border at 3:1 against its surface (WCAG 1.4.11).
+- [required] A focus ring on the field (WCAG 2.4.7; figma-standard rule 39) and a border meeting WCAG 1.4.11 against its surface.
 
 ## Height and resizing
 
@@ -39,7 +39,7 @@ A text area takes free text longer than one line: a description, a message, a re
 - A comment box that grows without limit pushes the submit button off screen → cap it at about ten rows and scroll inside.
 
 **Accessibility**
-- [required] 1.4.4 and 1.4.10: the height is set in rows or `lh`, so it follows the text size, and the field never forces horizontal scrolling at 320 CSS pixels. 2.1.1: the content is reachable by keyboard when it scrolls inside.
+- [required] 1.4.4 and 1.4.10: the height is set in rows or `lh`, so it follows the text size, and the field never forces horizontal scrolling. 2.1.1: the content is reachable by keyboard when it scrolls inside.
 - [required] Implementation: code-standard rule 54 (lengths in rem or relative units), code-standard rule 8 (the native `textarea`).
 
 **Build**
@@ -99,13 +99,13 @@ A text area takes free text longer than one line: a description, a message, a re
 - [moderate] No kit read draws the resize handle as a property: the Primer and Carbon Code Connect files read none (sources above).
 
 **Variants and states**
-- [required] The text input's axes and order, `Has value → Validation → Disabled → State` (`Read-only` a `State` value where the code has it), without `Size` unless the code has one; `Disabled` pairs only with Rest, and with Focus too where the code keeps it focusable (figma-standard rules 1 to 3; [text input: *In Figma*](text-input.md#in-figma)).
+- [required] The text input's axes and order, `Has value → Validation → Disabled → State` (`Read-only` a `State` value where the code has it), without `Size` unless the code has one (figma-standard rules 1 to 3; [text input: *In Figma*](text-input.md#in-figma)).
 - [weak] Over the limit is `Validation=Error` with the count in the error style, not a value of its own: Primer turns over-limit into its error status (source above).
 - [weak] No `Size` axis by default: none of Primer, Carbon or React Aria gives its text area a size prop (sources above); rows set its height in code.
 
 **Tokens**
-- [required] Every fill, stroke, radius, gap and padding binds a semantic variable; text takes text-role tokens (figma-standard rules 24, 28 and 29); the count's error colour is the error text token.
-- [required] Placeholder and count text meet the contrast floor (figma-standard rule 32); a state variant binds its own state's tokens (figma-standard rule 48); component tokens are `Component/Text area/<Element>/<property>[-<variant>][-<state>]` (figma-standard rule 49).
+- [required] Tokens follow figma-standard rules 24, 28 and 29; the count's error colour is the error text token.
+- [required] Placeholder and count text meet the contrast floor (figma-standard rule 32); state variants follow figma-standard rule 48; component tokens are `Component/Text area/…` (figma-standard rule 49).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above; the contract lists `Has value`, `Validation`, `Disabled`, `Show count` and any `State=Read-only` for the parity report.

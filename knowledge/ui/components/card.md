@@ -31,7 +31,7 @@ A card is a container for a few related pieces of content about one subject: an 
   - Fluent: `CardHeader`, `CardPreview`, `CardFooter` ([Fluent Card spec](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-card/library/docs/Spec.md)).
   - Bootstrap: `.card-header`, `.card-img-top`, `.card-body`, `.card-title`, `.card-text`, `.card-footer` ([Bootstrap card](https://getbootstrap.com/docs/5.3/components/card/)).
 - [moderate] A title that names the subject; whether it is a heading element is *Card semantics*. GOV.UK's summary card title "must be unique and help identify what the summary list describes" ([GOV.UK summary list](https://design-system.service.gov.uk/components/summary-list/)). Primer's `Card.Heading` labels the card when it is a section ([Primer Card accessibility](https://primer.style/product/components/card/accessibility/)).
-- [required] A focus ring only when the card itself is a target, and a 24 by 24 target for each control inside it (WCAG 2.4.7 and 2.5.8; figma-standard rules 26 and 39).
+- [required] A focus ring only when the card itself is a target, and each control inside it meets the target size (WCAG 2.4.7 and 2.5.8; figma-standard rules 26 and 39).
 
 ## When a card earns its box
 
@@ -55,8 +55,7 @@ A card is a container for a few related pieces of content about one subject: an 
 - [required] 1.3.1: the grouping a card shows is in the markup too: a list item in a collection, a labelled region where it stands alone (*Card semantics*).
 
 **Build**
-- [required] A card is a visual component: a custom element with CSS and no script (code-standard rule 8, which names the card).
-- [required] A box drawn only for its look is a plain `div` or custom element, never a semantic element chosen for its default style (code-standard rule 1).
+- [required] A card is a visual component (code-standard rule 8, which names the card).
 
 **Check**
 - *Script* could: count cards per page that hold no heading, or that sit alone with no siblings and no actions.
@@ -74,8 +73,8 @@ A card is a container for a few related pieces of content about one subject: an 
 - [contested] **Media before or after the heading in the source.** Two sides:
   - *Heading first, image moved up by CSS.* Pickering puts the image after the heading so heading navigation does not skip it, and restores the look with flex `order` ([Inclusive Components, cards](https://inclusive-components.design/cards/)); Roselli does the same with `order: -1` ([Roselli, block links](https://adrianroselli.com/2020/02/block-links-cards-clickable-regions-etc.html)).
   - *Image first in the source.* Bootstrap's `.card-img-top` comes before `.card-body` ([Bootstrap card](https://getbootstrap.com/docs/5.3/components/card/)); Primer renders `Card.Image` before the heading ([Card.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Card/Card.tsx)).
-  - code-standard rule 2 allows the first only where the visual order must differ: the source is arranged for the reader and the stylesheet moves things.
-- [moderate] A decorative image takes an empty `alt`; one that carries meaning takes a real one. Primer's `Card.Image` defaults to `alt=""` ([Primer Card accessibility](https://primer.style/product/components/card/accessibility/)); code-standard rule 18 says the same for any decorative image.
+  - code-standard rule 2 allows the first only where the visual order must differ.
+- [moderate] Primer's `Card.Image` defaults to `alt=""` ([Primer Card accessibility](https://primer.style/product/components/card/accessibility/)), as code-standard rule 18 asks of a decorative image.
 - [weak] Focus moves through a card's controls in its visual reading order (Primer, [Card accessibility](https://primer.style/product/components/card/accessibility/)).
 - [weak] Primer places its one `Card.Action` in the top-right corner but last in the source, after heading, description and metadata ([Card.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Card/Card.tsx)).
 
@@ -85,8 +84,7 @@ A card is a container for a few related pieces of content about one subject: an 
 - A title clamps to one line and loses the end → let it wrap; Basecamp's cut-off titles were a reason for its list view (*Overview*).
 
 **Accessibility**
-- [required] 1.3.2 Meaningful Sequence and 2.4.3 Focus Order: the source order is the reading order (code-standard rule 2).
-- [required] 1.1.1: an informative image has a text alternative, a decorative one `alt=""` (code-standard rule 18; [html-semantics: *Images and alt*](../../code/html-semantics.md#images-and-alt)).
+- [required] 1.1.1 for the card's media (code-standard rule 18; [html-semantics: *Images and alt*](../../code/html-semantics.md#images-and-alt)).
 
 **Build**
 - [required] Parts in source order; any visual reorder uses `order` or grid placement on media only, never on the heading or actions (code-standard rule 2).
@@ -124,8 +122,8 @@ A card is a container for a few related pieces of content about one subject: an 
 - People want to copy a phrase from a stretched-link card and cannot → link the title only, or accept the trade and say so.
 
 **Accessibility**
-- [required] HTML: an `a` has "no interactive content descendant", so a button or link inside a link is invalid ([HTML `a`](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element)). axe's `nested-interactive` flags it: nested controls "are not announced by screen readers" (WCAG 4.1.2, [axe](https://dequeuniversity.com/rules/axe/4.10/nested-interactive)).
-- [required] 2.4.4 Link Purpose: the title link's text says where it goes. 2.5.3 Label in Name: an action's accessible name starts with its visible words.
+- [required] No button or link inside the card's link ([HTML `a`](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element)); axe's `nested-interactive` flags it (WCAG 4.1.2, [axe](https://dequeuniversity.com/rules/axe/4.10/nested-interactive)).
+- [required] 2.4.4 Link Purpose: the title link's text says where it goes. 2.5.3 Label in Name: an action's accessible name contains its visible words, best placed first ([Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)).
 - [required] 2.4.7 Focus Visible: a stretched link shows focus on the card, not on a title that may be small.
 
 **Build**
@@ -144,7 +142,7 @@ A card is a container for a few related pieces of content about one subject: an 
   ```
   Bootstrap warns that a `transform` on an ancestor narrows the area, and `position: relative` on the link itself breaks it ([Bootstrap stretched link](https://getbootstrap.com/docs/5.3/helpers/stretched-link/)).
 - [moderate] The focus ring draws on the card: Primer moves it to the `::after` and drops it from the link ([Card.module.css](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Card/Card.module.css)); Pickering styles the card with `:focus-within`. One ring at a time (code-standard rule 66).
-- [required] A real `a href`, never a click handler on the card; modified clicks go to the browser (code-standard rules 20 and 21; [html-semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
+- [required] A real `a href`, never a click handler on the card (code-standard rules 20 and 21; [html-semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
 - [required] An action's hidden context is a visually hidden span, part of its name ([accessibility: *Hidden content*](../../code/accessibility.md#hidden-content)).
 
 **Check**
@@ -172,7 +170,7 @@ A card is a container for a few related pieces of content about one subject: an 
 - A card list of seven at four per row leaves three on the last row → fine for an open-ended collection; a fixed strip of figures is [data: *KPI tiles*](../patterns/data.md#kpi-tiles).
 
 **Accessibility**
-- [required] 1.4.10 Reflow: at 320 CSS pixels wide the grid is one column, with no sideways scroll.
+- [required] 1.4.10 Reflow: at the narrowest reflow width the grid is one column.
 - [required] 1.3.2: grid placement keeps DOM order; no `order` reorders whole cards (code-standard rule 2).
 
 **Build**
@@ -271,7 +269,7 @@ A card is a container for a few related pieces of content about one subject: an 
 - A dashboard's "Open findings" card stands alone → a `section` labelled by its `h2`.
 
 **Accessibility**
-- [required] 1.3.1 and 2.4.6: headings and lists in the markup match what the page shows; a `section` becomes a region landmark only with an accessible name ([html-semantics: *Landmarks*](../../code/html-semantics.md#landmarks)).
+- [required] 1.3.1: headings and lists in the markup match what the page shows; 2.4.6: the card's heading describes its subject; a `section` as a region follows [html-semantics: *Landmarks*](../../code/html-semantics.md#landmarks).
 
 **Build**
 - [required] A collection is `ul` of `li`, each holding one card; a `role="list"` restores list semantics where list styling is removed ([html-semantics: *Lists, description lists and figures*](../../code/html-semantics.md#lists-description-lists-and-figures)).
@@ -304,14 +302,14 @@ A card is a container for a few related pieces of content about one subject: an 
 - A "Recent activity" card with no activity renders an empty box → its heading and "No activity in the last 30 days".
 
 **Accessibility**
-- [required] 1.4.1: selected is not shown by colour alone. 1.4.11: a selected card's border and check meet 3:1.
+- [required] 1.4.1: selected is not shown by colour alone. 1.4.11 applies to a selected card's border and check.
 - [required] 4.1.2: a selectable card exposes its state, through a native checkbox or radio.
-- [required] 2.4.7: a focusable card shows a visible ring (figma-standard rule 39 in a library).
+- [required] 2.4.7 for a focusable card (figma-standard rule 39 in a library).
 
 **Build**
 - [required] Hover and focus on a clickable card come from its link: `ds-card:has(a:hover)` and `ds-card:has(a:focus-visible)`, never a class (code-standard rule 9).
 - [required] Selected is a native checkbox or radio in the card, styled from `:has(input:checked)` ([selection: *Option tiles*](../patterns/selection.md#option-tiles-and-picking-a-kind-in-a-dialog); code-standard rule 9).
-- [required] Disabled is the inner control's own `disabled`, or a link with no `href` and `aria-disabled` (code-standard rules 9 and 62).
+- [required] Disabled is the inner control's own `disabled`, or a link with no `href`, `role="link"` and `aria-disabled="true"` (code-standard rules 9 and 62).
 - [required] No card renders without content; the template branches on the content, and the collection renders its empty state (code-standard rule 12).
 
 **Check**
@@ -329,21 +327,21 @@ A card is a container for a few related pieces of content about one subject: an 
 
 **Properties**
 - [required] `Heading` and `Body` are text properties where the card holds them directly (figma-standard rule 37).
-- [required] A boolean that reveals a part sits directly above what fills it, and takes `Show` (figma-standard rules 5 and 21). Carbon's kit names them `Title` and `Title text`, `Description` and `Description text` ([Tile.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tile/Tile.figma.ts)); figma-standard rule 21 departs: `Show heading` above `Heading`.
+- [required] Carbon's kit names a part's revealing boolean and its text `Title` and `Title text`, `Description` and `Description text` ([Tile.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tile/Tile.figma.ts)); figma-standard rules 5 and 21 depart: `Show heading` above `Heading`.
 
 **Variants and states**
 - [moderate] A surface axis, its values the code's. Fluent's code names it `appearance`; Material ships three card types (*Surface*). The house names it `Appearance`, code `appearance` (figma-standard rule 1), as Fluent's code does.
 - [weak] A direction axis where the code has one: Fluent's code has `orientation` (source above; figma-standard rule 56).
 - [contested] **One set for every kind, or a set per kind.** Carbon's kit draws one `Tile` with a `Type` axis (`Base`, `Clickable`, `Single-select`, `Multi-select`, `Expandable`) that maps to four code components ([Tile.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tile/Tile.figma.ts)). Fluent and Primer ship one card component whose props add selection or a link, so a kit mirroring them has one set ([Card.types.ts](https://raw.githubusercontent.com/microsoft/fluentui/master/packages/react-components/react-card/library/src/components/Card/Card.types.ts)). figma-standard rule 56 takes the shape that mirrors the project's code.
-- [required] A static card has no `State` axis, since it would hold `Rest` alone (figma-standard rule 35). A clickable card's `State` runs `Rest → Focus → Hover → Press`, with `Disabled` before it (figma-standard rules 1 to 4); Focus shows a ring (figma-standard rule 39).
-- [required] `Selected` is a True/False variant, a bare word (figma-standard rule 21); Carbon's kit has a `Selected` boolean (above).
-- [required] Sizes or densities are `Size` with t-shirt values, largest first (figma-standard rule 6). Spectrum's `density` and Primer's `padding` are code names a kit over them keeps (figma-standard rule 56).
+- [required] A static card has no `State` axis, since it would hold `Rest` alone (figma-standard rule 35). A clickable card's `State` and `Disabled` follow figma-standard rules 1 to 4; Focus shows a ring (figma-standard rule 39).
+- [required] A selectable card has `Selected` (figma-standard rule 21); Carbon's kit has a `Selected` boolean (above).
+- [required] Sizes or densities are `Size` (figma-standard rule 6). Spectrum's `density` and Primer's `padding` are code names a kit over them keeps (figma-standard rule 56).
 - [weak] Dragging is motion with a still frame: Material draws a dragged state, which a kit draws only where the project's code renders one (figma-standard rules 51 and 52).
 
 **Tokens**
-- [required] Fill, stroke, radius, padding and gap bound to semantic variables (figma-standard rules 24 and 29); text in text-role tokens meeting contrast in every mode (figma-standard rules 28 and 32).
+- [required] The card binds its values as figma-standard rules 24, 28, 29 and 32 set.
 - [required] A shadow is an effect style; `Elevation/Raised` is on figma-standard rule 18's three-name allowlist.
-- [required] Component tokens, where the project has them, follow figma-standard rule 49: `Component/Card/Container/background-stroke`.
+- [required] Component tokens, where the project has them, follow figma-standard rule 49: `Component/Card/Container/border`.
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above; the snapshot's contract lists the surface and direction axes beside the code's props.

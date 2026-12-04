@@ -50,7 +50,7 @@ A drawer slides in from an edge of the viewport and spans its height, holding a 
 
 **Accessibility**
 - [strong] Modal drawers follow the dialog focus contract above. Non-modal drawers move focus in on open, do not trap, and return focus to the trigger on close; Tab can leave them.
-- [required] 2.4.11: a non-modal drawer does not cover the focused element on the page behind.
+- [required] 2.4.11: a non-modal drawer never entirely hides the focused element on the page behind.
 - [required] 1.3.2: the drawer's DOM position follows its trigger or is a labelled region, so reading order makes sense (code-standard rule 2).
 
 **Build**
@@ -59,7 +59,7 @@ A drawer slides in from an edge of the viewport and spans its height, holding a 
 - [moderate] Placed with logical properties (`inset-inline-end: 0`), so a right-to-left page mirrors it ([i18n: *Logical properties and mirroring*](../../code/i18n.md#logical-properties-and-mirroring)).
 - [moderate] Slides with `transform`, stilled under `prefers-reduced-motion` ([performance: *Layout stability in code*](../../code/performance.md#layout-stability-in-code); [accessibility: *Reduced motion and colour scheme in code*](../../code/accessibility.md#reduced-motion-and-colour-scheme-in-code)).
 - [weak] A drawer with its own address closes on Back: open and close push and pop history ([javascript: *State in the address and history*](../../code/javascript.md#state-in-the-address-and-history)).
-- [required] Closed means `hidden` or a closed `dialog`, never moved off screen where Tab still reaches it; a `hidden` drawer whose stylesheet sets `display` carries `[hidden] { display: none }` (code-standard rule 17).
+- [required] Closed means `hidden` or a closed `dialog`, never moved off screen where Tab still reaches it; a `hidden` drawer follows code-standard rule 17.
 
 **Check**
 - *Script* could: open a drawer and assert a close button exists, Escape closes it, focus returns; for a non-modal drawer assert Tab can reach the page and the focused element is never fully covered.
@@ -71,7 +71,7 @@ A drawer slides in from an edge of the viewport and spans its height, holding a 
 
 **Layers**
 - [required] Auto layout throughout: a vertical stack of `Header`, `Body` and `Actions`, filling the frame's height, with the body filling the space between and the title hugging vertically (figma-standard rule 33).
-- [required] Parts are named for the family and their last word (`Drawer header`), and inside the drawer each layer keeps only the last word (figma-standard rules 9 and 10).
+- [required] Parts are named for the family and their own whole name (`Drawer header`), and inside the drawer each layer keeps only the last word (figma-standard rules 9 and 10).
 - [required] The close button sits at the header's trailing end by auto layout, and the drawer's own side is named by role (figma-standard rule 21); where the project mirrors, a right-to-left page then mirrors both (figma-standard rule 50).
 
 **Properties**
@@ -83,11 +83,11 @@ A drawer slides in from an edge of the viewport and spans its height, holding a 
 - [moderate] Width is a `Size` axis with t-shirt values, largest first (figma-standard rule 6); Fluent's `size` runs `small`, `medium`, `large` and `full` ([Fluent Drawer types](https://raw.githubusercontent.com/microsoft/fluentui/master/packages/react-components/react-drawer/library/src/shared/DrawerBase.types.ts)).
 - [moderate] The drawer's kind is one axis named and valued as the code's prop, drawing the backdrop and the elevation only on the modal value, since the two kinds look different (figma-standard rule 56): Fluent's `Drawer` takes `type` `inline` or `overlay` ([Fluent Drawer types](https://raw.githubusercontent.com/microsoft/fluentui/master/packages/react-components/react-drawer/library/src/components/Drawer/Drawer.types.ts)), so `Type` with `Overlay` and `Inline`; MUI's `variant` takes `temporary`, `persistent` or `permanent` ([MUI Drawer types](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Drawer/Drawer.d.ts)), so `Variant` with those three. Where the code opens a native `dialog` with `showModal()` or `show()` and has no prop, it is a True/False `Modal`, a bare word. The choice is stated per drawer in the design ([drawers and side sheets](#drawers-and-side-sheets)); no kit's Code Connect for a drawer was found ([Alignment with code](#alignment-with-code)).
 - [weak] No `State` axis: the surface takes no hover, press or focus; its buttons carry their own (beyond figma-standard rule 35).
-- [required] The axes run `Size → Position →` the kind (`Type`, `Variant` or `Modal`): `Size` first, then the drawer's own axes, the kind listing its default value first (figma-standard rule 1).
+- [required] The axes run `Size → Position →` the kind (`Type`, `Variant` or `Modal`): `Size` first, then the drawer's own axes; a `Modal` True/False lists its default first (figma-standard rule 1).
 
 **Tokens**
-- [required] Fill, border, shadow, padding, gap and the backdrop's colour are bound to variables, semantic and never primitive (figma-standard rules 24 and 29); text fills take text-role tokens (figma-standard rule 28).
-- [required] Each `Size` value's width is a token, so code reads the same number (figma-standard rule 29); component tokens, where the project has them, are `Component/Drawer/<Element>/<property>` (figma-standard rule 49).
+- [required] The backdrop's colour is bound like the drawer's fill, border, shadow, padding and gap (figma-standard rules 24, 28 and 29).
+- [required] Each `Size` value's width is a token, so code reads the same number (figma-standard rule 29); component tokens, where the project has them, follow figma-standard rule 49.
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above on the set; the snapshot's contract lists every axis, property and slot for the parity report.
@@ -138,7 +138,7 @@ A drawer slides in from an edge of the viewport and spans its height, holding a 
 
 **Element**
 - [required] The element for each kind, and what closed means, are in [drawers and side sheets: *Build*](#drawers-and-side-sheets).
-- [required] It opens without script from `popovertarget` before the script upgrades it (code-standard rule 20).
+- [required] The drawer's no-script path is code-standard rule 20's modal one.
 
 **Props**
 - [strong] Open state and a close callback, a position, a size and the modal choice, with the body and actions as children: Fluent (`open`, `position`, `size`, `type`, and `modalType` on its overlay drawer), MUI (`open`, `onClose`, `anchor`, `variant`) and Primer (`onClose`, `position`, `width`) ([Fluent Drawer types](https://raw.githubusercontent.com/microsoft/fluentui/master/packages/react-components/react-drawer/library/src/shared/DrawerBase.types.ts), [MUI Drawer types](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Drawer/Drawer.d.ts), [Primer Dialog source](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Dialog/Dialog.tsx)).

@@ -319,7 +319,7 @@ What the application writes is in [security-server](security-server.md).
 ## Data minimisation and encryption at rest
 
 **What good looks like**
-- [required] Personal data is limited to what its purpose needs and kept no longer than that ([GDPR, Article 5(1)(c) and (e)](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)).
+- [required] Personal data: data minimisation and storage limitation ([GDPR, Article 5(1)(c) and (e)](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)).
 
 What the law asks of security is [security operations: personal and client data](security-operations.md#personal-and-client-data)'s.
 

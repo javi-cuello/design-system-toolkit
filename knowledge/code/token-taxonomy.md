@@ -100,7 +100,7 @@ Sources for the table: the files linked in this section and [Carbon white theme]
 - A team adds `critical` beside `danger` for a stronger severity → Cloudscape and EUI write severity as a ladder (`critical`, `high`, `medium`, `low`; `risk` between warning and danger); Canvas and Nord ship the two words as near-synonyms.
 
 **Accessibility**
-- [required] A status colour is never the only cue: WCAG 2.2 1.4.1 ([visual: colour roles](../ui/design/visual.md#colour-roles-and-semantics)).
+- [required] Status colours: WCAG 2.2 [1.4.1 Use of Color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) ([visual: colour roles](../ui/design/visual.md#colour-roles-and-semantics)).
 
 **Check**
 - *Script:* list the role words used across tokens and component props; two words for one role is the finding.
@@ -135,7 +135,7 @@ Sources for the table: the files linked in this section and [Carbon white theme]
 - A rename that shifts a word's meaning breaks silently: Atlassian 0.7.0 renamed `accent.blue` to `accent.blue.subtler` and `accent.blue.bold` to `accent.blue.subtle`, so `subtle` came to mean a weaker colour than before ([Atlassian changelog](https://unpkg.com/@atlaskit/tokens@1.0.0/CHANGELOG.md)).
 
 **Accessibility**
-- [required] Each text level meets WCAG 2.2 1.4.3 on the surfaces it sits on; disabled text is exempt (1.4.3's "inactive user interface component").
+- [required] Each text level, on the surfaces it sits on: WCAG 2.2 [1.4.3 Contrast (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html).
 
 **Check**
 - *Script:* for each property, list its levels in order and their contrast on the default surface; a level out of order is the finding.
@@ -223,7 +223,7 @@ Sources for the table: the files linked in this section and [Carbon white theme]
 - Polaris v11 changed `-hovered`/`-pressed` to `-hover`/`-active` ([Polaris v11 tokens](https://github.com/Shopify/polaris/blob/main/polaris.shopify.com/content/previous-releases/version-11-tokens.mdx)); a state-word change is a rename of every stateful token.
 
 **Accessibility**
-- [required] Every state that changes a fill meets 1.4.11 against its neighbours; contrast is checked per state, not inherited from rest ([visual states of controls](../ui/design/visual.md#visual-states-of-controls)).
+- [required] [1.4.11 Non-text Contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html): contrast is checked per state, not inherited from rest ([visual states of controls](../ui/design/visual.md#visual-states-of-controls)).
 
 **Check**
 - *Script:* list every state word in use; more than one per state is the finding.
@@ -276,7 +276,7 @@ Sources for the table: the files linked in this section and [Carbon white theme]
 - `on-X` read three ways in one codebase → Material and SLDS mean "foreground on X"; Red Hat's `-on-dark` means "variant for a dark context"; Primer's `onEmphasis` is a modifier.
 
 **Accessibility**
-- [required] Each on-colour pair meets WCAG 2.2 1.4.3 for its fill in each mode; a single on-colour across fills of different lightness fails on some.
+- [required] WCAG 2.2 [1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) per on-colour pair, per mode: a single on-colour across fills of different lightness fails on some.
 
 **Check**
 - *Script:* pair every fill with its on-colour and measure contrast per mode.
@@ -299,7 +299,7 @@ Sources for the table: the files linked in this section and [Carbon white theme]
 - An input uses the divider colour → shadcn/ui's light `--input` equals `--border` (`oklch(0.922 0 0)`, about 1.26:1 on white) and Primer's `control-borderColor-rest` is `#d1d9e0` (about 1.43:1), against 1.4.11's 3:1 where the border is a field's only boundary ([shadcn/ui theming](https://github.com/shadcn-ui/ui/blob/main/apps/v4/content/docs/(root)/theming.mdx)). The ratios are computed from the shipped values.
 
 **Accessibility**
-- [required] WCAG 2.2 1.4.11: the boundary needed to identify a control meets 3:1 ([visual: elevation, borders, radius and shape](../ui/design/visual.md#elevation-borders-radius-and-shape)).
+- [required] Control boundaries: WCAG 2.2 [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) ([visual: elevation, borders, radius and shape](../ui/design/visual.md#elevation-borders-radius-and-shape)).
 
 **Check**
 - *Script:* every control's border token at 3:1 on its surface, per mode.

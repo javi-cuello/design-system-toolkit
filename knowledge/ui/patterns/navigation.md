@@ -73,7 +73,7 @@ One test sorts most decisions here: **does activating it change the address?** I
 
 **Build**
 - [required] Use `<nav aria-label="A to Z">` holding a `ul` of 26 `li`s. A letter with entries is `<a href="#letter-m">M</a>`, and each letter section is an `h2 id="letter-m"` followed by a `ul` of links ([HTML semantics: *Navigation markup*](../../code/html-semantics.md#navigation-markup)).
-- [required] **An empty letter** is `<a aria-disabled="true">Q</a>` with no `href`, per code-standard rule 62. With no `href` it is not a link, so it takes no focus and is read as plain text. That is right, because there is nothing to reach. Never keep the `href` and add `aria-disabled`: MDN notes "`aria-disabled` does not change the focusability" of an element, so the letter stays in the tab order and still jumps ([MDN `aria-disabled`](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-disabled)). The dim is styled off `[aria-disabled]`, from the disabled-state token.
+- [required] **An empty letter** is `<a role="link" aria-disabled="true">Q</a>` with no `href`, per code-standard rule 62. With no `href` it takes no focus, which is right, because there is nothing to reach. Never keep the `href` and add `aria-disabled`: MDN notes "`aria-disabled` does not change the focusability" of an element, so the letter stays in the tab order and still jumps ([MDN `aria-disabled`](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-disabled)). The dim is styled off `[aria-disabled]`, from the disabled-state token.
 - [weak] No heading is written for an empty letter. The row says the letter is empty; an empty heading adds a stop that says nothing.
 - [required] Entries, letters and cross-references are generated from the pages and their recorded synonyms (code-standard rule 29). They are sorted with `Intl.Collator`, and grouped by a first letter taken after `normalize('NFD')` strips the accent, so "É" lands under E.
 - [moderate] The row wraps rather than scrolls. Each letter keeps the touch-target size ([responsive: *Touch targets*](../../code/responsive.md#touch-targets)), and `scroll-margin-top` on the letter headings comes from the sticky header's height token.
@@ -134,7 +134,8 @@ One test sorts most decisions here: **does activating it change the address?** I
 - A breadcrumb is used as the back route from a filtered list → add a "Back to results" link that restores the filtered address; the breadcrumb goes to the unfiltered parent, by design.
 
 **Accessibility**
-- [required] 3.2.5 Change on Request (AAA, worth meeting: views change only when asked), 2.4.3 (focus lands at the top of the restored view or on the item left from), 3.3.4 for not losing entered data.
+- [weak] 3.2.5 Change on Request (AAA): views change only when asked.
+- [required] 2.4.3: focus lands at the top of the restored view or on the item left from. Keeping entered data on Back is [forms: *Keeping input*](forms.md#keeping-input).
 - [required] Implementation: code-standard rule 14 (keep the reader's place on a live swap), code-standard rule 20 (filters as GET forms make the address real without script).
 
 **Build**

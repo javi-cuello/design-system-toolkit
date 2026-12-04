@@ -35,12 +35,12 @@ Which components get a script at all is code-standard rule 8; this page is for t
 ## The constructor and the lifecycle
 
 **What good looks like**
-- [required] The constructor does almost nothing: `super()`, private state, perhaps a shadow root or `attachInternals()` (HTML).
+- [required] The constructor ([HTML: custom element conformance](https://html.spec.whatwg.org/multipage/custom-elements.html#custom-element-conformance)) holds `super()`, private state, perhaps a shadow root or `attachInternals()`.
 - [required] Setup that reads attributes or children happens in `connectedCallback`, and survives being run twice (HTML).
 - [strong] Everything the element added to the outside world (listeners on `document` or `window`, observers, timers) is removed in `disconnectedCallback`.
 
 **How**
-- [required] **The spec's constructor rules.** `super()` first with no arguments; no `return`; no `document.write()`; "The element's attributes and children must not be inspected"; "The element must not gain any attributes or children"; "work should be deferred to `connectedCallback` as much as possible" ([HTML: custom element conformance](https://html.spec.whatwg.org/multipage/custom-elements.html#custom-element-conformance)). MDN says the same: in the constructor "you should not inspect the element's attributes or children, or add new attributes or children" ([MDN: implementing a custom element](https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_custom_elements#implementing_a_custom_element)). The reason: `document.createElement('ds-x')` runs the constructor and must return an element with no attributes; a constructor that adds one throws there.
+- [required] **The spec's constructor rules** are [HTML: custom element conformance](https://html.spec.whatwg.org/multipage/custom-elements.html#custom-element-conformance)'s, and MDN agrees ([MDN: implementing a custom element](https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_custom_elements#implementing_a_custom_element)). The reason: `document.createElement('ds-x')` runs the constructor and must return an element with no attributes; a constructor that adds one throws there.
 - [required] **`connectedCallback` runs more than once.** The spec warns of it, and of a queued `connectedCallback` that runs after the element was removed again; check `this.isConnected` ([HTML: custom element conformance](https://html.spec.whatwg.org/multipage/custom-elements.html#custom-element-conformance)). LWC: "If you want code to run one time, write code to prevent it from running twice" ([LWC lifecycle](https://lwc.dev/guide/lifecycle)).
 - [required] **Moving.** Moving an element fires `disconnectedCallback` then `connectedCallback`; an element that defines `connectedMoveCallback` and is moved with `moveBefore()` keeps its state instead ([MDN: state-preserving moves](https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_custom_elements#lifecycle_callbacks_and_state-preserving_moves)).
 - [strong] **One `AbortController` per connection.** Pass its `signal` to every `addEventListener` made in `connectedCallback`, abort it in `disconnectedCallback` ([MDN `addEventListener` `signal`](https://developer.mozilla.org/en-US/docs/Web/API/EventTarget/addEventListener#signal)). One call removes them all, and a reconnect makes a new one.
@@ -117,7 +117,7 @@ Which components get a script at all is code-standard rule 8; this page is for t
 - [moderate] In shadow DOM, the styling interface is custom properties (and `::part` where needed), named and documented.
 
 **How**
-- [required] A component renders into light DOM, so it sits in the layered cascade (code-standard rule 4) and a caller changes it through custom properties, never rules of its own (code-standard rule 38); the reasons are in [javascript.md](javascript.md#web-components-when-they-earn-them).
+- [required] A component renders into light DOM, so code-standard rules 4 and 38 hold for it; the reasons are in [javascript.md](javascript.md#web-components-when-they-earn-them).
 - [required] **What light DOM keeps.** A `<label for>` and `aria-labelledby` reach a control in light DOM; they cannot reach into a shadow root, and the platform fix (Reference Target) is approved to ship in Chromium (Chrome 151), not in Firefox or Safari ([Chromium: Intent to Ship Reference Target](https://groups.google.com/a/chromium.org/g/blink-dev/c/eBx3sXIfJnw)). A native `<form>` sees a light-DOM `<input>`; it does not see one inside a shadow root ([Shoelace: form controls](https://shoelace.style/getting-started/form-controls)). A native `change` event leaves a light-DOM wrapper by itself; inside a shadow root it stops at the root, because the spec fires `change` with bubbles but not composed, unlike `input` ([HTML: the input element](https://html.spec.whatwg.org/multipage/input.html), [MDN `composed`](https://developer.mozilla.org/en-US/docs/Web/API/Event/composed)).
 - [strong] **What shadow DOM buys.** Style encapsulation, native `<slot>` projection, `delegatesFocus`, and children the element creates kept private ([web.dev](https://web.dev/articles/custom-elements-best-practices)). Choose it when the element is dropped into pages whose CSS the library does not control.
 - [required] **Either way:** set `display` on the host, and keep `hidden` working (code-standard rule 17); in shadow DOM that is `:host([hidden]) { display: none }` ([web.dev](https://web.dev/articles/custom-elements-best-practices)).
@@ -179,7 +179,7 @@ Which components get a script at all is code-standard rule 8; this page is for t
 - [moderate] In light DOM, the element never moves or deletes a child it did not create.
 
 **How**
-- [required] **In the template language,** content is a slot of the server template (code-standard rule 13). The custom element then receives finished markup and has nothing to place.
+- [required] **In the template language,** content is code-standard rule 13's slot; the custom element then receives finished markup and has nothing to place.
 - [required] **A native `<slot>` works only inside a shadow root.** In light DOM, `<slot>` is an ordinary unknown element and assigns nothing ([MDN: using templates and slots](https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_templates_and_slots)). A light-DOM element that must add its own parts around the author's content builds them around the existing children, or the server renders the whole structure and the element only enhances it, as Catalyst does ([Catalyst: rendering](https://github.github.io/catalyst/guide/rendering/)). Never invent placeholder tags such as `<slot-label>` in light DOM; they render as inline boxes and carry nothing.
 - [required] **Children may arrive late.** When the parser upgrades an element whose definition is already loaded, `connectedCallback` can run before its children are parsed: "at that point its children have not been added yet" ([MDN: customised built-in example](https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_custom_elements#customized_built-in_elements)). Load definitions with `type="module"` (deferred), or observe children with a `MutationObserver` (light DOM) or `slotchange` (shadow DOM, [MDN `slotchange`](https://developer.mozilla.org/en-US/docs/Web/API/HTMLSlotElement/slotchange_event)).
 - [weak] **Content changes.** The Gold Standard asks the element to respond to "runtime changes in its content" ([Gold Standard: Content Changes](https://github.com/webcomponents/gold-standard/wiki/Content-Changes)).
@@ -200,12 +200,12 @@ Which components get a script at all is code-standard rule 8; this page is for t
 ## Wrapping a native control, or being one
 
 **What good looks like**
-- [required] Where HTML has the control, the element wraps it, and the control does the work (code-standard rule 8).
+- [required] Where HTML has the control: code-standard rule 8.
 - [strong] Where HTML has no element for the behaviour, the host takes the role, its states and its keyboard model, and defaults them through `ElementInternals` so the author can still override them.
 - [moderate] A host that is itself a form value participates in the form through `ElementInternals`, not hidden inputs.
 
 **How**
-- [required] **Wrap first.** A light-DOM `<ds-button><button>…</button></ds-button>` gets focus, Enter and Space, `disabled`, form submission and its accessible name from the browser. No `role`, no `tabindex`, no key handler on the host (code-standard rule 8).
+- [required] **Wrap first** (code-standard rule 8): no `role`, no `tabindex`, no key handler on the host.
 - [strong] **Host semantics, only for a widget HTML lacks** (a tablist, a listbox with custom options). Default the role and states through `ElementInternals` (`this.#internals.role = 'tablist'`, `ariaSelected`); MDN: these "may be overwritten by author-defined attributes, but ensure that default semantics are retained should the author delete those attributes" ([MDN `ElementInternals`](https://developer.mozilla.org/en-US/docs/Web/API/ElementInternals)). WebKit's reason: setting a `role` attribute yourself "prevents users of this custom element to override ARIA role" ([WebKit: ElementInternals and form-associated custom elements](https://webkit.org/blog/13711/elementinternals-and-form-associated-custom-elements/)). If you must set an attribute, web.dev: "Do not override author-set, global attributes" such as `tabindex` and `role` ([web.dev](https://web.dev/articles/custom-elements-best-practices)). The keyboard model is the APG pattern's ([ARIA APG patterns](https://www.w3.org/WAI/ARIA/apg/patterns/)).
 - [required] **Form-associated custom elements.** `static formAssociated = true`, `this.#internals = this.attachInternals()` in the constructor, then `setFormValue()` for the value, `setValidity(flags, message, anchor)` for constraint validation, and the callbacks `formResetCallback`, `formDisabledCallback`, `formStateRestoreCallback` ([MDN `ElementInternals`](https://developer.mozilla.org/en-US/docs/Web/API/ElementInternals), [WebKit](https://webkit.org/blog/13711/elementinternals-and-form-associated-custom-elements/)). The element then gets `:invalid`, `form.elements` membership, `<fieldset disabled>` and form reset like a native control.
 - [moderate] **When each fits.** A light-DOM wrapper round a native `<input>`, `<select>` or `<button>` needs no form association: the native control is already in the form. Form association is for a host that is the control, with no native element holding the value (a rating made of stars, a colour well), or for any control in shadow DOM. Shoelace used the `formdata` event because "native `<form>` elements do not recognize form controls located inside a shadow root" ([Shoelace: form controls](https://shoelace.style/getting-started/form-controls)); Web Awesome's form controls extend a form-associated base and "must be tested to work with the standard `<form>` element" ([Web Awesome contributing](https://webawesome.com/docs/resources/contributing)).
@@ -228,13 +228,13 @@ Which components get a script at all is code-standard rule 8; this page is for t
 ## Disabled, ARIA states and focus delegation
 
 **What good looks like**
-- [required] Disabled is the control's own `disabled` or `aria-disabled`, never an attribute on a wrapper box (code-standard rule 9).
+- [required] Disabled: code-standard rule 9.
 - [required] ARIA states (`aria-expanded`, `aria-selected`, `aria-pressed`) sit on the element that has the role, and change with the state they describe.
 - [moderate] Focus lands on the control, once; a wrapper is never its own tab stop.
 
 **How**
 - [contested] **Disabled.** For a wrapper, set `disabled` on the inner control; the [html-semantics cases](html-semantics.md#custom-elements) cover the wrapper mistake. For a form-associated host, `formDisabledCallback(disabled)` reports `disabled` from the host or an ancestor `<fieldset>`, and `:disabled` matches the host ([WebKit](https://webkit.org/blog/13711/elementinternals-and-form-associated-custom-elements/)). In a keyboard-navigable set, Web Awesome's rule is that a disabled item "should not receive focus via keyboard, click, or tap" ([Web Awesome contributing](https://webawesome.com/docs/resources/contributing)); the APG allows focusable disabled items in some composites, so follow the pattern in use.
-- [required] **`aria-disabled` versus `disabled`.** `aria-disabled` keeps the control focusable and discoverable but the script must block its action; `disabled` removes it from the tab order and from submission (ARIA).
+- [required] **`aria-disabled` versus `disabled`** is code-standard rule 9's; with `aria-disabled` the script must block the action.
 - [required] **Focus delegation.** In shadow DOM, `attachShadow({ mode: 'open', delegatesFocus: true })` sends `host.focus()` and clicks on non-focusable parts to "the first focusable part inside the host's shadow DOM" and gives the host `:focus` ([MDN `delegatesFocus`](https://developer.mozilla.org/en-US/docs/Web/API/ShadowRoot/delegatesFocus)). MDN warns the first focusable may be the wrong one; check it. In light DOM there is nothing to delegate: the inner control is focusable on its own, and the host takes no `tabindex`.
 - [strong] **Roving focus** in a composite (tabs, toolbar, listbox): one `tabindex="0"` in the set, the rest `-1`, arrows move it ([APG: keyboard interface](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)). Spectrum ships it as a shared controller ([Spectrum: roving tab index](https://opensource.adobe.com/spectrum-web-components/tools/roving-tab-index/)).
 
@@ -322,7 +322,7 @@ Which components get a script at all is code-standard rule 8; this page is for t
 - A component calls `attachShadow` unconditionally on a server-rendered element → it throws, because the declarative root is already attached; reuse it.
 
 **Accessibility**
-- [required] Server markup is read by assistive technology before any script; it carries the semantics (code-standard rule 1).
+- [required] Server markup before any script: code-standard rule 1.
 
 **Check**
 - *Script:* in Chrome, load the server HTML with scripts blocked and assert the element's text is present; for shadow-DOM elements, load with a declarative root and assert `attachShadow` was not called twice (no error in the console, Gold Standard *Clean Console*).

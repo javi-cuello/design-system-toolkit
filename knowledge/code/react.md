@@ -8,7 +8,7 @@ How a design-system component is written in React 19 and TypeScript so that it b
 
 **What good looks like**
 - [strong] Each prop says what it means to the reader of the call site (`appearance="danger"`, `size="sm"`), never how it is drawn (`red`, `bigPadding`).
-- [required] No prop reuses the name of an HTML or ARIA attribute for something else; the look axis is `appearance`, in Figma `Appearance` (figma-standard rule 1).
+- [required] Prop names: code-standard rules 9 and 10; the Figma axis is figma-standard rule 1's.
 - [moderate] A choice of a few values is a string union; a yes-or-no is a boolean that defaults to `false`; every optional prop has a default in the signature.
 
 **How**
@@ -165,7 +165,7 @@ How a design-system component is written in React 19 and TypeScript so that it b
 **How**
 - [required] **The element carries the behaviour** (code-standard rule 8, and [accessibility: the first rule of ARIA](accessibility.md#aria-the-first-rule-and-when-it-is-needed)). In React the native element is the root: no wrapper box between the caller's props and the control.
 - [contested] **Loading or pending.** What a loading button does (when it shows, a second press, what is said) is [loading buttons](../ui/components/button.md#loading-buttons); in React: `aria-disabled` while busy, `onClick` dropped and `type` not `submit`, so it stays focusable and does nothing. Announce through a polite status region ([accessibility: live regions](accessibility.md#live-regions-and-status-messages)). `aria-busy` is for a region being updated: it "is commonly used in ARIA live regions to delay announcements until updates are complete" ([MDN aria-busy](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-busy)); put it on the region that is loading, not on the button.
-- [required] **Decorative icons** are `aria-hidden="true"` inside a named control; the icon component defaults to hidden and takes a `label` only when it stands alone (code-standard rule 18).
+- [required] **Decorative icons** are code-standard rule 18's; the icon component defaults to hidden and takes a `label` only when it stands alone.
 - [moderate] **Icon-only needs a name, by type.** Make the label required in the icon-only shape, so a missing name fails `tsc`, not an audit: `type IconButtonProps = ComponentPropsWithRef<'button'> & { icon: ReactNode; 'aria-label': string }`. Carbon pairs `hasIconOnly` with `iconDescription` "read by screen readers" ([Carbon Button source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Button/Button.tsx)); Primer's IconButton uses `aria-label` and a tooltip from `description` ([Primer IconButton](https://primer.style/product/components/icon-button/)).
 - [required] **Disabled versus aria-disabled.** Native `disabled` removes the control from the tab order and from form submission; `aria-disabled="true"` "only semantically exposes" the state, does "not change the focusability", and the component must block the action itself ([MDN aria-disabled](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-disabled)). The APG: "screen reader users are far less likely to discover disabled elements that are not focusable", and asks for one consistent convention ([APG, focusability of disabled controls](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/#focusabilityofdisabledcontrols)). Expose both through one prop each: `disabled` (native) and a focusable variant (Fluent's `disabledFocusable`, "to keep a consistent tab order for screen reader and keyboard users", [Fluent Button types](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-button/library/src/components/Button/Button.types.ts); Base UI's `focusableWhenDisabled`, [Base UI Button](https://base-ui.com/react/components/button)). The focusable form renders `aria-disabled="true"`, drops `onClick` and prevents form submission. Both are code-standard rule 9's "the control's own".
 - [strong] **IDs for relationships** come from `useId`, which "generate[s] unique IDs that can be passed to accessibility attributes" and matches between server and client when the trees match ([useId](https://react.dev/reference/react/useId)).
@@ -216,7 +216,7 @@ How a design-system component is written in React 19 and TypeScript so that it b
 ## Styling hooks and the stylesheet
 
 **What good looks like**
-- [required] A variant axis is an attribute on the root (`data-appearance="danger"`) and a state is a pseudo-class or the native attribute; the stylesheet selects on those (code-standard rule 9).
+- [required] Variant axes and states are code-standard rule 9's: here `data-appearance="danger"` on the root.
 - [contested] The component's own class names are stable and documented; the caller's class is added, never required.
 - [required] No variant is drawn with inline `style`; `style` stays the caller's (code-standard rule 9).
 - [moderate] The stylesheet arrives in a way the bundler cannot drop and the server can order.
@@ -247,9 +247,9 @@ How a design-system component is written in React 19 and TypeScript so that it b
 ## Server components and `"use client"`
 
 **What good looks like**
-- [required] A component that holds no state, runs no effect and touches no browser API has no directive and renders on the server (code-standard rule 47).
-- [required] `"use client"` sits on the smallest module that needs it (code-standard rule 47).
-- [required] A server-safe component takes only serialisable props (code-standard rule 43).
+- [required] Which component carries `"use client"`: code-standard rule 47.
+- [required] `"use client"` sits on the module, not on a shared index (code-standard rule 47).
+- [required] A server-safe component's props: code-standard rule 43.
 
 **How**
 - [required] The split itself, and where the directive goes, is [javascript: client and server boundaries, and islands](javascript.md#client-and-server-boundaries-and-islands) and code-standard rules 43 and 47. What React 19 adds:
@@ -264,7 +264,7 @@ How a design-system component is written in React 19 and TypeScript so that it b
 - A Tooltip uses context for its open state → its provider and trigger are client; the text inside can be server content passed as `children`.
 
 **Accessibility**
-- [required] Server-rendered HTML is there for assistive technology before hydration (code-standard rule 20).
+- [required] Server-rendered HTML before hydration: code-standard rule 20.
 
 **Check**
 - *Script:* render every component without a directive with `react-dom/server` `renderToString` in a Node process with no DOM; it must not throw. A static scan: a file with `useState`, `useEffect`, `useContext`, `createContext`, `forwardRef` or `window`/`document` and no `"use client"` first line is an error, and the reverse is a cost to justify (`tools/css-lint/check.mjs` already gates code-standard rules 43 and 47).

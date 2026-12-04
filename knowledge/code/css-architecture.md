@@ -7,15 +7,15 @@ How a stylesheet is organised so it stays cheap to change: the cascade and speci
 ## The cascade and specificity
 
 **What good looks like**
-- [required] A conflict between two rules is settled by layer order, never by counting selectors (code-standard rule 4).
+- [required] A conflict between two rules: code-standard rule 4.
 - [moderate] Selectors inside a layer stay at low, even specificity, so the later rule in the same layer wins for a reason someone can read.
-- [required] No two rules of equal specificity disagree about one element (code-standard rule 44).
+- [required] Two rules of equal specificity on one element: code-standard rule 44.
 
 **How**
-- [required] The cascade decides, in order: origin and importance, context, element-attached styles, layers, specificity, then order of appearance ([CSS Cascade 5](https://www.w3.org/TR/css-cascade-5/)). Layers come before specificity, which is why code-standard rule 4 can retire specificity as a tool.
+- [required] The cascade's sorting order is [CSS Cascade 5](https://www.w3.org/TR/css-cascade-5/#cascade-sort)'s. Layers come before specificity, which is why code-standard rule 4 can retire specificity as a tool.
 - [required] Specificity is three columns, ID, CLASS, TYPE, compared left to right; "the selector with the greater value in the ID column wins no matter what the values are in the other columns" ([MDN Specificity](https://developer.mozilla.org/en-US/docs/Web/CSS/Specificity)). So no ID selectors in a stylesheet; an attribute selector `[id="x"]` weighs a class if one is ever needed.
 - [weak] Keep every selector in a layer near the same weight: one custom element, one attribute, one state. A selector that needs a second class to win is in the wrong layer.
-- [required] Equal specificity across two sheets is decided by load order, which differs between the application and a component workbench (code-standard rule 44). State the value once.
+- [required] Equal specificity across two sheets: code-standard rule 44.
 
 **Cases**
 - A component's width works in the workbench and breaks in the application → look for a second rule at the same specificity in a sheet loaded in a different order; state the value in one place, because the winner is whichever file happened to load last.
@@ -35,11 +35,11 @@ How a stylesheet is organised so it stays cheap to change: the cascade and speci
 
 **What good looks like**
 - [required] The layer order is declared once, at the top of the entry file, before any rule (code-standard rule 4).
-- [required] Every rule is in a layer; nothing is unlayered (code-standard rule 4).
+- [required] Unlayered rules: code-standard rule 4.
 - [required] `!important` appears only where its inverted order is the point, and then with a comment (code-standard rule 4).
 
 **How**
-- [required] **Order.** code-standard rule 4 names the order (tokens, reset, layout, components, utilities, or the project's equivalent, such as a `base` layer between reset and layout). A project's existing order wins. Declare it in a file of its own so the order exists before anything is in it:
+- [required] **Order.** code-standard rule 4 names the order; a project's existing order wins, such as a `base` layer between reset and layout. Declare it in a file of its own so the order exists before anything is in it:
 
 ```css
 @layer tokens, reset, layout, components, utilities;
@@ -68,15 +68,15 @@ How a stylesheet is organised so it stays cheap to change: the cascade and speci
 ## Selectors that stay cheap and local
 
 **What good looks like**
-- [required] A component's selectors reach its parts by child combinators only (code-standard rule 5).
+- [required] A component's selectors: code-standard rule 5.
 - [weak] A selector names what the element is (a custom element, an attribute, an ARIA state), not where it happens to sit.
 - [moderate] Specificity is lowered on purpose with `:where()`, not raised by accident.
 
 **How**
-- [required] **Child, not descendant.** `ds-card > header` stops at the card's edge; `ds-card header` reaches into every component nested in it. The lint runs on the compiled sheet, because nesting can produce a descendant selector the source does not show (code-standard rule 5).
+- [required] **Child, not descendant.** `ds-card > header` stops at the card's edge; `ds-card header` reaches into every component nested in it (code-standard rule 5).
 - [required] **`:where()` and `:is()`.** "`:where()` always has 0 specificity, whereas `:is()` takes on the specificity of the most specific selector in its arguments" ([MDN `:where()`](https://developer.mozilla.org/en-US/docs/Web/CSS/:where)). Use `:where()` in the reset and base so any component rule overrides it; use `:is()` only to shorten a list whose weight you want.
 - [required] **`@scope`** bounds a rule set between a root and a limit (`@scope (.article-body) to (figure)`, the "donut scope") and adds *scope proximity* to the cascade ([MDN `@scope`](https://developer.mozilla.org/en-US/docs/Web/CSS/@scope)). Its limits: it "does not completely isolate" styles (inheritance crosses it); bare selectors inside it get zero specificity; `&` specificity differs by engine; it is Baseline 2026, newly available. And a rule inside `@scope (body)` cannot match a state kept on `<html>` (code-standard rule 60).
-- [required] **Hook names are global.** A data attribute used as a part selector also matches every element of that name a nested component renders (code-standard rule 39); grep before introducing one.
+- [required] **Hook names are global:** code-standard rule 39.
 
 **Cases**
 - A theme toggle stores `data-view` on `<html>` and the dashboard's rules live in `@scope (body)` → they compile and match nothing (code-standard rule 60); keep the state inside the scope or move those rules out of it.
@@ -97,12 +97,12 @@ How a stylesheet is organised so it stays cheap to change: the cascade and speci
 
 **What good looks like**
 - [weak] Every design value a component reads is a custom property from the token layer ([tokens.md](tokens.md)).
-- [required] What a caller may change is a property with a default inside the component, and the caller sets the property (code-standard rule 38).
-- [required] A dimension a page takes from the design is stated once (code-standard rule 46).
+- [required] What a caller may change: code-standard rule 38.
+- [required] A dimension a page takes from the design: code-standard rule 46.
 
 **How**
 - [required] **Scope is the selector, and they inherit.** "The selector given to the ruleset… defines the scope in which the custom property can be used," and an unregistered property "always inherits the value of its parent" ([MDN, Using custom properties](https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties)). Inheritance ignores layers, which is what lets a page change a component it cannot out-rank.
-- [required] **A knob** is a property read with a default (code-standard rule 38):
+- [required] **A knob**, code-standard rule 38 written out:
 
 ```css
 ds-modal > [data-body] { padding: var(--modal-body-pad, var(--space-5)); }
@@ -131,9 +131,9 @@ ds-modal > [data-body] { padding: var(--modal-body-pad, var(--space-5)); }
 ## Interaction states
 
 **What good looks like**
-- [required] Every state is a selector the browser or the accessibility tree already holds: `:hover`, `:active`, `:focus-visible`, `:disabled`, and the ARIA state attributes for selected, pressed, current and expanded; never a class a script toggles (code-standard rule 9).
+- [required] States are code-standard rule 9's; selected, pressed, current and expanded are their ARIA attributes, never a class a script toggles.
 - [weak] Hover and pressed are one overlay whose strength is a state token, so every surface and variant gets them without a rule each.
-- [moderate] Hover is written for devices that hover; focus is a ring of its own, never the hover overlay.
+- [moderate] Hover is written for devices that hover; focus is [interaction: interaction states](../ui/design/interaction.md#interaction-states)'s.
 - [weak] It implements [interaction: interaction states](../ui/design/interaction.md#interaction-states).
 
 **How**
@@ -173,7 +173,7 @@ ds-button > button:active { --state: var(--state-pressed-opacity); }
 - [weak] Nesting expresses a state, a condition or one child step; never the DOM's structure.
 - [strong] **Shipping systems cap nesting depth with a lint**, and no spec does: CSS Nesting allows nesting "in as many levels as you desire", noting only that more levels multiply the desugared selectors ("three levels of nesting, each with three selectors in their lists, produced 27 desugared selectors") ([CSS Nesting Module](https://www.w3.org/TR/css-nesting-1/)). stylelint's [`max-nesting-depth`](https://stylelint.io/user-guide/rules/max-nesting-depth/) has no default value and is not in `stylelint-config-standard`; its example is "limit nesting to `2` levels, so that nested rules stay readable".
 - [contested] **Two levels or three.** GOV.UK's [`stylelint-config-gds`](https://github.com/alphagov/stylelint-config-gds/blob/main/css-rules.js) sets `max-nesting-depth: 2`, ignoring blockless at-rules and pseudo-classes ("Disallow deep nesting, ideally only exceptions (such as .js-enabled) should have nesting"). Primer's [`stylelint-config`](https://github.com/primer/stylelint-config/blob/main/index.js) sets 3; [Airbnb's CSS guide](https://github.com/airbnb/css): "Do not nest selectors more than three levels deep!"; [Sass Guidelines](https://sass-guidelin.es/#selector-nesting) recalls the film-named rule against deep nesting ("against nesting more than 3 levels deep") and goes further: "avoid selector nesting as much as possible", except pseudo-classes, pseudo-elements, state classes and contextual selectors.
-- [required] The compiled selector is what you meant (code-standard rule 5 lints the compiled output).
+- [required] The compiled selector: code-standard rule 5.
 
 **How**
 - [weak] CSS nesting is native; Sass nesting compiles the same way. The reason to keep it shallow was never the syntax: nesting encodes the DOM into the stylesheet, so moving an element breaks rules that never named it.
@@ -206,13 +206,13 @@ ds-card {
 ## Naming
 
 **What good looks like**
-- [required] A component is a custom element; its variants are attributes; its states are pseudo-classes or native attributes (code-standard rules 8 and 9).
-- [required] Hooks for script and tests are data attributes, never classes (code-standard rule 6).
-- [required] An attribute name is one the platform has never used (code-standard rule 10).
+- [required] A component, its variants and its states: code-standard rules 8 and 9.
+- [required] Hooks for script and tests: code-standard rule 6.
+- [required] An attribute name: code-standard rule 10.
 
 **How**
 - [required] **Custom elements and attributes.** `<ds-button appearance="primary"><button>` names the component and its variant with no class at all; a custom element needs a hyphen and needs no script to be styled (code-standard rule 8).
-- [required] **Rename collisions.** A Figma axis called `Role` becomes `appearance`, because `role` is ARIA's (code-standard rule 9); `align` or `width` on a custom element triggers the browser's presentational hints (code-standard rule 10).
+- [required] **Rename collisions:** code-standard rules 9 and 10.
 - [required] **A class convention is a stated choice.** A project that names by class (`.ds-block`, `.ds-block__part`) records it as a ruling in its rulings log, `decisions.md` (or the context document's §6 where there is none). The rules still hold under it: one block per file naming only its own parts (code-standard rule 5), state as a pseudo-class (code-standard rule 9), hooks as attributes (code-standard rule 6). The *own parts* gate reads either shape (`styles` in `snapshot.config.json` says which).
 - [required] **Utility classes:** the two code-standard rule 6 allows, and no others ([Utilities](#utilities)).
 
@@ -233,7 +233,7 @@ ds-card {
 ## Modern colour
 
 **What good looks like**
-- [required] Colours reach components as tokens; derived colours (a translucent fill, a hover tint) are computed from a token in CSS, not typed as a second literal (code-standard rule 22).
+- [required] Derived colours (a translucent fill, a hover tint) are computed from a token in CSS, not typed as a second literal (code-standard rule 22).
 - [weak] Derivation happens in a perceptual space (OKLCH or Oklab).
 
 **How**
@@ -254,7 +254,7 @@ ds-card {
 - *Script:* `tools/css-lint/lint.mjs` *literal is a token* and *literal reason* (code-standard rule 22) catch a typed colour; could flag `darken()`/`lighten()` in Sass.
 - *Judgement:* Does the design name this colour, or is the code inventing a step?
 
-**Sources:** MDN as linked. The sources agree; deriving only where the design states a formula is code-standard rule 24.
+**Sources:** MDN as linked. The sources agree; preferring the design's token over a derivation applies code-standard rule 24.
 
 ## Font smoothing and rendering
 
@@ -331,7 +331,7 @@ ds-card {
 **What good looks like**
 - [weak] One entry file that declares layers and loads partials, in cascade order, and does nothing else.
 - [weak] One file per component, named after it; a folder of mixins that emits nothing.
-- [required] Generated token files sit apart and are never edited (code-standard rule 23).
+- [required] Generated token files sit apart (code-standard rule 23).
 
 **How**
 - [weak] A working shape, in the frontend-build scaffold's names:
@@ -363,8 +363,8 @@ components/<x>/   one folder per component, its sheet named after it
 ## Dead CSS
 
 **What good looks like**
-- [required] A rule that matches nothing is removed in the change that orphaned it (code-standard rule 50).
-- [required] A moved block's selectors move with it (code-standard rule 50).
+- [required] A rule a change orphaned: code-standard rule 50.
+- [required] A moved block's selectors: code-standard rule 50.
 
 **How**
 - [weak] Dead CSS comes from three places: markup that moved (the selector names an old parent), a component deleted without its sheet, and states nobody can reach.
@@ -388,13 +388,13 @@ components/<x>/   one folder per component, its sheet named after it
 ## Utilities
 
 **What good looks like**
-- [required] The utilities layer is short and carries behaviour, not looks (code-standard rule 6).
-- [required] Anything visual belongs to a component or a layout primitive (code-standard rules 6 and 11).
+- [required] The utilities layer: code-standard rule 6.
+- [required] Anything visual: code-standard rules 6 and 11.
 
 **How**
 - [required] The two classes code-standard rule 6 allows sit in the last layer, so they win; the visually hidden ruleset is [accessibility: hidden content](accessibility.md#hidden-content).
 - [required] CUBE CSS defines a utility as "a CSS class that does one job and does that one job well," generated from tokens to move repetition into the HTML ([CUBE CSS, utility](https://cube.fyi/utility.html)). That is a coherent method, and it conflicts with code-standard rule 6, which styles by element and attribute, so a spacing or colour class has no place.
-- [required] A layout need that repeats (a stack, a cluster) is a layout component (code-standard rule 11), not a class.
+- [required] A layout need that repeats (a stack, a cluster): code-standard rule 11.
 
 **Cases**
 - A page wants `.mt-4` above one heading → use the layout component's gap or a knob; a margin class is a look written into the markup.

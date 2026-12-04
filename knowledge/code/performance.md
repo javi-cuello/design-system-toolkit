@@ -147,7 +147,7 @@ How a page loads fast, responds at once and holds still: the Core Web Vitals and
 **How**
 - [required] **`defer`** runs after parsing, in order, before `DOMContentLoaded`; **`async`** runs whenever it arrives, out of order; **`type="module"`** is deferred by default ([MDN `<script>`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script)). Enhancements use `type="module"` or `defer`; `async` is for independent scripts such as analytics.
 - [weak] **Code splitting:** `import()` loads a module when it is needed, such as a chart library when its tab opens ([code splitting](https://web.dev/articles/reduce-javascript-payloads-with-code-splitting)).
-- [required] **Client boundaries** put code in the bundle; mark only the components that need the client (code-standard rule 47; [javascript.md: islands](javascript.md#client-and-server-boundaries-and-islands)).
+- [required] **Client boundaries** put code in the bundle (code-standard rule 47; [javascript.md: islands](javascript.md#client-and-server-boundaries-and-islands)).
 - [moderate] **Long tasks:** break work up and yield to the main thread ([optimize long tasks](https://web.dev/articles/optimize-long-tasks)); `scheduler.yield()` where supported ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Scheduler/yield)), `setTimeout` otherwise.
 - [weak] **Prefer the platform:** each feature replaced by `dialog`, `popover` or `details` is code not shipped ([javascript.md: the platform before a library](javascript.md#the-platform-before-a-library)).
 
@@ -233,7 +233,7 @@ How a page loads fast, responds at once and holds still: the Core Web Vitals and
 - [weak] **Avoid late inserts above content:** banners overlay or are rendered by the server; new feed items wait behind a "show new" control ([javascript.md: polling](javascript.md#polling-and-live-data)).
 - [weak] **Skeletons match the final layout** in size, so the swap moves nothing ([feedback: loading](../ui/patterns/feedback.md#loading)).
 - [weak] **Animate `transform` and `opacity`;** composited `translate` animations "can't impact other elements, and so don't count toward CLS" ([optimize CLS](https://web.dev/articles/optimize-cls)).
-- [required] **Content that comes and goes keeps its space** (design-standard rule 2), for example a filter's result count rendered with a reserved width.
+- [required] **Reserved space** (design-standard rule 2): a filter's result count is rendered with a reserved width.
 
 **Cases**
 - Lazy-loaded images without dimensions shift the page as the reader scrolls → add `width` and `height`; web.dev names lazy content "without space reserved" as a common post-load CLS cause.
@@ -242,7 +242,8 @@ How a page loads fast, responds at once and holds still: the Core Web Vitals and
 - A sidebar slides in by animating `width` → animate `transform: translateX()` instead.
 
 **Accessibility**
-- [required] 2.4.11 Focus Not Obscured: an inserted banner must not cover the focused element. 2.3.3 Animation from Interactions (AAA) and `prefers-reduced-motion` for motion ([accessibility.md](accessibility.md)).
+- [required] [2.4.11 Focus Not Obscured (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html): an inserted banner must not entirely hide the focused element.
+- [moderate] 2.3.3 Animation from Interactions (AAA) and `prefers-reduced-motion` for motion ([accessibility.md](accessibility.md)).
 - [required] code-standard rule 57; design-standard rule 2.
 
 **Check**

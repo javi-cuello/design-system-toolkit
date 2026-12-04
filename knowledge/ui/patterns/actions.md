@@ -24,7 +24,7 @@ How an interface offers things to do, across its controls: button or link, how d
 
 **Accessibility**
 - [required] 4.1.2 Name, Role, Value: the role says what activation does. 2.1.1 Keyboard: links activate on Enter, buttons on Enter and Space.
-- [required] The element table is in [HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons); modified clicks go to the browser (code-standard rule 21).
+- [required] The element table is in [HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons).
 
 **Build**
 - [required] `<a href>` for a destination, `<button type="button">` for an action here, `<button type="submit">` in a form; the element table, `type` always and the stretched-link card are [HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons).
@@ -62,7 +62,7 @@ How an interface offers things to do, across its controls: button or link, how d
 - A bulk "Delete 240 items" → the count in the label and the dialog title.
 
 **Accessibility**
-- [required] 3.3.4 Error Prevention (Legal, Financial, Data): deleting user data is reversible, checked or confirmed ([W3C Understanding 3.3.4](https://www.w3.org/WAI/WCAG22/Understanding/error-prevention-legal-financial-data.html)); undo meets "reversible".
+- [required] 3.3.4 Error Prevention (Legal, Financial, Data) ([W3C Understanding 3.3.4](https://www.w3.org/WAI/WCAG22/Understanding/error-prevention-legal-financial-data.html)): an undo meets its "reversible" option for a delete.
 - [required] 1.4.1: the danger is in the words. 4.1.3 Status Messages: "deleted, undo" is announced without focus (a [code candidate](../../code/candidates.md)). Focus after a row disappears is code-standard rule 14.
 
 **Build**
@@ -103,7 +103,7 @@ How an interface offers things to do, across its controls: button or link, how d
 
 **Accessibility**
 - [required] 1.3.2 and 2.4.3: DOM order is reading and tab order; `row-reverse` to put the primary right breaks it (code-standard rule 2). Write buttons in reading order.
-- [required] 3.2.4 Consistent Identification: one action, one label, everywhere.
+- [required] 3.2.4 Consistent Identification: a button for the same action carries the same verb in every dialog and form.
 
 **Build**
 - [required] Buttons are written in reading order in the DOM; the layout places them, never `order` or `row-reverse` (code-standard rule 2).
@@ -144,13 +144,13 @@ How an interface offers things to do, across its controls: button or link, how d
 
 **Accessibility**
 - [required] 4.1.2: the X is a named button, "Close" or "Close dialog" (code-standard rule 18). 2.1.1: Escape does what the X does.
-- [required] 3.3.4 Error Prevention: a Cancel that throws away entered data is checked first. 2.4.3: closing returns focus to the trigger (dialogs).
+- [required] 2.4.3: closing returns focus to the trigger (dialogs).
 
 **Build**
 - [required] In a dialog, Cancel and X are `<button value="cancel" formnovalidate>` inside `form method="dialog"`, closing with no script; the dirty check listens on `cancel` ([dialogs](../components/modal-dialog.md#escape-backdrop-click-and-one-at-a-time); [HTML semantics: *Disclosure, dialogs and popovers*](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
 - [moderate] A Cancel that leaves a page is a link to where the person came from, not `history.back()` ([HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
 - [required] A Back link is an `<a href>` to the previous step's address, rendered by the server so it works without script (code-standard rule 20); the step restores its answers from the saved draft ([javascript: *State in the address and history*](../../code/javascript.md#state-in-the-address-and-history)).
-- [required] The X glyph is `aria-hidden` and the button named (code-standard rule 18; [accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
+- [required] The X is an icon-only button under code-standard rule 18 ([accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
 
 **Check**
 - *Script* could: type in each dialog, press X, Cancel and Escape, and assert each asks or keeps nothing submitted; flag a Back link without `href`, one after `main`, or a page with both a back link and breadcrumbs.

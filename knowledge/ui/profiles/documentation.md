@@ -14,7 +14,7 @@ What a page on a design-system documentation site must specify: the site's struc
 - [weak] Specify three levels separately: **global** (between sections: Foundations, Components, Patterns, Get started), **local** (pages within the current section, in a side list) and **in-page** (the "On this page" list, below). Tabs are not a fourth navigation system; they switch views of one page ([NN/g, Tabs, Used Right](https://www.nngroup.com/articles/tabs-used-right/)).
 - [strong] One site for design and code guidance. Atlassian and Primer both merged two sites into one; Spectrum's split let its design side go stale, and Polaris's move into a developer portal shrank its guidance to a footnote ([Atlassian, 2020](https://community.developer.atlassian.com/t/our-new-home-for-atlassian-design-system/40698); [Primer React PR #4822](https://github.com/primer/react/pull/4822)). Link to the code reference (Storybook, source) at the exact story or symbol rather than rebuilding it.
 - [weak] Local navigation lists every page in the section, in a stable order (alphabetical for components, by task for patterns), with the current page marked. GOV.UK labels it "Pages in this section".
-- [required] Global sections stay in the same order and place on every page. A section that exists only on some pages reads as a different site (WCAG 3.2.3).
+- [required] Global sections keep their order on every page ([WCAG 3.2.3](https://www.w3.org/WAI/WCAG22/Understanding/consistent-navigation.html)), and their place too (beyond 3.2.3). A section that exists only on some pages reads as a different site.
 - [weak] Small screens: global and local navigation collapse behind one menu button; the current section and page stay visible as a heading, so the reader still knows where they are.
 - [weak] Navigation behaviour in depth is `../patterns/navigation.md` (breadcrumbs, tabs, in-page lists), `../patterns/menus.md` (the top bar and the mobile menu) and `../patterns/sidebars.md` (the side navigation).
 
@@ -63,11 +63,11 @@ What a page on a design-system documentation site must specify: the site's struc
 - The document reports no overflow, yet the content is cut at 390px → the page scrolls in an inner container with `overflow: hidden` on the body, as on the zeroheight sites measured (Uber Base, Teamleader Ahoy); the check has to measure that container too.
 
 **Accessibility**
-- [required] 1.4.10 Reflow (no page scroll at 320px), 1.4.8 Visual Presentation (AAA; line length no more than 80 characters), 1.4.12 Text Spacing.
+- [required] [1.4.10 Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) and [1.4.12 Text Spacing](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html); [1.4.8 Visual Presentation](https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html) is AAA, so its line length is context, not a floor.
 - [required] Implementation: code-standard rule 7 (prose scale), code-standard rule 46 (one page grid; the header height is such a dimension, stated once).
 
 **Build**
-- [required] One page grid stated once ([responsive: one page grid and one container element](../../code/responsive.md#one-page-grid-and-one-container-element)); the prose measure on prose elements only, never on the content column ([visual: layout and grid](../design/visual.md#layout-and-grid)).
+- [required] One page grid, per code-standard rule 46 ([responsive: one page grid and one container element](../../code/responsive.md#one-page-grid-and-one-container-element)); the prose measure on prose elements only, never on the content column ([visual: layout and grid](../design/visual.md#layout-and-grid)).
 - [weak] The theme toggle is `system | light | dark`, the system value stored as no preference, applied as an attribute on the root ([tokens: themes and modes](../../code/tokens.md#themes-and-modes)).
 - [required] Static output: the generator writes every page's text into its HTML, so reading needs no script; interactions keep their no-script path (code-standard rule 20).
 
@@ -97,7 +97,7 @@ What a page on a design-system documentation site must specify: the site's struc
 | Atlassian | Tabs: Examples, Code, Usage, Changelog; Usage runs Parts, Accessibility, Best practices, Content guidelines, Related |
 | eBay Playbook | Anatomy, Properties, Behavior, Platforms, Best practices, Specs; varies by component |
 
-- [required] A section with nothing to say stays, marked "Not applicable" in the source, so a script can tell a deliberate gap from a forgotten one (design-standard rule 20). Spectrum drops Content standards where a component carries no text; design-standard rule 20 departs from it. An empty guidance section says "No guidance yet" rather than vanishing; GOV.UK's [documentation research](https://designnotes.blog.gov.uk/2018/11/05/how-we-document-components-and-patterns-in-the-gov-uk-design-system/) asks for honest docs.
+- [required] A section with nothing to say follows design-standard rule 20. Spectrum drops Content standards where a component carries no text; design-standard rule 20 departs from it. An empty guidance section says "No guidance yet" rather than vanishing; GOV.UK's [documentation research](https://designnotes.blog.gov.uk/2018/11/05/how-we-document-components-and-patterns-in-the-gov-uk-design-system/) asks for honest docs.
 - [weak] Internationalisation (text expansion, right-to-left) gets a sentence under behaviour or content when the component carries text, as Spectrum does.
 - [moderate] Hold every generated table to one test: does it help someone choose, build or check this component? A variant-by-state grid of 216 cells, or every token across every variant, goes behind a disclosure (`../patterns/disclosure.md`) or into an export. Primer's own [PR #710](https://github.com/primer/design/pull/710) called its mixed props tables a "matrix of sadness".
 - [weak] Headline figures are health (3 open accessibility failures), never inventory (715 variants).
@@ -117,7 +117,7 @@ What a page on a design-system documentation site must specify: the site's struc
 - A component exists in Figma only → the example is an image of the design; once code exists, the live example replaces it.
 
 **Accessibility**
-- [required] 1.3.1 Info and Relationships and 2.4.6 Headings and Labels: the skeleton is a heading outline, levels never skipped, labels that say what follows. 2.4.10 Section Headings (AAA) is why each section has one.
+- [required] [1.3.1 Info and Relationships](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html) and [2.4.6 Headings and Labels](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html): the skeleton is a heading outline with labels that say what follows; levels are never skipped by code-standard rule 1. [2.4.10 Section Headings](https://www.w3.org/WAI/WCAG22/Understanding/section-headings.html) (AAA) is why each section has one.
 - [moderate] Live examples obey the criteria of the component they show; an inaccessible example teaches the inaccessible build.
 - [required] Implementation: code-standard rule 1 (one `h1`, no skipped levels), code-standard rule 7 (prose scale for page content).
 
@@ -307,7 +307,7 @@ What a page on a design-system documentation site must specify: the site's struc
 
 **Accessibility**
 - [required] 2.4.4 Link Purpose (In Context): a marker announced as "link, 3" needs a name such as "Note 3"; the back link names its target ("Back to reference 3").
-- [required] 2.5.8 Target Size (Minimum) exempts a target that "is in a sentence or its size is otherwise constrained by the line-height of non-target text" ([W3C Understanding 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)); the exemption is a floor, so keep the marker no smaller than the superscript it must be.
+- [required] A footnote marker falls under the inline exception of [2.5.8 Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html); the exemption is a floor, so keep the marker no smaller than the superscript it must be.
 - [required] 1.3.1: the notes are an ordered list under a heading, linked both ways to their references.
 
 **Build**

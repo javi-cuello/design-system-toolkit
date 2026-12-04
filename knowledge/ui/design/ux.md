@@ -20,10 +20,10 @@ This file holds the UX area's fundamentals for building and auditing a design or
 - A request arrives for "a settings page" → first list what people would change and why; most view options belong on the view they affect (*Defaults*), and the page may not be needed.
 - An audit that builds a page from a design with no stated purpose → report it as a finding: the page's purpose cannot be checked, so nothing on it can be judged.
 
-**Accessibility.** WCAG 2.2 2.4.2 Page Titled (A): the title says what the page is for, which the need line supplies. 2.4.6 Headings and Labels (AA): headings describe what follows. One `h1` and an ordered outline are code-standard rule 1.
+**Accessibility.** WCAG 2.2 [2.4.2 Page Titled](https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html) (A): the need line supplies the title. [2.4.6 Headings and Labels](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html) (AA) applies to every heading. One `h1` and an ordered outline are code-standard rule 1.
 
 **Build.**
-- [required] The need line lives in the template's spec or a source comment beside it; the page carries it as a `title` that names the subject and one `h1` inside `main` (code-standard rule 1).
+- [required] The need line lives in the template's spec or a source comment beside it; the page carries it as a `title` that names the subject and as the `h1` code-standard rule 1 places.
 - [weak] Markup: [HTML semantics: document metadata](../../code/html-semantics.md#document-metadata) and [headings and the outline](../../code/html-semantics.md#headings-and-the-outline).
 
 **Check.** *Script:* could check that every template declares a purpose in its spec, and that each page's `title` and `h1` are present and differ from the site name alone. *Judgement:* is the need real, and does the first screen answer it before anything else?
@@ -46,11 +46,11 @@ This file holds the UX area's fundamentals for building and auditing a design or
 - An audit finding names a component, and the component's page does not link back to its findings → add both links; an object in two tools without a link between them is a bug: the journey has been cut along the tools' seams.
 - Tabs used to filter one table, or tabs that change the address built as panel tabs → [tabs](../components/tabs.md#tabs).
 
-**Accessibility.** 1.3.1 Info and Relationships (A): groups and hierarchy are in the markup, which is code-standard rules 1 and 3. 2.4.5 Multiple Ways (AA): more than one way to reach a page in a set (navigation and search, or navigation and an index). 2.4.8 Location (AAA) is met by breadcrumbs and the marked current page (code-standard rule 64). 3.2.3 Consistent Navigation (AA): repeated navigation keeps its order.
+**Accessibility.** [1.3.1 Info and Relationships](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html) (A): groups and hierarchy in the markup are code-standard rules 1 and 3. [2.4.5 Multiple Ways](https://www.w3.org/WAI/WCAG22/Understanding/multiple-ways.html) (AA): navigation and search, or navigation and an index. [2.4.8 Location](https://www.w3.org/WAI/WCAG22/Understanding/location.html) (AAA) is met by breadcrumbs and the marked current page (code-standard rule 64). [3.2.3 Consistent Navigation](https://www.w3.org/WAI/WCAG22/Understanding/consistent-navigation.html) (AA) applies to repeated navigation.
 
 **Build.**
-- [required] Global and local navigation are `nav` landmarks, each with an accessible name, and every band holds one container (code-standard rules 1 and 3).
-- [required] The current page is `aria-current="page"`, its section `aria-current="true"`, and the selected look is styled off the attribute (code-standard rule 64).
+- [required] Global and local navigation are landmarks per code-standard rule 1, in bands per code-standard rule 3.
+- [required] The current page and its section are marked per code-standard rule 64, and the selected look is styled off the attribute.
 - [weak] Markup: [HTML semantics: landmarks](../../code/html-semantics.md#landmarks) and [navigation markup](../../code/html-semantics.md#navigation-markup).
 
 **Check.** *Script:* could check that every page is reachable from navigation; the navigation patterns carry their own checks. *Judgement:* does the grouping match how readers think about the subject?
@@ -76,10 +76,10 @@ This file holds the UX area's fundamentals for building and auditing a design or
 - A flow with interdependent settings (a choice on step four changes what step two means) → not a wizard; put those settings on one page.
 - The final submit fails on the server → keep every answer, say what failed, and offer retry from the summary.
 
-**Accessibility.** 3.3.4 Error Prevention (Legal, Financial, Data) (AA): a submission that commits data is reversible, checked, or confirmed; the check-answers page is the check. 3.3.7 Redundant Entry (A): nothing asked twice in one process (*Recognition over recall*). 2.2.1 Timing Adjustable (A): a session time limit can be turned off, extended or warned of. 2.4.3 Focus Order (A): code-standard rule 2. Each step working as a real form with no script is code-standard rule 20.
+**Accessibility.** [3.3.4 Error Prevention (Legal, Financial, Data)](https://www.w3.org/WAI/WCAG22/Understanding/error-prevention-legal-financial-data.html) (AA): the check-answers page is the check. [3.3.7 Redundant Entry](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html) (A): nothing asked twice (*Recognition over recall*). [2.2.1 Timing Adjustable](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html) (A) applies to any session time limit. 2.4.3 Focus Order (A): code-standard rule 2. Each step working as a real form with no script is code-standard rule 20.
 
 **Build.**
-- [required] Each step is a real `form` that posts and works with no script (code-standard rule 20); the Back link is an `a href` to the previous step.
+- [required] Each step is a `form` held to code-standard rule 20; the Back link is an `a href` to the previous step.
 - [moderate] Answers are kept per step on the server or in the address, so Back and reload restore them ([JavaScript: state in the address and history](../../code/javascript.md#state-in-the-address-and-history)).
 - [weak] Markup and error handling: [HTML semantics: forms markup](../../code/html-semantics.md#forms-markup) and [form errors and validation](../../code/html-semantics.md#form-errors-and-validation).
 
@@ -93,7 +93,7 @@ This file holds the UX area's fundamentals for building and auditing a design or
 
 **What good looks like**
 - [strong] The same problem gets the same solution on every screen: one filter bar, one dialog shape, one name per thing.
-- [required] Landmarks that sibling screens share sit at the same place and size on each (WCAG 3.2.3).
+- [required] Landmarks that sibling screens share keep the same relative order on each ([WCAG 3.2.3](https://www.w3.org/WAI/WCAG22/Understanding/consistent-navigation.html)); the same place and size too is beyond 3.2.3, measured as *How* says.
 - [moderate] Conventions people know from elsewhere are followed unless there is a stated reason.
 - [weak] A departure is documented with its reason.
 
@@ -105,10 +105,10 @@ This file holds the UX area's fundamentals for building and auditing a design or
 - The same action is "Run audit" on one page and "Check" on another → one label from the kept list of terms (the content file).
 - A screen genuinely needs a different layout (a canvas, not a list) → allowed; write the reason beside it so the next review does not "fix" it.
 
-**Accessibility.** 3.2.3 Consistent Navigation (AA): repeated navigation keeps its relative order. 3.2.4 Consistent Identification (AA): components with the same function are identified the same way. 3.2.6 Consistent Help (A) applies to help (*Help and documentation*). How a component is named in code is code-standard rule 18.
+**Accessibility.** [3.2.3 Consistent Navigation](https://www.w3.org/WAI/WCAG22/Understanding/consistent-navigation.html) (AA) applies to repeated navigation. [3.2.4 Consistent Identification](https://www.w3.org/WAI/WCAG22/Understanding/consistent-identification.html) (AA) applies to components. [3.2.6 Consistent Help](https://www.w3.org/WAI/WCAG22/Understanding/consistent-help.html) (A) applies to help (*Help and documentation*). How a component is named in code is code-standard rule 18.
 
 **Build.**
-- [required] One component per job, used everywhere it applies; a behaviour written once and included (code-standard rule 36), never re-built per page.
+- [required] One component per job, used everywhere it applies; its behaviour follows code-standard rule 36.
 - [required] Shared landmarks keep their box because the page grid is stated once (code-standard rule 46; [responsive: one page grid and one container element](../../code/responsive.md#one-page-grid-and-one-container-element)).
 - [weak] A Figma component maps to one coded component: [figma handoff: the component inventory](../../code/figma-handoff.md#the-component-inventory).
 
@@ -122,7 +122,7 @@ This file holds the UX area's fundamentals for building and auditing a design or
 
 **What good looks like**
 - [moderate] The product reads what it already knows (the system, the project's settings) before asking.
-- [required] What must be asked is asked once per journey; later steps carry it forward and let it be changed (WCAG 3.3.7).
+- [required] What a journey asks meets [WCAG 3.3.7](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html).
 - [weak] Where the set of answers is known, people pick from it instead of typing.
 - [moderate] Options, recent values and current choices are visible, not remembered.
 
@@ -134,11 +134,11 @@ This file holds the UX area's fundamentals for building and auditing a design or
 - A flow asks for an email on step one and again on the summary's contact section → carry it forward as a selectable or pre-filled value (3.3.7).
 - A sign-in asks people to retype a code from another device with no paste → allow paste and autofill (3.3.8).
 
-**Accessibility.** 3.3.7 Redundant Entry (A): information entered earlier in the same process is auto-populated or selectable, except where re-entry is essential, for security, or no longer valid ([W3C Understanding](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html)). 3.3.8 Accessible Authentication (Minimum) (AA): no memory or transcription test to sign in. 1.3.5 Identify Input Purpose (AA): personal fields declare their purpose so browsers can fill them. 3.3.2 Labels or Instructions (A). A visible label carries the name and a hint is a description, code-standard rule 15.
+**Accessibility.** [3.3.7 Redundant Entry](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html) (A). [3.3.8 Accessible Authentication (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html) (AA) for sign-in. [1.3.5 Identify Input Purpose](https://www.w3.org/WAI/WCAG22/Understanding/identify-input-purpose.html) (AA) for personal fields. [3.3.2 Labels or Instructions](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html) (A). A visible label carries the name and a hint is a description, code-standard rule 15.
 
 **Build.**
-- [required] Personal fields carry `autocomplete` with their purpose token; known answers are a `select`, radios or a `datalist`, not a free `input` (WCAG 1.3.5).
-- [required] Carried-forward values are pre-filled `value`s the reader can change; the hint is `aria-describedby`, never part of the label (code-standard rule 15).
+- [required] Personal fields carry `autocomplete` with their purpose token ([WCAG 1.3.5](https://www.w3.org/WAI/WCAG22/Understanding/identify-input-purpose.html)); known answers are a `select`, radios or a `datalist`, not a free `input`.
+- [required] Carried-forward values are pre-filled `value`s the reader can change; the hint follows code-standard rule 15.
 - [weak] Markup: [HTML semantics: forms markup](../../code/html-semantics.md#forms-markup).
 
 **Check.** *Script:* could drive a flow and assert any value collected earlier is pre-filled or selectable later, and that personal fields carry `autocomplete`. *Judgement:* is the question needed at all, and does a list or free text fit the answers?
@@ -164,7 +164,7 @@ This file holds the UX area's fundamentals for building and auditing a design or
 - A consent checkbox arrives ticked → untick it; a default must never steer people against their interest (*honest*).
 - A display density toggle sits in a global settings page → move it onto the table it changes.
 
-**Accessibility.** 3.2.2 On Input (A): changing a default value does not change context unless the person was told it would. A default selection must still be announced: the selected state of a segmented button or menu is in the markup (code-standard rule 9 for states).
+**Accessibility.** [3.2.2 On Input](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html) (A) applies to changing a default. A default selection must still be announced: its selected state is in the markup (code-standard rule 9 for states).
 
 **Build.**
 - [required] The default is the initial markup: `checked`, `selected` or `aria-selected="true"` on the default option, so it is announced (code-standard rule 9).
@@ -184,18 +184,18 @@ This file holds the UX area's fundamentals for building and auditing a design or
 - [moderate] Every trigger says in text what it reveals.
 - [weak] Disclosure is used sparingly, only where truncation is needed.
 
-**How.** Split initial and secondary features from task analysis and frequency of use, and put the verdict first and the evidence behind one control. How deep, how the step is signalled and how to count levels across surfaces is [disclosure: progressive disclosure depth](../patterns/disclosure.md#progressive-disclosure-depth). Without script, a disclosure shows everything (code-standard rule 20).
+**How.** Split initial and secondary features from task analysis and frequency of use, and put the verdict first and the evidence behind one control. How deep, how the step is signalled and how to count levels across surfaces is [disclosure: progressive disclosure depth](../patterns/disclosure.md#progressive-disclosure-depth). Without script, a disclosure follows code-standard rule 20.
 
 **Cases**
 - Verdict-first pages, three levels across surfaces, an icon-only trigger → [disclosure: progressive disclosure depth](../patterns/disclosure.md#progressive-disclosure-depth).
 - Usage shows most readers open the advanced section on every visit → promote it to the first view.
 - Ten collapsed sections on one page → reconsider: a page that hides most of itself needs splitting or a better split.
 
-**Accessibility.** 4.1.2 Name, Role, Value (A): the trigger exposes its expanded state; `details` gives it, and what `details` does not give is code-standard rule 19. 2.4.6 Headings and Labels (AA): the trigger's text describes what opens. Hidden content stays hidden from every reader, code-standard rule 17.
+**Accessibility.** [4.1.2 Name, Role, Value](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html) (A) for the trigger's expanded state: `details` gives it, and what `details` does not give is code-standard rule 19. [2.4.6 Headings and Labels](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html) (AA) for the trigger's text. Hidden content stays hidden from every reader, code-standard rule 17.
 
 **Build.**
-- [required] A disclosure is `details` and `summary` with text that names what opens; with no script it shows everything (code-standard rules 1 and 20).
-- [required] What `details` does not give, Escape and light dismiss, is code-standard rule 19; content a script hides with `hidden` stays hidden (code-standard rule 17).
+- [required] A disclosure is code-standard rule 1's `details`, its `summary` text naming what opens, and held to code-standard rule 20.
+- [required] What `details` does not give is code-standard rule 19; content a script hides follows code-standard rule 17.
 - [weak] Markup: [HTML semantics: disclosure, dialogs and popovers](../../code/html-semantics.md#disclosure-dialogs-and-popovers).
 
 **Check.** *Script:* could count nested disclosure levels from the first view and flag a third, and flag a trigger with no text name. *Judgement:* is the split right for what readers use most?
@@ -223,11 +223,11 @@ This file holds the UX area's fundamentals for building and auditing a design or
 - Three feature teams each want a bubble on the same screen → one at a time, in order of what the reader needs first.
 - A skipped tutorial can never be found again → link it from help.
 
-**Accessibility.** 1.4.13 Content on Hover or Focus (AA): a tip shown on hover or focus is dismissible without moving focus, hoverable and persistent. 2.4.11 Focus Not Obscured (Minimum) (AA): a bubble may not hide the focused control. 2.2.2 Pause, Stop, Hide (A) for any auto-advancing tour. The tip's dismiss button meets figma-standard rule 26 in the design and is named in code (code-standard rule 18).
+**Accessibility.** [1.4.13 Content on Hover or Focus](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html) (AA) for a tip shown on hover or focus. [2.4.11 Focus Not Obscured (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html) (AA) for a bubble over the focused control. [2.2.2 Pause, Stop, Hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) (A) for any auto-advancing tour. The tip's dismiss button meets figma-standard rule 26 in the design and is named in code (code-standard rule 18).
 
 **Build.**
-- [required] A tip is a `popover` or a toggletip with a named dismiss `button` (code-standard rule 18); [accessibility: tooltips and toggletips](../../code/accessibility.md#tooltips-and-toggletips) owns the markup.
-- [required] A dismissal is stored on an explicit action, never on render (code-standard rule 20); the first-run empty states render only when the list is empty (code-standard rule 12).
+- [required] A tip is a `popover` or a toggletip whose dismiss `button` is named per code-standard rule 18; [accessibility: tooltips and toggletips](../../code/accessibility.md#tooltips-and-toggletips) owns the markup.
+- [required] A dismissal is stored on an explicit action (code-standard rule 20); the first-run empty states follow code-standard rule 12.
 
 **Check.** *Script:* could check that every tip and banner has a dismiss control, that a dismissed one stays gone on reload, and that no more than one bubble and two alerts show at once. *Judgement:* is onboarding needed, and what is the first meaningful action?
 
@@ -248,8 +248,8 @@ This file holds the UX area's fundamentals for building and auditing a design or
 **Accessibility.** As in [feedback: empty states](../patterns/feedback.md#empty-states) (1.3.1, 4.1.3); a region swap keeps the reader's place by code-standard rule 14.
 
 **Build.**
-- [required] The empty state renders only when the list is empty, and a fallback never shows beside data (code-standard rule 12).
-- [required] A swap into or out of it keeps the reader's place and announces the result (code-standard rule 14; [accessibility: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages)).
+- [required] The empty state follows code-standard rule 12.
+- [required] A swap into or out of it follows code-standard rule 14 and announces the result ( [accessibility: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages)).
 
 **Check.** *Script:* see [feedback: empty states](../patterns/feedback.md#empty-states). *Judgement:* does every journey reach an empty or failed state with a way on?
 
@@ -274,11 +274,11 @@ This file holds the UX area's fundamentals for building and auditing a design or
 - Six sections fail at once → one error page, not six warnings.
 - The connection drops while a reader works through a list → keep the list, mark it as last updated at the time of loss (*Trust and provenance*), and retry quietly.
 
-**Accessibility.** 3.3.1 Error Identification (A): an error is described in text. 1.4.1 Use of Color (A): the warning icon and the words carry it, never colour alone. 4.1.3 Status Messages (AA): an error that appears in place is announced (a [code candidate](../../code/candidates.md)). The icon is decorative beside its text, code-standard rule 18.
+**Accessibility.** [3.3.1 Error Identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html) (A). [1.4.1 Use of Color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) (A): the warning icon and the words carry it. [4.1.3 Status Messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) (AA) for an error that appears in place (a [code candidate](../../code/candidates.md)). The icon is decorative beside its text, code-standard rule 18.
 
 **Build.**
 - [weak] Each section renders independently: a failed source renders a message in its own slot, and a count that cannot be fetched is not rendered at all.
-- [required] The message carries the reason the layer below gave (code-standard rule 61); the warning glyph is `aria-hidden` beside its text (code-standard rule 18).
+- [required] The message's reason follows code-standard rule 61; the warning glyph beside its text follows code-standard rule 18.
 - [required] Error handling in script: [JavaScript: errors and an envelope's success flag](../../code/javascript.md#errors-and-an-envelopes-success-flag); the no-script path stays whole (code-standard rule 20).
 
 **Check.** *Script:* could render every page with each data source removed in turn and assert navigation and the remaining sections render, a missing count is absent rather than zero, no "undefined" or "NaN" appears, and no more than five outage messages show. *Judgement:* which sections are primary?
@@ -304,11 +304,11 @@ This file holds the UX area's fundamentals for building and auditing a design or
 - A parameter is renamed from `area` to `category` in a release → accept the old name and rewrite it; links in tickets and chats depend on it.
 - A filter change swaps the list and focus is lost → keep the reader's place (code-standard rule 14).
 
-**Accessibility.** 2.4.3 Focus Order (A) and code-standard rule 14: after a restore or a live swap, focus is where the reader left it. 3.2.2 On Input (A): a filter that reloads the page or moves focus warns first, or applies on an explicit submit. 4.1.3 Status Messages (AA): the new result count is announced after a filter change.
+**Accessibility.** [2.4.3 Focus Order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html) (A) and code-standard rule 14 after a restore or a live swap. [3.2.2 On Input](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html) (A) for a filter that reloads the page or moves focus. [4.1.3 Status Messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) (AA) for the new result count.
 
 **Build.**
-- [required] Filters, tab, search and sort are query parameters: a GET `form` writes them with no script (code-standard rule 20); a script uses `history.pushState` for a new view and `replaceState` for keystrokes.
-- [required] On load, every control is set from the address; after a swap, focus and scroll are restored (code-standard rule 14).
+- [required] Filters, tab, search and sort are query parameters, written with no script per code-standard rule 20; a script uses `history.pushState` for a new view and `replaceState` for keystrokes.
+- [required] On load, every control is set from the address; a swap follows code-standard rule 14.
 - [weak] Detail: [JavaScript: state in the address and history](../../code/javascript.md#state-in-the-address-and-history) and [saving automatically](../../code/javascript.md#saving-automatically).
 
 **Check.** *Script:* could set each filter, tab and sort, reload, and assert the same controls and rows; press Back after a filter change and assert the previous state; load a saved URL and assert it opens the stated view. *Judgement:* which changes count as a new view?
@@ -320,7 +320,7 @@ This file holds the UX area's fundamentals for building and auditing a design or
 ## Trust and provenance
 
 **What good looks like**
-- [required] A page built from data names its source and the date of it in a caption under its title (design-standard rule 1).
+- [required] A page built from data carries design-standard rule 1's caption, written as [data: provenance and freshness](../patterns/data.md#provenance-and-freshness) says.
 - [weak] The date is computed from the data, never typed into copy.
 - [weak] When the source has changed since the figures were taken, the page says so.
 - [moderate] What the tool cannot do, and what a model judged rather than a script measured, is labelled.
@@ -332,11 +332,11 @@ This file holds the UX area's fundamentals for building and auditing a design or
 - The design file has been edited since the snapshot behind a page → add "(the file has been edited since)" to the caption.
 - Audit findings come from a script and from a model, mixed in one list → label the model-judged ones and link to the reasoning.
 
-**Accessibility.** 1.3.1 Info and Relationships (A): the caption is associated with the page heading in the markup and the date is machine-readable (`time datetime`). 1.4.1 Use of Color (A): a stale warning is words, not only a colour change.
+**Accessibility.** [1.3.1 Info and Relationships](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html) (A): the caption is tied to the page heading and the date is a `time datetime`. [1.4.1 Use of Color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) (A): a stale warning is words, not only colour.
 
 **Build.**
 - [moderate] The caption is a `p` directly under the `h1`, with the date as `time datetime="…"` computed from the source record, never typed.
-- [required] Computing it is model logic, not template logic (code-standard rule 29); a stale or model-judged mark is words, not only a colour.
+- [required] Where it is computed is code-standard rule 29; a stale or model-judged mark is words, not only a colour.
 
 **Check.** *Script:* could check that every page showing recorded figures renders a provenance caption under its `h1`, that its date matches the source record, and that model-judged findings carry a label. Today the rule is read at review (`tools/toolkit-check/closing.mjs`, design-standard rule 1). *Judgement:* what counts as stale here, and how loud should the warning be?
 
@@ -362,7 +362,7 @@ Which thing on a screen gets the attention, decided from the user's need. How th
 **Accessibility.** 1.4.1 Use of Color (A): emphasis and severity are never colour alone. 1.3.1 (A) and 2.4.6 (AA): the heading outline expresses the hierarchy, code-standard rule 1. Visible focus on the emphasised control is figma-standard rule 31 in the design.
 
 **Build.**
-- [required] The heading outline carries the order (code-standard rule 1); button rank and accent tokens are visual *Emphasis*'s Build.
+- [required] The order is carried by code-standard rule 1's heading outline; button rank and accent tokens are visual *Emphasis*'s Build.
 
 **Check.** *Script:* could compare the heading outline's order with the order of emphasis on the screen. *Judgement:* what deserves the top of this screen?
 
@@ -387,7 +387,7 @@ Which thing on a screen gets the attention, decided from the user's need. How th
 - Four banners stack at the top of a page → keep the most urgent two, move the rest to where they belong.
 - A reader cannot turn off a digest email from the product → add the setting.
 
-**Accessibility.** 4.1.3 Status Messages (AA): a passive update is announced without taking focus (a [code candidate](../../code/candidates.md)). 2.2.1 Timing Adjustable (A): a message with an action does not vanish before it can be used. 2.2.4 Interruptions (AAA): interruptions can be postponed or suppressed, except emergencies. 1.4.13 Content on Hover or Focus (AA) for anything that appears on hover.
+**Accessibility.** [4.1.3 Status Messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) (AA) for a passive update (a [code candidate](../../code/candidates.md)). [2.2.1 Timing Adjustable](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html) (A) for a message with an action. [2.2.4 Interruptions](https://www.w3.org/WAI/WCAG22/Understanding/interruptions.html) (AAA). [1.4.13 Content on Hover or Focus](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html) (AA) for anything that appears on hover.
 
 **Build.**
 - [moderate] A passive update is written into a `role="status"` region present from first paint; only a blocking one uses `role="alert"` ([accessibility: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages)).
@@ -404,7 +404,7 @@ Which thing on a screen gets the attention, decided from the user's need. How th
 **What good looks like**
 - [weak] Screens are clear enough to need little help; help sits where the question arises.
 - [weak] Help is searchable, task-shaped, in concrete steps, and short.
-- [required] Help that repeats across pages sits in the same place on each (WCAG 3.2.6).
+- [required] Help that repeats across pages keeps its place: the same relative order, [WCAG 3.2.6](https://www.w3.org/WAI/WCAG22/Understanding/consistent-help.html).
 - [weak] Every unfamiliar term and every finding links to an explanation that resolves.
 
 **How.** Aim first for a screen that needs no help, then add contextual "pull" help the reader asks for over messages pushed at everyone ([NN/g heuristic 10](https://www.nngroup.com/articles/help-and-documentation/): help should be "easy to search, focused on the user's task, list concrete steps to be carried out, and not be too large"). Link each finding to what its check means and how to fix it; that is reactive help at the moment of need. Write procedures as numbered steps. Keep the help link, contact or self-help entry in the same place in every template (3.2.6). Treat a heavily used help link as a sign the screen needs fixing (commentary). Stale inline help is worse than none because it is trusted, so help that names a rule or a figure cites it rather than copying it.
@@ -416,11 +416,11 @@ Which thing on a screen gets the attention, decided from the user's need. How th
 - A help page is one long essay → split it into task-shaped pages with numbered steps.
 - Analytics show most readers open the same help item from one screen → fix the screen.
 
-**Accessibility.** 3.2.6 Consistent Help (A): help mechanisms repeated across pages keep their relative order ([W3C Understanding](https://www.w3.org/WAI/WCAG22/Understanding/consistent-help.html)); it does not require help, only that help does not move. 3.3.5 Help (AAA): context-sensitive help is available. 2.4.4 Link Purpose (In Context) (A): "Learn more" says about what. 3.3.2 Labels or Instructions (A): instructions come before the field, not only in the error.
+**Accessibility.** [3.2.6 Consistent Help](https://www.w3.org/WAI/WCAG22/Understanding/consistent-help.html) (A) does not require help, only that help does not move. [3.3.5 Help](https://www.w3.org/WAI/WCAG22/Understanding/help.html) (AAA). [2.4.4 Link Purpose (In Context)](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html) (A): "Learn more" says about what. [3.3.2 Labels or Instructions](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html) (A): instructions come before the field, not only in the error.
 
 **Build.**
 - [required] Help is an `a href` with text that names its subject, in the same landmark and order in every template (code-standard rule 3).
-- [required] A finding's explanation link points at a stable id that resolves; instructions before a field are `aria-describedby` (code-standard rule 15; [accessibility: accessible names and descriptions](../../code/accessibility.md#accessible-names-and-descriptions)).
+- [required] A finding's explanation link points at a stable id that resolves; instructions before a field follow code-standard rule 15 ( [accessibility: accessible names and descriptions](../../code/accessibility.md#accessible-names-and-descriptions)).
 
 **Check.** *Script:* could check that every finding type links to an explanation that resolves, and that the help entry sits in the same order across templates. *Judgement:* could this screen be clear enough to need no help?
 
@@ -434,15 +434,15 @@ Which thing on a screen gets the attention, decided from the user's need. How th
 - [moderate] Every press is acknowledged at once, even when the result takes longer.
 - [moderate] Fast responses show no loading indicator at all.
 - [moderate] Waits of a few seconds show an indeterminate indicator; longer ones show progress and a way to stop or carry on elsewhere.
-- [required] Nothing moves when content arrives (design-standard rule 2).
+- [required] Content that arrives late follows design-standard rule 2.
 
-**How.** The thresholds (instant, about a second, ten seconds) and what each shows are [interaction: response times](interaction.md#response-times-and-perceived-performance); the indicators are [feedback: loading](../patterns/feedback.md#loading). Keep space for what loads late (design-standard rule 2). Across screens, perceived speed is also order: render the primary content first and let secondary sections follow (*Degraded states*).
+**How.** The thresholds (instant, about a second, ten seconds) and what each shows are [interaction: response times](interaction.md#response-times-and-perceived-performance); the indicators are [feedback: loading](../patterns/feedback.md#loading). What loads late is design-standard rule 2's. Across screens, perceived speed is also order: render the primary content first and let secondary sections follow (*Degraded states*).
 
 **Cases**
 - An audit takes 40 s → show determinate progress, let the reader leave the page, and notify passively when done (*Notifications*).
 - A page waits for every source before showing anything → render the primary section as soon as it is ready.
 
-**Accessibility.** 4.1.3 Status Messages (AA): progress and completion are announced, with `aria-busy` on the region while it loads ([code candidates](../../code/candidates.md)). 2.2.1 Timing Adjustable (A) if anything times out. 2.3.3 Animation from Interactions (AAA) and the reduced-motion form of an indicator (the accessibility file). Focus survives a region swap, code-standard rule 14.
+**Accessibility.** [4.1.3 Status Messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) (AA) for progress and completion, with `aria-busy` on the region while it loads ([code candidates](../../code/candidates.md)). [2.2.1 Timing Adjustable](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html) (A) if anything times out. [2.3.3 Animation from Interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) (AAA) and the reduced-motion form of an indicator (the accessibility file). Focus survives a region swap, code-standard rule 14.
 
 **Build.**
 - [required] The region that loads carries `aria-busy="true"` until it settles, and the outcome is written to a status region (code-standard rule 14).

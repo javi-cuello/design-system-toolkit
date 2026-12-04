@@ -2,7 +2,7 @@
 
 What the toolkit knows about doing the work well, past what any run has proven: fundamentals, patterns, cases and practice. Each comes with its public sources.
 
-[Toolkit-standard §D 21](../standards/toolkit-standard.md#21--knowledge-is-guidance-with-sources-never-rules) says what it may hold and how it is read. The pages are guidance, never rules. Each page cites a standard's rule by handle rather than restating it.
+[Toolkit-standard §D 21](../standards/toolkit-standard.md#21--knowledge-is-guidance-with-sources-never-rules) says what it may hold and how it is read.
 
 Any new UI work starts from the pages for what it builds, before its first line. In a project, the edit hook names them. The push refuses an interface commit without a `Knowledge:` trailer. Asked what the pages say, an agent answers from them alone. Each point cites its page and section, and the answer says where the pages are silent (§D 21).
 
@@ -24,11 +24,11 @@ Each topic or pattern section follows one shape, in this order:
 2. how;
 3. cases;
 4. accessibility;
-5. **build**: the code counterpart. It covers elements, the ARIA and keyboard model, states as attributes, and the code-standard rules it serves. It links the `code/` section that owns the detail;
+5. **build**: the code counterpart, as toolkit-standard §D 21 defines it;
 6. check: what a script can measure, and what a reviewer asks;
 7. sources.
 
-Where sources disagree, the item is `contested` and names each side, and the project decides. A toolkit convention is a standard's rule, which the page cites (toolkit-standard §D 21).
+Where sources disagree, and where a toolkit convention applies, toolkit-standard §D 21 says what the page writes.
 
 A pattern page holds what spans components: choosing between them, and how they combine. A component's own guidance lives on its component page. The pattern page it came from links to it.
 
@@ -37,7 +37,7 @@ Every component page has one shape, checked by `check-standards`:
 1. An intro naming what it owns and what stays in which pattern page.
 2. **Overview**: *Use when / don't use*, *Anatomy*.
 3. Its topic sections, each in the section shape above.
-4. **In Figma**: *Layers*, *Properties*, *Variants and states*, *Tokens*, *Check*, *Sources*. It cites figma-standard's rules.
+4. **In Figma**: the parts §D 21 lists, with *Check* and *Sources*.
 5. **Alignment with code**, with the parts below.
 6. **In code**: *Element*, *Props*, *Check*, *Sources*.
 
@@ -57,8 +57,8 @@ A design pattern never ships without its build part. A code page that implements
 
 The pages hold evidence and how-to, never opinion. Evidence means a spec, shipped source, a tool's documented or tested behaviour, or what shipping systems do. A rule is a standard's, and a project's truth is its own. The toolkit's own reasoning is not admitted.
 
-Every item on a page opens with a weight, so a reader knows how far to lean on it. The weights are `[required]`, `[strong]`, `[moderate]`, `[weak]` and `[contested]`. A weak item rests on one source. It is the research queue, and no reader acts on it.
+Every item opens with a weight (`[required]`, `[strong]`, `[moderate]`, `[weak]`, `[contested]`); toolkit-standard §D 21 defines them.
 
-[Toolkit-standard §D 21](../standards/toolkit-standard.md#21--knowledge-is-guidance-with-sources-never-rules) alone says what each weight means and what moves an item along the scale. It also says what each asks of an agent, and which lines carry none. `check-standards` refuses an item with no weight. When a source is added, checked or contradicted, the item's weight moves in the same change.
+[Toolkit-standard §D 21](../standards/toolkit-standard.md#21--knowledge-is-guidance-with-sources-never-rules) alone says what each weight means and what moves an item along the scale. It also says what each asks of an agent, and which lines carry none. `check-standards` refuses an item with no weight.
 
 `node tools/shared/kb-quotes.mjs <page.md> --from main` checks new quotes against their sources.

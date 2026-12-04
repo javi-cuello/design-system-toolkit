@@ -57,14 +57,14 @@ What a dashboard, report or data tool must specify: whether it is operational or
 - [weak] **Health, not inventory**, and how many tiles a strip holds: [data: KPI tiles](../patterns/data.md#kpi-tiles).
 - [weak] A tile that leads somewhere is a link to the filtered detail (see *Drill-down*), with the whole tile as the target.
 - [weak] Grid: tiles in one row on wide screens, two columns on narrow, never shrinking the figure below legible size. Charts share one layout and spacing ([Carbon](https://carbondesignsystem.com/data-visualization/dashboards/)).
-- [required] Headings sit with what they introduce (design-standard rule 7).
+- [required] Spacing between a heading and its content follows design-standard rule 7.
 
 **Cases**
 - The page opens with a 40-row table and puts totals in the footer → move the totals to a KPI strip at the top; the table stays below.
 - A tile reads "374" → add what it counts and the period: "374 variables, snapshot of 9 Oct". Better, ask whether it is a health figure at all; if not, drop it.
 
 **Accessibility**
-- [required] 1.3.1: a tile's label and value are associated (a description list or a labelled group), so a screen reader hears "Open failures, 3". 1.4.1: trend direction is a word or sign, not colour. 1.4.10 Reflow: tiles reflow at 320px without horizontal scroll.
+- [required] 1.3.1: a tile's label and value are associated (a description list or a labelled group), so a screen reader hears "Open failures, 3". 1.4.1: trend direction is a word or sign, not colour. Tiles reflow (1.4.10 Reflow).
 - [required] Implementation: code-standard rule 1 (headings and landmarks for each band), code-standard rule 2 (reading order follows the visual order of the strip), code-standard rule 57 (tile widths computed from content, not today's numbers).
 
 **Build**
@@ -87,7 +87,7 @@ What a dashboard, report or data tool must specify: whether it is operational or
 - [weak] A dashboard lists or charts records that the reader narrows: by file, platform, area, status, owner.
 
 **How**
-- [required] Tabs choose the context (a file, a platform); one filter bar under them narrows it (design-standard rule 3). What a dashboard must specify, each owned by a filtering section: the bar's layout ([filtering: filter bar, sidebar or filter dialog](../patterns/filtering.md#filter-bar-sidebar-or-filter-dialog)); each facet's control, segmented up to four, a menu past four (design-standard rule 4; [facet controls](../patterns/filtering.md#facet-controls)); counts and what "all" covers (design-standard rules 11 and 12; [counts](../patterns/filtering.md#counts)); narrowing order (design-standard rule 6; [faceted narrowing and order](../patterns/filtering.md#faceted-narrowing-and-order)); unavailable options (design-standard rule 5; [unavailable options](../patterns/filtering.md#unavailable-options)); applied filters ([applied filters and clear all](../patterns/filtering.md#applied-filters-and-clear-all)); instant or Apply ([instant or Apply](../patterns/filtering.md#instant-or-apply)); and the view in the address ([filters in the address](../patterns/filtering.md#filters-in-the-address)).
+- [required] Tabs and the filter bar follow design-standard rule 3. What a dashboard must specify, each owned by a filtering section: the bar's layout ([filtering: filter bar, sidebar or filter dialog](../patterns/filtering.md#filter-bar-sidebar-or-filter-dialog)); each facet's control (design-standard rule 4; [facet controls](../patterns/filtering.md#facet-controls)); counts and what "all" covers (design-standard rules 11 and 12; [counts](../patterns/filtering.md#counts)); narrowing order (design-standard rule 6; [faceted narrowing and order](../patterns/filtering.md#faceted-narrowing-and-order)); unavailable options (design-standard rule 5; [unavailable options](../patterns/filtering.md#unavailable-options)); applied filters ([applied filters and clear all](../patterns/filtering.md#applied-filters-and-clear-all)); instant or Apply ([instant or Apply](../patterns/filtering.md#instant-or-apply)); and the view in the address ([filters in the address](../patterns/filtering.md#filters-in-the-address)).
 - [weak] Filtering in depth is `../patterns/filtering.md`.
 
 **Cases**
@@ -133,7 +133,7 @@ What a dashboard, report or data tool must specify: whether it is operational or
 - A findings table's first column is a generated ID → [tables: column choice and order](../patterns/tables.md#column-choice-and-order).
 
 **Accessibility**
-- [required] 1.1.1 Non-text Content: every chart has a text alternative that states its point, or a linked table. 1.3.1: tables use header cells and scope; sortable headers expose `aria-sort`. 1.4.11 Non-text Contrast: lines, bars and their boundaries reach 3:1 against the background. 1.4.1: series are told apart by more than colour (direct labels, markers or patterns).
+- [required] [1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html): every chart has a text alternative that states its point, or a linked table. [1.3.1](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html): tables use header cells and scope; sortable headers expose `aria-sort`. [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) applies to lines, bars and their boundaries. [1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html): series are told apart by more than colour (direct labels, markers or patterns).
 - [required] Implementation: code-standard rule 1 (tables as tables), code-standard rule 18 (names for icon-only sort and toolbar buttons).
 
 **Build**
@@ -168,7 +168,7 @@ What a dashboard, report or data tool must specify: whether it is operational or
 - Six categories use red, orange, yellow, green and two blues → red to green reads as status; use the categorical sequence.
 
 **Accessibility**
-- [required] 1.4.1 Use of Colour: series are distinguishable by label, marker or pattern too. 1.4.11 Non-text Contrast: marks reach 3:1 against the surface, in each theme. 1.4.3 for legend and label text.
+- [required] [1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html): series are distinguishable by label, marker or pattern too. [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) applies to marks against the surface, in each theme. [1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) for legend and label text.
 - [required] Implementation: code-standard rule 53 (themes and modes), code-standard rule 22 (colours from tokens).
 
 **Build**
@@ -255,7 +255,7 @@ What a dashboard, report or data tool must specify: whether it is operational or
 - [weak] A screen lists items for someone to work through: findings, breaking changes, review requests, alerts.
 
 **How**
-- [required] Each row leads with what changed and what it does to people, in the reader's words, then who it affects and when; the rule's identifier stays out of that sentence (design-standard rule 10).
+- [required] Queue rows follow design-standard rule 10.
 - [weak] Each row ends with a recommendation: the action that resolves it. A finding without one is a dead end (Carbon's empty-state rule "Always offer a path forward" is the nearest sourced principle). Phrasing the row as a question with a recommendation is a house register; no source tests it.
 - [weak] Order by what needs action first: severity, then age. A sort the reader chooses persists in the address.
 - [weak] **Bulk actions**: [tables: selection and bulk actions](../patterns/tables.md#selection-and-bulk-actions).
@@ -337,8 +337,7 @@ What a dashboard, report or data tool must specify: whether it is operational or
 - [weak] Filter a feed by type (runs, releases, findings) and by who, as facets in the address ([filtering: filters in the address](../patterns/filtering.md#filters-in-the-address)); a long feed pages or loads more, never infinitely under a footer.
 
 **Cases**
-- A heatmap's darkest step is "5+" and half the year is dark → derive the steps from the year's spread.
-- A day with no snapshot looks the same as a quiet day → mark it "not recorded", outlined differently.
+- A heatmap whose steps hide the year, or a day with no snapshot drawn as a quiet day → [data visualisation: *Calendar heatmaps*](../patterns/data-visualisation.md#calendar-heatmaps).
 - A feed reads "Variable updated" twenty times → say which variable and what it changes, group repeats ("12 variables renamed in Colour"), link to the diff.
 - Someone asks whether activity is slowing → a weekly line, not the heatmap.
 
@@ -367,7 +366,7 @@ What a dashboard, report or data tool must specify: whether it is operational or
 
 **How**
 - [weak] Export sits in the table toolbar, which Carbon reserves for global actions "such as table settings, complex filters, exporting, or editing table data" ([Carbon data table](https://carbondesignsystem.com/components/data-table/usage/)).
-- [required] Export what the reader is looking at: the current filters and sort, all pages, with the option of everything stated in the menu ("Export 42 filtered rows" / "Export all 508") (design-standard rule 17).
+- [required] Export's default scope and label are design-standard rule 17's; it includes the current sort and all pages, and the menu offers everything as a stated option ("Export all 508").
 - [weak] The file says where it came from and when. For a published spreadsheet the Government Analysis Function lists as "best practice": a title that describes "the data, the time period covered and the geographical region", "The source for the data", "The date the spreadsheet was published", and "whether data are provisional or revised"; data meant only for machines carries its metadata in "an associated metadata file" ([Analysis Function, releasing statistics in spreadsheets](https://analysisfunction.civilservice.gov.uk/policy-store/releasing-statistics-in-spreadsheets/)). Its chart guidance asks for a data download under each chart whose link gives "The file type and size" ([Analysis Function, charts](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-charts/)). One publisher; no source opened says an export records the filters applied to it.
 - [weak] A long export runs in the background with progress and a notice when ready ([interaction: response times](../design/interaction.md#response-times-and-perceived-performance)).
 
@@ -402,7 +401,7 @@ What a dashboard, report or data tool must specify: whether it is operational or
 - [weak] Indicators follow [interaction: response times](../design/interaction.md#response-times-and-perceived-performance): no indicator under about a second.
 - [weak] A manual Refresh control says when it last ran, and acknowledges at once even when the work takes longer (design-standard principles).
 - [weak] A failed refresh keeps the last good data on screen, marked with its time, and says the refresh failed; it never blanks the page.
-- [required] Auto-updating content can be paused (WCAG 2.2.2).
+- [required] Auto-updating content meets [WCAG 2.2.2 Pause, Stop, Hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html).
 
 **Cases**
 - A queue refreshes every 30 seconds and the row under the pointer jumps → hold new rows behind a "Show new" notice.
@@ -411,7 +410,7 @@ What a dashboard, report or data tool must specify: whether it is operational or
 - An operational wall screen has no time shown → add the update time beside the title.
 
 **Accessibility**
-- [required] 2.2.2 Pause, Stop, Hide: auto-updating information shown beside other content can be paused, stopped or hidden. 4.1.3 Status Messages: announce material changes (new items, failure), not every tick. 2.2.1 Timing Adjustable if a session expires.
+- [required] [2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) for auto-updating information. [4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html): announce material changes (new items, failure), not every tick. [2.2.1 Timing Adjustable](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html) if a session expires.
 - [required] Implementation: code-standard rule 14 (a live swap keeps the reader's place), code-standard rule 61 (a failed refresh reports why).
 
 **Build**

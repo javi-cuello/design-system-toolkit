@@ -33,7 +33,6 @@ When to use a table and how to build one people can scan, sort, act on and read 
 
 **Accessibility**
 - [required] 1.3.1 Info and Relationships: a table of data is a `table` with header cells, so the relationship between a cell and its headers is programmatic. A visual table built from `div`s fails unless every role is supplied.
-- [required] code-standard rule 1: the markup stands on its own, so the element chosen must mean what it shows.
 
 **Build**
 - [required] A table is `table`, `caption`, `thead`, `tbody`, `th` and `td` ([HTML semantics: *Tables for data*](../../code/html-semantics.md#tables-for-data)); APG's [table pattern](https://www.w3.org/WAI/ARIA/apg/patterns/table/) is for a static table and asks for the native element.
@@ -86,7 +85,7 @@ When to use a table and how to build one people can scan, sort, act on and read 
 **What good looks like**
 - [weak] Every column tells rows apart or carries the figure the task decides on. A column with the same value in every row tells nothing apart and carries nothing.
 - [moderate] The default view holds the columns the task needs; the rest live on the record page, in a column setting, or in a second view.
-- [required] Each column holds one piece of data ([Primer DataTable guidelines](https://primer.style/product/components/data-table/guidelines/): "Don't use a single column to show multiple pieces of data") (design-standard rule 8).
+- [required] Primer states design-standard rule 8 for tables: "Don't use a single column to show multiple pieces of data" ([Primer DataTable guidelines](https://primer.style/product/components/data-table/guidelines/)).
 
 **How**
 - [strong] Primer: "Minimize the number of columns. It's easier to scan many rows than it is to scan many columns." Datawrapper: "the fewer columns your table has, the more readable it becomes"; ask "What's the essential information?" GOV.UK: "aim to have less data in your tables", and split a large set "into multiple tables or multiple pages".
@@ -248,7 +247,6 @@ How wide each column of a data table is. What goes in a column is [*What earns a
 
 **Accessibility**
 - [weak] 1.3.1: a blank `td` is announced as blank, which is honest; a glyph such as "–" or "✕" is announced by name, or skipped, depending on the screen reader. A word is the only form announced the same everywhere.
-- [required] An icon in a cell needs a text equivalent (code-standard rule 18).
 
 **Build**
 - [required] A blank cell is an empty `td`; a reason is a word in the cell ("Not measured"); zero is "0" (code-standard rule 12: a fallback renders only when the value is missing).
@@ -281,7 +279,7 @@ How wide each column of a data table is. What goes in a column is [*What earns a
 - A "Supported" column with ✓, ✕ and "~" → text: "Yes", "No", "Partial".
 
 **Accessibility**
-- [required] 1.4.1: a state shown by colour also has a word or shape. 1.3.1: a ✓ has a text equivalent ("Yes" or the attribute's name) through visually hidden text, not a `title`.
+- [required] 1.4.1 applies to state cells. 1.3.1: a ✓ has a text equivalent ("Yes" or the attribute's name) through visually hidden text, not a `title`.
 - [weak] A mark column's header names the attribute, so "✓" announced with its header reads "Usage, yes".
 
 **Build**
@@ -374,7 +372,6 @@ No source gives a boolean-column count for tables themselves: NN/g, Primer, Carb
 **What good looks like**
 - [weak] Most cells carry no colour. Colour marks the few cells that need action, and the reader finds them at once.
 - [weak] Status colours mean status; categories use neutral or accent colours.
-- [required] Colour never alone: a word, an icon or a shape says the same (WCAG 1.4.1).
 
 **How**
 - [weak] Spend colour from the attention budget ([visual: emphasis and the attention budget](../design/visual.md#emphasis-and-the-attention-budget)). A colour applied to most rows has no attention left to give.
@@ -482,7 +479,6 @@ No source gives a boolean-column count for tables themselves: NN/g, Primer, Carb
 **What good looks like**
 - [weak] One row height per table, matched by the header row (Carbon: the header "should always match the row size of the table").
 - [weak] Two densities at most per product: a default and a compact, as Cloudscape ships.
-- [required] Every interactive element in a row meets its target size (WCAG 2.5.8).
 
 **How**
 - [weak] Carbon's five heights are a reference: 24, 32, 40 (default), 48 and 64px for two-line rows ([Carbon data table](https://carbondesignsystem.com/components/data-table/usage/)). Choose 40 as the default and 32 as compact for data tools; 48 when rows hold controls used by touch.
@@ -501,7 +497,7 @@ No source gives a boolean-column count for tables themselves: NN/g, Primer, Carb
 
 **Accessibility**
 - [required] 2.5.8 Target Size (Minimum): row actions at least 24 by 24px or spaced; figma-standard rule 26 in a component.
-- [required] 1.4.4 and 1.4.12: rows grow with text resize rather than clipping; a fixed height in rem, never in px that clips.
+- [required] 1.4.4 and 1.4.12: rows grow with text resize rather than clipping; a minimum height in rem (`min-block-size`), never a fixed height that clips.
 
 **Build**
 - [required] Row height and cell padding come from density tokens; compact is a mode attribute on the table or an ancestor (`data-density="compact"`) that switches the token set ([tokens: *Density*](../../code/tokens.md#density); code-standard rule 9).
@@ -571,7 +567,7 @@ What body cells and header cells are set in, read from 14 systems' source on 23 
 
 **Build**
 - [weak] `position: sticky` with `inset-block-start: 0` on `thead th`, and `inset-inline-start: 0` on the row header, inside the table's scroll container; opaque background and border from tokens ([HTML semantics: *Table behaviour*](../../code/html-semantics.md#table-behaviour)).
-- [required] Any ancestor with `overflow` other than `visible` becomes what the header sticks to; check the wrapper before adding the rule (CSS).
+- [required] Any ancestor with `overflow` other than `visible` or `clip` (a scroll container) becomes what the header sticks to; check the wrapper before adding the rule (CSS).
 - [weak] `scroll-padding-block-start` and `scroll-padding-inline-start` on the scroller equal the sticky sizes, from the same custom properties ([code accessibility: *Visible focus*](../../code/accessibility.md#visible-focus)).
 - [required] The page header's sticky height is one custom property both offsets read (code-standard rule 46).
 
@@ -601,7 +597,6 @@ What body cells and header cells are set in, read from 14 systems' source on 23 
 
 **Accessibility**
 - [required] 1.4.11 Non-text Contrast: a stripe or hover need not meet 3:1 (it is not needed to understand content); a selected-row indicator that carries state does, or the checkbox carries it.
-- [required] 1.4.1: selection is not colour alone.
 
 **Build**
 - [required] Hover is `tbody tr:hover`; stripes are `tbody tr:nth-child(even)`, switched on by a table attribute (`data-striped`), both from colour tokens (code-standard rule 9, code-standard rule 22).
@@ -641,7 +636,7 @@ How actions on one row show: always, on hover over the content, on hover in a co
 **Accessibility**
 - [required] 2.1.1 Keyboard: every row action is reachable without a pointer; a hover reveal also reveals on focus.
 - [required] 1.4.13 Content on Hover or Focus applies when the revealed actions are additional content; "should also be able to be triggered by keyboard focus" ([Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)).
-- [required] 4.1.2 Name, Role, Value: an icon-only action has an accessible name; 2.5.3 Label in Name: a visible word is part of it. That the name also carries the row is *What good looks like*, not a WCAG requirement.
+- [required] 4.1.2 and 2.5.3 apply to row actions; that the name also carries the row is *What good looks like*, not a WCAG requirement.
 - [required] 2.5.8 Target Size (Minimum): see *Density and row height*.
 
 **Build**
@@ -905,7 +900,9 @@ No source settles how many rows a preview shows: PatternFly's dashboard example 
 ## A fixed set of attributes as columns
 
 **Use when / don't use**
-- [required] When every row can have the same few attributes from a known, closed set, give each its own column (design-standard rule 8).
+
+This section applies design-standard rule 8.
+
 - [required] A list in one cell is right only for an open-ended set, such as free tags (design-standard rule 8).
 
 **How**
@@ -958,11 +955,10 @@ No source settles how many rows a preview shows: PatternFly's dashboard example 
 - [required] code-standard rule 1 for the markup.
 
 **Build**
-- [required] `caption` as the table's first child; visually hidden only when a visible heading already says the same ([HTML semantics: *Tables for data*](../../code/html-semantics.md#tables-for-data); [code accessibility: *Hidden content*](../../code/accessibility.md#hidden-content)).
+- [required] `caption` visually hidden only when a visible heading already says the same ([HTML semantics: *Tables for data*](../../code/html-semantics.md#tables-for-data); [code accessibility: *Hidden content*](../../code/accessibility.md#hidden-content)).
 - [weak] Or `aria-labelledby` on the `table` pointing at the visible heading, when the table has no caption.
 - [moderate] `th scope="col"` in the header row, `th scope="row"` for the identifier; `scope="colgroup"` and `scope="rowgroup"` for groups (*Grouping and header hierarchy*).
 - [required] Provenance under the table is a `p` with a `time` element, rendered from the snapshot's date (code-standard rule 29).
-- [required] code-standard rule 1: the table reads correctly with no CSS.
 
 **Check**
 - *Script* could: assert every `table` has a non-empty `caption` or an `aria-labelledby`, at least one `th`, and `scope` on header cells in tables with both row and column headers.
@@ -990,7 +986,7 @@ No source settles how many rows a preview shows: PatternFly's dashboard example 
 - A number column showing "1,20…" → never truncate numbers; widen the column or use compact notation with the exact value available.
 
 **Accessibility**
-- [required] 1.4.13 Content on Hover or Focus: a tooltip with the full value is dismissible, hoverable and persistent.
+- [required] 1.4.13 Content on Hover or Focus applies to a tooltip showing the full value.
 - [required] 2.1.1: the full value is reachable by keyboard, so a hover-only `title` attribute is not enough.
 
 **Build**

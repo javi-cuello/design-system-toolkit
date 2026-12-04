@@ -25,7 +25,7 @@ A link takes the person somewhere: another page, a place on this page, a file. T
 - [required] The text, which is the accessible name, and an optional trailing icon for a new tab or a download, decorative and hidden, its meaning said in words (code-standard rule 18; [links: text, new tabs and downloads](#links-text-new-tabs-and-downloads)).
 - [required] An inline link is told from the text around it by more than colour: an underline, or a 3:1 contrast with the surrounding text plus a further cue on hover and focus (WCAG 1.4.1; [F73](https://www.w3.org/WAI/WCAG22/Techniques/failures/F73), [G183](https://www.w3.org/WAI/WCAG22/Techniques/general/G183)).
 - [required] A focus ring around the text, visible on every form (WCAG 2.4.7; figma-standard rule 39).
-- [required] A standalone link is a target of at least 24 by 24 CSS pixels; a link inside a sentence is exempt, by 2.5.8's own Inline exception ([W3C Understanding 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html); figma-standard rule 26).
+- [required] A standalone link meets the target size; a link inside a sentence is exempt, by 2.5.8's own Inline exception ([W3C Understanding 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html); figma-standard rule 26).
 
 ## Links: text, new tabs and downloads
 
@@ -47,17 +47,17 @@ A link takes the person somewhere: another page, a place on this page, a file. T
 - "Download" beside three files → "Download the 2025 accounts (CSV, 340KB)".
 
 **Accessibility**
-- [required] 2.4.4 Link Purpose (In Context): links help people "choose which links to follow" ([W3C Understanding 2.4.4](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html)); 2.4.9 (AAA) wants the text alone to do it.
+- [required] Link text meets 2.4.4 Link Purpose (In Context) ([W3C Understanding 2.4.4](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html)); 2.4.9 (AAA) is the stricter form.
 - [moderate] 3.2.5 Change on Request (AAA) and the W3C's [G201](https://www.w3.org/WAI/WCAG22/Techniques/general/G201): a new tab gets a warning both spoken and seen, "Check that there is a visual warning/indication that this control opens a new window." An icon alone is not spoken; it needs a name.
 
 **Build**
-- [required] `<a href>` with the destination in its text; the element and its siblings are [HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons).
+- [required] `<a href>` with the destination in its text (WCAG 2.4.4); the element and its siblings are [HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons).
 - [strong] A new-tab link: `target="_blank"` and "(opens in new tab)" in the text or a visually hidden span ([accessibility: *Hidden content*](../../code/accessibility.md#hidden-content)); any icon is `aria-hidden` (code-standard rule 18). `target="_blank"` already implies `rel="noopener"` ([MDN `<a>`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/a)); GOV.UK still writes `rel="noreferrer noopener"`, and stating it costs nothing ([security: *Third-party scripts and Subresource Integrity*](../../code/security.md#third-party-scripts-and-subresource-integrity)).
   ```html
   <a href="/help/income" target="_blank" rel="noopener noreferrer">Help with income<span class="visually-hidden"> (opens in new tab)</span></a>
   ```
 - [required] A download: `<a href="/files/accounts-2025.csv" download>` with type and size in the text; MDN: `download` "only works for same-origin URLs, or the `blob:` and `data:` schemes". Size is read from the file at render, never typed (code-standard rule 57).
-- [required] A script that takes over a link leaves modified clicks to the browser, so the person can choose a new tab themselves (code-standard rule 21).
+- [required] A script that takes over a link follows code-standard rule 21.
 
 **Check**
 - *Script* could: flag link text in the content page's banned list, `target="_blank"` without "new tab" in the accessible name, `download` or file-extension `href`s without a type in the text, and one text pointing at two URLs.
@@ -68,7 +68,7 @@ A link takes the person somewhere: another page, a place on this page, a file. T
 ## In Figma
 
 **Layers**
-- [required] The inline link is a text style applied to a range inside the paragraph's own text layer, not a component; the component serves the standalone link (figma-standard rule 53).
+- [required] The component serves the standalone link; the inline link is figma-standard rule 53's.
 - [required] The standalone link is an auto-layout frame, never a group, holding `Label` and an optional `Icon` after it; the text hugs, so a longer label grows the link (figma-standard rules 10 and 33).
 - [required] The icon's position is `Trailing`, never `Right` (figma-standard rule 21); where the project mirrors, a new-tab or external glyph records in its description whether it mirrors (figma-standard rule 50).
 
@@ -77,17 +77,16 @@ A link takes the person somewhere: another page, a place on this page, a file. T
 - [required] The icon is an instance swap, `Icon`, revealed by `Show icon` directly above it (figma-standard rules 5 and 21).
 
 **Variants and states**
-- [required] `State` runs `Rest → Focus → Hover → Press`; each draws differently from Rest and Focus shows a ring (figma-standard rules 4, 31 and 39).
+- [required] `State` follows figma-standard rules 4, 31 and 39.
 - [required] The axes run `Size → Visited → Disabled → State` (figma-standard rule 1); `Visited` is a True/False variant, `False` first, and a disabled link has no destination to have visited, so `Visited=True` never pairs with `Disabled=True` (figma-standard rule 2).
 - [required] A `Visited=True` variant differs from its `False` sibling in colour only: browsers apply nothing but colours under `:visited` ([MDN `:visited`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:visited)).
 - [weak] Draw `Visited` only where the product marks visited links; Carbon's `visited` prop is opt-in ([Carbon Link source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Link/Link.tsx)).
-- [required] `Disabled`, where the library draws it, is a True/False variant before `State` and pairs only with Rest (figma-standard rules 1 to 3); in code it is a link without a destination (code-standard rule 62).
-- [required] Sizes, where the link has them, are `Size` with t-shirt values, largest first; Carbon's Link takes `sm`, `md`, `lg` (figma-standard rule 6).
+- [required] `Disabled`, where the library draws it, follows figma-standard rules 1 to 3; in code it is a link without a destination (code-standard rule 62).
+- [required] Sizes, where the link has them, follow figma-standard rule 6; Carbon's Link takes `sm`, `md`, `lg`.
 
 **Tokens**
-- [required] Every fill, stroke and gap is bound to a semantic variable, never a primitive, and the text fill takes a text-role token (figma-standard rules 24, 28 and 29).
-- [required] Hover, Press and Visited each bind their own state's colour (figma-standard rule 48).
-- [required] Where the project has component tokens, they are named `Component/Link/<Element>/<property>[-<variant>][-<state>]` and alias semantic ones (figma-standard rule 49).
+- [required] Visited binds its own colour, as each state does under figma-standard rule 48.
+- [required] Where the project has component tokens, they follow figma-standard rule 49, e.g. `Component/Link/Label/text-visited`.
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above on the set.
@@ -138,7 +137,7 @@ A link takes the person somewhere: another page, a place on this page, a file. T
 
 **Element**
 - [required] An `a` with an `href`; nothing else navigates (code-standard rule 8; [HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
-- [required] A link with no destination drops its `href`, takes `role="link"` and carries `aria-disabled="true"`, never `disabled` (code-standard rule 62): without the role an `a` with no `href` is `generic` ([HTML-AAM](https://www.w3.org/TR/html-aam-1.0/#el-a-no-href)), where `aria-disabled` is not defined ([WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/#aria-disabled)).
+- [required] A link with no destination is built as code-standard rule 62 says (no `href`, `role="link"`, `aria-disabled="true"`).
 
 **Props**
 - [moderate] `href`, the text as children, `inline` for a link inside running text, and an optional icon. Primer (`inline`, `muted`) and Carbon (`inline`, `size`, `visited`, `renderIcon`, `disabled`) share this shape ([Primer Link source](https://github.com/primer/react/blob/main/packages/react/src/Link/Link.tsx), [Carbon Link source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Link/Link.tsx)); MUI reaches the inline question through `underline="always|hover|none"` ([MUI Link](https://mui.com/material-ui/react-link/)).

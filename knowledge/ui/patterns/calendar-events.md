@@ -36,10 +36,9 @@ How a person adds, opens, edits, moves and deletes entries on a calendar, repeat
 - [required] 2.4.3 Focus Order: the popover or dialog takes focus on open and gives it back on close ([modal dialog: focus](../components/modal-dialog.md#focus-in-trapped-returned)).
 
 **Build**
-- [required] The Create control is a `button`, or a link to the new-entry page with the date in the address (`<a href="/entries/new?date=2026-11-23">`), so it works without script (code-standard rule 20).
+- [required] The Create control is a `button`, or a link to the new-entry page with the date in the address (`<a href="/entries/new?date=2026-11-23">`), so it works without script (code-standard rules 20 and 21).
 - [required] A slot that creates is a `button` named for its date and time ("Add entry, Tuesday 23 November"), not a click handler on a `div` ([HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
 - [required] The quick form is a `popover` opened by `popovertarget`; the full form a `dialog` with `showModal()` or a page ([HTML semantics: *Disclosure, dialogs and popovers*](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
-- [required] Modified clicks on a link to the new-entry page go to the browser (code-standard rule 21).
 
 **Check**
 - *Script* could: assert every slot is a `button` or `a` with a name holding its date; assert a Create button exists outside the grid; Tab to a slot and press Enter, and assert a form opened with focus in it.
@@ -106,7 +105,6 @@ How a person adds, opens, edits, moves and deletes entries on a calendar, repeat
 **Build**
 - [required] An entry is a `button` that opens a `popover` or `dialog`, or an `<a href>` to the entry's page; never a `div` with a click handler ([HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
 - [required] Its accessible name is the full entry ("Design review, Tuesday 23 November, all day"); a truncated label keeps the full text for the name ([accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
-- [required] The edit form posts to the server, so it saves without script (code-standard rule 20).
 - [strong] The edit `dialog` listens on `cancel` and asks before discarding typed changes ([modal dialog: *Escape, backdrop click and one at a time*](../components/modal-dialog.md#escape-backdrop-click-and-one-at-a-time)).
 
 **Check**
@@ -133,7 +131,7 @@ How a person adds, opens, edits, moves and deletes entries on a calendar, repeat
 - An undo toast that vanishes in four seconds → the person reading the calendar misses it; keep it until dismissed or for a stated time (Clockify states 20 seconds).
 
 **Accessibility**
-- [required] 3.3.4 Error Prevention: deleting data is reversible, checked or confirmed; undo meets "reversible" ([actions: *Destructive actions*](actions.md#destructive-actions)).
+- [required] 3.3.4 Error Prevention: a delete's undo meets "reversible" ([actions: *Destructive actions*](actions.md#destructive-actions)).
 - [required] 4.1.3 Status Messages: "Entry deleted" with its Undo is announced without moving focus.
 - [required] 2.4.3: focus after the entry disappears goes to the day it was on, not the page top (code-standard rule 14).
 
@@ -216,8 +214,7 @@ Two ways to put the same work on many days: an entry with a repeat rule, as cale
 - A create form lists seven weekday checkboxes stacked down the page, with no summary → the same checkboxes laid out in one row of short day labels after the interval, the end below, and a line saying the rule back in words; the markup stays a `fieldset` of checkboxes, only the layout changes.
 
 **Accessibility**
-- [required] 1.3.1 and 4.1.2: weekday choices are a labelled group of checkboxes (in a form that saves; a pressed button sends nothing with the form, [interaction: *Choosing a control for a choice*](../design/interaction.md#choosing-a-control-for-a-choice)), or of toggle buttons where the choice applies at once, with their state exposed: APG's toggle button is "A two-state button that can be either off (not pressed) or on (pressed)", `aria-pressed`, and a checkbox group takes "role group that has the property aria-labelledby" ([APG button](https://www.w3.org/WAI/ARIA/apg/patterns/button/); [APG checkbox](https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/)).
-- [required] 2.1.1: each weekday choice is operable by keyboard.
+- [required] 1.3.1, 4.1.2 and 2.1.1: weekday choices are a labelled group of checkboxes (in a form that saves; a pressed button sends nothing with the form, [interaction: *Choosing a control for a choice*](../design/interaction.md#choosing-a-control-for-a-choice)), or of toggle buttons where the choice applies at once, with their state exposed: APG's toggle button is "A two-state button that can be either off (not pressed) or on (pressed)", `aria-pressed`, and a checkbox group takes "role group that has the property aria-labelledby" ([APG button](https://www.w3.org/WAI/ARIA/apg/patterns/button/); [APG checkbox](https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/)).
 - [strong] Space changes its state (APG button; APG checkbox).
 - [required] 1.3.1: where an occurrence is marked as repeating, the mark is in its accessible name, as its status is ([*Entry status and conflicts*](#entry-status-and-conflicts)).
 
@@ -240,7 +237,7 @@ Two ways to put the same work on many days: an entry with a repeat rule, as cale
 
 **Use when / don't use**
 - [strong] Drag an entry to move it and drag its edge to change its length. Apple: "drag the event to another day or time" and "drag the top or bottom edge" ([add events](https://support.apple.com/guide/calendar/icalwr13-events)); Clockify: "Drag the start/end time edges" and "Drag and drop the whole time block" ([calendar view](https://clockify.me/help/time-tracking/calendar-view)); Toggl: "drag the top and bottom of the entry" ([calendar view](https://support.toggl.com/tracking-time-in-the-calendar-view)).
-- [required] Never drag alone. WCAG 2.5.7: "All functionality that uses a dragging movement for operation can be achieved by a single pointer without dragging" ([Understanding 2.5.7](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)).
+- [required] Never drag alone: the entry's form is the single-pointer path (WCAG 2.5.7, [Understanding 2.5.7](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)).
 
 **How**
 - [strong] **The entry's form is the single-pointer path.** Its date, start and end fields move and resize it. Toggl's popup has "Start and End Time"; Clockify's window has "Date" and "Start/End Time" ([Toggl](https://support.toggl.com/tracking-time-in-the-calendar-view); [Clockify](https://clockify.me/help/time-tracking/calendar-view)); Apple's event popover lets people "change the date or time of an event" ([Apple popovers](https://developer.apple.com/design/human-interface-guidelines/popovers)).
@@ -322,7 +319,7 @@ Two ways to put the same work on many days: an entry with a repeat rule, as cale
 
 **Build**
 - [required] The form carries a return address (`<input type="hidden" name="return" value="/calendar?view=week&date=2026-11-23">`); the server redirects there after a POST (code-standard rule 20).
-- [required] A script re-render keeps focus and scroll on the entry (code-standard rule 14; [javascript: *Re-rendering without losing focus or scroll*](../../code/javascript.md#re-rendering-without-losing-focus-or-scroll)).
+- [required] After a save, a script re-render puts focus back on the saved entry (code-standard rule 14; [javascript: *Re-rendering without losing focus or scroll*](../../code/javascript.md#re-rendering-without-losing-focus-or-scroll)).
 - [required] An off-screen save writes its message into a `role="status"` region present from load ([accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
 
 **Check**

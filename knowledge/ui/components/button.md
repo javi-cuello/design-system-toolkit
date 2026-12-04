@@ -22,7 +22,7 @@ A button does something here: submits, saves, opens a dialog, toggles, deletes. 
 **Anatomy**
 - [weak] A container holding, in reading order, an optional leading icon, the label, and an optional trailing icon or count; a spinner replaces nothing and takes no width of its own while loading. Primer names these `leadingVisual`, `trailingVisual`, `trailingAction` and `count` ([Primer Button types](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Button/types.ts)).
 - [required] A focus ring, visible on every rank (WCAG 2.4.7; figma-standard rule 39); how it is drawn is [accessibility: *Visible focus*](../../code/accessibility.md#visible-focus).
-- [required] A target of at least 24 by 24 CSS pixels, the bare icon included (figma-standard rule 26; WCAG 2.5.8).
+- [required] A target that meets figma-standard rule 26, the bare icon included (WCAG 2.5.8).
 
 ## Button hierarchy
 
@@ -50,7 +50,7 @@ A button does something here: submits, saves, opens a dialog, toggles, deletes. 
 **Accessibility**
 - [required] 1.4.1 Use of Color: the label carries the meaning; Primer's [button accessibility](https://primer.style/product/components/button/accessibility/): "color alone isn't reliable".
 - [required] 1.4.11 Non-text Contrast and 1.4.3: an outline's boundary or a ghost's text identifies the control.
-- [required] In a Figma library: figma-standard rule 31 (states differ, focus shows) and figma-standard rule 32 (text contrast in every mode).
+- [required] In a Figma library: figma-standard rules 31 (states differ) and 39 (focus shows), and figma-standard rule 32 (text contrast in every mode).
 
 **Build**
 - [required] One button component; the four roles are one attribute on the wrapper, `appearance="primary|secondary|tertiary|ghost"`, mapped once to the project's Figma axis ([figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes); code-standard rules 9 and 10).
@@ -58,9 +58,9 @@ A button does something here: submits, saves, opens a dialog, toggles, deletes. 
   ds-button[appearance="primary"] > :is(button, a) { background: var(--color-action-primary-bg); }
   ds-button[appearance="ghost"] > :is(button, a) { background: transparent; }
   ```
-- [required] Every colour, border and radius per variant is a token, never a literal (code-standard rule 22; [tokens: *Three tiers*](../../code/tokens.md#three-tiers)).
-- [required] Rest, hover, press and focus are `:hover`, `:active` and `:focus-visible` on the native control, never attributes (code-standard rule 9); the ring is [accessibility: *Visible focus*](../../code/accessibility.md#visible-focus).
-- [required] A caller that needs a one-off adjustment sets a custom property the component reads, never a rule of its own (code-standard rule 38).
+- [required] Per-variant colour, border and radius follow code-standard rule 22 ([tokens: *Three tiers*](../../code/tokens.md#three-tiers)).
+- [required] Rest, hover, press and focus on the native control follow code-standard rule 9; the ring is [accessibility: *Visible focus*](../../code/accessibility.md#visible-focus).
+- [required] A caller's one-off adjustment follows code-standard rule 38.
 
 **Check**
 - *Script* could: count primary-variant elements per page and per landmark region, flagging more than one outside an open dialog or panel; the same per top-level Figma frame.
@@ -105,7 +105,7 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 - [moderate] **44 is a touch size, rarely a web step**: only Chakra's ladder has it (1 of the 13), HeroUI uses it for large on small screens, and Primer as the minimum target for a coarse pointer.
 - [strong] **Small screens and touch get more.** Spectrum's mobile scale takes 32 to 40, Polaris 28 to 32 and HeroUI 36 to 40, the last two by breakpoint; Material 3 goes the other way from the same idea, 40 to 36 for a precision pointer ([Compose Button](https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Button.kt)).
 - [contested] **How touch gets it.** The box grows (Spectrum, Polaris, HeroUI), or only the target does (Primer's 44px `minTarget` for a coarse pointer; Android pads small components to 48dp), or the box stays and the gap widens ([responsive: touch targets](../../code/responsive.md#touch-targets), a weak item).
-- [required] **In a native app the platform's numbers hold.** Apple: a 44 by 44pt hit region on iOS and iPadOS, 28 the smallest control; on macOS 28 by default and 20 the smallest ([Apple accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)). Android: a 48dp target ([API defaults](https://developer.android.com/develop/ui/compose/accessibility/api-defaults)); Material 3's buttons are 32, 40 (default), 56, 96 and 136dp ([small tokens](https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ButtonSmallTokens.kt)).
+- [required] **In a native app the platform's numbers hold**, its minimum target from [Apple accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility) and Android's [API defaults](https://developer.android.com/develop/ui/compose/accessibility/api-defaults); Material 3's buttons are 32, 40 (default), 56, 96 and 136dp ([small tokens](https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ButtonSmallTokens.kt)).
 - [weak] For one-handed thumb use a 2006 study of handhelds found 9.2mm enough for single taps, about 58dp, above both platforms' minimums ([Parhi, Karlson and Bederson](https://www.microsoft.com/en-us/research/publication/target-size-study-for-one-handed-thumb-use-on-small-touchscreen-devices/)). No study read compares 24, 32, 36 and 40px buttons under a mouse: those steps rest on what ships.
 - [strong] **A size name carries no height across systems**: medium is 28 in Polaris, 32 in Primer and Fluent, 40 in Carbon and Chakra, so map a kit or a library by its pixels, never by its names.
 
@@ -116,7 +116,7 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 - A kit's "md" at 40 brought into code whose "md" is 32 → map it to the code's large.
 
 **Accessibility**
-- [required] [2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) (AA): a target of 24 by 24 CSS px or the spacing exception, so 24 is the smallest step that passes alone. [2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html) (AAA, advisory here) asks 44 by 44.
+- [required] [2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) (AA): 24 is the smallest step that passes alone. [2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html) (AAA) is advisory here.
 - [required] [1.4.4](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html) and [1.4.12](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html): a step is a minimum height, so a wrapped or enlarged label grows the button and is never clipped.
 
 **Build**
@@ -156,13 +156,13 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 - Six "Learn more" buttons on six cards → names that say about what.
 
 **Accessibility**
-- [required] 2.5.3 Label in Name: an `aria-label` contains the visible words, best at the start ([W3C Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)). 2.4.6 Headings and Labels: labels describe purpose.
-- [required] A label that changes on activation ("Star" to "Starred") is announced (Primer's button accessibility). A count beside a button is a description (code-standard rule 15).
+- [required] 2.5.3 Label in Name and 2.4.6 Headings and Labels: an `aria-label` starts with the visible words ([W3C Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)).
+- [required] A label that changes on activation ("Star" to "Starred") is announced (Primer's button accessibility).
 
 **Build**
-- [required] The visible text is the accessible name; an `aria-label`, where one is needed, starts with the visible words ([accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
+- [required] The visible text is the accessible name; an `aria-label`, where one is needed, starts with the visible words (WCAG 2.5.3; [accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
 - [strong] A toggle keeps one label and carries `aria-pressed="true|false"`, styled from `[aria-pressed="true"]`; a label that changes ("Mute" to "Unmute") carries no pressed state ([APG button](https://www.w3.org/WAI/ARIA/apg/patterns/button/)).
-- [required] A count or "2 selected" beside the label is a description (`aria-describedby`), not part of the name (code-standard rule 15).
+- [required] A count or "2 selected" beside the label follows code-standard rule 15.
 - [contested] Labels wrap rather than truncate: no `white-space: nowrap` or fixed `inline-size` on the button text ([i18n: *Text expansion and no fixed widths on text*](../../code/i18n.md#text-expansion-and-no-fixed-widths-on-text)).
 - [required] Strings come from the project's message catalogue whole, never assembled from fragments ([i18n: *Strings a translator can work with*](../../code/i18n.md#strings-a-translator-can-work-with)).
 
@@ -181,7 +181,7 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 **How**
 - [required] An accessible name that says the action ("Close dialog", "More actions for invoice 1042"), the glyph hidden (code-standard rule 18).
 - [moderate] A tooltip with the same words on hover and focus, always. Carbon: "a tooltip is always required." [Primer](https://primer.style/product/components/tooltip/guidelines/) wires the visible tooltip as the name.
-- [required] A hit area of at least 24 by 24 even for a 16-pixel glyph (figma-standard rule 26).
+- [required] A 16-pixel glyph still meets figma-standard rule 26 through its hit area.
 - [weak] One content type per group: icons or text, never mixed ([Primer ActionBar](https://primer.style/product/components/action-bar/guidelines/)).
 - [weak] Touch has no hover: on touch-first layouts show the label or use a labelled menu.
 
@@ -192,16 +192,16 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 - A tooltip repeating the visible label → remove it; NN/g's [tooltip guidelines](https://www.nngroup.com/articles/tooltip-guidelines/) call this "repetitive and unnecessary".
 
 **Accessibility**
-- [required] 4.1.2 and 1.1.1: the name (code-standard rule 18). 1.4.13: the tooltip is dismissible, hoverable, persistent ([`dialogs.md`](../patterns/dialogs.md), *Tooltips*). 1.4.11: the glyph at 3:1. 2.5.8: 24 by 24 or spacing.
+- [required] 4.1.2 and 1.1.1: the name (code-standard rule 18). 1.4.13: the tooltip ([`dialogs.md`](../patterns/dialogs.md), *Tooltips*). 1.4.11: the glyph. 2.5.8: the target.
 
 **Build**
-- [required] A `button` with `aria-label`, or `aria-labelledby` pointing at its tooltip; the `svg` is `aria-hidden="true"`; the component requires the label in its API (code-standard rule 18).
+- [required] A `button` named by `aria-label` or by `aria-labelledby` pointing at its tooltip, its `svg` hidden, the label required in the API (code-standard rule 18).
   ```html
   <button type="button" aria-label="More actions for invoice 1042">
     <svg aria-hidden="true" focusable="false">…</svg></button>
   ```
 - [weak] The tooltip's wiring, hover and focus behaviour and Escape are [accessibility: *Tooltips and toggletips*](../../code/accessibility.md#tooltips-and-toggletips).
-- [required] The 24 by 24 box comes from padding and `min-inline-size`/`min-block-size` tokens around the glyph, never a larger glyph ([responsive: *Touch targets*](../../code/responsive.md#touch-targets)).
+- [required] The target box (WCAG 2.5.8; figma-standard rule 26) comes from padding and `min-inline-size`/`min-block-size` tokens around the glyph, never a larger glyph ([responsive: *Touch targets*](../../code/responsive.md#touch-targets)).
 - [required] A name that varies per row (`… for invoice 1042`) is built in the template from the row's own data, one string in the catalogue with a placeholder ([i18n: *Strings a translator can work with*](../../code/i18n.md#strings-a-translator-can-work-with)).
 
 **Check**
@@ -282,8 +282,8 @@ The threshold is [interaction: response times](../design/interaction.md#response
   ```
 - [required] The spinner is decorative (`aria-hidden="true"`); start and end are announced through a `role="status"` region present from load ([accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
 - [required] Under `prefers-reduced-motion` the spinner keeps a subtle motion or becomes a still indicator; the label and status carry the state ([accessibility: *Reduced motion and colour scheme in code*](../../code/accessibility.md#reduced-motion-and-colour-scheme-in-code)).
-- [required] Failure reports why, from the response's own error ([javascript: *Errors and an envelope's success flag*](../../code/javascript.md#errors-and-an-envelopes-success-flag); code-standard rule 61).
-- [required] `DELAY` and `MIN` are product constants from the threshold table, never a figure per component (code-standard rule 22).
+- [required] A failure's message comes from the response's own error ([javascript: *Errors and an envelope's success flag*](../../code/javascript.md#errors-and-an-envelopes-success-flag); code-standard rule 61).
+- [required] `DELAY` and `MIN` are the product's constants, never a figure per component ([interaction: *Response times and perceived performance*](../design/interaction.md#response-times-and-perceived-performance)).
 
 **Check**
 - *Script* could: press submit, compare the button's and siblings' boxes before and during loading (tools/ui-check/check.mjs's design-standard rule 2 method), assert focus remains and a live region updated; with the response stubbed at half the threshold, assert no spinner renders; press twice and assert one request.
@@ -296,7 +296,7 @@ The threshold is [interaction: response times](../design/interaction.md#response
 **Use when / don't use**
 - [moderate] Only when the action is temporarily impossible and the reason is plain on screen, or to stop a second submit.
 - [moderate] Prefer enabled with an explanation on press. GOV.UK: "Disabled buttons have poor contrast and can confuse some users, so avoid them if possible." Primer: "Do not disable buttons."
-- [required] The cause decides disabled, read-only, hidden or absent ([interaction: disabled, hidden or read-only](../design/interaction.md#disabled-hidden-or-read-only)); a control that can never apply is not drawn (design-standard rule 5).
+- [required] The cause decides disabled, read-only, hidden or absent ([interaction: disabled, hidden or read-only](../design/interaction.md#disabled-hidden-or-read-only); design-standard rule 5).
 
 **How**
 - [moderate] Submit stays enabled: on press, validate, show errors, focus the summary ([forms: submit buttons](../patterns/forms.md#submit-buttons); timing is [interaction](../design/interaction.md#error-prevention-and-validation-timing)).
@@ -310,15 +310,15 @@ The threshold is [interaction: response times](../design/interaction.md#response
 - "Publish" for someone who can never publish → hidden (Carbon's permission case).
 
 **Accessibility**
-- [required] 1.4.3 and 1.4.11 exempt inactive controls, so the reason text carries meaning and meets contrast ([interaction](../design/interaction.md#disabled-hidden-or-read-only)).
+- [required] 1.4.3 and 1.4.11: the disabled button is exempt, so the reason text carries the meaning and meets contrast ([interaction](../design/interaction.md#disabled-hidden-or-read-only)).
 - [required] 2.1.1: a `disabled` button cannot take focus, so a reason in its tooltip is unreachable by keyboard; use text, or `aria-disabled`.
-- [required] Figma: the Disabled variant differs from Rest (figma-standard rule 31).
+- [required] Figma: the Disabled variant follows figma-standard rule 31.
 
 **Build**
-- [required] `disabled` on the native `button`, never on the wrapper; `aria-disabled="true"` where the button must stay focusable to explain itself (code-standard rule 9).
-- [required] The dim is one opacity token on the host, matched with `:has(> :disabled)` ([tokens: *The disabled opacity, once*](../../code/tokens.md#the-disabled-opacity-once); code-standard rule 62).
+- [required] Disabled follows code-standard rules 8 and 9; `aria-disabled="true"` is the loading button's ([loading buttons](#loading-buttons)).
+- [required] The dim follows code-standard rule 62 ([tokens: *The disabled opacity, once*](../../code/tokens.md#the-disabled-opacity-once)).
 - [required] The reason is visible text tied with `aria-describedby`, never a tooltip on a `disabled` button, which a keyboard cannot reach (code-standard rule 15).
-- [required] A disabled link drops its `href` and says `aria-disabled` ([HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
+- [required] A disabled link drops its `href`, takes `role="link"` and says `aria-disabled="true"` (code-standard rule 62; [HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
 - [moderate] A submit button is never disabled by validity; errors say what is missing at the form's validation timing ([interaction: error prevention and validation timing](../design/interaction.md#error-prevention-and-validation-timing)).
 
 **Check**
@@ -339,7 +339,7 @@ The threshold is [interaction: response times](../design/interaction.md#response
 **How**
 - [weak] Split button: the arrow visibly separated at rest, never only on hover (NN/g); both parts at target size; the label names the default action, never a category. NN/g advises against split buttons on touch unless both parts are large.
 - [weak] Fewer than 10 to 12 items, no submenus in a split button, popular first when short, alphabetical when long (NN/g).
-- [required] Unavailable items stay, disabled; a menu with nothing enabled is disabled (design-standard rule 5).
+- [required] Unavailable menu items follow design-standard rule 5.
 - [weak] Destructive items last, after a divider, in danger text.
 - [weak] Icons on all items or none; no form controls inside an action menu ([Primer ActionMenu](https://primer.style/product/components/action-menu/guidelines/)).
 - [weak] Row "more" buttons persist by default; Carbon keeps them visible on touch even when hover-only is set.
@@ -353,14 +353,14 @@ The threshold is [interaction: response times](../design/interaction.md#response
 **Accessibility**
 - [required] 4.1.2: the trigger exposes `aria-haspopup` and `aria-expanded` (W3C [menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/)); a composite menu role ships with its arrow keys or not at all (a [code candidate](../../code/candidates.md)).
 - [strong] 2.1.1: Enter, Space (optionally Down Arrow) open and focus the first item; Escape closes and returns focus.
-- [required] `details` gives no Escape or click-outside (code-standard rule 19); check the Popover API first (code-standard rule 8).
+- [required] A `details` menu meets code-standard rule 19; check the Popover API first (code-standard rule 8).
 
 **Build**
 - [strong] Menu button: a `button` with `aria-haspopup="menu"` and `aria-expanded`, opening a `popover` list that the script makes `role="menu"`; the APG [menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) keyboard model, all of it.
 - [weak] Split button: two buttons, the default action and a named arrow ("More merge options"), inside one group; never one control with two hit areas.
 - [required] Unavailable items keep their place with `aria-disabled="true"`; destructive items last, after `role="separator"` (code-standard rule 62).
-- [required] Markup, keys and the no-script path are [accessibility: *Menus, menu buttons and toolbars*](../../code/accessibility.md#menus-menu-buttons-and-toolbars); a `details` menu needs Escape and light dismiss added (code-standard rule 19), the Popover API gives both (code-standard rule 8).
-- [required] One menu module for the product, included where needed (code-standard rule 36; [javascript: *One implementation per behaviour*](../../code/javascript.md#one-implementation-per-behaviour)).
+- [required] Markup, keys and the no-script path are [accessibility: *Menus, menu buttons and toolbars*](../../code/accessibility.md#menus-menu-buttons-and-toolbars); the Popover API gives Escape and light dismiss (code-standard rules 8 and 19).
+- [required] The menu is one module for the product (code-standard rule 36; [javascript: *One implementation per behaviour*](../../code/javascript.md#one-implementation-per-behaviour)).
 
 **Check**
 - *Script*: tools/ui-check/check.mjs: design-standard rule 5 (an empty menu is disabled; options disabled, not hidden). Could: flag triggers without `aria-expanded`, menus under three items; assert Escape closes and returns focus.
@@ -385,14 +385,14 @@ The threshold is [interaction: response times](../design/interaction.md#response
 - A mobile list app where adding is most of the use → extended FAB "New item", list padded at the bottom.
 
 **Accessibility**
-- [required] 2.4.11 Focus Not Obscured (Minimum): fixed content must not entirely hide the focused element ([W3C Understanding 2.4.11](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)). 2.4.3: DOM position (code-standard rule 2). 4.1.2: a name (code-standard rule 18).
+- [required] [2.4.11 Focus Not Obscured (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html): the FAB never covers the focused element. 2.4.3: DOM position (code-standard rule 2). 4.1.2: a name (code-standard rule 18).
 
 **Build**
 - [required] A labelled `button` (or a link, if it navigates) placed in the DOM where its action belongs in reading order; `position: fixed` places it, the DOM does not move (code-standard rule 2).
-- [required] The list reserves the space with `padding-block-end` from the same size token, and the scroll container gets `scroll-padding-block-end`, so focus never lands under it ([accessibility: *Visible focus*](../../code/accessibility.md#visible-focus)).
+- [required] The list reserves the space with `padding-block-end` from the same size token, and the scroll container gets `scroll-padding-block-end`, so focus never lands under it (WCAG 2.4.11; [accessibility: *Visible focus*](../../code/accessibility.md#visible-focus)).
 - [strong] Inset from the edge clears device notches with `env(safe-area-inset-bottom)` ([responsive: *Safe areas*](../../code/responsive.md#safe-areas)).
 - [weak] Wide layouts render the same action as an ordinary header button, switched by a container query or breakpoint token, one element restyled rather than two ([responsive: *Breakpoints*](../../code/responsive.md#breakpoints)).
-- [required] An icon-only FAB is named (code-standard rule 18).
+- [required] An icon-only FAB follows code-standard rule 18.
 
 **Check**
 - *Script* could: find fixed interactive elements, tab through, assert none fully covers the focused element.
@@ -403,13 +403,13 @@ The threshold is [interaction: response times](../design/interaction.md#response
 ## In Figma
 
 **Layers**
-- [required] Auto layout throughout, never groups; the label hugs vertically and the container hugs or fills, so a longer label grows the button (figma-standard rule 33).
+- [required] The container hugs or fills, so a longer label grows the button (figma-standard rule 33).
 - [required] Each layer is named for its role in the code's words: `Label`, `Leading icon`, `Trailing icon`, `Spinner`; the same name in every variant, so a consumer's label override survives a variant switch (figma-standard rule 10).
-- [required] Position is `Leading`/`Trailing`, never `Left`/`Right`, so a mirrored right-to-left button keeps its names true (figma-standard rule 21, and figma-standard rule 50 where the project mirrors; across the kits surveyed in [naming inside Figma components](../../../research/components-and-naming/naming-inside-figma-components.md#swaps-variants-and-sizes), leading and trailing tie with left and right at seven each).
+- [required] Position words follow figma-standard rule 21 (and figma-standard rule 50 where the project mirrors); across the kits surveyed in [naming inside Figma components](../../../research/components-and-naming/naming-inside-figma-components.md#swaps-variants-and-sizes), leading and trailing tie with left and right at seven each).
 
 **Properties**
 - [required] `Label` is a text property; each icon is an instance swap named for what it holds and where (`Leading icon`), revealed by a boolean directly above it (`Show leading icon`) (figma-standard rules 5, 21 and 37).
-- [required] The icon-only button exposes a text property or an annotation for its accessible name, and its description says the name is required (figma-standard rule 40).
+- [required] The icon-only button meets figma-standard rule 40, and its description says the name is required.
 - [weak] Property names follow the code's props, so the mapping is one line per prop: Polaris collapsed seven booleans into the enums `variant` and `tone` so each maps as one axis ([Polaris v12 migration](https://github.com/Shopify/polaris-react/blob/main/polaris.shopify.com/content/version-guides/migrating-from-v11-to-v12.mdx)).
 
 **Variants and states**
@@ -418,21 +418,20 @@ The threshold is [interaction: response times](../design/interaction.md#response
   - The square sizes line up with Button's heights. Where they do not, one `Size` axis would mean two things: in one library's merge, both a 64 to 80px labelled button and a 40px square ([four buttons become two](../../../research/components-and-naming/when-to-split-or-merge-a-component.md#four-buttons-become-two)).
   - Icon-only takes every role Button has. Carbon allows no icon-only danger button and Atlassian's `IconButtonAppearance` drops `danger` and `warning`, so a merged set would hold holes the picker refuses ([Carbon button](https://carbondesignsystem.com/components/button/usage/)).
   - The merged set stays small enough to open: the same library's Button (108 variants) and Icon button (45) would have made 153, 222 had icon-only taken every role.
-- [required] Merged or not, the icon-only form exposes its accessible name as a text property or a Dev Mode annotation, and its description says the name and the tooltip are required (figma-standard rules 25 and 40; [icon-only buttons](#icon-only-buttons)).
+- [required] Merged or not, the icon-only form meets figma-standard rule 40, and its description says the name and the tooltip are required (figma-standard rule 25; [icon-only buttons](#icon-only-buttons)).
 - [strong] A bare clickable glyph is the icon button's `Ghost` role, never a component of its own, and a compact button is a `Size` value, never a component: Material 3, Primer, Atlassian, Carbon, Spectrum and Radix all draw the bare icon as their quietest icon-button appearance ([compact buttons and bare icons](../../../research/components-and-naming/when-to-split-or-merge-a-component.md#compact-buttons-and-bare-icons)). It keeps a 24px target (figma-standard rule 26).
 - [weak] A button that only looks different in one place (a campaign call to action) is a flavour named with ` - ` (`Button - CTA`) when it is built separately, or a value on `Appearance` when it fills the grid (figma-standard rule 20; [new looks as theme variants](../../../research/components-and-naming/when-to-split-or-merge-a-component.md#new-looks-as-theme-variants)).
-- [required] Axes in the order `Size → Appearance → Disabled → State`, `State` last, `Disabled` a True/False variant directly before it; Disabled pairs only with Rest, and with Focus too where the code keeps it focusable, and its variant sits right after its Rest sibling (figma-standard rules 1 to 3).
-- [required] `State` runs `Rest → Focus → Hover → Press → Loading`; each draws differently from Rest and Focus shows a ring (figma-standard rules 4, 31, 39 and 58).
+- [required] Axes `Size`, `Appearance`, `Disabled`, `State`, ordered and paired as figma-standard rules 1 to 3 set.
+- [required] `State` values and their drawing follow figma-standard rules 4, 31, 39 and 58.
 - [required] Loading is the last value of `State`, not a boolean beside it (figma-standard rule 58): with 18 `Size` and `Appearance` combinations, each taking the five `State` values above and one `Disabled=True`, a value makes 108 variants (18 × 6), where a boolean beside the four other `State` values and `Disabled=True` would make 180 (18 × 5 × 2), 72 of them loading with focus, hover, press or disabled. Loading with focus is one code reaches, since the `loading` button keeps focus through `aria-disabled` (*Mapping*); figma-standard rule 58 keeps Loading on `State`, so it is not drawn. Every library surveyed reaches it as a boolean prop in code, so the Figma value maps to a prop ([component-driven.dev on Figma booleans](https://www.component-driven.dev/articles/boolean-flags-in-figma) reaches the same count; the libraries are in *In code*; figma-standard rule 58).
 - [strong] The Loading frame is drawn in Rest's colours at Rest's width, with the label faded, never in Disabled's grey: a busy button must stay readable and must not move the layout (figma-standard rule 48; [Fluent issue #29724](https://github.com/microsoft/fluentui/issues/29724) records teams refusing disabled styling for loading).
 - [required] **Open is a boolean.** The kits read draw an open menu as a boolean that mirrors the code's: Primer's `ActionMenu` kit has `open`, read into `<ActionMenu open>` ([Primer ActionMenu.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/ActionMenu/ActionMenu.figma.tsx)), and Carbon's `MenuButton` and `ComboButton` kits an `Open` boolean that shows the menu ([Carbon MenuButton.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/MenuButton/MenuButton.figma.ts), [Carbon ComboButton.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/ComboButton/ComboButton.figma.ts)); in code the trigger carries `aria-expanded`, which combines with hover and focus. The open look reuses one the button has: Primer styles `aria-expanded` as its pressed look, Atlassian as selected ([Primer ButtonBase styles](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Button/ButtonBase.module.css); Atlassian's `isSelected` on the trigger, as [what the State axis models](../../../research/components-and-naming/what-the-state-axis-models.md#open-menu-triggers) reads it). The toolkit's research article drew `Open` as one `State` value on the trigger, which leaves open-and-hovered no frame ([what the State axis models](../../../research/components-and-naming/what-the-state-axis-models.md#open-menu-triggers)). figma-standard rule 57 takes the boolean, as the kits and code do.
-- [required] Sizes are `Size` with t-shirt values, largest first (figma-standard rule 6).
+- [required] Sizes follow figma-standard rule 6.
 - [weak] A success or error frame inside the button (a check mark after saving) is not more booleans on Button: it is a component that owns the sequence, as Carbon's [inline loading](https://carbondesignsystem.com/components/inline-loading/usage/) does.
 
 **Tokens**
-- [required] Every fill, stroke, radius, padding and gap is bound to a variable, semantic and never primitive (figma-standard rules 24 and 29); text fills take text-role tokens (figma-standard rule 28).
-- [required] A state variant binds its own state's tokens; Loading, which no token names, borrows Rest's (figma-standard rule 48).
-- [required] Where the project has component tokens, they are named `Component/Button/<Element>/<property>[-<variant>][-<state>]` and alias semantic ones (figma-standard rule 49).
+- [required] State tokens follow figma-standard rule 48.
+- [required] Where the project has component tokens, they follow figma-standard rule 49 (`Component/Button/…`).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above on the set; the snapshot's contract lists every axis and property, so an axis with no code counterpart shows in the parity report.
@@ -447,7 +446,7 @@ The threshold is [interaction: response times](../design/interaction.md#response
 - [strong] The label, the leading and trailing icons and the spinner are parts of one component in code, never components of their own: Primer's `leadingVisual`, `trailingVisual` and `loading`, MUI's `startIcon`, `endIcon` and `loading` ([Primer Button types](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Button/types.ts), [MUI Button](https://mui.com/material-ui/react-button/)). So the Figma set nests an icon instance for each and no `Button content` sub-component.
 
 **Mapping**
-- [required] Each Figma axis maps to one attribute or prop, recorded once (code-standard rule 9; [figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)):
+- [required] The mapping, recorded once (code-standard rule 9; [figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)):
 
   | Figma | Code |
   |---|---|
@@ -484,12 +483,12 @@ The threshold is [interaction: response times](../design/interaction.md#response
 
 **Element**
 - [required] A native `button` with `type="button"` unless it submits; an `a` only when it navigates, styled by the same component (code-standard rule 8; [html-semantics](../../code/html-semantics.md)).
-- [required] Disabled is `disabled` on the native control, or `aria-disabled="true"` where it must keep focus (a loading button); never `disabled` on a wrapper ([disabled buttons](#disabled-buttons); code-standard rule 9).
+- [required] Disabled: [disabled buttons](#disabled-buttons) (code-standard rule 9).
 
 **Props**
 - [moderate] `appearance` for the rank (figma-standard rule 1), `size`, `loading`, `disabled`, and the leading and trailing icons as slots or props; the label is the children. Primer (`variant`, `size`, `loading`, `leadingVisual`, `trailingVisual`) and MUI (`variant`, `size`, `loading`, `startIcon`, `endIcon`) share this shape ([Primer Button types](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Button/types.ts), [MUI Button](https://mui.com/material-ui/react-button/)).
 - [strong] Loading is a boolean prop (`loading`, `isLoading` or `isPending`), never `state="loading"` and never a component of its own: MUI, Primer, React Aria, Atlassian, Polaris and Chakra all do this ([loading buttons](#loading-buttons)); Carbon alone hands it to `InlineLoading` ([Carbon inline loading](https://carbondesignsystem.com/components/inline-loading/usage/)).
-- [required] An icon-only button has an accessible name (WCAG 4.1.2; [icon-only buttons](#icon-only-buttons)).
+- [required] An icon-only button: [icon-only buttons](#icon-only-buttons) (WCAG 4.1.2).
 - [moderate] A separate icon button makes the name a required prop (`aria-label` in Primer, `label` in Atlassian and Carbon); a merged Button can only recommend it, as Polaris's `accessibilityLabel` does, so its docs say so ([Primer IconButton](https://primer.style/product/components/icon-button/)).
 
 **Check**

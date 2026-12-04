@@ -25,7 +25,7 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 **Anatomy**
 - [strong] A labelled `nav` holding an ordered list; each item a link to a level, separated from the next, and the last the current page. The APG, Carbon (`isCurrentPage`, a `nav` labelled "Breadcrumb") and Primer (`selected`, labelled "Breadcrumbs") build it so ([APG breadcrumb](https://www.w3.org/WAI/ARIA/apg/patterns/breadcrumb/), [Carbon BreadcrumbItem source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Breadcrumb/BreadcrumbItem.tsx), [Primer Breadcrumbs source](https://github.com/primer/react/blob/main/packages/react/src/Breadcrumbs/Breadcrumbs.tsx)).
 - [required] The separator is decorative and directional: hidden from assistive technology (code-standard rule 18) and, where the project mirrors, mirrored in a right-to-left trail (figma-standard rule 50).
-- [required] Each crumb is a target of at least 24 by 24 CSS pixels, with a focus ring (WCAG 2.5.8 and 2.4.7; figma-standard rules 26 and 39).
+- [required] Each crumb is a target with a focus ring (WCAG 2.5.8 and 2.4.7; figma-standard rules 26 and 39).
 
 ## Breadcrumbs
 
@@ -49,7 +49,7 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 - A five-level trail wraps to three lines at 360px → keep it on one line that scrolls, ending on the parent and the current page ([breadcrumbs on small screens](#breadcrumbs-on-small-screens)).
 
 **Accessibility**
-- [required] 2.4.8 Location; 1.3.1 (an ordered list inside a labelled `nav`, "Breadcrumb"); 2.4.4 Link Purpose; separators hidden from assistive technology.
+- [required] 1.3.1 (an ordered list inside a labelled `nav`, "Breadcrumb"); 2.4.4 Link Purpose; separators hidden from assistive technology. 2.4.8 Location (AAA) is what the trail serves beyond that.
 - [required] Implementation: code-standard rule 64 (the current item), code-standard rule 1 (labelled landmark), code-standard rule 18 (decorative separators).
 
 **Build**
@@ -85,7 +85,7 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 - A detail page's trail is just Home > Components → it fits. There is nothing to do.
 
 **Accessibility**
-- [required] 1.4.10 Reflow (the trail scrolls on its own; the page never does), 2.5.8 Target Size (crumbs keep their full size), 2.4.8 Location, and 2.4.11 Focus Not Obscured (a focused crumb scrolls into view).
+- [required] 1.4.10 Reflow (the trail scrolls on its own; the page never does), 2.5.8 Target Size (crumbs keep their full size), and 2.4.11 Focus Not Obscured (a focused crumb scrolls into view); 2.4.8 Location (AAA) beyond them.
 - [required] Implementation: code-standard rule 2 (the row is never reversed to show the end first; it is scrolled), code-standard rule 20.
 
 **Build**
@@ -124,9 +124,9 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 - [required] Implementation: code-standard rule 18 (the icon-only button is named), code-standard rule 19, code-standard rule 20, code-standard rule 64 (the current page in the list).
 
 **Build**
-- [strong] Use the APG's disclosure navigation pattern in its hybrid form, where each item holds "a top-level link and an associated disclosure button" ([APG disclosure navigation, hybrid](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation-hybrid/)). Inside the crumb's `li` go the `a`, a `button type="button" aria-expanded="false" aria-controls="…" aria-label="Pages in Inputs"` with an `aria-hidden` chevron, and the nested `ul` of links.
+- [strong] Use the APG's disclosure navigation pattern in its hybrid form, where each item holds "a top-level link and an associated disclosure button" ([APG disclosure navigation, hybrid](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation-hybrid/)). Inside the crumb's `li` go the `a`, a `button type="button" aria-controls="…" aria-label="Pages in Inputs"` with an `aria-hidden` chevron, and the nested `ul` of links.
 - [strong] Never `role="menu"`. The APG example "does not use the menu role because it does not provide the complex functionality that assistive technologies expect in a widget that has the menu role" ([accessibility: *Menus, menu buttons and toolbars*](../../code/accessibility.md#menus-menu-buttons-and-toolbars)).
-- [required] Make the list `popover="auto"`, opened by the button's `popovertarget`, so Escape, light dismiss and one-open-at-a-time come with no script. The popover also draws in the top layer, above the trail's sideways scroll ([HTML semantics: *Disclosure, dialogs and popovers*](../../code/html-semantics.md#disclosure-dialogs-and-popovers)). A short script mirrors `aria-expanded` on the `toggle` event.
+- [required] Make the list `popover="auto"`, opened by the button's `popovertarget`, so Escape, light dismiss and one-open-at-a-time come with no script, and the button's expanded state is exposed by the browser ([HTML-AAM `popovertarget`](https://www.w3.org/TR/html-aam-1.0/#att-popovertarget)). The popover also draws in the top layer, above the trail's sideways scroll ([HTML semantics: *Disclosure, dialogs and popovers*](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
 - [required] The list is generated from the same page tree as the trail (code-standard rule 29). The current page is marked in it with `aria-current="page"`, as code-standard rule 64 asks of every navigation that lists it.
 
 **Check**
@@ -138,10 +138,10 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 ## In Figma
 
 **Layers**
-- [required] `Breadcrumbs` holds `Breadcrumbs item` parts, the family's name and the part's last word, in an `Items slot`: an item has a Current variant, and per-item text in a nested instance is dropped when it switches (figma-standard rules 9, 21 and 38). The toolkit's naming research found the same shape in Qualcomm's `_Breadcrumb item` (*Naming inside Figma components*, research folder).
+- [required] `Breadcrumbs` holds `Breadcrumbs item` parts, named for the family and the part's own name, in an `Items slot`: an item has a Current variant (figma-standard rules 9, 21 and 38). The toolkit's naming research found the same shape in Qualcomm's `_Breadcrumb item` (*Naming inside Figma components*, research folder).
 - [required] Auto layout throughout; the item's layers are named for their role, `Separator` then `Label` (figma-standard rules 10 and 33).
 - [required] The separator leads each item and is hidden on the first, as `li + li::before` places it in code ([breadcrumbs](#breadcrumbs)) (figma-standard rule 51).
-- [required] Where the project mirrors, the separator glyph records in its description whether it mirrors (figma-standard rule 50).
+- [required] Where the project mirrors, the separator glyph is a directional icon under figma-standard rule 50.
 
 **Properties**
 - [required] `Label` is a text property; the separator is an instance swap `Separator` with `Show separator` directly above it (figma-standard rules 5, 21 and 37). Neither maps to a prop on the item: the boolean draws on the first item what `li + li` leaves out by position ([Differences](#alignment-with-code)).
@@ -149,14 +149,14 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
 
 **Variants and states**
 - [required] On the item, `Current` is a True/False variant, a bare word, before `State` (figma-standard rules 1 and 21).
-- [required] `State` runs `Rest → Focus → Hover → Press` on a linked item, each drawn differently, Focus with a ring; the current item is text, so `Current=True` pairs only with Rest (figma-standard rules 2, 4, 31 and 39).
+- [required] `State` on a linked item follows figma-standard rules 4, 31 and 39; the current item is text, so `Current=True` pairs only with Rest (figma-standard rule 2).
 - [contested] No collapsed or overflow-menu variant where the project takes the side that the trail scrolls on one line ([breadcrumbs on small screens](#breadcrumbs-on-small-screens)); Primer's `overflow="menu"` and MUI's `maxItems` collapse it ([Primer Breadcrumbs source](https://github.com/primer/react/blob/main/packages/react/src/Breadcrumbs/Breadcrumbs.tsx), [MUI Breadcrumbs types](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/Breadcrumbs/Breadcrumbs.d.ts)).
-- [required] Sizes, where the trail has them, are `Size` with t-shirt values, largest first; Carbon's Breadcrumb takes `sm` and `md` (figma-standard rule 6; [Carbon Breadcrumb source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Breadcrumb/Breadcrumb.tsx)).
+- [required] Sizes, where the trail has them, follow figma-standard rule 6; Carbon's Breadcrumb takes `sm` and `md` ([Carbon Breadcrumb source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Breadcrumb/Breadcrumb.tsx)).
 
 **Tokens**
-- [required] Every fill, stroke, padding and gap is bound to a semantic variable, never a primitive; the label and separator take text-role and icon tokens by their layer (figma-standard rules 24, 28 and 29).
-- [required] Current and each state bind their own tokens (figma-standard rule 48).
-- [required] Where the project has component tokens, they are named `Component/Breadcrumbs/<Element>/<property>[-<variant>][-<state>]` and alias semantic ones (figma-standard rule 49).
+- [required] Bindings follow figma-standard rules 24, 28 and 29; the label and separator take text-role and icon tokens by their layer.
+- [required] Current and each state follow figma-standard rule 48.
+- [required] Where the project has component tokens, they follow figma-standard rule 49 (`Component/Breadcrumbs/…`).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above on both sets.
@@ -187,7 +187,7 @@ Breadcrumbs show where a page sits in the site: a trail of links from the top le
   | the sideways chevron | a `button` with `aria-expanded` ([sideways breadcrumbs](#sideways-breadcrumbs)) |
 
 **States**
-- [required] Hover, Press and Focus on a linked item are set by the browser, as `:hover`, `:active` and `:focus-visible`; no prop sets them (code-standard rule 9).
+- [required] Hover, Press and Focus on a linked item are browser states (code-standard rule 9).
 - [strong] Current is set by code: Carbon's `isCurrentPage` and Primer's `selected` on the item, each writing `aria-current="page"`, while React Aria derives it, marking the last item current ([Carbon BreadcrumbItem source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Breadcrumb/BreadcrumbItem.tsx), [Primer Breadcrumbs source](https://github.com/primer/react/blob/main/packages/react/src/Breadcrumbs/Breadcrumbs.tsx), [React Aria Breadcrumbs source](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria-components/src/Breadcrumbs.tsx)).
 - [moderate] Code cannot reach Current with Hover, Press or Focus: React Aria disables the current item, and Carbon renders it as text when it has no `href` (sources as above), so no frame pairs them (figma-standard rule 2).
 - [required] An item is a link, so the browser can set `:visited` on it, and the set draws a Visited state only where the stylesheet styles `:visited` apart from Rest; otherwise code reaches a state no frame shows ([MDN `:visited`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:visited); figma-standard rule 51).

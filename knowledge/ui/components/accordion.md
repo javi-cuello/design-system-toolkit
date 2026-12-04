@@ -23,7 +23,7 @@ An accordion stacks headed sections whose content the person opens and closes in
 **Anatomy**
 - [strong] A group of items, each a header and a panel; the header is a button inside a heading, holding the title and a chevron at its end. The APG, MUI (`AccordionSummary` with `expandIcon`, its heading an `h3` by default) and Carbon (`title`) build it so ([APG accordion](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/), [MUI Accordion types](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/Accordion/Accordion.d.ts), [Carbon AccordionItem source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Accordion/AccordionItem.tsx)).
 - [required] The chevron's side is `Trailing` or `Leading`, never left or right; Carbon's `align` takes `'start' | 'end'` ([Carbon Accordion source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Accordion/Accordion.tsx); figma-standard rule 21).
-- [required] The whole header is the target, at least 24 by 24 CSS pixels, with a focus ring (WCAG 2.5.8 and 2.4.7; figma-standard rules 26 and 39).
+- [required] The whole header is the target, with a focus ring (WCAG 2.5.8 and 2.4.7; figma-standard rules 26 and 39).
 
 ## Accordions
 
@@ -57,7 +57,7 @@ An accordion stacks headed sections whose content the person opens and closes in
 - [required] 1.3.1 Info and Relationships and 2.4.6 Headings and Labels: headers are real headings at the right level; markup is code-standard rule 1.
 - [required] 2.1.1 Keyboard: Enter and Space toggle; every header is in the Tab sequence (W3C).
 - [weak] The W3C advises `role="region"` on panels except when more than about six can be open at once, to avoid landmark proliferation.
-- [required] Hidden panels are hidden from assistive technology too; `hidden` must beat the stylesheet (code-standard rule 17).
+- [required] Hidden panels are hidden from assistive technology too (code-standard rule 17).
 
 **Build**
 - [strong] Each header is a `button type="button"` with `aria-expanded` and `aria-controls`, the only child of a heading at the outline's level; Enter and Space toggle, every header is a tab stop ([APG accordion](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/); the snippet is [HTML semantics: *Disclosure, dialogs and popovers*](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
@@ -78,7 +78,7 @@ An accordion stacks headed sections whose content the person opens and closes in
 **Use when / don't use**
 - [weak] One section of help or detail that only some people need, below the content it explains. GOV.UK's [details](https://design-system.service.gov.uk/components/details/): "Use the details component instead of tabs or an accordion if you only have 1 section of content."
 - [weak] Not for information most people need: "Do not use the details component to hide information that the majority of your users will need" (GOV.UK).
-- [required] Not as a menu or popover without adding Escape and click-outside (code-standard rule 19).
+- [required] Not as a menu or popover unless it meets code-standard rule 19.
 
 **How**
 - [required] Native `details` and `summary` first: open state and keyboard come free, and content shows without scripts (code-standard rules 8 and 20).
@@ -103,7 +103,7 @@ An accordion stacks headed sections whose content the person opens and closes in
 - [moderate] A shared `name` makes an exclusive group with no script; use it only for alternatives.
 - [weak] The marker is replaced by a drawn triangle on `summary` (`list-style: none`, plus `::-webkit-details-marker { display: none }`), kept beside the text (code-standard rule 22 for its colour).
 - [required] Floating as a menu needs Escape and click-outside added, or a `popover` instead (code-standard rule 19; [accessibility: *Menus, menu buttons and toolbars*](../../code/accessibility.md#menus-menu-buttons-and-toolbars)).
-- [required] Nothing interactive inside `summary` but its text; a link there competes with the toggle (code-standard rule 8).
+- [required] Nothing interactive inside `summary` but its text; a link there competes with the toggle: `summary` is exposed as a button, whose children are presentational ([WAI-ARIA `button`](https://www.w3.org/TR/wai-aria-1.2/#button); axe's [nested-interactive](https://dequeuniversity.com/rules/axe/4.10/nested-interactive) flags it).
 
 **Check**
 - *Script*: code-standard rule 19 is checked in `tools/parity/pages.mjs` for floating `details`. Could: flag `summary` with fewer than two words or generic text; flag more than one advanced-options disclosure in a view.
@@ -114,7 +114,7 @@ An accordion stacks headed sections whose content the person opens and closes in
 ## In Figma
 
 **Layers**
-- [required] `Accordion` holds `Accordion item` parts in an `Items slot`: an item has an Open variant, and per-item text in a nested instance is dropped when it switches (figma-standard rules 9, 21 and 38).
+- [required] `Accordion` holds `Accordion item` parts in an `Items slot`, an item having an Open variant (figma-standard rules 9, 21 and 38).
 - [required] Auto layout throughout; the item's layers are named for their role, `Header` holding `Title` and `Chevron`, then `Panel` (figma-standard rules 10 and 33).
 - [required] The `Chevron` sits at the header's trailing end by auto layout. A library that also offers Carbon's start alignment draws the side as a `Chevron position` variant, `Trailing` first, then `Leading`, never `Left` or `Right` (figma-standard rules 1 and 21).
 - [required] The panel's content is a slot, `Slot`, since a panel holds anything (figma-standard rules 21 and 38).
@@ -124,15 +124,14 @@ An accordion stacks headed sections whose content the person opens and closes in
 
 **Variants and states**
 - [strong] On the item, the axes run `Size → Chevron position → Open → Disabled → State`, each where the library draws it; `Open` is a True/False variant, a bare word, `False` first (figma-standard rules 1, 21 and 57); code holds it as a prop beside the states ([*Alignment with code*](#alignment-with-code)).
-- [required] `State` runs `Rest → Focus → Hover → Press` on the header, each drawn differently, Focus with a ring (figma-standard rules 4, 31 and 39).
-- [contested] `Disabled`: MUI, Carbon and React Aria each offer it on an item; GOV.UK says "Do not disable sections" ([accordions](#accordions)). Where the library draws it, it pairs only with Rest, and with Focus too where the code keeps it focusable (figma-standard rule 2).
+- [required] `State` is drawn on the header (figma-standard rules 4, 31 and 39).
+- [contested] `Disabled`: MUI, Carbon and React Aria each offer it on an item; GOV.UK says "Do not disable sections" ([accordions](#accordions)). Where the library draws it, its pairings are figma-standard rule 2's.
 - [moderate] Each item owns its `Open`, so several can be open at once, as Carbon, NN/g and GOV.UK allow by default ([accordions](#accordions)); the parent cannot set the variant of what fills its slot (figma-standard rule 38).
-- [required] Sizes, where the accordion has them, are `Size` with t-shirt values, largest first; Carbon's takes `sm`, `md`, `lg` (figma-standard rule 6).
+- [required] Sizes, where the accordion has them, follow figma-standard rule 6; Carbon's takes `sm`, `md`, `lg`.
 
 **Tokens**
-- [required] Every fill, stroke, padding and gap is bound to a semantic variable, never a primitive; the title takes a text-role token (figma-standard rules 24, 28 and 29).
-- [required] Open and each state bind their own tokens (figma-standard rule 48).
-- [required] Where the project has component tokens, they are named `Component/Accordion/<Element>/<property>[-<variant>][-<state>]` and alias semantic ones (figma-standard rule 49).
+- [required] `Open` binds its own tokens, as each state does under figma-standard rule 48.
+- [required] Where the project has component tokens, they follow figma-standard rule 49, e.g. `Component/Accordion/Header/background-hover`.
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above on both sets.

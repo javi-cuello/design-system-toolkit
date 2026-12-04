@@ -116,7 +116,7 @@ Patching deadlines, advisories and supported versions are [platform security: pa
 - A profile update spreads the request body into the update and someone adds `isAdmin` → parse a schema of the editable fields.
 
 **Accessibility**
-- [required] A rejected value is named and described in text (WCAG 2.2 3.3.1 Error Identification; [forms](../ui/patterns/forms.md)).
+- [required] A rejected value: WCAG 2.2 [3.3.1 Error Identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html) ([forms](../ui/patterns/forms.md)).
 
 **Check**
 - *Script:* could flag raw query helpers, `exec`, `shell: true`, `eval`, file calls with a variable path and writes that spread the request, and post each form with an extra privileged field.
@@ -133,7 +133,7 @@ Patching deadlines, advisories and supported versions are [platform security: pa
 - [strong] Signing in issues a new session id and voids the old one, which defeats session fixation ([OWASP, *Session Management*](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [MDN, *Session management*](https://developer.mozilla.org/en-US/docs/Web/Security/Authentication/Session_management), [MITRE CWE-384](https://cwe.mitre.org/data/definitions/384.html)).
 - [strong] The server enforces expiry ([NIST](https://pages.nist.gov/800-63-4/sp800-63b.html), [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [MDN](https://developer.mozilla.org/en-US/docs/Web/Security/Authentication/Session_management)).
 - [moderate] Signing out kills the session on the server; a self-contained token needs a revocation list or a short life ([OWASP ASVS 5.0 V7.4.1](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x16-V7-Session-Management.md), [MDN](https://developer.mozilla.org/en-US/docs/Web/Security/Authentication/Session_management)).
-- [required] A JWT is verified with the algorithms and keys the app sets, rejected if any check fails, and checked for audience where its issuer serves several ([RFC 8725](https://www.rfc-editor.org/rfc/rfc8725.html)).
+- [required] JWT verification: [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725.html).
 - [required] A provider account is keyed on issuer plus `sub`; email and the other claims "MUST NOT be used as unique identifiers for the End-User" ([OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0.html)).
 
 **How**
@@ -149,9 +149,9 @@ Patching deadlines, advisories and supported versions are [platform security: pa
 - [weak] A stored session id comes from a cryptographic generator with at least 128 bits ([ASVS V7.2.3](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x16-V7-Session-Management.md)).
 - [weak] Take timeouts from NIST unless a reason is written down: at most 30 days overall on one factor; with two, at most 24 hours overall and 1 hour idle ([NIST](https://pages.nist.gov/800-63-4/sp800-63b.html), [ASVS V7.1.1](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x16-V7-Session-Management.md)).
 - [weak] Ask for sign-in again before a change of email, password or second factor, and end sessions when an account is disabled ([ASVS V7.4.2, V7.5.1](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x16-V7-Session-Management.md)).
-- [required] Use the authorisation code flow with a defence against code injection: a public client must use PKCE; for a confidential one PKCE is recommended, and a confidential OpenID Connect client may use `nonce` with §4.5.3.2's precautions instead. A one-time `state` bound to the browser only stops forged callbacks and replaces neither ([RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html)).
-- [required] The authorisation server matches redirect URIs exactly, the app exposes no open redirector, and with several providers a mix-up defence is required: preferably a check of the response's issuer, or else a distinct redirect URI each ([RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html)).
-- [required] Validate the ID token's `iss`, `aud`, `exp` and any `nonce` sent, and its signature, which only a token received straight from the token endpoint over validated TLS may skip ([OpenID Connect Core §3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html)).
+- [required] The authorisation code flow and its defence against code injection (PKCE, or `nonce` for a confidential OpenID Connect client): [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html). A one-time `state` bound to the browser stops only forged callbacks and replaces neither.
+- [required] Redirect URIs, open redirectors and, with several providers, the mix-up defence: [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html).
+- [required] ID token validation: [OpenID Connect Core §3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html).
 
 The cookie's `HttpOnly`, `Secure` and `SameSite` are [front-end security: forms](security.md#forms-and-cross-site-request-forgery)'s.
 
@@ -161,7 +161,7 @@ The cookie's `HttpOnly`, `Secure` and `SameSite` are [front-end security: forms]
 - A second provider's account joins an existing one because the email matches → link only after signing in to the existing account.
 
 **Accessibility**
-- [required] A step needing a memory or puzzle test has an alternative, a mechanism to help (password managers and paste count) or another of 3.3.8's exceptions, and a time limit can be turned off, adjusted or extended after a warning unless 2.2.1 exempts it (WCAG 2.2 3.3.8 and 2.2.1; [authentication](../ui/patterns/authentication.md#session-timeouts-and-signing-out)).
+- [required] Memory or puzzle tests and time limits: WCAG 2.2 [3.3.8](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html) and [2.2.1](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html); password managers and paste count as a mechanism to help ([authentication](../ui/patterns/authentication.md#session-timeouts-and-signing-out)).
 
 **Check**
 - *Script:* could assert each hash's algorithm and cost, expect throttling after failures, reuse a reset link, compare the session id before and after sign-in, replay a cookie after sign-out, and replay a provider callback with a wrong `state`.
@@ -207,7 +207,7 @@ The cookie's `HttpOnly`, `Secure` and `SameSite` are [front-end security: forms]
 - [strong] A response made for one person never enters a shared cache ([RFC 9111](https://www.rfc-editor.org/rfc/rfc9111.html), [MDN, *Cache-Control*](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control), [ASVS 5.0 V14.2.2](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x23-V14-Data-Protection.md)).
 
 **How**
-- [required] `private` forbids shared caches from storing a response and `no-store` forbids every cache ([RFC 9111](https://www.rfc-editor.org/rfc/rfc9111.html)).
+- [required] `private` and `no-store`: [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111.html).
 - [moderate] Send `Cache-Control: no-store` on sensitive data, and state the policy everywhere, since an absent header allows heuristic caching ([ASVS V14.3.2](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x23-V14-Data-Protection.md), [MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control)).
 - [required] On Vercel's CDN `Vercel-CDN-Cache-Control`, then `CDN-Cache-Control`, override `Cache-Control`, wherever they are set, so `private` or `no-store` there protects a response only when neither is sent; `Set-Cookie` on the response and `Authorization` on the request also keep it uncached, and a session cookie on the request alone does not ([Vercel, *Cache-Control headers*](https://vercel.com/docs/caching/cache-control-headers), [Vercel, *CDN cache*](https://vercel.com/docs/caching/cdn-cache)).
 - [required] `cookies()` and `headers()` are read outside a `use cache` scope and what varies is passed as arguments, which form the key ([Next.js, *use cache*](https://nextjs.org/docs/app/api-reference/directives/use-cache)).
@@ -242,7 +242,7 @@ Spending limits are [platform security: denial of service and spend limits](secu
 - A "send me a code" button calls a paid SMS provider → a limit per number and account, and a cap at the provider.
 
 **Accessibility**
-- [required] A challenge at sign-in that is a cognitive function test has another route, a mechanism to help or one of the criterion's two other exceptions (WCAG 2.2 3.3.8).
+- [required] A cognitive function test at sign-in: WCAG 2.2 [3.3.8](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html).
 
 **Check**
 - *Script:* could call each costly route past its limit and expect 429, and send oversized bodies and page sizes.

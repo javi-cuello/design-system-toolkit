@@ -21,7 +21,7 @@ A slider sets a number in a range by moving a thumb along a track: a volume, a z
 **Anatomy**
 - [moderate] A label, a track with its filled part, a thumb per value, and the value shown as text. Carbon draws a label, a number input and a track with a handle, plus minimum and maximum value text ([Carbon slider](https://carbondesignsystem.com/components/slider/usage/)); MUI's slots are `rail`, `track`, `thumb`, `mark`, `valueLabel` and `input` ([Slider types](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Slider/Slider.d.ts)).
 - [weak] The label sits above the track, so the hand on the thumb does not hide it (Carbon).
-- [required] The thumb is a target of at least 24 by 24 CSS pixels and shows a focus ring (figma-standard rules 26 and 39; WCAG 2.5.8).
+- [required] The thumb is a target and shows a focus ring (figma-standard rules 26 and 39; WCAG 2.5.8).
 
 ## Slider
 
@@ -42,7 +42,7 @@ A slider sets a number in a range by moving a thumb along a track: a volume, a z
 - A "quantity" slider from 1 to 100 → a number input; the exact count matters.
 - A price filter from 0 to 5,000 → a range slider with two number inputs beside it; people often know their ceiling exactly.
 - A brightness setting with no visible value → show the percentage beside it; a slider without a value hides state.
-- A slider operable only by dragging the thumb → make the track clickable and the thumb keyboard-operable; 2.5.7 requires a single-pointer path.
+- A slider operable only by dragging the thumb → make the track clickable and the thumb keyboard-operable (WCAG 2.5.7).
 
 **Accessibility**
 - [required] 2.5.7 Dragging Movements (AA): a single-pointer alternative (track click, or the paired input). 4.1.2: a native `input type="range"`, or `role="slider"` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax` and `aria-valuetext` when the number needs a unit. 2.1.1: the keys above. 2.5.8: the thumb meets the target size.
@@ -77,14 +77,14 @@ A slider sets a number in a range by moving a thumb along a track: a volume, a z
 - [weak] A range slider is the same component at `Range=True`, never a set of its own and never two sliders laid over each other: it changes the thumbs, their names and the value text, more than one subtree, so it is a variant, not a boolean (figma-standard rule 35).
 
 **Variants and states**
-- [required] Axes run `Size → Range → Validation → Disabled → State`; `Range` is a True/False variant, `False` first; `Validation` lists `None` then `Error`; `State` runs `Rest → Focus → Hover → Press`, drawn on the thumb; Disabled pairs only with Rest, and with Focus too where the code keeps it focusable (figma-standard rules 1 to 4, 21, 31 and 57).
+- [required] Axes run `Size → Range → Validation → Disabled → State`, `Range` a True/False variant and `State` drawn on the thumb; values, order and pairing per figma-standard rules 1 to 4, 21, 31 and 57.
 - [moderate] `Validation=Error` where the value can be invalid: Carbon draws error and warning states for a required slider left empty or a value out of range.
 - [weak] Where no number input shows the value, the Hover, Focus and Press frames show it in a tooltip over the thumb (Carbon).
 
 **Tokens**
-- [required] Every fill, stroke, radius and gap is bound to a semantic variable (figma-standard rules 24 and 29); label and value take text-role tokens (figma-standard rule 28).
-- [required] The thumb and the filled track meet 3:1 against what is next to them (WCAG 1.4.11); text meets figma-standard rule 32.
-- [required] A state variant binds its own state's tokens (figma-standard rule 48); component tokens follow figma-standard rule 49 (`Component/Slider/Thumb/…`).
+- [required] Bindings follow figma-standard rules 24, 28 and 29; label and value take text-role tokens.
+- [required] The thumb and the filled track meet WCAG 1.4.11 against what is next to them; text meets figma-standard rule 32.
+- [required] State tokens follow figma-standard rule 48; component tokens follow figma-standard rule 49 (`Component/Slider/Thumb/…`).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above; the thumb's box is measured against figma-standard rule 26.
@@ -118,7 +118,7 @@ A slider sets a number in a range by moving a thumb along a track: a volume, a z
 - [required] Hover, Press and Focus are the thumb's, set by the browser on the native input (`:hover`, `:active`, `:focus-visible`); no prop sets them, so each needs its frame (code-standard rule 9). React Aria exposes the same three on the thumb as `data-hovered`, `data-dragging` and `data-focus-visible` ([Slider.tsx](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria-components/src/Slider.tsx)).
 - [strong] The value is set by code and read by assistive technology from the element: the native input's `value`, or `aria-valuenow`, `aria-valuemin` and `aria-valuemax` written by script on the `role="slider"` thumb that Radix and Carbon render instead of an input ([Radix slider.tsx](https://raw.githubusercontent.com/radix-ui/primitives/main/packages/react/slider/src/slider.tsx), [Carbon Slider.tsx](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/src/components/Slider/Slider.tsx)). Figma draws one representative value; no frame per value.
 - [moderate] In a range each thumb is bounded by the other: Carbon sets the lower thumb's `aria-valuemax` to the upper value and the upper's `aria-valuemin` to the lower ([Slider.tsx](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/src/components/Slider/Slider.tsx)), and Radix keeps them `minStepsBetweenThumbs` apart ([slider.tsx](https://raw.githubusercontent.com/radix-ui/primitives/main/packages/react/slider/src/slider.tsx)). Code never crosses the thumbs, so no frame does.
-- [required] A `disabled` input takes no focus (HTML), so Disabled pairs only with Rest ([*In Figma*](#in-figma), Variants).
+- [required] A `disabled` input takes no focus ([HTML focusable area](https://html.spec.whatwg.org/multipage/interaction.html#focusable-area)), so Disabled pairs only with Rest (figma-standard rule 2; [*In Figma*](#in-figma), Variants).
 - [moderate] Code reaches an invalid slider that is hovered, pressed or focused, so `Validation=Error` draws every `State`: Carbon's two-handle kit draws `Hover + Error`, `Active + Error` and `Focus + Error` and maps each to `invalid` ([SliderTwoHandles.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Slider/SliderTwoHandles.figma.ts)).
 
 **Differences**

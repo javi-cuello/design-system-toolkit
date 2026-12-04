@@ -8,7 +8,7 @@ Which platform features a front end can use, and what it does where one is missi
 
 **What good looks like**
 - [moderate] A project states its support target once, as a Baseline level, and every feature choice is read against it.
-- [required] Baseline widely available features are used without a fallback; newly available ones get a fallback or are enhancements; limited ones are enhancements only (code-standard rule 68).
+- [required] A feature's Baseline status decides whether it needs a fallback (code-standard rule 68).
 - [moderate] The target is one setting the tools read, not a sentence in a README.
 - [weak] As read in August 2026: container size queries, cascade layers, nesting, `@scope` and `light-dark()` were Baseline, style queries newly so. A dated reading, re-checked on the feature's MDN page before it is leaned on.
 
@@ -43,7 +43,7 @@ Which platform features a front end can use, and what it does where one is missi
 ## Progressive enhancement and feature queries
 
 **What good looks like**
-- [required] The page works in HTML first, gets its look from CSS, and its conveniences from script; each layer adds and none is required for the core task.
+- [required] HTML first, then CSS, then script (code-standard rule 20).
 - [strong] Newer CSS sits inside `@supports`, with the fallback written first and outside it.
 - [strong] Script tests for a feature before using it, never sniffs the browser.
 
@@ -59,7 +59,7 @@ Which platform features a front end can use, and what it does where one is missi
 
 - [required] The cascade is its own fallback: an unknown property or value is ignored, so a declaration followed by its newer form works without a query (`height: 100vh; height: 100dvh;`) (CSS).
 - [required] In script: `if ('showPopover' in HTMLElement.prototype)`, `CSS.supports('anchor-name: --a')`. A missing API leaves the HTML working (code-standard rule 20).
-- [required] The no-script and the old-browser paths are one path: the platform behaviour code-standard rule 20 requires is also the fallback.
+- [required] The old-browser path is the same path as the no-script one (code-standard rule 20).
 
 **Cases**
 - A modal opens only through `showModal()` → the `popovertarget` path in [html-semantics](html-semantics.md#disclosure-dialogs-and-popovers) first; the no-script path and the older-browser path are then the same path (code-standard rule 20).
@@ -67,7 +67,7 @@ Which platform features a front end can use, and what it does where one is missi
 - A design uses `color-mix()` for a hover tint → a token for the hover colour as the plain declaration, with `color-mix()` after it; browsers without it keep the token.
 
 **Accessibility**
-- [required] 4.1.2 Name, Role, Value: an enhanced control and its fallback both expose a role and name. Code-standard rules 17 and 20 apply to every fallback path.
+- [required] [4.1.2 Name, Role, Value](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html), code-standard rules 17 and 20: an enhanced control and its fallback both expose a role and name.
 
 **Check**
 - *Script:* `tools/css-lint` gates `!important` outside reduced-motion blocks and `hidden` against the sheet (code-standard rules 4 and 17). Could also render each page with scripts off and assert every control named on the scripted page is present.
@@ -113,13 +113,13 @@ Which platform features a front end can use, and what it does where one is missi
 **What good looks like**
 - [moderate] Every change that touches layout, forms or behaviour is seen in all three engines: Blink (Chrome, Edge), Gecko (Firefox) and WebKit (Safari, and every browser on iOS).
 - [moderate] Automated browser tests run in all three; manual checks cover the devices the audience uses.
-- [required] Each run pins what it reads, so a failure is the code's and not the machine's (code-standard rule 35).
+- [required] Each engine's run is pinned (code-standard rule 35).
 
 **How**
 - [moderate] [Playwright](https://playwright.dev/docs/browsers) and similar runners drive Chromium, Firefox and WebKit from one test; run the end-to-end suite on each ([testing](testing.md)).
 - [weak] GOV.UK's list from February 2026 is a reasonable public default: on Windows Edge, Chrome and Firefox; on macOS Safari, Chrome and Firefox; on iOS Safari, Chrome and Edge; on Android Chrome, Samsung Internet and Firefox, all at latest stable (Safari on supported OS versions), which GOV.UK says represents about 98% of the browsers used on GOV.UK ([GOV.UK, *Designing for different browsers and devices*](https://www.gov.uk/service-manual/technology/designing-for-different-browsers-and-devices)).
 - [weak] Test on a real iOS device or simulator for touch, the on-screen keyboard and the dynamic viewport; a resized desktop window is not a phone.
-- [required] Pin locale, time zone, theme, viewport and fonts per run (code-standard rule 35); screenshot baselines are per engine.
+- [required] Screenshot baselines are per engine (code-standard rule 35).
 - [weak] Screen readers are tested in the browser each is paired with (GOV.UK's page lists the pairings); the pass itself is [accessibility: testing with a keyboard and a screen reader](accessibility.md#testing-with-a-keyboard-and-a-screen-reader).
 
 **Cases**
@@ -150,11 +150,11 @@ Which platform features a front end can use, and what it does where one is missi
 - A background video autoplays on a phone → do not autoplay under reduced motion or `saveData`; show the poster with a play button.
 
 **Accessibility**
-- [required] WCAG 2.2 2.3.3 Animation from Interactions (AAA) ([Understanding](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)) and 2.2.2 Pause, Stop, Hide (A) for anything that moves for more than five seconds.
+- [required] WCAG 2.2 2.3.3 Animation from Interactions (AAA) ([Understanding](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)) and [2.2.2 Pause, Stop, Hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) (A).
 
 **Check**
 - *Script:* could render each page with `prefers-reduced-motion: reduce` emulated and assert no running animation longer than a threshold.
-- *Judgement:* With reduced motion on, does every state change still show?
+- *Judgement:* [accessibility: reduced motion and colour scheme in code](accessibility.md#reduced-motion-and-colour-scheme-in-code)'s.
 
 **Sources:** MDN and W3C as linked.
 

@@ -13,7 +13,7 @@ First decide which search it is. **Site search** finds pages across a site or to
 - [weak] Don't put two boxes on one screen that both look global; if a page has both, the list search sits in the filter bar and is labelled with what it searches.
 
 **How**
-- [required] Site search lives in the global bar, the same place on every page. List search lives in the list's filter bar, after the facets (design-standard rule 3).
+- [required] Site search lives in the global bar, the same place on every page. List search sits where design-standard rule 3 puts it.
 - [weak] Each box says what it searches, in its label and placeholder: "Search the docs", "Search components".
 - [weak] Site search lands on a results page with its own address. List search narrows the list in place and adds its query to the list's address.
 - [moderate] A list search combines with the facets by AND: the rows shown match the query and every chosen facet ([Baymard](https://baymard.com/blog/allow-applying-of-multiple-filter-values)).
@@ -54,7 +54,7 @@ First decide which search it is. **Site search** finds pages across a site or to
 - [weak] **Placeholder** hints at what can be searched: "Useful and short text hinting at what the user can search for" ([Carbon](https://carbondesignsystem.com/components/search/usage/)). "Search components" or "Name or token", never "Type here…", never an example the reader might mistake for an entered value.
 - [weak] **Clear button** appears once there is text and clears it ([Carbon](https://carbondesignsystem.com/components/search/usage/)); it has a name.
 - [weak] **Submit.** A site search has a submit button (an icon with a name is enough); a list search that runs as you type needs none, but its form still submits on Enter without script.
-- [required] **Height** matches the controls beside it in the bar; Carbon's sizes are 24, 32, 40 and 48px, and a target is at least 24px (figma-standard rule 26).
+- [required] **Height** matches the controls beside it in the bar; Carbon's sizes are 24, 32, 40 and 48px (floor: figma-standard rule 26).
 - [weak] **States:** rest, hover, focus (a visible ring), filled, and disabled only if the list it searches is unavailable.
 
 **Cases**
@@ -70,10 +70,8 @@ First decide which search it is. **Site search** finds pages across a site or to
 **Build**
 - [required] `<label>` plus `input type="search"`; a visually hidden label is acceptable where the design shows none, never `placeholder` alone ([HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup)).
 - [moderate] Width in `ch` or `rem` from the typical query (`inline-size: min(100%, 32ch)`), so it scales with the reader's font size ([responsive: *Zoom and reflow*](../../code/responsive.md#zoom-and-reflow)).
-- [required] The designed clear button is `button type="button" aria-label="Clear search"`, rendered while the field has a value (`:placeholder-shown` hides it in CSS), and returns focus to the input; hide the browser's own cross only when drawing one (`::-webkit-search-cancel-button`) (code-standard rule 18).
-- [required] Submit is a `button type="submit"`, named when icon-only (code-standard rule 18).
+- [required] The clear and submit buttons are built as [search input: *Clear and submit*](../components/search-input.md#clear-and-submit) sets out (code-standard rule 18).
 - [required] States as pseudo-classes: `:hover`, `:focus-visible` on the input, filled as `:not(:placeholder-shown)`, `disabled` the control's own (code-standard rule 9, code-standard rule 62).
-- [required] The input follows the theme with `color-scheme` (code-standard rule 16).
 
 **Check**
 - *Script:* could check the input's rendered width holds the product's typical query at its font size, that it has an accessible name independent of `placeholder`, and that the clear button has a name.
@@ -85,11 +83,10 @@ First decide which search it is. **Site search** finds pages across a site or to
 
 **Use when / don't use**
 - [weak] Site search: in the global bar; NN/g found "the top of the page, usually in the right hand corner" works, and the left side "almost as well" ([NN/g](https://www.nngroup.com/articles/search-visible-and-simple/)). Pick one and hold it on every page.
-- [required] List search: in the list's single filter bar, after the facets and toggles, with the screen's actions after the search (design-standard rule 3).
+- [required] List search: in the list's single filter bar, placed as design-standard rule 3 sets.
 - [weak] Don't put a list search above the tabs; the tabs choose what the screen shows and the search narrows what they chose.
 
 **How**
-- [required] The bar reads facets, toggles, search, actions, left to right, in one row on wide screens (design-standard rule 3).
 - [weak] The search takes the remaining width between the facets and the actions, within the width limits above.
 - [weak] On a narrow screen the facets collapse into a "Filters" button and the search keeps its own full-width row, so the most used control stays in sight.
 - [weak] A results count sits next to the list, close to the bar, and updates as the query changes.
@@ -268,7 +265,7 @@ First decide which search it is. **Site search** finds pages across a site or to
 - [weak] **Escape** clears the box ([Carbon](https://carbondesignsystem.com/components/search/usage/)); if suggestions are open, the first Escape closes them and the second clears.
 - [weak] **Enter** submits; in suggestions, Enter takes the highlighted one.
 - [moderate] **Arrow keys** move through suggestions and loop at the end ([Baymard](https://baymard.com/blog/autocomplete-design)).
-- [required] A single-character shortcut can be turned off or remapped, or works only when the page has focus outside fields (WCAG 2.1.4). GitHub lets people turn off character-key shortcuts in its accessibility settings.
+- [required] The `/` shortcut can be turned off or remapped (WCAG 2.1.4): ignoring it inside text fields does not meet the SC, and its third option, active only while its component has focus, cannot serve a key that moves focus to the box. GitHub lets people turn off character-key shortcuts in its accessibility settings.
 
 **Cases**
 - Pressing / while typing a comment jumps to search → ignore the shortcut while focus is in an input, textarea or editable region.
@@ -308,8 +305,9 @@ First decide which search it is. **Site search** finds pages across a site or to
 **How**
 - [weak] Search the whole site by default; state the active scope at the top of the results; offer one click to widen to the whole site ([NN/g](https://www.nngroup.com/articles/search-visible-and-simple/)).
 - [required] A scope selector beside the box follows design-standard rule 4 (segmented up to four scopes, a menu past four) and design-standard rule 12 if it is a menu ("All docs", not "All").
-- [required] A scope that cannot apply on this page is not offered (design-standard rule 5).
 - [weak] Advanced search, if any, is linked from the results page ("Didn't find it? Try advanced search"), never from the home page ([NN/g](https://www.nngroup.com/articles/search-visible-and-simple/)).
+
+A scope that cannot apply on this page: design-standard rule 5.
 
 **Cases**
 - A search inside the Components section silently searches only components and misses a guide → default to the whole site and offer "Only in Components" as a refinement on the results page.

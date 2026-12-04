@@ -27,7 +27,7 @@ How a person proves who they are and keeps the session they opened: the sign-in 
 - The password field's eye icon has no name → name it ("Show password") and expose its state.
 
 **Accessibility**
-- [required] 3.3.8 Accessible Authentication (Minimum): no memory or transcription test without a way round it; paste and autofill are the way round for a password ([W3C Understanding 3.3.8](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html)). 1.3.5 Identify Input Purpose, 3.3.1 Error Identification, 3.3.2 Labels or Instructions, 4.1.2 for the show-password toggle.
+- [required] 3.3.8 Accessible Authentication (Minimum): paste and autofill are the way round a password's memory test ([W3C Understanding 3.3.8](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html)). 1.3.5 Identify Input Purpose, 3.3.1 Error Identification, 3.3.2 Labels or Instructions, 4.1.2 for the show-password toggle.
 - [required] Figma: figma-standard rule 26 (the toggle's target), figma-standard rule 31 (error and focus states draw differently), figma-standard rule 32.
 
 **Build**
@@ -87,7 +87,7 @@ How a person proves who they are and keeps the session they opened: the sign-in 
 - [weak] Use a second factor on any product holding data people would mind losing; any second factor beats a password alone, and Friedman suggests encouraging it rather than forcing it on low-risk products ([Smashing, Friedman 2022](https://www.smashingmagazine.com/2022/08/authentication-ux-design-guidelines/)).
 - [moderate] Use passkeys where the platform supports them: credentials bound to the site's origin cannot be used on a look-alike site ([MDN Web Authentication API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API)), and they ask nothing of memory.
 - [weak] Prefer an authenticator app to SMS where the risk is high; SMS codes are exposed to SIM-swap fraud (Friedman 2022).
-- [required] Don't use a puzzle, a calculation or a personal-knowledge question as a factor without a way round it ([W3C Understanding 3.3.8](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html)).
+- [required] Each factor meets 3.3.8; a pasted code and a passkey do ([W3C Understanding 3.3.8](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html)).
 
 **How**
 - [weak] **Offer a choice of second factors** (app, security key, SMS, backup codes); a choice lets each person pick one they can use (W3C, same page).
@@ -158,7 +158,7 @@ How a person proves who they are and keeps the session they opened: the sign-in 
 
 **Use when / don't use**
 - [weak] Use a timeout only as long as the risk needs; Friedman warns against aggressive sign-outs on simple products ([Smashing, Friedman 2022](https://www.smashingmagazine.com/2022/08/authentication-ux-design-guidelines/)).
-- [required] Any time limit the content sets must be switchable off, adjustable, or extendable with a warning of at least 20 seconds, unless it is essential, real-time or longer than 20 hours ([W3C Understanding 2.2.1](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html)).
+- [required] 2.2.1 Timing Adjustable applies to the session timeout ([W3C Understanding 2.2.1](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html)).
 - [weak] Signing out is an account action, never a navigation destination.
 
 **How**

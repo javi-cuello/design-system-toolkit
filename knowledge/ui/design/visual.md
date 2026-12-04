@@ -10,13 +10,13 @@ How an interface looks: layout, space, type (for UI and for long-form content), 
 - [strong] One page grid: a capped content width, a gutter either side, one element that centres it.
 - [strong] A few breakpoints used as a ruler, chosen where the layout changes, never per device.
 - [moderate] Prose sits in a narrower column than tables and dashboards.
-- [required] At 320 CSS pixels wide the page scrolls in one direction only (WCAG 1.4.10).
+- [required] The page meets [WCAG 1.4.10 Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
 
 **How**
 - [weak] Start with one column and add columns only when the content earns them. [GOV.UK layout](https://design-system.service.gov.uk/styles/layout/): "Design for small screens first, starting with a single-column layout", and for different screen sizes "rather than specific devices". Its default maximum page width is 1020px; its default reading column is two-thirds.
 - [moderate] Breakpoints: [Primer](https://primer.style/foundations/layout) lists 320, 544, 768, 1012, 1280 and 1400px and calls them "a unit in a ruler"; [Carbon's 2x grid](https://carbondesignsystem.com/elements/2x-grid/overview/) uses 320, 672, 1056, 1312 and 1584px on an 8px unit with a 32px gutter. Take the project's set; with none, intrinsic sizing first and a breakpoint only where something breaks ([responsive layout in code](../../code/responsive.md)).
 - [weak] Draw responsive frames at the narrowest supported width and one wide width at least; a design drawn at 1440px only has not decided anything about small screens.
-- [required] Content that appears and disappears keeps its space, so the layout holds still (design-standard rule 2).
+- [required] Content that appears and disappears follows design-standard rule 2.
 
 Shared edges across a page are [*Alignment and shared edges*](#alignment-and-shared-edges).
 
@@ -28,13 +28,13 @@ Shared edges across a page are [*Alignment and shared edges*](#alignment-and-sha
 - A designer adds a breakpoint at 834px "for iPad" → reject it unless the layout changes there; use the project's ruler.
 
 **Accessibility**
-- [required] [1.4.10 Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) (AA): no two-dimensional scrolling at 320 CSS pixels wide.
-- [required] [1.4.4 Resize Text](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html) (AA): text to 200% without loss, so fixed heights around text fail.
+- [required] [1.4.10 Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) (AA) applies to every layout.
+- [required] [1.4.4 Resize Text](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html) (AA): fixed heights around text fail it.
 - [required] Implementation: code-standard rules 2, 3, 11, 46 and 54.
 
 **Build**
-- [required] The page grid is stated once, as a container component that owns max width and gutters (code-standard rules 11 and 46); each band holds one container (code-standard rule 3).
-- [required] Breakpoints are Sass variables in rem with `@mixin from($bp)` (code-standard rule 54); a visual reorder never changes DOM order (code-standard rule 2).
+- [required] The page grid follows code-standard rules 3, 11 and 46.
+- [required] Breakpoints are Sass variables with `@mixin from($bp)`, written per code-standard rule 54; a visual reorder is held to code-standard rule 2.
 - [weak] Detail: [responsive: intrinsic layout first](../../code/responsive.md#intrinsic-layout-first), [one page grid and one container element](../../code/responsive.md#one-page-grid-and-one-container-element) and [breakpoints](../../code/responsive.md#breakpoints).
 
 **Check**
@@ -48,15 +48,15 @@ Shared edges across a page are [*Alignment and shared edges*](#alignment-and-sha
 ## Spacing scale and proximity
 
 **What good looks like**
-- [required] Every gap, padding and margin comes from one scale, through tokens (code-standard rule 22).
+- [required] Every gap, padding and margin is held to code-standard rule 22, its tokens drawn from one spacing scale.
 - [moderate] Gap size says relatedness: the tighter the gap, the closer the relationship.
-- [required] A heading sits closer to its own content than to the section above it (design-standard rule 7).
+- [required] Headings follow design-standard rule 7.
 - [weak] Siblings of one kind share one gap, so the page has a rhythm.
 
 **How**
 - [moderate] One scale on a 4 or 8 base. [Carbon](https://carbondesignsystem.com/elements/spacing/overview/): 2, 4, 8, 12, 16, 24, 32, 40, 48, 64, 80, 96, 160px, and "deviating from the spacing scales should be avoided whenever possible". [Atlassian](https://atlassian.design/foundations/spacing) builds on 8px and says "Group related items close together".
 - [weak] Order the gaps by level before choosing values: inside a control < between items in a group < heading to its content < between groups < between sections. Each step up is a visibly larger value on the scale.
-- [required] Space above a heading is strictly greater than space below it. A heading as far from its text as from the next block belongs to neither (design-standard rule 7).
+- [required] Space around a heading follows design-standard rule 7: a heading as far from its text as from the next block belongs to neither.
 - [strong] A scale guarantees only that values exist. The bug in design-standard rule 7's evidence had every value on the scale: one shared 24px gap for heading, line and table. Check the relation as well as the value.
 
 **Cases**
@@ -67,12 +67,12 @@ Shared edges across a page are [*Alignment and shared edges*](#alignment-and-sha
 - A list of filter chips sits 24px under its heading and 8px above the results → the chips read as part of the results; move them closer to the heading or set the gap to the results larger.
 
 **Accessibility**
-- [required] [1.4.12 Text Spacing](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html) (AA): content survives line height 1.5, paragraph spacing 2, letter spacing 0.12 and word spacing 0.16 times the font size. Boxes around text grow with it.
+- [required] [1.4.12 Text Spacing](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html) (AA) applies to every text box: boxes around text grow with it.
 - [weak] Proximity is also how screen magnifier users, who see a small part at a time, tell what belongs together.
 
 **Build**
-- [required] Every gap, padding and margin is a spacing token, or a literal with its reason (code-standard rule 22); `gap` on the flex or grid parent, not margins on children.
-- [required] The heading-to-content gap is a smaller step than the gap between sections, set by the parent, never per instance. Detail: [tokens: three tiers](../../code/tokens.md#three-tiers) and [figma handoff: auto layout to flex and grid](../../code/figma-handoff.md#auto-layout-to-flex-and-grid).
+- [required] Spacing values follow code-standard rule 22; `gap` on the flex or grid parent, not margins on children.
+- [required] The heading-to-content gap (design-standard rule 7) is set by the parent, never per instance. Detail: [tokens: three tiers](../../code/tokens.md#three-tiers) and [figma handoff: auto layout to flex and grid](../../code/figma-handoff.md#auto-layout-to-flex-and-grid).
 - [strong] Spacing as tokens (primitive naming, padding, gap and page roles, control height, platforms, Figma scopes, audit and migration): [tokens: spacing tokens](../../code/tokens.md#spacing-tokens); control height's tier and Figma binding: [tokens: height tokens](../../code/tokens.md#height-tokens).
 
 **Check**
@@ -111,7 +111,7 @@ How many edges a page has, what lines up across its regions, and where optical c
 Reflow (1.4.10) is [*Layout and grid*](#layout-and-grid)'s.
 
 **Build**
-- [required] Edges come from the page container and the grid, never from per-element margins (code-standard rules 3 and 11).
+- [required] Edges follow code-standard rules 3 and 11.
 - [weak] Detail: [responsive: one page grid and one container element](../../code/responsive.md#one-page-grid-and-one-container-element).
 
 **Check**
@@ -148,8 +148,8 @@ The perception findings behind grouping, each turned into something a script can
 - Every project dot is the same colour because a new project takes the first swatch → a colour that is meant to tell items apart differs between them; give each new item the next unused swatch.
 
 **Accessibility**
-- [required] 1.3.1: a group a sighted reader sees is a group in the markup (`fieldset`, a list, a heading over a section), never space alone.
-- [required] 1.4.11 Non-text Contrast: a boundary or fill that is the only thing showing a group or a state meets 3:1 against its neighbours; a decorative one need not.
+- [required] [1.3.1](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html): a visible group is a `fieldset`, a list or a heading over a section, never space alone.
+- [required] [1.4.11 Non-text Contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) applies to a boundary or fill that is the only thing showing a group or a state; a decorative one need not meet it.
 
 **Build**
 - [required] Groups are elements with their own `gap`; the parent sets the larger gap between them (code-standard rule 22, *Spacing scale and proximity*'s Build).
@@ -191,8 +191,8 @@ A form page's width is [*Content width and white space*](#content-width-and-whit
 - On a phone four summary tiles stack one per row, about 480px before the first table → the tiles take less height so the content starts in the first screen; most viewing time is in the first screenful (NN/g scrolling and attention).
 
 **Accessibility**
-- [required] 2.4.2 Page Titled: the document title names the page. 1.3.1: the visible title is marked up as a heading (code-standard rule 1 owns the outline).
-- [required] 1.3.2: DOM order is the header's visual order, title then actions (code-standard rule 2).
+- [required] [2.4.2 Page Titled](https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html) for the document title; [1.3.1](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html): the visible title is the heading (code-standard rule 1 owns the outline).
+- [required] [1.3.2](https://www.w3.org/WAI/WCAG22/Understanding/meaningful-sequence.html) and code-standard rule 2 for the header: title then actions.
 
 **Build**
 - [moderate] *Elements:* one page-header component per page holding the title (`h1`), an actions group at the trailing end and an optional band for search, filters and tabs (Polaris, Atlassian and Primer above).
@@ -223,10 +223,10 @@ How wide each kind of content runs, and how much air a dense tool keeps. The pag
 - A tool page has 64px between every block "for air" and needs three screens for one week → dense regions, white space between them, not everywhere (Carbon spacing, NN/g content dispersion).
 
 **Accessibility**
-- [weak] 1.4.8 Visual Presentation, at AAA and so context only, asks for prose lines of no more than 80 characters; Reflow (1.4.10) is [*Layout and grid*](#layout-and-grid)'s.
+- [weak] [1.4.8 Visual Presentation](https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html), at AAA and so context only, for prose line length; Reflow (1.4.10) is [*Layout and grid*](#layout-and-grid)'s.
 
 **Build**
-- [required] Each width is a token or a container variant (narrow, default, wide, full), set on the page container, never per block (code-standard rule 11).
+- [required] Each width is a container variant per code-standard rule 11: narrow, default, wide, full.
 
 **Check**
 - *Script:* could assert prose blocks within 75ch or the narrow width, the page container's width matching its declared variant.
@@ -272,11 +272,11 @@ How wide each kind of content runs, and how much air a dense tool keeps. The pag
 
 **Accessibility**
 - [required] [1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) (AA) contrast for text; figma-standard rule 32 in a component. Text at least 12px in a component: figma-standard rule 26.
-- [moderate] [1.4.8 Visual Presentation](https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html) (AAA, adopted here as the target): at most 80 characters, space-and-a-half leading, paragraph spacing 1.5 times line spacing, not justified.
+- [moderate] [1.4.8 Visual Presentation](https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html) (AAA, adopted here as the target).
 - [required] [1.4.4](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html) and [1.4.12](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html): sizes in rem (code-standard rule 54), no fixed heights around text.
 
 **Build**
-- [required] A text style is its fields as tokens, applied whole with `@include text-style(name)`, sizes in rem (code-standard rule 54); prose gets a prose scale, not a reset (code-standard rule 7).
+- [required] A text style is written per code-standard rule 54, applied whole with `@include text-style(name)`; prose follows code-standard rule 7.
 - [moderate] Measure is a `max-inline-size` in `ch` on the prose column; heading level is markup, independent of the style (beyond code-standard rule 1).
 - [weak] Detail: [figma handoff: text styles to type tokens](../../code/figma-handoff.md#text-styles-to-type-tokens) and [responsive: fluid type](../../code/responsive.md#fluid-type).
 
@@ -293,8 +293,8 @@ How wide each kind of content runs, and how much air a dense tool keeps. The pag
 **What good looks like**
 - [strong] One size scale serves components and long-form content; content draws a subset of it, wider apart, and is set looser.
 - [strong] Spacing between prose elements lives in one prose container; text styles and UI components carry no margins. The rhythm stops at a component's edge: a component in the flow is one block, the gaps round it come from the flow, the spacing inside it from the component's own tokens.
-- [required] Above a heading there is clearly more space than below it (design-standard rule 7), and above a sub-heading clearly more than between paragraphs.
-- [required] Every value is a ratio or a token: line height unitless, spacing on the spacing scale in rem (code-standard rule 54), never a number derived to sit on a grid.
+- [required] Space around a heading follows design-standard rule 7, and above a sub-heading there is clearly more than between paragraphs.
+- [required] Values are written per code-standard rule 54: line height unitless, never a number derived to sit on a grid.
 
 **How**
 - [strong] **One scale, two role sets.** Of the systems checked (2026-11), all but Carbon keep one size scale, among them [GOV.UK](https://design-system.service.gov.uk/styles/type-scale/) ("underpin[s] all of the typographic styles"), [Radix](https://www.radix-ui.com/themes/docs/theme/typography), [Atlassian](https://atlassian.design/foundations/typography) ("Body L is the default size for long-form content", Body M "in components"), Primer, Spectrum, USWDS, Material, Apple (loose leading "for wide columns or long passages", [HIG](https://developer.apple.com/design/human-interface-guidelines/typography)). [Carbon](https://carbondesignsystem.com/elements/typography/type-sets/) splits productive from expressive, and its sizes still overlap. Name styles by role and size, not by tag: a level is not a size. One weight per role: every heading level the same weight, so size sets the level, and the largest display sizes a step lighter.
@@ -346,13 +346,13 @@ How wide each kind of content runs, and how much air a dense tool keeps. The pag
 **What good looks like**
 - [strong] Components use role tokens (text, background, border, icon by meaning), never palette steps.
 - [moderate] Each status colour means one thing and appears only for that meaning.
-- [required] Nothing is told apart by colour alone: a status has a word or an icon too (WCAG 1.4.1).
+- [required] Under [WCAG 1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html), a status has a word or an icon too.
 - [weak] The accent marks action; neutral greys carry the rest.
 
 **How**
 - [strong] Two layers: a raw palette, and roles named by category and meaning, the grammar [Atlassian](https://atlassian.design/foundations/color) uses (`color.<category>.<role>[.<variant>][.<state>]`). Components bind only to roles. Token tiers and generation: [tokens and theming in code](../../code/tokens.md).
 - [moderate] Status roles: danger, warning, success, information, plus neutral. [Apple](https://developer.apple.com/design/human-interface-guidelines/color): "Avoid using the same color to mean different things." A red used for a brand flourish and for errors breaks both.
-- [required] Pair every status colour with a second cue: an icon of its own shape, a word ("Error", "Missing"), a pattern or a position (WCAG 1.4.1).
+- [required] Every status colour's second cue for [WCAG 1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) is an icon of its own shape, a word ("Error", "Missing"), a pattern or a position.
 - [required] Links in running text carry an underline; colour alone needs a measured 3:1 against surrounding text ([G183](https://www.w3.org/WAI/WCAG22/Techniques/general/G183)), and an underline needs nothing.
 - [weak] The use of colour in emphasis is a budget (see *Emphasis*); the use of colour in charts has its own palette ([data visualisation: colour by job](../patterns/data-visualisation.md#colour-by-job)).
 
@@ -364,12 +364,12 @@ How wide each kind of content runs, and how much air a dense tool keeps. The pag
 - An error message is red text only → add an icon and the word "Error" or a sentence that says it is one.
 
 **Accessibility**
-- [required] [1.4.1 Use of Color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) (A): colour is never the only visual means.
-- [required] [1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) (AA): text 4.5:1, large text 3:1, unrounded; [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) (AA): 3:1 for borders, icons and state indicators that identify a component. Component text: figma-standard rule 32.
+- [required] [1.4.1 Use of Color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) (A) applies to every colour role.
+- [required] [1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) (AA) for text, unrounded; [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) (AA) for borders, icons and state indicators. Component text: figma-standard rule 32.
 
 **Build**
-- [required] Components read semantic role tokens only, never primitives ([tokens: three tiers](../../code/tokens.md#three-tiers)); tokens are generated, never hand-written (toolkit-standard §D 23; code-standard rule 23).
-- [required] A status carries its word or an icon in markup; links in running text keep `text-decoration: underline`. Colour functions: [CSS architecture: modern colour](../../code/css-architecture.md#modern-colour).
+- [required] Components read semantic role tokens only, never primitives ([tokens: three tiers](../../code/tokens.md#three-tiers)); tokens follow code-standard rule 23 (toolkit-standard §D 23).
+- [required] For [1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html), a status carries its word or an icon in markup; links in running text keep `text-decoration: underline`. Colour functions: [CSS architecture: modern colour](../../code/css-architecture.md#modern-colour).
 
 **Check**
 - *Script:* could flag fills and text bound to raw values or palette steps, role tokens on the wrong property, contrast of each text and icon role against each surface in every theme, and a status element with no text or icon. figma-components-audit already checks text contrast in a component (figma-standard rule 32).
@@ -419,8 +419,8 @@ How wide each kind of content runs, and how much air a dense tool keeps. The pag
 - [required] [1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) and [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) in each theme.
 
 **Build**
-- [required] Light on `:root`, Dark under `[data-theme="dark"]` and `prefers-color-scheme: dark`, semantic tokens as `var()` references to primitives (code-standard rule 53).
-- [required] `color-scheme: light dark` so native controls follow (code-standard rule 16); an image that fails in dark gets its own asset, swapped by the same theme switch.
+- [required] Light and Dark are written per code-standard rule 53.
+- [required] Native controls follow code-standard rule 16; an image that fails in dark gets its own asset, swapped by the same theme switch.
 - [weak] Detail: [tokens: themes and modes](../../code/tokens.md#themes-and-modes) and [accessibility: reduced motion and colour scheme in code](../../code/accessibility.md#reduced-motion-and-colour-scheme-in-code).
 - [weak] A scoped dark region is `[data-theme="dark"]` plus `color-scheme: dark` on its root; code-standard rule 53's dark selector already matches any element, as Primer's do. A light scope needs a `[data-theme="light"]` block code-standard rule 53 does not write ([tokens: themes and modes](../../code/tokens.md#themes-and-modes)). A portalled surface (menu, tooltip, dialog) copies its trigger's theme attribute onto its own root.
 - [weak] Where the product has a theme toggle or scoped regions, an image swap follows the theme attribute (`[data-theme="dark"] .logo-light { display: none }`), not a `prefers-color-scheme` source; an icon or logo drawn as SVG in `currentColor` needs no second asset.
@@ -450,10 +450,10 @@ How the accent stays the same colour to the eye when the theme flips. Theme mach
 - A light accent `#8f4100` reads brown and the dark `#f17300` reads orange, so the primary button changes character → in OKLCH they share hue (50.3°, 50.6°) but chroma rises 0.12 → 0.18 as L rises 0.47 → 0.69, the opposite of the systems above; bring the pair's chroma and lightness into the pattern above, or keep one solid in both themes (contested).
 
 **Accessibility**
-- [required] 1.4.3: accent text meets 4.5:1 on each theme's page; 1.4.11: an accent boundary or icon meets 3:1; the label on a solid accent meets 4.5:1 in each theme.
+- [required] [1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) for accent text on each theme's page and for the label on a solid accent in each theme; [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) for an accent boundary or icon.
 
 **Build**
-- [required] One accent role token with a value per theme, never a second token for dark (*Theming and dark mode*'s Build).
+- [required] One accent role token, its themes per code-standard rule 53 (*Theming and dark mode*'s Build).
 
 **Check**
 - *Script:* could convert the accent's value in each theme to OKLCH and report Δhue, ΔL and Δchroma; flag a hue shift over 5° or a chroma rise in dark (both the pattern above, not a standard); measure accent text and the solid's label in each theme.
@@ -526,7 +526,7 @@ Which fill each surface takes (the page, a sidebar, a card, a menu or popover, a
 
 **Accessibility**
 - [required] **Text on every level, in every state.** [1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) is measured against the lightest dark ground a text role can sit on, which is `surface-overlay-hover`, not the page. Raising the levels in dark lowers text contrast on each. In the worked neutral, a muted text at OKLCH L ≈ 0.62 gets 5.2:1 on the page but 4.0:1 on overlay-hover, a fail. The softest text role needs L ≥ about 0.66 in dark. Material 2 sets the bar for body text at 15.8:1 on its highest (24dp) surface, for white at 87%.
-- [required] **Boundaries.** [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) asks 3:1 of the edge that identifies a control: an input's border against the level it sits on. A surface step of 0.03 L is about 1.06:1, so it never carries a control's edge alone.
+- [required] **Boundaries.** [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) applies to an input's border against the level it sits on. A surface step of 0.03 L is about 1.06:1, so it never carries a control's edge alone.
 - [moderate] **Halation and pure white.** Light text on near-black can appear to bleed for some readers, astigmatism especially, and Material and Apple both soften the extremes. Material 2's dark grey page and 87% white body text (60% medium, 38% disabled) do this. Apple: "Soften the color of white backgrounds" in content images, and "consider making content fully bright only when the rest of the visual context is also bright". Keep body text off pure `#fff` on a dark page (L 0.92–0.95 is enough) and keep the page off `#000`.
 - [strong] **Forced colours.** Fills and shadows are replaced. Only a border survives to outline a menu, popover, toast or dialog, which is why every overlay keeps one.
 - [moderate] **Increase Contrast.** Apple and Material 3 both widen the steps under a contrast setting: M3's dark `surface-container-high` goes from tone 17 to 25, and `surface-bright` from 24 to 34. Primer's `dark-high-contrast` goes the other way: page, inset and overlay all `#010409`, every edge a `#b7bdc8` border (10.88:1). A `prefers-contrast: more` branch widens the level steps or flattens them behind strong borders, never neither. Apple asks for Dark Mode to be tested with Increase Contrast and Reduce Transparency, separately and together.
@@ -565,10 +565,10 @@ How many text colours a product uses and how far apart they sit. Surfaces are [*
 - A page uses five greys for text, two of them a hair apart → map each to one of the product's levels; two levels closer than a reader can tell apart are one.
 
 **Accessibility**
-- [required] 1.4.3 Contrast (Minimum): every readable level meets 4.5:1 (3:1 for large text); measuring it on every surface in every theme is [*Surfaces and elevation levels*](#surfaces-and-elevation-levels)' Accessibility.
+- [required] [1.4.3 Contrast (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) applies to every readable level; measuring it on every surface in every theme is [*Surfaces and elevation levels*](#surfaces-and-elevation-levels)' Accessibility.
 
 **Build**
-- [required] Text levels are semantic tokens (`text-default`, `text-muted` and so on), one per level, with a value per theme ([tokens: three tiers](../../code/tokens.md#three-tiers)).
+- [required] Text levels are semantic tokens (`text-default`, `text-muted` and so on), one per level, themed per code-standard rule 53 ([tokens: three tiers](../../code/tokens.md#three-tiers)).
 
 **Check**
 - *Script:* could collect computed text colours per page, map each to a text token, flag any untokened colour, and measure each against its painted background in each theme.
@@ -581,7 +581,7 @@ How many text colours a product uses and how far apart they sit. Surfaces are [*
 ## Emphasis and the attention budget
 
 **What good looks like**
-- [strong] One primary action per view; a region the person opened (a dialog, a side panel) may have its own ([button hierarchy](../components/button.md#button-hierarchy)).
+- [weak] One primary action per view; a region the person opened (a dialog, a side panel) may have its own ([button hierarchy](../components/button.md#button-hierarchy)).
 - [moderate] The accent colour appears where action is, and rarely elsewhere: Carbon, "Additional colors are used sparingly and purposefully" ([Carbon color](https://carbondesignsystem.com/elements/color/overview/)); Spectrum 2 saves its highlight colour for high-action moments ([Adobe, 2023](https://blog.adobe.com/en/publish/2023/12/12/adobe-unveils-spectrum-2-design-system-reimagining-user-experience-over-100-adobe-applications)).
 - [weak] Button roles are visibly ranked, as [button hierarchy](../components/button.md#button-hierarchy) maps them.
 - [weak] When the important thing does not stand out, its neighbours are turned down.
@@ -603,7 +603,7 @@ How many text colours a product uses and how far apart they sit. Surfaces are [*
 - [required] Hierarchy carried by colour alone fails [1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) for a reader who cannot see the hue; a secondary button needs a visible boundary at 3:1 ([1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)) or a label that makes it a button.
 
 **Build**
-- [required] Button rank is a variant attribute on the button component (`appearance="primary"`), never a class or a page override (code-standard rules 9 and 38; [figma handoff: variants to attributes](../../code/figma-handoff.md#variants-to-attributes)).
+- [required] Button rank is a variant attribute (`appearance="primary"`) per code-standard rules 9 and 38 ( [figma handoff: variants to attributes](../../code/figma-handoff.md#variants-to-attributes)).
 - [weak] Accent colour comes only from the action role tokens ([tokens: three tiers](../../code/tokens.md#three-tiers)).
 
 **Check**
@@ -634,11 +634,11 @@ How many text colours a product uses and how far apart they sit. Surfaces are [*
 - A docs site asks for compact → no; density is for scanning data, and prose suffers.
 
 **Accessibility**
-- [required] [2.5.8 Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) (AA): 24 by 24 CSS pixels or enough spacing; figma-standard rule 26 holds 24px for components.
+- [required] [2.5.8 Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) (AA); figma-standard rule 26 for components.
 
 **Build**
 - [required] Compact is a mode, `[data-density="compact"]`, that re-points spacing tokens only; type tokens are untouched (code-standard rule 53).
-- [required] The target stays 24px in compact via padding or a pseudo-element hit area. Detail: [tokens: density](../../code/tokens.md#density) and [responsive: touch targets](../../code/responsive.md#touch-targets).
+- [required] In compact, the target keeps [2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) and figma-standard rule 26 by padding or a pseudo-element hit area. Detail: [tokens: density](../../code/tokens.md#density) and [responsive: touch targets](../../code/responsive.md#touch-targets).
 
 **Check**
 - *Script:* could verify compact values are on the scale, type tokens identical across modes, and target sizes in both.
@@ -651,8 +651,8 @@ How many text colours a product uses and how far apart they sit. Surfaces are [*
 ## One size scale per screen
 
 **What good looks like**
-- [required] A tool picks one size step (control height, text style, icon size, row height) and every region of a screen uses it: inspector, work area, matrix, header bar (design-standard rule 16).
-- [required] Tiles, swatches and thumbnails are sized from that step (design-standard rule 16), so a preview tile is never twice the height of the controls around it while their labels sit at caption size.
+- [required] A tool's size step follows design-standard rule 16 in every region: inspector, work area, matrix, header bar.
+- [required] Under design-standard rule 16, a preview tile is never twice the height of the controls around it while their labels sit at caption size.
 - [weak] A larger size is a deliberate emphasis on one thing (the primary action, the object's name), never the result of each region being drawn on its own.
 
 **How**
@@ -668,7 +668,7 @@ How many text colours a product uses and how far apart they sit. Surfaces are [*
 - One panel was set compact and its neighbour comfortable → one density for the product, switched in one place.
 
 **Accessibility**
-- [required] [2.5.8 Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html): the smallest step still gives 24 by 24 CSS pixels. [1.4.4 Resize Text](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html): heights grow with text, so a step is a minimum height, never a fixed one.
+- [required] [2.5.8 Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html): the smallest step still meets it. [1.4.4 Resize Text](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html): a step is a minimum height, never a fixed one.
 
 **Build**
 - [required] The step is a mode on the root (`[data-size="sm|md"]`, or the density mode) that sets control height, row height, icon size and the paired text styles as tokens; components read the tokens, never their own size prop per region (code-standard rule 53, code-standard rule 38).
@@ -712,13 +712,13 @@ How many text colours a product uses and how far apart they sit. Surfaces are [*
 - The top bar is a different grey from the sidebar, which differs from the inspector → one chrome background; the work area alone differs.
 
 **Accessibility**
-- [required] [1.4.11 Non-text Contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) (AA): quiet does not mean invisible; whatever identifies a field (its fill against the panel, or its border) and the focus indicator meet 3:1. A borderless field whose fill is 1.1:1 against the panel fails.
-- [required] [1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html): secondary and tertiary text still meet 4.5:1 at 12px; Radix guarantees its step 11 only to APCA Lc 60 on step 2, so measure it in WCAG terms.
+- [required] [1.4.11 Non-text Contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) (AA): quiet does not mean invisible; it applies to whatever identifies a field (its fill against the panel, or its border) and the focus indicator. A borderless field whose fill is 1.1:1 against the panel fails.
+- [required] [1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) applies to secondary and tertiary text at 12px; Radix guarantees its step 11 only to APCA Lc 60 on step 2, so measure it in WCAG terms.
 - [required] [1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html): a selected row that differs only by a faint tint needs a second cue (weight, a check, an accent bar).
 
 **Build**
 - [required] The neutral steps and the accent are role tokens (`--color-bg-hover`, `--color-bg-selected`, `--color-border-control`, three text roles), never palette steps in components (code-standard rule 22; [tokens: three tiers](../../code/tokens.md#three-tiers)).
-- [required] Hover and selected are styled from state attributes (`:hover`, `[aria-selected="true"]`, `[aria-current]`), one rule per role (code-standard rule 9).
+- [required] Hover and selected are styled per code-standard rule 9, one rule per role.
 - [weak] Panel padding, row gap and section gap are three tokens shared by every panel; a fixed panel has no radius token of its own.
 
 **Check**
@@ -751,7 +751,7 @@ How many text colours a product uses and how far apart they sit. Surfaces are [*
 - [moderate] **Hover nudges, drag lifts, press goes down.** Hover is one step up (Material's elevated card `level1` to `level2`, filled button `level0` to `level1`); drag is the floating role (Material `level4`; Atlassian lifts a dragged raised card to overlay and returns it on drop); press returns to rest or an inset (Polaris's `shadow-button-inset`). Atlassian changes a hovered surface's fill or its elevation, never both. Nothing on the page hovers as high as what floats over it.
 - [moderate] **Name shadow tokens by role at the tier components use, any numbered scale one tier below.** Atlassian's `elevation.shadow.raised` sits beside `elevation.surface.raised`, so the pairing is in the name; Material's components name a role (`md-comp-dialog-container-elevation`) that points at a step. Fluent's `shadow16` is the key layer's blur, a value name that breaks or lies when retuned.
 - [moderate] **An inset ring takes no room; a border survives.** `box-shadow: inset 0 0 0 1px` keeps the box at its set size, as Figma's inside stroke does when excluded from layout, so a stroke that changes with state leaves the label still (Polaris draws its button strokes this way, Radix its recessed `--shadow-1`). A border is the choice for a container with full-bleed children, for any outline that must survive forced colours, and for hairlines. Which channel matches which Figma stroke is [figma handoff: strokes](../../code/figma-handoff.md#strokes-borders-outlines-and-shadows).
-- [required] Borders separate where space cannot, and identify a control's edge. A control's boundary that identifies it needs 3:1 against its surroundings; a decorative divider does not (WCAG 1.4.11).
+- [required] Borders separate where space cannot, and identify a control's edge: that boundary is held to [WCAG 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html), a decorative divider is not.
 - [strong] Radius by role, as the systems assign it: [Atlassian](https://atlassian.design/foundations/radius) gives 2px to badges and checkboxes, 4px to tags, 6px to buttons and inputs, 8px to cards and menus, 12px to modals, full to avatars; [Primer](https://raw.githubusercontent.com/primer/primitives/main/src/tokens/functional/size/radius.json5) one `borderRadius.default` for standard components; [Material](https://raw.githubusercontent.com/material-components/material-web/main/tokens/versions/latest/sass/_md-sys-shape.scss) a scale step per component's `container-shape`. Take the project's values; keep the role mapping.
 - [strong] Nested radius: inner = outer − padding, never below zero, with a small minimum where padding exceeds the radius. Apple's concentric shapes "calculate their radius by subtracting padding from the parent's" ([WWDC25 session 356](https://developer.apple.com/videos/play/wwdc2025/356/)); [Spectrum's rounding](https://spectrum.adobe.com/foundations/styles/object-styles/rounding) states outer − gap = inner; CSS does the same for a border's inner edge ([CSS Backgrounds 3](https://www.w3.org/TR/css-backgrounds-3/#corner-shaping)). Primer's segmented control uses outer − inset/2 ([source](https://github.com/primer/react/blob/main/packages/react/src/SegmentedControl/SegmentedControl.module.css)), so the formula is the default, not law.
 - [strong] Focus ring radius: Atlassian's ring is the component's radius plus 2px for its 2px offset; Primer draws its ring inside the edge (`outline-offset: -2px`) so it reuses the radius ([mixin](https://github.com/primer/css/blob/main/src/support/mixins/misc.scss)). CSS `outline` follows `border-radius` ([Firefox 88](https://developer.mozilla.org/en-US/docs/Mozilla/Firefox/Releases/88), [Safari 16.4](https://webkit.org/blog/13966/webkit-features-in-safari-16-4/)).
@@ -759,7 +759,7 @@ How many text colours a product uses and how far apart they sit. Surfaces are [*
 - [strong] A circle is a person, a rounded square anything else (a team, project, bot or app): [Atlassian](https://atlassian.design/components/avatar/examples), [Primer](https://primer.style/product/components/avatar/), [Fluent](https://fluent2.microsoft.design/components/web/react/core/avatar/usage) and [GitLab](https://design.gitlab.com/components/avatar) document the same split. A checkbox is never fully round, so it never reads as a radio ([Radix radius](https://www.radix-ui.com/themes/docs/theme/radius)).
 - [weak] Pick one shape language: pills and squares mixed in one toolbar look collected.
 - [moderate] No published study shows one radius is more usable than another: curvature preference ([Bar and Neta 2006](https://pubmed.ncbi.nlm.nih.gov/16913943/)) is about liking abstract shapes. GOV.UK proposed rounded buttons in 2025 and left them out of v6 after feedback ([discussion 4941](https://github.com/alphagov/govuk-design-system/discussions/4941)). Choose radius for consistency and meaning.
-- [required] In code, radii and strokes stay px (code-standard rule 54); a Figma stroke becomes CSS by code-standard rule 63.
+- [required] In code, radii and strokes follow code-standard rule 54; a Figma stroke follows code-standard rule 63.
 
 **Cases**
 - Cards with a border, a shadow and a tinted background → one separator is enough; drop the shadow unless the card lifts on interaction.
@@ -776,13 +776,13 @@ How many text colours a product uses and how far apart they sit. Surfaces are [*
 - A text input drawn as a white field with a soft shadow and no border on white → no boundary of record; a border at 3:1.
 
 **Accessibility**
-- [required] [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html): the boundary that identifies a control needs 3:1 unless the label alone identifies it. Shadows vanish in forced colours; a surface needs a border or contrast step as well.
+- [required] [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) applies to the boundary that identifies a control. Shadows vanish in forced colours; a surface needs a border or contrast step as well.
 - [required] **A shadow is never the boundary of record.** 1.4.11's Understanding page treats a drop shadow as part of the adjacent colour closest in brightness, not as a boundary to measure; and Atlassian's raised shadow at its darkest, `#1E1F21` at 31% over white, is 1.95:1 before the blur thins it. A control whose edge identifies it (a text input, a select, a checkbox) takes a border at 3:1: Primer's `#d1d9e0` is 1.43:1 on white, `#8c959f` 3.04:1.
 - [required] `box-shadow`, inset rings included, computes to `none` in forced colours ([CSS Color Adjustment](https://drafts.csswg.org/css-color-adjust-1/#forced-colors-properties)); a border keeps a system colour. A control outlined only by a ring has no outline there.
 - [strong] A hover shadow is supplemental under 1.4.11 and need not meet 3:1, so it is never the only sign that something is interactive: touch users never see it.
 
 **Build**
-- [required] Shadows and radii are tokens; radii, strokes and shadow offsets stay px (code-standard rule 54); a Figma stroke becomes the CSS that takes the same room (code-standard rule 63).
+- [required] Shadows and radii are tokens, their units per code-standard rule 54; a Figma stroke follows code-standard rule 63.
 - [strong] A floating surface keeps a border as well as its shadow, since forced colours drop shadows ([figma handoff: states the design lacks](../../code/figma-handoff.md#states-the-design-lacks)); strokes: [figma handoff: strokes: borders, outlines and shadows](../../code/figma-handoff.md#strokes-borders-outlines-and-shadows).
 - [required] A shadow token is a DTCG `shadow`: `color`, `offsetX`, `offsetY`, `blur`, `spread` and an optional `inset`, its value one object or an array of them, so a two-layer shadow is one token ([DTCG 2025.10](https://www.designtokens.org/TR/2025.10/format/#shadow), a Community Group report). Each layer's colour is a reference to a theme-aware colour token, one per alpha.
 - [moderate] In Figma, an effect style holds the layers, and each drop shadow's colour, offsets, blur and spread can be bound to variables; bound to a colour variable with modes, one style follows the theme (colour and spread bound together, tested in Figma, December 2026; [`setBoundVariableForEffect`](https://developers.figma.com/docs/plugins/api/figma-variables/#setboundvariableforeffect), [bindable fields](https://developers.figma.com/docs/plugins/api/VariableBindableEffectField/)).
@@ -869,8 +869,8 @@ A material is a surface fill that lets what is behind it through, blurred: a fro
 **What good looks like**
 - [moderate] One icon set, one stroke weight, one perspective.
 - [moderate] A few sizes paired to the type ramp; icon colour matches its text.
-- [required] An icon that carries meaning has a text label or an accessible name (code-standard rule 18).
-- [required] An icon inside a control keeps the control's inset (design-standard rule 9).
+- [required] An icon that carries meaning follows code-standard rule 18.
+- [required] An icon inside a control follows design-standard rule 9.
 
 **How**
 - [weak] [Apple](https://developer.apple.com/design/human-interface-guidelines/icons): icons share "a consistent size, level of detail, stroke thickness (or weight), and perspective", and "match the weights of interface icons and adjacent text."
@@ -878,7 +878,7 @@ A material is a surface fill that lets what is behind it through, blurred: a fro
 - [weak] Colour: the same token as the adjacent text, or an icon role; icons have no states of their own, their container does (Carbon).
 - [weak] With text: icon before the label for a recognised action, gap from the spacing scale, vertically centred on the text's cap height (optical, judged by eye).
 - [weak] Icon-only: only for universally known actions (close, search, more) or where space forces it, always with an accessible name and a tooltip where the meaning is not obvious.
-- [required] Marks in a control: a chevron, icon or count sits as far from its edge as the text does from the other (design-standard rule 9), drawn by the system rather than the browser's native arrow.
+- [required] Marks in a control follow design-standard rule 9, drawn by the system rather than the browser's native arrow.
 
 **Cases**
 - A select uses the browser's arrow, tight to the right border → a drawn chevron at the field's text inset (design-standard rule 9; the docs-site case behind it, owned here).
@@ -888,13 +888,13 @@ A material is a surface fill that lets what is behind it through, blurred: a fro
 - A count badge in a tab sits 4px from the edge while the label sits 12px from the other → the count takes the 12px inset.
 
 **Accessibility**
-- [required] [1.1.1 Non-text Content](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html) (A): a meaningful icon has a text alternative; a decorative one is hidden. Code: code-standard rule 18.
-- [required] [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html): 3:1 for an icon needed to understand or operate.
-- [required] [2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html): an icon button's target, not its glyph, is at least 24px (figma-standard rule 26).
+- [required] [1.1.1 Non-text Content](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html) (A) applies to every icon. Code: code-standard rule 18.
+- [required] [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) applies to an icon needed to understand or operate.
+- [required] [2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) and figma-standard rule 26 measure an icon button's target, not its glyph.
 
 **Build**
-- [required] A decorative glyph is `aria-hidden="true"`; an icon-only control carries `aria-label`, and a component with an icon-only shape requires it (code-standard rule 18).
-- [required] Icon size and colour are tokens paired to the text style (`currentColor` for the text's colour); the trailing mark's inset matches the leading text inset (design-standard rule 9).
+- [required] Glyphs and icon-only controls follow code-standard rule 18, and a component with an icon-only shape requires its `aria-label`.
+- [required] Icon size and colour are tokens paired to the text style (`currentColor` for the text's colour); the trailing mark's inset follows design-standard rule 9.
 - [weak] Detail: [accessibility: accessible names and descriptions](../../code/accessibility.md#accessible-names-and-descriptions).
 
 **Check**
@@ -911,7 +911,7 @@ A material is a surface fill that lets what is behind it through, blurred: a fro
 - [weak] An image appears only when it does a job words cannot.
 - [weak] The text carries all the information; the image supports it.
 - [moderate] Illustrations are simple and work in both themes.
-- [required] Every image has an `alt`, empty when decorative (WCAG 1.1.1).
+- [required] Every image meets [WCAG 1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html), its `alt` per code-standard rule 18.
 
 **How**
 - [weak] [GOV.UK images](https://design-system.service.gov.uk/styles/images/): "Only use images if there's a real user need", "written content must contain all the information the user needs", and illustrations "show a simplified image of something complex."
@@ -929,10 +929,10 @@ A material is a surface fill that lets what is behind it through, blurred: a fro
 
 **Accessibility**
 - [required] [1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html) (A): alternatives; code-standard rule 18 for empty alt on decoration.
-- [required] [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html): parts of a graphic needed to understand it, 3:1.
+- [required] [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) applies to parts of a graphic needed to understand it.
 
 **Build**
-- [required] Every `img` has `alt`, empty when decorative (code-standard rule 18), and `width`/`height` or `aspect-ratio` so it reserves space.
+- [required] Every `img` has its `alt` per code-standard rule 18, and `width`/`height` or `aspect-ratio` so it reserves space.
 - [weak] Detail: [HTML semantics: images and alt](../../code/html-semantics.md#images-and-alt) and [performance: images](../../code/performance.md#images).
 
 **Check**
@@ -956,7 +956,7 @@ A material is a surface fill that lets what is behind it through, blurred: a fro
 - [weak] Easing: named curves for standard, entrance and exit; productive for tools and docs. Carbon: "Reserve expressive motion for occasional, important moments."
 - [weak] [Apple](https://developer.apple.com/design/human-interface-guidelines/motion): "Don't add motion for the sake of adding motion", "Make motion optional", and avoid motion on frequent interactions.
 - [weak] Reduced motion: replace movement with a fade or an instant change; do not just shorten it. The base layer holds the `prefers-reduced-motion` block once (see [accessibility in code](../../code/accessibility.md)).
-- [required] Nothing flashes more than three times a second; anything moving on its own for more than five seconds can be paused (WCAG 2.3.1, 2.2.2).
+- [required] Motion meets [WCAG 2.3.1](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html) and [2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html).
 
 **Cases**
 - A filter change slides the whole result list in → no motion, or a short fade; the reader is reading, and the layout holds still (design-standard rule 2).
@@ -965,7 +965,7 @@ A material is a surface fill that lets what is behind it through, blurred: a fro
 - An auto-advancing carousel → a pause control, or no auto-advance.
 
 **Accessibility**
-- [moderate] [2.3.3 Animation from Interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) (AAA, adopted here): interaction-triggered motion can be disabled.
+- [moderate] [2.3.3 Animation from Interactions](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) (AAA, adopted here).
 - [required] [2.2.2 Pause, Stop, Hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) (A) and [2.3.1 Three Flashes](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html) (A).
 
 **Build**
@@ -1010,9 +1010,9 @@ A material is a surface fill that lets what is behind it through, blurred: a fro
 
 **What good looks like**
 - [moderate] Every interactive control draws rest, hover, focus, pressed and disabled, plus selected where it holds a value.
-- [required] Each state differs visibly from rest (figma-standard rule 31); pressed is stronger than hover.
-- [required] Focus is a ring a keyboard user can see on every surface, separate from hover (WCAG 2.4.7).
-- [required] Selected is shown by more than colour (WCAG 1.4.1).
+- [required] States follow figma-standard rule 31; pressed is stronger than hover.
+- [required] Focus meets [WCAG 2.4.7](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html) as a ring, seen on every surface, separate from hover.
+- [required] Selected meets [WCAG 1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html).
 
 **How**
 - [moderate] *Hover:* a hint. A translucent state layer over the control in its content colour, with opacity as a token: [Material](https://github.com/material-components/material-web/blob/main/tokens/versions/latest/sass/_md-sys-state.scss) uses 0.08, [eBay](https://playbook.ebay.com/design-system/tokens/opacity) 4%. Visible on every surface it sits on; never the only signifier, since touch and keyboard have no hover.
@@ -1032,12 +1032,12 @@ A material is a surface fill that lets what is behind it through, blurred: a fro
 - A grey-to-blue border recolour as the only focus cue on an input → often near 1.4:1; thicken the border as well.
 
 **Accessibility**
-- [required] [2.4.7 Focus Visible](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html) (AA); [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) (AA): 3:1 for focus and selected indicators, hover supplementary, inactive components exempt; [2.4.11 Focus Not Obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html) (AA); [2.4.13 Focus Appearance](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html) (AAA, met by an offset 2px ring).
+- [required] [2.4.7 Focus Visible](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html) (AA); [1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) (AA) for focus and selected indicators; [2.4.11 Focus Not Obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html) (AA); [2.4.13 Focus Appearance](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html) (AAA, met by an offset 2px ring).
 - [required] Figma components: figma-standard rules 26 and 31. Code: code-standard rules 9, 40 and 62, and [accessibility in code: *Visible focus*](../../code/accessibility.md#visible-focus).
 
 **Build**
-- [required] States are pseudo-classes and native attributes: `:hover` inside `@media (hover: hover)`, `:active`, `:focus-visible` (`:focus` on text inputs), `:disabled` or `[aria-disabled="true"]`, selected as `[aria-selected]`, `[aria-pressed]`, `[aria-current]` or `:checked` (code-standard rule 9).
-- [required] The disabled dim is the host's, once (code-standard rule 62); a removed outline is `outline: 0`, not `none` (code-standard rule 40).
+- [required] States follow code-standard rule 9: `:hover` inside `@media (hover: hover)`, and `:focus` on text inputs.
+- [required] The disabled dim follows code-standard rule 62; a removed outline, code-standard rule 40.
 - [weak] Detail: [CSS architecture: interaction states](../../code/css-architecture.md#interaction-states) and [accessibility: visible focus](../../code/accessibility.md#visible-focus).
 
 **Check**
@@ -1053,12 +1053,12 @@ A material is a surface fill that lets what is behind it through, blurred: a fro
 **What good looks like**
 - [strong] Every element on a page is a system component or built only from system tokens.
 - [strong] The same problem gets the same solution everywhere, down to one page header, one table and one filter; a divergence states its reason. Shopify: "Templates are full-page layouts for paths and functionality found in most Shopify apps. Use one as your starting point" ([Shopify App Home patterns](https://shopify.dev/docs/api/app-home/patterns)); Atlassian: "Use a page header to create a consistent experience at the top of a full page" ([Atlassian page header](https://atlassian.design/components/page-header/usage)); Carbon's shell gives "shared interaction patterns that create a consistent experience across products" ([Carbon UI shell header](https://carbondesignsystem.com/components/UI-shell-header/usage/)); NN/g: systems "should use the same patterns everywhere inside the system", and "Consistency doesn't happen by itself, but requires an active process" ([NN/g consistency and standards](https://www.nngroup.com/articles/consistency-and-standards/)).
-- [required] No one-off sizes, colours, radii or spacings (code-standard rule 22).
+- [required] Sizes, colours, radii and spacings follow code-standard rule 22.
 - [moderate] Brand lives in the accent on the primary action, the typeface and the voice.
 
 **How**
-- [required] Before drawing or coding something new, search the library; extend a component through its properties or a caller's custom property (code-standard rule 38) before forking it.
-- [required] An instance stays an instance (figma-standard rule 27); every value a component draws is bound (figma-standard rule 29); a page does not restyle a component's root (code-standard rule 4); every literal in component CSS is a token or carries its reason (code-standard rule 22).
+- [required] Before drawing or coding something new, search the library; extend a component through its properties, or per code-standard rule 38, before forking it.
+- [required] In Figma, instances and values follow figma-standard rules 27 and 29; in code, pages and literals follow code-standard rules 4 and 22.
 - [weak] A real new need becomes a component or a variant in the system, then the page uses it. A second copy of a pattern is the moment to promote it.
 - [moderate] Brand: [Apple branding](https://developer.apple.com/design/human-interface-guidelines/branding), "Ensure branding always defers to content"; [Fluent](https://fluent2.microsoft.design/design-principles) pairs "Built for focus" with "A little personality goes a long way." Keep expressive type and motion for marketing pages.
 - [weak] Consistent, not uniform: two filters that look alike behave alike; a screen that needs a different solution says why in the design notes.
@@ -1073,11 +1073,11 @@ A material is a surface fill that lets what is behind it through, blurred: a fro
 - A team restyles the primary button in brand gradient → the accent role on the system button; GOV.UK's reason is maintenance and accessibility ([extending and modifying](https://design-system.service.gov.uk/get-started/extending-and-modifying-components/)).
 
 **Accessibility**
-- [required] [3.2.4 Consistent Identification](https://www.w3.org/WAI/WCAG22/Understanding/consistent-identification.html) (AA): components with the same function are identified consistently. A one-off control also skips the states and focus ring the system component already carries.
+- [required] [3.2.4 Consistent Identification](https://www.w3.org/WAI/WCAG22/Understanding/consistent-identification.html) (AA) applies to every reused control. A one-off control also skips the states and focus ring the system component already carries.
 
 **Build**
-- [required] One coded component per system component; a caller adjusts it through a custom property, never a rule of its own (code-standard rule 38), and a page never restyles a component's root (code-standard rule 4).
-- [required] Every literal is a token or carries its reason (code-standard rule 22). Detail: [figma handoff: the component inventory](../../code/figma-handoff.md#the-component-inventory) and [CSS architecture: custom properties](../../code/css-architecture.md#custom-properties).
+- [required] One coded component per system component; callers and pages adjust it per code-standard rules 38 and 4.
+- [required] Literals follow code-standard rule 22. Detail: [figma handoff: the component inventory](../../code/figma-handoff.md#the-component-inventory) and [CSS architecture: custom properties](../../code/css-architecture.md#custom-properties).
 
 **Check**
 - *Script:* could flag detached instances and local overrides in Figma, CSS that targets a component's internals from a page, values off the token set, and near-duplicate components. figma-components-audit already checks bindings (figma-standard rule 29) and detached copies (figma-standard rule 27).

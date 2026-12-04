@@ -84,7 +84,7 @@ How time is shown on a calendar: choosing between the month grid, the week and d
 
 **How**
 - [strong] **An entry carries a status, and the status set is small.** iCalendar gives an event three: TENTATIVE, CONFIRMED and CANCELLED, and a to-do four: NEEDS-ACTION, COMPLETED, IN-PROCESS and CANCELLED ([RFC 5545, 3.8.1.11](https://www.rfc-editor.org/rfc/rfc5545#section-3.8.1.11)). Google's events use confirmed, tentative and cancelled ([Google Calendar API](https://developers.google.com/workspace/calendar/api/v3/reference/events)); Microsoft Graph shows an event as free, tentative, busy, out of office or working elsewhere ([Microsoft Graph event](https://learn.microsoft.com/en-us/graph/api/resources/event?view=graph-rest-1.0)).
-- [moderate] **A status shows by pattern or shape, not colour alone.** New Outlook draws tentative as "blue slanted stripes" and out of office as "pink crosshatch". Free is a pale border and busy a solid fill ([Microsoft Support, availability status](https://support.microsoft.com/article/fbbf6d5c-bdb8-4018-a2e0-2e2f60642117)). Each status keeps one name, colour role and icon across the product (design-standard rule 15).
+- [moderate] **A status shows by pattern or shape, not colour alone.** New Outlook draws tentative as "blue slanted stripes" and out of office as "pink crosshatch". Free is a pale border and busy a solid fill ([Microsoft Support, availability status](https://support.microsoft.com/article/fbbf6d5c-bdb8-4018-a2e0-2e2f60642117)) (design-standard rule 15).
 - [moderate] **Colour says which calendar or project an entry belongs to.** Google stores a colour per event (`colorId`) (Google Calendar API); Outlook colours its patterns in the calendar's colour (Microsoft Support, availability status). A legend or the entry's text names what each colour means (WCAG 1.4.1).
 - [moderate] **A day with more entries than fit shows "+N more".** FullCalendar's `dayMaxEvents` caps the entries in a cell and "The rest will show up in a popover" through a +more link ([FullCalendar dayMaxEvents](https://fullcalendar.io/docs/dayMaxEvents)); Google's month view has a More button that shows all events ([Google with a screen reader](https://support.google.com/calendar/answer/6101541?hl=en)).
 - [weak] **Declined or cancelled entries can be hidden.** Google has a "Show declined events" setting ([University of Michigan, Google Calendar declined events](https://teamdynamix.umich.edu/TDClient/30/Portal/KB/ArticleDet?ID=10542), a guide to Google's setting).
@@ -205,7 +205,7 @@ How the period heading, Previous and Next, and Today are laid out in one row. Wh
 **Build**
 - [moderate] *Elements:* in a full view, the heading, a group holding Previous and Next, and Today (FullCalendar, Apple and Zoom, above).
 - [weak] The row wraps on a narrow screen (FullCalendar, above).
-- [required] *Rules:* code-standard rule 2 (DOM order is reading order, never moved with CSS `order`).
+- [required] *Rules:* code-standard rule 2 (DOM order is reading order).
 - [weak] *Detail:* [code: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages) for announcing the new period.
 
 **Check**
@@ -253,7 +253,6 @@ How the period heading, Previous and Next, and Today are laid out in one row. Wh
 **How**
 - [weak] **An empty list offers the next thing.** Basecamp: with no events in the next 7 days, "you'll see a message with the option to view all future events" ([Basecamp](https://5.basecamp-help.com/article/1120-calendar)).
 - [weak] **A list can skip empty days.** MUI's agenda can hide them; it then "only lists the days of that month that have events" ([MUI views](https://mui.com/x/react-scheduler/event-calendar/views/)).
-- [required] **The empty message appears only when the period is empty** (code-standard rule 12).
 
 **Cases**
 - An empty week shows a full-screen illustration over the grid → the grid with empty days; free days are the answer the reader came for.

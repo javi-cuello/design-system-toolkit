@@ -23,7 +23,7 @@ A toast is a brief message that appears over the page, in one corner, about some
 **Anatomy**
 - [strong] A container holding an optional tone icon, a title or message, at most one action, and a close button. Carbon's toast has `title`, `subtitle`, `caption` and a close button unless `hideCloseButton`; MUI's snackbar `message` and `action`; Radix's parts are `ToastTitle`, `ToastDescription`, `ToastAction` and `ToastClose` ([toast.tsx](https://raw.githubusercontent.com/radix-ui/primitives/main/packages/react/toast/src/toast.tsx)).
 - [moderate] The toasts live in one region on the page: Radix's `ToastViewport` is a `role="region"` labelled "Notifications ({hotkey})", reached with F8 by default; MUI places each snackbar by `anchorOrigin`.
-- [required] The close button is named and at least 24 by 24 CSS pixels (code-standard rule 18; figma-standard rule 26).
+- [required] The close button is named (code-standard rule 18) and meets figma-standard rule 26's target.
 
 ## Toasts
 
@@ -38,7 +38,7 @@ A toast is a brief message that appears over the page, in one corner, about some
 - [weak] No essential action. An Undo is the one action a toast may carry, and then it has no timer: Carbon says a toast with an action "should remain on screen until the user dismisses it".
 - [required] Auto-dismiss only when the same information can be found elsewhere (the notifications centre, the changed record, an activity log). W3C's [Understanding 2.2.1](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html) treats a disappearing message as a time limit unless the user can get the information another way.
 - [contested] One at a time, or stacked. A second toast replaces the first or queues behind it, or, in Carbon, stacks newest on top. Carbon and MUI set no duration by default and Radix 5,000 ms ([*In code*](#in-code)); set one in the project's context document and keep a close button on every toast.
-- [required] One region, in one corner, for the whole product. The toast never covers the control the person is using or the focused element (2.4.11).
+- [required] One region, in one corner, for the whole product. The toast never covers the control the person is using and never entirely hides the focused element (2.4.11).
 - [weak] Wording: what happened, in the past tense, with the object named: "Report exported to Downloads". No "Success!".
 - [weak] Small screens: full width at the bottom, above any bottom navigation.
 - [strong] **A width between 288 and 500px.** Carbon 288, 352 at its widest breakpoint ([toast CSS](https://github.com/carbon-design-system/carbon/blob/main/packages/styles/scss/components/notification/_toast-notification.scss)); Fluent's toaster 292 ([Toaster styles](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-toast/library/src/components/Toaster/useToasterStyles.styles.ts)); Sonner, which shadcn uses, 356 ([sonner](https://unpkg.com/sonner@2.0.3/dist/index.mjs)); Ant's notification 384 ([notification style](https://github.com/ant-design/ant-design/blob/master/components/notification/style/index.ts)); Atlassian's flags 400 ([flag-group CSS](https://unpkg.com/@atlaskit/flag@19.0.7/dist/es2019/flag-group.compiled.css)); Mantine 440 ([Notifications.tsx](https://github.com/mantinedev/mantine/blob/master/packages/@mantine/notifications/src/Notifications.tsx)); Polaris at most 500 ([Toast CSS](https://github.com/Shopify/polaris-react/blob/main/polaris-react/src/components/Frame/components/Toast/Toast.module.css)); MUI's snackbar at least 288 ([SnackbarContent.js](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/SnackbarContent/SnackbarContent.js)). SLDS is the outlier, at least 480 ([SLDS toast](https://github.com/salesforce-ux/design-system/blob/master/ui/components/toast/base/_index.scss)).
@@ -51,7 +51,7 @@ A toast is a brief message that appears over the page, in one corner, about some
 
 **Accessibility**
 - [required] 4.1.3: the toast region is a persistent `role="status"` (or `role="alert"` only for the rare urgent case) present on load, and the text is inserted into it. code-standard's candidate notes that `aria-live` on an element that mounts with its content announces nothing.
-- [required] 2.2.1 Timing Adjustable: a timed toast whose content exists nowhere else fails unless the person can turn off, adjust or extend the timer.
+- [required] 2.2.1 Timing Adjustable binds a timed toast whose content exists nowhere else.
 - [required] 2.1.1 Keyboard: a toast with Undo is reachable by keyboard without hunting; an icon-only close is code-standard rule 18.
 
 **Build**
@@ -61,7 +61,7 @@ A toast is a brief message that appears over the page, in one corner, about some
   ```
 - [required] A toast with Undo has no timer and keeps the Undo `button` reachable; every toast has a named close button (code-standard rule 18).
 - [strong] A timed toast pauses on hover and focus, and its duration is one token in the project (WCAG 2.2.1).
-- [required] Positioned with `position: fixed` and logical insets, clear of safe areas ([responsive: *Safe areas*](../../code/responsive.md#safe-areas)); it never covers the focused element (2.4.11).
+- [required] Positioned with `position: fixed` and logical insets, clear of safe areas ([responsive: *Safe areas*](../../code/responsive.md#safe-areas)); it never entirely hides the focused element (2.4.11).
 - [weak] Enters with `transform` and `opacity`, still under reduced motion ([accessibility: *Reduced motion and colour scheme in code*](../../code/accessibility.md#reduced-motion-and-colour-scheme-in-code)).
 
 **Check**
@@ -89,8 +89,8 @@ A toast is a brief message that appears over the page, in one corner, about some
 - [weak] No timing in Figma: a duration is a product token in code, and a toast with an action has none.
 
 **Tokens**
-- [required] Fills, strokes, radius, padding and gap bound to semantic variables (figma-standard rules 24 and 29); text in text-role tokens (figma-standard rule 28), meeting contrast in every mode and tone (figma-standard rule 32).
-- [required] The shadow is an effect style whose colour, offsets, blur and spread bind variables (figma-standard rule 43).
+- [required] Bindings as figma-standard rules 24, 28 and 29 ask, and text contrast in every mode and tone (figma-standard rule 32).
+- [required] The shadow is an effect style bound as figma-standard rule 43 asks.
 - [required] Component tokens, where the project has them, follow figma-standard rule 49: `Component/Toast/Container/background-error`.
 
 **Check**

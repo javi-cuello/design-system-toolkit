@@ -12,24 +12,24 @@ The fundamentals of the design standard's Interaction area: what happens between
 **How:** which states a control has follows from what it does.
 - [strong] *Rest, hover, focus, pressed*: every interactive element.
 - [weak] *Selected*: a control that holds a value (tab, segment, option, toggle, selectable row).
-- [required] *Disabled*: only where the control can become available on this screen (see *Disabled, hidden or read-only*) (design-standard rule 5).
+- [required] *Disabled*: per design-standard rule 5 (see *Disabled, hidden or read-only*).
 - [moderate] *Loading*: a control whose action can pass about a second; it keeps its width and refuses a second press.
 - [weak] *Error*: a control that takes input and can be invalid. A button has no error state; the error sits beside what failed.
 - [moderate] Hover and pressed are one translucent overlay with tokenised opacities, so every surface gets them free ([Material tokens](https://github.com/material-components/material-web/blob/main/tokens/versions/latest/sass/_md-sys-state.scss): hover 0.08, pressed 0.1; [eBay](https://playbook.ebay.com/design-system/tokens/opacity): 4% and 8%). In Figma, one `State` axis orthogonal to the variant axes.
 
 **Cases**
 - Hover at 4% vanishes on a mid-grey surface → fine for hover, a hint; selected and error must be seen without hovering.
-- A Hover variant identical to rest → a product bug that leads the queue (figma-standard rule 31).
+- A Hover variant identical to rest → figma-standard rule 31.
 - A field shows only a red border on a bad value → add text; colour alone fails 3.3.1 and 1.4.1.
 - A selected segment is marked only by a darker fill → add a second cue (weight, check, outline).
 
-**Accessibility:** 2.4.7 Focus Visible (AA); 1.4.11 Non-text Contrast (AA) asks 3:1 for what identifies a component and its state, selected and focus included, while hover is supplementary; 1.4.1 Use of Color. Figma: figma-standard rule 31. Code: code-standard rule 9, code-standard rule 62.
+**Accessibility:** [2.4.7 Focus Visible](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html) (AA); [1.4.11 Non-text Contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) (AA) holds the selected and focus states, while hover is supplementary; [1.4.1 Use of Color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html). Figma: figma-standard rule 31. Code: code-standard rule 9, code-standard rule 62.
 
 **Build:**
-- [required] Each state is a selector, never a class: `:hover` (inside `@media (hover: hover)`), `:active`, `:focus-visible`, `:disabled` or `[aria-disabled="true"]`, and selected as `[aria-selected]`, `[aria-pressed]`, `[aria-current]` or `:checked` (code-standard rule 9).
+- [required] States are selectors per code-standard rule 9: `:hover` sits inside `@media (hover: hover)`, and selected is `[aria-selected]`, `[aria-pressed]`, `[aria-current]` or `:checked`.
 - [required] Hover and pressed are one overlay driven by the state tokens; how it is written, and why pressed wins by selector rather than load order (code-standard rule 44), is [CSS architecture: interaction states](../../code/css-architecture.md#interaction-states).
-- [required] The focus ring is its own mixin under `:focus-visible` ([accessibility: visible focus](../../code/accessibility.md#visible-focus)); the disabled dim is the host's, once (code-standard rule 62, [tokens: the disabled opacity, once](../../code/tokens.md#the-disabled-opacity-once)).
-- [required] A Figma `State` axis maps to these selectors, never to an attribute ([figma handoff: variants to attributes](../../code/figma-handoff.md#variants-to-attributes)).
+- [required] The focus ring is its own mixin under `:focus-visible` ([accessibility: visible focus](../../code/accessibility.md#visible-focus)); the disabled dim: code-standard rule 62 ([tokens: the disabled opacity, once](../../code/tokens.md#the-disabled-opacity-once)).
+- [required] A Figma `State` axis maps to these selectors (code-standard rule 9; [figma handoff: variants to attributes](../../code/figma-handoff.md#variants-to-attributes)).
 
 **Check:** *Script*: could force `:hover`, `:active`, `:focus-visible` and `[disabled]` headlessly and fail an element whose computed style does not change, or whose state colour is not the token; on Figma, figma-components-audit reads figma-standard rule 31. *Judgement*: is each change noticeable on every surface it sits on?
 
@@ -52,12 +52,12 @@ The fundamentals of the design standard's Interaction area: what happens between
 - A background sync fails → a banner at the top of the content; a toast would vanish unread.
 - A filter returns nothing → the list says so and offers to clear it ([filtering: empty result](../patterns/filtering.md#empty-result)).
 
-**Accessibility:** 4.1.3 Status Messages (AA): a status is "programmatically determined" so it is presented "without receiving focus". 3.3.1 Error Identification (A). Place kept on a region swap: code-standard rule 14.
+**Accessibility:** [4.1.3 Status Messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) (AA); [3.3.1 Error Identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html) (A). Place kept on a region swap: code-standard rule 14.
 
 **Build:**
 - [required] A response that does not move focus is written into a status element present from the first paint (`role="status"`, or `role="alert"` only when it must interrupt); [accessibility: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages) owns the markup.
 - [required] Write the status in the same handler that changes the view, and announce the outcome ("40 findings deleted"), not the region that changed (code-standard rule 14).
-- [required] A swapped region keeps the reader's focus and scroll ([JavaScript: re-rendering without losing focus or scroll](../../code/javascript.md#re-rendering-without-losing-focus-or-scroll)).
+- [required] A swapped region follows code-standard rule 14 ([JavaScript: re-rendering without losing focus or scroll](../../code/javascript.md#re-rendering-without-losing-focus-or-scroll)).
 - [weak] The component that carries it (badge, inline message, banner, toast) is built as its [feedback](../patterns/feedback.md#choosing-the-feedback) section says.
 
 **Check:** *Script*: could perform each action and assert a DOM change within a bound, a status in a live region, inside the viewport. *Judgement*: does the message say what happened and what to do, at a proportionate intrusiveness?
@@ -102,7 +102,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 - [moderate] `aria-busy="true"` on the region being replaced while it loads (a [code candidate](../../code/candidates.md)), and a short "Loading results" in the status element if the wait passes a few seconds.
 - [required] Determinate progress is `<progress value max>`; indeterminate is `<progress>` with no `value`, so both carry a role and a value without ARIA.
 - [strong] Long work is cancellable: an `AbortController` per request, wired to the Cancel button ([JavaScript: polling and live data](../../code/javascript.md#polling-and-live-data)).
-- [required] One `DELAY` constant for the product, from the threshold table, never a figure per component (code-standard rule 22).
+- [required] One `DELAY` and one `MIN` constant for the product, from the threshold table, never a figure per component (code-standard rule 22).
 
 **Check:** *Script*: could throttle the network, measure time to first change, to indicator and to content, and fail an indicator on a response under the threshold. *Judgement*: which operations deserve determinate progress?
 
@@ -133,11 +133,11 @@ The fundamentals of the design standard's Interaction area: what happens between
 
 **What good looks like**
 - [moderate] Nothing moves unless the person moved it.
-- [required] After a tab, file or filter switch the controls just used stay put (design-standard rule 2).
+- [required] A tab, file or filter switch follows design-standard rule 2.
 - [moderate] Anything that can appear or load late has reserved space, or sits below the control that changed it.
 
 **How:**
-- [required] Keep the footprint of a column, badge, action area or count that applies only sometimes; leave it empty rather than remove it (design-standard rule 2).
+- [required] A column, badge, action area or count that applies only sometimes is design-standard rule 2's content that comes and goes: leave it empty rather than remove it.
 - [strong] Explicit media dimensions; skeletons sized to content; `scrollbar-gutter: stable` where length varies.
 - [moderate] Loading and error states keep the control's size; a filter bar keeps its height, and on a narrow screen collapses to one "Filters" control rather than wrapping.
 - [weak] In a design file, draw one screen's states as frames of one size and compare the controls' positions.
@@ -155,7 +155,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 - [strong] Reserve space in CSS, not by script: `width` and `height` on media, `aspect-ratio` on embeds, a `min-height` from the content type, `scrollbar-gutter: stable` on a container whose length varies; the detail is [performance: layout stability in code](../../code/performance.md#layout-stability-in-code).
 - [moderate] Content that applies only sometimes keeps its box: an empty cell, a badge slot with `visibility: hidden`, not `display: none` or a removed node.
 - [moderate] A count that changes uses `font-variant-numeric: tabular-nums` in a slot of fixed width.
-- [required] Move with `transform`, never `width`, `top` or `margin`; a swap keeps the reader's place (code-standard rule 14).
+- [required] Move with `transform`, never `width`, `top` or `margin`; a swap follows code-standard rule 14.
 - [required] design-standard rule 2's own check is `tools/ui-check/check.mjs`; reading order through reflow is code-standard rule 2.
 
 **Check:** *Script*: tools/ui-check/check.mjs: design-standard rule 2 (the tab list's position across switches, within `interface.shiftTolerance`); it could extend to every landmark and collect `layout-shift` entries flagged `hadRecentInput`. *Judgement*: which elements are the landmarks a reader aims at?
@@ -181,12 +181,12 @@ The fundamentals of the design standard's Interaction area: what happens between
 - A dialog on every row deletion → people stop reading it; undo instead, a dialog only for "delete all".
 - Removing a filter chip → neither; one click restores it.
 
-**Accessibility:** 3.3.4 Error Prevention (AA): a review, undo or confirm step for consequential submissions. 2.5.2 Pointer Cancellation (A): completion on the up-event, or abort or undo.
+**Accessibility:** [3.3.4 Error Prevention (Legal, Financial, Data)](https://www.w3.org/WAI/WCAG22/Understanding/error-prevention-legal-financial-data.html) (AA); [2.5.2 Pointer Cancellation](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html) (A).
 
 **Build:**
 - [moderate] Undo is a `button` inside the persistent status element that reports the change ("Archived. Undo"), so it is announced and reachable; it calls the inverse of the action, and the server keeps a soft delete it can restore.
 - [required] After Undo, focus returns to the restored item, or to where the removed one was (code-standard rule 14; [accessibility: focus management](../../code/accessibility.md#focus-management)).
-- [required] A pointer action completes on `click` (the up-event), never on `pointerdown`, so moving off the control abandons it (2.5.2).
+- [required] A pointer action completes on `click`, never on `pointerdown` ([2.5.2](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html)).
 - [required] The confirmation is a `dialog` opened with `showModal()`, with `autofocus` on the safe button ([HTML semantics: disclosure, dialogs and popovers](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
 - [required] The irreversible action is a `form` with `method="post"`, so it works without script and the confirmation is a server page (code-standard rule 20).
 
@@ -219,7 +219,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 **Build:**
 - [required] Constrain with the platform first: the input `type`, `inputmode`, `autocomplete`, `required`, `maxlength` ([HTML semantics: forms markup](../../code/html-semantics.md#forms-markup)).
 - [required] The timing in code: the `change` event (it fires on leaving a field only when the value changed; `blur` fires on tabbing past), `input` once in error, the summary taking focus on submit. The error markup is [HTML semantics: form errors and validation](../../code/html-semantics.md#form-errors-and-validation).
-- [required] The message is the field's description with `aria-invalid="true"`, never part of its name (code-standard rule 15).
+- [required] The message is the field's description (code-standard rule 15), and the field carries `aria-invalid="true"`.
 - [moderate] A live constraint checklist (password rules) is a list whose items change state as text, not colour; it is guidance, so it carries no `aria-invalid`.
 - [required] Validation is repeated on the server; the client is a convenience (code-standard rule 20).
 
@@ -230,7 +230,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 ## Modality
 
 **What good looks like**
-- [required] A modal only when the person must decide or finish something short, or to show an item's detail or an explanation (design-standard rule 13), and opened by them; everything else stays in the page.
+- [required] A modal only when the person must decide or finish something short, and opened by them; an item's detail or an explanation is design-standard rule 13's; everything else stays in the page.
 - [weak] Which surface, and how a modal is focused, dismissed and sized, is [dialogs](../patterns/dialogs.md#choosing-the-surface).
 
 **How:** take the least interrupting surface that does the job ([dialogs: choosing the surface](../patterns/dialogs.md#choosing-the-surface)); a modal takes focus, keeps it and gives it back ([focus](../components/modal-dialog.md#focus-in-trapped-returned)), closes on Escape and never opens another ([Escape, backdrop click and one at a time](../components/modal-dialog.md#escape-backdrop-click-and-one-at-a-time)).
@@ -242,7 +242,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 
 **Build:**
 - [required] A modal is a `dialog` opened with `showModal()`: the browser makes the page inert, closes on Escape and returns focus; no focus-trap library ([HTML semantics: disclosure, dialogs and popovers](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
-- [required] It opens without script through `popovertarget` and is enhanced to `showModal()` (code-standard rule 20); `details` gives no Escape (code-standard rule 19).
+- [required] How it opens without script is code-standard rule 20; a `details` used instead is code-standard rule 19.
 - [weak] Where focus goes on open and close is [accessibility: focus management](../../code/accessibility.md#focus-management).
 
 **Check:** *Script*: see [focus](../components/modal-dialog.md#focus-in-trapped-returned). *Judgement*: did the task need a modal?
@@ -268,7 +268,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 - A five-field profile → "Save profile", values kept on failure.
 - An auto-saving notes field → "Saved 10:42" beside it; on failure, Retry, never silent loss.
 
-**Accessibility:** 4.1.3 (AA) for save status. 3.2.2 On Input (A): changing a setting causes no "change of context" unless announced first; auto-save updates content, never navigates or moves focus.
+**Accessibility:** [4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) (AA) for save status. [3.2.2 On Input](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html) (A) for changing a setting: auto-save updates content, never navigates or moves focus.
 
 **Build:**
 - [required] An explicit form is a `form` with one submit button; an auto-saving control sits in its own small form whose submit the script hides and replaces with a request on `change` (code-standard rule 20).
@@ -284,7 +284,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 
 **What good looks like**
 - [moderate] The treatment follows the cause.
-- [required] A temporarily unavailable option stays in place, disabled (design-standard rule 5).
+- [required] A temporarily unavailable option follows design-standard rule 5.
 - [moderate] A disabled control's reason is said nearby when not obvious.
 
 **How:**
@@ -294,7 +294,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 | Unavailable until another choice | Disabled, in place, with the reason |
 | Visible but locked to this person | Read-only: readable, copyable, reachable by screen reader |
 | Not permitted | Hidden |
-| Never applicable here | Not drawn (design-standard rule 5) |
+| Never applicable here | design-standard rule 5 |
 | Outage | Hidden if minor; if critical, inactive with the failure explained ([Primer](https://primer.style/ui-patterns/degraded-experiences)) |
 
 - [required] Why a reason nearby: WCAG exempts inactive components from contrast, so disabled is hard to read by design, and it usually leaves the tab order, so keyboard and screen-reader users may never meet it. The reason goes in adjacent text, not a hover tooltip.
@@ -310,11 +310,11 @@ The fundamentals of the design standard's Interaction area: what happens between
 **Accessibility:** 1.4.3 and 1.4.11 exempt inactive components, hence the reason elsewhere. Code: code-standard rule 9, code-standard rule 62; the reason as a description, code-standard rule 15.
 
 **Build:**
-- [required] Disabled is the control's own `disabled`, or `aria-disabled="true"` where it must stay focusable to explain itself; a link drops its `href` (code-standard rules 9 and 62; [HTML semantics: links and buttons](../../code/html-semantics.md#links-and-buttons)).
+- [required] Disabled follows code-standard rules 9 and 62; a link drops its `href` ( [HTML semantics: links and buttons](../../code/html-semantics.md#links-and-buttons)).
 - [required] The reason is visible text tied to the control with `aria-describedby` (code-standard rule 15), never a `title` or hover tooltip.
 - [required] Read-only text fields are `readonly`; a read-only screen renders values as text, or `inert` on a region; never `pointer-events: none` ([accessibility: hidden content](../../code/accessibility.md#hidden-content)).
 - [required] Hidden for permission means not rendered by the server, not `hidden` in the page; the server enforces it ([security: forms and cross-site request forgery](../../code/security.md#forms-and-cross-site-request-forgery)).
-- [required] The dim is the host's, once ([tokens: the disabled opacity, once](../../code/tokens.md#the-disabled-opacity-once)).
+- [required] The dim follows code-standard rule 62 ([tokens: the disabled opacity, once](../../code/tokens.md#the-disabled-opacity-once)).
 
 **Check:** *Script*: tools/ui-check/check.mjs: design-standard rule 5 (a menu with nothing to choose not disabled; an option hidden in place); it could also fail a disabled control with no description, and one disabled in every state. *Judgement*: what is the cause, and can this ever apply here?
 
@@ -324,13 +324,13 @@ The fundamentals of the design standard's Interaction area: what happens between
 
 **What good looks like**
 - [strong] The control follows what the choice changes: content, a view of the same content, or a value.
-- [required] Few choices are all in sight; many are a menu showing choice and counts (design-standard rule 4).
-- [required] One bar per list (design-standard rule 3).
+- [required] How many choices go in sight and how many in a menu is design-standard rule 4.
+- [required] The bar follows design-standard rule 3.
 
 **How:**
-- [required] **Tabs**: views of one context, never to filter one table (design-standard rule 3; [tabs](../components/tabs.md#tabs)).
-- [required] **Segmented**: two to four short choices that apply at once (design-standard rule 4, `interface.maxSegments`); not navigation ([segmented control](../components/segmented-control.md#segmented-control)).
-- [required] **Menu**: past four, each option counted, opening on what "all" covers (design-standard rules 4, 11, 12; [filtering: facet controls](../patterns/filtering.md#facet-controls)).
+- [required] **Tabs**: design-standard rule 3 ([tabs](../components/tabs.md#tabs)).
+- [required] **Segmented**: short choices that apply at once, as many as design-standard rule 4 allows (`interface.maxSegments`); not navigation ([segmented control](../components/segmented-control.md#segmented-control)).
+- [required] **Menu**: design-standard rules 4, 11 and 12 ( [filtering: facet controls](../patterns/filtering.md#facet-controls)).
 - [weak] **Radios**: a value saved with a form; **checkboxes**: several values at once; which value control by option count is [selection: choosing the control](../patterns/selection.md#choosing-the-control).
 - [required] Order and narrow facets as design-standard rule 6 sets out ([filtering: faceted narrowing and order](../patterns/filtering.md#faceted-narrowing-and-order)).
 
@@ -387,7 +387,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 ## Keyboard parity and shortcuts
 
 **What good looks like**
-- [required] Everything a pointer does, the keyboard does, in the screen's order (WCAG 2.1.1).
+- [required] Everything a pointer does meets [WCAG 2.1.1](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html), in the order of [2.4.3](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html).
 - [strong] Standard keys keep their meaning: Tab between, arrows within, Enter and Space activate, Escape cancels.
 - [required] Shortcuts speed experts and never surprise anyone (WCAG 2.1.4).
 
@@ -395,7 +395,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 - [strong] Native elements first; a custom widget follows its APG pattern in full; one tab stop per composite.
 - [strong] Escape closes overlays and returns focus.
 - [required] Focus order is designed here (annotate where visual order is ambiguous); code-standard rule 2 keeps it.
-- [required] Never repurpose a standard shortcut ([Apple](https://developer.apple.com/design/human-interface-guidelines/keyboards)). A single-character shortcut can be turned off or remapped, or works only while its component has focus; shortcuts are listed and shown beside their commands (WCAG 2.1.4).
+- [required] Never repurpose a standard shortcut ([Apple](https://developer.apple.com/design/human-interface-guidelines/keyboards)). Single-character shortcuts meet [WCAG 2.1.4](https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html); shortcuts are listed and shown beside their commands.
 
 **Cases**
 - A row opens on click with no link → link the row's title; Enter and middle-click work (code-standard rule 21).
@@ -403,14 +403,14 @@ The fundamentals of the design standard's Interaction area: what happens between
 - `/` focuses search even inside a text field → only when no field has focus, and switchable off.
 - A filter panel traps focus with no Escape → add Escape and close; only a modal holds focus.
 
-**Accessibility:** 2.1.1 Keyboard (A); 2.1.2 No Keyboard Trap (A); 2.1.4 Character Key Shortcuts (A): off, remap, or "only active when that component has focus"; 2.4.3, 2.4.7. Code: code-standard rules 2, 14, 19, 21; Figma focus ring: figma-standard rule 31.
+**Accessibility:** [2.1.1 Keyboard](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html) (A); [2.1.2 No Keyboard Trap](https://www.w3.org/WAI/WCAG22/Understanding/no-keyboard-trap.html) (A); [2.1.4 Character Key Shortcuts](https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html) (A); [2.4.3](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html), [2.4.7](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html). Code: code-standard rules 2, 14, 19, 21; Figma focus ring: figma-standard rule 31.
 
 **Build:**
 - [strong] Native elements give Tab, Enter and Space; a custom composite is one tab stop with the APG keys for its role ([accessibility: composite widgets and roving tabindex](../../code/accessibility.md#composite-widgets-and-roving-tabindex)).
-- [required] Tab order is DOM order; no positive `tabindex` (code-standard rule 2; [accessibility: keyboard access and modified clicks](../../code/accessibility.md#keyboard-access-and-modified-clicks)).
-- [required] Modified and middle clicks stay the browser's; a clickable row is a stretched link (code-standard rule 21).
+- [required] Tab order follows code-standard rule 2: no positive `tabindex` ( [accessibility: keyboard access and modified clicks](../../code/accessibility.md#keyboard-access-and-modified-clicks)).
+- [required] Modified and middle clicks follow code-standard rule 21; a clickable row is a stretched link.
 - [strong] Shortcuts are one document listener that skips fields, are declared with `aria-keyshortcuts`, shown with `<kbd>`, and can be turned off ([accessibility: keyboard shortcuts](../../code/accessibility.md#keyboard-shortcuts)).
-- [required] Escape closes overlays: `dialog` and `popover` do it themselves; `details` does not (code-standard rule 19).
+- [required] Escape closes overlays: `dialog` and `popover` do it themselves; `details` is code-standard rule 19.
 
 **Check:** *Script*: could tab-walk the page and fail an unreached control, an order leaving visual order, an overlay Escape does not close, dead arrows in a composite, or focus that cannot leave. *Judgement*: is the designed order logical where layout is ambiguous?
 
@@ -419,12 +419,12 @@ The fundamentals of the design standard's Interaction area: what happens between
 ## Targets and pointer
 
 **What good looks like**
-- [required] Every target at least 24 by 24 CSS pixels, or spaced as if it were (WCAG 2.5.8).
+- [required] Every target meets [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html).
 - [strong] Touch-first surfaces at 44 pt or 48 dp.
 - [moderate] Frequent actions near the pointer; destructive ones apart.
 
 **How:**
-- [required] 24×24 px floor; an undersized target passes if a 24px circle centred on it meets no other target; inline links are exempt ([WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)).
+- [required] Target size, its spacing exception and its inline exception are [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)).
 - [moderate] A small icon gets a larger hit area through padding.
 - [strong] Touch: 44×44 pt ([Apple](https://developer.apple.com/design/human-interface-guidelines/accessibility)); 48×48 dp, 8 dp apart ([Android](https://support.google.com/accessibility/android/answer/7101858)); no leaning on the spacing exception.
 - [moderate] Fitts: time depends on size and distance ([NN/g](https://www.nngroup.com/articles/fitts-law/)); primary action by its content, Delete away from Save.
@@ -440,7 +440,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 **Build:**
 - [moderate] Grow the hit area, not the glyph: padding on the `button`, or a pseudo-element extending its box, so a 16px icon has a 24px target.
 - [moderate] Under `@media (pointer: coarse)` widen gaps or rows to the touch figure; width says nothing about touch ([responsive: touch targets](../../code/responsive.md#touch-targets)).
-- [required] Target sizes are tokens, not literals (code-standard rule 22); an icon-only control has a name (code-standard rule 18).
+- [required] Target sizes are held to code-standard rule 22; an icon-only control to code-standard rule 18.
 
 **Check:** *Script*: could measure every interactive box and fail under 24×24 unless spaced, flagging under 44 on touch-first surfaces; figma-components-audit reads figma-standard rule 26. *Judgement*: which surfaces are touch-first?
 
@@ -449,9 +449,9 @@ The fundamentals of the design standard's Interaction area: what happens between
 ## Gestures and drag
 
 **What good looks like**
-- [required] Anything done by dragging or gesture can be done with a single pointer, no path (WCAG 2.5.1, 2.5.7).
+- [required] Anything done by dragging or gesture meets [WCAG 2.5.1](https://www.w3.org/WAI/WCAG22/Understanding/pointer-gestures.html) and [2.5.7](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html).
 - [moderate] The alternative is visible.
-- [required] Pointer actions complete on release and can be abandoned (WCAG 2.5.2).
+- [required] Pointer actions meet [WCAG 2.5.2](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html).
 
 **How:**
 - [required] Sortable list: "Move up", "Move down" or "Move to…" per item, and keyboard reordering (WCAG 2.5.7, 2.1.1).
@@ -471,7 +471,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 - A resizable panel → a button stepping its width.
 - An image cropper → handles take arrows; numeric fields too.
 
-**Accessibility:** 2.5.7 Dragging Movements (AA): dragging "can be achieved by a single pointer without dragging". 2.5.1 Pointer Gestures (A): operable "with a single pointer" without a path. 2.5.2 (A); 2.1.1 (A).
+**Accessibility:** [2.5.7 Dragging Movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html) (AA); [2.5.1 Pointer Gestures](https://www.w3.org/WAI/WCAG22/Understanding/pointer-gestures.html) (A); [2.5.2](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html) (A); [2.1.1](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html) (A).
 
 **Build:**
 - [required] The single-pointer alternative is built first as plain buttons ("Move up", "Move to…") on the same move function; the drag is the enhancement (code-standard rules 20 and 36).
@@ -488,12 +488,12 @@ The fundamentals of the design standard's Interaction area: what happens between
 **What good looks like**
 - [required] Nothing that matters is reachable only by hover: no action, information or label (WCAG 2.1.1).
 - [moderate] Hover hints at what is already visible or reachable.
-- [required] Content shown on hover or focus can be dismissed, hovered over, and persists (WCAG 1.4.13).
+- [required] Content shown on hover or focus meets [WCAG 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html).
 
 **How:**
 - [weak] Row actions, at rest or on hover, are [tables: *Row actions*](../patterns/tables.md#row-actions); keyboard and touch have no hover.
 - [moderate] A tooltip repeats or explains, and is never the only reason for a disabled state; what hover shows, focus shows. How tooltips behave, and how one names an icon button, is [tooltips](../components/tooltip.md#tooltips).
-- [required] Hover or focus content: Escape dismisses it without moving pointer or focus; the pointer can move onto it; it stays until trigger leaves, dismissal, or invalidity (WCAG 1.4.13).
+- [required] Hover or focus content meets [WCAG 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html), with Escape as its dismissal.
 - [moderate] Menus open on click; truncated text has its full value reachable another way.
 
 **Cases**
@@ -502,7 +502,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 - A tooltip vanishes as the pointer heads for its link → keep it while hovered (1.4.13), or make it a click popover.
 - A truncated file name full only on hover → [disclosure: show more and truncation](../patterns/disclosure.md#show-more-and-truncation).
 
-**Accessibility:** 1.4.13 Content on Hover or Focus (AA): dismissible, hoverable, persistent. 2.1.1 Keyboard (A). 1.4.11 treats hover effects as supplementary, so they may be subtle and carry nothing essential. A hover effect still must not cause a component "to lose sufficient contrast against adjacent colors", nor "the visual indicators for other states, such as focus or selection, to lose sufficient contrast" ([Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)).
+**Accessibility:** [1.4.13 Content on Hover or Focus](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html) (AA). [2.1.1 Keyboard](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html) (A). 1.4.11 treats hover effects as supplementary, so they may be subtle and carry nothing essential. A hover effect still must not cause a component "to lose sufficient contrast against adjacent colors", nor "the visual indicators for other states, such as focus or selection, to lose sufficient contrast" ([Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)).
 
 **Build:**
 - [required] Anything revealed on hover is revealed on focus too: pair `:hover` with `:focus-within` on the same container, and keep hover-only styling inside `@media (hover: hover)` (WCAG 2.1.1).

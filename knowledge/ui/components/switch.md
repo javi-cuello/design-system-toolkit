@@ -49,7 +49,7 @@ A switch turns one setting on or off, and the change takes effect the moment it 
 
 **Accessibility**
 - [required] 4.1.2: a switch exposes its state; a native checkbox with `role="switch"` reads as on and off. 3.2.2 On Input: flipping it changes a setting, never the context (no navigation, no new window). 1.4.1 Use of Color: on and off differ by thumb position, not colour alone. 1.4.11 Non-text Contrast (a [code candidate](../../code/candidates.md)) for the track and thumb.
-- [required] Implementation: code-standard rule 8 (the native control carries the state), code-standard rule 9, code-standard rule 14 (if the save re-renders the region, focus stays on the switch). In Figma: figma-standard rule 31 (on and off differ beyond colour; focus visible), figma-standard rules 26 and 32.
+- [required] Implementation: code-standard rule 8 (the native control carries the state), code-standard rule 9, code-standard rule 14 (if the save re-renders the region, focus stays on the switch). In Figma: WCAG 1.4.1 (on and off differ beyond colour), figma-standard rule 39 (focus visible), figma-standard rules 26 and 32.
 
 **Build**
 - [required] `<input type="checkbox" role="switch">` with a `label` that never changes with the state; visible "On" and "Off" text is `aria-hidden`, since `checked` is announced ([accessibility: selection controls past the native set](../../code/accessibility.md#selection-controls-past-the-native-set)).
@@ -76,18 +76,18 @@ A switch turns one setting on or off, and the change takes effect the moment it 
 
 **Variants and states**
 - [required] On is a True/False axis named after the code's `checked`, `False` first (figma-standard rules 1, 21 and 56).
-- [required] Both sets have the axes `Size → Checked → Disabled → State`; `Disabled` pairs only with Rest and sits right after it, and pairs with Focus too where the code keeps it focusable; `State` runs `Rest → Focus → Hover → Press → Loading` (figma-standard rules 1 to 4 and 58).
+- [required] Both sets have the axes `Size → Checked → Disabled → State`, with `Loading` on `State` (figma-standard rules 1 to 4 and 58).
 - [moderate] Loading is the last `State` value where the project saves switches live, never a boolean beside the states (figma-standard rule 58); Primer's switch carries a `loading` prop and a `loadingLabel` announced after `loadingLabelDelay` ([Primer ToggleSwitch source](https://github.com/primer/react/blob/main/packages/react/src/ToggleSwitch/ToggleSwitch.tsx)), and [switch (toggle): *How*](#switch-toggle) asks for a pending state. Whether the library needs it is figma-standard rule 36's judgement.
 - [required] The field owns its switch's state: it sets the nested `Switch`'s variant from its own axes, `Loading` included, and does not expose the instance (figma-standard rule 7), as [checkbox: *In Figma*](checkbox.md#in-figma) sets out.
-- [required] On and off differ by the thumb's position as well as colour (WCAG 1.4.1; figma-standard rule 31).
+- [required] On and off differ by the thumb's position as well as colour (WCAG 1.4.1).
 - [weak] `Size` only where the code has sizes: Primer ships `small` and `medium`, MUI `small` and `medium` ([MUI Switch source](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/Switch/Switch.js)); t-shirt values, largest first (figma-standard rule 6).
 - [weak] No `Validation` axis: a switch applies at once outside a submitted form, so nothing validates it; a failed save is the `Save status` line and the switch's return to its old state ([switch (toggle): *How*](#switch-toggle)). `Checked` sits beside `State`, not on it, for the reason [checkbox: *In Figma*](checkbox.md#in-figma) gives.
 
 **Tokens**
-- [required] Every fill, stroke, radius, gap and padding binds a semantic variable, never a primitive; the label, state text and save status take text-role tokens (figma-standard rules 24, 28 and 29).
-- [required] A state variant binds its own state's tokens; the thumb that never changes keeps its resting token in every state, the case figma-standard rule 48 names.
-- [required] The track's boundary and the thumb meet 3:1 against what they sit on (WCAG 1.4.11), in every mode (beyond figma-standard rule 32, which covers text).
-- [required] Component tokens, where the project has them, are `Component/Switch/<Element>/<property>[-<variant>][-<state>]` (figma-standard rule 49).
+- [required] The switch and its field are bound as figma-standard rules 24, 28 and 29 ask, the label, state text and save status in text-role tokens.
+- [required] The thumb that never changes keeps its resting token in every state, the case figma-standard rule 48 names.
+- [required] WCAG 1.4.11 holds for the track's boundary and the thumb against what they sit on, in every mode (beyond figma-standard rule 32, which covers text).
+- [required] Component tokens, where the project has them, follow figma-standard rule 49.
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above on the set; the contract lists `Checked`, `Size` and `Loading`, so an axis or value with no code counterpart shows in the parity report.

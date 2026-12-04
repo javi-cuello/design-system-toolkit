@@ -7,12 +7,12 @@ How to read a Figma file into a build: what to extract and how, what the file sa
 ## Structure, not screenshots
 
 **What good looks like**
-- [required] Every number in the build comes from the design file through a script, never from a screenshot or an eyeballed inspector value (code-standard rule 24).
-- [required] Tokens, text styles and effects arrive as generated files, built one way (code-standard rule 51).
+- [required] Every number in the build: code-standard rule 24.
+- [required] Tokens, text styles and effects: code-standard rule 51.
 - [moderate] What the project has already decided is read from its context document, not rediscovered.
 
 **How**
-- [required] Read the stored snapshot, not the live file: the project's snapshot holds variables, styles, component specs and screen frames pinned to a release, and every output reads it.
+- [required] Read the stored snapshot, not the live file (code-standard rule 24): the project's snapshot holds variables, styles, component specs and screen frames pinned to a release, and every output reads it.
 
   | Want | Read | Becomes |
   |---|---|---|
@@ -22,7 +22,7 @@ How to read a Figma file into a build: what to extract and how, what the file sa
   | Component structure and props | component sets and their properties | the component inventory (below) |
   | Breakpoint intent | the breakpoints collection, else the frame widths drawn | breakpoint tokens ([responsive.md](responsive.md#breakpoints)) |
 
-- [required] A variable collection with modes is already the theming model; each mode becomes one selector block ([tokens.md](tokens.md), code-standard rule 53).
+- [required] A variable collection with modes is already the theming model ([tokens.md](tokens.md), code-standard rule 53).
 - [moderate] Where a project keeps a design system context document, its token vocabulary, rulings and accepted deviations outrank re-derivation; run discovery only for what it marks unresolved.
 - [moderate] Dev Mode's inspector is for checking a number, never for producing a rule ([Figma, guide to Dev Mode](https://help.figma.com/hc/en-us/articles/15023124644247-Guide-to-Dev-Mode)).
 
@@ -94,7 +94,7 @@ How to read a Figma file into a build: what to extract and how, what the file sa
 - A frame without auto layout holds positioned children → ask whether it is a picture or a layout; if a layout, rebuild it in flow and report that the source has none.
 
 **Accessibility**
-- [required] code-standard rule 2: `flex-direction: row-reverse`, `order` and grid placement never change reading or tab order.
+- [required] `flex-direction: row-reverse`, `order` and grid placement: code-standard rule 2.
 - [required] 1.4.4 and 1.4.12: hug and `min-block-size` keep text from being clipped when it grows.
 
 **Check**
@@ -106,7 +106,7 @@ How to read a Figma file into a build: what to extract and how, what the file sa
 ## Strokes: borders, outlines and shadows
 
 **What good looks like**
-- [required] A stroke becomes the CSS channel that takes the same room the stroke takes in Figma (code-standard rule 63 is the table).
+- [required] A stroke's CSS channel: code-standard rule 63 is the table.
 - [weak] A single-edge outside stroke is one shared mixin, not a per-component shadow.
 - [weak] An outer ring is never clipped by an ancestor it did not know about.
 
@@ -124,7 +124,7 @@ How to read a Figma file into a build: what to extract and how, what the file sa
 - A ring on a card inside a scrolling row is clipped at the row's edge → give the row inner padding of at least the ring's reach.
 
 **Accessibility**
-- [required] 1.4.11 Non-text Contrast: a control's boundary stroke must reach 3:1 where it is what identifies the control; a divider is not held to it ([Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)).
+- [required] 1.4.11 Non-text Contrast, for a control's boundary stroke; a divider is not held to it ([Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)).
 - [required] code-standard rule 63.
 
 **Check**
@@ -148,8 +148,8 @@ How to read a Figma file into a build: what to extract and how, what the file sa
 - [weak] Two anatomies are common: a *field* whose own stroke changes colour and width on focus (no layer added), and a *control* with a separate ring layer present only on its focus variant. Map the first to the field's border or inset ring on `:focus-visible`, the second to `focus.ring`; never mix them in one component.
 - [strong] **Corners: the element's radius is the ring's radius less `clear`.** An outline's corners follow the element's `border-radius` and grow by the offset and the width, so its outer radius is `border-radius + clear`; a spread shadow grows the same way. Writing the Figma ring layer's radius onto the element rounds the ring by `clear` too much. Tested in Chromium, 2026-10-25: radius 12 with a 2px outline at offset 2 draws an outer radius of 16, and radius 16 draws 20. Outlines have followed `border-radius` since Chrome 94, Firefox 88 and Safari 16.4 ([MDN `outline`](https://developer.mozilla.org/en-US/docs/Web/CSS/outline)); how the corners grow under an offset is not yet specified ([csswg-drafts #8786](https://github.com/w3c/csswg-drafts/issues/8786)), so Firefox and Safari are worth checking.
 - [moderate] **An offset ring is a layer; a ring touching the edge may be an effect.** Both ship. Untitled UI draws its rings as effect styles (`focus-ring`, `focus-ring-error`), and because Figma allows one effect style per layer it adds combined ring-and-shadow styles too, a doubling its own docs call a workaround ([Untitled UI: shadows and blurs](https://www.untitledui.com/components/shadows-blurs)). An effect ring follows light and dark when a colour variable is bound to it, which Figma has allowed since 6 December 2023 ([Figma: variables bound to new fields](https://forum.figma.com/product-updates-3/variables-can-now-be-bound-to-new-fields-in-figma-13940)). It stops working at an offset: a spread shadow cannot leave a transparent gap, so the gap has to be painted in a colour, which is wrong on every surface but one. Figma also renders spread only on rectangles, ellipses, frames and components, and on a frame only when it clips its content and has a visible fill ([Figma help: drop shadows](https://help.figma.com/hc/en-us/articles/360041488473)). So a ring with a gap, as most do, is a stroked layer around the component, which maps to `outline` and `outline-offset`; Untitled UI's own React code draws its rings that way, as an outline with a 2px offset ([untitleduico/react `theme.css`](https://github.com/untitleduico/react)). In code, a shadow ring disappears in forced-colours mode while an outline stays ([accessibility: visible focus](accessibility.md#visible-focus)).
-- [required] Turning a ring off is `--ring: 0` (the scaffold's knob) or `outline: 0`, never `outline: none` or `outline-width: 0` alone (code-standard rule 40). `outline-width: 0` leaves a focused element's style at the browser's `auto`, and an `auto` outline is drawn whatever its width ([CSS UI 4 §3.3](https://drafts.csswg.org/css-ui-4/#outline-style)): tested in Chrome, 2026-12-03, a focused input with `outline-width: 0` computes `auto 0px` and draws a 2px ring.
-- [required] The state is `:focus-visible`, never an attribute (code-standard rule 9).
+- [required] Turning a ring off is code-standard rule 40's; through the scaffold it is `--ring: 0`. Tested in Chrome, 2026-12-03 ([CSS UI 4 §3.3](https://drafts.csswg.org/css-ui-4/#outline-style)): a focused input with `outline-width: 0` computes `auto 0px` and draws a 2px ring.
+- [required] The focus state: code-standard rule 9.
 
 **Cases**
 - A button's focus variant draws a ring layer 4px larger on each side with a 2px inside stroke → `clear` is 4px, so `@include focus.ring(…)` with the 4px spacing token.
@@ -171,12 +171,12 @@ How to read a Figma file into a build: what to extract and how, what the file sa
 ## Text styles to type tokens
 
 **What good looks like**
-- [required] Each text style reaches code as code-standard rule 54 writes it, through the token build; nothing is typed by hand.
+- [required] Each text style reaches code through the token build (code-standard rule 54).
 - [strong] Units are converted once, by the build: size in rem, line height unitless, letter spacing in em (beyond code-standard rule 54).
-- [required] No component writes a `font` shorthand or a raw size (code-standard rule 54).
+- [required] A component's type declarations: code-standard rule 54.
 
 **How**
-- [required] The build writes each style's fields under its name (`--body-md-…`, the list is code-standard rule 54's), and components apply `@include text-style(body-md)`.
+- [required] The fields and the mixin: code-standard rule 54.
 - [moderate] Figma's line height as a percentage or in px becomes unitless (a 24px line on 16px text is 1.5), so it scales with the size; letter spacing as a percentage becomes em (2% is 0.02em). `figma-doc-generator` documents the same conversions.
 - [moderate] Where the design trims a text box to cap height and baseline, `text-box-trim` reproduces it; it is newly Baseline in 2026 ([MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/text-box-trim)), so check the project's floor ([browser-support.md](browser-support.md)).
 - [strong] A number variable bound to a text style's or text layer's line height or letter spacing is px; Figma has no percentage binding. The toolkit's own measurement through the plugin API, 2026-11-12: number variables of 150 and 2, bound with `setBoundVariable` to the line height and letter spacing of a text node and of a text style, both set to 120% and −2% before, all four read back `{ unit: 'PIXELS' }` at 150 and 2, and the node drew 150px tall. Forum answers disagree on letter spacing ([Figma forum, unit of number variables for line and letter spacing](https://forum.figma.com/t/what-is-the-unit-of-the-number-variables-for-line-and-letter-spacing/69837)); the test settles it. The request for percentage line height is still open ([Figma forum](https://forum.figma.com/t/allow-percentages-for-line-height/69692)).
@@ -201,15 +201,15 @@ How to read a Figma file into a build: what to extract and how, what the file sa
 ## Variants to attributes
 
 **What good looks like**
-- [required] A variant axis is an attribute on the custom element; state is a pseudo-class; disabled is the control's own (code-standard rule 9).
+- [required] Variant axes, state and disabled: code-standard rule 9.
 - [weak] An axis that differs in kind, not appearance, is a separate component.
-- [required] An axis named like an HTML or ARIA attribute is renamed (code-standard rules 9 and 10).
+- [required] An axis named like an HTML or ARIA attribute: code-standard rules 9 and 10.
 
 **How**
 - [required] `Size=sm|md|lg`, `Appearance=primary|outline` → `size="sm"`, `appearance="primary"`, selected as `[size=sm]`. The default value is the bare element (code-standard rule 9).
-- [required] `State=Rest|Hover|Focus|Press` → `:hover`, `:focus-visible`, `:active`; `Disabled=True` → native `disabled` or `aria-disabled`, and the dim is the host's, once (code-standard rule 62).
+- [required] `State=Rest|Hover|Focus|Press` and `Disabled=True`: code-standard rules 9 and 62.
 - [moderate] A boolean that toggles a layer's visibility is usually a slot or an attribute that shows a part; a boolean that is really a state (`Selected`, `Checked`, `Expanded`) is the platform's state (`:checked`, `aria-expanded`, `aria-selected`). `component-validator` reports booleans that are states.
-- [required] An instance-swap property is a slot (code-standard rule 13); a text property is slot content or an attribute, never a hard-coded string.
+- [required] An instance-swap property: code-standard rule 13. A text property is slot content or an attribute, never a hard-coded string.
 - [weak] A `Breakpoint` axis is not an attribute: it is the width to render at ([responsive.md](responsive.md#breakpoints)).
 - [required] An icon drawn inside a text input cannot go there: `input`'s content model is nothing ([WHATWG `input`](https://html.spec.whatwg.org/multipage/input.html#the-input-element)). Wrap the input, position the icon in the wrapper, and turn its space into the input's inline padding; record it as a deviation with a parity waiver keyed to the ruling.
 
@@ -340,7 +340,7 @@ How to read a Figma file into a build: what to extract and how, what the file sa
 
 **What good looks like**
 This is code-standard rules 24 and 42 applied: the build matches the design on type, colour, spacing, radii, strokes and structure, and where it departs, the departure is deliberate, has a reason and is reported back to the design.
-- [required] No declaration exists to make a check agree (code-standard rule 42), and no deviation is hidden by changing the drawing.
+- [required] Code-standard rule 42; no deviation is hidden by changing the drawing either.
 
 **How**
 - [moderate] Deviate deliberately on: the widths between frames; undesigned focus states; a token pair failing contrast (a design bug, fixed in the token layer where it fixes everywhere); a target under 24px; text that cannot reflow; anything the platform cannot do (an icon inside an input, a centre stroke on a line).

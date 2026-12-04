@@ -23,7 +23,7 @@ A select is a closed field that opens a list for one choice from more options th
 **Anatomy**
 - [moderate] A visible label, an optional hint, an error message when it fails validation, and the field showing the chosen value or the placeholder option, with a chevron at its inline end; their order is a contested choice the project decides, in [forms: *Help and hint text*](../patterns/forms.md#help-and-hint-text). Carbon's `Select` takes `helperText` and `invalid` around a native `select` ([Carbon Select source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Select/Select.tsx)); Primer's `Select` takes a `placeholder` and `validationStatus` around a native `select` ([Primer Select source](https://github.com/primer/react/blob/main/packages/react/src/Select/Select.tsx)).
 - [weak] The list that opens is the browser's for a native select; only a custom listbox has an anatomy of its own to draw, and that is [selection: visible listbox](../patterns/selection.md#visible-listbox)'s option shape in a popup.
-- [required] A focus ring around the field (WCAG 2.4.7; figma-standard rule 39), and a field at least 24 pixels high (figma-standard rule 26).
+- [required] A focus ring around the field (WCAG 2.4.7; figma-standard rule 39); the field's height is the side figma-standard rule 26 binds.
 
 ## Select (dropdown)
 
@@ -40,13 +40,13 @@ A select is a closed field that opens a list for one choice from more options th
 - [moderate] **Placeholder option.** In a form question, nothing is preselected ([GOV.UK](https://design-system.service.gov.uk/components/select/)): the first option is empty in value and says what to choose ("Choose a country"), and the field is required where an answer is. That option carries no information beyond the instruction ([Carbon](https://carbondesignsystem.com/components/dropdown/usage/): "Do not put important information in placeholder text"). A filter menu instead opens on the option that names what "all" covers (design-standard rule 12).
 - [moderate] **Label** visible above, like any field ([forms: labels](../patterns/forms.md#labels)). A select without a visible label is read by tools/ui-check/check.mjs as a filter menu.
 - [weak] **Order** by the person's logic: frequency, size, or time; alphabetical when there is none.
-- [required] **Unavailable options** stay in place, disabled (design-standard rule 5).
-- [required] **Chevron** inside the field keeps the field's inset (design-standard rule 9; [visual: iconography](../design/visual.md#iconography)).
+- [required] **Unavailable options** follow design-standard rule 5.
+- [required] **Chevron**: its inset is design-standard rule 9's ( [visual: iconography](../design/visual.md#iconography)).
 
 **Cases**
 - "Title: Mr / Mrs / Ms" as a select → drop the field, or radios if it is truly needed; Baymard's test users opened short drop-downs just to scan them.
 - A 4-option "Sort by" in a filter bar → segmented, since it applies at once and holds four (design-standard rule 4).
-- A select that navigates the moment an option is chosen → apply on a button, or announce the behaviour first; WCAG 3.2.2 forbids an unannounced change of context ([W3C](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html), failure F36 for auto-submit).
+- A select that navigates the moment an option is chosen → apply on a button, or announce the behaviour first (WCAG 3.2.2 On Input; [W3C](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html), failure F36 for auto-submit).
 - A "State" select on an address form → offer address lookup or a text field with autocomplete; Baymard found typing beats scrolling a state list.
 - A select whose only remaining option after another choice is "Standard" → show "Standard" as text ([Baymard](https://baymard.com/blog/drop-down-usability)).
 
@@ -80,14 +80,14 @@ A select is a closed field that opens a list for one choice from more options th
 - [moderate] A select drawn without its label for a filter bar is the same component with its label turned off, not a second component ([Alignment with code](#alignment-with-code)). Carbon's kit maps `Show label` to `hideLabel` on its one `Select` ([Carbon Select.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Select/Select.figma.ts)); Primer's draws one `Select` holding `FormControl.Label` instances and maps no label toggle ([Primer Select.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/Select/Select.figma.tsx)). `Show label` is figma-standard rule 21's word for it where the project writes the code; over Carbon's `hideLabel` used as shipped, the property takes the code's name. Its accessible name still comes from somewhere: [select (dropdown): *How*](#select-dropdown).
 
 **Variants and states**
-- [required] Axes in the order `Size → Has value → Open → Validation → Disabled → State`; `Validation` lists `None` then `Error`; `Disabled` pairs only with Rest and sits right after it, and pairs with Focus too where the code keeps it focusable; `State` runs `Rest → Focus → Hover → Press`; `Open` is drawn only where the open field has a look of its own: in a custom listbox, or a native select the project styles through `:open` ([Alignment with code](#alignment-with-code)) (figma-standard rules 1 to 4 and 57).
+- [required] Axes in the order `Size → Has value → Open → Validation → Disabled → State`, `Validation` listing `None` then `Error` (figma-standard rules 1 to 4 and 57); `Open` is drawn only where the open field has a look of its own: in a custom listbox, or a native select the project styles through `:open` ([Alignment with code](#alignment-with-code)).
 - [required] An open field is an `Open` False/True property, as code's `aria-expanded` is, mapped to `aria-expanded` in a custom listbox, as Primer's `ActionMenu` and Carbon's `MenuButton` kits draw an open menu ([button: *In Figma*](button.md#in-figma)) (figma-standard rule 57); a native select's open popup is the browser's, so the frame shows the field only.
-- [required] Sizes are `Size` with t-shirt values, largest first, matching the code's steps (figma-standard rule 6); Carbon's `Select` ships `xs`, `sm`, `md` and `lg`.
+- [required] Sizes follow figma-standard rule 6, one step per code size; Carbon's `Select` ships `xs`, `sm`, `md` and `lg`.
 
 **Tokens**
-- [required] Every fill, stroke, radius, gap and padding binds a semantic variable, never a primitive; the label, value, placeholder, hint and error take text-role tokens (figma-standard rules 24, 28 and 29).
-- [required] The placeholder text meets the contrast floor like any text, since it carries the instruction (figma-standard rule 32); the field's border meets 3:1 against its surface (WCAG 1.4.11).
-- [required] A state variant binds its own state's tokens (figma-standard rule 48); component tokens, where the project has them, are `Component/Select/<Element>/<property>[-<variant>][-<state>]` (figma-standard rule 49).
+- [required] Token binding follows figma-standard rules 24, 28 and 29; the label, value, placeholder, hint and error are the text layers figma-standard rule 28 binds.
+- [required] The placeholder text meets the contrast floor like any text, since it carries the instruction (figma-standard rule 32); the field's border meets WCAG 1.4.11 Non-text Contrast against its surface.
+- [required] State tokens follow figma-standard rule 48; component tokens, where the project has them, take `Select` as their component segment (figma-standard rule 49).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above on the set; the contract lists `Has value`, `Validation`, `Size` and `Disabled`, so an axis with no code counterpart shows in the parity report.

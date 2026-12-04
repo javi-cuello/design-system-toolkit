@@ -10,11 +10,11 @@ Vocabulary: a **facet** is one aspect of the rows (level, area, component); its 
 - [required] **Filter bar** (one horizontal row above the list) when there are few facets: a tool or docs screen with up to about six. Baymard finds horizontal toolbars "can be troublesome if there are more than 6–8 filter types" ([Baymard, Horizontal Filtering Toolbars, 2025 update](https://baymard.com/blog/horizontal-filtering-sorting-design)). A tool screen's bar is laid out as design-standard rule 3 sets.
 - [moderate] **Sidebar** (a vertical panel left of the list) when there are many facets, many values per facet, or readers need to scan values across facets at once; Baymard calls sidebar filtering "a proven and familiar implementation" and recommends it for most e-commerce sites. Carbon places multiple categories "vertically on the left side of the page or horizontally at the top of the data set" ([Carbon filtering](https://carbondesignsystem.com/patterns/filtering/)).
 - [moderate] **Filter dialog or tray** on small screens, or when facets outnumber what either fits: a "Filters" button opens a panel over the results ([NN/g mobile tray, Whitenton 2015](https://www.nngroup.com/articles/mobile-faceted-search/)).
-- [required] Don't use two of these for the same list on one screen; "nothing else filters the same list" (design-standard rule 3).
+- [required] Don't use two of these forms for the same list on one screen (design-standard rule 3).
 - [moderate] Don't build facets at all where one simple filter does; facets "are significantly more expensive to create and maintain," and "A simple filter can often be easier to understand and faster to use" ([NN/g filters vs facets, Whitenton 2014](https://www.nngroup.com/articles/filters-vs-facets/)).
 
 **How**
-- [required] **Bar:** one row under the tabs; facets and toggles first, search last, actions after the search (design-standard rule 3). Most-used facet first ([Anvil filters](https://anvil.servicetitan.com/docs/web/patterns/filters)), subject to design-standard rule 6's order. Widths stable so a choice does not reflow the bar (design-standard rule 2).
+- [required] **Bar:** laid out as design-standard rule 3 sets. Most-used facet first ([Anvil filters](https://anvil.servicetitan.com/docs/web/patterns/filters)), subject to design-standard rule 6's order. Widths stable so a choice does not reflow the bar (design-standard rule 2).
 - [moderate] **Sidebar:** facets as labelled groups, the most used at the top ("The filter categories placed higher in the list will receive more attention", [NN/g filter categories, Moran 2018](https://www.nngroup.com/articles/filter-categories-values/)); long value lists truncated with "Show all".
 - [moderate] **Dialog or tray:** opened by a "Filters" button that shows the number applied when closed (Carbon); results stay visible beside it where space allows, and the total count stays in view ([NN/g](https://www.nngroup.com/articles/mobile-faceted-search/)). Closes with a "Show 42 results" button, Escape and a close button, and returns focus to the trigger.
 - [weak] **Small screens:** the bar's facets collapse into the Filters button; the search keeps its own row. Primer turns a filter sidebar into a menu on narrow viewports, or a bottom-sheet dialog when there are too many options, suggesting 15 items as the most for a menu ([Primer navigation](https://primer.style/product/ui-patterns/navigation/)).
@@ -35,7 +35,7 @@ Vocabulary: a **facet** is one aspect of the rows (level, area, component); its 
 - [weak] Bar, sidebar and tray are presentations of the same markup chosen by container or media query, never three copies ([responsive: *Container queries*](../../code/responsive.md#container-queries)).
 - [required] The tray is a `dialog` opened from `<button type="button" popovertarget="filters">Filters <span data-count>2</span></button>` and enhanced to `showModal()`; focus in and back are the platform's ([HTML semantics: *Disclosure, dialogs and popovers*](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
 - [weak] Its "Show 42 results" is the form's submit button; Escape and the close button discard pending changes.
-- [required] A collapsed sidebar group uses `hidden`, which beats the stylesheet (code-standard rule 17); DOM order is the bar's visual order (code-standard rule 2).
+- [required] A collapsed sidebar group is hidden with `hidden` (code-standard rule 17); facet order per code-standard rule 2.
 
 **Check**
 - *Script:* tools/ui-check/check.mjs: design-standard rule 3 ("facets and toggles come first, search last"; tabs keep one row) and design-standard rule 2 (the tab list's position across tab switches; it does not yet measure the bar itself). Could check the bar's height is one row at every width above its collapse point, and that one list has one filter form.
@@ -46,19 +46,20 @@ Vocabulary: a **facet** is one aspect of the rows (level, area, component); its 
 ## Facet controls
 
 **Use when / don't use**
-- [required] **Segmented buttons** for a single-choice facet of up to four values, all in sight (design-standard rule 4; the count's sources are in [interaction: choosing a control for a choice](../design/interaction.md#choosing-a-control-for-a-choice); the component is [segmented control](../components/segmented-control.md#segmented-control)).
-- [required] **A menu** past four values, showing the current choice and each value's count (design-standard rule 4, design-standard rule 11).
+- [required] **Segmented buttons** for a single-choice facet within design-standard rule 4's limit (the count's sources are in [interaction: choosing a control for a choice](../design/interaction.md#choosing-a-control-for-a-choice); the component is [segmented control](../components/segmented-control.md#segmented-control)).
+- [required] **A menu** for a facet past design-standard rule 4's limit, its values counted as design-standard rule 11 sets.
 - [moderate] **Checkboxes** when a facet allows several values at once (levels: Error and Warning), in a sidebar group, or in a menu of checkable items; within a facet they combine by OR.
 - [weak] **A toggle** (switch or checkbox) for a facet with one meaningful state ("Show resolved").
 - [required] Don't use tabs for facet values (design-standard rule 3), radio buttons in a bar (they take more room than a segmented control and look like a form), or a free-text box for a facet with a known set of values.
 
 **How**
-- [required] A segmented facet shows an "All" segment first when one is meaningful; buttons in sight may say "All" (design-standard rule 12).
-- [required] A menu opens on the option that names what "all" covers (design-standard rule 12; the wording is [content: filter and menu labels and counts](../design/content.md#filter-and-menu-labels-and-counts)). Collapsed, it shows its current choice ("Area: Colour"), the label-and-selection form Anvil shows ([Anvil filter bar](https://anvil.servicetitan.com/docs/web/components/filter-bar/design)).
+- [required] A segmented facet shows an "All" segment first when one is meaningful (its wording per design-standard rule 12).
+- [required] Collapsed, a menu shows its current choice ("Area: Colour"), the label-and-selection form Anvil shows ([Anvil filter bar](https://anvil.servicetitan.com/docs/web/components/filter-bar/design)); its first option follows design-standard rule 12 (the wording is [content: filter and menu labels and counts](../design/content.md#filter-and-menu-labels-and-counts)).
 - [weak] A multi-select menu collapsed shows the count chosen ("Levels: 2") and the chips row lists which (*Applied filters* below).
-- [required] The menu's chevron sits at the control's own inset (design-standard rule 9; [visual: iconography](../design/visual.md#iconography)).
 - [weak] Values in a meaningful order (severity, then alphabetical; never random), with the default the value most people want ([Anvil](https://anvil.servicetitan.com/docs/web/patterns/filters): "If a specific filter option is used by 80% of users, make that the default").
 - [moderate] Value labels the reader can predict: "Unintelligible jargon has no place in filters" ([NN/g](https://www.nngroup.com/articles/filter-categories-values/)).
+
+The menu's chevron: design-standard rule 9; [visual: iconography](../design/visual.md#iconography).
 
 **Cases**
 - A filter of 12 values, or one of three made a menu → [interaction: choosing a control for a choice](../design/interaction.md#choosing-a-control-for-a-choice).
@@ -76,7 +77,6 @@ Vocabulary: a **facet** is one aspect of the rows (level, area, component); its 
 - [required] Multi-select: checkboxes in a `fieldset`, or a `popover` of checkboxes opened by a button whose text is its collapsed label ("Levels: 2"); the popover gives Escape and light dismiss (code-standard rule 19).
 - [strong] A one-state facet is a checkbox, or `input type="checkbox" role="switch"` where it acts at once.
 - [required] Each control's `name` is the facet's parameter and `value` a stable identifier, never the display label (code-standard rule 6 for any hook the script reads).
-- [required] The count sits outside the option's name (code-standard rule 15); disabled is the control's own (code-standard rule 9, code-standard rule 62).
 
 **Check**
 - *Script:* tools/ui-check/check.mjs: design-standard rule 4 ("a facet is a menu": more than four buttons in a group) and design-standard rule 12 ("its first option names what"). Could check that a multi-select menu's collapsed label reflects its selection.
@@ -147,8 +147,7 @@ Vocabulary: a **facet** is one aspect of the rows (level, area, component); its 
 - [required] Implementation: code-standard rule 15 (counts as descriptions, `aria-describedby`, not inside the name). Figma: figma-standard rule 32.
 
 **Build**
-- [required] Each count is counted the way the list below it counts (design-standard rule 11).
-- [weak] So counts come from the same query function as the list, per facet with that facet's own choice removed, and a count and the rows it leads to cannot disagree.
+- [weak] Counts come from the same query function as the list, per facet with that facet's own choice removed, so a count and the rows it leads to cannot disagree (beyond design-standard rule 11).
 - [required] In markup the count is a separate element: `<label><input type="checkbox" name="level" value="error"> Error</label> <span id="c-error">(14)</span>`, tied by `aria-describedby="c-error"` (code-standard rule 15; [HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup)). In a native `select` the count stays in the option text, the only place it can go.
 - [required] Numbers are formatted with `Intl.NumberFormat` in the page's language ([i18n: *Numbers, dates, plurals and lists*](../../code/i18n.md#numbers-dates-plurals-and-lists)).
 - [required] The total ("42 of 508 findings") is written to a status region present from page load ([accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
@@ -163,12 +162,12 @@ Vocabulary: a **facet** is one aspect of the rows (level, area, component); its 
 ## Faceted narrowing and order
 
 **Use when / don't use**
-- [required] Use whenever a screen has two or more facets: each offers only what fits the choices in the others, and the facet with the most choices comes first (design-standard rule 6).
-- [required] Don't let a second facet offer values the first has ruled out as if they were live; disable them (next section) (design-standard rules 5 and 6).
+
+Whenever a screen has two or more facets, design-standard rule 6 applies.
 
 **How**
 - [moderate] AND across facets, OR within one ([Baymard](https://baymard.com/blog/allow-applying-of-multiple-filter-values)).
-- [required] Order left to right (or top to bottom in a sidebar) from the most specific facet to the least: a component before the areas of its findings, so the area menu offers only that component's areas as live choices, the rest disabled at "(0)" in place (design-standard rules 6 and 5; *Unavailable options*).
+- [required] The order runs left to right, or top to bottom in a sidebar; ruled-out values stay in place, disabled at "(0)" (design-standard rules 6 and 5; *Unavailable options*).
 - [required] Changing an earlier facet recomputes the later ones; a later choice that no longer fits resets to "All" and says so in the chips row, never silently (design-standard rules 6 and 18).
 - [strong] Within that order, the facets readers use most come first where specificity does not decide. Anvil: "Most usable filters should always be placed first" ([Anvil](https://anvil.servicetitan.com/docs/web/patterns/filters)); Polaris: "promoting the filtering categories that are most commonly used" ([Polaris index filters](https://github.com/Shopify/polaris/blob/main/polaris.shopify.com/content/components/selection-and-input/index-filters.mdx)); NN/g: facets "need to be ordered according to importance" and "Relevance to users is the ultimate prioritization criterion" ([NN/g filter categories](https://www.nngroup.com/articles/filter-categories-values/)).
 - [weak] NN/g's rule of thumb puts "the most general, high-level filter categories at the top" (brand, rating, price) and "the more specific ones towards the bottom" (Lens Mount), broken when a specific one matters more to readers ([NN/g filter categories](https://www.nngroup.com/articles/filter-categories-values/)). Its "specific" is a niche attribute; design-standard rule 6's "most specific first" is the facet that narrows the others, a different axis no source opened addresses.
@@ -183,7 +182,6 @@ Vocabulary: a **facet** is one aspect of the rows (level, area, component); its 
 - [required] Implementation: code-standard rule 14 (recomputing menus keeps focus on the control just used).
 
 **Build**
-- [required] DOM order is the facet order, most specific first (code-standard rule 2).
 - [required] Recompute later facets' options and counts in the same handler that applies the change, then re-render them in place keyed by value, so focus stays on the control just used (code-standard rule 14; [javascript: *Re-rendering without losing focus or scroll*](../../code/javascript.md#re-rendering-without-losing-focus-or-scroll)).
 - [required] A later choice that no longer fits is reset in the form and removed from the address, and the chips row says so; the server applies the same reset for a no-script submit (code-standard rule 20).
 
@@ -198,7 +196,7 @@ Vocabulary: a **facet** is one aspect of the rows (level, area, component); its 
 **Use when / don't use**
 - [moderate] Use when the rows differ by kind and each kind has attributes of its own: once a scope is chosen (a category, a tab, a section), offer the facets that belong to it beside the shared ones. NN/g: "once the user has selected Refrigerators, new range-specific facets such as Freezer volume will be displayed" ([NN/g, User Intent Affects Filter Design](https://www.nngroup.com/articles/applying-filters/)); Baymard finds people mostly want to filter by a category's own attributes, not only the generic ones, and that 38% of benchmarked sites miss filters for attributes their lists display ([Baymard, filters for all list item info](https://baymard.com/research-articles/have-filters-for-list-item-info)).
 - [moderate] NN/g: "You’ll obviously need different filter categories for appliances than you’ll need for adoptable pets or rental cars" ([NN/g filter categories](https://www.nngroup.com/articles/filter-categories-values/)).
-- [required] Don't show a scope's facets before the scope is chosen; a facet that cannot apply to the current rows is not drawn (design-standard rule 5).
+- [required] Don't show a scope's facets before the scope is chosen (design-standard rule 5).
 - [weak] A search box limited to one part of a site is scoped search, which [search: scoped search](search.md#scoped-search) owns.
 
 **How**
@@ -255,9 +253,9 @@ Vocabulary: a **facet** is one aspect of the rows (level, area, component); its 
 
 **Build**
 - [required] An option at zero keeps its place with the control's own `disabled` (an `option`, a radio or a checkbox), and its count still renders ("(0)") (code-standard rule 9, code-standard rule 62).
-- [required] The dim is the host's one disabled style, never per control ([tokens: *The disabled opacity, once*](../../code/tokens.md#the-disabled-opacity-once)).
+- [required] The dim follows code-standard rule 62 ([tokens: *The disabled opacity, once*](../../code/tokens.md#the-disabled-opacity-once)).
 - [required] The selected option is never disabled, even at zero, so the form still submits it (HTML).
-- [required] A whole facet with nothing to choose is a `fieldset disabled` or a disabled `select`; a facet that can never apply is not rendered (design-standard rule 5).
+- [required] A whole facet with nothing to choose is a `fieldset disabled` or a disabled `select` (design-standard rule 5).
 - [required] In a custom listbox an unavailable option is `aria-disabled="true"`, so arrows still reach it ([accessibility: *Menus, menu buttons and toolbars*](../../code/accessibility.md#menus-menu-buttons-and-toolbars) has the same rule for menus).
 
 **Check**
@@ -315,7 +313,6 @@ Vocabulary: a **facet** is one aspect of the rows (level, area, component); its 
 **How**
 - [weak] Instant: never freeze the page on a choice and never auto-scroll ("Never freeze the UI on a single input", "Never auto-scroll users on a single input", [Smashing](https://www.smashingmagazine.com/2021/07/frustrating-design-patterns-broken-frozen-filters/), commentary). Keep focus on the control just used; update the total.
 - [weak] Apply: the button says what it will show ("Show 42 results") where counts can be computed live; a pending change is visibly unapplied until pressed; Cancel or Escape discards it.
-- [required] Without script, the bar is a GET form with a submit button; the script removes the button and applies on change (code-standard rule 20).
 - [weak] Past about a second, show that the list is updating, in place of the old rows ([interaction: response times](../design/interaction.md#response-times-and-perceived-performance)).
 
 **Cases**
@@ -484,7 +481,6 @@ Vocabulary: a **facet** is one aspect of the rows (level, area, component); its 
 - [weak] Don't keep views in the browser only: Shopify says an app without saved-view support should omit the feature "instead of creating browser-only views that disappear on another device", and to "Persist the view name and normalized query parameters through the app's backend" ([Shopify, migrate index filters](https://shopify.dev/docs/apps/build/app-home/migrate-from-polaris-react/index-filters)); Cloudscape's default view applies "unless specific filter parameters are present in the URL" ([Cloudscape saved filter sets](https://cloudscape.design/patterns/general/filter-patterns/saved-filter-sets/)).
 
 **How**
-- [required] A saved view is a name for an address: the facets, search, sort and columns it restores (code-standard rule 67).
 - [moderate] The views control sits with the filters, above the list it shapes: Polaris's tabs sit at the head of the index filters ([Polaris index filters](https://github.com/Shopify/polaris/blob/main/polaris.shopify.com/content/components/selection-and-input/index-filters.mdx)), Cloudscape hosts filter sets in a select inside the property filter ([Cloudscape saved filter sets](https://cloudscape.design/patterns/general/filter-patterns/saved-filter-sets/)), Jira lists saved filters "at the top of the Filters dropdown" ([Atlassian, save your filters](https://support.atlassian.com/jira-software-cloud/docs/save-your-filters-in-business-projects/)).
 - [contested] Tabs or a menu. Tabs: Polaris ("Tabs: A list of saved views") and GitHub Projects ("Each view is displayed on a separate tab", [GitHub, managing your views](https://docs.github.com/en/issues/planning-and-tracking-with-projects/customizing-views-in-your-project/managing-your-views)). A menu: Cloudscape's select, Jira's Filters dropdown, and Shopify's current guidance, "A saved-view `s-select`, or explicit navigation controls when a small set must stay visible" ([Shopify](https://shopify.dev/docs/apps/build/app-home/migrate-from-polaris-react/index-filters)).
 - [strong] A view edited after loading shows that it differs, and nothing saves until the reader says so (design-standard rule 18; code-standard rule 67). Cloudscape: "an “unsaved” label should be displayed next to the saved filter name"; GitHub Projects: "a dot is displayed next to the view name to indicate that there are unsaved changes"; Polaris marks each changed filter pill with a dot, named "Unsaved changes - {label}" to assistive technology ([Polaris FilterPill source](https://github.com/Shopify/polaris/blob/main/polaris-react/src/components/Filters/components/FilterPill/FilterPill.tsx); [locale strings](https://github.com/Shopify/polaris/blob/main/polaris-react/locales/en.json)). Shopify's later guidance allows the other course: "either mark the view as modified or leave the saved view and treat the query as custom".
@@ -505,7 +501,7 @@ Vocabulary: a **facet** is one aspect of the rows (level, area, component); its 
 **Build**
 - [required] A saved view is a stored address: render each as a link to it, so it works without script (code-standard rule 20).
 - [required] A list of views is a `nav` of links with `aria-current="page"` on the loaded one when the address matches exactly (code-standard rule 64; [HTML semantics: *Navigation markup*](../../code/html-semantics.md#navigation-markup)); a menu of views is a native `select` that navigates only from a Go button or on submit, never on `change` (3.2.2, [accessibility: *Keyboard access and modified clicks*](../../code/accessibility.md#keyboard-access-and-modified-clicks)).
-- [required] "Edited" is derived by comparing the current address with the view's, not tracked as a separate flag that can drift (code-standard rule 67).
+- [required] "Edited" is never tracked as a separate flag that can drift (code-standard rule 67).
 - [required] Saving is a POST to the server with the address; the view's name and owner live there, never in `localStorage` only (code-standard rule 67; [security: *Forms and cross-site request forgery*](../../code/security.md#forms-and-cross-site-request-forgery)).
 
 **Check**

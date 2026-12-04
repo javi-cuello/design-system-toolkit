@@ -31,20 +31,20 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 **Anatomy**
 - [moderate] A container with a label and, optionally, a leading icon or avatar, a check when selected, or a trailing remove button: MUI (`label`, `icon`, `avatar`, `deleteIcon`), Material Web (icons, and an `avatar` on input chips) and Carbon (`renderIcon`, a close button on `DismissibleTag`).
 - [weak] Chips come in a set with a name: Material says chips "should always appear in a set".
-- [required] The chip, and its remove button where it has one, each show a focus ring and meet the 24-pixel target (figma-standard rules 26 and 39; WCAG 2.5.8).
+- [required] The chip, and its remove button where it has one, each show a focus ring and meet the target size (figma-standard rules 26 and 39; WCAG 2.5.8).
 
 ## Filter chips
 
 **Use when / don't use**
 - [moderate] Use for a small, flat facet where several values may hold at once and seeing them all helps: tags, platforms, a handful of categories ([Material chips](https://github.com/material-components/material-web/blob/main/docs/components/chip.md): filter chips are "tags or descriptive words" that narrow content); Carbon's selectable tags "are frequently used as selections that filter data in the context of a page" ([Carbon tag](https://raw.githubusercontent.com/carbon-design-system/carbon-website/main/src/pages/components/tag/usage.mdx)). Material sends a multi-select of more than five to chips rather than segmented buttons: "For more complex choices, or more than five items, use chips" ([Android segmented button](https://developer.android.com/develop/ui/compose/components/segmented-button)).
-- [required] Past four values in one facet, use a menu with counts instead (design-standard rule 4); a row of chips that wraps is the failure that rule was written from.
+- [required] A facet's chips follow design-standard rule 4's limit; a row of chips that wraps is the failure that rule was written from.
 - [weak] Don't use filter chips where the screen already has a filter bar for the same list ([filtering: filter bar, sidebar or filter dialog](../patterns/filtering.md#filter-bar-sidebar-or-filter-dialog)); one list, one filter control.
 - [weak] Applied filters shown back as removable chips are a different job, [filtering's](../patterns/filtering.md#applied-filters-and-clear-all).
 
 **How**
 - [moderate] A labelled set: the facet's name sits before the chips or labels the group (Material: label the chip set).
 - [required] Selected shows by more than colour: a check mark appears and the fill changes; the chip's width allows for the check so selection does not reflow the row (design-standard rule 2).
-- [required] Each chip carries its count where the list can count it (design-standard rule 11), and a value with nothing behind it is disabled with its zero, not removed (design-standard rule 5).
+- [required] Counts follow design-standard rule 11, and a value with nothing behind it keeps its chip, disabled, showing its zero (design-standard rule 5).
 - [weak] Values combine by OR within the set, AND with other facets ([filtering](../patterns/filtering.md)).
 - [moderate] Selecting a chip updates the list at once and keeps focus on the chip.
 
@@ -55,7 +55,7 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 - A chip for "iOS" disappears when another filter leaves no iOS rows → keep it, disabled, with "(0)" (design-standard rule 5).
 
 **Accessibility**
-- [required] 4.1.2 (each chip exposes pressed or checked), 1.4.1, 1.4.11 (the selected state differs at 3:1), 2.1.1, 2.5.8 Target Size, 4.1.3 (the new total announced).
+- [required] 4.1.2 (each chip exposes pressed or checked), 1.4.1, 1.4.11 (the selected state's indicator, against adjacent colours), 2.1.1, 2.5.8 Target Size, 4.1.3 (the new total announced).
 
 **Build**
 - [required] *Elements:* a `fieldset` with a `legend` holding `input type="checkbox"` and `label` pairs styled as chips, inside the list's GET form; or `button`s with `aria-pressed` in a labelled `role="group"` when script runs the filter (code-standard rule 20).
@@ -144,10 +144,10 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 
 **Use when / don't use**
 - [weak] Applies to any set of chips that can grow: applied filters, input chips, tags on a row.
-- [required] Don't let a growing set push other controls around (design-standard rule 2).
+- [required] A growing set follows design-standard rule 2.
 
 **How**
-- [strong] **Remove:** a trailing "×" button inside the chip, at least a 24px target, named for what it removes; the whole chip is not the remove target unless the chip does nothing else (WCAG 2.5.8).
+- [strong] **Remove:** a trailing "×" button inside the chip, its target meeting WCAG 2.5.8, named for what it removes; the whole chip is not the remove target unless the chip does nothing else.
 - [strong] **After removal:** focus moves to the next chip, or the previous when the last was removed, or the field or bar when none is left.
 - [weak] **Clear all** appears after two or more removable chips in a filter context ([filtering](../patterns/filtering.md#applied-filters-and-clear-all)).
 - [moderate] **Wrapping:** in a field or a content area, chips may wrap inside their own container, which grows downward without moving anything above it. In a toolbar or table cell, they do not wrap: show as many as fit and a "+3 more" control.
@@ -162,7 +162,7 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 - The "×" is a 12px glyph with chips 2px apart → a 24px target and 8px gaps.
 
 **Accessibility**
-- [required] 2.5.8 Target Size (remove targets, spacing), 2.4.3 Focus Order (focus after removal), 1.4.10 Reflow (wrapping, not horizontal scroll, inside a field at 320px), 1.4.13 Content on Hover or Focus (a full-text tooltip is dismissable and hoverable), 4.1.2.
+- [required] 2.5.8 Target Size (remove targets, spacing), 2.4.3 Focus Order (focus after removal), 1.4.10 Reflow (wrapping, not horizontal scroll, inside a field), 1.4.13 Content on Hover or Focus (a full-text tooltip is dismissable and hoverable), 4.1.2.
 
 **Build**
 - [strong] *Elements:* a remove `button type="button"` inside each chip; "+3 more" a `button` with `aria-expanded` controlling a popover or the hidden chips.
@@ -187,18 +187,18 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 
 **Properties**
 - [required] `Label` is a text property; `Show icon` sits directly above `Icon`, and on an input chip `Show avatar` above `Avatar` (figma-standard rules 5, 21 and 37).
-- [required] `Show remove button` reveals the remove button; figma-standard rule 21 writes `Show` for a boolean that reveals a layer.
+- [required] `Show remove button` reveals the remove button (figma-standard rule 21).
 
 **Variants and states**
 - [weak] Filter chip and input chip are two sets: one is a toggle, the other a value with a button, and one `Type` axis across them would pair states one side cannot have (figma-standard rule 2).
-- [required] The filter chip's axes run `Size → Selected → Disabled → State`, `State` as `Rest → Focus → Hover → Press`; Disabled pairs only with Rest, and with Focus too where the code keeps it focusable (figma-standard rules 1 to 4).
-- [required] Selected differs from unselected by the check and the fill, never colour alone, and each state differs from its Rest sibling (figma-standard rule 31; WCAG 1.4.1).
+- [required] The filter chip's axes run `Size → Selected → Disabled → State` (figma-standard rules 1 to 4).
+- [required] Selected differs from unselected by the check and the fill, never colour alone (WCAG 1.4.1); states follow figma-standard rule 31.
 - [weak] The input chip has no `Selected`; its states are the remove button's, an instance carrying its own, plus Focus on the chip where the chip itself takes focus, as Primer's token does for Backspace ([Primer Token](https://primer.style/product/components/token/)).
-- [required] Sizes are `Size` with t-shirt values, largest first (figma-standard rule 6).
+- [required] Sizes follow figma-standard rule 6.
 
 **Tokens**
-- [required] Fill, stroke, radius, padding and gap bound to semantic variables (figma-standard rules 24 and 29); the label in a text-role token (figma-standard rule 28), meeting contrast in every state and mode (figma-standard rule 32).
-- [required] The chip's boundary, where it identifies the control, and the check meet 3:1 against adjacent colours in every state (WCAG 1.4.11), and each state variant binds its own state's tokens (figma-standard rule 48).
+- [required] The chip's tokens follow figma-standard rules 24, 28, 29 and 32, in every state and mode.
+- [required] The chip's boundary, where it identifies the control, and the check meet WCAG 1.4.11 in every state; state variants follow figma-standard rule 48.
 - [required] Component tokens, where the project has them, follow figma-standard rule 49: `Component/Chip/Container/…`.
 
 **Check**

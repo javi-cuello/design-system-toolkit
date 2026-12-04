@@ -2,7 +2,7 @@
 
 The fundamentals of interface text, for building a page or a design and for auditing one: voice, reading level, structure, terminology, the microcopy of buttons, links, errors, empty states and confirmations, form text, filter and menu labels, mechanics (capitalisation, punctuation, numbers and dates), localisation, inclusive language, abbreviations, alt text and AI disclosure. It serves design-standard's principles *clear words, clear hierarchy*, *show state and give feedback*, *people in control, mistakes forgiven* and *for everyone, in any context*, and it applies design-standard rule 10 (a finding says what changed and what it does to people), design-standard rule 11 (a choice says how much it leads to) and design-standard rule 12 (a collapsed menu's first option names what "all" covers), with design-standard rule 1 (where figures come from) where a page title carries a caption. Sources are linked inline; where they disagree, each section says which way the toolkit goes.
 
-**Dialect.** Generated words follow the project's dialect and a name it owns is never respelt: toolkit-standard §D 20. Spelling, the serial comma, date order and time format all key off that one setting.
+**Dialect.** toolkit-standard §D 20 owns the dialect of generated words. Spelling, the serial comma, date order and time format all key off that one setting.
 
 ---
 
@@ -45,7 +45,7 @@ The fundamentals of interface text, for building a page or a design and for audi
 - A table cell "DTCG alias" scores grade 16 → ignore the score; the string is two words the audience knows.
 - A reference page on token resolution needs grade 11 to stay precise → acceptable under the ceiling; add a one-line summary at the top at grade 8.
 
-**Accessibility:** WCAG 3.1.5 Reading Level (AAA) asks for a simpler version or supplement when text needs more than lower secondary reading ability ([W3C](https://www.w3.org/WAI/WCAG22/Understanding/reading-level.html)). Not a conformance target, but the only standard that names a level, and it agrees with the systems.
+**Accessibility:** [WCAG 3.1.5 Reading Level](https://www.w3.org/WAI/WCAG22/Understanding/reading-level.html) (AAA) applies. Not a conformance target, but the only standard that names a level, and it agrees with the systems.
 
 **Build:**
 - [weak] No code counterpart; strings kept in one place, outside templates, are what a reading-level script can read ([i18n: strings a translator can work with](../../code/i18n.md#strings-a-translator-can-work-with)).
@@ -63,17 +63,17 @@ The fundamentals of interface text, for building a page or a design and for audi
 - [moderate] Keywords front-loaded in headings, list items, table entries and paragraphs ([Microsoft](https://learn.microsoft.com/en-us/style-guide/scannable-content/)).
 - [moderate] Headed chunks, one idea per paragraph, parallel structure in lists.
 
-**How:** write the first sentence of every section as its answer. Start each heading and list item with the word a scanner looks for. Keep list items grammatically parallel (all start with a verb, or none do). Paragraphs three to seven lines (Microsoft). Provenance and context never open a message about something else; a page states its source once in a caption under its title (design-standard rule 1).
+**How:** write the first sentence of every section as its answer. Start each heading and list item with the word a scanner looks for. Keep list items grammatically parallel (all start with a verb, or none do). Paragraphs three to seven lines (Microsoft). Provenance and context never open a message about something else; where a page states its source is design-standard rule 1.
 
 **Cases:**
 - Every row of a findings table starts with its snapshot date → once in the caption, change first ([data: provenance and freshness](../patterns/data.md#provenance-and-freshness); *Messages a tool writes about findings*).
 - A section opens with two paragraphs of background before saying what to do → move the instruction up, background below.
 - A list mixes "Configure the token build" with "Token naming" and "How breakpoints work" → make them parallel, or split the list.
 
-**Accessibility:** 1.3.1 Info and Relationships wants visual hierarchy expressed in structure; 2.4.6 Headings and Labels (AA) wants headings that describe their content ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). Heading markup is code-standard rule 1.
+**Accessibility:** [1.3.1 Info and Relationships](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html) and [2.4.6 Headings and Labels](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html) (AA) apply to the hierarchy and its headings ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). Heading markup is code-standard rule 1.
 
 **Build:**
-- [required] Headings are `h1` to `h6` in order, lists are `ul` or `ol`, key–value data is `dl` (code-standard rule 1).
+- [required] The content's headings, lists and key–value data are marked up per code-standard rule 1.
 - [weak] Markup: [HTML semantics: headings and the outline](../../code/html-semantics.md#headings-and-the-outline) and [lists, description lists and figures](../../code/html-semantics.md#lists-description-lists-and-figures).
 
 **Check:** *Script* could check heading levels never skip (code-standard rule 1 owns it in code), no heading ends in a full stop or colon, paragraph length, list items parallel by first-word class (heuristic), and no row text starting with a date or snapshot reference. *Judgement:* is the first sentence really the conclusion?
@@ -96,7 +96,7 @@ The fundamentals of interface text, for building a page or a design and for audi
 - A kebab-case rule id in a row → internal vocabulary; rewrite it (*Messages a tool writes about findings*).
 - The code's identifier for a request differs from the word users see → the UI shows the users' word; the identifier stays in code.
 
-**Accessibility:** consistent naming supports 3.2.4 Consistent Identification (AA): components with the same function are identified the same way ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)).
+**Accessibility:** consistent naming supports [3.2.4 Consistent Identification](https://www.w3.org/WAI/WCAG22/Understanding/consistent-identification.html) (AA) ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)).
 
 **Build:**
 - [weak] Rendered words come from one string source the glossary lint reads; rule ids and record keys stay in data attributes or values, never in visible text ([i18n: strings a translator can work with](../../code/i18n.md#strings-a-translator-can-work-with)).
@@ -112,7 +112,7 @@ The fundamentals of interface text, for building a page or a design and for audi
 **What good looks like**
 - [moderate] A heading says what the section holds, in sentence case, with no terminal full stop or colon.
 - [weak] The page title names the page's subject and matches the navigation item that leads to it.
-- [required] A page built from data carries its source and date in a caption under the title (design-standard rule 1); the lede says what the page means.
+- [required] A page built from data takes its caption and lede from design-standard rule 1.
 
 **How:** front-load the distinguishing word ("Button: accessibility", not "Accessibility for the button component"). Keep the document `<title>` specific first, site name last. One `h1` per page, matching the visible title (code-standard rule 1). Don't put counts or status in a heading where they will go stale; put them in the caption or the body. Short headings, but long enough to make sense out of context, since screen-reader users list headings alone.
 
@@ -121,10 +121,10 @@ The fundamentals of interface text, for building a page or a design and for audi
 - A section heading reads "Overview:" → drop the colon.
 - A page lede begins with its source → move it to the caption ([data: provenance and freshness](../patterns/data.md#provenance-and-freshness)).
 
-**Accessibility:** 2.4.2 Page Titled (A) needs a title that describes topic or purpose; 2.4.6 Headings and Labels (AA) needs descriptive headings ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). Heading structure in markup is code-standard rule 1.
+**Accessibility:** [2.4.2 Page Titled](https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html) (A) and [2.4.6 Headings and Labels](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html) (AA) apply to the title and headings ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). Heading structure in markup is code-standard rule 1.
 
 **Build:**
-- [required] `<title>` is specific first, site name last; one `h1` inside `main` matches the visible title (code-standard rule 1).
+- [required] `<title>` is specific first, site name last; the `h1` (code-standard rule 1) matches the visible title.
 - [weak] Markup: [HTML semantics: document metadata](../../code/html-semantics.md#document-metadata) and [headings and the outline](../../code/html-semantics.md#headings-and-the-outline).
 
 **Check:** *Script* could check every page has a non-empty, unique `<title>` whose first part matches its `h1`, no heading ends in punctuation, and headings are sentence case. Caption presence is reviewed under design-standard rule 1. *Judgement:* read only the headings: do they outline the page?
@@ -141,7 +141,7 @@ The fundamentals of interface text, for building a page or a design and for audi
 - [strong] Most of a description goes unread: people read "at most 28% of the words" on a visit, about 20% more likely ([NN/g](https://www.nngroup.com/articles/how-little-do-users-read/)), and "most people scan text instead of reading everything" ([Atlassian](https://atlassian.design/foundations/content/designing-messages/success-messages)). Whatever must be known goes in the heading, the label or the control, never only in the lede.
 - [weak] Text that explains how the interface works is a sign the interface needs fixing, not more words: "Fix the interface so it does not need explaining" (GOV.UK Service Manual); DWP, which builds on GOV.UK and counts once, says more text "is probably because the question is confusing" ([DWP hint text](https://design-system.dwp.gov.uk/guidance/hint-text/)).
 - [moderate] A description never repeats its heading or what the screen already shows: "Avoid duplicating content, such as adding a page title under the page Title bar" ([Shopify app design](https://shopify.dev/docs/apps/design/content)); GOV.UK sets one question as the heading so screen-reader users hear it once (question pages).
-- [weak] Where a lede is earned, it is one line on what the person can do on the page, not a tour of what sits below it ([Learning Equality](https://design-system.learningequality.org/pageheader): "a one-line summary of what the user can accomplish"). On a page built from data, the lede says what the page means (design-standard rule 1).
+- [weak] Where a lede is earned, it is one line on what the person can do on the page, not a tour of what sits below it ([Learning Equality](https://design-system.learningequality.org/pageheader): "a one-line summary of what the user can accomplish"). On a page built from data, the lede is design-standard rule 1's.
 - [moderate] Information most people need stays visible; what only some need goes behind a disclosure or a link: GOV.UK details is for "information that only some users will need" and never hides what "the majority of your users will need" ([details](https://design-system.service.gov.uk/components/details/)); PatternFly sends "non-imperative information" to a popover ([helper text](https://www.patternfly.org/components/helper-text/design-guidelines)).
 - [moderate] Helper text carries what the person must know to complete the field (a format, a limit, where to find the answer), never a definition of the field: PatternFly, "Do not use helper text to explain what a form field is"; GOV.UK, hint text "helps the majority of users answer the question" (question pages). Hint length and placement are *Labels, hints and placeholder text in forms*.
 - [strong] Filler is cut: no "please note", "simply", "just", "easy", "now", "below you will find". GOV.UK: "no need to say 'please' or 'please note'" and "You do not usually need the word 'now'" (Service Manual); Primer: "Do not say that something is 'easy', 'quick', or that the user 'just' needs to do something" ([content](https://primer.style/product/getting-started/foundations/content)); Microsoft: "Prune every excess word".
@@ -155,10 +155,10 @@ The fundamentals of interface text, for building a page or a design and for audi
 - A permissions panel needs a paragraph explaining that inherited roles override local ones → the structure is the problem; show the inherited role beside each person and drop the paragraph.
 - A one-field page has the heading "Your details" and the label "Email address" → make the label the heading ("What is your email address?") and drop the duplicate.
 
-**Accessibility:** 2.4.6 Headings and Labels (AA) wants headings and labels that describe topic or purpose, and 3.3.2 Labels or Instructions (A) wants instructions where input needs them, but its intent is "not to clutter the page with unnecessary information" ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). A description tied to a control or a dialog is read out in full each time focus arrives, which is why GOV.UK keeps hints to one short sentence ([text input](https://design-system.service.gov.uk/components/text-input/)).
+**Accessibility:** [2.4.6 Headings and Labels](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html) (AA) and [3.3.2 Labels or Instructions](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html) (A) apply ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)), and 3.3.2's intent is "not to clutter the page with unnecessary information" ([Understanding 3.3.2](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html)). A description tied to a control or a dialog is read out in full each time focus arrives, which is why GOV.UK keeps hints to one short sentence ([text input](https://design-system.service.gov.uk/components/text-input/)).
 
 **Build:**
-- [required] Headings are real `h2` to `h6` in order, so the outline carries the meaning without the descriptions (code-standard rule 1); a description beside a control is tied with `aria-describedby`, never placed in its name (code-standard rule 15).
+- [required] Headings follow code-standard rule 1, so the outline carries the meaning without the descriptions; a description beside a control follows code-standard rule 15.
 - [strong] A dialog's `aria-describedby` points at one short sentence or is left off; the WAI-ARIA Authoring Practices make it optional and advise omitting it when the content holds "lists, tables, or multiple paragraphs" ([APG dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)). Markup: [HTML semantics: disclosure, dialogs and popovers](../../code/html-semantics.md#disclosure-dialogs-and-popovers).
 
 **Check:** *Script* could flag a description whose words are mostly its heading's, ledes opening "This page", "This section", "Below", "Here you can", filler words ("please note", "simply", "just", "easy"), and descriptions over two sentences under a section heading. *Judgement:* hide every lede and description: can the screen still be used? If so, each one has to earn its way back.
@@ -198,11 +198,11 @@ The fundamentals of interface text, for building a page or a design and for audi
 - A form ends with "Submit" → name the outcome: "Send request", "Create account".
 - An icon-only download button → give it a name ("Download CSV"); implementation is code-standard rule 18.
 
-**Accessibility:** 2.4.4 Link Purpose (In Context) (A) wants each link's purpose clear from its text or context; 2.5.3 Label in Name (A) wants the visible label inside the accessible name; 4.1.2 Name, Role, Value (A) wants every control named ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). Icon-only names are code-standard rule 18; a count beside a label is a description, code-standard rule 15.
+**Accessibility:** [2.4.4 Link Purpose (In Context)](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html) (A), [2.5.3 Label in Name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html) (A) and [4.1.2 Name, Role, Value](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html) (A) apply to every label ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). Icon-only names are code-standard rule 18; a count beside a label is a description, code-standard rule 15.
 
 **Build:**
 - [required] An action is a `button`, a destination an `a href`; the visible text is the accessible name ([HTML semantics: links and buttons](../../code/html-semantics.md#links-and-buttons)).
-- [required] An icon-only control carries `aria-label` and an `aria-hidden` glyph (code-standard rule 18); a count beside a label is `aria-describedby` (code-standard rule 15).
+- [required] An icon-only control is named per code-standard rule 18; a count beside a label is a description per code-standard rule 15.
 
 **Check:** *Script* could flag link text in a banned list ("click here", "here", "read more", "learn more", "more"), identical link text pointing to different URLs, buttons ending in punctuation, and button labels not starting with a verb or matching adjective-noun. *Judgement:* does the label name what actually happens?
 
@@ -224,11 +224,11 @@ The fundamentals of interface text, for building a page or a design and for audi
 - A server error returns "Error 500: Internal Server Error" → "Couldn't save your changes. Try again in a few minutes." with the code after, for support.
 - A form clears every field after one fails → keep all input; only the failing field is marked.
 
-**Accessibility:** 3.3.1 Error Identification (A) wants the error described in text ([W3C](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html)); 3.3.3 Error Suggestion (AA) wants the fix given where known; 1.4.1 Use of Color (A) forbids colour as the only signal. The error text is tied to its field as a description (code-standard rule 15); a message that appears in a live swap keeps focus (code-standard rule 14).
+**Accessibility:** [3.3.1 Error Identification](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html) (A), [3.3.3 Error Suggestion](https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html) (AA) and [1.4.1 Use of Color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) (A) apply to every error message. The error text is tied to its field as a description (code-standard rule 15); a message that appears in a live swap keeps focus (code-standard rule 14).
 
 **Build:**
-- [required] The message sits after the field's label, tied by `aria-describedby`, with `aria-invalid="true"` on the field (code-standard rule 15); the form keeps every submitted `value`.
-- [required] A message that arrives in a live swap keeps the reader's place (code-standard rule 14); the cause shown is the one the layer below reported (code-standard rule 61).
+- [required] The message sits after the field's label, tied as its description (code-standard rule 15), with `aria-invalid="true"` on the field; the form keeps every submitted `value`.
+- [required] A message that arrives in a live swap follows code-standard rule 14; the cause it shows follows code-standard rule 61.
 - [weak] Markup: [HTML semantics: form errors and validation](../../code/html-semantics.md#form-errors-and-validation).
 
 **Check:** *Script* could flag banned words and "!" in error strings, an invalid field with no associated text, and fields emptied after a failed submit. *Judgement:* does the message name the real cause, and does the fix work?
@@ -250,7 +250,7 @@ The fundamentals of interface text, for building a page or a design and for audi
 **Accessibility:** 4.1.3 Status Messages; see the feedback sections.
 
 **Build:**
-- [required] As in [feedback: empty states](../patterns/feedback.md#empty-states): the empty state renders only when the list is empty (code-standard rule 12), and success is written to a status region ([accessibility: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages)).
+- [required] As in [feedback: empty states](../patterns/feedback.md#empty-states): the empty state renders per code-standard rule 12, and success is written to a status region ([accessibility: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages)).
 
 **Check:** *Script* and *Judgement*: as in [feedback: empty states](../patterns/feedback.md#empty-states).
 
@@ -293,10 +293,10 @@ The fundamentals of interface text, for building a page or a design and for audi
 - A login form with placeholder-only "Email" and "Password" → visible labels above; placeholders removed.
 - A date field with no format hint, rejecting "27/3/26" → add a hint with an example, and accept common formats.
 
-**Accessibility:** 3.3.2 Labels or Instructions (A) wants labels or instructions where input is required; 1.3.1 wants the label programmatically tied; 2.5.3 Label in Name wants the visible label inside the name ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). A hint is a description, never part of the name (code-standard rule 15). Hint and placeholder text meet the contrast floor (figma-standard rule 32 in the library) and the 12px minimum (figma-standard rule 26).
+**Accessibility:** [3.3.2 Labels or Instructions](https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html) (A), [1.3.1](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html) and [2.5.3 Label in Name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html) apply to every field's label ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)). A hint follows code-standard rule 15. Hint and placeholder text meet the contrast floor (figma-standard rule 32 in the library) and the 12px minimum (figma-standard rule 26).
 
 **Build:**
-- [required] Every field has a `label for`; the hint is a separate element referenced by `aria-describedby` (code-standard rule 15); no `placeholder` stands in for a label.
+- [required] Every field has a `label for`; the hint is its description (code-standard rule 15); no `placeholder` stands in for a label.
 - [weak] Markup: [HTML semantics: forms markup](../../code/html-semantics.md#forms-markup).
 
 **Check:** *Script* could flag an input with no visible label, a placeholder used as the only label, and a label ending in a colon. *Judgement:* does the hint answer the question people get stuck on?
@@ -308,19 +308,19 @@ The fundamentals of interface text, for building a page or a design and for audi
 ## Filter and menu labels and counts
 
 **What good looks like**
-- [required] Counts and the "all" option follow design-standard rules 11 and 12; the wording reads "All areas (508)", never "All (508)".
+- [required] Counts and the "all" option follow design-standard rules 11 and 12.
 - [weak] Filter labels are concrete, in the users' words ([NN/g](https://www.nngroup.com/articles/filter-categories-values/)).
 
-**How:** how counts are computed and which control a facet gets are [filtering: counts](../patterns/filtering.md#counts) and [filtering: facet controls](../patterns/filtering.md#facet-controls); this section owns the words. Plural noun in the default: "All components", "All values". A row of segmented buttons, whose siblings are in sight, may say "All" (design-standard rule 12). Avoid vague dimension names ("Item type", "Category"); name the thing.
+**How:** how counts are computed and which control a facet gets are [filtering: counts](../patterns/filtering.md#counts) and [filtering: facet controls](../patterns/filtering.md#facet-controls); this section owns the words. Plural noun in the default: "All components", "All values". A row of segmented buttons is design-standard rule 12's exception. Avoid vague dimension names ("Item type", "Category"); name the thing.
 
 **Cases:**
 - Two menus side by side both open on "All (513)" → "All areas (513)" and "All components (513)" (design-standard rule 12).
 - A filter labelled "Type" with values "Type A, Type B" → name the dimension and values in the users' terms.
 
-**Accessibility:** 1.3.1 and 4.1.2: the option's name is its label, its count a description (code-standard rule 15). A result-count change after filtering is a status message (4.1.3).
+**Accessibility:** [1.3.1](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html) and [4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html) apply to the option's name and count, met by code-standard rule 15. A result-count change after filtering is a status message ([4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)).
 
 **Build:**
-- [required] The option's label is its name; the count is a description, in its own element referenced by `aria-describedby` (code-standard rule 15).
+- [required] The option's label and count follow code-standard rule 15.
 - [required] The new result count after a filter is written to a status region (code-standard rule 14). Markup: [HTML semantics: search and filter forms](../../code/html-semantics.md#search-and-filter-forms).
 
 **Check:** *Script:* `tools/ui-check/check.mjs`: design-standard rule 12 (first option names what "all" covers); `tools/ui-check/check.mjs`: design-standard rule 5 and design-standard rule 4 for the shape. Could also check every option carries a count and the counts sum to the default's. *Judgement:* do the counts match the list (design-standard rule 11), and is the noun the users' word?
@@ -332,8 +332,8 @@ The fundamentals of interface text, for building a page or a design and for audi
 ## Messages a tool writes about findings
 
 **What good looks like**
-- [required] Leads with what changed and what it does to people, in their words, then who it affects and when (design-standard rule 10).
-- [required] The rule's identifier stays out of the sentence; a maintainer's report may give it after, in brackets (design-standard rule 10).
+- [required] A finding's sentence is design-standard rule 10's.
+- [required] Where the rule's identifier goes is design-standard rule 10's.
 - [weak] Provenance is one line for the page, never a prefix on every row ([data: provenance and freshness](../patterns/data.md#provenance-and-freshness)).
 
 **How:** template is change, consequence, then audience and timing. Write the consequence for each change type once, by hand, in a table the generator reads; keep the rule id in data, exposed as a filter or link. A verdict ("breaking", "error") is no substitute for a consequence. Assemble the sentence whole per type; never concatenate fragments, which cannot be translated or respelt by dialect.
@@ -414,10 +414,10 @@ The fundamentals of interface text, for building a page or a design and for audi
 - A count reads "1 findings" → plural rules per message, not string concatenation.
 - A label "Kick off the build" → "Start the build"; idioms don't translate.
 
-**Accessibility:** 1.3.3 Sensory Characteristics (A) forbids instructions that rely only on shape, size, location or sound ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)); "click the button on the right" fails it. 3.1.1 Language of Page (A) and 3.1.2 Language of Parts (AA) want the language declared, so it matches the project's dialect (`lang="en-GB"` or `lang="en-US"`).
+**Accessibility:** [1.3.3 Sensory Characteristics](https://www.w3.org/WAI/WCAG22/Understanding/sensory-characteristics.html) (A) applies to every instruction ([WCAG 2.2](https://www.w3.org/TR/WCAG22/)); "click the button on the right" fails it. Under [3.1.1 Language of Page](https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html) (A) and [3.1.2 Language of Parts](https://www.w3.org/WAI/WCAG22/Understanding/language-of-parts.html) (AA), the declared language matches the project's dialect (`lang="en-GB"` or `lang="en-US"`).
 
 **Build:**
-- [required] `lang` on `html` matches the project's `language`, and a passage in another language carries its own `lang` ([i18n: language and direction](../../code/i18n.md#language-and-direction)).
+- [required] `lang` on `html` matches the project's `language` ([3.1.1](https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html)), and a passage in another language carries its own ([3.1.2](https://www.w3.org/WAI/WCAG22/Understanding/language-of-parts.html); [i18n: language and direction](../../code/i18n.md#language-and-direction)).
 - [moderate] Whole messages with named placeholders and plural rules, never concatenation ([i18n: strings a translator can work with](../../code/i18n.md#strings-a-translator-can-work-with)); no fixed widths on text ([text expansion and no fixed widths on text](../../code/i18n.md#text-expansion-and-no-fixed-widths-on-text)).
 
 **Check:** *Script* could flag directional words in instructions, an idiom list, "e.g."/"i.e.", currency symbols, `lang` absent or not matching the project's `language`, and sentence concatenation in templates. *Judgement:* is a phrase an idiom the list misses?
@@ -465,7 +465,7 @@ The fundamentals of interface text, for building a page or a design and for audi
 - A docs page uses "e.g." throughout → "for example".
 - Every mention of "CSS" is expanded → stop; it's the users' word.
 
-**Accessibility:** 3.1.4 Abbreviations (AAA) wants a way to find the expansion; first-use expansion is a sufficient technique ([W3C](https://www.w3.org/WAI/WCAG22/Understanding/abbreviations.html)).
+**Accessibility:** for [3.1.4 Abbreviations](https://www.w3.org/WAI/WCAG22/Understanding/abbreviations.html) (AAA), first-use expansion is a sufficient technique.
 
 **Build:**
 - [weak] The expansion is in the text; `abbr title` is advisory only. The acronym allow-list lives with the glossary the lint reads.
@@ -490,10 +490,10 @@ The fundamentals of interface text, for building a page or a design and for audi
 - A screenshot showing the only example of an error state → "Error state: red border and the message 'Enter an email address' above the field".
 - A bar chart of findings per area → a data table beside it, and short alt naming what it shows.
 
-**Accessibility:** 1.1.1 Non-text Content (A) wants a text alternative that serves the equivalent purpose and decoration ignorable ([W3C](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html)). Implementation (empty alt for decoration, names for icon-only controls) is code-standard rule 18.
+**Accessibility:** [1.1.1 Non-text Content](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html) (A) applies to every image. Implementation (empty alt for decoration, names for icon-only controls) is code-standard rule 18.
 
 **Build:**
-- [required] Decorative images are `alt=""`, an icon-only control carries `aria-label` with an `aria-hidden` glyph (code-standard rule 18); an informative image's alt names its meaning.
+- [required] Decorative images and icon-only controls follow code-standard rule 18; an informative image's alt names its meaning.
 - [weak] Markup: [HTML semantics: images and alt](../../code/html-semantics.md#images-and-alt); a chart's data table is [charts in markup](../../code/html-semantics.md#charts-in-markup).
 
 **Check:** *Script* could check every `img` has an `alt` attribute, alt doesn't start with "image of" or "picture of", isn't a file name, and doesn't repeat adjacent caption text. *Judgement:* is it decorative, and does the description carry the meaning?
@@ -516,11 +516,11 @@ The fundamentals of interface text, for building a page or a design and for audi
 - A findings table built by a deterministic script → no label; it is not AI-generated.
 - A label that never changes state after review → it has become wallpaper; wire it to the review record.
 
-**Accessibility:** the label is text, not an icon alone; an icon-only marker needs a name (code-standard rule 18).
+**Accessibility:** the label is text, not an icon alone; an icon-only marker is named per code-standard rule 18.
 
 **Build:**
 - [required] Each string's source and review state is a field in data; the label renders from it, never by hand (code-standard rule 29 puts that logic in the model).
-- [required] The label is text; an icon-only marker carries a name (code-standard rule 18).
+- [required] The label is text; an icon-only marker follows code-standard rule 18.
 
 **Check:** *Script* could check every model-produced string has a provenance flag in data and a visible label, and template strings have none. *Judgement:* was the review substantive?
 

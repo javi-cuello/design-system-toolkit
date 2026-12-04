@@ -10,7 +10,7 @@ How design tokens reach a stylesheet and how themes and modes switch them: the t
 - [moderate] A component tier exists only where a component exposes a knob a caller or a variant re-points; the override itself is a custom property (code-standard rule 38). The systems that ship the tier tie it to restyling from outside the component: Fluent's proposed control tokens for changes that must not affect related components ([Fluent extended tokens RFC](https://github.com/microsoft/fluentui/blob/master/docs/react-v9/contributing/rfcs/react-components/convergence/extended-design-tokens.md)), Ant Design's so one component changes without the others ([Ant Design, customize theme](https://ant.design/docs/react/customize-theme)).
 - [moderate] The tier's cost is volume: Spectrum, which shipped it widely, is cutting it, and Fluent declined a full one: spectrum-tokens 14.3.0 (2026-03-25) deprecated 540 component-specific spacing tokens for about 100 semantic ones, citing excessive token volume ([spectrum-tokens changelog](https://raw.githubusercontent.com/adobe/spectrum-design-data/main/packages/tokens/CHANGELOG.md)); Fluent rejected adding every component's tokens to the theme as tens of thousands of CSS variables, while noting it never measured the cost ([Fluent theme tokens RFC](https://github.com/microsoft/fluentui/blob/master/docs/react-v9/contributing/rfcs/react-components/convergence/theme-tokens.md)); Material Web ships about 5,259 component declarations against 807 system ones (counted in [`tokens/versions/latest`](https://github.com/material-components/material-web/tree/main/tokens/versions/latest/sass), 2026-11-18).
 - [moderate] A use only one component has is a semantic token named for it, not a component tier: Atlassian ships no component tier yet has `color.skeleton` and `color.blanket` ([`@atlaskit/tokens` 20.14.0 token names](https://cdn.jsdelivr.net/npm/@atlaskit/tokens@20.14.0/dist/es2019/artifacts/token-names.js)); Polaris names `--p-color-input-bg-surface` inside its one semantic set ([Polaris v11 to v12 migration](https://raw.githubusercontent.com/Shopify/polaris/main/polaris.shopify.com/content/version-guides/migrating-from-v11-to-v12.mdx)).
-- [required] Every token is named by its design-file path (code-standard rule 52), so a designer and an engineer search for the same word.
+- [required] Token names are code-standard rule 52's, so a designer and an engineer search for the same word.
 
 **How**
 
@@ -33,7 +33,7 @@ component   --button-bg: var(--colour-action-primary);  a knob
 - [moderate] **White and black do not flip.** Spectrum's `white` and `black` are fixed; Primer's `base/color/black` is a dark ink in both themes (`#1f2328` in [light](https://cdn.jsdelivr.net/npm/@primer/primitives@11.10.0/dist/figma/scales/light.json), `#010409` in [dark](https://cdn.jsdelivr.net/npm/@primer/primitives@11.10.0/dist/figma/scales/dark.json)) and its `fgColor-onEmphasis` is `#ffffff` in both ([`light.css`](https://cdn.jsdelivr.net/npm/@primer/primitives@11.10.0/dist/css/functional/themes/light.css), [`dark.css`](https://cdn.jsdelivr.net/npm/@primer/primitives@11.10.0/dist/css/functional/themes/dark.css)). A colour that inverts with the mode is a semantic role (an `inverse`).
 - [weak] Where the design file hides primitives from publishing, a component physically cannot bind one there; the code holds the same line by convention and by review.
 - [weak] Hiding has a price outside the library: `hiddenFromPublishing` is absolute, so a hidden variable cannot be imported by key from any consuming file, and a file outside the source (a separate documentation file above all) can only reproduce those values as static copies, refreshed by regeneration. A project that documents outside its library decides this deliberately. One documentation run into a separate file reached a hidden tier only partly through published aliases (61 of 106) and fell back to static fills for the whole page (toolkit run, figma-standard rule 24).
-- [required] A component token reads component, then the layer it paints, then the property, with the variant and state last ([worked through below](#component-token-names-worked-through), figma-standard rule 49). The custom property is that path (code-standard rule 52): `Component/Avatar/Container/background-photo` is `--component-avatar-container-background-photo`. A brand is not a segment; it re-points the same name.
+- [required] Component token names are figma-standard rule 49's ([worked through below](#component-token-names-worked-through)) and code-standard rule 52's: `Component/Avatar/Container/background-photo` is `--component-avatar-container-background-photo`; a brand is not a segment, it re-points the same name.
 
 **Cases**
 - A button's sheet reads `var(--palette-blue-9)` → re-point it to the semantic token the design binds; the primitive will not follow a theme or a brand change.
@@ -53,7 +53,7 @@ component   --button-bg: var(--colour-action-primary);  a knob
 ## Component token names, worked through
 
 **What good looks like**
-- [required] A component token reads component, then the layer it paints, then the property, with the variant and state as modifiers on the leaf (figma-standard rule 49).
+- [required] The name's shape is figma-standard rule 49's.
 - [moderate] Shipping component tokens mix aliases and literals: Primer 11.10.0 has `--button-primary-bgColor-rest: var(--bgColor-success-emphasis)` beside `--button-primary-bgColor-hover: #1c8139` ([light theme](https://cdn.jsdelivr.net/npm/@primer/primitives@11.10.0/dist/css/functional/themes/light.css)); Material's filled button aliases `md-sys-color.$primary` for its colour and sets `$container-height: 40px` ([source](https://raw.githubusercontent.com/material-components/material-web/main/tokens/versions/latest/sass/_md-comp-filled-button.scss)); 307 of Spectrum's 790 live component tokens hold literal pixels, such as `accordion-minimum-width: 200px` ([spectrum-tokens `accordion.json`](https://github.com/adobe/spectrum-design-data/blob/main/packages/tokens/src/accordion.json), counted 2026-11-18). figma-standard rule 49 departs: every component token aliases a semantic token, so a theme or brand reaches it.
 - [weak] A brand re-points the same name and never adds one. In Figma the mechanism enforces it: an extended collection can override values only, and cannot add variables or modes ([Figma, extended collections](https://help.figma.com/hc/en-us/articles/36346281624471)).
 - [weak] The Figma path, the custom property and the selector that reads it can each be derived from the other two (beyond code-standard rule 52).
@@ -84,7 +84,7 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 - [strong] The segments, read left to right: `Button` the component; `Container`, `Label`, `Icon` the layer painted; then the leaf: the property (`background`, `border`, `text`, `icon`), the variant values in axis order (`primary`, `danger`), and the state (`hover`), lowercase and hyphenated like the semantic leaves.
 - [weak] What the names leave out: a state on `text-primary`, because the label does not change with state; `none`, the default `Feedback`, which is the absence of a modifier; `primary` on `border-focus`, because every role draws the same ring; and the brand, which lives in the extension.
 - [moderate] All of a layer's tokens sort together: every fill the container can take, whatever the role, feedback or state, sits under `Component/Button/Container/`.
-- [required] The generated layer is the path in kebab case without the collection (code-standard rule 52), each value a reference (code-standard rule 53):
+- [required] The generated layer, by code-standard rules 52 and 53:
 
 ```css
 :root {
@@ -136,15 +136,15 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 ## Generated, never hand-written
 
 **What good looks like**
-- [required] Token stylesheets come from one build, in every project (code-standard rule 51): what the design file determines is generated (toolkit-standard §D 23).
-- [required] The output is committed and the check regenerates it beside the committed copy and diffs (code-standard rule 23).
-- [required] A wrong token is fixed in the design file and regenerated, never patched in the output (code-standard rule 23).
+- [required] Token stylesheets: code-standard rule 51 (toolkit-standard §D 23).
+- [required] The committed output and its check: code-standard rule 23.
+- [required] A wrong token is fixed in the design file (code-standard rule 23).
 
 **How**
 - [weak] The pipeline: the design file's snapshot becomes DTCG files in `dtcg/` (one folder per collection, one file per mode), and Style Dictionary writes the stylesheets through `tools/tokens/build.mjs`, which `tools/tokens/build-tokens.mjs` implements. A repo's `bin/tokens` calls it and nothing else; `bin/tokens --check` regenerates beside and diffs.
 - [weak] Three files come out: `_tokens.scss` (the custom properties), `_breakpoints.scss` (`$sm` … `$xl` and `@mixin from`) and `_text-styles.scss` (`@mixin text-style($name)`).
-- [required] A typography token becomes the fields code-standard rule 54 lists, applied with `@include ts.text-style(body-md)`; reading them off the design's text styles is [figma-handoff: text styles to type tokens](figma-handoff.md#text-styles-to-type-tokens).
-- [required] The build fails on an alias pointing at nothing, on two paths collapsing into one property name (code-standard rule 52) and on a responsive mode with no breakpoint to switch at.
+- [required] A typography token is code-standard rule 54's, applied here with `@include ts.text-style(body-md)`; reading them off the design's text styles is [figma-handoff: text styles to type tokens](figma-handoff.md#text-styles-to-type-tokens).
+- [required] Beside code-standard rule 52's collision, the build also fails on an alias pointing at nothing and on a responsive mode with no breakpoint to switch at.
 
 **Cases**
 - A colour is wrong in one theme and someone edits `_tokens.scss` → revert, fix the variable in the design file, regenerate; a hand fix survives until the next export and then vanishes, so the bug comes back.
@@ -152,7 +152,7 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 - `Position/-1` and `Position/1` would both become `--effect-position-1` → the build spells the sign `minus-` and refuses any remaining collision (code-standard rule 52).
 
 **Accessibility**
-- [required] Lengths in rem follow the reader's font size (code-standard rule 54): WCAG 2.2 1.4.4 Resize Text.
+- [required] Rem lengths (code-standard rule 54) serve WCAG 2.2 [1.4.4 Resize Text](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html).
 
 **Check**
 - *Script:* `tools/tokens/check.mjs`: the files are the build's (code-standard rule 23), `bin/tokens` calls the build (code-standard rule 51), and a `var()` or `text-style()` that names nothing fails.
@@ -163,8 +163,8 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 ## References kept
 
 **What good looks like**
-- [required] A semantic token in the output is `var(--that-primitive)`, not the primitive's resolved value (code-standard rule 53).
-- [required] A mode re-points one tier; every alias follows (code-standard rule 53).
+- [required] References in the output: code-standard rule 53.
+- [required] Every alias follows a re-pointed tier (code-standard rule 53).
 
 **How**
 - [required] DTCG writes an alias as `{group.token}`, which "always resolves to the `$value` property of the target token", and tools keep references until a value is needed ([DTCG 2025.10](https://www.designtokens.org/tr/2025.10/format/)).
@@ -192,8 +192,8 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 ## Custom properties or Sass variables
 
 **What good looks like**
-- [required] Every design token is a custom property (code-standard rule 52).
-- [required] Build-time inputs (breakpoint widths, a mixin's configuration, maths inputs) are Sass variables (code-standard rule 54).
+- [required] Design tokens: code-standard rule 52.
+- [required] Build-time inputs (breakpoint widths, a mixin's configuration, maths inputs): code-standard rule 54.
 - [moderate] The values that change at a breakpoint are custom properties re-pointed inside one breakpoint block.
 
 **How**
@@ -222,14 +222,14 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 ## Themes and modes
 
 **What good looks like**
-- [required] Themes and modes switch the way code-standard rule 53 sets, written by the build; no component sheet carries a theme of its own.
-- [required] Native controls, scrollbars and the canvas follow the theme (code-standard rule 16).
+- [required] Themes and modes: code-standard rule 53, written by the build; no component sheet carries a theme of its own.
+- [required] Native controls, scrollbars and the canvas: code-standard rule 16.
 - [moderate] The page never paints in the wrong theme first.
 
 **How**
 - [required] **The pattern** is code-standard rule 53's, and the build writes it; nothing here restates it. A component reads `var(--surface)` and the mode re-points it.
 - [required] **`prefers-color-scheme`** reports the system setting; `light` also covers "has not expressed an active preference" ([MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme)).
-- [required] **`color-scheme: light dark`** on `:root` changes the canvas, scrollbars, form controls and other browser UI ([MDN `color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/color-scheme)); an explicit theme sets `color-scheme: dark` (or `light`) beside its tokens. MDN also advises `<meta name="color-scheme" content="light dark">` before any CSS "helping prevent unwanted screen flashes".
+- [required] **`color-scheme`** on `:root` is code-standard rule 16's ([MDN `color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/color-scheme)); an explicit theme sets `color-scheme: dark` (or `light`) beside its tokens. MDN also advises `<meta name="color-scheme" content="light dark">` before any CSS "helping prevent unwanted screen flashes".
 - [moderate] **No flash.** A stored choice is applied to `<html>` by a small blocking script in `<head>`, so the attribute is set "before the main CSS paints the page" ([web.dev, theme switch](https://web.dev/articles/building/a-theme-switch-component)). A deferred module paints the wrong theme first.
 - [contested] **`light-dark()`** (Baseline 2024) takes two colours or two images and depends on `color-scheme` ([MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/light-dark)). It is not the mechanism: it cannot carry a themed shadow, length or gradient stop list, and a component that calls it mentions a theme, which code-standard rule 53's *why* refuses. It belongs only where a project has no token build at all.
 
@@ -254,7 +254,7 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 - [weak] No source sets when a value earns a token of its own; what holds is the design's binding, below.
 
 **How**
-- [required] Where the design binds a value, use its token even if it appears once: the binding is the shared vocabulary (code-standard rule 22 *literal is a token*).
+- [required] A value the design binds is its token even if it appears once (code-standard rule 22).
 
 **Cases**
 - A max height the design never draws → a literal with a comment saying the design has no value for it (code-standard rule 22).
@@ -271,12 +271,12 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 ## Literals with reasons
 
 **What good looks like**
-- [required] code-standard rule 22 holds for every number in a component sheet; the comment names the constraint, not the value.
-- [required] A literal that equals a token of the family the design binds is the token (code-standard rule 22).
-- [required] No literal fits only today's content (code-standard rule 57).
+- [required] Every number in a component sheet: code-standard rule 22.
+- [required] A literal equal to a token of the family the design binds: code-standard rule 22.
+- [required] Content-fitted literals: code-standard rule 57.
 
 **How**
-- [required] The comment names the constraint: "line-height kept on the text style, not a variable", "design draws no maximum", "mobile step-down not specified". It is how a future token replaces the literal (code-standard rule 27 for comments).
+- [required] The comment is code-standard rules 22 and 27's; it is how a future token replaces the literal.
 - [weak] A size that depends on content is derived from it, never a literal with a reason ([responsive: intrinsic layout first](responsive.md#intrinsic-layout-first)).
 
 **Cases**
@@ -295,12 +295,12 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 ## The disabled opacity, once
 
 **What good looks like**
-- [required] One disabled opacity, from the design's state token, on the component's root (code-standard rule 62).
-- [required] A component holding other components dims once (code-standard rule 62).
-- [required] No differing literals (`0.4`, `.5`, `0.45`) across components (code-standard rule 62).
+- [required] The disabled opacity: code-standard rule 62.
+- [required] A component holding other components: code-standard rule 62.
+- [required] No differing literals (`0.4`, `.5`, `0.45`) across components; the token is code-standard rule 62's.
 
 **How**
-- [required] Apply it on the host, matched from the control's own state, and give parents a knob (code-standard rule 62):
+- [required] Code-standard rule 62, written out:
 
 ```css
 ds-button:has(> :disabled) { opacity: var(--dim, var(--state-disabled-opacity)); }
@@ -341,13 +341,13 @@ ds-card[disabled] > * { --dim: 1; }
 - Reduced motion sets every duration to `0` → a script waiting for `transitionend` may never hear it; the base block's near-zero duration keeps the event firing.
 
 **Accessibility**
-- [weak] WCAG 2.2 2.3.3 Animation from Interactions (AAA): "motion animation triggered by interaction can be disabled, unless the animation is essential" ([Understanding 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)); 2.2.2 Pause, Stop, Hide. The design side is [accessibility: motion and vestibular safety](../ui/design/accessibility.md#motion-and-vestibular-safety).
+- [required] WCAG 2.2 2.3.3 Animation from Interactions (AAA): "motion animation triggered by interaction can be disabled, unless the animation is essential" ([Understanding 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)); 2.2.2 Pause, Stop, Hide. The design side is [accessibility: motion and vestibular safety](../ui/design/accessibility.md#motion-and-vestibular-safety).
 
 **Check**
 - *Script:* `tools/css-lint/lint.mjs` *`!important`* allows it only inside a reduced-motion block; could flag a `transition` or `animation` with a literal duration.
-- *Judgement:* With reduced motion on, does every state change still show?
+- *Judgement:* [accessibility: reduced motion and colour scheme in code](accessibility.md#reduced-motion-and-colour-scheme-in-code)'s.
 
-**Sources:** DTCG and MDN as linked. Honouring reduced motion globally is a candidate in [candidates.md](candidates.md), not yet a rule.
+**Sources:** DTCG and MDN as linked. Reducing non-essential motion rather than deleting it is a [candidate](candidates.md); the base block is [accessibility: reduced motion and colour scheme in code](accessibility.md#reduced-motion-and-colour-scheme-in-code)'s.
 
 ## Spacing tokens
 
@@ -504,7 +504,7 @@ How a field's preset reaches code: [forms: field widths](../ui/patterns/forms.md
 - [required] Compact never takes a target under the minimum size (WCAG 2.5.8).
 
 **How**
-- [required] A density collection in the design file writes like any other mode, `[data-density="compact"]` (code-standard rule 53), re-pointing the spacing and sizing semantics:
+- [required] A density collection writes as code-standard rule 53 says, `[data-density="compact"]`, re-pointing the spacing and sizing semantics:
 
 ```css
 :root { --control-height: 2.5rem; --row-gap: var(--space-3); }
@@ -513,7 +513,7 @@ How a field's preset reaches code: [forms: field widths](../ui/patterns/forms.md
 
 - [weak] In Figma the mode sits on the collection that holds the control-height and spacing roles, so a variant bound to them follows; the primitives keep one mode. Spectrum's desktop and mobile values become modes of one collection; Primer's Figma build has no size or density mode ([height tokens](#height-tokens)).
 - [weak] Systems differ on the default: React Spectrum picks its medium or large scale "according to the device type (e.g. touch vs mouse input)" ([React Spectrum Provider](https://react-spectrum.adobe.com/react-spectrum/Provider.html)), which CSS can read as `@media (pointer: coarse)` ([MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/pointer)).
-- [required] Density is a mode, so it switches by attribute, one mechanism (code-standard rule 53); a project that wants a touch default records it as a ruling.
+- [required] Density switches as code-standard rule 53 says; a project that wants a touch default records it as a ruling.
 - [weak] Where density applies, and where it never should, is [visual: density modes](../ui/design/visual.md#density-modes).
 
 **Cases**
@@ -522,7 +522,7 @@ How a field's preset reaches code: [forms: field widths](../ui/patterns/forms.md
 - A component hard-codes its compact height under its own attribute → move it to a token the density mode re-points; otherwise each component carries its own copy of the mode.
 
 **Accessibility**
-- [required] WCAG 2.2 2.5.8 Target Size (Minimum): "at least 24 by 24 CSS pixels", or spaced so the 24px circles do not intersect ([Understanding 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)). 1.4.12 Text Spacing.
+- [required] WCAG 2.2 2.5.8 Target Size (Minimum) ([Understanding 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)); 1.4.12 Text Spacing.
 
 **Check**
 - *Script:* tools/parity/pages.mjs could measure target sizes in each density mode; could flag a component rule keyed on a density attribute.

@@ -49,17 +49,17 @@ A popover shows a little information or a few related controls next to the one e
 - A validation error shown in a popover by the field → an inline error on the field; a popover can be dismissed and missed.
 
 **Accessibility**
-- [required] 2.1.1: Escape closes and focus returns to the trigger; the trigger exposes `aria-expanded`.
+- [required] 2.1.1: Escape closes; 2.4.3: focus returns to the trigger; 4.1.2: the trigger exposes `aria-expanded`.
 - [moderate] Tab order: focusable content in the popover follows its trigger in the tab sequence (Carbon: interactive elements are "kept in the tab order of the page").
-- [required] `details` used as a popover does not give Escape or click-outside (code-standard rule 19); the Popover API does (code-standard rule 8).
-- [required] 1.4.13 applies when a popover opens on hover (Carbon allows hover triggers): it must be dismissible, hoverable and persistent.
+- [required] A `details` used as a popover is code-standard rule 19's case; the Popover API gives Escape and click-outside (code-standard rule 8).
+- [required] 1.4.13 applies when a popover opens on hover (Carbon allows hover triggers).
 
 **Build**
 - [required] `popover="auto"` opened by a `button` with `popovertarget`: light dismiss, Escape, one at a time and focus return come from the platform ([MDN Popover API](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API); code-standard rule 8).
 - [required] The trigger reflects state with `aria-expanded`. A `popovertarget` button gets it, and an `aria-details` link to the popover, from the browser ([HTML-AAM `popovertarget`](https://www.w3.org/TR/html-aam-1.0/#att-popovertarget), [MDN, using the Popover API](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API/Using)); any other trigger sets it in the `toggle` event handler (code-standard rule 20 keeps it working before script).
 - [required] The popover follows its trigger in the DOM, so its controls come next in the tab order (code-standard rule 2).
 - [weak] Work saved on dismiss: controls in the popover apply on `change`, not on a Close button.
-- [required] A `details` used as a popover adds Escape and click-outside itself (code-standard rule 19; [HTML semantics: *Disclosure, dialogs and popovers*](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
+- [required] A `details` used as a popover: code-standard rule 19 ([HTML semantics: *Disclosure, dialogs and popovers*](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
 
 Placement next to the trigger, with CSS anchor positioning where supported and a script fallback elsewhere, is [placement](#placement).
 
@@ -104,7 +104,7 @@ Where any popup anchored to a trigger sits on screen: a popover, a menu, a selec
 
 **Build**
 - [required] The popup is a `popover` element placed after its trigger in the DOM, inside any dialog it opens from (code-standard rules 2 and 8; *Accessibility* above).
-- [required] Inside `@supports (anchor-name: --a)`: `position-area` for the side, `position-try-fallbacks: flip-block` for the flip, and a `max-height` with `overflow: auto` (MDN pages as above). In script, `CSS.supports('anchor-name: --a')` picks the fallback ([browser support: *Progressive enhancement and feature queries*](../../code/browser-support.md#progressive-enhancement-and-feature-queries)).
+- [required] Inside `@supports (anchor-name: --a)`: `position-area` for the side, `position-try-fallbacks: flip-block` for the flip, and a `max-height` with `overflow: auto` (MDN pages as above). The test is code-standard rule 68. In script, `CSS.supports('anchor-name: --a')` picks the fallback ([browser support: *Progressive enhancement and feature queries*](../../code/browser-support.md#progressive-enhancement-and-feature-queries)).
 - [strong] The fallback places the popup with `position: fixed` from the trigger's rect, re-placed on scroll and resize, or with Floating UI's `computePosition` and `autoUpdate` (*How* above).
 - [contested] On scroll, the code follows or closes, whichever the project picked under *What good looks like*.
 
@@ -131,7 +131,7 @@ Where any popup anchored to a trigger sits on screen: a popover, a menu, a selec
 - [weak] No `State` axis: the surface takes no hover, press or focus; its controls carry their own (beyond figma-standard rule 35). The trigger shows the popover open with its own `Open` property ([button: *In Figma*](button.md#in-figma)).
 
 **Tokens**
-- [required] Fill, border, radius, shadow, padding and gap are bound to variables, semantic and never primitive, the caret taking the surface's fill and border (figma-standard rules 24 and 29); text fills take text-role tokens (figma-standard rule 28).
+- [required] figma-standard rules 24, 28 and 29 apply; the caret takes the surface's fill and border.
 - [required] The maximum width is a token, so code reads the same number ([popovers](#popovers) keeps it small); component tokens, where the project has them, are `Component/Popover/<Element>/<property>` (figma-standard rule 49).
 
 **Check**
@@ -147,7 +147,7 @@ Where any popup anchored to a trigger sits on screen: a popover, a menu, a selec
 - [moderate] The surface's parts: Radix splits `Content`, `Title`, `Description`, `Close` and `Arrow`, wiring `aria-labelledby` and `aria-describedby` from the title and description it finds ([Radix Popover source](https://github.com/radix-ui/primitives/blob/main/packages/react/popover/src/popover.tsx)); Primer's kit maps `heading` and `body` strings into `Popover.Content` ([Primer Popover.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/Popover/Popover.figma.tsx)); React Aria's caret is a separate `OverlayArrow` that the popover passes its placement ([React Aria Popover source](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria-components/src/Popover.tsx)). Radix's parts are this page's `Title`, `Description`, `Close` and `Caret` layers.
 
 **Mapping**
-- [required] Each Figma property maps to one attribute, prop or child, recorded once (code-standard rules 9 and 10; [figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)):
+- [required] The mapping, under code-standard rules 9 and 10 ([figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)):
 
   | Figma | Code |
   |---|---|
@@ -157,7 +157,7 @@ Where any popup anchored to a trigger sits on screen: a popover, a menu, a selec
   | `Show description`, `Description` | a paragraph |
   | `Slot` | the popover's children |
   | `Show close button` | a named `button` with `popovertarget` and `popovertargetaction="hide"` |
-- [required] `Leading` and `Trailing` resolve to the logical side, so a right-to-left page mirrors the placement ([i18n: *Logical properties and mirroring*](../../code/i18n.md#logical-properties-and-mirroring)).
+- [required] `Leading` and `Trailing` resolve to the logical side, so a right-to-left page mirrors the placement (figma-standard rule 50; [i18n: *Logical properties and mirroring*](../../code/i18n.md#logical-properties-and-mirroring)).
 
 **States**
 - [required] The surface has no pointer states; Open is its one state, set by a prop (`open` in Radix, MUI, Carbon and Primer, sources as above) or, on a `popover` element, by the browser, and matched by `:popover-open` ([MDN `:popover-open`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:popover-open)).
@@ -184,7 +184,7 @@ Where any popup anchored to a trigger sits on screen: a popover, a menu, a selec
 
 **Props**
 - [moderate] Open state and its change callback, the side and alignment, and the content as children: Radix (`open`, `onOpenChange`, `modal`, and `side`, `align`, `sideOffset` on its content) and Primer (`open`, `caret`, and `width` and `height` on its content) ([Radix Popover source](https://raw.githubusercontent.com/radix-ui/primitives/main/packages/react/popover/src/popover.tsx), [Radix Popper source](https://raw.githubusercontent.com/radix-ui/primitives/main/packages/react/popper/src/popper.tsx), [Primer Popover source](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Popover/Popover.tsx)).
-- [required] The content is a slot, never a string or render prop (code-standard rule 13).
+- [required] The content is a slot (code-standard rule 13), never a string.
 
 **Check**
 - *Script*: the parity loop compares each variant with its frame (design-code-parity); the component contract flags a Figma property with no prop.

@@ -22,7 +22,7 @@ An alert is a message with a severity, shown in the page: a banner about the who
 
 **Anatomy**
 - [strong] A container holding a tone icon, a title, a body, optional actions and an optional close button. Primer: `title`, `description`, a tone icon (a custom `leadingVisual` only for `info` and `upsell`), `primaryAction`, `secondaryAction`, `onDismiss`; MUI's slots: `icon`, `message`, `action`, `closeButton`; Carbon's inline notification: `title`, `subtitle` and a close button unless `hideCloseButton` ([Notification.tsx](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/src/components/Notification/Notification.tsx)).
-- [required] The close button, where there is one, is named and at least 24 by 24 CSS pixels (code-standard rule 18; figma-standard rule 26).
+- [required] The close button, where there is one, is named and meets the target size (WCAG 2.5.8; code-standard rule 18; figma-standard rule 26).
 
 ## Banners and alerts
 
@@ -39,7 +39,7 @@ An alert is a message with a severity, shown in the page: a banner about the who
 - [strong] Where a banner can be dismissed, one the person must act on, or could miss to their cost, has no close button. Primer: "If accidental closure of the Banner would leave the user confused or missing something critical, it should not have a close button", and a banner warning of a destructive action is not dismissible ([Primer banner guidelines](https://primer.style/product/components/banner/guidelines/)); Carbon: the close button "should not be included if it is critical for a user to read or interact with the notification"; Polaris: dismissible "unless immediate action's required".
 - [moderate] A dismissal is stored by the product, not the component: Polaris's "dismissed state doesn't persist across page loads or sessions", so the product keeps it "using local storage, cookies, or server-side state"; Primer: "When it makes sense, the choice to dismiss the Banner should be stored and the Banner should not be shown again." Carbon notes banners "may also persist across multiple sessions".
 - [weak] Body: the problem and its cause, then what the person can do, in one to two sentences. Atlassian's [error messages](https://atlassian.design/foundations/content/designing-messages/error-messages) asks for one to two sentences and not to invent a cause.
-- [required] Reserve its space or place it above the controls so its arrival or dismissal does not move them (design-standard rule 2).
+- [required] Reserve its space or place it below the controls so its arrival or dismissal does not move them (design-standard rule 2).
 
 **Cases**
 - A dashboard's audit source failed but the snapshot loaded → a warning banner naming what is missing and how old the rest is; the sections that depend on the audit show "not measured", never zero ([ux: degraded states](../design/ux.md#degraded-offline-and-error-states)).
@@ -47,7 +47,7 @@ An alert is a message with a severity, shown in the page: a banner about the who
 - A success banner after a multi-step journey ends → a confirmation page instead; GOV.UK prefers one at the end of a linear service.
 
 **Accessibility**
-- [contested] 1.3.1 and 2.4.1: on GOV.UK's and Primer's side, a banner is a `role="region"` labelled by its heading so it can be found by landmark navigation; Carbon defaults to `role="status"` and MUI to `role="alert"` ([In code](#in-code)). A success banner that appears after a redirect takes focus on load (GOV.UK uses `role="alert"` for it); moving focus is code-standard rule 14's territory.
+- [contested] 1.3.1 and 2.4.1: on GOV.UK's and Primer's side, a banner is a `role="region"` labelled by its heading so it can be found by landmark navigation; Carbon defaults to `role="status"` and MUI to `role="alert"` ([In code](#in-code)). A success banner that appears after a redirect takes focus on load (GOV.UK uses `role="alert"` for it).
 - [required] `role="alert"` announces a message inserted after load, not one already there: "screen readers do not inform users of alerts that are present on the page before page load completes" ([APG alert](https://www.w3.org/WAI/ARIA/apg/patterns/alert/)). A banner the server renders is found as a region, as above; one added later takes the alert or status role.
 - [required] 1.4.1 and 1.4.3: icon and heading carry the severity; text contrast is figma-standard rule 32 in a component.
 
@@ -82,8 +82,8 @@ An alert is a message with a severity, shown in the page: a banner about the who
 - [weak] No `State` axis on the alert; its buttons are instances carrying their own states.
 
 **Tokens**
-- [required] Fills, strokes, radius, padding and gap bound to semantic variables (figma-standard rules 24 and 29); text in text-role tokens (figma-standard rule 28), meeting contrast in every tone and mode (figma-standard rule 32).
-- [required] The icon's colour meets 3:1 against the alert's fill (WCAG 1.4.11).
+- [required] Contrast is checked in every tone (figma-standard rule 32), and binding in every tone too (figma-standard rules 24, 28 and 29).
+- [required] The icon's colour meets WCAG 1.4.11 against the alert's fill.
 - [required] Component tokens, where the project has them, are named by figma-standard rule 49: `Component/Alert/Container/background-warning`.
 
 **Check**

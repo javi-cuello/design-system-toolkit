@@ -7,7 +7,6 @@ One distinction runs through the page: a **navigation menu** is a list of links 
 ## Top menu bar
 
 **Use when / don't use**
-- [required] Navigation repeated across pages keeps its items in the same relative order (WCAG 3.2.3).
 - [weak] Use it on any site or tool with more than one top-level section, on every page, in the same place: the systems' practice (*Sources*), not a WCAG ask.
 - [weak] Use it for destinations. Product-wide utilities (search, help, notifications, account) sit at its right end as a separate group, as Carbon's header does ([Carbon UI shell header](https://carbondesignsystem.com/components/UI-shell-header/usage/)); page actions never sit in it.
 - [weak] Don't use it as a site map: GOV.UK shows "only the most important top-level sections" and says navigation "is not a site map" ([GOV.UK, help users to navigate a service](https://design-system.service.gov.uk/patterns/navigate-a-service/)).
@@ -37,7 +36,7 @@ One distinction runs through the page: a **navigation menu** is a list of links 
 **Build**
 - [required] *Elements:* a `header` holding the product link and a `nav` with an accessible name ("Main"), its items a `ul` of `a` elements; the utility group outside that list (its own `nav` if it holds links, or plain buttons if it holds controls) (code-standard rule 1).
 - [strong] *ARIA and keyboard:* no ARIA roles beyond the landmark; Tab moves through the links in reading order. Not `role="menubar"`: the APG's menubar is for "a consistent set of commands" like a desktop application's menu bar ([APG menubar](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/)), and it changes Tab into arrow-key navigation that readers of a website don't expect.
-- [required] *States:* the current link carries `aria-current="page"`, or `aria-current="true"` for its section on an inner page, and the current look is styled off that attribute (code-standard rule 64).
+- [required] *States:* the current link and its section are marked per code-standard rule 64.
 - [required] *Rules:* code-standard rule 64 (`aria-current`, styled off the attribute, in every navigation that lists the item), code-standard rule 1 (a labelled landmark, lists as lists), code-standard rule 2 (DOM order is the visual order), code-standard rule 21 (modified clicks reach the browser), code-standard rule 18 (an icon-only utility is named).
 - [weak] *Detail:* [code: navigation markup](../../code/html-semantics.md#navigation-markup), [code: landmarks](../../code/html-semantics.md#landmarks), [code: links and buttons](../../code/html-semantics.md#links-and-buttons), [code: keyboard access and modified clicks](../../code/accessibility.md#keyboard-access-and-modified-clicks).
 

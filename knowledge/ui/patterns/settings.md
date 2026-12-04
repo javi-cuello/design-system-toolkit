@@ -158,7 +158,6 @@ How a product lets people set it up for themselves: how a settings area is struc
 - [weak] **Three choices, the current one shown:** a segmented control or radio group in settings; a compact menu in the header of a docs site.
 - [weak] **Apply at once** and remember the choice; a theme change is an instant setting (see *Saving settings*).
 - [weak] **No flash of the wrong theme** on load: the remembered choice is applied before the first paint.
-- [required] **Native controls follow:** scrollbars and form controls change with the theme (code-standard rule 16).
 
 **Cases**
 - A sun/moon toggle sets Dark and never returns to System → three choices; System is the default.

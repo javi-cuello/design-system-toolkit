@@ -18,7 +18,7 @@ A label names a form field: the words above a text field or select, or beside a 
 ## Overview
 
 **Use when / don't use**
-- [required] Every form control has a label a person can see and a programmatic name that contains it (WCAG 3.3.2, 1.3.1, 2.5.3); the writing and placement are [forms: *Labels*](../patterns/forms.md#labels).
+- [required] Every form control's label meets WCAG 3.3.2, 1.3.1 and 2.5.3; the writing and placement are [forms: *Labels*](../patterns/forms.md#labels).
 - [weak] Don't use the label component for a group's question: a set of radios or checkboxes is asked by a `legend` ([checkbox](checkbox.md#checkbox)), which may share the label's text style but is a different element.
 - [weak] Don't use it for a heading over a block of fields or a caption under a table; those are text styles, not labels.
 
@@ -35,7 +35,7 @@ A label names a form field: the words above a text field or select, or beside a 
 **How**
 - [required] **Wraps, never truncates.** A long or translated label grows onto a second line and the field moves down with it; a cut label loses the words that say what to enter (WCAG 1.4.10 and 1.4.12; figma-standard rule 33, text hugs vertically).
 - [strong] **Disabled.** The label of a disabled field dims with the field, in the disabled text token, set by the field rather than by hand: Primer's label takes `--control-fgColor-disabled` from `data-control-disabled` ([Primer InputLabel.module.css](https://github.com/primer/react/blob/main/packages/react/src/internal/components/InputLabel.module.css)), MUI's `FormLabel` takes `palette.text.disabled` ([MUI FormLabel source](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/FormLabel/FormLabel.js)), and Carbon adds `label--disabled` ([Carbon TextInput source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/TextInput/TextInput.tsx)).
-- [required] The dimmed label is exempt from the contrast minimum, as text of an inactive component ([WCAG 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum); figma-standard rule 32 exempts disabled text); keep it legible all the same, since the person still reads what the field was.
+- [required] The dimmed label falls under the inactive-component exception ([WCAG 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum); figma-standard rule 32); keep it legible all the same, since the person still reads what the field was.
 - [moderate] **Not red in error.** The label keeps its colour when the field fails; the message and the field's border carry the error. GOV.UK's label has no error form ([GOV.UK label template](https://github.com/alphagov/govuk-frontend/blob/main/packages/govuk-frontend/src/govuk/components/label/template.njk)), Primer's label styles only disabled and hidden (source above); MUI turns the label `error.main` ([MUI FormLabel source](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/FormLabel/FormLabel.js)).
 - [weak] **One question page.** Where the field is the page's only question, the label is the `h1` (GOV.UK's `isPageHeading` wraps the label in one, [GOV.UK label template](https://github.com/alphagov/govuk-frontend/blob/main/packages/govuk-frontend/src/govuk/components/label/template.njk)).
 
@@ -45,12 +45,12 @@ A label names a form field: the words above a text field or select, or beside a 
 - A failed field turns its label, border and message red → the label stays; colour on three parts adds nothing the message does not say.
 
 **Accessibility**
-- [required] 3.3.2 Labels or Instructions, 1.3.1 Info and Relationships (the label is tied to its control), 2.5.3 Label in Name (the visible words start the accessible name), 2.4.6 Headings and Labels. 1.4.3 exempts the disabled label.
+- [required] 3.3.2 Labels or Instructions, 1.3.1 Info and Relationships (the label is tied to its control), 2.5.3 Label in Name (the name contains the visible words, best at its start), 2.4.6 Headings and Labels. 1.4.3 exempts the disabled label.
 - [required] Implementation: code-standard rule 15 (the hint is a description, never inside the label), code-standard rule 62 (the dim is the host's, from the control's `disabled`). In Figma: figma-standard rule 26 (text at least 12px) and figma-standard rule 32 (contrast, disabled exempt).
 
 **Build**
 - [required] A `label` with `for` pointing at the control's `id`, or wrapping it; before a text field in the DOM, after a checkbox or radio ([forms: *Labels*](../patterns/forms.md#labels); [HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup)).
-- [required] The disabled look comes from the control's own `disabled`, read by the field host (`:has(:disabled)`), never a class or a prop on the label alone (code-standard rule 9, code-standard rule 62).
+- [required] The label's dim follows code-standard rule 62, read by the field host, never a class or a prop on the label alone (code-standard rule 9).
 - [weak] A visually hidden label keeps the `label` element with a visually-hidden class, never `display: none`, which drops it from the accessibility tree ([accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
 
 **Check**
@@ -70,7 +70,7 @@ A label names a form field: the words above a text field or select, or beside a 
 - [weak] **The words are translatable text.** Spectrum formats "(required)" and "(optional)" from its localised strings ([Spectrum Label source](https://github.com/adobe/react-spectrum/blob/main/packages/@adobe/react-spectrum/src/label/Label.tsx)); a mark baked into each label string drifts between fields.
 
 **Cases**
-- The asterisk is a red 8px glyph → 1.4.1 and 1.4.3 fail; draw it at the label's size, at contrast, and explain it above the form.
+- The asterisk is a red 8px glyph → too small for figma-standard rule 26, and failing 1.4.3 where its red lacks contrast; draw it at the label's size, at contrast, and explain it above the form.
 - A form marks required fields with "*" and the optional ones not at all, and has twelve fields → [forms](../patterns/forms.md#required-and-optional-fields) says to mark both; the label component offers both marks.
 - A screen reader reads "Email star required" → the asterisk is hidden from it, since `required` already announces the state.
 
@@ -80,7 +80,7 @@ A label names a form field: the words above a text field or select, or beside a 
 
 **Build**
 - [weak] `<label for="email">Email <span aria-hidden="true">*</span></label>` with `required` on the control; "(optional)" is plain text inside the `label` ([forms: *Required and optional fields*](../patterns/forms.md#required-and-optional-fields)).
-- [required] The mark and the `required` attribute come from one field definition, so they cannot disagree (code-standard rule 29), and the mark is styled from the markup, never a class (code-standard rule 9).
+- [required] The mark and the `required` attribute come from one field definition, so they cannot disagree, and the mark is styled from the markup, never a class (code-standard rule 9).
 
 **Check**
 - *Script:* could check that every label holding "*" sits on a `required` control and the reverse, and that every "(optional)" label sits on one without it.
@@ -127,13 +127,13 @@ A label names a form field: the words above a text field or select, or beside a 
 
 **Variants and states**
 - [required] The `Label` component has the mark's properties and no state axis: no `State`, since it takes no focus of its own, and no `Disabled`, since a nested label is exposed on the field and its axis would show there as a toggle a designer could set apart from the field's (figma-standard rules 7 and 35).
-- [required] A field owns its label's state: its own `Disabled=True` dims the label and the description, and a designer never sets them apart (figma-standard rule 7).
+- [required] The field's `Disabled=True` dims the label and the description (figma-standard rule 7).
 - [moderate] No error variant on the label; error lives on the field's `Validation` axis and its message ([Label: *How*](#label)).
 
 **Tokens**
-- [required] The label takes a text-role token and a text style; the disabled label takes the disabled text token; every gap binds a spacing variable (figma-standard rules 28, 29 and 48).
-- [required] The label and the description meet the contrast floor at rest; disabled text is exempt (figma-standard rule 32).
-- [required] Component tokens, where the project has them, are `Component/Label/<Element>/<property>[-<variant>]`, aliasing semantic ones (figma-standard rule 49).
+- [required] The disabled label takes the disabled text token; bindings follow figma-standard rules 28, 29 and 48.
+- [required] Label and description contrast follows figma-standard rule 32.
+- [required] Component tokens, where the project has them, follow figma-standard rule 49 (`Component/Label/…`).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above; the snapshot's contract lists `Required` and the indicator property, so a value with no code counterpart shows in the parity report.
@@ -148,7 +148,7 @@ A label names a form field: the words above a text field or select, or beside a 
 - [strong] The hint is a separate component or slot in the same libraries (`Description`, `FormControl.Caption`, `FormHelperText`, `helperText`), which the field's `Description` layer mirrors.
 
 **Mapping**
-- [required] Each Figma property maps to one attribute or prop, recorded once (code-standard rules 9 and 10; [figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)):
+- [required] The mapping, recorded once (code-standard rules 9 and 10; [figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)):
 
   | Figma | Code |
   |---|---|
@@ -159,7 +159,7 @@ A label names a form field: the words above a text field or select, or beside a 
   | `Show description`, `Description` | the hint element, its `id` first in `aria-describedby` |
 
 **States**
-- [required] The browser sets nothing on a `label`: its disabled look comes from the control it names (`:disabled`, read through `:has()`), and its required mark from `required`. A prop sets the rest.
+- [required] The browser sets nothing on a `label`: its disabled look comes from the control it names (`:disabled`, read through `:has()`; code-standard rules 9 and 62), and its required mark from `required`. A prop sets the rest.
 - [moderate] Libraries pass the field's state down by context: Primer's `FormControl` hands `disabled` and `required` to its label ([Primer FormControlLabel source](https://github.com/primer/react/blob/main/packages/react/src/FormControl/FormControlLabel.tsx)) and MUI's `FormLabel` reads them from `FormControl`; a native build reads them from the markup.
 
 **Differences**

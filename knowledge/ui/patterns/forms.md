@@ -25,7 +25,7 @@ How a form is structured, labelled, marked, validated, corrected and submitted, 
 - A form asks for a fax number "in case" → remove it; it has no answer in the question protocol.
 
 **Accessibility**
-- [required] 1.3.1 Info and Relationships: groups are `fieldset` and `legend`; the heading structure follows the groups. 1.3.2 Meaningful Sequence and 2.4.3 Focus Order: the tab order runs down the single column. 2.4.6 Headings and Labels: headings and labels describe their purpose.
+- [required] 1.3.1 Info and Relationships: groups are `fieldset` and `legend`; the heading structure follows the groups. 1.3.2 Meaningful Sequence and 2.4.3 Focus Order: the tab order runs down the single column. 2.4.6 Headings and Labels applies to every heading and label.
 - [required] Implementation: code-standard rule 1 (one `h1` in `main`; the question is that heading), code-standard rule 2 (DOM order is reading order), code-standard rule 20 (a real form that submits without script). In Figma: figma-standard rules 26, 31 and 32 for each field component.
 
 **Build**
@@ -35,7 +35,7 @@ How a form is structured, labelled, marked, validated, corrected and submitted, 
   <fieldset><legend><h1>Where do you live?</h1></legend> …</fieldset>
   ```
 - [required] The single column is source order: DOM order is reading and tab order (code-standard rule 2), with no positive `tabindex` and no CSS `order` reshuffling fields.
-- [required] The gaps inside and between groups come from the layout container's variants, set once (code-standard rule 11), never from margins a page adds.
+- [required] The gap inside a group and the larger gap between groups are two of the layout container's variants (code-standard rule 11).
 - [weak] No `type="reset"` button.
 - [weak] Labels, groups and types in detail: [HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup).
 
@@ -71,7 +71,7 @@ The gap before a section is set by *Grouping* in [*Form structure*](#form-struct
 
 **Build**
 - [required] Each section is a `fieldset` with a `legend`, or a heading over a `section`, inside one `form` ([HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup)); its gaps come from the layout container, as [*Form structure*](#form-structure)'s Build sets.
-- [required] The form column's `max-width`, whichever side the project takes (above), is a property of its layout container (code-standard rule 11).
+- [required] The form column's `max-width`, whichever side the project takes (above), follows code-standard rule 11.
 
 **Check**
 - *Script* could: measure the gap before each section against the gap between fields; assert the form column stays within its max width; assert each group is a `fieldset` with a `legend` or sits under a heading.
@@ -172,14 +172,14 @@ For any form or settings page of more than one section, when deciding which sect
 - Labels on the left in a two-column grid on desktop → above; left labels break at small widths and lengthen the eye's path.
 
 **Accessibility**
-- [required] 3.3.2 Labels or Instructions (A). 1.3.1: the label is programmatically tied to the field. 2.5.3 Label in Name: the visible label is inside the accessible name. 2.4.6: labels describe purpose.
+- [required] 3.3.2 Labels or Instructions (A), 1.3.1, 2.5.3 Label in Name and 2.4.6 apply to every field's label (the markup is under Build).
 - [required] Implementation: code-standard rule 15 (a hint is a description, not part of the name). In Figma: figma-standard rule 26 (label text at least 12px), figma-standard rule 32 (label contrast).
 
 **Build**
 - [required] A visible `label` tied by `for` and `id`, or wrapping the control; it comes before a text field in the DOM and after a checkbox or radio (WCAG 1.3.1, 3.3.2).
 - [required] The name comes from the `label`, never from `aria-label`, `title` or `placeholder` on a field that shows a label ([accessibility: accessible names and descriptions](../../code/accessibility.md#accessible-names-and-descriptions)).
 - [weak] The search box exception: an `input type="search"` in a `search` element may take a visually hidden `label` or an `aria-label`, since its place says what it is.
-- [required] Nothing but the label's words inside it: a hint, count or error is a description (code-standard rule 15).
+- [required] An error message is a description too, never inside the label (beyond code-standard rule 15).
 - [weak] Markup and its cases: [HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup).
 
 **Check**
@@ -193,7 +193,7 @@ For any form or settings page of more than one section, when deciding which sect
 **What good looks like**
 - [strong] Optional fields are few, and each is marked in words.
 - [contested] The convention is decided once per form, from its layout, and held on every field.
-- [required] Nothing relies on colour alone, and a symbol is always explained (WCAG 1.4.1).
+- [required] A required or optional mark never relies on colour alone (WCAG 1.4.1), and a symbol is always explained (WCAG 3.3.2, technique H90).
 
 **How**
 1. **Remove optional fields first.** "Limit the form to only 1 or 2 optional fields, and clearly label them as optional" ([NN/g](https://www.nngroup.com/articles/web-form-design/)); "Better yet, avoid optional fields" ([Adam Silver](https://adamsilver.io/blog/form-design-from-zero-to-hero-all-in-one-blog-post/), commentary).
@@ -253,7 +253,7 @@ For any form or settings page of more than one section, when deciding which sect
 - A paragraph of eligibility text in a hint → move it into the page above the question.
 
 **Accessibility**
-- [required] 3.3.2: instructions are provided. 1.3.1: the hint is associated with the field.
+- [required] 3.3.2 Labels or Instructions applies. 1.3.1: the hint is associated with the field.
 - [required] Implementation: code-standard rule 15 (`aria-describedby`, never inside the label). In Figma: figma-standard rules 26 and 32 for hint text size and contrast.
 
 **Build**
@@ -331,7 +331,7 @@ For any form or settings page of more than one section, when deciding which sect
 - A sort code rejects "12-34-56" → accept it and strip the dashes.
 
 **Accessibility**
-- [required] 1.3.5 Identify Input Purpose (AA): "The purpose of each input field collecting information about the user can be programmatically determined" ([W3C Understanding](https://www.w3.org/WAI/WCAG22/Understanding/identify-input-purpose.html)); in HTML the `autocomplete` attribute meets it. Fields not about the user do not need a token. 3.3.8 Accessible Authentication: password fields allow paste and password managers (`../design/accessibility.md` *Accessible authentication*).
+- [required] 1.3.5 Identify Input Purpose (AA, [W3C Understanding](https://www.w3.org/WAI/WCAG22/Understanding/identify-input-purpose.html)): in HTML the `autocomplete` attribute meets it; fields not about the user need no token. 3.3.8 Accessible Authentication: password fields allow paste and password managers (`../design/accessibility.md` *Accessible authentication*).
 - [required] Implementation: code-standard rule 8 (the native input carries type, `inputmode` and `autocomplete`).
 
 **Build**
@@ -410,7 +410,7 @@ For any form or settings page of more than one section, when deciding which sect
 - A single-page app re-renders the form after a failed submit and the title never changes → set the "Error:" prefix on the document title as well; it is what a screen reader announces first.
 
 **Accessibility**
-- [required] 3.3.1 Error Identification (A): described in text. 3.3.3 Error Suggestion (AA): the fix is given. 1.4.1: not colour alone. 2.4.2 Page Titled: the title says there is an error. 2.4.3 Focus Order: focus lands on the summary, and each link moves focus to its field.
+- [required] 3.3.1 Error Identification (A), 3.3.3 Error Suggestion (AA) and 1.4.1 apply to every error. 2.4.2 Page Titled: the title says there is an error. 2.4.3 Focus Order: focus lands on the summary, and each link moves focus to its field.
 - [required] Implementation: code-standard rule 15 (the message is described-by the field), code-standard rule 14 (a scripted re-render keeps or sets focus deliberately), code-standard rule 17 (a hidden summary stays hidden). In Figma: the field's error variant draws differently from rest (figma-standard rule 31) and its message meets contrast (figma-standard rule 32).
 
 **Build**
@@ -448,7 +448,7 @@ For any form or settings page of more than one section, when deciding which sect
 - A session expires and the form reloads empty → warn before expiry with a way to extend (`../design/accessibility.md` *Time limits*), and keep the answers.
 
 **Accessibility**
-- [required] 3.3.7 Redundant Entry (A): information entered earlier in the same process is not asked for again ([W3C Understanding](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html)). 2.2.1 Timing Adjustable for session timeouts.
+- [required] 3.3.7 Redundant Entry (A, [W3C Understanding](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html)); 2.2.1 Timing Adjustable for session timeouts.
 - [required] Implementation: code-standard rule 14 (a scripted swap keeps values and focus), code-standard rule 20 (the server re-renders the form with its values).
 
 **Build**
@@ -504,7 +504,7 @@ For any form or settings page of more than one section, when deciding which sect
 ## Check answers before submitting
 
 **Use when / don't use**
-- [moderate] Use before the final submit of any form of more than a few questions, and always where the submission is legal, financial or changes the person's data (WCAG 3.3.4).
+- [moderate] Use before the final submit of any form of more than a few questions; where the submission is legal, financial or changes the person's data, a review step is one way to meet WCAG 3.3.4.
 - [weak] Use for small and medium transactions: "Show a single check answers page immediately before the confirmation screen" ([GOV.UK check answers](https://design-system.service.gov.uk/patterns/check-answers/)).
 - [weak] Don't use for a one-page form whose fields are all in view, or for a reversible setting.
 
@@ -559,7 +559,7 @@ For any form or settings page of more than one section, when deciding which sect
 - A progress bar reads "Step 4 of 6" and then becomes "Step 4 of 9" after a branch → drop the count, or count sections, which do not change.
 
 **Accessibility**
-- [required] 2.2.1 Timing Adjustable (A): the person can extend a time limit. 1.4.1: status not by colour alone. 3.3.7: resumed forms show what was entered.
+- [required] 2.2.1 Timing Adjustable (A) applies to the session timeout. 1.4.1: task status not by colour alone. 3.3.7: resumed forms show what was entered.
 - [required] Implementation: code-standard rule 20 (saving works as a form post). In Figma: status tags meet figma-standard rule 32.
 
 **Build**
@@ -577,14 +577,13 @@ For any form or settings page of more than one section, when deciding which sect
 ## Autofill and redundant entry
 
 **What good looks like**
-- [required] Nothing the person has given in this process is asked for again (WCAG 3.3.7).
-- [required] The browser can fill everything it already knows (WCAG 1.3.5).
+
+WCAG 3.3.7 Redundant Entry and 1.3.5 Identify Input Purpose; the How items apply them, and 3.3.7's exceptions are in [W3C Understanding 3.3.7](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html).
 
 **How**
 - [required] **Offer, don't re-ask.** Where a later step needs an earlier answer (billing address after delivery address), offer "Same as delivery address" or prefill it, editable ([W3C 3.3.7 Understanding](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html)).
 - [moderate] **Carry answers forward.** A search term shows in the search box on the results page; an ID entered on step one appears prefilled on step three.
 - [required] **Autocomplete tokens** on every personal field (*Input types and autocomplete attributes*) so the browser fills across forms (WCAG 1.3.5).
-- [required] **Exceptions** the criterion allows: re-entry that is essential, a password confirmation for security, or information no longer valid ([W3C](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html)).
 - [weak] **Ask once across the journey**: [ux: recognition over recall, and asking once](../design/ux.md#recognition-over-recall-and-asking-once).
 
 **Cases**

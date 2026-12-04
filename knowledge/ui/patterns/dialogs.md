@@ -23,7 +23,7 @@ Surfaces that appear over or beside a page: when to use a modal dialog, an inlin
 - [strong] **Modal** when the person must decide or supply something before continuing, or must not miss an urgent consequence of their own action. NN/g's [modal and nonmodal dialogs](https://www.nngroup.com/articles/modal-nonmodal-dialog/): use modals "for important warnings", to request information "critical to continuing the current process", and avoid them for "nonessential information" and "complex decision making that requires additional sources of information unavailable in the modal".
 - [moderate] **Non-modal** when the person needs the page while the surface is open (find and replace, a comparison). Carbon: "Use when a user needs to compare or refer to information in the main page."
 - [strong] **Page** when the task has steps, needs navigation inside it, or should have its own address. Primer's [dialog](https://primer.style/product/components/dialog/guidelines/) on deep linking: "it is often more advisable to avoid using a Dialog altogether" and create a dedicated page. Apple's [modality](https://developer.apple.com/design/human-interface-guidelines/modality): avoid "a modal experience that feels like an app within your app". Geist: "Skip Modal for routine create flows that have a dedicated page" ([Geist modal](https://vercel.com/geist/modal)).
-- [required] **An item's detail or an explanation** (a row's checks, "what the levels mean") opens in a dialog or a side panel, not in place (design-standard rule 13 picks this between the inline and overlay rows above).
+- [required] **An item's detail or an explanation** (a row's checks, "what the levels mean") takes the overlay rows above, not the inline one (design-standard rule 13).
 - [moderate] **Never for news.** System messages go to toasts or banners ([feedback: choosing the feedback](feedback.md#choosing-the-feedback)); Carbon reserves modals for critical information "immediately related to their task".
 
 **Cases**
@@ -34,14 +34,13 @@ Surfaces that appear over or beside a page: when to use a modal dialog, an inlin
 - A newsletter prompt three seconds after landing → none of them. NN/g reports "visceral disdain" for such modals.
 
 **Accessibility**
-- [required] 3.2.1 On Focus and 3.2.2 On Input: no surface opens because focus arrived or a value changed without warning; opening is an explicit activation.
+- [required] 3.2.1 On Focus and 3.2.2 On Input: no change of context (a modal dialog, a page) opens because focus arrived, or because a value changed without warning; opening is an explicit activation. A tooltip shown on focus is content under 1.4.13, not a change of context.
 - [required] 2.4.3 Focus Order: each surface has a designed focus entry and exit, on its component page ([modal dialog: focus](../components/modal-dialog.md#focus-in-trapped-returned), [drawer](../components/drawer.md), [popover](../components/popover.md), [tooltip](../components/tooltip.md)).
-- [required] Native elements first: `dialog`, `popover` and `details` before a registered component (code-standard rule 8); a modal opens from `popovertarget` before `showModal()` enhances it (code-standard rule 20).
 
 **Build**
 - [required] Tooltip: `role="tooltip"` text tied by `aria-describedby` or `aria-labelledby`. Popover: `popover` opened by `popovertarget`. Inline disclosure: `details`. Modal: `dialog` with `showModal()`. Page: a link ([HTML semantics: *Disclosure, dialogs and popovers*](../../code/html-semantics.md#disclosure-dialogs-and-popovers)).
-- [required] Native elements before a registered component (code-standard rule 8); a hand-built overlay `div` is the last resort.
-- [required] Every surface has a no-script path: a `dialog` that is also a `popover` opens from `popovertarget` before the script upgrades it (code-standard rule 20).
+- [required] A hand-built overlay `div` is the last resort (code-standard rule 8).
+- [required] Every surface has a no-script path (code-standard rule 20).
 - [strong] Nothing opens on load, scroll or a timer; opening is the trigger's click handler or `popovertarget`.
 - [moderate] A task with its own address is a page, or a dialog whose state lives in the address ([javascript: *State in the address and history*](../../code/javascript.md#state-in-the-address-and-history)).
 

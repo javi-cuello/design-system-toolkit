@@ -322,7 +322,7 @@ Tab moves between the grid's inputs, as [data-grid: *A table of inputs, edited i
 
 **Build**
 - [strong] The server enforces locks, limits and required fields, so a request that skips the page is refused too as security server's items "Access is denied unless a rule grants it" and "The server validates every input" require ([security server: *Access control on every object and action*](../../code/security-server.md#access-control-on-every-object-and-action); [*Validation and injection*](../../code/security-server.md#validation-and-injection)).
-- [required] A locked entry shows the reason in text (WCAG 3.3.1, above); a control kept focusable to explain itself uses `aria-disabled`, not `disabled` (code-standard rule 9).
+- [required] A locked entry shows the reason in text (WCAG 3.3.1, above); its control stays focusable to explain the lock (code-standard rule 9).
 
 **Check**
 - *Script* could: post an edit to a locked date and assert the server refuses it with a message; post overlapping entries and assert the project's rule holds.

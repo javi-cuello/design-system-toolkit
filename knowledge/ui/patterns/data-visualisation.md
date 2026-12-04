@@ -113,7 +113,7 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - The light theme's palette reused on the dark surface, where its darkest step vanishes → a dark palette, validated on the dark surface.
 
 **Accessibility**
-- [required] 1.4.11 Non-text Contrast: parts of graphics required to understand the content need 3:1 against adjacent colours; W3C: "The lines should have 3:1 contrast against their background", unless the same information is in labels or "a table that follows the graph" ([W3C Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)). Primer: "All chart marks ... must meet a 3:1 contrast ratio against the background".
+- [required] 1.4.11 Non-text Contrast ([W3C Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)): marks reach 3:1 against the surface, or the labels or the table carry the same information ([contrast of marks and text](#contrast-of-marks-and-text)); Primer: "All chart marks ... must meet a 3:1 contrast ratio against the background".
 - [required] 1.4.1 Use of Color: series are told apart by label, position, line style or marker as well as colour. Chartability: "Color must not be the only channel for conveying meaningful or essential information".
 - [required] Text never wears a light data colour; labels use text tokens at 4.5:1 (Primer: "Axis labels must have a 4.5:1 contrast against the background") (WCAG 1.4.3).
 
@@ -285,8 +285,8 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - A value readable only by hovering a tiny segment → the value in the table, the tooltip as a shortcut.
 
 **Accessibility**
-- [required] 1.4.13 Content on Hover or Focus: dismissible ("without moving pointer hover or keyboard focus", Escape), hoverable ("the pointer can be moved over the additional content without the additional content disappearing") and persistent ([W3C Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)). A tooltip that does not obscure other content is exempt from dismissal, which is one more reason to place it beside the point.
-- [required] 2.1.1 Keyboard and 2.4.7 Focus Visible: the focused point is visibly marked at 3:1.
+- [required] 1.4.13 Content on Hover or Focus applies to the chart's tooltip ([W3C Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)); a tooltip that does not obscure other content is exempt from dismissal, one more reason to place it beside the point.
+- [required] 2.1.1 Keyboard and 2.4.7 Focus Visible: the focused point is visibly marked; 1.4.11: the mark reaches 3:1.
 - [required] Tooltip text at 4.5:1; announced through the focused point's name, not a live region on every move (WCAG 1.4.3).
 
 **Build**
@@ -401,7 +401,7 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - [weak] The table sits inside the chart's `figure`, in `<details><summary>Show data</summary>…</details>` or always shown; never only in `aria-describedby`, which drops its structure.
 - [required] It is a real `table` with a `caption`, `th scope` and numbers formatted by the same formatter as the chart ([html-semantics: *Tables for data*](../../code/html-semantics.md#tables-for-data)).
 - [required] The chart and the table are rendered from one data array, so they cannot disagree (code-standard rule 29).
-- [required] `details` gives open state and keyboard and nothing else (code-standard rule 19); a CSV link is an addition, a link with `download` ([html-semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
+- [required] A CSV link is an addition, a link with `download` ([html-semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)); what `details` does not give is code-standard rule 19's.
 - [required] Without script the table is present and the chart may be absent; the reverse is never true (code-standard rule 20).
 
 **Check**
@@ -417,7 +417,7 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - [strong] The palette is validated by computation for colour-vision deficiency, in each theme.
 
 **How**
-- [required] Never colour alone. WCAG 1.4.1: "Color is not used as the only visual means of conveying information, indicating an action, prompting a response, or distinguishing a visual element"; "Mary's sales are in red, Tom's are in blue" needs another cue, "regardless of the contrast ratio between those colors" ([W3C Understanding 1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)). Its technique G111 is "Using color and pattern".
+- [required] Never colour alone (WCAG 1.4.1, [W3C Understanding 1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)): series in red and blue need another cue whatever their contrast; technique G111 is "Using color and pattern".
 - [moderate] Direct labels first: a label beside the line or bar makes colour redundant (Carbon legends; the Analysis Function).
 - [weak] Then line style and marker shape per series; texture or pattern where marks touch (stacks, maps) and the reader asked for it, prints, or uses forced colours. Carbon: texture "can be used instead of, or in addition to, color" for readers with visual impairment ([Carbon legends](https://carbondesignsystem.com/data-visualization/legends/)).
 - [strong] Validated palettes. Carbon's categorical order and Atlassian's numbered sequence are chosen so neighbours stay distinct "across all color deficiencies" ([Atlassian data visualisation colour](https://atlassian.design/foundations/color/data-visualization-color)); the Analysis Function's palettes "have passed our checks for colour blindness" and it suggests simulators for one's own ([Analysis Function, colours in charts](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-colours-in-charts/)). Validate any change by computation; varying lightness as well as hue helps, as Datawrapper notes ([Datawrapper, choosing colours](https://www.datawrapper.de/academy/what-to-consider-when-choosing-colors-for-data-visualization)).
@@ -447,14 +447,14 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 
 **What good looks like**
 - [required] Every mark a reader needs (lines, bars, slices, points, reference lines) at 3:1 against the surface and against touching marks, or labelled so the colour is not needed (WCAG 1.4.11).
-- [required] Every piece of chart text at 4.5:1, or 3:1 when large (WCAG 1.4.3).
+- [required] Chart text, axis and data labels included, meets WCAG 1.4.3.
 
 **How**
-- [required] Marks: WCAG 1.4.11 asks 3:1 for graphical objects required to understand the content; for a graph, "The lines should have 3:1 contrast against their background", lines that rarely overlap need not contrast with each other, and pie slices need 3:1 between them unless "visible labels and values ... convey equivalent information" ([W3C Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)). Labels or "a table that follows the graph" are the exception's way out.
+- [required] Marks ([W3C Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)): for a graph, "The lines should have 3:1 contrast against their background", lines that rarely overlap need not contrast with each other, and pie slices need 3:1 between them unless "visible labels and values ... convey equivalent information". Labels or "a table that follows the graph" are the exception's way out.
 - [weak] Primer: "All chart marks (lines, bars, charts, areas, slices) must meet a 3:1 contrast ratio against the background", and muted data colours only with an outline ([Primer data visualisation](https://primer.style/product/ui-patterns/data-visualization/)).
 - [weak] The Analysis Function's categorical palette is at 3:1 against white and between adjacent colours in order; of its sequential blues only the three darkest reach 3:1, and its pale "focus" grey does not.
 - [weak] Grey for context is still a mark: if the reader needs it, it reaches 3:1; if it is only context, labels carry it.
-- [required] Text: WCAG 1.4.3, "at least 4.5:1", large text 3:1, and it applies to images of text ([W3C Understanding 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)). Primer: "Axis labels must have a 4.5:1 contrast against the background". Text never takes a light series colour; a label inside a filled segment picks dark or light text by the fill.
+- [required] Text: WCAG 1.4.3 ([W3C Understanding 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)). Primer: "Axis labels must have a 4.5:1 contrast against the background". Text never takes a light series colour; a label inside a filled segment picks dark or light text by the fill.
 - [required] Gridlines are context and need no 3:1; a threshold line that carries meaning does (WCAG 1.4.11).
 - [weak] Each theme is measured separately.
 
@@ -517,7 +517,7 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - [weak] On touch, a tap shows a point's detail and a tap elsewhere dismisses it.
 
 **How**
-- [required] WCAG 2.5.8: "The size of the target for pointer inputs is at least 24 by 24 CSS pixels", unless spaced so the 24px circles do not intersect; an essential exception applies "If the size and spacing of the targets is fundamental to the information being conveyed" ([W3C Understanding 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)), as with map pins.
+- [required] WCAG 2.5.8's essential exception ([W3C Understanding 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)) covers marks whose size and position are the data, as with map pins.
 - [weak] Dense points (a line of 90 days) cannot each have 24px; the hit target becomes the x position (a column of the plot, nearest point to the pointer), so the reader aims at a date, not a 4px dot.
 - [weak] Hover does not exist on touch (NN/g, [tooltip guidelines](https://www.nngroup.com/articles/tooltip-guidelines/)); tap to show, tap away or a close control to dismiss.
 - [weak] Legend toggles and drill links are ordinary controls at the product's touch size ([responsive: *Touch targets*](../../code/responsive.md#touch-targets)).
@@ -546,7 +546,7 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - [weak] Changes stay easy to follow either way.
 
 **How**
-- [moderate] WCAG 2.3.3 (AAA): "Motion animation triggered by interaction can be disabled, unless the animation is essential to the functionality or the information being conveyed"; "Non-essential movement can trigger vestibular disorder reactions", and the W3C points to the `prefers-reduced-motion` setting ([W3C Understanding 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)).
+- [moderate] WCAG 2.3.3 (AAA) asks that interaction-triggered chart motion can be turned off, and the W3C points to the `prefers-reduced-motion` setting ([W3C Understanding 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)).
 - [weak] Entry animations (bars growing, lines drawing) are decoration: off under reduced motion, short otherwise.
 - [weak] Transitions between states (a filter applied) help follow the change; under reduced motion, a cross-fade or an instant change with the changed series marked. Chartability: "Chart changes must be easy to follow".
 - [weak] Longer, explanatory animation has controls: Chartability, "Longer, video-style or explanatory animations must have pause, stop, and start controls".
@@ -576,7 +576,7 @@ How an interface turns figures into a chart that says one thing clearly, to ever
 - [required] A chart that needs its two dimensions keeps them and scrolls within its own region, or offers its table (WCAG 1.4.10).
 
 **How**
-- [required] WCAG 1.4.10 exempts "parts of the content which require two-dimensional layout for usage or meaning", and the W3C notes that "Slicing up a graphic (photograph, drawing, graph, etc.) and stacking the blocks would make the graphic difficult to understand" ([W3C Understanding 1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)). The chart may keep its shape; the page around it may not scroll in two directions.
+- [required] The chart may keep its shape under WCAG 1.4.10's two-dimensional exception, which the W3C applies to graphs ([W3C Understanding 1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)); the page around it may not scroll in two directions.
 - [weak] Chartability: "Chart space must be able to be zoomed using assistive technology or equivalent".
 - [required] Text in rem so it follows the reader's text size (1.4.4); an SVG whose `viewBox` scales its text down is the common failure ([responsive charts](#responsive-charts)).
 - [weak] At high zoom the table is often the better form; offer it beside the chart.
@@ -747,14 +747,14 @@ How a pie or donut, its legend and its centre label are drawn in a Figma library
 - [moderate] The centre label holds a value and a caption as two text properties, `Value` and `Label`; a text layer's `characters` also binds a string variable (Figma VariableBindableNodeField). Carbon's donut takes `donut.center.number` and `donut.center.label`, drawn as a number with the label under it ([Carbon Charts charts.ts](https://github.com/carbon-design-system/carbon-charts/blob/master/packages/core/src/interfaces/charts.ts), [Carbon Charts donut.ts](https://github.com/carbon-design-system/carbon-charts/blob/master/packages/core/src/components/graphs/donut.ts)); MUI's demo draws one line of text ([MUI PieChartWithCenterLabel.tsx](https://github.com/mui/mui-x/blob/master/docs/data/charts/pie-demo/PieChartWithCenterLabel.tsx)). Property names follow the project's code (figma-standard rule 21).
 - [strong] The legend has a `Direction` of `Horizontal` or `Vertical`: MUI's `direction`, Recharts' `layout` and Carbon's `orientation` each take those two values ([MUI legend](https://github.com/mui/mui-x/blob/master/docs/data/charts/legend/legend.md), [Recharts Legend.tsx](https://github.com/recharts/recharts/blob/main/src/component/Legend.tsx), [Carbon Charts components.ts](https://github.com/carbon-design-system/carbon-charts/blob/master/packages/core/src/interfaces/components.ts)).
 - [moderate] The legend item has a `Mark` axis for its shape: MUI's `labelMarkType` is `square` by default, or `circle`, `line` or `line+mark` (MUI ChartsLabelMark.tsx); Recharts' `iconType` offers `circle`, `square`, `rect`, `line` and others ([Recharts types.ts](https://github.com/recharts/recharts/blob/main/src/util/types.ts)). A set draws the shapes the project's code renders (figma-standard rule 51).
-- [required] A `Show legend` boolean reveals the legend, with any property that fills it directly below (figma-standard rule 5); code hides it with MUI's `hideLegend` or Carbon's `legend.enabled` (MUI legend, Carbon Charts components.ts).
+- [required] A `Show legend` boolean reveals the legend, its filling properties ordered by figma-standard rule 5; code hides it with MUI's `hideLegend` or Carbon's `legend.enabled` (MUI legend, Carbon Charts components.ts).
 
 **Variants and states**
 - [moderate] A legend item has an inactive state where the code toggles series: Carbon's legend is `clickable` by default, and MUI's toggles with `toggleVisibilityOnClick` ([Carbon Charts configuration.ts](https://github.com/carbon-design-system/carbon-charts/blob/master/packages/core/src/configuration.ts), MUI legend). The toggle is an aid, never the only way to isolate a series ([hover and focus detail](#hover-and-focus-detail)).
 - [moderate] The chart's card draws a loading frame and a no-data frame: MUI shows overlays when `loading` is set and when there is no data, its text from the `loading` and `noData` locale keys ([MUI styling](https://github.com/mui/mui-x/blob/master/docs/data/charts/styling/styling.md)); Carbon's donut removes its centre content when the data is empty (Carbon Charts donut.ts). What the no-data frame says is [empty and sparse data](#empty-and-sparse-data).
 
 **Tokens**
-- [required] Each slice's fill binds a colour variable from the categorical palette, in its order ([colour by job](#colour-by-job)); a paint's colour binds through `setBoundVariableForPaint` (plugin typings). Every fill, stroke and gap binds a semantic token, never a primitive (figma-standard rules 24 and 29); a data-visualisation collection bound directly is the project's stated exception, as in *Colour by job*.
+- [required] Each slice's fill binds a colour variable from the categorical palette, in its order ([colour by job](#colour-by-job)); a paint's colour binds through `setBoundVariableForPaint` (plugin typings); binding follows figma-standard rules 24 and 29, a data-visualisation collection bound directly being the project's stated exception, as in *Colour by job*.
 - [required] The centre label and legend labels take text-role tokens, never a slice colour (figma-standard rule 28; WCAG 1.4.3, as in [contrast of marks and text](#contrast-of-marks-and-text)).
 
 **Build**

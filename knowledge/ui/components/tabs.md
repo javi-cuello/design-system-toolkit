@@ -24,7 +24,7 @@ Tabs switch between views of one context without leaving it: a row of labels ove
 
 **Anatomy**
 - [moderate] A tab list holding the tabs, each a label with an optional leading icon and count, an indicator under the selected tab, and the panel (or, for link tabs, the page) below. MUI's Tab (`label`, `icon`) and Primer's (`icon`, `counter`) build it so ([MUI Tab types](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/Tab/Tab.d.ts), [UnderlinePanels source](https://github.com/primer/react/blob/main/packages/react/src/experimental/UnderlinePanels/UnderlinePanels.tsx)).
-- [required] A focus ring on the focused tab, and each tab a target of at least 24 by 24 CSS pixels (WCAG 2.4.7 and 2.5.8; figma-standard rules 26 and 39).
+- [required] A focus ring on the focused tab, and each tab meeting the target size (WCAG 2.4.7 and 2.5.8; figma-standard rules 26 and 39).
 
 ## Tabs
 
@@ -36,7 +36,7 @@ Tabs switch between views of one context without leaving it: a row of labels ove
 - [weak] Don't use them as a second global navigation bar.
 
 **How**
-- [required] **One row, never wrapping.** Overflow scrolls horizontally (design-standard rule 3); Fluent moves overflow into a menu, Carbon scrolls with arrows. Keep the count low; Carbon says eight or fewer at large breakpoints.
+- [required] **One row** (design-standard rule 3); Fluent moves overflow into a menu, Carbon scrolls with arrows. Keep the count low; Carbon says eight or fewer at large breakpoints.
 - [strong] **Links or panels.** If activating a tab changes the address, the tabs are links styled as tabs, with `aria-current` on the current one; if it only swaps a panel on the same page, it is an ARIA tab set. Never mix the two in one set ([Primer navigation](https://primer.style/product/ui-patterns/navigation/)).
 - [weak] **Placement.** What applies to every tab sits above the tab line; what belongs to the chosen tab sits under it ([Atlassian](https://atlassian.design/components/tabs/usage)).
 - [weak] **First tab** is the one most readers want ([GOV.UK](https://design-system.service.gov.uk/components/tabs/)).
@@ -62,7 +62,7 @@ Tabs switch between views of one context without leaving it: a row of labels ove
 - [strong] **Panel tabs** (one page): `role="tablist"`, `tab` buttons with `aria-selected` and `aria-controls`, `tabpanel`s labelled by their tab, roving tabindex and arrow keys per the [APG tabs pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/); the handler and the no-script form are [accessibility: *Composite widgets and roving tabindex*](../../code/accessibility.md#composite-widgets-and-roving-tabindex).
 - [strong] Never both in one set: a `tablist` holds no `a[href]`.
 - [required] One row that scrolls: `display: flex; overflow-x: auto` on the list, and the selected tab scrolled into view with `scrollIntoView({ block: 'nearest', inline: 'nearest' })` after a switch (design-standard rule 3).
-- [required] Selected is styled from `[aria-selected="true"]` or `[aria-current]`, so look and state are one fact ([css-architecture: *Selectors that stay cheap and local*](../../code/css-architecture.md#selectors-that-stay-cheap-and-local)).
+- [required] Selected is styled from `[aria-selected="true"]` or `[aria-current]`, so look and state are one fact (code-standard rules 6 and 9; [css-architecture: *Selectors that stay cheap and local*](../../code/css-architecture.md#selectors-that-stay-cheap-and-local)).
 - [required] One tabs module for the site, included where needed (code-standard rule 36); a panel swap keeps focus on the tab (code-standard rule 14).
 
 **Check**
@@ -77,7 +77,7 @@ Tabs switch between views of one context without leaving it: a row of labels ove
 - [contested] Link tabs and panel tabs are separate Figma sets, as they are separate components in code ([*In code*](#in-code) weighs the split): `Tabs` and `Tab` for panel tabs, `Link tabs` and `Link tab` for link tabs, drawn alike, so a designer picks the one whose markup the screen needs (figma-standard rule 9).
 - [required] Each kind has two components: the item (`Tab`), and the row (`Tabs`), which holds its tabs in a slot named `Tabs slot`, never as nested instances with text overrides: a tab has a Selected variant, and an override inside a nested instance is dropped when it switches (figma-standard rules 21 and 38).
 - [required] Auto layout throughout; the label hugs, the row hugs or fills, and each layer is named for its role: `Label`, `Icon`, the count (named as its property, below), `Indicator` (figma-standard rules 10 and 33).
-- [required] The icon leads the label as `Leading`, never `Left`, so a mirrored row keeps its names true (figma-standard rule 21).
+- [required] The icon leads the label; its position words follow figma-standard rule 21.
 
 **Properties**
 - [required] `Label` is a text property; the icon is an instance swap `Icon` with `Show icon` directly above it (figma-standard rules 5, 21 and 37).
@@ -85,14 +85,14 @@ Tabs switch between views of one context without leaving it: a row of labels ove
 
 **Variants and states**
 - [required] On the item, the axes run `Size → Selected → Disabled → State`; `Selected` is a True/False variant, a bare word, `False` first (figma-standard rules 1 and 21).
-- [required] `State` runs `Rest → Focus → Hover → Press`; each draws differently from Rest and Focus shows a ring; `Disabled` pairs only with Rest, and with Focus too where the code keeps it focusable (figma-standard rules 2, 4, 31 and 39).
+- [required] `State` and `Disabled` follow figma-standard rules 2, 4, 31 and 39.
 - [moderate] Selection lives on each `Tab`, not on the row: a component cannot change the variant of what fills its slot, so a frame can hold two selected tabs and the designer keeps one. The toolkit's state-axis research records the same trade for Primer's `SegmentedControl.Button` (*What the State axis models*, research folder; figma-standard rule 38).
-- [required] Sizes, where the tabs have them, are `Size` with t-shirt values, largest first (figma-standard rule 6).
+- [required] Sizes, where the tabs have them, follow figma-standard rule 6.
 
 **Tokens**
-- [required] Every fill, stroke, padding and gap is bound to a semantic variable, never a primitive; the label takes a text-role token (figma-standard rules 24, 28 and 29).
-- [required] Selected and each state bind their own tokens, the indicator's included (figma-standard rule 48).
-- [required] Where the project has component tokens, they are named `Component/Tab/<Element>/<property>[-<variant>][-<state>]` and alias semantic ones (figma-standard rule 49).
+- [required] Bindings follow figma-standard rules 24, 28 and 29; the label takes a text-role token.
+- [required] Selected and each state follow figma-standard rule 48, the indicator's tokens included.
+- [required] Where the project has component tokens, they follow figma-standard rule 49 (`Component/Tab/…`).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above on every set.

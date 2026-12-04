@@ -24,7 +24,7 @@ What a report must specify: a period summary read to act on, such as what to bil
 
 **Build**
 - [required] The report is a page whose address holds the period, the grouping and the filters, so the same report reopens from a link (code-standard rule 67; [javascript: *State in the address and history*](../../code/javascript.md#state-in-the-address-and-history)).
-- [required] It renders on the server from the address alone and works without script (code-standard rule 20).
+- [required] It renders on the server from the address alone, held to code-standard rule 20.
 
 **Check**
 - *Script:* could load the report's address in a fresh session and compare its totals with the first load.
@@ -58,7 +58,7 @@ Stepping between periods (Previous, Next, the current period) is [calendars: *Pe
 
 **Accessibility**
 - [required] 1.3.1 and 2.4.6: the period is stated in text in the heading or caption ("Hours by project, 1 to 31 October 2026"), not only in the control. 3.2.2 On Input: choosing a preset does not move focus.
-- [required] 2.1.1 Keyboard: a custom range can be typed, not only picked on a calendar (Toggl allows both).
+- [weak] A custom range can be typed, not only picked on a calendar (Toggl allows both); [2.1.1 Keyboard](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html) asks only that the calendar work from the keyboard.
 
 **Build**
 - [required] The period is two dates in the address (`?from=2026-10-01&to=2026-10-31`) or a named preset (`?period=last-month`), resolved on the server (code-standard rule 67). Harvest's own reports take the same pair: "both the `from` and `to` parameters" ([Harvest time reports API](https://help.getharvest.com/api-v2/reports-api/reports/time-reports)).
@@ -338,7 +338,7 @@ No source opened says whether an empty period keeps its table headers or exports
 
 **How**
 - [strong] Offer CSV for data and PDF for reading. Toggl exports "as a PDF, CSV or Excel file" ([Toggl detailed report](https://support.toggl.com/detailed-report)); Clockify "in PDF (Free plan) or CSV/Excel" ([Clockify export](https://clockify.me/help/reports/exporting-reports)); Basecamp's Timesheet downloads "a CSV file" ([Basecamp Timesheet](https://updates.37signals.com/post/new-in-basecamp-timesheet)); Calendly exports "to a CSV file" ([Calendly analytics](https://calendly.com/help/calendly-analytics)).
-- [required] The export holds what the reader sees. Clockify: "If you have filters applied, the export will only contain data that matches the selected filter criteria" ([Clockify export](https://clockify.me/help/reports/exporting-reports)). The scope and its label are design-standard rule 17; [dashboards: exports](dashboards.md#exports) owns the rest.
+- [required] The export's scope is design-standard rule 17's. Clockify: "If you have filters applied, the export will only contain data that matches the selected filter criteria" ([Clockify export](https://clockify.me/help/reports/exporting-reports)). The scope and its label are design-standard rule 17; [dashboards: exports](dashboards.md#exports) owns the rest.
 - [weak] A summary export and a detailed export differ. Clockify: "Export of Summary report doesn't contain timestamps"; export the Detailed report for them ([Clockify export](https://clockify.me/help/reports/exporting-reports)).
 - [weak] Dates in a data export use ISO 8601, "YYYY-MM-DD" ([Atlassian date and time](https://atlassian.design/foundations/content/date-time)).
 - [moderate] A PDF is laid out for paper. Toggl offers portrait or landscape ([Toggl detailed report](https://support.toggl.com/detailed-report)); Clockify caps a PDF at 3000 rows and lets the reader hide parts and add a logo ([Clockify export](https://clockify.me/help/reports/exporting-reports)).
@@ -399,7 +399,7 @@ No source opened says whether an empty period keeps its table headers or exports
     <tfoot><tr><th scope="row">Total</th><td data-type="number">84.5</td></tr></tfoot>
   </table>
   ```
-- [required] The table reads correctly with no CSS (code-standard rule 1).
+- [required] The table is held to code-standard rule 1.
 - [strong] A wide report table scrolls in a named, focusable container ([responsive: *Tables on small screens*](../../code/responsive.md#tables-on-small-screens)).
 
 **Check**

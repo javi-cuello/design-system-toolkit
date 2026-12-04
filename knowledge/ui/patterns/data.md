@@ -201,7 +201,6 @@ A record of days or hours holds values nobody entered beside values entered as n
 ## Provenance and freshness
 
 **What good looks like**
-- [required] A page built from data names its source and the date of it in a caption under its title (design-standard rule 1).
 - [weak] A chart or table whose source differs from the page's names its own source under it.
 - [weak] Stale data looks stale.
 
@@ -215,7 +214,7 @@ A record of days or hours holds values nobody entered beside values entered as n
 - [required] State provenance once per page or table, never at the start of every row or message; repeated provenance pushes the change out of the first words (design-standard rule 10).
 - [required] Two sources: name both with their dates, so a reader can see when one is older than the other, and say so when they are out of order (an audit older than the snapshot it judged) (design-standard rule 1).
 - [weak] Freshness: when a source is older than its expected cadence, a warning banner says so (see the feedback patterns); when a source is missing, the page shows what is missing and never mixes stale and fresh figures silently (Primer [degraded experiences](https://primer.style/ui-patterns/degraded-experiences)).
-- [required] The lede says what the page means; provenance stays out of it (design-standard rule 1).
+- [required] The lede follows design-standard rule 1.
 
 **Cases**
 - A page's lede begins "From the snapshot of…" → move the source to the caption; the lede says what the figures mean.

@@ -36,7 +36,7 @@ A tooltip is a few words that appear beside an interactive element on hover and 
 - [weak] **Ask first whether it can be on the page.** Primer's alternatives: persist the content, don't duplicate it, use a modal or a disclosure.
 - [moderate] **Content**: a few words; for icon buttons, Carbon asks for "a concise one- or two-word description of the button's function". No repeat of the visible label (NN/g).
 - [moderate] **Trigger**: hover and focus both (NN/g: "Support both mouse and keyboard hover"); after a short delay (W3C [tooltip pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/)).
-- [required] **Stays while needed**: open while the pointer is over the trigger or the tooltip (W3C), until focus leaves, or until Escape (WCAG 1.4.13).
+- [required] **Stays while needed**, as WCAG 1.4.13 requires ([tooltips](#tooltips), *Accessibility*).
 - [moderate] **Position**: not over related content; an arrow when several triggers are close (NN/g); flipped to stay in the viewport (Carbon).
 - [weak] **Consistency**: all icon buttons in a set have tooltips, or none (NN/g).
 - [strong] **A maximum width of 200 to 360px, most often 240 to 250.** Atlassian 240, 420 for its truncating variant ([tooltip CSS](https://unpkg.com/@atlaskit/tooltip@24.4.8/dist/es2019/tooltip-container.compiled.css)), Fluent 240 ([Tooltip styles](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-tooltip/library/src/components/Tooltip/useTooltipStyles.styles.ts)), Primer 250 ([Tooltip CSS](https://github.com/primer/react/blob/main/packages/react/src/TooltipV2/Tooltip.module.css)), Ant 250 ([tooltip style](https://github.com/ant-design/ant-design/blob/master/components/tooltip/style/index.ts)), Carbon 288 ([`_tooltip.scss`](https://github.com/carbon-design-system/carbon/blob/main/packages/styles/scss/components/tooltip/_tooltip.scss)), MUI 300 ([Tooltip.js](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/Tooltip/Tooltip.js)), Radix Themes 360 ([tooltip props](https://github.com/radix-ui/themes/blob/main/packages/radix-ui-themes/src/components/tooltip.props.tsx)), Polaris 200 with a `wide` option of 275 ([TooltipOverlay CSS](https://github.com/Shopify/polaris-react/blob/main/polaris-react/src/components/Tooltip/components/TooltipOverlay/TooltipOverlay.module.css)). Spectrum moved its tooltip's 160 into its shared container scale ([tooltip.json](https://github.com/adobe/spectrum-design-data/blob/main/packages/tokens/src/tooltip.json)).
@@ -50,13 +50,13 @@ A tooltip is a few words that appear beside an interactive element on hover and 
 - A tooltip explaining why a button is disabled → unreachable by keyboard on a `disabled` button; put the reason in text ([button: disabled buttons](button.md#disabled-buttons)).
 
 **Accessibility**
-- [required] 1.4.13 Content on Hover or Focus: content that appears on hover or focus is **dismissible** without moving pointer or focus (Escape), **hoverable** (the pointer can move onto it without it vanishing) and **persistent** until the trigger is removed, the person dismisses it, or it is no longer valid ([W3C Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)). The browser's own `title` tooltip is exempt; a custom one is not.
+- [required] 1.4.13 Content on Hover or Focus applies to every custom tooltip ([W3C Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)); the browser's own `title` tooltip is exempt.
 - [required] 4.1.2: an icon button has an accessible name, and a tooltip that adds a hint is a description (`aria-describedby`, code-standard rule 15); focus stays on the trigger.
 - [contested] **Whether the tooltip names an icon button.** Primer's `type="label"` wires it as the name with `aria-labelledby` ([Primer Tooltip.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/TooltipV2/Tooltip.tsx)), and MUI's default, `describeChild` false, puts a text title in `aria-label` ([MUI Tooltip.js](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Tooltip/Tooltip.js)); WAI-ARIA 1.2 says "Authors SHOULD ensure that elements with the role tooltip are referenced through the use of aria-describedby" ([tooltip role](https://www.w3.org/TR/wai-aria-1.2/#tooltip)), and the APG shows only that ([APG tooltip](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/)), so that side names the button with `aria-label` and lets the tooltip describe.
 - [required] 2.1.1: anything a mouse user gets on hover, a keyboard user gets on focus.
 
 **Build**
-- [required] `role="tooltip"` on the tip; the focusable trigger points at it with `aria-labelledby` (it names an icon button) or `aria-describedby` (a hint) (code-standard rules 15 and 18; [APG tooltip](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/)).
+- [required] `role="tooltip"` on the tip; the focusable trigger points at it with `aria-describedby`, and an icon button takes its name from `aria-label` (code-standard rules 15 and 18; [APG tooltip](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/)).
 - [required] Shown on `pointerenter` and `focusin` after a delay; kept while the pointer is over trigger or tip; hidden on Escape without moving focus (WCAG 1.4.13).
 - [moderate] No focusable content; help with a link is a toggletip, a `button` opening a `popover`.
 - [moderate] Not `title` for anything a keyboard or touch user needs.
@@ -84,7 +84,7 @@ A tooltip is a few words that appear beside an interactive element on hover and 
 - [weak] No `State` axis and no hover or focus frame: the tooltip has no interaction of its own; its trigger's Hover and Focus variants are where it shows (beyond figma-standard rule 35).
 
 **Tokens**
-- [required] Fill, radius, padding and the caret are bound to variables, semantic and never primitive (figma-standard rules 24 and 29); the text takes a text-role token (figma-standard rule 28) and meets contrast on the tooltip's fill in every mode (figma-standard rule 32), which an inverted tooltip must check in both.
+- [required] Fill, radius, padding and the caret bind as figma-standard rules 24 and 29 set, the text as figma-standard rules 28 and 32 set; an inverted tooltip checks its contrast in both modes.
 - [required] The maximum width is a token, so code wraps at the same point; component tokens, where the project has them, are `Component/Tooltip/<Element>/<property>` (figma-standard rule 49).
 
 **Check**
@@ -109,7 +109,7 @@ A tooltip is a few words that appear beside an interactive element on hover and 
   | `Placement` (Radix `Side`, Primer `Direction`) | the preferred side, `placement`, `side` or `direction`; the side it lands on may flip to stay in view |
   | `Show arrow` or `Show caret` | MUI's `arrow`, Radix's `TooltipArrow`, React Aria's `OverlayArrow`, Carbon's `caret`: the pointer, on the edge facing the trigger |
   | Name or description annotation | `aria-labelledby` or `aria-describedby` on the trigger |
-- [required] `Leading` and `Trailing` resolve to the logical side, so a right-to-left page mirrors the placement ([i18n: *Logical properties and mirroring*](../../code/i18n.md#logical-properties-and-mirroring)).
+- [required] `Leading` and `Trailing` resolve to the logical side, so a right-to-left page mirrors the placement (figma-standard rule 50; [i18n: *Logical properties and mirroring*](../../code/i18n.md#logical-properties-and-mirroring)).
 
 **States**
 - [required] Shown is set by the browser's events on the trigger, never by a prop the frame chooses; where the tip is a popover it matches `:popover-open` while shown ([HTML `:popover-open`](https://html.spec.whatwg.org/multipage/semantics-other.html#selector-popover-open)), which Primer calls `showPopover()` for and tests ([Primer Tooltip source](https://raw.githubusercontent.com/primer/react/main/packages/react/src/TooltipV2/Tooltip.tsx)). Figma draws the shown tip only.

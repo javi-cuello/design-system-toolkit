@@ -33,17 +33,18 @@ How an interface tells people what happened, what state something is in, and wha
 - Three messages compete on one page → keep the most severe in its component, fold the rest into it or into the notifications centre; GOV.UK combines banners into one and Carbon shows one banner at a time.
 
 **Accessibility**
-- [required] 4.1.3 Status Messages: a message that appears without moving focus is exposed through a role or property ([W3C Understanding 4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)). code-standard lists 4.1.3 among its candidates; until it is a rule, see each message's own page or section ([toast](../components/toast.md), [alert](../components/alert.md), [badge](../components/badge.md), and the sections below).
+- [required] 4.1.3 Status Messages ([W3C Understanding 4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)): code-standard lists it among its candidates; until it is a rule, see each message's own page or section ([toast](../components/toast.md), [alert](../components/alert.md), [badge](../components/badge.md), and the sections below).
 - [required] 1.4.1 Use of Color: severity is never colour alone; it carries an icon and a word.
-- [required] 3.3.1 Error Identification: an error is described in text.
+- [required] 3.3.1 Error Identification applies to every error message ([*Inline messages*](#inline-messages)).
 - [required] Focus after a message replaces content is code-standard rule 14.
 
 **Build**
 - [weak] One element per kind: inline message (text tied by `aria-describedby`), banner (`section` labelled by its heading), toast (a persistent `role="status"` region), dialog (`dialog`), status badge (text in a custom element).
 - [required] Severity is one attribute, `tone="info|success|warning|error"`, mapped to one colour token, one icon and one heading word per tone (code-standard rules 9 and 22).
 - [required] A message that appears without moving focus goes through a live region present from load ([accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
-- [required] A message that replaces content keeps the reader's place (code-standard rule 14; [javascript: *Re-rendering without losing focus or scroll*](../../code/javascript.md#re-rendering-without-losing-focus-or-scroll)).
 - [required] The icon beside a word is `aria-hidden` (code-standard rule 18).
+
+A message that replaces content: code-standard rule 14; [javascript: *Re-rendering without losing focus or scroll*](../../code/javascript.md#re-rendering-without-losing-focus-or-scroll).
 
 **Check**
 - *Script* could: after a scripted action, assert something visible changed within a time bound and sits inside the viewport; list every message component on a page and flag a dialog that opened without a person's action.
@@ -72,7 +73,7 @@ How an interface tells people what happened, what state something is in, and wha
 - An inline hint that appears on focus and disappears → keep hints static; text that vanishes is missed ([Apple writing](https://developer.apple.com/design/human-interface-guidelines/writing): "don't show crucial information that could then disappear").
 
 **Accessibility**
-- [required] 3.3.1 and 3.3.3: the error is text and suggests the fix where known.
+- [required] 3.3.1 Error Identification and 3.3.3 Error Suggestion apply to each inline error message.
 - [required] A field's message is associated by `aria-describedby`, code-standard rule 15. A message inserted after load is 4.1.3; code-standard's candidate on mounting live regions applies.
 
 **Build**

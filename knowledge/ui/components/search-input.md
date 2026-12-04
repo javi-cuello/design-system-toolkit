@@ -24,7 +24,7 @@ A search input is the one-line field a person types a query into, to search a si
 **Anatomy**
 - [weak] A label (visible or visually hidden), a leading magnifier, the field with the query or a short placeholder, a clear button at the inline end once there is text, and, for a submitted search, a submit button after the field. Carbon's renders a `label`, the magnifier, the `input` and a clear `button` (source above).
 - [required] The label exists even where it is not shown: a magnifier and a placeholder are not a name ([search: the box](../patterns/search.md#the-box-visible-wide-and-labelled); WCAG 4.1.2).
-- [required] A focus ring on the field (WCAG 2.4.7; figma-standard rule 39), a field and buttons at least 24 pixels (figma-standard rule 26).
+- [required] A focus ring on the field (WCAG 2.4.7; figma-standard rule 39), the field and buttons meeting the target size (figma-standard rule 26).
 
 ## Search input
 
@@ -44,7 +44,7 @@ A search input is the one-line field a person types a query into, to search a si
 - A magnifier icon that submits but has no name → a `button type="submit"` named "Search", or a decorative icon and a separate submit.
 
 **Accessibility**
-- [required] 4.1.2: the input has a name independent of the placeholder. 1.3.1: the search region is a landmark, labelled where there is more than one. 1.4.11: the field's border at 3:1.
+- [required] 4.1.2: the input has a name independent of the placeholder. 1.3.1: the search region is a landmark, labelled where there is more than one. 1.4.11 applies to the field's border.
 - [required] Implementation: code-standard rule 18 (icon-only buttons are named), code-standard rule 20 (a GET form that submits without script). In Figma: figma-standard rules 26, 31 and 32.
 
 **Build**
@@ -75,11 +75,11 @@ A search input is the one-line field a person types a query into, to search a si
 - Clearing with the mouse leaves focus on the vanished button → focus back in the field; a removed button drops focus to the page.
 
 **Accessibility**
-- [required] 4.1.2: the clear and submit buttons are named. 2.1.1: clearing works from the keyboard. 2.4.3: focus lands back in the field. 2.5.8: each button is at least 24 by 24.
-- [required] Implementation: code-standard rule 18, code-standard rule 14 (focus is placed on purpose after clearing). Escape is the script's, since not every browser clears a search field on it ([HTML semantics: *Search and filter forms*](../../code/html-semantics.md#search-and-filter-forms)).
+- [required] 4.1.2: the clear and submit buttons are named. 2.1.1: clearing works from the keyboard. 2.4.3: focus lands back in the field. 2.5.8: each button meets the target size.
+- [required] Implementation: code-standard rule 18; focus returns to the field after clearing. Escape is the script's, since not every browser clears a search field on it ([HTML semantics: *Search and filter forms*](../../code/html-semantics.md#search-and-filter-forms)).
 
 **Build**
-- [required] The clear button is `button type="button"` named "Clear search", shown only while the field has a value, which sets focus back on the `input` (code-standard rules 14 and 18).
+- [required] The clear button is `button type="button"` named "Clear search", shown only while the field has a value, which sets focus back on the `input` (code-standard rule 18).
 - [moderate] Hidden while empty from CSS: `:placeholder-shown` where the field has a placeholder ([search: the box](../patterns/search.md#the-box-visible-wide-and-labelled)), or a data attribute such as React Aria's `data-empty` on its `SearchField` (source above). Hide the browser's own cross only when drawing one ([HTML semantics: *Search and filter forms*](../../code/html-semantics.md#search-and-filter-forms)).
 - [moderate] Escape is a `keydown` handler on the field that clears and stops the event only when there was text, as React Aria's does (useSearchField, above).
 - [required] Submit is `button type="submit"`, named when icon-only (code-standard rule 18).
@@ -106,11 +106,11 @@ A search input is the one-line field a person types a query into, to search a si
 - A list filter that narrows a visible table as the person types → plain search input and a status region with the count; no popup.
 
 **Accessibility**
-- [required] 4.1.2: `role="combobox"`, `aria-expanded` and `aria-controls` once suggestions exist; 4.1.3: the count of suggestions is a status message; 2.1.1: arrow keys reach every suggestion (APG combobox, above).
+- [required] 4.1.2: the input takes the combobox role and its required states once suggestions exist ([WAI-ARIA 1.2 combobox](https://www.w3.org/TR/wai-aria-1.2/#combobox)); 4.1.3: the count of suggestions is a status message; 2.1.1: arrow keys reach every suggestion (APG combobox, above).
 - [required] Implementation: [accessibility: selection controls past the native set](../../code/accessibility.md#selection-controls-past-the-native-set).
 
 **Build**
-- [required] The input keeps `type="search"` and gains `role="combobox"`, `aria-expanded`, `aria-controls` the `listbox`, and `aria-activedescendant` for the highlighted option; DOM focus stays in the input (APG combobox, above).
+- [required] The input is `type="text"` with `role="combobox"`, `aria-expanded`, `aria-controls` the `listbox`, and `aria-activedescendant` for the highlighted option; DOM focus stays in the input (APG combobox, above).
 - [moderate] Without script it is the plain search form: the suggestions are an enhancement, never the only way to search (code-standard rule 20).
 
 **Check**
@@ -123,7 +123,7 @@ A search input is the one-line field a person types a query into, to search a si
 
 **Layers**
 - [required] Auto layout throughout: the `Field` row holds `Leading icon` (the magnifier), `Value` and `Clear button`, then an optional `Submit button` after the field; a `Label` above, hidden by `Show label`, where the design shows one (figma-standard rule 33).
-- [required] Each layer is named for its role, the same in every variant (figma-standard rule 10); the clear and submit buttons are icon-button instances (figma-standard rule 27).
+- [required] The clear and submit buttons are icon-button instances (figma-standard rule 27); layers keep the names above in every variant (figma-standard rule 10).
 - [required] Leading and trailing parts sit in auto-layout order, never pinned, so the field mirrors where the project mirrors (figma-standard rule 50); the magnifier sits outside the `input` in code (component-validator rule W2).
 
 **Properties**
@@ -132,14 +132,14 @@ A search input is the one-line field a person types a query into, to search a si
 - [weak] `Show submit button` where the project has both submitted and instant searches; `Show label` where it shows a visible label in some places.
 
 **Variants and states**
-- [required] Axes in the order `Size → Has value → Disabled → State` (figma-standard rule 1); `Disabled` pairs only with Rest, and with Focus too where the code keeps it focusable (figma-standard rules 2 and 3); `State` runs `Rest → Focus → Hover`, as on the text input ([text input: *In Figma*](text-input.md#in-figma); figma-standard rule 4).
+- [required] Axes in the order `Size → Has value → Disabled → State` (figma-standard rule 1); `Disabled` pairs as figma-standard rules 2 and 3 set; `State` runs `Rest → Focus → Hover`, as on the text input ([text input: *In Figma*](text-input.md#in-figma); figma-standard rule 4).
 - [weak] No `Validation` axis by default: a search query is not validated, and Carbon's kit draws no error (Code Connect file above). A project whose search rejects input adds it as the text input has it.
 - [weak] No `Open` state: suggestions are the combobox's popup ([when a search becomes a combobox](#when-a-search-becomes-a-combobox)). Carbon's `Expandable` and `Expanded` are drawn only where the project ships `ExpandableSearch`, as a set of its own (Carbon Search.figma.ts, above).
-- [required] Sizes are `Size` with t-shirt values, largest first, matching the bar's controls (figma-standard rule 6).
+- [required] Sizes match the bar's controls (figma-standard rule 6).
 
 **Tokens**
-- [required] Every fill, stroke, radius, gap and padding binds a semantic variable; text takes text-role tokens (figma-standard rules 24, 28 and 29); the placeholder meets the contrast floor, since in a search box it says what can be found (figma-standard rule 32).
-- [required] A state variant binds its own state's tokens (figma-standard rule 48); component tokens are `Component/Search input/<Element>/<property>[-<variant>][-<state>]` (figma-standard rule 49).
+- [required] Bindings follow figma-standard rules 24, 28 and 29; the placeholder meets the contrast floor, since in a search box it says what can be found (figma-standard rule 32).
+- [required] State variants bind as figma-standard rule 48 sets; component tokens follow figma-standard rule 49 (`Component/Search input/…`).
 
 **Check**
 - *Script*: figma-components-audit runs the rules cited above; the contract lists `Has value`, `Disabled` and `Size` for the parity report.

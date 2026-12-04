@@ -73,7 +73,7 @@ Where a row's delete sits, whether it shows at rest or on hover, and its name ar
 
 **Accessibility**
 - [required] 1.3.1 and 4.1.2: each input is named by its row and column ("Design, hours"); the table keeps its headers ([HTML semantics: *Tables for data*](../../code/html-semantics.md#tables-for-data); [accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
-- [required] 1.4.11: where a boundary is the only sign that a cell is an input, it meets 3:1, "such as a bottom border" ([Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)); the focus indicator meets 3:1 under 1.4.11, and 2.4.7 requires that it shows.
+- [required] 1.4.11: where a boundary is the only sign that a cell is an input, it meets 3:1, "such as a bottom border" ([Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)); the focus indicator: 1.4.11, 2.4.7.
 - [required] 2.1.1: add and delete are buttons reachable by Tab.
 
 Errors and save announcements are [*Editing*](#editing)'s Accessibility.
@@ -109,7 +109,7 @@ Saving and error states, their attributes and the status region are [*Editing*](
 - Row count shown only in the toolbar on page 1 → in the footer, always.
 
 **Accessibility**
-- [required] The grid has an accessible name: `aria-labelledby` to its visible heading, or `aria-label` (Fluent DataGrid best practices) (ARIA).
+- [required] Name the grid with `aria-labelledby` to its visible heading, or `aria-label` (Fluent DataGrid best practices; [WAI-ARIA 1.2 grid](https://www.w3.org/TR/wai-aria-1.2/#grid)).
 - [required] Header cells are `columnheader`, identifier cells `rowheader` ([MUI X accessibility](https://mui.com/x/react-data-grid/accessibility/) applies `rowheader` to the chosen column) (WCAG 1.3.1).
 
 **Build**
@@ -255,14 +255,14 @@ Saving and error states, their attributes and the status region are [*Editing*](
 
 **Accessibility**
 - [required] 2.1.1 Keyboard, 2.4.3 Focus Order, 2.4.7 Focus Visible, 2.4.11 Focus Not Obscured (frozen headers and columns, [tables: sticky header and first column](tables.md#sticky-header-and-first-column)).
-- [required] Keyboard shortcuts beyond APG's are documented in the grid's help and never use single printable characters without a way to turn them off (2.1.4).
+- [required] Keyboard shortcuts beyond APG's are documented in the grid's help; a single-character one can be turned off or remapped, or acts only while the grid has focus (2.1.4).
 
 **Build**
 - [strong] The roving tabindex in two dimensions, the APG key set and edit mode are [code accessibility: *Data grids*](../../code/accessibility.md#data-grids), built on [*Composite widgets and roving tabindex*](../../code/accessibility.md#composite-widgets-and-roving-tabindex).
 - [required] The focused cell is styled with `:focus-visible` and the project's focus ring ([code accessibility: *Visible focus*](../../code/accessibility.md#visible-focus)); `scroll-padding` on the grid's scroller keeps it clear of frozen headers and columns.
 - [required] Focus survives a re-sort or reload by the record's id, not the cell's index (code-standard rule 14; [javascript: *Re-rendering without losing focus or scroll*](../../code/javascript.md#re-rendering-without-losing-focus-or-scroll)).
 - [weak] One delegated `keydown` handler on the grid; arrows call `preventDefault` only when handled, so the page keeps its own keys.
-- [required] Extra shortcuts use modifiers, or can be turned off (2.1.4).
+- [required] Extra single-key shortcuts can be turned off or remapped, or are active only while the grid has focus, as a handler on the grid makes them (2.1.4).
 
 **Check**
 - *Script* could: tab into the grid and assert one stop; press each APG key and assert the focused cell moved as specified; assert focus is visible and unobscured after each move.
@@ -273,8 +273,8 @@ Saving and error states, their attributes and the status region are [*Editing*](
 ## Roles
 
 **What good looks like**
-- [required] A grid is `role="grid"` (or `treegrid` for nested rows) with `row`, `columnheader`, `rowheader` and `gridcell`; a table stays a native `table` (ARIA).
-- [required] The roles are complete or absent (ARIA).
+- [required] A grid is `role="grid"` (or `treegrid` for nested rows) with the owned roles [WAI-ARIA 1.2 grid](https://www.w3.org/TR/wai-aria-1.2/#grid) requires; a table stays a native `table`.
+- [required] The roles are complete or absent ([WAI-ARIA 1.2 grid](https://www.w3.org/TR/wai-aria-1.2/#grid), required owned elements; [row](https://www.w3.org/TR/wai-aria-1.2/#row), required context role).
 
 **How**
 - [required] `role="grid"` may sit on a native `table` element, which keeps the table's structure for browsers and adds the widget semantics; Fluent's DataGrid sets `role: 'grid'` on its root ([Fluent useDataGrid source](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-table/library/src/components/DataGrid/useDataGrid.ts)), and AG Grid uses `grid` or `treegrid` ([AG Grid accessibility](https://www.ag-grid.com/javascript-data-grid/accessibility/)) (ARIA in HTML).
