@@ -8,7 +8,7 @@
 import { join } from 'node:path';
 
 export const boundBy = (dir) => [
-  'server.mjs', 'rows.mjs',
+  'server.mjs', 'rows.mjs', 'stored-components.mjs',
   '../component-validator/validate.mjs', '../../skills/figma-foundations-audit/scripts/library.mjs',
   '../shared/code-inventory.mjs', '../component-contract/contract-rows.mjs', '../component-contract/analyze.mjs',
   '../parity/watch.mjs',
