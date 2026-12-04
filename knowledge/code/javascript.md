@@ -6,9 +6,9 @@ How a page's scripts are written so that the page works first and is enhanced se
 
 ## Progressive enhancement
 
+The page before any script runs, and after one fails, is code-standard rule 20's.
+
 **What good looks like**
-- [required] The page before any script runs: code-standard rule 20.
-- [required] A script that fails leaves that working page: code-standard rule 20.
 - [moderate] What the script hides, it hides itself; the server never ships content hidden in the hope a script will reveal it.
 
 **How**
@@ -92,15 +92,14 @@ This is code-standard rule 36 applied: filter, tabs, view toggle, modal opening 
 
 ## Events and delegation
 
+Handlers find their target and hooks are named by code-standard rules 6 and 39; a click the page intercepts is code-standard rule 21's.
+
 **What good looks like**
 - [strong] One listener on a persistent container handles every item inside it, including items rendered later.
-- [required] How handlers find their target: code-standard rule 6.
-- [required] A click the page intercepts: code-standard rule 21.
 
 **How**
 - [strong] **Delegate:** listen on the container and resolve the item with `closest()` ([MDN event bubbling](https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/Event_bubbling), [`closest()`](https://developer.mozilla.org/en-US/docs/Web/API/Element/closest)):
   `list.addEventListener('click', e => { const b = e.target.closest('[data-remove]'); if (b) remove(b.dataset.remove); });`
-- [required] **Hooks**: code-standard rules 6 and 39.
 - [required] **Modified clicks**: code-standard rule 21; the early return is in [accessibility: keyboard access and modified clicks](accessibility.md#keyboard-access-and-modified-clicks). Better still, a stretched link needs no handler (code-standard rule 21's evidence).
 - [strong] **Clean-up:** pass `{ signal }` from an `AbortController` and call `abort()` to remove every listener a widget added at once ([MDN AbortController](https://developer.mozilla.org/en-US/docs/Web/API/AbortController)).
 - [strong] **Listen to `submit`, not the button's `click`**, so Enter in a field and assistive technology both trigger it (HTML).
@@ -151,8 +150,9 @@ This is code-standard rule 36 applied: filter, tabs, view toggle, modal opening 
 
 ## Re-rendering without losing focus or scroll
 
+A list replaced by a filter, a sort or a poll is code-standard rule 14's.
+
 **What good looks like**
-- [required] A list replaced by a filter, a sort or a poll: code-standard rule 14.
 - [weak] The region that changes persists; only its contents change.
 - [weak] An unchanged item is left alone rather than re-created.
 
@@ -179,9 +179,10 @@ This is code-standard rule 36 applied: filter, tabs, view toggle, modal opening 
 
 ## Polling and live data
 
+A live update is code-standard rule 14's.
+
 **What good looks like**
 - [moderate] The page updates at a rate the data needs, pauses when nobody is looking, and stops hammering a server that is failing.
-- [required] An update: code-standard rule 14.
 - [required] The reader can tell how fresh the data is (design-standard rule 1); pausing updates is WCAG 2.2.2's (*Accessibility* below).
 
 **How**
@@ -253,7 +254,7 @@ This is code-standard rule 36 applied: filter, tabs, view toggle, modal opening 
 ## Dragging and its single-pointer alternative
 
 **What good looks like**
-- [required] Every drag (reorder, move between columns, resize, crop): [2.5.7 Dragging Movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html).
+- [required] Every drag (reorder, move between columns, resize, crop) has a visible control that does the same job without dragging ([2.5.7 Dragging Movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)).
 - [weak] A drag completes on release and is cancelled by Escape or a drop outside a target.
 - [required] The new position is announced (WCAG 4.1.3).
 - [weak] It implements [interaction: gestures and drag](../ui/design/interaction.md#gestures-and-drag).
@@ -343,16 +344,14 @@ This is code-standard rule 36 applied: filter, tabs, view toggle, modal opening 
 
 ## Client and server boundaries, and islands
 
+When a component crosses to the client and what crosses are code-standard rules 47 and 43.
+
 **What good looks like**
 - [moderate] The server renders the page as HTML; the client takes over only the components that hold state or behaviour.
-- [required] When a component crosses to the client: code-standard rule 47.
-- [required] What crosses the boundary: code-standard rule 43.
 
 **How**
 - [weak] A React component's own shape (its props, `ref`, events, slots, stories) is [react.md](react.md); this section is where its boundary goes.
 - [weak] **Islands:** render the page on the server and hydrate small, independent interactive regions; the rest stays static HTML (Jason Miller, [Islands Architecture](https://jasonformat.com/islands-architecture/), commentary). web.dev's [Rendering on the web](https://web.dev/articles/rendering-on-the-web) compares server, static and client rendering.
-- [required] **Which component is marked**: code-standard rule 47.
-- [required] **What crosses**: code-standard rule 43.
 - [weak] **A client component receives words, not the dictionary:** pass the three labels it needs, not the translation table (a [candidate](candidates.md)).
 - [weak] Without a framework, the same split holds: server templates render everything, and each enhancement script is an island bound to its own hook.
 
@@ -373,10 +372,7 @@ This is code-standard rule 36 applied: filter, tabs, view toggle, modal opening 
 
 ## Web components when they earn them
 
-**What good looks like**
-- [required] When a custom element is registered: code-standard rule 8.
-- [required] The custom element and the real control: code-standard rule 8.
-- [required] The page before the element is defined: code-standard rule 1.
+When a custom element is registered and how it wraps the real control are code-standard rule 8's; the page before it is defined, code-standard rule 1's.
 
 **How**
 - [required] code-standard rule 8 sets the three kinds; most components are of the first two.
@@ -402,15 +398,15 @@ This is code-standard rule 36 applied: filter, tabs, view toggle, modal opening 
 
 ## Errors and an envelope's success flag
 
+A failure that knows its cause is code-standard rule 61's.
+
 **What good looks like**
 - [required] Every request's failure is distinguished from an empty answer (code-standard rule 12).
 - [moderate] The reader sees what failed and what they can do, and work in progress is kept.
-- [required] A failure that knows its cause: code-standard rule 61.
 
 **How**
 - [required] **Check the response before the body:** `fetch` resolves on a 404 or 500; read `response.ok` (status 200 to 299) first ([MDN `Response.ok`](https://developer.mozilla.org/en-US/docs/Web/API/Response/ok)).
 - [strong] **Assert an envelope's flag:** for `{ ok, result }`, throw when `ok` is not `true`; never read `result` as "nothing" (a [candidate](candidates.md), from a run where a dead target read as three clean findings).
-- [required] **Name the cause:** code-standard rule 61.
 - [weak] **Keep input:** a failed save leaves the form filled ([forms: keeping input](../ui/patterns/forms.md#keeping-input)).
 - [required] **Separate states in the markup:** loading, empty, error and result are four states; an empty state renders only for a successful empty answer (code-standard rule 12). Wording is [feedback](../ui/patterns/feedback.md).
 

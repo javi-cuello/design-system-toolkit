@@ -52,8 +52,9 @@ component   --button-bg: var(--colour-action-primary);  a knob
 
 ## Component token names, worked through
 
+The name's shape is figma-standard rule 49's.
+
 **What good looks like**
-- [required] The name's shape is figma-standard rule 49's.
 - [moderate] Shipping component tokens mix aliases and literals: Primer 11.10.0 has `--button-primary-bgColor-rest: var(--bgColor-success-emphasis)` beside `--button-primary-bgColor-hover: #1c8139` ([light theme](https://cdn.jsdelivr.net/npm/@primer/primitives@11.10.0/dist/css/functional/themes/light.css)); Material's filled button aliases `md-sys-color.$primary` for its colour and sets `$container-height: 40px` ([source](https://raw.githubusercontent.com/material-components/material-web/main/tokens/versions/latest/sass/_md-comp-filled-button.scss)); 307 of Spectrum's 790 live component tokens hold literal pixels, such as `accordion-minimum-width: 200px` ([spectrum-tokens `accordion.json`](https://github.com/adobe/spectrum-design-data/blob/main/packages/tokens/src/accordion.json), counted 2026-11-18). figma-standard rule 49 departs: every component token aliases a semantic token, so a theme or brand reaches it.
 - [weak] A brand re-points the same name and never adds one. In Figma the mechanism enforces it: an extended collection can override values only, and cannot add variables or modes ([Figma, extended collections](https://help.figma.com/hc/en-us/articles/36346281624471)).
 - [weak] The Figma path, the custom property and the selector that reads it can each be derived from the other two (beyond code-standard rule 52).
@@ -135,9 +136,9 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 
 ## Generated, never hand-written
 
+Token stylesheets are code-standard rule 51's (toolkit-standard §D 23), and the committed output and its check code-standard rule 23's.
+
 **What good looks like**
-- [required] Token stylesheets: code-standard rule 51 (toolkit-standard §D 23).
-- [required] The committed output and its check: code-standard rule 23.
 - [required] A wrong token is fixed in the design file (code-standard rule 23).
 
 **How**
@@ -162,8 +163,9 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 
 ## References kept
 
+References in the output are code-standard rule 53's.
+
 **What good looks like**
-- [required] References in the output: code-standard rule 53.
 - [required] Every alias follows a re-pointed tier (code-standard rule 53).
 
 **How**
@@ -191,9 +193,9 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 
 ## Custom properties or Sass variables
 
+Design tokens as custom properties and build-time inputs (breakpoint widths, a mixin's configuration, maths inputs) as Sass variables are code-standard rules 52 and 54's.
+
 **What good looks like**
-- [required] Design tokens: code-standard rule 52.
-- [required] Build-time inputs (breakpoint widths, a mixin's configuration, maths inputs): code-standard rule 54.
 - [moderate] The values that change at a breakpoint are custom properties re-pointed inside one breakpoint block.
 
 **How**
@@ -221,9 +223,10 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 
 ## Themes and modes
 
+Native controls, scrollbars and the canvas are code-standard rule 16's.
+
 **What good looks like**
 - [required] Themes and modes: code-standard rule 53, written by the build; no component sheet carries a theme of its own.
-- [required] Native controls, scrollbars and the canvas: code-standard rule 16.
 - [moderate] The page never paints in the wrong theme first.
 
 **How**
@@ -270,10 +273,7 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 
 ## Literals with reasons
 
-**What good looks like**
-- [required] Every number in a component sheet: code-standard rule 22.
-- [required] A literal equal to a token of the family the design binds: code-standard rule 22.
-- [required] Content-fitted literals: code-standard rule 57.
+Literals in a component sheet are code-standard rules 22 and 57's.
 
 **How**
 - [required] The comment is code-standard rules 22 and 27's; it is how a future token replaces the literal.
@@ -294,9 +294,9 @@ Component/Button/Container/background-primary-rest   Light → Colour/Background
 
 ## The disabled opacity, once
 
+The disabled opacity, and dimming once in a parent, are code-standard rule 62's.
+
 **What good looks like**
-- [required] The disabled opacity: code-standard rule 62.
-- [required] A component holding other components: code-standard rule 62.
 - [required] No differing literals (`0.4`, `.5`, `0.45`) across components; the token is code-standard rule 62's.
 
 **How**
@@ -341,7 +341,8 @@ ds-card[disabled] > * { --dim: 1; }
 - Reduced motion sets every duration to `0` → a script waiting for `transitionend` may never hear it; the base block's near-zero duration keeps the event firing.
 
 **Accessibility**
-- [required] WCAG 2.2 2.3.3 Animation from Interactions (AAA): "motion animation triggered by interaction can be disabled, unless the animation is essential" ([Understanding 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)); 2.2.2 Pause, Stop, Hide. The design side is [accessibility: motion and vestibular safety](../ui/design/accessibility.md#motion-and-vestibular-safety).
+- [required] [2.2.2 Pause, Stop, Hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html).
+- [moderate] WCAG 2.2 2.3.3 Animation from Interactions (AAA): "motion animation triggered by interaction can be disabled, unless the animation is essential" ([Understanding 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)). The design side is [accessibility: motion and vestibular safety](../ui/design/accessibility.md#motion-and-vestibular-safety).
 
 **Check**
 - *Script:* `tools/css-lint/lint.mjs` *`!important`* allows it only inside a reduced-motion block; could flag a `transition` or `animation` with a literal duration.
@@ -475,11 +476,13 @@ The widths components take (a field, a modal, a menu, a tooltip) as tokens: thei
 - [strong] **The value is a literal at the shared and component tier.** Primer's overlay widths, Orbit's, PatternFly's, Ant's and Material's hold px or rem; only Spectrum's `container-maximum-width-small` (`{size-1400}`) and SLDS's one navigation hook (`var(--slds-g-sizing-15)`) alias a primitive (sources above). figma-standard rule 49 departs: it has a component token alias a semantic one (see [component token names](#component-token-names-worked-through)).
 - [contested] **Where the numbers come from: grid columns, a base step, or nothing stated.** Grid columns: Carbon's modal widths "are defined as percentages of the browser but will still align to columns on the 2x grid", spanning 4, 6, 8 and 12 of 16 columns at its widest breakpoints ([Carbon modal style](https://carbondesignsystem.com/components/modal/style/)), and its popover guidance reads "If your popover exceeds four columns in width, use a modal instead" ([Carbon popover](https://carbondesignsystem.com/components/popover/usage/)); Carbon's own tooltip (288) and toast (288, 352) are plain px with no column stated ([tooltip style](https://carbondesignsystem.com/components/tooltip/style/), [notification style](https://carbondesignsystem.com/components/notification/style/)). A base step: Material's menu width "on mobile is defined as a multiple of a 56dp unit", 112 to 280 ([Material 1 menus](https://m1.material.io/components/menus.html)), still coded as `_kMenuWidthStep = 56.0` ([Flutter popup_menu.dart](https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/material/popup_menu.dart)). The page container: Bootstrap's `$modal-xl` 1140 equals its xl container and applies only from the xl breakpoint, in code with no doc ([`_variables.scss`](https://github.com/twbs/bootstrap/blob/v5.3.3/scss/_variables.scss), [`_modal.scss`](https://github.com/twbs/bootstrap/blob/v5.3.3/scss/_modal.scss)). Nothing stated: Cloudscape's modal 820 ([modal styles](https://github.com/cloudscape-design/components/blob/main/src/modal/styles.scss)), Polaris's 380, 620 and 980 ([Dialog.module.css](https://github.com/Shopify/polaris/blob/main/polaris-react/src/components/Modal/components/Dialog/Dialog.module.css)), Fluent's drawer 940 ([drawer base styles](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-drawer/library/src/shared/useDrawerBaseStyles.styles.ts)) and Ant's drawer 378 ([Drawer.tsx](https://github.com/ant-design/ant-design/blob/master/components/drawer/Drawer.tsx)) are not multiples of 8; Atlassian's modal 968 ([width.js](https://unpkg.com/@atlaskit/modal-dialog@17.3.0/dist/es2019/internal/width.js)), Fluent's drawer 592 ([drawer](../ui/components/drawer.md#drawers-and-side-sheets)), Primer's overlay widths (the tier item above) and Spectrum's dialog widths ([modal dialog: size and scrolling](../ui/components/modal-dialog.md#size-and-scrolling)) are multiples of 8 or 16; none of these systems gives a reason.
 - [contested] **Name order.** Subject, property, size: Primer `overlay.width.medium`, Material `container.width`. Property first, with a minimum or maximum: Spectrum `field-minimum-width-large`, `container-maximum-width-small`. Size before property: Orbit `modalLargeWidth`, PatternFly `--m-lg--lg--MaxWidth` (sources above).
+
 Whether a field's widths are characters or pixels is [forms: field widths](../ui/patterns/forms.md#field-widths).
 
 **How**
 - [required] **In Figma a width is a number variable scoped "Width and height"** (`WIDTH_HEIGHT`), one scope for both: no scope offers a width alone ([`VariableScope`](https://developers.figma.com/docs/plugins/api/VariableScope/), [Figma: variable scopes](https://help.figma.com/hc/en-us/articles/15145852043927)). It binds to `width`, `height`, `minWidth`, `maxWidth`, `minHeight` and `maxHeight` ([`VariableBindableNodeField`](https://www.figma.com/plugin-docs/api/VariableBindableNodeField/)).
 - [weak] Primer's build sends `overlay.width.*` to Figma in the `pattern/size` collection, scoped `size`, which its transformer writes as `WIDTH_HEIGHT` ([size.json5](https://raw.githubusercontent.com/primer/primitives/main/src/tokens/functional/size/size.json5), [figmaAttributes.ts](https://raw.githubusercontent.com/primer/primitives/main/src/transformers/figmaAttributes.ts)). It is the only shipped system whose sources show where its widths sit in Figma.
+
 How a field's preset reaches code: [forms: field widths](../ui/patterns/forms.md#field-widths).
 
 **Cases**

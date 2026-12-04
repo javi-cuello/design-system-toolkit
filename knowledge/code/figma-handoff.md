@@ -6,7 +6,7 @@ How to read a Figma file into a build: what to extract and how, what the file sa
 
 ## Structure, not screenshots
 
-Every number in the build is code-standard rule 24's, and tokens, text styles and effects rule 51's.
+Every number in the build is code-standard rule 24's, and tokens, text styles and effects code-standard rule 51's.
 
 **What good looks like**
 - [moderate] What the project has already decided is read from its context document, not rediscovered.

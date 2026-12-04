@@ -199,13 +199,14 @@ Which components get a script at all is code-standard rule 8; this page is for t
 
 ## Wrapping a native control, or being one
 
+Where HTML has the control: code-standard rule 8.
+
 **What good looks like**
-- [required] Where HTML has the control: code-standard rule 8.
 - [strong] Where HTML has no element for the behaviour, the host takes the role, its states and its keyboard model, and defaults them through `ElementInternals` so the author can still override them.
 - [moderate] A host that is itself a form value participates in the form through `ElementInternals`, not hidden inputs.
 
 **How**
-- [required] **Wrap first** (code-standard rule 8): no `role`, no `tabindex`, no key handler on the host.
+- [required] **Wrap first** (code-standard rule 8). A light-DOM `<ds-button><button>…</button></ds-button>` gets focus, Enter and Space, `disabled`, form submission and its accessible name from the browser; no `role`, no `tabindex`, no key handler on the host.
 - [strong] **Host semantics, only for a widget HTML lacks** (a tablist, a listbox with custom options). Default the role and states through `ElementInternals` (`this.#internals.role = 'tablist'`, `ariaSelected`); MDN: these "may be overwritten by author-defined attributes, but ensure that default semantics are retained should the author delete those attributes" ([MDN `ElementInternals`](https://developer.mozilla.org/en-US/docs/Web/API/ElementInternals)). WebKit's reason: setting a `role` attribute yourself "prevents users of this custom element to override ARIA role" ([WebKit: ElementInternals and form-associated custom elements](https://webkit.org/blog/13711/elementinternals-and-form-associated-custom-elements/)). If you must set an attribute, web.dev: "Do not override author-set, global attributes" such as `tabindex` and `role` ([web.dev](https://web.dev/articles/custom-elements-best-practices)). The keyboard model is the APG pattern's ([ARIA APG patterns](https://www.w3.org/WAI/ARIA/apg/patterns/)).
 - [required] **Form-associated custom elements.** `static formAssociated = true`, `this.#internals = this.attachInternals()` in the constructor, then `setFormValue()` for the value, `setValidity(flags, message, anchor)` for constraint validation, and the callbacks `formResetCallback`, `formDisabledCallback`, `formStateRestoreCallback` ([MDN `ElementInternals`](https://developer.mozilla.org/en-US/docs/Web/API/ElementInternals), [WebKit](https://webkit.org/blog/13711/elementinternals-and-form-associated-custom-elements/)). The element then gets `:invalid`, `form.elements` membership, `<fieldset disabled>` and form reset like a native control.
 - [moderate] **When each fits.** A light-DOM wrapper round a native `<input>`, `<select>` or `<button>` needs no form association: the native control is already in the form. Form association is for a host that is the control, with no native element holding the value (a rating made of stars, a colour well), or for any control in shadow DOM. Shoelace used the `formdata` event because "native `<form>` elements do not recognize form controls located inside a shadow root" ([Shoelace: form controls](https://shoelace.style/getting-started/form-controls)); Web Awesome's form controls extend a form-associated base and "must be tested to work with the standard `<form>` element" ([Web Awesome contributing](https://webawesome.com/docs/resources/contributing)).
@@ -227,8 +228,9 @@ Which components get a script at all is code-standard rule 8; this page is for t
 
 ## Disabled, ARIA states and focus delegation
 
+Disabled is code-standard rule 9's.
+
 **What good looks like**
-- [required] Disabled: code-standard rule 9.
 - [required] ARIA states (`aria-expanded`, `aria-selected`, `aria-pressed`) sit on the element that has the role, and change with the state they describe.
 - [moderate] Focus lands on the control, once; a wrapper is never its own tab stop.
 
@@ -322,7 +324,8 @@ Which components get a script at all is code-standard rule 8; this page is for t
 - A component calls `attachShadow` unconditionally on a server-rendered element → it throws, because the declarative root is already attached; reuse it.
 
 **Accessibility**
-- [required] Server markup before any script: code-standard rule 1.
+
+Server markup before any script is code-standard rule 1's.
 
 **Check**
 - *Script:* in Chrome, load the server HTML with scripts blocked and assert the element's text is present; for shadow-DOM elements, load with a declarative root and assert `attachShadow` was not called twice (no error in the console, Gold Standard *Clean Console*).

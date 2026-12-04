@@ -37,7 +37,7 @@ Every component page has one shape, checked by `check-standards`:
 1. An intro naming what it owns and what stays in which pattern page.
 2. **Overview**: *Use when / don't use*, *Anatomy*.
 3. Its topic sections, each in the section shape above.
-4. **In Figma**: the parts §D 21 lists, with *Check* and *Sources*.
+4. **In Figma**: *Layers*, *Properties*, *Variants and states*, *Tokens*, *Check*, *Sources* (the parts §D 21 lists).
 5. **Alignment with code**, with the parts below.
 6. **In code**: *Element*, *Props*, *Check*, *Sources*.
 

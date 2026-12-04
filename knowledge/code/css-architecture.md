@@ -6,7 +6,7 @@ How a stylesheet is organised so it stays cheap to change: the cascade and speci
 
 ## The cascade and specificity
 
-Code-standard rule 4 settles a conflict by layer order, and rule 44 a tie of equal specificity, within a sheet or across two.
+Code-standard rule 4 settles a conflict by layer order, and code-standard rule 44 a tie of equal specificity, within a sheet or across two.
 
 **What good looks like**
 - [moderate] Selectors inside a layer stay at low, even specificity, so the later rule in the same layer wins for a reason someone can read.
@@ -95,7 +95,7 @@ Hook names are global: code-standard rule 39.
 
 ## Custom properties
 
-What a caller may change is code-standard rule 38's, and a dimension a page takes from the design rule 46's.
+What a caller may change is code-standard rule 38's, and a dimension a page takes from the design code-standard rule 46's.
 
 **What good looks like**
 - [weak] Every design value a component reads is a custom property from the token layer ([tokens.md](tokens.md)).

@@ -250,9 +250,10 @@ How one person or a very small studio keeps the things around the code from bein
 
 **How**
 - [required] Mail to personal Gmail needs SPF or DKIM from every sender and all three from bulk senders, with a DKIM key of at least 1024 bits, 2048 recommended ([Google, *Email sender guidelines*](https://support.google.com/mail/answer/81126?hl=en)).
-- [required] `p=reject` and DKIM alignment: [RFC 9989](https://www.rfc-editor.org/rfc/rfc9989.txt).
 - [contested] CISA sets DMARC to `reject` ([CISA, *CPG 2.0*](https://www.cisa.gov/cybersecurity-performance-goals-2-0-cpg-2-0)); the standard says a domain whose people post to mailing lists should not, and reaches it through a month of `none` and a month of `quarantine` with reports read (`rua=mailto:…`) ([RFC 9989](https://www.rfc-editor.org/rfc/rfc9989.txt)).
 - [moderate] A domain that never sends publishes `v=spf1 -all` and `v=DMARC1; p=reject` and revokes its DKIM selectors; it adds `sp=none` while a subdomain still sends, and a null MX (`MX 0 .`) only if it receives no mail either ([GOV.UK](https://www.gov.uk/guidance/protect-domains-that-dont-send-email); [RFC 7505](https://www.rfc-editor.org/rfc/rfc7505.txt)).
+
+`p=reject` and DKIM alignment are [RFC 9989](https://www.rfc-editor.org/rfc/rfc9989.txt)'s.
 
 **Cases**
 - An app sends receipts from the studio's domain → merge the provider into the one SPF record ([RFC 7208 allows no second](https://www.rfc-editor.org/rfc/rfc7208.txt)), set DKIM aligned with the From domain, read the DMARC reports, then tighten the policy.
@@ -277,7 +278,8 @@ How one person or a very small studio keeps the things around the code from bein
 - [weak] Personal data is not sent unencrypted through mail or consumer messengers, and the key travels by a separate channel ([CNIL, *Security of personal data*](https://www.cnil.fr/sites/cnil/files/2024-03/cnil_guide_securite_personnelle_ven_0.pdf)).
 - [required] Claude Code keeps transcripts in plain text under `.claude/projects/` in the home folder for 30 days by default (`cleanupPeriodDays`), though Desktop and Cowork sessions are exempt from that limit; on consumer plans, allowing training also means five years' retention at Anthropic ([Claude Code, *Data usage*](https://code.claude.com/docs/en/data-usage.md)).
 - [moderate] What an AI tool is sent is reviewed first: source code is the type most often sent to unauthorised AI services in DLP data ([Verizon, *2026 DBIR*](https://www.verizon.com/business/resources/T16a/reports/2026-dbir-data-breach-investigations-report.pdf); [OWASP, *Secure coding with AI*](https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html)).
-- [required] The client's personal data when a processing contract ends ([GDPR, Article 28(3)(g)](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)).
+
+A processor's duty when its contract ends is [GDPR, Article 28(3)(g)](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)'s.
 
 **Cases**
 - A bug only shows on production data → reproduce with made-up rows; a dump on the laptop is in reach of every tool and agent there.
@@ -324,18 +326,13 @@ How one person or a very small studio keeps the things around the code from bein
 
 ## Legal duties in the EU
 
+The breach duties are GDPR's ([Articles 33 and 34](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)): the record kept whether or not reported (33(5)), the authority's notice, when and its contents (33, 33(3)), a processor's notice to its controller (33(2)), and the notice to people (34) with its exceptions, such as data unreadable through encryption. A processor's contract, its sub-processors (hosts and AI providers among them where they process that data) and when it becomes a controller by deciding purposes and means itself are [GDPR, Article 28(2) to (4) and (10)](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)'s.
+
 **What good looks like**
 - [required] The role is known for each processing; a studio is often both controller and processor ([GDPR, Articles 4 and 28](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1); [EDPB, *Controller or processor*](https://www.edpb.europa.eu/sme/learn-the-basics/data-controller-or-data-processor_en)).
-- [required] The breach record, reported or not ([GDPR, Article 33(5)](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)).
 
 **How**
-- [required] Notifying the authority, and when ([GDPR, Article 33](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)).
-- [required] What the notice gives ([GDPR, Article 33(3)](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)).
-- [required] A processor's notice to the controller ([GDPR, Article 33(2)](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)).
 - [weak] A processor need not assess the risk before telling the controller, who in principle counts as aware once told ([EDPB, *Guidelines 9/2022*](https://www.edpb.europa.eu/system/files/documents/2023-04/edpb_guidelines_202209_personal_data_breach_notification_v2.0_en.pdf)).
-- [required] Telling the people affected, and the exceptions, such as data unreadable through encryption ([GDPR, Article 34](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)).
-- [required] A processor's contract and its sub-processors, hosts and AI providers among them where they process that data ([GDPR, Article 28(2) to (4)](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)).
-- [required] A processor that decides purposes and means itself ([GDPR, Article 28(10)](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)).
 - [required] Whoever is the manufacturer of a product with digital elements (software placed commercially on the EU market, which can include a downloadable app or plugin) reports actively exploited vulnerabilities and severe incidents on the Cyber Resilience Act's deadlines, since 11 September 2026 ([European Commission, *CRA reporting*](https://digital-strategy.ec.europa.eu/en/policies/cra-reporting); [*CRA summary*](https://digital-strategy.ec.europa.eu/en/policies/cra-summary)).
 
 **Cases**
@@ -344,7 +341,8 @@ How one person or a very small studio keeps the things around the code from bein
 - Health, financial or public-sector work, or another country → check the sector and national rules; this section covers the GDPR and that one CRA duty only.
 
 **Accessibility**
-- [required] The notice to people ([GDPR, Article 34(2)](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1)).
+
+How plainly the notice to people is written is [GDPR, Article 34(2)](https://publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0006.03/DOC_1).
 
 **Check**
 - *Script:* none.

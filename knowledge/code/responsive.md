@@ -4,9 +4,10 @@ How a page and its components respond to the space they are given: intrinsic lay
 
 ## Intrinsic layout first
 
+Columns, gaps and insets are code-standard rule 57's.
+
 **What good looks like**
 - [moderate] Most components carry no media query: they respond to the space they get through `min()`, `max()`, `clamp()`, `minmax()`, `auto-fit` and `flex-wrap`.
-- [required] Columns, gaps and insets: code-standard rule 57.
 - [weak] Prose has a measure in `ch`; tables and dashboards run wider.
 
 **How**
@@ -67,8 +68,7 @@ How a page and its components respond to the space they are given: intrinsic lay
 - A grey placeholder tile fills the gap → remove it.
 
 **Accessibility**
-- [required] WCAG 2.2 [1.4.10 Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html): one column, by default. 1.3.2 Meaningful Sequence: grid placement keeps DOM order, so no `order` or explicit placement reorders tiles (code-standard rule 2).
-- [required] code-standard rule 57.
+- [required] WCAG 2.2 [1.4.10 Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html): one column at the criterion's width, by default. 1.3.2 Meaningful Sequence: grid placement keeps DOM order, so no `order` or explicit placement reorders tiles (code-standard rule 2).
 
 **Check**
 - *Script:* could, at each of the project's `widths`, read the tiles' `offsetTop` and assert every row holds the same number of tiles, and flag an empty or `aria-hidden` child in a tile strip.
@@ -78,10 +78,10 @@ How a page and its components respond to the space they are given: intrinsic lay
 
 ## One page grid and one container element
 
+The page grid, its variants and its width are code-standard rules 3, 11 and 46.
+
 **What good looks like**
-- [required] The page grid (maximum width, gutter, centring): code-standard rules 3, 11 and 46.
 - [weak] Bands are full-bleed; content inside them starts on the same edge at every width.
-- [required] Margin arithmetic that re-derives the grid: code-standard rule 46.
 
 **How**
 - [required] The container component, code-standard rule 46 written out:
@@ -89,8 +89,6 @@ How a page and its components respond to the space they are given: intrinsic lay
   ds-container { display: block; inline-size: min(100% - 2 * var(--gutter), var(--page-width)); margin-inline: auto; }
   ```
 - [weak] Full-bleed is the band's job (the `section` is full width, its background reaches the edges), so a "breakout" child needs no negative margins: it sits outside the container, in the band.
-- [required] Variants of the container (narrow, wide, centred children): code-standard rule 11.
-- [required] The page width, as a token or drawn only: code-standard rule 46.
 
 **Cases**
 - Five stylesheets each centre their content with `margin-inline: max(var(--gutter), (100% - var(--page-width)) / 2)` → delete all five; put each band's content in the container. The arithmetic is the grid restated, and the copies drift by a pixel or two as each is edited.
@@ -125,7 +123,7 @@ How a page and its components respond to the space they are given: intrinsic lay
 - [required] `container-type: inline-size` applies size containment in the inline axis: the element's width no longer comes from its contents. A container that relied on shrink-to-fit (a flex item sized by its content, an inline-block) collapses; give it a width from its parent ([MDN `container-type`](https://developer.mozilla.org/en-US/docs/Web/CSS/container-type)).
 - [strong] Container query units (`cqi`, `cqb`) size things relative to the container, for type or padding inside a card that must scale with the card.
 - [strong] Style queries: `@container style(--density: compact) { … }`. Any element can be a style container without `container-type`; only custom properties can be queried so far ([MDN, size and style queries](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_size_and_style_queries)). Support arrived in Firefox last ([caniuse](https://caniuse.com/css-container-queries-style)).
-- [required] A style query below the support floor: code-standard rule 68; the same mode as an attribute on the component is the path that stays ( [browser-support.md](browser-support.md)).
+- [required] A style query below the support floor: code-standard rule 68; the same mode as an attribute on the component is the path that stays ([browser-support.md](browser-support.md)).
 
 **Cases**
 - The same card in the main column and in a sidebar → a size container on each region; one card stylesheet, no "sidebar card" variant.
@@ -276,7 +274,8 @@ How a page and its components respond to the space they are given: intrinsic lay
 ## Touch targets
 
 **What good looks like**
-- [required] Every interactive target: [2.5.8 Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html); touch-first controls aim for 44 (2.5.5, AAA).
+- [required] Every interactive target: [2.5.8 Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html).
+- [moderate] Touch-first controls aim for 44 ([2.5.5 Target Size (Enhanced)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html), AAA).
 - [weak] The target is the element's box, made large with padding around the glyph, not by enlarging the glyph.
 - [strong] A small visible control can have a larger hit area that overlaps nothing.
 
@@ -302,13 +301,12 @@ How a page and its components respond to the space they are given: intrinsic lay
 
 ## Zoom and reflow
 
+Reflow is [1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)'s, text resizing [1.4.4](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html)'s, and units code-standard rule 54's.
+
 **What good looks like**
-- [required] Reflow: [1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
-- [required] Text resizing: [1.4.4](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html).
 - [required] Pinch zoom is never disabled (WCAG 1.4.4).
 
 **How**
-- [required] Units: code-standard rule 54.
 - [required] No fixed height around text: `min-block-size`, and padding for the look (WCAG 1.4.12).
 - [required] Never `user-scalable=no` or a `maximum-scale` in the viewport meta: "Disabling zooming capabilities… prevents people experiencing low vision conditions from being able to read and understand page content" ([MDN, viewport meta](https://developer.mozilla.org/en-US/docs/Web/HTML/Guides/Viewport_meta_element)).
 - [weak] Rows of controls wrap (`flex-wrap`) or move behind a menu button at the narrow breakpoint; a navigation bar is the usual failure.

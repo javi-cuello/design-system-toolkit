@@ -135,7 +135,7 @@ Sources for the table: the files linked in this section and [Carbon white theme]
 - A rename that shifts a word's meaning breaks silently: Atlassian 0.7.0 renamed `accent.blue` to `accent.blue.subtler` and `accent.blue.bold` to `accent.blue.subtle`, so `subtle` came to mean a weaker colour than before ([Atlassian changelog](https://unpkg.com/@atlaskit/tokens@1.0.0/CHANGELOG.md)).
 
 **Accessibility**
-- [required] Each text level, on the surfaces it sits on: WCAG 2.2 [1.4.3 Contrast (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html).
+- [required] Each text level, on the surfaces it sits on: WCAG 2.2 [1.4.3 Contrast (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html); the disabled text level falls under its inactive-component exception.
 
 **Check**
 - *Script:* for each property, list its levels in order and their contrast on the default surface; a level out of order is the finding.

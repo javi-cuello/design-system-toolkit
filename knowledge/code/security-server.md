@@ -133,8 +133,9 @@ Patching deadlines, advisories and supported versions are [platform security: pa
 - [strong] Signing in issues a new session id and voids the old one, which defeats session fixation ([OWASP, *Session Management*](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [MDN, *Session management*](https://developer.mozilla.org/en-US/docs/Web/Security/Authentication/Session_management), [MITRE CWE-384](https://cwe.mitre.org/data/definitions/384.html)).
 - [strong] The server enforces expiry ([NIST](https://pages.nist.gov/800-63-4/sp800-63b.html), [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [MDN](https://developer.mozilla.org/en-US/docs/Web/Security/Authentication/Session_management)).
 - [moderate] Signing out kills the session on the server; a self-contained token needs a revocation list or a short life ([OWASP ASVS 5.0 V7.4.1](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x16-V7-Session-Management.md), [MDN](https://developer.mozilla.org/en-US/docs/Web/Security/Authentication/Session_management)).
-- [required] JWT verification: [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725.html).
 - [required] A provider account is keyed on issuer plus `sub`; email and the other claims "MUST NOT be used as unique identifiers for the End-User" ([OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0.html)).
+
+JWT verification is [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725.html)'s.
 
 **How**
 - [moderate] Use Argon2id ([OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [RFC 9106](https://www.rfc-editor.org/rfc/rfc9106.html)); Node has `crypto.argon2` from 24.7.0 ([Node.js](https://nodejs.org/api/crypto.html)).
@@ -150,10 +151,8 @@ Patching deadlines, advisories and supported versions are [platform security: pa
 - [weak] Take timeouts from NIST unless a reason is written down: at most 30 days overall on one factor; with two, at most 24 hours overall and 1 hour idle ([NIST](https://pages.nist.gov/800-63-4/sp800-63b.html), [ASVS V7.1.1](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x16-V7-Session-Management.md)).
 - [weak] Ask for sign-in again before a change of email, password or second factor, and end sessions when an account is disabled ([ASVS V7.4.2, V7.5.1](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x16-V7-Session-Management.md)).
 - [required] The authorisation code flow and its defence against code injection (PKCE, or `nonce` for a confidential OpenID Connect client): [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html). A one-time `state` bound to the browser stops only forged callbacks and replaces neither.
-- [required] Redirect URIs, open redirectors and, with several providers, the mix-up defence: [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html).
-- [required] ID token validation: [OpenID Connect Core §3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html).
 
-The cookie's `HttpOnly`, `Secure` and `SameSite` are [front-end security: forms](security.md#forms-and-cross-site-request-forgery)'s.
+Redirect URIs, open redirectors and, with several providers, the mix-up defence are [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html)'s; ID token validation is [OpenID Connect Core §3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html)'s. The cookie's `HttpOnly`, `Secure` and `SameSite` are [front-end security: forms](security.md#forms-and-cross-site-request-forgery)'s.
 
 **Cases**
 - Passwords are hashed with SHA-256 → Argon2id; a fast hash makes every guess cheap.
@@ -206,8 +205,9 @@ The cookie's `HttpOnly`, `Secure` and `SameSite` are [front-end security: forms]
 **What good looks like**
 - [strong] A response made for one person never enters a shared cache ([RFC 9111](https://www.rfc-editor.org/rfc/rfc9111.html), [MDN, *Cache-Control*](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control), [ASVS 5.0 V14.2.2](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x23-V14-Data-Protection.md)).
 
+`private` and `no-store` are [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111.html)'s.
+
 **How**
-- [required] `private` and `no-store`: [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111.html).
 - [moderate] Send `Cache-Control: no-store` on sensitive data, and state the policy everywhere, since an absent header allows heuristic caching ([ASVS V14.3.2](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/en/0x23-V14-Data-Protection.md), [MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control)).
 - [required] On Vercel's CDN `Vercel-CDN-Cache-Control`, then `CDN-Cache-Control`, override `Cache-Control`, wherever they are set, so `private` or `no-store` there protects a response only when neither is sent; `Set-Cookie` on the response and `Authorization` on the request also keep it uncached, and a session cookie on the request alone does not ([Vercel, *Cache-Control headers*](https://vercel.com/docs/caching/cache-control-headers), [Vercel, *CDN cache*](https://vercel.com/docs/caching/cdn-cache)).
 - [required] `cookies()` and `headers()` are read outside a `use cache` scope and what varies is passed as arguments, which form the key ([Next.js, *use cache*](https://nextjs.org/docs/app/api-reference/directives/use-cache)).
@@ -242,7 +242,8 @@ Spending limits are [platform security: denial of service and spend limits](secu
 - A "send me a code" button calls a paid SMS provider → a limit per number and account, and a cap at the provider.
 
 **Accessibility**
-- [required] A cognitive function test at sign-in: WCAG 2.2 [3.3.8](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html).
+
+A cognitive function test at sign-in is WCAG 2.2 [3.3.8](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html)'s.
 
 **Check**
 - *Script:* could call each costly route past its limit and expect 429, and send oversized bodies and page sizes.

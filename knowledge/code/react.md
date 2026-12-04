@@ -8,7 +8,7 @@ How a design-system component is written in React 19 and TypeScript so that it b
 
 **What good looks like**
 - [strong] Each prop says what it means to the reader of the call site (`appearance="danger"`, `size="sm"`), never how it is drawn (`red`, `bigPadding`).
-- [required] Prop names: code-standard rules 9 and 10; the Figma axis is figma-standard rule 1's.
+- [required] No prop reuses an HTML or ARIA attribute's name; the look axis is `appearance` (code-standard rules 9 and 10), in Figma `Appearance` (figma-standard rule 1).
 - [moderate] A choice of a few values is a string union; a yes-or-no is a boolean that defaults to `false`; every optional prop has a default in the signature.
 
 **How**
@@ -246,10 +246,10 @@ How a design-system component is written in React 19 and TypeScript so that it b
 
 ## Server components and `"use client"`
 
+Which component carries `"use client"`, a server-safe component's props, and the HTML before hydration are code-standard rules 47, 43 and 20.
+
 **What good looks like**
-- [required] Which component carries `"use client"`: code-standard rule 47.
 - [required] `"use client"` sits on the module, not on a shared index (code-standard rule 47).
-- [required] A server-safe component's props: code-standard rule 43.
 
 **How**
 - [required] The split itself, and where the directive goes, is [javascript: client and server boundaries, and islands](javascript.md#client-and-server-boundaries-and-islands) and code-standard rules 43 and 47. What React 19 adds:
@@ -262,9 +262,6 @@ How a design-system component is written in React 19 and TypeScript so that it b
 - `"use client"` at the top of the library's `index.ts` → every component ships to the client; put it on each stateful component's own module.
 - A Disclosure that uses `useState` with no directive, imported from a server page → it errors; add `"use client"` to that file.
 - A Tooltip uses context for its open state → its provider and trigger are client; the text inside can be server content passed as `children`.
-
-**Accessibility**
-- [required] Server-rendered HTML before hydration: code-standard rule 20.
 
 **Check**
 - *Script:* render every component without a directive with `react-dom/server` `renderToString` in a Node process with no DOM; it must not throw. A static scan: a file with `useState`, `useEffect`, `useContext`, `createContext`, `forwardRef` or `window`/`document` and no `"use client"` first line is an error, and the reverse is a cost to justify (`tools/css-lint/check.mjs` already gates code-standard rules 43 and 47).
