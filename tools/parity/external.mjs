@@ -456,7 +456,8 @@ function valuesOf(type, aliases = {}, fw = {}) {
 }
 
 /* A design prop joined to the code prop that does its job, by rule: the same
-   words; the same less a trailing "text" (Label text, label); the words its
+   words; the same less a trailing "text" (Label text, label); an instance
+   swap's less a trailing "swap" (Icon swap, icon); the words its
    framework uses for it (the profile's `sameJob`); or the enum whose values
    hold all of the design's. The first rule that the code's API meets decides:
    `{ arg }` with its one candidate, or `{ arg: null, ambiguous: [candidates] }`
@@ -475,6 +476,8 @@ export function joinProp(name, p, api, fw = {}) {
     // a flag the code names as a question (isOpen for Open, hasIcon for Icon)
     || (p.type === 'boolean' && rule((k) => /^(is|has)[A-Z]/.test(k) && norm(k.replace(/^(is|has)/, '')) === norm(name)))
     || rule((k) => norm(k) === words.replace(/ text$/, '').replace(/ /g, '') && fits(k) && k !== name)
+    // a swap named for its mechanism (Icon swap, which figma-standard rule 21 renames Icon): the words before it
+    || (p.type === 'instance' && / swap$/.test(words) && rule((k) => norm(k) === words.replace(/ swap$/, '').replace(/ /g, '')))
     || decide(((fw.sameJob || {})[words] || []).filter(has))
     || (p.type === 'enum' && rule((k) => Array.isArray(api[k].values) && p.values.every((v) => api[k].values.map(String).includes(String(v)))))
     || { arg: null };
@@ -490,7 +493,9 @@ export function joinProp(name, p, api, fw = {}) {
    - `not-mapped`: no code prop joined to it, or one the story does not
      declare, so nothing was checked
    The State axis's pointer states are the platform's, not props; any other
-   value of it (Loading) is expected as a boolean prop of its own name. */
+   value of it (Loading) is expected as a boolean prop of its own name. One
+   that holds no pointer state (Initial, Submitted) and is joined to a code
+   prop is compared as the enum it is. */
 export function compareProps(contract, map, argTypes, framework = null, fw = {}) {
   const inherited = new Set(fw.inherited || []);
   const out = [];
@@ -499,7 +504,9 @@ export function compareProps(contract, map, argTypes, framework = null, fw = {})
   for (const [k, p] of Object.entries(contract.props)) {
     const m = (map.props || {})[k];
     const row = { prop: k, figma: p.figma, type: p.type, values: p.values || null, default: 'default' in p ? p.default : null, code: null, findings: [] };
-    if (p.role === 'interaction') {
+    // (a State axis that holds no pointer state, joined to a code prop, is compared as the enum it is: effectiveProps)
+    const joinedTo = typeof m === 'string' ? m : m && (m.code || m.arg);
+    if (p.role === 'interaction' && ((p.pointer || []).length || !joinedTo)) {
       row.code = { prop: '(pointer states)' };
       for (const v of (p.values || []).filter((v) => v !== p.default && !(p.pointer || []).includes(v))) {
         const c = code[v];
@@ -658,7 +665,8 @@ export function effectiveProps(contract, overrides, api, story, fw = {}) {
     const paired = hand && typeof hand === 'object' && p.role !== 'interaction' && Object.keys(hand).join() === 'code';
     if (hand !== undefined && !paired && !(p.type === 'enum' && p.role !== 'interaction' && hand && typeof hand === 'object' && !('fixed' in hand) && !hand.pseudo && !hand.missing)) { out[k] = hand; continue; }
     const at = 'default' in p && p.type !== 'string' ? p.default : undefined;
-    if (p.role === 'interaction') { out[k] = { pseudo: Object.fromEntries((p.pointer || []).filter((v) => PS[v] && PS[v] !== ':focus-visible').map((v) => [v, PS[v].slice(1)])), skip: p.values.filter((v) => v !== p.default && (v === 'focus' || !(p.pointer || []).includes(v))) }; continue; }
+    // (a State axis that holds no pointer state, Initial and Submitted, is an enum where the code has one for it: joined below)
+    if (p.role === 'interaction' && ((p.pointer || []).length || !joinProp(p.figma || k, p, api, fw).arg)) { out[k] = { pseudo: Object.fromEntries((p.pointer || []).filter((v) => PS[v] && PS[v] !== ':focus-visible').map((v) => [v, PS[v].slice(1)])), skip: p.values.filter((v) => v !== p.default && (v === 'focus' || !(p.pointer || []).includes(v))) }; continue; }
     // (else the one enum the story offers whose options say every design value: by the values, as the name failed)
     // (never where the name met two code props: that is listed, not settled by the values)
     // (a person's code prop, paired by same-as.mjs, is the arg its values are joined against)

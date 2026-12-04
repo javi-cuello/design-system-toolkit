@@ -1220,6 +1220,9 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   const got = asDesignSwaps({ icon: { type: 'string', code: 'icon' }, label: { type: 'string', code: 'label' } }, design);
   ok('a string icon the writer merged reads back as each size\'s swap', got.icon16?.type === 'instance' && got.icon20?.code === 'icon' && !got.icon);
   ok('a string the design holds as text stays text, though an instance shares its name', got.label?.type === 'string' && !got.label2);
+  // (a swap of another name the mapping joins to the code's string: Icon swap, joined to icon by joinProp)
+  { const sw = asDesignSwaps({ icon: { type: 'string', code: 'icon' } }, { iconSwap: { type: 'instance', figma: 'Icon swap', swaps: ['icon'] } }, {}, { iconSwap: { code: 'icon', fixed: undefined } });
+    ok('a string icon the mapping joins to a swap of another name reads back as that swap', sw.iconSwap?.type === 'instance' && sw.iconSwap.code === 'icon' && !sw.icon); }
   // content the code draws a library component in by default (to-markup's swap of Button 1): the design's swap, where
   // the reading draws the layer it swaps as an instance; a slot where it does not, or the design has no swap of that key
   const group = { button1: { type: 'instance', figma: '<Button> 1', swaps: ['button'] }, button3: { type: 'instance', figma: '<Button> 3', swaps: ['button_3'] }, extra: { type: 'instance', figma: 'Extra', swaps: ['extra'] } };

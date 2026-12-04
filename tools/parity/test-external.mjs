@@ -401,6 +401,20 @@ ok('a code value one token holds is that token; several, the tie listed whole, n
   ok('joinProp: two code props the framework says do the job are as unknown as none (its sameJob list goes through onlyOne)',
     JSON.stringify(joinProp('Left icon', { type: 'boolean' }, { startIcon: {}, leadingIcon: {} }, { sameJob: { 'left icon': ['startIcon', 'leadingIcon'] } }).ambiguous) === '["startIcon","leadingIcon"]'
     && joinProp('Left icon', { type: 'boolean' }, { leadingIcon: {} }, { sameJob: { 'left icon': ['startIcon', 'leadingIcon'] } }).arg === 'leadingIcon');
+  // an instance swap named for the mechanism (Icon swap, which figma-standard rule 21 renames Icon) is the code's icon
+  ok('joinProp: an instance swap named with a trailing "swap" joins the code prop of the words before it; any other kind keeps the word',
+    joinProp('Icon swap', { type: 'instance' }, { icon: {}, label: {} }).arg === 'icon'
+    && joinProp('Icon swap', { type: 'boolean' }, { icon: {} }).arg === null);
+  // a State axis that holds no pointer state (Initial, Submitted) is an enum the code takes as one: joined to the code's
+  // own state prop and compared by its values, never asked for a boolean prop per value
+  { const st = { component: 'X', props: { state: { type: 'enum', figma: 'State', values: ['initial', 'submitted'], default: 'initial', role: 'interaction', pointer: [] } } };
+    const api = { state: { options: ['initial', 'submitted'], default: 'initial' } };
+    const eff = effectiveProps(st, {}, api, api), rows = compareProps(st, { props: eff }, api);
+    ok('a State axis with no pointer value joins the code\'s enum of its name and compares as one: no finding, and the code\'s state is joined',
+      eff.state === 'state' && JSON.stringify(rows.map((r) => [r.prop, r.findings.length])) === '[["state",0]]');
+    const pt = { component: 'X', props: { state: { ...st.props.state, values: ['rest', 'hover', 'loading'], default: 'rest', pointer: ['hover'] } } };
+    ok('a State axis with a pointer value stays the pointer states, its Loading still asked as a prop of its own',
+      compareProps(pt, { props: effectiveProps(pt, {}, {}, {}) }, {}).find((r) => r.prop === 'state').findings.map((f) => f.kind).join() === 'missing'); }
   // the name meets two props by the same words (tone, Tone), where the values alone would pick a third (hue)
   const byNameTwice = effectiveProps({ props: { tone: { type: 'enum', figma: 'Tone', values: ['a', 'b'], default: 'a' } } }, {}, { tone: {}, Tone: {}, hue: {} }, { hue: { options: ['a', 'b'] } });
   ok('a name that meets two code props is listed ambiguous, and the join by values is not tried then', JSON.stringify(byNameTwice.tone) === '{"fixed":"a","ambiguous":["tone","Tone"]}');

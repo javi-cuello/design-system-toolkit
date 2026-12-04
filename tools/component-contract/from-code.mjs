@@ -1568,12 +1568,14 @@ export const selfSlotControl = (x) => ({ control: 'slot', ...(x.placed && { plac
    test-from-code.mjs. */
 export function dropPlaced(...maps) { for (const m of maps) for (const p of Object.values(m || {})) { delete p.placed; delete p.sample; } }
 export const slotProp = (k, a, must = {}) => ({ type: 'slot', code: k, ...must, ...(a.placed && { placed: true }), ...(a.sample && { sample: a.sample }) });
-/* An icon the code takes by name (a string) where the design swaps an instance: the design's swap, one per size where
-   the code merged them (to-markup's one `icon` for Icon (16) and Icon (20)); never a key the design holds as another
-   kind. So is content the code takes where it draws one of the library's components by default (a slot `placed`),
+/* An icon the code takes by name (a string) where the design swaps an instance: the design's swap of its key, one per
+   size where the code merged them (to-markup's one `icon` for Icon (16) and Icon (20)), or the one the mapping joins to
+   it (`joins`: Icon swap to icon); never a key the design holds as another kind. So is content the code takes where it
+   draws one of the library's components by default (a slot `placed`),
    where the reading (`read`: its anatomy and variants) draws each layer the design's swap swaps as an instance.
    Returns the props, changed in place. Tested by test-from-code.mjs. */
-export function asDesignSwaps(props, design, read = {}) {
+export function asDesignSwaps(props, design, read = {}, joins = {}) {
+  const joinedTo = (j) => (typeof j === 'string' ? j : j && typeof j === 'object' ? j.code || j.arg : null);
   for (const [k, p] of Object.entries(props)) {
     // content the code takes, read at the component it draws by default (`placed`), where the design swaps that layer's
     // instance: the design's swap, only where the reading draws each layer it swaps as an instance (at some combination)
@@ -1584,7 +1586,7 @@ export function asDesignSwaps(props, design, read = {}) {
       continue;
     }
     if (p.type !== 'string' || (design[k] && design[k].type !== 'instance')) continue;
-    const swaps = Object.entries(design).filter(([dk, q]) => q.type === 'instance' && (dk === k || dk.replace(/\d+$/, '') === k));
+    const swaps = Object.entries(design).filter(([dk, q]) => q.type === 'instance' && (dk === k || dk.replace(/\d+$/, '') === k || joinedTo((joins || {})[dk]) === p.code));
     if (!swaps.length) continue;
     delete props[k];
     for (const [dk, q] of swaps) props[dk] = { type: 'instance', figma: q.figma, ...(q.swaps && { swaps: q.swaps }), code: p.code };
@@ -5522,7 +5524,7 @@ async function main() {
       // (self: the swaps the module says its arguments answer to, read from the code first: propSwaps, declared)
       if (L.self && L.figmaOf && propSwaps(shaped.contract.props, (L.figmaOf(name) || {}).props, shaped.contract, story.args, story.argTypes)) declared.add('prop-swaps');
       A.take('design-swaps', shaped.contract, () => {
-      asDesignSwaps(shaped.contract.props, figmaContract.props, shaped.contract);
+      asDesignSwaps(shaped.contract.props, figmaContract.props, shaped.contract, (side.map || {}).props);
       });
     }
     // (a slot read at its placed default that no design swap took is a slot: the mark is the reading's, never the contract's)
