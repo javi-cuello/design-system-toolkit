@@ -204,15 +204,32 @@ ok('an open breaking change stands under its own tab and section, not Open; deci
   W.standingOf({ owner: LB.BREAKING, verified: null }) === 'changes' && W.standingOf({ owner: LB.BREAKING, verified: true }) === 'done'
   && W.sectionOf({ owner: LB.BREAKING, bucket: 'b3' }) === 'bk' && W.sectionOf({ owner: 'figma-components-audit', bucket: 'b3' }) === 'b3');
 const meas = read('./src/dashboard/measures.js');
-ok('Open counts no breaking change; they have their own tile, and Closed takes both out of the total',
-  /\["Open", [^\n]*/.test(meas) && meas.includes('const open = known ? rows.filter((r) => isOpen(r) && !isBreaking(r)).length + others.open') && meas.includes('["To announce or revert"') && meas.includes('String(total - open - (breaking || 0))'));
-ok('a breaking row offers Intended \u2014 announce and Revert, never Save as ruling or Verify; announcing needs what consumers must change',
-  /bucket === "bk"\s*\? '<button[^']*data-announce[^']*'[^\n]*Intended \\u2014 announce/.test(queue) && /data-revert[^\n]*>Revert</.test(queue)
-  && /: '<button[^\n]*data-note-toggle/.test(queue) && queue.includes('if (!text) { openNote(id, "announce")') && queue.includes('await api.announce(r.key, text)'));
-ok('Revert says what to do in Figma and keeps the row open: it writes nothing',
-  (() => { const f = lift(queue, 'revertRow', 'queue.js'); return f.includes('rowMessage(id') && !/writeRow|api\./.test(f); })());
-ok('an announced row is closed with a note the router does not read as its own close, so it stands',
-  queue.includes('verifyNote: "Intended: announced in the change log on "') && !/verifyNote: "(Cleared|Closed) by figma-snapshot-router/.test(queue));
+ok('Open counts no breaking change; Breaking changes counts the file in view\'s only, as its tab does, and Closed takes both out of the total',
+  meas.includes('const open = known ? rows.filter((r) => isOpen(r) && !isBreaking(r)).length + others.open') && meas.includes('const breaking = known ? rows.filter((r) => isOpen(r) && isBreaking(r)).length : null;')
+  && meas.includes('["Breaking changes"') && meas.includes('String(total - open - (breaking || 0) - others.breaking)'));
+ok('the Open and Breaking changes tiles are links to their lists: a plain click opens it here, a modified one is the browser\'s',
+  /"open"\],/.test(meas) && /"changes"\],/.test(meas) && meas.includes('document.createElement(list ? "a" : "div")') && /e\.metaKey \|\| e\.ctrlKey[^\n]*showList\(list\)/.test(meas));
+const showListSrc = lift(queue, 'showList', 'queue.js');
+ok('…which selects the tab, and scrolls to and focuses the heading of the first section it shows',
+  showListSrc.includes('selectStatus(tab)') && showListSrc.includes('tab === "changes" ? ["bk"]') && showListSrc.includes('h.tabIndex = -1') && showListSrc.includes('document.getElementById("firstRunH")') && showListSrc.includes('h.focus('));
+ok('a breaking row offers Dismiss alone, never Save as ruling or Verify',
+  /bucket === "bk"\s*\? '<button[^']*data-dismiss[^']*'[^\n]*>Dismiss</.test(queue) && !/data-announce|data-revert|api\.announce/.test(queue)
+  && /: '<button[^\n]*data-note-toggle/.test(queue));
+ok('Dismiss closes the row, done, with a note the router does not read as its own close, so it stays closed (test-breaking.mjs)',
+  (() => { const f = lift(queue, 'dismissRow', 'queue.js'); return /writeRow\(id, \{ done: true, verified: true,/.test(f) && f.includes('verifyNote: "Dismissed on "'); })()
+  && !/verifyNote: "(Cleared|Closed) by figma-snapshot-router/.test(queue));
+ok('a never-audited file with breaking changes shows them under their own tab, and the first-run prompt stays for the rest',
+  (() => { const c = { statusTab: 'open' }; const D = { dataset: { firstRun: 'yes' } };
+    const f = run(queue, ['settleFirstRun'], 'queue.js', { Object, DASH: D, ctx: c, isBreaking: LB.isBreaking, state: { a: { owner: LB.BREAKING } }, selectStatus: (k) => { c.statusTab = k; } }).settleFirstRun;
+    const moved = f() === true && c.statusTab === 'changes' && D.dataset.breaking === 'yes';
+    const c2 = { statusTab: 'open' }, D2 = { dataset: { firstRun: 'yes' } };
+    const none = run(queue, ['settleFirstRun'], 'queue.js', { Object, DASH: D2, ctx: c2, isBreaking: LB.isBreaking, state: { a: { owner: 'figma-components-audit' } }, selectStatus: () => { c2.statusTab = 'x'; } }).settleFirstRun() === false && c2.statusTab === 'open' && D2.dataset.breaking === 'no';
+    return moved && none; })()
+  && /:scope:is\(\[data-nothing="yes"\], \[data-first-run="yes"\]:not\(\[data-breaking="yes"\]\)\) :is\(\.status-tabs, #queuePane\) \{ display: none; \}/.test(css)
+  && css.includes(':scope[data-first-run="yes"][data-breaking="yes"] :is(#statusTab-open, #statusTab-ruled, #tabEmpty, #queuePane > .bucket:not([aria-labelledby="bkH"])) { display: none; }'));
+const astro = read('./src/dashboard/Dashboard.astro');
+ok('the footer names the project\'s records, one per file under its key, from the project\'s own folders, never the toolkit repo',
+  astro.includes('relative(project.repo || dirname(project.root), project.audit)') && astro.includes('<code>{recordDir}/&lt;file key&gt;.json</code>') && !/audit\.json<\/code> in the toolkit repo/.test(astro));
 ok('a ticked row whose re-check could not run (verdict cleared to null) is offered to Verify again, a closed one is not',
   W.unverified({ done: true, verified: null, verifiedAt: null }) === true && W.unverified({ done: true, verified: true, verifiedAt: 'x', updatedAt: 'y' }) === false && W.unverified({ done: true, ruledAt: 'x' }) === false);
 const recSrc = read('./src/dashboard/record.js');

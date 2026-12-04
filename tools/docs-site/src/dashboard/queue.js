@@ -178,43 +178,23 @@ async function recordRuling(id) {
   } finally { done(); }
 }
 /*
- * A breaking change, decided (95970cc0). Intended: what consumers must change
- * is recorded beside the change in the change log (the store's changes.json,
- * through the service's /announce, breaking.mjs `announce`), the log the
- * Changes page renders, and the row closes, done and decided. The router
- * leaves a row a person decided as it is (breaking.mjs `upkeep`).
+ * A breaking change, dismissed (95970cc0): the row closes, done, a person's decision. The router never files a key
+ * already in the record again unless it closed the row itself (breaking.mjs `filedKeys`), so it stays closed.
  */
-async function announceRow(id) {
-  const r = state[id], btn = document.getElementById("announce-" + id);
+async function dismissRow(id) {
+  const r = state[id], btn = document.getElementById("dismiss-" + id);
   if (!r || isBusy(btn)) return;
-  const text = (r.note || "").trim();
-  if (!text) { openNote(id, "announce"); return queueStatus("Write what consumers must change first \u2014 that is what gets recorded.", "warn"); }
   clearRowMessage(id);
   const done = busy(btn);
-  queueStatus("Recording the change in the change log\u2026");
   try {
-    const res = await api.announce(r.key, text);
-    if (!res || !res.ok) { rowMessage(id, "Not recorded \u2014 " + sentence((res && res.error) || "the service did not answer") + " The row stays open."); return queueStatus("Not announced.", "warn"); }
     const now = new Date().toISOString();
-    await writeRow(id, { done: true, verified: true, verifiedAt: now, updatedAt: now, announcedAt: now,
-      verifyNote: "Intended: announced in the change log on " + now.slice(0, 10) + ": " + text });
-    queueStatus("Announced in the change log; the row is closed.", "ok");
-    toast("Announced as intended", "ok", { detail: "Recorded beside the change in the change log, with what consumers must change.",
-      linkText: "See the closed rows \u2192", onLink: () => showBucket("bk", true) });
+    await writeRow(id, { done: true, verified: true, verifiedAt: now, updatedAt: now, failedWhy: null, failedAt: null,
+      verifyNote: "Dismissed on " + now.slice(0, 10) + "." });
+    queueStatus("Dismissed: " + (r.where || "the change") + ".", "ok");
     await pullRecord().catch(() => {});
   } catch (e) {
-    rowMessage(id, "Not recorded \u2014 " + sentence((e && e.message) || "unknown") + " The row stays open.");
+    rowMessage(id, "Not dismissed \u2014 " + sentence((e && e.message) || "unknown") + " The row stays open.");
   } finally { done(); }
-}
-// Not intended. Nothing in the toolkit can undo a change in a Figma file (the plugin API reads no version history), so
-// Revert says what to do there and the row stays open: the change log keeps the change, and the row is the reminder.
-function revertRow(id) {
-  const r = state[id];
-  if (!r) return;
-  const day = String(r.key || "").split("|")[2] || "";
-  rowMessage(id, "Nothing here can undo a change in Figma, so this row stays open. In Figma, open the file\u2019s version history, find the version before " +
-    (day ? fmtDate(day.slice(0, 10)) || day.slice(0, 10) : "this change") + ", and copy " + (r.where || "what changed") +
-    " back from it, or redo it by hand; then publish and take a snapshot.");
 }
 // ---- fix queue ----
 // The file URL is per-project and comes from the record, never from this
@@ -490,7 +470,7 @@ const sevKey = (r) => SEV_LABEL[r.sev] || "Review";
 const inSev = (r) => ctx.sevFilter === "all" || sevKey(r) === ctx.sevFilter;
 // Where a row stands, so the tab it shows under: open, or closed (verified) by a change or by a ruling. The menus
 // count by it, so a Done tab's menu counts the Done rows.
-// An open breaking change stands under its own tab: a decision to announce or revert, not a finding to fix.
+// An open breaking change stands under its own tab: a decision to dismiss, not a finding to fix.
 const standingOf = (r) => r.verified !== true ? (isBreaking(r) ? "changes" : "open") : r.ruledAt ? "ruled" : "done";
 const inTab = (r) => standingOf(r) === ctx.statusTab;
 function paintSevFilter() {
@@ -553,7 +533,16 @@ export const shownRows = () => {
 // group was empty by construction ("Dev notes 0", permanently), and the two
 // groups that remained did not earn a control of their own. The BADGE stays,
 // on the row, where the question "is this mine to fix?" is actually asked.
+// A file never audited that has breaking changes shows them, under their own tab, the one its first run leaves
+// (dashboard.css): the tab moves there from Open, which waits for the audit. Called as the rows or the state change.
+export function settleFirstRun() {
+  const any = Object.values(state).some(isBreaking);
+  DASH.dataset.breaking = any ? "yes" : "no";
+  if (any && DASH.dataset.firstRun === "yes" && (ctx.statusTab === "open" || ctx.statusTab === "ruled")) { selectStatus("changes"); return true; }
+  return false;
+}
 function applyOwnerFilter() {
+  if (settleFirstRun()) return;   // selectStatus ran this again, for the tab it moved to
   const pane = document.getElementById("queuePane");
   const only = componentFromHash();
   const ids = only && only.lib === ctx.libKey ? new Set(only.ids) : null;
@@ -597,7 +586,7 @@ function applyOwnerFilter() {
   const shownHere = counts[ctx.statusTab];
   // A tab with nothing to show: no results for the filters, or nothing there yet (KB feedback.md, Empty states). The
   // Open tab's own empty buckets say All clear, so it takes only the no-results kind.
-  const kind = { open: "open findings", changes: "changes to announce or revert", done: "rows closed by a change", ruled: "rulings" }[ctx.statusTab];
+  const kind = { open: "open findings", changes: "breaking changes", done: "rows closed by a change", ruled: "rulings" }[ctx.statusTab];
   const empty = !shownHere && (narrowed || (ctx.statusTab !== "open" && ctx.statusTab !== "changes"))
     ? narrowed
       ? { title: "No " + kind + " match these filters", text: "Nothing here for " + named.join(" and ") + ".", action: "Show all", go: () => document.getElementById("filterShowAll").click() }
@@ -734,11 +723,10 @@ export function build() {
             '<div class="row-actions">' +
                 (bucket === "b1" ? '<button class="button button--soft do-row" type="button" data-do="' + esc(id) + '" ' + about("do-" + esc(id)) + '>Fix this</button>' : '') +
                 (bucket === "b1" ? '<button class="button button--soft do-all" type="button" data-doall="' + esc(id) + '" ' + about("doall-" + esc(id)) + ' hidden></button>' : '') +
-                // a breaking change is one decision: announced as intended, or reverted in Figma. A ruling would
-                // suppress the kind of finding from then on, which is wrong for one change (95970cc0)
+                // a breaking change is one decision, Dismiss (the maintainer, 2026-12-04). A ruling would suppress the kind
+                // of finding from then on, which is wrong for one change (95970cc0)
                 (bucket === "bk"
-                  ? '<button class="button button--soft announce-row" type="button" data-announce aria-haspopup="dialog" ' + about("announce-" + esc(id)) + '>Intended \u2014 announce</button>' +
-                    '<button class="button button--soft revert-row" type="button" data-revert ' + about("revert-" + esc(id)) + '>Revert</button>'
+                  ? '<button class="button button--soft dismiss-row" type="button" data-dismiss ' + about("dismiss-" + esc(id)) + '>Dismiss</button>'
                   : '<button class="button button--soft note-toggle" type="button" data-note-toggle aria-haspopup="dialog" ' + about("ntoggle-" + esc(id)) + '>Save as ruling</button>' +
                     // shown by paint only where the row's own check can re-run it here (recheckable)
                     '<button class="button button--soft verify-row" type="button" data-verify-row ' + about("verify-" + esc(id)) + ' hidden>Verify</button>') +
@@ -772,8 +760,7 @@ export function build() {
         });
         row.querySelector("[data-note-toggle]")?.addEventListener("click", () => openNote(id, "rule"));
         row.querySelector("[data-verify-row]")?.addEventListener("click", () => verifyRow(id));
-        row.querySelector("[data-announce]")?.addEventListener("click", () => { if (!isBusy(document.getElementById("announce-" + id))) openNote(id, "announce"); });
-        row.querySelector("[data-revert]")?.addEventListener("click", () => revertRow(id));
+        row.querySelector("[data-dismiss]")?.addEventListener("click", () => dismissRow(id));
         row.querySelector("[data-note-delete]").addEventListener("click", () => deleteNote(id));
         const askBtn = row.querySelector("[data-ask-row]");
         if (askBtn) askBtn.addEventListener("click", () => {
@@ -892,7 +879,7 @@ function paint(id) {
   if (del) { del.textContent = s.ruledAt ? "Delete ruling" : "Delete"; del.hidden = readOnly; }
   // a ruled row is closed: its card has no footer, and Delete ruling on its line takes the ruling back
   const shut = !offers(id);
-  for (const b of row.querySelectorAll("[data-note-toggle], [data-announce], [data-revert]")) b.hidden = shut;
+  for (const b of row.querySelectorAll("[data-note-toggle], [data-dismiss]")) b.hidden = shut;
   const doBtn = row.querySelector("[data-do]");
   if (doBtn) doBtn.hidden = shut;
   const verify = row.querySelector("[data-verify-row]");
@@ -957,8 +944,8 @@ function paintAll() {
     if (msg) {
       const ran = (ctx.lastRuns || []).length > 0;
       const changes = bucket === "bk";
-      msg.querySelector("h3").textContent = changes ? "Nothing to announce" : ran ? "All clear" : "Nothing audited yet";
-      msg.querySelector("p").textContent = changes ? "Every breaking change the snapshots recorded here is decided." : ran ? "Every finding here is fixed or ruled." : "The first audit of this file fills this.";
+      msg.querySelector("h3").textContent = changes ? "No breaking changes" : ran ? "All clear" : "Nothing audited yet";
+      msg.querySelector("p").textContent = changes ? "Every breaking change the snapshots recorded here is dismissed." : ran ? "Every finding here is fixed or ruled." : "The first audit of this file fills this.";
     }
   }
   paintOwnerFilter();
@@ -1008,9 +995,21 @@ export const showBucket = (bucket, closed) => {
   go("queue");
   const list = document.getElementById("cleared-" + bucket);
   // the rows asked for are in their own tab: closed by a ruling, by a change, or still open
-  selectStatus(closed === "ruled" ? "ruled" : closed ? "done" : "open");
+  selectStatus(closed === "ruled" ? "ruled" : closed ? "done" : bucket === "bk" ? "changes" : "open");
   const el = closed && list && !list.hidden ? list : document.getElementById(bucket).closest("section");
   el.scrollIntoView({ behavior: scrollMotion(), block: "start" });
+};
+// A figure's tile leads to its list (95970cc0, "I have no way to see where those are listed"): its tab selected, and
+// the heading of the first section it shows scrolled to and focused, so the reader lands on the rows.
+export const showList = (tab) => {
+  go("queue");
+  selectStatus(tab);
+  const secs = (tab === "changes" ? ["bk"] : ["b1", "b2", "b3"]).map((b) => document.getElementById(b).closest("section"));
+  // a file never audited has no Open list yet: its first-run prompt stands in for it
+  const h = tab === "open" && DASH.dataset.firstRun === "yes" ? document.getElementById("firstRunH") : (secs.find((s) => !s.hidden) || secs[0]).querySelector("h2");
+  h.tabIndex = -1;
+  h.scrollIntoView({ behavior: scrollMotion(), block: "start" });
+  h.focus({ preventScroll: true });
 };
 // After a run or a batch across buckets: the queue's top.
 export const showCleared = () => {
@@ -1364,13 +1363,12 @@ function openNote(id, mode, blank) {
     fix: { title: "Fix " + name, label: "Note for the AI", hint: "Optional. The AI writes the change and shows it to you before it runs.", go: "Fix", need: false },
     fixall: { title: "Fix all " + n + " like " + name, label: "Note for the AI", hint: "Optional, used for every row without its own note. The AI plans every change, and you see them all before any runs.", go: "Fix all " + n, need: false },
     rule: { title: "Save " + name + " as a ruling", label: "The ruling", hint: "The audit stops raising this finding across the library.", go: "Save ruling", need: true },
-    announce: { title: "Announce " + name + " as intended", label: "What consumers must change", hint: "Recorded beside the change in the change log, and this row closes.", go: "Announce", need: true },
   }[mode];
   document.getElementById("noteDialog-title").textContent = words.title;
   document.getElementById("noteDialogLabel").textContent = words.label;
   document.getElementById("noteDialogHint").textContent = words.hint;
   document.getElementById("noteDialogGo").textContent = words.go;
-  text.placeholder = mode === "announce" ? "What a designer or developer using it must do" : words.need ? "How this should be" : "Anything the AI should know";
+  text.placeholder = words.need ? "How this should be" : "Anything the AI should know";
   text.required = words.need;
   // reopened after a ruling of spaces: empty, and the hint says why
   text.value = blank ? "" : r.note || "";
@@ -1387,7 +1385,7 @@ function openNote(id, mode, blank) {
     }
     // the action's own write carries the note, so the note's pending save does not race it
     clearTimeout(timers[id]);
-    const go = mode === "rule" ? () => recordRuling(id) : mode === "announce" ? () => announceRow(id) : mode === "fixall" ? () => doAllLike(id, n) : () => fixRow(id);
+    const go = mode === "rule" ? () => recordRuling(id) : mode === "fixall" ? () => doAllLike(id, n) : () => fixRow(id);
     save(id, staleAnswer.delete(id) ? { noteAnswer: null, noteAnsweredAt: null } : null).then(go, go); // the edit's answer clearing, which the cancelled timer held
   }, { once: true });
   dlg.showModal();

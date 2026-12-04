@@ -11,7 +11,8 @@ import { dashboardStatic } from './data.js';
 // This page's own prose is rendered into the PROJECT's site, so it follows
 // that project's dialect. The comments above and below do not — they are the
 // toolkit's source, which keeps its own spelling.
-import { ours } from '../lib/project.js';
+import { ours, project } from '../lib/project.js';
+import { dirname, relative } from 'node:path';
 import { rows, hasAudit, openFindings, auditedAt } from '../lib/tracker.js';
 import { base, date, plural } from '../lib/format.js';
 import { freshness } from '../lib/readiness.js';
@@ -37,6 +38,8 @@ const baked = `window.DASH_LIBS=${JSON.stringify(dashboardStatic.libraries)};win
 // finding comes from, then which check raised it. The file is in the address (`#queue?lib=<key>`), so Back and a
 // shared link restore it.
 const files = dashboardStatic.libraries;
+// Where the records are, as the project's own folders name them: one per library file, under its key.
+const recordDir = project.audit ? relative(project.repo || dirname(project.root), project.audit) : null;
 ---
 <!-- Without script the dashboard has nothing to draw: its queue, history
      and measures are read from the live record by main.js. Said, with the
@@ -113,8 +116,8 @@ const files = dashboardStatic.libraries;
       <!-- which rows, by where they stand: open, closed by a change, closed by a ruling (the maintainer, 2026-11-26) -->
       <div class="tabs status-tabs" role="tablist" aria-label="Rows">
         <button class="tab" type="button" role="tab" id="statusTab-open" data-status="open" aria-selected="true" aria-controls="queuePane">Open <span class="count" id="statusCount-open"></span></button>
-        <!-- breaking changes the snapshot recorded: a decision each, announce or revert, apart from Open (95970cc0) -->
-        <button class="tab" type="button" role="tab" id="statusTab-changes" data-status="changes" aria-selected="false" aria-controls="queuePane" tabindex="-1">To announce or revert <span class="count" id="statusCount-changes"></span></button>
+        <!-- breaking changes the snapshot recorded: a decision each, apart from Open (95970cc0) -->
+        <button class="tab" type="button" role="tab" id="statusTab-changes" data-status="changes" aria-selected="false" aria-controls="queuePane" tabindex="-1">Breaking changes <span class="count" id="statusCount-changes"></span></button>
         <button class="tab" type="button" role="tab" id="statusTab-done" data-status="done" aria-selected="false" aria-controls="queuePane" tabindex="-1">Done <span class="count" id="statusCount-done"></span></button>
         <button class="tab" type="button" role="tab" id="statusTab-ruled" data-status="ruled" aria-selected="false" aria-controls="queuePane" tabindex="-1">Rulings <span class="count" id="statusCount-ruled"></span></button>
       </div>
@@ -156,7 +159,7 @@ const files = dashboardStatic.libraries;
   </section>
 
   <section class="bucket" aria-labelledby="bkH">
-    <div class="bucket-head"><h2 id="bkH">Changes to announce or revert</h2></div>
+    <div class="bucket-head"><h2 id="bkH">Breaking changes</h2></div>
     <ul class="rows" id="bk"></ul>
     <div class="cleared" id="cleared-bk" hidden><ul class="rows" id="clearedRows-bk"></ul></div>
   </section>
@@ -296,7 +299,7 @@ const files = dashboardStatic.libraries;
   </div>
 
   <footer class="foot">
-    The record is <code>audit.json</code> in the toolkit repo. This page reads and writes it, and reaches Figma through the Desktop Bridge plugin. A figure with no run behind it is a claim nobody checked. So each file's date sits under the title, and a measure the last run did not recompute shows no tile.
+    {recordDir ? <>Each library's record is <code>{recordDir}/&lt;file key&gt;.json</code> in the project, one per file.</> : <>This project keeps no audit record yet.</>} This page reads and writes them, and reaches Figma through the Desktop Bridge plugin. A figure with no run behind it is a claim nobody checked. So each file's date sits under the title, and a measure the last run did not recompute shows no tile.
   </footer>
   <aside class="ask" id="askPanel" aria-label="Ask about this library" hidden>
     <button class="ask-rail" id="askRail" type="button" aria-label="Open the ask panel"><span>Ask</span></button>

@@ -160,8 +160,6 @@ try {
   ok("/patch with null inside the record stores null, which readers take as none", (await post("/patch", { path: "rows.n1-1.note", value: null })).json.ok === true
     && (await ask("GET", "/data")).json.rows["n1-1"].note === null);
   ok("/ruling with no text is a 400", (await post("/ruling", { text: "  " })).code === 400);
-{ const r = await post("/announce", { key: "breaking-change|prop-removed|2026-10-01T10:00:00.000Z|button|x", note: "Use Text" });
-  ok("/announce on a project with no change log says so and writes nothing", r.code === 200 && r.json.ok === false && /no change log/.test(r.json.error), JSON.stringify(r.json)); }
   ok("/ruling with no context document says where it looked, and writes nothing", /no context document/.test((await post("/ruling", { text: "a ruling" })).json.error));
   {
     // a ruling recorded, then taken back: the document reads as it did before, and taking back one not there says so

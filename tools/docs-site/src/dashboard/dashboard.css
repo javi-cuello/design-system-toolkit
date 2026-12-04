@@ -103,7 +103,11 @@
   /* A file with nothing recorded, or never audited: its empty state replaces the filters, the tabs and the sections,
      which would all be empty. The figures stay (the project's), and so does the file menu, the way back to a file
      with findings (the maintainer, 2026-11-26). Never audited shows the first-run state, not the empty file's. */
-  :scope:is([data-nothing="yes"], [data-first-run="yes"]) :is(.status-tabs, #queuePane, #verifyBtn) { display: none; }
+  :scope:is([data-nothing="yes"], [data-first-run="yes"]:not([data-breaking="yes"])) :is(.status-tabs, #queuePane) { display: none; }
+  :scope:is([data-nothing="yes"], [data-first-run="yes"]) #verifyBtn { display: none; }
+  /* Never audited, with breaking changes the snapshots recorded (95970cc0): they need no audit, so their tab and
+     section show under the first-run prompt, which stands for the rest; Open and Rulings wait for the first audit. */
+  :scope[data-first-run="yes"][data-breaking="yes"] :is(#statusTab-open, #statusTab-ruled, #tabEmpty, #queuePane > .bucket:not([aria-labelledby="bkH"])) { display: none; }
   :scope:is([data-nothing="yes"], [data-first-run="yes"]) .toolbar > :not(#libFilter) { display: none; }
   :scope:is([data-nothing="yes"], [data-first-run="yes"]) .toolbar:not(:has(#libFilter)) { display: none; }
   :scope[data-first-run="yes"] #emptyFile { display: none; }

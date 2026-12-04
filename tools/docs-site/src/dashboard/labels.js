@@ -80,7 +80,7 @@ export const LANDS = {
  */
 export { isOpen } from "../../../figma-audit/audit-row.mjs";
 // A breaking change the snapshot store recorded (tools/figma-audit/breaking.mjs) is not a finding to fix: it is a
-// decision, intended and announced or reverted in Figma, so the queue counts and shows it apart from Open (95970cc0).
+// decision to dismiss, so the queue counts and shows it apart from Open (95970cc0).
 export const BREAKING = "figma-snapshot-router";
 export const isBreaking = (r) => !!r && r.owner === BREAKING;
 

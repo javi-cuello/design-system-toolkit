@@ -1168,25 +1168,6 @@ const server = createServer(held(async (req, res) => {
       return json(res, code, out);
     }
 
-    // A breaking change announced as intended (breaking.mjs `announce`): what consumers must change, written beside
-    // the change in the project's change log, the store's changes.json the Changes page renders. The page closes
-    // its row once this answers ok.
-    if (url.pathname === "/announce" && req.method === "POST") {
-      const { key, note } = JSON.parse(await body(req)) || {};
-      const where = contract.layout(null, LABEL);
-      const file = where && !where.error && where.paths && where.paths.changes;
-      if (!file || !existsSync(file)) return json(res, 200, { ok: false, error: "this project keeps no change log" });
-      const { announce } = await import("./breaking.mjs");
-      const [code, out] = await chained(file, async () => {
-        const log = JSON.parse(await readFile(file, "utf8"));
-        const got = announce(log, key, note, new Date().toISOString());
-        if (got.error) return [200, { ok: false, error: got.error }];
-        store.writeChanges(file, got.entries);
-        return [200, { ok: true }];
-      });
-      return json(res, code, out);
-    }
-
     // Rows are filed here, by every writer — the page and every skill that owns
     // rows — so there is one row key, one match, one owner rule and one close.
     // The payload and the result are described at the top of rows.mjs.
