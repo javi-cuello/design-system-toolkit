@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { validate, componentBlocks, factIds, unresolved, ariaRoles, wcagCriteria, COMPONENTS, A11Y_PAGES } from './kb-facts.mjs';
-import { axeStandards } from '../ui-check/axe.mjs';
+import { axeStandards } from '../ui-check/axe-standards.mjs';
 
 const TK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 let n = 0;

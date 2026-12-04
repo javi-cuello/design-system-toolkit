@@ -25,7 +25,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { componentBlocks, factIds, resolves, ariaRoles, wcagCriteria } from '../shared/kb-facts.mjs';
-import { axeStandards } from '../ui-check/axe.mjs';
+import { axeStandards } from '../ui-check/axe-standards.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // (TOOLKIT_COVERAGE_ROOT: a test's fixture toolkit in place of this one)

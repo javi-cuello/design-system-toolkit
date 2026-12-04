@@ -152,7 +152,7 @@ export function priorPages(root) {
 }
 
 /* Each spec pointer that does not resolve (the grammar above): `rules` the pinned axe-core's rule ids (a Set, tools/ui-check/
-   axe.mjs axeStandards), `roles` aria-roles.json's (ariaRoles()). */
+   axe-standards.mjs axeStandards), `roles` aria-roles.json's (ariaRoles()). */
 export const ariaRoles = () => JSON.parse(fs.readFileSync(ROLES_FILE, 'utf8'));
 export const wcagCriteria = () => JSON.parse(fs.readFileSync(WCAG_FILE, 'utf8'));
 export function resolves(p, { rules, roles, wcag }) {
@@ -234,7 +234,7 @@ if (self) {
     process.exit(0);
   }
   if (process.argv[2] === '--spec') {
-    const st = await (await import('../ui-check/axe.mjs')).axeStandards(), roles = ariaRoles(), wcag = wcagCriteria();
+    const st = await (await import('../ui-check/axe-standards.mjs')).axeStandards(), roles = ariaRoles(), wcag = wcagCriteria();
     const bad = unresolved(root, { rules: st.rules, roles, wcag }), n = factIds(root).reduce((a, f) => a + f.spec.length, 0);
     for (const e of bad) console.log(e);
     const said = `axe-core ${st.version}, aria-query ${roles.version} and WCAG ${wcag.version}`;

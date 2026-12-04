@@ -57,18 +57,8 @@ export async function axeScoped(scope, tags, also) {
   return { violations: of(r.violations), incomplete: of(r.incomplete) };
 }
 
-/* axe's own rule ids and its copy of WAI-ARIA's roles, read in Node (a sandbox with a window of timers alone, as
-   axe needs to load; it runs no rule there): { version, rules: Map of rule id → its tags, roles: { role: requirements } }. What a
-   knowledge-base fact's `spec:` pointer resolves in (tools/shared/kb-facts.mjs --spec). */
-export function axeStandards() {
-  const timers = { setTimeout, clearTimeout, setInterval, clearInterval };
-  const m = { exports: {} }, win = { ...timers };
-  win.window = win;
-  vm.runInContext(AXE, vm.createContext({ module: m, exports: m.exports, window: win, ...timers }));
-  const axe = m.exports;
-  return { version: axe.version, rules: new Map(axe.getRules().map((r) => [r.ruleId, r.tags])), roles: JSON.parse(JSON.stringify(axe.utils.getStandards().ariaRoles)) };
-}
-
+/* axeStandards (the rule ids and roles a kb-facts pointer resolves in) is in axe-standards.mjs: it needs no Chrome,
+   so the checks that read it do not wait for one. */
 export const axeProbe = (disable = []) =>
   `async () => { ${AXE}\n; return (${run})(${JSON.stringify(TAGS)}, ${JSON.stringify(disable)}); }`;
 

@@ -16,6 +16,7 @@ Both exit 0 when clean and 1 with findings, each naming the rule it breaks. They
 | `check.mjs --width <px>` | checks at that width instead of the settings' `viewportWidth` |
 | `check.mjs --shots <dir>` | also saves each page at desktop width in light and dark, and at phone width, for a person to look at. The checks see what they measure; the screenshots show the rest. |
 | `axe.mjs --disable <rule,rule>` | turns rules off for a run, for findings a project has ruled on. The caller says which and why, beside the call. |
+| `axe-standards.mjs` | axe's rule ids and roles, read in Node with no Chrome: what a knowledge fact's `spec:` pointer resolves in. |
 
 **Needs:** Node 22.12+ and Google Chrome installed. Nothing to install in the project. The browser is driven by [tools/shared](../shared/README.md)'s `cdp.mjs`. Axe-core is vendored in `vendor/` at a pinned version, with its licence beside it, and injected into the page under test.
 
