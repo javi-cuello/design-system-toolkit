@@ -223,7 +223,8 @@ export function reviewedTrees(st, c, repos, sigs = {}) {
   // several: those changed; none changed, all of them, each joining its open round
   if (keys.size) { const changed = [...keys].filter((k) => moved(st, k, sigs)); return changed.length ? changed : [...keys]; }
   // none named: the worktrees its work is in, never a subagent's tree it did not name
-  return [...new Set(Object.keys(st.since.files).filter((f) => !agentsTree(st, f, repos)).map((f) => { const w = where(f, repos); return w?.worktree && w.repo; }).filter(Boolean))];
+  // a worktree since removed (landed) is no tree: its folder gone, it would read as changed for ever
+  return [...new Set(Object.keys(st.since.files).filter((f) => !agentsTree(st, f, repos)).map((f) => { const w = where(f, repos); return w?.worktree && w.repo; }).filter((t) => t && fs.existsSync(t)))];
 }
 // the review joins the tree's open round: it is in it, launched in the same message, or the tree has not changed since
 const joins = (st, t, c, msg, sigs) => { const r = st.rounds[t]; return !!r && ((c.id && r.ids.includes(c.id)) || (msg && r.msgs.includes(msg)) || !moved(st, t, sigs)); };

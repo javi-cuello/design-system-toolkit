@@ -454,6 +454,8 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   const since = { since: { files: { [path.join(W('w3'), 'a.mjs')]: 5 } }, rounds: {} };
   assert.deepEqual(reviewedTrees(since, next('Review this diff'), RS), [W('w3')], "a review naming no tree counts against its work's worktree");
   assert.deepEqual(reviewedTrees({ ...since, agentTrees: [W('w3')] }, next('Review this diff'), RS), [], "but not against a subagent's tree");
+  const gone = { since: { files: { [path.join(R, '.claude', 'worktrees', 'landed', 'a.mjs')]: 5 } }, rounds: { [path.join(R, '.claude', 'worktrees', 'landed')]: { n: 2, last: '', sig: 'x', ids: [], msgs: [] } } };
+  assert.deepEqual(reviewedTrees(gone, next('Review this diff'), RS), [], 'a worktree since removed is no tree: a review of other work is never refused for it');
 
   // with no hook on the call (an older matcher), the third round runs but is never counted as a review; a push names only its own repo's
   // the session whose third round counts goes first: the refused one's unreviewed work is carried into the next session in its repo
