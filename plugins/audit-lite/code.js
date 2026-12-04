@@ -5592,16 +5592,27 @@ function checkFacts(facts, T) {
       while (shared < pSeg.length && shared < cSeg.length && pSeg[shared] === cSeg[shared]) shared++;
       const leaf = cSeg.slice(shared).join(T.familySeparator);
       if (!leaf) continue;
-      // The name figma-standard rule 9 asks for: the family (the component the page documents,
-      // else the parent) and the part's own last word, sentence case when the
-      // family joins with a space, keeping a ` / ` sibling's suffix.
-      const doc = facts.components.find((x) => x.page === c.page && plain(stem(x.name)) === bare(c.page));
-      const fam = doc ? plain(stem(doc.name)) : plain(stem(parent));
-      let last = stem(leaf).split(/\s+/).pop();
-      if (!T.familySeparator.trim() && last !== last.toUpperCase()) last = last.toLowerCase();
+      // The name figma-standard rule 9 asks for: the family and the part's own
+      // name, keeping a ` / ` sibling's suffix. The family is the component the
+      // page documents only when that is the parent or a leading run of its
+      // words; otherwise the parent. A part on a page of its own was its page's
+      // component, and the rename doubled its name: `_Success message message`
+      // inside `Text input` (reported from a project, 2026-12-04).
+      const pp = plain(stem(parent));
+      const doc = facts.components.find((x) => x !== c && x.page === c.page && plain(stem(x.name)) === bare(c.page) &&
+        (pp === plain(stem(x.name)) || pp.startsWith(plain(stem(x.name)) + T.familySeparator)));
+      const fam = doc ? plain(stem(doc.name)) : pp;
+      // The part's own name is all of what it adds, not its last word: under a
+      // space join a word cannot be told from a level, and the last word turned
+      // `Success message` into `message`. A leading family word already there
+      // is not repeated; the case follows the join, sentence case after a space.
+      let own = stem(leaf);
+      if (own.toLowerCase().startsWith(fam.toLowerCase() + " ") && own.length > fam.length + 1) own = own.slice(fam.length + 1);
+      const w = own.split(/\s+/)[0];
+      own = !T.familySeparator.trim() ? (w === w.toUpperCase() ? own : own[0].toLowerCase() + own.slice(1)) : own[0].toUpperCase() + own.slice(1);
       push(c.name, c.id, c.page, "preference", "naming",
         "Used only inside " + parent + " but does not carry its name, so it sorts away from " + parent + " and reads as a component anyone may place",
-        "In Figma: rename it to \"" + (priv && unmarked(c.name).startsWith(priv) ? priv : "") + fam + T.familySeparator + last + leaf.slice(stem(leaf).length) +
+        "In Figma: rename it to \"" + (priv && unmarked(c.name).startsWith(priv) ? priv : "") + fam + T.familySeparator + own + leaf.slice(stem(leaf).length) +
         "\", or say why it stands on its own.",
           "naming|parent-name|" + parent);
     }
