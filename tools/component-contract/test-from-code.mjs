@@ -3000,6 +3000,12 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     JSON.stringify(designCombo({ props: design }, p, joins, { error: 'none', disabled: false })) === '{"disabled":false,"validation":"none"}'
     && designCombo({ props: design }, p, joins, { error: slotMark('error') }).validation === 'error');
   const b = unsetSlots(code(), { hasError: { type: 'boolean', default: false, figma: 'Has error' } }, { hasError: { arg: 'error', values: { true: 'Label', false: undefined } } });
+  ok('a slot sent unset, as a render driving its arg first unsets it, stays unset, never the stand-in',
+    !('error' in emptiedArgs({ error: undefined, disabled: false }, p)) && emptiedArgs({ error: undefined, disabled: false }, p).disabled === false);
+  ok('the mapping\'s own words for the slot are the axis\'s other value, never a value the design lacks',
+    designCombo({ props: design }, p, joins, { error: 'Label' }).validation === 'error' && designCombo({ props: design }, p, joins, { error: 'none' }).validation === 'none');
+  const two = unsetSlots(code(), { ...design, hasError: { type: 'boolean', default: false, figma: 'Has error' } }, { ...joins, hasError: { arg: 'error', values: { true: 'Label', false: undefined } } });
+  ok('one axis to a slot: a second claiming the same slot is left as it was', !!two.validation && !('hasError' in two));
   ok('a boolean so said is read the same way', b.hasError?.type === 'boolean' && b.hasError.default === false && b.hasError.unsetAt === 'false' && emptiedArgs({ error: true }, b).error === slotMark('error') && !('error' in emptiedArgs({ error: false }, b)));
   const none = (d, j, c = code(), twice = {}) => !('validation' in unsetSlots(c, d, j, twice));
   ok('none where the default fills the slot, the other value leaves it unset or empty, the axis has three values, the code prop is no slot or a placed or sampled one, or the mapping moves two args',

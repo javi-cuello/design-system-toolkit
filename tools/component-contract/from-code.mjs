@@ -741,8 +741,9 @@ export function designCombo(design, props, joinedProps, args, pseudoOf = {}, set
     // (a slot and the axis that says whether it is given share a code prop (unsetSlots): the axis's value is the design's)
     // (asked in the design's words, or sent as the code takes it: the slot's stand-in is the other value)
     if (q.unsetAt !== undefined) {
-      const v = args[q.code] === slotMark(q.code) ? (q.type === 'boolean' ? q.unsetAt !== 'true' : q.values.find((w) => w !== q.unsetAt)) : args[q.code];
-      if (design.props[k]) combo[k] = q.type === 'boolean' ? v === true || v === 'true' : String(v);
+      // (any value but the one that leaves it unset fills the slot: the stand-in, the mapping's own words, the other value)
+      const unset = String(args[q.code]) === q.unsetAt, other = q.type === 'boolean' ? q.unsetAt !== 'true' : q.values.find((w) => w !== q.unsetAt);
+      if (design.props[k]) combo[k] = unset ? (q.type === 'boolean' ? q.unsetAt === 'true' : q.unsetAt) : other;
       continue;
     }
     if (unsetBy(props, q)) continue;
@@ -1417,6 +1418,8 @@ export function unsetSlots(props, design, joins = {}, twice = {}) {
     const other = values.find((v) => String(v) !== String(d.default));
     if (j.values[String(d.default)] !== undefined || j.values[String(other)] === undefined || j.values[String(other)] === '') continue;
     if (!Object.values(props).some((p) => p.type === 'slot' && p.code === j.arg && !p.placed && !p.sample)) continue;
+    // (one axis to a slot: a second that claims it would send the slot two answers)
+    if (Object.values(props).some((p) => p.unsetAt !== undefined && p.code === j.arg)) continue;
     props[k] = { type: d.type, ...(d.type === 'enum' && { values: values.map(String) }), default: d.type === 'enum' ? String(d.default) : d.default, code: j.arg, figma: d.figma || k, unsetAt: String(d.default) };
   }
   return props;
@@ -1430,7 +1433,8 @@ const unsetBy = (props, q) => q.type === 'slot' && Object.values(props).some((p)
 export function emptiedArgs(args, props, { words = false } = {}) {
   const out = { ...args };
   for (const p of Object.values(props)) if (p.emptied !== undefined && typeof out[p.code] === 'boolean') { if (!out[p.code]) out[p.code] = ''; else if (words) out[p.code] = p.emptied; else delete out[p.code]; }
-  for (const p of Object.values(props)) if (p.unsetAt !== undefined && p.code in out && out[p.code] !== slotMark(p.code)) { if (String(out[p.code]) === p.unsetAt) delete out[p.code]; else out[p.code] = slotMark(p.code); }
+  // (sent unset, as a render that drives the slot's arg first unsets it, is the slot left unset too)
+  for (const p of Object.values(props)) if (p.unsetAt !== undefined && p.code in out && out[p.code] !== slotMark(p.code)) { if (out[p.code] === undefined || String(out[p.code]) === p.unsetAt) delete out[p.code]; else out[p.code] = slotMark(p.code); }
   return out;
 }
 /* Whether a render failed for focus whose own target such a boolean hid (never hover or press, which what is round the
