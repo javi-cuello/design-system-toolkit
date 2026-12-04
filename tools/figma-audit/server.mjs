@@ -985,7 +985,7 @@ const server = createServer(held(async (req, res) => {
         const L = await libraryChecks();
         const { slug } = await import(pathToFileURL(join(HERE, "..", "snapshot", "spec.cjs")).href);
         const out = L.liveChecks(facts, fileKey, { names: await iconNamesFor(L, await readContext(), fileKey), slug, selfUsed: L.selfUsedOf(contract.auditRecords(contract.layout(null, LABEL)), fileKey) });
-        return json(res, 200, Object.assign({ ok: true, applies: L.liveApplies(facts) }, out));
+        return json(res, 200, Object.assign({ ok: true, applies: L.liveApplies(facts), measures: L.liveMeasures(facts) }, out));
       } catch (e) { return json(res, 200, { ok: false, error: e.message }); }
     }
 

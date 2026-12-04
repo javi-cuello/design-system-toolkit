@@ -12,7 +12,7 @@ import { pullRecord, store } from './record.js';
 import { showCleared, state, toast } from './queue.js';
 import { recordScores } from './scores.js';
 import { endProgress, paintFiles, paintPicks, pickedFiles, runProgress } from './measures.js';
-import { bucketFor, gatherCode, gatherTimeout, runStages, stageById, stagesFor } from '../../../figma-audit/stages.mjs';
+import { LIBRARY_MEASURES, bucketFor, gatherCode, gatherTimeout, measuredOf, runStages, stageById, stagesFor } from '../../../figma-audit/stages.mjs';
 
 // One phrasing of an audit's outcome, used by both of its endings.
 // `kept` is what survived judgement. A run that files nothing new and closes
@@ -372,6 +372,14 @@ async function consumeMoved(scope) {
   const next = { changed: keep(fp.diff.changed), added: keep(fp.diff.added), removed: covered.size ? (fp.diff.removed || []) : [] };
   await store.doc("fingerprints/" + ctx.libKey).set(Object.assign({}, fp, { diff: next, auditedAt: new Date().toISOString() }));
 }
+// The measures a run records once every stage is done: the components scan's, and what the tokens and icons stages
+// read (library.mjs liveMeasures, sent by /library-checks), so a file with no component set gets a run of its own.
+// None where a stage stopped, where the scan ran and was partial (no measures), or where nothing was measured.
+function runMeasures(scanned, scanMeasures, libMeasures, rows) {
+  if ((rows || []).some((r) => r.status === "stopped" || r.status === "unhandled")) return null;
+  if (scanned ? !scanMeasures : !libMeasures) return null;
+  return Object.assign({}, libMeasures, scanMeasures);
+}
 async function recordRun(scope, candidates, kept, added, measures, closedCount) {
   const at = new Date().toISOString();
   try {
@@ -391,8 +399,10 @@ async function recordRun(scope, candidates, kept, added, measures, closedCount) 
       cost: runSpend || undefined,
       coverage: m.coverage != null ? m.coverage : undefined,
       sets: m.sets, variants: m.variants, variables: m.variables,
+      ...Object.fromEntries(LIBRARY_MEASURES.filter((k) => m[k] != null).map((k) => [k, m[k]])),
       open: rows.filter(isOpen).length,
-      scope: "In-page audit of " + plural(n, "component") + ".",
+      // a tokens or icons file's run says what its stages read (measuredOf), never "0 components"
+      scope: "In-page audit of " + (scope.length ? plural(n, "component") : measuredOf(m)) + ".",
       // `closed` is known at both call sites and was written as a literal
       // zero, so all nineteen runs of one real record say "cleared: 0",
       // including the one whose own note says "14 closed or dismissed".
@@ -711,8 +721,8 @@ async function otherStages(scan, rules, runId) {
     const label = stage.label;
     try {
       const out = (await readLibrary(stage))[stage.checks.result];
-      // Not a skip: the icon page is there and holds nothing this stage reads.
-      if (!out || !out.ran.length) { tell(stage, label + ": nothing to check \u2014 the icon page holds no icons."); return "empty"; }
+      // The icon page is there and the read reached no icon on it: a walk of nothing, stopped, never a clean run.
+      if (!out || !out.ran.length) { const why = "the icon page holds no icon component the read reached. Check its icons are components, then audit again"; tell(stage, stageEnd(label, { message: why })); return { status: "stopped", why }; }
       // Deterministic checks, filed as raised: nothing here is a question for the judge.
       const findings = out.findings.map((f) => Object.assign({}, f, { bucket: bucketFor(stage, f.rule, { own: f.bucket }) }));
       const r = await fileStage(stage.owner, stage.target, { names: out.scope, complete: true, everything: true, ran: out.ran, source: "figma" }, findings);
@@ -721,7 +731,7 @@ async function otherStages(scan, rules, runId) {
                  (stage.target === "tokens" && !out.ran.includes("tokens-unused")
                    ? " Unused tokens NOT checked here \u2014 other files use these tokens, so the snapshot watch, which reads every components library, checks them."
                    : ""));
-    } catch (e) { tell(stage, stageEnd(label, e)); }
+    } catch (e) { tell(stage, stageEnd(label, e)); return { status: "stopped", why: String((e && e.message) || e) }; }
   };
   const HANDLERS = {
     // The page's Audit IS the components stage: runAudit ran and filed it before this (its result is `first`), and the
@@ -1212,6 +1222,18 @@ async function otherStages(scan, rules, runId) {
     else if (row.status === "unhandled") { lines.push(row.label + ": failed \u2014 this page has no handler for a stage the registry gives it."); brief.push(row.label + " failed"); }
   }
 
+  // A file with no component set (no runId: runAudit never ran) gets its run here, and an icons file whose scan
+  // walked 0 sets off its icon page has its icons added to the run the scan wrote; none when a stage stopped.
+  const libAnswer = libraryRead ? await libraryRead.catch(() => null) : null;
+  const libMeasures = libAnswer && libAnswer.measures;
+  const measures = libMeasures && runMeasures((scan.audited || []).length > 0 || !!scan.measures, scan.measures, libMeasures, rows);
+  if (measures) {
+    try {
+      await pullRecord();
+      await recordMeasures(measures);
+      if (!runId) { fileRows.unjudged = []; runId = await recordRun([], 0, 0, 0, measures, 0); }
+    } catch (e) { lines.push("The run's measures could not be saved \u2014 " + ((e && e.message) || "unknown") + "."); }
+  }
   // The stage lines outlive the page: they go onto this run's entry, so the
   // history says what every stage did rather than only the components one.
   if (runId) {
@@ -1223,7 +1245,9 @@ async function otherStages(scan, rules, runId) {
       // the run was first written it held the components stage's rows alone —
       // One project's clean re-audit said 25 open with 53 in the queue.
       await pullRecord();
-      await store.doc("runs/" + runId).set(Object.assign({}, run, { stages: lines, note: [run.note, lines.join(" ")].filter(Boolean).join(" "),
+      const extra = measures ? Object.assign(Object.fromEntries(LIBRARY_MEASURES.filter((k) => measures[k] != null).map((k) => [k, measures[k]])),
+        run.trigger === "changes" ? {} : { scope: "In-page audit of " + measuredOf(measures) + "." }) : {};
+      await store.doc("runs/" + runId).set(Object.assign({}, run, extra, { stages: lines, note: [run.note, lines.join(" ")].filter(Boolean).join(" "),
                                                                   cost: runSpend || run.cost,
                                                                   open: Object.values(state).filter(isOpen).length }));
     } catch (e) { /* the lines still reach the page */ }
@@ -1519,6 +1543,7 @@ async function runFiles(files, scope) {
         // No component sets: the components stage reads "does not apply";
         // tokens and icons run on the live file's facts. Changed is whole here.
         try {
+          runSpend = { calls: 0, input: 0, output: 0, usd: 0 };   // this file's run, never the last file's cost
           await runOtherStages({ audited: [], measures: null }, await contextRules(), null, null);
           done.push(name + ": audited live");
         } catch (e) { done.push(name + ": failed \u2014 " + e.message); }

@@ -669,7 +669,7 @@ expect("and checkFacts reads the adapter's facts unchanged",
   const bare = { tokens: { collections: { Remote: payload.collections.Remote }, textStyles: [payload.textStyles[1]], effects: [] }, icons: [], iconSets: [], iconPage: null, used: [], components: 4 };
   expect("liveApplies: another library's collections and styles do not make a tokens library, and no icon page is no icons stage", liveApplies(bare), { tokens: false, icons: false });
   expect("liveChecks: a stage that does not apply is null, never an empty run that would close rows", liveChecks(bare, "K"), { tokens: null, icons: null });
-  // A run's measures for a file with no component set (case F30): what the tokens and icons stages read, own tokens only
+  // A run's measures for a file with no component set (case F31): what the tokens and icons stages read, own tokens only
   expect("liveMeasures: a file's own collections, variables and styles, and the icon sets and variants on its icon page",
     liveMeasures(facts), { collections: 2, variables: 9, textStyles: 1, effectStyles: 1, iconSets: 3, icons: 5 });
   expect("liveMeasures: another library's collections and styles count for nothing, and no icon page gives no icon count, never 0",

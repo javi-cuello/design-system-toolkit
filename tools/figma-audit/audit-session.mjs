@@ -24,7 +24,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { serviceFor, call as serve, figmaExec } from './services.mjs';
 import { applyRows, isOpen } from './rows.mjs';
-import { bucketFor, gatherCode, gatherTimeout, runStages, stoppedLines } from './stages.mjs';
+import { LIBRARY_MEASURES, bucketFor, gatherCode, gatherTimeout, measuredOf, runStages, stoppedLines } from './stages.mjs';
 import { lucideVersion } from './lucide.mjs';
 import { withSettings } from '../snapshot/mcp.mjs';
 
@@ -43,12 +43,6 @@ function serviceOf(project) {
 }
 const call = (port, route, body) => serve({ port }, route, body);
 const exec = (port, fileKey, code, ms) => figmaExec({ port }, fileKey, code, ms);
-
-// What a run measured, in words: the components scanned, else what the tokens and icons stages read.
-const measuredOf = (m) => [m.sets != null && (m.sets || !m.iconSets) ? `${m.sets} components` : null,
-  m.iconSets != null ? `${m.iconSets} icon sets (${m.icons} icons)` : null,
-  m.sets == null && m.collections != null ? `${m.collections} collections (${m.variables} variables), ${m.textStyles || 0} text and ${m.effectStyles || 0} effect styles` : null]
-  .filter(Boolean).join(', ') || 'nothing measured';
 
 if (args[0] === '--file') {
   const file = args[1]; if (!file || !fs.existsSync(file)) die('usage: bin/audit --file <payload> [--write]');
@@ -88,7 +82,7 @@ if (args[0] === '--file') {
     const id = now.slice(0, 10) + '-session-' + now.slice(11, 19).replace(/:/g, '');
     await call(port, '/patch', { lib: fileKey, path: `runs.${id}`, value: { fileKey, at: now, kind: 'audit', via: 'session', trigger: 'full',
       coverage: measures.coverage, sets: measures.sets, variants: measures.variants, variables: measures.variables, open, found, cleared,
-      ...Object.fromEntries(['collections', 'textStyles', 'effectStyles', 'iconSets', 'icons'].filter((k) => measures[k] != null).map((k) => [k, measures[k]])),
+      ...Object.fromEntries(LIBRARY_MEASURES.filter((k) => measures[k] != null).map((k) => [k, measures[k]])),
       scope: `Session audit of ${measuredOf(measures)}.`, note: `Judged in session, no API key: ${stages.reduce((n, p) => n + p.findings.length, 0)} kept, ${stages.reduce((n, p) => n + (p.dismissed || []).length, 0)} dismissed.` } });
     console.log(`measures and run ${id} recorded`);
   }

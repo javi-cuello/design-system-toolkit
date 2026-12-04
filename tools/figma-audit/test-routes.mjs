@@ -124,6 +124,7 @@ try {
   ok("/library-checks runs the tokens and icons checks on live facts", lc.json.ok && lc.json.tokens.findings.some((f) => f.rule === "tokens-description") && lc.json.icons.findings.some((f) => f.rule === "icons-fill"));
   ok("…and where the record does not give the file both the tokens and the components role, runs no unused check, whatever components it has", !lc.json.tokens.ran.includes("tokens-unused"));
   ok("…and says which of the two stages apply, for the page's appliesTo", JSON.stringify(lc.json.applies) === JSON.stringify({ tokens: true, icons: true }));
+  ok("…and what they read, for the run of a file with no component set (liveMeasures)", JSON.stringify(lc.json.measures) === JSON.stringify({ collections: 1, variables: 1, textStyles: 0, effectStyles: 0, iconSets: 1, icons: 1 }), JSON.stringify(lc.json.measures));
   ok("/library-checks refuses facts read from another file", (await post("/library-checks", { facts, fileKey: "K2" })).json.ok === false);
   ok("/library-checks without facts is a 400", (await post("/library-checks", { fileKey: "K1" })).code === 400);
   { const fr = (await ask("GET", "/freshness", { origin: SELF })).json;

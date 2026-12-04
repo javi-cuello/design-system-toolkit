@@ -110,6 +110,22 @@ export async function runStages(registry, runner, handlers, ctx = {}) {
 }
 
 /**
+ * What a run measured, in words, for its record's scope (the dashboard's recordRun and bin/audit): the components the
+ * scan walked, else what the tokens and icons stages read (library.mjs liveMeasures). An icons file's scan of 0 sets
+ * off its icon page says its icons, never "0 components".
+ */
+export function measuredOf(m) {
+  const n = (k, one, many = one + "s") => `${k} ${k === 1 ? one : many}`;
+  const parts = [];
+  if (m && m.sets != null && (m.sets || m.iconSets == null)) parts.push(n(m.sets, "component"));
+  if (m && m.iconSets != null) parts.push(`${n(m.iconSets, "icon set")} (${n(m.icons || 0, "icon")})`);
+  if (m && m.sets == null && m.collections != null) parts.push(`${n(m.collections, "collection")} (${n(m.variables || 0, "variable")}), ${m.textStyles || 0} text and ${m.effectStyles || 0} effect styles`);
+  return parts.join(", ") || "nothing measured";
+}
+/** The measures a run's record carries beside the scan's own: what the tokens and icons stages read. */
+export const LIBRARY_MEASURES = ["collections", "variables", "textStyles", "effectStyles", "iconSets", "icons"];
+
+/**
  * The plain lines a runner prints for the stages that did not finish (runStages' "stopped" and "unhandled" rows), one
  * per stage, naming it and why; empty when every stage ran or was left out on purpose. bin/audit prints them and exits 1.
  */

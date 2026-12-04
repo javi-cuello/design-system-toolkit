@@ -1,6 +1,6 @@
-# Eval cases — figma-foundations-audit (v1.32.0)
+# Eval cases — figma-foundations-audit (v1.33.0)
 
-**Walked: 2026-12-04 for 1.32.0** — F30 added and executed: `node tests/test-foundations.mjs` 106 of 106; without `liveMeasures` the suite fails at its import. F28 and F29 unchanged.
+**Walked: 2026-12-04 for 1.33.0** — F31 added and executed: `node tests/test-foundations.mjs` 106 of 106; without `liveMeasures` the suite fails at its import. F28 and F29 unchanged.
 
 **Walked: 2026-12-02 for 1.31.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 

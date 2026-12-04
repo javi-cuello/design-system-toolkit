@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { appliesTo, bucketFor, gatherCode, gatherTimeout, runStages, stageById, stagesFor, stoppedLines } from "../../../tools/figma-audit/stages.mjs";
+import { appliesTo, bucketFor, gatherCode, gatherTimeout, measuredOf, runStages, stageById, stagesFor, stoppedLines } from "../../../tools/figma-audit/stages.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
@@ -231,4 +231,9 @@ for (const [f, heads] of [["tools/figma-audit/audit-session.mjs", ["exec(port, f
   ok("runFiles: the lock is held for the whole run and released once, in finally", /batching = true; lock\(\)/.test(run) && /finally \{[\s\S]*unlock\(\)/.test(run) && /if \(!batching\) unlock\(\)/.test(audit));
 }
 
+// What a run measured, in one phrase for the dashboard's and bin/audit's run records (report e58c452c)
+ok("measuredOf: components where the scan walked some; an icons file's icons, never \"0 components\"; a tokens file's collections and styles",
+  measuredOf({ sets: 1, variants: 3 }) === "1 component" && measuredOf({ sets: 0, iconSets: 2, icons: 6 }) === "2 icon sets (6 icons)"
+  && measuredOf({ collections: 3, variables: 40, textStyles: 2, effectStyles: 1 }) === "3 collections (40 variables), 2 text and 1 effect styles"
+  && measuredOf({ sets: 4, iconSets: 1, icons: 1 }) === "4 components, 1 icon set (1 icon)" && measuredOf({}) === "nothing measured");
 console.log(n + "/" + n + " passed");

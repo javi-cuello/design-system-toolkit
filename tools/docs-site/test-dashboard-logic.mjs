@@ -58,6 +58,20 @@ const diff = A.diffPrints({ Button: 'x', Card: 'y', Gone: 'z' }, { Button: 'x', 
 ok('the sweep diff: changed, added and removed, each sorted, the unchanged in none', JSON.stringify(diff) === JSON.stringify({ changed: ['Card'], added: ['New'], removed: ['Gone'] }));
 ok('a first sweep against no baseline adds everything', JSON.stringify(A.diffPrints(null, { b: 1, a: 1 })) === JSON.stringify({ changed: [], added: ['a', 'b'], removed: [] }));
 
+// ---- a run for a file with no component set (report e58c452c): what the tokens and icons stages read ----
+const RM = run(read('./src/dashboard/audit.js'), ['runMeasures'], 'audit.js', { Object });
+const ran = [{ id: 'tokens', status: 'ran' }, { id: 'icons', status: 'n/a' }];
+ok('a tokens-only file (no scan) records the measures its tokens stage read',
+  JSON.stringify(RM.runMeasures(false, null, { collections: 3, variables: 40, textStyles: 2, effectStyles: 1 }, ran)) === JSON.stringify({ collections: 3, variables: 40, textStyles: 2, effectStyles: 1 }));
+ok('an icons file\'s scan of 0 sets keeps its own measures and adds the icons walked',
+  JSON.stringify(RM.runMeasures(true, { sets: 0, pages: 1 }, { iconSets: 2, icons: 6 }, ran)) === JSON.stringify({ iconSets: 2, icons: 6, sets: 0, pages: 1 }));
+ok('no run measures where a stage stopped (an icon page whose read reached no icon), a scan was partial, or nothing was read',
+  RM.runMeasures(false, null, { iconSets: 0, icons: 0 }, [{ id: 'icons', status: 'stopped' }]) === null && RM.runMeasures(true, null, { collections: 1 }, ran) === null && RM.runMeasures(false, null, null, ran) === null);
+{ const other = lift(read('./src/dashboard/audit.js'), 'otherStages', 'audit.js');
+  ok('the page records a run for a file the components stage never ran on, and an icon page that yielded no icon stops its stage',
+    /if \(!runId\) \{[^}]*runId = await recordRun\(\[\], 0, 0, 0, measures, 0\)/.test(other) && /await recordMeasures\(measures\)/.test(other)
+    && /no icon component the read reached[^\n]*return \{ status: "stopped", why \}/.test(other) && !/return "empty"/.test(other)); }
+
 // ---- the queue row (queue.js): every field a Figma file names reaches the markup escaped ----
 const queue = read('./src/dashboard/queue.js');
 const helpers = ['dated', 'SKILL_ID', 'said', 'STOCK_ADVICE', 'advice', 'problem', 'cell', 'contrastCells', 'COLUMNS'];
