@@ -336,7 +336,11 @@ connected, the project's service may still hold them: `GET /status` lists them, 
 back at `result.result`. Each project has its own port, its project block's `port`.
 `bin/audit` (`audit-session.mjs`) is that path for an audit with no API key, the stages the list gives a session, through
 `runStages`: the scanners and the facts read (300 s, as the page's) through `/exec`, the tokens and icons checks in node, a
-stage that fails stopping only itself, the session's judgement, then `/rows`, dry-run first. Its filing half (`--file`) is held by
+stage that fails stopping only itself, the session's judgement, then `/rows`, dry-run first. The facts read is sent the file's
+settings, as the router sends the plugin them (`pages.iconPages` among them). A run is recorded with the components scan's
+measures and what the tokens and icons stages read (`liveMeasures`: collections, variables, styles, icon sets and icons), so a
+tokens or icons file with no component set gets one; none where a stage stopped. A file routed as the icons library whose read
+found no icon page, or no icon on it, stops the icons stage, and `--file` refuses such a payload: a walk of nothing is no clean run. Its filing half (`--file`) is held by
 `test-session.mjs` on a real service over a scratch project; the scanning half needs a file open in Figma and is not run.
 
 ## Shared vs per-project — the thing to get right

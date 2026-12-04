@@ -137,8 +137,8 @@ for (const [runner, file] of Object.entries(RUNNER_FILES)) {
     /const runLabel = [\s\S]{0,300}ownerChipLabel\(s\.owner/.test(pageSrc) && /label: runLabel\(s\)/.test(pageSrc) && /runStages\(registry, "dashboard", HANDLERS/.test(pageSrc));
   const sessionSrc = readFileSync(join(ROOT, RUNNER_FILES.session), "utf8");
   ok("bin/audit prints stoppedLines for its run and exits 1 when there are any, after writing the payload",
-    /const stopped = stoppedLines\(ran\);\s*if \(stopped\.length\) \{[^}]*console\.error[^}]*process\.exitCode = 1;/.test(sessionSrc)
-    && sessionSrc.indexOf("fs.writeFileSync(out") < sessionSrc.indexOf("stoppedLines(ran)")); // not-shared: a search for that text in a source, not a write
+    /const stopped = stoppedLines\(ran\);/.test(sessionSrc) && /\nif \(stopped\.length\) \{[^}]*console\.error[^}]*process\.exitCode = 1;/.test(sessionSrc)
+    && sessionSrc.indexOf("fs.writeFileSync(out") < sessionSrc.indexOf("\nif (stopped.length)")); // (stopped is read before the write: a stopped stage leaves the payload no measures) // not-shared: a search for that text in a source, not a write
 }
 
 // (planted) the check fails both ways

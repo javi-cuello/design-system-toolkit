@@ -1,4 +1,6 @@
-# Eval cases — figma-foundations-audit (v1.31.1)
+# Eval cases — figma-foundations-audit (v1.32.0)
+
+**Walked: 2026-12-04 for 1.32.0** — F30 added and executed: `node tests/test-foundations.mjs` 106 of 106; without `liveMeasures` the suite fails at its import. F28 and F29 unchanged.
 
 **Walked: 2026-12-02 for 1.31.1** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
@@ -231,3 +233,9 @@ Assert: space join, the renames are exactly `_Text input success message` and `_
 Negative: before 1.32.0 the first assertion got `_Success message message` and `_Text input icon / Error`, and the second `_Success message - message` (104 of 106).
 Traced: report 4580621c, from a project's run on 2026-12-04.
 Runs: node tests/test-foundations.mjs — "a part on its own page takes its parent's name and its own whole name, sentence case; one already carrying it and one with two parents raise nothing", "and under a ` - ` join the same part takes the parent, the separator and its name as written"
+
+## F31 · A tokens or icons file's run carries what its stages read — *executed* 2026-12-04
+Fixture: F28's facts (two own collections, a remote one, one own text style and effect, three icon sets and five icon variants on `❖ Icons`) and its bare facts (another library's collection and style, no icon page).
+Assert: `liveMeasures` gives 2 collections, 9 variables, 1 text style, 1 effect style, 3 icon sets, 5 icons; on the bare facts 0 of each token count and no icon count at all, so an absent icon page never reads as 0 icons walked.
+Traced: report e58c452c — a tokens-only file's `bin/audit` payload had null measures, so its rows were filed with no run; an icons file's run carried only the components scanner's sets 0. `tools/figma-audit/test-session.mjs` holds the filing half: a tokens-only run recorded with its counts, an icons payload that read no icon refused.
+Runs: node tests/test-foundations.mjs — "liveMeasures: a file's own collections, variables and styles, and the icon sets and variants on its icon page", "liveMeasures: another library's collections and styles count for nothing, and no icon page gives no icon count, never 0"

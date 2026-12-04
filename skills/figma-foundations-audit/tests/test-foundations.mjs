@@ -613,7 +613,7 @@ expect("and checkFacts reads the adapter's facts unchanged",
 // (namesUsed, as the snapshot watch builds it), the live one from the facts as the plugin returns them, with
 // who uses the tokens decided by the file's roles (selfUsedOf). Never one hand-fed Set given to both.
 {
-  const { tokenChecks, iconChecks, liveView, liveChecks, liveApplies, namesUsed, selfUsedOf, watchTargets } = await import("../scripts/library.mjs");
+  const { tokenChecks, iconChecks, liveView, liveChecks, liveApplies, namesUsed, selfUsedOf, watchTargets, liveMeasures } = await import("../scripts/library.mjs");
   const { createRequire } = await import("node:module");
   const store = createRequire(import.meta.url)("../../../tools/snapshot/store.cjs");
   const col = (values, extra = {}) => ({ modes: ["Light", "Dark"], values: { Light: values, Dark: values }, alias: { Light: extra.alias || {}, Dark: extra.alias || {} }, descriptions: extra.descriptions || {}, ...(extra.hidden && { hidden: extra.hidden }), ...(extra.remote && { remote: true }) });
@@ -669,6 +669,11 @@ expect("and checkFacts reads the adapter's facts unchanged",
   const bare = { tokens: { collections: { Remote: payload.collections.Remote }, textStyles: [payload.textStyles[1]], effects: [] }, icons: [], iconSets: [], iconPage: null, used: [], components: 4 };
   expect("liveApplies: another library's collections and styles do not make a tokens library, and no icon page is no icons stage", liveApplies(bare), { tokens: false, icons: false });
   expect("liveChecks: a stage that does not apply is null, never an empty run that would close rows", liveChecks(bare, "K"), { tokens: null, icons: null });
+  // A run's measures for a file with no component set (case F30): what the tokens and icons stages read, own tokens only
+  expect("liveMeasures: a file's own collections, variables and styles, and the icon sets and variants on its icon page",
+    liveMeasures(facts), { collections: 2, variables: 9, textStyles: 1, effectStyles: 1, iconSets: 3, icons: 5 });
+  expect("liveMeasures: another library's collections and styles count for nothing, and no icon page gives no icon count, never 0",
+    liveMeasures(bare), { collections: 0, variables: 0, textStyles: 0, effectStyles: 0 });
   const rec = (key, ...roles) => ({ key, roles });
   expect("selfUsedOf: a file is its tokens' only user with both the tokens and the components role and no other components library",
     [selfUsedOf([rec("K", "tokens", "components")], "K"), selfUsedOf([rec("K", "tokens")], "K"), selfUsedOf([rec("K", "components")], "K"), selfUsedOf(null, "K"),

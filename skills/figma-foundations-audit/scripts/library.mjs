@@ -225,6 +225,22 @@ export function liveApplies(facts) {
 }
 
 /**
+ * What the tokens and icons stages read of the file, counted for its run record: the file's own collections, their
+ * variables, text and effect styles, and the icon sets and icon variants on its icon page. A tokens or icons file
+ * has no component set, so the components scanner's measures are never its run's (bin/audit, audit-session.mjs).
+ */
+export function liveMeasures(facts) {
+  const t = (facts && facts.tokens) || {};
+  const own = Object.values(t.collections || {}).filter((c) => !c.remote);
+  const mine = (xs) => (xs || []).filter((x) => !x.remote).length;
+  return {
+    collections: own.length, variables: own.reduce((n, c) => n + namesOf(c).length, 0),
+    textStyles: mine(t.textStyles), effectStyles: mine(t.effects),
+    ...(facts && facts.iconPage ? { iconSets: (facts.iconSets || []).length, icons: (facts.icons || []).length } : {}),
+  };
+}
+
+/**
  * Whether the file `key` is its own tokens' only user, by the project record (`records`: each library's `key` and
  * `roles`): it holds the tokens and the components that bind them, and no other library holds components that could
  * bind them too. liveChecks' `selfUsed` for the dashboard and bin/audit.

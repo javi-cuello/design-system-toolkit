@@ -26,6 +26,7 @@ import { serviceFor, call as serve, figmaExec } from './services.mjs';
 import { applyRows, isOpen } from './rows.mjs';
 import { bucketFor, gatherCode, gatherTimeout, runStages, stoppedLines } from './stages.mjs';
 import { lucideVersion } from './lucide.mjs';
+import { withSettings } from '../snapshot/mcp.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const contract = createRequire(import.meta.url)('../snapshot/projects.cjs');
@@ -43,12 +44,22 @@ function serviceOf(project) {
 const call = (port, route, body) => serve({ port }, route, body);
 const exec = (port, fileKey, code, ms) => figmaExec({ port }, fileKey, code, ms);
 
+// What a run measured, in words: the components scanned, else what the tokens and icons stages read.
+const measuredOf = (m) => [m.sets != null && (m.sets || !m.iconSets) ? `${m.sets} components` : null,
+  m.iconSets != null ? `${m.iconSets} icon sets (${m.icons} icons)` : null,
+  m.sets == null && m.collections != null ? `${m.collections} collections (${m.variables} variables), ${m.textStyles || 0} text and ${m.effectStyles || 0} effect styles` : null]
+  .filter(Boolean).join(', ') || 'nothing measured';
+
 if (args[0] === '--file') {
   const file = args[1]; if (!file || !fs.existsSync(file)) die('usage: bin/audit --file <payload> [--write]');
   const { project, fileKey, stages, at, measures } = JSON.parse(fs.readFileSync(file, 'utf8'));
   // A scan is a reading of the file at one moment; filed later, it closes rows a newer audit raised.
   if (!at || Date.now() - Date.parse(at) > 60 * 60 * 1000) die(`this payload was scanned ${at ? 'at ' + at : 'at an unknown time'}, over an hour ago; scan again with bin/audit ${project} ${fileKey}`);
   const { port, data } = serviceOf(project);
+  // An icons library's run that read no icon is a walk of nothing, never a clean run: an older payload's measures
+  // (the components scanner's alone, sets 0 off the icon page) or a read that missed the icon page are refused here.
+  const routedAs = ((contract.auditRecords(contract.layout(null, project)) || []).find((r) => r.key === fileKey) || {}).roles || [];
+  if (measures && routedAs.includes('icons') && !(measures.icons > 0)) die(`this payload read ${measures.icons === 0 ? 'no icon' : 'no icon count'} from a file the project routes as its icons library, so its run would say a walk of nothing was clean: scan again with bin/audit ${project} ${fileKey}`);
   const record = JSON.parse(fs.readFileSync(path.join(data, fileKey + '.json'), 'utf8'));
   const before = JSON.parse(JSON.stringify(record.rows || {}));
   const copy = JSON.parse(JSON.stringify(record));
@@ -77,7 +88,8 @@ if (args[0] === '--file') {
     const id = now.slice(0, 10) + '-session-' + now.slice(11, 19).replace(/:/g, '');
     await call(port, '/patch', { lib: fileKey, path: `runs.${id}`, value: { fileKey, at: now, kind: 'audit', via: 'session', trigger: 'full',
       coverage: measures.coverage, sets: measures.sets, variants: measures.variants, variables: measures.variables, open, found, cleared,
-      scope: `Session audit of ${measures.sets} components.`, note: `Judged in session, no API key: ${stages.reduce((n, p) => n + p.findings.length, 0)} kept, ${stages.reduce((n, p) => n + (p.dismissed || []).length, 0)} dismissed.` } });
+      ...Object.fromEntries(['collections', 'textStyles', 'effectStyles', 'iconSets', 'icons'].filter((k) => measures[k] != null).map((k) => [k, measures[k]])),
+      scope: `Session audit of ${measuredOf(measures)}.`, note: `Judged in session, no API key: ${stages.reduce((n, p) => n + p.findings.length, 0)} kept, ${stages.reduce((n, p) => n + (p.dismissed || []).length, 0)} dismissed.` } });
     console.log(`measures and run ${id} recorded`);
   }
   process.exit(0);
@@ -120,17 +132,20 @@ const findings = (s, stage, rulesFile = null) => s.audited.flatMap((e) => e.cand
 // The project record says who uses this file's tokens: liveChecks runs the unused-tokens check on its own bindings only
 // where it is their only user (library.mjs selfUsedOf); otherwise the snapshot watch, which reads every components library, runs it.
 const records = contract.auditRecords(where);
+const roles = ((records || []).find((r) => r.key === fileKey) || {}).roles || [];
 // The tokens and icons stages share one read of the file (the snapshot plugin's facts mode) and one run of the checks,
 // made when the first of them asks; the dashboard's timeout for it. A read that fails stops those two stages only.
 let library = null;
 const readLibrary = (stage) => library || (library = (async () => {
-  const facts = await exec(port, fileKey, gatherCode(stage, read(stage.gather.script)), gatherTimeout(stage));
+  // with the file's settings, as the router answers the plugin (projects.cjs fileSettings): a headless read is sent
+  // none otherwise, so an icon page the project names in pages.iconPages was missed and the icons stage read nothing
+  const facts = await exec(port, fileKey, gatherCode(stage, withSettings(read(stage.gather.script), contract.fileSettings([where], [fileKey]))), gatherTimeout(stage));
   if (!facts || !facts.tokens) throw new Error('the facts read answered, but not with the file\'s tokens; is the snapshot plugin current?');
   if (facts.fileKey && facts.fileKey !== fileKey) throw new Error(`that read ${facts.fileName || 'another file'}, not ${lib.name}`);
   const L = await import(path.join(TOOLKIT, stage.checks.script));
   const { slug } = createRequire(import.meta.url)('../snapshot/spec.cjs');
   const set = ((ctx.icons || {})[fileKey] || {}).names;
-  return { applies: L.liveApplies(facts), out: L[stage.checks.call](facts, fileKey, { names: set ? await L.iconSetNames(set, lucideVersion()) : null, slug, selfUsed: L.selfUsedOf(records, fileKey) }) };
+  return { applies: L.liveApplies(facts), measures: L.liveMeasures(facts), out: L[stage.checks.call](facts, fileKey, { names: set ? await L.iconSetNames(set, lucideVersion()) : null, slug, selfUsed: L.selfUsedOf(records, fileKey) }) };
 })());
 // Whether the file has components at all (stages.json `applies`, the fact Audit lite reads the same way), asked once.
 let hasComponents = null;
@@ -141,7 +156,13 @@ const componentSets = (stage) => hasComponents || (hasComponents = exec(port, fi
 const factsFor = async (stage) => {
   const fact = (stage.applies || {}).fact;
   if (fact === 'componentSets') return { componentSets: await componentSets(stage) };
-  if (fact === 'tokens' || fact === 'icons') return (await readLibrary(stage)).applies;
+  if (fact === 'tokens' || fact === 'icons') {
+    const { applies, measures } = await readLibrary(stage);
+    // a file routed as the icons library whose read found no icon page: n/a would record a clean run of nothing
+    if (fact === 'icons' && !applies.icons && roles.includes('icons')) throw new Error(`${lib.name} is routed as the icons library, but the read found no icon page; name it in its audit settings' pages.iconPages`);
+    if (fact === 'icons' && applies.icons && !measures.icons) throw new Error(`the icon page of ${lib.name} held no icon component the read reached, so the icons stage would walk nothing`);
+    return applies;
+  }
   return {};
 };
 const base = { fileKey, origin: 'session-audit', full: true, exhaustive: true, language: ctx.language };
@@ -175,7 +196,13 @@ async function libraryStage(stage) {
 }
 const ran = await runStages(JSON.parse(read('skills/figma-project-audit/scripts/stages.json')), 'session', HANDLERS, { facts: factsFor, settings: lib });
 const out = path.join(os.tmpdir(), `audit-${project}-${fileKey}.json`);
-fs.writeFileSync(out, JSON.stringify({ project, fileKey, at: new Date().toISOString(), measures: (scan && scan.measures) || null, stages }, null, 2));
+// The run's measures: the components scan's where it ran, and what the tokens and icons stages read, so a tokens or
+// icons file (no component set) records a run of its own. None where a stage stopped or the scan was partial: the run
+// would not be whole, so --file files the rows and records no run.
+const stopped = stoppedLines(ran);
+const libMeasures = library ? (await library.catch(() => null) || {}).measures : null;
+const measures = stopped.length || (scan && !scan.measures) || !(scan || libMeasures) ? null : Object.assign({}, libMeasures, scan && scan.measures);
+fs.writeFileSync(out, JSON.stringify({ project, fileKey, at: new Date().toISOString(), measures, stages }, null, 2));
 const WHY = { 'n/a': 'does not apply to this file', empty: 'nothing here to check' };
 const notRun = ran.filter((r) => r.status !== 'ran');
 console.log(`${lib.name}: ${stages.map((p) => `${p.findings.length} ${p.target || p.owner}`).join(', ') || 'no stage filed'} candidates → ${out}${notRun.length ? ` (${notRun.map((r) => `${r.label}: ${WHY[r.status] || r.status + (r.why ? ' — ' + r.why : '')}`).join('; ')})` : ''}`);
@@ -183,5 +210,4 @@ console.log(`${lib.name}: ${stages.map((p) => `${p.findings.length} ${p.target |
 if (scan && Array.isArray(scan.settings) && scan.settings.length) console.log(`settings the scanner ignored: ${scan.settings.join('; ')} — fix them in the context document`);
 console.log('judge them: move a finding the project has ruled on, or that is wrong, into that stage\'s `dismissed` with a `why`; then bin/audit --file ' + out);
 // a stage that stopped: the payload above holds the rest, but the run is not whole, so a scripted caller is told (exit 1)
-const stopped = stoppedLines(ran);
 if (stopped.length) { for (const l of stopped) console.error(l); process.exitCode = 1; }
