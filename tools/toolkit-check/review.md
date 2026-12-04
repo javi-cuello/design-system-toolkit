@@ -62,7 +62,9 @@ change, and the run reports how many rules are still *Reviewed:* only.
 ## Ecosystem
 
 7. **One job, one owner, everywhere** (§D 1, §D 3): no two parts, of any
-   kind, do the same job.
+   kind, do the same job. Each knowledge line changed since the last review
+   says how a rule applies and cites it, never restates what a spec or a
+   standard owns (§D 21); `tools/shared/kb-restated.mjs` lists the candidates.
 8. **Parts stand alone and compose** (§D 4).
 9. **Project-agnostic** (§D 6): no project named in examples or tests; with
    no project, every part runs or says plainly what it needs, never a crash
