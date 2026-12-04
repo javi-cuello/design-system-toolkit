@@ -96,11 +96,16 @@ export function buildStories(repo, build, out, say = () => {}, label = path.base
   // A build folder inside a git checkout stages its next, old and lock in that repo's git folder: the same disk, so the
   // swap is a rename, and never a file git lists (2026-12-04: a run's next folder beside the ignored build folder was
   // untracked, and a push gate counted its 148,000 lines). Elsewhere they sit beside the build folder.
+  // (named in the stage by the build folder's own path: two worktrees of one repo share a git folder, never a lock)
   const base = path.basename(out), stage = stageOf(out);
-  const next = path.join(stage, `${base}.next-${process.pid}`), old = path.join(stage, `${base}.old-${process.pid}`), lock = path.join(stage, `${base}.lock`);
+  const key = stage === path.dirname(out) ? base : `${base}-${crypto.createHash('sha256').update(path.resolve(out)).digest('hex').slice(0, 8)}`;
+  const next = path.join(stage, `${key}.next-${process.pid}`), old = path.join(stage, `${key}.old-${process.pid}`), lock = path.join(stage, `${key}.lock`);
   // (and any run's next or old folder, in the stage or beside the build, a run that died leaving one)
-  const leftIn = (dir) => { try { return fs.readdirSync(dir).filter((f) => f.startsWith(`${base}.`) && /^\.(next|old)-\d+$/.test(f.slice(base.length))).map((f) => path.join(dir, f)); } catch { return []; } };
-  const own = [out, next, old, lock, ...new Set([...leftIn(stage), ...leftIn(path.dirname(out))])];
+  const leftIn = (dir, name) => { try { return fs.readdirSync(dir).filter((f) => f.startsWith(`${name}.`) && /^\.(next|old)-\d+$/.test(f.slice(name.length))).map((f) => path.join(dir, f)); } catch { return []; } };
+  const own = [out, next, old, lock, ...new Set([...leftIn(stage, key), ...leftIn(path.dirname(out), base)])];
+  // (a lock left beside the build by a run before the stage moved, its holder dead: removed, so git never lists it)
+  const oldLock = `${out}.lock`;
+  if (oldLock !== lock) { try { const pid = +fs.readFileSync(path.join(oldLock, 'pid'), 'utf8'); if (!alive(pid)) fs.rmSync(oldLock, { recursive: true, force: true }); } catch {} }
   const hash = inputsHash(repo, build.inputs || [build.dir || '.'], build.run, own);
   const stamp = path.join(out, '.parity-hash');
   // one build of a folder at a time, the others waiting for it and then reusing it: eval.mjs's --jobs workers, each a
@@ -120,8 +125,10 @@ export function buildStories(repo, build, out, say = () => {}, label = path.base
     fs.writeFileSync(path.join(next, '.parity-hash'), hash);
     // the old one set aside, the new one in, then the old removed: nothing serves an empty folder
     fs.rmSync(old, { recursive: true, force: true });
-    if (fs.existsSync(out)) fs.renameSync(out, old);
-    fs.renameSync(next, out);
+    // (a rename across disks, a build folder mounted elsewhere, falls back to a copy)
+    const move = (a, b) => { try { fs.renameSync(a, b); } catch (e) { if (e.code !== 'EXDEV') throw e; fs.cpSync(a, b, { recursive: true }); fs.rmSync(a, { recursive: true, force: true }); } };
+    if (fs.existsSync(out)) move(out, old);
+    move(next, out);
     fs.rmSync(old, { recursive: true, force: true });
     say(`built in ${Math.round((Date.now() - t) / 1000)}s`);
     return true;

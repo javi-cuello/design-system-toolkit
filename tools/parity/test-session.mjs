@@ -199,6 +199,22 @@ console.log('sharedPages: ok');
   assert.ok(fs.existsSync(path.join(r, 'build', '.parity-hash')), 'and was swapped into place');
   assert.deepEqual(execFileSync('git', ['-C', r, 'status', '--porcelain'], { encoding: 'utf8' }).trim().split('\n').sort(), ['?? .gitignore', '?? in.txt'], 'git lists nothing of the build\'s own');
   assert.equal(stageOf(path.join(os.tmpdir(), 'no-repo-here', 'build')), path.join(os.tmpdir(), 'no-repo-here'), 'outside a checkout: beside the build');
+  // a worktree shares the git folder: its build of a same-named folder takes a lock of its own, so neither waits on the other
+  execFileSync('git', ['-C', r, 'add', '.gitignore', 'in.txt']); execFileSync('git', ['-C', r, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'x']);
+  const w = path.join(os.tmpdir(), `parity-stage-wt-${process.pid}`); execFileSync('git', ['-C', r, 'worktree', 'add', '-q', w]);
+  // (the main checkout's build held under the name a basename key would give both: the worktree must not wait on it)
+  const shared = path.join(stageOf(path.join(r, 'build')), 'build.lock'); fs.mkdirSync(shared, { recursive: true }); fs.writeFileSync(path.join(shared, 'pid'), String(process.ppid));
+  const t0 = Date.now();
+  buildStories(w, { run: `node -e "require('fs').mkdirSync(process.argv[1])" {out}`, inputs: ['in.txt'] }, path.join(w, 'build'), () => {}, 'stage-wt', { timeout: 20000 });
+  assert.ok(Date.now() - t0 < 15000, 'the worktree did not wait on the main checkout\'s lock');
+  fs.rmSync(shared, { recursive: true, force: true });
+  assert.ok(fs.existsSync(path.join(w, 'build', '.parity-hash')), 'the worktree\'s build ran though both are named build');
+  const pid = (await import('node:child_process')).spawnSync(process.execPath, ['-e', '']).pid;
+  const dead = path.join(r, 'build.lock'); fs.mkdirSync(dead); fs.writeFileSync(path.join(dead, 'pid'), String(pid));
+  fs.writeFileSync(path.join(r, 'in.txt'), 'y');
+  buildStories(r, { run: `node -e "require('fs').mkdirSync(process.argv[1])" {out}`, inputs: ['in.txt'] }, path.join(r, 'build'), () => {}, 'stage');
+  assert.ok(!fs.existsSync(dead), 'an old lock left beside the build by a dead run is removed');
+  execFileSync('git', ['-C', r, 'worktree', 'remove', '--force', w]);
   fs.rmSync(r, { recursive: true, force: true });
   console.log('buildStories: staged in the git folder: ok');
 }
