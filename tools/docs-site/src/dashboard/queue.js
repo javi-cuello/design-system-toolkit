@@ -1298,14 +1298,14 @@ async function fixRows(ids, sharedNote, title, pressed) {
     // 4. One check per owner, over every component changed.
     if (applied.length) fixUi.status("Checking the changed components…", chosen.length, chosen.length > 1 ? chosen.length : null);
     const checked = await recheck(Object.fromEntries(applied.map((id) => [id, rowAt[id]])), rules);
-    const verdict = Object.fromEntries(applied.map((id) => [id, { still: checked[id].still, whyNot: checked[id].why ? " " + checked[id].why : "" }]));
+    const verdict = Object.fromEntries(applied.map((id) => [id, { still: checked[id].still, hits: checked[id].hits || [], whyNot: checked[id].why ? " " + checked[id].why : "" }]));
     let fixed = 0, kept = 0, unchecked = 0, unrecorded = 0;
     for (const id of applied) {
-      const r = rowAt[id], plan = plans[id], { still, whyNot } = verdict[id];
+      const r = rowAt[id], plan = plans[id], { still, hits, whyNot } = verdict[id];
       const now = new Date().toISOString();
       const said = sentence(plan.summary || "Applied");
       const note = still === false ? said + " Re-scanned the component afterwards and the finding is gone."
-        : still === true ? said + " But the check still reports it — the change did not clear the finding."
+        : still === true ? said + " But the check still reports it — the change did not clear the finding: " + hits.join("; ") + "."
         : said + " Not re-checked: " + ownerLabel(r.owner || OWNER, r.target) + "'s own check could not run here, so nothing has confirmed this." + whyNot;
       try {
         // null, not left out: the write merges, so a verdict a re-check could not reach must clear the last one
@@ -1313,7 +1313,7 @@ async function fixRows(ids, sharedNote, title, pressed) {
           verified: still === false ? true : (still === true ? false : null), verifiedAt: still === null ? null : now, verifyNote: note });
       } catch (e) { unrecorded++; fixUi.set(id, "fail", "Applied in Figma but not recorded — reload before running it again. " + sentence((e && e.message) || "")); continue; }
       if (still === false) { fixed++; fixUi.set(id, "ok", "Fixed. The re-scan no longer finds it."); }
-      else if (still === true) { kept++; fixUi.set(id, "warn", "Applied, but the check still reports it."); }
+      else if (still === true) { kept++; fixUi.set(id, "warn", "Applied, but the check still reports it: " + hits.join("; ") + "."); }
       else { unchecked++; fixUi.set(id, "warn", "Applied, not re-checked." + whyNot); }
     }
 
@@ -1514,6 +1514,33 @@ const OWNER_CHECK = {
     return textsBySet(out.audited);
   },
 };
+/*
+ * A row whose fix writes a description (the scanner's metadata|… keys) is not cleared by "it has a description now":
+ * a planned description claimed states and sizes a component lacked, named a component that does not exist, and put
+ * full headings on a compact part, and every one passed (report 957cace5). The descriptions skill's own check,
+ * verify.js, is run too, and what it raises on the component keeps the row open.
+ */
+const writesDescription = (r) => /^metadata\|/.test((r && r.key) || "");
+// component name -> what figma-component-descriptions' verify.js raises on its description, the CONFIG from the project's settings
+async function descriptionFaults(rules) {
+  const { descriptions, stages } = await api.scripts();
+  if (!descriptions) throw new Error("The service did not return figma-component-descriptions' verify.js, so the description written cannot be checked.");
+  const T = (rules && rules.tokens) || {};
+  const config = { internalPrefix: T.internalPrefix || null, separator: String(T.groupSeparator || "").trim() || null, statusMarker: null,
+                   headerName: null, headerBodyLayer: null, headings: [], requiredHeadings: [], forbiddenChars: [], compactTierExtra: [] };
+  const body = descriptions.replace(/const CONFIG = \{[\s\S]*?\n\};/, () => "const CONFIG = " + JSON.stringify(config) + ";");
+  if (body === descriptions) throw new Error("figma-component-descriptions' verify.js no longer opens with its CONFIG, so it cannot be set for this library.");
+  const v = await bridge.exec(body, gatherTimeout(stageById(stages, "components")));
+  if (!v || typeof v.ok !== "number") throw new Error("figma-component-descriptions' verify.js ran in Figma but returned nothing to compare against.");
+  const by = {};
+  const add = (name, text) => (by[name] = by[name] || []).push(text);
+  for (const x of v.missing || []) add(x.name, "no description");
+  for (const x of (v.issues || []).concat(v.compactIssues || [])) for (const b of x.bad || []) add(x.name, b);
+  for (const x of v.unknownNames || []) add(x.name, "names " + x.names.join(", ") + ", which the file does not define");
+  for (const x of v.falseFixity || []) add(x.name, "claims \u201c" + x.claim + "\u201d of a component with properties");
+  for (const d of v.duplicates || []) for (const c of d.components || []) add(c.name, "carries the same text as " + d.components.filter((o) => o.name !== c.name).map((o) => o.name).join(", "));
+  return by;
+}
 const textsBySet = (audited) => {
   const by = {};
   for (const e of audited) by[e.set] = (e.candidates || []).map((c) => c.text);
@@ -1562,6 +1589,17 @@ async function recheck(rows, rules) {
       const want = r.check ? [r.check] : (r.fix || []);
       const hits = texts.filter((x) => want.some((f) => x && f && (x === f || f.indexOf(x) > -1 || x.indexOf(f) > -1)));
       out[id] = { still: hits.length > 0, hits, reach: "ran", why: "" };
+    }
+  }
+  // A description the audit no longer raises is read by the descriptions skill's check as well, once for them all.
+  const written = Object.keys(out).filter((id) => out[id].still === false && writesDescription(rows[id]));
+  if (written.length) {
+    let faults = null, failure = null;
+    try { faults = await descriptionFaults(rules); } catch (e) { failure = e || new Error("The check failed."); }
+    for (const id of written) {
+      if (!faults) { out[id] = { still: null, hits: [], reach: failure && failure.code === "no_plugin" ? "shut" : "failed", why: failure && failure.message ? sentence(failure.message) : "" }; continue; }
+      const hits = (faults[targetOf(rows[id])] || []).map((x) => "the description " + x);
+      if (hits.length) out[id] = { still: true, hits, reach: "ran", why: "" };
     }
   }
   return out;

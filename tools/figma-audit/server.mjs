@@ -294,6 +294,9 @@ const VALIDATOR = arg("--validator", join(HERE, "..", "..", "skills", "component
 const VALIDATE = join(HERE, "..", "component-validator", "validate.mjs");
 if (!existsSync(VALIDATE)) { console.error(`validator      no engine at ${VALIDATE}: the toolkit checkout is incomplete`); process.exit(1); }
 const LINKS = arg("--links", join(HERE, "..", "..", "skills", "figma-variable-audit", "scripts", "links.js"));
+// The descriptions skill's own check, run after a fix writes a description: a row is never verified on the
+// components audit's "has a description" alone (report 957cace5).
+const DESCRIPTIONS = arg("--descriptions", join(HERE, "..", "..", "skills", "figma-component-descriptions", "scripts", "verify.js"));
 // The audit's one list of stages (figma-project-audit), served to the page so it runs them in that order.
 const STAGES = join(HERE, "..", "..", "skills", "figma-project-audit", "scripts", "stages.json");
 // The tokens and icons checks (figma-foundations-audit), run on the live file's facts (/library-checks) and on the
@@ -915,7 +918,7 @@ const server = createServer(held(async (req, res) => {
     if (TRANSIENT && url.pathname !== "/exec") return json(res, 403, { error: "transient", hint: "this is a run's service, the bridge only (eval.mjs --projects … --draw): ask the project's own service" });
 
     if (url.pathname === "/scripts") {
-      const [sweep, audit, judge, fix, buckets, checks, scoring, measures, foundations, walker, links, snapshot, pairing, stages] = await Promise.all([
+      const [sweep, audit, judge, fix, buckets, checks, scoring, measures, foundations, walker, links, snapshot, pairing, stages, descriptions] = await Promise.all([
         readFile(join(SCANNER, "sweep.js"), "utf8"),
         readFile(join(SCANNER, "audit.js"), "utf8"),
         readFile(join(SCANNER, "judge.txt"), "utf8"),
@@ -930,14 +933,15 @@ const server = createServer(held(async (req, res) => {
         // Served for headless use, where the bridge evaluates it as a function body: the return the plugin file itself cannot carry (see its tail).
         readIf(SNAPSHOT).then((t) => (t ? t + "\nreturn __headless();\n" : t)),
         readIf(PAIRING),
-        readIf(STAGES)
+        readIf(STAGES),
+        readIf(DESCRIPTIONS)
       ]);
       // Everything the audit DECIDES ships from the skill: what to check
       // (audit), what survives (judge), how a fix is written (fix), and which
       // bucket a finding lands in (buckets). The page decides only how to draw
       // the result.
       return json(res, 200, { sweep, audit, judge, fix, buckets: JSON.parse(buckets), checks: JSON.parse(checks), scoring: JSON.parse(scoring), measures: JSON.parse(measures),
-                              foundations, walker, validator: true, links, snapshot, pairing, stages: stages ? JSON.parse(stages) : null });
+                              foundations, walker, validator: true, links, snapshot, pairing, stages: stages ? JSON.parse(stages) : null, descriptions });
     }
 
     // The tokens and icons stages on the LIVE file: the page gathers the facts through the snapshot plugin's

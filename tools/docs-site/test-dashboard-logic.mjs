@@ -115,8 +115,13 @@ ok('the settings and the fix instruction are read once per run, and each owner\'
   (fixRows.match(/contextRules\(\)/g) || []).length === 1 && (fixRows.match(/await recheck\(/g) || []).length === 1 && !/OWNER_CHECK/.test(fixRows) && !/contextRules|api\.scripts/.test(planFix));
 // ---- the one check-and-compare (recheck) that Fix, the row's Verify and the toolbar's Verify read ----
 const runs = [];
-const RC = run(queue, ['FILE_WIDE', 'WHOLE_FILE_CHECK', 'targetOf', 'recheck', 'recheckable'], 'queue.js', {
-  OWNER: labels.OWNER, componentOf: labels.componentOf, ownerLabel: (o) => o, sentence: (x) => String(x).replace(/\.?$/, '.'), Object, Set, Error, RegExp, String,
+// what figma-component-descriptions' verify.js answers in Figma (957cace5), and the body it was sent
+const verifyJs = read('../../skills/figma-component-descriptions/scripts/verify.js');
+const desc = { sent: null, answer: null, scripts: { descriptions: verifyJs, stages: null } };
+const RC = run(queue, ['FILE_WIDE', 'WHOLE_FILE_CHECK', 'targetOf', 'writesDescription', 'descriptionFaults', 'recheck', 'recheckable'], 'queue.js', {
+  OWNER: labels.OWNER, componentOf: labels.componentOf, ownerLabel: (o) => o, sentence: (x) => String(x).replace(/\.?$/, '.'), Object, Set, Error, RegExp, String, JSON,
+  api: { scripts: async () => desc.scripts }, gatherTimeout: () => 1000, stageById: () => null,
+  bridge: { exec: async (code) => { desc.sent = code; if (desc.answer instanceof Error) throw desc.answer; return desc.answer; } },
   OWNER_CHECK: {
     'figma-components-audit': async (targets) => { runs.push(['c', targets]); return { Button: ['Button padding is raw'], Card: [] }; },
     'figma-variable-audit': async () => { throw Object.assign(new Error('The source library isn\u2019t open'), { code: 'no_plugin' }); },
@@ -139,6 +144,24 @@ ok('…a component a scoped check did not reach is no verdict, a whole-file chec
   got.c.still === null && got.c.reach === 'absent' && got.f.still === false && got.f.reach === 'ran');
 ok('…a file-wide row, a closed Figma and an owner with no check are each no verdict, said apart',
   got.d.reach === 'wide' && got.e.reach === 'shut' && got.e.still === null && got.g.reach === 'failed' && got.g.still === null);
+// 957cace5: a description the audit no longer raises is checked by the descriptions skill's verify.js too
+desc.answer = { ok: 1, compactOk: 0, missing: [], issues: [], duplicates: [], falseFixity: [],
+  compactIssues: [{ page: 'Table', name: 'Card', bad: ['compact-tier component has full-structure headings'] }],
+  unknownNames: [{ page: 'Chip bar', name: 'Card', names: ['Chip'] }] };
+const dr = await RC.recheck({ b: { owner: 'figma-components-audit', where: 'Card', key: 'metadata|description', check: 'Card fill is raw' } }, { tokens: { internalPrefix: '_', groupSeparator: ' / ' } });
+ok('a description row the audit clears is not verified while verify.js raises its description: it stays open with what it found',
+  dr.b.still === true && dr.b.reach === 'ran' && dr.b.hits.some((h) => /full-structure headings/.test(h)) && dr.b.hits.some((h) => /names Chip, which the file does not define/.test(h)), JSON.stringify(dr.b));
+ok('…verify.js runs with its CONFIG from the project\'s settings, its own logic unchanged',
+  desc.sent.startsWith('// verify.js') && desc.sent.includes('const CONFIG = {"internalPrefix":"_","separator":"/"') && !desc.sent.includes('internalPrefix: null,') && desc.sent.endsWith(verifyJs.slice(verifyJs.indexOf('\n};') + 3)));
+desc.answer = Object.assign({}, desc.answer, { compactIssues: [], unknownNames: [] });
+ok('…and verify.js clean on it, the row is verified', (await RC.recheck({ b: { owner: 'figma-components-audit', where: 'Card', key: 'metadata|description', check: 'x' } }, {})).b.still === false);
+desc.answer = Object.assign(new Error('Figma is closed'), { code: 'no_plugin' });
+const dShut = (await RC.recheck({ b: { owner: 'figma-components-audit', where: 'Card', key: 'metadata|description', check: 'x' } }, {})).b;
+desc.scripts = {};
+const dNone = (await RC.recheck({ b: { owner: 'figma-components-audit', where: 'Card', key: 'metadata|guidance', check: 'x' } }, {})).b;
+ok('…a verify.js that cannot run, or is not served, is no verdict, never a clear', dShut.still === null && dShut.reach === 'shut' && dNone.still === null && dNone.reach === 'failed');
+desc.sent = null;
+ok('…a row that writes no description is never sent to verify.js', (await RC.recheck({ b: { owner: 'figma-components-audit', where: 'Card', key: 'tokens|fill', check: 'x' } }, {})).b.still === false && desc.sent === null);
 ok('a row gets its own Verify only where its check can re-run it: not a breaking change, not a file-wide row of a scoped check, not an owner with no check',
   RC.recheckable({ owner: 'figma-components-audit', where: 'Button' }) && !RC.recheckable({ owner: 'figma-snapshot-router', where: 'Card' })
   && !RC.recheckable({ owner: 'figma-components-audit', where: 'Whole library' }) && RC.recheckable({ owner: 'figma-foundations-audit', where: 'Page list' })

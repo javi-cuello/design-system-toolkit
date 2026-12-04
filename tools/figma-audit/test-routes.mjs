@@ -112,6 +112,7 @@ try {
 
   // the audit's stages and the live tokens and icons checks (skills/figma-project-audit/scripts/stages.json)
   const sc = (await ask("GET", "/scripts")).json;
+  ok("/scripts serves figma-component-descriptions' verify.js, a description fix's check (957cace5)", sc && typeof sc.descriptions === "string" && sc.descriptions.includes("const CONFIG = {"));
   ok("/scripts serves the audit's one list of stages", sc && sc.stages && sc.stages.stages.some((s) => s.id === "tokens" && s.runners.includes("dashboard")));
   // every stage the dashboard runs fetches its gather script by the key the registry names (gather.served)
   const unserved = sc.stages.stages.filter((s) => s.gather && s.runners.includes("dashboard") && typeof sc[s.gather.served] !== "string").map((s) => `${s.id} → ${s.gather.served}`);
