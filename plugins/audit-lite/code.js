@@ -3308,11 +3308,15 @@ async function detect() {
 // Whether the project lists this file as an asset library (the router's word, asked by kind): only then is each
 // variant of a set rendered as an asset of its own. Unrouted, it is not.
 let assetFile = false;
+// Whether the file's project has an audit service the snapshot updates (the router's `audit`, its project block's
+// `port`): only then does the window show "Update audit", and only its unticked state is sent (`?audit=0`).
+let auditService = false;
 // (and what the router refused in its answer, a setting of the file that is no pattern among them: a snapshot stops on
 // it, said, rather than read names in its place)
 let refusedKind = '';
 async function kind() {
   assetFile = false;
+  auditService = false;
   fileSettings = {};
   refusedKind = '';
   try {
@@ -3321,6 +3325,7 @@ async function kind() {
     const said = await res.json();
     unpaired = res.status === 401 ? String(said.error || 'The router does not know this plugin: paste its pairing code.') : '';
     assetFile = said.asset === true;
+    auditService = said.audit === true;
     if (res.status >= 500 && said.error) refusedKind = String(said.error);
     fileSettings = said.settings && typeof said.settings === 'object' ? said.settings : {};
     const known = said.kind;
@@ -3784,11 +3789,11 @@ async function reachable() {
 
 if (!HEADLESS) {
   const ready = () => Promise.all([kind(), reachable()]).then(([mode, up]) =>
-    figma.ui.postMessage({ type: 'ready', mode, up, unpaired: up ? unpaired : '', server: SERVER, file: figma.root.name, version: VERSION }));
+    figma.ui.postMessage({ type: 'ready', mode, up, unpaired: up ? unpaired : '', audit: up && auditService, server: SERVER, file: figma.root.name, version: VERSION }));
   figma.clientStorage.getAsync('pairingCode').then((c) => { pairingCode = typeof c === 'string' ? c : ''; }, () => {}).then(ready);
 
 
-  figma.ui.onmessage = async (/** @type {{type: string, icons?: boolean, height?: number, code?: string}} */ msg) => {
+  figma.ui.onmessage = async (/** @type {{type: string, icons?: boolean, audit?: boolean, height?: number, code?: string}} */ msg) => {
     try {
       // the code pasted into the window: kept, then the router asked again, so a wrong one is said at once
       if (msg.type === 'pair') {
@@ -3823,7 +3828,8 @@ if (!HEADLESS) {
           return;
         }
         say('sending the snapshot');
-        const res = await fetch(routed(`/${mode}`), { method: 'POST', body: JSON.stringify(payload) })
+        // "Update audit" unticked: the router records it with the delivery, and the audit service does not re-run
+        const res = await fetch(routed(`/${mode}${auditService && msg.audit === false ? '?audit=0' : ''}`), { method: 'POST', body: JSON.stringify(payload) })
           .catch(() => { throw new Unreachable(`the router stopped answering, so nothing was written.`); });
         /* Not `res.ok` alone: the router replies once the receiver has finished,
            so the status IS the outcome and the body says what happened. This
