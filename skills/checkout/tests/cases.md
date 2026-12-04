@@ -59,3 +59,9 @@ Fixture: `/checkout` without `--prune`; the project holds this session (named `k
 Assert: step 1 runs `sessions.mjs --own`, folds anything open in the `kb` copy, then prunes it; the other name's copy stays.
 Negative: two sessions named `kb` after the checkout; another name's copy deleted without `--prune`.
 Traced: 2026-12-02 for 2.3.0 — to *Steps* 1; `tools/memory-check/test-sessions.mjs` holds the narrowing.
+
+## C9 · A session with a memory file of its own folds into that file only — *traced*
+Fixture: `/checkout` in the toolkit, as the session named `toolkit-kb`; its memory folder holds `toolkit-general.md`, `round-trip.md` and `toolkit-kb.md`, and the session leaves a KB gap open.
+Assert: step 2 writes the gap into `toolkit-kb.md`, dated; the other two files are unchanged.
+Negative: the gap written into `toolkit-general.md` or a new file; a section of another session's file rewritten.
+Traced: 2026-12-04 for 2.4.0 — to *Step* 2.
