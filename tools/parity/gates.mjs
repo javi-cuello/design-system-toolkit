@@ -94,7 +94,7 @@ export function waivers(project) {
   const out = [];
   const shape = new Map(), reach = new Map();
   for (const t of project.targets) {
-    const trees = t.spec.variants.map((v) => layerIndex(v));
+    const trees = t.spec.variants.map((v) => layerIndex(v, project.propLinks));
     const mapped = new Set([...Object.keys(t.mapping.layers || {}), ...[...t.variants.values()].flatMap((r) => Object.keys(r.layers || {}))]);
     const tables = [t.mapping.waivers, t.mapping.appWaivers, ...[...t.variants.values()].map((r) => r.own)];
     for (const table of tables) for (const [key, w] of Object.entries(table || {})) {
@@ -123,7 +123,7 @@ export function waivers(project) {
   // layer was renamed, 8 copy paths on the old name dropped 32 assertions from
   // one project's run with the run still green (2026-11-10)
   for (const t of project.targets) {
-    const trees = t.spec.variants.map((v) => layerIndex(v));
+    const trees = t.spec.variants.map((v) => layerIndex(v, project.propLinks));
     // adapt walks mapped layers only, so a path drawn but not mapped asserts nothing too
     const mapped = new Set([...Object.entries(t.mapping.layers || {}), ...[...(t.variants || new Map()).values()].flatMap((r) => Object.entries(r.layers || {}))].filter(([, sel]) => sel).map(([l]) => l));
     if (t.mapping.root) mapped.add('$root');  // adapt maps $root from `root`, which expand() takes out of layers
@@ -470,9 +470,10 @@ const paints = (n) => n.type !== 'TEXT' && ((n.fills && n.fills.length) || (n.st
  * took a subtree here until 2026-10-02, and went stale never: the `waivers`
  * gate now routes it to `excluded`.)
  */
-export function screenCoverage(tree, mapping) {
-  const index = layerIndex(tree);
-  const pathOf = new Map([...index].map(([p, e]) => [e.node, p]));
+export function screenCoverage(tree, mapping, links = null) {
+  // `links`: a layer a swap renamed also answers at its component's path (layers.mjs); a node is named by its own path
+  const index = layerIndex(tree, links);
+  const pathOf = new Map([...index].reverse().map(([p, e]) => [e.node, p]));
   const parents = new Map();
   (function link(n) { (n.children || []).forEach((c) => { parents.set(c, n); link(c); }); })(tree);
   const own = [], chrome = new Map();
@@ -574,7 +575,7 @@ export function layerCoverage(project) {
   const library = project.library;
   for (const t of project.targets) {
     if (t.kind === 'screen') {
-      const r = screenCoverage(t.spec.variants[0], t.mapping);
+      const r = screenCoverage(t.spec.variants[0], t.mapping, project.propLinks);
       for (const m of r.missed) out.push(`${t.name}: draws ${m}, which nothing maps — map it, or put it in \`excluded\` with the reason`);
       for (const s of r.stale) out.push(`${t.name}: excludes ${s}, which the frame no longer draws`);
       continue;

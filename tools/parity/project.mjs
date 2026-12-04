@@ -3,7 +3,7 @@
  * the design-to-code parity engine (README.md here; the method is
  * skills/design-code-parity).
  *
- *   loadProject(repo) → { repo, config, parity, paths, snapshot, library, specs, frames, targets, orphans, unusedFalse, backlog }
+ *   loadProject(repo) → { repo, config, parity, paths, snapshot, library, propLinks, specs, frames, targets, orphans, unusedFalse, backlog }
  *   target            { name, kind, folder, family, file, mapping, spec, frame?, variants, unrendered }
  *
  * A target's `family` is what a run is scoped to by one word (run.mjs): the
@@ -362,6 +362,9 @@ export async function loadProject(repo) {
     // the window a page and a component are measured in, where the parity facts name none: the interface settings'
     limits: require('../snapshot/projects.cjs').interfaceLimits(config.project || null),
     repo, config, parity: P, paths, snapshot, library, specs, frames, targets, orphans, unusedFalse,
+    // what layers each component's props drive (the snapshot's `links`), built once: every reader of a path takes
+    // them, so a layer an INSTANCE_SWAP renamed answers at its component's path (layers.mjs layerIndex)
+    propLinks: new Map([...library].map(([name, spec]) => [name, spec.links || {}])),
     backlog: backlogFile ? readJson(backlogFile, {}) : {},
   };
 }

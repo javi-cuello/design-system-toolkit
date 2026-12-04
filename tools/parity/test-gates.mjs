@@ -116,6 +116,17 @@ ok('a copy, runtime or children path the frame does not draw, or no selector map
       && g.length === 1 && /no selector maps/.test(g[0])
       && (() => { const r = target('home', 'screen', frameTree, { Main: 'main' }, {}); r.mapping.root = 'body'; r.mapping.copy = ['$root']; return waivers({ targets: [r] }).length === 0; })();
   })());
+// Report 2d844883: a swap renames the icon layer to the glyph (`Content > banknote`); a waiver, copy path or exclusion
+// on the component's own path `… > Content > Icon` read as drawing nothing, though adapt measures it there
+ok('the waivers and coverage gates read a layer an INSTANCE_SWAP renamed at its component\'s path, by the project\'s prop links', (() => {
+  const tree = { name: 'F', type: 'FRAME', children: [{ name: 'Row', type: 'INSTANCE', instanceOf: 'Row', props: { Icon: 'banknote' }, children: [
+    { name: 'Content', type: 'FRAME', children: [{ name: 'banknote', type: 'INSTANCE', instanceOf: 'banknote / Size=16', children: [{ name: 'Icon', type: 'VECTOR' }] }] }] }] };
+  const t = target('s', 'screen', tree, { Row: '.row', 'Row > Content > Icon': '.icon' }, { 'Row > Content > Icon.width': { reason: 'r', fix: 'figma', within: 1 } });
+  t.mapping.copy = ['Row > Content > Icon']; t.mapping.excluded = { 'Row > Content > Icon > Icon': 'drawn by the icon font' };
+  const propLinks = new Map([['Row', { Icon: { kind: 'mainComponent', layers: [['Content', 'Icon']] } }]]);
+  const said = (links) => [...waivers({ targets: [t], propLinks: links }), ...layerCoverage({ targets: [t], library: new Map(), propLinks: links })];
+  return said(propLinks).length === 0 && said(new Map()).length === 3;
+})());
 // Round 3: a `*` key under waivers passed the gate and excused nothing (only
 // appWaivers expand one), and as a decision it was never stale either.
 ok('a glob outside appWaivers is refused; inside them it is read',

@@ -55,12 +55,12 @@ export function frameBoxes(tree) {
 /* The layers to propose for: those the coverage gate counts and nothing maps,
    each with its box in the frame. A layer mapped to null that paints is the
    gate's to say; it is mapped, so nothing is proposed over it. */
-export function wanted(target) {
+export function wanted(target, links = null) {
   const tree = target.spec.variants[0];
-  const index = layerIndex(tree);
+  const index = layerIndex(tree, links);
   const boxes = frameBoxes(target.frame ? target.frame.tree : tree);
   const own = frameBoxes(tree);
-  const { total, missed } = screenCoverage(tree, target.mapping);
+  const { total, missed } = screenCoverage(tree, target.mapping, links);
   const layers = missed.filter((p) => index.has(p)).map((p) => {
     const node = index.get(p).node;
     return { path: p, node, ...(boxes.get(node) || own.get(node)) };
@@ -286,7 +286,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (!target) stop(`${key}: no screen mapping and no frame of that id — is the frame marked Ready for dev, and snapshotted?`);
   if (!target.mapping.route) stop(`${key}: the screens map gives no route and none was given`);
 
-  const { total, layers } = wanted(target);
+  const { total, layers } = wanted(target, project.propLinks);
   let read;
   try {
     const S = await session(project, { page: false, app: true, say: () => {} });
