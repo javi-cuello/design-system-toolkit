@@ -55,7 +55,8 @@ const siblingsOf = (id) => {
 const rowName = (id) => { const where = document.getElementById("where-" + id);
   return (((document.getElementById("rid-" + id) || {}).textContent || "") + " " + (where ? where.firstChild.textContent : (state[id] || {}).where || id)).trim(); };
 // A press while a run goes on shows its window again, never starts a second run.
-const showRun = () => { if (!fixUi.dlg.open) fixUi.dlg.showModal(); };
+// a press while a fix runs shows its window again; a plan the window was closed on is finishing its calls, never revived
+const showRun = () => { if (fixPhase === "run") { if (!fixUi.dlg.open) fixUi.dlg.showModal(); } else queueStatus("The last Fix is still finishing its calls to the AI. Try again in a moment.", "warn"); };
 async function doAllLike(id, shown) {
   if (fixing) return showRun();
   const ids = siblingsOf(id);
@@ -63,6 +64,8 @@ async function doAllLike(id, shown) {
   if (shown !== undefined && ids.length !== shown) { paintDoAll(); return rowMessage(id, "The rows like this one changed while the dialog was open, so nothing ran. Check the count and press Fix all again."); }
   if (!ids.length) return;
   if (closedHere(id, "Fix all")) return;
+  // the AI is asked again here, at the run: with it gone, Fix all would stamp a failure on every row
+  if (!(await claudeReady())) return queueStatus("No AI is set up — this needs one.", "warn");
   // The pressed row's note is the instruction. It travels to siblings that
   // have none of their own; a sibling with its own note keeps it.
   const shared = ((state[id] || {}).note || "").trim();
@@ -994,6 +997,7 @@ function rowMessage(id, text) {
  * the window ends on what happened. While it is open the page behind is inert,
  * so nothing on a row can be pressed mid-run.
  */
+let fixPhase = null;   // "plan" | "approve" | "run": what the open fix is doing (showRun)
 let fixing = false;
 // At most this many AI calls at once: a batch of 30 must not trip the API's rate limit on its own.
 const PLAN_AT_ONCE = 4;
@@ -1114,7 +1118,13 @@ function waitForRun() {
 
 async function fixRows(ids, sharedNote, title) {
   if (fixing || !ids.length) return;
-  fixing = true;
+  fixing = true; fixPhase = "plan";
+  // The run holds the file: no library switch, poll or Audit while it runs (main.js and audit.js read ctx.running),
+  // so every change runs and is recorded in the file it was planned for, and the rows it reads stay in `state`.
+  const heldRunning = ctx.running; ctx.running = true;
+  const libAtPress = ctx.libKey;
+  // what each row was when it was pressed: another session may drop it from `state` mid-run
+  const rowAt = Object.fromEntries(ids.map((id) => [id, Object.assign({}, state[id])]));
   const plans = {};
   let stop = false;
   // Stop ends the run after the change in hand. Close and Escape only hide the window while changes run (the run
@@ -1159,19 +1169,24 @@ async function fixRows(ids, sharedNote, title) {
       ? (many ? "Check the " + ready.length + " changes, then run them. Untick any to leave it out." : "Check the change, then run it.")
       : ready.length + " of " + ids.length + " changes are ready. Untick any to leave it out.");
     // focus stays on Cancel, the least harmful answer: the changes are a model's, and run in the maintainer's file
-    fixUi.runLabel();
+    fixUi.runLabel(); fixPhase = "approve";
     const chosen = await waitForRun();
     if (!chosen) { queueStatus("Not run: you closed the window, so nothing changed in Figma."); return; }
+    fixPhase = "run";
+    for (const box of fixUi.el("fixList").querySelectorAll("input")) box.disabled = true;   // what was ticked at Run is what runs
     for (const id of ready) if (!chosen.includes(id)) fixUi.set(id, "skip", "Left out by you.");
 
     // 3. Run them in order. Stop ends the run after the change in hand.
     fixUi.el("fixRun").hidden = true; fixUi.el("fixCancel").hidden = true;
     const stopBtn = fixUi.el("fixStop"); stopBtn.hidden = !(chosen.length > 1); stopBtn.textContent = "Stop after this one"; stopBtn.setAttribute("aria-disabled", "false");
+    // Run is hidden under the focus: it moves to Stop, or the window's Close
+    (stopBtn.hidden ? fixUi.dlg.querySelector(".modal__head button") : stopBtn).focus();
     const applied = [];
     let gone = "";
     for (let i = 0; i < chosen.length; i++) {
       const id = chosen[i], plan = plans[id];
       if (stop || gone) { fixUi.set(id, "skip", gone || "Not run: you stopped the run."); continue; }
+      if (ctx.libKey !== libAtPress) { gone = "Not run: the library changed during the run."; fixUi.set(id, "skip", gone); continue; }
       fixUi.status(many ? "Running " + (i + 1) + " of " + chosen.length + " in Figma…" : "Running in Figma…", i, chosen.length > 1 ? chosen.length : null);
       fixUi.set(id, "run", "Running in Figma…");
       let ran = false;
@@ -1187,6 +1202,13 @@ async function fixRows(ids, sharedNote, title) {
       } catch (e) {
         const why = sentence((e && e.message) || "unknown");
         if (e && e.code === "no_plugin") gone = "Not run: Figma closed or the Desktop Bridge stopped during the run.";
+        // Figma may still be applying it: never send the next change to a busy plugin, nor say this one did not run
+        if (e && e.code === "timeout") {
+          const maybe = "Figma did not answer in time, so this change may have applied. Check the component before running it again.";
+          gone = "Not run: the change before it did not answer in time."; fixUi.set(id, "fail", maybe);
+          try { await writeRow(id, { failedAt: new Date().toISOString(), failedWhy: maybe }); } catch (e2) { /* said in the window */ }
+          continue;
+        }
         const said = e && e.code === "returned_error" ? "The change did not apply: " + why
           : ran ? "Applied in Figma but not recorded — reload before running it again. " + why : "Could not run it: " + why;
         fixUi.set(id, "fail", gone || said);
@@ -1197,15 +1219,15 @@ async function fixRows(ids, sharedNote, title) {
     // 4. One check per owner, over every component changed.
     if (applied.length) fixUi.status("Checking the changed components…", chosen.length, chosen.length > 1 ? chosen.length : null);
     const byOwner = {};
-    for (const id of applied) (byOwner[state[id].owner || OWNER] = byOwner[state[id].owner || OWNER] || []).push(id);
+    for (const id of applied) (byOwner[rowAt[id].owner || OWNER] = byOwner[rowAt[id].owner || OWNER] || []).push(id);
     const verdict = {};
     for (const [owner, rows] of Object.entries(byOwner)) {
       const run = OWNER_CHECK[owner];
-      const targets = [...new Set(rows.map((id) => targetOf(state[id])).filter(Boolean))];
+      const targets = [...new Set(rows.map((id) => targetOf(rowAt[id])).filter(Boolean))];
       let found = null, whyNot = "";
       if (run && targets.length) { try { found = await run(targets, rules); } catch (e) { whyNot = " " + sentence((e && e.message) || "The check failed."); } }
       for (const id of rows) {
-        const r = state[id], t = targetOf(r);
+        const r = rowAt[id], t = targetOf(r);
         // `null` from the dispatch is "could not run", and an absent component is "not in this run's reach".
         // Neither is evidence the finding is gone.
         const texts = t && found ? (found[t] || (WHOLE_FILE_CHECK.has(owner) ? [] : null)) : null;
@@ -1214,9 +1236,9 @@ async function fixRows(ids, sharedNote, title) {
         verdict[id] = { still, whyNot };
       }
     }
-    let fixed = 0, kept = 0, unchecked = 0;
+    let fixed = 0, kept = 0, unchecked = 0, unrecorded = 0;
     for (const id of applied) {
-      const r = state[id], plan = plans[id], { still, whyNot } = verdict[id];
+      const r = rowAt[id], plan = plans[id], { still, whyNot } = verdict[id];
       const now = new Date().toISOString();
       const said = sentence(plan.summary || "Applied");
       const note = still === false ? said + " Re-scanned the component afterwards and the finding is gone."
@@ -1226,17 +1248,18 @@ async function fixRows(ids, sharedNote, title) {
         // null, not left out: the write merges, so a verdict a re-check could not reach must clear the last one
         await writeRow(id, { done: true, appliedCode: plan.code, appliedAt: now, failedWhy: null, failedAt: null,
           verified: still === false ? true : (still === true ? false : null), verifiedAt: still === null ? null : now, verifyNote: note });
-      } catch (e) { fixUi.set(id, "fail", "Applied in Figma but not recorded — reload before running it again. " + sentence((e && e.message) || "")); continue; }
+      } catch (e) { unrecorded++; fixUi.set(id, "fail", "Applied in Figma but not recorded — reload before running it again. " + sentence((e && e.message) || "")); continue; }
       if (still === false) { fixed++; fixUi.set(id, "ok", "Fixed. The re-scan no longer finds it."); }
       else if (still === true) { kept++; fixUi.set(id, "warn", "Applied, but the check still reports it."); }
       else { unchecked++; fixUi.set(id, "warn", "Applied, not re-checked." + whyNot); }
     }
 
     // 5. The result, in the window, until it is closed.
-    const notDone = ids.length - fixed - kept - unchecked;
+    const notDone = ids.length - fixed - kept - unchecked - unrecorded;
     const parts = [fixed + " of " + ids.length + " fixed"];
     if (kept) parts.push(kept + " still reported");
     if (unchecked) parts.push(unchecked + " not re-checked");
+    if (unrecorded) parts.push(unrecorded + " applied, not recorded");
     if (notDone) parts.push(notDone + " not applied");
     const line = parts.join(" · ") + ".";
     fixUi.status(line);
@@ -1244,8 +1267,12 @@ async function fixRows(ids, sharedNote, title) {
     await pullRecord().catch(() => {});
   } finally {
     fixUi.el("fixStop").removeEventListener("click", onStop);
+    // the footer goes with the focus in it: the focus moves to the window's Close
+    const inFoot = fixUi.el("fixFoot").contains(document.activeElement);
     fixUi.el("fixFoot").hidden = true;
-    fixing = false;
+    if (inFoot && fixUi.dlg.open) fixUi.dlg.querySelector(".modal__head button").focus();
+    ctx.running = heldRunning;
+    fixing = false; fixPhase = null;
     paintDoAll();
   }
 }

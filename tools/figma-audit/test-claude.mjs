@@ -21,11 +21,12 @@ fs.writeFileSync(path.join(dir, "key"), "sk-ant-test-" + "x".repeat(40));
 
 // the fake API: keeps each body it is sent and answers as the provider's API does (`answer`, swapped per provider)
 const sent = [];
-let status = 200, redirectTo = "";
+let status = 200, redirectTo = "", hang = false;
 let answer = { model: "claude-sonnet-5", content: [{ type: "text", text: "fine" }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 2 } };
 const api = http.createServer((req, res) => {
   let b = ""; req.on("data", (c) => { b += c; });
-  req.on("end", () => { sent.push({ path: req.url, key: req.headers["x-api-key"], version: req.headers["anthropic-version"], auth: req.headers.authorization, azure: req.headers["api-key"], body: JSON.parse(b) }); if (redirectTo) { res.writeHead(status, { location: redirectTo }); res.end(); return; }
+  req.on("end", () => { if (hang) return;   // an API that never answers: the service's own bound must end the call
+    sent.push({ path: req.url, key: req.headers["x-api-key"], version: req.headers["anthropic-version"], auth: req.headers.authorization, azure: req.headers["api-key"], body: JSON.parse(b) }); if (redirectTo) { res.writeHead(status, { location: redirectTo }); res.end(); return; }
     res.writeHead(status, { "content-type": "application/json" });
     res.end(typeof answer === "string" ? answer : JSON.stringify(answer)); });
 });
@@ -96,6 +97,12 @@ fs.mkdirSync(path.join(dir, "home2"));
 fs.writeFileSync(path.join(dir, "home2", ".figma-dashboard-openai-key"), "test-openai-" + "y".repeat(40));
 answer = { model: "gpt-6.2-sol", status: "completed", output: [{ type: "reasoning", content: [] }, { type: "message", content: [{ type: "output_text", text: "fine" }, { type: "output_text", text: " too" }] }], usage: { input_tokens: 1000000, output_tokens: 100000 } };
 sent.length = 0;
+// an API that never answers is cut off at the service's bound, and said as that, not as a failure of the request
+await start(["--key-file", path.join(dir, "key"), "--openai-key-file", path.join(dir, "none")], { FIGMA_AUDIT_TEST_AI_TIMEOUT_MS: "500" });
+hang = true;
+const hung = await post({ prompt: "x" });
+hang = false;
+ok("a call the API never answers ends at the bound, saying so", hung.ok === false && /did not answer within 0\.5 s/.test(hung.error || ""), JSON.stringify(hung));
 await start(["--key-file", path.join(dir, "none"), "--openai-key-file", path.join(dir, "home2", ".figma-dashboard-openai-key")], {});
 ok("with only an OpenAI key, OpenAI is the provider named at start", /ai +OpenAI, gpt-6.2-sol/.test(log), log);
 const o = await post({ prompt: "say fine", system: "be brief", max_tokens: 3000 });
