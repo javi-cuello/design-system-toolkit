@@ -94,7 +94,6 @@ ok('React: the rest reaches the native button first, so what the component sets 
 ok('React: the caller\'s class joins the component\'s, never replaces it', /className=\{cx\("ds-button", className\)\}/.test(button));
 ok('React: a value is the attribute the sheet keys on; a yes-or-no "true" or "false", as the sheet reads either default', /data-size=\{size\}/.test(button) && /data-show-icon=\{String\(showIcon\)\}/.test(button));
 // covers markup: button
-// covers kb: code-a11y.aria-the-first-rule-and-when-it-is.9
 ok('React: Role is appearance, its hook still the sheet\'s data-role (code-standard rule 9)', /appearance\?: "primary" \| "secondary";/.test(button) && /data-role=\{appearance\}/.test(button) && !/\brole\?:/.test(button));
 // covers markup: button
 ok('React: a busy state keeps the button focusable and refuses its action, and is a gap to announce', /aria-disabled=\{state === "loading" \|\| undefined\}/.test(button) && /onClick=\{state === "loading" \? undefined : onClick\}/.test(button) && /frontend-build: state: say it in the page's status region/.test(button) && !/ disabled=\{state/.test(button));

@@ -63,12 +63,11 @@ try {
   }
   {
     const { rows } = await at('<div role="checkbox" tabindex="0">Opt</div>', 'checkbox');
-    // covers kb: code-a11y.aria-the-first-rule-and-when-it-is.8
+    // covers spec: aria:checkbox.aria-checked
     ok('a checkbox role with no checked state: the spec\'s required attribute, axe\'s row, and ax\'s own not again', rules(rows) === 'axe:aria-required-attr', JSON.stringify(rows));
   }
   {
     const { rows } = await at('<div tabindex="0" onclick="">Save</div>', 'button');
-    // covers kb: code-a11y.aria-the-first-rule-and-when-it-is.8
     ok('a clickable div in place of a button: no button in the tree, the kind\'s row', rules(rows) === 'missing', JSON.stringify(rows));
     const { rows: link } = await at('<a href="#x">Save</a>', 'button');
     ok('a link in place of a button: the wrong role and no button, the kind\'s rows', rules(link) === 'missing,role', JSON.stringify(link));
@@ -78,7 +77,7 @@ try {
   {
     const { rows: checkedTree } = await at('<ul role="tree" aria-label="Files" aria-multiselectable="true"><li role="treeitem" aria-checked="true" tabindex="0">A</li><li role="treeitem" aria-checked="false" tabindex="-1">B</li></ul>', null);
     const { rows: bare } = await at('<ul role="tree" aria-label="Files"><li role="treeitem" tabindex="0">A</li></ul>', null);
-    // covers kb: code-a11y.aria-the-first-rule-and-when-it-is.8
+    // covers spec: aria:treeitem.aria-checked aria:treeitem.aria-selected
     ok('a multi-select tree whose items carry aria-checked passes (ARIA 1.3, APG: the standing exception); an item with neither fails', checkedTree.every((r) => r.rule !== 'required')
       && bare.some((r) => r.rule === 'required' && /treeitem with none of aria-selected, aria-checked/.test(r.detail)), JSON.stringify({ checkedTree, bare }));
     const { rows: script } = await at('<h2 tabindex="-1">Title</h2><div role="dialog" aria-label="D" tabindex="-1"><button>Close</button></div>', null);
