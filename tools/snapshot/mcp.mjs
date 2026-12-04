@@ -697,9 +697,11 @@ export const screensCode = (settings = {}) => `const __html__ = undefined;\ncons
 /* The run: one call (a screens file read slowly took minutes, 2026-12-04: ten allowed, as a library part is), its
    payload held to what the router holds a post to before it is delivered: the shape (payload.cjs screens, `check`), and
    the file routed to this project as its screens file (`route` → null, or why not). Throws with the refusal. */
-export async function screensRun(exec, { settings = {}, check, route }) {
+// (and no larger than the router takes a post, `largest`, projects.cjs LARGEST: refused in the router's own words for its 413)
+export async function screensRun(exec, { settings = {}, check, route, largest = require('./projects.cjs').LARGEST }) {
   const payload = await exec(screensCode(settings), 'the screens', 600000);
   if (!payload || !Array.isArray(payload.screens)) throw new Error(`the screens call returned no payload (${JSON.stringify(payload).slice(0, 200)})`);
+  if (Buffer.byteLength(JSON.stringify(payload)) > largest) throw new Error(`A snapshot is at most ${largest >> 20} MB, so nothing was written.`);
   const problems = check(payload);
   if (problems.length) throw new Error(`the screens payload does not match payload.cjs: ${problems.slice(0, 3).join('; ')}`);
   const no = route(payload);
@@ -713,8 +715,10 @@ async function bridge(name, flag) {
   const { tokenFor } = require('./version.cjs');
   const project = name && contract.projects().list.find((p) => p.name === name);
   if (!project) { console.error(name ? `no project called ${name}` : 'usage: mcp.mjs bridge <project> [--file <key>] [--repo <dir>] [--save <file>]'); process.exit(2); }
-  // a screens file named: its own route (screensBridge), the library's left as it is
-  if (flag('--file') && contract.entries(project.files.screens).some((e) => e.key === flag('--file'))) return screensBridge(project, flag);
+  // a screens file named, by its key or its stamped id: its own route (screensBridge), the library's left as it is
+  const screens = screensEntry(contract.entries(project.files.screens), flag('--file'));
+  if (screens && screens.error) { console.error(`${name}: ${screens.error}`); process.exit(2); }
+  if (screens) return screensBridge(project, flag, screens.key);
   const { key: fileKey, error } = libraryKey(contract.entries(project.files.library), flag('--file'));
   if (error) { console.error(`${name}: ${error}`); process.exit(2); }
   const token = tokenFor(project.repo, {});
@@ -767,11 +771,18 @@ async function bridge(name, flag) {
 /* `bridge <project> --file <screens file key>`: the screens snapshot through the service the file is connected to (the
    project's own, else a running one holding the file, else one started for the run), delivered as the router delivers
    the plugin's post to /screens: the same shape check, the same routing, then deliver.cjs's write and its `after`. */
-async function screensBridge(project, flag) {
+/* The project's screens entry `chosen` names, by its key or its stamped id: { key }, { error } for one with no key (the
+   bridge routes a call by the key), or null when it names no screens file. */
+export function screensEntry(entries, chosen) {
+  if (!chosen) return null;
+  const e = entries.find((x) => x.key === chosen || x.id === chosen);
+  if (!e) return null;
+  return e.key ? { key: e.key } : { error: `the screens file ${chosen} has no key in the project's routing, and the bridge reaches a file by its key: add it` };
+}
+async function screensBridge(project, flag, fileKey) {
   const contract = require('./projects.cjs');
   const { deliver, refusalOf } = require('./deliver.cjs');
   const schema = require('./payload.cjs');
-  const fileKey = flag('--file');
   const where = contract.layout(null, contract.labelOf(project.home));
   if (where.error) { console.error(where.error); process.exit(2); }
   const target = flag('--repo') ? { ...project, repo: path.resolve(flag('--repo')) } : project;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun } from './mcp.mjs';
+import { scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCode, partCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry } from './mcp.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -477,5 +477,13 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ok('screensRun: one call, given ten minutes, its payload checked and routed before it is delivered', out === viaBridge && runs.length === 1 && runs[0][1] === 600000);
   const refused = await screensRun(async () => ({ ...viaBridge, _meta: { ...viaBridge._meta, fileKey: 'OTHER' } }), { settings, check: () => [], route: (p) => (p._meta.fileKey === 'SCREENS' ? null : 'not this project\'s screens file') }).catch((e) => e.message);
   ok('…and a payload of another file is refused, never delivered', /not this project's screens file/.test(refused), refused);
+  // past the router's limit (projects.cjs LARGEST), refused as the router answers 413: never delivered
+  const big = await screensRun(async () => viaBridge, { settings, largest: 100, check: () => [], route: () => null }).catch((e) => e.message);
+  ok('…and a payload past the router\'s limit is refused as the router refuses it', /^A snapshot is at most \d+ MB, so nothing was written/.test(big), big);
+  ok('…its limit the router\'s own by default', (await screensRun(async () => viaBridge, { settings, check: () => [], route: () => null })) === viaBridge);
+  // the screens route is chosen by a screens entry's key or its stamped id, and runs on its key
+  const entries = [{ key: 'SK', id: 'fID' }, { id: 'fNOKEY' }];
+  ok('screensEntry: a screens file named by its key or its id, run on its key; another file is none', screensEntry(entries, 'SK').key === 'SK' && screensEntry(entries, 'fID').key === 'SK' && screensEntry(entries, 'LIB') === null && !screensEntry(entries, null));
+  ok('…and one with no key says so, as the bridge needs it', /no key/.test(screensEntry(entries, 'fNOKEY').error || ''));
 }
 console.log(`${n} passed`);
