@@ -141,6 +141,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.writeFileSync(evalFile, stub(1)); git('commit', '-qam', 'every reading one row more');
   const fell = gate();
   ok('a land whose reader raises an accepted count is refused, naming each leg and component', fell.status === 1 && /this change moves 4 accepted reading\(s\), 4 not named/.test(fell.stdout) && /self box: 0 → 1/.test(fell.stdout) && /second rule: 2 → 3/.test(fell.stdout), said(fell));
+  ok('…a project whose readings moved unsaid is refused, never named as owing a re-pin', !/re-pin owed/.test(fell.stdout), said(fell));
   ok('…the trailer it suggests names the project by its alias', fell.stdout.includes(`Reading: ${aliasOf('p')}/box, ${aliasOf('p')}/rule: <why>`), said(fell));
   git('commit', '-q', '--amend', '-m', 'every reading one row more\n\nReading: p/box, p/rule: the reader now reads one more row');
   // (a private project with no accepted readings: its label is still never a trailer's name)
@@ -187,6 +188,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.writeFileSync(specsFile, specsWas.replace(/^(#!.*\n)?/, (m) => `${m}if (process.argv.includes('--against') && process.env.SPECS_WAIT_MS) { const t = Date.now() + Number(process.env.SPECS_WAIT_MS); while (Date.now() < t); }\n`));
   const hung = gate({ SPECS_WAIT_MS: '5000', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '1', TOOLKIT_READING_GATE_GRACE_MS: '300' });
   ok('a re-derive past its own limit is a skip said as slow, never red', hung.status === 77 && /^skip: .*re-derived as the land will: its contracts' check against the base took over 1 s/m.test(hung.stdout), said(hung));
+  ok('…and a project not judged owes no re-pin: none is named', !/re-pin owed/.test(hung.stdout), said(hung));
   // (2026-12-03: the re-derive and the reading shared one budget, so which ran over was a matter of load; the re-derive
   // now has a limit of its own and never spends the reading's: one that takes most of the reading's time leaves it whole)
   const both = gate({ SPECS_WAIT_MS: '2500', TOOLKIT_READING_GATE_TIMEOUT_S: '3', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '10', TOOLKIT_READING_GATE_GRACE_MS: '300' });

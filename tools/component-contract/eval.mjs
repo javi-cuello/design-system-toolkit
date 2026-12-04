@@ -772,7 +772,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
@@ -840,6 +840,8 @@ const drawnMoved = (was, today, pin = null) => {
   const all = [['spec', 'its stored figma.json'], ['store', 'the stored snapshot'], ['walk', 'the walk'], ['code', 'the drawing\'s code'], ['settings', 'the project\'s drawing settings']].filter(([k]) => !unrecorded(k) && was[k] !== today[k]);
   const changed = all.filter(([k]) => !pin || !TOOLKIT_DRAWN.includes(k)).map(([, w]) => w), toolkit = pin ? all.filter(([k]) => TOOLKIT_DRAWN.includes(k)).map(([, w]) => w) : [];
   const said = [...before, ...(changed.length ? [`${changed.join(', ')} changed since`] : [])];
+  // (the toolkit's code moved with the contracts it places, or with them not recorded: what moved is not known to be the toolkit's alone)
+  if (!said.length && toolkit.length && was.contracts !== today.contracts) return `${toolkit.join(', ')} changed since, ${was.contracts === undefined ? 'taken before the contracts it places were recorded' : 'with the contracts it places'}`;
   return said.length ? said.join('; ') : toolkit.length ? pin(`${toolkit.join(', ')} changed since`) : null;
 };
 /* A Figma reading that kept its walked drawing is measured again at each report against the store as it stands, so it
@@ -856,7 +858,7 @@ const drawingMoved = (was, today, pin = null) => {
   if (!changed.length) return null;
   // (under a push, `pin`: the walk is the toolkit's, and what it would draw is too where the drawing's code moved and the
   // project's own inputs it was drawn from (its spec, the store, the settings) did not; else it is the project's, stale)
-  const mine = was.drawing !== today.drawing && (was.code === today.code || ['spec', 'store', 'settings'].some((k) => was[k] !== today[k]));
+  const mine = was.drawing !== today.drawing && (was.code === today.code || ['spec', 'store', 'settings', 'contracts'].some((k) => was[k] !== today[k]));
   return pin && !mine ? pin(`${changed.join(', ')} changed since`) : `${changed.join(', ')} changed since`;
 };
 
@@ -1467,7 +1469,9 @@ export function figmaInputs(where, only = [], settings = drawSettings(), deriveO
   let specs = null; const specsOf = () => (specs ||= req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }));
   const deriveOptions = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components);
   const drawing = (f) => { if (unread) return { drawingUnchecked: unread }; try { return { drawing: drawingKey(listed.find((x) => x.folder === f).contract, where, { settings, into: typeof into === 'function' ? into(f) : into, folder: f, mains, tokenFile, index, specsOf, deriveOptions }) }; } catch (e) { return { drawingUnchecked: String(e.message).split('\n')[0] }; } };
-  return Object.fromEntries(folders.filter((f) => !only.length || only.includes(f)).map((f) => [f, { spec: spec(f), store, walk, code, settings: set(f), ...drawing(f) }]));
+  // (and every contract, `contracts`: a drawing places the others' (mains), so under a push one moved is the project's own)
+  const all_ = sha(JSON.stringify(listed.map(({ folder, contract }) => [folder, contract])));
+  return Object.fromEntries(folders.filter((f) => !only.length || only.includes(f)).map((f) => [f, { spec: spec(f), store, walk, code, settings: set(f), contracts: all_, ...drawing(f) }]));
 }
 
 /* The reader's own code: every file a self reading runs through (from-code.mjs and what it imports), but to-markup's and
@@ -1500,7 +1504,7 @@ export async function selfKeys(label, where, only = []) {
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
   const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
   const hash = (xs) => createHash('sha1').update(xs.join('\0')).digest('hex');
-  const own = {}, mine = {}, unscoped = [], mains = req('./derive.cjs').byComponentName(Object.values(library)), settingsOf = req('../snapshot/projects.cjs').librarySettingsFor(project.paths.components);
+  const own = {}, mine = {}, unscoped = [], mains = req('./derive.cjs').byComponentName(Object.values(library)), settingsOf = req('../snapshot/projects.cjs').librarySettingsFor(project.paths.components), libraries = req('../snapshot/projects.cjs').storeLibraries(project.paths.components);
   // only what the components asked for place, transitively (every sheet is still made: one unscoped reaches them all)
   const need = only.length ? closureOf(library, only) : new Set(Object.keys(byFolder));
   const drawn = drawnAll(library, { settingsOf });
@@ -1511,7 +1515,8 @@ export async function selfKeys(label, where, only = []) {
     if (!need.has(c.folder)) continue;
     let spec = ''; try { spec = JSON.stringify(store.readSpec(project.paths.components, c.folder, { compact: true })); } catch { /* none: its hash says so */ }
     own[c.folder] = hash([JSON.stringify(c), spec, ...drawingInputs(drawn[c.folder]), JSON.stringify(propsOf(c, library)), JSON.stringify(entryOf(c) || null)]);
-    mine[c.folder] = hash([JSON.stringify(c), spec]);
+    // (with its library's settings and which library holds it: a context document's per-library settings are the project's)
+    mine[c.folder] = hash([JSON.stringify(c), spec, JSON.stringify(settingsOf(c.folder)), String(libraries ? libraries.fileOf(c.folder) : '')]);
   }
   // what every reading shares: the reader's code and the house settings it reads (standards/audit-settings.json: the
   // pointer states, the pseudo-classes), the base sheet, an unscoped sheet, the tokens and the project's settings, every

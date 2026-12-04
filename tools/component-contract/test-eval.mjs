@@ -263,10 +263,16 @@ ok('a component measured since the accept is held until accepted; one that came 
       ok('pinned: a reading from code by other reader code is current under a push, stale by hand', !b({}, true).stale && /toolkit moved: read by other reader code/.test(b({}, true).pinned) && b({}, false).stale === 'read by other reader code than today\'s');
       ok('pinned: a reading from code under another Chrome is stale under a push too', /159 installed now/.test(b({ chrome: 159 }, true).stale) && !b({ chrome: 159 }, true).pinned); }
     // the Figma leg: the walk and the drawing's code are the toolkit's; the spec, store and settings the project's
-    { const fi = { tag: { spec: 's1', store: 'st1', walk: 'w1', code: 'c1', settings: 'x1', drawing: 'd1' } };
+    { const fi = { tag: { spec: 's1', store: 'st1', walk: 'w1', code: 'c1', settings: 'x1', contracts: 'k1', drawing: 'd1' } };
       fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ figma: { tag: { hash: hashOf(c), drawnFrom: fi.tag, toolkit: pin } } }));
       const f = (t, o) => measure(where, [], { figma: { tag: { ...fi.tag, ...t } } }, { pinned: o }).legs.figma.tag;
       ok('pinned: a Figma reading whose walk or drawing code moved is current under a push, stale by hand', !f({ code: 'c2', walk: 'w2' }, true).stale && /toolkit moved: the walk, the drawing's code changed since/.test(f({ code: 'c2', walk: 'w2' }, true).pinned) && /the drawing's code changed since/.test(f({ code: 'c2' }, false).stale));
+      const nested = f({ code: 'c2', contracts: 'k2' }, true);
+      fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ figma: { tag: { hash: hashOf(c), drawnFrom: { ...fi.tag, contracts: undefined }, toolkit: pin } } }));
+      const unrecorded = f({ code: 'c2' }, true);
+      fs.writeFileSync(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ figma: { tag: { hash: hashOf(c), drawnFrom: fi.tag, toolkit: pin } } }));
+      ok('pinned: a Figma reading whose drawing code moved with the contracts it places (a nested component edited), or before those were recorded, is stale under a push',
+        /the drawing's code changed since, with the contracts it places/.test(nested.stale) && !nested.pinned && /taken before the contracts it places were recorded/.test(unrecorded.stale), JSON.stringify([nested, unrecorded]));
       ok('pinned: a Figma reading whose spec or store moved is stale under a push too', /its stored figma\.json changed since/.test(f({ spec: 's2', code: 'c2' }, true).stale) && /the stored snapshot changed since/.test(f({ store: 'st2' }, true).stale));
  }
     // the push gate's verdict (checkOutcome) over the same readings: the toolkit moved, nothing lost; the project's own moved, lost
@@ -1256,7 +1262,7 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     ok('figma, walked, pinned: what it would draw and the walk moved by the toolkit\'s code alone are the pin\'s under a push; with its spec moved too, or its code the same, stale',
       !pushed({ drawing: 'other', walk: 'other', code: 'other' }).stale && /toolkit moved: what it would draw, the walk changed since/.test(pushed({ drawing: 'other', walk: 'other', code: 'other' }).pinned)
       && pushed({ drawing: 'other', code: 'other', spec: 'other' }).stale === 'what it would draw changed since' && pushed({ drawing: 'other' }).stale === 'what it would draw changed since'
-      && !pushed({ spec: 'other' }).stale, pushed({ drawing: 'other', walk: 'other', code: 'other' }));
+      && !pushed({ spec: 'other' }).stale && pushed({ drawing: 'other', code: 'other', contracts: 'other' }).stale === 'what it would draw changed since', pushed({ drawing: 'other', walk: 'other', code: 'other' }));
     fs.writeFileSync(tk, kept); }
   ok('figma, walked: one whose drawing could not be computed today is stale with why', /^what it would draw today could not be computed \(no tokens\)$/.test(said(() => fig({ figma: { tag: { ...now.tag, drawing: undefined, drawingUnchecked: 'no tokens' } } })).stale || ''));
   { const { drawing, ...was } = now.tag; taken({ drawnFrom: was });
@@ -2111,5 +2117,50 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
   const last = outputLines(out).find((l) => !/^\s+at /.test(l) && /\w{3}/.test(l));
   ok('a Node warning never names a failed read', last === 'Error: no story for card', last);
 }
+// pinned, on real keys (review of eb38e4351): selfKeys' `own` and figmaInputs' `contracts` on a registered project move
+// with each of the project's own inputs (a placed component's contract, one placed by nothing (an unscoped sheet's),
+// its library's settings, which library holds it), and `own` stays where only the reader's code moved
+if (chromeMajor() != null) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pin-own-')), home = path.join(root, 'acme', 'figma-design-system');
+  const was = process.env.TOOLKIT_PROJECTS_ROOT; process.env.TOOLKIT_PROJECTS_ROOT = root; // projects-path: a temp root
+  try {
+    const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(x)); };
+    const ctx = (tokens) => fs.writeFileSync(path.join(home, 'design-system-context.md'), '# acme\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { KEYA: { tokens, code: { parity: { tiers: ['Light'] } } } } }) + '\n```\n');
+    fs.mkdirSync(home, { recursive: true }); ctx({});
+    const where = createRequire(import.meta.url)('../snapshot/projects.cjs').layout(null, 'acme');
+    const btn = { contract: 1, component: 'Button', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+    const foot = { contract: 1, component: 'Footer', props: {}, anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [] };
+    const card = { contract: 1, component: 'Card', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+    for (const [f, x] of [['button', btn], ['footer', foot], ['card', card]]) { put(path.join(where.paths.components, f, 'contract.json'), x); put(path.join(where.paths.components, f, 'figma.json'), { name: x.component }); }
+    put(where.paths.tokens, { collections: {} });
+    const index = (file) => put(where.paths.index, { components: { button: { file }, footer: { file: 'KEYA' }, card: { file: 'KEYA' } } });
+    index('KEYA');
+    const { selfKeys } = await import('./eval.mjs');
+    const quiet = async (f) => { const w = console.warn; console.warn = () => {}; try { return await f(); } finally { console.warn = w; } };
+    const own = async () => (await quiet(() => selfKeys('acme', where))).own, fig = () => figmaInputs(where).footer.contracts;
+    const o0 = await own(), f0 = fig();
+    put(path.join(where.paths.components, 'button', 'contract.json'), { ...btn, anatomy: { root: { kind: 'container', gap: 4 } } });
+    const o1 = await own(), f1 = fig();
+    ok('pinned, real keys: a placed component\'s contract edited moves the placing one\'s own key and the contracts its drawing places', o1.footer !== o0.footer && f1 !== f0, JSON.stringify([o0, o1]));
+    put(path.join(where.paths.components, 'card', 'contract.json'), { ...card, anatomy: { root: { kind: 'container', gap: 8 } } });
+    const o2 = await own();
+    ok('pinned, real keys: a component placed by nothing edited (its sheet may reach every page) moves every own key', o2.footer !== o1.footer && o2.button !== o1.button);
+    ctx({ belowZeroGap: true });
+    const o3 = await own();
+    ok('pinned, real keys: the library\'s settings in the context document move the own keys', o3.button !== o2.button, JSON.stringify([o2, o3]));
+    index('KEYB');
+    const o4 = await own();
+    ok('pinned, real keys: which library holds a component moves its own key', o4.button !== o3.button);
+    // (the reader's code moved: a copy of the toolkit whose from-code.mjs differs by a comment, the same project read)
+    const tk = fs.mkdtempSync(path.join(os.tmpdir(), 'pin-tk-'));
+    for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE_W, '..', '..', d), path.join(tk, d), { recursive: true, filter: (x) => !x.includes(`${path.sep}node_modules`) });
+    fs.appendFileSync(path.join(tk, 'tools', 'component-contract', 'from-code.mjs'), '\n// the reader moved\n');
+    const other = await import(path.join(tk, 'tools', 'component-contract', 'eval.mjs'));
+    const here = await quiet(() => selfKeys('acme', where)), there = await quiet(() => other.selfKeys('acme', where));
+    ok('pinned, real keys: the reader\'s code moved changes every inputs key and no own key', JSON.stringify(here.own) === JSON.stringify(there.own) && Object.keys(here.inputs).every((f) => here.inputs[f] !== there.inputs[f]), JSON.stringify([here, there]));
+    fs.rmSync(tk, { recursive: true, force: true });
+  } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; fs.rmSync(root, { recursive: true, force: true }); }
+} else console.log('skip pinned, real keys: no Chrome installed (selfKeys reads its major)');
+
 console.log(`${n} passed`);
 
