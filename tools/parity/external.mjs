@@ -40,7 +40,7 @@ import { fileURLToPath } from 'node:url';
 import { collect, pairElements, selectorFor, rootPattern } from './pair.mjs';
 import { displayName } from '../shared/names.js';
 import { writeReport } from '../shared/output.mjs';
-import { shadowOrder, parseColour, figmaWeight, insetStroke, splitTop, sideWinner } from './values.mjs';
+import { shadowOrder, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner } from './values.mjs';
 import { probeSource } from './probe.mjs';
 import { pseudoClasses } from '../component-contract/to-code.mjs';
 import { ReadStopped } from './hosts.mjs';
@@ -1124,6 +1124,18 @@ export async function authoredSide(tab, selector, longhand, rtl = false, cache =
 export async function layerVars(tab, selector, property, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
   return levels ? wholeVars(winning(levels[0] || [], property, { raw: true })) : [];
+}
+/* The custom properties one part of the stroke a box-shadow draws was written with (`part`: values.mjs insetStrokeVars'
+   `width` or `colour`, `-out` for one the design draws outside), each followed as authoredVars follows a property's: a
+   field's `inset 0 0 0 var(--field-w) …` whose --field-w a state sets to var(--stroke-2) names --stroke-2 too, so two
+   tokens of one width are told apart by the one the code wrote. `levels` as varChain's. Tested by test-external.mjs. */
+export function strokeVarChain(levels, property, part) {
+  const names = (insetStrokeVars(winning((levels || [])[0] || [], property, { raw: true }), { outside: /-out$/.test(part) }) || {})[part.replace(/-out$/, '')] || [];
+  return [...new Set(names.flatMap((n) => varChain(levels, null, { value: `var(${n})` })))];
+}
+export async function authoredStrokeVars(tab, selector, property, part, cache = null) {
+  const levels = await matchedLevels(tab, selector, cache);
+  return levels ? strokeVarChain(levels, property, part) : [];
 }
 /* A property's value as its winning rule writes it, var()s unresolved. */
 export async function authoredValue(tab, selector, property, cache = null) {

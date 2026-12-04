@@ -257,6 +257,13 @@ ok('a value given (one side of a shorthand) is followed as a property\'s is: thr
   varChain([[D('--btn-pad-y', 'var(--space-2)')], [D('--space-2', '8px')]], null, { value: 'var(--btn-pad-y)' }).join() === '--btn-pad-y,--space-2'
   && varChain([[D('--pad', '8px')]], null, { value: 'var(--pad, var(--space-4))' }).join() === '--pad'
   && varChain([[]], null, { value: 'var(--pad, var(--space-4))' }).join() === '--pad,--space-4' && varChain([[]], null, { value: '' }).length === 0);
+// a field's stroke written through a custom property of its own (`inset 0 0 0 var(--field-w) var(--field-c)`, the
+// property set to a token per state): each part followed to the token, as a property's own value is (2026-12-04)
+{ const { strokeVarChain } = await import('./external.mjs');
+  const levels = [[D('box-shadow', 'inset 0 0 0 var(--field-w) var(--field-c), var(--focus-shadow)'), D('--field-w', 'var(--stroke-1)'), D('--field-c', 'var(--stroke-neutral)'), D('--field-w', 'var(--stroke-2)')]];
+  ok('an inset stroke\'s width and colour are followed through the custom properties they are written with to the tokens set there',
+    strokeVarChain(levels, 'box-shadow', 'width').join() === '--field-w,--stroke-2' && strokeVarChain(levels, 'box-shadow', 'colour').join() === '--field-c,--stroke-neutral'
+    && strokeVarChain([[D('box-shadow', 'inset 0 0 0 2px red')]], 'box-shadow', 'width').length === 0 && strokeVarChain([[D('color', 'red')]], 'box-shadow', 'width').length === 0); }
 ok('an unset custom property draws its fallback: the vars the fallback writes are what the value came through (a focus ring a host may restyle)',
   varChain([[D('outline', 'var(--ds-ring, var(--focus-width) solid var(--focus-colour))'), D('--focus-colour', 'var(--grey-12)')]], 'outline').join() === '--ds-ring,--focus-width,--focus-colour,--grey-12'
   && varChain([[D('outline', 'var(--ds-ring, var(--focus-width))'), D('--ds-ring', '2px solid red')]], 'outline').join() === '--ds-ring'
