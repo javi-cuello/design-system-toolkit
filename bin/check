@@ -822,9 +822,11 @@ tools/ui-check/test-check.mjs                                    chrome
 tools/ui-check/test-own-pages.mjs                                chrome
 '
 TAB=$(printf '\t')
-# the one suite --quick runs too, listed there and left out of the suites below
+# the suites --quick runs too, listed there and left out of the suites below; check-shares since 2026-12-05, after four
+# branches in one night were red at land only for an undeclared share, each ~13 min into the land's full check
 QUICK_SUITE=tools/toolkit-check/test-dependabot.mjs
-export QUICK_SUITE
+QUICK_SHARES=tools/toolkit-check/test-check-shares.mjs
+export QUICK_SUITE QUICK_SHARES
 # A failed step's function and arguments, one tab-separated line each, appended where TOOLKIT_CHECK_RERUN_FILE names:
 # bin/land re-runs exactly those steps once before it calls a red, and maps them to the branches that touched them.
 # (built whole, then written in one printf: two workers failing at once never interleave their lines)
@@ -885,6 +887,7 @@ steps_list() {
     l tree     s_kb_restated
     # cheap, and red in three land batches on 2026-12-03 that --quick had let queue: run before a branch queues
     l -        s_suite "$QUICK_SUITE"
+    l -        s_suite "$QUICK_SHARES"
     l -        s_skills_install
     l -        s_every_skill
     [ "$QUICK" = "1" ] && return 0
@@ -916,7 +919,7 @@ EOF
 $HOMES
 EOF
     suites | SUITE_SHARES="$SUITE_SHARES" awk 'BEGIN { n = split(ENVIRON["SUITE_SHARES"], r, "\n"); for (i = 1; i <= n; i++) if (split(r[i], f, " ") >= 2) s[f[1]] = f[2] }
-        $0 != ENVIRON["QUICK_SUITE"] { print (($0 in s) ? s[$0] : "alone") "\ts_suite\t" $0 }'
+        $0 != ENVIRON["QUICK_SUITE"] && $0 != ENVIRON["QUICK_SHARES"] { print (($0 in s) ? s[$0] : "alone") "\ts_suite\t" $0 }'
 }
 
 case "$INNER" in
