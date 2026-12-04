@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK } from './to-figma.mjs';
+import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS } from './cloud-draw.mjs';
 
@@ -3739,4 +3739,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   ok('…where the drawing holds none and the design some, compared beside the child', ats(box(kept, true), box({}, false)) === 'slot.minWidth,slot.minHeight,slot.whileEmpty,item', ats(box(kept, true), box({}, false)));
   ok('…and on one empty on both sides, compared', ats(box(kept, false), box({}, false)) === 'slot.minWidth,slot.minHeight,slot.whileEmpty');
   ok('…a minimum the code keeps whatever the part holds is still a row', ats(box(kept, true), box({ minWidth: 91 }, true)) === 'slot.minWidth'); }
+{ // (2026-12-04) the route: Figma's cloud by default, the bridge opt-in, anything else refused
+  let bad = null; try { drawRoute({ TOOLKIT_DRAW_ROUTE: 'desktop' }); } catch (e) { bad = e.message; }
+  ok('the drawing route is the cloud by default, the bridge where asked, and nothing else', drawRoute({}) === 'cloud' && drawRoute({ TOOLKIT_DRAW_ROUTE: 'bridge' }) === 'bridge' && /^refused: TOOLKIT_DRAW_ROUTE is cloud \(the default\) or bridge, not desktop/.test(bad || ''));
+  // a lookup in a library's own file, where nothing is kept: its answer read in pages each inline, joined to the one answer
+  const code = `return { styles: { 'Body/"quoted"': 'k"'.repeat(9000) }, at: ${JSON.stringify([...Array(900).keys()])} };`;
+  const pages = []; let n = 1;
+  for (let i = 0; i < n; i++) { const r = await new Guarded(lookupPaged(code, i))(); n = r.n; pages.push(r.page); if (JSON.stringify(r).length > 8000) n = -1; }
+  ok('a lookup\'s answer read in pages, each inline under 8 000, joins to the one answer', n > 2 && JSON.stringify(JSON.parse(pages.join(''))) === JSON.stringify(await new Guarded(code)()), n);
+}
 console.log(`${n}/${n} passed`);

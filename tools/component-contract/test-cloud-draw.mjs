@@ -37,7 +37,7 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   const calls = callsFor(a, new Set(), 'r1');
   const answers = [];
   for (const c of calls) answers.push(answerOf(await inFile(file, c.code)));
-  ok('the calls keep their parts in the file, and the last runs the code joined', JSON.stringify(answers.at(-1)) === JSON.stringify({ value: { name: 'Chip', sum: 3002 } }) && Object.keys(file.d).filter((k) => k.startsWith(`${NS} part `)).length === calls.slice(0, -1).flatMap((c) => c.keeps).length, answers);
+  ok('the calls keep their parts in the file (the last those it carried), and the last runs the code joined', JSON.stringify(answers.at(-1)) === JSON.stringify({ value: { name: 'Chip', sum: 3002 } }) && Object.keys(file.d).filter((k) => k.startsWith(`${NS} part `)).length === new Set(calls.flatMap((c) => c.keeps)).size, answers);
   // a copy with one character changed is refused in Figma, never run
   const ran = [];
   globalThis.__ran = ran;
@@ -86,6 +86,11 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   ok('cloudExec runs the code and gives its answer, keeping the parts once', JSON.stringify(await exec(a)) === JSON.stringify({ name: 'Chip', sum: 3002 }) && turns === 1 && exec.cloud === true);
   await exec(b);
   ok('…a second code is one more turn', turns === 2);
+  // the run call keeps the parts it carried inline too, so a part shared with a later code is never copied twice
+  const small = shared.split('\n').slice(0, 200).join('\n') + '\nreturn v1(41);';
+  const once = cloudExec('K', 't', { run: agent(), read: store });
+  await once(small);
+  ok('the run call keeps the parts it carried, so the same code again carries none', callsFor(small, (await store()).parts).at(-1).code.includes('new Map([])') && (await once(small)) === 42, callsFor(small, (await store()).parts).map((c) => c.code.length));
   // a copy the agent mistyped (the code it sent is not the code it was given) is made again
   turns = 0;
   let n = 0;
@@ -99,7 +104,8 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   const refusal = async (alter) => { try { await cloudExec('K', 't', { read: store, run: agent(alter) })(codeOf('Twice')); return null; } catch (e) { return e.message; } };
   ok('a call the agent made twice is refused, its answers unread', /^refused: the agent made \d+ use_figma call\(s\), not the \d+ given/.test(await refusal((cs) => [...cs, cs.at(-1)].map((c) => ({ fileKey: 'K', code: c.code }))) || ''));
   ok('…and so is a call in another file', /^refused: the agent called use_figma in another file \(OTHER\)/.test(await refusal((cs) => cs.map((c, i) => ({ fileKey: i ? 'K' : 'OTHER', code: c.code }))) || ''));
-  ok('…and the calls the agent gave up on are refused too', /^refused: the agent made 0 use_figma call/.test(await refusal(() => []) || ''));
+  turns = 0;
+  ok('…and calls the agent declined are asked again in a fresh turn, then refused with what it said', /^refused: the agent made none of the \d+ call\(s\) \(it said: no\) \(3 tries\)/.test(await (async () => { try { await cloudExec('K', 't', { read: store, run: counted(async () => ({ server: 'connected', uses: [], sent: [], results: [], said: 'no', cost: 0 })) })(codeOf('Twice')); return null; } catch (e) { return e.message; } })() || '') && turns === 3, turns);
   let said = null;
   try { await cloudExec('K', 't', { read: store, run: async () => ({ server: 'needs-auth', uses: [], sent: [], results: [], cost: 0 }) })('return 1;'); } catch (e) { said = e.message; }
   ok('a lapsed sign-in stops at once, named, with what to do', /^refused: Figma's MCP server is needs-auth.*sign in again/.test(said || ''), said);
@@ -133,6 +139,7 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   const bin = path.join(dir, 'claude');
   fs.writeFileSync(bin, `#!/usr/bin/env node
 const starts = require('path').join(${JSON.stringify(dir)}, 'starts'); require('fs').appendFileSync(starts, 'x');
+require('fs').writeFileSync(require('path').join(${JSON.stringify(dir)}, 'argv'), JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }));
 console.log(JSON.stringify({ type: 'system', subtype: 'init', mcp_servers: [{ name: 'plugin:figma:figma', status: 'connected' }], tools: ['mcp__plugin_figma_figma__use_figma', 'mcp__plugin_figma_figma__whoami'] }));
 let n = 0, buf = '';
 process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { buf = buf.slice(i + 1); n++;
@@ -148,6 +155,20 @@ process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n'
   ok('a stream\'s turns each carry their own calls and their own cost, the session\'s sign-in with each', t1.sent[0] === 'C1' && t2.sent[0] === 'C2' && t2.results[0] === 'R2' && Math.abs(t2.cost - 0.01) < 1e-9 && t2.server === 'connected', { t1, t2 });
   ok('…and it starts again once a turn has read past its bound (the third read 120 000 tokens)', starts === 2 && t4.sent[0] === 'C1', { starts, t4: t4.sent });
   ok('…learning the server\'s other tools from its first event', fs.readFileSync(path.join(dir, 'tools.json'), 'utf8').includes('whoami'));
+  // each claude it starts saves no session (none left to resume or list), and its folder is gone once it ends
+  const seen = JSON.parse(fs.readFileSync(path.join(dir, 'argv'), 'utf8'));
+  await new Promise((ok2) => setTimeout(ok2, 300));
+  ok('a session is started with -p and --no-session-persistence, its MCP config strict, and its folder removed when it ends', seen.argv[0] === '-p' && seen.argv.includes('--no-session-persistence') && seen.argv.includes('--strict-mcp-config') && !fs.existsSync(seen.cwd), seen);
+  // (and so on error: claude not found)
+  const { session } = await import('./cloud-draw.mjs');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-tmp-')), was = process.env.TMPDIR;
+  process.env.TMPDIR = tmp;
+  let failed = null; try { await session([{ code: 'x' }], 'K', { bin: path.join(dir, 'no-such-claude'), server: { mcpServers: {} }, toolsAt: path.join(dir, 'tools.json') }); } catch (e) { failed = e.message; }
+  const s2 = stream({ bin: path.join(dir, 'no-such-claude'), server: { mcpServers: {} }, toolsAt: path.join(dir, 'tools.json') });
+  let failed2 = null; try { await s2.turn([{ code: 'x' }], 'K'); } catch (e) { failed2 = e.message; }
+  process.env.TMPDIR = was;
+  ok('…and removed when claude cannot start, for a session and a stream alike', /could not be started/.test(failed || '') && /could not be started/.test(failed2 || '') && fs.readdirSync(tmp).length === 0, { failed, failed2, left: fs.readdirSync(tmp) });
+  fs.rmSync(tmp, { recursive: true, force: true });
   fs.rmSync(dir, { recursive: true, force: true });
 }
 { // a drawing in the cloud whose font the cloud lacks: its reason, from the drawing's own refused loads

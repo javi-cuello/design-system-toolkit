@@ -3447,6 +3447,20 @@ export function runCode(contract, keys, { own = false, patch = null, token = 0, 
 export const cloudFontsAbsent = (missing = []) => [...new Set(missing.map((m) => /^font of (.+?) \((?:[^)]*?)could not be loaded/.exec(m)).filter(Boolean).map((x) => x[1]))];
 /* What a drawing that cannot be measured prints, its reason after it: eval.mjs keeps the reason as the reading. */
 export const UNMEASURED = 'unmeasured: ';
+/* The route a drawing goes by: Figma's cloud by default, with no Figma app open; the Desktop Bridge where
+   TOOLKIT_DRAW_ROUTE=bridge asks for it. A reading drawn on another route than today's is stale (eval.mjs figmaInputs). */
+export const drawRoute = (env = process.env) => {
+  const r = env.TOOLKIT_DRAW_ROUTE || 'cloud';
+  if (r !== 'cloud' && r !== 'bridge') throw new Error(`refused: TOOLKIT_DRAW_ROUTE is cloud (the default) or bridge, not ${r}`);
+  return r;
+};
+/* A lookup's code answering one page of its answer, { page, n }: each page's JSON at most 7 000 characters, so the
+   answer is inline (cloud-draw INLINE) in a file where nothing is kept. The walk is the same each time, so the pages
+   join into the one answer. */
+export const lookupPaged = (code, i) => `const __t = JSON.stringify(await (async () => {\n${code}\n})());
+const __p = [];
+for (let at = 0; at < __t.length;) { let n = 7000; while (JSON.stringify(__t.slice(at, at + n)).length > 7000) n = Math.floor(n * 0.9); __p.push(__t.slice(at, at + n)); at += n; }
+return { page: __p[${Number(i)}] || '', n: Math.max(1, __p.length) };`;
 /* What the runner reads while a drawing runs: where it says it is (RUNTIME's step, BEFORE's, AFTER's), when it said so,
    and whose token the file holds. */
 export const HEARD = `return [figma.root.getSharedPluginData(${DQ}, 'to-figma-step'), +figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, figma.root.getSharedPluginData(${DQ}, 'to-figma-running')];`;
@@ -3858,17 +3872,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const keyAt = (k) => { try { return JSON.parse(fs.readFileSync(path.join(where.paths.components, k, 'figma.json'), 'utf8')).key; } catch { return null; } };
   // (or the one a run started for every library it draws, TOOLKIT_BRIDGE_PORT: drawServiceFor)
   const { drawServiceFor, figmaExec } = await import('../figma-audit/services.mjs');
-  // or Figma's cloud, where the run asks for it (eval.mjs --draw, when no bridge answers: TOOLKIT_DRAW_ROUTE=cloud) or no
-  // service runs: the same code, carried by cloud-draw.mjs, each file's parts kept once
-  const cloud = process.env.TOOLKIT_DRAW_ROUTE === 'cloud' || !drawServiceFor(where.audit);
+  // or, by default, Figma's cloud, with no Figma app open: the same code, carried by cloud-draw.mjs, each scratch file's
+  // parts kept once (drawRoute; the bridge is the opt-in, TOOLKIT_DRAW_ROUTE=bridge)
+  const route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
+  const cloud = route === 'cloud';
   const svc = cloud ? null : drawServiceFor(where.audit);
+  if (!cloud && !svc) { console.error(`refused: TOOLKIT_DRAW_ROUTE=bridge, and no Desktop Bridge service runs for ${label}: draw through node tools/component-contract/eval.mjs --projects ${label} --draw, or leave TOOLKIT_DRAW_ROUTE unset to draw through Figma's cloud`); process.exit(2); }
   const clouds = new Map();
   const cloudFor = async (fileKey) => {
     if (!clouds.has(fileKey)) {
       const token = req('../snapshot/version.cjs').tokenFor(where.repo, {});
       if (!token) { console.error('refused: the cloud route reads its answers over REST, and this machine has no Figma token: bin/set-key figma'); process.exit(2); }
       const { cloudExec } = await import('./cloud-draw.mjs');
-      clouds.set(fileKey, cloudExec(fileKey, token, { say: (x, calls, why) => console.error(why ? `cloud: ${why}` : `cloud: ${x.sent.length} call(s), ${x.ms} ms, $${x.cost.toFixed(4)}, tokens in ${((x.usage || {}).input_tokens || 0) + ((x.usage || {}).cache_creation_input_tokens || 0)}, cached ${(x.usage || {}).cache_read_input_tokens || 0}, out ${(x.usage || {}).output_tokens || 0}`) }));
+      // (nothing is kept in the project's library file itself: its parts and its large answers are refused there)
+      clouds.set(fileKey, cloudExec(fileKey, token, { keep: fileKey !== libKey, say: (x, calls, why) => console.error(why ? `cloud: ${why}` : `cloud: ${x.sent.length} call(s), ${x.ms} ms, $${x.cost.toFixed(4)}, tokens in ${((x.usage || {}).input_tokens || 0) + ((x.usage || {}).cache_creation_input_tokens || 0)}, cached ${(x.usage || {}).cache_read_input_tokens || 0}, out ${(x.usage || {}).output_tokens || 0}`) }));
     }
     return clouds.get(fileKey);
   };
@@ -3888,6 +3905,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const pageName = drawingPage(p.name, !!libKey && into === libKey);
   const container = settings.iconContainer;
   const lookupCode = (missing) => `const DATA_NS = ${DQ};\nconst styleIdsOf = ${styleIdsOf.toString()};\nconst DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)};\nconst drawnPageOf = ${drawnPageOf.toString()};\nreturn (${LOOKUP.toString()})(${JSON.stringify(missing)});`;
+  // the lookup in the library file: in the cloud, where nothing is kept in that file and an answer is at most INLINE, its
+  // answer is read in pages (lookupPaged), the same walk made once a page
+  const lookIn = async (missing, ms) => {
+    if (!cloud) return exec(lookupCode(missing), libKey, ms);
+    const pages = [];
+    for (let i = 0, n = 1; i < n; i++) { const r = await exec(lookupPaged(lookupCode(missing), i), libKey, ms); n = r.n; pages.push(r.page); }
+    return JSON.parse(pages.join(''));
+  };
   if (lookupOut) {
     if (!libKey) { console.log('no library file to look keys up in: each drawing takes what the snapshot keys'); process.exit(0); }
     const tokenFile = JSON.parse(fs.readFileSync(where.paths.tokens, 'utf8'));
@@ -3896,7 +3921,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (and each set's own bound stroke weight, from the spec beside its contract: drawingOf's arrangement)
     const wants = lookupWants(argv.map((f) => { const x = JSON.parse(fs.readFileSync(f, 'utf8')), q = plan(x.asFigma || x, { axisOrder }); let spec = null; try { spec = JSON.parse(fs.readFileSync(path.join(path.dirname(f), 'figma.json'), 'utf8')); } catch { /* no spec beside it */ } const arr = arrangementOf(spec, q.variants.map((v) => v.name)); return storeKeys(needs(q, isVar, mains, arr && arr.set), tokenFile, where.paths.components, container).missing; }));
     const t = Date.now();
-    const found = await exec(lookupCode(wants), libKey, 180000).catch((e) => { console.error(`not looked up: the library file (${libKey}) did not answer: ${e.message.split('\n')[0]}`); process.exit(1); });
+    const found = await lookIn(wants, 180000).catch((e) => { console.error(`not looked up: the library file (${libKey}) did not answer: ${e.message.split('\n')[0]}`); process.exit(1); });
     fs.writeFileSync(lookupOut, JSON.stringify({ wants, found }));
     console.log(`keys looked up once for ${argv.length} component(s) in ${((Date.now() - t) / 1000).toFixed(1)}s`);
     process.exit(0);
@@ -3948,7 +3973,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         back = rt.rows.length + (geo ? geo.length : 0);
         const rtOut = path.join(path.dirname(report), `${path.basename(report, '.json')}.roundtrip.json`);
         // (the walked drawing kept beside the rows, so a report measures it again against the store as it is then)
-        const body = JSON.stringify({ component: p.name, combinations: rt.combinations, ...(rt.invalid && { invalid: rt.invalid }), ...(rt.cut && { cut: rt.cut }), ...(rt.notCompared && { notCompared: rt.notCompared }), rows: rt.rows, ...(geo && { geometry: geo }), walked: packWalked(comp) }, null, 2) + '\n';
+        const body = JSON.stringify({ component: p.name, route, combinations: rt.combinations, ...(rt.invalid && { invalid: rt.invalid }), ...(rt.cut && { cut: rt.cut }), ...(rt.notCompared && { notCompared: rt.notCompared }), rows: rt.rows, ...(geo && { geometry: geo }), walked: packWalked(comp) }, null, 2) + '\n';
         if (!fs.existsSync(rtOut) || fs.readFileSync(rtOut, 'utf8') !== body) fs.writeFileSync(rtOut, body);
         geoMs = Date.now() - tr;
         console.log(`${p.name} as drawn, against the library's own: ${rt.rows.length ? `${rt.rows.length} difference(s)` : 'the same'} over ${rt.combinations} combination(s), ${!geo ? 'geometry not compared (no stored figma.json)' : geo.length ? `${geo.length} geometry row(s)` : 'geometry the same'} — ${path.relative(process.cwd(), rtOut)}`);
@@ -4014,7 +4039,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (a drawing that wants nothing the snapshot does not key asks nothing of the library file)
   if (libKey && (LISTS.some((k) => (missing[k] || []).length) || missing.container)) {
     // the rest where the library uses them, in the library file itself, which must be open with the Desktop Bridge
-    const found = once ? keptFor(shared.found, missing) : await exec(lookupCode(missing), libKey, 60000).catch((e) => { notOpen.push(`the library file (${libKey}) is not open with the Desktop Bridge, so only what the snapshot names was found: ${e.message.split('\n')[0]}`); return null; });
+    const found = once ? keptFor(shared.found, missing) : await lookIn(missing, 60000).catch((e) => { notOpen.push(`the library file (${libKey}) is not open with the Desktop Bridge, so only what the snapshot names was found: ${e.message.split('\n')[0]}`); return null; });
     if (found) { mergeFound(keys, found); unfound.push(...unfoundOf(missing, found)); }
   }
   // a variable the library hides from publishing cannot be imported here: its name, said with why it is not bound

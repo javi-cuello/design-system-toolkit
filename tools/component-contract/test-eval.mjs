@@ -6,7 +6,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine } from './eval.mjs';
+import { routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine } from './eval.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED } from './to-figma.mjs';
 import { partsOf } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
@@ -661,6 +661,9 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('readHeldOut: none where there is no file, its list where there is, refused where it names a panel component', none === null && JSON.stringify(kept) === '["c","d"]' && /names panel components \(b\)/.test(refused || ''), refused);
   fs.rmSync(home, { recursive: true, force: true });
   const m = { legs: { figma: { x: { rows: [] } } } }, line = figmaRoundLines('lib', m, { commit: 'c', date: 'd', at: 'draw', set: 'held-out' })[0], plain = figmaRoundLines('lib', m, { commit: 'c', date: 'd', at: 'draw' })[0];
+  ok('figmaRoundLines: a line says the route it was drawn by', figmaRoundLines('lib', { legs: { figma: { x: { rows: [] } } } }, { commit: 'c', date: 'd', at: 'draw', route: 'cloud' })[0].route === 'cloud');
+  ok('routeMoved: a reading drawn on another route than today\'s is stale; one before the route was recorded was the bridge\'s', /drawn through the Desktop Bridge, today's route Figma's cloud/.test(routeMoved({ spec: 'a' }, { route: 'cloud' }) || '')
+    && /drawn through Figma's cloud, today's route the Desktop Bridge/.test(routeMoved({ route: 'cloud' }, { route: 'bridge' }) || '') && routeMoved({ route: 'cloud' }, { route: 'cloud' }) === null && routeMoved({}, { route: 'bridge' }) === null);
   ok('figmaRoundLines: a held-out line says its set and names no component; the panel\'s line is as before', line.set === 'held-out' && line.mechanisms.every((g) => !('components' in g)) && !('set' in plain));
   const { reportScope, unknownNames } = await import('./eval.mjs');
   { const { checkOutcome, scoped } = await import('./eval.mjs');
@@ -750,7 +753,11 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     ok('…none: one started for the run', !n.borrowed && n.port === 9229 && started === 1);
     const log = []; let stops = 0;
     await drawAll([{ label: 'a', scratch: 'KA' }], { start: async () => ({ port: 9225, borrowed: true, stop: async () => { stops++; } }), files: async () => ['KA'], run: () => 0, say: (l) => log.push(l), wait: 10, poll: 5 });
-    ok('drawAll: a borrowed service is said as borrowed and left running, never said stopped', log.some((l) => /borrowed \(left running\)/.test(l)) && !log.some((l) => /stopped/.test(l))); }
+    ok('drawAll: a borrowed service is said as borrowed and left running, never said stopped', log.some((l) => /borrowed \(left running\)/.test(l)) && !log.some((l) => /stopped/.test(l)));
+    // (2026-12-04) in Figma's cloud, the default route, no service and no file waited for: each draw runs with no port
+    const clog = [], envs = []; let asked2 = 0;
+    const crc = await drawAll([{ label: 'a', scratch: 'KA' }], { start: async () => ({ cloud: true, stop: async () => {} }), files: async () => { asked2++; return []; }, run: (a, env) => { envs.push(env); return 0; }, say: (l) => clog.push(l), wait: 10, poll: 5 });
+    ok('drawAll in the cloud: no service said, no file waited for, no bridge port given its draws', crc === 0 && asked2 === 0 && clog.some((l) => /drawing through Figma's cloud/.test(l)) && !clog.some((l) => /not connected|stopped|port/.test(l)) && envs.every((e) => !e.TOOLKIT_BRIDGE_PORT), clog); }
   const at = { 'lib-a': { scratch: 'KA', panel: ['x'], audit: '/a/audit' }, 'lib-b': { scratch: 'KB', panel: ['y'], audit: '/b/audit' }, 'no-scratch': { panel: ['x'], audit: '/n/audit' }, 'no-panel': { scratch: 'KN', panel: null, audit: '/p/audit' }, 'same-a': { scratch: 'KA', panel: ['z'], audit: '/s/audit' }, nope: { error: 'no project nope' } };
   const tg = (ls) => drawTargets(ls, (l) => at[l]);
   ok('drawTargets: each library with its scratch file', JSON.stringify(tg(['lib-a', 'lib-b'])) === JSON.stringify({ targets: [{ label: 'lib-a', scratch: 'KA' }, { label: 'lib-b', scratch: 'KB' }] }));

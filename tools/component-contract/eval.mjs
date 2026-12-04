@@ -63,7 +63,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
-import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings } from './to-figma.mjs';
+import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, drawRoute, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
@@ -774,10 +774,10 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '06b5c2c320069484d3d44cd4eab5b48ad6bc3442' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '54690b65246d0a8aa4a74894738d75fa1a73cf94' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
-  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
+  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, routeMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
 
 /* The components whose stored contract.json is missing, or not what derive.cjs makes of their spec today (check-specs' own test),
    of `only` (folder names) when given: derive runs on those alone, not the whole store. */
@@ -832,10 +832,15 @@ const walkVersion = () => { try { return (fs.readFileSync(path.join(HERE, '..', 
 const unanswered = (was) => (was && was.lookup ? `its lookup in the library file went unanswered (${was.lookup})` : null);
 // (under a push, `pin`: the toolkit's walk and drawing code moved since are the pin's to say (pin(why), null), never stale)
 const TOOLKIT_DRAWN = ['walk', 'code'];
+/* A reading drawn on another route than today's (drawRoute): stale, never compared as the same, whatever else held. One
+   drawn before the route was recorded was drawn through the bridge, the one route there was. */
+const ROUTE_SAID = { cloud: "Figma's cloud", bridge: 'the Desktop Bridge' };
+export const routeMoved = (was, today) => (today && today.route && ((was && was.route) || 'bridge') !== today.route ? `drawn through ${ROUTE_SAID[(was && was.route) || 'bridge']}, today's route ${ROUTE_SAID[today.route]}` : null);
 const drawnMoved = (was, today, pin = null) => {
   if (unanswered(was)) return unanswered(was);
   if (!today) return null;
   if (!was) return 'taken before its spec, walk and code were recorded';
+  if (routeMoved(was, today)) return routeMoved(was, today);
   // (what it was drawn before was recorded is said so, never as a change, beside what did change)
   const unrecorded = (k) => was[k] === undefined && today[k] !== undefined;
   const before = [['store', 'the stored snapshot was'], ['settings', 'the drawing settings were']].filter(([k]) => unrecorded(k)).map(([, w]) => `taken before ${w} recorded`);
@@ -855,6 +860,7 @@ const drawingMoved = (was, today, pin = null) => {
   if (!today) return null;
   if (was && was.drawing === undefined && was.drawingUnchecked) return `what it drew could not be computed when it was drawn (${was.drawingUnchecked})`;
   if (!was || was.drawing === undefined) return 'taken before its drawing was recorded';
+  if (routeMoved(was, today)) return routeMoved(was, today);
   if (today.drawing === undefined) return `what it would draw today could not be computed (${today.drawingUnchecked || 'not said'})`;
   const changed = [['drawing', 'what it would draw'], ['walk', 'the walk']].filter(([k]) => was[k] !== today[k]).map(([, w]) => w);
   if (!changed.length) return null;
@@ -1177,7 +1183,7 @@ export function checkOutcome(was, now, legs) {
 /* The Figma leg's ledger line(s) for a measure (roundLines, its leg alone), marked with what wrote it (`at`: draw or
    accept), so a fall in the leg can be bisected by the toolkit commit each was measured on. */
 // (a held-out set's line, `set`, keeps its counts and mechanism keys and names no component: it is watched, never worked)
-export const figmaRoundLines = (label, m, { commit, date, at, set = null }) => roundLines(label, { legs: { figma: (m.legs || {}).figma || {} } }, { commit, date }).map((l) => ({ ...l, at, ...(set && { set, mechanisms: l.mechanisms.map(({ components, ...g }) => g) }) }));
+export const figmaRoundLines = (label, m, { commit, date, at, set = null, route = null }) => roundLines(label, { legs: { figma: (m.legs || {}).figma || {} } }, { commit, date }).map((l) => ({ ...l, at, ...(route && { route }), ...(set && { set, mechanisms: l.mechanisms.map(({ components, ...g }) => g) }) }));
 
 /* A fixed panel of components to measure a library on, so a trend compares the same components run to run: those
    already read from the toolkit's own rendering first (the measure so far stays comparable), then one page at a time
@@ -1511,7 +1517,9 @@ export function figmaInputs(where, only = [], settings = drawSettings(), deriveO
   const drawing = (f) => { if (unread) return { drawingUnchecked: unread }; try { return { drawing: drawingKey(listed.find((x) => x.folder === f).contract, where, { settings, into: typeof into === 'function' ? into(f) : into, folder: f, mains, tokenFile, index, specsOf, deriveOptions }) }; } catch (e) { return { drawingUnchecked: String(e.message).split('\n')[0] }; } };
   // (and every contract, `contracts`: a drawing places the others' (mains), so under a push one moved is the project's own)
   const all_ = sha(JSON.stringify(listed.map(({ folder, contract }) => [folder, contract])));
-  return Object.fromEntries(folders.filter((f) => !only.length || only.includes(f)).map((f) => [f, { spec: spec(f), store, walk, code, settings: set(f), contracts: all_, ...drawing(f) }]));
+  // (and the route it is drawn by, drawRoute: one drawn on another is stale, routeMoved)
+  const route = drawRoute();
+  return Object.fromEntries(folders.filter((f) => !only.length || only.includes(f)).map((f) => [f, { spec: spec(f), store, walk, code, settings: set(f), contracts: all_, route, ...drawing(f) }]));
 }
 
 /* The reader's own code: every file a self reading runs through (from-code.mjs and what it imports), but to-markup's and
@@ -1891,11 +1899,12 @@ export async function drawAll(targets, { start, files, run, say, extra = [], wai
   try { svc = await start(); } catch (e) { say(`== no service for the run: ${e.message}`); return 1; }
   let failed = false;
   try {
-    say(svc.borrowed ? `== ${hhmm()} the service on port ${svc.port}, every file already connected to it, borrowed (left running)` : `== ${hhmm()} a service for the run on port ${svc.port}`);
+    say(svc.cloud ? `== ${hhmm()} drawing through Figma's cloud: no service, no Figma app` : svc.borrowed ? `== ${hhmm()} the service on port ${svc.port}, every file already connected to it, borrowed (left running)` : `== ${hhmm()} a service for the run on port ${svc.port}`);
     // every file waited for until it is connected or the wait is out; one still missing then is its draw's probe's to refuse
+    // (in the cloud, none is waited for: each draw asks the cloud's sign-in itself)
     const want = targets.map((t) => t.scratch);
-    let have = [];
-    for (const t0 = Date.now(); ; await sleep(poll)) {
+    let have = svc.cloud ? want : [];
+    for (const t0 = Date.now(); !svc.cloud; await sleep(poll)) {
       try { have = await files(svc.port); } catch { have = []; }
       if (want.every((k) => have.includes(k)) || Date.now() - t0 >= wait) break;
     }
@@ -1905,7 +1914,7 @@ export async function drawAll(targets, { start, files, run, say, extra = [], wai
     for (const t of targets) {
       const args = ['--project', t.label, '--draw', t.scratch, '--panel', '--held-out', ...extra];
       say(`== ${hhmm()} ${args.join(' ')}`);
-      const rc = await run(args, { TOOLKIT_BRIDGE_PORT: String(svc.port) });
+      const rc = await run(args, svc.cloud ? {} : { TOOLKIT_BRIDGE_PORT: String(svc.port) });
       say(`== rc ${rc}`);
       if (rc !== 0) failed = true;
       if (rc < 2) { fails = 0; continue; }
@@ -1913,7 +1922,7 @@ export async function drawAll(targets, { start, files, run, say, extra = [], wai
     }
   } finally {
     await svc.stop();
-    if (!svc.borrowed) say(`== service on port ${svc.port} stopped`);
+    if (!svc.borrowed && !svc.cloud) say(`== service on port ${svc.port} stopped`);
   }
   say(`== done ${hhmm()}`);
   return failed ? 1 : 0;
@@ -2173,7 +2182,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // a running service every scratch file is already connected to is used as it is (connectedService): the plugin never
     // dials one started after it
     const { connectedService } = await import('../figma-audit/services.mjs');
-    process.exit(await drawAll(t.targets, { start: () => serviceForDraw(t.targets.map((x) => x.scratch), { connected: connectedService, start: () => { say(`== the service's log: ${serviceLog}`); return startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }); } }), files: async (port) => ((await statusOf({ port }, { timeout: 3000 })).files || []).map((f) => f.fileKey), run: step, say, extra: keep ? ['--keep-unchanged'] : [] }));
+    // (the bridge's service only where the bridge is asked for, TOOLKIT_DRAW_ROUTE=bridge: the cloud needs none)
+    const cloudRoute = (() => { try { return drawRoute() === 'cloud'; } catch (e) { console.error(e.message); process.exit(2); } })();
+    process.exit(await drawAll(t.targets, { start: cloudRoute ? async () => ({ cloud: true, stop: async () => {} }) : () => serviceForDraw(t.targets.map((x) => x.scratch), { connected: connectedService, start: () => { say(`== the service's log: ${serviceLog}`); return startService({ log: serviceLog, claimed: claimedPorts(projects, running), sweepList: running }); } }), files: async (port) => ((await statusOf({ port }, { timeout: 3000 })).files || []).map((f) => f.fileKey), run: step, say, extra: keep ? ['--keep-unchanged'] : [] }));
   }
   if (all) {
     // no lock here: each measuring leg is its own eval.mjs, which takes it, so it is let go between steps
@@ -2263,31 +2274,49 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (t) { if (t.refuse && (into || self || second || browser || refreshing)) { console.error(t.said); process.exit(2); } console.log(`warning: ${t.said}`); } }
   // the long legs hold the one measuring lock, niced (tools/shared/lock.mjs); from-code, run under it, does not wait
   if (into || self || second || browser || refreshing) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`);
+  let broker = null;
   if (into) {
-    // the bridge proved fit once the lock is held (figma-audit/probe.mjs), so no other draw is using it and a draw that
-    // would fail an hour in is refused in seconds; what it could not check is said
-    const { probe, world } = await import('../figma-audit/probe.mjs');
-    // the library's own file draws its components from itself, so no import is asked of the bridge there
+    const route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();
     const { libraryOf } = await import('../parity/project.mjs');
-    // (a project that states no port has no service of its own: the one fix is the run that starts one for its draw)
-    const health = await probe(label, into, world(where, libraryOf(label).libKey === into, where.port ? null : `draw through node tools/component-contract/eval.mjs --projects ${label} --draw, which starts a service for the run and stops it after`));
-    const bad = health.find((h) => !h.ok);
-    // (Figma's servers out of reach: its own one line, the cause and the fix; nothing drawn, nothing written, and the lock
-    // let go with the process)
-    // (a bridge that does not answer: the drawing goes through Figma's cloud instead, with no Figma app open; Figma's
-    // servers out of reach stop it, as the cloud is behind them too)
-    if (bad && bad.unreachable) { console.log(bad.said); process.exit(1); }
-    if (bad) { console.log(`the bridge is not fit to draw (${bad.check}): ${bad.said}; drawing through Figma's cloud instead (cloud-draw.mjs)`); process.env.TOOLKIT_DRAW_ROUTE = 'cloud'; }
-    for (const h of health.filter((x) => x.skipped)) console.log(`the bridge's ${h.check} check had nothing to check: ${h.said}`);
+    if (route === 'bridge') {
+      // the bridge, asked for (TOOLKIT_DRAW_ROUTE=bridge), proved fit once the lock is held (figma-audit/probe.mjs), so no
+      // other draw is using it and a draw that would fail an hour in is refused in seconds; what it could not check is said
+      const { probe, world } = await import('../figma-audit/probe.mjs');
+      // the library's own file draws its components from itself, so no import is asked of the bridge there
+      // (a project that states no port has no service of its own: the one fix is the run that starts one for its draw)
+      const health = await probe(label, into, world(where, libraryOf(label).libKey === into, where.port ? null : `draw through node tools/component-contract/eval.mjs --projects ${label} --draw, which starts a service for the run and stops it after`));
+      const bad = health.find((h) => !h.ok);
+      // (Figma's servers out of reach, or a bridge unfit: its own one line, the cause and the fix; nothing drawn, nothing
+      // written, and the lock let go with the process)
+      if (bad) { console.log(bad.unreachable ? bad.said : `the bridge is not fit to draw (${bad.check}): ${bad.said}; leave TOOLKIT_DRAW_ROUTE unset to draw through Figma's cloud`); process.exit(1); }
+      for (const h of health.filter((x) => x.skipped)) console.log(`the bridge's ${h.check} check had nothing to check: ${h.said}`);
+    } else {
+      // Figma's cloud, the default: one session for the run's drawings (the broker), its sign-in asked once before any
+      // is drawn, so a lapsed one stops the run with its reason, nothing drawn
+      const cd = await import('./cloud-draw.mjs');
+      broker = await cd.startBroker();
+      process.env.TOOLKIT_CLOUD_BROKER = String(broker.port);
+      const token = req('../snapshot/version.cjs').tokenFor(where.repo, {});
+      if (!token) { console.log('refused: the cloud route reads its answers over REST, and this machine has no Figma token: bin/set-key figma'); process.exit(1); }
+      try { await cd.cloudExec(into, token, { run: cd.brokered(broker.port), keep: libraryOf(label).libKey !== into })('return 1;', 60000); } catch (e) { console.log(`not drawn through Figma's cloud: ${e.message}`); process.exit(1); }
+      console.log(`drawing through Figma's cloud (one session for the run, port ${broker.port})`);
+    }
   }
   if (into) {
+    const t0 = Date.now();
     draw(where, label, into, argv, { keepUnchanged });
+    // (what the cloud's turns cost, for the run: its line, per component drawn)
+    if (broker) {
+      const x = await broker.spent();
+      if (x) console.log(`cloud: ${x.turns} turn(s) in ${Math.round((Date.now() - t0) / 1000)} s, $${x.cost.toFixed(4)}${argv.length ? `, $${(x.cost / argv.length).toFixed(4)} and ${Math.round((Date.now() - t0) / 1000 / argv.length)} s a component` : ''}`);
+      broker.stop();
+    }
     // the leg's count as the run leaves it, a ledger line with the toolkit's commit (figmaRoundLines), so a fall between two
     // draws is bisected by commit; measured on the Figma leg's own inputs alone, as the report reads them (figmaToday)
     try {
       // (the held-out set measured apart: its own line, `set: held-out`, its counts alone, no component named in it)
       const own = held ? argv.filter((c) => !held.includes(c)) : argv, apart = held ? argv.filter((c) => held.includes(c)) : [];
-      const lineOf = (names, set) => { const fm = measure(where, names, { figma: figmaToday(where, label, names) }); return figmaRoundLines(label, fm, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'draw', set }); };
+      const lineOf = (names, set) => { const fm = measure(where, names, { figma: figmaToday(where, label, names) }); return figmaRoundLines(label, fm, { commit: toolkitCommit(), date: new Date().toISOString(), at: 'draw', set, route: drawRoute() }); };
       const lines = [...lineOf(own, null), ...(apart.length ? lineOf(apart, 'held-out') : [])];
       fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join(''));
       for (const l of lines) console.log(`round: the Figma leg after the draw${l.set ? `, the ${l.set} set` : ''}, ${l.same} the same of ${l.of} (${l.stale} stale), appended to ${roundsFile(where.projectDir)}`);

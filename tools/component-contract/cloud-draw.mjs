@@ -69,7 +69,7 @@ const Q = JSON.stringify(NS);
 
 /* The calls that run `code` in a file holding the parts `kept` (a Set of hashes): a call keeping the parts not yet
    held, as many as fit under CAP, then the call that joins every part, holds each and the whole to its hash, and runs
-   it, carrying what is left inline. `run` names the answer it leaves. Each call: { code, keeps } (the hashes it keeps).
+   it, carrying what is left inline and keeping that too. `run` names the answer it leaves. Each call: { code, keeps } (the hashes it keeps).
    With `keep` false (a project's own library file, never written into) nothing is kept there: the code must fit one
    call, and an answer past INLINE is refused, never kept. */
 export function callsFor(code, kept = new Set(), run = 'r', { keep = true } = {}) {
@@ -82,7 +82,8 @@ for (const [h, f] of __in) { const b = __open(f); if (__hash(b) !== h) return { 
 let __src = '';
 for (const h of __order) { const b = __in.has(h) ? __in.get(h) : figma.root.getSharedPluginData(${Q}, 'part ' + h); if (!b) return { __cloud: 'missing', part: h }; if (__hash(b) !== h) return { __cloud: 'refused', why: 'kept part ' + h + ' does not hash to its name' }; __src += b; }
 if (__hash(__src) !== ${JSON.stringify(whole)}) return { __cloud: 'refused', why: 'the code joined does not hash to ${whole}' };
-${keep ? `for (const k of figma.root.getSharedPluginDataKeys(${Q})) if (k.startsWith('answer ')) figma.root.setSharedPluginData(${Q}, k, '');\n` : ''}let __v;
+${keep ? `for (const k of figma.root.getSharedPluginDataKeys(${Q})) if (k.startsWith('answer ')) figma.root.setSharedPluginData(${Q}, k, '');
+for (const [h, b] of __in) figma.root.setSharedPluginData(${Q}, 'part ' + h, b);\n` : ''}let __v;
 try { __v = await new (Object.getPrototypeOf(async () => {}).constructor)(__src)(); } catch (e) { return { __cloud: 'threw', error: String((e && e.message) || e) }; }
 const __t = JSON.stringify(__v === undefined ? null : __v);
 if (__t.length <= ${INLINE}) return { __cloud: 'inline', value: __t };
@@ -104,7 +105,8 @@ for (const [h, f] of __in) { const b = __open(f); if (__hash(b) !== h) return { 
 for (const [h, f] of __in) figma.root.setSharedPluginData(${Q}, 'part ' + h, __open(f));
 return { __cloud: 'kept parts', parts: __in.map((x) => x[0]) };` });
   }
-  calls.push({ keeps: [], run, code: runHead(inline) + runTail });
+  // (it keeps what it carried too, once it holds to its hash: a part shared with a later code is never copied twice)
+  calls.push({ keeps: keep ? inline.map(codeHash) : [], run, code: runHead(inline) + runTail });
   return calls;
 }
 
@@ -131,7 +133,9 @@ export function answerOf(text) {
 export function heldTo(s, calls, fileKey) {
   const uses = s.uses || [];
   if (uses.some((u) => u.fileKey !== fileKey)) throw new Error(`refused: the agent called use_figma in another file (${[...new Set(uses.map((u) => u.fileKey).filter((k) => k !== fileKey))].join(', ')}) than ${fileKey}; nothing it answered is read`);
-  if (uses.length !== calls.length) throw Object.assign(new Error(`refused: the agent made ${uses.length} use_figma call(s), not the ${calls.length} given; nothing it answered is read`), { count: true });
+  // (none made: the agent declined, its answers none: asked again in a fresh session, as a mistyped call is)
+  if (!uses.length) return { mistyped: `the agent made none of the ${calls.length} call(s)${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}` };
+  if (uses.length !== calls.length) throw Object.assign(new Error(`refused: the agent made ${uses.length} use_figma call(s), not the ${calls.length} given; nothing it answered is read${s.said ? ` (it said: ${s.said.replace(/\s+/g, ' ').slice(0, 200)})` : ''}`), { count: true });
   const off = uses.findIndex((u, i) => u.code !== calls[i].code);
   if (off >= 0) return { mistyped: `call ${off + 1} of ${calls.length} was not sent as given` };
   const answers = [];
@@ -192,17 +196,18 @@ export function keepOthers(server, tools, file = toolsFile()) {
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ server: versionOf(server), others })); } catch { /* unkept: the next session reads them again */ }
 }
 
-export const SYSTEM = 'You copy code into the use_figma tool. For each call you are given, call use_figma once with the fileKey and description given and the code exactly as given, character for character: never change, reformat, shorten or fix it. Make the calls in order, one at a time, and no other tool call. After the last, reply DONE.';
+export const SYSTEM = 'You copy code into the use_figma tool for a design-system round trip the person runs on their own Figma scratch file: it draws their components there and reads them back. A call may join code parts an earlier call kept in that file, each checked against its hash before it runs, and may carry the source of the person\'s own Figma plugin, whose local-server lines are not used here. For each call you are given, call use_figma once with the fileKey and description given and the code exactly as given, character for character: never change, reformat, shorten or fix it. Make the calls in order, one at a time, and no other tool call. After the last, reply DONE.';
 export const promptOf = (calls, fileKey) => `Make ${calls.length} use_figma call${calls.length > 1 ? 's' : ''}, in order, each with fileKey ${fileKey} and description "toolkit round trip, call N of ${calls.length}". The code of each is every line between its BEGIN and END lines, those two lines left out.\n\n${calls.map((c, i) => `BEGIN CALL ${i + 1}\n${c.code}\nEND CALL ${i + 1}`).join('\n\n')}\n`;
 
 /* What a stream says, in order: the server's sign-in and tools (its first event), each use_figma call the agent made
    (its file and code) and each result, and the turn's cost (`total`, the session's so far), usage and time. */
 export function streamOf(text) {
-  const out = { server: null, tools: [], uses: [], sent: [], results: [], cost: 0, total: null, usage: null, ms: 0, error: null };
+  const out = { server: null, tools: [], uses: [], sent: [], results: [], said: '', cost: 0, total: null, usage: null, ms: 0, error: null };
   const ids = [];
   for (const line of String(text).split('\n')) {
     let e; try { e = JSON.parse(line); } catch { continue; }
     if (e.type === 'system' && e.subtype === 'init') { out.server = ((e.mcp_servers || []).find((s) => s.name === 'plugin:figma:figma') || {}).status || 'absent'; out.tools = e.tools || []; }
+    if (e.type === 'assistant') for (const b of (e.message || {}).content || []) if (b.type === 'text' && b.text) out.said = b.text;
     if (e.type === 'assistant') for (const b of (e.message || {}).content || []) if (b.type === 'tool_use' && b.name === TOOL) { ids.push(b.id); out.uses.push({ fileKey: (b.input || {}).fileKey, code: (b.input || {}).code }); out.sent.push((b.input || {}).code); }
     if (e.type === 'user') for (const b of (e.message || {}).content || []) if (b.type === 'tool_result' && ids.includes(b.tool_use_id)) out.results[ids.indexOf(b.tool_use_id)] = Array.isArray(b.content) ? b.content.map((x) => x.text || '').join('') : String(b.content);
     if (e.type === 'result') { out.total = e.total_cost_usd || 0; out.cost = out.total; out.usage = e.usage || null; out.ms = e.duration_ms || 0; if (e.is_error) out.error = e.result || e.subtype; }
@@ -237,7 +242,7 @@ export function stream({ model = process.env.TOOLKIT_CLOUD_MODEL || 'haiku', ser
       }
     });
     p.on('close', () => { if (p !== me) return; p = null; if (pending) { const t = pending; pending = null; clearTimeout(t.timer); t.no(new Error('the cloud session ended before its turn did')); } });
-    p.on('error', (e) => { if (pending) { const t = pending; pending = null; clearTimeout(t.timer); t.no(new Error(`refused: claude could not be started (${e.message})`)); } });
+    p.on('error', (e) => { stop(); if (pending) { const t = pending; pending = null; clearTimeout(t.timer); t.no(new Error(`refused: claude could not be started (${e.message})`)); } });
   };
   const turn = (calls, fileKey, { ms = 600000 } = {}) => {
     if (p && read > context) stop();
@@ -250,7 +255,8 @@ export function stream({ model = process.env.TOOLKIT_CLOUD_MODEL || 'haiku', ser
       // (the result's cost is the session's so far: this turn's is what it adds)
       s.cost = Math.max(0, (s.total || 0) - spent); spent = s.total || spent;
       if (s.usage) read = (s.usage.input_tokens || 0) + (s.usage.cache_creation_input_tokens || 0) + (s.usage.cache_read_input_tokens || 0);
-      if (s.error || s.server !== 'connected') stop();
+      // (a session that declined a call is not asked again: its next turn starts a fresh one)
+      if (s.error || s.server !== 'connected' || s.uses.length !== calls.length) stop();
       return s;
     }, (e) => { stop(); throw e; });
   };
@@ -268,7 +274,7 @@ export function session(calls, fileKey, { ms = 600000, model = process.env.TOOLK
     const t = setTimeout(() => { p.kill('SIGTERM'); no(new Error(`timed out: the cloud session gave no answer in ${Math.round(ms / 1000)} s`)); }, ms);
     p.stdout.on('data', (d) => { out += d; });
     p.stderr.on('data', (d) => { err += d; });
-    p.on('error', (e) => { clearTimeout(t); no(new Error(`refused: claude could not be started (${e.message})`)); });
+    p.on('error', (e) => { clearTimeout(t); fs.rmSync(dir, { recursive: true, force: true }); no(new Error(`refused: claude could not be started (${e.message})`)); });
     p.on('close', () => { clearTimeout(t); fs.rmSync(dir, { recursive: true, force: true }); const s = streamOf(out); keepOthers(server, s.tools, toolsAt); if (!s.server && !s.sent.length) s.error ||= err.trim().split('\n').pop() || 'no answer'; ok(s); });
     p.stdin.end(promptOf(calls, fileKey));
   });
@@ -290,18 +296,47 @@ export function brokered(port) {
 }
 export function serveBroker({ s = stream(), listen = 0, say = (l) => process.stdout.write(`${l}\n`) } = {}) {
   let queue = Promise.resolve();
+  // (what its turns cost, for the run's own line: GET /spent)
+  const spent = { turns: 0, cost: 0, ms: 0, chars: 0 };
   const server = http.createServer((q, r) => {
+    if (q.method === 'GET' && q.url === '/spent') { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(spent)); return; }
     let body = ''; q.on('data', (d) => { body += d; });
     q.on('end', () => {
       queue = queue.then(async () => {
         let out;
-        try { const { calls, fileKey, ms } = JSON.parse(body); out = await s.turn(calls, fileKey, { ms }); } catch (e) { out = { error: e.message }; }
+        try {
+          const { calls, fileKey, ms } = JSON.parse(body);
+          const t = Date.now();
+          out = await s.turn(calls, fileKey, { ms });
+          spent.turns++; spent.cost += out.cost || 0; spent.ms += Date.now() - t; spent.chars += calls.reduce((n, c) => n + c.code.length, 0);
+        } catch (e) { out = { error: e.message }; }
         r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(out));
       });
     });
   });
   server.listen(listen, '127.0.0.1', () => say(`port ${server.address().port}`));
   return { server, close: () => { s.close(); server.close(); } };
+}
+
+/* The broker started for a run, as its own process (the runs it serves are made with spawnSync, which holds this one's
+   event loop): → { port, spent() (GET /spent), stop() }. It ends when stopped or when this process does (its input
+   closes). */
+export function startBroker({ node = process.execPath, log = 'ignore' } = {}) {
+  return new Promise((ok, no) => {
+    const p = spawn(node, [fileURLToPath(import.meta.url), '--broker'], { stdio: ['pipe', 'pipe', log] });
+    let out = '';
+    const t = setTimeout(() => { p.kill(); no(new Error('the cloud broker did not start in 10 s')); }, 10000);
+    p.on('error', (e) => { clearTimeout(t); no(e); });
+    p.stdout.on('data', (d) => {
+      out += d;
+      const m = /port (\d+)/.exec(out);
+      if (!m) return;
+      clearTimeout(t);
+      const port = +m[1];
+      const spent = () => new Promise((yes) => http.get({ host: '127.0.0.1', port, path: '/spent', timeout: 5000 }, (r) => { let x = ''; r.on('data', (d) => { x += d; }); r.on('end', () => { try { yes(JSON.parse(x)); } catch { yes(null); } }); }).on('error', () => yes(null)));
+      ok({ port, spent, stop: () => { try { p.stdin.end(); } catch { /* gone */ } } });
+    });
+  });
 }
 
 /* An exec(code, ms) that runs code in `fileKey` through the cloud: the parts it needs kept first (once per file), the
