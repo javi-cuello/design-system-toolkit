@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import { spawn, execSync } from 'node:child_process';
+import { spawn, spawnSync, execSync } from 'node:child_process';
 import * as hosts from './hosts.mjs';
 import { launch, pool, forceState, findChrome } from '../shared/cdp.mjs';
 import { serve } from './serve.mjs';
@@ -93,10 +93,14 @@ export function buildStories(repo, build, out, say = () => {}, label = path.base
   }
   // what the build reads: the project's `build.inputs`, else the folder it builds in, else the whole repo
   // the build's own folders are never its input, or every build would change the hash of the next
-  const next = `${out}.next-${process.pid}`, old = `${out}.old-${process.pid}`, lock = `${out}.lock`;
-  // (and any run's next or old folder beside it, a run that died leaving one)
-  const base = path.basename(out), beside = (() => { try { return fs.readdirSync(path.dirname(out)); } catch { return []; } })();
-  const own = [out, next, old, lock, ...beside.filter((f) => f.startsWith(`${base}.`) && /^\.(next|old)-\d+$/.test(f.slice(base.length))).map((f) => path.join(path.dirname(out), f))];
+  // A build folder inside a git checkout stages its next, old and lock in that repo's git folder: the same disk, so the
+  // swap is a rename, and never a file git lists (2026-12-04: a run's next folder beside the ignored build folder was
+  // untracked, and a push gate counted its 148,000 lines). Elsewhere they sit beside the build folder.
+  const base = path.basename(out), stage = stageOf(out);
+  const next = path.join(stage, `${base}.next-${process.pid}`), old = path.join(stage, `${base}.old-${process.pid}`), lock = path.join(stage, `${base}.lock`);
+  // (and any run's next or old folder, in the stage or beside the build, a run that died leaving one)
+  const leftIn = (dir) => { try { return fs.readdirSync(dir).filter((f) => f.startsWith(`${base}.`) && /^\.(next|old)-\d+$/.test(f.slice(base.length))).map((f) => path.join(dir, f)); } catch { return []; } };
+  const own = [out, next, old, lock, ...new Set([...leftIn(stage), ...leftIn(path.dirname(out))])];
   const hash = inputsHash(repo, build.inputs || [build.dir || '.'], build.run, own);
   const stamp = path.join(out, '.parity-hash');
   // one build of a folder at a time, the others waiting for it and then reusing it: eval.mjs's --jobs workers, each a
@@ -122,6 +126,15 @@ export function buildStories(repo, build, out, say = () => {}, label = path.base
     say(`built in ${Math.round((Date.now() - t) / 1000)}s`);
     return true;
   } finally { free(); }
+}
+
+/* Where a build folder's next, old and lock go: the git folder of the checkout holding it, else beside it. */
+export function stageOf(out) {
+  const g = spawnSync('git', ['-C', path.dirname(out), 'rev-parse', '--git-common-dir'], { encoding: 'utf8' });
+  if (g.status !== 0 || !g.stdout.trim()) return path.dirname(out);
+  const dir = path.join(path.resolve(path.dirname(out), g.stdout.trim()), 'parity-build');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
 }
 
 /* Whether a process lives (one of another user's, refused a signal, does). */

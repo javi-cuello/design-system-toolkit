@@ -186,3 +186,19 @@ console.log('sharedPages: ok');
   for (const f of [d, repo]) fs.rmSync(f, { recursive: true, force: true });
   console.log('holdBuild: ok');
 }
+// a build folder inside a git checkout: its next, old and lock are staged in the git folder, so git lists nothing new
+{
+  const { buildStories, stageOf } = await import('./session.mjs');
+  const { execFileSync } = await import('node:child_process');
+  const r = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-stage-'));
+  execFileSync('git', ['init', '-q', r]); fs.writeFileSync(path.join(r, '.gitignore'), 'build\n'); fs.writeFileSync(path.join(r, 'in.txt'), 'x');
+  const seen = path.join(os.tmpdir(), `parity-stage-seen-${process.pid}`);
+  buildStories(r, { run: `node -e "require('fs').mkdirSync(process.argv[1]); require('fs').writeFileSync(process.argv[2], process.argv[1])" {out} ${seen}`, inputs: ['in.txt'] }, path.join(r, 'build'), () => {}, 'stage');
+  const into = fs.readFileSync(seen, 'utf8'); fs.rmSync(seen, { force: true });
+  assert.ok(into.startsWith(path.join(fs.realpathSync(r), '.git', 'parity-build')) || into.startsWith(path.join(r, '.git', 'parity-build')), `the build ran into the git folder's stage, not beside the build: ${into}`);
+  assert.ok(fs.existsSync(path.join(r, 'build', '.parity-hash')), 'and was swapped into place');
+  assert.deepEqual(execFileSync('git', ['-C', r, 'status', '--porcelain'], { encoding: 'utf8' }).trim().split('\n').sort(), ['?? .gitignore', '?? in.txt'], 'git lists nothing of the build\'s own');
+  assert.equal(stageOf(path.join(os.tmpdir(), 'no-repo-here', 'build')), path.join(os.tmpdir(), 'no-repo-here'), 'outside a checkout: beside the build');
+  fs.rmSync(r, { recursive: true, force: true });
+  console.log('buildStories: staged in the git folder: ok');
+}
