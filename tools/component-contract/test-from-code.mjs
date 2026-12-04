@@ -2963,10 +2963,14 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const { instanceInsides } = await import('./from-code.mjs');
   const contract = { anatomy: { root: { kind: 'container' }, content: { kind: 'container', parent: 'root' }, 'content/icon': { kind: 'instance', parent: 'content' } },
     variants: [{ when: { state: 'loading' }, add: { spinner: { kind: 'instance', parent: 'root' } } }] };
+  contract.anatomy['content/icon'].component = 'Icon'; contract.variants[0].add.spinner.component = 'Spinner';
+  const owners = { Spinner: { anatomy: { root: {}, spinner: {} }, variants: [] }, Icon: { anatomy: { root: {}, glyph: {} }, variants: [] } };
   const els = { root: {}, content: {}, 'content/icon': {}, spinner: {}, 'spinner/spinner': {}, 'content/icon/path': {}, 'content/label': {} };
-  const got = instanceInsides(els, contract);
-  ok('a layer the contract does not hold, under an instance it holds (in its base or added at some props), is that instance\'s insides; any other is left',
-    JSON.stringify(got) === '[{"id":"spinner/spinner","up":"spinner"},{"id":"content/icon/path","up":"content/icon"}]', JSON.stringify(got));
+  Object.defineProperty(els, 'skipped', { value: [{ path: 'X', up: 'y' }] });
+  const got = instanceInsides(els, contract, (n) => owners[n] || null);
+  ok('a layer the contract does not hold, under an instance it holds, is skipped only where that instance\'s component holds it; the elements given are left as they were',
+    JSON.stringify(got.skipped) === '[{"path":"X","up":"y"},{"path":"spinner/spinner","up":"spinner"}]' && !('spinner/spinner' in got.elements) && 'content/icon/path' in got.elements
+    && 'spinner/spinner' in els && els.skipped.length === 1 && JSON.stringify(got.unowned) === '[{"id":"content/icon/path","up":"content/icon"}]', JSON.stringify(got));
 }
 { // a code boolean the mapping sets as one option of a design enum (State Focus: { defaultOpen: true }) is that value
   const { booleansAsEnumValues } = await import('./from-code.mjs');

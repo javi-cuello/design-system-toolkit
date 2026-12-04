@@ -1731,20 +1731,31 @@ export function dropOwnGlyph(id, e, variants, mains) {
 }
 
 /* The mapped layers (`elements`, by contract id) that are another component's insides: none of the contract's (its base
-   or what any variant adds) and under one of its instances, each with that instance (`up`). The contract draws the
-   instance, not its insides, which its own audit compares; the store keeps their paths (a button's Spinner > Spinner),
-   so a mapping can name them, and read they were a part the design never draws, a row at every combination.
+   or what any variant adds), under one of its instances, and a layer of that instance's component (`ownerOf`, by its
+   component name, its contract or null) at the same path below it. The contract draws the instance, not its insides,
+   which its own audit compares; the store keeps their paths (a button's Spinner > Spinner), so a mapping can name them,
+   and read they were a part the design never draws, a row at every combination. A new elements object is returned
+   without them, each added to its `skipped` (`{ path, up }`, after those it held); `elements` is left as it was. One the
+   instance's component does not hold (a stale or misspelled path) stays, and is listed `unowned`, to be read and said.
    Tested by test-from-code.mjs. */
-export function instanceInsides(elements, contract) {
-  const added = (id) => (contract.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
-  const kindOf = (id) => ((contract.anatomy || {})[id] || added(id) || {}).kind;
-  const out = [];
-  for (const id of Object.keys(elements || {})) {
-    if ((contract.anatomy || {})[id] || added(id)) continue;
+export function instanceInsides(elements, contract, ownerOf = () => null) {
+  const addedIn = (c, id) => (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
+  const at = (c, id) => (c.anatomy || {})[id] || addedIn(c, id);
+  const out = Object.fromEntries(Object.entries(elements || {}));
+  const skipped = [...((elements || {}).skipped || [])], unowned = [];
+  for (const id of Object.keys(out)) {
+    if (at(contract, id)) continue;
     const parts = id.split('/');
-    for (let i = parts.length - 1; i > 0; i--) { const up = parts.slice(0, i).join('/'); if (kindOf(up) === 'instance') { out.push({ id, up }); break; } }
+    for (let i = parts.length - 1; i > 0; i--) {
+      const up = parts.slice(0, i).join('/'), e = at(contract, up);
+      if (!e || e.kind !== 'instance') continue;
+      const owner = e.component ? ownerOf(e.component) : null;
+      if (owner && at(owner, parts.slice(i).join('/'))) { skipped.push({ path: id, up }); delete out[id]; } else unowned.push({ id, up });
+      break;
+    }
   }
-  return out;
+  Object.defineProperty(out, 'skipped', { value: skipped });
+  return { elements: out, skipped, unowned };
 }
 
 /* A code boolean that is a value of one of the design's enums: the enum takes the value, and the boolean goes; a
@@ -3685,14 +3696,14 @@ async function main() {
   const kindIn = (c, id) => (c.anatomy[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean) || {}).kind;
   for (const x of m.elements.skipped || []) if (!figmaContract || kindIn(figmaContract, x.up) !== 'instance') { console.error(`${name}'s mapping: the layer ${x.path} is no layer of the design`); process.exit(2); }
   // (and a layer the store keeps by its own path inside such an instance, which the contract cuts: skipped alike)
-  if (figmaContract) for (const { id, up } of instanceInsides(m.elements, figmaContract)) {
-    if (!m.elements.skipped) Object.defineProperty(m.elements, 'skipped', { value: [] });
-    m.elements.skipped.push({ path: id, up }); delete m.elements[id];
-  }
+  // (only where the instance's component holds that layer: one it does not is read, and said)
+  const insides = figmaContract ? instanceInsides(m.elements, figmaContract, (n) => [...official.values()].find((c) => c.component === n) || null) : null;
+  if (insides) m = { ...m, elements: insides.elements };
   const layered = new Set(), ownIcon = new Set();
   // every field this reading takes from the design, by the rule that takes it (eval.mjs: the same only as assisted)
   const A = assistsOf();
   const ties = [], notes = (m.elements.skipped || []).map((x) => `${x.path}: inside another component's instance (${x.up}), which is compared in its own audit`);
+  for (const x of (insides && insides.unowned) || []) notes.push(`${x.id}: mapped inside another component's instance (${x.up}), whose component holds no such layer: read as this one's`);
   // the library's other components, by the name the code's markup gives them (a framework's, or the
   // project's instance pattern), where one name is one component (a framework's TextField is five inputs: none)
   const byName = {};
