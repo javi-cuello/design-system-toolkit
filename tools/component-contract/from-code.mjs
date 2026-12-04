@@ -1718,6 +1718,23 @@ export function dropOwnGlyph(id, e, variants, mains) {
   }
 }
 
+/* The mapped layers (`elements`, by contract id) that are another component's insides: none of the contract's (its base
+   or what any variant adds) and under one of its instances, each with that instance (`up`). The contract draws the
+   instance, not its insides, which its own audit compares; the store keeps their paths (a button's Spinner > Spinner),
+   so a mapping can name them, and read they were a part the design never draws, a row at every combination.
+   Tested by test-from-code.mjs. */
+export function instanceInsides(elements, contract) {
+  const added = (id) => (contract.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
+  const kindOf = (id) => ((contract.anatomy || {})[id] || added(id) || {}).kind;
+  const out = [];
+  for (const id of Object.keys(elements || {})) {
+    if ((contract.anatomy || {})[id] || added(id)) continue;
+    const parts = id.split('/');
+    for (let i = parts.length - 1; i > 0; i--) { const up = parts.slice(0, i).join('/'); if (kindOf(up) === 'instance') { out.push({ id, up }); break; } }
+  }
+  return out;
+}
+
 /* A code boolean that is a value of one of the design's enums: the enum takes the value, and the boolean goes; a
    combination the design cannot draw (loading while hovered) goes with it. The value is found by name (a button's
    Loading, which the design draws as State=Loading), else by the mapping's own table (`axes`, by Figma prop name): the
@@ -3655,6 +3672,11 @@ async function main() {
   // the ancestor as the design draws it: in the base anatomy, or added at some props (text input's feedback message)
   const kindIn = (c, id) => (c.anatomy[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean) || {}).kind;
   for (const x of m.elements.skipped || []) if (!figmaContract || kindIn(figmaContract, x.up) !== 'instance') { console.error(`${name}'s mapping: the layer ${x.path} is no layer of the design`); process.exit(2); }
+  // (and a layer the store keeps by its own path inside such an instance, which the contract cuts: skipped alike)
+  if (figmaContract) for (const { id, up } of instanceInsides(m.elements, figmaContract)) {
+    if (!m.elements.skipped) Object.defineProperty(m.elements, 'skipped', { value: [] });
+    m.elements.skipped.push({ path: id, up }); delete m.elements[id];
+  }
   const layered = new Set(), ownIcon = new Set();
   // every field this reading takes from the design, by the rule that takes it (eval.mjs: the same only as assisted)
   const A = assistsOf();

@@ -2958,6 +2958,15 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('a boolean with no declared default and no starting value is sent unset; one declared or started is sent as it is',
     'checked' in s && s.checked === undefined && s.defaultChecked === undefined && s.disabled === false && s.open === false && s.shown === true && props.checked.default === false, JSON.stringify(s));
 }
+{ // a mapped layer the store keeps inside another component's instance (a button's Spinner > Spinner) is that component's
+  const { instanceInsides } = await import('./from-code.mjs');
+  const contract = { anatomy: { root: { kind: 'container' }, content: { kind: 'container', parent: 'root' }, 'content/icon': { kind: 'instance', parent: 'content' } },
+    variants: [{ when: { state: 'loading' }, add: { spinner: { kind: 'instance', parent: 'root' } } }] };
+  const els = { root: {}, content: {}, 'content/icon': {}, spinner: {}, 'spinner/spinner': {}, 'content/icon/path': {}, 'content/label': {} };
+  const got = instanceInsides(els, contract);
+  ok('a layer the contract does not hold, under an instance it holds (in its base or added at some props), is that instance\'s insides; any other is left',
+    JSON.stringify(got) === '[{"id":"spinner/spinner","up":"spinner"},{"id":"content/icon/path","up":"content/icon"}]', JSON.stringify(got));
+}
 { // a code boolean the mapping sets as one option of a design enum (State Focus: { defaultOpen: true }) is that value
   const { booleansAsEnumValues } = await import('./from-code.mjs');
   const design = { state: { type: 'enum', values: ['rest', 'focus', 'hover', 'press'], default: 'rest', role: 'interaction', figma: 'State' } };
