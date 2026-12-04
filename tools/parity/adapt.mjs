@@ -1002,7 +1002,9 @@ export const SPEC_KEYS = {
  * carries it must assert something different without it — asked with every
  * capability on (every layer mapped, positions, instance props, children,
  * copy), because the question is whether the adapter reads the key, not
- * whether one project turns the rule on. A declaration is prose and agrees
+ * whether one project turns the rule on, and again with the layer's size
+ * unrecorded, as a rule observable only past the drawn geometry is still a
+ * rule the code reads. A declaration is prose and agrees
  * with whatever it sits beside; this asks the code. `absolute` and `hidden`
  * are read by the parent's flow rules, so a layer's own assertions cannot
  * show them. Returns one line per declared rule nothing reads.
@@ -1026,10 +1028,14 @@ export function unreadRules(trees, snapshot) {
   for (const [key, d] of Object.entries(SPEC_KEYS)) {
     if (!d.rule || THROUGH_PARENT.has(key) || !carriers.has(key)) continue;
     const nodes = carriers.get(key);
-    const read = nodes.some(({ at, ctx }) => {
-      const { [key]: _dropped, ...without } = at.node;
-      return show(at, ctx) !== show({ ...at, node: without }, ctx);
-    });
+    // asked as drawn, then with the layer's size unrecorded: a rule observable only past the drawn geometry
+    // (a wrapping frame's line gap, where its children overrun) is read where no layer in this corpus overruns
+    const differs = (at, ctx, node) => {
+      const { [key]: _dropped, ...without } = node;
+      return show({ ...at, node }, ctx) !== show({ ...at, node: without }, ctx);
+    };
+    const sizeless = ({ w: _w, h: _h, ...rest }) => rest;
+    const read = nodes.some(({ at, ctx }) => differs(at, ctx, at.node)) || nodes.some(({ at, ctx }) => differs(at, ctx, sizeless(at.node)));
     if (!read) unread.push(`${key} — "${d.rule}" — removing it from any of the ${nodes.length} layers that carry it changes nothing`);
   }
   return unread;

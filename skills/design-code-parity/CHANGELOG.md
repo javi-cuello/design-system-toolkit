@@ -1,5 +1,6 @@
 # Changelog — design-code-parity
 
+- 1.72.2 (2026-12-04): gates.md: `unreadRules` asks again with the layer's size unrecorded, so a rule observable only past the drawn geometry is not "never read" where no layer overruns; T17 walked.
 - 1.72.1 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).
 - 1.72.0 (2026-12-02): habits.md and SKILL.md step 9: a toolkit gap is reported with `bin/report open` (`Toolkit: report <id>`), never worked around (toolkit-standard 2.57.0 §D 8); T86 amended.
 - 1.71.1 (2026-11-23): the story example and the rename trap name the axis `Appearance`, code `appearance` (a `Role` axis becomes `appearance`), as figma-standard 2.33.0 rule 1 and code-standard 1.37.0 rule 9 do; no rule changed.

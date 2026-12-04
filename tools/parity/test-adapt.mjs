@@ -5,7 +5,7 @@
 // out. Each fixture names the old behaviour it rules out where one of the two
 // adapters this replaced did otherwise (engine-design A1–A22).
 import assert from 'node:assert/strict';
-import { adapt, plan, carriers, SLACK_CAP, SPEC_KEYS } from './adapt.mjs';
+import { adapt, plan, carriers, SLACK_CAP, SPEC_KEYS, unreadRules } from './adapt.mjs';
 import { diff, BAD } from './diff.mjs';
 import { KINDS } from './schema.mjs';
 import { namer } from '../component-contract/to-code.mjs';
@@ -306,6 +306,16 @@ ok('a wrapping frame\'s line spacing is the cross-axis gap where the snapshot re
   const oneLine = of(F({ w: 200, h: 40, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', align: 'MIN/MIN', wrap: true, gap: 8, crossGap: 24, children: two }));
   return wrapped['column-gap'] === '8px' && wrapped['row-gap'] === '24px' && plain['row-gap'] === undefined && SPEC_KEYS.crossGap
     && oneLine['row-gap'] === undefined && oneLine['column-gap'] === '8px';
+})());
+// 2026-12-04: a library whose wrapping frames all fit on one line read crossGap as declared and never read
+ok('gate 10 counts a rule read where it shows only past the drawn size, and still names a key nothing reads', (() => {
+  const tree = F({ name: 'Root', w: 200, h: 40, sizing: 'FIXED/FIXED', layout: 'HORIZONTAL', align: 'MIN/MIN', wrap: true, gap: 8, crossGap: 24, children: two });
+  const asDrawn = unreadRules([tree], {});
+  SPEC_KEYS.zzUnread = { rule: 'a rule the adapter never reads' };
+  try {
+    const dead = unreadRules([{ ...tree, zzUnread: 1 }], {});
+    return !asDrawn.some((l) => l.startsWith('crossGap')) && dead.some((l) => l.startsWith('zzUnread'));
+  } finally { delete SPEC_KEYS.zzUnread; }
 })());
 ok('a line is a border on its leading edge whatever its alignment; any other path has a stroke', (() => {
   const line = of(S({ type: 'VECTOR', w: 378, h: 0, sizing: 'FILL/FIXED', strokeSides: [1, 1, 1, 1], strokeAlign: 'CENTER' }));

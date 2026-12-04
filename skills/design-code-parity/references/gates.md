@@ -141,7 +141,7 @@ A key that fits none of them is a key whose rule has not been written. That is a
 
 ### Two more checks finish the job
 
-- **A declared rule that changes nothing is not a rule** (`unreadRules`). For every key the corpus carries, remove it from each layer that carries it and re-run the adapter. If the assertions never move, the rule is prose beside code that ignores it.
+- **A declared rule that changes nothing is not a rule** (`unreadRules`). For every key the corpus carries, remove it from each layer that carries it and re-run the adapter. If the assertions never move, the rule is prose beside code that ignores it. It asks again with the layer's size unrecorded. A wrapping row's line gap then counts as read, though it shows only past the drawn size.
 - **Try every carrier, not the first.** A gap is genuinely inert on a distributed row, and a stroke flag on a layer with no stroke. A one-sample check accuses working rules.
 - **A dormant rule owes a fixture.** A rule waiting on something the library does not do yet is capability, not debt. It looks exactly like an unwired rule, so it is declared dormant and a fixture stands in for the corpus.
 
