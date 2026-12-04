@@ -56,6 +56,10 @@ try {
     && Object.values(shape).some((x) => x.layoutMode === 'VERTICAL' && x.paddingLeft === 8 && x.itemSpacing === 4), shape);
   const again = await drawLibrary('p');
   ok('…and the stand-in draws the same every time', Object.keys(compareLibrary({ rule: JSON.parse(fs.readFileSync(offlineFile(home, 'rule'), 'utf8')) }, again)).length === 0);
+  // the cloud route sends the drawing's code without its comments (snapshot/mcp.mjs stripped): it draws the same
+  const { stripped } = await import('../snapshot/mcp.mjs');
+  const bare = await drawLibrary('p', { toFigma: { ...T, pluginCode: (...a) => stripped(T.pluginCode(...a)) } });
+  ok('…and the drawing\'s code without its comments, as the cloud route sends it, draws the same', !bare.rule.error && Object.keys(compareLibrary(again, bare)).length === 0, bare.rule.error);
 
   // (b) today's two cuts, a base that stroked its lines and clipped against a head that does neither: each node's change named
   const at = await drawLibrary('p', { toFigma: changed("if (x.type === 'LINE') { x.strokes = [{ type: 'SOLID', color: { r: 0.8, g: 0.8, b: 0.8 } }]; } if (x.type === 'FRAME') x.clipsContent = true;") });

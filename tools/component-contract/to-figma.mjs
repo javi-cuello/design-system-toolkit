@@ -3438,6 +3438,12 @@ export function runCode(contract, keys, { own = false, patch = null, token = 0, 
   return patch ? pluginCode(contract, keys, { before: PATCH_BEFORE(patch), after: PATCH_AFTER, failed: PATCH_FAILED, axisOrder, sizeAxis, imageVariant, mains, whole, cut })
     : pluginCode(contract, keys, { before: BEFORE(drawingPage(p.name, own), token), after: AFTER(p.name), failed: FAILED, axisOrder, sizeAxis, imageVariant, mains, whole, cut, arrangement });
 }
+/* The fonts a drawing in Figma's cloud could not load because the cloud does not hold them (its loadFontAsync says the
+   family or style does not exist there), from the drawing's `missing`: each "family style", once. Another failure to
+   load (no answer) is not this. */
+export const cloudFontsAbsent = (missing = []) => [...new Set(missing.map((m) => /^font of (.+?) \((?:[^)]*?)could not be loaded/.exec(m)).filter(Boolean).map((x) => x[1]))];
+/* What a drawing that cannot be measured prints, its reason after it: eval.mjs keeps the reason as the reading. */
+export const UNMEASURED = 'unmeasured: ';
 /* What the runner reads while a drawing runs: where it says it is (RUNTIME's step, BEFORE's, AFTER's), when it said so,
    and whose token the file holds. */
 export const HEARD = `return [figma.root.getSharedPluginData(${DQ}, 'to-figma-step'), +figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, figma.root.getSharedPluginData(${DQ}, 'to-figma-running')];`;
@@ -3488,7 +3494,7 @@ export const busyRead = (exec, what, now = Date.now) => async (code, ms) => {
 /* The scratch file's owner as a file claimed before the claim moved to shared plugin data (2026-12-04) holds it: its
    private plugin data, which only the bridge reads; the claim is written shared from then on. */
 const LEGACY_OWNER = "(() => { try { return figma.root.getPluginData('round-trip-project'); } catch (e) { return ''; } })()";
-export async function drawRun(exec, contract, keys, { into = 'the file', project = null, own = false, patch = null, axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, cut = null, arrangement = null } = {}) {
+export async function drawRun(exec, contract, keys, { into = 'the file', project = null, own = false, patch = null, axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, cut = null, arrangement = null, cloud = false } = {}) {
   const p = plan(contract, { axisOrder });
   if (!patch) {
     // the file's owner, the drawing's first read of the file's own: a minute, as any such read (RUNTIME's `local`), its
@@ -3507,7 +3513,8 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
   // for a minute, and advanced only while another call ran. A no-op every 2 s keeps it going
   // (and each one reads where the drawing says it is, to-figma-step, kept with when Figma last answered: said if it
   // outruns its time, which with no hint of where cost three redraws of one component, 2026-11-30)
-  let drawing = true, heard = null, answered = Date.now();
+  // (in Figma's cloud a call runs to its end with nothing in flight, and each read is an agent's session: none is sent)
+  let drawing = !cloud, heard = null, answered = Date.now();
   const awake = (async () => { while (drawing) { const r = await exec(HEARD, 5000).catch(() => null); if (Array.isArray(r)) { heard = r; answered = Date.now(); } await new Promise((r) => setTimeout(r, 2000)); } })();
   // this run's token, chosen here so the runner can take back its own and no other
   const token = Date.now();
@@ -3848,9 +3855,22 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const keyAt = (k) => { try { return JSON.parse(fs.readFileSync(path.join(where.paths.components, k, 'figma.json'), 'utf8')).key; } catch { return null; } };
   // (or the one a run started for every library it draws, TOOLKIT_BRIDGE_PORT: drawServiceFor)
   const { drawServiceFor, figmaExec } = await import('../figma-audit/services.mjs');
-  const svc = drawServiceFor(where.audit);
-  if (!svc) { console.error(`${label}: no docs service running for ${where.audit}${process.env.TOOLKIT_BRIDGE_PORT ? ` and none on port ${process.env.TOOLKIT_BRIDGE_PORT} (TOOLKIT_BRIDGE_PORT)` : ''}`); process.exit(2); }
-  const exec = (code, fileKey, timeout) => figmaExec(svc, fileKey, code, timeout);
+  // or Figma's cloud, where the run asks for it (eval.mjs --draw, when no bridge answers: TOOLKIT_DRAW_ROUTE=cloud) or no
+  // service runs: the same code, carried by cloud-draw.mjs, each file's parts kept once
+  const cloud = process.env.TOOLKIT_DRAW_ROUTE === 'cloud' || !drawServiceFor(where.audit);
+  const svc = cloud ? null : drawServiceFor(where.audit);
+  const clouds = new Map();
+  const cloudFor = async (fileKey) => {
+    if (!clouds.has(fileKey)) {
+      const token = req('../snapshot/version.cjs').tokenFor(where.repo, {});
+      if (!token) { console.error('refused: the cloud route reads its answers over REST, and this machine has no Figma token: bin/set-key figma'); process.exit(2); }
+      const { cloudExec } = await import('./cloud-draw.mjs');
+      clouds.set(fileKey, cloudExec(fileKey, token, { say: (x, calls, why) => console.error(why ? `cloud: ${why}` : `cloud: ${x.sent.length} call(s), ${x.ms} ms, $${x.cost.toFixed(4)}, tokens in ${((x.usage || {}).input_tokens || 0) + ((x.usage || {}).cache_creation_input_tokens || 0)}, cached ${(x.usage || {}).cache_read_input_tokens || 0}, out ${(x.usage || {}).output_tokens || 0}`) }));
+    }
+    return clouds.get(fileKey);
+  };
+  // (sent without its comments, as the snapshot's own cloud run sends its plugin: what the agent copies is half the size)
+  const exec = cloud ? async (code, fileKey, timeout) => (await cloudFor(fileKey))((await import('../snapshot/mcp.mjs')).stripped(code), timeout) : (code, fileKey, timeout) => figmaExec(svc, fileKey, code, timeout);
   // the library the drawing takes its components, styles and variables from, as every tool chooses it (libraryOf)
   const { libraryOf } = await import('../parity/project.mjs');
   const settings = drawSettings(libraryOf(label)), { libKey } = settings;
@@ -3988,7 +4008,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   let shared = null;
   if (lookedFile) { try { shared = JSON.parse(fs.readFileSync(lookedFile, 'utf8')); } catch { /* none: looked up here */ } }
   const once = !!(libKey && shared && shared.found && shared.wants && covers(shared.wants, missing));
-  if (libKey) {
+  // (a drawing that wants nothing the snapshot does not key asks nothing of the library file)
+  if (libKey && (LISTS.some((k) => (missing[k] || []).length) || missing.container)) {
     // the rest where the library uses them, in the library file itself, which must be open with the Desktop Bridge
     const found = once ? keptFor(shared.found, missing) : await exec(lookupCode(missing), libKey, 60000).catch((e) => { notOpen.push(`the library file (${libKey}) is not open with the Desktop Bridge, so only what the snapshot names was found: ${e.message.split('\n')[0]}`); return null; });
     if (found) { mergeFound(keys, found); unfound.push(...unfoundOf(missing, found)); }
@@ -4000,7 +4021,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // the instances the library's own spec keeps whole, and a new drawing takes the library's arrangement of the set
   // (drawingOf; an update in place keeps the set's own)
   const { whole: wholeFrom, cut: cutFrom, arrangement: arranged } = prepared.opts, arrangement = target ? null : arranged;
-  const { res, ms, notes } = await drawRun((code, timeout) => exec(code, into, timeout), c, keys, { into, project: label, own: !!libKey && into === libKey, patch: target, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom, cut: cutFrom, arrangement }).catch((e) => {
+  const { res, ms, notes } = await drawRun((code, timeout) => exec(code, into, timeout), c, keys, { into, project: label, own: !!libKey && into === libKey, patch: target, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom, cut: cutFrom, arrangement, cloud }).catch((e) => {
     if (target && !/^refused:/.test(e.message)) console.error(`failed: ${e.message.split('\n')[0]}${/version history|given up on/.test(e.message) ? '' : `; the library set may have been changed partway: restore the version named Before the contract editor updated ${p.name} from the version history`}`);
     else console.error(e.message);
     // (both written, then the exit: a pipe on macOS is written later, and an exit at once can cut the line)
@@ -4016,5 +4037,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     console.log(`${p.name} updated in place (${res.set}): ${ch.kept} variant(s) kept, ${ch.added} added, ${ch.removed} removed${res.orphaned ? ` (${res.orphaned} instance(s) in this file used a removed one)` : ''}, ${ch.layers} change(s) to layers; props ${res.props.map((k) => bareProp(k)).join(', ')}; ${res.missing.length ? `not bound or not changed: ${res.missing.join(', ')}` : 'every value bound'}; in ${Math.round(ms / 1000)}s`);
     process.exit(0);
   }
+  // a font Figma's cloud does not hold leaves words unwritten: never measured, its reason said for eval.mjs (UNMEASURED)
+  const absent = cloud ? cloudFontsAbsent(res.missing) : [];
+  if (absent.length) { console.log(`${UNMEASURED}font not in the cloud: ${absent.join(', ')}; upload it to the Figma account`); process.exit(1); }
   console.log(`${p.name}: ${res.variants} variants into ${into}, laid out ${res.layout}, props ${res.props.join(', ')}; ${res.missing.length ? `not bound: ${res.missing.map((n) => (hidden.has(n) ? `${n} (hidden from publishing in the library: choose a published token)` : n)).join(', ')}` : 'every value bound'}; keys looked up: ${Object.keys(keys.vars || {}).length} variable(s), ${Object.keys(keys.styles).length} style(s), ${Object.keys(keys.icons).length} icon(s)${keys.iconContainer ? ', the icon container' : ''} in ${looked}s${once ? ' (once for the run)' : ''}; drawn in ${(ms / 1000).toFixed(1)}s`);
 }

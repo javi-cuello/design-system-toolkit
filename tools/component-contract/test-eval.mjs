@@ -1384,6 +1384,33 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
   fs.rmSync(home, { recursive: true, force: true }); }
 
+// draw: a drawing that cannot be measured where it was drawn (a font Figma's cloud lacks) keeps its reason as its
+// reading, is never read back, and is no failure of the run's
+{ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-unmeasured-'));
+  const lockWas = process.env.TOOLKIT_LOCK_DIR; const lockTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-draw-unmeasured-lock-')); process.env.TOOLKIT_LOCK_DIR = lockTmp;
+  for (const [f, name] of [['a-tag', 'Tag'], ['b-chip', 'Chip'], ['c-pill', 'Pill'], ['d-dot', 'Dot']]) {
+    fs.mkdirSync(path.join(home, 'components', f), { recursive: true });
+    fs.writeFileSync(path.join(home, 'components', f, 'contract.json'), JSON.stringify({ contract: 1, component: name, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }));
+  }
+  const where = { projectDir: home, paths: { components: path.join(home, 'components') } };
+  const verified = [];
+  const fake = (args) => {
+    const folder = args[args.indexOf('--folder') + 1];
+    if (args.includes('--lookup')) { fs.writeFileSync(args[args.indexOf('--lookup') + 1], '{}'); return { ok: true, out: 'keys looked up once for 4 component(s) in 1.0s\n' }; } // not-shared: a stand-in writing where the code under test asks, a temp folder
+    if (args.includes('--run')) return folder === 'd-dot' ? { ok: true, out: `${folder}: 1 variants into F; keys looked up: 0 variable(s), 0 style(s), 0 icon(s) in 0.1s; drawn in 1.0s\n` } : { ok: false, out: 'unmeasured: font not in the cloud: Inter Display Semi Bold; upload it to the Figma account\n' };
+    verified.push(folder);
+    fs.writeFileSync(path.join(home, 'round-trip', `${folder}.roundtrip.json`), JSON.stringify({ rows: [], combinations: 1, geometry: [] }));
+    return { ok: true, out: `${folder} as drawn, against the library's own: the same over 1 combination(s), geometry the same\n` };
+  };
+  const said = [], log = console.log; console.log = (l) => said.push(String(l));
+  const rc = process.exitCode;
+  try { draw(where, 'x', 'F', [], { run: fake, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
+  const back = JSON.parse(fs.readFileSync(path.join(home, 'round-trip', 'a-tag.roundtrip.json'), 'utf8'));
+  ok('draw: a component drawn where a font is missing keeps that reason as its reading, unread back, and three in a row stop nothing',
+    back.unmeasured === 'font not in the cloud: Inter Display Semi Bold; upload it to the Figma account' && !back.rows && JSON.stringify(verified) === '["d-dot"]' && said.includes('a-tag: not measured: font not in the cloud: Inter Display Semi Bold; upload it to the Figma account') && process.exitCode === rc, { back, verified, said });
+  fs.rmSync(lockTmp, { recursive: true, force: true }); if (lockWas === undefined) delete process.env.TOOLKIT_LOCK_DIR; else process.env.TOOLKIT_LOCK_DIR = lockWas;
+  fs.rmSync(home, { recursive: true, force: true }); }
+
 // draw: the Figma leg's runner, to-figma faked: its keys looked up once for the run, each step timed, an unchanged
 // drawing kept
 {

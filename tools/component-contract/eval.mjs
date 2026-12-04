@@ -63,7 +63,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
-import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings } from './to-figma.mjs';
+import { roundTrip, drawSettings, restKey, unansweredFrom, NOT_ANSWERING, UNMEASURED, drawingKey, storeContext, heldInStore, unpackWalked, houseSettings } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
 import { libraryOf } from '../parity/project.mjs';
@@ -774,7 +774,7 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7', 19: '06b5c2c320069484d3d44cd4eab5b48ad6bc3442' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
   code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
@@ -1021,6 +1021,8 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
       legs.second[folder] = { ...splitLeft(r.rows, gapOf(contract, mains, settingsOf(folder), { read: again.asFigma, ...gaps })), foreign: foreignOf(contract), ...tagsOf(again, 'second', [own.asFigma, contract], settingsOf(folder), ranges), combinations: r.combinations, ...predicted(again), ...(r.notCompared && { notCompared: r.notCompared }), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }), ...pinnedOf('second', folder, st) };
     }
     const back = read(path.join(drawn, `${folder}.roundtrip.json`));
+    // a drawing that could not be measured (a font Figma's cloud lacks): its reason, never rows (to-figma's UNMEASURED)
+    if (back && back.unmeasured) { legs.figma[folder] = { skipped: back.unmeasured }; continue; }
     // a reading that kept its walked drawing (to-figma --verify's `walked`) is held to the store and the compare as they
     // stand, now (heldInStore, the one compare --verify ran): stale only by what it would draw and the walk
     if (back && back.walked) {
@@ -1434,6 +1436,9 @@ export function draw(where, label, into, only, { retry = true, keepUnchanged = f
         console.log(`${NOT_ANSWERING} three times in a row: stopped`); process.exitCode = 1; return 'stop';
       };
       { const s = silenced(d.out); if (s) { fs.unlinkSync(file); if (s === 'stop') return; continue; } }
+      // one that cannot be measured where it was drawn (a font Figma's cloud lacks): its reason kept as its reading, no rows
+      { const why = (d.out.match(new RegExp(`^${UNMEASURED}(.*)$`, 'm')) || [])[1];
+        if (why) { fs.unlinkSync(file); fs.writeFileSync(reading(folder), JSON.stringify({ component: contract.component, unmeasured: why }, null, 2) + '\n'); console.log(`${folder}: not measured: ${why}`); fails = 0; continue; } }
       if (!d.ok) { fs.unlinkSync(file); if (failed(folder, 'not drawn', d.out)) return; continue; }
       // to-figma's own line, with its lookup and drawing times
       const drew = d.out.split('\n').find((l) => /keys looked up: /.test(l));
@@ -2269,7 +2274,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const bad = health.find((h) => !h.ok);
     // (Figma's servers out of reach: its own one line, the cause and the fix; nothing drawn, nothing written, and the lock
     // let go with the process)
-    if (bad) { console.log(bad.unreachable ? bad.said : `the bridge is not fit to draw (${bad.check}): ${bad.said}`); process.exit(1); }
+    // (a bridge that does not answer: the drawing goes through Figma's cloud instead, with no Figma app open; Figma's
+    // servers out of reach stop it, as the cloud is behind them too)
+    if (bad && bad.unreachable) { console.log(bad.said); process.exit(1); }
+    if (bad) { console.log(`the bridge is not fit to draw (${bad.check}): ${bad.said}; drawing through Figma's cloud instead (cloud-draw.mjs)`); process.env.TOOLKIT_DRAW_ROUTE = 'cloud'; }
     for (const h of health.filter((x) => x.skipped)) console.log(`the bridge's ${h.check} check had nothing to check: ${h.said}`);
   }
   if (into) {

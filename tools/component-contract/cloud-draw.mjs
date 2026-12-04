@@ -199,7 +199,9 @@ export function cloudExec(fileKey, token, { run = session, read = readRoot, read
     if (!kept) kept = (await read(fileKey, token)).parts;
     for (let attempt = 1; ; attempt++) {
       const calls = callsFor(code, kept, `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`);
-      const s = await run(calls, fileKey, { ms: ms + 120000, others });
+      // (its time: the code's own in Figma, and the agent's copying of what it sends, some 600 characters a second
+      // measured, given 250, and a minute to start)
+      const s = await run(calls, fileKey, { ms: ms + 60000 + 4 * calls.reduce((n, c) => n + c.code.length, 0), others });
       if (!others.length) others = (s.tools || []).filter((t) => t.startsWith('mcp__plugin_figma_figma__') && t !== TOOL);
       spent.sessions++; spent.cost += s.cost;
       if (s.usage) { spent.input += (s.usage.input_tokens || 0) + (s.usage.cache_creation_input_tokens || 0); spent.cached += s.usage.cache_read_input_tokens || 0; spent.output += s.usage.output_tokens || 0; }
@@ -208,13 +210,14 @@ export function cloudExec(fileKey, token, { run = session, read = readRoot, read
       if (s.error && !s.results.length) throw new Error(`refused: the cloud session failed: ${s.error}`);
       let last = null, retry = false;
       for (let i = 0; i < calls.length; i++) {
-        if (s.results[i] === undefined) { retry = true; last = new Error(`call ${i + 1} of ${calls.length} was not made`); break; }
+        if (s.results[i] === undefined) { retry = true; last = new Error(`call ${i + 1} of ${calls.length} was not made`); say(null, calls, `${last.message}: made again`); break; }
         try {
           const a = answerOf(s.results[i]);
           for (const h of calls[i].keeps) kept.add(h);
           if (i === calls.length - 1) return a.stored ? readKept(fileKey, token, a.stored) : a.value;
         } catch (e) {
           if (!e.mistyped && !e.missing) throw e;
+          say(null, calls, `call ${i + 1} of ${calls.length} made again: ${e.message}`);
           if (e.missing) kept.delete(e.missing);
           last = e; retry = true; break;
         }

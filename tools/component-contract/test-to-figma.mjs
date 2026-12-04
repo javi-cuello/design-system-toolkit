@@ -2298,6 +2298,13 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
     return f;
   };
   const refusal = (pr) => pr.then(() => null, (e) => e.message);
+  { // (2026-12-04) in Figma's cloud nothing needs keeping awake, and each read is an agent's session: none is sent
+    const slow = file({ draw: () => new Promise((ok) => setTimeout(() => ok({ set: 'S1', missing: [] }), 2500)) });
+    await drawRun(slow.exec, contract, {}, { into: 'F', project: 'one', cloud: true });
+    const awake = file({ draw: () => new Promise((ok) => setTimeout(() => ok({ set: 'S1', missing: [] }), 2500)) });
+    await drawRun(awake.exec, contract, {}, { into: 'F', project: 'one' });
+    ok('drawRun: a cloud drawing sends no read while it draws; a bridge drawing keeps the plugin awake', !slow.sent.includes(HEARD) && awake.sent.includes(HEARD), slow.sent.map((x) => x.slice(0, 40)));
+  }
   const a = file();
   const r = await drawRun(a.exec, contract, {}, { into: 'F', project: 'one', own: true, axisOrder: ['Feedback'] });
   ok('drawRun: an unclaimed file is claimed for the project, drawn on the drawing page own says, the plan and its notes handed back',

@@ -88,4 +88,9 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   try { await cloudExec('K', 't', { read: store, run: async () => ({ server: 'needs-auth', sent: [], results: [], cost: 0 }) })('return 1;'); } catch (e) { said = e.message; }
   ok('a lapsed sign-in stops at once, named, with what to do', /^refused: Figma's MCP server is needs-auth.*sign in again/.test(said || ''), said);
 }
+{ // a drawing in the cloud whose font the cloud lacks: its reason, from the drawing's own refused loads
+  const { cloudFontsAbsent } = await import('./to-figma.mjs');
+  const said = cloudFontsAbsent(['font of Brand Sans Semi Bold (The font "Brand Sans Semi Bold" could not be loaded. The font family "Brand Sans" does not exist.\n\nSome available fonts:\n- ABeeZee (Italic, Regular))', 'font of Brand Sans Semi Bold (The font "Brand Sans Semi Bold" could not be loaded.)', 'font of Inter Regular (no answer)', 'Label (a font of its words did not load: not set)']);
+  ok('a font the cloud lacks is named once, from the drawing\'s refused loads; one left unanswered is not that', JSON.stringify(said) === '["Brand Sans Semi Bold"]', said);
+}
 console.log(`${passed}/${passed} passed`);

@@ -11,7 +11,7 @@ In use. The snapshot router writes a contract beside every stored spec on each l
 - Node.
 - A project's stored Figma snapshot, with its component specs.
 - Google Chrome for the commands that read code.
-- The Desktop Bridge for the commands that draw in Figma.
+- The Desktop Bridge for the commands that draw in Figma; with none answering, Claude Code's Figma plugin, signed in (Figma's cloud).
 
 ## Run it
 
@@ -87,6 +87,7 @@ It reads a project's stored specs and, for the code commands, the project's rend
 | `from-code.mjs` | reads a contract back from code |
 | `read-cache.mjs` | keeps the self reading's page answers, so a reinterpretation skips Chrome (`TOOLKIT_READ_CACHE=off` bypasses it) |
 | `to-figma.mjs` | draws a contract in Figma as a component set |
+| `cloud-draw.mjs` | carries the drawing's code through Figma's cloud when no bridge answers |
 | `looks.mjs` | compares the drawn set with the library by pixels |
 | `geometry.mjs` | holds the drawn set's reading to the library's, layer by layer |
 | `offline-figma.mjs`, `reading-gate.mjs` | run the drawing and self legs under this change's and the base's code |
