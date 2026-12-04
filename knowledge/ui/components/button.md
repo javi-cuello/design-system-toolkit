@@ -110,7 +110,7 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 - [required] [1.4.4](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html) and [1.4.12](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html): a step is a minimum height, so a wrapped or enlarged label grows the button and is never clipped.
 
 **Build**
-- [moderate] One control-height token per step, read by button, field and select alike ([tokens: spacing tokens](../../code/tokens.md#spacing-tokens)).
+- [moderate] One control-height token per step, read by button, field and select alike, and in Figma bound to each variant's minimum height; its tier and how systems write it are [tokens: height tokens](../../code/tokens.md#height-tokens).
 - [required] A step is written in rem (code-standard rule 54) as `min-block-size`, so it grows with its text (1.4.4).
 - [contested] What switches the touch size: the pointer, as Primer's coarse target and Material's precision pointer do, or the width, as Polaris and HeroUI do. `@media (pointer: coarse)` matches a primary pointer of limited accuracy at any width ([MDN *pointer*](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/pointer)). By pointer:
   ```css
