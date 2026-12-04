@@ -33,13 +33,16 @@ write('tools/x/test-x.mjs', [
 ].join('\n'));
 write('tools/x/helper.mjs', '// covers walk: gap\n');
 execFileSync('git', ['init', '-q'], { cwd: root });
+execFileSync('git', ['add', '-A'], { cwd: root });
+// a scratch test file nobody committed: its tags are never read, so it cannot turn the check green
+write('tools/x/test-scratch.mjs', '// covers to-figma: gap\n');
 
 const all = cells(root);
 ok('the cells come from the sources: a capability on the legs it crosses, each CSS property, each kind, each fact',
   all.size === 7 + 4 + 4 + 2 + 1 + 1 && all.has('derive:gap') && all.has('parity:gap') && all.has('walk:smoothing') && !all.has('to-code:smoothing')
   && all.has('to-code:outline') && !all.has('walk:outline') && all.get('probe:speak').family === 'css' && all.get('markup:switch').family === 'kb-kind' && all.get('kb:code-a11y.names.1').family === 'kb-fact');
 const tags = readTags(root);
-ok('tags are read from test files only, prose that says "covers" is no tag, and one tag may name several legs',
+ok('tags are read from tracked test files only (a scratch one is not), prose that says "covers" is no tag, and one tag may name several legs',
   tags.length === 5 && tags.every((t) => t.file === 'tools/x/test-x.mjs') && tags[0].legs.join() === 'derive,to-code' && tags[0].line === 1);
 
 const waivers = [{ date: '2026-12-04', reason: 'parity does not read it', cells: ['probe:speak'] }];
@@ -69,6 +72,12 @@ const green = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 ok('…and 0 once every cell is covered or waived', green.status === 0 && !/error|unclassified \d/.test(green.stdout), green.stdout);
 write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [{ date: '2026-12-04', cells: r.unclassified }] }));
 ok('…and 1 on an error, though nothing is unclassified', run({ TOOLKIT_COVERAGE_ROOT: root }, '--check').status === 1);
+write('tools/component-contract/coverage.json', '{ not json');
+const broken = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
+ok('…and 1 on a coverage.json that does not read, saying so', broken.status === 1 && /^error: coverage\.json: /m.test(broken.stdout), broken.stdout + broken.stderr);
+fs.rmSync(path.join(root, 'tools/component-contract/coverage.json'));
+const gone = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
+ok('…or none at all', gone.status === 1 && /^error: coverage\.json: /m.test(gone.stdout), gone.stdout + gone.stderr);
 fs.rmSync(root, { recursive: true, force: true });
 
 // the toolkit's own cells: every one classified

@@ -55,9 +55,10 @@ export function tagsIn(text, file) {
   return out;
 }
 
-/* Every test file's tags, tracked or new: a test is a file named test-*.js, .mjs or .cjs. */
+/* Every tracked test file's tags (a test is a file named test-*.js, .mjs or .cjs): a scratch file nobody committed
+   cannot turn the check green. */
 export function readTags(root = ROOT) {
-  const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
+  const files = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' })
     .split('\n').filter((f) => /(^|\/)test-[^/]*\.(m?js|cjs)$/.test(f) && fs.existsSync(path.join(root, f)));
   return files.flatMap((f) => tagsIn(fs.readFileSync(path.join(root, f), 'utf8'), f));
 }
@@ -115,7 +116,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   const unknown = argv.filter((a) => a !== '--check');
   if (unknown.length) { console.error(`no such option: ${unknown.join(' ')}; coverage.mjs [--check]`); process.exit(2); }
-  const result = classify(cells(), readTags(), readJson(path.join(ROOT, 'tools/component-contract/coverage.json')).waivers);
+  let waivers;
+  try { waivers = readJson(path.join(ROOT, 'tools/component-contract/coverage.json')).waivers; } catch (e) { console.log(`error: coverage.json: ${e.message}`); process.exit(1); }
+  const result = classify(cells(), readTags(), waivers);
   console.log(table(result));
   for (const e of result.errors) console.log(`error: ${e}`);
   if (result.unclassified.length) console.log(`unclassified ${result.unclassified.length}: ${result.unclassified.slice(0, 20).join(' ')}${result.unclassified.length > 20 ? ' …' : ''} (tag the test that asserts on it, or waive it in coverage.json with a date and a reason)`);

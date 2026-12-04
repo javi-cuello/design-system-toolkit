@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { saveReport, statusOf, MAX_DIFFS } from './parity-report.mjs';
+import { saveReport, statusOf, closeTarget, MAX_DIFFS } from './parity-report.mjs';
 
 const file = join(mkdtempSync(join(tmpdir(), 'parity-')), 'report.json');
 let n = 0;
@@ -52,5 +52,20 @@ saveReport(file, { waived: { kind: 'component', matched: 0, failed: 0, diffs: []
 r = JSON.parse(readFileSync(file, 'utf8'));
 ok('0 matched and 0 failed is unmeasured, saying why, never a match', r.components.waived.status === 'unmeasured' && /nothing was compared/.test(r.components.waived.reason) && r.components.waived.lastMatchedAt === null);
 ok('…the one rule run.mjs fails a target by', statusOf({ matched: 0, failed: 0 }) === 'unmeasured' && statusOf({ matched: 1, failed: 0 }) === 'match' && statusOf({ matched: 0, failed: 1 }) === 'drift');
+
+// run.mjs's path: each target closed by closeTarget against its counts before it, then saved
+{
+  const counts = (matched, translated, failed) => ({ kind: 'component', matched, translated, failed, diffs: [] });
+  const waivedOnly = counts(0, 0, 0), translatedOnly = counts(0, 3, 0), drifted = counts(0, 0, 2), matched = counts(4, 0, 0);
+  const said = [waivedOnly, translatedOnly, drifted, matched].map((m) => closeTarget(m, { matched: 0, translated: 0, failed: 0 }));
+  const shared = counts(5, 0, 0), sharedSaid = closeTarget(shared, { matched: 5, translated: 0, failed: 0 });
+  ok('closeTarget: a target that compared nothing is said and marked unmeasured; one translated within its bounds, drifted or matched is not',
+    said.join() === 'true,false,false,false' && waivedOnly.unmeasured === true && !translatedOnly.unmeasured && sharedSaid === true, said);
+  saveReport(file, { waivedOnly, translatedOnly, drifted, matched }, { now: '2026-01-07T00:00:00.000Z' });
+  r = JSON.parse(readFileSync(file, 'utf8'));
+  ok('…and saved so: nothing compared unmeasured with why, all translated a match, never drift for compared-nothing',
+    r.components.waivedOnly.status === 'unmeasured' && /nothing was compared/.test(r.components.waivedOnly.reason) && r.components.waivedOnly.failed === 0
+    && r.components.translatedOnly.status === 'match' && r.components.drifted.status === 'drift' && r.components.matched.status === 'match', r.components);
+}
 
 console.log(`${n}/${n} passed`);

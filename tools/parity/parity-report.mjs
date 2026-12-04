@@ -30,11 +30,21 @@ import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 
 export const MAX_DIFFS = 12;
 
-/* A component's verdict from its counts: drift where an assertion failed; match only where one matched; none that
-   matched (every row waived, or none measured) compared nothing, so it is unmeasured, never a match. run.mjs fails a
-   target so. */
+/* A component's verdict from its counts: drift where an assertion failed; match where one matched or was translated
+   within its bound (compared, and explained); none of either (every row waived, or none measured) compared nothing, so
+   it is unmeasured, never a match. */
 export const NOTHING_MATCHED = 'no assertion matched: every row was waived, or none was measured, so nothing was compared';
-export const statusOf = (r) => (r.unmeasured ? 'unmeasured' : r.failed ? 'drift' : r.matched ? 'match' : 'unmeasured');
+export const statusOf = (r) => (r.unmeasured ? 'unmeasured' : r.failed ? 'drift' : r.matched || r.translated ? 'match' : 'unmeasured');
+/* run.mjs's close of one target: `mine` is its report entry, `before` that entry's counts when the target began (two
+   targets may share one entry). A target that compared nothing is marked unmeasured, saying why, and true is returned:
+   the run fails on it, never counting it a drift. */
+export function closeTarget(mine, before) {
+  const d = (k) => (mine[k] || 0) - (before[k] || 0);
+  if (d('matched') || d('translated') || d('failed')) return false;
+  mine.unmeasured = true;
+  mine.reason = NOTHING_MATCHED;
+  return true;
+}
 
 /**
  * @param {string} file
