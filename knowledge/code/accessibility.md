@@ -1,16 +1,16 @@
 # Accessibility in code
 
-What code adds to an accessible design: ARIA where HTML has nothing, accessible names and descriptions, visible focus, where focus goes when the page changes, keyboard models for composite widgets, menus, toolbars, tooltips, data grids and selection controls past the native set, live regions, hiding content correctly, reduced motion and colour scheme, keyboard access and shortcuts, and testing with a keyboard and a screen reader. An accessibility pass at the end finds what a decision while writing the markup would have prevented, so each topic here is meant to be applied as the code is written. The target is WCAG 2.2 AA, stated once in the project's context document. It serves code-standard rules 2, 14–19, 21, 40 and 64, and design-standard's principles *for everyone, in any context* and *people in control, mistakes forgiven*. Choosing the element, landmarks, headings and forms markup is [html-semantics.md](html-semantics.md)'s, and most accessibility is decided there. The design half (focus order and focus visibility as design decisions, contrast, zoom and reflow, target size, motion, error recovery) is [ui/design/accessibility.md](../ui/design/accessibility.md), not repeated here; zoom and reflow in CSS are [responsive.md](responsive.md#zoom-and-reflow); test tooling is [testing.md](testing.md).
+What code adds to an accessible design: ARIA where HTML has nothing, accessible names and descriptions, visible focus, where focus goes when the page changes, keyboard models for composite widgets, menus, toolbars, tooltips, data grids and selection controls past the native set, live regions, hiding content correctly, reduced motion and colour scheme, keyboard access and shortcuts, and testing with a keyboard and a screen reader. An accessibility pass at the end finds what a decision while writing the markup would have prevented, so each topic here is meant to be applied as the code is written. The target is WCAG 2.2 AA, stated once in the project's context document. The measured source for the spec rules is the pinned axe-core, aria-query and W3C's WCAG 2.2 list, which the tools read directly (`tools/shared/kb-facts.mjs --spec` resolves each fact's `spec:` pointer); this page holds the knowledge base's guidance on top of them. It serves code-standard rules 2, 14–19, 21, 40 and 64, and design-standard's principles *for everyone, in any context* and *people in control, mistakes forgiven*. Choosing the element, landmarks, headings and forms markup is [html-semantics.md](html-semantics.md)'s, and most accessibility is decided there. The design half (focus order and focus visibility as design decisions, contrast, zoom and reflow, target size, motion, error recovery) is [ui/design/accessibility.md](../ui/design/accessibility.md), not repeated here; zoom and reflow in CSS are [responsive.md](responsive.md#zoom-and-reflow); test tooling is [testing.md](testing.md).
 
 ## ARIA: the first rule, and when it is needed
 
 **What good looks like**
 - [strong] A native element or attribute does the job wherever one exists; ARIA appears where HTML has no element for the behaviour. <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.1 -->
 - [strong] Every ARIA role ships with the keyboard behaviour it promises. <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.2 -->
-- [strong] No ARIA restates what the element already says (`role="button"` on a `button`, `role="list"` on a `ul` except to undo a lost semantic). <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.3 -->
+- [strong] No ARIA restates what the element already says (`role="button"` on a `button`), which [ARIA in HTML](https://www.w3.org/TR/html-aria/) does not recommend; the exception is undoing a lost semantic (`role="list"` on a styled `ul`). <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.3 -->
 
 **How**
-- [strong] **The rules**, from W3C *Using ARIA* ([Using ARIA](https://www.w3.org/TR/using-aria/)): first, "If you can use a native HTML element or attribute with the semantics and behavior you require already built in… then do so"; second, "Do not change native semantics, unless you really have to"; third, "All interactive ARIA controls must be usable with the keyboard"; fourth, "Do not use `role="presentation"` or `aria-hidden="true"` on a focusable element". <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.4 -->
+- [strong] **The rules**, from W3C *Using ARIA* ([Using ARIA](https://www.w3.org/TR/using-aria/)): first, "If you can use a native HTML element or attribute with the semantics and behavior you require already built in… then do so"; second, "Do not change native semantics, unless you really have to"; third, "All interactive ARIA controls must be usable with the keyboard"; a fourth keeps focusable elements out of hiding. <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.4 spec: axe:aria-hidden-focus -->
 - [strong] **A role is a promise.** "`<div role="button">` … is a promise that the author of that `<div>` has also incorporated JavaScript that provides the keyboard interactions expected for a button"; and "No ARIA is better than Bad ARIA" ([APG, read me first](https://www.w3.org/WAI/ARIA/apg/practices/read-me-first/)). <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.5 -->
 - [required] **Where ARIA is needed**: states HTML has no attribute for (`aria-expanded`, `aria-pressed`, `aria-current`, `aria-selected`, `aria-invalid`), relationships (`aria-controls`, `aria-describedby`, `aria-labelledby`), live regions, and the composite widgets HTML lacks (tabs, listbox, menu, tree, grid), each built to its APG pattern. <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.6 -->
 - [required] **A switch** is a checkbox with `role="switch"`: the native control keeps focus, form submission and the checked state (code-standard rule 8's evidence). <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.7 -->
@@ -22,8 +22,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - `aria-label` on a `div` with no role → it names nothing reliably; give the element a role that can be named or put the text in the content.
 
 **Accessibility**
-- [required] WCAG 2.2 4.1.2 Name, Role, Value ([Understanding 4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html)), 2.1.1 Keyboard. <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.8 -->
-- [required] code-standard rule 8 (the native control inside), code-standard rule 9 (an axis that collides with `role` is renamed), code-standard rule 64 (`aria-current`). <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.9 -->
+- [required] WCAG 2.2 4.1.2 Name, Role, Value ([Understanding 4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html)), 2.1.1 Keyboard. <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.8 kind: cite -->
+- [required] code-standard rule 8 (the native control inside), code-standard rule 9 (an axis that collides with `role` is renamed), code-standard rule 64 (`aria-current`). <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.9 kind: cite -->
 
 **Check**
 - *Script:* `tools/css-lint/lint.mjs` *a state is a pseudo-class, disabled the control's own* rejects a non-ARIA `role` on a custom element; `tools/parity/pages.mjs` structure reports an `aria-labelledby` or `aria-describedby` that "points at nothing". Could flag `role="button"` on a non-button, a composite role with no keydown handler in its component, and `role="presentation"` or `aria-hidden` on a focusable element.
@@ -34,20 +34,20 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 ## Accessible names and descriptions
 
 **What good looks like**
-- [strong] Every control, landmark, dialog, table and figure has a name; the name is short and comes from visible text where there is any (WCAG 4.1.2 for controls, WCAG 2.5.3 for visible text). <!-- id: code-a11y.accessible-names-and-descriptions.1 -->
-- [required] The visible label's words are inside the accessible name (WCAG 2.5.3). <!-- id: code-a11y.accessible-names-and-descriptions.2 -->
-- [required] Secondary text (a hint, a count, an error) is a description, not part of the name (code-standard rule 15). <!-- id: code-a11y.accessible-names-and-descriptions.3 -->
+- [strong] The name is short and comes from visible text where there is any; landmarks, dialogs, tables and figures get one too. <!-- id: code-a11y.accessible-names-and-descriptions.1 spec: axe:button-name axe:link-name axe:label wcag:4.1.2 -->
+- [required] A visible label's place in the accessible name is set by the spec. <!-- id: code-a11y.accessible-names-and-descriptions.2 spec: wcag:2.5.3 -->
+- [required] Secondary text (a hint, a count, an error) is code-standard rule 15's. <!-- id: code-a11y.accessible-names-and-descriptions.3 -->
 
 **How**
 - [strong] **Order of preference**, from the APG's naming rules ([APG, names and descriptions](https://www.w3.org/WAI/ARIA/apg/practices/names-and-descriptions/)): "Prefer Visible Text", "Prefer Native Techniques" (`label`, `legend`, `caption`, `figcaption`), "Avoid Browser Fallback" (`title` and `placeholder` content "typically yields low quality accessible names"), "Compose Brief, Useful Names". <!-- id: code-a11y.accessible-names-and-descriptions.4 -->
-- [required] **Precedence.** `aria-labelledby` "has the highest precedence… it overrides names from child content and all other naming attributes, including `aria-label`" (APG). Then `aria-label`, then the native label, then content, then `title`; the full algorithm is [accname](https://www.w3.org/TR/accname-1.2/). <!-- id: code-a11y.accessible-names-and-descriptions.5 -->
-- [required] **Descriptions** through `aria-describedby`, read after the name and a pause (code-standard rule 15). <!-- id: code-a11y.accessible-names-and-descriptions.6 -->
+- [required] **Precedence.** `aria-labelledby` "has the highest precedence… it overrides names from child content and all other naming attributes, including `aria-label`" (APG); the order of the rest is [accname](https://www.w3.org/TR/accname-1.2/)'s. <!-- id: code-a11y.accessible-names-and-descriptions.5 -->
+- [required] **Descriptions** are code-standard rule 15's; a screen reader reads one after the name, after a pause. <!-- id: code-a11y.accessible-names-and-descriptions.6 -->
   ```html
   <input id="q" type="checkbox" aria-describedby="q-n"><label for="q">Design</label>
   <span id="q-n">354</span>
   ```
-- [required] **Icon-only controls** name the control and hide the glyph (code-standard rule 18). <!-- id: code-a11y.accessible-names-and-descriptions.7 -->
-- [required] **A visible label in the name.** If a button reads "Send" and its `aria-label` says "Submit message", speech users saying "click Send" miss it; start the name with the visible words (WCAG 2.5.3). <!-- id: code-a11y.accessible-names-and-descriptions.8 -->
+- [required] **Icon-only controls** are code-standard rule 18's. <!-- id: code-a11y.accessible-names-and-descriptions.7 spec: axe:button-name -->
+- [strong] **Start the name with the visible words.** If a button reads "Send" and its `aria-label` says "Submit message", speech users saying "click Send" miss it. <!-- id: code-a11y.accessible-names-and-descriptions.8 spec: wcag:2.5.3 -->
 
 **Cases**
 - A facet checkbox's count sits inside its label → "Design 354" as one name; move the count out or mark it `aria-hidden` and describe the control with it (code-standard rule 15's evidence).
@@ -56,8 +56,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - A `section`'s `aria-label` repeats its visible heading in other words → `aria-labelledby` the heading; one source, translated once.
 
 **Accessibility**
-- [required] WCAG 2.2 4.1.2 Name, Role, Value; 2.5.3 Label in Name ([Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)); 1.3.1; 2.4.6 Headings and Labels. <!-- id: code-a11y.accessible-names-and-descriptions.9 -->
-- [required] code-standard rule 15, code-standard rule 18. <!-- id: code-a11y.accessible-names-and-descriptions.10 -->
+- [required] WCAG 2.2 4.1.2 Name, Role, Value; 2.5.3 Label in Name ([Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)); 1.3.1; 2.4.6 Headings and Labels. <!-- id: code-a11y.accessible-names-and-descriptions.9 kind: cite -->
+- [required] code-standard rule 15, code-standard rule 18. <!-- id: code-a11y.accessible-names-and-descriptions.10 kind: cite -->
 
 **Check**
 - *Script:* `tools/parity/pages.mjs` structure computes each checkbox's and radio's name from its label and reports a count inside it ("(code-standard 15)"); `tools/css-lint/lint.mjs` *icon controls are named* rejects `aria-label=""`. Could compare each control's visible text with its computed name for 2.5.3.
@@ -68,9 +68,9 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 ## Visible focus
 
 **What good looks like**
-- [required] Every focusable element shows a focus indicator when reached by keyboard, drawn from the focus tokens in one place (WCAG 2.4.7). <!-- id: code-a11y.visible-focus.1 -->
+- [required] The focus indicator is drawn from the focus tokens in one place. <!-- id: code-a11y.visible-focus.1 spec: wcag:2.4.7 -->
 - [strong] Text inputs show focus however they were focused. <!-- id: code-a11y.visible-focus.2 -->
-- [required] The indicator is never hidden by a sticky region, an overflow clip or a dim (WCAG 2.4.7 and 2.4.11). <!-- id: code-a11y.visible-focus.3 -->
+- [required] How far a sticky region, an overflow clip or a dim may hide the focused control and its indicator is set by the spec. <!-- id: code-a11y.visible-focus.3 spec: wcag:2.4.7 wcag:2.4.11 -->
 
 **How**
 - [strong] **`:focus-visible`**, not `:focus`: browsers use "heuristics to provide focus indicators only when it would be most helpful", typically not after a mouse click on a button but always in a text box ([MDN `:focus-visible`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible)). <!-- id: code-a11y.visible-focus.4 -->
@@ -79,7 +79,7 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
   :focus-visible { @include focus.ring(var(--space-4)); }
   ```
 - [strong] **An outline, never only a shadow.** Forced-colours mode (Windows contrast themes) drops `box-shadow` and keeps `outline`, recoloured to the system's colour. A ring drawn only as a shadow disappears there, and C40 warns against exactly that ([WCAG technique C40](https://www.w3.org/WAI/WCAG21/Techniques/css/C40)). A design that needs a shadow ring (a two-colour ring, a field's halo) keeps a `2px solid transparent` outline beside it, which forced colours paints; tested in Chromium's forced-colours emulation, 2026-10-25, where the shadow ring drew nothing and the transparent outline drew the ring. GOV.UK added such outlines to its radios and checkboxes for this reason ([govuk-frontend #2264](https://github.com/alphagov/govuk-frontend/pull/2264)). <!-- id: code-a11y.visible-focus.6 -->
-- [required] **Off computes to off.** Where a ring is suppressed, `outline: 0`, never `outline: none` (code-standard rule 40); and never suppress it without drawing another. <!-- id: code-a11y.visible-focus.7 -->
+- [required] **Off computes to off** is code-standard rule 40's; never suppress a ring without drawing another. <!-- id: code-a11y.visible-focus.7 -->
 - [strong] **Not obscured.** `scroll-padding-top` on the scroll container, sized from the sticky header's token, keeps a focused control clear of it ([WCAG technique C43](https://www.w3.org/WAI/WCAG22/Techniques/css/C43)). <!-- id: code-a11y.visible-focus.8 -->
 - [weak] What the ring looks like and on which surfaces it must be drawn is [accessibility: focus visibility](../ui/design/accessibility.md#focus-visibility). <!-- id: code-a11y.visible-focus.9 -->
 
@@ -90,8 +90,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - A disabled host is dimmed and a focusable `aria-disabled` link inside it keeps a dimmed ring → a disabled link drops its `href` and is not focusable (code-standard rule 62).
 
 **Accessibility**
-- [required] WCAG 2.2 2.4.7 Focus Visible ([Understanding 2.4.7](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html)), 1.4.11 Non-text Contrast, 2.4.11 Focus Not Obscured (Minimum) ([Understanding 2.4.11](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)). <!-- id: code-a11y.visible-focus.10 -->
-- [required] code-standard rule 40, code-standard rule 62; figma-standard rule 31 draws the focused state in the library. <!-- id: code-a11y.visible-focus.11 -->
+- [required] WCAG 2.2 2.4.7 Focus Visible ([Understanding 2.4.7](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html)), 1.4.11 Non-text Contrast, 2.4.11 Focus Not Obscured (Minimum) ([Understanding 2.4.11](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)). <!-- id: code-a11y.visible-focus.10 kind: cite -->
+- [required] code-standard rule 40, code-standard rule 62; figma-standard rule 31 draws the focused state in the library. <!-- id: code-a11y.visible-focus.11 kind: cite -->
 
 **Check**
 - *Script:* `tools/css-lint/lint.mjs` *`outline: none`* rejects it in every sheet. Could, in a headless browser, tab through each page and fail any stop whose computed outline and box-shadow are both off, or whose box is entirely under a fixed or sticky element.
@@ -102,8 +102,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 ## Focus management
 
 **What good looks like**
-- [required] When content is replaced, focus stays on the control the reader used, or moves to the thing that replaced it; it never falls to `body` (code-standard rule 14). <!-- id: code-a11y.focus-management.1 -->
-- [required] A modal takes focus in on open, keeps it inside, and returns it on close (HTML). <!-- id: code-a11y.focus-management.2 -->
+- [required] Where focus goes when content is replaced is code-standard rule 14's; if the control is gone, focus never falls to `body`. <!-- id: code-a11y.focus-management.1 -->
+- [required] A modal is a `dialog` opened with `showModal()`, whose focus on open, while open and on close [HTML](https://html.spec.whatwg.org/multipage/interactive-elements.html#the-dialog-element) sets. <!-- id: code-a11y.focus-management.2 -->
 - [strong] A skip link moves focus to `main`. <!-- id: code-a11y.focus-management.3 -->
 - [strong] Opening, closing and swapping never moves focus somewhere the reader did not ask to go. <!-- id: code-a11y.focus-management.4 -->
 
@@ -119,8 +119,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - A "Load more" button appends twenty items → focus stays on the button or moves to the first new item; never back to the top.
 
 **Accessibility**
-- [required] WCAG 2.2 2.4.3 Focus Order ([Understanding 2.4.3](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)), 2.4.1 Bypass Blocks, 2.1.2 No Keyboard Trap ([Understanding 2.1.2](https://www.w3.org/WAI/WCAG22/Understanding/no-keyboard-trap.html)), 3.2.1 On Focus ([Understanding 3.2.1](https://www.w3.org/WAI/WCAG22/Understanding/on-focus.html)). <!-- id: code-a11y.focus-management.9 -->
-- [required] code-standard rule 2 (DOM order is the focus order), code-standard rule 14. <!-- id: code-a11y.focus-management.10 -->
+- [required] WCAG 2.2 2.4.3 Focus Order ([Understanding 2.4.3](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)), 2.4.1 Bypass Blocks, 2.1.2 No Keyboard Trap ([Understanding 2.1.2](https://www.w3.org/WAI/WCAG22/Understanding/no-keyboard-trap.html)), 3.2.1 On Focus ([Understanding 3.2.1](https://www.w3.org/WAI/WCAG22/Understanding/on-focus.html)). <!-- id: code-a11y.focus-management.9 kind: cite -->
+- [required] code-standard rule 2 (DOM order is the focus order), code-standard rule 14. <!-- id: code-a11y.focus-management.10 kind: cite -->
 
 **Check**
 - *Script:* `tools/parity/pages.mjs` structure, "(code-standard 14)", asserts focus survives a live swap ([javascript](javascript.md#re-rendering-without-losing-focus-or-scroll)). Could add: the first focusable element is a link to an existing id inside `main`, and focus returns to the trigger after a dialog closes.
@@ -145,11 +145,11 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
     e.preventDefault(); select(items[(j + n) % n]);   // moves tabindex 0, focuses, selects
   });
   ```
-- [strong] **Tabs** ([APG tabs](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/)): `tablist`, `tab` with `aria-selected` and `aria-controls`, `tabpanel` labelled by its tab. Left and Right wrap; Home and End are optional. "It is recommended that tabs activate automatically when they receive focus as long as their associated tab panels are displayed without noticeable latency"; otherwise Enter or Space activates. Tabs that change the address are links with `aria-current`, not this pattern ([tabs](../ui/components/tabs.md#tabs)). <!-- id: code-a11y.composite-widgets-and-roving-tabindex.5 -->
+- [strong] **Tabs** ([APG tabs](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/)): each `tab` carries `aria-selected` and `aria-controls`, and its `tabpanel` is labelled by it. Left and Right wrap; Home and End are optional. "It is recommended that tabs activate automatically when they receive focus as long as their associated tab panels are displayed without noticeable latency"; otherwise Enter or Space activates. Tabs that change the address are links with `aria-current`, not this pattern ([tabs](../ui/components/tabs.md#tabs)). <!-- id: code-a11y.composite-widgets-and-roving-tabindex.5 spec: aria:tab.context-tablist aria:tablist.owns-tab -->
 - [strong] **Menu button** ([APG menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/)): Enter, Space and optionally Down Arrow open the menu on its first item, Up Arrow on its last; inside, the menu pattern's arrows, Escape returns to the button. <!-- id: code-a11y.composite-widgets-and-roving-tabindex.6 -->
 - [strong] **Listbox** ([APG listbox](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/)): Up and Down move; "Type-ahead is recommended for all listboxes, especially those with more than seven options". <!-- id: code-a11y.composite-widgets-and-roving-tabindex.7 -->
 - [strong] **Site navigation** uses the APG disclosure pattern (its "Disclosure Navigation Menu" example, [APG disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)): a `button` with `aria-expanded` and a list of links, no menu role and no arrow-key contract. <!-- id: code-a11y.composite-widgets-and-roving-tabindex.8 -->
-- [strong] **Tree or nested list.** The APG tree view is a selection widget ("single-select tree" or "multi-select tree"): roving focus or `aria-activedescendant` over `treeitem`s, Right and Left to open, close or move to the parent, Up, Down, Home, End and type-ahead, `aria-expanded` only on parents, `role="group"` round children, and `aria-selected` or `aria-checked` ([APG treeview](https://www.w3.org/WAI/ARIA/apg/patterns/treeview/)). ARIA defines a `treeitem` as "An option item of a tree" ([WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/)): a node you choose, with no room for a row of its own actions. A hierarchy whose rows each hold several controls (a drag handle, an edit button, a "more" menu) is nested `ol` or `ul` lists of plain buttons, which announce depth and count natively and keep each button a Tab stop; if Tab through every row grows too long, the next step is the APG [treegrid](https://www.w3.org/WAI/ARIA/apg/patterns/treegrid/), "a hierarchical data grid… that is editable or interactive", never a `tree` with the actions folded into one item. The APG's own warning applies: "No ARIA is better than Bad ARIA… ARIA roles do not cause browsers to provide keyboard behaviors" ([APG read me first](https://www.w3.org/WAI/ARIA/apg/practices/read-me-first/)). <!-- id: code-a11y.composite-widgets-and-roving-tabindex.9 -->
+- [strong] **Tree or nested list.** The APG tree view is a selection widget ("single-select tree" or "multi-select tree"): roving focus or `aria-activedescendant` over `treeitem`s, Right and Left to open, close or move to the parent, Up, Down, Home, End and type-ahead, `aria-expanded` only on parents ([APG treeview](https://www.w3.org/WAI/ARIA/apg/patterns/treeview/)); its structure and selection state are the spec's. ARIA defines a `treeitem` as "An option item of a tree" ([WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/)): a node you choose, with no room for a row of its own actions. A hierarchy whose rows each hold several controls (a drag handle, an edit button, a "more" menu) is nested `ol` or `ul` lists of plain buttons, which announce depth and count natively and keep each button a Tab stop; if Tab through every row grows too long, the next step is the APG [treegrid](https://www.w3.org/WAI/ARIA/apg/patterns/treegrid/), "a hierarchical data grid… that is editable or interactive", never a `tree` with the actions folded into one item. The APG's own warning applies: "No ARIA is better than Bad ARIA… ARIA roles do not cause browsers to provide keyboard behaviors" ([APG read me first](https://www.w3.org/WAI/ARIA/apg/practices/read-me-first/)). <!-- id: code-a11y.composite-widgets-and-roving-tabindex.9 spec: aria:treeitem.context-tree aria:tree.owns-treeitem aria:tree.owns-group aria:treeitem.aria-selected aria:option.aria-selected -->
 - [weak] **State in the same handler.** `aria-selected`, `aria-pressed` and `aria-expanded` change in the function that changes the view, never in a second pass that can be skipped. <!-- id: code-a11y.composite-widgets-and-roving-tabindex.10 -->
 - [required] **No-script first.** Render panels visible and headed; the script adds the roles, the `tabindex` values and `hidden` on inactive panels when it initialises, so nothing depends on a `noscript` override (code-standard rule 20). <!-- id: code-a11y.composite-widgets-and-roving-tabindex.11 -->
 
@@ -163,8 +163,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - An outline of parts, each row with a handle, a main button and a "more" button, is rebuilt as `role="tree"` → each row becomes one `treeitem` and two of its three actions have nowhere to go; keep the nested list of buttons, or move to a treegrid.
 
 **Accessibility**
-- [required] WCAG 2.2 2.1.1 Keyboard ([Understanding 2.1.1](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html)), 4.1.2 Name, Role, Value, 2.4.3 Focus Order, 2.4.7. <!-- id: code-a11y.composite-widgets-and-roving-tabindex.12 -->
-- [required] code-standard rule 14 (a panel swap keeps the reader's place), code-standard rule 20, code-standard rule 36, code-standard rule 64 (link tabs). <!-- id: code-a11y.composite-widgets-and-roving-tabindex.13 -->
+- [required] WCAG 2.2 2.1.1 Keyboard ([Understanding 2.1.1](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html)), 4.1.2 Name, Role, Value, 2.4.3 Focus Order, 2.4.7. <!-- id: code-a11y.composite-widgets-and-roving-tabindex.12 kind: cite -->
+- [required] code-standard rule 14 (a panel swap keeps the reader's place), code-standard rule 20, code-standard rule 36, code-standard rule 64 (link tabs). <!-- id: code-a11y.composite-widgets-and-roving-tabindex.13 kind: cite -->
 
 **Check**
 - *Script:* `tools/ui-check/check.mjs` reads tab lists for design-standard rules 2 and 3 (one row, a layout that holds still). Could, in a headless browser, focus the first `[role=tab]`, press ArrowRight and assert focus moved and only one tab has `tabindex="0"`; and flag a `tablist` whose tabs have no `aria-controls` target.
@@ -181,7 +181,7 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - [required] Without script, every action is still reachable: the menu's items render as a list of buttons or links (code-standard rule 20). <!-- id: code-a11y.menus-menu-buttons-and-toolbars.4 -->
 
 **How**
-- [strong] **Menu button** ([APG menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/)): the trigger is a `button` with `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`; the list is `role="menu"` holding `menuitem`, `menuitemcheckbox` or `menuitemradio`. A `popover` on the list gives open, Escape and light dismiss with no script (code-standard rule 8); the script adds the roles and the keys. <!-- id: code-a11y.menus-menu-buttons-and-toolbars.5 -->
+- [strong] **Menu button** ([APG menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/)): the trigger is a `button` with `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`. A `popover` on the list gives open, Escape and light dismiss with no script (code-standard rule 8); the script adds the menu's roles and the keys. <!-- id: code-a11y.menus-menu-buttons-and-toolbars.5 spec: aria:menu.owns-menuitem aria:menuitem.context-menu -->
   ```html
   <button type="button" popovertarget="row-7-menu" aria-haspopup="menu"
           aria-expanded="false" aria-controls="row-7-menu">More actions for invoice 1042</button>
@@ -203,8 +203,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - Twelve editor buttons are twelve tab stops → one toolbar, one stop, arrows inside.
 
 **Accessibility**
-- [required] WCAG 2.2 2.1.1 Keyboard, 4.1.2 Name, Role, Value (the trigger's expanded state, the toolbar's name), 2.4.3 Focus Order (Escape returns focus to the trigger). <!-- id: code-a11y.menus-menu-buttons-and-toolbars.11 -->
-- [required] code-standard rule 8, code-standard rule 18, code-standard rule 19, code-standard rule 20. <!-- id: code-a11y.menus-menu-buttons-and-toolbars.12 -->
+- [required] WCAG 2.2 2.1.1 Keyboard, 4.1.2 Name, Role, Value (the trigger's expanded state, the toolbar's name), 2.4.3 Focus Order (Escape returns focus to the trigger). <!-- id: code-a11y.menus-menu-buttons-and-toolbars.11 kind: cite -->
+- [required] code-standard rule 8, code-standard rule 18, code-standard rule 19, code-standard rule 20. <!-- id: code-a11y.menus-menu-buttons-and-toolbars.12 kind: cite -->
 
 **Check**
 - *Script:* `tools/ui-check/check.mjs` reads design-standard rule 5 for menus; `tools/parity/pages.mjs` asserts a floating `details` closes on Escape and outside click (code-standard rule 19). Could open each `aria-haspopup` trigger by keyboard and assert focus lands on the first item, `aria-expanded` turned true, and Escape returns focus to the trigger; and assert a `role="toolbar"` takes one Tab.
@@ -225,7 +225,7 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
   <button type="button" aria-labelledby="tip-edit"><svg aria-hidden="true">…</svg></button>
   <span role="tooltip" id="tip-edit" hidden>Edit title</span>
   ```
-- [required] **Show and hide** on `pointerenter` and `focusin`, after a short delay; hide on `pointerleave` from both trigger and tip, on `focusout`, and on Escape without moving focus (1.4.13). The tip text exists in the page from the start so the name is there before any hover. <!-- id: code-a11y.tooltips-and-toggletips.5 -->
+- [moderate] **Show and hide** on `pointerenter` and `focusin`, after a short delay; hide on `pointerleave` from both trigger and tip, and on `focusout`. The tip text exists in the page from the start so the name is there before any hover. <!-- id: code-a11y.tooltips-and-toggletips.5 spec: wcag:1.4.13 -->
 - [strong] **Not `title`** for anything a keyboard or touch user needs: it shows on hover only ([keyboard access](#keyboard-access-and-modified-clicks)). <!-- id: code-a11y.tooltips-and-toggletips.6 -->
 - [moderate] **Toggletip**: a `button` with `popovertarget` and `aria-expanded`, opening a `popover` placed after it in the DOM, so Tab reaches any link inside next ([HTML semantics: *Disclosure, dialogs and popovers*](html-semantics.md#disclosure-dialogs-and-popovers)). <!-- id: code-a11y.tooltips-and-toggletips.7 -->
 - [weak] When to use either is [tooltips](../ui/components/tooltip.md#tooltips) and [icon-only buttons](../ui/components/button.md#icon-only-buttons). <!-- id: code-a11y.tooltips-and-toggletips.8 -->
@@ -237,8 +237,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - A tip that hides when the pointer moves from the trigger onto it → keep it open while the pointer is over either (1.4.13, hoverable).
 
 **Accessibility**
-- [required] WCAG 2.2 1.4.13 Content on Hover or Focus ([Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)), 4.1.2, 2.1.1. <!-- id: code-a11y.tooltips-and-toggletips.9 -->
-- [required] code-standard rule 15, code-standard rule 18, code-standard rule 62. <!-- id: code-a11y.tooltips-and-toggletips.10 -->
+- [required] WCAG 2.2 1.4.13 Content on Hover or Focus ([Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)), 4.1.2, 2.1.1. <!-- id: code-a11y.tooltips-and-toggletips.9 kind: cite -->
+- [required] code-standard rule 15, code-standard rule 18, code-standard rule 62. <!-- id: code-a11y.tooltips-and-toggletips.10 kind: cite -->
 
 **Check**
 - *Script:* could hover and focus each `[role=tooltip]` trigger and assert the tip shows both times, Escape hides it with focus unmoved, and it contains no focusable element; flag `role="tooltip"` referenced from a non-focusable element.
@@ -249,7 +249,7 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 ## Data grids
 
 **What good looks like**
-- [strong] A grid is a native `table` with `role="grid"` added, so its structure survives; its roles are complete (`row`, `columnheader`, `rowheader`, `gridcell`) or absent. <!-- id: code-a11y.data-grids.1 -->
+- [strong] A grid is built on a native `table` with `role="grid"` added, so its structure survives. <!-- id: code-a11y.data-grids.1 spec: aria:grid.owns-row aria:row.owns-gridcell -->
 - [strong] It is one tab stop with a roving tabindex over cells in two dimensions, and the full APG grid key set. <!-- id: code-a11y.data-grids.2 -->
 - [strong] Editing is a mode: arrow keys navigate until a cell is entered, then belong to the editor until Escape. <!-- id: code-a11y.data-grids.3 -->
 - [strong] A virtualised grid declares its totals and each rendered row's position. <!-- id: code-a11y.data-grids.4 -->
@@ -276,8 +276,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - Re-sorting rebuilds the body and `tabindex="0"` lands on the first cell → keep the active record's id and restore focus to its cell after the render.
 
 **Accessibility**
-- [required] WCAG 2.2 2.1.1 Keyboard, 2.4.3 Focus Order, 2.4.7 Focus Visible, 2.4.11 (frozen headers and columns), 4.1.2 Name, Role, Value, 3.3.1 for cell errors. <!-- id: code-a11y.data-grids.11 -->
-- [required] code-standard rule 2, code-standard rule 6, code-standard rule 14, code-standard rule 15, code-standard rule 20 (without script the grid is the `table` it is built on). <!-- id: code-a11y.data-grids.12 -->
+- [required] WCAG 2.2 2.1.1 Keyboard, 2.4.3 Focus Order, 2.4.7 Focus Visible, 2.4.11 (frozen headers and columns), 4.1.2 Name, Role, Value, 3.3.1 for cell errors. <!-- id: code-a11y.data-grids.11 kind: cite -->
+- [required] code-standard rule 2, code-standard rule 6, code-standard rule 14, code-standard rule 15, code-standard rule 20 (without script the grid is the `table` it is built on). <!-- id: code-a11y.data-grids.12 kind: cite -->
 
 **Check**
 - *Script:* none yet. Could, in a headless browser, tab into each `role="grid"` and assert one stop, press each APG key and assert the active cell moved, press Enter then Escape on an editable cell and assert the value reverted, and assert `aria-rowcount` equals the data's total in a virtualised grid.
@@ -290,23 +290,23 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 **What good looks like**
 - [strong] A choice is a native checkbox, radio group, `select` or `input type="range"` wherever one fits, and gets its keyboard, state and form submission for nothing. <!-- id: code-a11y.selection-controls-past-the-native-set.1 -->
 - [strong] A switch, a combobox, a custom listbox or a multi-select is built on a native control the script enhances, and carries the APG pattern's roles, states and keys in full. <!-- id: code-a11y.selection-controls-past-the-native-set.2 -->
-- [required] Without script, every one of them is still a working form control (code-standard rule 20). <!-- id: code-a11y.selection-controls-past-the-native-set.3 -->
+- [required] What each one is without script is code-standard rule 20's. <!-- id: code-a11y.selection-controls-past-the-native-set.3 -->
 
 **How**
-- [strong] **Switch** ([APG switch](https://www.w3.org/WAI/ARIA/apg/patterns/switch/)): `<input type="checkbox" role="switch">`; the native `checked` stands in for `aria-checked`, Space toggles (Enter optionally), and "it is critical the label on a switch does not change when its state changes". Style on and off from `:checked`. <!-- id: code-a11y.selection-controls-past-the-native-set.4 -->
-- [required] **Indeterminate checkbox:** the script sets `box.indeterminate = true` (there is no attribute) and styles it from `:indeterminate`; a custom box uses `aria-checked="mixed"` ([APG checkbox](https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/)). <!-- id: code-a11y.selection-controls-past-the-native-set.5 -->
-- [strong] **Combobox** ([APG combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)): focus stays in the `input` (`role="combobox"`, `aria-expanded`, `aria-controls` the `listbox`, `aria-autocomplete="list"`); the active option is `aria-activedescendant`, the chosen one `aria-selected="true"`. Down Arrow opens and moves, Enter accepts, Escape closes then clears, Alt + Down opens without moving. Start from a native `select` or an `input` with a `datalist`, which "contains a set of `<option>` elements that represent the permissible or recommended options" ([MDN `datalist`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/datalist)); MDN notes NVDA with Firefox does not announce its popup, so it is the fallback, not the finished control. <!-- id: code-a11y.selection-controls-past-the-native-set.6 -->
+- [strong] **Switch** ([APG switch](https://www.w3.org/WAI/ARIA/apg/patterns/switch/)): `<input type="checkbox" role="switch">`, whose native `checked` supplies the state; Space toggles (Enter optionally), and "it is critical the label on a switch does not change when its state changes". Style on and off from `:checked`. <!-- id: code-a11y.selection-controls-past-the-native-set.4 spec: aria:switch.aria-checked -->
+- [required] **Indeterminate checkbox:** the script sets `box.indeterminate = true` (there is no attribute) and styles it from `:indeterminate`; a custom box's state is set in ARIA ([APG checkbox](https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/)). <!-- id: code-a11y.selection-controls-past-the-native-set.5 spec: aria:checkbox.aria-checked -->
+- [strong] **Combobox** ([APG combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)): focus stays in the `input` (`role="combobox"`, `aria-autocomplete="list"`, its popup a `listbox`); the active option is `aria-activedescendant`. Down Arrow opens and moves, Enter accepts, Escape closes then clears, Alt + Down opens without moving. Start from a native `select` or an `input` with a `datalist`, which "contains a set of `<option>` elements that represent the permissible or recommended options" ([MDN `datalist`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/datalist)); MDN notes NVDA with Firefox does not announce its popup, so it is the fallback, not the finished control. <!-- id: code-a11y.selection-controls-past-the-native-set.6 spec: aria:combobox.aria-controls aria:combobox.aria-expanded aria:option.aria-selected -->
   ```html
   <label for="country">Country</label>
   <input id="country" role="combobox" aria-expanded="false" aria-controls="country-list" aria-autocomplete="list">
   <ul id="country-list" role="listbox" hidden></ul>
   <p aria-live="polite" data-results-count></p>
   ```
-- [required] **What an option may hold.** An `option` has "Children Presentational: True" ([WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/)), so a swatch and a value beside the name are fine and anything interactive is not; grouped options are `role="group"` with a label inside the listbox ([APG listbox](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/)). "No matches" is a status message (4.1.3), written into the count element above, not a `role="presentation"` row inside the listbox. <!-- id: code-a11y.selection-controls-past-the-native-set.7 -->
+- [required] **What an option may hold.** A swatch and a value beside the name are fine ([WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/)); grouped options carry a label ([APG listbox](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/)). "No matches" is a status message (4.1.3), written into the count element above, not a `role="presentation"` row inside the listbox. <!-- id: code-a11y.selection-controls-past-the-native-set.7 spec: aria:option.childrenPresentational aria:listbox.owns-group -->
 - [moderate] **A picker that opens a search box and a list** from a button (a token or icon picker) is a button opening a popup that holds a combobox: the APG says that when the popup is a dialog "DOM focus moves into the dialog", so `aria-haspopup="dialog"` describes the trigger better than `"listbox"`. A `popover` returns focus to its invoker on Escape and sets the implicit `aria-expanded` on the `popovertarget` button ([MDN, using the Popover API](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API/Using)). A list shown for as long as the input is visible keeps `aria-expanded="true"`. <!-- id: code-a11y.selection-controls-past-the-native-set.8 -->
 - [strong] **A custom-drawn radio or checkbox keeps the native input**, focusable and labelled, and hides it with `opacity: 0`, never `display: none` ([Soueidan, inclusively hiding and styling checkboxes and radios](https://www.sarasoueidan.com/blog/inclusively-hiding-and-styling-checkboxes-and-radio-buttons/), commentary). Its checked state must survive forced colours, where `background-color`, `border-color` and `color` become system colours and `box-shadow` is forced to `none` ([MDN `forced-colors`](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/forced-colors)): a dot drawn as a background or a shadow vanishes, and a chosen tile marked only by its border colour and a tinted fill looks like every other tile. Either add a `@media (forced-colors: active)` block that draws the dot or the chosen mark in a system colour (`CanvasText`, or `Highlight` under `forced-color-adjust: none`) or with a thicker border or an outline, or use native controls with [`accent-color`](https://developer.mozilla.org/en-US/docs/Web/CSS/accent-color), which forced colours handle themselves and which is the cheapest route. The boundary and the state keep 3:1 ([Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)), and `:focus-visible` is an outline, which survives the mode. <!-- id: code-a11y.selection-controls-past-the-native-set.9 -->
-- [strong] **Listbox and multi-select** ([APG listbox](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/)): `role="listbox"` with `aria-multiselectable="true"` and `role="option"` children carrying `aria-selected`; one tab stop with arrows inside ([composite widgets](#composite-widgets-and-roving-tabindex)). Where the options fit on screen, a `fieldset` of checkboxes under a filter input is simpler and needs no pattern. <!-- id: code-a11y.selection-controls-past-the-native-set.10 -->
-- [strong] **Slider** ([APG slider](https://www.w3.org/WAI/ARIA/apg/patterns/slider/)): `<input type="range">` with `min`, `max`, `step`; the browser gives the arrows, Home and End. A custom thumb is `role="slider"` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax`, and `aria-valuetext` when the number alone "isn't meaningful" (a unit, a day); Page Up and Down step further. The paired number input and the range share one value in the same handler. <!-- id: code-a11y.selection-controls-past-the-native-set.11 -->
+- [strong] **Listbox and multi-select** ([APG listbox](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/)): a multi-select listbox sets `aria-multiselectable="true"`; one tab stop with arrows inside ([composite widgets](#composite-widgets-and-roving-tabindex)). Where the options fit on screen, a `fieldset` of checkboxes under a filter input is simpler and needs no pattern. <!-- id: code-a11y.selection-controls-past-the-native-set.10 spec: aria:listbox.owns-option aria:option.aria-selected -->
+- [strong] **Slider** ([APG slider](https://www.w3.org/WAI/ARIA/apg/patterns/slider/)): `<input type="range">` with `min`, `max`, `step`; the browser gives the arrows, Home and End. A custom thumb (`role="slider"`) adds `aria-valuemin`, `aria-valuemax`, and `aria-valuetext` when the number alone "isn't meaningful" (a unit, a day); Page Up and Down step further. The paired number input and the range share one value in the same handler. <!-- id: code-a11y.selection-controls-past-the-native-set.11 spec: aria:slider.aria-valuenow -->
 - [moderate] **Dates:** three `inputmode="numeric"` text inputs in a `fieldset` are the default; `input type="date"` only where its native picker suits the question, and any custom calendar is an enhancement beside a typed field (APG's [date picker dialog example](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/) for its keys). <!-- id: code-a11y.selection-controls-past-the-native-set.12 -->
 - [weak] Which control to choose is [selection: choosing the control](../ui/patterns/selection.md#choosing-the-control). <!-- id: code-a11y.selection-controls-past-the-native-set.13 -->
 
@@ -320,8 +320,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - A searchable picker's "No token matches" is a row inside the listbox → it is never announced; write it into the status element.
 
 **Accessibility**
-- [required] WCAG 2.2 4.1.2 Name, Role, Value; 2.1.1 Keyboard; 2.5.7 Dragging Movements (the range input's track and keys); 4.1.3 Status Messages (the combobox's result count). <!-- id: code-a11y.selection-controls-past-the-native-set.14 -->
-- [required] code-standard rule 8 (the native control inside), code-standard rule 9, code-standard rule 16 (native controls follow the theme), code-standard rule 19 (the combobox's Escape and light dismiss are built), code-standard rule 20. <!-- id: code-a11y.selection-controls-past-the-native-set.15 -->
+- [required] WCAG 2.2 4.1.2 Name, Role, Value; 2.1.1 Keyboard; 2.5.7 Dragging Movements (the range input's track and keys); 4.1.3 Status Messages (the combobox's result count). <!-- id: code-a11y.selection-controls-past-the-native-set.14 kind: cite -->
+- [required] code-standard rule 8 (the native control inside), code-standard rule 9, code-standard rule 16 (native controls follow the theme), code-standard rule 19 (the combobox's Escape and light dismiss are built), code-standard rule 20. <!-- id: code-a11y.selection-controls-past-the-native-set.15 kind: cite -->
 
 **Check**
 - *Script:* could flag `role="switch"` on anything but a checkbox input, a `role="combobox"` without `aria-expanded` and `aria-controls`, a `role="slider"` without its three value attributes, and, in a headless browser, press Down then Escape in each combobox and assert focus stayed in the input and the popup closed.
@@ -332,7 +332,7 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 ## Live regions and status messages
 
 **What good looks like**
-- [required] A change that does not move focus (a result count, "Saved", an upload's progress) is announced through a live region (WCAG 4.1.3). <!-- id: code-a11y.live-regions-and-status-messages.1 -->
+- [required] A result count, "Saved" and an upload's progress go through a live region. <!-- id: code-a11y.live-regions-and-status-messages.1 spec: wcag:4.1.3 -->
 - [strong] The live region exists in the page before its content changes, and persists across swaps. <!-- id: code-a11y.live-regions-and-status-messages.2 -->
 - [strong] Polite by default; assertive or `role="alert"` only for what must interrupt. <!-- id: code-a11y.live-regions-and-status-messages.3 -->
 
@@ -341,10 +341,10 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
   ```html
   <p aria-live="polite" data-results-count></p>   <!-- in the page from the start -->
   ```
-- [required] **Politeness.** `aria-live` takes `off`, `polite` or `assertive` (MDN). `role="status"` is polite; `role="alert"` is assertive, and MDN notes alerts are announced "even when the region… is present in the initial markup… or injected dynamically", sometimes prefixed with "Alert". <!-- id: code-a11y.live-regions-and-status-messages.5 -->
+- [weak] **Alerts.** MDN notes alerts are announced "even when the region… is present in the initial markup… or injected dynamically", sometimes prefixed with "Alert". <!-- id: code-a11y.live-regions-and-status-messages.5 spec: aria:status.aria-live aria:alert.aria-live -->
 - [strong] **`output`.** "Many browsers implement this element as an `aria-live` region" ([MDN `output`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/output)), which suits a computed result beside its inputs. <!-- id: code-a11y.live-regions-and-status-messages.6 -->
 - [weak] **Announce the outcome, not the whole region.** Swap the list where it is and write one short sentence ("24 results") into a separate status element; a live region around a whole result list reads every item. <!-- id: code-a11y.live-regions-and-status-messages.7 -->
-- [required] **The region persists** while its contents change (code-standard rule 14). <!-- id: code-a11y.live-regions-and-status-messages.8 -->
+- [required] **The region persists**: code-standard rule 14. <!-- id: code-a11y.live-regions-and-status-messages.8 -->
 
 **Cases**
 - Five field error messages carry `aria-live` and mount with their text → nothing is announced; they are descriptions (`aria-describedby`), read on focus, and the error summary takes focus on submit (the [candidate](candidates.md) "`aria-live` on an element that mounts with its content announces nothing").
@@ -353,8 +353,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - A session-timeout warning → `role="alert"` (or a modal dialog if action is required); it must interrupt.
 
 **Accessibility**
-- [required] WCAG 2.2 4.1.3 Status Messages ([Understanding 4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)): "Let assistive technology notify users about status changes that don't take focus." <!-- id: code-a11y.live-regions-and-status-messages.9 -->
-- [required] code-standard rule 14 (the live region persists). <!-- id: code-a11y.live-regions-and-status-messages.10 -->
+- [required] WCAG 2.2 4.1.3 Status Messages ([Understanding 4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)): "Let assistive technology notify users about status changes that don't take focus." <!-- id: code-a11y.live-regions-and-status-messages.9 kind: cite -->
+- [required] code-standard rule 14 (the live region persists). <!-- id: code-a11y.live-regions-and-status-messages.10 kind: cite -->
 
 **Check**
 - *Script:* `tools/parity/pages.mjs` structure finds pages with an `[aria-live]` region for its swap probe. Could flag an `aria-live` or `role="status"` element absent from the server-rendered HTML but present after script, and a live region containing interactive elements.
@@ -366,8 +366,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 
 **What good looks like**
 - [weak] Each way of hiding is chosen for who should still perceive the content. <!-- id: code-a11y.hidden-content.1 -->
-- [required] Nothing focusable is hidden from assistive technology while still reachable by keyboard (ARIA). <!-- id: code-a11y.hidden-content.2 -->
-- [required] A script's `hidden` always wins against the stylesheet (code-standard rule 17). <!-- id: code-a11y.hidden-content.3 -->
+- [required] What `aria-hidden` may sit on is set by the spec. <!-- id: code-a11y.hidden-content.2 spec: axe:aria-hidden-focus -->
+- [required] A script's `hidden` against the stylesheet is code-standard rule 17's. <!-- id: code-a11y.hidden-content.3 -->
 
 **How**
 - [required] **The choices:** (HTML, ARIA) <!-- id: code-a11y.hidden-content.4 -->
@@ -397,8 +397,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - A long FAQ collapses answers → `hidden="until-found"` or `details`, so find-in-page still reaches the text.
 
 **Accessibility**
-- [required] WCAG 2.2 1.3.1, 2.1.1, 2.4.3 (hidden content must not take focus), 4.1.2. <!-- id: code-a11y.hidden-content.7 -->
-- [required] code-standard rule 17, code-standard rule 9, code-standard rule 18. <!-- id: code-a11y.hidden-content.8 -->
+- [required] WCAG 2.2 1.3.1, 2.1.1, 2.4.3 (hidden content must not take focus), 4.1.2. <!-- id: code-a11y.hidden-content.7 kind: cite -->
+- [required] code-standard rule 17, code-standard rule 9, code-standard rule 18. <!-- id: code-a11y.hidden-content.8 kind: cite -->
 
 **Check**
 - *Script:* `tools/css-lint/lint.mjs` *hidden beats the sheet* checks that an element a script hides has `[hidden] { display: none }`. Could flag focusable descendants of `aria-hidden="true"`, `pointer-events: none` on a container of controls with no `inert` or `disabled`, and off-screen focusable elements in a headless tab walk.
@@ -411,7 +411,7 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 **What good looks like**
 - [weak] One reduced-motion block in the base layer, written at the start of a project. <!-- id: code-a11y.reduced-motion-and-colour-scheme-in-code.1 -->
 - [moderate] Motion that conveys something becomes a fade or a still state under reduced motion, rather than vanishing. <!-- id: code-a11y.reduced-motion-and-colour-scheme-in-code.2 -->
-- [required] A themed document declares `color-scheme`, so the parts the browser paints follow the theme (code-standard rule 16). <!-- id: code-a11y.reduced-motion-and-colour-scheme-in-code.3 -->
+- [required] A themed document's `color-scheme` is code-standard rule 16's. <!-- id: code-a11y.reduced-motion-and-colour-scheme-in-code.3 -->
 
 **How**
 - [moderate] **The base block**, the only place the `!important` gate allows it (`tools/css-lint/lint.mjs` *`!important`*): <!-- id: code-a11y.reduced-motion-and-colour-scheme-in-code.4 -->
@@ -424,7 +424,7 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
   [`prefers-reduced-motion`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-reduced-motion) reflects the operating system's setting; WCAG technique [C39](https://www.w3.org/WAI/WCAG22/Techniques/css/C39) uses it to meet 2.3.3. Motion tokens and replacing travel with a fade are [tokens: motion tokens](tokens.md#motion-tokens).
 - [contested] **A spinner left out of the block, or stopped.** Systems split: Primer's spinner keeps turning under `reduce` and MUI's stops ([spinner: *Motion and reduced motion*](../ui/components/spinner.md#motion-and-reduced-motion)). Where it is left out, Primer's way, the exclusion covers the spinner's descendants, since the block also matches its `svg`: `*:not(ds-spinner, ds-spinner *), *:not(ds-spinner, ds-spinner *)::before, *:not(ds-spinner, ds-spinner *)::after { … }`. A project that stops it instead relies on the status text. <!-- id: code-a11y.reduced-motion-and-colour-scheme-in-code.5 -->
 - [strong] **Script motion** reads the same preference: `matchMedia('(prefers-reduced-motion: reduce)').matches` before `scrollIntoView({ behavior: 'smooth' })` or an animation library call. <!-- id: code-a11y.reduced-motion-and-colour-scheme-in-code.6 -->
-- [required] **Colour scheme.** `color-scheme: light dark` on `:root` wherever the tokens have a dark tier (code-standard rule 16), and MDN advises the `<meta name="color-scheme">` tag "before any CSS style information" to prevent "unwanted screen flashes during the page load" ([MDN `color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/color-scheme)). How the tiers switch, with [`prefers-color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-color-scheme) and `[data-theme]`, is [tokens: themes and modes](tokens.md#themes-and-modes). <!-- id: code-a11y.reduced-motion-and-colour-scheme-in-code.7 -->
+- [required] **Colour scheme** on `:root` is code-standard rule 16's, and MDN advises the `<meta name="color-scheme">` tag "before any CSS style information" to prevent "unwanted screen flashes during the page load" ([MDN `color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/color-scheme)). How the tiers switch, with [`prefers-color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-color-scheme) and `[data-theme]`, is [tokens: themes and modes](tokens.md#themes-and-modes). <!-- id: code-a11y.reduced-motion-and-colour-scheme-in-code.7 -->
 
 **Cases**
 - The block is added a year in → audit every animation that relied on `transitionend` or a long duration; at the start it costs nothing.
@@ -433,8 +433,9 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - A spinner stops under reduced motion → it conveys progress, so exempt it or replace it with a non-moving indicator.
 
 **Accessibility**
-- [required] WCAG 2.2 2.3.3 Animation from Interactions (AAA, [Understanding 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)), 2.2.2 Pause, Stop, Hide ([Understanding 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)), 1.4.3 and 1.4.11 for the native controls a theme must reach. <!-- id: code-a11y.reduced-motion-and-colour-scheme-in-code.8 -->
-- [required] code-standard rule 16. The design side is [accessibility: motion and vestibular safety](../ui/design/accessibility.md#motion-and-vestibular-safety). <!-- id: code-a11y.reduced-motion-and-colour-scheme-in-code.9 -->
+- [required] WCAG 2.2 2.2.2 Pause, Stop, Hide ([Understanding 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)), 1.4.3 and 1.4.11 for the native controls a theme must reach. <!-- id: code-a11y.reduced-motion-and-colour-scheme-in-code.8 kind: cite -->
+- [moderate] WCAG 2.2 2.3.3 Animation from Interactions (AAA, [Understanding 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)). <!-- id: code-a11y.reduced-motion-and-colour-scheme-in-code.10 kind: cite -->
+- [required] code-standard rule 16. The design side is [accessibility: motion and vestibular safety](../ui/design/accessibility.md#motion-and-vestibular-safety). <!-- id: code-a11y.reduced-motion-and-colour-scheme-in-code.9 kind: cite -->
 
 **Check**
 - *Script:* `tools/css-lint/lint.mjs` *native controls follow the theme* (a dark tier comes with `color-scheme`) and *`!important`* (none outside a reduced-motion block). Could flag a script calling smooth scrolling or an animation API with no `prefers-reduced-motion` read.
@@ -445,15 +446,15 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 ## Keyboard access and modified clicks
 
 **What good looks like**
-- [required] Everything a pointer can do, the keyboard can do, in an order that follows the reading order (WCAG 2.1.1, 2.4.3). <!-- id: code-a11y.keyboard-access-and-modified-clicks.1 -->
+- [required] Keyboard operation and its order are set by the spec. <!-- id: code-a11y.keyboard-access-and-modified-clicks.1 spec: wcag:2.1.1 wcag:2.4.3 -->
 - [strong] No positive `tabindex`; nothing receives focus that cannot be operated. <!-- id: code-a11y.keyboard-access-and-modified-clicks.2 -->
-- [required] Modified and middle clicks go to the browser (code-standard rule 21). <!-- id: code-a11y.keyboard-access-and-modified-clicks.3 -->
+- [required] Modified and middle clicks are code-standard rule 21's. <!-- id: code-a11y.keyboard-access-and-modified-clicks.3 -->
 
 **How**
-- [required] **Tab order is DOM order** (code-standard rule 2). `tabindex="0"` adds a custom control to the natural order, `-1` makes an element focusable by script only. MDN: "Avoid using tabindex values greater than 0 and CSS properties that can change the order of focusable HTML elements" ([MDN `tabindex`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/tabindex)). <!-- id: code-a11y.keyboard-access-and-modified-clicks.4 -->
+- [required] **Tab order** is code-standard rule 2's. `tabindex="0"` adds a custom control to the natural order, `-1` makes an element focusable by script only. MDN: "Avoid using tabindex values greater than 0 and CSS properties that can change the order of focusable HTML elements" ([MDN `tabindex`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/tabindex)). <!-- id: code-a11y.keyboard-access-and-modified-clicks.4 -->
 - [required] **Native first.** A `button` already handles Enter and Space, a link Enter; a custom control needs both on `keydown` (HTML). <!-- id: code-a11y.keyboard-access-and-modified-clicks.5 -->
-- [required] **Content on hover or focus** (a tooltip, a submenu) also appears on focus, stays while the pointer moves onto it, and is dismissible without moving focus, usually by Escape ([Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)). <!-- id: code-a11y.keyboard-access-and-modified-clicks.6 -->
-- [required] **Modified clicks.** A handler that takes over a link's click lets the browser have `cmd`, `ctrl`, `shift`, `alt` and any button but the main one (`button` 1 is the "auxiliary button, usually the wheel button or the middle button", [MDN `MouseEvent.button`](https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent/button)), code-standard rule 21: <!-- id: code-a11y.keyboard-access-and-modified-clicks.7 -->
+- [required] **Content on hover or focus** (a tooltip, a submenu) is dismissed usually by Escape ([Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)). <!-- id: code-a11y.keyboard-access-and-modified-clicks.6 spec: wcag:1.4.13 -->
+- [required] **Modified clicks** are code-standard rule 21's; in the handler, `button` 1 is the "auxiliary button, usually the wheel button or the middle button" ([MDN `MouseEvent.button`](https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent/button)): <!-- id: code-a11y.keyboard-access-and-modified-clicks.7 -->
   ```js
   link.addEventListener('click', (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -470,8 +471,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - A select that navigates on `change` → a change of context on input; add a Go button, or make the options links (3.2.2).
 
 **Accessibility**
-- [required] WCAG 2.2 2.1.1 Keyboard, 2.1.2 No Keyboard Trap, 2.4.3 Focus Order, 1.4.13 Content on Hover or Focus, 3.2.1 On Focus, 3.2.2 On Input. <!-- id: code-a11y.keyboard-access-and-modified-clicks.9 -->
-- [required] code-standard rule 2, code-standard rule 21. <!-- id: code-a11y.keyboard-access-and-modified-clicks.10 -->
+- [required] WCAG 2.2 2.1.1 Keyboard, 2.1.2 No Keyboard Trap, 2.4.3 Focus Order, 1.4.13 Content on Hover or Focus, 3.2.1 On Focus, 3.2.2 On Input. <!-- id: code-a11y.keyboard-access-and-modified-clicks.9 kind: cite -->
+- [required] code-standard rule 2, code-standard rule 21. <!-- id: code-a11y.keyboard-access-and-modified-clicks.10 kind: cite -->
 
 **Check**
 - *Script:* `tools/css-lint/lint.mjs` *modified clicks go to the browser* reads every click handler that cancels navigation and navigates itself. Could flag any `tabindex` above 0, a `mouseover` or `mouseenter` handler with no matching `focus` handler, and `disabled` on a submit button toggled by validity.
@@ -482,9 +483,9 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 ## Keyboard shortcuts
 
 **What good looks like**
-- [strong] A shortcut is an accelerator for something already reachable by Tab and Enter, never the only way (WCAG 2.1.1). <!-- id: code-a11y.keyboard-shortcuts.1 -->
+- [strong] A shortcut is an accelerator for something already reachable by Tab and Enter. <!-- id: code-a11y.keyboard-shortcuts.1 spec: wcag:2.1.1 -->
 - [strong] It claims no key the browser, the operating system or a screen reader already uses for something else. <!-- id: code-a11y.keyboard-shortcuts.2 -->
-- [required] A single-character shortcut can be turned off or remapped, or works only while its component has focus (WCAG 2.1.4). <!-- id: code-a11y.keyboard-shortcuts.3 -->
+- [required] What a single-character shortcut must allow is set by the spec. <!-- id: code-a11y.keyboard-shortcuts.3 spec: wcag:2.1.4 -->
 - [weak] It implements [interaction: keyboard parity and shortcuts](../ui/design/interaction.md#keyboard-parity-and-shortcuts). <!-- id: code-a11y.keyboard-shortcuts.4 -->
 
 **How**
@@ -508,8 +509,8 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - An editor's undo stack takes Ctrl+Z everywhere, and undoing a typo in a field deletes a part instead → skip events in fields, as above; the browser's own text undo arrives there as `beforeinput` with `inputType` `"historyUndo"` ([MDN `inputType`](https://developer.mozilla.org/en-US/docs/Web/API/InputEvent/inputType)). When undo is offered at all is [interaction: undo or confirmation](../ui/design/interaction.md#undo-or-confirmation).
 
 **Accessibility**
-- [required] WCAG 2.2 2.1.4 Character Key Shortcuts ([Understanding 2.1.4](https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html)): turn off, remap, or active only on focus. 2.1.1 Keyboard. <!-- id: code-a11y.keyboard-shortcuts.10 -->
-- [required] code-standard rule 21 (modified clicks stay the browser's), code-standard rule 36 (one implementation). <!-- id: code-a11y.keyboard-shortcuts.11 -->
+- [required] WCAG 2.2 2.1.4 Character Key Shortcuts ([Understanding 2.1.4](https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html)), 2.1.1 Keyboard. <!-- id: code-a11y.keyboard-shortcuts.10 kind: cite -->
+- [required] code-standard rule 21 (modified clicks stay the browser's), code-standard rule 36 (one implementation). <!-- id: code-a11y.keyboard-shortcuts.11 kind: cite -->
 
 **Check**
 - *Script:* could flag a document-level `keydown` handler that acts on an unmodified printable key without a field guard or a preference, and an `aria-keyshortcuts` whose key no handler reads.
@@ -539,7 +540,7 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - A designer asks whether a page is accessible → answer with what was tested (scan, keyboard, which screen reader) and what was not, never "yes".
 
 **Accessibility**
-- [required] WCAG 2.2 as a whole; the W3C's [evaluation overview](https://www.w3.org/WAI/test-evaluate/) sets out the method. code-standard rule 30 (a check that fires on nothing is a finding). <!-- id: code-a11y.testing-with-a-keyboard-and-a-screen.4 -->
+- [required] WCAG 2.2 as a whole; the W3C's [evaluation overview](https://www.w3.org/WAI/test-evaluate/) sets out the method. code-standard rule 30 (a check that fires on nothing is a finding). <!-- id: code-a11y.testing-with-a-keyboard-and-a-screen.4 kind: cite -->
 
 **Check**
 - *Script:* the gates above, plus axe-core in a project's browser tests where one exists.
