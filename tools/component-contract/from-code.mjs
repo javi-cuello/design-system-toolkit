@@ -2929,7 +2929,7 @@ export async function governedSource(project, name) {
 
 /* A story's args changed in place, through Storybook's channel, instead of a reload (`args` the read's, an arg left unset
    undefined): Storybook's word that it drew, then the fonts and its pictures (hosts.mjs imagesAnswered, failing at its
-   cap). False where the change cannot be made in place (an option no arg names, no word in 3 s, its error screen), so
+   cap). False where the change cannot be made in place (an option no arg names, a starting value (default…) moved, no word in 3 s, its error screen), so
    the caller reloads, which redraws whole. Tested by test-from-code.mjs. */
 export async function argsInPlace(tab, args, name) {
   const { call } = await import('../shared/cdp.mjs');
@@ -2958,6 +2958,10 @@ export async function argsInPlace(tab, args, name) {
     }
     for (const k of new Set([...Object.keys(now), ...Object.keys(init)])) if (!(k in want) && !same(now[k], init[k])) want[k] = init[k];
     const moved = Object.fromEntries(Object.entries(want).filter(([k, v]) => !same(v, now[k])));
+    // (a starting value, React's defaultChecked or defaultValue, is taken once, when the component mounts: changed in
+    // place, set or unset, the element keeps the last render's, so only a reload draws it (a radio read checked where it
+    // was not, 2026-12-04))
+    if (Object.keys(moved).some((k) => /^default[A-Z]/.test(k))) return false;
     // Storybook's own word that the story drew, some 100 ms after the DOM first changes: a wait for the DOM to
     // change and hold still read the last args (avatar's teal as cyan) one run in four, whatever it watched
     let done = Promise.resolve(true);

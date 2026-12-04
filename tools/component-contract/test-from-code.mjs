@@ -3499,6 +3499,14 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
       const failed = (p) => p.then(() => null, (e) => e.message);
       await fresh('ok');
       ok('args changed in place, drawn, are taken', (await argsInPlace(tab, { size: 'lg' }, 'Chip')) === true);
+      // (a component's starting value, React's defaultChecked, is taken once, when it mounts: changed in place, set or
+      // unset, the element keeps the last render's, so only a reload draws it; a radio read checked where it was not)
+      await fresh('ok');
+      const set = await argsInPlace(tab, { defaultChecked: true }, 'Radio'), still = await argsInPlace(tab, { size: 'lg', defaultChecked: undefined }, 'Radio');
+      await call(tab, () => { window.__args = { defaultChecked: true }; });
+      const unset = await argsInPlace(tab, { defaultChecked: undefined }, 'Radio'), kept = await argsInPlace(tab, { defaultChecked: true, size: 'sm' }, 'Radio');
+      ok('…an initial value (default…) changed is refused, set or unset, so the read reloads; one unchanged is no bar',
+        set === false && still === true && unset === false && kept === true, JSON.stringify({ set, still, unset, kept }));
       await fresh('picture');
       ok('…a picture still loading 5 s after fails the read, naming the component', /^Chip, its args changed in place: a picture was still loading after 5 s/.test(await failed(argsInPlace(tab, { size: 'sm' }, 'Chip')) || ''));
       await fresh('ok');
