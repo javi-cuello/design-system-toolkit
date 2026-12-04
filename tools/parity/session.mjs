@@ -147,31 +147,40 @@ export function stageOf(out) {
 /* Whether a process lives (one of another user's, refused a signal, does). */
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
-/* A build folder's lock, held by this process until the function it returns is called: a folder made beside it
-   (mkdir, which only one process wins), holding the holder's pid, let go only while it still holds this one's (one
-   taken over meanwhile is its taker's). One whose holder has died, or older than `stale`, is taken over by moving it
-   aside (rename, which only one taker wins; one found to be a live holder's after the move is put back); a wait is said
-   once, and one past `wait` fails naming the holder. Synchronous, as the build is. */
+/* A build folder's lock, held by this process until the function it returns is called: a folder made whole beside
+   it (made under a private name with the holder's pid in it, then renamed into place, which only one process wins and
+   which never shows a lock without its pid), let go only while it still holds this one's. One whose holder has died,
+   or older than `stale`, is removed only under a second folder, `<lock>.takeover` (mkdir, one taker at a time), and
+   only after its pid is read again there: a live holder's lock is never moved, so two takers never both hold it. A
+   takeover folder left by a taker that died is cleared after a minute. A wait is said once, and one past `wait` fails
+   naming the holder. Synchronous, as the build is. */
 export function holdBuild(lock, say = () => {}, { wait = BUILD_MS + 5 * 60000, stale = wait } = {}) {
-  const pidFile = path.join(lock, 'pid'), me = String(process.pid), t0 = Date.now();
+  const me = String(process.pid), t0 = Date.now(), take = `${lock}.takeover`;
   const pidIn = (dir) => { try { return +fs.readFileSync(path.join(dir, 'pid'), 'utf8') || 0; } catch { return 0; } };
+  const ageOf = (dir) => { try { return Date.now() - fs.statSync(dir).mtimeMs; } catch { return -1; } };
   for (let said = false; ;) {
-    try { fs.mkdirSync(lock); fs.writeFileSync(pidFile, me); return () => { if (String(pidIn(lock)) === me) fs.rmSync(lock, { recursive: true, force: true }); }; }
-    catch (e) { if (e.code !== 'EEXIST') throw e; }
-    let age; try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch { continue; }
+    const mine = `${lock}.new-${process.pid}`;
+    fs.rmSync(mine, { recursive: true, force: true });
+    fs.mkdirSync(mine); fs.writeFileSync(path.join(mine, 'pid'), me);
+    try { fs.renameSync(mine, lock); return () => { if (String(pidIn(lock)) === me) fs.rmSync(lock, { recursive: true, force: true }); }; }
+    catch (e) { fs.rmSync(mine, { recursive: true, force: true }); if (!['EEXIST', 'ENOTEMPTY', 'EPERM'].includes(e.code)) throw e; }
+    const age = ageOf(lock); if (age < 0) continue;
     const pid = pidIn(lock);
-    // (a holder gone, one that died between making the folder and naming itself a minute on, or one past the bound)
-    if ((pid && !alive(pid)) || (!pid && age > 60000) || age > stale) {
-      const aside = `${lock}.dead-${process.pid}`;
-      try { fs.renameSync(lock, aside); } catch { continue; }
-      // (moved, it was another taker's fresh lock, not the one judged dead: put back where it was)
-      if (pidIn(aside) !== pid) { try { fs.renameSync(aside, lock); continue; } catch { /* a newer one in its place: this one's holder lets go of nothing */ } }
-      fs.rmSync(aside, { recursive: true, force: true });
-      continue;
+    if ((pid && !alive(pid)) || age > stale) {
+      let held = false;
+      try { fs.mkdirSync(take); held = true; } catch (e) { if (e.code !== 'EEXIST') throw e; if (ageOf(take) > 60000) fs.rmSync(take, { recursive: true, force: true }); }
+      if (held) {
+        try {
+          // (read again under the takeover: still the dead holder's, or still past the bound, before it goes)
+          const now = pidIn(lock), nowAge = ageOf(lock);
+          if (nowAge >= 0 && ((now === pid && pid && !alive(pid)) || nowAge > stale)) fs.rmSync(lock, { recursive: true, force: true });
+        } finally { fs.rmSync(take, { recursive: true, force: true }); }
+        continue;
+      }
     }
     if (Date.now() - t0 > wait) throw new Error(`waited ${Math.round((Date.now() - t0) / 1000)} s for ${pid ? `pid ${pid}` : 'a run that named no pid'} building into ${lock.replace(/\.lock$/, '')}: stop it, or remove ${lock} if nothing is building`);
     if (!said) { say(`another run is building into ${lock.replace(/\.lock$/, '')}${pid ? ` (pid ${pid})` : ''}: waiting for it`); said = true; }
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(500, wait));
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(200, wait));
   }
 }
 
