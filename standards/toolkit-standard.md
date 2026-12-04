@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.64.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.64.1** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -748,7 +748,7 @@ A heading, a column label or a sentence a tool writes for a project is spelt in 
 
 **The knowledge base is external, evidenced knowledge: evidence and how-to, never opinion.** An item rests on a spec or law, shipped source code, a platform's or a tool's documented or tested behaviour (Figma's included), a study, or what shipping systems do; a shipping system is one a product ships to its users, so a sample or demonstration file, such as a tool vendor's example design system (Figma's Simple Design System), is never evidence; how-to is how a thing is built well and why, on the same evidence (how to do a job is a skill's). It is not rules (a rule is a standard's), not a project's truth (that is its code and context document), not a checklist (only what a weight below binds), not a copy of a standard (an item cites the rule and adds what is particular to its subject; a line that only restates a rule is cut), and not the toolkit's own reasoning: a convention with no evidence outside the toolkit is a house rule, so it lives in the standard that owns its subject, admitted by maintainer decree (§C), and a page that needs it cites it; one no standard would keep goes.
 
-A page restates no rule, a standard's or a spec's. A `required` item carries a pointer. It is a `spec:` pointer (axe, aria or wcag; the grammar is in `tools/shared/kb-facts.mjs`), a standard's rule handle ("code-standard rule 1", "toolkit-standard §D 21"), or a link to the clause for law and platform guidelines. The item says only how that rule applies to its subject. Its text may not contradict its pointer. A tool reads the spec, never the item. `tools/shared/kb-restated.mjs` lists every line that may restate a rule, and each is reviewed once into its ledger.
+A page restates no rule, a standard's or a spec's. A `required` item carries a pointer. It is a `spec:` pointer (axe, aria or wcag; the grammar is in `tools/shared/kb-facts.mjs`), a standard's rule handle ("code-standard rule 1", "toolkit-standard §D 21"), or a link to the clause for law and platform guidelines; a bare WCAG success-criterion number that resolves in `tools/ui-check/vendor/wcag-sc.json` counts as a handle. The item says only how that rule applies to its subject. Its text may not contradict its pointer. A tool reads the spec, never the item. `tools/shared/kb-restated.mjs` fails a `required` item that names no owner, and the 14-day independent review reads KB lines changed since the last review for a line that cites its rule and still restates it (`tools/toolkit-check/review.md` point 7).
 
 **Every item a page offers carries a weight, the first thing on its bullet (`- [strong] …`), saying how far its evidence lets it be leaned on and so what an agent does with it.**
 

@@ -845,14 +845,11 @@ step "every fact's spec pointer resolves in the pinned axe-core and aria-query"
 OUT=$(node tools/shared/kb-facts.mjs --spec 2>&1)
 [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || bad "$(printf '%s\n' "$OUT" | head -20)"
 }
-# toolkit-standard §D 21: a page restates no rule. Every line that may (tools/shared/kb-restated.mjs) is reviewed once into its
-# ledger. Warned, not failed, while the module's dated WARN-ONLY line stands: the ledger is empty until the KB audit lands.
+# toolkit-standard §D 21: a page restates no rule. A [required] line names its owner (tools/shared/kb-restated.mjs).
 s_kb_restated() {
-step "every knowledge line that may restate a rule is reviewed"
+step "every [required] knowledge line names its owner"
 OUT=$(node tools/shared/kb-restated.mjs --check 2>&1)
-if [ $? -ne 0 ]; then bad "$(printf '%s\n' "$OUT" | head -20)"
-elif printf '%s\n' "$OUT" | head -1 | grep -q '^warn'; then echo "warn $(took)"; printf '%s\n' "$OUT" | head -1 | sed 's/^/  /'
-else ok; fi
+[ $? -eq 0 ] && ok || bad "$(printf '%s\n' "$OUT" | head -20)"
 }
 rerun_note() { [ -n "${TOOLKIT_CHECK_RERUN_FILE:-}" ] || return 0; RN=$1; shift; for a in "$@"; do RN="$RN$TAB$a"; done; printf '%s\n' "$RN" >> "$TOOLKIT_CHECK_RERUN_FILE"; }
 # The steps in order, one line each: shares, function, arguments (tab-separated).
