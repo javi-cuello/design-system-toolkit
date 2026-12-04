@@ -720,16 +720,21 @@ ok('a slot\'s stand-in is one word per prop, which no component draws', slotMark
 {
   // …under the library's settings, as the reading made the ring: a library whose focus state is another value
   // (2026-12-03 review: the house's pseudo-classes read it as no ring, so the box kept the code's order there)
+  // (the design stacks the box otherwise at that state, so where the ring is no child the combination takes the design's
+  // there on a layer of its own; where it is a child meeting none (no `overlap`), the combination shows no stacking and
+  // takes the box's as the rest, 2026-12-04)
   const props = { state: { type: 'enum', role: 'interaction', values: ['rest', 'keyboard'], default: 'rest' } };
   const kids = { label: { kind: 'text', parent: 'root' }, icon: { kind: 'graphic', parent: 'root' } };
-  const design = { props, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } }, ...kids }, variants: [] };
+  const design = { props, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } }, ...kids }, variants: [{ when: { state: 'keyboard' }, set: { 'root.layout': { direction: 'row', gap: 0 } } }] };
   const ring = { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -2, y: -2, end: -2, bottom: -2 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Ring', width: 2, align: 'inside' } };
   const code = () => ({ props, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, ...JSON.parse(JSON.stringify(kids)) }, variants: [{ when: { state: 'keyboard' }, add: { focusRing: ring } }] });
   const theirs = code(), house = code();
   stackLikeDesign(theirs, design, (t) => t, null, { pseudoClasses: { keyboard: ':focus-visible' } });
   stackLikeDesign(house, design, (t) => t);
   const layered = (c) => c.variants.some((v) => Object.keys(v.set || {}).some((k) => k.endsWith('.layout')));
-  ok('a ring at the state the library\'s settings focus by stacks with nothing; under the house\'s it is a child', theirs.anatomy.root.layout.firstOnTop === true && !layered(theirs) && layered(house));
+  const stackedAt = (c) => c.variants.filter((v) => v.when && v.when.state === 'keyboard' && v.set && v.set['root.layout']).map((v) => !!v.set['root.layout'].firstOnTop);
+  ok('a ring at the state the library\'s settings focus by stacks with nothing, so the box stacks as the design there; under the house\'s it is a child',
+    theirs.anatomy.root.layout.firstOnTop === true && JSON.stringify(stackedAt(theirs)) === '[false]' && house.anatomy.root.layout.firstOnTop === true && !layered(house), JSON.stringify([theirs.variants, house.variants]));
 }
 // a placed component's flag, as markup that writes every flag as a string carries it
 ok('a flag written "false" is off, and one written "true", bare or empty is on', !carries({ selected: 'false' }, 'selected', true) && carries({ selected: 'false' }, 'selected', false) && carries({ selected: 'true' }, 'selected', true) && carries({ selected: '' }, 'selected', true) && carries({ 'data-selected': 'true' }, 'selected', true) && carries({}, 'selected', false) && !carries({}, 'selected', true));
@@ -1539,6 +1544,17 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const layerAt = (on) => opened.variants.find((v) => v.when && v.when.open === on && v.set && v.set['root.layout']);
   ok('a box apart at the rest takes the design\'s stacking there, and keeps the one read where a prop opens a part over its siblings',
     !!opened.anatomy.root.layout.firstOnTop && !!layerAt(true) && !layerAt(true).set['root.layout'].firstOnTop, JSON.stringify(opened));
+  // 2026-12-04: a child placed absolutely that the page drew meeting none of its siblings (a visually hidden text, no
+  // size) at the combinations one prop keeps it: how they stack shows nowhere there, so the read stacking is no reading
+  // and gets no layer; those combinations take the box's stacking as the rest (a project's menu item rose 2 -> 3 rows on
+  // `content.layout.firstOnTop`, eight layers each setting the base's layout but for its stacking)
+  const lay = { direction: 'row', gap: 8, firstOnTop: true };
+  const shy = { props: { muted: { type: 'boolean', default: false }, picked: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0, firstOnTop: true } }, row: { kind: 'container', parent: 'root', layout: lay }, 'row/icon': { kind: 'graphic', parent: 'row' }, 'row/label': { kind: 'text', parent: 'row' } }, variants: [] };
+  const shyRead = { ...structuredClone(shy), anatomy: { ...structuredClone(shy.anatomy), root: { kind: 'container', layout: { direction: 'column', gap: 0 } }, row: { kind: 'container', parent: 'root', layout: { direction: 'row', gap: 8 } },
+    'row/hidden': { kind: 'container', parent: 'row', position: 'absolute', overflow: 'hidden', width: 0, height: 0, absolute: { x: 12, y: 22 } } }, variants: [{ when: { muted: true }, remove: ['row/hidden'] }] };
+  stackLikeDesign(shyRead, shy, (t) => t);
+  ok('a box whose absolute child meets none of its siblings gets no layer keeping the read stacking: it takes the stacking the rest takes',
+    !!shyRead.anatomy.row.layout.firstOnTop && !shyRead.variants.some((v) => Object.keys(v.set || {}).some((k) => k.endsWith('.layout'))), JSON.stringify(shyRead));
   const { spilledBoxes } = await import('./from-code.mjs');
   const walked = [{ id: 'root' }, { id: 'head', parent: 'root', rect: [0, 0, 10, 10] }, { id: 'menu', parent: 'head', stack: { out: true }, rect: [0, 12, 10, 40] }, { id: 'body', parent: 'root', rect: [0, 10, 10, 50] },
     { id: 'clip', parent: 'root', overflow: 'hidden', rect: [0, 50, 10, 60] }, { id: 'clip/in', parent: 'clip' }, { id: 'clip/in/pop', parent: 'clip/in', stack: { out: true }, rect: [0, 0, 10, 50] }];
