@@ -1,5 +1,5 @@
 {
- "source": "aria-query 5.3.2 lib roles: requiredProps, props, requiredContextRole, requiredOwnedElements (flattened), childrenPresentational",
+ "source": "aria-query's lib roles (its version: vendor/package.json, and the version field here, held to it by test-kb-facts): requiredProps, props, requiredContextRole, requiredOwnedElements (flattened), childrenPresentational",
  "version": "5.3.2",
  "roles": {
   "alert": {

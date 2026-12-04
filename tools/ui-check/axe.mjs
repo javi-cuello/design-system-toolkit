@@ -21,6 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { launch, newPage, attach, navigate, call, findChrome, media } from '../shared/cdp.mjs';
 
 import { realpathSync } from 'node:fs';
@@ -50,15 +51,16 @@ export const AXE_SOURCE = AXE;
 export const AXE_VERSION = AXE.slice(0, 40).match(/axe v([\d.]+)/)[1];
 export async function axeScoped(scope, tags, also) {
   const ids = [...new Set([...window.axe.getRules(tags).map((r) => r.ruleId), ...also])];
-  const r = await window.axe.run(scope, { runOnly: { type: 'rule', values: ids }, resultTypes: ['violations'] });
-  return r.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target.join(' ')) }));
+  const r = await window.axe.run(scope, { runOnly: { type: 'rule', values: ids }, resultTypes: ['violations', 'incomplete'] });
+  const of = (list) => list.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target.join(' ')) }));
+  // (incomplete: what axe could not decide, contrast over an image, and a rule that threw: unmeasured, never met)
+  return { violations: of(r.violations), incomplete: of(r.incomplete) };
 }
 
 /* axe's own rule ids and its copy of WAI-ARIA's roles, read in Node (a sandbox with a window of timers alone, as
    axe needs to load; it runs no rule there): { version, rules: Map of rule id → its tags, roles: { role: requirements } }. What a
    knowledge-base fact's `spec:` pointer resolves in (tools/shared/kb-facts.mjs --spec). */
-export async function axeStandards() {
-  const vm = await import('node:vm');
+export function axeStandards() {
   const timers = { setTimeout, clearTimeout, setInterval, clearInterval };
   const m = { exports: {} }, win = { ...timers };
   win.window = win;

@@ -66,7 +66,7 @@ export const requiredOf = (role, roles = ariaRoles().roles) => {
   return r.requiredProps.map((p) => (ex && ex.anyOf.includes(p) ? ex.anyOf : [p]));
 };
 /* axe's rules by the knowledge-base fact each bears on (a citation: which rule tests which fact is read off axe's rule
-   descriptions, https://dequeuniversity.com/rules/axe/4.14). A rule not listed is a row with no fact. */
+   descriptions, https://dequeuniversity.com/rules/axe/, at the version vendor/package.json pins). A rule not listed is a row with no fact. */
 export const AXE_FACTS = {
   [`${FACT}accessible-names-and-descriptions.1`]: ['button-name', 'link-name', 'label', 'select-name', 'input-button-name', 'image-alt', 'svg-img-alt', 'aria-command-name', 'aria-input-field-name', 'aria-toggle-field-name', 'aria-progressbar-name', 'aria-meter-name', 'aria-tooltip-name', 'role-img-alt'],
   [`${FACT}accessible-names-and-descriptions.2`]: ['label-content-name-mismatch'],
@@ -87,9 +87,13 @@ const ROLE_OF = { image: 'img' };
 
 /* In the page: the element's place under `scope`, by tag and nth-of-type; null outside it. */
 export function pathIn(el, scope) {
-  if (!el || !scope || !(el === scope || scope.contains(el))) return null;
+  // (the composed parent: across an open shadow root to its host, so a control inside a component's shadow is the scope's)
+  const up = (n) => n.parentElement || (n.parentNode && n.parentNode.host) || null;
+  let under = false;
+  for (let n = el; n; n = up(n)) if (n === scope) { under = true; break; }
+  if (!el || !scope || !under) return null;
   const steps = [];
-  for (let n = el; n && n !== scope; n = n.parentElement) {
+  for (let n = el; n && n !== scope; n = up(n)) {
     let i = 1;
     for (let s = n.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === n.tagName) i++;
     steps.unshift(`${n.tagName.toLowerCase()}:nth-of-type(${i})`);
@@ -144,9 +148,14 @@ function activeIn(scopeSel, pathSrc) {
   if (!a || a === document.body || a === document.documentElement || seen.has(a)) return { end: true };
   seen.add(a);
   const scope = document.querySelector(scopeSel);
+  // (in the light DOM, the element itself or the outermost host whose shadow holds it)
+  let light = a;
+  while (light.getRootNode() !== document && light.getRootNode().host) light = light.getRootNode().host;
+  const path = scope && a !== scope ? pathIn(a, scope) : null;
   // (one before the scope is passed on the way in, from an ancestor the walk started at; one after it ends the walk)
-  if (!scope || a === scope || !scope.contains(a)) return scope && (scope.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_PRECEDING) ? { before: true } : { out: true };
-  return { path: pathIn(a, scope), dom: [...scope.querySelectorAll('*')].indexOf(a), hidden: !!a.closest('[aria-hidden="true"]') };
+  if (!scope || path === null) return scope && (scope.compareDocumentPosition(light) & Node.DOCUMENT_POSITION_PRECEDING) ? { before: true } : { out: true };
+  const hidden = (() => { for (let n = a; n; n = n.parentElement || (n.parentNode && n.parentNode.host)) if (n.getAttribute && n.getAttribute('aria-hidden') === 'true') return true; return false; })();
+  return { path, dom: [...scope.querySelectorAll('*')].indexOf(light), hidden };
 }
 
 /* Tab pressed from the scope itself (or its nearest ancestor with a box), held focused for the walk (tabindex -1 while it lasts, put back after), until
@@ -197,7 +206,8 @@ export async function axeAt(tab, scope) {
     const found = await (${axeScoped})(sel, tags, ['tabindex']);
     const at = (t) => { let e = null; try { e = document.querySelector(t); } catch {} return e ? pathIn(e, scope) || t : t; };
     const roles = axe.utils.getStandards().ariaRoles;
-    return { axe: found.map((v) => ({ id: v.id, paths: v.targets.map(at) })),
+    const paths = (list) => list.map((v) => ({ id: v.id, paths: v.targets.map(at) }));
+    return { axe: paths(found.violations), incomplete: paths(found.incomplete),
       // (a composite role is one typed so or descending from one, a listbox through select: WAI-ARIA's superclass chain)
       composite: (() => { const isComposite = (r, seen = new Set()) => !!roles[r] && !seen.has(r) && (r === 'composite' || roles[r].type === 'composite' || (roles[r].superclassRole || []).some((x) => isComposite(x, seen.add(r))));
         return Object.keys(roles).filter((r) => (roles[r].requiredContext || []).some((c) => isComposite(c))).sort(); })(),
@@ -206,16 +216,23 @@ export async function axeAt(tab, scope) {
   })(${JSON.stringify(scope)}, ${JSON.stringify(TAGS)}, ${JSON.stringify(String(pathIn))})`);
 }
 
-/* All three reads as one answer, what a reading keeps (its source and axe's version the question's text). */
+/* All three reads as one answer, what a reading keeps (its source and axe's version the question's text).
+   A read that fails, axe rejecting or the page not answering, is this combination's alone: `{ unread: reason }`. */
 export async function a11yRead(tab, scope) {
-  await tab.send('Accessibility.enable');
-  const ax = await readAx(tab, scope);
-  if (ax.unread) return ax;
-  const a = await axeAt(tab, scope);
-  const t = await tabOrder(tab, scope);
-  return { nodes: ax.nodes, tab: t.stops, ahead: t.ahead, ...a };
+  try {
+    await tab.send('Accessibility.enable');
+    const ax = await readAx(tab, scope);
+    if (ax.unread) return ax;
+    const a = await axeAt(tab, scope);
+    const t = await tabOrder(tab, scope);
+    return { nodes: ax.nodes, tab: t.stops, ahead: t.ahead, ...a };
+  } catch (e) {
+    return { unread: `the accessibility read failed: ${String((e && e.message) || e).split('\n')[0]}` };
+  }
 }
-export const A11Y_SOURCE = [`axe ${AXE_VERSION}`, pathIn, readAx, activeIn, tabOrder, axeAt, axeScoped, a11yRead].map(String).join('\0');
+/* The read's question, for the read cache: axe's version and the rules it is asked (TAGS, by value) and the reader's source. */
+export const a11ySource = (tags = TAGS) => [`axe ${AXE_VERSION}`, JSON.stringify(tags), pathIn, readAx, activeIn, tabOrder, axeAt, axeScoped, a11yRead].map(String).join('\0');
+export const A11Y_SOURCE = a11ySource();
 
 /* The kind a component is: the knowledge base page its name names, as a slug (`Text input` → text-input). */
 export const slugOf = (name) => String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -244,6 +261,8 @@ export function judge(read, block, combo = {}) {
   const nodes = read.nodes || [];
   // the spec's: axe's rules, then Tab and the combination's states
   for (const v of read.axe || []) for (const p of v.paths) row(`axe:${v.id}`, p, `axe-core ${v.id}`, factOfAxe(v.id));
+  // (what axe could not decide is unmeasured, §D 15: a row, never a pass)
+  for (const v of read.incomplete || []) for (const p of v.paths) row('unmeasured', p, `axe-core ${v.id} could not decide`, factOfAxe(v.id));
   // (held only where a node present is in a role that takes the state, by aria-query: a checkbox drawn "Selected" is
   // checked, which the word does not say, so no selected is asked of it)
   const ROLES = ariaRoles().roles, takes = (n, s) => !!ROLES[n.role] && [...ROLES[n.role].requiredProps, ...ROLES[n.role].props].includes(`aria-${s}`);

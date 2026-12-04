@@ -56,7 +56,8 @@ ok('the table says each family and leg, and the family\'s sum', /capability walk
 const errs = (ts, ws) => classify(all, ts, ws).errors;
 // a fact pointing at spec rules: covered once a test tags each pointer, never by a tag of some of them
 {
-  const pointed = new Map([...all, ['kb:code-a11y.names.2', { family: 'kb-fact', leg: 'kb', id: 'code-a11y.names.2', spec: ['axe:button-name', 'aria:checkbox.aria-checked'] }]]);
+  const pointed = new Map([...all, ['kb:code-a11y.names.2', { family: 'kb-fact', leg: 'kb', id: 'code-a11y.names.2', spec: ['axe:button-name', 'aria:checkbox.aria-checked'] }],
+    ['kb:code-a11y.names.3', { family: 'kb-fact', leg: 'kb', id: 'code-a11y.names.3', spec: ['wcag:1.4.3'] }]]);
   const at = (text) => classify(pointed, tagsIn(text, 'test-s.mjs'), []);
   const one = at('// covers spec: axe:button-name'), both = at('// covers spec: axe:button-name aria:checkbox.aria-checked');
   ok('a fact pointing at spec rules is covered by tags of every one of them, and a spec tag names no cell of its own', one.unclassified.includes('kb:code-a11y.names.2') && !both.unclassified.includes('kb:code-a11y.names.2') && both.errors.length === 0, both);
@@ -66,7 +67,12 @@ const errs = (ts, ws) => classify(all, ts, ws).errors;
   const c2 = cells(r2);
   ok('a citation-only line (kind: cite) is no cell; the fact beside it is', c2.has('kb:code-a11y.names.1') && !c2.has('kb:code-a11y.names.2'));
   fs.rmSync(r2, { recursive: true, force: true });
-  ok('a spec tag of neither shape is an error', at('// covers spec: wcag412').errors.some((e) => /no pointer of the kb-facts grammar/.test(e)));
+  ok('a spec tag of neither shape is an error', at('// covers spec: wcag412').errors.some((e) => /no pointer of the grammar/.test(e)));
+  ok('a spec tag is resolved: one the pinned packages lack, or one no fact points at, is an error',
+    at('// covers spec: axe:no-such-rule').errors.some((e) => /names no rule of the pinned axe-core/.test(e)) && at('// covers spec: axe:link-name').errors.some((e) => /axe:link-name, which no fact points at/.test(e)));
+  const wc = at('// covers spec: axe:color-contrast'), direct = at('// covers spec: wcag:1.4.3'), other = at('// covers spec: axe:button-name');
+  ok('a WCAG pointer is covered only through an axe rule tagged with its criterion that a test asserts on; tagged itself, an error; through another rule, unmeasured',
+    !wc.unclassified.includes('kb:code-a11y.names.3') && wc.errors.length === 0 && direct.errors.some((e) => /never tagged itself/.test(e)) && other.unclassified.includes('kb:code-a11y.names.3'), { wc, direct });
 }
 ok('a tag naming no cell is an error: a typo, a leg the capability does not cross, a removed id',
   errs(tagsIn('// covers derive: gapp', 'test-y.mjs'), []).some((e) => /test-y\.mjs:1: covers derive:gapp, which is no cell/.test(e))

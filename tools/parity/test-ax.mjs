@@ -4,7 +4,8 @@
 // Tab. The Chrome half skips with exit 77 where there is none.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { judge, kindOf, blocks, statesSaid, a11yRead, RULES, STATES, AXE_FACTS } from './ax.mjs';
+import { judge, kindOf, blocks, statesSaid, a11yRead, a11ySource, A11Y_SOURCE, RULES, STATES, AXE_FACTS } from './ax.mjs';
+import { TAGS } from '../ui-check/axe.mjs';
 import { factIds } from '../shared/kb-facts.mjs';
 import { launch, newPage, attach, navigate, findChrome } from '../shared/cdp.mjs';
 
@@ -25,6 +26,10 @@ ok('the states are the five the tree reports', STATES.join() === 'disabled,check
 const node = (o) => ({ path: 'button:nth-of-type(1)', role: 'button', name: 'Save', text: 'Save', states: {}, focusable: true, ...o });
 ok('a named, reached button breaks nothing', judge({ nodes: [node()], tab: [{ path: 'button:nth-of-type(1)', dom: 3 }], axe: [] }, B.button).length === 0);
 ok('with no kind, the spec\'s rules still run and the kind\'s do not', rules(judge({ nodes: [node({ role: 'link' })], tab: [], axe: [{ id: 'link-name', paths: ['a'] }], widgets: ['link'] }, null)) === 'axe:link-name,unreachable');
+ok('an explicit role lacking what WAI-ARIA requires of it, axe silent: ax\'s own required row', rules(judge({ nodes: [node({ role: 'checkbox', aria: [] })], tab: [{ path: 'button:nth-of-type(1)' }], axe: [] }, null)) === 'required'
+  && judge({ nodes: [node({ role: 'checkbox', aria: ['aria-checked'] })], tab: [{ path: 'button:nth-of-type(1)' }], axe: [] }, null).length === 0);
+ok('what axe could not decide is an unmeasured row, never a pass', rules(judge({ nodes: [], tab: [], axe: [], incomplete: [{ id: 'color-contrast', paths: ['p'] }] }, null)) === 'unmeasured');
+ok('the read cache\'s question carries the rules axe is asked by value: another TAGS is another question', A11Y_SOURCE.includes(JSON.stringify(TAGS)) && a11ySource([...TAGS, 'best-practice']) !== A11Y_SOURCE);
 
 const CHROME = findChrome();
 if (!existsSync(CHROME)) {
@@ -49,20 +54,17 @@ try {
   {
     const { rows } = await at('<button><svg aria-hidden="true" width="12" height="12"></svg></button>', 'button');
     // covers kb: code-a11y.accessible-names-and-descriptions.1
-    // covers spec: axe:button-name
     ok('a button holding only a hidden glyph has no name: axe\'s button-name, on that button', rules(rows) === 'axe:button-name' && rows[0].path === 'button:nth-of-type(1)', JSON.stringify(rows));
   }
   {
     const { rows } = await at('<button aria-label="Submit message">Send</button>', 'button');
     // covers kb: code-a11y.accessible-names-and-descriptions.2 code-a11y.accessible-names-and-descriptions.8
-    // covers spec: axe:label-content-name-mismatch
     ok('a button showing "Send" named "Submit message": the label is not in the name, axe\'s row', rules(rows) === 'axe:label-content-name-mismatch', JSON.stringify(rows));
   }
   {
     const { rows } = await at('<div role="checkbox" tabindex="0">Opt</div>', 'checkbox');
     // covers kb: code-a11y.aria-the-first-rule-and-when-it-is.8
-    // covers spec: axe:aria-required-attr aria:checkbox.aria-checked
-    ok('a checkbox role with no checked state: the spec\'s required attribute, axe\'s row', rules(rows) === 'axe:aria-required-attr', JSON.stringify(rows));
+    ok('a checkbox role with no checked state: the spec\'s required attribute, axe\'s row, and ax\'s own not again', rules(rows) === 'axe:aria-required-attr', JSON.stringify(rows));
   }
   {
     const { rows } = await at('<div tabindex="0" onclick="">Save</div>', 'button');
@@ -77,7 +79,6 @@ try {
     const { rows: checkedTree } = await at('<ul role="tree" aria-label="Files" aria-multiselectable="true"><li role="treeitem" aria-checked="true" tabindex="0">A</li><li role="treeitem" aria-checked="false" tabindex="-1">B</li></ul>', null);
     const { rows: bare } = await at('<ul role="tree" aria-label="Files"><li role="treeitem" tabindex="0">A</li></ul>', null);
     // covers kb: code-a11y.aria-the-first-rule-and-when-it-is.8
-    // covers spec: aria:treeitem.aria-selected
     ok('a multi-select tree whose items carry aria-checked passes (ARIA 1.3, APG: the standing exception); an item with neither fails', checkedTree.every((r) => r.rule !== 'required')
       && bare.some((r) => r.rule === 'required' && /treeitem with none of aria-selected, aria-checked/.test(r.detail)), JSON.stringify({ checkedTree, bare }));
     const { rows: script } = await at('<h2 tabindex="-1">Title</h2><div role="dialog" aria-label="D" tabindex="-1"><button>Close</button></div>', null);
@@ -89,9 +90,8 @@ try {
     ok('a button taken out of the Tab order is unreachable: a row axe has no rule for', rules(rows) === 'unreachable', JSON.stringify(rows));
   }
   {
-    const { rows } = await at('<button style="min-inline-size:0;min-block-size:0;inline-size:12px;block-size:12px;padding:0">x</button><button>Save</button>', 'button');
+    const { rows } = await at('<button style="min-inline-size:0;min-block-size:0;inline-size:12px;block-size:12px;padding:0" aria-label="Close"></button><button>Save</button>', 'button');
     // covers kb: design-a11y.target-size.1
-    // covers spec: axe:target-size
     ok('a 12px button beside another: under the 24px target, axe\'s target-size row', rules(rows) === 'axe:target-size' && rows[0].fact === 'design-a11y.target-size.1', JSON.stringify(rows));
   }
   {
@@ -127,14 +127,26 @@ try {
   {
     const { rows } = await at('<button>Save</button><div aria-hidden="true"><button>Close</button></div>', 'button');
     // covers kb: code-a11y.hidden-content.2
-    // covers spec: axe:aria-hidden-focus
     ok('a button aria-hidden takes out of the tree that Tab still reaches: axe\'s row', rules(rows) === 'axe:aria-hidden-focus', JSON.stringify(rows));
   }
   {
     const { rows } = await at('<input type="checkbox" role="switch" id="w"><label for="w">Wifi</label>', 'switch');
     ok('a switch named by its label breaks nothing', rows.length === 0, JSON.stringify(rows));
     const { rows: bare } = await at('<input type="checkbox" role="switch">', 'switch', { checked: true });
-    ok('an unlabelled switch drawn checked but rendered unchecked: no name (axe) and no state, rows', /^axe:[a-z-]+,state$/.test(rules(bare)), JSON.stringify(bare));
+    ok('an unlabelled switch drawn checked but rendered unchecked: no name (axe\'s label) and no state, rows', rules(bare) === 'axe:label,state', JSON.stringify(bare));
+  }
+  {
+    const { rows } = await at('<p style="background-image: linear-gradient(#000, #fff); color: #777">Over an image</p>', null);
+    ok('contrast over a background image: axe cannot decide, so the row is unmeasured, not met', rows.some((r) => r.rule === 'unmeasured' && /color-contrast/.test(r.detail)), JSON.stringify(rows));
+  }
+  {
+    await navigate(tab, 'http://fixture.invalid/', { html: '<!doctype html><html lang="en"><body><main><section id="s"><button>Go</button></section></main><script>window.axe = { run: () => Promise.reject(new Error("rule threw")), getRules: () => [], utils: { getStandards: () => ({ ariaRoles: {} }) } };</script></body></html>' });
+    const r = await a11yRead(tab, '#s');
+    ok('axe rejecting fails this combination\'s read alone: unread, with the reason, never a thrown target', /rule threw/.test(r.unread || ''), JSON.stringify(r));
+  }
+  {
+    const { r, rows } = await at('<div id="h"><template shadowrootmode="open"><button>Go</button></template></div>', null);
+    ok('a button in an open shadow root is under the scope: read, reached by Tab, no unreachable row', r.nodes.some((x) => x.role === 'button' && x.path) && r.tab.length === 1 && rows.every((x) => x.rule !== 'unreachable'), JSON.stringify({ nodes: r.nodes, tab: r.tab, rows }));
   }
   {
     // (2026-12-04, a library's button: its custom element host is display: contents, with no node of its own in the tree)

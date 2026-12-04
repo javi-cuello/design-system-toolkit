@@ -24,7 +24,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { componentBlocks, factIds, SPEC } from '../shared/kb-facts.mjs';
+import { componentBlocks, factIds, resolves, ariaRoles, wcagCriteria } from '../shared/kb-facts.mjs';
+import { axeStandards } from '../ui-check/axe.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // (TOOLKIT_COVERAGE_ROOT: a test's fixture toolkit in place of this one)
@@ -66,14 +67,26 @@ export function readTags(root = ROOT) {
 }
 
 /* Each cell classified: { rows: [{ family, leg, covered, waived, unclassified, cells }], unclassified: [key], errors }. */
-export function classify(all, tags, waivers) {
+/* What a spec pointer resolves in: the pinned axe-core's rules and their tags, aria-query's roles, WCAG's criteria. */
+export const specSources = () => ({ rules: axeStandards().rules, roles: ariaRoles(), wcag: wcagCriteria() });
+/* axe's tag for a WCAG success criterion: wcag:1.4.11 → wcag1411. */
+const scTag = (p) => `wcag${p.slice(5).replace(/\./g, '')}`;
+
+export function classify(all, tags, waivers, sources = specSources()) {
   const errors = [], covered = new Set(), waived = new Map(), ran = new Set();
   // (a spec rule a test asserts on, `// covers spec: <pointer> …` (kb-facts.mjs gives the grammar): no cell of its own, it
-  // covers every fact that points at it, once)
+  // covers every fact that points at it, once. A WCAG criterion is covered only through an axe rule axe tags with it.)
+  const pointed = new Set([...all.values()].flatMap((c) => c.spec || []));
+  const carries = (rule, p) => ((sources.rules.get(rule.slice(4)) || []).includes(scTag(p)));
   for (const t of tags) if (t.legs.includes('spec')) for (const id of t.ids) {
-    if (SPEC.test(id)) ran.add(id); else errors.push(`${t.file}:${t.line}: covers spec:${id}, which is no pointer of the kb-facts grammar`);
+    const at = `${t.file}:${t.line}: covers spec:${id}`, why = resolves(id, sources);
+    if (why) errors.push(`${at}, which ${why}`);
+    else if (id.startsWith('wcag:')) errors.push(`${at}: a WCAG criterion is covered through an axe rule tagged with it, never tagged itself`);
+    else if (!pointed.has(id) && !(id.startsWith('axe:') && [...pointed].some((p) => p.startsWith('wcag:') && carries(id, p)))) errors.push(`${at}, which no fact points at`);
+    else ran.add(id);
   }
-  for (const [k, c] of all) if (c.spec && c.spec.length && c.spec.every((p) => ran.has(p))) covered.add(k);
+  const met = (p) => (p.startsWith('wcag:') ? [...ran].some((r) => r.startsWith('axe:') && carries(r, p)) : ran.has(p));
+  for (const [k, c] of all) if (c.spec && c.spec.length && c.spec.every(met)) covered.add(k);
   for (const t of tags) for (const leg of t.legs.filter((l) => l !== 'spec')) for (const id of t.ids) {
     const k = `${leg}:${id}`;
     if (all.has(k)) covered.add(k); else errors.push(`${t.file}:${t.line}: covers ${k}, which is no cell (capabilities.json, css-properties.json or the knowledge base names none)`);

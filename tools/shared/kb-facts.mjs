@@ -229,7 +229,7 @@ if (self) {
     const { roles } = aq('./lib/index.js'), version = aq('./package.json').version;
     const flat = (x) => [...new Set((x || []).flat(Infinity))].sort();
     const out = Object.fromEntries(roles.keys().sort().map((k) => { const r = roles.get(k); return [k, { requiredProps: Object.keys(r.requiredProps || {}).sort(), props: Object.keys(r.props || {}).sort(), context: flat(r.requiredContextRole), owns: flat(r.requiredOwnedElements), childrenPresentational: r.childrenPresentational === true }]; }));
-    fs.writeFileSync(ROLES_FILE, JSON.stringify({ source: `aria-query ${version} lib roles: requiredProps, props, requiredContextRole, requiredOwnedElements (flattened), childrenPresentational`, version, roles: out }, null, 1) + '\n');
+    fs.writeFileSync(ROLES_FILE, JSON.stringify({ source: `aria-query's lib roles (its version: vendor/package.json, and the version field here, held to it by test-kb-facts): requiredProps, props, requiredContextRole, requiredOwnedElements (flattened), childrenPresentational`, version, roles: out }, null, 1) + '\n');
     console.log(`aria-roles.json: ${Object.keys(out).length} roles from aria-query ${version}`);
     process.exit(0);
   }

@@ -21,3 +21,9 @@ implied, including the warranties of merchantability, fitness for a particular
 purpose and non-infringement. In no event shall the copyright holder be liable
 for any claim, damages or other liability arising from or in connection with
 the Toolkit or its use.
+
+Third-party files are not covered by these terms: each stays under its own
+licence, stated beside it (tools/ui-check/vendor/ and its NOTICE: axe-core,
+aria-query's role data, W3C's WCAG 2.2 criteria; plugins/_shared/figui3/ and
+its LICENSE; tools/component-contract/css-properties.json, from mdn-data,
+CC0-1.0).
