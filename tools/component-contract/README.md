@@ -101,6 +101,7 @@ It reads a project's stored specs and, for the code commands, the project's rend
 | `analyze.mjs` | finds where a library disagrees with itself |
 | `capabilities.json` | what Figma and CSS can each say |
 | `figma-facts.json` | the facts about Figma the translation rests on |
+| `coverage.mjs` | counts which cells the tests cover, from general sources, and fails on one left unclassified |
 
 Each module's full job is in its header comment and in the [modules](REFERENCE.md#modules) section.
 

@@ -178,6 +178,10 @@ Each `--projects` run appends one line per leg to each library's `round-trip/rou
 
 Compare two lines only when their `definition` is the same. A change to what counts (the inputs, the complement, the guess rule, the gaps, the verdicts or the stale rules) adds a version to `DEFINITIONS` in `eval.mjs`, and `test-eval.mjs` fails until it does.
 
+## Coverage
+
+`coverage.mjs` counts what the round trip's tests cover from the sources that define the whole space, never from the projects met (toolkit-standard §D 10). A cell is a leg and an id: each `capabilities.json` capability on the legs it crosses (walk, derive, to-figma, oracle, to-code, from-code, parity; a figma-only one takes no code leg, a css-only one no Figma leg), each standard CSS property on `probe` (`css-properties.json`, made from MDN's mdn-data by `coverage.mjs --css-from`), each knowledge-base component kind on `markup` and each accessibility fact id on `kb` (read through `tools/shared/kb-facts.mjs`). A test covers a cell with a line directly above its assertion, `// covers <leg>[,<leg>…]: <id> …`, only where the assertion is on the tool's result for it. A cell no test covers is waived in `coverage.json` under a date and a reason. `--check`, a `bin/check` step, is red on an unclassified cell, a tag or waiver naming no cell, a waiver with no date or reason, and a cell both tagged and waived. Whether a tagged assertion is on the result is the review's to judge; the guard reads the tags. Tested by `test-coverage.mjs`.
+
 ## Drawing route
 
 The Desktop Bridge stays the route, ruled 2026-12-04. Figma's cloud write tool (`use_figma` on its remote MCP server) answers only clients Figma approves. A script would reach it only through an unattended Claude session. That spends model tokens on every draw, needs a full seat, and is a beta Figma says it will charge for.

@@ -656,6 +656,7 @@ tools/component-contract/test-analyze.mjs                        -
 tools/component-contract/test-battery.mjs                        chrome,lockdir
 tools/component-contract/test-contract-rows.mjs                  -
 tools/component-contract/test-contract.mjs                       -
+tools/component-contract/test-coverage.mjs                       -
 tools/component-contract/test-eval.mjs                           chrome
 tools/component-contract/test-faces.mjs                          chrome
 tools/component-contract/test-figma-facts.mjs                    -
@@ -823,6 +824,13 @@ export QUICK_SUITE
 # A failed step's function and arguments, one tab-separated line each, appended where TOOLKIT_CHECK_RERUN_FILE names:
 # bin/land re-runs exactly those steps once before it calls a red, and maps them to the branches that touched them.
 # (built whole, then written in one printf: two workers failing at once never interleave their lines)
+# toolkit-standard §D 10: what the round trip's tests cover, counted from capabilities.json, the CSS properties and the
+# knowledge base's facts, never from the projects met; red on a cell no test covers and no dated waiver names.
+s_coverage() {
+step "every coverage cell is covered or waived"
+OUT=$(node tools/component-contract/coverage.mjs --check 2>&1)
+[ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | grep ' all \|^css\|^kb' | sed 's/^/  /'; } || bad "$(printf '%s\n' "$OUT" | grep '^error\|^unclassified' | head -20)"
+}
 rerun_note() { [ -n "${TOOLKIT_CHECK_RERUN_FILE:-}" ] || return 0; RN=$1; shift; for a in "$@"; do RN="$RN$TAB$a"; done; printf '%s\n' "$RN" >> "$TOOLKIT_CHECK_RERUN_FILE"; }
 # The steps in order, one line each: shares, function, arguments (tab-separated).
 steps_list() {
@@ -852,6 +860,7 @@ steps_list() {
     l -        s_docs_engine
     l -        s_docs_sheets
     l -        s_audit_rows
+    l -        s_coverage
     # cheap, and red in three land batches on 2026-12-03 that --quick had let queue: run before a branch queues
     l -        s_suite "$QUICK_SUITE"
     l -        s_skills_install
