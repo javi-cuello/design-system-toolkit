@@ -2985,6 +2985,29 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     stateHidden(gone, { status: false, __state: 'focus' }, p, F) && !stateHidden(gone, { status: true, __state: 'focus' }, p, F) && !stateHidden(gone, { status: false, __state: 'rest' }, p, F) && !stateHidden(new Error('drew nothing'), { status: false, __state: 'focus' }, p, F) && !stateHidden(gone, { status: false, __state: 'focus' }, {}, F));
   ok('a text only that boolean speaks for is the code\'s alone; one the design has as a text stays the design\'s', onlyInCode(p, design).has('status') && !onlyInCode(p, { ...design, status: { type: 'string', figma: 'Status' } }).has('status') && !onlyInCode(p, design).has('title'));
 }
+{ // a design axis the mapping draws at its default by leaving a slot unset (a field's Validation, None: {}, Error: { error: 'Label' })
+  // is read as that axis: the base with the slot unset, the other value with its stand-in, never the slot filled everywhere
+  const { unsetSlots, emptiedArgs, designCombo, slotMark } = await import('./from-code.mjs');
+  const design = { validation: { type: 'enum', values: ['none', 'error'], default: 'none', figma: 'Validation' }, disabled: { type: 'boolean', default: false, figma: 'Disabled' } };
+  const code = () => ({ error: { type: 'slot', code: 'error' }, disabled: { type: 'boolean', default: false, code: 'disabled' } });
+  const joins = { validation: { arg: 'error', values: { error: 'Label', none: undefined } } };
+  const p = unsetSlots(code(), design, joins);
+  ok('an axis the mapping says by whether a slot is given is that axis, over the slot\'s code prop, its default the slot unset',
+    p.validation?.type === 'enum' && p.validation.default === 'none' && p.validation.code === 'error' && p.validation.figma === 'Validation' && p.validation.unsetAt === 'none' && p.error.type === 'slot', JSON.stringify(p));
+  ok('at its default the slot is sent nothing, at its other value the slot\'s stand-in; every other arg as asked',
+    JSON.stringify(emptiedArgs({ error: 'none', disabled: true }, p)) === '{"disabled":true}' && emptiedArgs({ error: 'error' }, p).error === slotMark('error') && emptiedArgs(emptiedArgs({ error: 'error' }, p), p).error === slotMark('error'));
+  ok('the design\'s combination takes the axis\'s value, asked in its words or sent as the stand-in, and not the slot\'s',
+    JSON.stringify(designCombo({ props: design }, p, joins, { error: 'none', disabled: false })) === '{"disabled":false,"validation":"none"}'
+    && designCombo({ props: design }, p, joins, { error: slotMark('error') }).validation === 'error');
+  const b = unsetSlots(code(), { hasError: { type: 'boolean', default: false, figma: 'Has error' } }, { hasError: { arg: 'error', values: { true: 'Label', false: undefined } } });
+  ok('a boolean so said is read the same way', b.hasError?.type === 'boolean' && b.hasError.default === false && b.hasError.unsetAt === 'false' && emptiedArgs({ error: true }, b).error === slotMark('error') && !('error' in emptiedArgs({ error: false }, b)));
+  const none = (d, j, c = code(), twice = {}) => !('validation' in unsetSlots(c, d, j, twice));
+  ok('none where the default fills the slot, the other value leaves it unset or empty, the axis has three values, the code prop is no slot or a placed or sampled one, or the mapping moves two args',
+    none(design, { validation: { arg: 'error', values: { none: 'x', error: 'Label' } } }) && none(design, { validation: { arg: 'error', values: { none: undefined, error: undefined } } })
+    && none(design, { validation: { arg: 'error', values: { none: undefined, error: '' } } }) && none({ validation: { ...design.validation, values: ['none', 'error', 'warning'] } }, joins)
+    && none(design, joins, { error: { type: 'string', code: 'error' } }) && none(design, joins, { error: { type: 'slot', code: 'error', placed: true } }) && none(design, joins, { error: { type: 'slot', code: 'error', sample: 'e' } })
+    && none(design, joins, code(), { validation: ['error', 'tone'] }) && none(design, {}));
+}
 // an element's words as it draws them, from its text nodes and its computed white space: collapsed white space is one
 // space, kept white space (a code block, as Figma keeps a text's newlines and indents) the text as written, kept breaks
 // keep only the newlines; the ends trimmed either way (a template's own line breaks around a label), a node of white

@@ -738,6 +738,14 @@ export function designCombo(design, props, joinedProps, args, pseudoOf = {}, set
     // a text and the boolean its emptiness says share a code prop (emptyShows): each takes its own kind of value
     if (q.emptied !== undefined) { if (design.props[k]) combo[k] = args[q.code] !== false && args[q.code] !== ''; continue; }
     if (q.type === 'string' && typeof args[q.code] === 'boolean' && Object.values(props).some((p) => p.emptied !== undefined && p.code === q.code)) continue;
+    // (a slot and the axis that says whether it is given share a code prop (unsetSlots): the axis's value is the design's)
+    // (asked in the design's words, or sent as the code takes it: the slot's stand-in is the other value)
+    if (q.unsetAt !== undefined) {
+      const v = args[q.code] === slotMark(q.code) ? (q.type === 'boolean' ? q.unsetAt !== 'true' : q.values.find((w) => w !== q.unsetAt)) : args[q.code];
+      if (design.props[k]) combo[k] = q.type === 'boolean' ? v === true || v === 'true' : String(v);
+      continue;
+    }
+    if (unsetBy(props, q)) continue;
     const [ik, ip] = q.code === '__state' ? Object.entries(design.props).find(([, p]) => p.role === 'interaction') || [] : [];
     if (ip) {
       const s = args.__state, ps = pseudoClasses(settings), forced = (pseudoOf[s] || {}).pseudo, dk = ik, d = ip;
@@ -1394,12 +1402,35 @@ export function emptyShows(props, design, joins = {}, starts = {}, twice = {}) {
   }
   return props;
 }
-/* A render's args as the code takes them: emptyShows' booleans as their texts. Shown sends none, so the story's own
-   words draw (an address cannot carry every word: 007, a semicolon); `words`: a host with none of its own
-   (fragments, drawn from what is sent) is sent them. Tested by test-from-code.mjs. */
+/* A design axis of two values the mapping draws at its default by leaving a code slot unset and at its other value by
+   filling it (a field's Validation, `None: {}`, `Error: { error: 'Label' }`): the code has that axis, said by whether the
+   slot is given. It is read beside the slot as the design's prop over the same code prop: its default the slot left
+   unset, its other value the slot's stand-in (emptiedArgs), so the base is what the code draws with nothing passed,
+   never the slot filled at every combination. Only a slot read by its stand-in (not placed, no sample of its own), and
+   one the mapping says by that one prop (`twice`). Changes props in place. Tested by test-from-code.mjs. */
+export function unsetSlots(props, design, joins = {}, twice = {}) {
+  for (const [k, d] of Object.entries(design || {})) {
+    const j = (joins || {})[k];
+    if (props[k] || d.role === 'interaction' || !j || !j.arg || !j.values || twice[k]) continue;
+    const values = d.type === 'boolean' ? [true, false] : d.type === 'enum' && (d.values || []).length === 2 ? d.values : null;
+    if (!values || !values.some((v) => String(v) === String(d.default))) continue;
+    const other = values.find((v) => String(v) !== String(d.default));
+    if (j.values[String(d.default)] !== undefined || j.values[String(other)] === undefined || j.values[String(other)] === '') continue;
+    if (!Object.values(props).some((p) => p.type === 'slot' && p.code === j.arg && !p.placed && !p.sample)) continue;
+    props[k] = { type: d.type, ...(d.type === 'enum' && { values: values.map(String) }), default: d.type === 'enum' ? String(d.default) : d.default, code: j.arg, figma: d.figma || k, unsetAt: String(d.default) };
+  }
+  return props;
+}
+/* Whether a code slot is spoken for by such an axis (unsetSlots): its args are the axis's, never the slot's own. */
+const unsetBy = (props, q) => q.type === 'slot' && Object.values(props).some((p) => p.unsetAt !== undefined && p.code === q.code);
+/* A render's args as the code takes them: emptyShows' booleans as their texts, unsetSlots' axes as their slots. Shown
+   sends none, so the story's own words draw (an address cannot carry every word: 007, a semicolon); `words`: a host with
+   none of its own (fragments, drawn from what is sent) is sent them. An axis at its default leaves its slot unset; at
+   its other value, the slot's stand-in. Tested by test-from-code.mjs. */
 export function emptiedArgs(args, props, { words = false } = {}) {
   const out = { ...args };
   for (const p of Object.values(props)) if (p.emptied !== undefined && typeof out[p.code] === 'boolean') { if (!out[p.code]) out[p.code] = ''; else if (words) out[p.code] = p.emptied; else delete out[p.code]; }
+  for (const p of Object.values(props)) if (p.unsetAt !== undefined && p.code in out && out[p.code] !== slotMark(p.code)) { if (String(out[p.code]) === p.unsetAt) delete out[p.code]; else out[p.code] = slotMark(p.code); }
   return out;
 }
 /* Whether a render failed for focus whose own target such a boolean hid (never hover or press, which what is round the
@@ -3657,8 +3688,10 @@ async function main() {
     if (asArg && Object.keys(L.pseudoOf).length) { L.stateArg = asArg.code; delete props[stateKey]; }
     if (Object.keys(L.pseudoOf).length) props.state = stateProp(Object.keys(L.pseudoOf), setStates, figmaContract);
     if (L.governed && figmaContract) A.take('empty-shows', { props }, () => emptyShows(props, figmaContract.props, joinedProps, story.args, (L.joins(figmaContract, story.argTypes) || {}).twice));
+    // (and a design axis the mapping says by whether a slot is given: read both ways, its default with the slot unset)
+    if (L.governed && figmaContract) A.take('unset-slots', { props }, () => unsetSlots(props, figmaContract.props, joinedProps, (L.joins(figmaContract, story.argTypes) || {}).twice));
     const textsOnlyInCode = onlyInCode(props, figmaContract && figmaContract.props, joinedProps);
-    let defaults = Object.fromEntries(Object.entries(props).filter(([, p]) => p.type !== 'string').map(([, p]) => [p.code, p.type === 'slot' && !p.placed && !p.sample ? slotMark(p.code) : p.default]));
+    let defaults = Object.fromEntries(Object.entries(props).filter(([, p]) => p.type !== 'string' && !unsetBy(props, p)).map(([, p]) => [p.code, p.type === 'slot' && !p.placed && !p.sample ? slotMark(p.code) : p.default]));
     // each slot's stand-in, by the prop it stands in for: the element it lands in is the slot
     // (a slot the self story draws its sample in while given nothing, `sample`: no stand-in, found by the name the markup
     // marks it with, data-slot, its sample read as its parts)
@@ -4779,7 +4812,7 @@ async function main() {
     // what two props do together that each alone does not explain: read every pair of
     // non-default values, and where expand() mispredicts it, a pair layer (as derive.cjs has)
     const codeNamed = codeName(name, L.figmaOf); if (codeNamed.declared) declared.add('component-name');
-    const fromCode = { contract: 1, component: codeNamed.component, code: { story: m.story, from: 'code' }, props: Object.fromEntries(Object.entries(props).map(([k, p]) => { const { sample, emptied, ...rest } = p; return [k, rest]; })), anatomy: base, variants };
+    const fromCode = { contract: 1, component: codeNamed.component, code: { story: m.story, from: 'code' }, props: Object.fromEntries(Object.entries(props).map(([k, p]) => { const { sample, emptied, unsetAt, ...rest } = p; return [k, rest]; })), anatomy: base, variants };
     const valuesOf = (p) => (p.type === 'enum' ? p.values.filter((v) => v !== p.default) : p.type === 'boolean' ? [!p.default] : p.type === 'swap' && p.shows ? [p.glyph || 'none'] : []);
     const argOf = (p, v) => (p.type === 'boolean' ? v : String(v));
     const keys = Object.keys(props);
