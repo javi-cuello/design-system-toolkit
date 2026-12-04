@@ -583,7 +583,8 @@ s_suite() {
 #   tree                 writes into this repo's tree, its worktrees or its branches
 #   alone                nothing runs beside it, nor after it before it ends
 #   -                    nothing
-# A step with no line here runs alone. tools/toolkit-check/test-check-shares.mjs fails a step that launches Chrome,
+# A step with no line here runs alone, a barrier to every step listed after it, so test-check-shares.mjs fails a suite
+# with no line (2026-12-04: eight held lands to 828-1090 s, 513-602 s declared). It also fails a step that launches Chrome,
 # calls launchctl, or writes under the home folder or the repo without saying so, and a line naming no step.
 # A line may end in `# <why>`, for a tag set by hand past what that test reads.
 # Two Chrome steps at once: three full runs with chrome=2 (2026-11-24, load 7 to 20) gave every step the result of a
@@ -657,11 +658,15 @@ tools/component-contract/test-contract.mjs                       -
 tools/component-contract/test-eval.mjs                           chrome
 tools/component-contract/test-faces.mjs                          chrome
 tools/component-contract/test-figma-facts.mjs                    -
+tools/component-contract/test-forced-colors.mjs                  chrome
 tools/component-contract/test-from-code.mjs                      chrome,lockdir
 tools/component-contract/test-geometry.mjs                       -
 tools/component-contract/test-looks.mjs                          -
+tools/component-contract/test-mutate.mjs                         -
 tools/component-contract/test-offline-figma.mjs                  -
 tools/component-contract/test-official.mjs                       -
+tools/component-contract/test-oracle-dom.mjs                     chrome
+tools/component-contract/test-oracle-figma.mjs                   -
 tools/component-contract/test-read-cache.mjs                     -
 tools/component-contract/test-reading-gate.mjs                   -
 tools/component-contract/test-rules.mjs                          -
@@ -697,6 +702,8 @@ tools/figma-audit/test-rows.mjs                                  -
 tools/figma-audit/test-scores.mjs                                -
 tools/figma-audit/test-session.mjs                               -
 tools/figma-audit/test-socket.mjs                                -
+tools/memory-check/test-check.mjs                                tree
+tools/memory-check/test-sessions.mjs                             -
 tools/parity/test-adapt.mjs                                      -
 tools/parity/test-baseline.mjs                                   -
 tools/parity/test-diff.mjs                                       -
@@ -734,6 +741,7 @@ tools/shared/test-check-cache.mjs                                -
 tools/shared/test-fs-events.mjs                                  -
 tools/shared/test-code-inventory.mjs                             -
 tools/shared/test-colour.mjs                                     -
+tools/shared/test-dep-links.mjs                                  -
 tools/shared/test-dialect.mjs                                    -
 tools/shared/test-figma-rest.mjs                                 -
 tools/shared/test-free-port.mjs                                  -
@@ -752,6 +760,7 @@ tools/shared/test-project-knowledge.mjs                          -
 tools/shared/test-prop-attr.mjs                                  -
 tools/shared/test-push-hook.mjs                                  -
 tools/shared/test-real-path.mjs                                  -
+tools/shared/test-slug.mjs                                       -
 tools/shared/test-stale-self.mjs                                 -
 tools/shared/test-text-units.mjs                                 -
 tools/shared/test-trial.mjs                                      -

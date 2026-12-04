@@ -287,6 +287,13 @@ assert.ok(table, 'bin/check holds SUITE_SHARES');
 const suites = new Set(list.filter((s) => s.fn === 's_suite').map((s) => s.args[0]));
 const stale = table[1].trim().split('\n').filter((l) => !l.startsWith('#')).map((l) => l.split(/\s+/)[0]).filter((p) => !suites.has(p));
 assert.deepEqual(stale, [], 'no line in SUITE_SHARES names a suite that is gone');
+// …and every suite has a line: one with none runs alone, and an alone step is a barrier (nothing listed after it
+// starts before it ends, and it starts only once every running step ends), so a 1 s suite waited out the land's
+// longest step. 2026-12-04: eight such suites held three lands to 828-1090 s; declared, the same steps took 513-602 s
+// (check-parallel's own rule over those lands' step times). A suite that needs to run alone says `alone`.
+const lined = new Set(table[1].trim().split('\n').filter((l) => !l.startsWith('#')).map((l) => l.split(/\s+/)[0]));
+const unlined = [...suites].filter((p) => !lined.has(p) && p !== (src.match(/^QUICK_SUITE=(\S+)/m) || [])[1]);
+assert.deepEqual(unlined, [], `every suite has a line in SUITE_SHARES (\`alone\` where it must run alone):\n${unlined.join('\n')}`);
 
 // Declared by hand, past what the grep reads: the editor test on a project can reach a sync, which writes that
 // project's official contracts (serve.mjs), so it never runs beside the steps reading that project's home.
