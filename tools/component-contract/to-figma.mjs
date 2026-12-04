@@ -702,6 +702,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // (each side's layers inside a placed instance at their component's own modes, said as the walk says them: none)
       const a = same(ownModes(A2, mains)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code' }), mains)), a, layoutUnit);
       if (layoutUnit) lone(a, b, belowNames);
+      emptyOnly(a, b);
       return [unswapped(pinned(ranked(a, b), b, design), b), unswapped(pinned(ranked(b, a), a), a)];
     };
     diff(...sidesOf(A, listedWholeAt[i]), '');
@@ -752,6 +753,21 @@ function lone(a, b, names) {
     const g = b[id] && b[id].layout && b[id].layout.gap;
     if (g != null && g !== 0 && !belowZero(g, names)) continue;
     for (const x of [a, b]) if (x[id] && x[id].layout && 'gap' in x[id].layout) { const { gap: _, ...l } = x[id].layout; x[id] = { ...x[id], layout: l }; }
+  }
+}
+/* A size the design keeps only while a part is empty (derive's whileEmpty: Figma's empty frame keeps the size it was
+   drawn at) holds only where the part is empty on both sides: one holding a child on either side draws no such size, so
+   each side's empty-only sizes, and the list of them, are no value there. A size a side keeps whatever the part holds
+   stays (report 9026bfd4). Both sides at once. Tested by test-to-figma.mjs. */
+function emptyOnly(a, b) {
+  const holding = (x) => new Set(Object.values(x).map((e) => e && e.parent).filter(Boolean));
+  const ha = holding(a), hb = holding(b);
+  for (const x of [a, b]) for (const [id, e] of Object.entries(x)) {
+    if (!(e && Array.isArray(e.whileEmpty)) || !(ha.has(id) || hb.has(id))) continue;
+    const r = { ...e };
+    for (const f of e.whileEmpty) delete r[f];
+    delete r.whileEmpty;
+    x[id] = r;
   }
 }
 /* A text's vertical alignment where it shows nowhere: where the design's text grows to its words css.mjs writes none, so a
