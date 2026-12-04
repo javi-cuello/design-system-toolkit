@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt } from './to-figma.mjs';
+import { makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, holdsAt, drawnPageOf, MADE, READBACK } from './to-figma.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS } from './cloud-draw.mjs';
 
@@ -628,6 +628,27 @@ ok('with none running, it takes the file\'s token and draws on a page of its own
   root.children[0].getPluginData = () => { throw new Error('figma.getPluginData is not supported in this host runtime'); };
   const cloud = await run(BEFORE('Chip') + 'return __rec;');
   ok('…and where private plugin data is refused, the page has no record yet', JSON.stringify(cloud.all) === '[]', cloud);
+}
+{ // (2026-12-04) every reader of a drawing's records reads a private one too (drawn before the move), so the bridge and
+  // the cloud see the same records; and a drawing by older code, holding the file under the private keys, still excludes
+  root = file(['Alpha']);
+  const priv = { 'to-figma-running': String(Date.now()), 'to-figma-beat': String(Date.now()) };
+  root.getPluginData = (k) => priv[k] || '';
+  ok('a drawing by older code that holds the file under the private keys refuses a run', /still running/.test((await run(BEFORE('Chip') + 'return { ran: true };')).refused || ''));
+  ok('…and a patch', /still running/.test((await run(PATCH_BEFORE('1:2') + 'return { ran: true };')).refused || ''));
+  const old = page('Mine'); old.getPluginData = (k) => (k === 'drawings' ? '{"by":{}}' : '');
+  ok('drawnPageOf knows a page by its private record', drawnPageOf({ type: 'FRAME', parent: old }) === true && drawnPageOf({ type: 'FRAME', parent: page('Theirs') }) === false);
+  root = file(['Chip']);
+  const left = { id: '5:5', type: 'FRAME', ...data(), getPluginData: (k) => (k === MADE ? 'made:5:5' : ''), remove() { this.gone = true; } };
+  root.children[0].children.push(left);
+  await run(BEFORE('Chip') + 'return null;');
+  ok('the sweep of a stopped run\'s unplaced nodes reads their private marker too', left.gone === true);
+  root = file(['Chip']);
+  root.children[0].getPluginData = (k) => (k === 'drawings' ? JSON.stringify({ by: { Chip: '9:9' }, all: ['9:9'] }) : '');
+  const asked = []; figma.getNodeByIdAsync = async (id) => { asked.push(id); return null; };
+  await new Guarded(`const DATA_NS = ${JSON.stringify(DATA_NS)}; return (${READBACK.toString()})('Chip', null, 'Chip');`)();
+  ok('READBACK finds a drawing by its page\'s private record', asked.includes('9:9'), asked);
+  figma.getNodeByIdAsync = async () => null;
 }
 root = file(['Alpha']);
 const stale = await run(BEFORE('Chip') + `figma.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', 'newer'); figma.currentPage.setSharedPluginData('toolkit.roundtrip', 'drawings', 'theirs'); ${FAILED} return { left: figma.currentPage.getSharedPluginData('toolkit.roundtrip', 'drawings'), token: figma.root.getSharedPluginData('toolkit.roundtrip', 'to-figma-running') };`);

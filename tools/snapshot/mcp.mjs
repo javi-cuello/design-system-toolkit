@@ -654,7 +654,10 @@ async function main(argv) {
    than one removing the page the other writes (2026-11-30: a draw begun mid-snapshot took its holder away). A run is
    alive while it beats; one silent a minute is stalled, as to-figma reads it. exec(code, what) → the code's return.
    Resolves release(), or throws with the refusal; the beat every `every` ms until released. */
-export const CLAIM = (token) => `const b = +figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, r = +figma.root.getSharedPluginData(${DQ}, 'to-figma-running') || 0;
+// (a drawing by code from before the move to shared plugin data holds the file under the private keys: read too, where
+// private plugin data is not refused)
+const PRIV = (k) => `(() => { try { return figma.root.getPluginData('${k}'); } catch (e) { return ''; } })()`;
+export const CLAIM = (token) => `const b = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, +${PRIV('to-figma-beat')} || 0), r = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-running') || 0, +${PRIV('to-figma-running')} || 0);
 if (r && Date.now() - Math.max(b, r) < 60000) return { refused: 'another drawing or snapshot is still running in this file (last heard ' + Math.round((Date.now() - Math.max(b, r)) / 1000) + ' s ago); wait for it' };
 figma.root.setSharedPluginData(${DQ}, 'to-figma-running', '${token}'); figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); return { ok: true };`;
 export const BEAT = (token) => `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === '${token}') figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now())); return 1;`;

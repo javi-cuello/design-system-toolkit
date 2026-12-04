@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // cloud-draw.mjs, offline: the parts and calls, their caps, the hash that refuses a copy not exact, the answers read,
-// and the runner's handling of a lapsed sign-in, a mistyped call and a part the file no longer keeps.
+// the runner's handling of a lapsed sign-in, a mistyped or repeated call, another file and a part the file no longer
+// keeps; a library's own file left unwritten, the tools' list kept, and one session across turns.
 import assert from 'node:assert/strict';
 import { parts, callsFor, codeHash, answerOf, streamOf, cloudExec, CAP, NS, INLINE } from './cloud-draw.mjs';
 
@@ -71,22 +72,83 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
   const s = streamOf(lines);
   ok('the stream says the server\'s sign-in, the code sent, the tool\'s result and the cost', s.server === 'connected' && s.sent[0] === 'C1' && s.results[0] === '{"__cloud":"inline","value":"1"}' && s.cost === 0.01 && s.tools.length === 2);
 }
-{ // the runner
+{ // the runner: every call the agent made held to the file and the code it was given before any answer is read
   const file = fakeFile();
   const store = async () => ({ parts: new Set(Object.keys(file.d).filter((k) => k.includes(' part ')).map((k) => k.split(' part ')[1])), entries: {} });
-  const honest = async (calls) => ({ server: 'connected', tools: ['mcp__plugin_figma_figma__use_figma', 'mcp__plugin_figma_figma__whoami'], sent: calls.map((c) => c.code), results: await Promise.all(calls.map((c) => inFile(file, c.code))), cost: 0.001, usage: { input_tokens: 1, output_tokens: 1 } });
-  let sessions = 0, others = null;
-  const exec = cloudExec('K', 't', { run: async (calls, k, o) => { sessions++; others = o.others; return honest(calls); }, read: store });
-  ok('cloudExec runs the code and gives its answer, keeping the parts once', JSON.stringify(await exec(a)) === JSON.stringify({ name: 'Chip', sum: 3002 }) && sessions === 1 && exec.cloud === true);
+  // the agent: runs what it is given (or what `alter` makes of it) in the file, saying the file and the code it sent
+  const agent = (alter = (cs) => cs.map((c) => ({ fileKey: 'K', code: c.code }))) => async (calls) => {
+    const sent = alter(calls);
+    return { server: 'connected', tools: [], uses: sent, sent: sent.map((u) => u.code), results: await Promise.all(sent.map((u) => inFile(file, u.code))), cost: 0.001, usage: { input_tokens: 1, output_tokens: 1 } };
+  };
+  let turns = 0;
+  const counted = (f) => async (...x) => { turns++; return f(...x); };
+  const exec = cloudExec('K', 't', { run: counted(agent()), read: store });
+  ok('cloudExec runs the code and gives its answer, keeping the parts once', JSON.stringify(await exec(a)) === JSON.stringify({ name: 'Chip', sum: 3002 }) && turns === 1 && exec.cloud === true);
   await exec(b);
-  ok('…a second code sends only its own parts, the server\'s other tools left out of the session', sessions === 2 && JSON.stringify(others) === '["mcp__plugin_figma_figma__whoami"]');
-  // a copy the agent mistyped is made again
+  ok('…a second code is one more turn', turns === 2);
+  // a copy the agent mistyped (the code it sent is not the code it was given) is made again
+  turns = 0;
   let n = 0;
-  const flaky = cloudExec('K', 't', { read: store, run: async (calls) => { n++; if (n > 1) return honest(calls); const bad = calls.map((c, i) => (i === calls.length - 1 ? { code: c.code.replace('"Flaky"', '"Flakz"') } : c)); return honest(bad); } });
-  ok('a call the agent did not copy exactly is made again', JSON.stringify(await flaky(codeOf('Flaky'))) === JSON.stringify({ name: 'Flaky', sum: 3002 }) && n === 2, n);
+  const flaky = cloudExec('K', 't', { read: store, run: counted(agent((cs) => { n++; return cs.map((c, i) => ({ fileKey: 'K', code: n === 1 && i === cs.length - 1 ? c.code.replace('"Flaky"', '"Flakz"') : c.code })); })) });
+  ok('a call the agent did not copy exactly is made again', JSON.stringify(await flaky(codeOf('Flaky'))) === JSON.stringify({ name: 'Flaky', sum: 3002 }) && turns === 2, turns);
+  // its checker altered too (every hash compare cut out, so Figma runs it as sent): never trusted, by what it sent
+  turns = 0; n = 0;
+  const unchecked = cloudExec('K', 't', { read: store, run: counted(agent((cs) => { n++; return cs.map((c) => ({ fileKey: 'K', code: n === 1 ? c.code.replace(/if \(__hash\(__src\) !== "[0-9a-f]+"\) return [^\n]*\n/, '').replaceAll('if (__hash(b) !== h) return', 'if (false) return').replace('"Flaky2"', '"Flakz2"') : c.code })); })) });
+  ok('…and one whose checker lines were altered (it ran unchecked) is never read, and made again', JSON.stringify(await unchecked(codeOf('Flaky2'))) === JSON.stringify({ name: 'Flaky2', sum: 3002 }) && turns === 2, turns);
+  // a call made twice, or in another file: refused, nothing it answered read
+  const refusal = async (alter) => { try { await cloudExec('K', 't', { read: store, run: agent(alter) })(codeOf('Twice')); return null; } catch (e) { return e.message; } };
+  ok('a call the agent made twice is refused, its answers unread', /^refused: the agent made \d+ use_figma call\(s\), not the \d+ given/.test(await refusal((cs) => [...cs, cs.at(-1)].map((c) => ({ fileKey: 'K', code: c.code }))) || ''));
+  ok('…and so is a call in another file', /^refused: the agent called use_figma in another file \(OTHER\)/.test(await refusal((cs) => cs.map((c, i) => ({ fileKey: i ? 'K' : 'OTHER', code: c.code }))) || ''));
+  ok('…and the calls the agent gave up on are refused too', /^refused: the agent made 0 use_figma call/.test(await refusal(() => []) || ''));
   let said = null;
-  try { await cloudExec('K', 't', { read: store, run: async () => ({ server: 'needs-auth', sent: [], results: [], cost: 0 }) })('return 1;'); } catch (e) { said = e.message; }
+  try { await cloudExec('K', 't', { read: store, run: async () => ({ server: 'needs-auth', uses: [], sent: [], results: [], cost: 0 }) })('return 1;'); } catch (e) { said = e.message; }
   ok('a lapsed sign-in stops at once, named, with what to do', /^refused: Figma's MCP server is needs-auth.*sign in again/.test(said || ''), said);
+}
+{ // a project's own library file: nothing kept there, the code in one call, an answer over INLINE refused, not kept
+  const file = fakeFile();
+  const run = async (calls) => ({ server: 'connected', uses: calls.map((c) => ({ fileKey: 'L', code: c.code })), sent: [], results: await Promise.all(calls.map((c) => inFile(file, c.code))), cost: 0 });
+  const lib = cloudExec('L', 't', { keep: false, run, read: async () => { throw new Error('never read: nothing is kept there'); } });
+  ok('in a library\'s own file a code runs in one call, nothing kept', (await lib('return 7;')) === 7 && !Object.keys(file.d).length);
+  let big = null; try { await lib(`return 'y'.repeat(${INLINE * 2});`); } catch (e) { big = e; }
+  ok('…an answer over INLINE is refused there, never written', big && big.tooLarge && !Object.keys(file.d).length, big && big.message);
+  let long = null; try { await lib(a); } catch (e) { long = e.message; }
+  ok('…and code past one call is refused there before any call', /^refused: this code .* does not fit one call/.test(long || '') && !Object.keys(file.d).length, long);
+}
+{ // the server's other tools, kept on this machine once learnt, so later sessions leave their definitions out
+  const { othersFor, keepOthers } = await import('./cloud-draw.mjs');
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-tools-')), at = path.join(dir, 'tools.json');
+  const server = { mcpServers: { 'plugin:figma:figma': { url: 'u', headers: { v: 1 } } } };
+  keepOthers(server, ['mcp__plugin_figma_figma__use_figma', 'mcp__plugin_figma_figma__whoami', 'Bash'], at);
+  ok('the other tools of the server are kept, use_figma never among them', JSON.stringify(othersFor(server, at)) === '["mcp__plugin_figma_figma__whoami"]');
+  ok('…and forgotten when the server changes', othersFor({ mcpServers: { 'plugin:figma:figma': { url: 'u', headers: { v: 2 } } } }, at).length === 0);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+{ // one session across turns: each turn its own calls and cost, restarted past its bound
+  const { stream } = await import('./cloud-draw.mjs');
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-stream-'));
+  // a stand-in for claude: one init per start, and per user line a use_figma call answered and a result whose cost
+  // and context grow as a session's do
+  const bin = path.join(dir, 'claude');
+  fs.writeFileSync(bin, `#!/usr/bin/env node
+const starts = require('path').join(${JSON.stringify(dir)}, 'starts'); require('fs').appendFileSync(starts, 'x');
+console.log(JSON.stringify({ type: 'system', subtype: 'init', mcp_servers: [{ name: 'plugin:figma:figma', status: 'connected' }], tools: ['mcp__plugin_figma_figma__use_figma', 'mcp__plugin_figma_figma__whoami'] }));
+let n = 0, buf = '';
+process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { buf = buf.slice(i + 1); n++;
+  console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't' + n, name: 'mcp__plugin_figma_figma__use_figma', input: { fileKey: 'K', code: 'C' + n } }] } }));
+  console.log(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't' + n, content: 'R' + n }] } }));
+  console.log(JSON.stringify({ type: 'result', total_cost_usd: 0.01 * n, usage: { input_tokens: 0, cache_read_input_tokens: 40000 * n } })); } });
+`);
+  fs.chmodSync(bin, 0o755);
+  const s = stream({ bin, server: { mcpServers: {} }, context: 100000, toolsAt: path.join(dir, 'tools.json') });
+  const t1 = await s.turn([{ code: 'x' }], 'K'), t2 = await s.turn([{ code: 'y' }], 'K'), t3 = await s.turn([{ code: 'z' }], 'K'), t4 = await s.turn([{ code: 'w' }], 'K');
+  s.close();
+  const starts = fs.readFileSync(path.join(dir, 'starts'), 'utf8').length;
+  ok('a stream\'s turns each carry their own calls and their own cost, the session\'s sign-in with each', t1.sent[0] === 'C1' && t2.sent[0] === 'C2' && t2.results[0] === 'R2' && Math.abs(t2.cost - 0.01) < 1e-9 && t2.server === 'connected', { t1, t2 });
+  ok('…and it starts again once a turn has read past its bound (the third read 120 000 tokens)', starts === 2 && t4.sent[0] === 'C1', { starts, t4: t4.sent });
+  ok('…learning the server\'s other tools from its first event', fs.readFileSync(path.join(dir, 'tools.json'), 'utf8').includes('whoami'));
+  fs.rmSync(dir, { recursive: true, force: true });
 }
 { // a drawing in the cloud whose font the cloud lacks: its reason, from the drawing's own refused loads
   const { cloudFontsAbsent } = await import('./to-figma.mjs');

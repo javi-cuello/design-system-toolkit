@@ -378,6 +378,15 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ok('…a release never clears a newer run\'s claim', pd['to-figma-running'] === '999');
   pd['to-figma-running'] = String(Date.now()); pd['to-figma-beat'] = String(Date.now());
   ok('…the drawing\'s own marker, set by a drawing, refuses a snapshot', (run(CLAIM(444)) || {}).refused !== undefined && run(RELEASE(444)) === 1);
+  { // a drawing by code from before the move to shared plugin data holds the file under the private keys: still held
+    const priv = { 'to-figma-running': String(Date.now()), 'to-figma-beat': String(Date.now()) };
+    const old = { root: { ...figma.root, getPluginData: (k) => priv[k] || '' } };
+    pd['to-figma-running'] = '';
+    ok('…a drawing that holds the file under the old private keys refuses a snapshot too', (new Function('figma', CLAIM(555))(old) || {}).refused !== undefined && pd['to-figma-running'] === '');
+    const cloud = { root: { ...figma.root, getPluginData: () => { throw new Error('figma.getPluginData is not supported in this host runtime'); } } };
+    ok('…and where private plugin data is refused (the cloud), the claim is taken on the shared keys', (new Function('figma', CLAIM(556))(cloud) || {}).ok === true && pd['to-figma-running'] === '556');
+    pd['to-figma-running'] = String(Date.now()); pd['to-figma-beat'] = String(Date.now());
+  }
   // the drawing reads the same keys and the same minute (to-figma's BEFORE): a rename there fails here
   const { BEFORE } = await import('../component-contract/to-figma.mjs');
   const before = BEFORE('X');

@@ -3,13 +3,15 @@
  * runs, carried another way. `cloudExec(...)` returns an exec(code, ms) for to-figma.mjs, as figmaExec is for the bridge.
  *
  * What differs from the bridge (probed in a scratch file, 2026-12-04):
- *   - only an agent reaches use_figma, so each exec is one headless `claude -p` that copies the calls into the tool;
- *     it starts with its own short system prompt, no settings, hooks or skills, and the Figma server alone;
+ *   - only an agent reaches use_figma, so each exec is a turn of a headless `claude -p` that copies the calls into the
+ *     tool; it starts with its own short system prompt, no settings, hooks or skills, and the Figma server alone, and
+ *     a run's turns share one session (the broker) until it has read its bound;
  *   - each call holds 50 000 characters at most, and a drawing is over 100 kB: the code is cut into parts at lines
  *     whose hash says so (so the runtime every drawing shares cuts the same way each time), each part kept once per
  *     file as shared plugin data on the document under its own hash, and a part already kept is never sent again;
  *   - a copy is held to its hash: each part and the whole are hashed again in Figma before anything runs, and a call
- *     whose code differs is refused there, never run; the runner also compares what the agent sent with what it gave;
+ *     whose code differs is refused there, never run; the runner holds every call the agent made to the file and the
+ *     code it was given, and their number to the calls' (heldTo), before it reads any answer;
  *   - the answer comes back in the tool's own result (never the agent's words) where it is small, and as shared
  *     plugin data read back over REST with the machine's Figma token where it is not (snapshot/mcp.mjs's pattern);
  *   - private plugin data, loadAllPagesAsync and createImage are refused there, and only the cloud's fonts load.
@@ -17,7 +19,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -61,32 +65,35 @@ export function parts(code) {
 const HASH = `const __hash = ${codeHash.toString()};`;
 const OPEN = `const __open = (f) => { const t = f.toString(); return t.slice(t.indexOf('/*') + 2, t.lastIndexOf('*/')); };`;
 const carried = (p) => `[${JSON.stringify(codeHash(p))}, () => {/*${p}*/}]`;
+const Q = JSON.stringify(NS);
 
 /* The calls that run `code` in a file holding the parts `kept` (a Set of hashes): a call keeping the parts not yet
    held, as many as fit under CAP, then the call that joins every part, holds each and the whole to its hash, and runs
-   it, carrying what is left inline. `run` names the answer it leaves. Each call: { code, keeps } (the hashes it keeps). */
-export function callsFor(code, kept = new Set(), run = 'r') {
+   it, carrying what is left inline. `run` names the answer it leaves. Each call: { code, keeps } (the hashes it keeps).
+   With `keep` false (a project's own library file, never written into) nothing is kept there: the code must fit one
+   call, and an answer past INLINE is refused, never kept. */
+export function callsFor(code, kept = new Set(), run = 'r', { keep = true } = {}) {
   const all = parts(code), whole = codeHash(code);
   const order = all.map(codeHash);
-  const want = [...new Set(order)].filter((h) => !kept.has(h)).map((h) => all[order.indexOf(h)]);
+  const want = [...new Set(order)].filter((h) => !keep || !kept.has(h)).map((h) => all[order.indexOf(h)]);
   const runHead = (inline) => `${HASH}\n${OPEN}\nconst __in = new Map([${inline.map(carried).join(',\n')}]);\n`;
   const runTail = `const __order = ${JSON.stringify(order)};
 for (const [h, f] of __in) { const b = __open(f); if (__hash(b) !== h) return { __cloud: 'refused', why: 'part ' + h + ' was not copied exactly (it hashes to ' + __hash(b) + ')' }; __in.set(h, b); }
 let __src = '';
-for (const h of __order) { const b = __in.has(h) ? __in.get(h) : figma.root.getSharedPluginData(${JSON.stringify(NS)}, 'part ' + h); if (!b) return { __cloud: 'missing', part: h }; if (__hash(b) !== h) return { __cloud: 'refused', why: 'kept part ' + h + ' does not hash to its name' }; __src += b; }
+for (const h of __order) { const b = __in.has(h) ? __in.get(h) : figma.root.getSharedPluginData(${Q}, 'part ' + h); if (!b) return { __cloud: 'missing', part: h }; if (__hash(b) !== h) return { __cloud: 'refused', why: 'kept part ' + h + ' does not hash to its name' }; __src += b; }
 if (__hash(__src) !== ${JSON.stringify(whole)}) return { __cloud: 'refused', why: 'the code joined does not hash to ${whole}' };
-for (const k of figma.root.getSharedPluginDataKeys(${JSON.stringify(NS)})) if (k.startsWith('answer ')) figma.root.setSharedPluginData(${JSON.stringify(NS)}, k, '');
-let __v;
+${keep ? `for (const k of figma.root.getSharedPluginDataKeys(${Q})) if (k.startsWith('answer ')) figma.root.setSharedPluginData(${Q}, k, '');\n` : ''}let __v;
 try { __v = await new (Object.getPrototypeOf(async () => {}).constructor)(__src)(); } catch (e) { return { __cloud: 'threw', error: String((e && e.message) || e) }; }
 const __t = JSON.stringify(__v === undefined ? null : __v);
 if (__t.length <= ${INLINE}) return { __cloud: 'inline', value: __t };
-let __n = 0;
-for (let i = 0; i < __t.length; i += ${ENTRY}) figma.root.setSharedPluginData(${JSON.stringify(NS)}, 'answer ${run} ' + __n++, __t.slice(i, i + ${ENTRY}));
-return { __cloud: 'kept', run: ${JSON.stringify(run)}, n: __n };`;
+${keep ? `let __n = 0;
+for (let i = 0; i < __t.length; i += ${ENTRY}) figma.root.setSharedPluginData(${Q}, 'answer ${run} ' + __n++, __t.slice(i, i + ${ENTRY}));
+return { __cloud: 'kept', run: ${JSON.stringify(run)}, n: __n };` : `return { __cloud: 'too large', length: __t.length };`}`;
   const calls = [];
   let inline = [...want];
   // what the run call cannot carry beside its own tail goes in keeping calls before it
   const size = (ps) => runHead(ps).length + runTail.length;
+  if (!keep && size(inline) > CAP) throw new Error(`refused: this code (${code.length} characters) does not fit one call, and nothing is kept in a library's own file: draw into a scratch file`);
   while (size(inline) > CAP) {
     const batch = [];
     let n = HASH.length + OPEN.length + 400;
@@ -94,15 +101,15 @@ return { __cloud: 'kept', run: ${JSON.stringify(run)}, n: __n };`;
     if (!batch.length) throw new Error('a part does not fit a call');
     calls.push({ keeps: batch.map(codeHash), code: `${HASH}\n${OPEN}\nconst __in = [${batch.map(carried).join(',\n')}];
 for (const [h, f] of __in) { const b = __open(f); if (__hash(b) !== h) return { __cloud: 'refused', why: 'part ' + h + ' was not copied exactly (it hashes to ' + __hash(b) + ')' }; }
-for (const [h, f] of __in) figma.root.setSharedPluginData(${JSON.stringify(NS)}, 'part ' + h, __open(f));
+for (const [h, f] of __in) figma.root.setSharedPluginData(${Q}, 'part ' + h, __open(f));
 return { __cloud: 'kept parts', parts: __in.map((x) => x[0]) };` });
   }
   calls.push({ keeps: [], run, code: runHead(inline) + runTail });
   return calls;
 }
 
-/* The tool's answer to a call (its result text) as what the call returned: { value } or { stored: { run, n } }, or
-   thrown as what refused it. */
+/* The tool's answer to a call (its result text) as what the call returned: { value }, { stored: { run, n } } or
+   { kept }, or thrown as what refused it (`mistyped`, `missing` a part, `tooLarge` for a file nothing is kept in). */
 export function answerOf(text) {
   let j;
   try { j = JSON.parse(text); } catch { throw new Error(`use_figma answered with no result: ${String(text).slice(0, 300)}`); }
@@ -113,7 +120,28 @@ export function answerOf(text) {
   if (j.__cloud === 'kept parts') return { kept: j.parts };
   if (j.__cloud === 'threw') throw new Error(j.error);
   if (j.__cloud === 'missing') throw Object.assign(new Error(`part ${j.part} is not kept in the file`), { missing: j.part });
+  if (j.__cloud === 'too large') throw Object.assign(new Error(`the answer (${j.length} characters) is over ${INLINE}, and nothing is kept in a library's own file`), { tooLarge: true });
   throw Object.assign(new Error(`refused: ${j.why}`), { mistyped: true });
+}
+
+/* A turn's stream held to the calls it was given: exactly as many use_figma calls, each in `fileKey` with the code
+   given, character for character, and the last answered inline or kept. A call the agent mistyped (the code it sent
+   is not the code given) is { mistyped }, made again; a call in another file, one more or fewer, or a last answer
+   of neither kind is thrown, its answers never read. → { answers: what answerOf read of each } */
+export function heldTo(s, calls, fileKey) {
+  const uses = s.uses || [];
+  if (uses.some((u) => u.fileKey !== fileKey)) throw new Error(`refused: the agent called use_figma in another file (${[...new Set(uses.map((u) => u.fileKey).filter((k) => k !== fileKey))].join(', ')}) than ${fileKey}; nothing it answered is read`);
+  if (uses.length !== calls.length) throw Object.assign(new Error(`refused: the agent made ${uses.length} use_figma call(s), not the ${calls.length} given; nothing it answered is read`), { count: true });
+  const off = uses.findIndex((u, i) => u.code !== calls[i].code);
+  if (off >= 0) return { mistyped: `call ${off + 1} of ${calls.length} was not sent as given` };
+  const answers = [];
+  for (let i = 0; i < calls.length; i++) {
+    if (s.results[i] === undefined) return { mistyped: `call ${i + 1} of ${calls.length} has no answer` };
+    answers.push(answerOf(s.results[i]));
+  }
+  const last = answers.at(-1);
+  if (!last || !('value' in last || 'stored' in last)) throw new Error('refused: the last call answered neither inline nor kept');
+  return { answers };
 }
 
 /* The file's root shared plugin data under NS, over REST: { parts: Set of hashes, answers: { key: text } }. */
@@ -152,78 +180,174 @@ export function figmaServer(home = os.homedir()) {
 }
 export const TOOL = 'mcp__plugin_figma_figma__use_figma';
 
+/* The Figma server's other tools, refused in every session so their definitions are not read (some 100 000 cached
+   tokens a session): learnt from a session's first event and kept on this machine for the server's version, so only
+   the first session after the plugin changes reads them. */
+export const toolsFile = () => process.env.TOOLKIT_CLOUD_TOOLS || path.join(os.homedir(), '.toolkit', 'cloud-tools.json');
+const versionOf = (server) => JSON.stringify(server);
+export function othersFor(server, file = toolsFile()) { try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); return j.server === versionOf(server) ? j.others : []; } catch { return []; } }
+export function keepOthers(server, tools, file = toolsFile()) {
+  const others = tools.filter((t) => t.startsWith('mcp__plugin_figma_figma__') && t !== TOOL);
+  if (!others.length) return;
+  try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ server: versionOf(server), others })); } catch { /* unkept: the next session reads them again */ }
+}
+
 export const SYSTEM = 'You copy code into the use_figma tool. For each call you are given, call use_figma once with the fileKey and description given and the code exactly as given, character for character: never change, reformat, shorten or fix it. Make the calls in order, one at a time, and no other tool call. After the last, reply DONE.';
 export const promptOf = (calls, fileKey) => `Make ${calls.length} use_figma call${calls.length > 1 ? 's' : ''}, in order, each with fileKey ${fileKey} and description "toolkit round trip, call N of ${calls.length}". The code of each is every line between its BEGIN and END lines, those two lines left out.\n\n${calls.map((c, i) => `BEGIN CALL ${i + 1}\n${c.code}\nEND CALL ${i + 1}`).join('\n\n')}\n`;
 
-/* What a session's stream says: the server's sign-in, each use_figma input the agent sent and each result, in order,
-   and its usage and cost. */
+/* What a stream says, in order: the server's sign-in and tools (its first event), each use_figma call the agent made
+   (its file and code) and each result, and the turn's cost (`total`, the session's so far), usage and time. */
 export function streamOf(text) {
-  const out = { server: null, tools: [], sent: [], results: [], cost: 0, usage: null, ms: 0, error: null };
+  const out = { server: null, tools: [], uses: [], sent: [], results: [], cost: 0, total: null, usage: null, ms: 0, error: null };
   const ids = [];
   for (const line of String(text).split('\n')) {
     let e; try { e = JSON.parse(line); } catch { continue; }
     if (e.type === 'system' && e.subtype === 'init') { out.server = ((e.mcp_servers || []).find((s) => s.name === 'plugin:figma:figma') || {}).status || 'absent'; out.tools = e.tools || []; }
-    if (e.type === 'assistant') for (const b of (e.message || {}).content || []) if (b.type === 'tool_use' && b.name === TOOL) { ids.push(b.id); out.sent.push((b.input || {}).code); }
+    if (e.type === 'assistant') for (const b of (e.message || {}).content || []) if (b.type === 'tool_use' && b.name === TOOL) { ids.push(b.id); out.uses.push({ fileKey: (b.input || {}).fileKey, code: (b.input || {}).code }); out.sent.push((b.input || {}).code); }
     if (e.type === 'user') for (const b of (e.message || {}).content || []) if (b.type === 'tool_result' && ids.includes(b.tool_use_id)) out.results[ids.indexOf(b.tool_use_id)] = Array.isArray(b.content) ? b.content.map((x) => x.text || '').join('') : String(b.content);
-    if (e.type === 'result') { out.cost += e.total_cost_usd || 0; out.usage = e.usage || null; out.ms = e.duration_ms || 0; if (e.is_error) out.error = e.result || e.subtype; }
+    if (e.type === 'result') { out.total = e.total_cost_usd || 0; out.cost = out.total; out.usage = e.usage || null; out.ms = e.duration_ms || 0; if (e.is_error) out.error = e.result || e.subtype; }
   }
   return out;
 }
 
-/* One headless session making `calls` in `fileKey`: its stream, read (streamOf). Stopped at `ms`. `others`, the Figma
-   server's other tools, are refused, so their definitions are not sent (a fifth of what each turn reads, each). */
-export function session(calls, fileKey, { ms = 600000, model = process.env.TOOLKIT_CLOUD_MODEL || 'haiku', server = figmaServer(), bin = 'claude', others = [] } = {}) {
+const argsOf = ({ model, cfg, others, input }) => ['-p', '--model', model, '--system-prompt', SYSTEM, '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--mcp-config', cfg, '--allowedTools', TOOL, ...(others.length ? ['--disallowedTools', ...others] : []), '--no-session-persistence', ...(input ? ['--input-format', 'stream-json'] : []), '--output-format', 'stream-json', '--verbose'];
+
+/* A headless session kept open across turns (stream-json in and out), each turn one prompt of calls: what a batch of
+   components' calls goes through, its start and the tools' definitions paid once. It starts again on its next turn
+   once a turn has read past `context` tokens (each turn reads all before it), or after a turn that failed. */
+export function stream({ model = process.env.TOOLKIT_CLOUD_MODEL || 'haiku', server = figmaServer(), bin = 'claude', context = 100000, toolsAt = toolsFile() } = {}) {
+  let p = null, dir = null, buf = '', head = '', pending = null, spent = 0, read = 0;
+  const stop = () => { if (p) { try { p.stdin.end(); p.kill('SIGTERM'); } catch { /* gone */ } } p = null; if (dir) fs.rmSync(dir, { recursive: true, force: true }); dir = null; };
+  const start = () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-draw-'));
+    const cfg = path.join(dir, 'mcp.json');
+    fs.writeFileSync(cfg, JSON.stringify(server));
+    p = spawn(bin, argsOf({ model, cfg, others: othersFor(server, toolsAt), input: true }), { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] });
+    buf = ''; head = ''; spent = 0; read = 0;
+    const me = p;
+    p.stdout.on('data', (d) => {
+      buf += d;
+      for (let i; (i = buf.indexOf('\n')) >= 0;) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        let e; try { e = JSON.parse(line); } catch { continue; }
+        if (e.type === 'system' && e.subtype === 'init') { head = line; keepOthers(server, e.tools || [], toolsAt); continue; }
+        if (!pending) continue;
+        pending.lines.push(line);
+        if (e.type === 'result') { const t = pending; pending = null; clearTimeout(t.timer); t.ok(t.lines.join('\n')); }
+      }
+    });
+    p.on('close', () => { if (p !== me) return; p = null; if (pending) { const t = pending; pending = null; clearTimeout(t.timer); t.no(new Error('the cloud session ended before its turn did')); } });
+    p.on('error', (e) => { if (pending) { const t = pending; pending = null; clearTimeout(t.timer); t.no(new Error(`refused: claude could not be started (${e.message})`)); } });
+  };
+  const turn = (calls, fileKey, { ms = 600000 } = {}) => {
+    if (p && read > context) stop();
+    if (!p) start();
+    return new Promise((ok, no) => {
+      pending = { lines: [], ok, no, timer: setTimeout(() => { pending = null; stop(); no(new Error(`timed out: the cloud session gave no answer in ${Math.round(ms / 1000)} s`)); }, ms) };
+      p.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: promptOf(calls, fileKey) } }) + '\n');
+    }).then((text) => {
+      const s = streamOf(`${head}\n${text}`);
+      // (the result's cost is the session's so far: this turn's is what it adds)
+      s.cost = Math.max(0, (s.total || 0) - spent); spent = s.total || spent;
+      if (s.usage) read = (s.usage.input_tokens || 0) + (s.usage.cache_creation_input_tokens || 0) + (s.usage.cache_read_input_tokens || 0);
+      if (s.error || s.server !== 'connected') stop();
+      return s;
+    }, (e) => { stop(); throw e; });
+  };
+  return { turn, close: stop };
+}
+
+/* One headless session making `calls` in `fileKey` and ending: its stream, read (streamOf). Stopped at `ms`. */
+export function session(calls, fileKey, { ms = 600000, model = process.env.TOOLKIT_CLOUD_MODEL || 'haiku', server = figmaServer(), bin = 'claude', toolsAt = toolsFile() } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-draw-'));
   const cfg = path.join(dir, 'mcp.json');
   fs.writeFileSync(cfg, JSON.stringify(server));
-  const args = ['-p', '--model', model, '--system-prompt', SYSTEM, '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--mcp-config', cfg, '--allowedTools', TOOL, ...(others.length ? ['--disallowedTools', ...others] : []), '--no-session-persistence', '--output-format', 'stream-json', '--verbose'];
   return new Promise((ok, no) => {
-    const p = spawn(bin, args, { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawn(bin, argsOf({ model, cfg, others: othersFor(server, toolsAt), input: false }), { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '', err = '';
     const t = setTimeout(() => { p.kill('SIGTERM'); no(new Error(`timed out: the cloud session gave no answer in ${Math.round(ms / 1000)} s`)); }, ms);
     p.stdout.on('data', (d) => { out += d; });
     p.stderr.on('data', (d) => { err += d; });
     p.on('error', (e) => { clearTimeout(t); no(new Error(`refused: claude could not be started (${e.message})`)); });
-    p.on('close', () => { clearTimeout(t); fs.rmSync(dir, { recursive: true, force: true }); const s = streamOf(out); if (!s.server && !s.sent.length) s.error ||= err.trim().split('\n').pop() || 'no answer'; ok(s); });
+    p.on('close', () => { clearTimeout(t); fs.rmSync(dir, { recursive: true, force: true }); const s = streamOf(out); keepOthers(server, s.tools, toolsAt); if (!s.server && !s.sent.length) s.error ||= err.trim().split('\n').pop() || 'no answer'; ok(s); });
     p.stdin.end(promptOf(calls, fileKey));
   });
 }
 
+/* The broker: one stream for every to-figma a run starts (eval.mjs --draw), so a batch of components' calls goes
+   through one session. `node cloud-draw.mjs --broker` prints `port <n>` and answers POST /turn { calls, fileKey, ms }
+   with the turn's stream, one turn at a time, until its input closes. TOOLKIT_CLOUD_BROKER names its port to the runs. */
+export function brokered(port) {
+  return (calls, fileKey, { ms } = {}) => new Promise((ok, no) => {
+    const body = JSON.stringify({ calls, fileKey, ms });
+    const req = http.request({ host: '127.0.0.1', port, path: '/turn', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }, timeout: (ms || 600000) + 60000 }, (r) => {
+      let t = ''; r.on('data', (d) => { t += d; }); r.on('end', () => { try { const j = JSON.parse(t); if (j.error) no(new Error(j.error)); else ok(j); } catch (e) { no(e); } });
+    });
+    req.on('error', (e) => no(new Error(`the cloud broker on port ${port} did not answer (${e.message})`)));
+    req.on('timeout', () => req.destroy(new Error('timed out: the cloud broker gave no answer')));
+    req.end(body);
+  });
+}
+export function serveBroker({ s = stream(), listen = 0, say = (l) => process.stdout.write(`${l}\n`) } = {}) {
+  let queue = Promise.resolve();
+  const server = http.createServer((q, r) => {
+    let body = ''; q.on('data', (d) => { body += d; });
+    q.on('end', () => {
+      queue = queue.then(async () => {
+        let out;
+        try { const { calls, fileKey, ms } = JSON.parse(body); out = await s.turn(calls, fileKey, { ms }); } catch (e) { out = { error: e.message }; }
+        r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(out));
+      });
+    });
+  });
+  server.listen(listen, '127.0.0.1', () => say(`port ${server.address().port}`));
+  return { server, close: () => { s.close(); server.close(); } };
+}
+
 /* An exec(code, ms) that runs code in `fileKey` through the cloud: the parts it needs kept first (once per file), the
    run's answer read back. A sign-in that has lapsed stops at once, named; a call the agent did not copy exactly is
-   refused in Figma and made again, twice at most. `say` hears each session's cost; `run` replaces session (tests). */
-export function cloudExec(fileKey, token, { run = session, read = readRoot, readKept = readAnswer, say = () => {}, tries = 3 } = {}) {
-  let kept = null, others = [];
+   made again, twice at most; a call in another file, or more or fewer calls than given, is refused (heldTo). With
+   `keep` false, nothing is written into the file but what the code itself does. `say` hears each turn's cost; `run`
+   is the session: the run's broker where one runs, else a session of its own. */
+export function cloudExec(fileKey, token, { run = process.env.TOOLKIT_CLOUD_BROKER ? brokered(process.env.TOOLKIT_CLOUD_BROKER) : session, read = readRoot, readKept = readAnswer, say = () => {}, tries = 3, keep = true } = {}) {
+  let kept = null;
   const spent = { sessions: 0, cost: 0, input: 0, output: 0, cached: 0 };
   const exec = async (code, ms = 120000) => {
-    if (!kept) kept = (await read(fileKey, token)).parts;
+    if (!kept) kept = keep ? (await read(fileKey, token)).parts : new Set();
     for (let attempt = 1; ; attempt++) {
-      const calls = callsFor(code, kept, `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`);
+      const calls = callsFor(code, kept, `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, { keep });
       // (its time: the code's own in Figma, and the agent's copying of what it sends, some 600 characters a second
       // measured, given 250, and a minute to start)
-      const s = await run(calls, fileKey, { ms: ms + 60000 + 4 * calls.reduce((n, c) => n + c.code.length, 0), others });
-      if (!others.length) others = (s.tools || []).filter((t) => t.startsWith('mcp__plugin_figma_figma__') && t !== TOOL);
+      const s = await run(calls, fileKey, { ms: ms + 60000 + 4 * calls.reduce((n, c) => n + c.code.length, 0) });
       spent.sessions++; spent.cost += s.cost;
       if (s.usage) { spent.input += (s.usage.input_tokens || 0) + (s.usage.cache_creation_input_tokens || 0); spent.cached += s.usage.cache_read_input_tokens || 0; spent.output += s.usage.output_tokens || 0; }
       say(s, calls);
       if (s.server && s.server !== 'connected') throw new Error(`refused: Figma's MCP server is ${s.server} in a headless session (its sign-in lapsed?): sign in again with claude, then /mcp, then figma`);
       if (s.error && !s.results.length) throw new Error(`refused: the cloud session failed: ${s.error}`);
-      let last = null, retry = false;
-      for (let i = 0; i < calls.length; i++) {
-        if (s.results[i] === undefined) { retry = true; last = new Error(`call ${i + 1} of ${calls.length} was not made`); say(null, calls, `${last.message}: made again`); break; }
-        try {
-          const a = answerOf(s.results[i]);
-          for (const h of calls[i].keeps) kept.add(h);
-          if (i === calls.length - 1) return a.stored ? readKept(fileKey, token, a.stored) : a.value;
-        } catch (e) {
-          if (!e.mistyped && !e.missing) throw e;
-          say(null, calls, `call ${i + 1} of ${calls.length} made again: ${e.message}`);
-          if (e.missing) kept.delete(e.missing);
-          last = e; retry = true; break;
+      let why;
+      try {
+        const h = heldTo(s, calls, fileKey);
+        if (h.answers) {
+          for (const c of calls) for (const x of c.keeps) kept.add(x);
+          const a = h.answers.at(-1);
+          return a.stored ? readKept(fileKey, token, a.stored) : a.value;
         }
+        why = h.mistyped;
+      } catch (e) {
+        if (!e.mistyped && !e.missing) throw e;
+        if (e.missing) kept.delete(e.missing);
+        why = e.message;
       }
-      if (!retry || attempt >= tries) throw last || new Error('the cloud session made no call');
+      say(null, calls, `made again: ${why}`);
+      if (attempt >= tries) throw Object.assign(new Error(`refused: ${why} (${tries} tries)`), { mistyped: true });
     }
   };
   return Object.assign(exec, { cloud: true, spent });
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
+  if (process.argv[2] !== '--broker') { console.error('usage: cloud-draw.mjs --broker   (serves one cloud session to the runs a draw starts; ends when its input closes)'); process.exit(2); }
+  const b = serveBroker();
+  process.stdin.on('end', () => { b.close(); process.exit(0); }); process.stdin.resume();
+  process.on('SIGTERM', () => { b.close(); process.exit(0); });
 }
