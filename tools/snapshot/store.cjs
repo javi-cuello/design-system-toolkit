@@ -726,11 +726,18 @@ function gradeOf(changes) {
  *            a Legacy library frame lays its stroked children out by it (figma-fact:line-stroke-room-not-drawable),
  *            and the plugin API cannot read which layout version a frame is on;
  *   0.106.0  an instance's layers where it exposes nested instances and has no override (the earlier walk went inside
- *            only for an override): taken out of the later spec.
+ *            only for an override): taken out of the later spec;
+ *   0.111.0  a boolean-flipped tree's nested instances read live, no longer through detachInstance(), which gave them
+ *            size and name overrides their component's layers do not hold (a library's checkbox field: 144 flipped
+ *            instances carried them, their unflipped twins none), and the walk went inside for them: in the earlier
+ *            spec's flipped trees, a nested instance's overrides the later spec's same instance no longer holds, and
+ *            its layers where the later one has none, are taken out (flippedRecord). Never an unflipped variant, never
+ *            an override the later side gained, and never across a pair both walked live.
  * Gated on the earlier side's release (olderThan, never where both sides share one): per component the release of the
  * file it came from where the snapshot's index says which (`index`), else the oldest of its files', and only where the
  * later side's is at or past the release (arrivedFor).
- * Returns the two spec maps, each component touched in its full form (resolved) on both sides, so the two compare. */
+ * Returns the two spec maps, each component touched in its full form (resolved) on both sides, so the two compare, and
+ * as `gated` the components whose flipped trees 0.111.0's step changed, which the change log says (diff). */
 const OWN_ONLY = ['componentProperties', 'name', 'visible'];
 const SET_SIZE = ['w', 'h'];
 // (the release that walked one component's file on one side: its own file's stamp where that side's index names the file,
@@ -752,12 +759,13 @@ function alignReleases(before, after, known = knownFor(before, after)) {
   if (known === ALL) return [sb, sa];
   const tree = (n, f) => { f(n); for (const c of n.children || []) tree(c, f); };
   const full = (x) => { try { return JSON.parse(JSON.stringify(resolve(x))); } catch { return null; } };
-  const A = { ...sb }, B = { ...sa };
+  const A = { ...sb }, B = { ...sa }, gated = new Set();
   for (const k of Object.keys(sa)) {
     if (!sb[k]) continue;
     const ins = arrivedFor(before, after, k, '0.101.0'), turn = arrivedFor(before, after, k, '0.102.0');
     const room = arrivedFor(before, after, k, '0.104.0'), exposing = arrivedFor(before, after, k, '0.106.0');
-    if (!ins && !turn && !room && !exposing) continue;
+    const live = arrivedFor(before, after, k, '0.111.0');
+    if (!ins && !turn && !room && !exposing && !live) continue;
     const x = full(sb[k]), y = full(sa[k]);
     if (!x || !y) continue;
     const later = (n) => {
@@ -772,9 +780,38 @@ function alignReleases(before, after, known = knownFor(before, after)) {
     for (const v of x.variants || []) tree(v, earlier);
     for (const v of y.variants || []) tree(v, later);
     if (turn && y.set && x.set) y.set = Object.fromEntries(Object.entries(y.set).filter(([f]) => SET_SIZE.includes(f) || f in x.set));
+    if (live && flippedRecord(x, y)) gated.add(k);
     A[k] = x; B[k] = y;
   }
-  return [A, B];
+  return Object.assign([A, B], { gated });
+}
+/* 0.111.0's step (alignReleases), on two resolved specs: in each flipped tree of the earlier spec (a variant named
+   `<variant>, <boolean>=True|False`), a nested instance takes the later same instance's overrides where those are a
+   part of its own, and loses its layers where the later one records none; layers pair by name and place among their
+   namesakes. Whether anything was taken out. */
+function flippedRecord(x, y) {
+  const bools = Object.keys(y.props || {}).filter((p) => y.props[p] === 'BOOLEAN');
+  const flipped = (name) => bools.some((p) => String(name).endsWith(`, ${p}=True`) || String(name).endsWith(`, ${p}=False`));
+  const later = new Map((y.variants || []).map((v) => [v.name, v]));
+  const fields = (o) => new Set((o || []).flatMap((e) => String(e).split(/[,/ ]+/)).filter(Boolean));
+  let took = false;
+  const match = (a, b, depth) => {
+    if (depth > 0 && a.type === 'INSTANCE' && b.type === 'INSTANCE' && a.overrides !== undefined && JSON.stringify(a.overrides) !== JSON.stringify(b.overrides)) {
+      const had = fields(a.overrides);
+      if ([...fields(b.overrides)].every((f) => had.has(f))) {
+        took = true;
+        if (b.overrides === undefined) delete a.overrides; else a.overrides = b.overrides;
+        if (b.children === undefined) { delete a.children; return; }
+      }
+    }
+    if (!a.children || !b.children) return;
+    const seen = new Map(), place = (n) => { const i = seen.get(n.name) || 0; seen.set(n.name, i + 1); return `${n.name}\u0000${i}`; };
+    const theirs = new Map(); for (const c of b.children) theirs.set(place(c), c);
+    seen.clear();
+    for (const c of a.children) { const d = theirs.get(place(c)); if (d) match(c, d, depth + 1); }
+  };
+  for (const v of x.variants || []) { const w = later.get(v.name); if (w && flipped(v.name)) match(v, w, 0); }
+  return took;
 }
 
 /**
@@ -809,10 +846,12 @@ function diff(before, after) {
    * the few that did.
    */
   const known = knownFor(before, after);
-  const [sb, sa] = alignReleases(before, after, known);
+  const aligned = alignReleases(before, after, known), [sb, sa] = aligned;
   const { pairs, removed, added } = pairComponents(sb, sa);
   const names = namesOf(sb, sa);
   const components = { added: added.sort(), removed: removed.sort(), changed: [], renamed: [], fields: {}, detail: {} };
+  // (why a component whose flipped trees lost layers is graded as if they had not: the plugin's record changed)
+  const gated = aligned.gated || new Set();
   for (const [from, to] of pairs) {
     const x = sb[from], y = sa[to];
     if (from !== to) {
@@ -825,6 +864,7 @@ function diff(before, after) {
     components.changed.push(to);
     components.fields[to] = specFields(x, y);
     components.detail[to] = specNotes(x, y, known, names);
+    if (gated.has(to)) components.detail[to].push({ what: 'Flipped variants', before: 'read through a detach (before 0.111.0)', after: 'read live: nested instances\u2019 sizes and names the detach added are not compared' });
   }
   components.changed.sort();
   components.total = Object.keys(sa).length;

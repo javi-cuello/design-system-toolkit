@@ -132,6 +132,14 @@ const ms = (t) => new Date(t).getTime();   // git stamps carry an offset, the ro
 const tokenMoved = (e) => ['added', 'removed', 'changed', 'renamed'].some((k) => ((e.tokens || {})[k] || []).length);
 const stored = fs.existsSync(where.paths.changes) ? store.readChanges(where.paths.changes) : [];
 const liveTokensIn = (start, end) => stored.some((e) => e.via !== 'backfill' && tokenMoved(e) && ms(e.at) > ms(start) && ms(e.at) <= (end == null ? Infinity : ms(end)));
+/* The two sides a pair is graded across. The earlier keeps its own release stamps (`_meta`) and index even where the
+   later side's tokens stand in for its own: the walk-release gates (store.cjs alignReleases) read which release walked
+   each component's file from them, and with the later side's stamps on both sides a regrade read every pair as one
+   release's and graded a walk change as a design change (report bf60b4b6). */
+const sides = (a, b, specsA, specsB, withTokens) => [
+  { tokens: withTokens ? a.tokens : { ...b.tokens, _meta: (a.tokens && a.tokens._meta) || b.tokens._meta }, specs: specsA, index: a.index },
+  { tokens: b.tokens, specs: specsB, index: b.index },
+];
 const entries = [];
 let prev = null, prevPoint = null;
 for (const point of points) {
@@ -142,10 +150,10 @@ for (const point of points) {
     for (const file of new Set([...Object.keys(ga), ...Object.keys(gb)])) {
       // Tokens are one file per project, so they are logged with the first group only.
       const withTokens = (file === Object.keys(gb)[0] || file === Object.keys(ga)[0]) && !liveTokensIn(prevPoint.at, point.rev === 'WORKTREE' ? null : point.at);
-      const d = store.diff({ tokens: prev.tokens, specs: ga[file] || {} }, { tokens: state.tokens, specs: gb[file] || {} });
+      const d = store.diff(...sides(prev, state, ga[file] || {}, gb[file] || {}, true));
       if (!withTokens) d.tokens = { added: [], removed: [], changed: [] };
       // …and graded the way a live write is, so history carries its levels too.
-      const g = store.storedGrade(store.grade({ tokens: withTokens ? prev.tokens : state.tokens, specs: ga[file] || {} }, { tokens: state.tokens, specs: gb[file] || {} }));
+      const g = store.storedGrade(store.grade(...sides(prev, state, ga[file] || {}, gb[file] || {}, withTokens)));
       if (g) d.grade = g;
       const note = [file === 'all files' && 'not attributable to a file: no index at that revision', state.unreadable.length && `${state.unreadable.length} spec(s) unreadable at ${point.rev}: ${state.unreadable.join(', ')}`].filter(Boolean).join('; ');
       if (store.emptyChange(d) && !note) continue;
@@ -214,7 +222,7 @@ if (args.includes('--grades-only')) {
     const file = fileOf(o.file), ga = byFile(a)[file] || {}, gb = byFile(b)[file] || {};
     const c0 = commitOf(o.from), c1 = end === 'WORKTREE' ? null : commitOf(end);
     const withTokens = tokenMoved(o) && !(c0 && liveTokensIn(c0.at, c1 ? c1.at : null));
-    const sa = { tokens: withTokens ? a.tokens : b.tokens, specs: ga }, sb = { tokens: b.tokens, specs: gb };
+    const [sa, sb] = sides(a, b, ga, gb, withTokens);
     const g = store.storedGrade(store.grade(sa, sb));
     if (g) { o.grade = g; graded++; } else delete o.grade;
     if (regrade) { const d = store.diff(sa, sb); o.tokens = withTokens ? d.tokens : NONE(); o.components = d.components; }
@@ -251,7 +259,7 @@ if (args.includes('--grades-only')) {
     const file = fileOf(o.file), ga = byFile(a)[file] || {}, gb = byFile(b)[file] || {};
     const mine = new Set(touched.get(o));
     const withTokens = mine.has('tokens');
-    const sa = { tokens: withTokens ? a.tokens : b.tokens, specs: ga }, sb = { tokens: b.tokens, specs: gb };
+    const [sa, sb] = sides(a, b, ga, gb, withTokens);
     const all = store.grade(sa, sb);
     // A subject is named by its folder after the window; the entry may name
     // it by the folder it had before, when a later write renamed it.

@@ -494,3 +494,29 @@ test('a walk release\'s arrivals: an exposing instance\'s layers (0.106.0), stro
   assert.ok(!quiet(of('0.103.0', [{ ...line, strokesInLayout: false }]), of('0.104.0', [line])), 'on a stroked node it was always recorded, so a change there is said');
 });
 
+
+// 2026-12-04 (report bf60b4b6): 0.111.0 walks a flipped tree live, no longer through a detach, which gave its nested
+// instances size and name overrides their component's layers do not hold, and the walk went inside for them; one
+// library's first 0.111.0 snapshot graded nine components breaking for layers removed that Figma never changed. Across
+// such a pair the flipped trees' vanished nested layers and overrides are the record changing, and the log says so; a
+// layer removed from an unflipped variant, or from a flipped tree between two live walks, is still breaking.
+test('a walk release\'s arrival: flipped trees read live (0.111.0) lose detach-made layers with no change, nothing else', () => {
+  const { compact } = require('./spec.cjs');
+  const box = { name: 'Box', type: 'FRAME', w: 16, h: 16 };
+  const check = (overrides, kids) => ({ name: 'Checkbox', type: 'INSTANCE', w: 24, h: 24, instanceOf: 'Checkbox', props: {}, ...(overrides && { overrides }), ...(kids && { children: kids }) });
+  const of = (plugin, base, flip) => ({ tokens: { ...TOKENS, _meta: { ...TOKENS._meta, plugin } }, specs: { field: compact({ name: 'Checkbox field', id: '1:1', props: { 'Show description': 'BOOLEAN' },
+    variants: [{ name: 'State=Rest', type: 'COMPONENT', w: 300, h: 24, children: base }, { name: 'State=Rest, Show description=True', type: 'FRAME', w: 300, h: 40, children: flip }] }) } });
+  const detached = [check(['height,name,width', 'fills'], [box])], live = [check(['fills'], [box])], bare = [check()], plain = [check()];
+  const g = store.grade(of('0.110.0', plain, [check(['height,width'], [box])]), of('0.111.0', plain, bare));
+  assert.strictEqual(g.level, null, `a detach's layers gone from a flipped tree are no change: ${JSON.stringify(g.changes)}`);
+  const kept = store.grade(of('0.110.0', plain, detached), of('0.111.0', plain, live));
+  assert.strictEqual(kept.level, null, `…nor a detach's overrides beside one the component holds: ${JSON.stringify(kept.changes)}`);
+  const said = store.diff(of('0.110.0', [check(), { name: 'Hint', type: 'TEXT', w: 10, h: 10 }], detached), of('0.111.0', [check(), { name: 'Hint', type: 'TEXT', w: 12, h: 10 }], live));
+  assert.ok(JSON.stringify(said.components.detail.field || []).includes('read through a detach'), `the log says why: ${JSON.stringify(said.components)}`);
+  const unflipped = store.grade(of('0.110.0', [check(['fills'], [box])], bare), of('0.111.0', [check(['fills'], [])], bare));
+  assert.strictEqual(unflipped.level, 'BREAKING', `a layer removed from an unflipped variant is breaking: ${JSON.stringify(unflipped.changes)}`);
+  const newer = store.grade(of('0.111.0', plain, [check(['fills'], [box])]), of('0.112.0', plain, bare));
+  assert.strictEqual(newer.level, 'BREAKING', `between two live walks a flipped tree's layer removed is breaking: ${JSON.stringify(newer.changes)}`);
+  const gained = store.grade(of('0.110.0', plain, [check(['fills'], [box])]), of('0.111.0', plain, [check(['fills', 'strokes'], [])]));
+  assert.strictEqual(gained.level, 'BREAKING', `an override the later side gained is never taken for the record: ${JSON.stringify(gained.changes)}`);
+});
