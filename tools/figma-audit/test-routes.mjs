@@ -104,7 +104,7 @@ try {
     && /^Run the bridge plugin in the file NOT-OPEN\./.test(noFile.json.hint));
   // the one client (services.mjs) keeps the hint in the error it throws: a CLI prints the message and nothing else
   const { figmaExec } = await import("./services.mjs");
-  const thrown = await figmaExec({ port: PORT }, "NOT-OPEN", "return 1", 1000).catch((e) => e.message);
+  const thrown = await figmaExec({ port: PORT }, "NOT-OPEN", "return 1", 1000, { within: 0 }).catch((e) => e.message);
   ok("the client's error for a file that is not open carries the hint on its one line", /^wrong_file_not_open: Run the bridge plugin in the file NOT-OPEN\./.test(thrown) && !thrown.includes("\n"), thrown);
   const notJson = await post("/exec", "{not json");
   ok("/exec with a body that is not JSON is a 500 that says so, and the service stays up", notJson.code === 500 && /JSON/.test(notJson.json.error) && (await ask("GET", "/health")).code === 200);

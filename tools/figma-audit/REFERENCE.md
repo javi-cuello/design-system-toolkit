@@ -124,6 +124,8 @@ only question is what the reader has to do to see it:
 
 **Prefer the refresh.** Restarting drops the Desktop Bridge plugin's socket. The plugin tries that port once a second later, then finds it again through its `/health` discovery within 10 s (see *Order matters* below), so a restart should no longer mean reopening the plugin by hand; until a run with a plugin open confirms that, reopen it if a file stays disconnected.
 
+**A file that drops mid-run is waited for.** The one client (`services.mjs` `figmaExec`) waits up to 30 s (`REJOIN_MS`) for a file whose bridge is away, or a service that is restarting, saying so once, then fails; a file that did not come back is not waited for again in that process until a call to it succeeds. Only a refusal made before the code was sent is retried, never a call cut off mid-run. The service logs each file's bridge as it connects and closes (`bridge: "<name>" (<key>) connected` / `closed; N calls lost`), so a drop can be dated from the log. Several files are held at once, one socket each, and every running service is dialled by every open file's bridge; what ends a file's bridge is Figma ending the plugin's runtime ([bridge issue #67][67]) or a service restart: neither the service nor the bridge closes one file's socket for another's. Held by `test-socket.mjs`.
+
 Nothing is copied per project, so there is no propagation step to remember and no
 project that can fall behind.
 

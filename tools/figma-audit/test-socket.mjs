@@ -169,6 +169,25 @@ try {
   const unnamed = await exec("return 1");
   await new Promise((r) => setTimeout(r, 200));
   ok("a call naming no file is not sent to a socket that never said its file, nor to one of several open files", unnamed.ok === false && unnamed.error === "several_files_open_name_one" && !silent.got.some((m) => m.method === "EXECUTE_CODE"));
+
+  // the one client (services.mjs figmaExec) waits a bounded time for a file's bridge to come back, saying so once,
+  // rather than failing the call at once: Figma ends a plugin's runtime and the bridge dials back within ~10 s
+  const { figmaExec } = await import("./services.mjs");
+  const svc = { port: PORT, data: path.join(dir, "audit") };
+  const said = [];
+  const late = figmaExec(svc, "LATE", "return 7", 4000, { within: 8000, every: 200, say: (m) => said.push(m) });
+  await sleep(1200);
+  const rejoin = await connect();
+  rejoin.send({ type: "FILE_INFO", data: { fileKey: "LATE", fileName: "Back again" } });
+  await waitFor(async () => rejoin.got.some((m) => m.method === "EXECUTE_CODE"));
+  const asked = rejoin.got.find((m) => m.method === "EXECUTE_CODE");
+  if (asked) rejoin.send({ id: asked.id, result: { success: true, result: 7 } });
+  ok("a call to a file whose bridge is away waits for it to connect, then runs", (await late) === 7);
+  ok("…saying so once", said.length === 1 && /LATE/.test(said[0]) && /8 s/.test(said[0]), said.join(" | "));
+  const t0 = Date.now(), gaveUp = await figmaExec(svc, "NEVER", "return 8", 4000, { within: 1000, every: 200, say: () => {} }).catch((e) => e);
+  ok("a file that does not come back fails once the wait is over", gaveUp instanceof Error && /^wrong_file_not_open/.test(gaveUp.message) && Date.now() - t0 >= 1000, gaveUp.message);
+  const t1 = Date.now(), again = await figmaExec(svc, "NEVER", "return 9", 4000, { within: 1000, every: 200, say: () => {} }).catch((e) => e);
+  ok("…and the next call to it fails at once, never waiting a second time", again instanceof Error && Date.now() - t1 < 900, `${Date.now() - t1} ms`);
   console.log(`${n}/${n} passed`);
 } finally { done(); }
 process.exit(0);

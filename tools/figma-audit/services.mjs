@@ -164,9 +164,26 @@ async function request(svc, route, body, { timeout = 0 } = {}) {
 }
 
 /* Code run in a file open in Figma, through the service's Desktop Bridge: what the code returns, or the plugin's error
-   thrown. The one client: to-figma and bin/audit each kept their own, which unwrapped the answer two ways. */
-export async function figmaExec(svc, fileKey, code, timeout = 30000) {
-  const j = await call(svc, '/exec', { code, fileKey, timeout });
+   thrown. The one client: to-figma and bin/audit each kept their own, which unwrapped the answer two ways.
+   A file whose bridge is away, or a service not answering (restarting onto changed files), is waited for, `within` ms,
+   asked every `every` ms and said once, before the call fails: Figma ends a plugin's runtime often, and the bridge dials
+   back within ~10 s (its retry a second after the close, then its /health discovery every 10 s); every call failed at
+   once and a draw lost three components and stopped. Only refusals made before the code was sent are retried
+   (wrong_file_not_open, a refused connection), never a call cut off mid-run, whose writes may have landed. A file
+   that did not come back is not waited for again in this process until a call to it succeeds. */
+export const REJOIN_MS = 30000;
+const away = new Set();
+export async function figmaExec(svc, fileKey, code, timeout = 30000, { within = REJOIN_MS, every = 1000, say = (m) => console.error(m), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), now = Date.now } = {}) {
+  const k = `${svc.port}\0${fileKey}`;
+  let j, said = false;
+  for (const end = now() + (away.has(k) ? 0 : within); ;) {
+    try { j = await call(svc, '/exec', { code, fileKey, timeout }); away.delete(k); break; } catch (e) {
+      const before = fileKey && (/^wrong_file_not_open/.test(e.message) || /ECONNREFUSED/.test(e.message) || e.code === 'ECONNREFUSED');
+      if (!before || now() >= end) { if (before) away.add(k); throw e; }
+      if (!said) { said = true; say(`the Desktop Bridge in ${fileKey} is not connected to port ${svc.port}: waiting up to ${Math.round(within / 1000)} s for it to come back`); }
+      await sleep(Math.min(every, end - now()));
+    }
+  }
   if (j.ok === false) throw new Error(j.error || 'the bridge refused the code');
   const r = j.result;
   if (r && r.success === false) throw new Error(r.error);
