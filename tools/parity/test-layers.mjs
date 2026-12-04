@@ -39,6 +39,12 @@ ok('the index carries each layer\'s parent and ancestors', layerIndex(tree).get(
   ok('one slot linked: the other layer keeps its own name\'s path, and where the link took that path, the next of its name',
     a.get('Row > Content > Icon').node === banknote && a.get('Row > Content > Badge').node === badge
     && b.get('Row > Content > Icon').node === banknote && b.get('Row > Content > Icon#2').node === chevron && b.get('Row > Content > Icon#2 > Icon').node === chevron.children[0]);
+  // round-two review: an ambiguous slot reserved its path, so the #n numbering shifted the layers beside it
+  const leadChevron = { ...glyph('chevron'), name: 'Icon' }, trailChevron = { ...glyph('chevron'), name: 'Icon' };
+  const same = layerIndex(placed({ Lead: 'chevron' }, [leadChevron, trailChevron]), one), plain = layerIndex(placed({ Lead: 'chevron' }, [leadChevron, trailChevron]));
+  ok('an ambiguous slot leaves its siblings numbered as without links: Icon the first, Icon#2 the second',
+    same.get('Row > Content > Icon').node === leadChevron && same.get('Row > Content > Icon#2').node === trailChevron && !same.has('Row > Content > Icon#3')
+    && plain.get('Row > Content > Icon').node === leadChevron && plain.get('Row > Content > Icon#2').node === trailChevron);
   const twin = glyph('banknote');
   ok('an ambiguous match leaves the link\'s path absent', !layerIndex(placed({ Lead: 'banknote' }, [banknote, twin]), one).has('Row > Content > Icon'));
   const only = (variants, layerVariants) => layerIndex(row, new Map([['Row', { Lead: { ...lead, ...variants, ...layerVariants } }]])).get('Row > Content > Icon').node;

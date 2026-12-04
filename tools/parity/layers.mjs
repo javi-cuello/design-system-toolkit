@@ -23,32 +23,34 @@ const { nameOf } = require('../snapshot/graph.cjs');
 /*
  * Every exact path in `tree` → `{ node, parent, ancestors }`, with `$root` the tree itself.
  *
- * `links` (component name → its spec's `links`) adds the one path a swap moves: Figma renames a layer an
- * INSTANCE_SWAP prop swaps to the swapped-in component's name (`Content > Icon` becomes `Content > banknote`),
- * so the component's own path is also given to that layer, and to everything under it. The link is the
- * snapshot's: the prop's `mainComponent` link names the component's layer, the placed instance's prop value
- * names the component swapped in, and the one child at that place which is an instance of it is the layer.
- * Never by a name list (report 2d844883: 16 rows on two screens read a swapped icon as absent).
+ * `links` (component name → its spec's `links`): Figma renames a layer an INSTANCE_SWAP prop swaps to the
+ * swapped-in component's name (`Content > Icon` becomes `Content > banknote`). Each placement's links are read
+ * at once: a child that is the one match of a link (an instance of the component the prop's value names, at the
+ * place the prop's `mainComponent` link names) is walked under its component-side name, every other child
+ * (an ambiguous match included) under its own, and the sibling numbering is the one layerPaths gives, run once
+ * over those names. A renamed child also answers at its Figma name where that path is free. Never by a name
+ * list (report 2d844883: 16 rows on two screens read a swapped icon as absent).
  */
 export function layerIndex(tree, links = null) {
   const index = new Map([['$root', { node: tree, parent: undefined, ancestors: [] }]]);
-  layerPaths(tree, (node, path, ancestors) => { index.set(path, { node, parent: ancestors[ancestors.length - 1], ancestors }); });
-  if (!links || !links.size) return index;
-  // each layer's own drawn path, before any is given another: a link's path may be one another layer was drawn at
-  const drawn = [...index];
-  const drawnAt = new Map();
-  for (const [p, e] of drawn) if (!drawnAt.has(e.node)) drawnAt.set(e.node, p);
-  const join = (...parts) => parts.filter((x) => x && x !== '$root').join(' > ');
-  // pre-order, and a Map visits what is added while it is walked: a swap inside a swapped layer is resolved in turn
-  for (const [path, { node }] of index) {
+  if (!links || !links.size) {
+    layerPaths(tree, (node, path, ancestors) => { index.set(path, { node, parent: ancestors[ancestors.length - 1], ancestors }); });
+    return index;
+  }
+  const renamed = new Map();
+  const nameOfNode = (n) => (renamed.has(n) ? renamed.get(n) : n.name);
+  // the child a path segment names, by the same numbering (`Icon#2`, or the plugin's `Icon[2]`: the second Icon)
+  const childAt = (n, segment) => {
+    const m = /^(.*?)(?:#(\d+)|\[(\d+)\])?$/.exec(segment);
+    return (n.children || []).filter((c) => nameOfNode(c) === m[1])[(+(m[2] || m[3] || 1)) - 1] || null;
+  };
+  const place = (node) => {
     const name = node.type === 'INSTANCE' && node.instanceOf ? nameOf(node.instanceOf, (x) => links.has(x)) : null;
     const comp = name && links.get(name);
-    if (!comp) continue;
+    if (!comp) return;
     // the variant placed, as the links name it (`Size=16`; a component outside a set, by its own name)
     const io = String(node.instanceOf).trim(), variant = io.startsWith(`${name} / `) ? io.slice(name.length + 3) : io;
-    // every link of this placement at once, by the layer that holds its slot: path → the one child placing the
-    // prop's component, or null where none or several do (the path is then left absent)
-    const slots = new Map();
+    const match = new Map();  // child → its component-side name, or null where two links take it
     for (const [prop, link] of Object.entries(comp)) {
       const value = (node.props || {})[prop];
       // a link that holds in some variants only (`variants`, and per layer `layerVariants`) is tried on those alone
@@ -57,43 +59,34 @@ export function layerIndex(tree, links = null) {
       const places = (c) => c.type === 'INSTANCE' && c.instanceOf && slug(nameOf(c.instanceOf, (x) => slug(x) === glyph)) === glyph;
       for (const [i, segs] of (link.layers || []).entries()) {
         if (link.layerVariants && !(link.layerVariants[i] || []).includes(variant)) continue;
-        const rel = segs.map((x) => x.replace(/\[(\d+)\]$/, '#$1'));
-        const at = join(path, ...rel.slice(0, -1)) || '$root';
-        const holder = index.get(at);
-        if (!holder) continue;
-        const hits = (holder.node.children || []).filter(places);
-        if (!slots.has(at)) slots.set(at, { holder: holder.node, take: new Map() });
-        slots.get(at).take.set(join(path, ...rel), hits.length === 1 ? hits[0] : null);
+        let holder = node;
+        for (const seg of segs.slice(0, -1)) holder = holder && childAt(holder, seg);
+        const hits = holder ? (holder.children || []).filter(places) : [];
+        if (hits.length !== 1) continue;
+        const own = segs[segs.length - 1].replace(/\[\d+\]$/, '');
+        match.set(hits[0], match.has(hits[0]) && match.get(hits[0]) !== own ? null : own);
       }
     }
-    for (const [at, { holder, take }] of slots) {
-      // one child taken by two links is a match for neither
-      const counts = new Map();
-      for (const c of take.values()) if (c) counts.set(c, (counts.get(c) || 0) + 1);
-      for (const [p, c] of take) if (c && counts.get(c) > 1) take.set(p, null);
-      const taken = new Map([...take].filter(([, c]) => c).map(([p, c]) => [c, p]));
-      // a child no link takes keeps its own drawn path, or the next free one of its name where a link's path is it
-      // (by its own segment under this holder's path, which may itself be a link's path rather than the drawn one)
-      const prefix = at === '$root' ? '' : `${at} > `;
-      const home = drawnAt.get(holder), seg = (c) => drawnAt.get(c).slice(home === '$root' ? 0 : home.length + 3);
-      const used = new Set(take.keys());
-      const placed = new Map(taken);
-      for (const c of holder.children || []) {
-        if (placed.has(c) || !drawnAt.has(c)) continue;
-        let p = prefix + seg(c);
-        if (used.has(p)) { const base = p.replace(/#\d+$/, ''); let k = 2; while (used.has(`${base}#${k}`)) k++; p = `${base}#${k}`; }
-        used.add(p);
-        placed.set(c, p);
-      }
-      for (const p of [...index.keys()]) if (p !== at && p.startsWith(prefix) && p !== '$root') index.delete(p);
-      for (const [c, p] of placed) {
-        const from = drawnAt.get(c);
-        for (const [q, e] of drawn) if (q === from || q.startsWith(`${from} > `)) index.set(p + q.slice(from.length), e);
-        // a swapped child keeps its drawn name's path too, where nothing else holds it (`Content > banknote`)
-        const own = prefix + seg(c);
-        if (taken.has(c) && own !== p && !used.has(own)) for (const [q, e] of drawn) if (q === from || q.startsWith(`${from} > `)) index.set(own + q.slice(from.length), e);
-      }
-    }
+    for (const [c, own] of match) if (own !== null) renamed.set(c, own);
+  };
+  // layerPaths' own walk and numbering, over each layer's name as its placement's links give it
+  const seen = new Set();
+  const walk = (node, prefix, ancestors) => {
+    let path = prefix ? `${prefix} > ${nameOfNode(node)}` : nameOfNode(node);
+    if (seen.has(path)) { let i = 2; while (seen.has(`${path}#${i}`)) i++; path = `${path}#${i}`; }
+    seen.add(path);
+    index.set(path, { node, parent: ancestors[ancestors.length - 1], ancestors });
+    place(node);
+    for (const child of node.children || []) walk(child, path, [...ancestors, node]);
+  };
+  place(tree);
+  for (const child of tree.children || []) walk(child, '', [tree]);
+  // a renamed layer also answers at its Figma name, with what is under it, where nothing holds that path
+  for (const [path, e] of [...index]) {
+    if (!renamed.has(e.node) || renamed.get(e.node) === e.node.name) continue;
+    const cut = path.lastIndexOf(' > '), alias = `${cut < 0 ? '' : `${path.slice(0, cut)} > `}${e.node.name}`;
+    if (index.has(alias)) continue;
+    for (const [q, f] of [...index]) if (q === path || q.startsWith(`${path} > `)) index.set(alias + q.slice(path.length), f);
   }
   return index;
 }
