@@ -720,21 +720,22 @@ ok('a slot\'s stand-in is one word per prop, which no component draws', slotMark
 {
   // …under the library's settings, as the reading made the ring: a library whose focus state is another value
   // (2026-12-03 review: the house's pseudo-classes read it as no ring, so the box kept the code's order there)
-  // (the design stacks the box otherwise at that state, so where the ring is no child the combination takes the design's
-  // there on a layer of its own; where it is a child meeting none (no `overlap`), the combination shows no stacking and
-  // takes the box's as the rest, 2026-12-04)
+  // (the design stacks the box otherwise at that state: a ring meeting none of its siblings (no `overlap`) shows no
+  // stacking, so under either settings the combination takes the design's there (the house's, reading the ring as a
+  // child, kept the code's order before 2026-12-04); a box the page drew overlapping keeps the code's under either)
   const props = { state: { type: 'enum', role: 'interaction', values: ['rest', 'keyboard'], default: 'rest' } };
   const kids = { label: { kind: 'text', parent: 'root' }, icon: { kind: 'graphic', parent: 'root' } };
   const design = { props, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } }, ...kids }, variants: [{ when: { state: 'keyboard' }, set: { 'root.layout': { direction: 'row', gap: 0 } } }] };
   const ring = { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -2, y: -2, end: -2, bottom: -2 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Ring', width: 2, align: 'inside' } };
-  const code = () => ({ props, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, ...JSON.parse(JSON.stringify(kids)) }, variants: [{ when: { state: 'keyboard' }, add: { focusRing: ring } }] });
-  const theirs = code(), house = code();
-  stackLikeDesign(theirs, design, (t) => t, null, { pseudoClasses: { keyboard: ':focus-visible' } });
-  stackLikeDesign(house, design, (t) => t);
-  const layered = (c) => c.variants.some((v) => Object.keys(v.set || {}).some((k) => k.endsWith('.layout')));
+  // met: the page drew the box's children overlapping at that state, and the code's own stacking there puts the first on top
+  const code = (met) => ({ props, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, ...JSON.parse(JSON.stringify(kids)) }, variants: [{ when: { state: 'keyboard' }, add: { focusRing: ring }, ...(met && { set: { 'root.overlap': true, 'root.layout': { direction: 'row', gap: 0, firstOnTop: true } } }) }] });
+  const read = (met, settings) => { const c = code(met); stackLikeDesign(c, design, (t) => t, null, settings); return c; };
+  const LIB = { pseudoClasses: { keyboard: ':focus-visible' } };
   const stackedAt = (c) => c.variants.filter((v) => v.when && v.when.state === 'keyboard' && v.set && v.set['root.layout']).map((v) => !!v.set['root.layout'].firstOnTop);
-  ok('a ring at the state the library\'s settings focus by stacks with nothing, so the box stacks as the design there; under the house\'s it is a child',
-    theirs.anatomy.root.layout.firstOnTop === true && JSON.stringify(stackedAt(theirs)) === '[false]' && house.anatomy.root.layout.firstOnTop === true && !layered(house), JSON.stringify([theirs.variants, house.variants]));
+  const apart = [read(false, LIB), read(false)], met = [read(true, LIB), read(true)];
+  ok('a ring meeting none of its siblings stacks with nothing: under either settings the box stacks as the design at that state; a box drawn overlapping there keeps the code\'s stacking under either',
+    apart.every((c) => c.anatomy.root.layout.firstOnTop === true && JSON.stringify(stackedAt(c)) === '[false]')
+      && met.every((c) => JSON.stringify(stackedAt(c)) === '[true]'), JSON.stringify([...apart, ...met].map((c) => c.variants)));
 }
 // a placed component's flag, as markup that writes every flag as a string carries it
 ok('a flag written "false" is off, and one written "true", bare or empty is on', !carries({ selected: 'false' }, 'selected', true) && carries({ selected: 'false' }, 'selected', false) && carries({ selected: 'true' }, 'selected', true) && carries({ selected: '' }, 'selected', true) && carries({ 'data-selected': 'true' }, 'selected', true) && carries({}, 'selected', false) && !carries({}, 'selected', true));
@@ -1447,13 +1448,13 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
       { when: { size: 'sm', open: true }, set: { 'pop.layout': { direction: 'column' } } }] };
   const code = { props: structuredClone(design.props),
     anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, bar: { kind: 'container', parent: 'root', layout: { direction: 'row' } },
-      free: { kind: 'container', parent: 'root', layout: { direction: 'row' } }, dot: { kind: 'container', parent: 'free' }, ring: { kind: 'container', parent: 'free', position: 'absolute' } },
+      free: { kind: 'container', parent: 'root', overlap: true, layout: { direction: 'row' } }, dot: { kind: 'container', parent: 'free' }, ring: { kind: 'container', parent: 'free', position: 'absolute' } },
     variants: [{ when: { size: 'sm' }, set: { 'root.layout': { direction: 'row', gap: 4 } } },
       { when: { open: true }, add: { pop: { kind: 'container', parent: 'root', layout: { direction: 'column', firstOnTop: true } }, tip: { kind: 'container', parent: 'root', layout: { direction: 'row' } } } }] };
   stackLikeDesign(code, design, (t) => t);
   const combos = ['md', 'sm'].flatMap((size) => [true, false].map((open) => ({ size, open })));
   const fot = (c, w, id) => { const x = expand(c, w)[id]; return x && x.layout ? !!x.layout.firstOnTop : undefined; };
-  ok('stacking first on top is the design\'s at every combination where the children cannot overlap: a layout a variant sets whole, a part only a variant adds, and none where the design stacks none there; a part with a loose absolute child keeps its own',
+  ok('stacking first on top is the design\'s at every combination where the children cannot overlap: a layout a variant sets whole, a part only a variant adds, and none where the design stacks none there; a part with a loose absolute child the page drew overlapping keeps its own',
     combos.every((w) => ['root', 'bar', 'tip', 'pop'].every((id) => fot(code, w, id) === undefined || fot(code, w, id) === fot(design, w, id)))
     && fot(code, { size: 'sm', open: false }, 'root') === true && fot(code, { size: 'md', open: true }, 'tip') === true && fot(code, { size: 'sm', open: true }, 'pop') === false
     && combos.every((w) => fot(code, w, 'free') === false)); }
@@ -1527,7 +1528,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 { // a child placed absolutely can overlap the rest, though the design places it so too: its stacking is the code's as
   // read (by z-index or paint), never the design's copied, so a background painted over its text is a row
   const design = { props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0, firstOnTop: true } }, text: { kind: 'text', parent: 'root', order: 0 }, bg: { kind: 'graphic', parent: 'root', order: 1, position: 'absolute' } }, variants: [] };
-  const code = { props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, text: { kind: 'text', parent: 'root', order: 0 }, bg: { kind: 'graphic', parent: 'root', order: 1, position: 'absolute' } }, variants: [] };
+  // (the page drew the background over the text, so the reading marks the box `overlap`, as every reading does from the drawn boxes)
+  const code = { props: {}, anatomy: { root: { kind: 'container', overlap: true, layout: { direction: 'row', gap: 0 } }, text: { kind: 'text', parent: 'root', order: 0 }, bg: { kind: 'graphic', parent: 'root', order: 1, position: 'absolute' } }, variants: [] };
   stackLikeDesign(code, design, (t) => t);
   ok('a box with a child placed absolutely keeps the stacking read off the code, where the design places it so too', !code.anatomy.root.layout.firstOnTop);
   // (so does one whose children the page drew overlapping some other way, a grid cell or a margin: `overlap`)

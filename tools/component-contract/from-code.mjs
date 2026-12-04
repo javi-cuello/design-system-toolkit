@@ -2237,9 +2237,9 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
       // (a combination where they can overlap keeps the stacking read there, even where its layout is one the others share:
       // a menu one prop opens past its box, the box apart at the rest; `true` marks it kept)
       // (only where the page drew them meeting there, `overlap`, spills included: a child placed absolutely that meets
-      // none of its siblings, a visually hidden text of no size, shows no stacking, so the stacking read is no reading and
-      // gets no layer of its own; the combination takes its layout's stacking as the rest do, never a differing row)
-      if (loose(x, id, i)) { if (x[id].overlap) kept.set(l.__src, [...(kept.get(l.__src) || []), [i, id, !!l.firstOnTop]]); return; }
+      // none of its siblings, a visually hidden text of no size, shows no stacking, so the stacking read is no reading:
+      // the combination wants the design's stacking there, as one that cannot overlap does)
+      if (loose(x, id, i) && x[id].overlap) { kept.set(l.__src, [...(kept.get(l.__src) || []), [i, id, !!l.firstOnTop]]); return; }
       wants.set(l.__src, [...(wants.get(l.__src) || []), [i, id, !!dl.firstOnTop]]);
     });
   }
