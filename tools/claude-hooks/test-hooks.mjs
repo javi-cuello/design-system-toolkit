@@ -241,13 +241,16 @@ test('the session a /clear left goes to the Trash with its folder, once, only wh
   hook('prompt', session(7, [title(id(7), '../../x/y'), from(id(6))]));
   assert.equal(fs.existsSync(path.join(dir, `${id(6)}.jsonl`)), false);
   assert.ok(fs.readdirSync(trash).some((d) => d === `xy ${id(6)}`));
-  // a /clear then /resume, unprompted, leaves a stub with the name only: it goes at the next start of that name;
-  // a stub of another name, a session with a message, and a torn file stay
+  // a /clear then /resume or quit, unprompted, leaves a stub with the name only: it goes at any session's next start
+  // when a real transcript carries its name, whatever the caller's name; a stub whose name nothing else carries,
+  // a session with a message, and a torn file stay
   const agent = (sid, t = 'toolkit-kb') => JSON.stringify({ type: 'agent-name', agentName: t, sessionId: sid });
   session(8, [title(id(8)), agent(id(8))]);
   fs.mkdirSync(path.join(dir, id(8)));
   session(9, [title(id(9), 'round-trip'), agent(id(9), 'round-trip')]);
   const talk = session(0, [title(id(0)), JSON.stringify({ type: 'user', message: 'hi' })]);
+  session('b', [title(id('b'), 'kb-other'), JSON.stringify({ type: 'user', message: 'hi' })]);
+  session('c', [title(id('c'), 'kb-other'), agent(id('c'), 'kb-other')]);
   fs.writeFileSync(path.join(dir, `${'a'.repeat(8)}-aaaa-aaaa-aaaa-${'a'.repeat(12)}.jsonl`), '{"type":"custom-title","customTitle":"toolkit-kb"}\n{"ty');
   const big = session(6, [title(id(6)), JSON.stringify({ type: 'agent-name', agentName: 'toolkit-kb', pad: 'x'.repeat(5000) })]);
   const old = Date.now() / 1000 - 120;
@@ -259,6 +262,7 @@ test('the session a /clear left goes to the Trash with its folder, once, only wh
   assert.equal(fs.existsSync(path.join(dir, `${id(8)}.jsonl`)), false);
   assert.equal(fs.existsSync(path.join(dir, id(8))), false);
   assert.ok(fs.readdirSync(trash).some((d) => fs.existsSync(path.join(trash, d, id(8)))));
+  assert.equal(fs.existsSync(path.join(dir, `${id('c')}.jsonl`)), false, "another name's stub goes when its name has a real transcript");
   for (const f of [`${id(9)}.jsonl`, path.basename(talk), `${'a'.repeat(8)}-aaaa-aaaa-aaaa-${'a'.repeat(12)}.jsonl`, `${id(2)}.jsonl`]) assert.equal(fs.existsSync(path.join(dir, f)), true, f);
   fs.rmSync(dir, { recursive: true, force: true });
 });

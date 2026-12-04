@@ -13,7 +13,7 @@
  *
  * Once a session: a marker in the state folder ends it, so a later prompt never
  * rereads a large transcript, and a session restored from the Trash by hand
- * stays restored. pruneStubs takes a same-named stub a /clear left unprompted.
+ * stays restored. pruneStubs takes any name's stub a /clear left unprompted.
  * A parent still open in another terminal that writes again leaves an untitled
  * stub behind: not handled. TOOLKIT_TRASH moves the Trash (tests).
  */
@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stateDir } from './state-dir.mjs';
+import { running } from '../memory-check/sessions.mjs';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -82,31 +83,37 @@ function trash(dir, id, title) {
 
 const NAMING = new Set(['custom-title', 'agent-name']);
 
-/* A /clear followed by /resume, before any prompt, leaves the new session as a stub: its name and
-   nothing else, listed in the picker beside the one resumed (2026-11-30). At a session's
-   start or prompt, a same-named sibling with no other record goes to the Trash; it holds
-   nothing to lose. One under a minute old is left: a session another terminal is still
-   opening writes the same two records first. Returns where each went. */
+/* A /clear followed by /resume or by quitting, before any prompt, leaves the new session as a stub: its
+   name and nothing else, listed in the picker beside the real one (2026-11-30). At any session's start or
+   prompt, a stub of any name goes to the Trash when a transcript with more than names carries the same
+   name: it holds nothing to lose, and the name stays. Checking only the calling session's own name left a
+   stub until that name's next prompt, after a checkout then /clear, for hours (2026-12-04). A stub open now
+   (~/.claude/sessions) or under a minute old is left: another terminal is still on it. Returns where each went. */
 export function pruneStubs(transcript) {
   if (!transcript) return [];
   const self = path.basename(transcript, '.jsonl');
   const dir = path.dirname(transcript);
-  let title;
-  try { title = last(ends(transcript), 'custom-title')?.customTitle; } catch { return []; }
-  if (!title) return [];
-  const moved = [];
+  const stubs = new Map(); // id -> name
+  const named = new Set(); // names a real transcript carries
   for (const name of fs.readdirSync(dir)) {
     const id = name.slice(0, -'.jsonl'.length);
-    if (!name.endsWith('.jsonl') || !UUID.test(id) || id === self) continue;
+    if (!name.endsWith('.jsonl') || !UUID.test(id)) continue;
     const file = path.join(dir, name);
     try {
       const st = fs.statSync(file);
-      if (st.size > 4096 || Date.now() - st.mtimeMs < 60_000) continue;
+      if (st.size > 4096) { const t = last(ends(file), 'custom-title')?.customTitle; if (t) named.add(t); continue; }
       const records = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-      if (!records.length || !records.every((r) => NAMING.has(r.type))) continue;
-      if (records.filter((r) => r.type === 'custom-title').at(-1)?.customTitle !== title) continue;
-      moved.push(trash(dir, id, title));
+      const t = records.filter((r) => r.type === 'custom-title').at(-1)?.customTitle;
+      if (!t) continue;
+      if (!records.every((r) => NAMING.has(r.type))) { named.add(t); continue; }
+      if (id !== self && Date.now() - st.mtimeMs >= 60_000) stubs.set(id, t);
     } catch { /* a torn or unreadable file: left alone */ }
+  }
+  const live = new Set(running());
+  const moved = [];
+  for (const [id, t] of stubs) {
+    if (!named.has(t) || live.has(id)) continue;
+    try { moved.push(trash(dir, id, t)); } catch { /* left for the next start */ }
   }
   return moved;
 }
