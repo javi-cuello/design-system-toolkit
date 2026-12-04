@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { layerIndex } from './layers.mjs';
 import { SPEC_KEYS, unreadRules, propTypeIn } from './adapt.mjs';
 const { drawsStroke } = createRequire(import.meta.url)('../snapshot/spec.cjs');
-import { checkContract, checkDeclarations, staleExcuses as staleKeys } from './spec-keys.mjs';
+import { checkContract, checkDeclarations, staleExcuses } from './spec-keys.mjs';
 import { staleAcross as staleWaivers, checkWaiver, keyParts, glob } from './waivers.mjs';
 
 import { realpathSync } from 'node:fs';
@@ -594,25 +594,22 @@ export function layerCoverage(project) {
 /* ── gate 10 ────────────────────────────────────────────────────────────── */
 
 /*
- * Staleness across projects needs every registered project's snapshot. A
- * repo this machine does not have — CI, a laptop without the other project, a
- * third project's run — is a note, not a finding: one project's gate went
- * red for want of another project's checkout (item 6 of the 2026-10-02
- * review). And with one unread, a stale excuse may be one only it still
- * needs, so staleness is a note too until every repo is read.
+ * Every key the project's snapshot records is declared, and no excuse outlives its key in the walk: staleness is
+ * judged from the walk's own code, the general source, never from the projects met (toolkit-standard §D 10;
+ * spec-keys.mjs staleExcuses). It was judged across every registered project's snapshot, so an excuse for a key no
+ * library yet used (a mask) was stale, and dropping it failed the next library that drew one.
  */
-export function specKeys(project, projectsDir) {
+export function specKeys(project) {
   const trees = [...[...project.specs.values()].flatMap((s) => s.variants), ...[...project.frames.values()].map((f) => f.tree)];
-  const findings = [], notes = [];
+  const findings = [];
   const r = checkContract(trees, SPEC_KEYS);
   if (r.undeclared.length) findings.push(`recorded and not declared: ${r.undeclared.join(', ')} — add the rule that reads each, or the reason none can (adapt.mjs SPEC_KEYS)`);
-  const across = projectsDir ? staleKeys(SPEC_KEYS, projectsDir) : staleKeys(SPEC_KEYS);
-  for (const u of across.unreadable) notes.push(`a registered project's snapshot is not on this machine, so stale excuses are not judged: ${u}`);
-  if (across.stale.length) (across.unreadable.length ? notes : findings).push(`excused, and recorded by no project${across.unreadable.length ? ' read here' : ''} any more: ${across.stale.join(', ')}`);
+  const stale = staleExcuses(SPEC_KEYS);
+  if (stale.length) findings.push(`excused, and the walk no longer writes: ${stale.join(', ')} — take each excuse out (adapt.mjs SPEC_KEYS)`);
   const exists = (f) => [HERE, project.repo].some((d) => fs.existsSync(path.join(d, f)));
   findings.push(...checkDeclarations(SPEC_KEYS, exists));
   findings.push(...unreadRules(trees, project.snapshot).map((u) => `declared and never read: ${u}`));
-  return { findings, notes };
+  return { findings, notes: [] };
 }
 
 /*

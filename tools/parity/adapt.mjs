@@ -915,7 +915,6 @@ export function plan(docs) {
  */
 const rule = (r) => ({ rule: r });
 const why = (because, note) => ({ why: { because, note } });
-const waiting = (because, note) => ({ ...why(because, note), awaiting: '0.113.0' });
 export const SPEC_KEYS = {
   name: why('identity', 'the name the mapping addresses this layer by'),
   type: why('identity', 'which kind of node the designer drew; decides the property a fill lands on'),
@@ -982,6 +981,7 @@ export const SPEC_KEYS = {
   listSpacing: why('carried', 'carried on the text style\'s token and applied to li + li, as paragraphSpacing is'),
   notes: why('carried', 'a designer\'s Dev Mode annotations (snapshot-standard rule 25): behaviour to build, listed by the store, never measured'),
   category: why('carried', 'a note\'s category (Development, Interaction, Accessibility, Content), inside notes'),
+  properties: why('carried', 'the properties a note pins (Dev Mode annotation properties), inside notes'),
   // recorded since snapshot 0.62.0 for the component contract (148df440); parity reads none of them yet
   arc: why('carried', 'an ellipse drawn as an arc (a spinner\'s track): its start, end and inner radius, for the component contract; the arc\'s box is measured by w and h'),
   start: why('carried', 'an arc\'s starting angle, inside arc'),
@@ -996,21 +996,19 @@ export const SPEC_KEYS = {
   windingRule: why('carried', 'a path\'s fill rule, inside paths'),
   data: why('carried', 'a path\'s outline in SVG path syntax, inside paths'),
   firstOnTop: why('carried', 'which way an auto-layout stacks its overlapping children, for the component contract; paint order is not a measured property'),
-  // Written by the walk and recorded by no project's snapshot yet, found by the walk-key test
-  // (tools/component-contract/test-walk-keys.mjs). Each awaits 0.113.0, the walk they were declared against: once every
-  // project's snapshot is that release or later and none records one, its excuse is stale (spec-keys.mjs staleExcuses).
-  collections: waiting('carried', 'the collection a bound token name came from (snapshot 0.96.0 on), a map by variable name: the bindings rule names the custom property by it'),
-  effectLayers: waiting('carried', 'an effect with no style, layer by layer (snapshot 0.94.0 on): the effect rule states its box-shadow from them'),
-  blur: waiting('carried', 'an effect layer\'s blur radius, inside effectLayers'),
-  blurType: waiting('carried', 'a progressive blur, inside effectLayers'),
-  spread: waiting('carried', 'a shadow\'s spread, inside effectLayers'),
-  bound: waiting('carried', 'the variable each field of an effect layer is bound to, a map by field, inside effectLayers'),
-  fontSize: waiting('carried', 'a text with no style\'s size (snapshot 0.82.0 on), for the component contract (rules.mjs typeFromFigma); parity says a literal text style unresolved'),
-  fontFamily: waiting('carried', 'a text with no style\'s family (snapshot 0.82.0 on), as fontSize'),
-  fontStyle: waiting('carried', 'a text with no style\'s face (snapshot 0.82.0 on), as fontSize'),
-  mask: waiting('carried', 'a layer that masks its siblings (snapshot 0.33.0 on), for the component contract, which draws it as one; the box is measured by w and h'),
-  strokeCap: waiting('carried', 'a stroke\'s ends where they are not cut square (snapshot 0.62.0 on), for the component contract, which draws them'),
-  vertexRadii: waiting('carried', 'a vector\'s rounded vertices (snapshot 0.107.0 on), for the component contract, which draws them; parity measures the box'),
+  // written by the walk and recorded by no project's snapshot yet, found by the walk-key test (test-walk-keys.mjs)
+  collections: why('carried', 'the collection a bound token name came from (snapshot 0.96.0 on), a map by variable name: the bindings rule names the custom property by it'),
+  effectLayers: why('carried', 'an effect with no style, layer by layer (snapshot 0.94.0 on): the effect rule states its box-shadow from them'),
+  blur: why('carried', 'an effect layer\'s blur radius, inside effectLayers'),
+  blurType: why('carried', 'a progressive blur, inside effectLayers'),
+  spread: why('carried', 'a shadow\'s spread, inside effectLayers'),
+  bound: why('carried', 'the variable each field of an effect layer is bound to, a map by field, inside effectLayers'),
+  fontSize: why('carried', 'a text with no style\'s size (snapshot 0.82.0 on), for the component contract (rules.mjs typeFromFigma); parity says a literal text style unresolved'),
+  fontFamily: why('carried', 'a text with no style\'s family (snapshot 0.82.0 on), as fontSize'),
+  fontStyle: why('carried', 'a text with no style\'s face (snapshot 0.82.0 on), as fontSize'),
+  mask: why('carried', 'a layer that masks its siblings (snapshot 0.33.0 on), for the component contract, which draws it as one; the box is measured by w and h'),
+  strokeCap: why('carried', 'a stroke\'s ends where they are not cut square (snapshot 0.62.0 on), for the component contract, which draws them'),
+  vertexRadii: why('carried', 'a vector\'s rounded vertices (snapshot 0.107.0 on), for the component contract, which draws them; parity measures the box'),
 };
 
 /*

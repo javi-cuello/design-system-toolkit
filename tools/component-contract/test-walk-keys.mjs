@@ -3,6 +3,9 @@
  * node tools/component-contract/test-walk-keys.mjs — every key the snapshot's walk writes is declared to parity (adapt.mjs
  * SPEC_KEYS) and read by the Figma leg's drawing, or listed below as not drawn, with why.
  *
+ * The store (store.cjs writeLibrary) keeps every one of those keys, so none is dropped between the walk and the
+ * stored spec while its declaration lives on.
+ *
  * A class fixed four times, each found late by a live redraw: the walk gained a key and a writer or the key list missed
  * it (exposed 0.93.0, strokesInLayout 0.104.0, a set's auto layout 0.102.0, nested instances 0.111.0). The walk's keys
  * are read from its code (spec-keys.mjs walkKeys), never from a project's stored snapshot, so a key is held here the day
@@ -16,12 +19,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { walkKeys } from '../parity/spec-keys.mjs';
 import { SPEC_KEYS } from '../parity/adapt.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const store = createRequire(import.meta.url)('../snapshot/store.cjs');
 
 /* Keys the walk writes that the Figma leg deliberately does not read, each with why. A key on this list the walk no
    longer writes, or the drawing now reads, fails: the list says what is true today. */
@@ -105,7 +111,23 @@ ok('a not-drawn entry the walk no longer writes, or the drawing reads now, is st
   return gaps.some((l) => /^zzGone: .*no longer writes/.test(l)) && gaps.some((l) => /^notes: .*reads it now/.test(l));
 })());
 
+/* A variant carrying every key the walk writes, written by the store as a snapshot is (writeLibrary) and read back as
+   every reader reads it (readSpecs): a key the store dropped would leave its declaration standing over a key no stored
+   spec can carry. */
+function stored(node) {
+  const P = store.paths(fs.mkdtempSync(path.join(os.tmpdir(), 'walk-keys-')));
+  const tokens = { _meta: { file: 'UI', fileId: 'F', snapshot: '2026-12-04' }, collections: {}, textStyles: [], paintStyles: [], effects: [] };
+  try {
+    store.writeLibrary({ tokens, components: [{ name: 'Chip', id: '1:1', page: 'Chip', props: {}, variants: [node] }], icons: [], iconSets: [] }, P, { ids: ['F'], files: [['F']] });
+    return store.readSpecs(P.components)[0].spec.variants[0];
+  } finally { fs.rmSync(path.dirname(P.components), { recursive: true, force: true }); }
+}
+const everyKey = () => Object.fromEntries([...keys].map((k) => [k, k === 'children' ? [{ name: 'Leaf', type: 'FRAME', w: 1, h: 1 }] : k === 'name' ? 'Default' : k === 'type' ? 'COMPONENT' : 1]));
+const dropped = (read) => [...keys].filter((k) => !(k in read(everyKey())));
+ok('a key the store drops between the walk and the stored spec is named', dropped((n) => { const v = stored(n); delete v.exposed; return v; }).join() === 'exposed');
+
 // today's tree
+ok(`the store keeps every one of the walk's ${keys.size} keys`, dropped(stored).length === 0, dropped(stored).join(' '));
 const gaps = walkGaps(walked, SPEC_KEYS, drawing);
 ok(`every one of the walk's ${keys.size} keys is declared to parity and read by the Figma leg, or listed as not drawn (${Object.keys(NOT_DRAWN).length}), and its ${walked.nested.size} keys inside values are declared`, gaps.length === 0, gaps.join('\n'));
 console.log(`${n}/${n} passed`);

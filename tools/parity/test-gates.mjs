@@ -188,16 +188,17 @@ ok('a spec or a frame nothing maps and nothing excuses fails, and an entry for w
 fs.rmSync(dir, { recursive: true, force: true });
 fs.rmSync(icons, { recursive: true, force: true });
 
-/* ── gate 10 across projects, and what a project leaves off ───────────── */
-// Review 2026-10-02 item 6: a registered repo missing from this machine made
-// every project's gate red.
-ok('a registered project not on this machine is a note, and stale excuses wait for it', (() => {
+/* ── gate 10, and what a project leaves off ─────────────────────────────── */
+// Review 2026-10-02 item 6 made a registered repo missing from this machine a note; since 2026-12-04 gate 10 reads no
+// other project at all (toolkit-standard §D 10: staleness from the walk's code), so none can turn it red or quiet it.
+ok('gate 10 reads no other project: a registered repo missing from this machine changes nothing', (() => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-keys-'));
+  const r0 = specKeys({ repo: root, specs: new Map(), frames: new Map(), snapshot: {} });
   fs.mkdirSync(path.join(root, 'gone'), { recursive: true });
   fs.writeFileSync(path.join(root, 'gone', 'design-system-context.md'), '```json snapshot-routing\n' + JSON.stringify({ repo: path.join(root, 'nowhere'), files: { screens: { key: 'k', id: 'i' } } }) + '\n```\n');
-  const r = specKeys({ repo: root, specs: new Map(), frames: new Map(), snapshot: {} }, root);
+  const r = specKeys({ repo: root, specs: new Map(), frames: new Map(), snapshot: {} });
   fs.rmSync(root, { recursive: true, force: true });
-  return !r.findings.some((f) => /cannot be read|not on this machine/.test(f)) && r.notes.some((x) => /not on this machine/.test(x));
+  return JSON.stringify(r) === JSON.stringify(r0) && r.findings.length === 0;
 })());
 // Review 2026-10-02 item 18: three opt-ins off on one project, said nowhere
 ok('what a project leaves off is said, and what it turns on is not', (() => {

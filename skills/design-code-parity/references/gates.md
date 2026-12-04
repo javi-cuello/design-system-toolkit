@@ -117,8 +117,8 @@ A property the snapshot records is compared, or says why not. Every key that app
 
 - The declaration is data beside the adapter, never a regex over the comparison's source. Grepping the runner credited any property its text happened to mention.
 - Staleness applies only to excuses. A capability key no layer uses yet is the adapter ready for a future design, and is not flagged.
-- An excuse is stale only when no registered project's snapshot records its key (`staleAcross`). One project's corpus cannot speak for another's.
-- A new key from a new plugin release fails this gate until someone decides which it is.
+- An excuse is stale only when the walk no longer writes its key, read from the walk's code (`staleExcuses`, toolkit-standard §D 10). A key no library uses yet is still one the next library's snapshot carries.
+- A key the walk gains fails the toolkit's walk-key test until someone declares it (`tools/component-contract/test-walk-keys.mjs`), before any project's snapshot carries it.
 - **The gate is the skill's, the declaration the project's.** `tools/parity/spec-keys.mjs` walks every component variant and screen tree, nested values included. It holds the project's declaration to one closed list of reasons.
 
 The reference projects' defects often had one shape: a property recorded and never read. Rotation, an instance swap, `textStyle` and `effects` each sat in the snapshot unread. A text style or an effect each takes about two dozen lines to translate.

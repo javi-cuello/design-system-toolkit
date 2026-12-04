@@ -16,9 +16,7 @@
  * that exists; the other walked screens and the values inside a fill (a
  * gradient's stops), and flagged an excuse for a key nothing records any more.
  */
-import { createRequire } from 'node:module';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /*
@@ -39,8 +37,6 @@ import { fileURLToPath } from 'node:url';
  */
 export const REASONS = ['identity', 'elsewhere', 'carried', 'notDrawn', 'unobservable'];
 
-const require = createRequire(import.meta.url);
-
 // Maps whose keys are Figma's own names (a component's props, a variable's
 // name, a variable collection's), not properties of the node; the rules that read them read the map.
 const OPAQUE = new Set(['props', 'bindings', 'overrides', 'modes', 'collections', 'bound']);
@@ -58,17 +54,11 @@ export function keysIn(trees) {
 }
 
 /**
- * The contract against the corpus: keys recorded and not declared, and
- * excuses (declared with a reason) for keys nothing records any more. A rule
- * no spec exercises yet is capability, not staleness.
+ * The contract against the corpus: keys recorded and not declared.
  */
 export function checkContract(trees, declared) {
   const keys = keysIn(trees);
-  return {
-    keys,
-    undeclared: [...keys].filter((k) => !(k in declared)).sort(),
-    stale: Object.entries(declared).filter(([k, d]) => d.why && !keys.has(k)).map(([k]) => k).sort(),
-  };
+  return { keys, undeclared: [...keys].filter((k) => !(k in declared)).sort() };
 }
 
 /**
@@ -84,7 +74,6 @@ export function checkDeclarations(declared, exists) {
     else if (d.dormant && !d.rule) bad.push(`${key}: dormant, but there is no rule to be dormant`);
     else if (d.rule) { if (!String(d.rule).trim()) bad.push(`${key}: an empty rule`); }
     else if (!d.why) bad.push(`${key}: declared nothing`);
-    else if ('awaiting' in d && !/^\d+\.\d+\.\d+$/.test(String(d.awaiting))) bad.push(`${key}: awaits "${d.awaiting}", which is not a plugin release`);
     else if (!REASONS.includes(d.why.because)) bad.push(`${key}: "${d.why.because}" is not one of ${REASONS.join(', ')}`);
     else if (!String(d.why.note || '').trim()) bad.push(`${key}: a reason with no specifics`);
     else if (d.why.because === 'elsewhere') {
@@ -96,58 +85,15 @@ export function checkDeclarations(declared, exists) {
 }
 
 /**
- * Every spec tree a project's snapshot holds — its components' variants and
- * its screens — at the paths its snapshot.config.json names; null for a repo
- * with no parity block (nothing there is held to the declaration).
+ * Excuses (declared with a reason) for keys the walk no longer writes, at its top level or inside a value (walkKeys).
+ * Judged from the walk's code, the general source, never from the snapshots of the projects met (toolkit-standard
+ * §D 10): a key no library yet uses (a mask) is still one the next library's snapshot carries, and an excuse judged
+ * by the corpus could be neither kept nor dropped. A rule nothing exercises yet is capability, not staleness.
+ * `src` is the walk's code, for a test.
  */
-export function corpusOf(repo) {
-  const file = join(repo, 'snapshot.config.json');
-  if (!existsSync(file)) return null;
-  const config = JSON.parse(readFileSync(file, 'utf8'));
-  if (!config.parity) return null;
-  const store = require('../snapshot/store.cjs');
-  const paths = config.paths || {};
-  const trees = [];
-  const at = store.paths(repo, paths);
-  for (const { spec } of store.readSpecs(paths.components && at.components)) trees.push(...spec.variants);
-  for (const s of paths.screens ? store.readScreens(at.screens) : []) trees.push(s.tree);
-  return trees;
-}
-
-/**
- * Excuses for keys no project's snapshot records any more. The declaration is
- * the toolkit's (adapt.mjs SPEC_KEYS) and holds every project, so one
- * project's snapshot cannot say an excuse is stale: `paragraphSpacing` is
- * recorded by one and not the other. Judged across every registered project
- * (<project home>) whose repo has a parity block, as a waiver is judged
- * across every target that declares it. A registered repo that cannot be read
- * is named in `unreadable`, because judging without it could call an excuse
- * stale that only it still needs.
- *
- * An excuse declared before any snapshot carries its key says the release it waits for (`awaiting: '0.113.0'`): it
- * is stale once every project read was snapshotted by that release or a later one (its oldest file's, `_meta`) and
- * still none records the key. A project whose release is not stamped keeps it waiting; nothing waits unbounded.
- */
-export function staleExcuses(declared, projectsDir) {
-  const { projects } = require('../snapshot/projects.cjs');
-  const store = require('../snapshot/store.cjs');
-  const trees = [], read = [], unreadable = [], releases = [];
-  for (const p of projects(projectsDir).list) {
-    if (!p.repo) continue;
-    if (!existsSync(p.repo)) { unreadable.push(`${p.name}: no repo at ${p.repo}`); continue; }
-    const corpus = corpusOf(p.repo);
-    if (corpus) { trees.push(...corpus); read.push(p.name); releases.push(releaseOf(p.repo)); }
-  }
-  const past = (v) => releases.every((r) => r && !store.versionLess(r, v));
-  return { stale: checkContract(trees, declared).stale.filter((k) => !declared[k].awaiting || past(declared[k].awaiting)), projects: read, unreadable };
-}
-
-/* The oldest plugin release that took a repo's snapshot (store.cjs oldestOf, from its tokens' `_meta`), or null. */
-function releaseOf(repo) {
-  const store = require('../snapshot/store.cjs');
-  const config = JSON.parse(readFileSync(join(repo, 'snapshot.config.json'), 'utf8'));
-  const file = store.paths(repo, config.paths || {}).tokens;
-  try { return store.oldestOf({ tokens: JSON.parse(readFileSync(file, 'utf8')) }); } catch { return null; }
+export function staleExcuses(declared, src) {
+  const { keys, nested } = walkKeys(src);
+  return Object.entries(declared).filter(([k, d]) => d.why && !keys.has(k) && !nested.has(k)).map(([k]) => k).sort();
 }
 
 /*
@@ -198,8 +144,16 @@ export function walkKeys(src = readFileSync(fileURLToPath(new URL('../../plugins
   /* keys of the object literals in an expression: each `{` where an object can stand, its parts named */
   function valueKeys(expr, body, into = nested, depthLeft = 6) {
     if (depthLeft < 0) return;
-    const id = /^\s*(?:await\s+)?(\w+)\s*$/.exec(expr);
-    if (id && body && !seen.has(`${body.length}:${id[1]}`)) { seen.add(`${body.length}:${id[1]}`); const v = local(body, id[1]); if (v) valueKeys(v, body, into, depthLeft - 1); }
+    // a local the value names: what it is made of, and what is pushed into it
+    if (body) for (const m of expr.matchAll(/(?<![\w.$])([A-Za-z_$][\w$]*)\b/g)) {
+      const tag = `${body.length}:${body.slice(0, 40)}:${m[1]}`;
+      if (seen.has(tag)) continue;
+      const v = local(body, m[1]);
+      if (v === null) continue;
+      seen.add(tag);
+      valueKeys(v, body, into, depthLeft - 1);
+      for (const p of body.matchAll(new RegExp(`(?<![\\w.$])${m[1]}\\.push\\(`, 'g'))) valueKeys(body.slice(p.index + p[0].length, closeIn(body, p.index + p[0].length - 1)), body, into, depthLeft - 1);
+    }
     for (let i = 0; i < expr.length; i++) {
       if (expr[i] !== '{') continue;
       const before = expr.slice(0, i).replace(/\s+$/, '');
