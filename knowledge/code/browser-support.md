@@ -43,7 +43,7 @@ Which platform features a front end can use, and what it does where one is missi
 ## Progressive enhancement and feature queries
 
 **What good looks like**
-- [required] HTML first, then CSS, then script (code-standard rule 20).
+- [required] HTML first, then CSS, then script, each layer adding to the one under it and none needed for the core task (code-standard rules 1 and 20).
 - [strong] Newer CSS sits inside `@supports`, with the fallback written first and outside it.
 - [strong] Script tests for a feature before using it, never sniffs the browser.
 
@@ -67,7 +67,7 @@ Which platform features a front end can use, and what it does where one is missi
 - A design uses `color-mix()` for a hover tint → a token for the hover colour as the plain declaration, with `color-mix()` after it; browsers without it keep the token.
 
 **Accessibility**
-- [required] [4.1.2 Name, Role, Value](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html), code-standard rules 17 and 20: an enhanced control and its fallback both expose a role and name.
+- [required] [4.1.2 Name, Role, Value](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html): an enhanced control and its fallback both expose a role and name; code-standard rules 17 and 20 apply to every fallback path.
 
 **Check**
 - *Script:* `tools/css-lint` gates `!important` outside reduced-motion blocks and `hidden` against the sheet (code-standard rules 4 and 17). Could also render each page with scripts off and assert every control named on the scripted page is present.
@@ -150,7 +150,8 @@ Which platform features a front end can use, and what it does where one is missi
 - A background video autoplays on a phone → do not autoplay under reduced motion or `saveData`; show the poster with a play button.
 
 **Accessibility**
-- [required] WCAG 2.2 2.3.3 Animation from Interactions (AAA) ([Understanding](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)) and [2.2.2 Pause, Stop, Hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) (A).
+- [required] [2.2.2 Pause, Stop, Hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) (A).
+- [moderate] WCAG 2.2 2.3.3 Animation from Interactions (AAA) ([Understanding](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)).
 
 **Check**
 - *Script:* could render each page with `prefers-reduced-motion: reduce` emulated and assert no running animation longer than a threshold.

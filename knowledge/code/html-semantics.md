@@ -5,7 +5,7 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
 ## Document metadata
 
 **What good looks like**
-- [required] Document metadata ([HTML](https://html.spec.whatwg.org/multipage/semantics.html#document-metadata); WCAG 2.4.2, 3.1.1): the title names the page before the site.
+- [required] A doctype, a UTF-8 charset, `lang` and a `title` ([HTML document metadata](https://html.spec.whatwg.org/multipage/semantics.html#document-metadata); [2.4.2](https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html), [3.1.1](https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html)): the title names the page before the site.
 - [required] The viewport lets the reader zoom (WCAG 1.4.4).
 - [strong] The title changes when the view changes, including in a single-page app.
 
@@ -63,8 +63,9 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
 
 ## Headings and the outline
 
+The `h1` is code-standard rule 1's.
+
 **What good looks like**
-- [required] The `h1`: code-standard rule 1.
 - [required] Heading levels (code-standard rule 1): a level is chosen for its place in the outline, never for its size.
 - [strong] Every section a reader might jump to starts with a heading.
 
@@ -94,9 +95,9 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
 
 ## Landmarks
 
+`main`, how many a page has and the ancestors it may have, is [HTML `main`](https://html.spec.whatwg.org/multipage/grouping-content.html#the-main-element)'s, and banner and contentinfo [HTML-AAM](https://www.w3.org/TR/html-aam-1.0/)'s (the table below).
+
 **What good looks like**
-- [required] `main`: [HTML `main`](https://html.spec.whatwg.org/multipage/grouping-content.html#the-main-element).
-- [required] Banner and contentinfo: [HTML-AAM](https://www.w3.org/TR/html-aam-1.0/) (the table below).
 - [strong] Every other region a reader would jump to is a landmark with a name; two of the same kind have different names.
 - [strong] No content sits outside a landmark ([APG landmark regions](https://www.w3.org/WAI/ARIA/apg/practices/landmark-regions/)).
 
@@ -114,7 +115,6 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
   | `search` | search | always |
   | `form` | form | it has an accessible name (APG) |
 
-- [required] **One `main`**, and the ancestors it may have: [HTML `main`](https://html.spec.whatwg.org/multipage/grouping-content.html#the-main-element).
 - [required] **Header and footer inside sectioning** ([HTML `header`](https://html.spec.whatwg.org/multipage/sections.html#the-header-element), [HTML `footer`](https://html.spec.whatwg.org/multipage/sections.html#the-footer-element)): use them freely there.
 - [strong] **Names.** "If a specific landmark role is used more than once on a page, provide each instance of that landmark with a unique label" ([APG](https://www.w3.org/WAI/ARIA/apg/practices/landmark-regions/)). Prefer `aria-labelledby` pointing at the section's visible heading; `aria-label` where there is none.
   ```html
@@ -155,8 +155,9 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
   <button type="button" aria-expanded="false" aria-controls="filters">Filters</button>
   <button type="submit">Save changes</button>
   ```
-- [required] **A disabled link**: code-standard rule 62 ([HTML-AAM](https://www.w3.org/TR/html-aam-1.0/#el-a-no-href), [WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/#aria-disabled)).
 - [weak] **A whole card clickable** is one real link (the title) stretched over the card with a pseudo-element, not a click handler on the card; the other controls in the card stay above it.
+
+A disabled link is code-standard rule 62's ([HTML-AAM](https://www.w3.org/TR/html-aam-1.0/#el-a-no-href), [WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/#aria-disabled)).
 
 **Cases**
 - A table row navigates on click through a script → a link in the first cell, stretched across the row; it opens in a new tab, shows its address on hover and needs no modifier handling (code-standard rule 21's evidence).
@@ -214,9 +215,10 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
 
 ## Lists, description lists and figures
 
+Key–value pairs are code-standard rule 1's.
+
 **What good looks like**
 - [required] Lists: code-standard rule 1; a sequence that matters is `ol`.
-- [required] Key–value pairs: code-standard rule 1.
 - [required] Self-contained content with a caption (a chart, a code sample, an image with credit) is a `figure` with a `figcaption` (WCAG 1.3.1).
 
 **How**
@@ -318,11 +320,12 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
 
 ## Disclosure, dialogs and popovers
 
+A behaviour-heavy web component is code-standard rule 8's.
+
 **What good looks like**
 - [required] Show-and-hide content: code-standard rule 1. An exclusive group shares a `name`.
 - [required] A modal is a `dialog` opened with `showModal()` (code-standard rule 20).
 - [required] A non-modal overlay (a menu panel, a picker) is a `popover` opened by `popovertarget`, which works without script (code-standard rules 8, 20).
-- [required] A behaviour-heavy web component: code-standard rule 8.
 
 **How**
 - [required] **`details`** (code-standard rule 19): grouped `details` sharing a `name` open one at a time ([MDN `details`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/details)).
@@ -359,10 +362,11 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
 
 ## Forms markup
 
+A form works without script: code-standard rule 20.
+
 **What good looks like**
 - [required] Every control has a `label` tied to it; a group of radios or checkboxes, or a field in parts, sits in a `fieldset` with a `legend` (WCAG 1.3.1).
 - [strong] The input `type`, `inputmode` and `autocomplete` say what the answer is.
-- [required] A form works without script: code-standard rule 20.
 
 **How**
 - [required] **Labels.** `<label for="email">` matched to the control's `id`, or the control inside the label. Only a labelable element can be labelled, and only the first matching `id` counts ([MDN `label`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/label)). Don't put links or buttons inside a label: MDN warns it "makes it difficult for people" to activate the control.
@@ -443,7 +447,7 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
 **What good looks like**
 - [strong] A search or a filter bar is a GET `form` whose field names are the address's parameters, so it works, reloads and shares with no script (beyond code-standard rule 20).
 - [strong] A site search sits in a `search` landmark; a list's filter form is its own named form, one per list.
-- [required] The script enhances that form (instant update, removing the submit button): code-standard rule 20.
+- [required] The script enhances that form (instant update, removing the submit button) and never replaces it (code-standard rule 20).
 - [weak] This section implements [search](../ui/patterns/search.md) and [filtering](../ui/patterns/filtering.md).
 
 **How**
@@ -478,9 +482,9 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
 
 ## Images and alt
 
+Every `img`'s `alt` is [1.1.1 Non-text Content](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html)'s, and an image that is a link or a button code-standard rule 18's too.
+
 **What good looks like**
-- [required] Every `img`'s `alt`: [1.1.1 Non-text Content](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html).
-- [required] An image that is a link or a button: 1.1.1 and code-standard rule 18.
 - [required] Decorative graphics: 1.1.1. Informative images are not CSS backgrounds.
 
 **How**
@@ -613,10 +617,10 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
 
 ## Valid nesting and no div soup
 
+A `div` or `span` is code-standard rule 1's, and interactive elements inside one another [HTML, interactive content](https://html.spec.whatwg.org/multipage/dom.html#interactive-content)'s.
+
 **What good looks like**
 - [required] Content models ([HTML](https://html.spec.whatwg.org/multipage/dom.html#content-models)): the page passes a validator with no errors.
-- [required] A `div` or `span`: code-standard rule 1.
-- [required] Interactive elements inside one another: [HTML, interactive content](https://html.spec.whatwg.org/multipage/dom.html#interactive-content).
 
 **How**
 - [required] **Content models** say what an element may contain ([HTML content models](https://html.spec.whatwg.org/multipage/dom.html#content-models)). The ones that bite:
@@ -645,19 +649,17 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
 
 ## Custom elements
 
+The native control and its host, attribute names, the element's name, content, registration and script: code-standard rules 8, 9, 10, 13 and 36, and [HTML custom elements](https://html.spec.whatwg.org/multipage/custom-elements.html#valid-custom-element-name).
+
 **What good looks like**
 - [required] A component's host is an autonomous custom element (code-standard rule 8), with a [valid custom element name](https://html.spec.whatwg.org/multipage/custom-elements.html#valid-custom-element-name).
-- [required] The native control and the host: code-standard rule 8.
-- [required] Attribute names: code-standard rules 9 and 10.
 
 **How**
-- [required] **The name** is [HTML custom elements](https://html.spec.whatwg.org/multipage/custom-elements.html#valid-custom-element-name)'s.
 - [strong] **Autonomous, not customised built-ins.** MDN: Safari "does not plan to support" customised built-in elements (`is="…"`) ([MDN, using custom elements](https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_custom_elements)); wrap the native element instead.
 - [required] **No semantics of its own.** An undefined or script-free custom element is a generic inline box with no role; what it holds is code-standard rule 8's.
   ```html
   <ds-button appearance="primary" size="md"><button type="submit">Save</button></ds-button>
   ```
-- [required] **Content, registration and script**: code-standard rules 13, 8 and 36.
 - [required] **Display.** An unknown element is inline by default, so the host's stylesheet sets its `display` (CSS).
 - [weak] How a registered one is built is [web-components.md](web-components.md); the same component in React is the native element itself, [react.md](react.md).
 
