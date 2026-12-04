@@ -384,15 +384,22 @@
   .note-dialog-hint { margin: var(--space-4) 0 0; color: var(--fg-muted); font-size: var(--text-sm); }
   .note-dialog-hint:empty { display: none; }
   /* The Audit dialog: two groups, each a legend over its choices. */
-  .audit-form { display: grid; gap: var(--space-24); }
+  .audit-form { display: grid; gap: var(--space-16); }
   .audit-form fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: var(--space-8); }
   .audit-form legend { padding: 0; margin-block-end: var(--space-8); font-weight: 600; }
   .audit-form label { display: flex; gap: var(--space-8); align-items: baseline; cursor: pointer; }
-  .audit-files ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-12); }
-  .audit-files li { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-8); }
-  .audit-files .hint { grid-column: 2; font-size: var(--text-sm); color: var(--fg-muted); }
-  .audit-files .hint .file-stale { margin-inline-start: var(--space-8); }
-  .audit-files input:disabled + span { color: var(--fg-soft); }
+  /* one row per file, divided: the name strong, what it is muted beside it, the line of what the Audit reads under it */
+  .audit-files ul { list-style: none; margin: 0; padding: 0; border-block: var(--stroke-1) solid var(--line); }
+  .pick { display: grid; gap: var(--space-4); padding-block: var(--space-12); }
+  .pick + .pick { border-block-start: var(--stroke-1) solid var(--line); }
+  .pick__name { font-weight: 600; }
+  .pick__role { color: var(--fg-muted); font-size: var(--text-sm); }
+  .pick__note, .pick__stale { margin: 0; padding-inline-start: calc(1rem + var(--space-8)); font-size: var(--text-sm); } /* (1rem: the checkbox's width, so the lines start under the name) */
+  .pick__note { color: var(--fg-muted); }
+  .pick[data-blocked] .pick__head { cursor: not-allowed; }
+  .pick[data-blocked] .pick__name { color: var(--fg-muted); }
+  .pick[data-blocked] .pick__note, .pick__stale { color: var(--warn); }
+  .audit-scope { padding-block-start: var(--space-4); }
   .audit-form .fix-actions { margin-block-start: var(--space-8); }
   .run-notes li + li { margin-block-start: var(--space-4); }
   td.num { font-family: var(--font-mono); white-space: nowrap; }

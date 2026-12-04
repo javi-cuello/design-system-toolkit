@@ -231,11 +231,13 @@ const picks = new Map();
 let fresh = {};
 export function setFreshness(files) { fresh = files || {}; paintFiles(); }
 const canRun = (r, open) => r.role === "audited" && (open || r.kind !== "components");
-// What the Audit reads for a file, said where it is chosen.
+// What the Audit reads for a file, said where it is chosen: one line, the reason in it when the file cannot be ticked.
 const readsNote = (r, open) => open ? "Open in Figma \u00b7 audited live"
-  : r.kind === "components" ? "Not open \u00b7 run the Desktop Bridge in it to audit it"
+  : r.kind === "components" ? "Can\u2019t be audited: not open in Figma. Open it and run the Desktop Bridge plugin in it."
   : "Not open \u00b7 checked from its last snapshot";
-// The Audit dialog's file list, built fresh each time it opens.
+// The Audit dialog's file list, built fresh each time it opens. Each file: its name first and strongest, what it is
+// beside it, then one line of what the Audit will read, and a stale snapshot said as its own line with what to do
+// (the maintainer, 2026-12-04: one long line of equal-weight text, the reason a box could not be ticked in grey).
 export function paintPicks() {
   const host = document.getElementById("auditFiles");
   if (!host) return;
@@ -244,23 +246,27 @@ export function paintPicks() {
   for (const r of fileRows().filter((x) => x.role === "audited")) {
     const open = files.some((f) => f.fileKey === r.key);
     const runnable = canRun(r, open);
-    const li = document.createElement("li");
-    const box = document.createElement("input"); box.type = "checkbox"; box.id = "pick-" + r.key; box.value = r.key;
+    const li = document.createElement("li"); li.className = "pick";
+    if (!runnable) li.dataset.blocked = "";
+    const box = document.createElement("input"); box.type = "checkbox"; box.className = "checkbox"; box.id = "pick-" + r.key; box.value = r.key;
     box.disabled = !runnable;
     box.checked = runnable && (picks.has(r.key) ? picks.get(r.key) : true);
     box.addEventListener("change", () => picks.set(r.key, box.checked));
-    const label = document.createElement("label"); label.htmlFor = box.id;
-    const name = document.createElement("span");
-    name.textContent = r.label + (r.name ? " \u00b7 " + r.name : "");
+    const label = document.createElement("label"); label.htmlFor = box.id; label.className = "pick__head";
+    const name = document.createElement("span"); name.className = "pick__name"; name.textContent = r.name || r.label;
     label.append(box, name);
-    const hint = document.createElement("span"); hint.className = "hint"; hint.textContent = readsNote(r, open);
+    if (r.name) { const role = document.createElement("span"); role.className = "pick__role"; role.textContent = r.label; label.append(role); }
+    const note = document.createElement("p"); note.className = "pick__note"; note.id = "pick-note-" + r.key; note.textContent = readsNote(r, open);
+    box.setAttribute("aria-describedby", note.id);
+    li.append(label, note);
     const f = fresh[r.key];
     if (f && f.stale) {
-      const st = document.createElement("span"); st.className = "file-stale"; st.textContent = "\u26a0 Snapshot again";
-      st.title = "Saved in Figma at " + f.edited + ", after its last snapshot. Run the snapshot plugin in it again.";
-      hint.appendChild(st);
+      const st = document.createElement("p"); st.className = "pick__stale"; st.id = "pick-stale-" + r.key;
+      st.textContent = "Changed in Figma since its last snapshot" + (f.edited ? " (saved " + fmtDate(f.edited) + ")" : "") +
+        ". Run the snapshot plugin in it, or the stored checks read the older copy.";
+      box.setAttribute("aria-describedby", note.id + " " + st.id);
+      li.append(st);
     }
-    li.append(label, hint);
     host.appendChild(li);
   }
 }
