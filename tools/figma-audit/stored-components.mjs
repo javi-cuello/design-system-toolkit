@@ -42,6 +42,6 @@ export async function storedComponentsPayload({ specs, tokens, fileKey, settings
     sev: c.sev === "error" ? "error" : c.sev === "preference" ? "pref" : "warn", visible: !!c.visible, fix: [c.text], rec: [c.advice] })));
   // A targeted or partial scan returns no measures, and closes nothing (as audit-session.mjs). Never `exhaustive`:
   // the store has no spec for an icon page's components, so a row on one is not a row on a component that is gone.
-  return { owner: "figma-components-audit", fileKey, origin: ORIGIN, full: !!scan.measures,
+  return { owner: "figma-components-audit", fileKey, origin: ORIGIN, unjudged: true, full: !!scan.measures,
     scope: scan.audited.map((e) => e.set), ran: scan.ran, unseen: scan.unseen, findings };
 }

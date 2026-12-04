@@ -1,6 +1,6 @@
 # Changelog — figma-components-audit
 
-- 2.59.0 (2026-12-04): scripts/from-snapshot.mjs builds the scanner's facts from a stored snapshot (COMPONENT variants only, `findAll` per variant, properties the spec's links name count as used through the set's `linked`, unwalked instances take their stored main's layers), and names the families the store cannot see (`UNSEEN`); the audit service files its candidates unjudged whenever a delivery settles. On one real store it raised 43 rows, each one of the 44 open rows a live audit filed (the 44th's description written since); 68 without the four rules. A146.
+- 2.59.0 (2026-12-04): scripts/from-snapshot.mjs builds the scanner's facts from a stored snapshot and names what the store cannot see (`UNSEEN`); the audit service files them, unjudged, on each delivery (case A146).
 - 2.58.3 (2026-12-04): where rulings are read and written says `decisions.md`, or the context document's §6 where there is none, so an unsplit project gets no bare decisions.md (review of report 76a11917).
 - 2.58.2 (2026-12-04): rulings are read from and written to decisions.md beside the context document, not its §6 (report 76a11917).
 - 2.58.1 (2026-12-04): scanner/fix.txt asks for the summary as what the change will do, in the present tense: the dashboard shows it in the approval window before the code runs, where "Added …" read as already done. A145.

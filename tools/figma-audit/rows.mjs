@@ -36,6 +36,9 @@
 //            a key is never matched by wording to a finding with another key.
 //   why      a full run's reason, said on every row it closes: what changed in
 //            the check, when that and not the file is why a row went
+//   unjudged true: the findings are a scanner's raw candidates, never put to the judgement pass (the stored
+//            snapshot's run, stored-components.mjs). A row the judge closed by dismissing it stays closed, and
+//            an open row's first dismissal still counts: a run that never judged cannot overrule one that did
 //   dismissed [{ where, check, why? }] candidates the check raised and a judgement
 //            pass dropped; their rows close saying so and carrying the judge's
 //            reason, because "no longer raised" would be untrue of them
@@ -165,7 +168,7 @@ const list = (v, fallback) => {
  * error, because there is no honest reading of it.
  */
 export const PAYLOAD_FIELDS = new Set(["owner", "fileKey", "target", "full", "scope", "exhaustive", "ran", "unseen",
-                                       "origin", "language", "findings", "dismissed", "why", "dryRun", "rekey", "close"]);
+                                       "origin", "language", "findings", "dismissed", "why", "dryRun", "rekey", "close", "unjudged"]);
 // Owners whose scanner reports the checks it ran. A full run from one of them
 // that says nothing about that is not a run the writer can act on.
 export const REPORTS_RAN = new Set(["figma-foundations-audit", "figma-components-audit"]);
@@ -380,6 +383,8 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
       next.sev = sevOf(f.sev);
       next.visible = !!f.visible;
       if (f.rule) next.rule = f.rule;
+      // closed by the judge (two dismissals) and raised by a run that judged nothing: the judge's call stands
+      if (payload.unjudged && r.done && (r.dismissedRuns || 0) >= 2) { rows[id] = r; continue; }
       if (r.done && r.ruledAt) {
         /*
          * A row closed by a RULING is not reopened by the check raising it
@@ -418,10 +423,11 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
         // An open row dismissed once and now kept: the note said "Dismissed
         // once … stays open until a second run agrees" after the judge had
         // stopped agreeing, and read on the dashboard as a pending close.
-        if (/^Dismissed once/.test(r.verifyNote || ""))
+        if (!payload.unjudged && /^Dismissed once/.test(r.verifyNote || ""))
           next.verifyNote = "Kept by the judgement pass on " + day + " after one dismissal, so it stays open.";
       }
-      delete next.dismissedRuns;   // raised again: the judge's last dismissal no longer counts towards closing
+      // raised again: the judge's last dismissal no longer counts towards closing, unless this run judged nothing
+      if (!payload.unjudged) delete next.dismissedRuns;
       // raised again exactly as it stands: it keeps its time, so a service restart that re-files every
       // row leaves the record as it was instead of moving every row's updatedAt
       if (JSON.stringify({ ...next, updatedAt: r.updatedAt }) === JSON.stringify(r)) next.updatedAt = r.updatedAt;

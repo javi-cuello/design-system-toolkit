@@ -35,9 +35,10 @@
  *  4. An instance the store did not walk takes its children from the stored
  *     main's matching variant, as Figma hands them over live.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseColour as readColour } from '../../../tools/parity/values.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -51,14 +52,8 @@ export const UNSEEN = [
 ];
 
 const SEP = '\u0000';
-const parseColour = (s) => {
-  if (typeof s !== 'string') return null;
-  let m = s.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?$/i);
-  if (m) return { r: parseInt(m[1], 16) / 255, g: parseInt(m[2], 16) / 255, b: parseInt(m[3], 16) / 255, a: m[4] ? parseInt(m[4], 16) / 255 : 1 };
-  m = s.match(/^rgb\((\d+) (\d+) (\d+)(?: \/ ([\d.]+))?\)$/);
-  if (m) return { r: +m[1] / 255, g: +m[2] / 255, b: +m[3] / 255, a: m[4] === undefined ? 1 : +m[4] };
-  return null;
-};
+// the one colour reader (tools/parity), in the 0–1 channels checkFacts reads
+const parseColour = (s) => { const c = typeof s === 'string' ? readColour(s) : null; return c && { r: c[0] / 255, g: c[1] / 255, b: c[2] / 255, a: c[3] }; };
 const variantValues = (name) => Object.fromEntries(String(name ?? '').split(/,\s*/).filter((p) => p.includes('='))
   .map((p) => { const i = p.indexOf('='); return [p.slice(0, i).trim(), p.slice(i + 1).trim()]; }));
 const WEIGHT = { thin: 100, extralight: 200, light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, extrabold: 800, black: 900 };
@@ -91,7 +86,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   const styles = new Map((tokens.textStyles || []).map((s) => [s.name, s]));
   const specById = new Map(specs.map((s) => [s.id, s]));
   const isSet = (s) => Object.values(s.props || {}).some(Array.isArray);
-  const real = (s) => (s.variants || []).filter((v) => v.type === 'COMPONENT');   // rule 1
+  const real = (s) => (s.variants || []).filter((v) => v.type === 'COMPONENT');   // the header's 1.
   const idOf = (name, n) => (n.collections && n.collections[name] && !Array.isArray(n.collections[name]) ? name + SEP + n.collections[name] : name);
 
   const paints = (list, n, bv, key, modes) => {
@@ -207,7 +202,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
       o.mainComponent = main;
       o.getMainComponentAsync = async () => main;
       if (n.overrides) o.overrides = n.overrides.map((x) => ({ overriddenFields: String(x).split(',') }));
-      if (!kids && main && main.tree) kids = main.tree.children;   // rule 4
+      if (!kids && main && main.tree) kids = main.tree.children;   // the header's 4.
     }
     if (kids) {
       const seen = {};
@@ -229,10 +224,10 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     for (const [k, t] of Object.entries(s.props || {})) defs[k] = Array.isArray(t) ? { type: 'VARIANT', variantOptions: t, defaultValue: dv[k] } : { type: t };
     const nodes = vs.map((v) => {
       const o = convert(v, v.name, [], s.links || {}, null);
-      o.findAll = (f) => { const out = []; const g = (x) => { for (const c of x.children || []) { if (f(c)) out.push(c); g(c); } }; g(o); return out; };   // rule 2
+      o.findAll = (f) => { const out = []; const g = (x) => { for (const c of x.children || []) { if (f(c)) out.push(c); g(c); } }; g(o); return out; };   // the header's 2.
       return o;
     });
-    const linked = Object.keys(s.links || {});   // rule 3
+    const linked = Object.keys(s.links || {});   // the header's 3.
     const node = set
       ? { id: s.id, type: 'COMPONENT_SET', name, description: s.description || '', componentPropertyDefinitions: defs, linked, children: nodes }
       : Object.assign(nodes[0], { id: s.id, name, description: s.description || '', componentPropertyDefinitions: defs, linked });
@@ -278,7 +273,7 @@ export async function auditStored(input, T = {}, SCALES = {}) {
 }
 
 // run as a command only when it is the script itself (a test named test-from-snapshot.mjs ends the same way)
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const arg = (f, d) => { const i = process.argv.indexOf(f); return i === -1 ? d : process.argv[i + 1]; };
   const input = arg('--input', null);
   if (!input) { console.error('usage: from-snapshot.mjs --input <{pages, specs, tokens, fileKey}.json> [--settings <{TOKENS, SCALES}.json>]'); process.exit(2); }

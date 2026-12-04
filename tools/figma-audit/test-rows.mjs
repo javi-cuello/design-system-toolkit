@@ -168,6 +168,23 @@ r = applyRows(rec, { owner: "component-validator", target: "web", full: true,
   const r3 = applyRows(rec3, { owner: "component-validator", target: "web", full: true, findings: [], dismissed: [dis] }, NOW);
   expect("so the next dismissal is a first one again", [r3.closed, Object.values(rec3.rows)[0].dismissedRuns], [0, 1]);
 }
+// A run that judged nothing (the stored snapshot's raw candidates) cannot overrule the judge (b54c9336).
+{
+  const rec4 = { rows: {}, libraries: {} };
+  const f = { where: "Tag", check: "W7 · Icon · fixed size" }, dis = { ...f, why: "icons are fixed by design" };
+  const g = { where: "Tag", check: "W8 · Label · one line" }, dis8 = { ...g, why: "a tag never wraps" };
+  applyRows(rec4, { owner: "component-validator", target: "web", full: true, findings: [f, g] }, NOW);
+  applyRows(rec4, { owner: "component-validator", target: "web", full: true, findings: [g], dismissed: [dis] }, NOW);
+  applyRows(rec4, { owner: "component-validator", target: "web", full: true, findings: [], dismissed: [dis, dis8] }, NOW);
+  const w7 = () => Object.values(rec4.rows).find((x) => x.check.startsWith("W7")), w8 = () => Object.values(rec4.rows).find((x) => x.check.startsWith("W8"));
+  expect("(set-up) the judge closed W7 and dismissed W8 once", [w7().done, w7().dismissedRuns, w8().done, w8().dismissedRuns], [true, 2, false, 1]);
+  const u = applyRows(rec4, { owner: "component-validator", target: "web", full: true, unjudged: true, findings: [f, g] }, NOW);
+  expect("an unjudged run raising a row the judge closed leaves it closed", [w7().done, w7().dismissedRuns, u.reopened], [true, 2, 0]);
+  expect("and keeps an open row's first dismissal counting", [w8().done, w8().dismissedRuns], [false, 1]);
+  expect("and does not say the judge kept it", /^Kept by the judgement pass/.test(w8().verifyNote || ""), false);
+  applyRows(rec4, { owner: "component-validator", target: "web", full: true, findings: [f, g] }, NOW);
+  expect("a judged run that keeps it still reopens it", [w7().done, w7().dismissedRuns], [false, undefined]);
+}
 r = applyRows(rec, { owner: "component-validator", target: "web", full: false, findings: [], dismissed: [{ where: "Button", check: "W5 · Content · outside stroke" }] }, NOW);
 expect("a dismissal of a row already closed as dismissed re-stamps it and closes nothing", [r.closed, r.updated], [0, 1]);
 rec.rows[Object.keys(rec.rows).find((k) => rec.rows[k].check.startsWith("W5"))].verifyNote = "Cleared by component-validator on 2026-09-10 — a full run no longer raises this.";
