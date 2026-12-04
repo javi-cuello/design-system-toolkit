@@ -340,7 +340,8 @@ stage that fails stopping only itself, the session's judgement, then `/rows`, dr
 settings, as the router sends the plugin them (`pages.iconPages` among them). A run is recorded with the components scan's
 measures and what the tokens and icons stages read (`liveMeasures`: collections, variables, styles, icon sets and icons), so a
 tokens or icons file with no component set gets one; none where a stage stopped. A file routed as the icons library whose read
-found no icon page, or no icon on it, stops the icons stage, and `--file` refuses such a payload: a walk of nothing is no clean run. Its filing half (`--file`) is held by
+found no icon page, or no icon on it, stops the icons stage, and `--file` refuses such a payload: a walk of nothing is no clean run. The page's Audit does the
+same: its read takes the file's settings and roles from `/scripts?file=<key>`, and `/library-checks` sends the measures. Its filing half (`--file`) is held by
 `test-session.mjs` on a real service over a scratch project; the scanning half needs a file open in Figma and is not run.
 
 ## Shared vs per-project — the thing to get right
