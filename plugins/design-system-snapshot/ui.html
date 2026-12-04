@@ -307,7 +307,9 @@ License: https://github.com/rogie/figui3/blob/main/LICENSE
       <p class="title" id="file">Reading the file…</p>
       <p class="what secondary" id="what"></p>
       <div class="fields" id="fields">
-        <fig-field direction="horizontal" id="icons-row" hidden><label for="icons">Export icons</label><fig-switch id="icons" checked></fig-switch></fig-field>
+        <!-- checkboxes, not switches: each acts when the snapshot is taken, not when it flips (knowledge/ui/components/checkbox.md) -->
+        <fig-field direction="horizontal" id="icons-row" hidden><label for="icons">Export icons</label><fig-checkbox id="icons" checked></fig-checkbox></fig-field>
+        <fig-field direction="horizontal" id="audit-row" hidden><label for="audit">Update audit</label><fig-checkbox id="audit" checked></fig-checkbox></fig-field>
         <div id="pair" hidden>
           <fig-field direction="horizontal"><label for="pair-code">Pairing code</label><fig-input-text id="pair-code" aria-describedby="pair-hint" autocomplete="off" spellcheck="false"></fig-input-text><fig-button slot="trailing" variant="secondary" id="pair-save">Pair</fig-button></fig-field>
           <p class="pair-hint" id="pair-hint"></p>
@@ -332,7 +334,7 @@ License: https://github.com/rogie/figui3/blob/main/LICENSE
   </fig-footer>
 </div>
 <script>
-var run = document.getElementById('run'), box = document.getElementById('status'), icons = document.getElementById('icons');
+var run = document.getElementById('run'), box = document.getElementById('status'), icons = document.getElementById('icons'), audit = document.getElementById('audit');
 function $(id) { return document.getElementById(id); }
 var hint = document.getElementById('hint');
 // the window follows its content: short at rest, taller when a message is long
@@ -359,7 +361,7 @@ function busy(on) { run.toggleAttribute('disabled', !!on); }
 /* While a run reads the file, its setting is fixed (the run took it at the press)
    and Cancel stops it between two components; once it is sending, it cannot be taken back. */
 function running(on) {
-  icons.toggleAttribute('disabled', !!on);
+  icons.toggleAttribute('disabled', !!on); audit.toggleAttribute('disabled', !!on);
   $('cancel').hidden = !on; $('cancel').removeAttribute('disabled');
   fit();
 }
@@ -372,7 +374,7 @@ $('cancel').addEventListener('click', function () {
 run.addEventListener('click', function () {
   if (run.hasAttribute('disabled')) return;
   busy(true); running(true); show({ title: 'Starting…', bar: {} });
-  parent.postMessage({ pluginMessage: { type: 'snapshot', icons: !!icons.checked } }, '*');
+  parent.postMessage({ pluginMessage: { type: 'snapshot', icons: !!icons.checked, audit: !!audit.checked } }, '*');
 });
 // The router refuses a plugin it is not paired with, and says where the code
 // is; the field asks for it once, and the code is kept for this machine.
@@ -407,6 +409,8 @@ onmessage = function (e) {
       ? 'Tokens, components and icons from this library.'
       : 'Every frame marked ready for dev.';
     document.getElementById('icons-row').hidden = msg.mode !== 'library';
+    // shown only where the file's project has an audit service; ticked until the person unticks it
+    document.getElementById('audit-row').hidden = !msg.audit;
     document.getElementById('server').textContent = msg.server;
     listening(msg.up);
     // a code just pasted and refused is said as such, so the person knows to check it
