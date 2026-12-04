@@ -1759,44 +1759,32 @@ if (!TRANSIENT) {
  * deterministic checks (figma-components-audit, scripts/from-snapshot.mjs)
  * re-run on what the last delivery stored, so the record follows the file
  * between audits. Filed as that skill's own rows, no target, so the live
- * audit and this one raise, keep and close the same rows. RAW CANDIDATES, NO
- * JUDGE: rows it mints say `snapshot (unjudged)` (stored-components.mjs). It
- * closes nothing under the families the store cannot see (`unseen`), and
- * writes no measures. Run when the service starts and a moment after a
+ * audit and this one keep and close the same rows. RAW CANDIDATES, NO JUDGE
+ * (`unjudged`): it creates no row, a new finding waits for a judged run, and
+ * it closes nothing under the families the store cannot see (`unseen`) or on a
+ * layer the store does not hold (`held`); it writes no measures
+ * (stored-components.mjs). Run when the service starts and a moment after a
  * delivery settles: every delivery rewrites tokens.json, the index only when a
- * component is added or removed.
+ * component is added or removed. A delivery that asked for no audit is skipped.
  */
 if (!TRANSIENT) {
-  const { watch } = await import("node:fs");
   const where = contract.layout(null, LABEL);
   const P = (where && !where.error && where.paths) || {};
   const fileComponents = async () => {
     try {
-      if (!P.index || !existsSync(P.index) || !P.tokens || !existsSync(P.tokens)) return;
-      const { storedComponentsPayload } = await import(pathToFileURL(join(HERE, "stored-components.mjs")).href);
-      const index = JSON.parse(await readFile(P.index, "utf8")).components || {};
-      const tokens = JSON.parse(await readFile(P.tokens, "utf8"));
+      const { fileStoredComponents } = await import(pathToFileURL(join(HERE, "stored-components.mjs")).href);
       const ctx = contract.auditContext(where.doc);
-      for (const r of contract.auditRecords(where).filter((x) => x.roles.includes("components"))) {
-        const specs = Object.entries(index).filter(([, e]) => e.file === r.key).map(([folder]) => store.readSpec(P.components, folder)).filter(Boolean);
-        const lib = (ctx.libraries || {})[r.key] || {};
-        const payload = await storedComponentsPayload({ specs, tokens, fileKey: r.key, settings: lib });
-        if (!payload) { console.log(`components     ${LABEL}: nothing stored from ${r.key} yet`); continue; }
-        if (ctx.language) payload.language = ctx.language;
-        await inOrder(r.key, async () => {
-          const data = await readData(r.key);
-          const out = await applyRows(data, payload);
-          await writeData(data, r.key);
-          console.log(`components     ${LABEL}: ${payload.findings.length} raised from the store, ${out.added} new, ${out.closed} closed for ${r.key}`);
-        });
-      }
+      await fileStoredComponents(P, { records: contract.auditRecords(where), settings: (key) => (ctx.libraries || {})[key] || {}, language: ctx.language,
+        readSpec: store.readSpec, inOrder, readData, writeData, applyRows,
+        log: (line, bad) => (bad ? console.error : console.log)(`components     ${LABEL}: ${line}`) });
     } catch (e) { console.error(`components     ${LABEL}: ${e.message}`); }
   };
   if (P.tokens) {
+    const { watchStore } = await import(pathToFileURL(join(HERE, "stored-components.mjs")).href);
     let t = null;
     const soon = () => { clearTimeout(t); t = setTimeout(fileComponents, 3000); };
-    const at = new Set([basename(P.tokens), P.index && basename(P.index)].filter(Boolean));
-    if (existsSync(dirname(P.tokens))) watch(dirname(P.tokens), (_, name) => { if (at.has(String(name))) soon(); });
+    // the folder may not exist yet: its parent is watched until a first delivery makes it
+    watchStore(dirname(P.tokens), [P.tokens, P.index].filter(Boolean), soon);
     fileComponents();
   }
 }

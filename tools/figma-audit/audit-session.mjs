@@ -24,7 +24,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { serviceFor, call as serve, figmaExec } from './services.mjs';
 import { applyRows, isOpen } from './rows.mjs';
-import { LIBRARY_MEASURES, bucketFor, gatherCode, gatherTimeout, measuredOf, runStages, stoppedLines } from './stages.mjs';
+import { bucketFor, findingOf, gatherCode, gatherTimeout, runStages, stoppedLines } from './stages.mjs';
 import { lucideVersion } from './lucide.mjs';
 import { withSettings } from '../snapshot/mcp.mjs';
 
@@ -118,11 +118,7 @@ const { port } = serviceOf(project);
 const read = (rel) => fs.readFileSync(path.join(TOOLKIT, rel), 'utf8');
 // Every candidate carries its own fix in `advice` (both scanners' suites assert it); a stock sentence
 // here would put the same words on every row and hide a check that shipped without one.
-const findings = (s, stage, rulesFile = null) => s.audited.flatMap((e) => e.candidates.map((c) => {
-  if (!c.advice) throw new Error(`a ${c.rule} candidate (${c.key}) carries no advice; the scanner that raised it needs its fix written`);
-  return { where: e.set, node: e.id || null, check: c.text, key: c.key, rule: c.rule, bucket: bucketFor(stage, c.rule, { rulesFile }),
-    sev: c.sev === 'error' ? 'error' : c.sev === 'preference' ? 'pref' : 'warn', fix: [c.text], rec: [c.advice] };
-}));
+const findings = (s, stage, rulesFile = null) => s.audited.flatMap((e) => e.candidates.map((c) => findingOf(e, c, stage, { rulesFile })));
 // The project record says who uses this file's tokens: liveChecks runs the unused-tokens check on its own bindings only
 // where it is their only user (library.mjs selfUsedOf); otherwise the snapshot watch, which reads every components library, runs it.
 const records = contract.auditRecords(where);

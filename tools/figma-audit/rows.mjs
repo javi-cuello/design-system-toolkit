@@ -11,7 +11,7 @@
 //   node rows.mjs --data <project>/audit/<fileKey>.json [--payload <file>]
 //                                                          (payload from stdin otherwise)
 //
-// Payload: { owner, fileKey?, target?, full?, scope?, exhaustive?, ran?, unseen?, origin?,
+// Payload: { owner, fileKey?, target?, full?, scope?, exhaustive?, ran?, unseen?, held?, unjudged?, origin?,
 //            language?, findings: [...], dismissed?: [...], dryRun? }
 //   owner    the skill filing, e.g. "figma-foundations-audit"; required
 //   target   component-validator's code target; a row belongs to owner AND target,
@@ -27,6 +27,10 @@
 //            but not over what these keys are about, so a row under one is never
 //            closed by it. A stored snapshot keeps no hidden layer, so the
 //            components scan from the store cannot say a hidden layer is gone.
+//   held     { component: [layer paths] } what the run's reading holds of each component: every layer path ("/",
+//            "/Content/Label"), and "<path>|fills" where a fill was read. A row whose key names a layer path the
+//            reading lacks is not closed by it (a layer hidden by default, which a stored snapshot drops), nor a
+//            fill row whose layer was read with no fill (a paint that paints nothing, dropped the same way)
 //   findings [{ where, check, key?, rule?, sev?, bucket?, node?, visible?, lands?, fix?[], rec?[] }]
 //            `check` is the scanner's own wording; `fix`/`rec` short claims;
 //            `key` is what the finding is ABOUT — rule, subject, layer path,
@@ -38,7 +42,9 @@
 //            the check, when that and not the file is why a row went
 //   unjudged true: the findings are a scanner's raw candidates, never put to the judgement pass (the stored
 //            snapshot's run, stored-components.mjs). A row the judge closed by dismissing it stays closed, and
-//            an open row's first dismissal still counts: a run that never judged cannot overrule one that did
+//            an open row's first dismissal still counts: a run that never judged cannot overrule one that did.
+//            It updates and closes rows but never creates one: a finding no row holds yet may be one the judge
+//            drops, so it waits for a judged run (the result's `waiting` counts them)
 //   dismissed [{ where, check, why? }] candidates the check raised and a judgement
 //            pass dropped; their rows close saying so and carrying the judge's
 //            reason, because "no longer raised" would be untrue of them
@@ -57,7 +63,7 @@
 // has not stated what it thinks it has, and a silent drop is how three stages
 // filed `full: true` with no scope for a fortnight.
 //
-// Result: { ok, added, updated, reopened, closed, ids, rekeyed?, refused? }
+// Result: { ok, added, updated, reopened, closed, ids, rekeyed?, waiting?, refused? }
 //   refused  the clause of the closing contract the payload did not meet; the
 //            findings were still filed, and nothing was closed.
 
@@ -168,7 +174,7 @@ const list = (v, fallback) => {
  * error, because there is no honest reading of it.
  */
 export const PAYLOAD_FIELDS = new Set(["owner", "fileKey", "target", "full", "scope", "exhaustive", "ran", "unseen",
-                                       "origin", "language", "findings", "dismissed", "why", "dryRun", "rekey", "close", "unjudged"]);
+                                       "origin", "language", "findings", "dismissed", "why", "dryRun", "rekey", "close", "unjudged", "held"]);
 // Owners whose scanner reports the checks it ran. A full run from one of them
 // that says nothing about that is not a run the writer can act on.
 export const REPORTS_RAN = new Set(["figma-foundations-audit", "figma-components-audit"]);
@@ -304,7 +310,7 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
     return near.length === 1 ? near[0] : undefined;
   };
 
-  let added = 0, updated = 0, reopened = 0, closed = 0, rekeyed = 0;
+  let added = 0, updated = 0, reopened = 0, closed = 0, rekeyed = 0, waiting = 0;
   const ids = [];
   const byKey = (k) => Object.entries(rows).find(([, r]) => mine(r) && r.key === k);
 
@@ -384,7 +390,8 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
       next.visible = !!f.visible;
       if (f.rule) next.rule = f.rule;
       // closed by the judge (two dismissals) and raised by a run that judged nothing: the judge's call stands
-      if (payload.unjudged && r.done && (r.dismissedRuns || 0) >= 2) { rows[id] = r; continue; }
+      // (a row the judge dismissed after it had closed carries no count, only the note: that stands too)
+      if (payload.unjudged && r.done && ((r.dismissedRuns || 0) >= 2 || /^Dismissed by the judgement pass/.test(r.verifyNote || ""))) { rows[id] = r; continue; }
       if (r.done && r.ruledAt) {
         /*
          * A row closed by a RULING is not reopened by the check raising it
@@ -434,6 +441,8 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
       rows[id] = next;
       continue;
     }
+    // A run that judged nothing creates no row: the judge may drop it, and only a judged run mints.
+    if (payload.unjudged) { waiting++; continue; }
     // What makes this row a different row from one that already holds the
     // base key: who raised it and for which target.
     const id = rowId(where, check, (k) => k in rows, owner + "\n" + (target || ""));
@@ -594,13 +603,38 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
      * key cannot say which finding it is, so its rule's head stands for it.
      */
     const unseen = (Array.isArray(payload.unseen) ? payload.unseen : []).map(norm).filter(Boolean);
+    /*
+     * …NOR OVER A LAYER IT NEVER READ. A run's reading may lack a layer the
+     * file has: a stored snapshot keeps no hidden layer and no paint that
+     * paints nothing, while the live scan raises every family on a layer a
+     * boolean hides by default. Closed by the store, such a row would be
+     * reopened by the next live run, and closed again by the next delivery.
+     * `held` says what the reading holds per component; a row whose key names
+     * a layer path missing from it (a properties|wired path in its own
+     * "A > B" form included) is not this run's to close, nor a fill row on a
+     * layer read with no fill.
+     */
+    const heldBy = payload.held && typeof payload.held === "object" ? payload.held : null;
+    const pathOf = (k) => {
+      const seg = String(k).split("|");
+      if (seg[0] === "properties" && seg[1] === "wired" && seg[3]) return "/" + seg[3].split(" > ").map((x) => x.replace(/\[\d+\]$/, "")).join("/");
+      return seg.slice(1).find((x) => x.startsWith("/")) || null;
+    };
+    const unread = (r) => {
+      const h = heldBy && r.key && (heldBy[norm(r.where)] || heldBy[componentOf(r.where)]);
+      if (!Array.isArray(h)) return false;
+      const p = pathOf(r.key);
+      if (!p) return false;
+      if (!h.includes(p)) return true;
+      return /^tokens\|(fill|fill-collection|text-role|text-role-shape)\|/.test(r.key) && !h.includes(p + "|fills");
+    };
     const blind = (r) => unseen.some((p) => r.key ? (r.key === p || r.key.startsWith(p + "|")) : r.rule && p.split("|")[0] === norm(r.rule));
     for (const [id, r] of Object.entries(rows)) {
       if (!mine(r) || r.done || raised.has(id)) continue;
       const known = !scope || scope.has(norm(r.where)) || scope.has(componentOf(r.where));
       if (!known && !exhaustive) continue;
       if (ranRules && r.rule && !ranRules.has(norm(r.rule))) continue;
-      if (blind(r)) continue;
+      if (blind(r) || unread(r)) continue;
       const why = norm(payload.why) ? " " + esc(norm(payload.why)) : "";
       rows[id] = Object.assign({}, r, {
         done: true, verified: true, verifiedAt: now,
@@ -622,7 +656,7 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
     });
   }
 
-  return Object.assign({ ok: true, added, updated, reopened, closed, ids }, rekeyed ? { rekeyed } : {}, refused ? { refused } : {});
+  return Object.assign({ ok: true, added, updated, reopened, closed, ids }, rekeyed ? { rekeyed } : {}, waiting ? { waiting } : {}, refused ? { refused } : {});
 }
 
 // CLI, for a session with no service running. Same function, same file, written

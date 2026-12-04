@@ -49,9 +49,25 @@ export const UNSEEN = [
   'structure|disabled-paint',  // switched-off paints are not stored
   'structure|overlay',         // whether a layer is locked is not stored
   'metadata|variant-description', // a variant's own description is not stored
+  // A note on the component set itself is not stored, and the live scan reads it: an interactive component named only
+  // there reads as unnamed, and a note copied onto a set reads as copied nowhere. A store that records a set's notes
+  // (a spec's own `notes`) lifts both; until then neither is raised or closed from it.
+  'accessibility|name',
+  'annotations|copied',
 ];
 
 const SEP = '\u0000';
+/*
+ * A note as the live scan compares it. The scanner reads Figma's plain `label` first (scanner/audit.js noteText); the
+ * plugin stores `labelMarkdown` where there is one. The marks a reader does not see are taken out, so a bold word, a
+ * code span or a link is the same note on both sides and `annotations|copied`'s key does not move between a live run
+ * and a stored one. A list's or heading's marks stay as they are, unsettled until a live note with one is read.
+ */
+export const plainNote = (md) => String(md || '')
+  .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+  .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
+  .replace(/(^|[^\w*])[*_](?=\S)(.+?)(?<=\S)[*_](?![\w*])/g, '$1$2')
+  .replace(/`([^`]*)`/g, '$1');
 // the one colour reader (tools/parity), in the 0–1 channels checkFacts reads
 const parseColour = (s) => { const c = typeof s === 'string' ? readColour(s) : null; return c && { r: c[0] / 255, g: c[1] / 255, b: c[2] / 255, a: c[3] }; };
 const variantValues = (name) => Object.fromEntries(String(name ?? '').split(/,\s*/).filter((p) => p.includes('='))
@@ -162,7 +178,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
       if (sw) { if (BOXED.has(n.type)) SIDES.forEach((k, i) => { if (sw[i]) bv[k] = { id: idOf(sw[i], n) }; }); else if (sw[0]) bv.strokeWeight = { id: idOf(sw[0], n) }; }
     }
     o.effects = (n.effects || []).map((t) => ({ type: String(t).split(':')[0], visible: true }));
-    if (n.notes) o.annotations = n.notes.map((x) => ({ label: x.text }));
+    if (n.notes) o.annotations = n.notes.map((x) => ({ label: plainNote(x.text) }));
     if (n.type === 'TEXT') {
       o.characters = n.text;
       const st = n.textStyle && n.textStyle !== 'literal' && n.textStyle !== 'mixed' ? styles.get(n.textStyle) : null;
@@ -215,6 +231,15 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
 
   const pages = names.map((name) => ({ name, id: null, sets: [] }));
   const unplaced = [];
+  /*
+   * What the store holds of each set: every layer path any variant draws (the scanner's own `at`, "/" for the
+   * variant, "/Content/Label" below it, inside instances too), and each of those with a fill recorded as "<path>|fills".
+   * The store keeps no hidden layer and no paint that paints nothing (the plugin's paintKept), so a row about one is
+   * not a row a stored run can close: the writer leaves it (rows.mjs `held`).
+   */
+  const held = {};
+  const holds = (set, o, at) => { set.add(at); if ((o.fills || []).length) set.add(at + '|fills');
+    for (const c of o.children || []) holds(set, c, (at === '/' ? '' : at) + '/' + c.name); };
   for (const s of specs) {
     const vs = real(s);
     if (!vs.length) continue;
@@ -228,6 +253,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
       return o;
     });
     const linked = Object.keys(s.links || {});   // the header's 3.
+    held[s.figmaName || s.name] = (() => { const h = new Set(); for (const o of nodes) holds(h, o, '/'); return [...h]; })();
     const node = set
       ? { id: s.id, type: 'COMPONENT_SET', name, description: s.description || '', componentPropertyDefinitions: defs, linked, children: nodes }
       : Object.assign(nodes[0], { id: s.id, name, description: s.description || '', componentPropertyDefinitions: defs, linked });
@@ -249,7 +275,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     textStyles: local(tokens.textStyles, 'textStyles').length,
     effectStyles: local(tokens.effects, 'effects').length,
   };
-  return { facts: { pages }, resolveVar, file, unseen: UNSEEN, unplaced };
+  return { facts: { pages }, resolveVar, file, unseen: UNSEEN, held, unplaced };
 }
 
 /** The scanner's checkFacts, from this skill's own scanner: it returns it when `figma` is not in scope. */
@@ -264,12 +290,12 @@ export async function loadCheckFacts() {
  * guess: an overlay read as unlocked because the store keeps no lock).
  */
 export async function auditStored(input, T = {}, SCALES = {}) {
-  const { facts, resolveVar, file, unseen, unplaced } = factsFromSnapshot(input);
+  const { facts, resolveVar, file, unseen, held, unplaced } = factsFromSnapshot(input);
   const checkFacts = await loadCheckFacts();
   const out = await checkFacts(facts, T, SCALES, [], resolveVar, file);
   const blind = (k) => unseen.some((p) => k === p || String(k).startsWith(p + '|'));
   for (const e of out.audited) e.candidates = e.candidates.filter((c) => !blind(c.key));
-  return Object.assign(out, { unseen, unplaced });
+  return Object.assign(out, { unseen, held, unplaced });
 }
 
 // run as a command only when it is the script itself (a test named test-from-snapshot.mjs ends the same way)

@@ -748,5 +748,59 @@ expect("rowId is the page's old key when free", rowId("Icon button", 'hidden lay
   expect("a misspelt field is still refused", /unknown payload field/.test(threw || ""), true);
 }
 
+// `held`: a full run leaves a row whose layer its reading never held (a layer hidden by default, a paint that paints nothing)
+{
+  const seed = () => ({ rows: {}, libraries: { K: { name: "Lib", metrics: {} } } });
+  const base = { owner: "figma-components-audit", fileKey: "K", full: true, scope: ["Button"], ran: ["tokens", "properties", "structure"] };
+  const f = (key, rule, check) => ({ where: "Button", key, rule, check, fix: [check], rec: ["Fix it."] });
+  const live = [
+    f("tokens|fill|/Spinner", "tokens", "Spinner has a raw fill colour"),
+    f("tokens|fill|/Content", "tokens", "Content has a raw fill colour"),
+    f("tokens|fill|/Box", "tokens", "Box has a raw fill colour"),
+    f("tokens|paddingLeft|/Content", "tokens", "Content has a raw left padding"),
+    f("properties|wired|characters|Content > Hint|TEXT", "properties", "Content > Hint ignores a text property"),
+    f("properties|wired|characters|Content > Label[2]|TEXT", "properties", "Content > Label[2] ignores a text property"),
+  ];
+  const rec = seed();
+  applyRows(rec, Object.assign({}, base, { findings: live }), NOW);
+  const held = { Button: ["/", "/Content", "/Content|fills", "/Content/Label", "/Box"] };
+  const out = applyRows(rec, Object.assign({}, base, { held, findings: [] }), NOW);
+  const done = (k) => Object.values(rec.rows).find((r) => r.key === k).done;
+  expect("a row on a layer the reading never held stays open (a layer hidden by default)", done("tokens|fill|/Spinner"), false);
+  expect("a fill row on a layer read with no fill stays open (a paint that paints nothing)", done("tokens|fill|/Box"), false);
+  expect("a row on a layer the reading held closes", [done("tokens|fill|/Content"), done("tokens|paddingLeft|/Content")], [true, true]);
+  expect("a wired row's own path form is read too: held closes, missing stays", [done("properties|wired|characters|Content > Label[2]|TEXT"), done("properties|wired|characters|Content > Hint|TEXT")], [true, false]);
+  expect("…three closed in all", out.closed, 3);
+  const rec2 = seed();
+  applyRows(rec2, Object.assign({}, base, { findings: live }), NOW);
+  expect("without `held` the same run closes every one of them", applyRows(rec2, Object.assign({}, base, { findings: [] }), NOW).closed, 6);
+}
+
+// an unjudged run updates and closes, but never creates a row
+{
+  const rec = { rows: {}, libraries: { K: { name: "Lib", metrics: {} } } };
+  const base = { owner: "figma-components-audit", fileKey: "K", full: true, scope: ["Button"], ran: ["tokens"] };
+  const a = { where: "Button", key: "tokens|fill|/A", rule: "tokens", check: "A has a raw fill colour", fix: ["A."], rec: ["Bind it."] };
+  const b = { where: "Button", key: "tokens|fill|/B", rule: "tokens", check: "B has a raw fill colour", fix: ["B."], rec: ["Bind it."] };
+  applyRows(rec, Object.assign({}, base, { findings: [a] }), NOW);
+  const u = applyRows(rec, Object.assign({}, base, { unjudged: true, findings: [a, b] }), NOW);
+  expect("an unjudged run mints no row for a finding no row holds, and says it waits", [Object.keys(rec.rows).length, u.added, u.waiting], [1, 0, 1]);
+  expect("…and still updates the one that exists", [u.updated, Object.values(rec.rows)[0].done], [1, false]);
+}
+
+// a row the judge dismissed after it had closed carries no count; an unjudged run leaves it closed
+{
+  const rec = { rows: {}, libraries: { K: { name: "Lib", metrics: {} } } };
+  const base = { owner: "figma-components-audit", fileKey: "K", full: true, scope: ["Button"], ran: ["tokens"] };
+  const a = { where: "Button", key: "tokens|fill|/A", rule: "tokens", check: "A has a raw fill colour", fix: ["A."], rec: ["Bind it."] };
+  applyRows(rec, Object.assign({}, base, { findings: [a] }), NOW);
+  applyRows(rec, Object.assign({}, base, { findings: [] }), NOW);                      // closed: no longer raised
+  applyRows(rec, { owner: "figma-components-audit", fileKey: "K", full: false, findings: [], dismissed: [{ where: "Button", check: a.check, key: a.key, why: "ruled" }] }, NOW);
+  const row = () => Object.values(rec.rows)[0];
+  expect("(set-up) the judge's dismissal of a closed row leaves only its note", [row().done, row().dismissedRuns, /^Dismissed by the judgement pass/.test(row().verifyNote)], [true, undefined, true]);
+  const u = applyRows(rec, Object.assign({}, base, { unjudged: true, findings: [a] }), NOW);
+  expect("an unjudged run raising it leaves it closed", [row().done, u.reopened], [true, 0]);
+}
+
 console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");
 process.exit(failed ? 1 : 0);

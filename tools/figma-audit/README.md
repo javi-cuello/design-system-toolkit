@@ -58,7 +58,7 @@ node tools/figma-audit/check-services.mjs
 | `providers.mjs` | the model providers the chat and judgement call: Anthropic, else OpenAI |
 | `frames.mjs` | the WebSocket transport |
 | `rows.mjs` | the record's one writer |
-| `stored-components.mjs` | the components audit from the stored snapshot, as a payload for the writer |
+| `stored-components.mjs` | the components audit from the stored snapshot, filed by the snapshot watch |
 | `audit-row.mjs` | a row's component, and whether it is open |
 | `fix-queue.mjs` | prints the open rows |
 | `scores.mjs` | prints component scores |

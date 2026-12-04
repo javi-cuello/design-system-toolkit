@@ -53,8 +53,10 @@ libraries' own checks whenever the snapshot's tokens settle
 tokens and icons stages run live); a components library's own audit from
 the store whenever a delivery settles (`figma-components-audit`,
 `scripts/from-snapshot.mjs`, through `stored-components.mjs`: the scanner's
-candidates unjudged, rows minted as `snapshot (unjudged)`, no measures, and no
-row closed under a family the store cannot see, its `unseen`); a library's consistency
+candidates unjudged, so it keeps and closes rows but creates none, no measures,
+no row closed under a family the store cannot see (`unseen`) or on a layer it
+does not hold (`held`), and no run where the delivery asked for none, its
+index's `_meta.audit: false`); a library's consistency
 with itself whenever the snapshot index settles
 (`tools/component-contract/analyze.mjs`, under the target `consistency`); the
 breaking changes the store graded (`breaking.mjs`); and the code audit, re-run

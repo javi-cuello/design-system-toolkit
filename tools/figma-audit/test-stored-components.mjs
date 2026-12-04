@@ -3,8 +3,13 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { storedComponentsPayload, ORIGIN } from "./stored-components.mjs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
+import { storedComponentsPayload, fileStoredComponents, watchStore, ORIGIN } from "./stored-components.mjs";
 import { applyRows } from "./rows.mjs";
+import { findingOf } from "./stages.mjs";
+const store = createRequire(import.meta.url)("../snapshot/store.cjs");
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FX = JSON.parse(readFileSync(join(here, "..", "..", "skills", "figma-components-audit", "tests", "fixtures", "stored-slice.json"), "utf8"));
@@ -22,7 +27,12 @@ expect("the payload is the components audit's own, unjudged, a full run that nam
 expect("its scope is every stored set, and its findings the scanner's candidates", [p.scope, p.findings.map((f) => f.where + " | " + f.key)],
   [["Button", "Icon button", "Spinner", "_Label"], ["_Label | properties|single-option|Size"]]);
 expect("a finding carries the row's fields, its bucket from the skill's buckets.json", Object.keys(p.findings[0]).sort(),
-  ["bucket", "check", "fix", "key", "node", "rec", "rule", "sev", "visible", "where"]);
+  ["bucket", "check", "fix", "key", "node", "rec", "rule", "sev", "where"]);
+expect("…mapped as a session's run maps it (stages.mjs findingOf), so `visible` no longer flips between the two",
+  p.findings[0], findingOf({ set: "_Label", id: "4:1" }, { text: p.findings[0].check, key: p.findings[0].key, rule: p.findings[0].rule, sev: "warning", advice: p.findings[0].rec[0], visible: true },
+    JSON.parse(readFileSync(join(here, "..", "..", "skills", "figma-project-audit", "scripts", "stages.json"), "utf8")).stages.find((x) => x.id === "components"),
+    { rulesFile: JSON.parse(readFileSync(join(here, "..", "..", "skills", "figma-components-audit", "scanner", "buckets.json"), "utf8")) }));
+expect("it says what the store holds of each set: the Icon layer hidden by default is not in it", [p.held.Button.includes("/Content/Label"), p.held.Button.includes("/Icon")], [true, false]);
 expect("it carries no measures, so the live audit's stay the library's", "measures" in p, false);
 
 // Filed into a record holding the live audit's rows
@@ -40,11 +50,54 @@ expect("a row it no longer raises closes", by("states|State=Hover").done, true);
 expect("a row under an unseen family stays open", by("structure|hidden|/Icon").done, false);
 expect("the writer accepted the payload whole", [out.refused || null, out.closed], [null, 1]);
 { const r2 = { rows: {} };
-  applyRows(r2, Object.assign({}, p, { findings: p.findings }), NOW);
-  expect("a row it mints says it is unjudged", Object.values(r2.rows)[0].origin, ORIGIN); }
+  const o2 = applyRows(r2, p, NOW);
+  expect("into a record with no row for it, it creates none: a new finding waits for a judged run", [Object.keys(r2.rows).length, o2.waiting], [0, 1]); }
 
 expect("a store with nothing of this file files nothing, never an empty full run",
   await storedComponentsPayload({ specs: [], tokens: FX.tokens, fileKey: "K1", settings }), null);
+
+// The watch's filing: a scratch store, an in-memory record
+{
+  const dir = mkdtempSync(join(tmpdir(), "stored-components-"));
+  const snap = join(dir, "snapshot"), comps = join(snap, "components");
+  for (const sp of FX.specs) { mkdirSync(join(comps, sp.id.replace(":", "-")), { recursive: true }); writeFileSync(join(comps, sp.id.replace(":", "-"), "figma.json"), JSON.stringify(sp)); }
+  const index = (meta) => JSON.stringify(Object.assign({ components: Object.fromEntries(FX.specs.map((sp) => [sp.id.replace(":", "-"), { name: sp.name, page: sp.page, file: "K1" }])) }, meta ? { _meta: meta } : {}));
+  writeFileSync(join(snap, "index.json"), index());
+  writeFileSync(join(snap, "tokens.json"), JSON.stringify(FX.tokens));
+  const P = { index: join(snap, "index.json"), tokens: join(snap, "tokens.json"), components: comps };
+  const records = {}, lines = [];
+  let chain = Promise.resolve();
+  const io = (over = {}) => Object.assign({ records: [{ key: "K2", roles: ["components"] }, { key: "K1", roles: ["components"] }, { key: "T", roles: ["tokens"] }],
+    settings: () => settings, readSpec: store.readSpec, inOrder: (k, fn) => { const run = chain.then(fn); chain = run.catch(() => {}); return run; }, applyRows: async (d, pl) => applyRows(d, pl, NOW),
+    readData: async (k) => records[k] || (records[k] = { rows: {} }), writeData: async () => {}, log: (l) => lines.push(l) }, over);
+  records.K1 = { rows: {} };
+  applyRows(records.K1, { owner: "figma-components-audit", fileKey: "K1", full: false, findings: [live("Button", "states|State=Hover", "states", "State=Hover looks identical")] }, NOW);
+  // K2 fails on its own, K1 still files (K2 first, so a throw that escaped would stop K1)
+  const r1 = await fileStoredComponents(P, io({ settings: (k) => { if (k === "K2") throw new Error("K2's settings are unreadable"); return settings; } }));
+  expect("each components library is filed on its own; one failing stops only itself", r1.map((x) => [x.key, x.out ? "filed" : x.error || x.skipped]),
+    [["K2", "K2's settings are unreadable"], ["K1", "filed"]]);
+  expect("…and the run closed K1's stale row", Object.values(records.K1.rows)[0].done, true);
+  // the store is read inside the record's queue: a delivery that lands while a run waits is the one filed
+  lines.length = 0;
+  let release; const gate = new Promise((res) => (release = res));
+  chain = gate;
+  const pending = fileStoredComponents(P, io({ records: [{ key: "K1", roles: ["components"] }] }));
+  writeFileSync(P.index, index({ audit: false }));
+  release(); const r2 = await pending;
+  expect("the store is read when the record's turn comes, never before: the newer delivery is what is filed", r2[0].skipped, "no audit asked");
+  expect("a delivery that asked for no audit is skipped, said in one line", lines.filter((l) => /asked for no audit/.test(l)).length, 1);
+  writeFileSync(P.index, index({ audit: true }));
+  expect("…and one that asks for it, or says nothing, runs", [(await fileStoredComponents(P, io({ records: [{ key: "K1", roles: ["components"] }] })))[0].out ? "filed" : "not"], ["filed"]);
+  // the watch: a store folder made after the service started is still watched
+  const later = join(dir, "later");
+  let fired = 0;
+  const stop = watchStore(later, ["tokens.json"], () => fired++);
+  mkdirSync(later); await new Promise((r) => setTimeout(r, 300));
+  writeFileSync(join(later, "tokens.json"), "{}"); await new Promise((r) => setTimeout(r, 300));
+  stop();
+  expect("a store folder made after the watch began is watched once it appears", fired >= 1, true);
+  rmSync(dir, { recursive: true, force: true });
+}
 
 console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");
 process.exit(failed ? 1 : 0);

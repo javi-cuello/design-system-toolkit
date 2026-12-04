@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { factsFromSnapshot, auditStored, loadCheckFacts, UNSEEN } from "../scripts/from-snapshot.mjs";
+import { factsFromSnapshot, auditStored, loadCheckFacts, UNSEEN, plainNote } from "../scripts/from-snapshot.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FX = JSON.parse(readFileSync(join(here, "fixtures", "stored-slice.json"), "utf8"));
@@ -49,9 +49,11 @@ expect("a layer's reference comes from the links, by its path", setOf(F.facts, "
 const lab = setOf(F.facts, "Icon button").children[0].children[0];
 expect("rule 4: an unwalked instance holds its main's layers", lab.children.map((c) => c.type + " " + c.name), ["TEXT Label"]);
 expect("…and its main is the stored set's variant", [lab.mainComponent.name, lab.mainComponent.parent.name, lab.mainComponent.parent.children.length], ["Size=md", "_Label", 1]);
-{ const fx = fresh(); fx.specs = fx.specs.filter((s) => s.name !== "_Label");
+{ const fx = fresh(), checkFacts = await loadCheckFacts(), raw = async (specs) => { const f = factsFromSnapshot({ ...input(fx), specs });
+    const r = await checkFacts(f.facts, FX.settings.tokens, FX.settings.optionOrder, [], f.resolveVar, f.file);
+    return r.audited.flatMap((e) => e.candidates.map((c) => e.set + " | " + c.key)).filter((k) => k.includes("accessibility|name")); };
   expect("…without the main's layers, an icon button whose label is a part reads as having no name",
-    keys(await stored(fx)).filter((k) => k.includes("accessibility|name")), ["Icon button | accessibility|name"]); }
+    [await raw(fx.specs), await raw(fx.specs.filter((s) => s.name !== "_Label"))], [[], ["Icon button | accessibility|name"]]); }
 
 // Unseen: a finding under a family the store cannot see is never raised from it
 { const checkFacts = await loadCheckFacts(), f = factsFromSnapshot(input(fresh()));
@@ -70,6 +72,21 @@ expect("a page with no stored component is still listed, in order", F.facts.page
 { const fx = fresh(); fx.specs[2].variants[0].children[0] = { name: "Gone", type: "INSTANCE", w: 1, h: 1, instanceOf: null };
   const f = factsFromSnapshot(input(fx));
   expect("an instance the plugin recorded with no main has none", await setOf(f.facts, "Spinner").children[0].getMainComponentAsync(), null); }
+
+// A note as the live scan reads it: the plain label, so annotations|copied keys agree across a live and a stored run
+{ const fx = fresh(); fx.specs[0].variants[0].children[0].notes = [{ text: "The **Value** table, see `Row` and [the spec](https://x.test)" }];
+  const f = factsFromSnapshot(input(fx));
+  expect("a stored note reaches the scanner as its plain text, not its markdown", setOf(f.facts, "Button").children[0].children[0].annotations, [{ label: "The Value table, see Row and the spec" }]);
+  expect("emphasis marks go, a word's own underscores and a bare asterisk stay", [plainNote("_em_ and *em*"), plainNote("snake_case_name"), plainNote("2 * 3 * 4")], ["em and em", "snake_case_name", "2 * 3 * 4"]); }
+
+// Set-level notes are not stored: the two checks that read them are unseen, so neither is raised from the store
+expect("the families that read a set's own notes are unseen", ["accessibility|name", "annotations|copied"].every((k) => UNSEEN.includes(k)), true);
+{ const fx = fresh(); fx.specs = fx.specs.filter((s) => s.name !== "_Label");
+  expect("an icon button named only on its set reads as unnamed from the store, so the stored run raises no accessibility|name", keys(await stored(fx)).filter((k) => k.includes("accessibility|name")), []); }
+
+// What the store holds, for the writer's `held`
+expect("held lists every layer path a set's variants draw, inside instances too, and which carry a fill",
+  [F.held.Button.includes("/"), F.held.Button.includes("/Content/Label"), F.held.Button.includes("/Content/Label|fills"), F.held.Button.includes("/Spinner/Shape"), F.held.Button.includes("/Icon")], [true, true, true, true, false]);
 
 console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");
 process.exit(failed ? 1 : 0);
