@@ -417,5 +417,6 @@ Walked: each plant above, one at a time: the two breaches exit 1 with the line a
 ## S32 · A page restates no rule; each line that may is reviewed once — WALKED 2026-12-04
 Fixture: a temp knowledge folder with a `required` line naming `aria-selected`, a line with `spec:` and one with `kind: cite`, a fenced and a heading line that match, a README, and two near-identical items on two pages; a copy of `kb-restated.mjs` with its WARN-ONLY line removed.
 Assert: the first line is a candidate and the others are not, except the near-identical pair, which are `dup` candidates; `--check` lists each unreviewed candidate and each ledger hash no line has (stale); with the dated WARN-ONLY line it warns and exits 0, and the copy without it exits 1, and 0 once every candidate is in the ledger.
-Walked 2026-12-04 for toolkit-standard 2.64.0: test-kb-restated 9 passed; on the tree, 4396 candidates, warn-only until the KB audit lands.
+Assert also (review): the hash ignores bullet, weight tag and id comment; a piped listing is whole; the WARN-ONLY line expires after 30 days or when its plan says Status: done; `--seed <file>` writes each text's hash with class and date; a ~~~ fence and a pointed line are skipped.
+Walked 2026-12-04 for toolkit-standard 2.64.0: test-kb-restated 17 passed, the piped listing seen at 1916 of 3000 lines before the fix, the rest failing on missing exports; on the tree, 4396 candidates, warn-only until the KB audit lands.
 Runs: node tools/shared/test-kb-restated.mjs — "with the line removed, the same --check exits 1 and names the unreviewed".
