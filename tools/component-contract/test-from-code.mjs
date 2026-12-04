@@ -757,6 +757,18 @@ ok('an arg renamed off an HTML attribute\'s name (typeOption) is read from that 
   ok('fillsBox: a glyph drawn over its whole box leaves its layout no room to say (dropped); one inset or smaller keeps it',
     fillsBox(r(10, 10, 20, 20), r(10.2, 10, 20, 19.8)) && !fillsBox(r(10, 10, 24, 24), r(12, 12, 20, 20)) && !fillsBox(r(0, 0, 20, 20), null));
 }
+// a list's item there for the list alone is read through to its one child; one that paints, is named, or holds more is a part
+{
+  const { listWrapper } = await import('./from-code.mjs');
+  const clear = (c) => /rgba\(.*,\s*0\)$|transparent/.test(c);
+  const kid = { tagName: 'DS-NAVIGATION-ITEM' };
+  const li = (attrs = {}, kids = [kid], text = '') => ({ tagName: 'LI', attrs, children: kids, childNodes: [...kids, ...(text ? [{ nodeType: 3, textContent: text }] : [])], hasAttribute(k) { return k in this.attrs; } });
+  const S = (o = {}) => ({ backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', boxShadow: 'none', outlineStyle: 'none', outlineWidth: '0px', ...Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].flatMap((k) => [[`padding${k}`, '0px'], [`border${k}Width`, '0px']])), ...o });
+  ok('listWrapper: a bare <li> around one element is read through; one painted, padded, named, with words or two children, or no <li>, is not',
+    listWrapper(li(), S(), clear) && !listWrapper(li(), S({ backgroundColor: 'rgb(1, 2, 3)' }), clear) && !listWrapper(li(), S({ paddingTop: '4px' }), clear)
+    && !listWrapper(li({ 'data-figma-id': 'x' }), S(), clear) && !listWrapper(li({}, [kid], 'Home'), S(), clear) && !listWrapper(li({}, [kid, kid]), S(), clear)
+    && !listWrapper({ ...li(), tagName: 'DIV' }, S(), clear));
+}
 // the layers a mapping names, shallowest first, the root before all: a label mapped to the root's own element is its words
 {
   const { namedLayers } = await import('./from-code.mjs');
