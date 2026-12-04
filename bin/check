@@ -730,6 +730,7 @@ tools/parity/test-serve.mjs                                      -
 tools/parity/test-session.mjs                                    chrome
 tools/parity/test-shots.mjs                                      -
 tools/parity/test-spec-keys.mjs                                  -
+tools/parity/test-aria-exceptions.mjs                            tree
 tools/parity/test-ax.mjs                                         chrome
 tools/parity/test-timing.mjs                                     -
 tools/parity/test-values.mjs                                     -

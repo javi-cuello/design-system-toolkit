@@ -1,5 +1,5 @@
 {
- "about": "Standing exceptions to aria-query's WAI-ARIA data (toolkit-standard §D 19), read by tools/parity/ax.mjs's `required` rule. aria-query encodes ARIA 1.2; an entry here is where a later spec or the APG allows more, each with its sources.",
+ "about": "Standing exceptions to aria-query's WAI-ARIA data (toolkit-standard §D 19), read by tools/parity/ax.mjs's `required` rule. aria-query encodes ARIA 1.2; an entry here is where a later spec or the APG allows more, each with its sources. test-aria-exceptions.mjs fails, naming the entry, once the pinned aria-query stops requiring what an entry relaxes: it comes out in that bump.",
  "exceptions": [
   {
    "date": "2026-12-04",
