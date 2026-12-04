@@ -1853,7 +1853,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const src = (await import('node:fs')).readFileSync(new URL('./from-code.mjs', import.meta.url), 'utf8');
   ok('a placed component computing no clip its component draws reads as the clip stopped; nothing else does, and the mark is gone',
     a.c.overflow === 'visible' && a.p.overflow === undefined && a.h.overflow === 'hidden' && !Object.values(a).some((x) => 'clipless' in x)
-    && src.includes("if (cs.overflow === 'visible') ie.clipless = true;"));
+    && src.includes("if (cs.overflow === 'visible' && drawsPast(bx, getComputedStyle, clipsOverflow)) ie.clipless = true;"));
 }
 {
   // a placed component computing no blend where its component's root blends reads back as the blend set back, `normal`
@@ -3659,4 +3659,15 @@ ok('standIn: a default\'s own characters in another order, so as wide, never the
   const other = joinsOf(design, { ...joins, tone: { fixed: 'muted', ambiguous: ['variant', 'kind'] }, showLabel: { code: 'label', fixed: true } }, reading, entry);
   ok('joinsOf: an axis two code props could do is listed and ambiguous; one joined but held at a value is axis-held, not listed as one the code lacks',
     JSON.stringify(other.unmatched) === '["Tone"]' && other.unoffered.tone.map((x) => x.cause).join() === 'ambiguous' && other.unoffered.showLabel.map((x) => x.cause).join() === 'axis-held', JSON.stringify(other)); }
+// (report 6e4e7509: a clip with nothing past the box draws nothing, so a placed component computing no clip there is no
+// clip stopped; only one drawing something past its box is)
+{ const { drawsPast } = await import('./from-code.mjs');
+  const el = (r, st = {}, kids = []) => ({ st, children: kids, getBoundingClientRect: () => ({ left: r[0], top: r[1], right: r[2], bottom: r[3] }) });
+  const style = (n) => ({ display: 'block', visibility: 'visible', opacity: '1', overflow: 'visible', ...n.st });
+  ok('drawsPast: a box whose insides lie within it draws nothing past it; one with a part past it, at any depth, does',
+    !drawsPast(el([0, 0, 24, 24], {}, [el([0, 0, 24, 24], {}, [el([4, 4, 20, 20])])]), style)
+    && drawsPast(el([0, 0, 24, 24], {}, [el([0, 0, 24, 24], {}, [el([-8, 4, 20, 20])])]), style)
+    && !drawsPast(el([0, 0, 24, 24], {}, [el([0.3, 0, 24.4, 24])]), style));
+  ok('…nor does a part the page hides, one of no size, or one under a box of its own that clips',
+    !drawsPast(el([0, 0, 24, 24], {}, [el([-8, 0, 40, 24], { visibility: 'hidden' }), el([-8, 0, 40, 24], { display: 'none' }), el([30, 30, 30, 40]), el([0, 0, 24, 24], { overflow: 'hidden' }, [el([-8, 0, 40, 24])])]), style)); }
 console.log(`${n}/${n} passed`);

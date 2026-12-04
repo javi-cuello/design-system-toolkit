@@ -2359,6 +2359,22 @@ export function placedSpills(box, style, spilling = spillingParts, clips = clips
   return spilling(box, t).map(r).filter((b) => b[2] - b[0] > 0 && b[3] - b[1] > 0);
 }
 
+/* Whether anything a box holds draws past it: a part the page shows, of some size, lying outside the box by more than half
+   a pixel, at any depth, never under a box of its own that clips (clipsOverflow). A clip with nothing past the box draws nothing, so a placed component computing no clip where its
+   component clips is no clip stopped unless this holds (report 6e4e7509). `style` is getComputedStyle. Runs in the page
+   (passed as source); tested by test-from-code.mjs. */
+export function drawsPast(box, style, clips = clipsOverflow) {
+  const r = (n) => { const b = n.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }, at = r(box);
+  const past = (n) => [...n.children].some((c) => {
+    const x = style(c);
+    if (x.display === 'none' || x.visibility === 'hidden' || +x.opacity === 0) return false;
+    const q = r(c);
+    if (q[2] - q[0] > 0 && q[3] - q[1] > 0 && (q[0] < at[0] - 0.5 || q[1] < at[1] - 0.5 || q[2] > at[2] + 0.5 || q[3] > at[3] + 0.5)) return true;
+    return !clips(x.overflow) && past(c);
+  });
+  return past(box);
+}
+
 /* Stacking first on top as the design does, where the code's children cannot overlap (no gap below 0 at any
    combination, read by the number it leads with: 16px, a token written 16px (1rem); none placed absolutely): then the order they paint in shows nowhere and the code renders the same either way. Held per combination the design draws, on what each combination expands to,
    so a part a variant adds, a layout a variant sets whole and one the design stacks at some props only all take the
@@ -4021,7 +4037,7 @@ async function main() {
           return a * d - b * c < 0 && Math.abs(b) < 1e-6 && Math.abs(c) < 1e-6 ? (a < 0 ? 'x' : 'y') : null;
         };
         const turnOf = new Function(`return ${turnSrc}`)();
-        const [, , , spilledBoxes, spillingParts, clipsOverflow, placedSpills] = new Function(`return ${siblingOrderSrc}`)();
+        const [, , , spilledBoxes, spillingParts, clipsOverflow, placedSpills, drawsPast] = new Function(`return ${siblingOrderSrc}`)();
         const cssOrderOf = new Function(`return ${cssOrderSrc}`)(), stackOf = new Function(`return ${stackSrc}`)(), liftsAlone = new Function(`return ${liftsSrc}`)(), placedBy = (n, parent) => { const o = cssOrderOf(n, parent, getComputedStyle, laidOut), st = parent != null ? stackOf(n, getComputedStyle, liftsAlone, laidOut) : {}, r = parent != null && laidOutRect(n, getComputedStyle, laidOut); return { ...(o != null && { cssOrder: o }), ...(Object.keys(st).length && { stack: st }), ...(r && { rect: [r.left, r.top, r.right, r.bottom] }) }; };
         const walk = (n, parent, order, inside = false) => {
           // a turn's wrapper is no part: what it holds is the part, in its place among its siblings
@@ -4153,7 +4169,7 @@ async function main() {
             if (childrenMeet(bx, getComputedStyle)) ie.overlap = true;
             // (and what of its own spills past it, as its parts out of the flow: spilledBoxes; its box clipping by any value too)
             { const sp = placedSpills(bx, getComputedStyle, spillingParts, clipsOverflow); if (sp.length) ie.spill = sp; if (clipsOverflow(getComputedStyle(bx).overflow)) ie.clipped = true; }
-            boxStyling(ie, bx); if (!ie.border && !(ie.outline && !ie.outline.auto) && !(ie.ownOutline && !ie.ownOutline.auto)) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible') ie.clipless = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = bx.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
+            boxStyling(ie, bx); if (!ie.border && !(ie.outline && !ie.outline.auto) && !(ie.ownOutline && !ie.ownOutline.auto)) ie.strokeless = true; { const cs = getComputedStyle(bx); if (clear(cs.backgroundColor) && cs.backgroundImage === 'none') ie.fillless = true; if (shadowOnlyRings(cs.boxShadow)) ie.shadowless = true; if (cs.overflow === 'visible' && drawsPast(bx, getComputedStyle, clipsOverflow)) ie.clipless = true; if (cs.mixBlendMode === 'normal') ie.blendless = true; } delete ie.arc; delete ie.clipBox; delete ie.mixBlend; { const o = ie.ownOutline || (ie.outline && !ie.outline.after ? ie.outline : null); delete ie.outline; delete ie.ownOutline; if (o) ie.ownOutline = o; } if (ie.background) { let a = bx.parentElement; while (a && !ie.under) { const bg = getComputedStyle(a).backgroundColor; if (!clear(bg)) ie.under = bg; a = a.parentElement; } } }); }
             // the layers the mapping names inside it, where the mapping names it too, at any depth of placing (opensPlaced; an
             // unmapped one's code id, avatar2, is not yet the design's, avatar_2, so its overrides could not be told apart)
             // (each at its place among the component's own drawn children, which this reading does not all read)
@@ -4316,7 +4332,7 @@ async function main() {
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootSel, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots]);
+      }, [rootSel, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, cssOrderOf.toString(), cornersOf.toString(), glyphsDrawn.toString(), ownLayer.toString(), textTypeOf.toString(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, paddingOf.toString(), stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPast.toString()}]`, liftsAlone.toString(), turnOf.toString(), shadowOnlyRings.toString(), `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModes.toString(), stateKeyed, ownRoots]);
       if (!raw) throw new Error(`${rootSel} drew nothing with ${JSON.stringify(args)}`);
       // a box whose children say by z-index how they stack but not the design's order of them (one in the flow, no CSS
       // order: rules.mjs stackedFirst): its children read as painted, and said so; the box keeps the mark (stackUnknown),
