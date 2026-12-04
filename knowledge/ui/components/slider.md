@@ -21,7 +21,7 @@ A slider sets a number in a range by moving a thumb along a track: a volume, a z
 **Anatomy**
 - [moderate] A label, a track with its filled part, a thumb per value, and the value shown as text. Carbon draws a label, a number input and a track with a handle, plus minimum and maximum value text ([Carbon slider](https://carbondesignsystem.com/components/slider/usage/)); MUI's slots are `rail`, `track`, `thumb`, `mark`, `valueLabel` and `input` ([Slider types](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Slider/Slider.d.ts)).
 - [weak] The label sits above the track, so the hand on the thumb does not hide it (Carbon).
-- [required] The thumb is a target and shows a focus ring (figma-standard rules 26 and 39; WCAG 2.5.8).
+- [required] The thumb meets the target size and shows a focus ring (figma-standard rules 26 and 39; WCAG 2.5.8).
 
 ## Slider
 

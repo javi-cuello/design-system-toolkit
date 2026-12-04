@@ -50,13 +50,13 @@ A tooltip is a few words that appear beside an interactive element on hover and 
 - A tooltip explaining why a button is disabled → unreachable by keyboard on a `disabled` button; put the reason in text ([button: disabled buttons](button.md#disabled-buttons)).
 
 **Accessibility**
-- [required] 1.4.13 Content on Hover or Focus applies to every custom tooltip ([W3C Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)); the browser's own `title` tooltip is exempt.
+- [required] 1.4.13 Content on Hover or Focus applies to every custom tooltip ([W3C Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)): Escape closes it without moving pointer or focus, the pointer can move onto it, and it stays while the pointer is over the trigger or the tip and until focus leaves; the browser's own `title` tooltip is exempt.
 - [required] 4.1.2: an icon button has an accessible name, and a tooltip that adds a hint is a description (`aria-describedby`, code-standard rule 15); focus stays on the trigger.
 - [contested] **Whether the tooltip names an icon button.** Primer's `type="label"` wires it as the name with `aria-labelledby` ([Primer Tooltip.tsx](https://raw.githubusercontent.com/primer/react/main/packages/react/src/TooltipV2/Tooltip.tsx)), and MUI's default, `describeChild` false, puts a text title in `aria-label` ([MUI Tooltip.js](https://raw.githubusercontent.com/mui/material-ui/master/packages/mui-material/src/Tooltip/Tooltip.js)); WAI-ARIA 1.2 says "Authors SHOULD ensure that elements with the role tooltip are referenced through the use of aria-describedby" ([tooltip role](https://www.w3.org/TR/wai-aria-1.2/#tooltip)), and the APG shows only that ([APG tooltip](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/)), so that side names the button with `aria-label` and lets the tooltip describe.
 - [required] 2.1.1: anything a mouse user gets on hover, a keyboard user gets on focus.
 
 **Build**
-- [required] `role="tooltip"` on the tip; the focusable trigger points at it with `aria-describedby`, and an icon button takes its name from `aria-label` (code-standard rules 15 and 18; [APG tooltip](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/)).
+- [required] `role="tooltip"` on the tip; the focusable trigger points at it with `aria-describedby` for a hint (code-standard rule 15; [APG tooltip](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/)); whether a tip that names an icon button is wired with `aria-labelledby` is the contested item above, and code-standard rule 18 departs: the button's `aria-label`.
 - [required] Shown on `pointerenter` and `focusin` after a delay; kept while the pointer is over trigger or tip; hidden on Escape without moving focus (WCAG 1.4.13).
 - [moderate] No focusable content; help with a link is a toggletip, a `button` opening a `popover`.
 - [moderate] Not `title` for anything a keyboard or touch user needs.

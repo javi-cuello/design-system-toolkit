@@ -105,7 +105,7 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 - [moderate] **44 is a touch size, rarely a web step**: only Chakra's ladder has it (1 of the 13), HeroUI uses it for large on small screens, and Primer as the minimum target for a coarse pointer.
 - [strong] **Small screens and touch get more.** Spectrum's mobile scale takes 32 to 40, Polaris 28 to 32 and HeroUI 36 to 40, the last two by breakpoint; Material 3 goes the other way from the same idea, 40 to 36 for a precision pointer ([Compose Button](https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Button.kt)).
 - [contested] **How touch gets it.** The box grows (Spectrum, Polaris, HeroUI), or only the target does (Primer's 44px `minTarget` for a coarse pointer; Android pads small components to 48dp), or the box stays and the gap widens ([responsive: touch targets](../../code/responsive.md#touch-targets), a weak item).
-- [required] **In a native app the platform's numbers hold**, its minimum target from [Apple accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility) and Android's [API defaults](https://developer.android.com/develop/ui/compose/accessibility/api-defaults); Material 3's buttons are 32, 40 (default), 56, 96 and 136dp ([small tokens](https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ButtonSmallTokens.kt)).
+- [required] **In a native app the platform's numbers hold.** Apple: a 44 by 44pt hit region on iOS and iPadOS, 28 the smallest control; on macOS 28 by default and 20 the smallest ([Apple accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)). Android: a 48dp target ([API defaults](https://developer.android.com/develop/ui/compose/accessibility/api-defaults)); Material 3's buttons are 32, 40 (default), 56, 96 and 136dp ([small tokens](https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ButtonSmallTokens.kt)).
 - [weak] For one-handed thumb use a 2006 study of handhelds found 9.2mm enough for single taps, about 58dp, above both platforms' minimums ([Parhi, Karlson and Bederson](https://www.microsoft.com/en-us/research/publication/target-size-study-for-one-handed-thumb-use-on-small-touchscreen-devices/)). No study read compares 24, 32, 36 and 40px buttons under a mouse: those steps rest on what ships.
 - [strong] **A size name carries no height across systems**: medium is 28 in Polaris, 32 in Primer and Fluent, 40 in Carbon and Chakra, so map a kit or a library by its pixels, never by its names.
 
@@ -156,11 +156,12 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 - Six "Learn more" buttons on six cards → names that say about what.
 
 **Accessibility**
-- [required] 2.5.3 Label in Name and 2.4.6 Headings and Labels: an `aria-label` starts with the visible words ([W3C Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)).
+- [required] 2.5.3 Label in Name: an `aria-label` contains the visible words ([W3C Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)). 2.4.6 Headings and Labels: the label describes the button's purpose.
+- [moderate] The `aria-label` starts with the visible words: W3C's Understanding 2.5.3 notes "A best practice is to have the text of the label at the start of the name" ([W3C Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)), and axe calls it "a best practice to have the accessible name begin with the visible text" ([axe label-content-name-mismatch](https://dequeuniversity.com/rules/axe/4.10/label-content-name-mismatch)).
 - [required] A label that changes on activation ("Star" to "Starred") is announced (Primer's button accessibility).
 
 **Build**
-- [required] The visible text is the accessible name; an `aria-label`, where one is needed, starts with the visible words (WCAG 2.5.3; [accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
+- [required] The visible text is the accessible name; an `aria-label`, where one is needed, contains the visible words (WCAG 2.5.3; [accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)), best at the start, a `moderate` recommendation (*Accessibility* above).
 - [strong] A toggle keeps one label and carries `aria-pressed="true|false"`, styled from `[aria-pressed="true"]`; a label that changes ("Mute" to "Unmute") carries no pressed state ([APG button](https://www.w3.org/WAI/ARIA/apg/patterns/button/)).
 - [required] A count or "2 selected" beside the label follows code-standard rule 15.
 - [contested] Labels wrap rather than truncate: no `white-space: nowrap` or fixed `inline-size` on the button text ([i18n: *Text expansion and no fixed widths on text*](../../code/i18n.md#text-expansion-and-no-fixed-widths-on-text)).
@@ -195,7 +196,7 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 - [required] 4.1.2 and 1.1.1: the name (code-standard rule 18). 1.4.13: the tooltip ([`dialogs.md`](../patterns/dialogs.md), *Tooltips*). 1.4.11: the glyph. 2.5.8: the target.
 
 **Build**
-- [required] A `button` named by `aria-label` or by `aria-labelledby` pointing at its tooltip, its `svg` hidden, the label required in the API (code-standard rule 18).
+- [required] A `button` with an accessible name, its `svg` `aria-hidden="true"`, the label required in the API (code-standard rule 18); whether that name is an `aria-label` or the tooltip's text through `aria-labelledby`, as Primer wires it, is contested ([tooltip: *Whether the tooltip names an icon button*](tooltip.md#tooltips)), and code-standard rule 18 departs: `aria-label`.
   ```html
   <button type="button" aria-label="More actions for invoice 1042">
     <svg aria-hidden="true" focusable="false">…</svg></button>
@@ -315,7 +316,7 @@ The threshold is [interaction: response times](../design/interaction.md#response
 - [required] Figma: the Disabled variant follows figma-standard rule 31.
 
 **Build**
-- [required] Disabled follows code-standard rules 8 and 9; `aria-disabled="true"` is the loading button's ([loading buttons](#loading-buttons)).
+- [required] Disabled follows code-standard rules 8 and 9: `aria-disabled="true"` where the button must stay focusable to explain itself, as the loading button does ([loading buttons](#loading-buttons)).
 - [required] The dim follows code-standard rule 62 ([tokens: *The disabled opacity, once*](../../code/tokens.md#the-disabled-opacity-once)).
 - [required] The reason is visible text tied with `aria-describedby`, never a tooltip on a `disabled` button, which a keyboard cannot reach (code-standard rule 15).
 - [required] A disabled link drops its `href`, takes `role="link"` and says `aria-disabled="true"` (code-standard rule 62; [HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
@@ -405,7 +406,7 @@ The threshold is [interaction: response times](../design/interaction.md#response
 **Layers**
 - [required] The container hugs or fills, so a longer label grows the button (figma-standard rule 33).
 - [required] Each layer is named for its role in the code's words: `Label`, `Leading icon`, `Trailing icon`, `Spinner`; the same name in every variant, so a consumer's label override survives a variant switch (figma-standard rule 10).
-- [required] Position words follow figma-standard rule 21 (and figma-standard rule 50 where the project mirrors); across the kits surveyed in [naming inside Figma components](../../../research/components-and-naming/naming-inside-figma-components.md#swaps-variants-and-sizes), leading and trailing tie with left and right at seven each).
+- [required] Position words follow figma-standard rule 21 (and figma-standard rule 50 where the project mirrors); across the kits surveyed in [naming inside Figma components](../../../research/components-and-naming/naming-inside-figma-components.md#swaps-variants-and-sizes), leading and trailing tie with left and right at seven each.
 
 **Properties**
 - [required] `Label` is a text property; each icon is an instance swap named for what it holds and where (`Leading icon`), revealed by a boolean directly above it (`Show leading icon`) (figma-standard rules 5, 21 and 37).

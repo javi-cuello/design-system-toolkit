@@ -103,7 +103,7 @@ An accordion stacks headed sections whose content the person opens and closes in
 - [moderate] A shared `name` makes an exclusive group with no script; use it only for alternatives.
 - [weak] The marker is replaced by a drawn triangle on `summary` (`list-style: none`, plus `::-webkit-details-marker { display: none }`), kept beside the text (code-standard rule 22 for its colour).
 - [required] Floating as a menu needs Escape and click-outside added, or a `popover` instead (code-standard rule 19; [accessibility: *Menus, menu buttons and toolbars*](../../code/accessibility.md#menus-menu-buttons-and-toolbars)).
-- [required] Nothing interactive inside `summary` but its text; a link there competes with the toggle: `summary` is exposed as a button, whose children are presentational ([WAI-ARIA `button`](https://www.w3.org/TR/wai-aria-1.2/#button); axe's [nested-interactive](https://dequeuniversity.com/rules/axe/4.10/nested-interactive) flags it).
+- [required] Nothing interactive inside `summary` but its text; a link there competes with the toggle: Windows and Linux expose `summary` as a button (MSAA push button, UIA Button, ATK toggle button; [HTML-AAM `summary`](https://www.w3.org/TR/html-aam-1.0/#el-summary)), and axe's [nested-interactive](https://dequeuniversity.com/rules/axe/4.10/nested-interactive) flags it.
 
 **Check**
 - *Script*: code-standard rule 19 is checked in `tools/parity/pages.mjs` for floating `details`. Could: flag `summary` with fewer than two words or generic text; flag more than one advanced-options disclosure in a view.

@@ -22,7 +22,7 @@ A text input takes one line of free text: a name, an email address, a reference,
 **Anatomy**
 - [moderate] A visible label, an optional hint, an error message when it fails, and the field holding the value or the placeholder (their order is a contested choice the project decides, in [forms](../patterns/forms.md#help-and-hint-text)); the field may hold a leading icon or prefix and a trailing icon, suffix or action. Carbon names `Label text`, `Helper text`, `Error text` and a count ([Carbon TextInput.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/TextInput/TextInput.figma.ts)); Primer a `FormControl.Label`, `FormControl.Caption` and `Form.Validation` around the input ([Primer TextInput.figma.tsx](https://github.com/primer/react/blob/main/packages/react/src/TextInput/TextInput.figma.tsx)).
 - [moderate] Where the error message sits relative to the field is one choice for the product, made in [forms: error messages](../patterns/forms.md#error-messages-and-the-error-summary); this page draws it the same way.
-- [required] A focus ring on the field (WCAG 2.4.7; figma-standard rule 39), the field's height (figma-standard rule 26), and its border against its surface (WCAG 1.4.11).
+- [required] A focus ring on the field (WCAG 2.4.7; figma-standard rule 39), the field's height meeting figma-standard rule 26, and its border meeting WCAG 1.4.11 against its surface.
 
 ## Text input
 
@@ -144,7 +144,7 @@ What the typed value, the placeholder and the label are set in, read from 14 sys
 
 **Build**
 - [required] `readonly` and `disabled` on the `input`, never on the wrapper (code-standard rules 9 and 62); styled from `:read-only` and `:disabled` on the input, or `:has(> input:disabled)` on the wrapper.
-- [required] A `readonly` field takes no `required`: a `readonly` input "is barred from constraint validation" ([HTML: the readonly attribute](https://html.spec.whatwg.org/multipage/input.html#the-readonly-attribute)), so `required` does nothing on it.
+- [required] A `readonly` field takes no `required`: a `readonly` input "is barred from constraint validation" ([HTML: the readonly attribute](https://html.spec.whatwg.org/multipage/input.html#the-readonly-attribute)), so `required` does nothing on it, and "The `required` attribute is not permitted on inputs with the `readonly` attribute specified" ([MDN `readonly`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/readonly)).
 
 **Check**
 - *Script:* could flag `readonly` with `required` on one input, and read-only text under the contrast floor.

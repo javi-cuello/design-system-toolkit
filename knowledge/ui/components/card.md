@@ -122,7 +122,7 @@ A card is a container for a few related pieces of content about one subject: an 
 - People want to copy a phrase from a stretched-link card and cannot → link the title only, or accept the trade and say so.
 
 **Accessibility**
-- [required] No button or link inside the card's link ([HTML `a`](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element)); axe's `nested-interactive` flags it (WCAG 4.1.2, [axe](https://dequeuniversity.com/rules/axe/4.10/nested-interactive)).
+- [required] No button or link inside the card's link: an `a` has "no interactive content descendant" ([HTML `a`](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element)); axe's `nested-interactive` flags it, nested controls "are not announced by screen readers" (WCAG 4.1.2, [axe](https://dequeuniversity.com/rules/axe/4.10/nested-interactive)).
 - [required] 2.4.4 Link Purpose: the title link's text says where it goes. 2.5.3 Label in Name: an action's accessible name contains its visible words, best placed first ([Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)).
 - [required] 2.4.7 Focus Visible: a stretched link shows focus on the card, not on a title that may be small.
 
@@ -327,7 +327,7 @@ A card is a container for a few related pieces of content about one subject: an 
 
 **Properties**
 - [required] `Heading` and `Body` are text properties where the card holds them directly (figma-standard rule 37).
-- [required] Carbon's kit names a part's revealing boolean and its text `Title` and `Title text`, `Description` and `Description text` ([Tile.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tile/Tile.figma.ts)); figma-standard rules 5 and 21 depart: `Show heading` above `Heading`.
+- [required] Carbon's kit names a part's revealing boolean and its text `Title` and `Title text`, `Description` and `Description text` ([Tile.figma.ts](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/code-connect/Tile/Tile.figma.ts)); figma-standard rule 21 departs: `Show heading`, placed above `Heading` as figma-standard rule 5 sets.
 
 **Variants and states**
 - [moderate] A surface axis, its values the code's. Fluent's code names it `appearance`; Material ships three card types (*Surface*). The house names it `Appearance`, code `appearance` (figma-standard rule 1), as Fluent's code does.

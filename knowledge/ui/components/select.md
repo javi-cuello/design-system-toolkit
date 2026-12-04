@@ -41,7 +41,7 @@ A select is a closed field that opens a list for one choice from more options th
 - [moderate] **Label** visible above, like any field ([forms: labels](../patterns/forms.md#labels)). A select without a visible label is read by tools/ui-check/check.mjs as a filter menu.
 - [weak] **Order** by the person's logic: frequency, size, or time; alphabetical when there is none.
 - [required] **Unavailable options** follow design-standard rule 5.
-- [required] **Chevron**: its inset is design-standard rule 9's ( [visual: iconography](../design/visual.md#iconography)).
+- [required] **Chevron**: its inset is design-standard rule 9's ([visual: iconography](../design/visual.md#iconography)).
 
 **Cases**
 - "Title: Mr / Mrs / Ms" as a select → drop the field, or radios if it is truly needed; Baymard's test users opened short drop-downs just to scan them.

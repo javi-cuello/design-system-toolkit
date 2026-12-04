@@ -47,7 +47,7 @@ A link takes the person somewhere: another page, a place on this page, a file. T
 - "Download" beside three files → "Download the 2025 accounts (CSV, 340KB)".
 
 **Accessibility**
-- [required] Link text meets 2.4.4 Link Purpose (In Context) ([W3C Understanding 2.4.4](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html)); 2.4.9 (AAA) is the stricter form.
+- [required] Link text meets 2.4.4 Link Purpose (In Context), helping people "choose which links to follow" ([W3C Understanding 2.4.4](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html)); 2.4.9 (AAA) is the stricter form.
 - [moderate] 3.2.5 Change on Request (AAA) and the W3C's [G201](https://www.w3.org/WAI/WCAG22/Techniques/general/G201): a new tab gets a warning both spoken and seen, "Check that there is a visual warning/indication that this control opens a new window." An icon alone is not spoken; it needs a name.
 
 **Build**
@@ -137,7 +137,7 @@ A link takes the person somewhere: another page, a place on this page, a file. T
 
 **Element**
 - [required] An `a` with an `href`; nothing else navigates (code-standard rule 8; [HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
-- [required] A link with no destination is built as code-standard rule 62 says (no `href`, `role="link"`, `aria-disabled="true"`).
+- [required] A link with no destination is built as code-standard rule 62 says (no `href`, `role="link"`, `aria-disabled="true"`): without the role it is `generic` ([HTML-AAM](https://www.w3.org/TR/html-aam-1.0/#el-a-no-href)), where `aria-disabled` is not defined ([WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/#aria-disabled)).
 
 **Props**
 - [moderate] `href`, the text as children, `inline` for a link inside running text, and an optional icon. Primer (`inline`, `muted`) and Carbon (`inline`, `size`, `visited`, `renderIcon`, `disabled`) share this shape ([Primer Link source](https://github.com/primer/react/blob/main/packages/react/src/Link/Link.tsx), [Carbon Link source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Link/Link.tsx)); MUI reaches the inline question through `underline="always|hover|none"` ([MUI Link](https://mui.com/material-ui/react-link/)).
