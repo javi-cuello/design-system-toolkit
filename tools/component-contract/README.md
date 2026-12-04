@@ -10,8 +10,8 @@ In use. The snapshot router writes a contract beside every stored spec on each l
 
 - Node.
 - A project's stored Figma snapshot, with its component specs.
-- Google Chrome for the commands that read code.
-- Figma's cloud (or the Desktop Bridge) to draw.
+- Chrome, to read code.
+- Figma's cloud to draw; the Desktop Bridge only into a library's own.
 
 ## Run it
 
