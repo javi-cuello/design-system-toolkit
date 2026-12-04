@@ -1100,6 +1100,14 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
 // one strict 'the same' on every leg: nothing left to code, nothing predicted instead of read, nothing cut
 ok('a reading with rows left to code, combinations predicted or combinations cut is never the same',
   isSame({ rows: [] }) && isSame({ rows: [], left: [] }) && !isSame({ rows: [], left: [{ at: 'x' }] }) && !isSame({ rows: [], predicted: 3 }) && !isSame({ rows: [], cut: 2 }));
+// (2026-12-04 audit: a reading that compared no combination, or left a field uncompared, counted the same: unmeasured)
+{ const { isSameApartFromForeign, isSameApartFromLibrary, mechanismEntries } = await import('./eval.mjs');
+  const nc = { rows: [], combinations: 3, notCompared: ['props.Items.settings (the library states none)'] }, none = { rows: [], combinations: 0 };
+  ok('a reading with a field not compared, or with no combination compared, is never the same, on any tier',
+    [isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary].every((f) => !f({ ...nc, assisted: {} }) && !f({ ...none, assisted: {} }))
+    && isSame({ rows: [], combinations: 3, notCompared: [] }) && isSame({ rows: [], combinations: 3 }));
+  ok('…and each is a mechanism entry, so finishes stays exact',
+    mechanismEntries(nc).some((r) => r.mechanism === 'fields not compared') && mechanismEntries(none).some((r) => r.mechanism === 'no combination compared')); }
 
 // combinations of five props or more left unread are predicted, never measured: the reading says how many (`unread`;
 // one taken before it said so, its self-check's words), and the leg holds them apart and counts them

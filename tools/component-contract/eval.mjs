@@ -214,6 +214,8 @@ export const mechanismEntries = (x) => [...(x.rows || []),
   ...(x.cut ? [{ at: '(reading)', mechanism: 'combinations cut' }] : []),
   ...(x.skippedCombinations ? [{ at: '(reading)', mechanism: 'combinations the mapping skips' }] : []),
   ...(x.lacks ? [{ at: '(reading)', mechanism: `lacks ${x.lacks}` }] : []),
+  ...(x.notCompared && x.notCompared.length ? [{ at: '(reading)', mechanism: 'fields not compared' }] : []),
+  ...(x.combinations === 0 ? [{ at: '(reading)', mechanism: 'no combination compared' }] : []),
   ...(x.untagged ? [{ at: '(reading)', mechanism: 'untagged, not known strictly', assist: true }] : [])];
 /* The components nearest strictly the same, by how many mechanisms they have left, then their entries, then name. */
 export const nearest = (by) => { const sum = (gs) => gs.reduce((s, g) => s + g.rows, 0); return Object.entries(by).filter(([, r]) => r.length).map(([c, r]) => [c, mechanisms({ [c]: r })]).sort((a, b) => a[1].length - b[1].length || sum(a[1]) - sum(b[1]) || byCodePoint(a[0], b[0])); };
@@ -772,10 +774,10 @@ export const identifiedNote = (m) => { const k = m.filter(([, x]) => x.declared 
    rules (measure, which holds them, and drawnMoved). Not what those call: a helper gapOf calls can move a count with
    no new version, so a reviewer reads a fix to one. test-eval.mjs holds today's hash to the highest version's and every
    version's hash distinct, so a change adds a version in the same commit. */
-export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8' };
+export const DEFINITIONS = { 1: '8376b2fc9de633e5ae3996986c83a836e35f1bfa', 2: '5ef91dc2eb1bc279e894b9571cc0d1c0022a9c92', 3: 'acada13249489b8d90da85d4ec7529fb61a2148e', 4: '811bc5f7de3fca5005c005d780f022478a83899e', 5: '8c26c6ae9aa0fdd439dd48ec603efbc4bcb64350', 6: 'bc39d369db26bbc6c4b974cd1126eb6466fb0216', 7: '57fb84aaf114891e25be1e09cf3a82e82b9cd923', 8: 'fe1715f9bfcdf996032e29edddea36de0067102a', 9: '7037995f403378f7e5c94f4941ccaa8f6aa88e44', 10: 'a3d5c9d30ee2b317d5164b475f957f44ec1bd57c', 11: 'c11aad22214f9d468d32f8fe09770587708adf0b', 12: '04daef029b6c92025a4192ad72d099c58ec504e9', 13: 'b35d27cf8d822f44a0fad96d66b51f6b0064e000', 14: 'd9e3aebf50c80b23e14acb6a29bd81042086b95f', 15: '2dc94b3906e5d42f992ab58a0335c8c4379ceb5c', 16: 'a9bc4bcd45aad9de1981779b79412c130a766234', 17: '72d02d61b603fad5cf757929a4abca1fd411e8b8', 18: 'dcfbed8830e47d741a260e82d6672e96dc21e0b7' };
 export const DEFINITION_VERSION = Math.max(...Object.keys(DEFINITIONS).map(Number));
 export const definitionSource = () => JSON.stringify({ INPUTS, COMPLEMENT: COMPLEMENT.map((e) => ({ ...e, ...(e.holds && { holds: String(e.holds) }) })), GAPS, tiers: [[...FOREIGN], [...LIBRARY]],
-  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
+  code: [partAt, stillApart, belowZero, borderBox, fits, assistClass, classified, tagsOf, gapOf, leftToCode, splitLeft, compared, isSame, isStrict, isSameApartFromForeign, isSameApartFromLibrary, isSameApartFromSkipped, measure, drawnMoved, drawingMoved, unanswered, storedGap, ownedRows].map(String), stored: STORED_SOURCE });
 
 /* The components whose stored contract.json is missing, or not what derive.cjs makes of their spec today (check-specs' own test),
    of `only` (folder names) when given: derive runs on those alone, not the whole store. */
@@ -1040,12 +1042,16 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
   return { home, legs };
 }
 
+/* Measured, before what its rows say: rows read, none stale, nothing it lacks, every combination read and none cut, at
+   least one combination compared, and every field compared (roundTrip's notCompared: a field one side does not state).
+   A reading that compared nothing, or left a field uncompared, is unmeasured there, never the same (2026-12-04 audit). */
+const compared = (x) => !!x.rows && !x.rows.length && !x.stale && !x.lacks && !x.predicted && !x.cut && x.combinations !== 0 && !(x.notCompared && x.notCompared.length);
 /* A reading the same, one definition on every leg: measured, no row, no row left to code (what code is left to say is
    not shown the same), no combination predicted instead of read, none cut, nothing it was not compared on (a Figma
    reading with no geometry), and not stale: a reading of other inputs than today's measures something else, so it is
    said `stale N` in the headline and never counted the same (2026-11-30: every Figma reading was stale and 31 counted
    the same). */
-export const isSame = (x) => !!x.rows && !x.rows.length && !x.stale && !x.lacks && !(x.left && x.left.length) && !x.predicted && !x.cut && !x.skippedCombinations;
+export const isSame = (x) => compared(x) && !(x.left && x.left.length) && !x.skippedCombinations;
 /* The same but for the combinations the person's mapping skips, each with its why: said beside, never counted the same. */
 export const isSameApartFromSkipped = (x) => !!x.skippedCombinations && isSame({ ...x, skippedCombinations: 0 });
 /* The same strictly: the same, and no field guessed from the design (`assisted`, the guesses of from-code's tags, tagsOf;
@@ -1056,14 +1062,14 @@ export const isStrict = (x) => isSame(x) && !!x.assisted && !Object.keys(x.assis
 /* A weaker tier, said beside the same and never instead: the same, or held back only by rows left to code inside or on a
    component another library holds (inside-foreign, foreign-own), which the markup marks and does not draw. */
 const FOREIGN = new Set(['inside-foreign', 'foreign-own']);
-export const isSameApartFromForeign = (x) => !!x.rows && !x.rows.length && !x.stale && !x.lacks && !x.predicted && !x.cut && (x.left || []).every((r) => FOREIGN.has(r.gap));
+export const isSameApartFromForeign = (x) => compared(x) && (x.left || []).every((r) => FOREIGN.has(r.gap));
 /* A third tier, beside the other two: held back only by what the library itself holds back, another library's insides
    and an override no prop of the placed component carries (one on an instance it exposes is ours, exposed-unforwarded,
    and holds a component out of this tier), and a prop a placed component declares and binds to nothing (unbound-prop).
    The user's ruling, 2026-11-26: what Figma allows and no code can express is counted apart, never among the toolkit's
    differences. */
 const LIBRARY = new Set([...FOREIGN, 'unexposed-override', 'unbound-prop', ...Object.keys(STORED_GAPS)]);
-export const isSameApartFromLibrary = (x) => !!x.rows && !x.rows.length && !x.stale && !x.lacks && !x.predicted && !x.cut && (x.left || []).every((r) => LIBRARY.has(r.gap));
+export const isSameApartFromLibrary = (x) => compared(x) && (x.left || []).every((r) => LIBRARY.has(r.gap));
 /* A component's strict count: its rows, its rows left to code and its fields guessed from the design. */
 const assistedFields = (x) => Object.values(x.assisted || {}).reduce((a, l) => a + l.length, 0);
 const strictCount = (x) => x.rows.length + (x.left || []).length + assistedFields(x);
