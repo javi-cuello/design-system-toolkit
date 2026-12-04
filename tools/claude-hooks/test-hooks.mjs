@@ -247,6 +247,14 @@ test('every other copy of the running session\'s name goes to the Trash with its
   age(busy);
   hook('prompt', five);
   assert.equal(fs.existsSync(busy), false, 'a deferred pass is tried again');
+  // a deferred copy goes a minute later by itself, with no prompt: a /clear's parent sat an idle hour (2026-12-04)
+  const parent = session(5, [title(id(5), 'kb-idle'), said]);
+  const child = session('e', [title(id('e'), 'kb-idle'), from(id(5))]);
+  spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'start'], { input: JSON.stringify({ session_id: id('e'), transcript_path: child, cwd: dir }), encoding: 'utf8', env: { ...process.env, TOOLKIT_TRASH: trash, TOOLKIT_SESSIONS_DIR: open, TOOLKIT_PRUNE_DELAY: '1500' } });
+  assert.equal(fs.existsSync(parent), true, 'deferred at start');
+  age(parent);
+  for (let i = 0; i < 50 && fs.existsSync(parent); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+  assert.equal(fs.existsSync(parent), false, 'the retry takes it, unprompted');
   // one open in another terminal stays, however idle
   const other = age(session('d', [title(id('d'), 'kb-open'), said]));
   fs.writeFileSync(path.join(open, '1.json'), JSON.stringify({ pid: process.pid, sessionId: id('d') }));

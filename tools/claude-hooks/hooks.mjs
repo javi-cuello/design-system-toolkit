@@ -175,9 +175,13 @@ if (mode === 'edit') {
 }
 
 /* start and prompt: every other copy of this session's name, and any name's stub, goes to the Trash, so one
-   session carries each name (clear-prune.mjs). At prompt too: a /rename names the session after start runs. */
+   session carries each name (clear-prune.mjs). At prompt too: a /rename names the session after start runs. A copy
+   deferred (written in the last minute, as a /clear's parent always is) is tried again a minute later, unprompted. */
 if (mode === 'start' || mode === 'prompt') {
-  try { (await import('./clear-prune.mjs')).pruneSiblings(payload.transcript_path); } catch { /* tried again next prompt */ }
+  try {
+    const prune = await import('./clear-prune.mjs');
+    if (prune.pruneSiblings(payload.transcript_path).deferred) prune.retryLater(payload.transcript_path);
+  } catch { /* tried again next prompt */ }
   try { (await import('./clear-prune.mjs')).pruneStubs(payload.transcript_path); } catch { /* tried again next prompt */ }
 }
 

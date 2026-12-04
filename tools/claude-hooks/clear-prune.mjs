@@ -13,13 +13,19 @@
  * minute is left alone. It runs in every project the hooks are installed for, as
  * the duplicates do. Nothing is deleted: the Trash gives it back.
  *
+ * A pass that defers a copy tries again by itself a minute later (retryLater):
+ * waiting for the next prompt left a /clear's parent in the picker for the hour
+ * the session sat idle (2026-12-04).
+ *
  * A parent still open in another terminal that writes again leaves an untitled
  * stub behind: not handled. TOOLKIT_TRASH and TOOLKIT_SESSIONS_DIR move the Trash and
- * the list of open sessions (tests).
+ * the list of open sessions, TOOLKIT_PRUNE_DELAY the retry's wait in ms (tests).
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { stateDir } from './state-dir.mjs';
 import { running } from '../memory-check/sessions.mjs';
 
@@ -78,7 +84,24 @@ export function pruneSiblings(transcript) {
     } catch { deferred = true; }
   }
   if (!deferred) fs.writeFileSync(marker, title);
+  moved.deferred = deferred;
   return moved;
+}
+
+/* A deferred pass, run again once its one-minute guard has passed, in a detached process so the hook returns
+   at once: a /clear's parent is always written in the minute before the new session starts, so the start pass
+   defers it, and the next prompt may be hours away. Tried once; a copy still deferred waits for a prompt. */
+export function retryLater(transcript) {
+  const wait = process.env.TOOLKIT_PRUNE_DELAY || '65000';
+  spawn(process.execPath, [fileURLToPath(import.meta.url), 'later', wait, transcript], { detached: true, stdio: 'ignore' }).unref();
+}
+
+const run = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (run && process.argv[2] === 'later') {
+  setTimeout(() => {
+    try { pruneSiblings(process.argv[4]); } catch { /* the next prompt tries again */ }
+    try { pruneStubs(process.argv[4]); } catch { /* the next prompt tries again */ }
+  }, Number(process.argv[3]));
 }
 
 // a session's folder (subagents, tool results), then its transcript, into the Trash under its name
