@@ -7,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { validate, componentBlocks, factIds, COMPONENTS, A11Y_PAGES } from './kb-facts.mjs';
+import { validate, componentBlocks, factIds, unresolved, ariaRoles, wcagCriteria, COMPONENTS, A11Y_PAGES } from './kb-facts.mjs';
+import { axeStandards } from '../ui-check/axe.mjs';
 
 const TK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 let n = 0;
@@ -74,6 +75,29 @@ fs.symlinkSync(path.join(TK, 'tools/shared/kb-facts.mjs'), link);
 let code = 0;
 try { execFileSync('node', [link], { stdio: 'ignore' }); } catch (e) { code = e.status; }
 ok('run through a symlink, the script still checks and exits 1 on an error (it checks its own tree)', code === 1 || validate(TK).length === 0);
+// a fact's spec pointers: read, held to their shape, and resolved in the pinned axe-core
+const pointed = (spec) => ({ code: `- [required] Name it. <!-- id: code-a11y.names.1 spec: ${spec} -->\n` });
+ok('a fact\'s spec pointers are read after its id, the id itself unchanged', factIds(fixture(pointed('axe:button-name aria:checkbox.aria-checked')))[0].spec.join() === 'axe:button-name,aria:checkbox.aria-checked'
+  && factIds(fixture(pointed('axe:button-name')))[0].id === 'code-a11y.names.1' && factIds(fixture())[0].spec.length === 0 && errs(pointed('axe:button-name')).length === 0);
+ok('a pointer of no form of the grammar, or naming no WAI-ARIA role, fails', errs(pointed('wcag:412')).some((e) => /no pointer of the grammar/.test(e)) && errs(pointed('aria:checkbox.requiredAttrs')).some((e) => /no pointer of the grammar/.test(e)) && errs(pointed('aria:widgetish.aria-checked')).some((e) => /names no WAI-ARIA 1.2 role/.test(e)));
+const st = await axeStandards(), sources = { rules: st.rules, roles: ariaRoles(), wcag: wcagCriteria() };
+const left = (spec) => unresolved(fixture(pointed(spec)), sources);
+ok(`each form resolves in the pinned axe-core (${st.version}) and aria-query (${sources.roles.version}): a rule, a required prop, a supported prop, a context, an owned role`,
+  left('axe:button-name aria:checkbox.aria-checked aria:checkbox.aria-readonly aria:tab.context-tablist aria:tablist.owns-tab').length === 0);
+ok('and each fails where the package says otherwise: a rule axe lacks, a prop the role takes not, a context or owned role it has not, a malformed one',
+  /names no rule/.test(left('axe:no-such-rule')[0]) && /takes no aria-pressed/.test(left('aria:checkbox.aria-pressed')[0]) && /required context is tablist/.test(left('aria:tab.context-menu')[0])
+  && /requires owning tab/.test(left('aria:tablist.owns-option')[0]) && /no pointer of the grammar/.test(left('aria:checkbox.requiredAttrs')[0]) && /no role aria-query/.test(left('aria:checkboxx.aria-checked')[0]));
+ok(`and the rest of the grammar: a WCAG ${sources.wcag.version} criterion, a role whose children are presentational`, left('wcag:1.4.11 wcag:2.5.8 aria:button.childrenPresentational').length === 0);
+ok('each fails where the source says otherwise: a criterion WCAG 2.2 lacks or made obsolete, presentational children a role has not, an axe rule that is best-practice alone',
+  /no success criterion of WCAG 2.2$/.test(left('wcag:9.9.9')[0]) && /obsolete|it is in 2.0, 2.1/.test(left('wcag:4.1.1')[0]) && /not presentational/.test(left('aria:list.childrenPresentational')[0])
+  && /no spec rule: axe tags it .*best-practice/.test(left('axe:tabindex')[0]) && left('axe:target-size').length === 0);
+const cite = factIds(fixture({ code: '- [required] See WCAG 1.4.3. <!-- id: code-a11y.names.1 kind: cite -->\n' }))[0];
+ok('a citation-only line says kind: cite before any pointer; another kind fails', cite.kind === 'cite' && cite.id === 'code-a11y.names.1' && errs({ code: '- [required] See. <!-- id: code-a11y.names.1 kind: cite spec: wcag:1.4.3 -->\n' }).length === 0
+  && errs({ code: '- [required] See. <!-- id: code-a11y.names.1 kind: note -->\n' }).some((e) => /kind "note" is none of cite/.test(e)));
+const pinned = JSON.parse(fs.readFileSync(path.join(TK, 'tools/ui-check/vendor/package.json'), 'utf8')).devDependencies;
+ok('the vendored aria-roles.json and axe.min.js are the versions vendor/package.json pins (Dependabot bumps it there; --aria-from remakes the file)', sources.roles.version === pinned['aria-query'] && st.version === pinned['axe-core']);
+const realSpec = unresolved(TK, sources);
+ok(`every pointer in the toolkit's own knowledge base resolves${realSpec.length ? `: ${realSpec.slice(0, 3).join('; ')}` : ''}`, realSpec.length === 0);
 const real = validate(TK);
 ok(`the toolkit's own knowledge base is sound${real.length ? `: ${real.slice(0, 3).join('; ')}` : ''}`, real.length === 0);
 for (const d of made) fs.rmSync(d, { recursive: true, force: true });

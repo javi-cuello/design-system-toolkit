@@ -1,8 +1,9 @@
 {
   "name": "ui-check-vendor",
   "private": true,
-  "description": "Never installed: names the version of the file vendored beside it, so Dependabot and test-axe.mjs can read it. axe.min.js is axe-core's own, from its npm package at this version.",
+  "description": "Never installed: names the version of each file vendored beside it, so Dependabot and the tests can read it. axe.min.js is axe-core's own, from its npm package at this version; aria-roles.json is made from aria-query's roles at this version (node tools/shared/kb-facts.mjs --aria-from <its package folder>).",
   "devDependencies": {
-    "axe-core": "4.14.0"
+    "axe-core": "4.14.0",
+    "aria-query": "5.3.2"
   }
 }

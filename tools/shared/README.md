@@ -24,6 +24,7 @@ node tools/shared/kb-quotes.mjs <page.md> [--from <ref>]           # check a kno
 node tools/shared/kb-quotes.mjs <page.md> --no-render              # the same, raw pages only, no headless Chrome
 node tools/shared/kb-quotes.mjs <page.md> --fresh                  # fetch again instead of using the week-old cache
 node tools/shared/kb-facts.mjs                                     # check the component pages' facts blocks and the accessibility ids
+node tools/shared/kb-facts.mjs --spec                              # check each fact's spec pointer resolves in the pinned sources
 ```
 
 `bin/land` runs `land.mjs`. The [bin README](../../bin/README.md) documents the `bin/` commands.

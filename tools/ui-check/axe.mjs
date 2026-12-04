@@ -29,7 +29,7 @@ const AXE = fs.readFileSync(path.join(HERE, 'vendor/axe.min.js'), 'utf8');
 const CHROME = findChrome();
 // WCAG 2.2 A and AA as axe tags them; best-practice rules are left out,
 // because they are advice and this exit code blocks a push
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+export const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /* In the page: run axe and return its violations as plain data. */
 async function run(tags, disabled) {
@@ -42,6 +42,31 @@ async function run(tags, disabled) {
 
 /* The same run as a page function another runner can call on its own tab
    (tools/parity/pages.mjs's axe gate): axe injected, then run, in one call. */
+/* axe on one part of a page (tools/parity/ax.mjs, a component): the source to inject once, and a page function that
+   runs the WCAG A and AA rules, and the rules `also` names, on what `scope` selects: [{ id, targets }], each target the
+   element's own selector list as axe gives it. `AXE_VERSION` keys a kept answer (the file is 500 kB; its first line
+   names the version). */
+export const AXE_SOURCE = AXE;
+export const AXE_VERSION = AXE.slice(0, 40).match(/axe v([\d.]+)/)[1];
+export async function axeScoped(scope, tags, also) {
+  const ids = [...new Set([...window.axe.getRules(tags).map((r) => r.ruleId), ...also])];
+  const r = await window.axe.run(scope, { runOnly: { type: 'rule', values: ids }, resultTypes: ['violations'] });
+  return r.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target.join(' ')) }));
+}
+
+/* axe's own rule ids and its copy of WAI-ARIA's roles, read in Node (a sandbox with a window of timers alone, as
+   axe needs to load; it runs no rule there): { version, rules: Map of rule id → its tags, roles: { role: requirements } }. What a
+   knowledge-base fact's `spec:` pointer resolves in (tools/shared/kb-facts.mjs --spec). */
+export async function axeStandards() {
+  const vm = await import('node:vm');
+  const timers = { setTimeout, clearTimeout, setInterval, clearInterval };
+  const m = { exports: {} }, win = { ...timers };
+  win.window = win;
+  vm.runInContext(AXE, vm.createContext({ module: m, exports: m.exports, window: win, ...timers }));
+  const axe = m.exports;
+  return { version: axe.version, rules: new Map(axe.getRules().map((r) => [r.ruleId, r.tags])), roles: JSON.parse(JSON.stringify(axe.utils.getStandards().ariaRoles)) };
+}
+
 export const axeProbe = (disable = []) =>
   `async () => { ${AXE}\n; return (${run})(${JSON.stringify(TAGS)}, ${JSON.stringify(disable)}); }`;
 

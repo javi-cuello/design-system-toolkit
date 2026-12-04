@@ -2183,5 +2183,21 @@ if (chromeMajor() != null) {
   } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; fs.rmSync(root, { recursive: true, force: true }); }
 } else console.log('skip pinned, real keys: no Chrome installed (selfKeys reads its major)');
 
+// the accessibility leg beside the headline: each reading's combinations judged against the knowledge base's kind
+{
+  const { accessibilityOf, accessibilityLine } = await import('./eval.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-a11y-'));
+  const node = (o) => ({ path: 'button:nth-of-type(1)', role: 'button', name: 'Save', text: 'Save', states: {}, focusable: true, ...o });
+  const stop = [{ path: 'button:nth-of-type(1)', dom: 4, hidden: false }];
+  fs.writeFileSync(path.join(dir, 'button.json'), JSON.stringify({ a11y: [{ when: {}, nodes: [node()], tab: stop }, { when: { State: 'Disabled' }, nodes: [node({ states: { disabled: true }, focusable: false })], tab: [] }] }));
+  fs.writeFileSync(path.join(dir, 'icon-button.json'), JSON.stringify({ a11y: [{ when: {}, nodes: [node({ name: '', text: '' })], tab: stop, axe: [{ id: 'button-name', paths: ['button:nth-of-type(1)'] }] }] }));
+  fs.writeFileSync(path.join(dir, 'switch.json'), JSON.stringify({ compare: [] }));
+  fs.writeFileSync(path.join(dir, 'gizmo.json'), JSON.stringify({ a11y: [{ when: {}, nodes: [node({ role: 'link' })], tab: stop, axe: [] }] }));
+  const r = (await accessibilityOf({ self: dir }, ['button', 'icon-button', 'switch', 'gizmo', 'missing'], (f) => (f === 'icon-button' ? { component: 'Button' } : null))).self;
+  ok('accessibility: a reading that breaks no rule is met; a nameless one is axe\'s row; with no kind the spec\'s rules still judge it and the kind is unmeasured; no a11y is unmeasured', r.met === 2 && r.judged === 3 && r.rows['axe:button-name'] === 1 && r.failing.join() === 'icon-button' && r.noKind === 1 && r.unread === 1, JSON.stringify(r));
+  ok('accessibility: the line says met of judged, the rows by rule and each unmeasured count', /2 of 3 judged break no rule .*1 axe:button-name \(icon-button\).*kind unmeasured for 1, no KB fact for gizmo.*unmeasured 1 read before/.test(accessibilityLine('acme', 'self', r)), accessibilityLine('acme', 'self', r));
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 console.log(`${n} passed`);
 

@@ -1,0 +1,17 @@
+{
+ "about": "Standing exceptions to aria-query's WAI-ARIA data (toolkit-standard §D 19), read by tools/parity/ax.mjs's `required` rule. aria-query encodes ARIA 1.2; an entry here is where a later spec or the APG allows more, each with its sources.",
+ "exceptions": [
+  {
+   "date": "2026-12-04",
+   "roles": ["option", "treeitem"],
+   "anyOf": ["aria-selected", "aria-checked"],
+   "reason": "aria-query 5.3.2 (ARIA 1.2) requires aria-selected on option, and on treeitem by inheritance; ARIA 1.3 and the APG's multi-select listbox and tree view let a checkable item carry aria-checked instead. axe-core 4.14.0 requires neither (its option and treeitem have no requiredAttrs), so it cannot stand in.",
+   "sources": [
+    "https://w3c.github.io/aria/#option (WAI-ARIA 1.3 Editor's Draft: option, aria-selected or aria-checked)",
+    "https://w3c.github.io/aria/#treeitem (WAI-ARIA 1.3 Editor's Draft: treeitem)",
+    "https://www.w3.org/WAI/ARIA/apg/patterns/listbox/ (APG listbox: multi-select with aria-checked)",
+    "https://www.w3.org/WAI/ARIA/apg/patterns/treeview/ (APG tree view: multi-select with aria-checked)"
+   ]
+  }
+ ]
+}

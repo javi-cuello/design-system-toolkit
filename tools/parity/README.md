@@ -60,6 +60,7 @@ It reads the project's stored Figma snapshot, its mappings and its rendered page
 | `values.mjs` | parses what a browser reports |
 | `gates.mjs` | every gate that needs no browser |
 | `pages.mjs` | axe, structure and overflow gates on real pages |
+| `ax.mjs` | what assistive technology and Tab reach, held to the knowledge base |
 | `waivers.mjs` | gate 6, the waiver policy |
 | `spec-keys.mjs` | gate 10, every spec key compared or excused |
 | `baseline.mjs` | gate 12, this run against the last accepted one |

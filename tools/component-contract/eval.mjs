@@ -1257,6 +1257,35 @@ export function diff(now, accepted = {}, nowCauses = {}, accCauses = {}) {
   return out;
 }
 
+/* The accessibility leg, said beside the headline and never in it (the round trip's counts are the contract's): each
+   reading from code, the browser leg's and the self leg's, its combinations' accessibility trees and Tab stops (from-code's
+   `a11y`, parity/ax.mjs a11yRead) judged against the specs (axe-core, Tab, the combination's states) and the knowledge base's kind of the component's
+   name (ax.mjs judge). A component no kind is named for is judged by the specs alone and its kind counted unmeasured;
+   one read before the leg is unmeasured (§D 15). `readings` { leg: dir },
+   `folders` the scope. Returns { leg: { met, judged, rows: { rule: n }, noKind, noFact: { kind: n }, unread, failing: [folder] } }. Tested by
+   test-eval.mjs. */
+export async function accessibilityOf(readings, folders, contractOf = () => null) {
+  const AX = await import('../parity/ax.mjs'), blocks = AX.blocks(), out = {};
+  for (const [leg, dir] of Object.entries(readings)) {
+    const o = out[leg] = { met: 0, judged: 0, rows: {}, noKind: 0, unread: 0, failing: [], noFact: {} };
+    for (const f of folders) {
+      let r; try { r = JSON.parse(fs.readFileSync(path.join(dir, `${f}.json`), 'utf8')); } catch { continue; }
+      const kind = AX.kindOf((contractOf(f) || {}).component || f, blocks) || AX.kindOf(f, blocks);
+      // (its tree is recorded all the same; with no KB fact to hold it to, unmeasured, listed by the kind its name names)
+      if (!Array.isArray(r.a11y)) { o.unread++; continue; }
+      // (the spec's rules run on every reading; the kind's only where a knowledge-base page names it, else counted unmeasured)
+      if (!kind) { o.noKind++; const k = AX.slugOf((contractOf(f) || {}).component || f); o.noFact[k] = (o.noFact[k] || 0) + 1; }
+      const rows = r.a11y.flatMap((x) => (x.unread ? [{ rule: 'unread' }] : AX.judge(x, kind ? blocks[kind] : null, x.when)));
+      o.judged++;
+      if (!rows.length) { o.met++; continue; }
+      o.failing.push(f);
+      for (const x of rows) o.rows[x.rule] = (o.rows[x.rule] || 0) + 1;
+    }
+  }
+  return out;
+}
+export const accessibilityLine = (label, leg, o) => `${label} ${leg} accessibility: ${o.met} of ${o.judged} judged break no rule at any combination read${Object.keys(o.rows).length ? `; rows ${Object.entries(o.rows).sort((p, q) => q[1] - p[1] || byCodePoint(p[0], q[0])).map(([k, n]) => `${n} ${k}`).join(', ')} (${o.failing.slice(0, 5).join(', ')}${o.failing.length > 5 ? ', …' : ''})` : ''}${o.noKind ? `; kind unmeasured for ${o.noKind}, no KB fact for ${Object.entries(o.noFact).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', ')}` : ''}${o.unread ? `; unmeasured ${o.unread} read before the accessibility leg` : ''}`;
+
 export function report(label, { legs }, fields, byCause) {
   for (const [leg, cs] of Object.entries(legs)) {
     const m = Object.entries(cs).filter(([, x]) => x.rows), skipped = Object.entries(cs).filter(([, x]) => x.skipped);
@@ -2284,6 +2313,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const today = await todayBuilt(label, where, scope);
   const m = measure(where, scope, today, { pinned });
   report(label, m, fields, byCause);
+  { const byFolder = new Map(contracts(where).map(({ folder, contract }) => [folder, contract]));
+    const ax = await accessibilityOf({ browser: path.join(where.projectDir, 'parity', 'from-code'), self: path.join(where.projectDir, 'round-trip', 'self', 'from-code') }, scope, (f) => byFolder.get(f));
+    for (const [leg, o] of Object.entries(ax)) if (o.judged || o.noKind || o.unread) console.log(accessibilityLine(label, leg, o)); }
   // (a round of --projects: one ledger line per leg, measured as the report above measures it)
   if (round) { const lines = roundLines(label, m, { commit: toolkitCommit(), date: new Date().toISOString(), unchecked: uncheckedLegs(today) }); fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: ${lines.length} line(s) appended to ${roundsFile(where.projectDir)}`); }
   // (its own process: mutate.mjs imports this module, which is still running here). Under --check a kind caught under

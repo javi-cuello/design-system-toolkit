@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+// node tools/parity/test-ax.mjs — from the toolkit root. The accessibility leg (ax.mjs): its rules on hand-made reads,
+// then on fixture components rendered in headless Chrome, read from its accessibility tree, by axe-core and by pressing
+// Tab. The Chrome half skips with exit 77 where there is none.
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { judge, kindOf, blocks, statesSaid, a11yRead, RULES, STATES, AXE_FACTS } from './ax.mjs';
+import { factIds } from '../shared/kb-facts.mjs';
+import { launch, newPage, attach, navigate, findChrome } from '../shared/cdp.mjs';
+
+let n = 0;
+const ok = (name, cond, more = '') => { n++; assert.ok(cond, `${name}${more ? ` — ${more}` : ''}`); console.log('ok', name); };
+const B = blocks();
+const rules = (rows) => [...new Set(rows.map((r) => r.rule))].sort().join(',');
+
+// every rule's fact is one the knowledge base has, and the kinds are its pages
+const ids = new Set(factIds(new URL('../..', import.meta.url).pathname).map((f) => f.id));
+const cited = [...Object.values(RULES), ...Object.keys(AXE_FACTS)];
+ok('every rule, and every fact axe\'s rules are cited for, is a fact id the accessibility page holds', cited.every((id) => ids.has(id)), cited.filter((id) => !ids.has(id)).join(' '));
+ok('a component is the kind its name slugs to, none where the knowledge base has no page', kindOf('Text input', B) === 'text-input' && kindOf('Button', B) === 'button' && kindOf('Fancy widget', B) === null);
+ok('a combination says a state by a boolean of its name or a value of it', statesSaid({ State: 'Disabled', size: 'sm' }).join() === 'disabled' && statesSaid({ checked: true, pressed: false }).join() === 'checked' && statesSaid({ Disabled: 'True' }).join() === 'disabled');
+ok('the states are the five the tree reports', STATES.join() === 'disabled,checked,pressed,expanded,selected');
+
+// on hand-made reads: the rules alone
+const node = (o) => ({ path: 'button:nth-of-type(1)', role: 'button', name: 'Save', text: 'Save', states: {}, focusable: true, ...o });
+ok('a named, reached button breaks nothing', judge({ nodes: [node()], tab: [{ path: 'button:nth-of-type(1)', dom: 3 }], axe: [] }, B.button).length === 0);
+ok('with no kind, the spec\'s rules still run and the kind\'s do not', rules(judge({ nodes: [node({ role: 'link' })], tab: [], axe: [{ id: 'link-name', paths: ['a'] }], widgets: ['link'] }, null)) === 'axe:link-name,unreachable');
+
+const CHROME = findChrome();
+if (!existsSync(CHROME)) {
+  console.log(`skip: no Chrome at ${CHROME} — set CHROME to run the rendered half of tools/parity/test-ax.mjs (${n} passed)`);
+  process.exit(77);
+}
+
+const browser = await launch({});
+const tab = await attach(await newPage(browser.endpoint));
+const read = async (body) => {
+  await navigate(tab, 'http://fixture.invalid/', { html: `<!doctype html><html lang="en"><head><style>a, button, input { min-inline-size: 24px; min-block-size: 24px; display: inline-block }</style></head><body><main><a href="#before">before</a><section id="s">${body}</section><a href="#after">after</a></main></body></html>` });
+  return a11yRead(tab, '#s');
+};
+const at = async (body, kind, combo) => { const r = await read(body); return { r, rows: judge(r, kind ? B[kind] : null, combo) }; };
+
+try {
+  {
+    const { r, rows } = await at('<button>Save</button>', 'button');
+    ok('a native button: its role, name and Tab stop read off the tree', r.nodes.length === 1 && r.nodes[0].role === 'button' && r.nodes[0].name === 'Save' && r.nodes[0].focusable && r.tab.length === 1 && r.tab[0].path === r.nodes[0].path, JSON.stringify(r.nodes));
+    ok('a native button breaks no rule', rows.length === 0, JSON.stringify(rows));
+  }
+  {
+    const { rows } = await at('<button><svg aria-hidden="true" width="12" height="12"></svg></button>', 'button');
+    // covers kb: code-a11y.accessible-names-and-descriptions.1
+    // covers spec: axe:button-name
+    ok('a button holding only a hidden glyph has no name: axe\'s button-name, on that button', rules(rows) === 'axe:button-name' && rows[0].path === 'button:nth-of-type(1)', JSON.stringify(rows));
+  }
+  {
+    const { rows } = await at('<button aria-label="Submit message">Send</button>', 'button');
+    // covers kb: code-a11y.accessible-names-and-descriptions.2 code-a11y.accessible-names-and-descriptions.8
+    // covers spec: axe:label-content-name-mismatch
+    ok('a button showing "Send" named "Submit message": the label is not in the name, axe\'s row', rules(rows) === 'axe:label-content-name-mismatch', JSON.stringify(rows));
+  }
+  {
+    const { rows } = await at('<div role="checkbox" tabindex="0">Opt</div>', 'checkbox');
+    // covers kb: code-a11y.aria-the-first-rule-and-when-it-is.8
+    // covers spec: axe:aria-required-attr aria:checkbox.aria-checked
+    ok('a checkbox role with no checked state: the spec\'s required attribute, axe\'s row', rules(rows) === 'axe:aria-required-attr', JSON.stringify(rows));
+  }
+  {
+    const { rows } = await at('<div tabindex="0" onclick="">Save</div>', 'button');
+    // covers kb: code-a11y.aria-the-first-rule-and-when-it-is.8
+    ok('a clickable div in place of a button: no button in the tree, the kind\'s row', rules(rows) === 'missing', JSON.stringify(rows));
+    const { rows: link } = await at('<a href="#x">Save</a>', 'button');
+    ok('a link in place of a button: the wrong role and no button, the kind\'s rows', rules(link) === 'missing,role', JSON.stringify(link));
+    const { rows: none } = await at('<a href="#x">Save</a>', null);
+    ok('the same link with no kind to hold it to: nothing the spec\'s rules find', none.length === 0, JSON.stringify(none));
+  }
+  {
+    const { rows: checkedTree } = await at('<ul role="tree" aria-label="Files" aria-multiselectable="true"><li role="treeitem" aria-checked="true" tabindex="0">A</li><li role="treeitem" aria-checked="false" tabindex="-1">B</li></ul>', null);
+    const { rows: bare } = await at('<ul role="tree" aria-label="Files"><li role="treeitem" tabindex="0">A</li></ul>', null);
+    // covers kb: code-a11y.aria-the-first-rule-and-when-it-is.8
+    // covers spec: aria:treeitem.aria-selected
+    ok('a multi-select tree whose items carry aria-checked passes (ARIA 1.3, APG: the standing exception); an item with neither fails', checkedTree.every((r) => r.rule !== 'required')
+      && bare.some((r) => r.rule === 'required' && /treeitem with none of aria-selected, aria-checked/.test(r.detail)), JSON.stringify({ checkedTree, bare }));
+    const { rows: script } = await at('<h2 tabindex="-1">Title</h2><div role="dialog" aria-label="D" tabindex="-1"><button>Close</button></div>', null);
+    ok('a heading and a dialog focusable by script only are no unreachable widgets', script.length === 0, JSON.stringify(script));
+    const { rows: radios } = await at('<fieldset><legend>Size</legend><label><input type="radio" name="s" checked> S</label><label><input type="radio" name="s"> M</label></fieldset>', null);
+    ok('a native radio group is one stop: its other radios are no unreachable rows', radios.every((r) => r.rule !== 'unreachable'), JSON.stringify(radios));
+    const { rows } = await at('<button tabindex="-1">Save</button>', 'button');
+    // covers kb: code-a11y.keyboard-access-and-modified-clicks.1
+    ok('a button taken out of the Tab order is unreachable: a row axe has no rule for', rules(rows) === 'unreachable', JSON.stringify(rows));
+  }
+  {
+    const { rows } = await at('<button style="min-inline-size:0;min-block-size:0;inline-size:12px;block-size:12px;padding:0">x</button><button>Save</button>', 'button');
+    // covers kb: design-a11y.target-size.1
+    // covers spec: axe:target-size
+    ok('a 12px button beside another: under the 24px target, axe\'s target-size row', rules(rows) === 'axe:target-size' && rows[0].fact === 'design-a11y.target-size.1', JSON.stringify(rows));
+  }
+  {
+    const { rows } = await at('<button>One</button><button tabindex="1">Two</button>', 'button');
+    // covers kb: code-a11y.keyboard-access-and-modified-clicks.2
+    ok('a positive tabindex: axe\'s tabindex row, and never again as unreachable', rules(rows) === 'axe:tabindex', JSON.stringify(rows));
+  }
+  {
+    const { rows } = await at('<button>Save</button>', 'button', { State: 'Disabled' });
+    // covers kb: code-a11y.aria-the-first-rule-and-when-it-is.6
+    ok('a combination that is disabled rendered enabled: no node says so, a row', rules(rows) === 'state', JSON.stringify(rows));
+    const { rows: held } = await at('<button disabled>Save</button>', 'button', { State: 'Disabled' });
+    ok('rendered disabled, the tree says so and nothing is unreachable', held.length === 0, JSON.stringify(held));
+    const { rows: pressed } = await at('<button aria-pressed="true">Bold</button>', 'button', { pressed: true });
+    const { rows: word } = await at('<input type="checkbox" id="c" checked><label for="c">Opt</label>', 'checkbox', { Selected: 'True' });
+    ok('a checkbox drawn "Selected": a checkbox takes no aria-selected (aria-query), so nothing is asked', word.length === 0, JSON.stringify(word));
+    await navigate(tab, 'http://fixture.invalid/', { html: '<!doctype html><html lang="en"><body><main><label>Opt <input type="checkbox" id="root" style="inline-size:24px;block-size:24px"></label></main></body></html>' });
+    const own = await a11yRead(tab, '#root');
+    ok('a scope that is itself the tab stop (an input mapped as the root) is reached', own.tab.length === 1 && own.tab[0].path === ':scope' && judge(own, B.checkbox).every((r) => r.rule !== 'unreachable'), JSON.stringify(own));
+    ok('a pressed toggle the tree reports pressed breaks nothing', pressed.length === 0, JSON.stringify(pressed));
+  }
+  {
+    const tabs = (second) => `<div role="tablist" aria-label="Views"><button role="tab" aria-selected="true">One</button><button role="tab" aria-selected="false"${second}>Two</button></div>`;
+    const { r, rows } = await at(tabs(''), 'tabs');
+    ok('tab, option and menuitem are a composite widget\'s items, read from axe\'s copy of WAI-ARIA; button is not', ['tab', 'option', 'menuitem', 'treeitem'].every((x) => r.composite.includes(x)) && !r.composite.includes('button'), JSON.stringify(r.composite));
+    // covers kb: code-a11y.composite-widgets-and-roving-tabindex.1 code-a11y.composite-widgets-and-roving-tabindex.4
+    ok('tabs each a tab stop, where arrows move between them: a row', rules(rows) === 'stops', JSON.stringify(rows));
+    const { rows: roving } = await at(tabs(' tabindex="-1"'), null);
+    const { rows: list } = await at('<div role="listbox" aria-label="Fruit" tabindex="0"><div role="option" tabindex="-1" aria-selected="true">Apple</div><div role="option" tabindex="-1">Pear</div></div>', null);
+    ok('a listbox\'s roving options, reached through the listbox, are no unreachable rows: option descends from composite through select', !list.some((r) => r.rule === 'unreachable' && /div:nth-of-type\(1\) > div/.test(r.path)), JSON.stringify(list));
+    ok('tabs with a roving tabindex are one stop, and that one reaches them, kind or none', roving.length === 0, JSON.stringify(roving));
+  }
+  {
+    const { rows } = await at('<button>Save</button><div aria-hidden="true"><button>Close</button></div>', 'button');
+    // covers kb: code-a11y.hidden-content.2
+    // covers spec: axe:aria-hidden-focus
+    ok('a button aria-hidden takes out of the tree that Tab still reaches: axe\'s row', rules(rows) === 'axe:aria-hidden-focus', JSON.stringify(rows));
+  }
+  {
+    const { rows } = await at('<input type="checkbox" role="switch" id="w"><label for="w">Wifi</label>', 'switch');
+    ok('a switch named by its label breaks nothing', rows.length === 0, JSON.stringify(rows));
+    const { rows: bare } = await at('<input type="checkbox" role="switch">', 'switch', { checked: true });
+    ok('an unlabelled switch drawn checked but rendered unchecked: no name (axe) and no state, rows', /^axe:[a-z-]+,state$/.test(rules(bare)), JSON.stringify(bare));
+  }
+  {
+    // (2026-12-04, a library's button: its custom element host is display: contents, with no node of its own in the tree)
+    await navigate(tab, 'http://fixture.invalid/', { html: '<!doctype html><html lang="en"><body><main><a href="#a">before</a><div><a href="#b">sibling</a><x-host id="h" style="display:contents"><button>Save</button></x-host></div><a href="#c">after</a></main></body></html>' });
+    const r = await a11yRead(tab, '#h');
+    ok('a scope with no node of its own (display: contents) reads what is under it, and Tab reaches it from its nearest boxed ancestor', !r.unread && r.nodes.length === 1 && r.nodes[0].role === 'button' && r.tab.length === 1 && judge(r, B.button).length === 0, JSON.stringify(r.nodes));
+    ok('the walk leaves the page as it found it: no tabindex left on the ancestor it held', await tab.evaluate('!document.querySelector("[tabindex]") && document.activeElement === document.body'));
+  }
+  {
+    const r = await read('');
+    ok('a scope with nothing in it reads no node and no stop', r.nodes.length === 0 && r.tab.length === 0, JSON.stringify(r.nodes));
+    await navigate(tab, 'http://fixture.invalid/', { html: '<!doctype html><p>no scope</p>' });
+    const gone = await a11yRead(tab, '#s');
+    ok('a scope that matched nothing is unread, said with why', /matched no element/.test(gone.unread || ''), JSON.stringify(gone));
+  }
+} finally { tab.close(); await browser.close(); }
+console.log(`${n} passed`);

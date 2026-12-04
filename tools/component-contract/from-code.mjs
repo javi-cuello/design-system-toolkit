@@ -3797,6 +3797,7 @@ async function main() {
   const layered = new Set(), ownIcon = new Set();
   // every field this reading takes from the design, by the rule that takes it (eval.mjs: the same only as assisted)
   const A = assistsOf();
+  const a11y = new Map();
   const ties = [], notes = (m.elements.skipped || []).map((x) => `${x.path}: inside another component's instance (${x.up}), which is compared in its own audit`);
   for (const x of (insides && insides.unowned) || []) notes.push(`${x.id}: mapped inside another component's instance (${x.up}), whose component holds no such layer: read as this one's`);
   // the library's other components, by the name the code's markup gives them (a framework's, or the
@@ -4947,6 +4948,15 @@ async function main() {
       }
       readCleared(anatomy, mainOf, L.value); normalForm(anatomy); colourKept(A, anatomy, mainOf, { partial: true, whole: wholeIn, coloured: colouredOf, reading: true });
       Object.defineProperty(anatomy, 'drawn', { value: drawn });
+      // what assistive technology is told at this combination and what Tab reaches (parity/ax.mjs), once per combination,
+      // last (it presses Tab); a question the read cache keeps as any other, by the reader's source and the container.
+      // Kept with the combination as the design names it, for eval to judge against the knowledge base's kind
+      const at = JSON.stringify(args);
+      if (!a11y.has(at)) {
+        const AX = await import('../parity/ax.mjs');
+        const got = L.cache ? await L.cache.step('a11y', `${AX.A11Y_SOURCE}\0${L.container}`, (t) => AX.a11yRead(t, L.container)) : await AX.a11yRead(L.tab, L.container);
+        a11y.set(at, { when: figmaContract ? comboOf(asked) : Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined)), ...got });
+      }
       return anatomy;
     };
 
@@ -5584,6 +5594,8 @@ async function main() {
       // (the combinations left unread, as a number: none now, every one the design draws is read; eval.mjs holds any predicted)
       unread: 0, selfCheck: bad.length ? { notRebuilt: bad } : heldOut ? `every render rebuilt, ${heldOut} combination(s) of four props or more among them, each read: ${heldOut - fourLayers} rebuilt by the layers, ${fourLayers} kept as layers of their own, each from one read` : 'every render rebuilt, but fewer than four props vary: nothing was left unread to check the layers against',
       ...(notes.length && { notes }), ties, compare, propsCompare, structure, renamed: shaped.renamed,
+      // (each combination read, what its accessibility tree and Tab said: parity/ax.mjs a11yRead)
+      a11y: [...a11y.values()],
       // (every field taken from the design, by rule: eval.mjs counts a component holding one the same only as assisted)
       assisted: A.out(), declared: [...declared].sort(), met, contract: fromCode, asFigma: shaped.contract,
       // (a compared library's joins as read, the person's exceptions among them; each design prop no join reached, listed and

@@ -1,0 +1,287 @@
+/*
+ * tools/parity/ax.mjs — the accessibility leg: what assistive technology is told about a rendered component, and what
+ * the keyboard reaches, judged first against the specs and then against what the knowledge base says its kind is. Part
+ * of the design-to-code parity engine (README.md here); parity's run reads it at each render, from-code at each
+ * combination it reads.
+ *
+ *   readAx(tab, scope)      Chrome's accessibility tree under the element `scope` selects (CDP Accessibility.getFullAXTree):
+ *                           [{ path, role, name, text, states, focusable }] in tree order, text leaves and generic boxes
+ *                           left out; `path` is the element's place under the scope (tag:nth-of-type steps), `text` the
+ *                           words it shows, `states` what the tree says of disabled, checked, pressed, expanded, selected
+ *   tabOrder(tab, scope)    Tab pressed from the scope until focus leaves it: { stops: [{ path, dom, hidden }] in the order
+ *                           reached, `dom` its place in the scope's document order; ahead: [{ path, tabindex }] each
+ *                           positive tabindex under it, which no walk from here meets }
+ *   axeAt(tab, scope)       axe-core (tools/ui-check/axe.mjs, vendored and pinned) on the scope: its WCAG 2.2 A and AA
+ *                           rules and `tabindex`, [{ id, paths }]; and, from axe's own copy of WAI-ARIA, each role that
+ *                           lives inside a composite widget (its required context a composite role)
+ *   a11yRead(tab, scope)    all three, as one answer: { nodes, tab, ahead, axe, composite } or { unread: why }
+ *   kindOf(name, blocks)    the knowledge base's component kind a component is (its name as a slug, a page's file name), or null
+ *   judge(read, block, combo)  the rows: [{ rule, path, detail, fact }]; `block` the kind's, or null where the knowledge
+ *                           base has none (then only the spec's rules run); `combo` the combination's props
+ *
+ * The spec's rules run on every component. axe's, each a row `axe:<id>`, with the knowledge-base fact it bears on
+ * where there is one (AXE_FACTS, a citation table: the rule is axe's, the fact id the page's). And three axe cannot see,
+ * since it neither presses keys nor knows the combination drawn:
+ *
+ *   unreachable  a focusable widget Tab never reaches (a native radio group's      keyboard-access-and-modified-clicks.1
+ *                radios one stop)
+ *   stops        a composite widget's items taking more than one tab stop          composite-widgets-and-roving-tabindex.1
+ *   state        a combination that says a state no node exposes, where a node's   aria-the-first-rule-and-when-it-is.6
+ *                role takes that state (aria-query, tools/ui-check/vendor/aria-roles.json)
+ *   required     an explicit role lacking a property aria-query requires, where     aria-the-first-rule-and-when-it-is.8
+ *                axe did not say so (option and treeitem accept aria-selected or
+ *                aria-checked: aria-exceptions.json, §D 19; a native form control's
+ *                state is implicit, HTML-AAM, so it is not asked)
+ *
+ * The kind's rules run where the knowledge base has a page of the component's name (its kb-facts block,
+ * tools/shared/kb-facts.mjs componentBlocks, guidance on what a kind is, never a list here):
+ *
+ *   role         the scope's first interactive node in a role the kind has none of aria-the-first-rule-and-when-it-is.8
+ *   missing      none of the roles the page's parts take in the tree               aria-the-first-rule-and-when-it-is.8
+ *
+ * Not measured, and said so by the caller (§D 15): the kind's rules where the knowledge base has no page of the name;
+ * a scope that rendered nothing. Keyboard behaviour past Tab (arrows, Escape) is not driven here.
+ */
+import { componentBlocks, ariaRoles } from '../shared/kb-facts.mjs';
+import { AXE_SOURCE, AXE_VERSION, TAGS, axeScoped } from '../ui-check/axe.mjs';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+const VOCAB = createRequire(import.meta.url)('../shared/kb-facts-vocab.json');
+
+const FACT = 'code-a11y.';
+export const RULES = {
+  role: `${FACT}aria-the-first-rule-and-when-it-is.8`,
+  missing: `${FACT}aria-the-first-rule-and-when-it-is.8`,
+  state: `${FACT}aria-the-first-rule-and-when-it-is.6`,
+  unreachable: `${FACT}keyboard-access-and-modified-clicks.1`,
+  stops: `${FACT}composite-widgets-and-roving-tabindex.1`,
+  required: `${FACT}aria-the-first-rule-and-when-it-is.8`,
+};
+/* Where a later spec allows more than aria-query's ARIA 1.2 (§D 19 standing exceptions, each with its sources). */
+const EXCEPTIONS = JSON.parse(fs.readFileSync(new URL('./aria-exceptions.json', import.meta.url), 'utf8')).exceptions;
+export const requiredOf = (role, roles = ariaRoles().roles) => {
+  const r = roles[role];
+  if (!r) return [];
+  const ex = EXCEPTIONS.find((e) => e.roles.includes(role));
+  return r.requiredProps.map((p) => (ex && ex.anyOf.includes(p) ? ex.anyOf : [p]));
+};
+/* axe's rules by the knowledge-base fact each bears on (a citation: which rule tests which fact is read off axe's rule
+   descriptions, https://dequeuniversity.com/rules/axe/4.14). A rule not listed is a row with no fact. */
+export const AXE_FACTS = {
+  [`${FACT}accessible-names-and-descriptions.1`]: ['button-name', 'link-name', 'label', 'select-name', 'input-button-name', 'image-alt', 'svg-img-alt', 'aria-command-name', 'aria-input-field-name', 'aria-toggle-field-name', 'aria-progressbar-name', 'aria-meter-name', 'aria-tooltip-name', 'role-img-alt'],
+  [`${FACT}accessible-names-and-descriptions.2`]: ['label-content-name-mismatch'],
+  [`${FACT}hidden-content.2`]: ['aria-hidden-focus'],
+  // (a fact of the design page's, the rendered target held to it: WCAG 2.5.8)
+  ['design-a11y.target-size.1']: ['target-size'],
+  [`${FACT}keyboard-access-and-modified-clicks.2`]: ['tabindex'],
+  [`${FACT}aria-the-first-rule-and-when-it-is.8`]: ['aria-required-attr', 'aria-required-children', 'aria-required-parent', 'aria-roles', 'aria-allowed-attr', 'aria-valid-attr-value', 'aria-allowed-role'],
+};
+const factOfAxe = (id) => (Object.entries(AXE_FACTS).find(([, ids]) => ids.includes(id)) || [''])[0];
+/* The states the tree reports, each the WAI-ARIA attribute of its name (held to the vocabulary at load). */
+export const STATES = ['disabled', 'checked', 'pressed', 'expanded', 'selected'];
+for (const s of STATES) if (!VOCAB.aria.includes(`aria-${s}`)) throw new Error(`ax.mjs: aria-${s} is not in kb-facts-vocab.json`);
+/* Chrome's names for its own nodes, which no ARIA role is: text and the document (Chrome's AXRole list). */
+const OWN = new Set(['StaticText', 'InlineTextBox', 'RootWebArea', 'LineBreak', 'generic', 'none', 'presentation']);
+/* Chrome reports the ARIA role img as "image"; every other ARIA role under its own name. */
+const ROLE_OF = { image: 'img' };
+
+/* In the page: the element's place under `scope`, by tag and nth-of-type; null outside it. */
+export function pathIn(el, scope) {
+  if (!el || !scope || !(el === scope || scope.contains(el))) return null;
+  const steps = [];
+  for (let n = el; n && n !== scope; n = n.parentElement) {
+    let i = 1;
+    for (let s = n.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === n.tagName) i++;
+    steps.unshift(`${n.tagName.toLowerCase()}:nth-of-type(${i})`);
+  }
+  return steps.join(' > ') || ':scope';
+}
+
+const stateOf = (v) => (v === true || v === 'true' ? true : v === false || v === 'false' ? false : v);
+
+export async function readAx(tab, scope) {
+  const { result } = await tab.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(scope)})` });
+  if (!result || !result.objectId) return { unread: `${scope} matched no element` };
+  // (the scope's whole DOM subtree by backend id: an element with no box of its own, display: contents, a custom
+  // element's host, has no node in the tree, and what is under it is still the scope's)
+  const { node } = await tab.send('DOM.describeNode', { objectId: result.objectId, depth: -1, pierce: true });
+  const inside = new Set();
+  const take = (d) => { inside.add(d.backendNodeId); for (const c of [...(d.children || []), ...(d.shadowRoots || [])]) take(c); };
+  take(node);
+  const { nodes } = await tab.send('Accessibility.getFullAXTree');
+  const byId = new Map(nodes.map((n) => [n.nodeId, n]));
+  const out = [];
+  // in tree order from the document's root, each node of the scope's subtree
+  const walk = (n) => {
+    if (!n) return;
+    const role = n.role && n.role.value;
+    if (!n.ignored && inside.has(n.backendDOMNodeId) && !OWN.has(role)) out.push(n);
+    for (const c of n.childIds || []) walk(byId.get(c));
+  };
+  walk(nodes.find((n) => !n.parentId));
+  const read = [];
+  for (const n of out) {
+    const props = Object.fromEntries((n.properties || []).map((p) => [p.name, p.value && p.value.value]));
+    const { object } = await tab.send('DOM.resolveNode', { backendNodeId: n.backendDOMNodeId });
+    const r = await tab.send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true, arguments: [{ objectId: result.objectId }],
+      functionDeclaration: `function (scope) { const pathIn = ${pathIn}; return { path: pathIn(this, scope), text: (this.innerText || '').replace(/\\s+/g, ' ').trim(),
+        group: this.type === 'radio' && this.name ? 'radio:' + this.name + ':' + (this.form ? pathIn(this.form, document.body) : '') : null,
+        aria: this.hasAttribute && this.hasAttribute('role') && !/^(INPUT|SELECT|OPTION|TEXTAREA)$/.test(this.tagName) ? [...this.attributes].map((a) => a.name).filter((a) => a.startsWith('aria-')) : null }; }` });
+    const { path, text, group, aria } = r.result.value || {};
+    const states = Object.fromEntries(STATES.filter((s) => s in props).map((s) => [s, stateOf(props[s])]));
+    read.push({ path, role: ROLE_OF[n.role.value] || n.role.value, name: (n.name && n.name.value) || '', text: text || '', states, focusable: props.focusable === true, ...(group && { group }), ...(aria && { aria }) });
+  }
+  return { nodes: read };
+}
+
+/* In the page: the element focus is on, its place under the scope (null outside it), its place in the scope's document
+   order and whether the tree hides it; `end` where focus left the page or came round to one already met. */
+function activeIn(scopeSel, pathSrc) {
+  const pathIn = new Function(`return ${pathSrc}`)();
+  let a = document.activeElement;
+  while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+  const seen = window.__axSeen || (window.__axSeen = new WeakSet());
+  if (!a || a === document.body || a === document.documentElement || seen.has(a)) return { end: true };
+  seen.add(a);
+  const scope = document.querySelector(scopeSel);
+  // (one before the scope is passed on the way in, from an ancestor the walk started at; one after it ends the walk)
+  if (!scope || a === scope || !scope.contains(a)) return scope && (scope.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_PRECEDING) ? { before: true } : { out: true };
+  return { path: pathIn(a, scope), dom: [...scope.querySelectorAll('*')].indexOf(a), hidden: !!a.closest('[aria-hidden="true"]') };
+}
+
+/* Tab pressed from the scope itself (or its nearest ancestor with a box), held focused for the walk (tabindex -1 while it lasts, put back after), until
+   focus leaves the scope: a page of many components is walked through this one's alone. An element under the scope
+   with a positive tabindex comes before every other in the page's order, so it is never met from here: it is read
+   from the DOM instead, `ahead`. */
+export async function tabOrder(tab, scope) {
+  const key = (type) => tab.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 });
+  const start = await tab.evaluate(`((sel, pathSrc) => {
+    const pathIn = new Function('return ' + pathSrc)();
+    const scope = document.querySelector(sel); if (!scope) return null;
+    window.__axSeen = new WeakSet();
+    // (the scope itself a tab stop, an input mapped as the root: the walk starts on it, so it is met before the first press)
+    const own = scope.tabIndex >= 0 && !scope.disabled && scope.getClientRects().length > 0 && !scope.closest('[inert]') ? { path: ':scope', dom: -1, hidden: !!scope.closest('[aria-hidden="true"]') } : null;
+    // (a scope with no box, display: contents, takes no focus: its nearest ancestor with one is held instead)
+    let at = scope;
+    while (at && at !== document.body && at.getClientRects().length === 0) at = at.parentElement;
+    window.__axAt = at; window.__axHad = at.getAttribute('tabindex');
+    at.setAttribute('tabindex', '-1'); at.focus({ preventScroll: true });
+    const ahead = [...scope.querySelectorAll('[tabindex]')].filter((e) => e.tabIndex > 0).map((e) => ({ path: pathIn(e, scope), tabindex: e.tabIndex }));
+    return { max: scope.querySelectorAll('*').length + 2, ahead, own };
+  })(${JSON.stringify(scope)}, ${JSON.stringify(String(pathIn))})`);
+  if (!start) return { stops: [], ahead: [] };
+  const stops = start.own ? [start.own] : [];
+  try {
+    for (let i = 0; i < Math.min(400, start.max); i++) {
+      await key('keyDown'); await key('keyUp');
+      const a = await tab.evaluate(`(${activeIn})(${JSON.stringify(scope)}, ${JSON.stringify(String(pathIn))})`);
+      if (a.end || a.out) break;
+      if (a.before) continue;
+      stops.push({ path: a.path, dom: a.dom, hidden: a.hidden });
+    }
+  } finally {
+    // the scope's tabindex as it was, and focus let go, so what is read after is read as rendered
+    await tab.evaluate(`(() => { const s = window.__axAt; if (s) { if (window.__axHad == null) s.removeAttribute('tabindex'); else s.setAttribute('tabindex', window.__axHad); }
+      delete window.__axAt; delete window.__axHad; delete window.__axSeen; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); return true; })()`);
+  }
+  return { stops, ahead: start.ahead };
+}
+
+/* axe on the scope, its targets turned to paths under it; and the roles whose required context is a composite
+   widget, by axe's own copy of WAI-ARIA (axe.utils.getStandards): its items are arrow-moved, one tab stop. axe is put
+   in the page once and left there (a global no style reads). */
+export async function axeAt(tab, scope) {
+  if (!await tab.evaluate('!!window.axe')) await tab.evaluate(`${AXE_SOURCE}\n;true`);
+  return tab.evaluate(`(async (sel, tags, pathSrc) => {
+    const pathIn = new Function('return ' + pathSrc)(), scope = document.querySelector(sel);
+    const found = await (${axeScoped})(sel, tags, ['tabindex']);
+    const at = (t) => { let e = null; try { e = document.querySelector(t); } catch {} return e ? pathIn(e, scope) || t : t; };
+    const roles = axe.utils.getStandards().ariaRoles;
+    return { axe: found.map((v) => ({ id: v.id, paths: v.targets.map(at) })),
+      // (a composite role is one typed so or descending from one, a listbox through select: WAI-ARIA's superclass chain)
+      composite: (() => { const isComposite = (r, seen = new Set()) => !!roles[r] && !seen.has(r) && (r === 'composite' || roles[r].type === 'composite' || (roles[r].superclassRole || []).some((x) => isComposite(x, seen.add(r))));
+        return Object.keys(roles).filter((r) => (roles[r].requiredContext || []).some((c) => isComposite(c))).sort(); })(),
+      // (and the widget roles, those a user operates: a heading or a dialog focused by script, tabindex -1, is no tab stop owed)
+      widgets: Object.keys(roles).filter((r) => roles[r].type === 'widget' || roles[r].type === 'composite').sort() };
+  })(${JSON.stringify(scope)}, ${JSON.stringify(TAGS)}, ${JSON.stringify(String(pathIn))})`);
+}
+
+/* All three reads as one answer, what a reading keeps (its source and axe's version the question's text). */
+export async function a11yRead(tab, scope) {
+  await tab.send('Accessibility.enable');
+  const ax = await readAx(tab, scope);
+  if (ax.unread) return ax;
+  const a = await axeAt(tab, scope);
+  const t = await tabOrder(tab, scope);
+  return { nodes: ax.nodes, tab: t.stops, ahead: t.ahead, ...a };
+}
+export const A11Y_SOURCE = [`axe ${AXE_VERSION}`, pathIn, readAx, activeIn, tabOrder, axeAt, axeScoped, a11yRead].map(String).join('\0');
+
+/* The kind a component is: the knowledge base page its name names, as a slug (`Text input` → text-input). */
+export const slugOf = (name) => String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export function kindOf(name, blocks) {
+  const slug = slugOf(name);
+  return Object.hasOwn(blocks, slug) ? slug : null;
+}
+let BLOCKS = null;
+/* The knowledge base's blocks from the toolkit this file is in, read once. */
+export const blocks = () => BLOCKS || (BLOCKS = componentBlocks(new URL('../..', import.meta.url).pathname));
+
+const said = (v) => String(v).toLowerCase();
+
+/* The states a combination says: a boolean prop of a state's name set true, or any prop at a value of that name
+   (State=Disabled). */
+export function statesSaid(combo = {}) {
+  const out = new Set();
+  for (const [k, v] of Object.entries(combo)) for (const s of STATES) if ((said(k) === s && said(v) === 'true') || said(v) === s) out.add(s);
+  return [...out];
+}
+
+/* The rows a read breaks: the spec's always, its kind's where `block` is the knowledge base's. */
+export function judge(read, block, combo = {}) {
+  const rows = [];
+  const row = (rule, path, detail, fact = RULES[rule]) => rows.push({ rule, path, detail, fact });
+  const nodes = read.nodes || [];
+  // the spec's: axe's rules, then Tab and the combination's states
+  for (const v of read.axe || []) for (const p of v.paths) row(`axe:${v.id}`, p, `axe-core ${v.id}`, factOfAxe(v.id));
+  // (held only where a node present is in a role that takes the state, by aria-query: a checkbox drawn "Selected" is
+  // checked, which the word does not say, so no selected is asked of it)
+  const ROLES = ariaRoles().roles, takes = (n, s) => !!ROLES[n.role] && [...ROLES[n.role].requiredProps, ...ROLES[n.role].props].includes(`aria-${s}`);
+  for (const s of statesSaid(combo)) if (nodes.some((n) => takes(n, s)) && !nodes.some((n) => n.states[s] === true)) row('state', null, `the combination is ${s}, and no node says so`);
+  // (an explicit role lacking a property aria-query requires of it, read off the element's own attributes, the
+  // exceptions' any-of honoured; where axe's aria-required-attr already said so, its row stands alone)
+  const axeSaid = new Set((read.axe || []).filter((v) => v.id === 'aria-required-attr').flatMap((v) => v.paths));
+  for (const n of nodes) if (n.aria && !axeSaid.has(n.path)) for (const any of requiredOf(n.role, ROLES))
+    if (!any.some((p) => n.aria.includes(p))) row('required', n.path, `a ${n.role} with none of ${any.join(', ')}, which WAI-ARIA requires of it`);
+  const stops = read.tab || [];
+  // (one with a positive tabindex is axe's tabindex row, not again unreachable)
+  const reached = new Set([...stops, ...(read.ahead || [])].map((s) => s.path));
+  const composite = new Set(read.composite || []), widgets = new Set(read.widgets || []);
+  // (a native radio group is one stop, HTML's: its radios are reached where one of them is)
+  const groupReached = new Set(nodes.filter((n) => n.group && reached.has(n.path)).map((n) => n.group));
+  for (const n of nodes) if (n.group && groupReached.has(n.group)) reached.add(n.path);
+  const byRole = new Map();
+  for (const n of nodes.filter((x) => x.focusable && x.states.disabled !== true && widgets.has(x.role))) (byRole.get(n.role) || byRole.set(n.role, []).get(n.role)).push(n);
+  for (const [role, ns] of byRole) {
+    const hit = ns.filter((n) => reached.has(n.path));
+    // (a composite widget's items are one stop: one of them reached is all of them reachable)
+    // (or the widget holding them is the stop, its items reached through it: aria-activedescendant)
+    const through = composite.has(role) && ns.some((n) => [...reached].some((p) => p && n.path.startsWith(`${p} > `)));
+    if (composite.has(role) ? !hit.length && !through : hit.length < ns.length) for (const n of composite.has(role) ? [ns[0]] : ns.filter((x) => !reached.has(x.path))) row('unreachable', n.path, `a focusable ${role} Tab never reaches`);
+    if (composite.has(role) && hit.length > 1) row('stops', hit[1].path, `${hit.length} ${role}s each a tab stop, where arrows move between them`);
+  }
+  if (!block) return rows;
+  // the kind's
+  const parts = block.parts || [];
+  const roles = new Set(parts.map((p) => p.role).filter(Boolean));
+  const keyedRoles = new Set(parts.filter((p) => p.role && p.keys.length).map((p) => p.role));
+  const interactive = nodes.filter((n) => (n.focusable && widgets.has(n.role)) || keyedRoles.has(n.role) || n.states.disabled === true);
+  if (interactive.length && !roles.has(interactive[0].role)) row('role', interactive[0].path, `a ${interactive[0].role}, where the knowledge base's ${block.kind} is ${[...roles].join(' or ')}`);
+  // (the page's parts are the forms a kind takes, not all required at once: tabs as buttons or as links, a clear button
+  // beside a text input: one of its roles present is enough)
+  if (roles.size && !nodes.some((n) => roles.has(n.role))) row('missing', null, `none of ${[...roles].join(', ')}: the knowledge base's ${block.kind} is one of them`);
+  return rows;
+}
+
+/* One line for a row, as parity and eval print it. */
+export const rowLine = (r) => `${r.rule.padEnd(11)} ${r.path ? `${r.path}: ` : ''}${r.detail}${r.fact ? ` (${r.fact})` : ''}`;

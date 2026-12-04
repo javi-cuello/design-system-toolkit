@@ -30,7 +30,29 @@
  * Roles, aria attributes and pseudo-classes are checked against the closed
  * lists in kb-facts-vocab.json, read from WAI-ARIA 1.2 and MDN.
  *
- * Run as a script, it prints each error and exits 1 if there is one.
+ * A fact may point at the spec rules it restates, after its id: `<!-- id: <id> spec: <pointer> [<pointer> …] -->`.
+ * The pointer grammar, all of it (anything else is unresolvable, and red):
+ *
+ *   axe:<rule-id>                a rule id of the pinned axe-core (tools/ui-check/vendor/axe.min.js)
+ *   aria:<role>.<prop>           <prop> (aria-…) in aria-query's roles.get(role).requiredProps or .props
+ *   aria:<role>.context-<role2>  <role2> in the role's requiredContextRole
+ *   aria:<role>.owns-<role2>     <role2> in the role's requiredOwnedElements
+ *   aria:<role>.childrenPresentational   the role's childrenPresentational is true
+ *   wcag:<sc>                    a success criterion of WCAG 2.2 (W3C's wcag.json, vendored as wcag-sc.json: its
+ *                                source and version are in the file), e.g. wcag:1.4.11; 4.1.1, obsolete in 2.2, is red
+ *
+ * An axe pointer resolves only to a rule axe tags wcag* (normative); one tagged best-practice or experimental alone is
+ * red: it is no spec rule, and a fact restating it stays guidance with no pointer.
+ *
+ * A line that only cites WCAG or code-standard numbers, and states no fact of its own, says so before any pointer:
+ * `<!-- id: <id> kind: cite -->` (KINDS); coverage.mjs counts it as no cell.
+ *
+ * aria-query is read through tools/ui-check/vendor/aria-roles.json, made from its pinned package (`--aria-from`). Each
+ * source's version is in one place: axe's and aria-query's in vendor/package.json, WCAG's in wcag-sc.json.
+ * validate checks each pointer's shape; `--spec` that it resolves; coverage.mjs counts the fact covered where a test
+ * tags each of its pointers (`// covers spec: …`).
+ *
+ * Run as a script, it prints each error and exits 1 if there is one; with --spec, each pointer that does not resolve.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,7 +64,12 @@ export const A11Y_PAGES = { 'code-a11y': 'knowledge/code/accessibility.md', 'des
 
 const FENCE = /^```kb-facts\n([\s\S]*?)\n```$/gm;
 const TAGGED = /^- \[(strong|moderate|weak|contested|required)\] /;
-const ID = /\s<!-- id: ([a-z0-9-]+(?:\.[a-z0-9-]+)+) -->$/;
+const ID = /\s<!-- id: ([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?: kind: ([a-z]+))?(?: spec: ([^>]*?))? -->$/;
+export const KINDS = ['cite'];
+/* A fact's pointers, in the grammar the header gives: the forms, and the role each aria pointer names. */
+export const SPEC = /^(axe:[a-z0-9-]+|aria:[a-z]+\.(aria-[a-z]+|context-[a-z]+|owns-[a-z]+|childrenPresentational)|wcag:\d+\.\d+\.\d+)$/;
+const ROLES_FILE = new URL('../ui-check/vendor/aria-roles.json', import.meta.url);
+const WCAG_FILE = new URL('../ui-check/vendor/wcag-sc.json', import.meta.url);
 const VOCAB = JSON.parse(fs.readFileSync(new URL('./kb-facts-vocab.json', import.meta.url), 'utf8'));
 const ROLES = new Set(VOCAB.roles), ARIA = new Set(VOCAB.aria), PSEUDO = new Set(VOCAB.pseudo);
 const NAMES = new Set(['content', 'label', 'aria-labelledby', 'aria-label', 'title', 'alt', 'legend', 'caption', 'figcaption']);
@@ -73,7 +100,7 @@ function idsOf(text, prefix, rel) {
     const t = line.match(TAGGED);
     if (!t) continue;
     const id = line.match(ID);
-    out.push({ id: id ? id[1] : null, page: rel, prefix, section, tag: t[1], text: line.replace(ID, '') });
+    out.push({ id: id ? id[1] : null, page: rel, prefix, section, tag: t[1], text: line.replace(ID, ''), kind: id && id[2] ? id[2] : null, spec: id && id[3] ? id[3].trim().split(/\s+/) : [] });
   }
   return out;
 }
@@ -124,6 +151,35 @@ export function priorPages(root) {
   return out;
 }
 
+/* Each spec pointer that does not resolve (the grammar above): `rules` the pinned axe-core's rule ids (a Set, tools/ui-check/
+   axe.mjs axeStandards), `roles` aria-roles.json's (ariaRoles()). */
+export const ariaRoles = () => JSON.parse(fs.readFileSync(ROLES_FILE, 'utf8'));
+export const wcagCriteria = () => JSON.parse(fs.readFileSync(WCAG_FILE, 'utf8'));
+export function resolves(p, { rules, roles, wcag }) {
+  if (!SPEC.test(p)) return 'is no pointer of the grammar (kb-facts.mjs\'s header)';
+  if (p.startsWith('axe:')) {
+    const tags = rules.get(p.slice(4));
+    if (!tags) return 'names no rule of the pinned axe-core';
+    return tags.some((t) => /^wcag/.test(t)) ? null : `is no spec rule: axe tags it ${tags.join(', ')}, no wcag*`;
+  }
+  if (p.startsWith('wcag:')) {
+    const c = wcag.criteria[p.slice(5)];
+    if (!c) return `names no success criterion of WCAG ${wcag.version}`;
+    return c.versions.includes(wcag.version) ? null : `is no success criterion of WCAG ${wcag.version} (it is in ${c.versions.join(', ')})`;
+  }
+  const [, role, what] = p.match(/^aria:([a-z]+)\.(.+)$/), r = roles.roles[role];
+  if (!r) return `names no role aria-query ${roles.version} has`;
+  if (what.startsWith('context-')) return r.context.includes(what.slice(8)) ? null : `${role}'s required context is ${r.context.join(', ') || 'none'} in aria-query ${roles.version}`;
+  if (what === 'childrenPresentational') return r.childrenPresentational ? null : `${role}'s children are not presentational in aria-query ${roles.version}`;
+  if (what.startsWith('owns-')) return r.owns.includes(what.slice(5)) ? null : `${role} requires owning ${r.owns.join(', ') || 'none'} in aria-query ${roles.version}`;
+  return r.requiredProps.includes(what) || r.props.includes(what) ? null : `${role} takes no ${what} in aria-query ${roles.version}`;
+}
+export function unresolved(root, sources) {
+  const out = [];
+  for (const f of factIds(root)) for (const p of f.spec) { const why = resolves(p, sources); if (why) out.push(`${f.page}: ${f.id}: ${p} ${why}`); }
+  return out;
+}
+
 export function validate(root, prior = priorPages(root)) {
   const errors = [];
   for (const f of pages(root)) {
@@ -140,6 +196,11 @@ export function validate(root, prior = priorPages(root)) {
     if (!f.id.startsWith(`${f.prefix}.`)) errors.push(`${f.page}: id ${f.id} does not start ${f.prefix}.`);
     if (seen.has(f.id)) errors.push(`${f.page}: id ${f.id} is used twice`);
     seen.set(f.id, f);
+    if (f.kind && !KINDS.includes(f.kind)) errors.push(`${f.page}: ${f.id}'s kind "${f.kind}" is none of ${KINDS.join(', ')}`);
+    for (const p of f.spec) {
+      if (!SPEC.test(p)) errors.push(`${f.page}: ${f.id}'s spec pointer "${p}" is no pointer of the grammar (kb-facts.mjs's header)`);
+      else if (p.startsWith('aria:') && !ROLES.has(p.slice(5).split('.')[0])) errors.push(`${f.page}: ${f.id}'s spec pointer "${p}" names no WAI-ARIA 1.2 role`);
+    }
   }
   // frozen: an id that was not there before takes a number past its section's highest
   for (const [prefix, rel] of Object.entries(A11Y_PAGES)) {
@@ -159,6 +220,27 @@ export function validate(root, prior = priorPages(root)) {
 const self = (() => { try { return fs.realpathSync(process.argv[1] || '') === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (self) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+  if (process.argv[2] === '--aria-from') {
+    // aria-roles.json made again, by hand, from an aria-query package folder at the version vendor/package.json pins
+    const dir = process.argv[3];
+    if (!dir) { console.error('--aria-from <aria-query package folder>'); process.exit(2); }
+    const { createRequire } = await import('node:module');
+    const aq = createRequire(path.join(path.resolve(dir), 'package.json'));
+    const { roles } = aq('./lib/index.js'), version = aq('./package.json').version;
+    const flat = (x) => [...new Set((x || []).flat(Infinity))].sort();
+    const out = Object.fromEntries(roles.keys().sort().map((k) => { const r = roles.get(k); return [k, { requiredProps: Object.keys(r.requiredProps || {}).sort(), props: Object.keys(r.props || {}).sort(), context: flat(r.requiredContextRole), owns: flat(r.requiredOwnedElements), childrenPresentational: r.childrenPresentational === true }]; }));
+    fs.writeFileSync(ROLES_FILE, JSON.stringify({ source: `aria-query ${version} lib roles: requiredProps, props, requiredContextRole, requiredOwnedElements (flattened), childrenPresentational`, version, roles: out }, null, 1) + '\n');
+    console.log(`aria-roles.json: ${Object.keys(out).length} roles from aria-query ${version}`);
+    process.exit(0);
+  }
+  if (process.argv[2] === '--spec') {
+    const st = await (await import('../ui-check/axe.mjs')).axeStandards(), roles = ariaRoles(), wcag = wcagCriteria();
+    const bad = unresolved(root, { rules: st.rules, roles, wcag }), n = factIds(root).reduce((a, f) => a + f.spec.length, 0);
+    for (const e of bad) console.log(e);
+    const said = `axe-core ${st.version}, aria-query ${roles.version} and WCAG ${wcag.version}`;
+    console.log(bad.length ? `kb-facts --spec: ${bad.length} of ${n} pointer(s) do not resolve in ${said}` : `kb-facts --spec: ${n} pointer(s), each resolving in ${said}`);
+    process.exit(bad.length ? 1 : 0);
+  }
   const errors = validate(root);
   for (const e of errors) console.log(e);
   console.log(errors.length ? `kb-facts: ${errors.length} error(s)` : 'kb-facts: every block and id is sound');

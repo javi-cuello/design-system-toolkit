@@ -37,7 +37,7 @@ export function timer(now = () => performance.now()) {
 export function summary(T, total, { targets = 5 } = {}) {
   // wall-clock phases in order, then the worker-time phases inside `measure`
   const WALL = ['load', 'gates', 'adapt', 'session', 'measure', 'judge', 'baseline', 'report', 'pictures'];
-  const WORK = ['fragments', 'open', 'drive', 'state', 'probe', 'extras', 'shots'];
+  const WORK = ['fragments', 'open', 'drive', 'state', 'probe', 'extras', 'shots', 'accessibility'];
   const seen = new Set([...WALL, ...WORK]);
   const s = (ms) => `${(ms / 1000).toFixed(1)}s`;
   const list = (keys) => keys.filter((k) => k in T.phases).map((k) => `${k} ${s(T.phases[k])}`).join(', ');

@@ -54,6 +54,20 @@ ok('a tagged cell is covered, a listed one waived, any other unclassified',
 ok('the table says each family and leg, and the family\'s sum', /capability walk +1 +0 +1 +2/.test(table(r)) && /capability all +3 +0 +12 +15/.test(table(r)), table(r));
 
 const errs = (ts, ws) => classify(all, ts, ws).errors;
+// a fact pointing at spec rules: covered once a test tags each pointer, never by a tag of some of them
+{
+  const pointed = new Map([...all, ['kb:code-a11y.names.2', { family: 'kb-fact', leg: 'kb', id: 'code-a11y.names.2', spec: ['axe:button-name', 'aria:checkbox.aria-checked'] }]]);
+  const at = (text) => classify(pointed, tagsIn(text, 'test-s.mjs'), []);
+  const one = at('// covers spec: axe:button-name'), both = at('// covers spec: axe:button-name aria:checkbox.aria-checked');
+  ok('a fact pointing at spec rules is covered by tags of every one of them, and a spec tag names no cell of its own', one.unclassified.includes('kb:code-a11y.names.2') && !both.unclassified.includes('kb:code-a11y.names.2') && both.errors.length === 0, both);
+  const r2 = fs.mkdtempSync(path.join(os.tmpdir(), 'coverage-cite-'));
+  fs.cpSync(root, r2, { recursive: true });
+  fs.writeFileSync(path.join(r2, A11Y_PAGES['code-a11y']), '# A\n\n## Names\n\n- [required] Name it. <!-- id: code-a11y.names.1 -->\n- [required] See WCAG 4.1.2. <!-- id: code-a11y.names.2 kind: cite -->\n');
+  const c2 = cells(r2);
+  ok('a citation-only line (kind: cite) is no cell; the fact beside it is', c2.has('kb:code-a11y.names.1') && !c2.has('kb:code-a11y.names.2'));
+  fs.rmSync(r2, { recursive: true, force: true });
+  ok('a spec tag of neither shape is an error', at('// covers spec: wcag412').errors.some((e) => /no pointer of the kb-facts grammar/.test(e)));
+}
 ok('a tag naming no cell is an error: a typo, a leg the capability does not cross, a removed id',
   errs(tagsIn('// covers derive: gapp', 'test-y.mjs'), []).some((e) => /test-y\.mjs:1: covers derive:gapp, which is no cell/.test(e))
   && errs(tagsIn('// covers to-code: smoothing', 't'), []).length === 1 && errs(tagsIn('// covers probe: colour', 't'), []).length === 1);

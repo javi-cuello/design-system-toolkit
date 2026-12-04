@@ -832,6 +832,13 @@ step "every coverage cell is covered or waived"
 OUT=$(node tools/component-contract/coverage.mjs --check 2>&1)
 [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | grep ' all \|^css\|^kb' | sed 's/^/  /'; } || bad "$(printf '%s\n' "$OUT" | grep '^error\|^unclassified' | head -20)"
 }
+# toolkit-standard §D 10: a knowledge-base fact that points at the spec rule it restates (`spec: axe:<rule-id>` or
+# an aria: one, kb-facts.mjs gives the grammar) points at one the pinned axe-core or aria-query has (tools/ui-check/vendor).
+s_kb_spec() {
+step "every fact's spec pointer resolves in the pinned axe-core and aria-query"
+OUT=$(node tools/shared/kb-facts.mjs --spec 2>&1)
+[ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || bad "$(printf '%s\n' "$OUT" | head -20)"
+}
 rerun_note() { [ -n "${TOOLKIT_CHECK_RERUN_FILE:-}" ] || return 0; RN=$1; shift; for a in "$@"; do RN="$RN$TAB$a"; done; printf '%s\n' "$RN" >> "$TOOLKIT_CHECK_RERUN_FILE"; }
 # The steps in order, one line each: shares, function, arguments (tab-separated).
 steps_list() {
@@ -862,6 +869,7 @@ steps_list() {
     l -        s_docs_sheets
     l -        s_audit_rows
     l tree     s_coverage
+    l tree     s_kb_spec
     # cheap, and red in three land batches on 2026-12-03 that --quick had let queue: run before a branch queues
     l -        s_suite "$QUICK_SUITE"
     l -        s_skills_install

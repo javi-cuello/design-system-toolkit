@@ -47,6 +47,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 import * as gates from './gates.mjs';
+import * as ax from './ax.mjs';
 import { samePath } from '../shared/real-path.mjs';
 import { variantValues } from '../shared/names.js';
 import { slugsOf } from '../tokens/names.mjs';
@@ -227,6 +228,20 @@ const instanceOf = (t) => [typeof t.mapping.root === 'string' ? t.mapping.root :
 const instanceSelectors = [...new Set(ownComponents.flatMap(instanceOf))];
 const domSections = new Map();
 const pageText = new Map();
+/* What assistive technology is told at each variant a component renders, what axe-core finds and what Tab reaches
+   (ax.mjs), judged against the specs and, where it has a page of that name, the knowledge base's kind: rows by
+   `target|variant`, read in the first tier only (a tier is colours; axe's contrast is held to that tier alone). */
+const axRows = new Map(), axNoKind = new Map();
+async function accessibility(tab, j, scope) {
+  if (j.t.kind !== 'component' || j.tier !== TIERS[0] || axRows.has(`${j.t.name}|${j.name}`)) return;
+  const kind = ax.kindOf(j.t.folder || j.t.name, ax.blocks());
+  const within = typeof j.t.mapping.root === 'string' ? `${scope || ''} ${j.t.mapping.root}`.trim() : scope || 'body';
+  const read = await ax.a11yRead(tab, within);
+  const unread = read.unread ? [{ rule: 'unread', path: null, detail: read.unread, fact: '' }] : null;
+  // (the spec's rules run on every component; the kind's only where a knowledge-base page names it, else unmeasured, §D 15)
+  if (!kind) { const k = ax.slugOf(j.t.folder || j.t.name), was = axNoKind.get(k) || { renders: 0, nodes: 0 }; axNoKind.set(k, { renders: was.renders + 1, nodes: was.nodes + ((read.nodes || []).length) }); }
+  axRows.set(`${j.t.name}|${j.name}`, unread || ax.judge(read, kind ? ax.blocks()[kind] : null, variantValues(j.name)));
+}
 /* A full run's pictures replace the last run's, so a picture of a target
    that has gone is not compared as if it were current. */
 if (SHOTS && fullRun) for (const dir of [SHOTS, path.join(SHOTS, 'frames')]) if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) if (f.endsWith('.png')) fs.rmSync(path.join(dir, f));
@@ -299,6 +314,8 @@ async function measureOne(tab, j, via, secondary, opened = false) {
   if (moved.length) throw new Error(`a measurement did not repeat within one render — ${moved.slice(0, 4).join('; ')}`);
   if (via === j.host) await TIME.timed('extras', () => extras(tab, j, null, via), name);
   if (via === j.host && jobs.find((x) => x.t === j.t && x.tier === j.tier) === j) await TIME.timed('shots', () => shoot(tab, `${j.t.name}${j.tier === TIERS[0] ? '' : '-' + j.tier}`, win, j.t, j.tier), name);
+  // (last: it presses Tab, and lets focus go after)
+  if (via === j.host) await TIME.timed('accessibility', () => accessibility(tab, j, null), name);
   return read.v;
 }
 
@@ -316,6 +333,7 @@ async function measureMany(tab, group, tier, win) {
   if (moved.length) throw new Error(`a measurement did not repeat within one render — ${moved.slice(0, 4).join('; ')}`);
   for (const j of group) await TIME.timed('extras', () => extras(tab, j, PAGE.scope(j.key), 'page'), j.t.name);
   await TIME.timed('shots', () => shoot(tab, `components-${win[0]}${tier === TIERS[0] ? '' : '-' + tier}`, win, null, tier));
+  for (const j of group) await TIME.timed('accessibility', () => accessibility(tab, j, PAGE.scope(j.key)), j.t.name);
   return read;
 }
 
@@ -519,6 +537,15 @@ for (const [t, list] of byTarget) {
     lines.push(`\n  ${t.name}\n    unmeasured ${dom.missed.length} of ${dom.total} rendered elements no mapped layer measures: ${[...new Set(dom.missed)].slice(0, 8).join(' ')}${dom.missed.length > 8 ? ' …' : ''}`);
     fail(dom.missed.length, `${dom.missed.length} rendered elements no mapped layer measures`);
   }
+  // What it tells assistive technology, and what Tab reaches: each row a fact of the knowledge base's it breaks.
+  for (const j of list) {
+    const rows = axRows.get(`${t.name}|${j.name}`) || [];
+    if (!rows.length) continue;
+    lines.push(`\n  ${t.name} ${j.name} — accessibility`);
+    for (const r of rows) lines.push(`    ${ax.rowLine(r)}`);
+    fail(rows.length, `${rows.length} accessibility row(s) at ${j.name}: ${rows[0].detail}`);
+    axRows.delete(`${t.name}|${j.name}`);
+  }
   // (a target none of whose assertions matched, every row waived or none measured, compared nothing: never green)
   if (closeTarget(mine, before)) { lines.push(`\n  ${t.name}\n    unmeasured ${NOTHING_MATCHED}`); failed += 1; }
   for (const l of lines) say(l);
@@ -533,6 +560,8 @@ say(`\n${matched} assertions matched, ${translated} translated, ${waived} waived
    project's rows once summed 10,744 above its summary. Their reds are in the
    "did not" above. */
 if (appMatched || appWaived) say(`and on the running app beside their stories: ${appMatched} matched, ${appWaived} waived`);
+// (said, never passed: a component no knowledge-base page is the kind of has nothing to be held to, §D 15)
+if (axNoKind.size) say(`\naccessibility, the kind unmeasured: no KB fact for ${axNoKind.size} kind(s) (knowledge/ui/components has no page of the name; the spec's rules ran): ${[...axNoKind].map(([k, x]) => `${k} (${x.renders} renders, ${x.nodes} nodes)`).join(', ')}`);
 const staleMap = gates.staleMappings(mapped, drawn).filter((l) => !errors.size || ![...errors.keys()].some((k) => k.startsWith(l.split(':')[0] + '/')));
 if (staleMap.length) { say(`\nstale mapping — no variant draws: ${staleMap.join(', ')}`); failed += staleMap.length; }
 // A waiver is stale only when nothing that declares it used it (gate 6).

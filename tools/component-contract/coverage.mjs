@@ -11,7 +11,8 @@
  *   kb-fact     the accessibility pages' fact ids (kb-facts.mjs factIds) × kb
  * A cell is covered where a test file says so on its own line, directly above the assertion on the tool's result for
  * it: `// covers <leg>[,<leg>…]: <id> <id> …` (that the assertion is on the result, never the tool's text, is the
- * review's to judge). It is waived where coverage.json lists it under a dated reason. Any other is unclassified.
+ * review's to judge). A fact that points at the spec rules it restates (kb-facts.mjs, `spec:`) is covered once a test
+ * tags each of them, `// covers spec: <pointer> …` (kb-facts.mjs gives the grammar), above an assertion on that rule's result. It is waived where coverage.json lists it under a dated reason. Any other is unclassified.
  *
  *   node tools/component-contract/coverage.mjs           covered, waived and unclassified cells per family and leg
  *   node tools/component-contract/coverage.mjs --check   also exit 1 on an unclassified cell, a tag or waiver naming no
@@ -23,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { componentBlocks, factIds } from '../shared/kb-facts.mjs';
+import { componentBlocks, factIds, SPEC } from '../shared/kb-facts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // (TOOLKIT_COVERAGE_ROOT: a test's fixture toolkit in place of this one)
@@ -44,7 +45,8 @@ export function cells(root = ROOT) {
       if (!(c.relation === 'figma-only' && CODE_LEGS.includes(leg)) && !(c.relation === 'css-only' && FIGMA_LEGS.includes(leg))) add('capability', leg, c.id);
   for (const p of readJson(path.join(root, 'tools/component-contract/css-properties.json')).properties) add('css', 'probe', p);
   for (const k of Object.keys(componentBlocks(root))) add('kb-kind', 'markup', k);
-  for (const f of factIds(root)) if (f.id) add('kb-fact', 'kb', f.id);
+  // (a citation-only line, `kind: cite`, states no fact: no cell)
+  for (const f of factIds(root)) if (f.id && f.kind !== 'cite') { add('kb-fact', 'kb', f.id); out.get(`kb:${f.id}`).spec = f.spec; }
   return out;
 }
 
@@ -65,8 +67,14 @@ export function readTags(root = ROOT) {
 
 /* Each cell classified: { rows: [{ family, leg, covered, waived, unclassified, cells }], unclassified: [key], errors }. */
 export function classify(all, tags, waivers) {
-  const errors = [], covered = new Set(), waived = new Map();
-  for (const t of tags) for (const leg of t.legs) for (const id of t.ids) {
+  const errors = [], covered = new Set(), waived = new Map(), ran = new Set();
+  // (a spec rule a test asserts on, `// covers spec: <pointer> …` (kb-facts.mjs gives the grammar): no cell of its own, it
+  // covers every fact that points at it, once)
+  for (const t of tags) if (t.legs.includes('spec')) for (const id of t.ids) {
+    if (SPEC.test(id)) ran.add(id); else errors.push(`${t.file}:${t.line}: covers spec:${id}, which is no pointer of the kb-facts grammar`);
+  }
+  for (const [k, c] of all) if (c.spec && c.spec.length && c.spec.every((p) => ran.has(p))) covered.add(k);
+  for (const t of tags) for (const leg of t.legs.filter((l) => l !== 'spec')) for (const id of t.ids) {
     const k = `${leg}:${id}`;
     if (all.has(k)) covered.add(k); else errors.push(`${t.file}:${t.line}: covers ${k}, which is no cell (capabilities.json, css-properties.json or the knowledge base names none)`);
   }
