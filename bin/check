@@ -655,6 +655,7 @@ tools/claude-hooks/test-validate-turn.mjs                        -
 tools/component-contract/test-analyze.mjs                        -
 tools/component-contract/test-battery.mjs                        chrome,lockdir
 tools/component-contract/test-contract-rows.mjs                  -
+tools/component-contract/test-cloud-draw.mjs                     -
 tools/component-contract/test-contract.mjs                       -
 tools/component-contract/test-coverage.mjs                       -
 tools/component-contract/test-eval.mjs                           chrome
