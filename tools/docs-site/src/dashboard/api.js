@@ -154,7 +154,8 @@ export const api = {
     return r.json();
   },
   // Shared across every project, so a new check reaches all of them at once.
-  async scripts() { if (readOnly()) return window.DASH_SCRIPTS || {}; const r = await fetch("/scripts", { cache: "no-store" }); return r.json(); }
+  // `file`: the snapshot script with that file's settings, and its routed roles (`fileRoles`)
+  async scripts(file) { if (readOnly()) return window.DASH_SCRIPTS || {}; const r = await fetch("/scripts" + (file ? "?file=" + encodeURIComponent(file) : ""), { cache: "no-store" }); return r.json(); }
 };
 // Run code inside the Figma plugin and hand back what it returned.
 // Two failure codes, because they need two different answers from the

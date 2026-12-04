@@ -525,7 +525,7 @@ async function runOtherStages(scan, rules, runId, first) {
 }
 async function otherStages(scan, rules, runId) {
   const lines = [];
-  const sc = await api.scripts();
+  const sc = await api.scripts(ctx.libKey);   // the snapshot script with this file's settings, and its roles
   const ready = await claudeReady();
   const judgeTemplate = sc.judge;
   // Judge candidates the way the components stage does, and trace each kept
@@ -705,6 +705,7 @@ async function otherStages(scan, rules, runId) {
   // of the checks on it, made when the first of them asks (their appliesTo reads the same answer's `applies`).
   let libraryRead = null;
   const readLibrary = (stage) => libraryRead || (libraryRead = (async () => {
+    if (sc.fileSettingsError) throw new Error(sc.fileSettingsError);
     const script = sc[stage.gather.served];
     if (!script) throw Object.assign(new Error("the service has no snapshot plugin to read the file with"), { skipped: true });
     runProgress(ctx.libKey, 66, "Reading tokens and icons");
@@ -721,8 +722,12 @@ async function otherStages(scan, rules, runId) {
     const label = stage.label;
     try {
       const out = (await readLibrary(stage))[stage.checks.result];
-      // The icon page is there and the read reached no icon on it: a walk of nothing, stopped, never a clean run.
-      if (!out || !out.ran.length) { const why = "the icon page holds no icon component the read reached. Check its icons are components, then audit again"; tell(stage, stageEnd(label, { message: why })); return { status: "stopped", why }; }
+      // The stage applies and its checks ran nothing: a walk of nothing, stopped, never a clean run. Each stage says its own.
+      if (!out || !out.ran.length) {
+        const why = stage.target === "icons" ? "the icon page holds no icon component the read reached. Check its icons are components, then audit again"
+          : "the tokens checks ran nothing on what the read returned. Restart the dashboard service, then audit again";
+        tell(stage, stageEnd(label, { message: why })); return { status: "stopped", why };
+      }
       // Deterministic checks, filed as raised: nothing here is a question for the judge.
       const findings = out.findings.map((f) => Object.assign({}, f, { bucket: bucketFor(stage, f.rule, { own: f.bucket }) }));
       const r = await fileStage(stage.owner, stage.target, { names: out.scope, complete: true, everything: true, ran: out.ran, source: "figma" }, findings);
@@ -1199,7 +1204,13 @@ async function otherStages(scan, rules, runId) {
   const factsFor = async (stage) => {
     const fact = (stage.applies || {}).fact;
     if (fact === "componentSets") return { componentSets: (scan.audited || []).length > 0 || !!(scan.measures && scan.measures.sets) };
-    if (fact === "tokens" || fact === "icons") return (await readLibrary(stage)).applies;
+    if (fact === "tokens" || fact === "icons") {
+      const { applies } = await readLibrary(stage);
+      // a file routed as the icons library whose read found no icon page: n/a would record a clean run of nothing
+      if (fact === "icons" && !applies.icons && (sc.fileRoles || []).includes("icons"))
+        throw new Error("the read found no icon page in a file routed as the icons library. Name its icon page in the audit settings' pages.iconPages, then audit again");
+      return applies;
+    }
     return {};
   };
   const settings = { codeTarget: rules.codeTarget, sourceLibrary: rules.sourceLibrary, code: rules.code };
@@ -1226,7 +1237,7 @@ async function otherStages(scan, rules, runId) {
   // walked 0 sets off its icon page has its icons added to the run the scan wrote; none when a stage stopped.
   const libAnswer = libraryRead ? await libraryRead.catch(() => null) : null;
   const libMeasures = libAnswer && libAnswer.measures;
-  const measures = libMeasures && runMeasures((scan.audited || []).length > 0 || !!scan.measures, scan.measures, libMeasures, rows);
+  const measures = libMeasures && runMeasures(!!scan.scanned, scan.measures, libMeasures, rows);
   if (measures) {
     try {
       await pullRecord();
@@ -1339,6 +1350,8 @@ async function runAudit(targets) {
     const scan = await bridge.exec(prelude + auditScript, gatherTimeout(stageById(stages, "components")));
     runProgress(ctx.libKey, 15, "Scanned");
     if (!scan || !scan.audited) { say("The bridge answered, but not with a scan.", "warn"); return; }
+    // the components scan ran (whole or partial): runMeasures never takes its measures, or their absence, for no scan
+    scan.scanned = true;
     if (scan.fileKey && ctx.libKey && scan.fileKey !== ctx.libKey) {
       say("That scanned " + (scan.fileName || "another file") + ", not this library \u2014 nothing was kept.", "warn");
       return;

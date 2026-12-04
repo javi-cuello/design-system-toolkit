@@ -67,6 +67,7 @@ import { decoder, MAX_MESSAGE } from "./frames.mjs";
 // it does in the docs build. Two resolvers would be two answers.
 import specTool from "../snapshot/spec.cjs";
 import { lucideVersion } from "./lucide.mjs";
+import { withSettings } from "../snapshot/mcp.mjs";
 import store from "../snapshot/store.cjs";
 const { walkRulings, rulingsOf, textKey, appendRuling, removeRuling, DASHBOARD_WHY } = contract;
 
@@ -940,8 +941,20 @@ const server = createServer(held(async (req, res) => {
       // (audit), what survives (judge), how a fix is written (fix), and which
       // bucket a finding lands in (buckets). The page decides only how to draw
       // the result.
+      // `?file=<key>`: the snapshot script carries that file's settings, as the router sends the plugin them
+      // (projects.cjs fileSettings: pages.iconPages among them), and the roles the routing block gives it. Headless,
+      // the plugin is sent none otherwise, so an icon page named only in the settings read as no icon page.
+      const file = url.searchParams.get("file");
+      const forFile = {};
+      let served = snapshot;
+      if (file) {
+        const files = (existsSync(CONTEXT) && contract.routing(CONTEXT).files) || {};
+        forFile.fileRoles = ((contract.entries(files.library) || []).find((e) => e.key === file || e.id === file) || {}).roles || [];
+        try { if (snapshot) served = withSettings(snapshot, contract.fileSettings([{ doc: CONTEXT, files }], [file])); }
+        catch (e) { forFile.fileSettingsError = e.message; served = null; }
+      }
       return json(res, 200, { sweep, audit, judge, fix, buckets: JSON.parse(buckets), checks: JSON.parse(checks), scoring: JSON.parse(scoring), measures: JSON.parse(measures),
-                              foundations, walker, validator: true, links, snapshot, pairing, stages: stages ? JSON.parse(stages) : null, descriptions });
+                              foundations, walker, validator: true, links, snapshot: served, pairing, stages: stages ? JSON.parse(stages) : null, descriptions, ...forFile });
     }
 
     // The tokens and icons stages on the LIVE file: the page gathers the facts through the snapshot plugin's

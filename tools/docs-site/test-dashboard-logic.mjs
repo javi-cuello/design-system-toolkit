@@ -70,7 +70,16 @@ ok('no run measures where a stage stopped (an icon page whose read reached no ic
 { const other = lift(read('./src/dashboard/audit.js'), 'otherStages', 'audit.js');
   ok('the page records a run for a file the components stage never ran on, and an icon page that yielded no icon stops its stage',
     /if \(!runId\) \{[^}]*runId = await recordRun\(\[\], 0, 0, 0, measures, 0\)/.test(other) && /await recordMeasures\(measures\)/.test(other)
-    && /no icon component the read reached[^\n]*return \{ status: "stopped", why \}/.test(other) && !/return "empty"/.test(other)); }
+    && /no icon component the read reached/.test(other) && /return \{ status: "stopped", why \}/.test(other) && !/return "empty"/.test(other)); }
+
+{ const src = read('./src/dashboard/audit.js'), other = lift(src, 'otherStages', 'audit.js');
+  ok('the page reads the file with its own settings and roles, and stops the icons stage where an icons-routed file shows no icon page',
+    /await api\.scripts\(ctx\.libKey\)/.test(other) && /fact === "icons" && !applies\.icons && \(sc\.fileRoles \|\| \[\]\)\.includes\("icons"\)\)\s*throw/.test(other)
+    && /async scripts\(file\)[^\n]*\?file=/.test(read('./src/dashboard/api.js')));
+  ok('whether the components scan ran is a flag runAudit sets, never read from what the scan returned (a changes-audit of gone sets audits none)',
+    /runMeasures\(!!scan\.scanned, /.test(other) && /scan\.scanned = true;/.test(lift(src, 'runAudit', 'audit.js')) && !/audited \|\| \[\]\)\.length > 0 \|\| !!scan\.measures/.test(other));
+  ok('a stage whose checks ran nothing says its own words: icons and tokens apart',
+    /stage\.target === "icons" \? "the icon page holds no icon component[^"]*" *\n? *: "the tokens checks ran nothing[^"]*"/.test(other)); }
 
 // ---- the queue row (queue.js): every field a Figma file names reaches the markup escaped ----
 const queue = read('./src/dashboard/queue.js');

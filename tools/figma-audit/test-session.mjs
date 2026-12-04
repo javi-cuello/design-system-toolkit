@@ -24,7 +24,7 @@ const ROOT = path.join(dir, "projects"), KEY = "AbCdEf0123456789", TOK = "ToKeNs
 const home = path.join(ROOT, "project-a", "figma-design-system"), audit = path.join(home, "audit");
 fs.mkdirSync(audit, { recursive: true });
 const block = (tag, v) => "```json " + tag + "\n" + JSON.stringify(v, null, 2) + "\n```\n";
-fs.writeFileSync(path.join(home, "design-system-context.md"), "# Project A\n\n" + block("snapshot-routing", { files: { library: [{ key: KEY, id: KEY, roles: ["components", "tokens"] }, { key: TOK, id: TOK, roles: ["tokens"] }, { key: ICO, id: ICO, roles: ["icons"] }] } }) + "\n" + block("audit-settings", { libraries: { [KEY]: {} } }));
+fs.writeFileSync(path.join(home, "design-system-context.md"), "# Project A\n\n" + block("snapshot-routing", { files: { library: [{ key: KEY, id: KEY, roles: ["components", "tokens"] }, { key: TOK, id: TOK, roles: ["tokens"] }, { key: ICO, id: ICO, roles: ["icons"] }] } }) + "\n" + block("audit-settings", { libraries: { [KEY]: {}, [ICO]: { pages: { iconPages: "^Glyphs$" } } } }));
 const recordFile = path.join(audit, KEY + ".json");
 const old = { where: "Card", check: "Card: a layer is named Frame 12", key: "card|naming|frame-12", rule: "naming", owner: "figma-components-audit", bucket: "b2", sev: "warn", fix: ["Card: a layer is named Frame 12"], rec: ["Name it for what it holds."], done: false, firstSeen: "2026-10-01" };
 fs.writeFileSync(recordFile, JSON.stringify({ rows: { "r-old": old }, libraries: {}, runs: {} }, null, 2));
@@ -114,6 +114,17 @@ const icons = session("--file", libPayload(ICO, { sets: 0, collections: 0, varia
 const icoRun = Object.values(JSON.parse(fs.readFileSync(icoFile, "utf8")).runs || {})[0];
 ok("…and one that read its icons records a run that says how many it walked",
   icons.status === 0 && icoRun && icoRun.icons === 6 && icoRun.iconSets === 2 && /2 icon sets \(6 icons\)/.test(icoRun.scope) && !/0 components/.test(icoRun.scope), icons.stdout + icons.stderr + JSON.stringify(icoRun));
+
+// The page's facts read (dashboard audit.js readLibrary) runs the snapshot script /scripts serves: with ?file= it carries
+// that file's settings, so an icon page named only in pages.iconPages is found, and the file's routed roles, so a read
+// that finds no icon page in the icons library stops the stage (review of e58c452c's fix: the page had neither).
+const scripts = async (file) => (await fetch(`http://127.0.0.1:${PORT}/scripts${file ? "?file=" + file : ""}`)).json();
+const settingsIn = (code) => { const m = /^let fileSettings = JSON\.parse\(decodeURIComponent\("([^"]*)"\)\);$/m.exec(code || ""); return m ? JSON.parse(decodeURIComponent(m[1])) : null; };
+{ const ico = await scripts(ICO), plain = await scripts(), lib = await scripts(KEY);
+  ok("/scripts?file= serves the snapshot script with that file's settings and its routed roles; without it, neither",
+    JSON.stringify(settingsIn(ico.snapshot)) === JSON.stringify({ iconPages: "^Glyphs$" }) && JSON.stringify(ico.fileRoles) === JSON.stringify(["icons"])
+    && settingsIn(plain.snapshot) === null && !("fileRoles" in plain) && JSON.stringify(lib.fileRoles) === JSON.stringify(["components", "tokens"]),
+    JSON.stringify({ ico: settingsIn(ico.snapshot), roles: ico.fileRoles, plain: settingsIn(plain.snapshot), lib: lib.fileRoles })); }
 
 console.log(`${n}/${n} passed`);
 // the service is a child with open pipes, which keep this process alive: exit, and the handler above stops it
