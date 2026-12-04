@@ -45,10 +45,12 @@ const r1 = check(root, { entries: [{ hash: some.hash, class: 'guidance', date: '
 ok('a candidate not in the ledger is unreviewed; a reviewed one is not; a ledger hash no line has is stale',
   r0.unreviewed.length === 3 && r1.unreviewed.length === 2 && r1.stale.join() === 'deadbeef0000');
 
-ok('the module carries a dated WARN-ONLY line saying why', /^2026-12-04: blocking from the KB audit's land/.test(warnNote() || ''));
+ok('the module carries no WARN-ONLY line once the KB audit seeded the ledger: --check blocks', warnNote() === null);
 const run = (script) => spawnSync('node', [script, '--check', '--root', root], { encoding: 'utf8', env: { ...process.env, KB_RESTATED_NOW: '2026-12-05', TOOLKIT_STATE_DIR: os.tmpdir() + '/no-such-plans' } });
 const here = path.join(HERE, 'kb-restated.mjs');
-const warned = run(here);
+const warnedCopy = path.join(fixture({}), 'kb-restated.mjs');
+fs.writeFileSync(warnedCopy, fs.readFileSync(here, 'utf8').replace('/*\n', '/*\n * WARN-ONLY 2026-12-04: blocking from a test fixture; no plan.\n'));
+const warned = run(warnedCopy);
 ok('with the line, --check lists the candidates and warns, exit 0', warned.status === 0 && /^warn: 3 to settle of 3 candidates/.test(warned.stdout) && /unreviewed /.test(warned.stdout));
 const copy = path.join(fixture({}), 'kb-restated.mjs');
 fs.writeFileSync(copy, fs.readFileSync(here, 'utf8').split('\n').filter((l) => !/^ \* WARN-ONLY /.test(l)).join('\n'));

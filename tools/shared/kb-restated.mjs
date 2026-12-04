@@ -18,7 +18,6 @@
  *   node tools/shared/kb-restated.mjs --check   exit 1 listing each candidate not in the ledger and each ledger
  *                                               entry whose hash no longer exists (stale); with no flag, list candidates
  *
- * WARN-ONLY 2026-12-04: blocking from the KB audit's land; the toolkit-kb session's plan toolkit-plan-4d27f82f…
  * The ledger starts empty, so --check reports on the tree and exits 0 until the audit has reviewed it. Delete the line above to make it fail; it also expires on its own 30 days after its date, or once its plan says "Status: done".
  */
 import fs from 'node:fs';
