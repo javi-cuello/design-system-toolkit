@@ -2462,19 +2462,21 @@ const unrecordedSeen = [];
  *    component's overrides were the instance's own.
  * Tested by tests/test-walk.mjs.
  */
-/** @type {string | null} */ let liveRoot = null;
+/** @type {any} */ let liveRoot = null;
 /** @param {InstanceNode} inst */
 async function flippedWalk(inst) {
   const k = 'skipInvisibleInstanceChildren', was = figma[k];
-  figma[k] = false; liveRoot = inst.id;
+  figma[k] = false; liveRoot = inst;
   try { return await walk(inst, 0, undefined, false, true); } finally { figma[k] = was; liveRoot = null; }
 }
-/* An instance's overrides, by the id its counterpart has in the component: inside a flipped variant (liveRoot), its
-   counterpart's (the component's layer, `I<root>;5:6;7:8` → `I5:6;7:8`, `I<root>;5:6` → `5:6`) and then its own, each
-   layer's fields merged; anywhere else its own. */
+/* An instance's overrides, by the ids its counterparts have in the component. Inside a flipped variant (liveRoot),
+   what a detach would make its own: its counterpart's (the component's layer, `I<root>;5:6;7:8` → `I5:6;7:8`,
+   `I<root>;5:6` → `5:6`), those the root holds on it or below it, and its own, each layer's fields merged; listed
+   in one pinned order, its own id first, then the rest by id, each layer's fields sorted (Figma's order for a
+   detached copy cannot be read without detaching). Anywhere else its own, as Figma lists them. */
 /** @param {any} n @returns {Promise<{ id: string, list: { id: string, overriddenFields: string[] }[] }>} */
 async function overridesOf(n) {
-  const pre = liveRoot && 'I' + liveRoot + ';';
+  const pre = liveRoot && 'I' + liveRoot.id + ';';
   if (!pre || typeof n.id !== 'string' || !n.id.startsWith(pre)) return { id: n.id, list: n.overrides };
   const back = (/** @type {string} */ id) => {
     if (!id.startsWith(pre)) return id;
@@ -2482,13 +2484,17 @@ async function overridesOf(n) {
     return rest.length === 1 ? rest[0] : 'I' + rest.join(';');
   };
   /** @type {any} */ let cp = null;
-  try { cp = await timed('node', figma.getNodeByIdAsync(back(n.id))); } catch (e) { /* no counterpart: its own alone */ }
-  /** @type {Map<string, string[]>} */ const by = new Map();
-  for (const ov of [...((cp && cp.type === 'INSTANCE' && cp.overrides) || []), ...n.overrides.map((ov) => ({ id: back(ov.id), overriddenFields: ov.overriddenFields }))]) {
-    const had = by.get(ov.id) || [];
-    by.set(ov.id, [...had, ...ov.overriddenFields.filter((f) => !had.includes(f))]);
+  try { cp = await timed('node', figma.getNodeByIdAsync(back(n.id))); } catch (e) { /* no counterpart: the rest alone */ }
+  const fromRoot = (liveRoot.overrides || []).filter((/** @type {any} */ ov) => ov.id === n.id || ov.id.startsWith(n.id + ';'));
+  /** @type {Map<string, Set<string>>} */ const by = new Map();
+  for (const ov of [...((cp && cp.type === 'INSTANCE' && cp.overrides) || []), ...fromRoot, ...n.overrides]) {
+    const id = back(ov.id);
+    if (!by.has(id)) by.set(id, new Set());
+    for (const f of ov.overriddenFields) /** @type {Set<string>} */ (by.get(id)).add(f);
   }
-  return { id: back(n.id), list: [...by].map(([id, overriddenFields]) => ({ id, overriddenFields })) };
+  const self = back(n.id);
+  const ids = [...by.keys()].sort((a, b) => (a === self ? -1 : b === self ? 1 : a < b ? -1 : a > b ? 1 : 0));
+  return { id: self, list: ids.map((id) => ({ id, overriddenFields: [.../** @type {Set<string>} */ (by.get(id))].sort() })) };
 }
 
 /* Annotation categories by id, read once a run: a note names its category

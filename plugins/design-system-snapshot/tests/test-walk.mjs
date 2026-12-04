@@ -88,6 +88,29 @@ const box = (name, type, children = [], visible = true) => ({ name, type, visibl
     tree.type === "FRAME" && tree.children.map((c) => c.name).join() === "Drawer" && tree.children[0].index === 2 && tree.children[0].children[1].type === "SLOT" && tree.children[0].overrides[0] === "height,name,width", JSON.stringify(tree));
   delete figma.getNodeByIdAsync; delete figma.createPage; delete figma.skipInvisibleInstanceChildren;
 }
+// …and a detach makes every override on a nested instance its own: the component layer's, the root's on it or below
+// it, and its own, at any depth (I<root>;a;b is the component's Ia;b), listed in one pinned order (review, 0.111.0)
+{
+  const node = (id, name, type, children = [], extra = {}) => ({ ...box(name, type, children), id, componentProperties: {},
+    getMainComponentAsync: async () => ({ id: "7:" + name, key: "k" + name, name, parent: { type: "PAGE", name } }), ...extra });
+  const cps = new Map([
+    ["2:2", { type: "INSTANCE", overrides: [{ id: "2:2", overriddenFields: ["width", "height", "name"] }, { id: "I2:2;3:1", overriddenFields: ["characters"] }] }],
+    ["I2:2;4:4", { type: "INSTANCE", overrides: [{ id: "I2:2;4:4", overriddenFields: ["fills"] }] }],
+  ]);
+  figma.getNodeByIdAsync = async (id) => cps.get(id) || null;
+  const inner = node("I9:1;2:2;4:4", "Badge", "INSTANCE", [node("I9:1;2:2;4:4;5:1", "Dot", "FRAME")], { overrides: [] });
+  const drawer = node("I9:1;2:2", "Drawer", "INSTANCE", [node("I9:1;2:2;3:1", "Title", "FRAME"), inner], { overrides: [{ id: "I9:1;2:2", overriddenFields: ["opacity"] }] });
+  const root = node("9:1", "Panel", "INSTANCE", [drawer], { overrides: [{ id: "I9:1;2:2", overriddenFields: ["fills"] }, { id: "I9:1;2:2;3:1", overriddenFields: ["fontSize"] }, { id: "I9:1;2:2;4:4", overriddenFields: ["strokes"] }, { id: "I9:1;7:7", overriddenFields: ["visible"] }] });
+  figma.skipInvisibleInstanceChildren = true;
+  const t = await flippedWalk(root);
+  const d = t.children[0], b = d.children[1];
+  ok("a nested instance's overrides merge the component layer's, the root's on it and below it, and its own, in one pinned order",
+    JSON.stringify(d.overrides) === JSON.stringify(["fills,height,name,opacity,width", "characters,fontSize", "strokes"]), JSON.stringify(d.overrides));
+  ok("…an instance nested in a nested instance takes its component layer's (I<root>;a;b is Ia;b) and the root's on it",
+    JSON.stringify(b.overrides) === JSON.stringify(["fills,strokes"]) && b.children.length === 1, JSON.stringify(b));
+  ok("…and the root's override on another layer stays off both", !JSON.stringify(t).includes("visible,"));
+  delete figma.getNodeByIdAsync; delete figma.skipInvisibleInstanceChildren;
+}
 // The line the window shows at a run's end says how long it took and nothing of which calls: kinds overlap, and their
 // sum read longer than the run (_meta.timing keeps them, 0.111.0)
 {
