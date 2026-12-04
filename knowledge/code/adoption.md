@@ -70,7 +70,7 @@ How much of a product, in Figma and in code, is built from the system, and how t
 ## Token coverage
 
 **What good looks like**
-- [required] Token coverage is reported as a percentage (figma-components-audit's tracked metric).
+- [moderate] Token coverage is reported as a percentage: figma-components-audit's tracked metric, and Shopify's per-category target (sources under *How*).
 - [strong] It is reported beside component adoption, per category (colour, spacing and radius, type): Figma exposes what is bound per property, Atlassian's lint rule counts by domain and Polaris set its target per category (sources under *How*).
 - [moderate] A zero value, an image or a gradient is not judged: it could never have been a token.
 

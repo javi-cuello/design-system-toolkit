@@ -57,7 +57,7 @@ Which platform features a front end can use, and what it does where one is missi
   @supports selector(:has(+ *)) { /* parent-state styles */ }
   ```
 
-- [required] The cascade is its own fallback: an unknown property or value is ignored, so a declaration followed by its newer form works without a query (`height: 100vh; height: 100dvh;`) (CSS).
+- [required] The cascade is its own fallback: an unknown property or value is ignored, so a declaration followed by its newer form works without a query (`height: 100vh; height: 100dvh;`) ([CSS 2.2, parsing errors](https://www.w3.org/TR/CSS22/syndata.html#parsing-errors)).
 - [required] In script: `if ('showPopover' in HTMLElement.prototype)`, `CSS.supports('anchor-name: --a')`. A missing API leaves the HTML working (code-standard rule 20).
 - [required] The old-browser path is the same path as the no-script one (code-standard rule 20).
 

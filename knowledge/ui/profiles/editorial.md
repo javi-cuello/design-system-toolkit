@@ -233,7 +233,7 @@ What a site of articles, essays and series must specify, past what a docs site d
 - [required] 1.4.3 Contrast for every quote. 1.3.1: a block quote is a `blockquote`, not an indented `p`.
 
 **Build**
-- [required] `<figure><blockquote cite="…"><p>…</p></blockquote><figcaption>Name, <cite>Work</cite></figcaption></figure>` (HTML).
+- [required] `<figure><blockquote cite="…"><p>…</p></blockquote><figcaption>Name, <cite>Work</cite></figcaption></figure>` ([HTML `blockquote`](https://html.spec.whatwg.org/multipage/grouping-content.html#the-blockquote-element)).
 - [required] A pull quote is `<aside role="doc-pullquote" aria-hidden="true">`, placed on the `popout` line ([Figures](#figures-captions-and-breakouts)); hidden content in general is [accessibility: hidden content](../../code/accessibility.md#hidden-content).
 - [moderate] An epigraph is a `blockquote` with `role="doc-epigraph"` at the start of its section (ARIA).
 

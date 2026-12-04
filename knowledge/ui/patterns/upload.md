@@ -102,7 +102,7 @@ How a person gives the interface a file: which control to offer, how the file in
 
 **Build**
 - [weak] *Elements:* a container around the native `input type="file"` and its `label`; the drop handling (`dragover`, `drop`) assigns the dropped files to the same input or the same upload queue the button feeds, so there is one path after the pick.
-- [required] *ARIA and keyboard:* none of its own; the zone is not a button, and adding `role="button"` to it would duplicate the real one. A polite live region announces "3 files added".
+- [required] *ARIA and keyboard:* none of its own; the zone is not a button, and adding `role="button"` to it would duplicate the real one. A polite live region announces "3 files added" (4.1.3).
 - [required] *States:* `data-dragover` while a drag is over the zone; `disabled` on the input when the limit is reached (code-standard rules 6 and 9).
 - [required] *Rules:* code-standard rule 20 (without script the input still works; the zone is decoration), code-standard rule 36 (one upload enhancement, one implementation, shared by every page that uploads), code-standard rule 6 (the script finds the zone by a data attribute).
 - [weak] *Detail:* [code: progressive enhancement](../../code/javascript.md#progressive-enhancement); [code: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages).

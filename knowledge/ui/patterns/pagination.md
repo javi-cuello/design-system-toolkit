@@ -105,7 +105,7 @@ How a long list is split and walked: whether to page it, load more on request or
 
 **Build**
 - [moderate] *Elements:* a native `select` with a visible `label`, inside the same GET form as the list's filters, so it works without script; a View all link carries `?per_page=all` or its equivalent.
-- [required] *ARIA and keyboard:* native select keyboard; no APG pattern needed.
+- [required] *ARIA and keyboard:* native select keyboard (code-standard rule 8); no APG pattern needed.
 - [weak] *States:* the selected size is the select's `selected` option and a query parameter.
 - [required] *Rules:* code-standard rule 20 (a GET form), code-standard rule 14 (focus stays on the select after the list swaps), code-standard rule 16 (the native select follows the theme).
 - [weak] *Detail:* [code: search and filter forms](../../code/html-semantics.md#search-and-filter-forms), [code: state in the address and history](../../code/javascript.md#state-in-the-address-and-history).

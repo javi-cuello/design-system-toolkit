@@ -24,7 +24,7 @@ Which components get a script at all is code-standard rule 8; this page is for t
 - A method called `hidden()` or `focus()` on the class → it shadows `HTMLElement`'s own; Catalyst lists this as an anti-pattern ([Catalyst anti-patterns](https://github.github.io/catalyst/guide/anti-patterns/)). Rename it for what it does.
 
 **Accessibility**
-- [required] The tag name is never announced; nothing here reaches a reader except through the semantics inside (HTML).
+- [required] The tag name is never announced; nothing here reaches a reader except through the semantics inside ([HTML-AAM, autonomous custom element](https://www.w3.org/TR/html-aam-1.0/#el-autonomous-custom-element)).
 
 **Check**
 - *Script:* static scan: every `customElements.define` is preceded by a `customElements.get` guard and its tag starts with the library prefix; in Chrome, import the module twice and assert no error.
@@ -36,7 +36,7 @@ Which components get a script at all is code-standard rule 8; this page is for t
 
 **What good looks like**
 - [required] The constructor ([HTML: custom element conformance](https://html.spec.whatwg.org/multipage/custom-elements.html#custom-element-conformance)) holds `super()`, private state, perhaps a shadow root or `attachInternals()`.
-- [required] Setup that reads attributes or children happens in `connectedCallback`, and survives being run twice (HTML).
+- [required] Setup that reads attributes or children happens in `connectedCallback`, and survives being run twice ([HTML: custom element conformance](https://html.spec.whatwg.org/multipage/custom-elements.html#custom-element-conformance)).
 - [strong] Everything the element added to the outside world (listeners on `document` or `window`, observers, timers) is removed in `disconnectedCallback`.
 
 **How**
@@ -113,7 +113,7 @@ Which components get a script at all is code-standard rule 8; this page is for t
 
 **What good looks like**
 - [weak] The choice is made per element, for a reason the element states.
-- [required] In light DOM, the library's layered stylesheet reaches every part and the author's children stay where they wrote them (CSS).
+- [required] In light DOM, the library's layered stylesheet reaches every part and the author's children stay where they wrote them ([CSS Scoping](https://www.w3.org/TR/css-scoping-1/#shadow-dom): only a shadow tree is encapsulated).
 - [moderate] In shadow DOM, the styling interface is custom properties (and `::part` where needed), named and documented.
 
 **How**
@@ -141,7 +141,7 @@ Which components get a script at all is code-standard rule 8; this page is for t
 - [moderate] The element builds its inner markup once, on first connection.
 - [strong] An attribute change updates the one node or attribute it affects; nothing else is replaced.
 - [strong] Focus, text selection, an open state and the author's children all survive any attribute change.
-- [required] No value from an attribute or property is ever parsed as HTML.
+- [strong] No value from an attribute or property is ever parsed as HTML ([javascript: escaping and templating safely](javascript.md#escaping-and-templating-safely)).
 
 **How**
 - [required] **Why not `this.innerHTML = \`…${this.label}…\``.** Two faults in one line. A value interpolated into a string is parsed as markup, so `label='<img src=x onerror=…>'` runs script; the sink and its fix are [javascript: escaping and templating safely](javascript.md#escaping-and-templating-safely). And assigning `innerHTML` destroys every descendant and makes new ones: the focused button is gone, so focus drops to `body`; a selection in an input is gone; and the children the author wrote inside the element are deleted ([MDN `innerHTML`](https://developer.mozilla.org/en-US/docs/Web/API/Element/innerHTML)). Restoring focus afterwards (code-standard rule 14) is the repair for a region swap; inside a component the fix is not to swap.
@@ -231,7 +231,7 @@ Where HTML has the control: code-standard rule 8.
 Disabled is code-standard rule 9's.
 
 **What good looks like**
-- [required] ARIA states (`aria-expanded`, `aria-selected`, `aria-pressed`) sit on the element that has the role, and change with the state they describe.
+- [required] ARIA states (`aria-expanded`, `aria-selected`, `aria-pressed`) sit on the element that has the role, and change with the state they describe ([WAI-ARIA 1.2, supported states](https://www.w3.org/TR/wai-aria-1.2/#supportedState); 4.1.2).
 - [moderate] Focus lands on the control, once; a wrapper is never its own tab stop.
 
 **How**
@@ -262,7 +262,7 @@ Disabled is code-standard rule 9's.
 - [moderate] The element never fires an event because the page set one of its properties.
 
 **How**
-- [required] **Let native events through.** In light DOM, `click`, `input` and `change` from the inner control bubble through the host to the page with no help. Re-dispatching them doubles them (HTML).
+- [required] **Let native events through.** In light DOM, `click`, `input` and `change` from the inner control bubble through the host to the page with no help. Re-dispatching them doubles them ([HTML, common input element events](https://html.spec.whatwg.org/multipage/input.html#common-input-element-events)).
 - [strong] **Its own events.** `this.dispatchEvent(new CustomEvent('ds-tab-select', { bubbles: true, composed: true, detail: { index } }))` ([MDN `CustomEvent()`](https://developer.mozilla.org/en-US/docs/Web/API/CustomEvent/CustomEvent)). Names are lower case and kebab-style: Web Awesome requires a prefix and lower-case kebab names "for compatibility with frameworks that utilize DOM templates" ([Web Awesome contributing](https://webawesome.com/docs/resources/contributing)). `bubbles: true` so delegation works ([javascript: events and delegation](javascript.md#events-and-delegation)); `composed: true` only matters if the event starts inside a shadow root and must leave it ([MDN `composed`](https://developer.mozilla.org/en-US/docs/Web/API/Event/composed)). `detail` holds data, never DOM nodes the page should not touch.
 - [weak] **A cancelable event before an action** (`ds-before-close` with `cancelable: true`, act only if `dispatchEvent` returns `true`) lets the page veto; Carbon does this for its modal ([Carbon coding conventions](https://raw.githubusercontent.com/carbon-design-system/carbon-custom-elements/HEAD/src/coding-conventions.md)).
 - [moderate] **Not on the host's own changes.** "Do not dispatch events in response to the host setting a property" ([web.dev](https://web.dev/articles/custom-elements-best-practices)); the Gold Standard says change events are raised "only when internal activity changes a property" ([Gold Standard: Property Change Events](https://github.com/webcomponents/gold-standard/wiki/Property-Change-Events)).

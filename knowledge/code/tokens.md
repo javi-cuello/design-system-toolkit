@@ -300,7 +300,7 @@ The disabled opacity, and dimming once in a parent, are code-standard rule 62's.
 - [required] No differing literals (`0.4`, `.5`, `0.45`) across components; the token is code-standard rule 62's.
 
 **How**
-- [required] Code-standard rule 62, written out:
+Code-standard rule 62, written out:
 
 ```css
 ds-button:has(> :disabled) { opacity: var(--dim, var(--state-disabled-opacity)); }

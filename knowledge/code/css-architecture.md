@@ -45,7 +45,7 @@ Code-standard rule 4 settles a conflict by layer order, and code-standard rule 4
 
 - [required] **Later wins.** "For normal rules the declaration whose cascade layer is last wins" ([CSS Cascade 5 §6.1](https://www.w3.org/TR/css-cascade-5/#layering)), so a one-attribute utility beats a three-part component selector with no `!important`.
 - [required] **Unlayered beats layered.** "Styles that are not defined in a layer always override styles declared in named and anonymous layers" ([MDN `@layer`](https://developer.mozilla.org/en-US/docs/Web/CSS/@layer)). A file someone forgot to layer outranks the whole system, which is why code-standard rule 4 refuses it.
-- [required] **`!important` inverts.** "The order of precedence among important rules is the inverse of normal rules," and "all important declarations within CSS layers take precedence over any important declarations declared outside of a layer" (MDN). An `!important` in the reset therefore beats everything after it, important or not.
+- [required] **`!important` inverts** ([CSS Cascade 5, importance](https://www.w3.org/TR/css-cascade-5/#importance)). MDN: "The order of precedence among important rules is the inverse of normal rules," and "all important declarations within CSS layers take precedence over any important declarations declared outside of a layer". An `!important` in the reset therefore beats everything after it, important or not.
 - [strong] **In Sass**, `@use` cannot sit inside `@layer`; load a partial into a layer with `@include meta.load-css("base/reset")` inside the layer block, as the frontend-build scaffold's entry file does.
 
 **Cases**
@@ -110,8 +110,8 @@ ds-modal > [data-body] { padding: var(--modal-body-pad, var(--space-5)); }
 .settings ds-modal { --modal-body-pad: var(--space-3); }
 ```
 
-- [required] **Fallbacks** are for "the case where the browser supports CSS custom properties" and the variable "isn't defined yet or has an invalid value" (MDN). A second fallback nests: `var(--a, var(--b, 1rem))`.
-- [required] **An invalid substitution is silent.** An undefined `var()` with no fallback makes the property "invalid at computed time" and the element takes the inherited or initial value; nothing errors (MDN). This is what a renamed token does.
+- [required] **Fallbacks** are for "the case where the browser supports CSS custom properties" and the variable "isn't defined yet or has an invalid value" ([MDN, Using custom properties](https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties)). A second fallback nests: `var(--a, var(--b, 1rem))` ([CSS Variables, using cascading variables](https://www.w3.org/TR/css-variables-1/#using-variables)).
+- [required] **An invalid substitution is silent** ([CSS Variables, invalid at computed-value time](https://www.w3.org/TR/css-variables-1/#invalid-at-computed-value-time)). An undefined `var()` with no fallback makes the property "invalid at computed time" and the element takes the inherited or initial value; nothing errors (MDN). This is what a renamed token does.
 - [required] **`@property`** registers a type, an initial value and whether it inherits; it is what makes a custom property animatable ([MDN `@property`](https://developer.mozilla.org/en-US/docs/Web/CSS/@property), Baseline 2024). Register only a property you animate or must type.
 
 **Cases**
@@ -180,7 +180,7 @@ The compiled selector is what code-standard rule 5's lint reads.
 **How**
 - [weak] CSS nesting is native; Sass nesting compiles the same way. The reason to keep it shallow was never the syntax: nesting encodes the DOM into the stylesheet, so moving an element breaks rules that never named it.
 - [required] A nested `&` has the specificity of `:is()`, "calculated using the highest specificity in the associated selector list" ([MDN, Using CSS nesting](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_nesting/Using_CSS_nesting)). Nesting under a list with one heavy selector raises every child.
-- [required] "If a nested CSS rule is invalid then all of the enclosed styles will be ignored" (MDN), so a typo in a nested selector drops a block without a word.
+- [required] "If a nested CSS rule is invalid then all of the enclosed styles will be ignored" ([MDN, Using CSS nesting](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_nesting/Using_CSS_nesting)), so a typo in a nested selector drops a block without a word ([CSS Nesting](https://www.w3.org/TR/css-nesting-1/#syntax)).
 
 ```scss
 ds-card {

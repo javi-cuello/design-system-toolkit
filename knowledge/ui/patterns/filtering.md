@@ -253,7 +253,7 @@ Whenever a screen has two or more facets, design-standard rule 6 applies.
 
 **Build**
 - [required] An option at zero keeps its place with the control's own `disabled` (an `option`, a radio or a checkbox), and its count still renders ("(0)") (code-standard rule 9, code-standard rule 62).
-- [required] The selected option is never disabled, even at zero, so the form still submits it (HTML).
+- [required] The selected option is never disabled, even at zero, so the form still submits it ([HTML, constructing the entry list](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#constructing-the-form-data-set)).
 - [required] A whole facet with nothing to choose is a `fieldset disabled` or a disabled `select` (design-standard rule 5).
 - [required] In a custom listbox an unavailable option is `aria-disabled="true"`, so arrows still reach it ([accessibility: *Menus, menu buttons and toolbars*](../../code/accessibility.md#menus-menu-buttons-and-toolbars) has the same rule for menus).
 

@@ -10,7 +10,7 @@ How a page's markup carries its meaning: metadata, share previews (Open Graph), 
 - [strong] The title changes when the view changes, including in a single-page app.
 
 **How**
-- [required] The minimum head, in this order (HTML):
+- [required] The minimum head, in this order ([HTML DOCTYPE](https://html.spec.whatwg.org/multipage/syntax.html#the-doctype), [`charset`](https://html.spec.whatwg.org/multipage/semantics.html#charset)):
   ```html
   <!doctype html>
   <html lang="en-GB">
@@ -71,7 +71,7 @@ The `h1` is code-standard rule 1's.
 
 **How**
 - [required] Heading levels are normative in [HTML, headings and outlines](https://html.spec.whatwg.org/multipage/sections.html#headings-and-outlines). An `h3` straight under an `h1` is its own non-conforming example.
-- [required] The old outline algorithm (an `h1` in every `section`, ranked by nesting) is gone from the standard; write explicit levels (HTML).
+- [required] The old outline algorithm (an `h1` in every `section`, ranked by nesting) is gone from the standard; write explicit levels ([HTML, headings and outlines](https://html.spec.whatwg.org/multipage/sections.html#headings-and-outlines)).
 - [required] Size is the stylesheet's: a prose scale restores heading sizes where a reset flattened them (code-standard rule 7), and a component heading takes its text style from the component's stylesheet or an attribute (code-standard rule 6), not from a different level.
 - [weak] A heading inside a reusable component takes its level from the caller (a `level` attribute or a slot for the heading itself), because the component cannot know where it will sit. With no level given it renders a `p` in the same style: a component placed where its title introduces nothing (an empty state under its section's own heading) should not add a heading.
 - [required] A skipped level breaks the HTML standard's "must" above, and the WAI tutorial says it "should be avoided where possible" ([WAI, *Heading ranks*](https://www.w3.org/WAI/tutorials/page-structure/headings/)). WCAG itself fixes no level: H42's example "is not intended to prescribe what level of heading should be used for a particular section" ([H42](https://www.w3.org/WAI/WCAG22/Techniques/html/H42)). An audit reports a skip as non-conforming HTML and against code-standard rule 1, not as a 1.3.1 failure on its own; a level chosen only for its look is one, through [F43](https://www.w3.org/WAI/WCAG22/Techniques/failures/F43).
@@ -146,7 +146,7 @@ The `h1` is code-standard rule 1's.
 **What good looks like**
 - [strong] It goes somewhere: `<a href>`. It does something here: `<button type="button">`. It submits: `<button type="submit">` (HTML).
 - [moderate] Every button in a form states its `type`.
-- [required] No `div`, `span` or `href="#"` stands in for either (HTML).
+- [required] No `div`, `span` or `href="#"` stands in for either ([HTML `a`](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element); 4.1.2).
 
 **How**
 - [required] **The test is the result, not the look.** "If the `a` element has an `href` attribute, then it represents a hyperlink"; without one it is "a placeholder for where a link might otherwise have been placed" ([HTML `a`](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element)). A design's "button" that changes the address is a link styled as a button; choosing between them is [actions: buttons or links](../ui/patterns/actions.md#buttons-or-links).
@@ -518,7 +518,7 @@ Every `img`'s `alt` is [1.1.1 Non-text Content](https://www.w3.org/WAI/WCAG22/Un
 - [strong] Media never plays on its own with sound, and the native controls stay unless the replacement does everything they do from the keyboard.
 
 **How**
-- [required] Captions are a WebVTT file on a `track`: `<track kind="captions" src="intro.vtt" srclang="en" label="English" default>`. `kind="captions"` (speech and meaningful sound) is what deaf readers need; `kind="subtitles"` is translation only (HTML).
+- [required] Captions are a WebVTT file on a `track`: `<track kind="captions" src="intro.vtt" srclang="en" label="English" default>`. `kind="captions"` (speech and meaningful sound) is what deaf readers need; `kind="subtitles"` is translation only ([HTML `track` `kind`](https://html.spec.whatwg.org/multipage/media.html#attr-track-kind)).
 - [strong] Keep `controls` on the element. A custom player rebuilds play, pause, seek, volume, captions and full screen, each a named button reachable by Tab.
 - [moderate] A transcript sits after the media in a `details` or a plain section, so it is searchable and reads without the player.
 - [required] Autoplay only muted (`muted autoplay playsinline`), for decorative loops, with a pause control (2.2.2).
@@ -660,7 +660,7 @@ The native control and its host, attribute names, the element's name, content, r
   ```html
   <ds-button appearance="primary" size="md"><button type="submit">Save</button></ds-button>
   ```
-- [required] **Display.** An unknown element is inline by default, so the host's stylesheet sets its `display` (CSS).
+- [required] **Display.** An unknown element is inline by default, so the host's stylesheet sets its `display` ([CSS Display, `display`'s initial value](https://www.w3.org/TR/css-display-3/#the-display-properties)).
 - [weak] How a registered one is built is [web-components.md](web-components.md); the same component in React is the native element itself, [react.md](react.md).
 
 **Cases**

@@ -370,7 +370,7 @@ No source opened says whether an empty period keeps its table headers or exports
 ## Accessibility of grouped tables
 
 **Use when**
-- [required] Any report table with groups, subtotals or a totals row.
+This section covers any report table with groups, subtotals or a totals row.
 
 **How**
 - [moderate] A caption names the table and its period: "A caption functions like a heading for a table", and in tables mode "captions are the primary mechanism to identify tables" ([W3C caption and summary](https://www.w3.org/WAI/tutorials/tables/caption-summary/)). Captions in depth are [tables: captions, header cells and scope](../patterns/tables.md#captions-header-cells-and-scope).

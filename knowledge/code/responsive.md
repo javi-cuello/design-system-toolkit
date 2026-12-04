@@ -110,7 +110,7 @@ The page grid, its variants and its width are code-standard rules 3, 11 and 46.
 
 **What good looks like**
 - [weak] A component that appears in more than one column width responds to its container, not the viewport.
-- [required] The query goes on a wrapper the component sits in, never on the element the query styles (CSS).
+- [required] The query goes on a wrapper the component sits in, never on the element the query styles ([CSS Conditional 5, container queries](https://www.w3.org/TR/css-conditional-5/#container-rule)).
 - [weak] Style queries switch a component's mode where a custom property already carries it.
 
 **How**
@@ -119,7 +119,7 @@ The page grid, its variants and its width are code-standard rules 3, 11 and 46.
   ds-card-region { container: card / inline-size; }
   @container card (inline-size >= 30rem) { ds-card { grid-template-columns: 12rem 1fr; } }
   ```
-- [required] An element cannot query itself: a component that sets `container-type` on its root and queries that root never matches. Put the container on the component's host and style its parts, or on the slot the caller provides (CSS).
+- [required] An element cannot query itself: a component that sets `container-type` on its root and queries that root never matches. Put the container on the component's host and style its parts, or on the slot the caller provides ([CSS Conditional 5, container queries](https://www.w3.org/TR/css-conditional-5/#container-rule)).
 - [required] `container-type: inline-size` applies size containment in the inline axis: the element's width no longer comes from its contents. A container that relied on shrink-to-fit (a flex item sized by its content, an inline-block) collapses; give it a width from its parent ([MDN `container-type`](https://developer.mozilla.org/en-US/docs/Web/CSS/container-type)).
 - [strong] Container query units (`cqi`, `cqb`) size things relative to the container, for type or padding inside a card that must scale with the card.
 - [strong] Style queries: `@container style(--density: compact) { … }`. Any element can be a style container without `container-type`; only custom properties can be queried so far ([MDN, size and style queries](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_size_and_style_queries)). Support arrived in Firefox last ([caniuse](https://caniuse.com/css-container-queries-style)).

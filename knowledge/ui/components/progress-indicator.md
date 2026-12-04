@@ -164,7 +164,7 @@ Usage against a budget or quota (days used of days booked, storage, seats) is a 
 
 **Build**
 - [required] `value` never above `max`: HTML's authoring requirement is "minimum ≤ value ≤ maximum" (HTML `meter`), and ARIA's MUST NOT holds for `role="meter"` (WAI-ARIA `meter`). The model clamps the value for the element and keeps the real count for the text (code-standard rule 29).
-- [required] `low`, `high` and `optimum` give the browser the over-state on a native `meter`: with `optimum` below `low`, the range above `high` "must be treated as an even less good region" (HTML `meter`). ARIA has no counterpart: "there are no WAI-ARIA properties corresponding to the low, optimum, and high attributes" (WAI-ARIA `meter`), so a `role="meter"` element carries the state in an attribute and the text.
+- [required] `low`, `high` and `optimum` give the browser the over-state on a native `meter`: with `optimum` below `low`, the range above `high` "must be treated as an even less good region" ([HTML `meter`](https://html.spec.whatwg.org/multipage/form-elements.html#the-meter-element)). ARIA has no counterpart: "there are no WAI-ARIA properties corresponding to the low, optimum, and high attributes" (WAI-ARIA `meter`), so a `role="meter"` element carries the state in an attribute and the text.
   ```html
   <label for="days-1">Days used</label>
   <meter id="days-1" min="0" max="5" low="4" high="4.99" optimum="0" value="5"
@@ -230,7 +230,7 @@ Usage against a budget or quota (days used of days booked, storage, seats) is a 
   | Size axis | the code's size prop (Carbon `size`: `big`, `small`; Primer `barSize`: `small`, `default`, `large`); `Size` with t-shirt values where the project writes the code (figma-standard rules 6 and 56) ([In Figma](#in-figma)) |
 
 **States**
-- [required] The browser sets nothing: no hover, press or focus, since the element is not interactive (WAI-ARIA `progressbar`). Every state is a prop: the value, indeterminate, the status.
+- [required] The browser sets nothing: no hover, press or focus, since the element is not interactive ([WAI-ARIA `progressbar`](https://www.w3.org/TR/wai-aria-1.2/#progressbar)). Every state is a prop: the value, indeterminate, the status.
 - [strong] Indeterminate is derived, not declared: it is the absence of a value (`progress` without `value`; `aria-valuenow` omitted), so the code reaches it by leaving the value out and Figma's `Indeterminate` maps to no prop of its own in plain HTML ([MDN `progress`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/progress); React Aria's `:not([aria-valuenow])`).
 
 **Differences**

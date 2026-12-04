@@ -279,7 +279,7 @@ Saving and error states, their attributes and the status region are [*Editing*](
 **How**
 - [required] `role="grid"` may sit on a native `table` element, which keeps the table's structure for browsers and adds the widget semantics; Fluent's DataGrid sets `role: 'grid'` on its root ([Fluent useDataGrid source](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-table/library/src/components/DataGrid/useDataGrid.ts)), and AG Grid uses `grid` or `treegrid` ([AG Grid accessibility](https://www.ag-grid.com/javascript-data-grid/accessibility/)) (ARIA in HTML).
 - [weak] Don't override the roles a grid component sets (Fluent: "Override the `role` attribute of DataGrid controls" is a don't).
-- [required] Sortable headers carry `aria-sort` as in a table; selected rows `aria-selected`; read-only cells `aria-readonly` in an otherwise editable grid (ARIA).
+- [required] Sortable headers carry `aria-sort` as in a table; selected rows `aria-selected`; read-only cells `aria-readonly` in an otherwise editable grid ([WAI-ARIA 1.2 `grid`](https://www.w3.org/TR/wai-aria-1.2/#grid)).
 - [moderate] Prefer the table: "If it's not a widget, don't use role="grid", use role="table"" (Roselli), and better still, a `table` element.
 
 **Cases**
@@ -293,7 +293,7 @@ Saving and error states, their attributes and the status region are [*Editing*](
 - [required] `role="grid"` (or `treegrid`) on a native `table`, so `tr`, `th` and `td` supply `row`, `columnheader`, `rowheader` and `gridcell`; on `div`s every role is written by hand ([code accessibility: *Data grids*](../../code/accessibility.md#data-grids)).
 - [required] States are ARIA where HTML has none: `aria-sort` on the sorted header, `aria-selected` on selected rows, `aria-readonly` on read-only cells ([code accessibility: *ARIA: the first rule, and when it is needed*](../../code/accessibility.md#aria-the-first-rule-and-when-it-is-needed)).
 - [weak] A library's roles are configured at its root, never patched cell by cell after each render.
-- [required] The grid is named by `aria-labelledby` pointing at its heading (ARIA).
+- [required] The grid is named by `aria-labelledby` pointing at its heading ([WAI-ARIA 1.2 `grid`](https://www.w3.org/TR/wai-aria-1.2/#grid); 4.1.2).
 
 **Check**
 - *Script* could: assert every `role="grid"` contains `row` and `gridcell` or `columnheader` descendants, and an accessible name.
@@ -321,7 +321,7 @@ Saving and error states, their attributes and the status region are [*Editing*](
 - Virtualisation turned off in production because a test needed a full DOM → off in the test environment only, as MUI X advises.
 
 **Accessibility**
-- [required] Virtualisation's cost is in the *Pagination or virtual scroll* section: complete `aria-rowcount` and indexes (ARIA).
+- [required] Virtualisation's cost is in the *Pagination or virtual scroll* section: complete `aria-rowcount` and indexes ([WAI-ARIA `aria-rowcount`](https://www.w3.org/TR/wai-aria-1.2/#aria-rowcount)).
 
 **Build**
 - [weak] Render visible rows plus a buffer; fixed row heights from the density token ([tokens: *Density*](../../code/tokens.md#density)); `content-visibility` is no substitute, since it keeps every row in the DOM.

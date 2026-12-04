@@ -342,7 +342,7 @@ Variant axes, `State=Rest|Hover|Focus|Press`, `Disabled=True` and an axis named 
 
 **What good looks like**
 This is code-standard rules 24 and 42 applied: the build matches the design on type, colour, spacing, radii, strokes and structure, and where it departs, the departure is deliberate, has a reason and is reported back to the design.
-- [required] Code-standard rule 42; no deviation is hidden by changing the drawing either.
+- [required] Per code-standard rule 42, no deviation is hidden by changing the drawing either.
 
 **How**
 - [moderate] Deviate deliberately on: the widths between frames; undesigned focus states; a token pair failing contrast (a design bug, fixed in the token layer where it fixes everywhere); a target under 24px; text that cannot reflow; anything the platform cannot do (an icon inside an input, a centre stroke on a line).

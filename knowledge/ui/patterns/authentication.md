@@ -32,7 +32,7 @@ How a person proves who they are and keeps the session they opened: the sign-in 
 
 **Build**
 - [required] *Elements:* a real `form method="post"`; `input type="email"` (or `text`) with `autocomplete="username"`, adding `webauthn` as the last token where passkeys are offered; `input type="password"` with `autocomplete="current-password"` ([MDN autocomplete](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/autocomplete)); a `button type="submit"`; the show-password control a `button type="button"`.
-- [required] *ARIA and keyboard:* native controls carry it. The show-password button is a toggle: `aria-pressed` with a fixed name, or a name that changes with the state, never both. Enter in either field submits.
+- [required] *ARIA and keyboard:* native controls carry it. The show-password button is a toggle: `aria-pressed` with a fixed name, or a name that changes with the state, never both (4.1.2; [APG button](https://www.w3.org/WAI/ARIA/apg/patterns/button/)). Enter in either field submits ([HTML implicit submission](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission)).
 - [required] *States:* the toggle's `aria-pressed`; the password input's `type` switches between `password` and `text`; a field in error carries `aria-invalid="true"` and `aria-describedby` to its message; the disabled password field for a single sign-on account keeps the native `disabled` (WCAG 4.1.2).
 - [required] *Rules:* code-standard rule 20 (a real POST form that signs in without script), code-standard rule 18 (the icon-only toggle has a name), code-standard rule 15 (the hint and the error are descriptions, not the label), code-standard rule 9 and code-standard rule 62 (disabled is the control's own attribute), code-standard rule 61 (a failure reports the reason it knows, within what security allows).
 - [weak] *Detail:* [code: forms markup](../../code/html-semantics.md#forms-markup), [code: form errors and validation](../../code/html-semantics.md#form-errors-and-validation), [code: forms and cross-site request forgery](../../code/security.md#forms-and-cross-site-request-forgery).
@@ -70,7 +70,7 @@ How a person proves who they are and keeps the session they opened: the sign-in 
 
 **Build**
 - [required] *Elements:* `input type="password" autocomplete="new-password"`; the rules in a `p` or `ul` referenced by `aria-describedby`; the meter a `meter` element or text, with its level in words (WCAG 1.3.5).
-- [required] *ARIA and keyboard:* native controls carry it. A rule list updated as the person types sits in a polite live region that changes its contents, never the element.
+- [required] *ARIA and keyboard:* native controls carry it. A rule list updated as the person types sits in a polite live region that changes its contents, never the element (4.1.3; [WAI-ARIA `aria-live`](https://www.w3.org/TR/wai-aria-1.2/#aria-live)).
 - [strong] *States:* `aria-invalid="true"` on submit failure only; met rules marked in text ("met"), not only by a tick's colour.
 - [required] *Rules:* code-standard rule 15 (the rules are a description), code-standard rule 20, code-standard rule 14 (a live update keeps focus in the field).
 - [weak] *Detail:* [code: forms markup](../../code/html-semantics.md#forms-markup), [code: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages).
@@ -142,7 +142,7 @@ How a person proves who they are and keeps the session they opened: the sign-in 
 - [required] 3.3.8 for the recovery path as much as sign-in: a link or a pasted code, never a recall test. 3.3.1, 4.1.3 (the "sent" message announced as status), 2.4.2 Page Titled (each step titled).
 
 **Build**
-- [required] *Elements:* a POST form with `input type="email" autocomplete="username"`; the new-password page uses `autocomplete="new-password"` (MDN as above).
+- [required] *Elements:* a POST form with `input type="email" autocomplete="username"`; the new-password page uses `autocomplete="new-password"` ([HTML autofill](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#autofill); MDN as above).
 - [weak] *ARIA and keyboard:* native controls carry it; the confirmation is a page or a status message, never a toast that vanishes.
 - [weak] *States:* `aria-invalid` only for a malformed address; an unknown address is not an error state.
 - [required] *Rules:* code-standard rule 20, code-standard rule 61 (the expired-link page says why it failed), code-standard rule 15.

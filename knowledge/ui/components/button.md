@@ -158,7 +158,7 @@ Heights in CSS px that 13 web systems ship, read from their source on 22 Novembe
 **Accessibility**
 - [required] 2.5.3 Label in Name: an `aria-label` contains the visible words ([W3C Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)). 2.4.6 Headings and Labels: the label describes the button's purpose.
 - [moderate] The `aria-label` starts with the visible words: W3C's Understanding 2.5.3 notes "A best practice is to have the text of the label at the start of the name" ([W3C Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)), and axe calls it "a best practice to have the accessible name begin with the visible text" ([axe label-content-name-mismatch](https://dequeuniversity.com/rules/axe/4.10/label-content-name-mismatch)).
-- [required] A label that changes on activation ("Star" to "Starred") is announced (Primer's button accessibility).
+- [weak] A label that changes on activation ("Star" to "Starred") is announced (Primer's button accessibility).
 
 **Build**
 - [required] The visible text is the accessible name; an `aria-label`, where one is needed, contains the visible words (WCAG 2.5.3; [accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)), best at the start, a `moderate` recommendation (*Accessibility* above).

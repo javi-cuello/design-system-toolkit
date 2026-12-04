@@ -12,7 +12,7 @@ How an interface offers things to do, across its controls: button or link, how d
 **How**
 - [moderate] Ask whether the address changes or someone could open it in a new tab. Yes is a link. GOV.UK's [start button](https://design-system.service.gov.uk/components/button/) looks like a button and is built as a link, because start buttons "do not usually submit form data".
 - [moderate] Match the look to the function where the design allows. The W3C [button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/button/): "both the appearance and role of a widget match the function it provides"; restyling is "a better solution" than patching the role.
-- [required] A link styled as a button keeps link behaviour (middle-click, new tab); a button styled as a link keeps button behaviour (HTML).
+- [required] A link styled as a button keeps link behaviour (middle-click, new tab); a button styled as a link keeps button behaviour (HTML; code-standard rules 8 and 21).
 - [moderate] A button that opens a dialog may end with an ellipsis ("Save as…"), a convention the W3C pattern and Apple's [buttons](https://developer.apple.com/design/human-interface-guidelines/buttons) record. Use it everywhere or nowhere.
 - [moderate] A link that opens a new tab says so in its name and with an icon (Carbon's launch icon).
 

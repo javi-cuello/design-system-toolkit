@@ -129,7 +129,7 @@ The last check before "done", and why a story or fixture is not its evidence, ar
 **How**
 - [weak] [Stylelint](https://stylelint.io/) for CSS and Sass (syntax errors, unknown properties, physical properties where logical ones are wanted, [i18n](i18n.md)); [ESLint](https://eslint.org/) for JavaScript (unused symbols, unsafe sinks such as `innerHTML`, [security](security.md)); the [Nu Html Checker](https://validator.github.io/validator/) (`vnu`) for the rendered HTML, which catches duplicate ids, invalid nesting and bad attributes.
 - [weak] Validate the HTML the server sends, not the templates; templates are not HTML.
-- [required] The toolkit's stylesheet gates (`tools/css-lint`) hold the code-standard rules no generic linter knows: layers, own parts, literal reasons, `hidden` beats the sheet and the rest, listed in the gate table in `tools/css-lint/README.md`.
+- [required] The toolkit's stylesheet gates (`tools/css-lint`) hold the code-standard rules no generic linter knows: layers, own parts, literal reasons, `hidden` beats the sheet (code-standard rules 4, 5, 22 and 17) and the rest, listed in the gate table in `tools/css-lint/README.md`.
 - [weak] Unused code is an error; the lesson is in [candidates](candidates.md) ("Unused symbols are errors").
 
 **Cases**

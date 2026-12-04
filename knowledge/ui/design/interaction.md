@@ -100,7 +100,7 @@ The fundamentals of the design standard's Interaction area: what happens between
   const data = await fetch(url, { signal }); clearTimeout(show);
   ```
 - [moderate] `aria-busy="true"` on the region being replaced while it loads (a [code candidate](../../code/candidates.md)), and a short "Loading results" in the status element if the wait passes a few seconds.
-- [required] Determinate progress is `<progress value max>`; indeterminate is `<progress>` with no `value`, so both carry a role and a value without ARIA.
+- [required] Determinate progress is `<progress value max>`; indeterminate is `<progress>` with no `value`, so both carry a role and a value without ARIA ([HTML `progress`](https://html.spec.whatwg.org/multipage/form-elements.html#the-progress-element)).
 - [strong] Long work is cancellable: an `AbortController` per request, wired to the Cancel button ([JavaScript: polling and live data](../../code/javascript.md#polling-and-live-data)).
 - [weak] One `DELAY` and one `MIN` constant for the product, from the threshold table, never a figure per component (beyond code-standard rule 22, which holds CSS literals).
 
@@ -297,7 +297,7 @@ The fundamentals of the design standard's Interaction area: what happens between
 | Never applicable here | design-standard rule 5 |
 | Outage | Hidden if minor; if critical, inactive with the failure explained ([Primer](https://primer.style/ui-patterns/degraded-experiences)) |
 
-- [required] Why a reason nearby: WCAG exempts inactive components from contrast, so disabled is hard to read by design, and it usually leaves the tab order, so keyboard and screen-reader users may never meet it. The reason goes in adjacent text, not a hover tooltip.
+- [required] Why a reason nearby: WCAG exempts inactive components from contrast ([1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html), 1.4.11), so disabled is hard to read by design, and it usually leaves the tab order, so keyboard and screen-reader users may never meet it. The reason goes in adjacent text, not a hover tooltip.
 - [weak] A count that cannot be computed is hidden, never a false zero (Primer).
 - [weak] A submit button stays enabled; validation says what is missing ([disabled buttons](../components/button.md#disabled-buttons)).
 

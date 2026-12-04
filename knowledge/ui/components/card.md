@@ -232,7 +232,7 @@ A card is a container for a few related pieces of content about one subject: an 
 
 **Accessibility**
 - [required] 1.4.11 Non-text Contrast applies to a card's edge only when the card is a control (a clickable or selectable card); a static card's border is decorative.
-- [required] Forced colours: a card keeps an edge without its shadow (above).
+- [required] Forced colours: a card keeps an edge without its shadow ([CSS Color Adjust 1](https://www.w3.org/TR/css-color-adjust-1/#forced-colors-properties), above).
 
 **Build**
 - [required] The surface is an `appearance` attribute (figma-standard rule 1), each value reading tokens for fill, border and shadow (code-standard rules 9 and 22; [tokens: *Three tiers*](../../code/tokens.md#three-tiers)).

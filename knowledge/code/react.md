@@ -52,7 +52,7 @@ How a design-system component is written in React 19 and TypeScript so that it b
   ```
 - [strong] **`ref` as a prop.** "Starting in React 19, you can now access `ref` as a prop for function components … New function components will no longer need `forwardRef` … In future versions we will deprecate and remove `forwardRef`" ([React 19, ref as a prop](https://react.dev/blog/2024/12/05/react-19#ref-as-a-prop)); "`forwardRef` will be deprecated in a future release" ([forwardRef](https://react.dev/reference/react/forwardRef)). A ref callback may return a cleanup, and "returning anything else from a `ref` callback will now be rejected by TypeScript" ([React 19, cleanup functions for refs](https://react.dev/blog/2024/12/05/react-19#cleanup-functions-for-refs)).
 - [required] **`style` is the caller's, not the variant's.** React: "We recommend using `style` only for dynamic styles where you don't know the style values ahead of time. In other cases, applying plain CSS classes with `className` is more efficient" ([Common components, style](https://react.dev/reference/react-dom/components/common)). Pass the caller's `style` through; never compute a variant into it (code-standard rule 9).
-- [required] **`type="button"` by default** on a `button`: the native default is `submit`, so a design-system button inside a form would submit it (HTML).
+- [required] **`type="button"` by default** on a `button`: the native default is `submit`, so a design-system button inside a form would submit it ([HTML `button` `type`](https://html.spec.whatwg.org/multipage/form-elements.html#attr-button-type)).
 
 **Cases**
 - A Button that takes `onClick` and `children` and nothing else → a caller cannot add `aria-describedby`, `form`, `name` or `data-*`; type from `ComponentPropsWithRef<'button'>` and spread the rest.
@@ -159,7 +159,7 @@ How a design-system component is written in React 19 and TypeScript so that it b
 
 **What good looks like**
 - [required] The component's root is the native element that has the behaviour: `button`, `a`, `input`, `select`, `textarea`, `dialog`, `details` (code-standard rule 8).
-- [required] ARIA appears only for what the element cannot say: a busy or pending state, an icon to hide, a name for an icon-only control, a disabled control that must stay focusable.
+- [strong] ARIA appears only for what the element cannot say: a busy or pending state, an icon to hide, a name for an icon-only control, a disabled control that must stay focusable ([Using ARIA](https://www.w3.org/TR/using-aria/)'s first rule; [ARIA in HTML](https://www.w3.org/TR/html-aria/)).
 - [moderate] An icon-only shape cannot be rendered without a name.
 
 **How**

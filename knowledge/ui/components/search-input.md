@@ -110,7 +110,7 @@ A search input is the one-line field a person types a query into, to search a si
 - [required] Implementation: [accessibility: selection controls past the native set](../../code/accessibility.md#selection-controls-past-the-native-set).
 
 **Build**
-- [required] The input is `type="text"` with `role="combobox"`, `aria-expanded`, `aria-controls` the `listbox`, and `aria-activedescendant` for the highlighted option; DOM focus stays in the input (APG combobox, above).
+- [required] The input is `type="text"` with `role="combobox"`, `aria-expanded`, `aria-controls` the `listbox`, and `aria-activedescendant` for the highlighted option; DOM focus stays in the input ([WAI-ARIA 1.2 combobox](https://www.w3.org/TR/wai-aria-1.2/#combobox); APG combobox, above).
 - [moderate] Without script it is the plain search form: the suggestions are an enhancement, never the only way to search (code-standard rule 20).
 
 **Check**
@@ -169,7 +169,7 @@ A search input is the one-line field a person types a query into, to search a si
 
 **States**
 - [required] The browser sets hover, focus and `:placeholder-shown`; Escape and the clear button set the empty value from script. React Aria marks the field `data-empty`, `data-disabled`, `data-invalid` and `data-readonly` ([React Aria SearchField.tsx](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria-components/src/SearchField.tsx)).
-- [required] Code cannot reach a clear button on an empty field (Carbon hides it; source above), which is why `Has value` drives it.
+- [weak] Code cannot reach a clear button on an empty field (Carbon hides it; source above), which is why `Has value` drives it.
 - [moderate] Code reaches focus with a value, the commonest frame of a search in use; the set draws it because `Has value` sits beside `State`.
 
 **Differences**

@@ -374,7 +374,7 @@ For any form or settings page of more than one section, when deciding which sect
 **Build**
 - [required] The constraints are in the markup (`required`, `type`, `pattern`, `min`, `max`) and the server checks them again; that is the no-script path (code-standard rule 20).
 - [weak] The script adds `novalidate` and its own messages ([javascript: the platform before a library](../../code/javascript.md#the-platform-before-a-library)).
-- [required] "On leaving a changed field" is the `change` event, which fires on commit only when the value changed; `blur` fires on tabbing past, `input` on every key. Once a field is in error, re-check it on `input` so the error clears as soon as it is fixed (HTML).
+- [required] *On leaving a changed field* is the `change` event, which fires on commit only when the value changed; `blur` fires on tabbing past, `input` on every key. Once a field is in error, re-check it on `input` so the error clears as soon as it is fixed ([HTML, common input element events](https://html.spec.whatwg.org/multipage/input.html#common-input-element-events)).
 - [required] Style the client's error from `:user-invalid`, which waits for interaction, never `:invalid`, which matches on load ([HTML semantics: *Form errors and validation*](../../code/html-semantics.md#form-errors-and-validation)).
 - [required] The submit button is never `disabled` as a validity signal (code-standard rule 9).
 
@@ -490,7 +490,7 @@ For any form or settings page of more than one section, when deciding which sect
 
 **Build**
 - [required] A native `<button type="submit">` whose text is the outcome (code-standard rule 8); a secondary submit is another button with `name="action" value="draft"`, and Cancel is a link.
-- [required] Enter in a field presses the form's first submit button in tree order, so the primary comes first in the DOM (HTML).
+- [required] Enter in a field presses the form's first submit button in tree order, so the primary comes first in the DOM ([HTML implicit submission](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission)).
 - [required] Never `disabled` on load; disabled, where truly needed, is the control's own (code-standard rule 9, code-standard rule 62).
 - [weak] A second click while the request runs is ignored by a flag on the form, and the button shows progress ([loading buttons](../components/button.md#loading-buttons); [HTML semantics: *Form errors and validation*](../../code/html-semantics.md#form-errors-and-validation)).
 - [required] The warning style is an appearance attribute on the wrapper (`appearance="danger"`), never a class (code-standard rule 9).

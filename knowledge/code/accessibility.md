@@ -12,7 +12,7 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 **How**
 - [strong] **The rules**, from W3C *Using ARIA* ([Using ARIA](https://www.w3.org/TR/using-aria/)): first, "If you can use a native HTML element or attribute with the semantics and behavior you require already built in… then do so"; second, "Do not change native semantics, unless you really have to"; third, "All interactive ARIA controls must be usable with the keyboard"; fourth, "Do not use `role="presentation"` or `aria-hidden="true"` on a focusable element". <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.4 spec: axe:aria-hidden-focus -->
 - [strong] **A role is a promise.** "`<div role="button">` … is a promise that the author of that `<div>` has also incorporated JavaScript that provides the keyboard interactions expected for a button"; and "No ARIA is better than Bad ARIA" ([APG, read me first](https://www.w3.org/WAI/ARIA/apg/practices/read-me-first/)). <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.5 -->
-- [required] **Where ARIA is needed**: states HTML has no attribute for (`aria-expanded`, `aria-pressed`, `aria-current`, `aria-selected`, `aria-invalid`), relationships (`aria-controls`, `aria-describedby`, `aria-labelledby`), live regions, and the composite widgets HTML lacks (tabs, listbox, menu, tree, grid), each built to its APG pattern. <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.6 -->
+- [required] **Where ARIA is needed**: states HTML has no attribute for (`aria-expanded`, `aria-pressed`, `aria-current`, `aria-selected`, `aria-invalid`), relationships (`aria-controls`, `aria-describedby`, `aria-labelledby`), live regions, and the composite widgets HTML lacks (tabs, listbox, menu, tree, grid), each built to its APG pattern ([4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html)). <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.6 -->
 - [required] **A switch** is a checkbox with `role="switch"`: the native control keeps focus, form submission and the checked state (code-standard rule 8's evidence). <!-- id: code-a11y.aria-the-first-rule-and-when-it-is.7 -->
 
 **Cases**
@@ -371,7 +371,7 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 - [required] A script's `hidden` against the stylesheet is code-standard rule 17's. <!-- id: code-a11y.hidden-content.3 -->
 
 **How**
-- [required] **The choices:** (HTML, ARIA) <!-- id: code-a11y.hidden-content.4 -->
+- [required] **The choices**, from [HTML `hidden`](https://html.spec.whatwg.org/multipage/interaction.html#the-hidden-attribute), [HTML `inert`](https://html.spec.whatwg.org/multipage/interaction.html#the-inert-attribute) and [WAI-ARIA `aria-hidden`](https://www.w3.org/TR/wai-aria-1.2/#aria-hidden): <!-- id: code-a11y.hidden-content.4 -->
 
   | Hide from | Use | Notes |
   |---|---|---|
@@ -453,7 +453,7 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 
 **How**
 - [required] **Tab order** is code-standard rule 2's. `tabindex="0"` adds a custom control to the natural order, `-1` makes an element focusable by script only. MDN: "Avoid using tabindex values greater than 0 and CSS properties that can change the order of focusable HTML elements" ([MDN `tabindex`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/tabindex)). <!-- id: code-a11y.keyboard-access-and-modified-clicks.4 -->
-- [required] **Native first.** A `button` already handles Enter and Space, a link Enter; a custom control needs both on `keydown` (HTML). <!-- id: code-a11y.keyboard-access-and-modified-clicks.5 -->
+- [required] **Native first.** A `button` already handles Enter and Space, a link Enter; a custom control needs both on `keydown` (HTML; [2.1.1](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html)). <!-- id: code-a11y.keyboard-access-and-modified-clicks.5 -->
 - [required] **Content on hover or focus** (a tooltip, a submenu) also appears on focus, and Escape is the usual way to dismiss it ([Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)). <!-- id: code-a11y.keyboard-access-and-modified-clicks.6 spec: wcag:1.4.13 wcag:2.1.1 -->
 - [required] **Modified clicks** are code-standard rule 21's; in the handler, `button` 1 is the "auxiliary button, usually the wheel button or the middle button" ([MDN `MouseEvent.button`](https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent/button)): <!-- id: code-a11y.keyboard-access-and-modified-clicks.7 -->
   ```js

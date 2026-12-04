@@ -5,7 +5,7 @@ This file covers the design half of accessibility: the decisions about a whole s
 ## The baseline and who owns what
 
 **What good looks like**
-- [required] The target is stated once, in the project's context document; the baseline is design-standard's *Accessibility* section. <!-- id: design-a11y.the-baseline-and-who-owns-what.1 -->
+- [required] The target is stated once, in the project's context document (toolkit-standard §D 12); the baseline is design-standard's *Accessibility* section. <!-- id: design-a11y.the-baseline-and-who-owns-what.1 -->
 - [weak] An AAA criterion a team meets is named by number, never claimed as "AAA". <!-- id: design-a11y.the-baseline-and-who-owns-what.2 -->
 - [moderate] Each criterion has one owner, and design review checks the design half. <!-- id: design-a11y.the-baseline-and-who-owns-what.3 -->
 - [weak] A failure found in a frame is reported as a design bug, never reproduced. <!-- id: design-a11y.the-baseline-and-who-owns-what.4 -->

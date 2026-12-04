@@ -77,7 +77,7 @@ A text area takes free text longer than one line: a description, a message, a re
 **Build**
 - [required] The limit sentence is an element in the `textarea`'s `aria-describedby`; the visible count is `aria-hidden`, and, where the project takes the polite side, a separate polite status region, present from load, carries the announcement (code-standard rule 15; [accessibility: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages)).
 - [required] The server checks the limit whatever the client does (code-standard rule 20); where the project takes the soft limit, a `maxlength` in the markup is removed by the script that adds the count, as GOV.UK's does, so the no-script path still has a limit.
-- [required] Over the limit, the field takes `aria-invalid="true"` and the error style; Primer sets it from the same over-limit test (source above).
+- [weak] Over the limit, the field takes `aria-invalid="true"` and the error style; Primer sets it from the same over-limit test (source above).
 
 **Check**
 - *Script:* could type past the limit and assert the text is kept, the field is marked invalid, and one polite announcement follows a pause.
@@ -130,7 +130,7 @@ A text area takes free text longer than one line: a description, a message, a re
   | `Validation=Error` over the limit | `aria-invalid="true"` from the over-limit test |
 
 **States**
-- [required] The browser sets hover, focus, `:placeholder-shown`, `:read-only` and `:user-invalid`, as on the text input; nothing native marks a soft limit passed, so the script sets `aria-invalid` and the error style from the count.
+- [required] The browser sets hover, focus, `:placeholder-shown`, `:read-only` and `:user-invalid`, as on the text input ([HTML pseudo-classes](https://html.spec.whatwg.org/multipage/semantics-other.html#pseudo-classes)); nothing native marks a soft limit passed, so the script sets `aria-invalid` and the error style from the count.
 - [required] Code cannot reach Disabled with Error, nor Read-only with Error, through validation ([text input: *Alignment with code*](text-input.md#alignment-with-code)).
 - [moderate] An auto-grow field's height is a state the browser sets from the content; the set draws its minimum, and the parity loop compares at that height.
 

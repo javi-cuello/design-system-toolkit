@@ -567,7 +567,7 @@ What body cells and header cells are set in, read from 14 systems' source on 23 
 
 **Build**
 - [weak] `position: sticky` with `inset-block-start: 0` on `thead th`, and `inset-inline-start: 0` on the row header, inside the table's scroll container; opaque background and border from tokens ([HTML semantics: *Table behaviour*](../../code/html-semantics.md#table-behaviour)).
-- [required] Any ancestor with `overflow` other than `visible` or `clip` (a scroll container) becomes what the header sticks to; check the wrapper before adding the rule (CSS).
+- [required] Any ancestor with `overflow` other than `visible` or `clip` (a scroll container) becomes what the header sticks to; check the wrapper before adding the rule ([CSS Positioned Layout 3, sticky](https://www.w3.org/TR/css-position-3/#stickypos-insets)).
 - [weak] `scroll-padding-block-start` and `scroll-padding-inline-start` on the scroller equal the sticky sizes, from the same custom properties ([code accessibility: *Visible focus*](../../code/accessibility.md#visible-focus)).
 - [required] The page header's sticky height is one custom property both offsets read (code-standard rule 46).
 
