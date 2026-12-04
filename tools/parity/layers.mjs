@@ -34,24 +34,35 @@ export function layerIndex(tree, links = null) {
   const index = new Map([['$root', { node: tree, parent: undefined, ancestors: [] }]]);
   layerPaths(tree, (node, path, ancestors) => { index.set(path, { node, parent: ancestors[ancestors.length - 1], ancestors }); });
   if (!links || !links.size) return index;
+  // each layer's own drawn path, before any is given another: an alias may take a path another layer held
+  const drawn = [...index];
   // pre-order, and a Map visits what is added while it is walked: a swap inside a swapped layer is aliased in turn
   for (const [path, { node }] of index) {
-    const comp = node.type === 'INSTANCE' && node.instanceOf ? links.get(nameOf(node.instanceOf, (x) => links.has(x))) : null;
+    const name = node.type === 'INSTANCE' && node.instanceOf ? nameOf(node.instanceOf, (x) => links.has(x)) : null;
+    const comp = name && links.get(name);
     if (!comp) continue;
+    // the variant placed, as the links name it (`Size=16`; a component outside a set, by its own name)
+    const io = String(node.instanceOf).trim(), variant = io.startsWith(`${name} / `) ? io.slice(name.length + 3) : io;
     for (const [prop, link] of Object.entries(comp)) {
       const value = (node.props || {})[prop];
-      if (link.kind !== 'mainComponent' || typeof value !== 'string') continue;
-      for (const segs of link.layers || []) {
+      // a link that holds in some variants only (`variants`, and per layer `layerVariants`) is tried on those alone
+      if (link.kind !== 'mainComponent' || typeof value !== 'string' || (link.variants && !link.variants.includes(variant))) continue;
+      for (const [i, segs] of (link.layers || []).entries()) {
+        if (link.layerVariants && !(link.layerVariants[i] || []).includes(variant)) continue;
         const rel = segs.map((s) => s.replace(/\[(\d+)\]$/, '#$1'));
         const own = [path === '$root' ? null : path, ...rel].filter(Boolean).join(' > ');
-        if (index.has(own)) continue;
+        const glyph = slug(value);
+        const places = (c) => c.type === 'INSTANCE' && c.instanceOf && slug(nameOf(c.instanceOf, (x) => slug(x) === glyph)) === glyph;
+        // a layer already at the path is the swapped one only where it places the prop's component: beside a second
+        // swap slot, `Content > Icon` may be the other slot's layer, kept its name because that one was not swapped
+        if (index.has(own) && places(index.get(own).node)) continue;
         const holder = rel.length > 1 ? index.get([path === '$root' ? null : path, ...rel.slice(0, -1)].filter(Boolean).join(' > ')) : index.get(path);
         if (!holder) continue;
-        const glyph = slug(value);
-        const hits = (holder.node.children || []).filter((c) => c.type === 'INSTANCE' && c.instanceOf && slug(nameOf(c.instanceOf, (x) => slug(x) === glyph)) === glyph);
+        const hits = (holder.node.children || []).filter(places);
         if (hits.length !== 1) continue;
-        const from = [...index].find(([, e]) => e.node === hits[0])[0];
-        for (const [p, e] of [...index]) if (p === from || p.startsWith(`${from} > `)) index.set(own + p.slice(from.length), e);
+        const from = drawn.find(([, e]) => e.node === hits[0])[0];
+        for (const p of [...index.keys()]) if (p === own || p.startsWith(`${own} > `)) index.delete(p);
+        for (const [p, e] of drawn) if (p === from || p.startsWith(`${from} > `)) index.set(own + p.slice(from.length), e);
       }
     }
   }
