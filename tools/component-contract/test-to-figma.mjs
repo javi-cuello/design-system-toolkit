@@ -416,7 +416,7 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
       k(7.800317, 7.8) === 0 && k(7.806, 7.81) === 0 && k(7.8, 7.81) === 1 && k(7.800317, 7.8, {}) === 1);
     const faded = (o) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', opacity: o } }, variants: [] });
     ok('…a size in px only: an opacity a hair off is a difference', roundTrip(faded(0.501), faded(0.5), { layoutUnit: true }).rows.length === 1);
-    const wrapped = (g, o) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4, crossGap: g }, outline: { width: 2, offset: o, color: '#000' } } }, variants: [] });
+    const wrapped = (g, o) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4, wrap: true, crossGap: g }, outline: { width: 2, offset: o, color: '#000' } } }, variants: [] });
     ok('…a nested px field too: a wrap\'s cross gap and an outline\'s offset', roundTrip(wrapped(4.800317, 2.000317), wrapped(4.8, 2), { layoutUnit: true }).rows.length === 0
       && roundTrip(wrapped(4.8, 2), wrapped(4.81, 2.01), { layoutUnit: true }).rows.length === 2); }
   ok('and the round trip compares no combination of it', roundTrip(two, two).combinations === 2);
@@ -3605,4 +3605,11 @@ ok('inWordsOf: a drawn prop of the same type in another case beats one of the ex
   const two = rows({ top: 0, end: 16, bottom: 0, start: 16 }, { top: 0, end: 32, bottom: 0, start: 32 });
   ok('…and one with some sides the same, a row per side that differs', two.map((r) => r.at).join() === 'root.layout.padding.end,root.layout.padding.start', JSON.stringify(two));
   ok('…and the same on every side, none', rows({ top: 4, end: 4, bottom: 4, start: 4 }, { top: 4, end: 4, bottom: 4, start: 4 }).length === 0); }
+// (report cd3ae23b: a cross gap spaces a wrapping stack's lines; on a stack that does not wrap it draws nothing, the
+// wrap row says the difference once)
+{ const box = (layout) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4, ...layout } } }, variants: [] });
+  const ats = (a, b) => roundTrip(box(a), box(b), { layoutUnit: true }).rows.map((r) => r.at).join();
+  ok('a cross gap on a stack only one side wraps is no row: the wrap row says it', ats({}, { wrap: true, crossGap: 'S/2' }) === 'root.layout.wrap' && ats({ wrap: true, crossGap: 'S/2' }, {}) === 'root.layout.wrap', ats({}, { wrap: true, crossGap: 'S/2' }));
+  ok('…one neither wraps holds, none', ats({ crossGap: 'S/2' }, {}) === '');
+  ok('…and one both wrap, compared', ats({ wrap: true, crossGap: 'S/2' }, { wrap: true, crossGap: 'S/4' }) === 'root.layout.crossGap'); }
 console.log(`${n}/${n} passed`);

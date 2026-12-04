@@ -566,6 +566,9 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
         // is never counted twice)
         if (k === 'filled' && (a.kind || b.kind) === 'slot') continue;
         if (unplaced && (['absolute', 'placeUnrecorded', 'constraints'].includes(k) || ((k === 'width' || k === 'height') && stretched(k)))) continue;
+        // (a cross gap spaces a wrapping stack's lines: on a stack either side does not wrap it draws nothing there, and
+        // the wrap row says the difference once; report cd3ae23b)
+        if (k === 'crossGap' && /(^|\.)layout$/.test(at) && !(a.wrap === true && b.wrap === true)) continue;
         const before = adds;
         diff(a[k], b[k], at ? `${at}.${k}` : k);
         // (an element's own fields only, one with a kind: never a map of parts that names one `component`)
