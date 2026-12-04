@@ -44,7 +44,8 @@ ok('a folder deleted by hand is made again, with its branch\'s commits', again =
 // worktrees red or skipped on `Cannot find module 'sass'`).
 {
   const { prepare } = await import('./worktree.mjs');
-  const m = path.join(tmp, 'deps'), put = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
+  const m = path.join(tmp, 'deps');
+  const put = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); }; // not-shared: every caller's path is under tmp (m, wt, wt2, cwd)
   execFileSync('git', ['init', '-q', '-b', 'main', m]);
   put(path.join(m, '.gitignore'), '.claude/\nnode_modules/\n');
   put(path.join(m, 'a/package.json'), '{}'); put(path.join(m, 'a/pnpm-lock.yaml'), 'A1');
@@ -101,7 +102,7 @@ ok('a folder deleted by hand is made again, with its branch\'s commits', again =
   const log = path.join(tmp, 'installs.log'), child = path.join(tmp, 'child.mjs');
   fs.writeFileSync(child, `import fs from 'node:fs'; import path from 'node:path';
 const { prepare } = await import(${JSON.stringify(new URL('./worktree.mjs', import.meta.url).href)});
-prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 'start\\n'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 800); fs.mkdirSync(path.join(cwd, 'node_modules'), { recursive: true }); fs.appendFileSync(${JSON.stringify(log)}, 'end\\n'); });
+prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 'start\\n'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 800); fs.mkdirSync(path.join(cwd, 'node_modules'), { recursive: true }); fs.appendFileSync(${JSON.stringify(log)}, 'end\\n'); }); // not-shared: the child's cwd is wt2, under tmp
 `);
   const { spawn } = await import('node:child_process');
   const run = () => new Promise((res) => spawn(process.execPath, [child, wt2], { env, stdio: 'inherit' }).on('exit', res));
